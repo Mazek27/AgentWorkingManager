@@ -183,6 +183,20 @@ describe('invalidateForEvent: note entries and documents', () => {
   });
 });
 
+describe('invalidateForEvent: watchers and notifications', () => {
+  it('watchers.changed refreshes the task watcher list only', () => {
+    expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p', taskId: 't' })).toEqual([['task', 't', 'watchers']]);
+    expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p' })).toEqual([]);
+  });
+
+  it('notification.changed refreshes the feed and settings through one prefix', () => {
+    expect(invalidatedBy({ type: 'notification.changed', projectId: 'p', userId: 'u' })).toEqual([['notifications']]);
+    expect(keys.notificationFeed(true).slice(0, 1)).toEqual([...keys.notifications()]);
+    expect(keys.notificationSettings().slice(0, 1)).toEqual([...keys.notifications()]);
+    expect(keys.taskWatchers('t').slice(0, 2)).toEqual([...keys.task('t')]);
+  });
+});
+
 describe('invalidateForEvent: project key', () => {
   it('project.changed refreshes the task lists (task keys carry the project key)', () => {
     expect(invalidatedBy({ type: 'project.changed', projectId: 'p' })).toContainEqual(keys.tasks('p'));

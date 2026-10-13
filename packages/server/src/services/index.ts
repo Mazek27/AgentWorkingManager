@@ -11,6 +11,7 @@ import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
+import { createInvitesService } from './invites.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
@@ -33,7 +34,9 @@ import { createTimelineService } from './timeline.js';
 import { createTimeTravelService } from './time-travel.js';
 import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
-import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
+import { createWatchersService } from './watchers.js';
+import { createNotificationsService } from './notifications.js';
+import { createWebhooksService, webhookChannelAdapter, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
 export { isAgentActor } from './context.js';
@@ -45,6 +48,7 @@ export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
+export type { InvitesService, IssuedInvite } from './invites.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { PushService, PushTarget } from './push.js';
@@ -69,6 +73,16 @@ export type { TimelineService, TimelineWindow } from './timeline.js';
 export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { IssuedToken, UsersService } from './users.js';
+export type { WatchersService } from './watchers.js';
+export type {
+  FeedQuery,
+  NotificationChannelAdapter,
+  NotificationEvent,
+  NotificationReason,
+  NotificationRouter,
+  NotificationsService,
+  Recipient,
+} from './notifications.js';
 export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
@@ -84,6 +98,8 @@ export type ServicesConfig = AgentsConfig & {
   digest?: DigestConfig;
   /** Sprints (clock injectable for tests). */
   sprints?: SprintsConfig;
+  /** Invite links (clock injectable for tests). */
+  invites?: { now?: () => number };
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -93,6 +109,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const activity = createActivityService(ctx);
   const users = createUsersService(ctx);
   const access = createAccessService(ctx, { activity });
+  const invites = createInvitesService(ctx, { users, access, activity }, config.invites);
   const projects = createProjectsService(ctx, { activity, access });
   const views = createViewsService(ctx, { activity, projects });
   const agents = createAgentsService(ctx, { activity, projects }, config);
@@ -134,8 +151,14 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const changelog = createChangelogService(ctx, { projects });
   const trash = createTrashService(ctx, { activity, projects });
   const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
+  // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
+  const watchers = createWatchersService(ctx, { activity });
+  // The notification router; its activity producer runs after auto-watch. Channel adapters register with it.
+  const notifications = createNotificationsService(ctx, { activity, watchers, access });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
+  // Personal webhooks are the router's `webhook` channel.
+  notifications.registerChannel(webhookChannelAdapter(webhooks));
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints }, config.digest);
   const push = createPushService(ctx);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
@@ -170,7 +193,10 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     github,
     users,
     access,
+    invites,
     push,
+    watchers,
+    notifications,
   };
 }
 
