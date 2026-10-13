@@ -5,6 +5,7 @@ import { taskPath } from '@/lib/nav/hrefs';
 import { formatRunTime, upcomingRuns } from '@/lib/projects/schedules';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { PauseIcon, WarningIcon } from '@/components/common/BadgeIcons';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
@@ -28,8 +29,21 @@ export function ScheduleRow({ schedule: s, now, onEdit }: { schedule: Schedule; 
           </button>
         </Tip>
         <div className="flex shrink-0 items-center gap-2">
-          {s.consecutiveFailures > 0 && <Badge tone="red">{s.enabled ? 'Failing' : 'Disabled'}</Badge>}
-          {!s.enabled && s.consecutiveFailures === 0 && <Badge tone="amber">Paused</Badge>}
+          {s.consecutiveFailures > 0 && (
+            <Badge tone="red" semantic icon={<WarningIcon />}>
+              {s.enabled ? `failing ×${s.consecutiveFailures}` : 'disabled'}
+            </Badge>
+          )}
+          {!s.enabled && s.consecutiveFailures === 0 && (
+            <Badge tone="amber" semantic icon={<PauseIcon />}>
+              paused
+            </Badge>
+          )}
+          {s.enabled && s.consecutiveFailures === 0 && (
+            <Badge tone="green" semantic dot="green">
+              enabled
+            </Badge>
+          )}
           <Button size="xs" onClick={() => run.mutate({ id: s.id, projectId: s.projectId })} disabled={run.isPending}>
             {run.isPending ? 'Running...' : 'Run now'}
           </Button>
