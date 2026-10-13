@@ -34,7 +34,7 @@ export function useRestoreBoard(projectId: string) {
       invalidateForEvent(qc, { type: 'activity.added', projectId });
       // A restore may rewrite any task of the project (title, notes, status, ...): refresh open task pages and their
       // notes history too (the per-task SSE events do the same for other tabs).
-      void qc.invalidateQueries({ queryKey: ['task'] });
+      void qc.invalidateQueries({ queryKey: keys.taskDetails() });
       void qc.invalidateQueries({ queryKey: ['note-versions'] });
     },
   });

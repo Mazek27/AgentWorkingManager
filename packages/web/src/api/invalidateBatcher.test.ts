@@ -77,12 +77,12 @@ describe('createInvalidationBatcher', () => {
 
   it('skips keys covered by a queued prefix key', () => {
     const { batcher, calls } = setup();
-    batcher.push({ type: 'agent.changed', projectId: 'p' }); // ['agents'] and ['agents', 'p']
-    batcher.push({ type: 'task.changed', projectId: 'p', taskId: 't' });
+    batcher.push({ type: 'label.changed', projectId: 'p' }); // ['task'] (every task detail)
+    batcher.push({ type: 'task.changed', projectId: 'p', taskId: 't' }); // ['task', 't']
     batcher.flush();
     const all = calls();
-    expect(all).toContain(json(keys.agents()));
-    expect(all).not.toContain(json(keys.agentsFor('p')));
+    expect(all).toContain(json(keys.taskDetails()));
+    expect(all).not.toContain(json(keys.task('t')));
     expect(all.filter((k) => k === json(keys.tasks('p')))).toHaveLength(1);
   });
 
