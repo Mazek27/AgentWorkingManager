@@ -1,5 +1,6 @@
-import type { Effort } from '@awm/shared';
+import type { Effort, SubtaskModel } from '@awm/shared';
 import { absoluteTime } from '@/lib/format';
+import { modelTier } from '@/lib/tasks/models';
 
 // Subtask effort (CONTRACT "Subtask effort"): measured seconds and tokens, as short labels.
 
@@ -29,10 +30,19 @@ export function formatTokens(n: number): string {
 export const hasTokens = (e: Pick<Effort, 'inputTokens' | 'outputTokens' | 'cacheReadTokens'>): boolean =>
   e.inputTokens !== undefined || e.outputTokens !== undefined || e.cacheReadTokens !== undefined;
 
-/** Chip text: `12m · 34k tok` (input + output tokens; cache reads only in the tooltip), or just the time. */
+/** Chip text: `12m · 34k` (input + output tokens; cache reads only in the tooltip), or just the time. */
 export function effortChipText(e: Effort): string {
   const time = formatDuration(e.seconds);
-  return hasTokens(e) ? `${time} · ${formatTokens((e.inputTokens ?? 0) + (e.outputTokens ?? 0))} tok` : time;
+  return hasTokens(e) ? `${time} · ${formatTokens((e.inputTokens ?? 0) + (e.outputTokens ?? 0))}` : time;
+}
+
+/**
+ * The tier a subtask actually ran on when it differs from the planned one (`opus` for a measured `claude-opus-4-1`
+ * against a planned `sonnet`); null when either side is unknown or the tiers match.
+ */
+export function effortRanOn(e: Pick<Effort, 'model'>, plannedModel: SubtaskModel | null | undefined): SubtaskModel | null {
+  const measured = modelTier(e.model);
+  return measured && plannedModel && measured !== plannedModel ? measured : null;
 }
 
 const count = (n: number | undefined) => (n === undefined ? '?' : n.toLocaleString('en-US'));

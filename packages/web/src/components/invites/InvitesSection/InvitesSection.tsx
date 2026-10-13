@@ -47,7 +47,8 @@ export function InvitesSection() {
         <InviteLinkCard
           url={window.location.origin + issued.result.linkPath}
           emailed={issued.result.emailed}
-          email={issued.email}
+          emailError={issued.result.emailError}
+          email={issued.email ?? issued.result.invite.email}
           onDismiss={() => setIssued(null)}
         />
       )}
