@@ -44,6 +44,7 @@ export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncomm
   const files = paths.slice(0, FILES_MAX);
   const allUncommitted = Array.isArray(uncommitted) ? uncommitted : [];
   const open = openSubtasks(task);
+  const openCriteria = (Array.isArray(task.criteria) ? task.criteria : []).filter((c) => !c.done).map((c) => c.text);
   const remaining = open.map((s) => `- ${s.title} (${s.status})${s.note ? `: ${s.note}` : ''}`).join('\n');
   const changedHint = clip(
     allCommits
@@ -65,6 +66,7 @@ export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncomm
     uncommitted: allUncommitted.slice(0, UNCOMMITTED_MAX),
     uncommittedTruncated: Math.max(0, allUncommitted.length - UNCOMMITTED_MAX),
     openSubtasks: open,
+    openCriteria,
     dod: nonEmpty(task.definitionOfDone) ?? nonEmpty(projectDod) ?? [],
     draft: { changed: '', changedHint, files, remaining },
   };
