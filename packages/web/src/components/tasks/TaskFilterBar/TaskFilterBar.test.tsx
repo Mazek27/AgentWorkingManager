@@ -230,3 +230,28 @@ describe('TaskFilterBar epics', () => {
   });
 
 });
+
+describe('TaskFilterBar layout (V03)', () => {
+  it('row 1: status control and pills share one left-aligned wrapping row; row 2 puts Role after Due', () => {
+    const html = renderStatic(
+      <TaskFilterBar
+        filters={{ ...EMPTY_FILTERS, role: 'reviewer' }}
+        counts={{ ...counts, orphaned: 1, needsInput: 1 }}
+        agents={[]}
+        trash={{ count: 2, open: false, onToggle: () => {} }}
+        onChange={() => {}}
+      />,
+    );
+    const rows = html.split('<div class="flex flex-wrap items-center gap-2">');
+    const row1 = rows[1];
+    expect(row1).not.toContain('justify-between');
+    expect(row1).not.toContain('ml-auto');
+    const order = ['aria-label="Task status"', 'Orphaned', 'Needs input', 'Show archived', 'Trash'].map((s) => row1.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const row2 = rows[2];
+    const idx = ['aria-label="Priority"', 'aria-label="Due"', 'aria-label="Role"', 'aria-label="Sort"'].map((s) => row2.indexOf(s));
+    expect(idx.every((i) => i >= 0)).toBe(true);
+    expect([...idx].sort((a, b) => a - b)).toEqual(idx);
+  });
+});
