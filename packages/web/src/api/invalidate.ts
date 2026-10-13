@@ -23,6 +23,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       if (ev.taskId) inv(keys.task(ev.taskId));
       // Status / milestone changes move the milestones' task counts.
       inv(keys.milestones(ev.projectId));
+      // Status / sprint / estimate changes move the sprints' stats.
+      inv(keys.sprints(ev.projectId));
       // The task page's own decisions show its title; the project-wide log refetches on decision.changed (the server
       // emits it when a task with decisions is renamed), so not every task change refetches the log.
       if (ev.taskId) inv(keys.decisionsFor(ev.projectId, ev.taskId));
@@ -78,6 +80,11 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // A due date change moves the "milestones at risk" tile.
       inv(keys.overview());
       inv(keys.schedules(ev.projectId));
+      break;
+    case 'sprint.changed':
+      inv(keys.sprints(ev.projectId));
+      // Completing (carry-over) or deleting a sprint moves tasks; task lists filter by sprint (`sprint=active`).
+      inv(keys.tasks(ev.projectId));
       break;
     case 'schedule.changed':
       // Config writes and runs (lastRunAt / nextRunAt); the created task comes with its own task.changed.

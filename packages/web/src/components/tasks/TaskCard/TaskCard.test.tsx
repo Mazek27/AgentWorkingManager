@@ -17,6 +17,7 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   externalRef: null,
   deletedAt: null,
   milestoneId: null,
+  sprintId: null,
   priority: 'p2',
   subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 },
   assignedAgent: null,
