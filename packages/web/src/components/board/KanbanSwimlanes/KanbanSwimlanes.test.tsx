@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BoardGroup, Status, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
+import type { BoardGrouping, CustomField, Status, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { collapsedLanesKey } from '@/lib/tasks/collapsedLanes';
 import { renderStatic } from '@/test/renderStatic';
@@ -47,7 +47,20 @@ const tasks = [
 ];
 const statuses: readonly Status[] = ['todo', 'in_progress', 'blocked', 'done'];
 
-const render = (group: BoardGroup, workerRuns?: ReadonlyMap<string, WorkerCurrentRun>) =>
+const sev = {
+  id: 'fSev',
+  name: 'Severity',
+  type: 'choice',
+  required: true,
+  archivedAt: null,
+  position: 1,
+  options: [
+    { id: 'oHi', name: 'high', color: 'red' },
+    { id: 'oLo', name: 'low', color: 'green' },
+  ],
+} as unknown as CustomField;
+
+const render = (group: BoardGrouping, workerRuns?: ReadonlyMap<string, WorkerCurrentRun>) =>
   renderStatic(
     <KanbanBoard
       projectId="p1"
@@ -59,6 +72,7 @@ const render = (group: BoardGroup, workerRuns?: ReadonlyMap<string, WorkerCurren
       agents={agents}
       labels={[bug, ui]}
       milestones={[]}
+      fields={[sev]}
     />,
   );
 
@@ -136,6 +150,45 @@ describe('KanbanSwimlanes', () => {
     expect(rowOf(html, 'P2 Normal (3)')).not.toBeNull();
   });
 
+  it('renders field rows per option (option chip) with No <field> last, counted from the index fields', () => {
+    const withSev = [task('t1', { fields: { fSev: 'oLo' } }), task('t2', { fields: {} }), task('t3', { status: 'done', fields: { fSev: 'oLo' } })];
+    const idx = (id: string, fields: Record<string, string | boolean>) => ({
+      id,
+      status: 'todo' as const,
+      assignedAgentId: null,
+      priority: 'p2' as const,
+      milestoneId: null,
+      labelIds: [],
+      fields,
+    });
+    const html = renderStatic(
+      <KanbanBoard
+        projectId="p1"
+        tasks={withSev}
+        disabled={false}
+        statuses={statuses}
+        group="field:fSev"
+        fields={[sev]}
+        partial={{ todo: true }}
+        laneIndex={[idx('t1', { fSev: 'oLo' }), idx('t2', {}), idx('t3', { fSev: 'oLo' }), idx('t4', { fSev: 'oHi' })]}
+      />,
+    );
+    const high = rowOf(html, 'high (1)');
+    expect(high).not.toBeNull();
+    expect(high).toContain('aria-controls="swimlane-field-fSev-oHi"');
+    expect(high!.match(/data-lane="field.fSev:oHi"/g)).toHaveLength(statuses.length);
+    expect(rowOf(html, 'low (2)')).toContain('Task t3');
+    expect(rowOf(html, 'No Severity (1)')).toContain('Task t2');
+    expect(html.indexOf('aria-label="low (2)"')).toBeLessThan(html.indexOf('aria-label="No Severity (1)"'));
+  });
+
+  it('renders no rows for a field grouping whose field is unknown (the Board passes the effective grouping)', () => {
+    const html = renderStatic(
+      <KanbanBoard projectId="p1" tasks={tasks} disabled={false} statuses={statuses} group="field:nope" fields={[sev]} />,
+    );
+    expect(html).not.toContain('data-lane-row');
+  });
+
   it('renders a collapsed row (remembered per browser) as its header only', () => {
     const store: Record<string, string> = { [collapsedLanesKey('p1', 'agent')]: '["agent:none"]' };
     vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = v) });
@@ -186,6 +239,22 @@ describe('swimlane drops', () => {
     expect(dropFor('agent', card, 'cell:todo:agent:none')).toEqual({ patch: { status: 'todo', assignedAgentId: null } });
     expect(dropFor('agent', card, 'cell:in_progress:agent:a1')).toBeNull();
     expect(dropFor('agent', card, 'not-a-cell')).toBeNull();
+  });
+
+  it('field rows: sets fieldValues, refuses the No <field> row of a required field', () => {
+    const card = active(task('t9', { fields: { fSev: 'oHi' } }), 'field.fSev:oHi', 'oHi');
+    const ctx = { fields: [sev] };
+    expect(dropFor('field:fSev', card, 'cell:done:field.fSev:oLo', ctx)).toEqual({ patch: { status: 'done', fieldValues: { fSev: 'oLo' } } });
+    expect(dropFor('field:fSev', card, 'cell:todo:field.fSev:none', ctx)).toEqual({ refuse: 'Severity is required' });
+    expect(dropFor('field:fSev', card, 'cell:todo:field.fSev:oHi', ctx)).toBeNull();
+  });
+
+  it('applies a pending field drop to the task fields (null removes the value)', () => {
+    const t = task('t9', { fields: { fSev: 'oHi', other: 3 } });
+    expect(applyDrop(t, { fieldValues: { fSev: 'oLo' } }, []).fields).toEqual({ fSev: 'oLo', other: 3 });
+    expect(applyDrop(t, { fieldValues: { fSev: null } }, []).fields).toEqual({ other: 3 });
+    expect(applyDrop(t, { fieldValues: { flag: false } }, []).fields).toEqual({ fSev: 'oHi', other: 3, flag: false });
+    expect(t.fields).toEqual({ fSev: 'oHi', other: 3 });
   });
 
   it('applies a pending drop so the card sits in its target cell until the PATCH settles', () => {

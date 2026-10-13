@@ -1,15 +1,21 @@
 /**
  * Board swimlanes (CONTRACT "Board swimlanes"): the pure part of the grouped board. `buildLanes` splits the loaded
- * board tasks into rows by agent, priority, label or milestone (each row a full set of status columns), the id helpers
+ * board tasks into rows by agent, priority, label, milestone or a choice / boolean custom field (`field:<fieldId>`,
+ * CONTRACT "Custom fields" "Sort and group by a field"; each row a full set of status columns), the id helpers
  * name the draggable cards and droppable cells, and `dropPatch` turns a drop into ONE `PATCH /api/tasks/:id` body (or
  * says why the cell refuses it).
  */
 import {
-  BoardGroupSchema,
+  BoardGroupingSchema,
   PRIORITIES,
   STATUSES,
+  fieldRef,
+  fieldRefId,
+  isFieldRef,
+  isGroupableFieldType,
   type Agent,
-  type BoardGroup,
+  type BoardGrouping,
+  type CustomField,
   type LabelColor,
   type Milestone,
   type MilestoneTaskCounts,
@@ -22,26 +28,34 @@ import {
 import { groupByStatus, type BoardColumns } from './board';
 import { PRIORITY_STYLE } from './priority';
 
-/** The groups that make lanes (`none` = the flat board, no lanes). */
-export type LaneGroup = Exclude<BoardGroup, 'none'>;
+/** The groups that make lanes (`none` = the flat board, no lanes); `field:<fieldId>` = a choice / boolean field. */
+export type LaneGroup = Exclude<BoardGrouping, 'none'>;
 
-/** `raw` (a URL value) as a board group; anything unknown is `none`. */
-export function parseBoardGroup(raw: string | null | undefined): BoardGroup {
-  return BoardGroupSchema.safeParse(raw).data ?? 'none';
+/** `raw` (a URL value) as a board grouping (a built-in group or `field:<fieldId>`); anything unknown is `none`. */
+export function parseBoardGroup(raw: string | null | undefined): BoardGrouping {
+  return BoardGroupingSchema.safeParse(raw).data ?? 'none';
 }
 
-/** Value part of the lane key for the "none" lane (Unassigned / No label / No milestone). Ids are nanoids. */
+/** Value part of the lane key for the "none" lane (Unassigned / No label / No milestone / No <field>). Ids are nanoids. */
 const NONE = 'none';
+/** Group part of a field lane key: `field.<fieldId>` (a `.`, so the key still splits on its only `:`). */
+const FIELD_LANE = 'field.';
+
+/** Lane values of a boolean field's Yes / No lanes. */
+export const YES = 'true';
+export const NO = 'false';
 
 /**
- * Stable key of a lane: `agent:<id|none>`, `priority:p0`, `label:<id|none>`, `milestone:<id|none>` (null value =
- * the Unassigned / No label / No milestone lane). Used for collapsed-lane prefs and the card / cell ids.
+ * Stable key of a lane: `agent:<id|none>`, `priority:p0`, `label:<id|none>`, `milestone:<id|none>`,
+ * `field.<fieldId>:<optionId|true|false|none>` (null value = the Unassigned / No label / No milestone / No <field>
+ * lane). Used for collapsed-lane prefs and the card / cell ids.
  */
 export function laneKey(group: LaneGroup, value: string | null): string {
-  return `${group}:${value ?? NONE}`;
+  const fieldId = fieldRefId(group);
+  return `${fieldId === null ? group : FIELD_LANE + fieldId}:${value ?? NONE}`;
 }
 
-/** Inverse of laneKey, or null for anything else (unknown group, priority outside p0..p3 or `none`). */
+/** Inverse of laneKey, or null for anything else (unknown group, priority outside p0..p3 or `none`, bad field id). */
 export function parseLaneKey(key: string): { group: LaneGroup; value: string | null } | null {
   const at = key.indexOf(':');
   if (at < 0) return null;
@@ -51,6 +65,10 @@ export function parseLaneKey(key: string): { group: LaneGroup; value: string | n
   if (group === 'priority') return (PRIORITIES as readonly string[]).includes(raw) ? { group, value: raw } : null;
   if (group === 'agent' || group === 'label' || group === 'milestone') {
     return { group, value: raw === NONE ? null : raw };
+  }
+  if (group.startsWith(FIELD_LANE)) {
+    const ref = fieldRef(group.slice(FIELD_LANE.length));
+    return isFieldRef(ref) ? { group: ref, value: raw === NONE ? null : raw } : null;
   }
   return null;
 }
@@ -92,14 +110,20 @@ export interface Lane {
   /** laneKey(group, value). */
   key: string;
   /**
-   * Row title: agent name, `P0 Urgent`.., label name, milestone name; `Unassigned` / `No label` / `No milestone` for
-   * the null lane; `Unknown agent` / `Unknown milestone` for ids not in the passed lists (a label falls back to the
-   * name on the task).
+   * Row title: agent name, `P0 Urgent`.., label name, milestone name, option name, `Yes` / `No`; `Unassigned` /
+   * `No label` / `No milestone` / `No <field name>` for the null lane; `Unknown agent` / `Unknown milestone` /
+   * `Unknown option` for ids not in the passed lists (a label falls back to the name on the task).
    */
   title: string;
-  /** Agent / label / milestone id, priority (`p0`..`p3`); null = the Unassigned / No label / No milestone lane. */
+  /**
+   * Agent / label / milestone / option id, priority (`p0`..`p3`), `true` / `false` (boolean field); null = the
+   * Unassigned / No label / No milestone / No <field> lane.
+   */
   value: string | null;
-  /** Label lanes only: the label's palette colour (`LABEL_COLOR_CLASSES`). Priority chips come from `PRIORITY_STYLE[value]`. */
+  /**
+   * Label and choice-option lanes: the label's / option's palette colour (`LABEL_COLOR_CLASSES`). Priority chips come
+   * from `PRIORITY_STYLE[value]`.
+   */
   tone?: LabelColor;
   /** Task ids per status column, each in the order of `tasks` (the project order). */
   tasksByStatus: BoardColumns;
@@ -111,7 +135,11 @@ export interface Lane {
 
 /** The task fields lanes and drops read (a board `TaskWithCounts` fits). */
 export type LaneTask = Pick<TaskWithCounts, 'id' | 'status' | 'assignedAgentId' | 'priority' | 'milestoneId' | 'labels'> &
-  Partial<Pick<TaskWithCounts, 'assignedAgent' | 'archivedAt'>>;
+  Partial<Pick<TaskWithCounts, 'assignedAgent' | 'archivedAt' | 'fields'>>;
+
+/** A custom field as field lanes and drops read it (`useFields` rows fit). */
+export type LaneField = Pick<CustomField, 'id' | 'name' | 'type' | 'options' | 'required'> &
+  Partial<Pick<CustomField, 'archivedAt' | 'position'>>;
 
 /** A milestone as passed to buildLanes; `taskCounts` (the list endpoint's) decides whether it is open. */
 export type LaneMilestone = Pick<Milestone, 'id' | 'name'> & {
@@ -125,10 +153,29 @@ export interface LaneContext {
   labels?: readonly { id: string; name: string; color: LabelColor }[];
   /** The project's milestones, in display order. */
   milestones?: readonly LaneMilestone[];
+  /** The project's custom fields (field grouping: lanes, titles, colours, the `required` refusal). */
+  fields?: readonly LaneField[];
 }
 
-/** The task-index fields lane counts read (`GET /tasks/index` entries fit). */
-export type LaneIndexEntry = Pick<TaskIndexEntry, 'id' | 'status' | 'assignedAgentId' | 'priority' | 'milestoneId' | 'labelIds'>;
+/** The task-index fields lane counts read (`GET /tasks/index` entries fit; `fields` is absent on older servers). */
+export type LaneIndexEntry = Pick<
+  TaskIndexEntry,
+  'id' | 'status' | 'assignedAgentId' | 'priority' | 'milestoneId' | 'labelIds' | 'fields'
+>;
+
+/** The live choice / boolean field a `field:<fieldId>` grouping names, else null (built-in group, unknown, archived, other type). */
+export function groupField(group: BoardGrouping, fields: readonly LaneField[] | undefined): LaneField | null {
+  const id = fieldRefId(group);
+  if (id === null) return null;
+  const field = fields?.find((f) => f.id === id);
+  return field && !field.archivedAt && isGroupableFieldType(field.type) ? field : null;
+}
+
+/** The lane value of a stored field value: the option id (choice), `true` / `false` (boolean); null = no value. */
+export function fieldLaneValue(field: Pick<LaneField, 'type'>, value: unknown): string | null {
+  if (field.type === 'boolean') return typeof value === 'boolean' ? (value ? YES : NO) : null;
+  return typeof value === 'string' ? value : null;
+}
 
 export interface LaneOptions {
   /**
@@ -164,24 +211,37 @@ interface LaneSpec {
  * - label: the passed labels in label order, labels only the tasks know, `No label`; a task with several labels is in
  *   each of its label lanes;
  * - milestone: the passed milestones (with tasks, or open while keepEmpty), milestones only the tasks know,
- *   `No milestone`.
+ *   `No milestone`;
+ * - `field:<fieldId>` (a live choice / boolean field of `ctx.fields`, else no lanes): the options in option order
+ *   (tone = option colour) or `Yes` / `No`, option ids only the tasks know (`Unknown option`), `No <field name>` last
+ *   (not a drop target, so not kept empty, when the field is required). An index without `fields` (older server)
+ *   is ignored for field lanes (counts are then over the loaded tasks).
  * Lanes without tasks are hidden unless keepEmpty (a drag is active); priority lanes never hide. No task is dropped:
  * an id missing from the lists gets its own lane. `tasksByStatus` is always over the loaded `tasks`; `count` is over
  * the merged loaded + `opts.index` set when an index is given (`exact`), else over the loaded tasks.
  */
 export function buildLanes(
-  group: BoardGroup,
+  group: BoardGrouping,
   tasks: readonly LaneTask[],
   ctx: LaneContext = {},
   opts: LaneOptions = {},
 ): Lane[] {
   if (group === 'none') return [];
+  const field = groupField(group, ctx.fields);
+  if (isFieldRef(group) && !field) return [];
   const specs = new Map<string, LaneSpec>();
   const members = new Map<string, LaneTask[]>();
   // Known lanes first, in list order; unknown ones are appended as tasks reveal them; the null lane last.
   const known: LaneSpec[] = [];
   let noneTitle: string;
-  if (group === 'agent') {
+  if (field) {
+    if (field.type === 'boolean') {
+      known.push({ value: YES, title: 'Yes', droppable: true }, { value: NO, title: 'No', droppable: true });
+    } else {
+      for (const o of field.options) known.push({ value: o.id, title: o.name, tone: o.color, droppable: true });
+    }
+    noneTitle = `No ${field.name}`;
+  } else if (group === 'agent') {
     for (const a of ctx.agents ?? []) known.push({ value: a.id, title: a.name, droppable: a.removedAt === null });
     noneTitle = 'Unassigned';
   } else if (group === 'priority') {
@@ -199,7 +259,7 @@ export function buildLanes(
   }
   for (const s of known) specs.set(laneKey(group, s.value), s);
   const noneKey = laneKey(group, null);
-  const noneSpec: LaneSpec = { value: null, title: noneTitle, droppable: true };
+  const noneSpec: LaneSpec = { value: null, title: noneTitle, droppable: !field?.required };
   // Lanes the lists do not know get the fallback title (never dropped); the null lane is noneSpec.
   const add = (value: string | null, task: LaneTask, fallback: () => Omit<LaneSpec, 'value' | 'droppable'>) => {
     const key = laneKey(group, value);
@@ -210,7 +270,9 @@ export function buildLanes(
   };
 
   for (const t of tasks) {
-    if (group === 'agent') {
+    if (field) {
+      add(fieldLaneValue(field, t.fields?.[field.id]), t, () => ({ title: 'Unknown option' }));
+    } else if (group === 'agent') {
       add(t.assignedAgentId, t, () => ({ title: t.assignedAgent?.name ?? 'Unknown agent' }));
     } else if (group === 'priority') {
       add(t.priority, t, () => ({ title: t.priority }));
@@ -225,16 +287,19 @@ export function buildLanes(
 
   // Exact counts: index entries the loaded tasks do not override, per lane (a multi-label entry is in each label lane).
   const extra = new Map<string, number>();
-  if (opts.index) {
+  const index = field && opts.index?.some((e) => e.fields === undefined) ? undefined : opts.index;
+  if (index) {
     const loaded = new Set(tasks.map((t) => t.id));
     const bump = (value: string | null, title: string, tone?: LabelColor) => {
       const key = laneKey(group, value);
       if (!specs.has(key)) specs.set(key, value === null ? noneSpec : { value, droppable: false, title, ...(tone ? { tone } : {}) });
       extra.set(key, (extra.get(key) ?? 0) + 1);
     };
-    for (const e of opts.index) {
+    for (const e of index) {
       if (loaded.has(e.id)) continue;
-      if (group === 'agent') {
+      if (field) {
+        bump(fieldLaneValue(field, e.fields?.[field.id]), 'Unknown option');
+      } else if (group === 'agent') {
         bump(e.assignedAgentId, 'Unknown agent');
       } else if (group === 'priority') {
         bump(e.priority, e.priority);
@@ -263,7 +328,7 @@ export function buildLanes(
       value: spec.value,
       tasksByStatus: groupByStatus(list),
       count: list.length + more,
-      exact: opts.index !== undefined,
+      exact: index !== undefined,
     };
     if (spec.tone) lane.tone = spec.tone;
     lanes.push(lane);
@@ -278,6 +343,8 @@ export type DropResult = { patch: UpdateTaskInput } | { refuse: string } | null;
 export const NEEDS_AGENT = 'An in-progress task needs an agent';
 /** Refusal of every cell for an archived card (archived cards are not draggable). */
 export const ARCHIVED_REFUSAL = 'Archived tasks cannot be moved';
+/** Refusal of the No <field> row of a required field (a drop from another row would clear the value). */
+export const requiredRefusal = (field: Pick<LaneField, 'name'>) => `${field.name} is required`;
 
 /**
  * The PATCH for dropping `task` from the lane with `fromValue` into the cell (`toValue` lane, `toStatus` column):
@@ -287,14 +354,18 @@ export const ARCHIVED_REFUSAL = 'Archived tasks cannot be moved';
  * - priority: `priority`; milestone: `milestoneId` (No milestone = null);
  * - label: `labelIds` = task labels - fromValue + toValue (from No label it adds toValue, into No label it removes
  *   fromValue, so the card stays in its other label lanes);
+ * - `field:<fieldId>` (a live choice / boolean field of `ctx.fields`, else refused): `fieldValues: {<fieldId>:
+ *   option id | true | false | null}` (null = the No <field> lane); a drop from another lane into the No <field> lane
+ *   of a required field is refused (`<name> is required`; a status move inside that lane clears nothing and is kept);
  * - `status` is in the patch only when it changes; the same lane with another status is a status-only patch.
  */
 export function dropPatch(
-  group: BoardGroup,
+  group: BoardGrouping,
   task: LaneTask,
   fromValue: string | null,
   toValue: string | null,
   toStatus: Status,
+  ctx: Pick<LaneContext, 'fields'> = {},
 ): DropResult {
   if (group === 'none') return null;
   const sameLane = fromValue === toValue;
@@ -302,11 +373,25 @@ export function dropPatch(
   if (sameLane && !statusChanges) return null;
   if (task.archivedAt) return { refuse: ARCHIVED_REFUSAL };
   if (group === 'agent' && toValue === null && toStatus === 'in_progress') return { refuse: NEEDS_AGENT };
+  const field = groupField(group, ctx.fields);
+  if (isFieldRef(group)) {
+    if (!field) return { refuse: 'Unknown field' };
+    if (!sameLane && toValue === null && field.required) return { refuse: requiredRefusal(field) };
+  }
 
   const patch: UpdateTaskInput = {};
   if (statusChanges) patch.status = toStatus;
   if (!sameLane) {
-    if (group === 'agent') patch.assignedAgentId = toValue;
+    if (field) {
+      let value: string | boolean | null = toValue;
+      if (toValue !== null && field.type === 'boolean') {
+        if (toValue !== YES && toValue !== NO) return { refuse: 'Unknown value' };
+        value = toValue === YES;
+      } else if (toValue !== null && !field.options.some((o) => o.id === toValue)) {
+        return { refuse: 'Unknown option' };
+      }
+      patch.fieldValues = { [field.id]: value };
+    } else if (group === 'agent') patch.assignedAgentId = toValue;
     else if (group === 'milestone') patch.milestoneId = toValue;
     else if (group === 'priority') {
       if (!(PRIORITIES as readonly string[]).includes(toValue ?? '')) return { refuse: 'Unknown priority' };
