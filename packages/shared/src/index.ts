@@ -1845,7 +1845,7 @@ export const ListTasksInput = z.object({
     .min(1)
     .max(50)
     .optional()
-    .describe('Only the direct children of this parent task (task id), or "none" for top-level tasks.'),
+    .describe('Only the direct children of this parent task (task id or task key AWM-12), or "none" for top-level tasks.'),
   due: z
     .enum(['overdue', 'soon', 'none', 'any'])
     .optional()
