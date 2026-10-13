@@ -1,3 +1,4 @@
+import type { SearchKind, SearchMode } from '@awm/shared';
 import type { MaybeListView, TaskPageParams } from '@/lib/tasks/taskPages';
 
 export const keys = {
@@ -146,8 +147,8 @@ export const keys = {
   document: (documentId: string, version: number) => ['document', documentId, version] as const,
   /** Every search of the command palette (refetched after a palette action changes a task). */
   searches: () => ['search'] as const,
-  /** Full-text search across projects (`GET /api/search?q=`): child of searches(). */
-  search: (q: string) => ['search', q] as const,
+  /** Search across projects (`GET /api/search?q=&mode=&kinds=`): child of searches(); kinds sorted and comma-joined (empty = all kinds). */
+  search: (q: string, mode: SearchMode, kinds: readonly SearchKind[] = []) => ['search', q, mode, [...kinds].sort().join(',')] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
   /** `GET /api/overview?view=summary` (child of `overview()`, so its invalidations cover it). */
