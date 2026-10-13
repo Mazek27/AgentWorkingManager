@@ -9,15 +9,19 @@ import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { CheckIcon, QuestionIcon } from '@/components/common/BadgeIcons';
+import { Breadcrumb } from '@/components/common/Breadcrumb';
 import { Badge } from '@/components/ui/Badge';
 import { Button, buttonVariants } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
+import { Icon } from '@/components/ui/Icon';
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
 import { Tip } from '@/components/ui/Tooltip';
 import { OptionButtons } from '@/components/inbox/OptionButtons';
-import { TaskSummaryCards } from '@/components/inbox/TaskSummaryCards';
+import { LatestNoteCard } from '@/components/inbox/LatestNoteCard';
+import { SubtaskProgressCard } from '@/components/inbox/SubtaskProgressCard';
+import { TaskChipsCard } from '@/components/inbox/TaskChipsCard';
 import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
 import { agentState } from '@/lib/agents/agents';
@@ -26,8 +30,8 @@ import { taskPath } from '@/lib/nav/hrefs';
 
 /**
  * Right pane of the Inbox: breadcrumb + status chip + "Open task", the asker line, the question, the option
- * buttons (a click picks, again unpicks), the note textarea, Send answer / Skip for now /
- * Dismiss (asks first), then the task summary cards (`useTask`). An answered question renders read-only with its
+ * buttons (a click picks, again unpicks), the note textarea, Send / Skip /
+ * Cancel the question (asks first), then the task summary cards (`useTask`). An answered question renders read-only with its
  * answer. Mount with `key={question.id}` so the draft resets per question.
  */
 export function QuestionDetail({
@@ -70,24 +74,21 @@ export function QuestionDetail({
   return (
     <section aria-label="Selected question" className="flex min-w-0 flex-[2_1_520px] flex-col gap-5 px-5 py-6 md:px-8 md:py-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-[13px] text-muted">
-          <Link to={`/projects/${question.projectId}`} className="hover:underline">
-            {question.projectName}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link to={taskHref} className="font-semibold text-fg hover:underline">
-            {title}
-          </Link>
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <Breadcrumb
+            items={[
+              { label: question.projectName, to: `/projects/${question.projectId}` },
+              ...(task.data?.key ? [{ label: task.data.key, to: taskHref, mono: true }] : []),
+              { label: <span className="font-semibold text-fg">{title}</span> },
+            ]}
+          />
           {status && <StatusBadge status={status} />}
-          {task.data?.key && (
-            <Badge tone="neutral" mono ring>
-              {task.data.key}
-            </Badge>
-          )}
         </div>
-        <Link to={taskHref} className={buttonVariants({ variant: 'link' })}>
-          Open task
-        </Link>
+        <Tip content="Open task">
+          <Link to={taskHref} aria-label="Open task" className={buttonVariants({ variant: 'icon' })}>
+            <Icon name="external" className="size-3.5" />
+          </Link>
+        </Tip>
       </div>
 
       <div className="flex flex-wrap items-center gap-2" data-testid="question-header-chips">
@@ -163,27 +164,30 @@ export function QuestionDetail({
           />
           <MutationError error={answer.error} conflict={QUESTION_CONFLICT_TEXT} />
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button type="submit" variant="primary" size="lg" disabled={busy || !text}>
-              {answer.isPending ? 'Sending...' : 'Send answer'}
-            </Button>
-            <Button className="min-h-10 px-4" disabled={busy} onClick={onSkip}>
-              Skip for now
-            </Button>
-            <span className="text-[13px] text-muted">
-              {askerState && askerState !== 'live'
-                ? 'The agent is offline; it sees the answer on its next call.'
-                : 'The agent resumes as soon as you answer.'}
-            </span>
-            <Tip content="Cancel the question">
-              <Button variant="link" className="ml-auto" disabled={busy} onClick={() => dismiss.ask()}>
-                {cancel.isPending ? 'Dismissing...' : 'Dismiss'}
-              </Button>
+            <Tip content={askerState && askerState !== 'live' ? 'The agent is offline; it sees the answer on its next call.' : 'The agent resumes as soon as you answer.'}>
+              <span className="inline-flex">
+                <Button type="submit" variant="primary" size="lg" disabled={busy || !text}>
+                  {answer.isPending ? 'Sending...' : 'Send'}
+                </Button>
+              </span>
             </Tip>
+            <Button className="min-h-10 px-4" disabled={busy} onClick={onSkip}>
+              Skip
+            </Button>
+            <Button variant="link" className="ml-auto" disabled={busy} onClick={() => dismiss.ask()}>
+              {cancel.isPending ? 'Cancelling...' : 'Cancel the question'}
+            </Button>
           </div>
         </form>
       )}
 
-      <TaskSummaryCards task={task.data} />
+      {task.data && (
+        <div className="grid max-w-[720px] grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3.5">
+          <TaskChipsCard task={task.data} />
+          <SubtaskProgressCard task={task.data} />
+          <LatestNoteCard task={task.data} className="col-span-full" />
+        </div>
+      )}
       <DismissQuestionDialog question={question} actions={actions} onResolved={onResolved} />
     </section>
   );

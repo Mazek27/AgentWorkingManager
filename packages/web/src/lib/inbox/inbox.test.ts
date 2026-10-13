@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  answerMayBeMoot,
   answeredOption,
   composeAnswer,
   latestNoteParagraph,
@@ -149,5 +150,14 @@ describe('answeredOption', () => {
     expect(answeredOption(options, 'Skip them all')).toBeNull();
     expect(answeredOption(null, 'Skip')).toBeNull();
     expect(answeredOption(options, null)).toBeNull();
+  });
+});
+
+describe('answerMayBeMoot', () => {
+  it('is true only for a stale asker', () => {
+    expect(answerMayBeMoot('stale')).toBe(true);
+    expect(answerMayBeMoot('idle')).toBe(false);
+    expect(answerMayBeMoot('live')).toBe(false);
+    expect(answerMayBeMoot(null)).toBe(false);
   });
 });
