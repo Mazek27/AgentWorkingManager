@@ -58,8 +58,6 @@ export const keys = {
   trash: (projectId: string) => ['trash', projectId] as const,
   /** Badge counts of the project (`GET /api/projects/:id/counts`): trash, archived, tasks per status. */
   projectCounts: (projectId: string) => ['projectCounts', projectId] as const,
-  /** Unread notification count without the feed (`GET /api/me/notifications/unread-count`): child of notifications(). */
-  unreadCount: () => ['notifications', 'unread-count'] as const,
   activity: (projectId: string) => ['activity', projectId] as const,
   /** Prefix of both paged activity variants of a task (`activity.added` with the task invalidates it). */
   taskActivityOf: (id: string) => ['task-activity', id] as const,

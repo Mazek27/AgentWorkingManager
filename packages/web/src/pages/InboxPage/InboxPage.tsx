@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAgents, useMe, useOverviewSummary, useProjects, useQuestionsAcross, type QuestionWithProject } from '@/api/queries';
-import { useUnreadCount } from '@/api/queries/notifications';
+import { useNotificationFeed } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
 import { NotificationFeed } from '@/components/notifications/NotificationFeed';
 import { Counter } from '@/components/ui/Counter';
@@ -35,7 +35,7 @@ export function InboxPage() {
   const [view, setView] = useSearchParamState<'questions' | 'notifications'>('tab', (raw) => (raw === 'notifications' ? 'notifications' : 'questions'), {
     default: 'questions',
   });
-  const unreadNotifications = useUnreadCount().data?.unreadCount ?? 0;
+  const unreadNotifications = useNotificationFeed({ unread: true }).data?.pages[0]?.unreadCount ?? 0;
   const requested = params.get('question');
   const questions = useQuestionsAcross(tab === 'review' ? 'open' : tab);
   const projects = useProjects();
