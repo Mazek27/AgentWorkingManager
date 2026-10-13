@@ -121,7 +121,7 @@ describe('GraphPage', () => {
       [[...keys.tasks('p1'), { milestone: 'm1' }], [graphTask('x', { title: 'In v1', milestoneId: 'm1' })]],
       [keys.milestones('p1'), milestones],
     ]);
-    expect(html).toMatch(/row-start-1 min-w-0 truncate"><span[^>]*>Milestone: v1\.0</);
+    expect(html).toMatch(/min-w-0 truncate"><span[^>]*>Milestone: v1\.0</);
     expect(html).toContain('In v1');
   });
 
