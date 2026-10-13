@@ -1,22 +1,29 @@
-import type { PrStatus } from '@awm/shared';
+import type { PrSource, PrStatus } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
 import { PrStatusChip } from '@/components/task/PrStatusChip';
 import { RemoveButton } from '@/components/task/RemoveButton';
-import { prLabel } from '@/lib/links/prs';
+import { prLabel, prSourceText } from '@/lib/links/prs';
+
+/** Tooltip of a chip: the URL, plus how it was linked when that was automatic. */
+function tipFor(url: string, prSources: PrSource[], now: number): string {
+  const how = prSourceText(prSources.find((s) => s.url === url), now);
+  return how ? `${url}\n${how}` : url;
+}
 
 /**
- * "Pull requests" group of the task's links: one accent chip per PR (`PR #12`, full URL as tooltip), opening in a new
- * tab, followed by its status chip when `statuses` has one (state + CI, see PrStatusChip), with an unlink `x` after
- * each chip when `onRemove` is set. `onRefresh` adds an icon-only Refresh button to the heading (refetch from GitHub).
+ * "Pull requests" group of the task's links: one accent chip per PR (`PR #12`, full URL as tooltip plus how it was
+ * linked when that was automatic, from `prSources`), opening in a new tab, followed by its status chip when `statuses`
+ * has one (state + CI, see PrStatusChip), with an unlink `x` after each chip when `onRemove` is set. `onRefresh` adds an icon-only Refresh button to the heading (refetch from GitHub).
  */
 export function PrChips({
   prs,
   idPrefix,
   onRemove,
   removing = false,
+  prSources = [],
   statuses,
   onRefresh,
   refreshing = false,
@@ -25,11 +32,14 @@ export function PrChips({
   idPrefix: string;
   onRemove?: (url: string) => void;
   removing?: boolean;
+  /** How each PR was linked (`TaskDetail.prSources`); a PR without a row is manual and gets no source tip. */
+  prSources?: PrSource[];
   /** Cached PR status rows (`TaskDetail.prStatuses`); a PR without a row shows no status chip. */
   statuses?: readonly PrStatus[];
   onRefresh?: () => void;
   refreshing?: boolean;
 }) {
+  const now = Date.now();
   const headingId = `${idPrefix}-prs-heading`;
   const byUrl = new Map((statuses ?? []).map((s) => [s.url, s]));
   return (
@@ -57,7 +67,7 @@ export function PrChips({
           const status = byUrl.get(url);
           return (
             <li key={url} className="inline-flex items-center gap-1">
-              <Badge tone="accent" tip={url}>
+              <Badge tone="accent" tip={tipFor(url, prSources, now)}>
                 <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
                   <Icon name="git-pull-request" className="size-3" />
                   {prLabel(url)}
