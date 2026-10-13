@@ -33,6 +33,10 @@ RUN pnpm build
 # ---------- prod-deps: production node_modules only ----------
 FROM deps AS prod-deps
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --prod
+# sqlite-vec ships its loadable extension as a per-platform optional dependency (sqlite-vec-linux-x64 / -arm64, glibc,
+# fine on bookworm-slim). The server runs without it (FTS only), so fail the build here rather than lose semantic
+# search silently when the platform package was not installed.
+RUN cd packages/server && node -e "import('sqlite-vec').then((m) => console.log('sqlite-vec:', m.getLoadablePath()))"
 
 # ---------- runtime ----------
 FROM base AS runtime

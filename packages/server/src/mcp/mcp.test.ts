@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { Hono } from 'hono';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AWM_PROTOCOL_VERSION,
   CreateTasksResultSchema,
@@ -130,6 +130,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'list_templates',
         'post_message',
         'read_messages',
+        'recall',
         'register_agent',
         'release_task',
         'restore_task',
@@ -1326,6 +1327,47 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(await errorText('propose_decision', { projectId, agentId, title: 'x', decision: 'y', taskId: 'nope' })).toBe('Task not found: nope');
       expect(await errorText('propose_decision', { projectId, agentId, title: '', decision: 'y' })).toMatch(/Invalid input|validation/);
       expect(await errorText('list_decisions', { projectId: 'nope' })).toBe('Project not found: nope');
+    });
+  });
+
+  describe('recall', () => {
+    type Hit = { kind: string; taskKey: string | null; taskId: string | null; title: string; snippet: string; context?: Record<string, string | number> };
+    type Recalled = { mode: string; hits: Hit[] };
+
+    it('finds tasks and handoffs by keyword (fts), with handoff context, no control marks, kinds and limit', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'rc1', project: 'recall-a' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Quokkaflux pipeline' });
+      await call('claim_task', { taskId: t.id, agentId });
+      await call('update_task', { taskId: t.id, agentId, status: 'done', summary: { changed: 'Rebuilt the quokkaflux importer', remaining: 'monitor quokkaflux lag' } });
+      await call('propose_decision', { projectId, agentId, title: 'Quokkaflux queue choice', decision: 'Use a table as the quokkaflux queue' });
+      for (let i = 0; i < 3; i++) await call('create_task', { projectId, agentId, title: `Quokkaflux extra ${i}` });
+
+      const all = await call<Recalled>('recall', { query: 'quokkaflux', projectId, agentId, limit: 20 });
+      expect(all.mode).toBe('fts');
+      expect(all.hits.map((h) => h.kind)).toEqual(expect.arrayContaining(['task', 'handoff', 'decision']));
+      const blob = JSON.stringify(all.hits);
+      expect(blob).not.toMatch(/[\u0002\u0003]/);
+      expect(blob).toContain('**');
+      const handoff = all.hits.find((h) => h.kind === 'handoff')!;
+      expect(handoff).toMatchObject({ taskId: t.id, context: { changed: 'Rebuilt the quokkaflux importer', remaining: 'monitor quokkaflux lag' } });
+      expect(handoff.taskKey).toMatch(/-\d+$/);
+      expect(all.hits.find((h) => h.kind === 'decision')?.context).toMatchObject({ number: 1, status: 'proposed', decision: 'Use a table as the quokkaflux queue' });
+
+      const onlyHandoffs = await call<Recalled>('recall', { query: 'quokkaflux', kinds: ['handoff'] });
+      expect(onlyHandoffs.hits.length).toBeGreaterThan(0);
+      expect(onlyHandoffs.hits.every((h) => h.kind === 'handoff')).toBe(true);
+      expect((await call<Recalled>('recall', { query: 'quokkaflux', projectId, limit: 2 })).hits).toHaveLength(2);
+      expect((await call<Recalled>('recall', { query: 'zzznomatchzzz' })).hits).toEqual([]);
+    });
+
+    it('asks for a query vector (hybrid, falls back to fts) and rejects bad input', async () => {
+      const spy = vi.spyOn(services.embeddings, 'embedQuery').mockResolvedValue(null);
+      await call('recall', { query: 'anything' });
+      expect(spy).toHaveBeenCalled();
+      spy.mockRestore();
+      const res = (await client.callTool({ name: 'recall', arguments: { query: 'x', limit: 99 } })) as CallToolResult;
+      expect(res.isError).toBe(true);
+      expect((await call<Recalled>('recall', { query: 'x', projectId: 'nope' })).hits).toEqual([]);
     });
   });
 

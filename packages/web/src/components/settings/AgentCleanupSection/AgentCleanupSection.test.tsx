@@ -16,6 +16,7 @@ const project = (agentCleanup: Project['agentCleanup']): Project => ({
   definitionOfDone: [],
   reviewRequired: false,
   requireCriteria: false,
+  prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',
