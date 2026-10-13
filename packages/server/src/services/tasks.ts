@@ -42,7 +42,7 @@ import {
   type Trash,
   type UpdateTaskInput,
 } from '@awm/shared';
-import { decisions, labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
+import { decisions, labels, projects, subtasks, taskCriteria, taskDependencies, taskLabels, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -84,6 +84,7 @@ import {
   rawSummaryOf,
   recentHandoffs,
   subtasksOf,
+  criteriaOf,
   summaryOf,
   taskFilterWhere,
   taskIndexOf,
@@ -316,8 +317,7 @@ export function createTasksService(
       summary: summaryOf(db, id),
       ...taskLinksOf(db, id),
       subtasks: subs,
-      // Placeholder until the criteria service lands (CONTRACT "Acceptance criteria").
-      criteria: [],
+      criteria: criteriaOf(db, id),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       questions: questionsOf(db, id),
@@ -744,6 +744,9 @@ export function createTasksService(
     for (const l of taskLabelList) db.insert(taskLabels).values({ taskId: task.id, labelId: l.id, createdAt: ts }).run();
     // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
     const steps = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])].map(subtaskSpecOf);
+    // Acceptance criteria, all unticked (CONTRACT "Acceptance criteria"). The single merge point: explicit texts first;
+    // template criteria (a later ticket) are appended here.
+    const criteriaTexts = [...(input.criteria ?? [])];
     const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
     deps.activity.record(
       {
@@ -752,6 +755,7 @@ export function createTasksService(
         payload: {
           title: task.title,
           subtaskCount: steps.length,
+          ...(criteriaTexts.length > 0 ? { criteriaCount: criteriaTexts.length } : {}),
           status: task.status,
           priority: task.priority,
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
@@ -776,6 +780,9 @@ export function createTasksService(
         { emit: false },
       );
       return sub.id;
+    });
+    criteriaTexts.forEach((text, i) => {
+      db.insert(taskCriteria).values({ id: newId(), taskId: task.id, text, done: false, position: i + 1, createdAt: ts, updatedAt: ts }).run();
     });
     return { task, subtaskIds };
   };
@@ -1269,7 +1276,8 @@ export function createTasksService(
     /**
      * Copies the task as a new `todo` task at the end of the project (CONTRACT "Cloning"): title (`input.title`, default
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
-     * it; null = none), prerequisites and the live subtasks (title, estimate, model; all `todo`). Not copied: status,
+     * it; null = none), prerequisites, the live subtasks (title, estimate, model; all `todo`) and the acceptance criteria
+     * (texts, all unticked). Not copied: status,
      * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check. Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
      */
@@ -1293,6 +1301,7 @@ export function createTasksService(
             ...(cur.description !== null ? { description: cur.description } : {}),
             status: 'todo',
             subtasks: steps,
+            criteria: criteriaOf(db, id).map((c) => c.text),
             ...(milestoneId ? { milestoneId } : {}),
             priority: cur.priority,
             ...(cur.estimate !== null ? { estimate: cur.estimate } : {}),

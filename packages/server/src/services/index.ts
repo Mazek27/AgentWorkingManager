@@ -20,6 +20,7 @@ import { createQuestionsService } from './questions.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
 import { createSubtasksService } from './subtasks.js';
+import { createCriteriaService } from './criteria.js';
 import { createTasksService } from './tasks.js';
 import { createLabelsService } from './labels.js';
 import { createViewsService } from './views.js';
@@ -52,6 +53,7 @@ export type { CancelReason, QuestionsService, WaitResult } from './questions.js'
 export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
 export type { SearchService } from './search.js';
 export type { SubtasksService } from './subtasks.js';
+export type { CriteriaService } from './criteria.js';
 export type { TasksService } from './tasks.js';
 export type { LabelsService } from './labels.js';
 export type { ViewsService } from './views.js';
@@ -106,6 +108,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     messages,
   });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
+  const criteria = createCriteriaService(ctx, { activity, agents });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
   const search = createSearchService(ctx);
@@ -124,6 +127,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     agents,
     tasks,
     subtasks,
+    criteria,
     questions,
     messages,
     templates,
