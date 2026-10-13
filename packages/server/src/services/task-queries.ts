@@ -659,6 +659,14 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
       : filter.milestone === 'none'
         ? isNull(tasks.milestoneId)
         : eq(tasks.milestoneId, filter.milestone),
+    filter.parent === undefined
+      ? undefined
+      : filter.parent === 'none'
+        ? sql`(${tasks.parentId} IS NULL OR NOT EXISTS (SELECT 1 FROM ${tasks} AS par WHERE par.id = ${tasks.parentId} AND par.deleted_at IS NULL))`
+        : eq(tasks.parentId, filter.parent),
+    filter.epic
+      ? sql`EXISTS (SELECT 1 FROM ${tasks} AS kid WHERE kid.parent_id = ${tasks.id} AND kid.deleted_at IS NULL)`
+      : undefined,
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
     filter.deleted ? isNotNull(tasks.deletedAt) : liveTask,
