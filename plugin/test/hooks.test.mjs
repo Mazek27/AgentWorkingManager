@@ -2583,6 +2583,32 @@ describe('push-gate', () => {
     expect((await run('gh pr merge 1')).stdout).toBe('');
   });
 
+  it('unticked acceptance criteria: pr-merge only, at most 3 texts; none when all ticked or the field is absent', async () => {
+    const criteria = [
+      { id: 'c1', text: 'Export works', done: true },
+      { id: 'c2', text: 'Offline mode', done: false },
+      { id: 'c3', text: 'Docs', done: false },
+      { id: 'c4', text: 'Perf', done: false },
+      { id: 'c5', text: 'Audit', done: false },
+    ];
+    serve({ ...clean(), criteria });
+    expect((await run('git push')).stdout).toBe('');
+    expect((await run('gh pr create')).stdout).toBe('');
+    expect(out(await run('gh pr merge 1')).additionalContext).toContain(
+      "4 acceptance criteria not ticked: 'Offline mode', 'Docs', 'Perf', ...",
+    );
+    serve({ ...clean(), criteria: criteria.map((c) => ({ ...c, done: true })) });
+    expect((await run('gh pr merge 1')).stdout).toBe('');
+    serve(clean());
+    expect((await run('gh pr merge 1')).stdout).toBe('');
+    // gate: "block" denies the merge for unticked criteria, then the settings go back to warn.
+    serve({ ...clean(), criteria: [criteria[1]] });
+    const settings = join(cwd, '.claude', 'awm.json');
+    writeFileSync(settings, JSON.stringify({ gate: 'block' }));
+    expect(out(await run('gh pr merge 1', { cwd })).permissionDecision).toBe('deny');
+    writeFileSync(settings, JSON.stringify({ gate: 'warn' }));
+  });
+
   it('block mode denies with the reason; warn stays the default and for invalid settings', async () => {
     serve({ ...clean(), openQuestions: 1 });
     const settings = join(cwd, '.claude', 'awm.json');

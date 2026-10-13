@@ -81,6 +81,18 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'document.deleted':
       what = `deleted document "${str(d, 'name') ?? '?'}" from${on}`;
       break;
+    case 'criterion.added':
+      what = `added criterion "${str(d, 'text') ?? '?'}" to${on}`;
+      break;
+    case 'criterion.updated': {
+      const changed = Array.isArray(d.changed) ? d.changed : [];
+      const verb = changed.includes('done') ? (d.done === true ? 'ticked' : 'unticked') : 'edited';
+      what = `${verb} criterion "${str(d, 'text') ?? '?'}" on${on}`;
+      break;
+    }
+    case 'criterion.removed':
+      what = `removed criterion "${str(d, 'text') ?? '?'}" from${on}`;
+      break;
     case 'question.asked':
       what = `asked a question on${on}`;
       break;

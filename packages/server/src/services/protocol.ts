@@ -41,6 +41,7 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
     projectNotes: r.projectNotes,
     decisions: r.decisions,
     reviewRequired: r.project.reviewRequired,
+    requireCriteria: r.project.requireCriteria,
     gates: r.project.gates,
     users: r.users,
     templates: r.templates,

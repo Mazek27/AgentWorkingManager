@@ -286,6 +286,16 @@ describe('describeActivity (time travel)', () => {
   });
 });
 
+describe('describeActivity (criteria)', () => {
+  it('describes added, ticked, unticked, edited and removed criteria', () => {
+    expect(describeActivity(row('criterion.added', { text: 'Works' }))).toBe('added criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['done'], done: true }))).toBe('ticked criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['done'], done: false }))).toBe('unticked criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['text'] }))).toBe('edited criterion "Works"');
+    expect(describeActivity(row('criterion.removed', { text: 'Works' }))).toBe('removed criterion "Works"');
+  });
+});
+
 describe('describeActivity (pr.linked)', () => {
   it('names the PR, the key and where it matched', () => {
     expect(describeActivity(row('pr.linked', { url: 'u', number: 12, matchedKey: 'AWM-12', matchedIn: 'branch' }))).toBe('PR #12 linked by key AWM-12 (branch)');
