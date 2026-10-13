@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { InfiniteData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import type { NotificationFeed, ProjectWithCounts } from '@awm/shared';
-import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
+import { useNotificationFeed } from '@/api/queries/notifications';
 import { useMe } from '@/api/queries/users';
 import {
   NOTIFY_PREFS_KEY,
@@ -95,16 +96,15 @@ export function showNotification(spec: Pick<NotificationSpec, 'title' | 'body' |
   }
 }
 
-const LATEST_PATH = '/api/me/notifications?unread=1&limit=20';
-
 /**
  * Mount once inside the router (Layout): turns live events into desktop notifications according to the prefs.
  * Bursts of the same kind on one task within 500 ms become one notification.
  *
  * Anonymous: the browser classifies `activity.added` hints. Signed in: the server decides (watchers, personal
- * settings), so the toasts come from the user's feed: a `notification.changed` event refetches the unread rows and
- * each row not shown before becomes one toast (rows already unread at sign-in are never toasted); the local `kinds`
- * switches are ignored, `enabled` / `onlyWhenHidden` / `sound` apply.
+ * settings), so the toasts come from the user's feed: the unread feed query of the shell (`useNotificationFeed`,
+ * refetched by `notification.changed`, so one event costs one fetch) is watched in the query cache and each row not
+ * shown before becomes one toast (rows already unread at sign-in are never toasted); the local `kinds` switches are
+ * ignored, `enabled` / `onlyWhenHidden` / `sound` apply.
  */
 export function useNotifier(): void {
   const qc = useQueryClient();
@@ -113,6 +113,8 @@ export function useNotifier(): void {
   navigateRef.current = navigate;
   const me = useMe();
   const userId = me.data?.user?.id ?? null;
+  // The same query as the shell's unread badge (one cache entry, one request); disabled for anonymous viewers.
+  useNotificationFeed({ unread: true });
 
   useEffect(() => {
     const coalescer = createCoalescer((spec) => {
@@ -124,23 +126,31 @@ export function useNotifier(): void {
     });
     let disposed = false;
     const seen = new Set<string>();
-    const latest = () => apiFetch<NotificationFeed>(LATEST_PATH).then((f) => f.notifications);
-    // The first fetch only seeds `seen`.
-    const seeded: Promise<unknown> = userId ? latest().then((rows) => takeNewNotifications(rows, seen), () => undefined) : Promise.resolve();
-    const unsubscribe = subscribeLiveEvents((ev) => {
-      if (userId) {
-        if (ev.type !== 'notification.changed' || (ev.userId && ev.userId !== userId)) return;
-        void seeded
-          .then(latest)
-          .then((rows) => {
-            // Rows are marked seen even while the toasts are off, so enabling them later shows only new ones.
-            const fresh = takeNewNotifications(rows, seen);
-            if (disposed || !getPrefs().enabled) return;
-            for (const row of fresh) coalescer.push(specFromNotification(row));
-          })
-          .catch(() => undefined);
+    const feedKey = keys.notificationFeed(true);
+    // Newest-first rows of the first page; the first read only seeds `seen`.
+    let seeded = false;
+    const consume = () => {
+      const rows = qc.getQueryData<InfiniteData<NotificationFeed>>(feedKey)?.pages[0]?.notifications;
+      if (!rows) return;
+      const fresh = takeNewNotifications(rows, seen);
+      if (!seeded) {
+        seeded = true;
         return;
       }
+      // Rows are marked seen even while the toasts are off, so enabling them later shows only new ones.
+      if (disposed || !getPrefs().enabled) return;
+      for (const row of fresh) coalescer.push(specFromNotification(row));
+    };
+    let stopCache = () => {};
+    if (userId) {
+      consume();
+      stopCache = qc.getQueryCache().subscribe((ev) => {
+        const k: readonly unknown[] = ev.query.queryKey;
+        if (ev.type === 'updated' && ev.action.type === 'success' && k.length === feedKey.length && k.every((part, i) => part === feedKey[i])) consume();
+      });
+    }
+    const unsubscribe = subscribeLiveEvents((ev) => {
+      if (userId) return;
       if (ev.type !== 'activity.added' || !ev.activity) return;
       const prefs = getPrefs();
       if (!prefs.enabled) return;
@@ -151,6 +161,7 @@ export function useNotifier(): void {
     return () => {
       disposed = true;
       unsubscribe();
+      stopCache();
       coalescer.dispose();
     };
   }, [qc, userId]);
