@@ -1,47 +1,59 @@
-import { Link } from 'react-router';
+import { useState } from 'react';
 import type { MilestoneWithCounts } from '@awm/shared';
-import { milestoneTasksHref } from '@/lib/nav/hrefs';
-import { Button } from '@/components/ui/Button';
-import { ProgressBar } from '@/components/ui/ProgressBar';
+import { useMilestoneForecast } from '@/api/queries';
+import { Icon } from '@/components/ui/Icon';
+import { StatusStackBar } from '@/components/ui/StatusStackBar';
 import { Tip } from '@/components/ui/Tooltip';
+import { localToday, shortDate } from '@/lib/tasks/dueDate';
 import { MilestoneCaption } from '@/components/milestones/MilestoneCaption';
-import { MilestoneBurnDown } from '@/components/milestones/MilestoneBurnDown';
+import { milestoneProgressText } from '@/components/milestones/MilestoneForm/milestoneProgressText';
 import { MilestoneRiskChip } from '@/components/milestones/MilestoneRiskChip';
 import { MilestoneTasks } from '@/components/milestones/MilestoneTasks';
+import { MilestoneTaskList } from '@/components/milestones/MilestoneTasks/MilestoneTaskList';
 
 /**
- * One milestone: name + risk chip, description, progress bar, caption (done of total · ETA, open / blocked chips); click = edit; "Show tasks" link; the
- * expandable "Tasks (N)" list under it.
+ * One milestone, full-bleed: flag, name (edit button), due date, risk chip; description; 6px status bar; caption
+ * (done of total, ETA, open / blocked chips, Show / Hide tasks toggle); the task panel below while open. The forecast
+ * is fetched once here and handed to the chip and the caption.
  */
-export function MilestoneRow({ projectId, milestone: m, onEdit }: { projectId: string; milestone: MilestoneWithCounts; onEdit: () => void }) {
+export function MilestoneRow({
+  projectId,
+  milestone: m,
+  onEdit,
+  defaultOpen = false,
+}: {
+  projectId: string;
+  milestone: MilestoneWithCounts;
+  onEdit: () => void;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const { total, done } = m.taskCounts;
+  const { data: forecast } = useMilestoneForecast(projectId, m.id, m.dueDate !== null && done < total);
   return (
-    <li className="flex flex-col">
-      <div className="flex items-center gap-3 px-3.5 py-2.5">
-        <Tip content="Edit milestone">
-          <button type="button" className="min-w-0 flex-1 rounded-ctl text-left transition-colors hover:bg-bg" onClick={onEdit}>
-            <span className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate font-semibold">{m.name}</span>
-              <MilestoneRiskChip projectId={projectId} milestone={m} />
-            </span>
-            {m.description && <span className="block truncate text-xs text-muted">{m.description}</span>}
-            {m.taskCounts.total > 0 && (
-              <span className="mt-1 block max-w-[220px]">
-                <ProgressBar counts={m.taskCounts} />
-              </span>
-            )}
-            <span className="mt-1 block">
-              <MilestoneCaption projectId={projectId} milestone={m} />
-            </span>
-          </button>
-        </Tip>
-        <Tip content="Open the List tab filtered by this milestone">
-          <Button asChild className="shrink-0">
-            <Link to={milestoneTasksHref(projectId, m.id)}>Show tasks</Link>
-          </Button>
-        </Tip>
+    <li className="flex flex-col gap-2 px-5 py-3.5">
+      <div className="flex items-center gap-2">
+        <span className="shrink-0 text-muted">
+          <Icon name="flag" />
+        </span>
+        <span className="flex min-w-0 flex-1">
+          <Tip content="Edit milestone">
+            <button type="button" className="min-w-0 truncate rounded-ctl text-left text-[14px] font-semibold hover:underline" onClick={onEdit}>
+              {m.name}
+            </button>
+          </Tip>
+        </span>
+        {m.dueDate && <span className="shrink-0 text-xs text-muted">due {shortDate(m.dueDate, localToday())}</span>}
+        <MilestoneRiskChip milestone={m} forecast={forecast} />
       </div>
-      <MilestoneTasks projectId={projectId} milestone={m} />
-      {m.taskCounts.total > 0 && <MilestoneBurnDown projectId={projectId} milestone={m} />}
+      {m.description && <p className="truncate text-xs text-muted">{m.description}</p>}
+      {total > 0 && <StatusStackBar values={m.taskCounts} palette="projects" size="xs" label={milestoneProgressText(m.taskCounts)} className="w-full" />}
+      <MilestoneCaption
+        milestone={m}
+        forecast={forecast}
+        action={total > 0 ? <MilestoneTasks milestoneId={m.id} open={open} onToggle={() => setOpen((o) => !o)} /> : undefined}
+      />
+      {open && <MilestoneTaskList id={`milestone-tasks-${m.id}`} projectId={projectId} milestone={m} />}
     </li>
   );
 }

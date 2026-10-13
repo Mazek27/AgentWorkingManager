@@ -31,3 +31,15 @@ const COUNT_LABELS: Record<Status, string> = {
 export function taskCountsRow(counts: Partial<Record<Status, number>>): string[] {
   return STATUS_ORDER.filter((s) => (counts[s] ?? 0) > 0).map((s) => `${counts[s]} ${COUNT_LABELS[s]}`);
 }
+
+/** Orphaned (agent went stale) open tasks per project id, for the `N orphaned` chip of the project card; projects without any are absent. */
+export function orphanedByProject(
+  tasks: ReadonlyArray<{ projectId: string; orphaned: boolean; status: Status }>,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const t of tasks) {
+    if (!t.orphaned || t.status === 'done') continue;
+    out.set(t.projectId, (out.get(t.projectId) ?? 0) + 1);
+  }
+  return out;
+}

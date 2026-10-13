@@ -1,4 +1,5 @@
 import { projectRoots, type Agent } from '@awm/shared';
+import { DashedCircleIcon } from '@/components/common/BadgeIcons';
 import { Link } from 'react-router';
 import type { ProjectWithCounts } from '@/api/queries';
 import { agentsSummary, lastActiveAt } from '@/lib/agents/agents';
@@ -25,10 +26,13 @@ export function ProjectCard({
   project,
   agents = [],
   now = Date.now(),
+  orphaned = 0,
 }: {
   project: ProjectWithCounts;
   agents?: ReadonlyArray<Agent>;
   now?: number;
+  /** Open tasks whose agent went stale (`orphanedByProject`); the red chip is hidden at 0. */
+  orphaned?: number;
 }) {
   const c = project.taskCounts;
   // With several checkouts (CONTRACT "Root paths") the one for this browser's OS; the tooltip lists them all.
@@ -89,6 +93,17 @@ export function ProjectCard({
           </Badge>
         )}
         <ProjectVisibilityBadge visibility={project.visibility} chip />
+        {orphaned > 0 && (
+          <Badge
+            tone="red"
+            semantic
+            icon={<DashedCircleIcon />}
+            className="ml-auto"
+            tip="Tasks whose agent stopped responding; another agent can claim them"
+          >
+            {orphaned} orphaned
+          </Badge>
+        )}
       </span>
       <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-divider pt-3 text-[13px] text-muted">
         <span className="inline-flex min-w-0 items-center gap-1.5">

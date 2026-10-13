@@ -1,11 +1,11 @@
 import type { Invite, InviteResult, InviteStatus } from '@awm/shared';
 import { useResendInvite } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
-import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { CheckIcon } from '@/components/common/BadgeIcons';
 import type { BadgeProps } from '@/components/ui/Badge';
+import { inviteCaption } from '@/lib/agents/invites';
 import { ROLE_LABELS } from '@/lib/agents/users';
 
 /** State family: pending amber dot, accepted green check, expired neutral dot, revoked red dot. */
@@ -16,7 +16,10 @@ const STATUS_CHIP: Record<InviteStatus, Pick<BadgeProps, 'tone' | 'dot' | 'icon'
   revoked: { tone: 'red', dot: 'red' },
 };
 
-/** One invite: status, role, projects, e-mail, who and when, plus Resend (pending / expired) and Revoke (pending). */
+/**
+ * One invite (V15): mono e-mail (150px) · role chip · caption (`expires in 6 days` / `accepted 4d ago` / `expired 2d ago`) ·
+ * projects and issuer · status chip, then Resend (pending / expired) and Revoke (pending) at the row end.
+ */
 export function InviteRow({
   invite,
   now,
@@ -33,23 +36,19 @@ export function InviteRow({
   const resend = useResendInvite();
   const live = invite.status === 'pending';
   const canResend = live || invite.status === 'expired';
-  const showExpiry = live || invite.status === 'expired';
+  const detail = [invite.projects.length > 0 ? invite.projects.map((p) => p.name).join(', ') : 'no projects', invite.createdBy ? `by ${invite.createdBy.name}` : '']
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <li className="flex flex-col gap-1 border-t border-line px-4 py-3 first:border-t-0">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <li className="flex flex-col gap-1 border-t border-line py-2.5 first:border-t-0">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <span className="w-[150px] shrink-0 truncate font-mono text-xs">{invite.email ?? 'no e-mail'}</span>
+        <Badge>{ROLE_LABELS[invite.role]}</Badge>
+        <span className="text-xs text-muted">{inviteCaption(invite, now)}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted">{detail}</span>
         <Badge {...STATUS_CHIP[invite.status]} semantic>
           {invite.status}
         </Badge>
-        <Badge>{ROLE_LABELS[invite.role]}</Badge>
-        <span className="min-w-0 flex-1 truncate text-sm text-muted">
-          {invite.projects.length > 0 ? invite.projects.map((p) => p.name).join(', ') : 'no projects'}
-          {invite.email ? ` · ${invite.email}` : ''}
-        </span>
-        <span className="text-xs text-muted">
-          {invite.createdBy ? `by ${invite.createdBy.name} · ` : ''}
-          {live ? 'expires ' : invite.status === 'expired' ? 'expired ' : 'created '}
-          <RelativeTime iso={showExpiry ? invite.expiresAt : invite.createdAt} now={now} />
-        </span>
         {canResend && (
           <Button size="xs" disabled={resend.isPending} onClick={() => resend.mutate(invite.id, { onSuccess: onLink })}>
             Resend

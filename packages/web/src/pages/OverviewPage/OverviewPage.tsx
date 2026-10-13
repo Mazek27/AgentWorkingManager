@@ -38,7 +38,6 @@ export function OverviewPage() {
   const groups = groupOverviewTasks(data.tasks);
   const taskOf = currentTaskByAgent(data.tasks);
   const agents = visibleAgents(data.agents, taskOf, now);
-  const agentsById = new Map(data.agents.map((a) => [a.id, a]));
 
   return (
     <div className="flex flex-col gap-5">
@@ -46,8 +45,8 @@ export function OverviewPage() {
       <StatTiles counts={counts} />
       <ThroughputCard buckets={data.throughput} />
 
-      <div className="flex flex-wrap items-start gap-6">
-        <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
+      <div className="flex flex-wrap items-start gap-5">
+        <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-4">
           <MilestonesAtRisk milestones={data.atRiskMilestones} />
           {/* The overview is cross-project: one live board review card per project (hidden when it has no findings). */}
           {(projects.data ?? []).map((p) => (
@@ -62,7 +61,6 @@ export function OverviewPage() {
                 group={g}
                 tasks={groups.get(g)!}
                 questions={questions}
-                agentsById={agentsById}
                 now={now}
               />
             ))
@@ -73,7 +71,7 @@ export function OverviewPage() {
           taskOf={taskOf}
           questionsByAgent={byAgent}
           now={now}
-          className="min-w-0 flex-[1_1_300px]"
+          className="min-w-0 flex-[1_1_300px] lg:max-w-[300px]"
         />
       </div>
     </div>

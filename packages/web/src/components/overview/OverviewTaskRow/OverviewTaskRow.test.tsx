@@ -68,54 +68,49 @@ const render = (node: ReactElement) => renderToStaticMarkup(<MemoryRouter>{node}
 
 
 describe('OverviewTaskRow', () => {
-  it('quotes the question and links "Answer" to the Inbox only on needs-input rows', () => {
-    const html = render(<OverviewTaskRow task={task({ openQuestions: 1 })} group="needs_input" question={question} now={NOW} />);
-    expect(html).toContain('“Should unmapped labels be skipped?”');
-    expect(html).toContain('href="/inbox?question=q1"');
-    expect(html).toContain('>Answer<');
-    expect(html).toContain('href="/projects/p1/tasks/t1?focus=question"');
-    expect(html).toContain('worktree-ui · 4m');
-    expect(html).not.toContain('role="progressbar"');
-  });
-
-  it('shows a 140px progress bar and the assignee age on in-progress rows, no Answer button', () => {
-    const html = render(<OverviewTaskRow task={task()} group="in_progress" now={NOW} />);
-    expect(html).toContain('role="progressbar"');
-    expect(html).toContain('w-[140px]');
-    expect(html).toContain('3 / 5');
-    expect(html).toContain('worktree-ui · now');
-    expect(html).not.toContain('Answer');
-    expect(html).not.toContain('agent idle');
-  });
-
-  it('flags an idle assignee with the amber "agent idle" chip on blocked rows', () => {
-    const idle = agent({ name: 'reviewer', lastSeenAt: at(38 * MIN) });
+  it('shows key, linked title and bar; the needs-input chip links to the question; no project, quote or Answer', () => {
     const html = render(
-      <OverviewTaskRow task={task({ status: 'blocked', assignedAgent: idle, subtaskCounts: { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 } })} group="blocked" now={NOW} />,
+      <OverviewTaskRow task={task({ key: 'AWM-12', openQuestions: 1 })} group="needs_input" question={question} now={NOW} />,
     );
-    expect(html).toContain('agent idle');
-    // The shared AgentIdleBadge (Alert family: amber tint, 600, pause icon).
-    expect(html).toMatch(/<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*data-tip="reviewer has not called the server for 38m"[^>]*><svg/);
-    expect(html).toContain('reviewer · 38m');
-    expect(html).not.toContain('role="progressbar"');
+    expect(html).toContain('AWM-12');
+    expect(html).toContain('font-mono');
+    expect(html).toContain('href="/projects/p1/tasks/t1?focus=question"');
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('w-[120px]');
+    expect(html).toMatch(/<a [^>]*href="\/inbox\?question=q1"[^>]*>[^]*needs input/);
     expect(html).not.toContain('Answer');
+    expect(html).not.toContain('Should unmapped');
+    expect(html).not.toContain('AgentWorkingManager');
+    expect(html).not.toContain('worktree-ui');
   });
 
-  it('names an unknown asker without a dot and keeps the orphaned chip', () => {
+  it('omits the key when missing and the bar when there are no subtasks; plain chip without a question', () => {
     const html = render(
       <OverviewTaskRow
-        task={task({ openQuestions: 1, orphaned: true })}
+        task={task({ openQuestions: 1, subtaskCounts: { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 } })}
         group="needs_input"
-        question={{ ...question, askedByName: 'ghost' }}
-        agent={null}
         now={NOW}
       />,
     );
-    expect(html).toContain('ghost · 4m');
-    expect(html).not.toContain('aria-label="Live"');
-    // The shared OrphanedPill (Alert family: red tint, 600, dashed-circle icon), named after the assignee.
-    expect(html).toMatch(/<span class="[^"]*bg-red-bg[^"]*font-semibold[^"]*"[^>]*data-tip="worktree-ui stopped responding; another agent may claim this task."[^>]*><svg[^]*?<\/svg>orphaned</);
-    expect(render(<OverviewTaskRow task={task()} group="in_progress" now={NOW} />)).not.toContain('orphaned');
+    expect(html).not.toContain('font-mono');
+    expect(html).not.toContain('role="progressbar"');
+    expect(html).toContain('needs input');
+    expect(html).not.toContain('/inbox');
+  });
+
+  it('shows the bar on every group', () => {
+    for (const group of ['in_progress', 'in_review', 'blocked'] as const) {
+      const html = render(<OverviewTaskRow task={task()} group={group} now={NOW} />);
+      expect(html).toContain('3 / 5');
+      expect(html).not.toContain('agent idle');
+    }
+  });
+
+  it('flags an idle assignee with the amber "agent idle" chip on blocked rows only', () => {
+    const idle = agent({ name: 'reviewer', lastSeenAt: at(38 * MIN) });
+    const html = render(<OverviewTaskRow task={task({ status: 'blocked', assignedAgent: idle })} group="blocked" now={NOW} />);
+    expect(html).toMatch(/<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*data-tip="reviewer has not called the server for 38m"[^>]*><svg/);
+    expect(render(<OverviewTaskRow task={task({ assignedAgent: idle })} group="in_progress" now={NOW} />)).not.toContain('agent idle');
   });
 
   it('shows at most one Alert per row: orphaned beats needs input beats agent idle, then the PR rollup chip', () => {
