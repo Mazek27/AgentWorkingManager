@@ -258,7 +258,7 @@ export class WsHub {
   }
 
   private deliver(client: Client, seq: number, event: ServerEvent): void {
-    if (client.filter && passes(client.filter, event)) send(client.ws, { type: 'event', seq, event });
+    if (client.filter && passesClient(client.key, client.filter, event)) send(client.ws, { type: 'event', seq, event });
   }
 
   private startHeartbeat(): void {
@@ -291,6 +291,15 @@ export function passes(filter: Filter, event: ServerEvent): boolean {
   if (event.type === 'agent.changed' || event.type === 'project.changed') return true;
   if (filter.projects === '*' || filter.projects.has(event.projectId)) return true;
   return filter.hints && event.type === 'activity.added' && event.activity !== undefined;
+}
+
+/**
+ * `passes` plus the per-user rule: `notification.changed` reaches only the sockets of its user (key `user:<userId>`),
+ * whatever the project filter; anonymous sockets never get it (CONTRACT "Watchers and notifications").
+ */
+export function passesClient(key: string, filter: Filter, event: ServerEvent): boolean {
+  if (event.type === 'notification.changed') return event.userId !== undefined && key === `user:${event.userId}`;
+  return passes(filter, event);
 }
 
 /** The normalised `/api/...` path (+ query) of a `req`, or null when it leaves `/api/` (also after `..` resolution). */

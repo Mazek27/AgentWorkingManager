@@ -30,6 +30,7 @@ import { createTimeTravelService } from './time-travel.js';
 import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
 import { createWatchersService } from './watchers.js';
+import { createNotificationsService } from './notifications.js';
 import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
@@ -63,6 +64,15 @@ export type { BoardState, RestoreOptions, TimeTravelService } from './time-trave
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { IssuedToken, UsersService } from './users.js';
 export type { WatchersService } from './watchers.js';
+export type {
+  FeedQuery,
+  NotificationChannelAdapter,
+  NotificationEvent,
+  NotificationReason,
+  NotificationRouter,
+  NotificationsService,
+  Recipient,
+} from './notifications.js';
 export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
@@ -118,6 +128,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
   // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
   const watchers = createWatchersService(ctx, { activity });
+  // The notification router; its activity producer runs after auto-watch. Channel adapters register with it.
+  const notifications = createNotificationsService(ctx, { activity, watchers });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
@@ -153,6 +165,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     users,
     push,
     watchers,
+    notifications,
   };
 }
 

@@ -387,6 +387,19 @@ export const NotificationFeedSchema = z.object({
 });
 export type NotificationFeed = z.infer<typeof NotificationFeedSchema>;
 
+/** Max page size of `GET /api/me/notifications`. */
+export const NOTIFICATION_FEED_LIMIT_MAX = 100;
+
+const blankAsAbsent = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+/** `GET /api/me/notifications?unread=1&limit=50&before=<id>`. */
+export const NotificationFeedQuery = z.object({
+  unread: z.preprocess(blankAsAbsent, z.stringbool().optional()),
+  limit: z.preprocess(blankAsAbsent, z.coerce.number().int().min(1).max(NOTIFICATION_FEED_LIMIT_MAX).default(50)),
+  before: z.preprocess(blankAsAbsent, z.string().min(1).optional()),
+});
+export type NotificationFeedQuery = z.infer<typeof NotificationFeedQuery>;
+
 /** Max ids per `POST /api/me/notifications/read`. */
 export const MARK_NOTIFICATIONS_READ_MAX = 200;
 
