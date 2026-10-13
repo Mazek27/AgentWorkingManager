@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  CheckIcon,
   ClockIcon,
   DashedCircleIcon,
   FlagIcon,
@@ -16,6 +17,7 @@ const ICONS = [
   ['WarningIcon', WarningIcon, '0 0 12 12'],
   ['DashedCircleIcon', DashedCircleIcon, '0 0 12 12'],
   ['PauseIcon', PauseIcon, '0 0 12 12'],
+  ['CheckIcon', CheckIcon, '0 0 12 12'],
   ['ClockIcon', ClockIcon, '0 0 12 12'],
   ['FlagIcon', FlagIcon, '0 0 10 12'],
 ] as const;

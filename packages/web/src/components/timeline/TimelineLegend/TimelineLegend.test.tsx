@@ -10,5 +10,9 @@ describe('TimelineLegend', () => {
     expect(html).toContain('bg-accent');
     expect(html).toContain('bg-dot-idle');
     for (const cls of Object.values(MARKER_CLASSES)) expect(html).toContain(cls);
+    // Dot + word, never chips or diamonds.
+    expect(html).not.toContain('rotate-45');
+    expect(html).not.toContain('rounded-full px-2');
+    expect(html.match(/size-2 rounded-full/g)).toHaveLength(6);
   });
 });
