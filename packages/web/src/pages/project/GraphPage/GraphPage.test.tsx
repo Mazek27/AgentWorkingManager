@@ -1,5 +1,6 @@
 import type { QueryKey } from '@tanstack/react-query';
 import type { Project, TaskWithCounts } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
@@ -20,6 +21,7 @@ const project: Project = {
   definitionOfDone: [],
   wipLimit: 0,
   reviewRequired: false,
+  gates: DEFAULT_PROJECT_GATES,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };

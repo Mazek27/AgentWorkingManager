@@ -1,4 +1,5 @@
 import type { Agent } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -23,6 +24,7 @@ const project = (extra: Partial<ProjectWithCounts> = {}): ProjectWithCounts => (
   definitionOfDone: [],
   wipLimit: 0,
   reviewRequired: false,
+  gates: DEFAULT_PROJECT_GATES,
   createdAt: at(10 * 24 * 60 * MIN),
   updatedAt: at(3 * 24 * 60 * MIN),
   taskCounts: { total: 8, todo: 3, in_progress: 2, in_review: 0, blocked: 1, done: 2 },

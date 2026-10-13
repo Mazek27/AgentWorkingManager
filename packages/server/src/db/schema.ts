@@ -5,6 +5,7 @@ import {
   AGENT_ROLES,
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
+  DEFAULT_PROJECT_GATES,
   DELIVERY_STATUSES,
   LABEL_COLORS,
   PRIORITIES,
@@ -18,6 +19,8 @@ import {
   type AgentCleanup,
   type DodCheck,
   type DodItem,
+  type GateCheck,
+  type ProjectGates,
   type Effort,
   type Estimate,
   type NotifyKind,
@@ -53,6 +56,11 @@ export const projects = sqliteTable('projects', {
   wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
+  /** Gate settings: JSON ProjectGates (CONTRACT "Gates"); the DDL default is DEFAULT_PROJECT_GATES (off). */
+  gates: text('gates', { mode: 'json' })
+    .$type<ProjectGates>()
+    .notNull()
+    .$defaultFn(() => ({ ...DEFAULT_PROJECT_GATES })),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -214,6 +222,8 @@ export const tasks = sqliteTable(
     priority: text('priority', { enum: PRIORITIES }).notNull().default('p2'),
     /** Estimate (CONTRACT "Estimates and actual time"): JSON size string or minutes; null = none. */
     estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
+    /** The latest gate check (JSON GateCheck, CONTRACT "Gates"); null = none recorded. */
+    gateCheck: text('gate_check', { mode: 'json' }).$type<GateCheck>(),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),

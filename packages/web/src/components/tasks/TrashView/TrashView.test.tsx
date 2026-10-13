@@ -18,6 +18,7 @@ const trash: Trash = {
       createdAt: deletedAt,
       updatedAt: deletedAt,
       dodCheck: null,
+      gateCheck: null,
       archivedAt: null,
       externalRef: null,
       deletedAt,

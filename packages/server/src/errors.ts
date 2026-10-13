@@ -16,6 +16,15 @@ export class InvalidInputError extends Error {
   }
 }
 
+/** The caller may not make this change (e.g. an agent or a non-admin changing gate commands); 403. */
+export class ForbiddenError extends Error {
+  readonly status = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
+}
+
 export class ConflictError extends Error {
   readonly status = 409;
   constructor(message: string) {

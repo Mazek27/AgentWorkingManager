@@ -1,5 +1,5 @@
 import type BetterSqlite3 from 'better-sqlite3';
-import { canonicalTimeZone } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, canonicalTimeZone } from '@awm/shared';
 
 /**
  * Upserts one `search_docs` row from a trigger (`kind` a literal; ref, project, task, title, body and `when` are SQL
@@ -883,6 +883,16 @@ CREATE TABLE IF NOT EXISTS project_digest_notices (
     id: '0041_subtask_model',
     sql: `
 ALTER TABLE subtasks ADD COLUMN model TEXT;
+`,
+  },
+  {
+    // Gates (CONTRACT "Gates"): per-project gate settings (JSON, the DDL default is DEFAULT_PROJECT_GATES so existing
+    // projects read as gates off) and the latest gate check of a task (JSON GateCheck, NULL = none recorded).
+    // Additive (expand-safe): an old server ignores both columns and the DDL default covers its inserts.
+    id: '0042_gates',
+    sql: `
+ALTER TABLE projects ADD COLUMN gates TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_PROJECT_GATES).replaceAll("'", "''")}';
+ALTER TABLE tasks ADD COLUMN gate_check TEXT;
 `,
   },
 ];
