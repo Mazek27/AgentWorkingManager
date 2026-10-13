@@ -167,3 +167,38 @@ describe('criteria REST', () => {
     expect((await req(`/api/criteria/${a!.id}`, 'DELETE')).status).toBe(404);
   });
 });
+
+describe('requireCriteria gate', () => {
+  it('off (default): an agent finishes with unticked criteria', () => {
+    const { project, task, actor } = setup();
+    expect(project.requireCriteria).toBe(false);
+    svc.criteria.add(task.id, { texts: ['a'] }, actor);
+    expect(svc.tasks.update(task.id, { status: 'done' }, actor).status).toBe('done');
+  });
+
+  it('on: rejects an agent done / in_review while criteria are unticked; humans and ticked lists pass', () => {
+    const { project, task, actor } = setup();
+    svc.projects.update(project.id, { requireCriteria: true });
+    expect(svc.projects.mustGet(project.id).requireCriteria).toBe(true);
+    const [a, b] = svc.criteria.add(task.id, { texts: ['first', 'second'] }, actor) as [Criterion, Criterion];
+    svc.criteria.update(a.id, { done: true }, actor);
+    expect(() => svc.tasks.update(task.id, { status: 'done' }, actor)).toThrow(/1\/2 not ticked: second/);
+    expect(svc.tasks.mustGet(task.id).status).not.toBe('done');
+    svc.criteria.update(b.id, { done: true }, actor);
+    expect(svc.tasks.update(task.id, { status: 'done' }, actor).status).toBe('done');
+
+    const other = svc.tasks.create({ projectId: project.id, title: 'U', criteria: ['open'] });
+    expect(svc.tasks.update(other.id, { status: 'done' }).status).toBe('done');
+    expect(() => svc.tasks.create({ projectId: project.id, title: 'V', status: 'done', criteria: ['x'] }, actor)).toThrow(ConflictError);
+    expect(svc.tasks.update(svc.tasks.create({ projectId: project.id, title: 'W' }).id, { status: 'done' }, actor).status).toBe('done');
+  });
+
+  it('PATCH /api/projects/:id toggles requireCriteria and register_agent reports it', async () => {
+    const { project } = setup();
+    const res = await req(`/api/projects/${project.id}`, 'PATCH', { requireCriteria: true });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { requireCriteria: boolean }).requireCriteria).toBe(true);
+    const reg = await req('/api/agents/register', 'POST', { name: 'bob', project: 'demo' });
+    expect(((await reg.json()) as { requireCriteria: boolean }).requireCriteria).toBe(true);
+  });
+});
