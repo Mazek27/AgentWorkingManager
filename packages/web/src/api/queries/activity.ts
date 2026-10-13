@@ -21,7 +21,7 @@ export function useProjectActivity(projectId: string) {
 
 /**
  * Activity of one task, newest first, paged like the project feed (`GET /api/tasks/:id/activity`; a task in the
- * trash needs `includeDeleted`). Child of `keys.task(id)`, so task / activity events refetch it.
+ * trash needs `includeDeleted`). Child of `keys.taskActivityOf(id)`, which `activity.added` with the task refetches.
  */
 export function useTaskActivity(taskId: string, includeDeleted = false) {
   return useInfiniteQuery({
