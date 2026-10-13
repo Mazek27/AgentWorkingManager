@@ -161,3 +161,11 @@ describe('settings tab: status, nav suffix and card summary', () => {
     expect(DELIVERY_STATUS_TONES).toEqual({ pending: 'amber', sending: 'accent', success: 'green', failed: 'red' });
   });
 });
+
+describe('personal webhooks', () => {
+  it('create input carries personal: true without events / statuses, and needs no event', () => {
+    const s = { ...emptyForm(), name: 'Mine', url: 'https://x.test/h', personal: true };
+    expect(formProblems(s, false)).toEqual([]);
+    expect(toCreateInput(s)).toEqual({ name: 'Mine', url: 'https://x.test/h', format: 'json', personal: true, enabled: true });
+  });
+});

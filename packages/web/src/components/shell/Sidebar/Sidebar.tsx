@@ -21,8 +21,10 @@ export interface SidebarProject {
 
 export interface SidebarProps {
   projects: ReadonlyArray<SidebarProject>;
-  /** Open questions across projects: the Inbox badge (hidden at 0). */
+  /** Open questions plus unread notifications: the Inbox badge (hidden at 0). */
   inboxCount: number;
+  /** The unread notifications included in `inboxCount` (signed-in users); only names them in the badge tooltip. */
+  unreadNotifications?: number;
   /** Agents seen within the live window: the "N live" suffix of the Agents item. */
   liveCount: number;
   /** Live (WebSocket) connection state of the "Live updates" footer. */
@@ -58,7 +60,7 @@ function NavLink({ to, active, className, children }: { to: string; active: bool
  * Left navigation (spec 2.1): brand, Inbox / Overview / Agents / Users, the projects group with purple dots for open
  * questions and "+ New project", the signed-in user (`account`) and the live-updates footer. Pure: every count arrives as a prop.
  */
-export function Sidebar({ projects, inboxCount, liveCount, status, controls, account, views, onNavigate, label = 'Main' }: SidebarProps) {
+export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCount, status, controls, account, views, onNavigate, label = 'Main' }: SidebarProps) {
   const { pathname } = useLocation();
   const activeProjectId = projectIdFromPath(pathname);
   const live = LIVE_STATUS_UI[status];
@@ -74,7 +76,11 @@ export function Sidebar({ projects, inboxCount, liveCount, status, controls, acc
         <NavLink to="/inbox" active={isNavActive(pathname, '/inbox')}>
           <span>Inbox</span>
           {inboxCount > 0 && (
-            <Badge tone="purple" semantic tip={countLabel(inboxCount, 'open question')}>
+            <Badge tone="purple" semantic tip={
+                unreadNotifications > 0
+                  ? `${countLabel(Math.max(inboxCount - unreadNotifications, 0), 'open question')}, ${countLabel(unreadNotifications, 'unread notification')}`
+                  : countLabel(inboxCount, 'open question')
+              }>
               {inboxCount}
             </Badge>
           )}

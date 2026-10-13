@@ -8,7 +8,7 @@ import {
   notificationFromActivity,
   parseStoredNotificationSettings,
 } from '@awm/shared';
-import type { Activity, ActivityHint, ServerEvent } from '@awm/shared';
+import type { Activity, ActivityHint, InAppNotification, ServerEvent } from '@awm/shared';
 import {
   BROWSER_NOTIFY_KINDS,
   DEFAULT_PREFS,
@@ -20,6 +20,10 @@ import {
   loadPrefs,
   mergeSpecs,
   notifySupport,
+  notificationTag,
+  shouldShowRouted,
+  specFromNotification,
+  takeNewNotifications,
   parsePrefs,
   savePrefs,
   shouldShow,
@@ -322,5 +326,54 @@ describe('coalescing', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('routed notifications (signed in)', () => {
+  const row = (id: string, extra: Partial<InAppNotification> = {}): InAppNotification => ({
+    id,
+    projectId: 'p1',
+    taskId: 't1',
+    subtaskId: null,
+    activityId: `act-${id}`,
+    kind: 'blocked',
+    reason: 'watching',
+    title: 'Task blocked',
+    body: 'Fix login\nby Ola',
+    url: '/projects/p1/tasks/t1',
+    actorName: 'Ola',
+    createdAt: '2026-10-13T10:00:00.000Z',
+    readAt: null,
+    ...extra,
+  });
+
+  it('shouldShowRouted ignores the local kinds but honours enabled, permission and onlyWhenHidden', () => {
+    const base = { ...DEFAULT_PREFS, enabled: true, kinds: { ...DEFAULT_PREFS.kinds, blocked: false } };
+    expect(shouldShowRouted(base, { support: 'granted', background: true })).toBe(true);
+    expect(shouldShowRouted(base, { support: 'granted', background: false })).toBe(false);
+    expect(shouldShowRouted({ ...base, onlyWhenHidden: false }, { support: 'granted', background: false })).toBe(true);
+    expect(shouldShowRouted({ ...base, enabled: false }, { support: 'granted', background: true })).toBe(false);
+    expect(shouldShowRouted(base, { support: 'default', background: true })).toBe(false);
+  });
+
+  it('the tag matches Web Push (awm-<activityId>, the row id without an activity)', () => {
+    expect(notificationTag(row('n1'))).toBe('awm-act-n1');
+    expect(notificationTag(row('n2', { activityId: null }))).toBe('awm-n2');
+    expect(specFromNotification(row('n1'))).toMatchObject({
+      kind: 'blocked',
+      tag: 'awm-act-n1',
+      url: '/projects/p1/tasks/t1',
+      groupKey: 'blocked|t1',
+      item: 'Fix login',
+    });
+    expect(specFromNotification(row('n3', { taskId: null })).groupKey).toBe('blocked|p1');
+  });
+
+  it('takeNewNotifications returns unread, unseen rows oldest first and remembers every row', () => {
+    const seen = new Set<string>(['old']);
+    const rows = [row('c'), row('b', { readAt: '2026-10-13T10:01:00.000Z' }), row('a'), row('old')];
+    expect(takeNewNotifications(rows, seen).map((r) => r.id)).toEqual(['a', 'c']);
+    expect([...seen].sort()).toEqual(['a', 'b', 'c', 'old']);
+    expect(takeNewNotifications(rows, seen)).toEqual([]);
   });
 });

@@ -42,6 +42,11 @@ export function WebhookCard({ projectId, webhook, onEdit }: { projectId: string;
           <Tip content={FORMAT_LABELS[webhook.format]}>
             <span className="rounded-key bg-chip px-1.5 py-px text-xs text-fg-body">{webhook.format}</span>
           </Tip>
+          {webhook.userId !== null && (
+            <Badge tone="purple" semantic>
+              {`Personal - ${webhook.userName ?? 'user'}`}
+            </Badge>
+          )}
           <Badge tone={WEBHOOK_STATUS_TONES[status]} semantic tip={webhook.disabledReason}>
             {webhookStatusLabel(webhook)}
           </Badge>
