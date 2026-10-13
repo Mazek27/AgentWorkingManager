@@ -20,23 +20,24 @@ const sprint = (stats: SprintWithStats['stats']): SprintWithStats => ({
 });
 
 describe('SprintHeader', () => {
-  it('shows range, days left, progress and the unestimated tip', () => {
+  it('shows range, chip, captioned bars and buttons', () => {
     const html = renderStatic(
       <SprintHeader
         sprint={sprint({ total: 5, done: 2, open: 3, estimatedMinutes: 600, doneMinutes: 150, unestimated: 2 })}
         today="2026-10-20"
+        inProgress={1}
         onComplete={() => {}}
         onEdit={() => {}}
       />,
     );
     expect(html).toContain('Oct 13 - Oct 26, 2026');
     expect(html).toContain('6 days left');
-    expect(html).toContain('aria-valuenow="2"');
-    expect(html).toContain('aria-valuemax="5"');
-    expect(html).toContain('2h30 / 10h estimated (25%)');
-    expect(html).toContain('data-tip="Tasks without an estimate');
+    expect(html).toContain('Tasks: 2 of 5 done · 1 in progress · 2 to do');
+    expect(html).toContain('Hours: 2h30 of 10h estimated work done · 7h30 left');
+    expect(html).toContain('id="h-active-sprint"');
+    expect(html).toContain('2 unestimated');
     expect(html).toContain('>Edit</button>');
-    expect(html).toContain('Complete sprint');
+    expect(html).toContain('aria-label="Complete sprint"');
   });
 
   it('says so when the sprint is over and empty', () => {
@@ -50,6 +51,6 @@ describe('SprintHeader', () => {
     );
     expect(html).toContain('ended 4 days ago');
     expect(html).toContain('No tasks in this sprint yet.');
-    expect(html).not.toContain('role="progressbar"');
+    expect(html).not.toContain('role="img"');
   });
 });

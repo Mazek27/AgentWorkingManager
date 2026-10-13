@@ -1,6 +1,6 @@
 import type { SprintWithStats } from '@awm/shared';
 import { formatHours } from '@/lib/sprints/sprints';
-import { averageVelocity, sprintLabel, truncateName, velocityGeometry, velocitySeries } from '@/lib/sprints/velocity';
+import { averageVelocity, simpleVelocitySeries, sprintLabel, truncateName, velocityGeometry, velocitySeries } from '@/lib/sprints/velocity';
 
 /** Legend sample: an outlined box (planned), a solid box (done) or a dashed line (average): shape, not colour only. */
 function Swatch({ kind }: { kind: 'planned' | 'done' | 'average' }) {
@@ -26,7 +26,8 @@ function Swatch({ kind }: { kind: 'planned' | 'done' | 'average' }) {
  * Sprint velocity: per completed sprint an outlined bar (planned estimate hours) and a solid bar (done hours), plus
  * a dashed average of the last 3. Inline SVG on `currentColor`; the numbers are also in the `aria-label`.
  */
-export function SprintVelocityChart({ sprints }: { sprints: SprintWithStats[] }) {
+export function SprintVelocityChart({ sprints, variant = 'default' }: { sprints: SprintWithStats[]; variant?: 'default' | 'simple' }) {
+  if (variant === 'simple') return <SimpleVelocityChart sprints={sprints} />;
   const series = velocitySeries(sprints);
   if (series.length < 2) return <p className="m-0 text-sm text-muted">Velocity appears after 2 completed sprints</p>;
   const g = velocityGeometry(series);
@@ -86,5 +87,38 @@ export function SprintVelocityChart({ sprints }: { sprints: SprintWithStats[] })
         </span>
       </figcaption>
     </figure>
+  );
+}
+
+/** One solid done-hours bar per sprint (completed + active), label above, name below. HTML flex, heights relative to the max. */
+function SimpleVelocityChart({ sprints }: { sprints: SprintWithStats[] }) {
+  const series = simpleVelocitySeries(sprints);
+  if (series.length === 0) return <p className="m-0 text-sm text-muted">Velocity appears after the first sprint</p>;
+  const max = Math.max(...series.map((p) => p.doneHours), 0);
+  const label = `Sprint velocity, estimated hours done per sprint: ${series.map(sprintLabel).join('; ')}.`;
+  const row = 'flex justify-center gap-7';
+  const col = 'min-w-0 max-w-14 flex-1';
+  return (
+    <div role="img" aria-label={label} className="flex flex-col gap-2">
+      <div className={`${row} h-[150px] items-end border-b border-line`}>
+        {series.map((p) => (
+          <div key={p.id} data-sprint={p.id} className={`${col} flex h-full flex-col justify-end`}>
+            <span className="pb-1 text-center font-mono text-[11px] text-muted">{formatHours(Math.round(p.doneHours * 60))}</span>
+            <div
+              data-series="done"
+              className="rounded-t bg-green"
+              style={{ height: `${max > 0 ? Math.max(2, Math.round((p.doneHours / max) * 80)) : 2}%` }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className={row} aria-hidden="true">
+        {series.map((p) => (
+          <span key={p.id} className={`${col} truncate text-center font-mono text-[11px] text-muted`}>
+            {p.name}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
