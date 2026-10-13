@@ -22,10 +22,21 @@ describe('GraphToolbar', () => {
 
   it('shows the selected milestone and the pressed toggle', () => {
     const html = renderStatic(<GraphToolbar {...props({ milestone: 'm1', showDone: true })} />);
-    expect(html).toMatch(/row-start-1 min-w-0 truncate"><span[^>]*>Milestone: v1\.0</);
+    expect(html).toMatch(/min-w-0 truncate"><span[^>]*>Milestone: v1\.0</);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Show done</);
     const none = renderStatic(<GraphToolbar {...props({ milestone: 'none' })} />);
-    expect(none).toMatch(/row-start-1 min-w-0 truncate"><span[^>]*>Milestone: none</);
+    expect(none).toMatch(/min-w-0 truncate"><span[^>]*>Milestone: none</);
+  });
+
+  it('is compact like the mockup: a content-width 12px select, 12px/500 toggles with the accent tint when pressed', () => {
+    const off = renderStatic(<GraphToolbar {...props()} />);
+    expect(off).not.toContain('invisible'); // no widest-option sizing grid
+    expect(off).toMatch(/role="combobox"[^>]*class="[^"]*py-1\.5[^"]*text-xs/);
+    expect(off).toMatch(/aria-pressed="false"[^>]*class="[^"]*rounded-ctl[^"]*px-2\.5[^"]*text-xs font-medium[^"]*"/);
+    expect(off).not.toContain('bg-primary-btn');
+    const on = renderStatic(<GraphToolbar {...props({ showDone: true })} />);
+    expect(on).toMatch(/aria-pressed="true"[^>]*class="[^"]*border-accent-glow bg-accent-chip[^"]*text-accent-text[^"]*"/);
+    expect(on).not.toContain('bg-primary-btn');
   });
 
   it('shows the counts', () => {
