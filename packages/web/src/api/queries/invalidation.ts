@@ -52,6 +52,11 @@ export function invalidateLabels(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }
 
+export function invalidateFields(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'field.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
 // Questions: the server's question.changed event drives the refresh; invalidate here too so the
 // answering tab updates even without SSE.
 export function invalidateQuestion(qc: QueryClient, q: Pick<Question, 'id' | 'projectId' | 'taskId'>) {
