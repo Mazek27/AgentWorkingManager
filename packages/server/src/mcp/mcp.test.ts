@@ -2181,3 +2181,64 @@ describe('agent cleanup over MCP', () => {
     expect(services.agents.get(agentId)?.removedAt).toBeNull();
   });
 });
+
+describe('agent pause and stop over MCP', () => {
+  const raw = async (name: string, args: Record<string, unknown>) =>
+    (await client.callTool({ name, arguments: args })) as CallToolResult;
+  const firstText = (res: CallToolResult) => (res.content[0] as { text: string }).text;
+
+  it('results carry agentControl while paused; claim and create with agentId fail; release and notes work', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'pausable', project: 'pause-mcp' });
+    expect(reg).toMatchObject({ paused: false, pauseReason: null, stopRequested: false, stopReason: null });
+    const { agentId, projectId } = reg;
+    const task = services.tasks.create({ projectId, title: 'Held' });
+    const held = await call<TaskDetail & { agentControl?: unknown }>('claim_task', { taskId: task.id, agentId });
+    expect(held.agentControl).toBeUndefined();
+
+    services.agents.setPaused(agentId, true, 'wrong branch', undefined);
+    const reread = await raw('get_task', { taskId: task.id, agentId });
+    expect(reread.isError).toBeFalsy();
+    expect((reread.structuredContent as { agentControl: unknown }).agentControl).toEqual({
+      paused: true,
+      pauseReason: 'wrong branch',
+      pausedBy: null,
+    });
+    expect(firstText(reread)).toMatch(/^AWM: you are PAUSED \(wrong branch\)/);
+    // The JSON mirror of structuredContent follows the notice.
+    expect(JSON.parse((reread.content[1] as { text: string }).text)).toEqual(reread.structuredContent);
+
+    const again = await call<RegisterAgentResult>('register_agent', { name: 'pausable', project: 'pause-mcp' });
+    expect(again).toMatchObject({ paused: true, pauseReason: 'wrong branch', stopRequested: false });
+
+    const other = services.tasks.create({ projectId, title: 'Other' });
+    const claim = await raw('claim_task', { taskId: other.id, agentId });
+    expect(claim.isError).toBe(true);
+    expect(JSON.stringify(claim.content)).toContain('is paused: wrong branch');
+    expect(firstText(claim)).toContain('AWM: you are PAUSED');
+    expect((await raw('create_task', { projectId, title: 'Mine', agentId })).isError).toBe(true);
+
+    expect((await raw('add_note', { taskId: task.id, agentId, text: 'pausing here' })).isError).toBeFalsy();
+    const released = await raw('release_task', { taskId: task.id, agentId, note: 'paused by the human' });
+    expect(released.isError).toBeFalsy();
+    expect(released.structuredContent).toMatchObject({ status: 'todo', agentControl: { paused: true } });
+
+    services.agents.setPaused(agentId, false, null, undefined);
+    const resumed = await raw('get_task', { taskId: task.id, agentId });
+    expect((resumed.structuredContent as { agentControl?: unknown }).agentControl).toBeUndefined();
+    expect(resumed.content).toHaveLength(1);
+  });
+
+  it('a stop request wins over a pause; register_agent reports it', async () => {
+    const { agentId } = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
+    services.agents.setPaused(agentId, true, null, undefined);
+    services.agents.requestStop(agentId, 'done for today', undefined);
+    const res = await raw('read_messages', { agentId });
+    expect((res.structuredContent as { agentControl: unknown }).agentControl).toEqual({
+      stopRequested: true,
+      stopReason: 'done for today',
+    });
+    expect(firstText(res)).toContain('asked you to STOP (done for today)');
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
+    expect(reg).toMatchObject({ paused: true, stopRequested: true, stopReason: 'done for today' });
+  });
+});
