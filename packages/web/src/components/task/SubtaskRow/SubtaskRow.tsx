@@ -34,7 +34,7 @@ export interface SubtaskRowProps {
 
 /**
  * A subtask of the task page (spec 3.6): a 16px checkbox toggles done, in-progress rows are highlighted with an
- * "In progress" badge, the estimate chip (`est S · 12m`), the measured effort chip and the latest commit link on the right; the status
+ * "In progress" badge, then the chips on the right in the order model, estimate (`est S · 12m`), measured effort and the latest commit link; the status
  * and estimate selects, Move to trash, notes and links live in the expanded details.
  */
 export function SubtaskRow({
@@ -88,18 +88,18 @@ export function SubtaskRow({
           />
         </div>
         {inProgress && (
-          <Badge tone="accent" semantic>
+          <Badge tone="accent" semantic dot="accent">
             In progress
           </Badge>
         )}
         {status === 'blocked' && (
-          <Badge tone="amber" semantic>
+          <Badge tone="amber" semantic dot="amber">
             Blocked
           </Badge>
         )}
-        <EstimateChip estimate={subtask.estimate} actualMinutes={actualMinutes} />
         <SubtaskModelChip model={subtask.model} />
-        <SubtaskEffortChip effort={subtask.effort} />
+        <EstimateChip estimate={subtask.estimate} actualMinutes={actualMinutes} />
+        <SubtaskEffortChip effort={subtask.effort} plannedModel={subtask.model} />
         <SubtaskCommit commits={subtask.commits} project={project} />
         <Tip content={detailsTip}>
           <button
