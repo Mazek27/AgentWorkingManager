@@ -149,6 +149,24 @@ describe('awm init --hooks', () => {
     expect(await readSettings()).toEqual(s);
   });
 
+  it('a plain re-run raises an old push-gate timeout to the hooks.json one; --check reports it outdated first', async () => {
+    const expected = loadHookTemplate(plugin).find((t) => t.script === 'push-gate.mjs')?.timeout;
+    expect(expected).toBe(10);
+    await runInit({ targetDir: dir, hooks: ['pretool'], pluginDir: plugin });
+    // Entry written before the gates raised the timeout (5 s).
+    const old = await readSettings();
+    for (const g of old.hooks.PreToolUse) for (const h of g.hooks) if (h.command.includes('push-gate.mjs')) h.timeout = 5;
+    await writeSettings(old);
+    expect((await runCheck({ targetDir: dir, pluginDir: plugin })).hooks.state).toBe('outdated');
+
+    const refreshed = await runInit({ targetDir: dir, pluginDir: plugin });
+    expect(refreshed.hooksAction).toBe('updated');
+    const pushGate = (await readSettings()).hooks.PreToolUse.flatMap((g: { hooks: Array<{ command: string; timeout?: number }> }) => g.hooks)
+      .filter((h: { command: string }) => h.command.includes('push-gate.mjs'));
+    expect(pushGate).toEqual([{ type: 'command', command: scriptCommand('push-gate.mjs'), timeout: 10 }]);
+    expect((await runCheck({ targetDir: dir, pluginDir: plugin })).hooks.state).toBe('current');
+  });
+
   it('--hooks none removes only AWM handlers and prunes groups/events it emptied', async () => {
     await writeSettings({ permissions: { deny: [] }, hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo bye' }] }] } });
     await runInit({ targetDir: dir, hooks: ['all'], pluginDir: plugin });

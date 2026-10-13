@@ -16,7 +16,7 @@ Start:
 Per subtask, in plan order:
 
 1. `update_subtask` status "in_progress".
-2. Header: `node "<dir>/awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer` (`<dir>` = the directory of the `awm-doc.mjs` path in your AWM session context; without it, write the line `AWM-Delegate: task=<taskId> subtask=<subtaskId> role=implementer` yourself). Put it first in the prompt, unchanged, then a brief of at most ~40 lines: goal, files to change and to leave alone, contract, how to verify, the workspace (worktree / branch; the subagent does not commit unless you say so), and the report you want.
+2. Header: `node "<dir>/awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer` (`<dir>` = the directory of the `awm-doc.mjs` path in your AWM session context; without it, write the line `AWM-Delegate: task=<taskId> subtask=<subtaskId> role=implementer` yourself). Put it first in the prompt, unchanged, then a brief of at most ~40 lines: goal, files to change and to leave alone, contract, how to verify, the workspace (worktree / branch; the subagent does not commit unless you say so), and the report you want. Name the task's acceptance criteria (`criteria` on `get_task`) the step must satisfy.
 3. Launch it with the Agent tool: `subagent_type: "awm:implementer"`, `model` = the subtask's `model`.
 4. Read the result from the board (`get_task`: that subtask's notes, files, commits) and its final message. Then set the subtask "done" yourself, or "blocked" with an `add_note` saying why, and decide: a sharper brief, do it yourself, or `ask_human`.
 
@@ -36,6 +36,7 @@ While you work:
 Finish:
 
 - Verify (related tests, typecheck), commit, and finish the task as the repo's CLAUDE.md says (e.g. PR, merge, deploy, `post_message`) unless the brief says otherwise.
+- Tick each acceptance criterion you verified (`update_criterion` `done: true`; never an unchecked one); a `criteriaWarning` or a `requireCriteria` rejection lists the rest.
 - When the project has gates (SessionStart "Gates" line), run `node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs" --task <id> --agent <agentId>` before `git push` / `gh pr create`, and fix failures first. When that line lists a review, run the awm-review skill (`/awm:awm-review`) after the last subtask and before the handoff, fix the `review:` subtasks it files, then finish.
 - `update_task` with status "done" (or "in_review" when the project requires review), `summary` {changed, files, remaining} and `dodConfirmed` with the Definition-of-Done ids you verified. That handoff is what the main session reads; `remaining` lists real follow-up work only, never "review / merge / deploy".
 - If you stop early: `release_task` with a note on where you left off.

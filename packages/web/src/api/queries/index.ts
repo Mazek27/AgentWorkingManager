@@ -1,6 +1,7 @@
 export * from './projects';
 export * from './tasks';
 export * from './subtasks';
+export * from './criteria';
 export * from './notes';
 export * from './noteEntries';
 export * from './documents';
@@ -34,3 +35,4 @@ export * from './importExport';
 export * from './watchers';
 export * from './notifications';
 export * from './invites';
+export * from './workers';

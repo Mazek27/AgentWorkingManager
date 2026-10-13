@@ -7,12 +7,10 @@ import { EventBus } from '../events.js';
 import { createGitHubClient, type GitHubClientOptions } from '../github/client.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { createServices } from '../services/index.js';
-import { clearRateLimitPause } from '../services/pr-key-sync.js';
 
 let sqlite: ReturnType<typeof openDb>['sqlite'] | undefined;
 afterEach(() => {
   sqlite?.close();
-  clearRateLimitPause();
 });
 
 function setup(handler: (url: string, init: RequestInit) => Response, opts: GitHubClientOptions = {}) {
@@ -134,5 +132,79 @@ describe('project prKeyMatch', () => {
     expect(await get()).toBe(false);
     await request(`/api/projects/${p.id}`, json('PATCH', { prKeyMatch: true }));
     expect(await get()).toBe(true);
+  });
+});
+
+describe('POST /api/tasks/:id/links with prSource (plugin)', () => {
+  const PR = 'https://github.com/octo/demo/pull/9';
+  const src = { source: 'plugin', matchedKey: 'AWM-1', matchedIn: 'marker' };
+  type Req = ReturnType<typeof setup>['request'];
+  type Detail = {
+    prs: string[];
+    commits: string[];
+    prSources: { url: string; source: string; matchedKey: string | null; matchedIn: string | null }[];
+    activity: { type: string; payload: Record<string, unknown> }[];
+  };
+
+  async function newTask(request: Req) {
+    const p = await project(request);
+    const created = await request('/api/tasks', json('POST', { projectId: p.id, title: 'Task one' }));
+    return (await created.json()) as { id: string };
+  }
+  const detailOf = async (request: Req, id: string) => (await (await request(`/api/tasks/${id}`)).json()) as Detail;
+
+  it('writes a plugin source row and pr.linked (title null) next to commits', async () => {
+    const { request } = setup(() => jsonRes([]));
+    const task = await newTask(request);
+    const res = await request(`/api/tasks/${task.id}/links`, json('POST', { prs: [PR], commits: ['abc1234'], prSource: src }));
+    expect(res.status).toBe(200);
+    const d = await detailOf(request, task.id);
+    expect(d.prs).toEqual([PR]);
+    expect(d.commits).toEqual(['abc1234']);
+    expect(d.prSources[0]).toMatchObject({ url: PR, source: 'plugin', matchedKey: 'AWM-1', matchedIn: 'marker' });
+    const ev = d.activity.find((a) => a.type === 'pr.linked');
+    expect(ev?.payload).toMatchObject({ url: PR, repo: 'octo/demo', number: 9, title: null, source: 'plugin', matchedKey: 'AWM-1', matchedIn: 'marker' });
+  });
+
+  it('writes nothing when the PR is already linked', async () => {
+    const { request } = setup(() => jsonRes([]));
+    const task = await newTask(request);
+    await request(`/api/tasks/${task.id}/links`, json('POST', { prs: [PR] }));
+    await request(`/api/tasks/${task.id}/links`, json('POST', { prs: [PR], prSource: src }));
+    const d = await detailOf(request, task.id);
+    expect(d.prSources.find((s) => s.url === PR)?.source ?? 'manual').toBe('manual');
+    expect(d.activity.filter((a) => a.type === 'pr.linked')).toHaveLength(0);
+  });
+
+  it('stays manual without prSource', async () => {
+    const { request } = setup(() => jsonRes([]));
+    const task = await newTask(request);
+    await request(`/api/tasks/${task.id}/links`, json('POST', { prs: [PR] }));
+    const d = await detailOf(request, task.id);
+    expect(d.prSources.find((s) => s.url === PR)?.source ?? 'manual').toBe('manual');
+    expect(d.activity.filter((a) => a.type === 'pr.linked')).toHaveLength(0);
+  });
+
+  it('links a PR that is not on github.com as manual (no source row, no pr.linked)', async () => {
+    const { request } = setup(() => jsonRes([]));
+    const task = await newTask(request);
+    const ghe = 'https://git.example.com/octo/demo/pull/3';
+    const res = await request(`/api/tasks/${task.id}/links`, json('POST', { prs: [ghe], prSource: src }));
+    expect(res.status).toBe(200);
+    const d = await detailOf(request, task.id);
+    expect(d.prs).toEqual([ghe]);
+    expect(d.prSources.find((s) => s.url === ghe)?.source ?? 'manual').toBe('manual');
+    expect(d.activity.filter((a) => a.type === 'pr.linked')).toHaveLength(0);
+  });
+
+  it('400 for two PRs, no PR, or a subtaskId', async () => {
+    const { request } = setup(() => jsonRes([]));
+    const task = await newTask(request);
+    const two = await request(`/api/tasks/${task.id}/links`, json('POST', { prs: [PR, 'https://github.com/octo/demo/pull/10'], prSource: src }));
+    expect(two.status).toBe(400);
+    const none = await request(`/api/tasks/${task.id}/links`, json('POST', { commits: ['abc1234'], prSource: src }));
+    expect(none.status).toBe(400);
+    const sub = await request(`/api/tasks/${task.id}/links`, json('POST', { subtaskId: 'x', prs: [PR], prSource: src }));
+    expect(sub.status).toBe(400);
   });
 });

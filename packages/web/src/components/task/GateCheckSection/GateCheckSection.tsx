@@ -1,8 +1,8 @@
-import type { GateCheck, GateCheckStep, GateResult, ReviewRecord } from '@awm/shared';
+import { staleCommandGates, type GateCheck, type GateCheckStep, type GateResult, type Project, type ReviewRecord } from '@awm/shared';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LinkAnchor } from '@/components/task/LinkAnchor';
 import { TaskSection } from '@/components/task/TaskSection';
-import { GateChip } from '@/components/tasks/GateChip';
+import { GateChip, staleCommandsText } from '@/components/tasks/GateChip';
 import { ReviewVerdictChip } from '@/components/tasks/ReviewVerdictChip';
 import { Icon } from '@/components/ui/Icon';
 import { useTick } from '@/hooks/useTick';
@@ -75,9 +75,10 @@ function ReviewRow({ review, project, now }: { review: ReviewRecord; project?: L
 
 /**
  * The task's latest gate check (CONTRACT "Gates"): one row per gate result and a footer with HEAD (a commit link when
- * the project has a repo URL), the base, the step, when it ran and "uncommitted changes" when it ran on a dirty tree.
- * `compact` (ReviewPanel) shows the chip and the failed gates only. A check with a second-model `review` also gets a
- * Review row (a stub check, `results` empty, shows nothing else). Renders nothing without a check.
+ * the project has a repo URL), the base, the step, when it ran, "uncommitted changes" when it ran on a dirty tree and
+ * "<gate> command changed" when the project's build / test command differs from the one the check ran with
+ * (`project.gates`). `compact` (ReviewPanel) shows the chip and the failed gates only. A check with a second-model
+ * `review` also gets a Review row (a stub check, `results` empty, shows nothing else). Renders nothing without a check.
  */
 export function GateCheckSection({
   check,
@@ -87,7 +88,7 @@ export function GateCheckSection({
   openReviewCount = 0,
 }: {
   check: GateCheck | null | undefined;
-  project?: LinkProject;
+  project?: LinkProject & Partial<Pick<Project, 'gates'>>;
   compact?: boolean;
   /** Newest commit linked to the task (stale check of the review chip). */
   latestCommitSha?: string | null;
@@ -100,6 +101,9 @@ export function GateCheckSection({
   const review = check.review ?? null;
   const hasResults = check.results.length > 0;
   if (!hasResults && !review) return null;
+  const gates = project?.gates;
+  const stale = staleCommandGates(check, gates);
+  const staleNote = stale.length > 0 && <span className="text-amber-text">{staleCommandsText(stale)} changed since this check</span>;
   const reviewChip = <ReviewVerdictChip check={check} latestCommitSha={latestCommitSha} openReviewCount={openReviewCount} />;
   if (compact) {
     const failed = check.results.filter((r) => r.status === 'fail');
@@ -108,8 +112,9 @@ export function GateCheckSection({
         {hasResults && (
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted">
             Gates at {sha7}
-            <GateChip check={check} />
+            <GateChip check={check} gates={gates} />
             {check.dirty && <span className="text-amber-text">uncommitted changes</span>}
+            {staleNote}
           </div>
         )}
         {review && (
@@ -135,7 +140,7 @@ export function GateCheckSection({
   const href = commitHref(check.sha, project);
   const actions = (
     <>
-      <GateChip check={check} />
+      <GateChip check={check} gates={gates} />
       {reviewChip}
     </>
   );
@@ -159,6 +164,7 @@ export function GateCheckSection({
         <span>{STEP_LABELS[check.step] ?? check.step}</span>
         <RelativeTime iso={check.checkedAt} now={now} />
         {check.dirty && <span className="text-amber-text">uncommitted changes</span>}
+        {staleNote}
       </p>
       )}
     </TaskSection>

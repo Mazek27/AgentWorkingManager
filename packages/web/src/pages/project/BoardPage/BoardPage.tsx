@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { useProjectQuestions, useSprints } from '@/api/queries';
+import { useProjectQuestions, useSprints, useWorkers } from '@/api/queries';
 import { BoardFilters } from '@/components/board/BoardFilters';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -10,7 +10,7 @@ import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
 import { FilteredSummary } from '@/components/tasks/FilteredSummary';
-import { FieldDefsContext, MilestoneNamesContext, NO_FIELDS } from '@/components/tasks/TaskChips';
+import { FieldDefsContext, MilestoneNamesContext, NO_FIELDS, ProjectGatesContext } from '@/components/tasks/TaskChips';
 import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { ViewBar } from '@/components/views/ViewBar';
@@ -18,6 +18,7 @@ import { useBoardGroupPref } from '@/hooks/useBoardGroupPref';
 import { useHiddenColumns } from '@/hooks/useHiddenColumns';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { runsByTask } from '@/lib/workers/workers';
 import { wipStatus } from '@/lib/tasks/priority';
 import { boardStatuses, showReviewColumn } from '@/lib/tasks/status';
 import type { FilterChange } from '@/lib/tasks/taskFilters';
@@ -72,6 +73,9 @@ function LiveBoard() {
   const statuses = boardStatuses(showReviewColumn(project.reviewRequired, Math.max(columns.in_review.total, counts.in_review)));
   const sprints = useSprints(projectId);
   const questions = useProjectQuestions(projectId, 'open');
+  // Open `awm worker` runs by task id: the board cards show their phase chip (CONTRACT "Workers").
+  const workers = useWorkers({ projectId });
+  const workerRuns = useMemo(() => runsByTask(workers.data), [workers.data]);
   const archive = useDisclosure();
   const columnsPref = useHiddenColumns(projectId);
   // The chosen grouping is remembered per browser and restored on a bare Board entry (useDefaultViewRedirect).
@@ -86,6 +90,7 @@ function LiveBoard() {
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
       <FieldDefsContext.Provider value={pt.fields.data ?? NO_FIELDS}>
+      <ProjectGatesContext.Provider value={project.gates ?? null}>
       <div className="flex flex-col gap-[18px]">
         <ViewBar projectId={projectId} tab="board" />
         <BoardFilters
@@ -109,7 +114,7 @@ function LiveBoard() {
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {feed.isPending && <Loading />}
+            {(feed.isPending || (feed.loaded && pt.fieldGroupPending)) && <Loading />}
             {feed.error && <EmptyState title="Could not load tasks" description={feed.error.message} />}
             {feed.loaded && (
               <FilteredSummary active={filtersActive} shown={feed.total} total={counts.all} onClear={pt.clearFilters} />
@@ -119,12 +124,13 @@ function LiveBoard() {
                 Clear the filters{pt.filters.archived ? ' and hide archived tasks' : ''} to move cards.
               </p>
             )}
-            {feed.loaded && (feed.total > 0 || !filtersActive) && (
+            {feed.loaded && !pt.fieldGroupPending && (feed.total > 0 || !filtersActive) && (
               <div className={feed.isPlaceholderData ? 'opacity-60' : undefined}>
                 <KanbanBoard
                   projectId={projectId}
                   tasks={visible}
                   taskIndex={pt.taskIndex}
+                  workerRuns={workerRuns}
                   disabled={!reorderable}
                   archivable={pt.archivableCount}
                   onArchive={archive.onOpen}
@@ -141,6 +147,7 @@ function LiveBoard() {
                   agents={agents}
                   labels={pt.labels.data}
                   milestones={pt.milestones.data}
+                  fields={pt.fields.data}
                   columnEnd={(status) => (
                     <LoadMore
                       hasNextPage={columns[status].hasNextPage}
@@ -158,6 +165,7 @@ function LiveBoard() {
 
         <ArchiveDoneDialog projectId={projectId} count={pt.archivableCount} {...archive.dialogProps} />
       </div>
+      </ProjectGatesContext.Provider>
       </FieldDefsContext.Provider>
     </MilestoneNamesContext.Provider>
   );
