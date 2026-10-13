@@ -58,6 +58,38 @@ Flow: `docker compose build`, a backup inside the active container (`/data/backu
 - **Snap Docker / output to a file**: the `docker` snap (AppArmor) makes the docker CLI exit 1 without any output when its stdout is a regular file. `deploy.mjs` detects a redirected stdout/stderr (`node scripts/deploy.mjs > deploy.log 2>&1`) and pipes the docker children, forwarding their output itself, so this works. If docker still fails silently, your shell may lack the `docker` group (e.g. right after `usermod -aG docker`): run `sg docker -c "node scripts/deploy.mjs"`.
 - Do not use `docker compose up -d --build` or stop the active colour by hand.
 
+### Local LLM (GPU)
+
+An optional Ollama service, `llm`, runs on the host's nvidia GPU and serves embeddings for RAG (AWM-254). The board reaches it as `http://llm:11434` on the compose network. It sits in compose profile `gpu`, so a plain deploy and a machine without a GPU never start it.
+
+Requirements: an nvidia driver and nvidia-container-toolkit (the service uses `runtime: nvidia`, which also works where the toolkit runs in CDI mode and the `--gpus` / compose device reservation path fails). After installing the toolkit, run `sudo nvidia-ctk runtime configure --runtime=docker` and restart docker. `deploy.mjs --llm` checks that the `nvidia` runtime is available and stops with a message if it is not.
+
+```bash
+node scripts/deploy.mjs --llm              # builds awm-llm:local (deploy/Dockerfile.llm), starts only `llm`
+node scripts/deploy.mjs --llm --dry-run    # print the docker commands only
+node scripts/deploy.mjs --llm --no-build   # reuse the image
+```
+
+It waits until the server is healthy and until the model is pulled. The first run downloads the model (about 1.2 GB for bge-m3). The board is not touched: no blue/green switch, no backup, no proxy. `-p <project>` works as usual.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AWM_EMBED_MODEL` | `bge-m3` | Model pulled at start (multilingual). `nomic-embed-text` is a lighter alternative; `none` skips the pull. |
+| `AWM_LLM_PORT` | unset | Unset: no host port. Set: publishes `127.0.0.1:<port>` through `deploy/docker-compose.llm-port.yml`. |
+| `AWM_LLM_VOLUME` | `agentworkingmanager_llm-models` | Named volume with the downloaded models. |
+| `AWM_LLM_KEEP_ALIVE` | `30m` | How long the model stays loaded between requests. |
+| `AWM_LLM_PULL_TIMEOUT_S` | `1800` | How long `--llm` waits for the model pull. |
+
+Quick check:
+
+```bash
+docker compose --profile gpu exec llm nvidia-smi    # the GPU is visible in the container
+docker compose --profile gpu exec llm ollama ps     # the loaded model
+docker compose --profile gpu logs llm               # `[llm-init]` lines show the pull
+```
+
+Updating Ollama: bump `OLLAMA_VERSION` in `deploy/Dockerfile.llm`, then run `node scripts/deploy.mjs --llm`. Only the `llm` service restarts, briefly, and the board keeps serving.
+
 ## Web UI
 
 - **Layout**: a sidebar with the global pages (**Projects** `/`, **Overview** `/overview`, **Inbox** `/inbox` with the open-question count, **Agents** `/agents`) and the projects; a project opens on its tabs **Board** (`/projects/:id`, kanban with drag-and-drop; the "Group" menu splits it into swimlane rows by agent, priority, label or milestone, and dropping a card into another row sets that value), **List** (`/projects/:id/list`, rows with the filter pills and the activity aside), **Graph** (`/projects/:id/graph`, the `blockedBy` dependency graph with the critical path; drag from one task to another, or press Enter on a task's handle and then on the other task, to add a dependency; milestone filter, done tasks hidden unless "Show done"), **Timeline**, **Metrics**, **Notes** (project notes + messages) and **Settings** (general fields, definition of done, templates, milestones, webhooks, GitHub, export and trash). On a phone the sidebar folds into a top bar. The List / Board choice is the route (no toggle to remember).
@@ -284,7 +316,7 @@ claude mcp add --transport http awm http://localhost:4000/mcp
 
 ### Protocol versions
 
-The protocol above is **AWM protocol v28** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=24 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
+The protocol above is **AWM protocol v32** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=24 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
 
 Upgrading to protocol 28 / plugin 0.36.0 (named users):
 
@@ -379,6 +411,8 @@ The **Overview** page (`/overview`, sidebar) shows all projects at once: stat ti
 The project's **Metrics** tab (`/projects/:id/metrics`) answers "how long did this sit in blocked", "how long did that agent work" and "who finished what" for the last 7 d / 30 d / all (up to 366 days; `?range=`): tasks and subtasks completed, median / average cycle time (first in progress -> done), per-agent sessions (a session ends after 30 minutes without activity, on re-registration or when the agent goes stale), and a time-in-status bar per task (expand a row for its subtasks). Everything is derived from the activity log on read; nothing is stored. It is backed by `GET /api/projects/:id/metrics?from=&to=&includeSubtasks=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#metrics)).
 
 The project's **Timeline** tab (`/projects/:id/timeline`, or `t` from the Board / List) is a Gantt-style view of who worked when: one lane per agent (plus a muted "You (UI)" lane), one bar per session (same 30-minute gap rule), a now line, live bars that keep growing, and diamonds where a task went done / blocked or a question was asked. Hover, focus or tap a bar to see the tasks it touched; pick 6 h / 24 h / 7 d / 30 d (keys 1-4). Bars reflect writes only (read-only calls are not logged). It is backed by `GET /api/projects/:id/timeline?from=&to=&gapMin=` (see [docs/CONTRACT.md](docs/CONTRACT.md#session-timeline)). Below the chart, the **Time travel** slider opens the board as it was at a chosen moment (`/projects/:id?at=<time>`, read only) with an option to restore it (see "Backup & restore").
+
+**Export and import tasks** in the project's Settings tab (Data): download every task as JSON (restorable) or CSV (scope all / open / done, archived and documents optional), and import tasks from an AWM JSON export, a Trello board JSON or a CSV (Jira, Asana, Trello or any spreadsheet) with column mapping and a dry-run preview before anything is written (`GET /api/projects/:id/export/tasks`, `POST /api/projects/:id/import`; see [docs/CONTRACT.md](docs/CONTRACT.md)).
 
 **Export changelog** in the project's Settings tab turns done tasks (archived ones included) into a Markdown changelog / release notes: pick an optional date range (UTC days) and whether to list done subtasks, check the preview, then Copy or Download `.md`. Each entry is the task title, the completing agent, and its handoff summary (`changed`), else its last note. The same output comes from `awm export` and `GET /api/projects/:id/export?format=json|md&since=&until=&includeSubtasks=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#changelog-export)).
 

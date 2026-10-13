@@ -11,6 +11,7 @@ export const optionId = (key: string) => `palette-option-${key.replace(/[^A-Za-z
 
 /** What a hit row shows as its first line when the hit has no title of its own. */
 function hitHeading(hit: SearchHit): string {
+  if (hit.kind === 'field') return `Field on ${hit.taskTitle ?? 'a task'}`;
   if (hit.title) return hit.title;
   if (hit.kind === 'message') return `Message from ${hit.fromName ?? 'the human'}`;
   if (hit.kind === 'project_notes') return 'Project notes';
