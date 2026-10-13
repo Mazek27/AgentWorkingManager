@@ -11,7 +11,7 @@ export const MCP_TASK_QUESTIONS_LIMIT = 10;
 export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 
 /** Fields dropped from MCP results while null (REST always includes them). */
-const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource'] as const;
+const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource', 'gateCheck'] as const;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks

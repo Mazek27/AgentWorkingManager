@@ -259,3 +259,99 @@ describe('project gates: REST', () => {
     expect(svc.projects.mustGet(pid).gates).toMatchObject({ maxLines: 300, testCommand: 'pnpm test', buildCommand: null });
   });
 });
+
+describe('gate check recording', () => {
+  let app: Hono;
+  let taskId: string;
+  let projectId: string;
+
+  beforeEach(() => {
+    app = createApp({
+      services: svc,
+      bus: new EventBus(),
+      mcp: createMcpHandler(svc),
+      port: 4000,
+      staticDir: '/nonexistent-awm-static-dir',
+    });
+    const p = svc.projects.create({ name: 'demo' });
+    projectId = p.id;
+    taskId = svc.tasks.create({ projectId, title: 'Gated' }).id;
+  });
+
+  const input = (over: Record<string, unknown> = {}) => ({
+    step: 'push',
+    sha: SHA,
+    base: 'origin/main',
+    dirty: false,
+    mode: 'warn',
+    results: [
+      { gate: 'size', status: 'pass', detail: '3 files, 40 lines' },
+      { gate: 'test', status: 'fail', detail: 'exit 1' },
+    ],
+    outputs: { test: 'FAIL src/a.test.ts' },
+    ...over,
+  });
+
+  const post = (id: string, body: unknown) =>
+    app.request(`/api/tasks/${id}/gate-check`, {
+      method: 'POST',
+      headers: { host: 'localhost:4000', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  it('records: stored on the task, note entry, activity row; ok is computed by the server', async () => {
+    const before = svc.tasks.mustGet(taskId);
+    const res = await post(taskId, input({ ok: true }));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { gateCheck: GateCheck; unchanged: boolean; noteEntryId: string };
+    expect(body.unchanged).toBe(false);
+    expect(body.gateCheck.ok).toBe(false);
+    expect(body.gateCheck.checkedAt).toEqual(expect.any(String));
+    expect(body.noteEntryId).toEqual(expect.any(String));
+
+    const detail = svc.tasks.mustGet(taskId);
+    expect(detail.gateCheck).toEqual(body.gateCheck);
+    expect(detail.updatedAt).toBe(before.updatedAt);
+    const entry = svc.noteEntries.list(taskId, {}).entries.find((e) => e.id === body.noteEntryId);
+    expect(entry?.body).toContain('gates: 1 passed, 1 failed — HEAD aaaaaaa vs origin/main (push, mode warn)');
+    expect(entry?.body).toContain('FAIL src/a.test.ts');
+    const act = svc.activity.listForProject(projectId, 50).find((a) => a.type === 'task.gate_checked');
+    expect(act?.payload).toEqual({ ok: false, step: 'push', sha: 'aaaaaaa', base: 'origin/main', failed: ['test'] });
+    expect(act?.taskId).toBe(taskId);
+  });
+
+  it('an identical repeat is a no-op; a changed result, sha or dirty flag records again', async () => {
+    const first = (await (await post(taskId, input())).json()) as { noteEntryId: string };
+    const again = (await (await post(taskId, input({ outputs: undefined }))).json()) as {
+      unchanged: boolean;
+      noteEntryId: string | null;
+      gateCheck: GateCheck;
+    };
+    expect(again).toMatchObject({ unchanged: true, noteEntryId: null });
+    expect(again.gateCheck.checkedAt).toBe(svc.tasks.mustGet(taskId).gateCheck!.checkedAt);
+    expect(svc.noteEntries.list(taskId, {}).entries).toHaveLength(1);
+    expect(svc.activity.listForProject(projectId, 50).filter((a) => a.type === 'task.gate_checked')).toHaveLength(1);
+
+    for (const over of [{ sha: 'b'.repeat(40) }, { dirty: true }, { results: [{ gate: 'size', status: 'pass', detail: '3 files, 40 lines' }] }]) {
+      const r = (await (await post(taskId, input(over))).json()) as { unchanged: boolean; noteEntryId: string };
+      expect(r.unchanged).toBe(false);
+      expect(r.noteEntryId).not.toBe(first.noteEntryId);
+    }
+  });
+
+  it('puts the note on a subtask; 404 for an unknown subtask, an unknown or a deleted task; 400 for a bad body', async () => {
+    const sub = svc.subtasks.add(taskId, { titles: ["Step"] })[0]!;
+    const ok = (await (await post(taskId, input({ subtaskId: sub.id }))).json()) as { noteEntryId: string };
+    expect(svc.noteEntries.list(taskId, { subtaskId: sub.id }).entries.map((e) => e.id)).toEqual([ok.noteEntryId]);
+
+    expect((await post(taskId, input({ sha: 'c'.repeat(40), subtaskId: 'nope-nope-nope' }))).status).toBe(404);
+    expect(svc.tasks.mustGet(taskId).gateCheck?.sha).toBe(SHA);
+    expect((await post('nope', input())).status).toBe(404);
+    expect((await post(taskId, input({ sha: 'abc' }))).status).toBe(400);
+
+    svc.tasks.delete(taskId);
+    const gone = await post(taskId, input({ sha: 'd'.repeat(40) }));
+    expect(gone.status).toBe(404);
+    expect(((await gone.json()) as { error: string }).error).toMatch(/restore/i);
+  });
+});
