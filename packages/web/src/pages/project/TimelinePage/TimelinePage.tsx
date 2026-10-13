@@ -43,7 +43,7 @@ export function TimelinePage() {
   const activeSession = active ? activeLane?.sessions.find((s) => s.start === active.session) : undefined;
 
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div className="flex flex-col gap-4">
       <TabBarSlot>
         <SegmentedControl
           aria-label="Time range"
@@ -56,9 +56,8 @@ export function TimelinePage() {
       <div className="flex flex-wrap justify-between gap-3 text-[13px] text-muted">
         <span>
           What each agent worked on, session by session. Bars are task time, gaps are idle time.
-          {data && ` A gap over ${formatDuration(data.gapMs)} starts a new session.`}
         </span>
-        <TimelineLegend />
+        <TimelineLegend className="ml-auto" gapTip={data && `A gap over ${formatDuration(data.gapMs)} starts a new session.`} />
       </div>
 
       {data?.truncated && (

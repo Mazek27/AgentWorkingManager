@@ -4,8 +4,8 @@ import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { axisTicks, laneKey, type ActiveSession, type Win } from '@/lib/activity/timeline';
 import { TimelineLane } from './TimelineLane';
 
-/** Keeps the first and last axis labels inside the track: left-aligned at the start, right-aligned at the end. */
-const labelShift = (left: number) => (left < 5 ? '0' : left > 95 ? '-100%' : '-50%');
+/** Axis labels are centred on their tick so the spacing reads even; only a label at the far right end is right-aligned to stay inside the card. */
+const labelShift = (left: number) => (left > 97 ? '-100%' : '-50%');
 
 /**
  * Gantt-style lanes (one per agent, the UI lane last) over a time axis: a `200px minmax(0, 1fr)` grid with a 10px

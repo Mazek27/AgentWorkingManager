@@ -19,8 +19,16 @@ describe('SessionBar', () => {
     expect(html).toContain('bg-accent-chip');
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain('aria-label="main, 12:00-14:14');
-    expect(html).toContain('left:37.5%');
+    expect(html).toContain('left:min(37.5%,');
     expect(html).toContain('rounded-seg');
+  });
+
+  it('keeps a bar at the right edge inside the track and drops the text of a very narrow one', () => {
+    const edge = { ...session, start: iso(local(16, 59)), end: iso(local(17)), open: true };
+    const html = renderStatic(<SessionBar {...props} session={edge} />);
+    expect(html).toMatch(/left:min\([\d.]+%, calc\(100% - max\(6px,/);
+    expect(html).toContain('px-0');
+    expect(html).not.toContain('AWM-277');
   });
 
   it('marks an open, pinned selection', () => {
