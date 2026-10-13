@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UpstreamError } from '../errors.js';
-import { createGitHubClient, DISABLED_REASON, GitHubError, NOT_CONFIGURED_REASON, type GitHubClientOptions } from './client.js';
+import {
+  checksOfRuns,
+  checksOfStatus,
+  createGitHubClient,
+  DISABLED_REASON,
+  GitHubError,
+  NOT_CONFIGURED_REASON,
+  prStateOf,
+  worstChecks,
+  type GitHubClientOptions,
+} from './client.js';
 
 const TOKEN = 'ghp_test_token_value_123';
 
@@ -190,5 +200,102 @@ describe('GitHub client', () => {
     await expect(c.listIssues('o/r', { state: 'open', limit: 5 })).rejects.toMatchObject({ status: 503, code: 'disabled' });
     expect(f.calls).toHaveLength(0);
     expect(ghToken).not.toHaveBeenCalled();
+  });
+});
+
+const pull = (n: number, over: Record<string, unknown> = {}) => ({
+  number: n,
+  title: `PR ${n}`,
+  state: 'open',
+  draft: false,
+  merged: false,
+  merged_at: null,
+  html_url: `https://github.com/Octo/Demo/pull/${n}`,
+  head: { sha: 'abc123' },
+  ...over,
+});
+
+describe('GitHub client: pull requests and checks', () => {
+  it('maps PR state: merged > closed, draft only while open', () => {
+    expect(prStateOf({ state: 'open' })).toBe('open');
+    expect(prStateOf({ state: 'open', draft: true })).toBe('draft');
+    expect(prStateOf({ state: 'closed', draft: true })).toBe('closed');
+    expect(prStateOf({ state: 'closed', merged: true })).toBe('merged');
+    expect(prStateOf({ state: 'closed', merged_at: '2026-10-01T00:00:00Z' })).toBe('merged');
+  });
+
+  it('aggregates check runs and commit statuses, worst wins', () => {
+    expect(checksOfRuns([])).toBe('none');
+    expect(checksOfRuns([{ status: 'completed', conclusion: 'success' }, { status: 'completed', conclusion: 'skipped' }])).toBe('success');
+    expect(checksOfRuns([{ status: 'completed', conclusion: 'neutral' }, { status: 'queued', conclusion: null }])).toBe('pending');
+    expect(checksOfRuns([{ status: 'in_progress' }, { status: 'completed', conclusion: 'timed_out' }])).toBe('failure');
+    for (const c of ['failure', 'cancelled', 'action_required']) expect(checksOfRuns([{ status: 'completed', conclusion: c }])).toBe('failure');
+    expect(checksOfStatus({ state: 'pending', statuses: [] })).toBe('none');
+    expect(checksOfStatus({ state: 'pending', statuses: [{}] })).toBe('pending');
+    expect(checksOfStatus({ state: 'error', statuses: [{}] })).toBe('failure');
+    expect(checksOfStatus({ state: 'success', statuses: [{}] })).toBe('success');
+    expect(worstChecks()).toBe('none');
+    expect(worstChecks('success', 'none', 'pending')).toBe('pending');
+    expect(worstChecks('pending', 'failure', 'success')).toBe('failure');
+  });
+
+  it('getPullRequest maps the PR and keeps the ETag; a matching If-None-Match gives notModified', async () => {
+    const f = fakeFetch(
+      () => jsonRes(pull(7, { draft: true }), 200, { etag: 'W/"e1"' }),
+      () => new Response(null, { status: 304 }),
+    );
+    const c = client({ fetch: f.fetch });
+    expect(await c.getPullRequest('octo/demo', 7)).toEqual({
+      number: 7,
+      title: 'PR 7',
+      state: 'draft',
+      mergedAt: null,
+      headSha: 'abc123',
+      etag: 'W/"e1"',
+      url: 'https://github.com/Octo/Demo/pull/7',
+      repo: 'Octo/Demo',
+    });
+    expect(f.calls[0]!.url).toBe('https://api.github.com/repos/octo/demo/pulls/7');
+    expect(header(f.calls[0]!.init, 'if-none-match')).toBeNull();
+    expect(await c.getPullRequest('octo/demo', 7, { etag: 'W/"e1"' })).toEqual({ notModified: true });
+    expect(header(f.calls[1]!.init, 'if-none-match')).toBe('W/"e1"');
+  });
+
+  it('getPullRequest: 404 names the PR, rate limit keeps its code, token never leaks', async () => {
+    const f = fakeFetch(
+      () => jsonRes({ message: 'Not Found' }, 404),
+      () => jsonRes({ message: `bad ${TOKEN}` }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }),
+      () => jsonRes({ message: `oops ${TOKEN}` }, 500),
+    );
+    const c = client({ fetch: f.fetch });
+    await expect(c.getPullRequest('octo/demo', 9)).rejects.toMatchObject({
+      code: 'not_found',
+      message: 'Pull request not found (or token lacks access): octo/demo#9',
+    });
+    await expect(c.getPullRequest('octo/demo', 9)).rejects.toMatchObject({ code: 'rate_limit' });
+    const err = await c.getPullRequest('octo/demo', 9).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GitHubError);
+    expect((err as Error).message).not.toContain(TOKEN);
+  });
+
+  it('getChecks combines check-runs and the combined status of the head commit', async () => {
+    const f = fakeFetch(
+      () => jsonRes({ check_runs: [{ status: 'completed', conclusion: 'success' }] }),
+      () => jsonRes({ state: 'pending', statuses: [{ state: 'pending' }] }),
+      () => jsonRes({ check_runs: [] }),
+      () => jsonRes({ state: 'pending', statuses: [] }),
+    );
+    const c = client({ fetch: f.fetch });
+    expect(await c.getChecks('octo/demo', 'abc123')).toBe('pending');
+    expect(f.calls[0]!.url).toBe('https://api.github.com/repos/octo/demo/commits/abc123/check-runs?per_page=100');
+    expect(f.calls[1]!.url).toBe('https://api.github.com/repos/octo/demo/commits/abc123/status');
+    expect(await c.getChecks('octo/demo', 'abc123')).toBe('none');
+  });
+
+  it('getPullRequest without a token is a 503 and makes no request', async () => {
+    const f = fakeFetch(() => jsonRes(pull(1)));
+    const c = createGitHubClient({ fetch: f.fetch, env: {}, ghToken: async () => null });
+    await expect(c.getPullRequest('octo/demo', 1)).rejects.toMatchObject({ status: 503, code: 'not_configured' });
+    expect(f.calls).toHaveLength(0);
   });
 });

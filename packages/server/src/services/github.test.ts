@@ -67,6 +67,10 @@ function fakeGitHub(repo = 'octo/demo') {
       add(number, { title: input.title, body: input.body });
       return strip(issues.get(number)!);
     }),
+    getPullRequest: vi.fn(async () => {
+      throw new GitHubError('not used here', 'upstream');
+    }),
+    getChecks: vi.fn(async () => 'none' as const),
   };
   return { client, add, created, state };
 }
