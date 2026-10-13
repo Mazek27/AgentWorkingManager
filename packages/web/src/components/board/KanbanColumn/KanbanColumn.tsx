@@ -98,10 +98,13 @@ export function ColumnHeader({
 }) {
   const archiveLink = status === 'done' && archivable > 0 && onArchive;
   return (
-    <header className={cn('group flex items-center justify-between gap-2 px-0.5', className)}>
+    <header className={cn('group flex items-center justify-between gap-2 px-0.5 max-md:justify-start', className)}>
       <span className="flex items-center gap-2 text-sm font-semibold">
         <Dot tone={STATUS_STYLE[status].dot} square />
         {statusLabel(status)}
+      </span>
+      <span aria-hidden className="-mx-1 text-muted md:hidden">
+        ·
       </span>
       <span className="flex items-center gap-2">
         {archiveLink ? (
