@@ -22,12 +22,19 @@ describe('MilestonesAtRisk', () => {
       <MilestonesAtRisk milestones={[m({}), m({ id: 'm2', projectId: 'p2', name: 'v2', risk: 'at_risk', uncertain: true })]} />,
     );
     expect(html).toContain('id="milestones-at-risk"');
-    expect(html).toContain('Milestones at risk · 2');
+    expect(html).toContain('Milestones at risk');
+    expect(html).toContain('<span class="font-mono text-[11px] text-muted">2</span>');
     expect(html).toContain('href="/projects/p1/milestones"');
     expect(html).toContain('href="/projects/p2/milestones"');
     expect(html).toContain('Late');
-    expect(html).toContain('At risk ?');
-    expect(html).toContain('Alpha · 3 open · ETA 2026-10-15 · due 2026-10-11');
+    expect(html).toContain('At risk<span class="opacity-60"> ?</span>');
+    expect(html).toContain('Alpha · due Oct 11 · ETA Oct 15');
+  });
+
+  it('omits a missing due date and falls back to the forecast summary without an ETA', () => {
+    const html = renderStatic(<MilestonesAtRisk milestones={[m({ dueDate: null, etaDate: null })]} />);
+    expect(html).toContain('Alpha · No ETA: nothing closed in the last days');
+    expect(html).not.toContain('due ');
   });
 
   it('renders nothing without milestones at risk', () => {

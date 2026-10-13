@@ -10,8 +10,8 @@ import { ProjectCard } from '@/components/projects/ProjectCard';
 import { useTick } from '@/hooks/useTick';
 import { groupByProject } from '@/lib/agents/agents';
 import { inboxCount, liveCount } from '@/lib/nav/nav';
-import { projectsSubline } from '@/lib/projects/projects';
-import { useAgents, useProjects } from '@/api/queries';
+import { orphanedByProject, projectsSubline } from '@/lib/projects/projects';
+import { useAgents, useOverview, useProjects } from '@/api/queries';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { NewProjectForm } from '@/components/projects/NewProjectForm';
 
@@ -25,6 +25,7 @@ const NO_AGENTS: Agent[] = [];
 export function ProjectsPage() {
   const { data, isPending, error } = useProjects();
   const agentsQuery = useAgents();
+  const overview = useOverview();
   const now = useTick();
   // `?new=1` (the sidebar's "+ New project") opens the form; closing it drops the param.
   const [newParam, setNewParam] = useSearchParamState('new', (raw) => (raw === '1' ? '1' : ''), { default: '' });
@@ -32,6 +33,7 @@ export function ProjectsPage() {
   const setOpen = (next: boolean) => setNewParam(next ? '1' : '');
   const agents = agentsQuery.data ?? NO_AGENTS;
   const agentsByProject = useMemo(() => groupByProject(agents), [agents]);
+  const orphaned = useMemo(() => orphanedByProject(overview.data?.tasks ?? []), [overview.data]);
   const subline = projectsSubline({
     projects: data?.length ?? 0,
     agentsLive: liveCount(agents, now),
@@ -70,6 +72,7 @@ export function ProjectsPage() {
               project={p}
               agents={agentsByProject.get(p.id) ?? []}
               now={now}
+              orphaned={orphaned.get(p.id) ?? 0}
             />
           ))}
           <NewProjectCard onClick={() => setOpen(true)} />

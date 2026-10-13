@@ -8,10 +8,11 @@ import { MilestoneRow } from './MilestoneRow';
 import { MilestonesPager } from './MilestonesPager';
 
 /**
- * Body of the Milestones tab (`/projects/:id/milestones`): name · progress · due date rows with a progress bar (click = edit),
- * "Show tasks" (List tab filtered by the milestone), an expandable "Tasks (N)" list and "New milestone"; the create /
- * edit / delete form (`MilestoneForm`, 409 on a taken name shown inline) opens in a dialog. 10 milestones per page
- * (Previous / Next); updates live via `milestone.changed`.
+ * Body of the Milestones tab (`/projects/:id/milestones`): a zero-padding card (`padding="none"`) with full-bleed
+ * `MilestoneRow`s divided by hairlines (name click = edit, 6px status bar, caption with ETA and open / blocked chips,
+ * Show / Hide tasks panel) and "New milestone"; the create / edit / delete form (`MilestoneForm`, 409 on a taken name
+ * shown inline) opens in a dialog. 10 milestones per page; the centred pager (Previous / "Page X of Y" / Next) shows
+ * whenever there is a milestone; updates live via `milestone.changed`.
  */
 export function MilestonesPanel({ projectId }: { projectId: string }) {
   const [page, setPage] = useState(1);
@@ -30,18 +31,19 @@ export function MilestonesPanel({ projectId }: { projectId: string }) {
       headingId="h-milestones"
       title="Milestones"
       className="min-w-0 max-w-[860px]"
-      intro="Groups of tasks (a release, a feature area). Assign a task to a milestone on the task page or when creating it; agents pass milestone to create_task / list_tasks."
+      intro="Group tasks by outcome; sprints are time boxes."
+      padding="none"
       newLabel="New milestone"
       query={{ data: milestones.data?.items, isPending: milestones.isPending, error: milestones.error }}
       emptyText="No milestones yet."
       renderList={(items, edit) => (
-        <ul className="divide-y divide-divider overflow-hidden rounded-board border border-divider">
+        <ul className="divide-y divide-divider border-t border-divider">
           {items.map((m) => (
             <MilestoneRow key={m.id} projectId={projectId} milestone={m} onEdit={() => edit(m)} />
           ))}
         </ul>
       )}
-      footer={total > MILESTONES_PAGE && <MilestonesPager page={page} pages={pages} onPage={setPage} />}
+      footer={total > 0 && <MilestonesPager page={page} pages={pages} onPage={setPage} />}
       dialog={{
         title: (target) => (target === 'new' ? 'New milestone' : 'Edit milestone'),
         render: (milestone, done) => <MilestoneForm projectId={projectId} milestone={milestone} onDone={done} />,

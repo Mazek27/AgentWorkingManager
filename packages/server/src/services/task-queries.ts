@@ -35,6 +35,7 @@ import {
   type Status,
   type DeletedSubtask,
   type Subtask,
+  type SubtaskModelCounts,
   type Task,
   type TaskFilter,
   type TaskIndex,
@@ -71,7 +72,7 @@ import {
   users,
 } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
-import { emptyCounts, type StatusCounts } from '../util.js';
+import { emptyCounts, emptyModelCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
 import { fieldFilterMatch, fieldSortKey, fieldValuesByTask, textFieldTermMatch, type SortField } from './task-fields.js';
@@ -218,20 +219,25 @@ export function templateNamesOf(db: Db, projectId: string): string[] {
     .map((r) => r.name);
 }
 
-function subtaskCounts(db: Db, where: SQL): Map<string, StatusCounts> {
+/**
+ * Per task: its live subtasks per status (`subtaskCounts`) and per model (`subtaskModels`, `none` = without a model),
+ * from one query grouped by task, status and model. Tasks without live subtasks are absent.
+ */
+function subtaskCounts(db: Db, where: SQL): Map<string, { counts: StatusCounts; models: SubtaskModelCounts }> {
   const rows = db
-    .select({ taskId: subtasks.taskId, status: subtasks.status, n: count() })
+    .select({ taskId: subtasks.taskId, status: subtasks.status, model: subtasks.model, n: count() })
     .from(subtasks)
     .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
     .where(and(where, liveSubtask))
-    .groupBy(subtasks.taskId, subtasks.status)
+    .groupBy(subtasks.taskId, subtasks.status, subtasks.model)
     .all();
-  const map = new Map<string, StatusCounts>();
+  const map = new Map<string, { counts: StatusCounts; models: SubtaskModelCounts }>();
   for (const r of rows) {
-    const c = map.get(r.taskId) ?? emptyCounts();
-    c[r.status] += r.n;
-    c.total += r.n;
-    map.set(r.taskId, c);
+    let entry = map.get(r.taskId);
+    if (!entry) map.set(r.taskId, (entry = { counts: emptyCounts(), models: emptyModelCounts() }));
+    entry.counts[r.status] += r.n;
+    entry.counts.total += r.n;
+    entry.models[r.model ?? 'none'] += r.n;
   }
   return map;
 }
@@ -469,7 +475,8 @@ export function queryTasks(
     ...task,
     // The effective parent: null while the parent is in the trash.
     parentId: liveParentId ?? null,
-    subtaskCounts: counts.get(task.id) ?? emptyCounts(),
+    subtaskCounts: counts.get(task.id)?.counts ?? emptyCounts(),
+    subtaskModels: counts.get(task.id)?.models ?? emptyModelCounts(),
     assignedAgent: agent,
     blockedBy: deps.get(task.id)?.blockedBy ?? [],
     isReady: deps.get(task.id)?.isReady ?? true,

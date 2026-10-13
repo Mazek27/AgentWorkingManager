@@ -40,6 +40,12 @@ describe('EntityListSection', () => {
     );
   });
 
+  it('padding none pads the loading / error / empty states', () => {
+    const html = renderToStaticMarkup(<EntityListSection {...props({ isPending: false, error: null, data: [] })} padding="none" />);
+    expect(html).toContain('px-5 pb-5');
+    expect(html).toContain('No milestones yet.');
+  });
+
   it('primary New button variant', () => {
     expect(renderToStaticMarkup(<EntityListSection {...props({ isPending: false, error: null, data: [] })} newVariant="primary" />)).toContain(
       'bg-primary-btn',

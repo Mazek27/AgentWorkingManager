@@ -119,6 +119,28 @@ describe('InboxPage', () => {
     expect(html).not.toContain('j / k');
   });
 
+  it('header: purple count chip and the caption; the detail header has the question chip and waiting time', () => {
+    const qc = seeded([question('old', iso(60 * 60_000)), question('new', iso(4 * 60_000))]);
+    const html = render(qc, '/inbox?question=new');
+    expect(html).toMatch(/bg-purple-chip[^"]*font-semibold[^>]*><svg[^]*?<\/svg>2</);
+    expect(html).toContain('2 questions');
+    expect(html).not.toContain('notifications');
+    expect(html).toMatch(/<svg[^]*?<\/svg>question<\/span>/);
+    expect(html).toContain('waiting <time');
+    signIn(qc);
+    expect(render(qc, '/inbox?question=new')).toContain('2 questions · 0 notifications');
+  });
+
+  it('an answered question flips to the green "answered" chip with who and when; cancelled is a Meta chip', () => {
+    const done = question('done', iso(60 * 60_000), { status: 'answered', answer: 'Yes', answeredByUserName: 'Ola', answeredAt: iso(5 * 60_000) });
+    const qc = seeded([], [done]);
+    const html = render(qc, '/inbox?tab=answered&question=done');
+    expect(html).toMatch(/bg-green-chip[^"]*font-semibold[^>]*><svg[^]*?<\/svg>answered</);
+    expect(html).toContain('by Ola');
+    const gone = seeded([], [question('gone', iso(60 * 60_000), { status: 'cancelled', answeredAt: iso(5 * 60_000) })]);
+    expect(render(gone, '/inbox?tab=answered&question=gone')).toContain('cancelled by agent');
+  });
+
   it('falls back to the first row and pre-filters by ?project=', () => {
     const qc = seeded([question('only', iso(1000))]);
     expect(render(qc, '/inbox')).toContain('aria-current="true"');

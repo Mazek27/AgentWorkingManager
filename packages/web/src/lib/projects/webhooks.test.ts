@@ -118,6 +118,10 @@ describe('settings tab: status, nav suffix and card summary', () => {
     expect(webhookStatus(disabled)).toBe('disabled');
     // A stale disabledReason on an enabled webhook does not count (re-enabling resets it server-side anyway).
     expect(webhookStatus({ enabled: true, disabledReason: 'x' })).toBe('delivering');
+    expect(webhookStatus({ ...hook, consecutiveFailures: 2 })).toBe('failing');
+    expect(webhookStatus({ ...off, consecutiveFailures: 2 })).toBe('off');
+    expect(webhookStatusLabel({ ...hook, consecutiveFailures: 2 })).toBe('Failing ×2');
+    expect(disabledCount([{ ...hook, consecutiveFailures: 2 }])).toBe(0);
   });
 
   it('webhookStatusLabel reads the failure count out of the server reason', () => {
