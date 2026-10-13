@@ -885,4 +885,13 @@ CREATE TABLE IF NOT EXISTS project_digest_notices (
 ALTER TABLE subtasks ADD COLUMN model TEXT;
 `,
   },
+  {
+    // Task due dates (CONTRACT "Due dates"): a calendar date `YYYY-MM-DD`, null = none. Additive (expand-safe): a
+    // nullable column plus a partial index; old servers ignore them (explicit selects). No backfill.
+    id: '0042_task_due_date',
+    sql: `
+ALTER TABLE tasks ADD COLUMN due_date TEXT;
+CREATE INDEX IF NOT EXISTS tasks_project_due_idx ON tasks(project_id, due_date) WHERE due_date IS NOT NULL;
+`,
+  },
 ];

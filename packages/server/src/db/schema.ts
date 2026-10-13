@@ -214,6 +214,8 @@ export const tasks = sqliteTable(
     priority: text('priority', { enum: PRIORITIES }).notNull().default('p2'),
     /** Estimate (CONTRACT "Estimates and actual time"): JSON size string or minutes; null = none. */
     estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
+    /** Due date (CONTRACT "Due dates"): calendar date `YYYY-MM-DD`, no time zone; null = none. */
+    dueDate: text('due_date'),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
@@ -223,6 +225,7 @@ export const tasks = sqliteTable(
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
     index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
     uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
+    index('tasks_project_due_idx').on(t.projectId, t.dueDate).where(sql`${t.dueDate} IS NOT NULL`),
   ],
 );
 

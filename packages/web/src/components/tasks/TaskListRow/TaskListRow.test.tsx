@@ -44,6 +44,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   openQuestions: 0,
   prCount: 0,
   estimate: null,
+  dueDate: null,
   actualMinutes: null,
   labels: [],
   ...extra,

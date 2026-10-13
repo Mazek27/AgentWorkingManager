@@ -26,6 +26,7 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   openQuestions: 0,
   prCount: 0,
   estimate: null,
+  dueDate: null,
   actualMinutes: null,
   hasNotes: false,
   labels: [],

@@ -38,6 +38,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     milestoneId: null,
     priority: 'p2',
     estimate: null,
+    dueDate: null,
     actualMinutes: null,
     actualSource: null,
     subtaskCounts: { total: 4, todo: 2, in_progress: 1, done: 1, blocked: 0 },
