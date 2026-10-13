@@ -223,6 +223,19 @@ describe('describeActivity (time travel)', () => {
   });
 });
 
+describe('describeActivity (relations)', () => {
+  const ch = (title: string, relation: string) => ({ taskId: 'x', title, relation });
+  it('describes a single change', () => {
+    expect(describeActivity(row('task.relations_changed', { added: [ch('Twin', 'duplicates')], removed: [] }))).toBe('marked as duplicate of "Twin"');
+    expect(describeActivity(row('task.relations_changed', { added: [ch('Twin', 'duplicatedBy')], removed: [], mirror: true }))).toBe('"Twin" marked as a duplicate of this task');
+    expect(describeActivity(row('task.relations_changed', { added: [ch('Twin', 'relates')], removed: [] }))).toBe('related to "Twin"');
+    expect(describeActivity(row('task.relations_changed', { added: [], removed: [ch('Twin', 'relates')] }))).toBe('removed relation to "Twin"');
+  });
+  it('summarises several changes', () => {
+    expect(describeActivity(row('task.relations_changed', { added: [ch('A', 'relates'), ch('B', 'relates')], removed: [ch('C', 'relates')] }))).toBe('added 2 relations, removed 1');
+  });
+});
+
 describe('describeActivity (project access)', () => {
   it('describes member and visibility changes', () => {
     expect(describeActivity(row('project.member_added', { userId: 'u', userName: 'Alice', role: 'owner' }))).toBe('added Alice as owner');

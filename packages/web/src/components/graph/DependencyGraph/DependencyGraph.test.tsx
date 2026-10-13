@@ -1,3 +1,4 @@
+import type { TaskRelationEdge } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { graphTask } from '@/test/graphFixtures';
 import { renderStatic } from '@/test/renderStatic';
@@ -46,5 +47,20 @@ describe('DependencyGraph', () => {
     const { html } = render('d');
     expect(html).toMatch(/data-node-id="d"[^]*?stroke-width="2" class="fill-chip stroke-accent/);
     expect(render().html).not.toContain('class="fill-chip stroke-accent');
+  });
+
+  it('draws relations dashed (relates) and dotted with an arrow (duplicates) before the dependency edges', () => {
+    const relations: TaskRelationEdge[] = [
+      { taskId: 'c', relatedTaskId: 'd', kind: 'relates', createdAt: '2026-10-09T00:00:00.000Z' },
+      { taskId: 'd', relatedTaskId: 'a', kind: 'duplicates', createdAt: '2026-10-09T00:00:00.000Z' },
+    ];
+    const layout = layoutGraph(tasks, { showDone: false, relations });
+    const html = renderStatic(<DependencyGraph layout={layout} />);
+    expect(html).toContain('aria-label="Dependency graph with relations"');
+    expect(html).toMatch(/data-relation="c-&gt;d" data-kind="relates"[^>]*stroke-dasharray="4 3"/);
+    expect(html).toMatch(/data-relation="d-&gt;a" data-kind="duplicates"[^>]*stroke-dasharray="1 3" stroke-linecap="round" marker-end="url\(#awm-graph-arrow-dup\)"/);
+    expect(html).toContain('<marker id="awm-graph-arrow-dup"');
+    expect(html.indexOf('data-relation=')).toBeLessThan(html.indexOf('data-edge='));
+    expect([...html.matchAll(/data-relation="c-&gt;d"[^>]*marker-end/g)]).toHaveLength(0);
   });
 });
