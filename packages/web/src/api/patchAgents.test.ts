@@ -81,6 +81,15 @@ describe('patchAgentsIn', () => {
     expect(back.orphaned).toBe(false);
   });
 
+  it('patches a slim view=card assignee (TaskAgentRef) and keeps its shape', () => {
+    const slim = { id: 'a1', name: 'agent', lastSeenAt: '2026-01-01T00:00:10.000Z', staleAt: null };
+    const rows = [{ id: 't1', status: 'in_progress', assignedAgent: slim, orphaned: false }];
+    const stale = agent({ lastSeenAt: '2026-01-01T00:05:00.000Z', staleAt: '2026-01-01T00:20:00.000Z', pausedAt: '2026-01-01T00:04:00.000Z' });
+    const next = patchAgentsIn(rows, byId(stale));
+    expect(next[0]!.assignedAgent).toEqual({ ...slim, lastSeenAt: stale.lastSeenAt, staleAt: stale.staleAt });
+    expect(next[0]!.orphaned).toBe(true);
+  });
+
   it('does not roll a newer heartbeat back to an older list', () => {
     const rows = [row('t1', agent({ lastSeenAt: '2026-01-01T01:00:00.000Z' }))];
     expect(patchAgentsIn(rows, byId(fresh))).toBe(rows);

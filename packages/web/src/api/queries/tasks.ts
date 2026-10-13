@@ -11,9 +11,7 @@ import type {
   TaskDetail,
   TaskFilter,
   TaskIndex,
-  TaskPage,
   TaskRelationEdge,
-  TaskWithCounts,
   Trash,
   UpdateTaskInput,
 } from '@awm/shared';
@@ -29,6 +27,9 @@ import {
   nextTaskPageParam,
   taskPageQueryString,
   taskPagesTotal,
+  type MaybeListView,
+  type TaskListItem,
+  type TaskListPage,
   type TaskPageParams,
 } from '@/lib/tasks/taskPages';
 
@@ -36,11 +37,11 @@ import {
  * Tasks of the project; with `filter`, the server-filtered list (CONTRACT "Task list filters"). The key
  * extends keys.tasks(projectId), so every invalidation of the full list refetches the filtered lists too.
  */
-export function useTasks(projectId: string, filter?: TaskFilter) {
+export function useTasks<V extends MaybeListView = undefined>(projectId: string, filter?: TaskFilter & { view?: V }) {
   return useQuery({
     queryKey: filter ? [...keys.tasks(projectId), filter] : keys.tasks(projectId),
     queryFn: () =>
-      apiFetch<TaskWithCounts[]>(
+      apiFetch<TaskListItem<V>[]>(
         `/api/projects/${encodeURIComponent(projectId)}/tasks${taskFilterQueryString(filter)}`,
       ),
     // Keep the previous result on screen while a new filter loads (no flicker while typing).
@@ -64,9 +65,9 @@ export function useTaskIndex(projectId: string, includeArchived: boolean) {
 }
 
 /** One paged task list as `useTaskPages` returns it: the loaded rows plus what infinite scroll needs. */
-export interface PagedTasks {
+export interface PagedTasks<T = TaskListItem> {
   /** Loaded rows (every page, deduplicated by id). */
-  items: TaskWithCounts[];
+  items: T[];
   /** Tasks matching the filters over all pages. */
   total: number;
   /** At least the first page is there (possibly the previous filters' rows, see `isPlaceholderData`). */
@@ -89,18 +90,22 @@ export interface PagedTasks {
  * The key is a child of keys.taskPagesOf(projectId), so every task / subtask / question / sprint / project event
  * refetches the loaded pages. New filters start from the first page; the previous rows stay on screen meanwhile.
  */
-export function useTaskPages(projectId: string, params: TaskPageParams, { enabled = true }: { enabled?: boolean } = {}): PagedTasks {
+export function useTaskPages<V extends MaybeListView = undefined>(
+  projectId: string,
+  params: TaskPageParams<V>,
+  { enabled = true }: { enabled?: boolean } = {},
+): PagedTasks<TaskListItem<V>> {
   const q = useInfiniteQuery({
     queryKey: keys.taskPages(projectId, params),
     queryFn: ({ pageParam }) =>
-      apiFetch<TaskPage>(`/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(params, pageParam)}`),
+      apiFetch<TaskListPage<V>>(`/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(params, pageParam)}`),
     initialPageParam: null as string | null,
-    getNextPageParam: nextTaskPageParam,
+    getNextPageParam: (last: TaskListPage<V>) => nextTaskPageParam(last),
     placeholderData: keepPreviousData,
     enabled,
   });
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = q;
-  const items = useMemo(() => flattenTaskPages(data?.pages), [data]);
+  const items = useMemo(() => flattenTaskPages(data?.pages as { items: TaskListItem<V>[] }[] | undefined), [data]);
   // cancelRefetch: false, so a page appended while an event refetches the loaded pages never cancels that refetch.
   const loadMore = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) void fetchNextPage({ cancelRefetch: false });
