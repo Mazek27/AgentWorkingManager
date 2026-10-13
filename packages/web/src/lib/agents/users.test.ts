@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isForUser, loginUrl, userState } from './users';
+import { inviteSummary, isForUser, loginUrl, userState } from './users';
 
 describe('users helpers', () => {
   it('loginUrl joins the origin and the login path', () => {
@@ -18,5 +18,16 @@ describe('users helpers', () => {
     expect(userState({ deactivatedAt: '2026-01-01T00:00:00.000Z', lastSeenAt: null })).toBe('deactivated');
     expect(userState({ deactivatedAt: null, lastSeenAt: null })).toBe('never');
     expect(userState({ deactivatedAt: null, lastSeenAt: '2026-01-01T00:00:00.000Z' })).toBe('active');
+  });
+
+  it('inviteSummary: inviter, projects and role article', () => {
+    expect(inviteSummary({ invitedBy: 'Karol', projects: [{ name: 'Alpha' }, { name: 'Beta' }], role: 'member' })).toBe(
+      'Karol invited you to Alpha, Beta as a member.',
+    );
+    expect(inviteSummary({ invitedBy: 'Karol', projects: [{ name: 'Alpha' }], role: 'admin' })).toBe('Karol invited you to Alpha as an admin.');
+  });
+
+  it('inviteSummary: no inviter, no projects', () => {
+    expect(inviteSummary({ invitedBy: null, projects: [], role: 'viewer' })).toBe('You were invited to the board as a viewer.');
   });
 });
