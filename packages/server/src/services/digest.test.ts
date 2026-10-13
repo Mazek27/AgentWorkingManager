@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CreateWebhookInput, DIGEST_LIMITS, ProjectDigestSchema, type ProjectDigest, type ServerEvent } from '@awm/shared';
+import { CreateWebhookInput, DIGEST_LIMITS, ProjectDigestSchema, SetReviewSettingsInput, type ProjectDigest, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -278,6 +278,22 @@ describe('digest.build', () => {
     const d = svc.digest.build(project.id);
     expect(d.blocked.total).toBe(0);
     expect(d.opened.total).toBe(0);
+  });
+
+  it('embeds the live board review only when the project has review settings (JSON, Markdown, delivery counts)', () => {
+    const { project } = setup();
+    svc.tasks.create({ projectId: project.id, title: 'Thin *todo*' });
+    const without = ProjectDigestSchema.parse(svc.digest.build(project.id));
+    expect(without.review).toBeNull();
+    expect(renderDigestMarkdown(without)).not.toContain('Board review');
+    expect(digestDeliveryData(without).counts.reviewFindings).toBe(0);
+    svc.review.setSettings(project.id, SetReviewSettingsInput.parse({ enabled: false }));
+    const d = ProjectDigestSchema.parse(svc.digest.build(project.id));
+    expect(d.review).toMatchObject({ total: 1, counts: { thin_todo: 1 } });
+    const md = renderDigestMarkdown(d);
+    expect(md).toContain('## Board review (1)');
+    expect(md).toContain('- **Thin \\*todo\\*** (thin todo, 0 d): no description, 0 steps (min 2)');
+    expect(digestDeliveryData(d).counts.reviewFindings).toBe(1);
   });
 });
 

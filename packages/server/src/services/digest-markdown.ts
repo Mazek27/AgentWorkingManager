@@ -1,4 +1,6 @@
 import { DIGEST_LIMITS, STATUSES, type ProjectDigest } from '@awm/shared';
+// Circular with review-markdown (it uses mdEscape); both only call each other inside functions.
+import { reviewFindingLine } from './review-markdown.js';
 
 const STATUS_LABEL: Record<(typeof STATUSES)[number], string> = {
   todo: 'todo',
@@ -83,7 +85,12 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     (a) => `**${oneLine(a.name)}** — ${plural(a.changes, 'change')}, ${plural(a.tasksClosed, 'task')} closed, ${plural(a.commits, 'commit')}`,
     'agents',
   );
-  const sections = [d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.agents];
+  if (d.review && d.review.total > 0) {
+    // At most listMax findings in the digest; the full report is behind GET /api/projects/:id/review.
+    const shown = d.review.findings.items.slice(0, DIGEST_LIMITS.listMax);
+    section(lines, 'Board review', { total: d.review.total, items: shown }, reviewFindingLine, 'findings');
+  }
+  const sections = [d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.agents, d.review ?? { total: 0 }];
   if (sections.every((s) => s.total === 0)) lines.push('', '_Nothing to report for this period._');
 
   const text = lines.join('\n');

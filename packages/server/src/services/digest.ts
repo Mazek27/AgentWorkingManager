@@ -25,6 +25,7 @@ import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
 import { scheduleRetryDelayMs } from './schedules.js';
 import { renderDigestMarkdown } from './digest-markdown.js';
 import type { ProjectsService } from './projects.js';
+import type { ReviewService } from './review.js';
 import { orphanedTasks } from './orphaned.js';
 import { parseSummary } from './task-queries.js';
 import type { WebhooksService } from './webhooks.js';
@@ -72,6 +73,7 @@ export function digestDeliveryData(d: ProjectDigest): DigestDeliveryData {
       openQuestions: d.questions.total,
       orphaned: d.orphaned.total,
       inReview: d.inReview.total,
+      reviewFindings: d.review?.total ?? 0,
     },
     markdown: renderDigestMarkdown(d),
   };
@@ -85,7 +87,13 @@ export function digestDeliveryData(d: ProjectDigest): DigestDeliveryData {
  */
 export function createDigestService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; projects: ProjectsService; changelog: ChangelogService; webhooks: WebhooksService },
+  deps: {
+    activity: ActivityService;
+    projects: ProjectsService;
+    changelog: ChangelogService;
+    webhooks: WebhooksService;
+    review: Pick<ReviewService, 'build' | 'hasSettings'>;
+  },
   config: DigestConfig = {},
 ) {
   const { db } = ctx;
@@ -154,6 +162,8 @@ export function createDigestService(
         inReview: inReviewSection(projectId),
         orphaned: orphanedSection(projectId),
         agents: agentsSection(projectId, since, until, closedAll),
+        // The live board review, only for projects that configured one (CONTRACT "Board review").
+        review: deps.review.hasSettings(projectId) ? deps.review.build(projectId, {}, nowMs) : null,
       };
     })();
   }
