@@ -23,7 +23,7 @@ export function ProgressBar({ counts, className = '' }: { counts: ProgressCounts
       aria-valuenow={done}
     >
       <StatusStackBar values={values} palette="projects" size="sm" label={taskCountsRow(values).join(', ')} className="min-w-16" />
-      <span className="whitespace-nowrap text-xs tabular-nums text-muted">
+      <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
         {done} / {total}
       </span>
     </div>

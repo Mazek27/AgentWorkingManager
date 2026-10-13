@@ -27,6 +27,12 @@ describe('StatusStackBar', () => {
     expect(metrics).toContain('h-3.5');
   });
 
+  it('size xs is a 6px bar, the default stays 8px', () => {
+    const v = { todo: 1, done: 1 };
+    expect(renderToStaticMarkup(<StatusStackBar values={v} palette="projects" size="xs" />)).toContain('h-1.5');
+    expect(renderToStaticMarkup(<StatusStackBar values={v} palette="projects" />)).toMatch(/\bh-2\b/);
+  });
+
   it('renders an empty track when everything is zero', () => {
     const html = renderToStaticMarkup(<StatusStackBar values={{ todo: 0, in_progress: 0, blocked: 0, done: 0 }} palette="projects" />);
     expect(html).toContain('bg-line');
