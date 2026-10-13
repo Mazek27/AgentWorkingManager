@@ -10,6 +10,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'digest', label: 'Project digest' },
   { id: 'github', label: 'GitHub' },
+  { id: 'pull-requests', label: 'Pull requests' },
   { id: 'export', label: 'Export and trash' },
 ] as const;
 
