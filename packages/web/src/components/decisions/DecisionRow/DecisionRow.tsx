@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { decisionLabel, type Decision } from '@awm/shared';
+import { CheckIcon } from '@/components/common/BadgeIcons';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
@@ -8,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { DECISION_STATUS_TONE, decisionAnchor, supersessionText } from '@/lib/projects/decisions';
 import { taskPath } from '@/lib/nav/hrefs';
+import type { DotTone } from '@/lib/common/tones';
 
 export interface DecisionRowActions {
   onAccept: () => void;
@@ -15,6 +17,8 @@ export interface DecisionRowActions {
   onEdit: () => void;
   onSupersede: () => void;
 }
+
+const DECISION_STATUS_DOT: Record<Decision['status'], DotTone> = { proposed: 'amber', accepted: 'green', rejected: 'red', superseded: 'neutral' };
 
 const SECTIONS = [
   ['context', 'Context'],
@@ -51,7 +55,9 @@ export function DecisionRow({
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-[11px]">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[12px] text-muted">{decisionLabel(d.number)}</span>
+            <Badge tone="neutral" mono ring>
+              {decisionLabel(d.number)}
+            </Badge>
             <button
               type="button"
               className="min-w-0 text-left font-semibold text-fg hover:underline"
@@ -61,7 +67,13 @@ export function DecisionRow({
             >
               {d.title}
             </button>
-            <Badge tone={DECISION_STATUS_TONE[d.status]} semantic>
+            <Badge
+              tone={DECISION_STATUS_TONE[d.status]}
+              semantic
+              icon={d.status === 'accepted' ? <CheckIcon /> : undefined}
+              dot={d.status === 'accepted' ? undefined : DECISION_STATUS_DOT[d.status]}
+              className={d.status === 'superseded' ? 'text-muted' : undefined}
+            >
               {d.status}
             </Badge>
           </div>
