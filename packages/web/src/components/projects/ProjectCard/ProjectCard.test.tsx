@@ -74,6 +74,11 @@ describe('ProjectCard', () => {
     expect(html).not.toContain('archived');
   });
 
+  it('shows the restricted lock only for a restricted project', () => {
+    expect(render(<ProjectCard project={project({ visibility: 'restricted' })} now={NOW} />)).toContain('aria-label="Restricted project"');
+    expect(render(<ProjectCard project={project()} now={NOW} />)).not.toContain('Restricted project');
+  });
+
   it('skips zero statuses in the counts row and says so without tasks', () => {
     const html = render(
       <ProjectCard project={project({ taskCounts: { total: 8, todo: 2, in_progress: 0, in_review: 0, blocked: 0, done: 6 } })} now={NOW} />,
