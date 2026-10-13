@@ -7,6 +7,7 @@ import { useSprintTasks } from '@/api/queries/sprints';
 import { invalidateSprints } from '@/api/queries/invalidation';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { MutationError } from '@/components/common/MutationError';
+import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { countLabel } from '@/lib/format';
@@ -117,10 +118,22 @@ export function SprintPlanning({ projectId, sprints }: SprintPlanningProps) {
             }
             summary={
               target
-                ? `${countLabel(load.count, 'task')} · ${formatHours(load.estimatedMinutes)} estimated in ${countLabel(length, 'day')}${
-                    load.unestimated > 0 ? ` · ${load.unestimated} unestimated` : ''
-                  }`
+                ? `${countLabel(load.count, 'task')} in ${countLabel(length, 'day')}`
                 : NO_SPRINT_TEXT
+            }
+            footer={
+              target && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="neutral" mono ring>
+                    Planned: {formatHours(load.estimatedMinutes)}
+                  </Badge>
+                  {load.unestimated > 0 && (
+                    <Badge tone="amber" mono ring>
+                      {load.unestimated} unestimated
+                    </Badge>
+                  )}
+                </div>
+              )
             }
             tasks={inSprint}
             loading={sprintId !== '' && sprintQuery.data === undefined && sprintQuery.isPending}

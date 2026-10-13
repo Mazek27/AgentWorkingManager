@@ -18,7 +18,34 @@ const milestone: MilestoneWithCounts = {
 
 describe('MilestoneTasks', () => {
   const task = (i: number): TaskWithCounts =>
-    ({ id: `t${i}`, projectId: 'p1', title: `Task ${i}`, status: 'in_progress', openQuestions: 0 }) as TaskWithCounts;
+    ({
+      id: `t${i}`,
+      projectId: 'p1',
+      title: `Task ${i}`,
+      status: 'in_progress',
+      priority: 'p2',
+      openQuestions: 0,
+      subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 },
+      criteriaCounts: { total: 0, done: 0 },
+      childCounts: { total: 0, done: 0 },
+      labels: [],
+      isReady: true,
+      blockedBy: [],
+      prCount: 0,
+      prState: null,
+      prChecks: null,
+      gateCheck: null,
+      estimate: null,
+      actualMinutes: null,
+      dueDate: null,
+      orphaned: false,
+      hasNotes: false,
+      assignedAgent: null,
+      externalRef: null,
+      milestoneId: 'm1',
+      parentId: null,
+      archivedAt: null,
+    }) as unknown as TaskWithCounts;
   const render = (client: QueryClient, defaultOpen: boolean) =>
     renderStatic(<MilestoneTasks projectId="p1" milestone={milestone} defaultOpen={defaultOpen} />, { queryClient: client });
 
@@ -42,6 +69,15 @@ describe('MilestoneTasks', () => {
     expect(html).toContain('href="/projects/p1/tasks/t2"');
     expect(html).toContain('>In progress<');
     expect(html).toContain('>Load more<');
+  });
+
+  it('shows the TaskChips of each row (priority square, estimate ring)', () => {
+    const client = new QueryClient();
+    const t = { ...task(1), priority: 'p0', estimate: 'M' } as TaskWithCounts;
+    client.setQueryData(keys.milestoneTasks('p1', 'm1'), { pages: [{ items: [t], nextCursor: null, total: 1 }], pageParams: [undefined] });
+    const html = render(client, true);
+    expect(html).toContain('>P0<');
+    expect(html).toContain('est M');
   });
 
   it('marks archived tasks and shows a row seen on two pages once', () => {
