@@ -44,7 +44,11 @@ export function InvitesSection() {
       title="Invites"
       headingId="h-invites"
       padding="none"
-      action={<Button onClick={() => setDialogOpen(true)}>New invite link</Button>}
+      action={
+        <Button size="sm" onClick={() => setDialogOpen(true)}>
+          New invite link
+        </Button>
+      }
     >
       <div className="flex flex-col gap-3 px-5 pb-5">
         {issued && (
