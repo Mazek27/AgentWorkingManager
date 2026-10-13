@@ -8,6 +8,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { PageHeader } from '@/components/common/PageHeader';
 import { SectionCard } from '@/components/common/SectionCard';
 import { BrowserNotificationSettings } from '@/components/notifications/BrowserNotificationSettings';
+import { EmailAddressCard } from '@/components/notifications/EmailAddressCard';
 import { NotificationGrid, useChannelAvailability } from '@/components/notifications/NotificationGrid';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -96,6 +97,7 @@ export function NotificationSettingsPage() {
       )}
       {signedIn && settings.isPending && <Loading />}
       {signedIn && <MutationError error={settings.error} />}
+      {signedIn && <EmailAddressCard />}
       {signedIn && settings.data && (
         <>
           <GlobalGrid settings={settings.data} />

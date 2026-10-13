@@ -31,3 +31,4 @@ export * from './watchers';
 export * from './notifications';
 export * from './invites';
 export * from './mail';
+export * from './meta';
