@@ -162,6 +162,9 @@ export function projectRoutes(s: Services) {
     return c.json(s.labels.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
+  /** Who can be @mentioned in the project (CONTRACT "Comments"). */
+  app.get('/:id/mentionables', (c) => c.json(s.comments.mentionables(c.req.param('id'))));
+
   /** Saved filter views of the project, by name (CONTRACT "Saved views"). */
   app.get('/:id/views', (c) => c.json(s.views.list(c.req.param('id'))));
 

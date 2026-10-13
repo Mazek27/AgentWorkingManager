@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono';
 import {
+  AddCommentInput,
   AddLinksInput,
   AddNoteInput,
   AddSubtasksInput,
@@ -7,6 +8,7 @@ import {
   CloneTaskInput,
   CreateTaskInput,
   GetTaskQuery,
+  ListCommentsQuery,
   LinkTasksInput,
   ListDocumentsQuery,
   ListNoteEntriesQuery,
@@ -127,6 +129,14 @@ export function taskRoutes(s: Services) {
   app.put('/:id/subtasks/sync', async (c) => {
     const input = await parseBody(c, SyncSubtasksInput);
     return c.json(s.subtasks.sync(taskId(c), input, actorFrom(c, s), { at: originalTimestamp(c) }));
+  });
+
+  /** Comments of the task, newest first (CONTRACT "Comments"). */
+  app.get('/:id/comments', (c) => c.json(s.comments.list(taskId(c), parseQuery(c, ListCommentsQuery))));
+
+  app.post('/:id/comments', async (c) => {
+    const input = await parseBody(c, AddCommentInput);
+    return c.json(s.comments.add(taskId(c), input, actorFrom(c, s)).comment, 201);
   });
 
   app.post('/:id/notes', async (c) => {

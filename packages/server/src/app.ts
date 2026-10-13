@@ -32,6 +32,7 @@ import { projectRoutes } from './http/routes/projects.js';
 import { pushRoutes, type PushRuntime } from './http/routes/push.js';
 import { meRoutes } from './http/routes/me.js';
 import { questionRoutes } from './http/routes/questions.js';
+import { commentRoutes } from './http/routes/comments.js';
 import { documentRoutes } from './http/routes/documents.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
@@ -184,6 +185,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));
   api.route('/documents', documentRoutes(services));
+  api.route('/comments', commentRoutes(services));
   api.route('/agents', agentRoutes(services));
   api.route('/questions', questionRoutes(services));
   api.route('/messages', messageRoutes(services));
