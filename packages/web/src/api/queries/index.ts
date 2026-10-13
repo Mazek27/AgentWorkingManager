@@ -25,4 +25,5 @@ export * from './webhooks';
 export * from './github';
 export * from './timeTravel';
 export * from './users';
+export * from './access';
 export * from './push';
