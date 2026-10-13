@@ -1,22 +1,52 @@
 #!/usr/bin/env node
 // Helper of the /awm:awm-review skill.
 //   scope: the review scope of a task (git diff since the claim, level, existing review subtasks). Read-only.
-//   apply: files the reviewer's findings as `review:` subtasks (plus scenario notes and one summary note) on the task.
+//   apply: files the reviewer's findings as `review:` subtasks (plus scenario notes and one summary note) on the task, then
+//          computes the verdict and records it on the task (POST /api/tasks/:id/review-record; failure is not fatal).
 // Exit 0 = done (one JSON line on stdout), 1 = bad usage or input (nothing sent), 2 = server, network or git error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token, agent header) with the hooks.
 import { readFileSync } from 'node:fs';
 import { agentHeaders, api } from '../hooks/scripts/lib.mjs';
-import { UsageError, fetchTask, fetchTaskActivity, parseArgs, runCli } from './lib/cli.mjs';
+import { UsageError, fetchProject, fetchTask, fetchTaskActivity, parseArgs, runCli } from './lib/cli.mjs';
+import { headSha, isDirty } from '../hooks/scripts/gates.mjs';
 import { claimTime, diffFiles, hasHead, linkedCommitsOf, repoRoot, resolveBase } from './lib/git.mjs';
-import { LEVELS, levelFor, othersNote, parseReviewTitle, planApply, validateFindings } from './lib/review.mjs';
+import { LEVELS, computeVerdict, levelFor, othersNote, parseReviewTitle, planApply, scenarioNote, validateFindings } from './lib/review.mjs';
 
 const USAGE = [
-  'usage: node awm-review.mjs scope --task <taskId> [--base <ref>] [--level low|medium|high] [--cwd <dir>] [--awm-url <url>]',
-  '       node awm-review.mjs apply --task <taskId> --agent <agentId> --findings <file|-> [--level <l>] [--base-sha <sha>] [--awm-url <url>]',
+  'usage: node awm-review.mjs scope --task <taskId> [--base <ref>] [--level low|medium|high] [--focus security|correctness|any] [--cwd <dir>] [--awm-url <url>]',
+  '       node awm-review.mjs apply --task <taskId> --agent <agentId> --findings <file|-> [--level <l>] [--base-sha <sha>] [--focus <f>] [--model haiku|sonnet|opus] [--cwd <dir>] [--awm-url <url>]',
 ].join('\n');
 
 /** AddSubtasksInput allows at most 100 titles per request. */
 const TITLES_PER_REQUEST = 100;
+const FOCUSES = ['security', 'correctness', 'any'];
+const MODELS = ['haiku', 'sonnet', 'opus'];
+
+function checkFocus(focus) {
+  if (focus !== undefined && !FOCUSES.includes(focus)) throw new UsageError(`--focus must be one of ${FOCUSES.join(', ')}`);
+}
+
+/** `project.gates.review` as the scope reports it, or null (no project, no gates, no review key). */
+function reviewGateOf(project) {
+  const r = project?.gates?.review;
+  if (!r || typeof r !== 'object') return null;
+  return {
+    enabled: r.enabled === true,
+    focus: FOCUSES.includes(r.focus) ? r.focus : 'any',
+    model: MODELS.includes(r.model) ? r.model : null,
+    maxFindingsSeverity: ['none', 'low', 'medium', 'high'].includes(r.maxFindingsSeverity) ? r.maxFindingsSeverity : 'low',
+  };
+}
+
+/** The project of a task, or null when it cannot be read (the review gate then counts as absent). */
+async function projectOf(task) {
+  if (!task?.projectId) return null;
+  try {
+    return await fetchProject(task.projectId);
+  } catch {
+    return null;
+  }
+}
 
 function checkLevel(level) {
   if (level !== undefined && !Object.hasOwn(LEVELS, level)) throw new UsageError(`--level must be one of ${Object.keys(LEVELS).join(', ')}`);
@@ -27,10 +57,11 @@ const existingReviewTitles = (task) =>
   (task.subtasks ?? []).filter((s) => !s.deletedAt && parseReviewTitle(s.title)).map((s) => s.title);
 
 async function scope(argv) {
-  const args = parseArgs(argv, { values: ['task', 'base', 'level', 'cwd', 'awm-url'] });
+  const args = parseArgs(argv, { values: ['task', 'base', 'level', 'focus', 'cwd', 'awm-url'] });
   if (!args.task) throw new UsageError('--task is required');
   if (args._.length > 0) throw new UsageError(`unexpected argument ${args._[0]}`);
   checkLevel(args.level);
+  checkFocus(args.focus);
   if (args['awm-url']) process.env.AWM_URL = args['awm-url'];
   const cwd = args.cwd || process.cwd();
   const top = repoRoot(cwd);
@@ -42,7 +73,12 @@ async function scope(argv) {
   const base = resolveBase({ cwd: top, argBase: args.base, since: claimTime(task, activity), linkedCommits: linkedCommitsOf(task), head });
   const diff = diffFiles(top, base.sha, { top });
   const lines = diff.insertions + diff.deletions;
-  const { level, model } = levelFor(lines, args.level);
+  const levelPick = levelFor(lines, args.level);
+  const reviewGate = reviewGateOf(await projectOf(task));
+  const gateOn = reviewGate?.enabled === true;
+  // an enabled gate with a model forces it over the level's; --focus overrides the gate's focus
+  const model = gateOn && reviewGate.model ? reviewGate.model : levelPick.model;
+  const { level } = levelPick;
   return {
     taskId: task.id ?? args.task,
     title: task.title,
@@ -53,6 +89,8 @@ async function scope(argv) {
     stat: { files: diff.files.length, insertions: diff.insertions, deletions: diff.deletions, lines },
     level,
     model,
+    focus: args.focus ?? (gateOn ? reviewGate.focus : 'any'),
+    reviewGate,
     existingReview: existingReviewTitles(task),
   };
 }
@@ -85,14 +123,50 @@ async function readFindings(source) {
   }
 }
 
+/**
+ * Computes the verdict and records it on the task (never throws: the findings are already filed). Returns
+ * `{ verdict, counts, maxSeverity, recorded, recordError? }`. The record needs a git repository (HEAD and the dirty flag);
+ * an old server (404/405) or any network error gives `recorded: false` with the reason.
+ */
+async function recordReview({ args, task, valid, filed, post }) {
+  const top = repoRoot(args.cwd || process.cwd());
+  const gate = top ? reviewGateOf(await projectOf(task)) : null;
+  const { verdict, counts, maxSeverity } = computeVerdict(valid, gate?.maxFindingsSeverity ?? 'low', filed);
+  const out = { verdict, counts, maxSeverity };
+  if (!top) return { ...out, recorded: false, recordError: 'not inside a git repository' };
+  try {
+    const sha = headSha(top);
+    const dirty = isDirty(top);
+    let level = args.level;
+    if (!level) {
+      try {
+        const diff = args['base-sha'] ? diffFiles(top, args['base-sha'], { top }) : null;
+        level = diff ? levelFor(diff.insertions + diff.deletions).level : 'medium';
+      } catch {
+        level = 'medium';
+      }
+    }
+    // the gate's model if set, else the model the level used (--model), else the level's default: never null
+    const gateModel = gate?.enabled ? gate.model : null;
+    const model = gateModel ?? args.model ?? LEVELS[level].model;
+    const focus = args.focus ?? (gate?.enabled ? gate.focus : 'any');
+    await post('/review-record', { sha, dirty, verdict, focus, model, level, counts, maxSeverity });
+    return { ...out, recorded: true };
+  } catch (err) {
+    return { ...out, recorded: false, recordError: err.message };
+  }
+}
+
 async function apply(argv) {
-  const args = parseArgs(argv, { values: ['task', 'agent', 'findings', 'level', 'base-sha', 'awm-url'] });
+  const args = parseArgs(argv, { values: ['task', 'agent', 'findings', 'level', 'base-sha', 'focus', 'model', 'cwd', 'awm-url'] });
   if (!args.task) throw new UsageError('--task is required');
   if (args._.length > 0) throw new UsageError(`unexpected argument ${args._[0]}`);
   const agentId = args.agent || process.env.AWM_AGENT_ID;
   if (!agentId) throw new UsageError('--agent is required (or set AWM_AGENT_ID)');
   if (!args.findings) throw new UsageError('--findings <file|-> is required');
   checkLevel(args.level);
+  checkFocus(args.focus);
+  if (args.model !== undefined && !MODELS.includes(args.model)) throw new UsageError(`--model must be one of ${MODELS.join(', ')}`);
   const baseSha = args['base-sha'];
   if (baseSha !== undefined && !/^[0-9a-f]{4,64}$/i.test(baseSha)) throw new UsageError('--base-sha must be a commit sha');
   if (args['awm-url']) process.env.AWM_URL = args['awm-url'];
@@ -120,8 +194,9 @@ async function apply(argv) {
       chunk.forEach((c, j) => created.push({ subtaskId: subtasks[j].id, title: c.title, finding: c.finding }));
     }
     for (const c of created) {
-      if (!c.finding.scenario) continue;
-      await post('/notes', { text: c.finding.scenario, subtaskId: c.subtaskId });
+      const text = scenarioNote(c.finding);
+      if (!text) continue;
+      await post('/notes', { text, subtaskId: c.subtaskId });
       notesPosted.push(c.subtaskId);
     }
     // a duplicate of a review subtask that has no notes yet: give it the scenario (an earlier run may have failed before)
@@ -136,12 +211,14 @@ async function apply(argv) {
       notesPosted.push('task');
     }
 
+    const review = await recordReview({ args, task, valid, filed: created.length, post });
     return {
       created: created.map(({ subtaskId, title }) => ({ subtaskId, title })),
       skipped: plan.skipped,
       attached: plan.attach.map((a) => a.subtaskId),
       invalid,
       noteAdded: note !== '',
+      ...review,
     };
   } catch (err) {
     // Something was already written: tell the caller what, so it can finish by hand (a re-run skips the filed findings).

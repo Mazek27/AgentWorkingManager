@@ -166,6 +166,7 @@ function mapTask(t: ExportTask, row: number): DraftTask {
         commits: s.commits ?? [],
       }),
     ),
+    criteria: (t.criteria ?? []).map((c) => ({ text: c.text, done: c.done ?? false })),
     documents: (t.documents ?? []).map((d) => ({ name: d.name, content: d.content })),
     fields: t.fields ?? {},
     original: {

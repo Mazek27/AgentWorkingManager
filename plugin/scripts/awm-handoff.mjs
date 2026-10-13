@@ -5,19 +5,34 @@
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) with the hooks.
 import { UsageError, fetchProject, fetchTask, fetchTaskActivity, parseArgs, runCli } from './lib/cli.mjs';
 import { claimTime, commitsSince, diffFiles, hasHead, linkedCommitsOf, repoRoot, resolveBase, uncommittedFiles } from './lib/git.mjs';
+import { headSha, isDirty, openReviewSubtasks, reviewState } from '../hooks/scripts/gates.mjs';
 import { buildHandoffDraft } from './lib/handoff.mjs';
 
 const USAGE = 'usage: node awm-handoff.mjs --task <taskId> [--base <ref>] [--cwd <dir>] [--awm-url <url>]';
 
-/** The project's Definition of Done; [] when the project cannot be read (the handoff does not depend on it). */
-async function projectDod(task) {
-  if (!task.projectId) return [];
+/** The project (Definition of Done, gates); null when it cannot be read (the handoff does not depend on it). */
+async function readProject(task) {
+  if (!task.projectId) return null;
   try {
-    const project = await fetchProject(task.projectId);
-    return Array.isArray(project?.definitionOfDone) ? project.definitionOfDone : [];
+    return (await fetchProject(task.projectId)) ?? null;
   } catch {
-    return [];
+    return null;
   }
+}
+
+/** `{required, state}` of the second-model review gate: required = gates.enabled && gates.review.enabled; state per reviewState (HEAD from the repo, null without one). */
+function reviewGate(project, task, cwd) {
+  const gates = project?.gates;
+  const required = Boolean(gates && gates.enabled === true && gates.review && gates.review.enabled === true);
+  let sha = null;
+  let dirty = false;
+  try {
+    sha = headSha(cwd);
+    dirty = isDirty(cwd);
+  } catch {
+    sha = null;
+  }
+  return { required, state: reviewState(task.gateCheck ? task.gateCheck.review : null, openReviewSubtasks(task), sha, dirty) };
 }
 
 async function run(argv) {
@@ -31,14 +46,15 @@ async function run(argv) {
 
   const task = await fetchTask(args.task);
   const activity = await fetchTaskActivity(args.task);
-  const dod = await projectDod(task);
+  const project = await readProject(task);
+  const dod = Array.isArray(project?.definitionOfDone) ? project.definitionOfDone : [];
   const claimedAt = claimTime(task, activity);
   const head = hasHead(top);
   const base = resolveBase({ cwd: top, argBase: args.base, since: claimedAt, linkedCommits: linkedCommitsOf(task), head });
   const diff = diffFiles(top, base.sha, { top });
   const commits = commitsSince(top, base.sha, 50, { top, head });
   const uncommitted = uncommittedFiles(top, { top, head, untracked: diff.untracked });
-  return buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod: dod });
+  return { ...buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod: dod }), reviewGate: reviewGate(project, task, top) };
 }
 
 await runCli('awm-handoff', USAGE, run);
