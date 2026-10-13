@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
-import { BulkActionBar, taskCount } from './BulkActionBar';
+import { BulkActionBar, BulkDueDateForm, taskCount } from './BulkActionBar';
 
 const t = (id: string, status: 'todo' | 'done' = 'todo', archivedAt: string | null = null) => ({ id, status, archivedAt });
 const render = (
@@ -31,7 +31,7 @@ describe('BulkActionBar', () => {
 
   it('offers status, priority, assignee, milestone and label actions, trash and clear', () => {
     const html = render([t('a')]);
-    for (const label of ['Set status', 'Set priority', 'Set assignee', 'Set milestone', 'Add label', 'Remove label']) {
+    for (const label of ['Set status', 'Set priority', 'Set assignee', 'Set milestone', 'Set due date', 'Add label', 'Remove label']) {
       expect(html).toContain(`aria-label="${label}"`);
     }
     expect(html).toContain('Move to trash');
@@ -52,5 +52,15 @@ describe('BulkActionBar epics', () => {
   it('offers "Set epic" only when the project has epics', () => {
     expect(render([t('a')])).not.toContain('aria-label="Set epic"');
     expect(render([t('a')], [], [{ id: 'e1', title: 'Epic' }])).toContain('aria-label="Set epic"');
+  });
+});
+
+describe('BulkDueDateForm', () => {
+  it('has a date input, a disabled Set until a date is entered and a Clear due date button', () => {
+    const html = renderStatic(<BulkDueDateForm onSet={() => {}} onClear={() => {}} />);
+    expect(html).toContain('type="date"');
+    expect(html).toContain('aria-label="Due date"');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Set<\/button>/);
+    expect(html).toContain('Clear due date');
   });
 });

@@ -17,15 +17,17 @@ import {
   type ProjectDecisionsShort,
   type ProjectNotesShort,
   type ProtocolStatus,
+  type AgentControl,
   type AgentRole,
   type RegisterAgentInput,
   type TaskWithCounts,
 } from '@awm/shared';
 import { agents, projects, tasks } from '../db/schema.js';
-import { NotFoundError } from '../errors.js';
+import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
-import type { ServiceContext } from './context.js';
+import { isAgentActor, type Actor, type ServiceContext } from './context.js';
+import { currentUser } from './request-user.js';
 import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
 import {
@@ -98,6 +100,17 @@ export interface AgentsConfig {
 }
 
 export type AgentsService = ReturnType<typeof createAgentsService>;
+
+/** The pause / stop state of `agent` (CONTRACT "Agent pause and stop"). */
+export const controlOf = (agent: Agent): AgentControl => ({
+  paused: agent.pausedAt !== null,
+  pauseReason: agent.pauseReason,
+  pausedBy: agent.pausedBy,
+  pausedAt: agent.pausedAt,
+  stopRequested: agent.stopRequestedAt !== null,
+  stopReason: agent.stopReason,
+  stopRequestedAt: agent.stopRequestedAt,
+});
 
 export function createAgentsService(
   ctx: ServiceContext,
@@ -211,6 +224,18 @@ export function createAgentsService(
     return agent;
   };
 
+  /** Pause / stop are human decisions (CONTRACT "Agent pause and stop"): an agent actor gets a ConflictError. */
+  const assertHuman = (actor: Actor) => {
+    if (isAgentActor(actor)) throw new ConflictError('Only a human can pause or stop an agent');
+  };
+
+  /** After a pause / stop change: `agent.changed` plus `task.changed` for its open tasks (the task aside shows it). */
+  const emitControlChange = (agent: Agent) => {
+    lastEmitAt.set(agent.id, Date.now());
+    ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+    emitOpenTasks(agent);
+  };
+
   return {
     register(input: RegisterAgentInput): RegisterResult {
       const status = protocolStatus(input.protocolVersion);
@@ -229,6 +254,7 @@ export function createAgentsService(
                 lastSeenAt: ts,
                 staleAt: null,
                 removedAt: null,
+                // A pause and a pending stop request both survive re-registering (CONTRACT "Agent pause and stop").
                 sessionLabel: input.sessionLabel ?? existing.sessionLabel,
                 // absent = keep, null = clear (CONTRACT "Agent roles")
                 role: input.role === undefined ? existing.role : input.role,
@@ -327,6 +353,144 @@ export function createAgentsService(
         });
         lastEmitAt.set(agent.id, Date.now());
         ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+        return agent;
+      });
+    },
+
+    /** The agent's pause / stop state (CONTRACT "Agent pause and stop"): heartbeat body, MCP `agentControl`. */
+    controlOf,
+
+    /**
+     * Throws ConflictError when the agent is paused or has a stop request (CONTRACT "Agent pause and stop"): claiming
+     * and assigning work to it are refused. NotFoundError for an unknown agent. Returns the agent.
+     */
+    assertAgentActive(agentId: string): Agent {
+      const agent = get(agentId);
+      if (!agent) throw new NotFoundError('Agent', agentId);
+      if (agent.stopRequestedAt) {
+        throw new ConflictError(
+          `Agent ${agent.name} has a stop request${agent.stopReason ? `: ${agent.stopReason}` : ''}; release your task and end your turn`,
+        );
+      }
+      if (agent.pausedAt) {
+        throw new ConflictError(
+          `Agent ${agent.name} is paused${agent.pausedBy ? ` by ${agent.pausedBy}` : ''}${agent.pauseReason ? `: ${agent.pauseReason}` : ''}; wait until a human resumes it`,
+        );
+      }
+      return agent;
+    },
+
+    /**
+     * `PATCH /api/agents/:id {paused}` (CONTRACT "Agent pause and stop"), human only: pauses (`pausedAt`,
+     * `pauseReason`, `pausedBy` = the request's user name) or resumes the agent. Records `agent.paused
+     * {agentId, name, reason}` / `agent.unpaused {agentId, name, pausedSince}` (attributed to the human) and emits
+     * `agent.changed` (+ `task.changed` for its open tasks). The same state is a no-op (a new reason on a paused agent
+     * is not a change). Does not touch `lastSeenAt`.
+     */
+    setPaused(agentId: string, paused: boolean, reason: string | null | undefined, actor: Actor): Agent {
+      assertHuman(actor);
+      return ctx.mutate(() => {
+        const cur = get(agentId);
+        if (!cur) throw new NotFoundError('Agent', agentId);
+        if (paused === (cur.pausedAt !== null)) return cur;
+        const agent = db
+          .update(agents)
+          .set(
+            paused
+              ? { pausedAt: now(), pauseReason: reason?.trim() || null, pausedBy: currentUser()?.name ?? null }
+              : { pausedAt: null, pauseReason: null, pausedBy: null },
+          )
+          .where(eq(agents.id, agentId))
+          .returning()
+          .get();
+        deps.activity.record({
+          projectId: agent.projectId,
+          agentId: null,
+          type: paused ? 'agent.paused' : 'agent.unpaused',
+          payload: paused
+            ? { agentId: agent.id, name: agent.name, reason: agent.pauseReason }
+            : { agentId: agent.id, name: agent.name, pausedSince: cur.pausedAt },
+        });
+        emitControlChange(agent);
+        return agent;
+      });
+    },
+
+    /**
+     * `POST /api/agents/:id/stop` (CONTRACT "Agent pause and stop"), human only: asks the agent to release its task
+     * and end its turn (`stopRequestedAt`, `stopReason`). Records `agent.stop_requested {agentId, name, reason}` and
+     * emits like setPaused. Idempotent: a pending request keeps its first time and reason.
+     */
+    requestStop(agentId: string, reason: string | null | undefined, actor: Actor): Agent {
+      assertHuman(actor);
+      return ctx.mutate(() => {
+        const cur = get(agentId);
+        if (!cur) throw new NotFoundError('Agent', agentId);
+        if (cur.stopRequestedAt) return cur;
+        const agent = db
+          .update(agents)
+          .set({ stopRequestedAt: now(), stopReason: reason?.trim() || null })
+          .where(eq(agents.id, agentId))
+          .returning()
+          .get();
+        deps.activity.record({
+          projectId: agent.projectId,
+          agentId: null,
+          type: 'agent.stop_requested',
+          payload: { agentId: agent.id, name: agent.name, reason: agent.stopReason },
+        });
+        emitControlChange(agent);
+        return agent;
+      });
+    },
+
+    /** `DELETE /api/agents/:id/stop`, human only: cancels a pending stop request (`agent.stop_cancelled`); none = no-op. */
+    cancelStop(agentId: string, actor: Actor): Agent {
+      assertHuman(actor);
+      return ctx.mutate(() => {
+        const cur = get(agentId);
+        if (!cur) throw new NotFoundError('Agent', agentId);
+        if (!cur.stopRequestedAt) return cur;
+        const agent = db
+          .update(agents)
+          .set({ stopRequestedAt: null, stopReason: null })
+          .where(eq(agents.id, agentId))
+          .returning()
+          .get();
+        deps.activity.record({
+          projectId: agent.projectId,
+          agentId: null,
+          type: 'agent.stop_cancelled',
+          payload: { agentId: agent.id, name: agent.name },
+        });
+        emitControlChange(agent);
+        return agent;
+      });
+    },
+
+    /**
+     * `POST /api/agents/:id/stop-ack` (CONTRACT "Agent pause and stop"): the agent (plugin Stop hook, worker) confirms
+     * it stopped. Clears the request and records `agent.stop_acknowledged {agentId, name, releasedTaskIds}`,
+     * attributed to the agent. No pending request: no-op.
+     */
+    ackStop(agentId: string, releasedTaskIds: string[]): Agent {
+      return ctx.mutate(() => {
+        const cur = get(agentId);
+        if (!cur) throw new NotFoundError('Agent', agentId);
+        if (!cur.stopRequestedAt) return cur;
+        const agent = db
+          .update(agents)
+          .set({ stopRequestedAt: null, stopReason: null })
+          .where(eq(agents.id, agentId))
+          .returning()
+          .get();
+        deps.activity.record({
+          projectId: agent.projectId,
+          agentId: agent.id,
+          type: 'agent.stop_acknowledged',
+          payload: { agentId: agent.id, name: agent.name, releasedTaskIds },
+        });
+        emitControlChange(agent);
         return agent;
       });
     },

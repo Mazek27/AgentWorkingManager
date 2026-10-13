@@ -1,11 +1,15 @@
 import { STATUSES, type Agent, type BulkTaskPatch, type Label, type Milestone, type Priority, type Status } from '@awm/shared';
+import { useState } from 'react';
 import { useBulkDeleteTasks, useBulkUpdateTasks } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
+import { useDisclosure } from '@/hooks/useDisclosure';
 import type { EpicOption } from '@/lib/tasks/projectTasks';
 import { priorityOptions } from '@/lib/tasks/priority';
 import { statusLabel } from '@/lib/tasks/status';
@@ -34,7 +38,8 @@ export const taskCount = (n: number) => `${n} task${n === 1 ? '' : 's'}`;
 
 /**
  * Sticky bar under the List rows while tasks are selected (CONTRACT "Bulk update"): set status / priority / assignee
- * / milestone / epic (parent task, CONTRACT "Parent tasks (epics)"), add or remove a label, archive (done tasks only) or move to the trash (confirmed), each for every
+ * / milestone / epic (parent task, CONTRACT "Parent tasks (epics)"), set or clear the due date (CONTRACT "Due dates"),
+ * add or remove a label, archive (done tasks only) or move to the trash (confirmed), each for every
  * selected task in one all-or-nothing request. The selects are actions, not state: they always show their
  * placeholder. Wraps onto several lines on narrow screens.
  */
@@ -52,6 +57,7 @@ export function BulkActionBar({
   const bulk = useBulkUpdateTasks(projectId);
   const del = useBulkDeleteTasks(projectId);
   const confirm = useConfirm();
+  const due = useDisclosure();
   const ids = tasks.map((t) => t.id);
   const n = ids.length;
   const busy = bulk.isPending || del.isPending;
@@ -108,6 +114,25 @@ export function BulkActionBar({
             {...common}
           />
         )}
+        <Popover {...due.dialogProps}>
+          <PopoverTrigger asChild>
+            <Button size="sm" aria-label="Set due date" disabled={busy}>
+              Due date
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-60">
+            <BulkDueDateForm
+              onSet={(dueDate) => {
+                apply({ dueDate });
+                due.onClose();
+              }}
+              onClear={() => {
+                apply({ dueDate: null });
+                due.onClose();
+              }}
+            />
+          </PopoverContent>
+        </Popover>
         {labelOptions.length > 0 && (
           <>
             <Select aria-label="Add label" placeholder="+ Label" options={labelOptions} onValueChange={(id) => apply({ addLabelIds: [id] })} {...common} />
@@ -144,6 +169,27 @@ export function BulkActionBar({
       >
         {`${taskCount(n)}, their subtasks and their child tasks will be hidden from the board and from agents. You can restore them from the project's Trash.`}
       </ConfirmDialog>
+    </div>
+  );
+}
+
+/**
+ * Content of the "Due date" popover: a date held locally (applied only on "Set", since typing a year fires
+ * intermediate complete dates) and a "Clear due date" action. Unmounts with the popover, so it resets on close.
+ */
+export function BulkDueDateForm({ onSet, onClear }: { onSet: (dueDate: string) => void; onClear: () => void }) {
+  const [date, setDate] = useState('');
+  return (
+    <div className="flex flex-col gap-2">
+      <Input type="date" aria-label="Due date" size="sm" value={date} onChange={(e) => setDate(e.target.value)} />
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="primary" disabled={date === ''} onClick={() => onSet(date)}>
+          Set
+        </Button>
+        <Button size="sm" onClick={onClear}>
+          Clear due date
+        </Button>
+      </div>
     </div>
   );
 }
