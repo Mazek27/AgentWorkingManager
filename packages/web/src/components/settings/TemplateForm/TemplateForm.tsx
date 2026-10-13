@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TEMPLATE_STEPS_MAX, type TaskTemplate } from '@awm/shared';
+import { MAX_CRITERIA_PER_TASK, TEMPLATE_STEPS_MAX, type Estimate, type Priority, type TaskTemplate } from '@awm/shared';
 import { useCreateTemplate, useDeleteTemplate, useLabels, useUpdateTemplate } from '@/api/queries';
 import { splitLines } from '@/lib/format';
 import { FormField } from '@/components/common/FormField';
@@ -8,6 +8,7 @@ import { NamedEntityForm } from '@/components/common/NamedEntityForm';
 import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Textarea } from '@/components/ui/Textarea';
+import { TemplateTaskFields } from '@/components/settings/TemplateTaskFields';
 
 export interface TemplateFormProps {
   projectId: string;
@@ -29,21 +30,50 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
   const [description, setDescription] = useState(template?.description ?? '');
   const [steps, setSteps] = useState((template?.subtasks ?? []).join('\n'));
   const [labels, setLabels] = useState<string[]>(template?.labels ?? []);
+  const [taskDescription, setTaskDescription] = useState(template?.taskDescription ?? '');
+  const [criteria, setCriteria] = useState((template?.criteria ?? []).join('\n'));
+  const [priority, setPriority] = useState<Priority | null>(template?.priority ?? null);
+  const [estimate, setEstimate] = useState<Estimate | null>(template?.estimate ?? null);
   const lines = splitLines(steps);
+  const criteriaLines = splitLines(criteria);
   const error = create.error ?? update.error ?? remove.error;
   const tooMany = lines.length > TEMPLATE_STEPS_MAX;
+  const tooManyCriteria = criteriaLines.length > MAX_CRITERIA_PER_TASK;
   const labelOptions = projectLabels.map((l) => ({ value: l.name, label: l.name }));
 
   const submit = () => {
     const n = name.trim();
     const d = description.trim();
+    const td = taskDescription.trim();
     if (template) {
       update.mutate(
-        { id: template.id, projectId, patch: { name: n, description: d || null, subtasks: lines, labels } },
+        { id: template.id, projectId, patch: {
+            name: n,
+            description: d || null,
+            subtasks: lines,
+            labels,
+            taskDescription: td || null,
+            criteria: criteriaLines,
+            priority,
+            estimate,
+          },
+        },
         { onSuccess: onDone },
       );
     } else {
-      create.mutate({ name: n, ...(d ? { description: d } : {}), subtasks: lines, ...(labels.length ? { labels } : {}) }, { onSuccess: onDone });
+      create.mutate(
+        {
+          name: n,
+          ...(d ? { description: d } : {}),
+          subtasks: lines,
+          ...(labels.length ? { labels } : {}),
+          ...(td ? { taskDescription: td } : {}),
+          ...(criteriaLines.length ? { criteria: criteriaLines } : {}),
+          ...(priority ? { priority } : {}),
+          ...(estimate !== null ? { estimate } : {}),
+        },
+        { onSuccess: onDone },
+      );
     }
   };
 
@@ -51,7 +81,7 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
     <NamedEntityForm
       onSubmit={submit}
       submitLabel={template ? 'Save' : 'Create template'}
-      canSubmit={name.trim() !== '' && lines.length > 0 && !tooMany}
+      canSubmit={name.trim() !== '' && lines.length > 0 && !tooMany && !tooManyCriteria}
       pending={create.isPending || update.isPending || remove.isPending}
       error={error}
       onBack={onDone}
@@ -94,6 +124,17 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
           aria-describedby={tooMany ? 'tpl-steps-error' : undefined}
         />
       </FormField>
+      <TemplateTaskFields
+        taskDescription={taskDescription}
+        onTaskDescriptionChange={setTaskDescription}
+        criteria={criteria}
+        onCriteriaChange={setCriteria}
+        criteriaCount={criteriaLines.length}
+        priority={priority}
+        onPriorityChange={setPriority}
+        estimate={estimate}
+        onEstimateChange={setEstimate}
+      />
       {(labelOptions.length > 0 || labels.length > 0) && (
         <FormField id="tpl-labels" label="Labels (optional)" hint="Added to every task created from this template.">
           <MultiSelect
