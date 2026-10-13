@@ -14,6 +14,7 @@ import { LinksSection } from '@/components/task/LinksSection';
 import { FooterActions } from '@/components/task/FooterActions';
 import { GateCheckSection } from '@/components/task/GateCheckSection';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
+import { CommentsSection } from '@/components/task/CommentsSection';
 import { NotesSection } from '@/components/task/NotesSection';
 import { PropertyCard } from '@/components/task/PropertyCard';
 import { WorkerRunsCard } from '@/components/task/WorkerRunsCard';
@@ -130,6 +131,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             <LinksSection task={task} project={project.data} kind="commits" />
             <DocumentsCard task={task} readOnly={readOnly} now={now} />
             <NotesSection task={task} readOnly={readOnly} />
+            <CommentsSection task={task} readOnly={readOnly} />
             <TaskDecisions task={task} readOnly={readOnly} now={now} />
             <HandoffDodSection task={task} project={project.data} />
             <GateCheckSection check={task.gateCheck} project={project.data} />

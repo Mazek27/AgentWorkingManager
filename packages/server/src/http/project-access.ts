@@ -24,6 +24,7 @@ const SCOPED: ReadonlyArray<readonly [RegExp, AccessKind]> = [
   [/^\/api\/webhooks\/([^/]+)/, 'webhook'],
   [/^\/api\/webhook-deliveries\/([^/]+)/, 'webhookDelivery'],
   [/^\/api\/agents\/([^/]+)/, 'agent'],
+  [/^\/api\/comments\/([^/]+)/, 'comment'],
   [/^\/api\/workers\/([^/]+)/, 'agent'],
   [/^\/api\/worker-runs\/([^/]+)/, 'workerRun'],
 ];
@@ -36,7 +37,8 @@ const NOT_AN_ID = new Set(['/api/agents/register', '/api/workers/register']);
  * `GET /projects`, `GET /agents`, `GET /workers`, `/overview`, `/search` list visible projects only; `POST /projects`
  * creates one; `POST /tasks` and `POST /messages` check the body's `projectId`; `POST /agents/register` and
  * `POST /workers/register` answer 403 for a hidden project by name; `/me/*` is the user's own feed and settings (the
- * router only notifies about visible projects, a project override checks the project itself); the rest has no project.
+ * router only notifies about visible projects, a project override checks the project itself); `/mail/*` is the
+ * admin-only mail log; the rest has no project.
  */
 export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/auth/*',
@@ -46,6 +48,7 @@ export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/meta/*',
   'ALL /api/push/*',
   'ALL /api/me/*',
+  'ALL /api/mail/*',
   'ALL /api/ws/*',
   'GET /api/search',
   'GET /api/overview',

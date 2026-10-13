@@ -241,6 +241,16 @@ function describe(a: Activity): string {
     }
     case 'document.deleted':
       return `deleted document "${str(p.name)}"`;
+    case 'comment.added':
+      return `commented: "${truncate(str(p.excerpt))}"`;
+    case 'comment.edited':
+      return `edited a comment: "${truncate(str(p.excerpt))}"`;
+    case 'comment.deleted':
+      return p.byAdmin === true ? 'deleted a comment (as admin)' : 'deleted a comment';
+    case 'comment.mentioned': {
+      const names = Array.isArray(p.mentions) ? p.mentions.map((m) => str((m as { name?: unknown })?.name)).filter(Boolean) : [];
+      return names.length > 0 ? `mentioned ${names.map((n) => `@${n}`).join(', ')}` : `mentioned someone in a comment: "${truncate(str(p.excerpt))}"`;
+    }
     case 'project.member_added':
       return `added ${str(p.userName) || 'a user'} as ${str(p.role) || 'member'}`;
     case 'project.member_removed':

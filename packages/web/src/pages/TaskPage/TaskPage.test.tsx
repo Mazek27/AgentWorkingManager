@@ -79,6 +79,8 @@ const task = {
   prStatuses: [],
   noteEntries: [],
   noteEntriesTotal: 0,
+  comments: [],
+  commentsTotal: 0,
   documents: [],
   subtasks: [
     {
