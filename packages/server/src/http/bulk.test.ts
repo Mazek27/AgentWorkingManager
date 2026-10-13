@@ -93,8 +93,8 @@ describe('REST bulk update / delete and clone', () => {
     expect(await bulk.json()).toEqual({ changed: [a.id] });
     const list = await req(`/api/projects/${p.id}/tasks?fields=${encodeURIComponent(`${pts.id}:2..;${sev.id}:${high}`)}`, 'GET');
     expect(list.status).toBe(200);
-    // Lists carry only the onCard / inList fields.
-    expect(((await list.json()) as TaskDetail[]).map((t) => t.fields)).toEqual([{ [pts.id]: 3 }]);
+    // Lists carry the onCard / inList fields plus every choice / boolean field (swimlane grouping).
+    expect(((await list.json()) as TaskDetail[]).map((t) => t.fields)).toEqual([{ [pts.id]: 3, [sev.id]: high }]);
     expect((await req(`/api/projects/${p.id}/tasks?fields=${pts.id}:true`, 'GET')).status).toBe(400);
     expect((await req(`/api/projects/${p.id}/tasks?fields=nocolon`, 'GET')).status).toBe(400);
   });

@@ -64,6 +64,7 @@ describe('reorderHint', () => {
     expect(reorderHint({ ...EMPTY_FILTERS, sort: 'priority' }, false)).toBe('Sort by board order to reorder');
     expect(reorderHint({ ...EMPTY_FILTERS, sort: 'priority' }, true)).toBe('Clear the filters and sort by board order to reorder');
     expect(reorderHint({ ...EMPTY_FILTERS, sort: 'due' }, false)).toBe('Sort by board order to reorder');
+    expect(reorderHint({ ...EMPTY_FILTERS, sort: 'field:f1' }, false)).toBe('Sort by board order to reorder');
   });
 });
 
