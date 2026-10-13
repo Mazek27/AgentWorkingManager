@@ -911,4 +911,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_number_uq ON tasks(project_id, n
       healTaskKeys(sqlite);
     },
   },
+  {
+    // PR linking by task key (CONTRACT "Links"): how each PR got onto a task (manual | key-match | plugin), with the
+    // key and where it matched; `removed_at` marks a PR a human unlinked so key matching never relinks it. Plus the
+    // per-project toggle and the ETag of the last PR list request. Additive (expand-safe): a new table and defaulted /
+    // nullable columns; old servers ignore them. No backfill: a PR without a row counts as manual.
+    id: '0044_pr_link_sources',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_pr_sources (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  url TEXT NOT NULL,
+  source TEXT NOT NULL,
+  matched_key TEXT,
+  matched_in TEXT,
+  linked_at TEXT NOT NULL,
+  removed_at TEXT,
+  PRIMARY KEY (task_id, url)
+);
+ALTER TABLE projects ADD COLUMN pr_key_match INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE projects ADD COLUMN pr_sync_etag TEXT;
+`,
+  },
 ];

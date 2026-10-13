@@ -15,6 +15,7 @@ const project = (agentCleanup: Project['agentCleanup']): Project => ({
   wipLimit: 0,
   definitionOfDone: [],
   reviewRequired: false,
+  prKeyMatch: true,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 });

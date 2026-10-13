@@ -142,6 +142,11 @@ function describe(a: Activity): string {
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
       return describeLinks(p);
+    case 'pr.linked': {
+      const n = Number(p.number);
+      const key = str(p.matchedKey);
+      return `linked PR ${n ? `#${n}` : str(p.url)}${key ? ` by key ${key}` : ''}`;
+    }
     case 'document.attached': {
       const v = Number(p.version) || 1;
       return `attached document "${str(p.name)}"${v > 1 ? ` (v${v})` : ''}${p.subtaskId ? ' to a subtask' : ''}`;

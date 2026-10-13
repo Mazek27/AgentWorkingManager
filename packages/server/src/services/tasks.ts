@@ -339,6 +339,8 @@ export function createTasksService(
       notes: notesOf(db, id),
       summary: summaryOf(db, id),
       ...taskLinksOf(db, id),
+      // Filled from task_pr_sources by the PR key sync step (CONTRACT "Links").
+      prSources: [],
       subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
