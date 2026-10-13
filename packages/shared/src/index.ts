@@ -27,6 +27,25 @@ export function protocolStatus(client?: number | null, server: number = AWM_PROT
   return client === server ? 'current' : 'newer';
 }
 
+/** `GET /api/meta` `embeddings` (authenticated; CONTRACT "Search"): full state of semantic search; absent on older servers. */
+export const EmbeddingsHealthSchema = z.object({
+  /** `AWM_EMBED` is not `off` and sqlite-vec is loaded. */
+  enabled: z.boolean(),
+  /** `AWM_EMBED_MODEL`. */
+  model: z.string(),
+  /** Vector search is usable (vectors stored, model not failing). */
+  ready: z.boolean(),
+  /** Searchable docs not embedded yet (cached a few seconds). */
+  pending: z.number().int(),
+  /** Docs with a stored vector. */
+  embedded: z.number().int(),
+});
+export type EmbeddingsHealth = z.infer<typeof EmbeddingsHealthSchema>;
+
+/** `GET /api/health` `embeddings`: the public probe shows only the two flags (no model name, no doc counts). */
+export const EmbeddingsHealthPublicSchema = EmbeddingsHealthSchema.pick({ enabled: true, ready: true });
+export type EmbeddingsHealthPublic = z.infer<typeof EmbeddingsHealthPublicSchema>;
+
 /** `GET /api/meta`. */
 export const MetaSchema = z.object({
   name: z.literal('awm'),
@@ -42,28 +61,15 @@ export const MetaSchema = z.object({
       email: z.boolean().optional(),
     })
     .optional(),
+  /** Semantic-search state with model and counts; only on the authenticated `/api/meta`, not on `/api/health`. */
+  embeddings: EmbeddingsHealthSchema.optional(),
 });
 export type Meta = z.infer<typeof MetaSchema>;
 
-/** `GET /api/health` `embeddings` (CONTRACT "Search"): state of semantic search; absent on older servers. */
-export const EmbeddingsHealthSchema = z.object({
-  /** `AWM_EMBED` is not `off` and sqlite-vec is loaded. */
-  enabled: z.boolean(),
-  /** `AWM_EMBED_MODEL`. */
-  model: z.string(),
-  /** Vector search is usable (vectors stored, model not failing). */
-  ready: z.boolean(),
-  /** Searchable docs not embedded yet (cached a few seconds). */
-  pending: z.number().int(),
-  /** Docs with a stored vector. */
-  embedded: z.number().int(),
-});
-export type EmbeddingsHealth = z.infer<typeof EmbeddingsHealthSchema>;
-
-/** `GET /api/health`: `/api/meta` plus status (and the embeddings state on servers that have it). */
+/** `GET /api/health`: `/api/meta` plus status (and the reduced embeddings flags on servers that have it). */
 export const HealthSchema = MetaSchema.extend({
   status: z.enum(['ok', 'draining']),
-  embeddings: EmbeddingsHealthSchema.optional(),
+  embeddings: EmbeddingsHealthPublicSchema.optional(),
 });
 export type Health = z.infer<typeof HealthSchema>;
 
