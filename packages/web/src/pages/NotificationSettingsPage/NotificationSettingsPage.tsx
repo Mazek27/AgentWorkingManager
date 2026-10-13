@@ -17,8 +17,10 @@ export function NotificationSettingsPage() {
   const settings = useNotificationSettings();
 
   return (
-    <div className="flex max-w-[860px] flex-col gap-5">
-      <PageHeader title="Notifications" subtitle="Choose what notifies you, and where." />
+    <div className="flex max-w-[860px] flex-col gap-4">
+      <div className="pb-1">
+        <PageHeader title="Notifications" subtitle="Choose what notifies you, and where." />
+      </div>
       {me.isPending && <Loading />}
       {!me.isPending && !signedIn && (
         <p role="note" className="rounded-ctl border border-line bg-surface px-3 py-2 text-sm text-muted">
