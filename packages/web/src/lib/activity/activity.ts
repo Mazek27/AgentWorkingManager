@@ -185,6 +185,10 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
+    case 'task.review_recorded': {
+      if (p.verdict === 'pass') return `review passed on ${str(p.sha)} (${str(p.focus)}, ${str(p.model)})`;
+      return `review failed on ${str(p.sha)}: ${typeof p.confirmed === 'number' ? p.confirmed : 0} confirmed`;
+    }
     case 'task.gate_checked': {
       const failed = Array.isArray(p.failed) ? p.failed.map(String) : [];
       return p.ok ? `gates passed on ${str(p.sha)}` : `gates failed on ${str(p.sha)}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`;

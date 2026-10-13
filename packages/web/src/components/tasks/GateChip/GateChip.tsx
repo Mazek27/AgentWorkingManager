@@ -16,6 +16,8 @@ export function failedGateText(check: Pick<GateCheck, 'results'>): string {
 export function GateChip({ check, className }: { check: GateCheck | null | undefined; className?: string }) {
   const s = gateSummary(check);
   if (!check || !s) return null;
+  // A stub check (no results) only carries a second-model review: ReviewVerdictChip shows that.
+  if (check.results.length === 0) return null;
   const sha7 = check.sha.slice(0, 7);
   if (s.failed > 0) {
     return (

@@ -13,6 +13,7 @@ import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { PrRollupChip } from '@/components/tasks/PrRollupChip';
+import { ReviewVerdictChip } from '@/components/tasks/ReviewVerdictChip';
 import { Badge } from '@/components/ui/Badge';
 import { Icon } from '@/components/ui/Icon';
 import { agentState } from '@/lib/agents/agents';
@@ -111,6 +112,7 @@ export function TaskChips({
       )}
       {task.status === 'done' && <DodChip check={task.dodCheck} />}
       <GateChip check={task.gateCheck} />
+      <ReviewVerdictChip check={task.gateCheck} />
       {children && children.total > 0 && (
         <Badge tone="accent" className="tabular-nums" tip={epicProgressText(children)}>
           Epic {children.done}/{children.total}

@@ -49,6 +49,30 @@ describe('GateCheckSection', () => {
     expect(html).not.toContain('120 lines, 4 files');
   });
 
+  it('shows the Review row (also on a stub check with empty results)', () => {
+    const review = {
+      reviewedAt: '2026-10-13T00:00:00.000Z',
+      sha: 'abcdef1234567890abcdef1234567890abcdef12',
+      dirty: true,
+      verdict: 'pass' as const,
+      focus: 'security' as const,
+      model: 'opus' as const,
+      level: 'medium' as const,
+      counts: { confirmed: 0, uncertain: 2, rejected: 1, filed: 0 },
+      maxSeverity: 'none' as const,
+      agentId: null,
+    };
+    const stub = check({ step: 'manual', results: [], review });
+    const html = renderStatic(<GateCheckSection check={stub} />);
+    expect(html).toContain('Review (security, opus)');
+    expect(html).toContain('0 confirmed, 2 uncertain');
+    expect(html).toContain('abcdef1');
+    expect(html).toContain('uncommitted changes');
+    expect(html).not.toContain('gates ');
+    expect(renderStatic(<GateCheckSection check={stub} compact />)).toContain('Review (security, opus) at abcdef1');
+    expect(renderStatic(<GateCheckSection check={check({ results: [] })} />)).toBe('');
+  });
+
   it('labels the known gates', () => {
     expect(gateLabel('protectedPaths')).toBe('Protected paths');
     expect(gateLabel('testChange')).toBe('Test change');
