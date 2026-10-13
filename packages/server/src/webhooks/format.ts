@@ -141,6 +141,9 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'task.gate_checked':
       what = gateCheckedText(d, on);
       break;
+    case 'task.review_recorded':
+      what = reviewRecordedText(d, on);
+      break;
     case 'message.posted':
       what = str(d, 'toName') ? `messaged ${str(d, 'toName')}` : 'posted a message';
       break;
@@ -217,6 +220,18 @@ function dueText(env: WebhookEnvelope, d: Record<string, unknown>): string {
   }
   const n = typeof d.daysOverdue === 'number' ? d.daysOverdue : null;
   return `${task} is overdue${n === null ? '' : ` by ${n} day${n === 1 ? '' : 's'}`}${when}`;
+}
+
+/**
+ * `task.review_recorded`: `review passed on task "A" at abc1234 (security, opus)` / `review failed (2 confirmed) on
+ * task "A" at abc1234 (security, opus)`.
+ */
+function reviewRecordedText(d: Record<string, unknown>, on: string): string {
+  const confirmed = typeof d.confirmed === 'number' ? d.confirmed : null;
+  const result = d.verdict === 'fail' ? `review failed${confirmed !== null ? ` (${confirmed} confirmed)` : ''}` : 'review passed';
+  const sha = str(d, 'sha');
+  const how = [str(d, 'focus'), str(d, 'model')].filter(Boolean).join(', ');
+  return `${result} on${on}${sha ? ` at ${sha}` : ''}${how ? ` (${how})` : ''}`;
 }
 
 /**
@@ -336,6 +351,7 @@ function ntfyTags(env: WebhookEnvelope): string | null {
   if (env.event === 'task.returned') return 'leftwards_arrow_with_hook';
   if (env.event.startsWith('comment.')) return 'speech_balloon';
   if (env.event === 'task.gate_checked') return env.data.ok === false ? 'no_entry' : 'white_check_mark';
+  if (env.event === 'task.review_recorded') return env.data.verdict === 'fail' ? 'no_entry' : 'white_check_mark';
   if (env.event === 'note.added' || env.event === 'task.handoff') return 'memo';
   if (env.event.startsWith('question.')) return 'question';
   return null;

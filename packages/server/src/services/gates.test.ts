@@ -2,16 +2,36 @@
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  ACTIVITY_TYPES,
   CreateWebhookInput,
   DEFAULT_PROJECT_GATES,
+  DEFAULT_REVIEW_GATE,
+  GATE_NAMES,
   GateCheckSchema,
   ProjectGatesSchema,
   RecordGateCheckInput,
+  REVIEW_FOCUSES,
+  REVIEW_SEVERITIES,
+  REVIEW_STATES,
+  REVIEW_VERDICTS,
+  ReviewGateSchema,
+  ReviewRecordInput,
   WEBHOOK_EVENT_TYPES,
   formatGateNote,
+  formatReviewNote,
   gateSummary,
+  openReviewSubtaskCount,
+  reviewFindingsSummary,
+  reviewState,
+  reviewVerdict,
   staleCommandGates,
   type GateCheck,
+  type ProjectGates,
+  type ReviewFindingLike,
+  type ReviewRecord,
+  type ReviewSeverity,
+  type ReviewSeverityLevel,
+  type ReviewState,
 } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
@@ -392,6 +412,300 @@ describe('gate check recording', () => {
 
     svc.tasks.delete(taskId);
     const gone = await post(taskId, input({ sha: 'd'.repeat(40) }));
+    expect(gone.status).toBe(404);
+    expect(((await gone.json()) as { error: string }).error).toMatch(/restore/i);
+  });
+});
+
+/** A valid review record (pass, security, opus, high). */
+const reviewRecord = (over: Partial<ReviewRecord> = {}): ReviewRecord => ({
+  reviewedAt: '2026-10-13T10:00:00.000Z',
+  sha: SHA,
+  dirty: false,
+  verdict: 'pass',
+  focus: 'security',
+  model: 'opus',
+  level: 'high',
+  counts: { confirmed: 1, uncertain: 2, rejected: 3, filed: 1 },
+  maxSeverity: 'low',
+  agentId: null,
+  ...over,
+});
+
+describe('review gate: schemas and helpers', () => {
+  it('DEFAULT_REVIEW_GATE is valid, off and frozen; GATE_NAMES knows review', () => {
+    expect(ReviewGateSchema.parse(DEFAULT_REVIEW_GATE)).toEqual(DEFAULT_REVIEW_GATE);
+    expect(DEFAULT_REVIEW_GATE).toEqual({ enabled: false, focus: 'any', model: null, maxFindingsSeverity: 'low', steps: ['pr-merge'] });
+    expect(Object.isFrozen(DEFAULT_REVIEW_GATE)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_REVIEW_GATE.steps)).toBe(true);
+    expect(GATE_NAMES).toContain('review');
+    expect(REVIEW_FOCUSES).toEqual(['security', 'correctness', 'any']);
+    expect(REVIEW_SEVERITIES).toEqual(['low', 'medium', 'high']);
+    expect(REVIEW_VERDICTS).toEqual(['pass', 'fail']);
+  });
+
+  it('stored gates without review still parse; review is optional and validated', () => {
+    const old = JSON.parse(JSON.stringify(DEFAULT_PROJECT_GATES)) as Record<string, unknown>;
+    expect(ProjectGatesSchema.parse(old)).not.toHaveProperty('review');
+    const withReview = { ...old, review: { ...DEFAULT_REVIEW_GATE, enabled: true, focus: 'security', model: 'opus' } };
+    expect(ProjectGatesSchema.parse(withReview).review).toMatchObject({ enabled: true, focus: 'security', model: 'opus' });
+    for (const review of [
+      { ...DEFAULT_REVIEW_GATE, focus: 'style' },
+      { ...DEFAULT_REVIEW_GATE, model: 'gpt' },
+      { ...DEFAULT_REVIEW_GATE, maxFindingsSeverity: 'critical' },
+      { ...DEFAULT_REVIEW_GATE, steps: ['deploy'] },
+      { enabled: true },
+      null,
+    ]) {
+      expect(ProjectGatesSchema.safeParse({ ...old, review }).success, JSON.stringify(review)).toBe(false);
+    }
+    // A gate check stored before reviews existed parses; RecordGateCheckInput drops a client review.
+    const bare = { checkedAt: 'x', step: 'push', sha: SHA, base: 'm', dirty: false, mode: 'warn', ok: true, results: [] };
+    expect(GateCheckSchema.parse(bare)).not.toHaveProperty('review');
+    expect(GateCheckSchema.parse({ ...bare, review: null }).review).toBeNull();
+    expect(GateCheckSchema.parse({ ...bare, review: reviewRecord() }).review).toEqual(reviewRecord());
+    const parsed = RecordGateCheckInput.parse({ step: 'push', sha: SHA, base: 'm', dirty: false, mode: 'warn', results: [], review: reviewRecord() });
+    expect(parsed).not.toHaveProperty('review');
+    expect(ReviewRecordInput.parse(reviewRecord({ agentId: 'x' }))).not.toHaveProperty('agentId');
+  });
+
+  it('reviewVerdict / reviewFindingsSummary: a confirmed finding above the tolerated severity fails; uncertain never', () => {
+    const c = (severity?: ReviewSeverity): ReviewFindingLike => ({ status: 'confirmed', ...(severity ? { severity } : {}) });
+    const cases: [ReviewFindingLike[], ReviewSeverityLevel, 'pass' | 'fail'][] = [
+      [[], 'none', 'pass'],
+      [[c('low')], 'none', 'fail'],
+      [[c('low')], 'low', 'pass'],
+      [[c('medium')], 'low', 'fail'],
+      [[c()], 'low', 'fail'], // missing severity = medium
+      [[c()], 'medium', 'pass'],
+      [[c('high')], 'medium', 'fail'],
+      [[c('high')], 'high', 'pass'],
+      [[{ status: 'uncertain', severity: 'high' }, { status: 'rejected', severity: 'high' }], 'none', 'pass'],
+      [[c('low'), c('high'), c('medium')], 'medium', 'fail'],
+    ];
+    for (const [findings, max, verdict] of cases) {
+      expect(reviewVerdict(findings, max), JSON.stringify([findings, max])).toBe(verdict);
+    }
+    expect(
+      reviewFindingsSummary(
+        [c('low'), c(), { status: 'uncertain', severity: 'high' }, { status: 'rejected' }, { status: 'uncertain', severity: null }],
+        'low',
+      ),
+    ).toEqual({ verdict: 'fail', counts: { confirmed: 2, uncertain: 2, rejected: 1 }, maxSeverity: 'medium' });
+    expect(reviewFindingsSummary([{ status: 'uncertain' }], 'none')).toEqual({
+      verdict: 'pass',
+      counts: { confirmed: 0, uncertain: 1, rejected: 0 },
+      maxSeverity: 'none',
+    });
+  });
+
+  it('reviewState: none, failed, dirty, stale, open-findings, ok in that order; sha null skips the tree checks', () => {
+    const B = 'b'.repeat(40);
+    const rec = (over: Partial<ReviewRecord> = {}) => reviewRecord(over);
+    const cases: [Parameters<typeof reviewState>, ReviewState][] = [
+      [[null, 0, SHA, false], 'none'],
+      [[undefined, 3, null, true], 'none'],
+      [[rec({ verdict: 'fail' }), 0, SHA, false], 'failed'],
+      [[rec({ verdict: 'fail', dirty: true, sha: B }), 2, SHA, true], 'failed'],
+      [[rec({ dirty: true }), 0, SHA, false], 'dirty'],
+      [[rec({ dirty: true }), 0, null, false], 'dirty'],
+      [[rec(), 0, SHA, true], 'dirty'], // the current tree has uncommitted changes
+      [[rec({ sha: B }), 1, SHA, true], 'dirty'],
+      [[rec({ sha: B }), 1, SHA, false], 'stale'],
+      [[rec({ sha: B }), 1, null, true], 'open-findings'], // sha null: no stale / tree-dirty check
+      [[rec(), 2, SHA, false], 'open-findings'],
+      [[rec(), 0, SHA, false], 'ok'],
+      [[rec({ sha: B }), 0, null, false], 'ok'],
+    ];
+    for (const [args, state] of cases) expect(reviewState(...args), JSON.stringify(args.slice(1))).toBe(state);
+    expect(new Set(cases.map(([, s]) => s))).toEqual(new Set(REVIEW_STATES));
+  });
+
+  it('openReviewSubtaskCount counts review: subtasks that are not done', () => {
+    expect(openReviewSubtaskCount(undefined)).toBe(0);
+    expect(
+      openReviewSubtaskCount([
+        { title: 'review: a.ts:3 x', status: 'todo' },
+        { title: 'review: b.ts y', status: 'blocked' },
+        { title: 'review: c.ts z', status: 'done' },
+        { title: 'Review the plan', status: 'todo' },
+        { title: 'reviewer: x', status: 'todo' },
+      ]),
+    ).toBe(2);
+  });
+
+  it('formatReviewNote', () => {
+    expect(formatReviewNote(reviewRecord())).toBe(
+      [
+        'review: pass — HEAD aaaaaaa (security focus, opus, level high)',
+        '',
+        '- 1 confirmed (1 filed as review: subtasks), 2 uncertain, 3 rejected',
+        '- highest confirmed severity: low',
+      ].join('\n'),
+    );
+    expect(formatReviewNote(reviewRecord({ verdict: 'fail', dirty: true })).split('\n')[0]).toBe(
+      'review: FAIL — HEAD aaaaaaa (security focus, opus, level high), uncommitted changes',
+    );
+  });
+
+  it('task.review_recorded is an activity type and a webhook event', () => {
+    expect((ACTIVITY_TYPES as readonly string[]).includes('task.review_recorded')).toBe(true);
+    expect((WEBHOOK_EVENT_TYPES as readonly string[]).includes('task.review_recorded')).toBe(true);
+  });
+});
+
+describe('review gate: project setting over REST', () => {
+  it('PATCH gates.review round-trips and replaces the whole object; a partial review is 400', async () => {
+    const app = createApp({ services: svc, bus: new EventBus(), mcp: createMcpHandler(svc), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+    const reg = svc.agents.register({ name: 'alice', project: 'demo' });
+    const pid = reg.project.id;
+    const patch = (body: unknown) =>
+      app.request(`/api/projects/${pid}`, {
+        method: 'PATCH',
+        // An agent may change the review gate (a model alias is no exec surface).
+        headers: { host: 'localhost:4000', 'content-type': 'application/json', 'x-awm-agent-id': reg.agent.id },
+        body: JSON.stringify(body),
+      });
+    const review = { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'none', steps: ['push', 'pr-merge'] };
+    const res = await patch({ gates: { enabled: true, review } });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { gates: ProjectGates }).gates.review).toEqual(review);
+    expect(svc.projects.mustGet(pid).gates.review).toEqual(review);
+    expect(updates(pid)).toEqual([{ changed: ['gates'] }]);
+
+    const next = { ...review, focus: 'any', model: null };
+    expect((await patch({ gates: { review: next } })).status).toBe(200);
+    expect(svc.projects.mustGet(pid).gates).toMatchObject({ enabled: true, review: next });
+
+    expect((await patch({ gates: { review: { enabled: false } } })).status).toBe(400);
+    expect(svc.projects.mustGet(pid).gates.review).toEqual(next);
+  });
+});
+
+describe('review recording', () => {
+  let app: Hono;
+  let taskId: string;
+  let projectId: string;
+
+  beforeEach(() => {
+    app = createApp({
+      services: svc,
+      bus: new EventBus(),
+      mcp: createMcpHandler(svc),
+      port: 4000,
+      staticDir: '/nonexistent-awm-static-dir',
+    });
+    const p = svc.projects.create({ name: 'demo' });
+    projectId = p.id;
+    taskId = svc.tasks.create({ projectId, title: 'Reviewed' }).id;
+  });
+
+  const input = (over: Record<string, unknown> = {}) => {
+    const { reviewedAt: _r, agentId: _a, ...rest } = reviewRecord();
+    return { ...rest, ...over };
+  };
+
+  const post = (id: string, body: unknown, headers: Record<string, string> = {}) =>
+    app.request(`/api/tasks/${id}/review-record`, {
+      method: 'POST',
+      headers: { host: 'localhost:4000', 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+
+  type Res = { gateCheck: GateCheck; unchanged: boolean; noteEntryId: string | null };
+
+  it('records on a task without a gate check: stub check, note entry, activity, agentId from the header', async () => {
+    const agent = svc.agents.register({ name: 'rev', project: 'demo' }).agent;
+    svc.projects.update(projectId, { gates: { mode: 'block' } });
+    const before = svc.tasks.mustGet(taskId);
+    const res = await post(taskId, input(), { 'x-awm-agent-id': agent.id });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Res;
+    expect(body.unchanged).toBe(false);
+    expect(body.noteEntryId).toEqual(expect.any(String));
+    expect(body.gateCheck).toMatchObject({ step: 'manual', sha: SHA, base: '', dirty: false, mode: 'block', ok: true, results: [] });
+    expect(body.gateCheck.review).toEqual({ ...input(), reviewedAt: expect.any(String), agentId: agent.id });
+    expect(body.gateCheck.checkedAt).toBe(body.gateCheck.review!.reviewedAt);
+    expect(GateCheckSchema.parse(body.gateCheck)).toEqual(body.gateCheck);
+
+    const detail = svc.tasks.mustGet(taskId);
+    expect(detail.gateCheck).toEqual(body.gateCheck);
+    expect(detail.updatedAt).toBe(before.updatedAt);
+    const entry = svc.noteEntries.list(taskId, {}).entries.find((e) => e.id === body.noteEntryId);
+    expect(entry?.body).toBe(formatReviewNote(body.gateCheck.review!));
+    const act = svc.activity.listForProject(projectId, 50).find((a) => a.type === 'task.review_recorded');
+    expect(act?.payload).toEqual({ verdict: 'pass', sha: 'aaaaaaa', focus: 'security', model: 'opus', confirmed: 1, filed: 1 });
+    expect(act?.taskId).toBe(taskId);
+    expect(act?.agentId).toBe(agent.id);
+  });
+
+  it('an identical repeat is a no-op; a changed sha, verdict, focus, model, counts, dirty or maxSeverity records again', async () => {
+    const first = (await (await post(taskId, input())).json()) as Res;
+    const again = (await (await post(taskId, input({ level: 'medium' }))).json()) as Res;
+    expect(again).toMatchObject({ unchanged: true, noteEntryId: null });
+    expect(again.gateCheck).toEqual(first.gateCheck);
+    expect(svc.noteEntries.list(taskId, {}).entries).toHaveLength(1);
+    expect(svc.activity.listForProject(projectId, 50).filter((a) => a.type === 'task.review_recorded')).toHaveLength(1);
+
+    for (const over of [
+      { sha: 'b'.repeat(40) },
+      { verdict: 'fail' },
+      { focus: 'any' },
+      { model: 'sonnet' },
+      { counts: { confirmed: 1, uncertain: 2, rejected: 3, filed: 0 } },
+      { dirty: true },
+      { maxSeverity: 'high' },
+    ]) {
+      const r = (await (await post(taskId, input(over))).json()) as Res;
+      expect(r.unchanged, JSON.stringify(over)).toBe(false);
+      expect(r.gateCheck.review).toMatchObject(over);
+    }
+    expect(svc.activity.listForProject(projectId, 50).filter((a) => a.type === 'task.review_recorded')).toHaveLength(8);
+  });
+
+  it('a review keeps the gate results; a later gate check carries the review over', async () => {
+    const check: RecordGateCheckInput = {
+      step: 'push',
+      sha: SHA,
+      base: 'origin/main',
+      dirty: false,
+      mode: 'warn',
+      results: [{ gate: 'size', status: 'fail', detail: 'too big' }],
+    };
+    svc.gates.recordCheck(taskId, check);
+    const stored = svc.tasks.mustGet(taskId).gateCheck!;
+    const reviewed = (await (await post(taskId, input())).json()) as Res;
+    expect(reviewed.gateCheck).toEqual({ ...stored, review: reviewed.gateCheck.review });
+    expect(reviewed.gateCheck.ok).toBe(false);
+
+    // An identical gate check is still a no-op; a new one keeps the review.
+    expect(svc.gates.recordCheck(taskId, check).unchanged).toBe(true);
+    const next = svc.gates.recordCheck(taskId, { ...check, sha: 'b'.repeat(40), results: [] });
+    expect(next.unchanged).toBe(false);
+    expect(next.gateCheck.review).toEqual(reviewed.gateCheck.review);
+    expect(svc.tasks.mustGet(taskId).gateCheck).toMatchObject({ sha: 'b'.repeat(40), ok: true, review: reviewed.gateCheck.review });
+  });
+
+  it('404 for an unknown or deleted task; 400 for a bad body', async () => {
+    expect((await post('nope', input())).status).toBe(404);
+    for (const bad of [
+      { verdict: 'maybe' },
+      { sha: 'abc1234' },
+      { sha: 'A'.repeat(40) },
+      { focus: 'style' },
+      { model: 'gpt-4' },
+      { level: 'max' },
+      { maxSeverity: 'critical' },
+      { counts: { confirmed: -1, uncertain: 0, rejected: 0, filed: 0 } },
+      { counts: { confirmed: 1 } },
+      { dirty: 'no' },
+    ]) {
+      expect((await post(taskId, input(bad))).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect(svc.tasks.mustGet(taskId).gateCheck).toBeNull();
+
+    svc.tasks.delete(taskId);
+    const gone = await post(taskId, input());
     expect(gone.status).toBe(404);
     expect(((await gone.json()) as { error: string }).error).toMatch(/restore/i);
   });

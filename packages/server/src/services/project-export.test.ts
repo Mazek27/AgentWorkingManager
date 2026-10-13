@@ -148,7 +148,7 @@ describe('projectExport', () => {
     ]);
     expect(Object.keys(parsed.tasks[0]!)).toEqual([
       'ref', 'key', 'title', 'description', 'status', 'priority', 'estimate', 'archived', 'labels', 'milestone', 'blockedBy', 'parentRef', 'dueDate', 'position',
-      'createdAt', 'updatedAt', 'completedAt', 'assignee', 'notes', 'noteEntries', 'comments', 'summary', 'links', 'externalRef', 'subtasks',
+      'createdAt', 'updatedAt', 'completedAt', 'assignee', 'notes', 'noteEntries', 'comments', 'summary', 'links', 'externalRef', 'subtasks', 'criteria',
     ]);
     const norm = (s: string) => s.replace(/"exportedAt": "[^"]+"/, '');
     expect(norm(svc.projectExport.render(project.id, 'json'))).toBe(norm(text));
@@ -183,9 +183,30 @@ describe('projectExport', () => {
     expect(col(rk, 'key')).toBe(kidAll.key);
   });
 
-  it('CSV appends key, parent and due_date after the 22 base columns', () => {
-    expect(EXPORT_CSV_COLUMNS.slice(21)).toEqual(['external_ref', 'key', 'parent', 'due_date']);
-    expect(EXPORT_CSV_COLUMNS).toHaveLength(25);
+  it('CSV appends key, parent, due_date and criteria after the 22 base columns', () => {
+    expect(EXPORT_CSV_COLUMNS.slice(21)).toEqual(['external_ref', 'key', 'parent', 'due_date', 'criteria']);
+    expect(EXPORT_CSV_COLUMNS).toHaveLength(26);
+  });
+
+  it('exports acceptance criteria in position order (JSON) and as a `[x] text; [ ] text` cell (CSV)', () => {
+    const { project, a, b } = seedBoard();
+    const cs = svc.criteria.add(a.id, { texts: ['first', 'has ; semi', 'third'] });
+    svc.criteria.update(cs[0]!.id, { done: true });
+    svc.criteria.update(cs[2]!.id, { done: true });
+    const env = json(project.id);
+    expect(env.tasks.find((t) => t.ref === a.id)!.criteria).toEqual([
+      { text: 'first', done: true },
+      { text: 'has ; semi', done: false },
+      { text: 'third', done: true },
+    ]);
+    expect(env.tasks.find((t) => t.ref === b.id)!.criteria).toEqual([]);
+    const rows = parseCsv(svc.projectExport.render(project.id, 'csv'));
+    const ci = EXPORT_CSV_COLUMNS.indexOf('criteria');
+    expect(rows[0]![ci]).toBe('criteria');
+    expect(rows.find((r) => r[0] === a.id)![ci]).toBe('[x] first; [ ] has \\; semi; [x] third');
+    expect(rows.find((r) => r[0] === b.id)![ci]).toBe('');
+    // old files without the key still parse
+    expect(ExportEnvelopeSchema.parse({ format: 'awm-export', version: 1, tasks: [{ ref: 'x', title: 't', status: 'todo' }] }).tasks[0]!.criteria).toBeUndefined();
   });
 
   it('yields several chunks that join into valid JSON, also for an empty project', () => {
