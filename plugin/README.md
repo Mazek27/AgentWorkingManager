@@ -175,7 +175,7 @@ A live pane inside Claude Code that shows the running session in one place (a Cl
 
 - **Task** (from the board): the current task with status and priority, a subtask progress bar (`6/8`), open questions, the stale countdown, unread inbox messages and a `paused` / `stopping` marker. Without a claimed task it says `no AWM task claimed`; when the board is unreachable it keeps the last snapshot and adds `board offline (<error>)`.
 - **Session**: model, the turn number with its elapsed time, tokens (in / out), cost, context percent and the last tool calls with their state.
-- **Subagents**: counts (running / idle / done) and one row each with type, description, elapsed time and the AWM subtask when known.
+- **Subagents**: counts (running / idle / done) and one row each with type, description, status and elapsed time.
 
 Open it with `/awm:monitor`; where Claude Code runs in fullscreen mode it opens on its own as a sidebar. The pane redraws every 2 s while a turn runs.
 
