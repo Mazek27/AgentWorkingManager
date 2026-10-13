@@ -42,7 +42,17 @@ export function ftsQuery(q: string, op: 'AND' | 'OR' = 'AND'): string | null {
 
 /** Hybrid search: candidates taken from each ranking (bm25 and vector KNN) before fusion. */
 export const HYBRID_CANDIDATES = 50;
-/** KNN candidates when a filter (project, visibility, kinds) is applied after the KNN (vec0 cannot filter here). */
+/**
+ * A filter passed by at most this many docs runs inside the KNN (`doc_id IN` the docs that pass it): exact, and cheap
+ * for a short list (sqlite-vec resolves every listed id; ~5 ms for 2000 ids on 10k vectors of 1024 dims, against
+ * ~25 ms for 10k ids and ~9 ms for an unfiltered KNN).
+ */
+export const HYBRID_PREFILTER_MAX = 2000;
+/**
+ * KNN `k` tried first for a filter that more docs pass: the nearest {@link HYBRID_FILTERED_CANDIDATES} docs of the
+ * whole table, kept when they pass the filter. Exact when at least {@link HYBRID_CANDIDATES} of them pass (or the table
+ * has fewer vectors); otherwise the KNN runs again inside the filter.
+ */
 export const HYBRID_FILTERED_CANDIDATES = 200;
 /** Reciprocal Rank Fusion constant: score = Σ 1 / (k + rank), rank from 1. */
 export const RRF_K = 60;
@@ -62,6 +72,14 @@ export const KIND_WEIGHTS: Readonly<Record<SearchKind, number>> = {
   comment: 0.5,
   field: 0.5,
 };
+/**
+ * Semantic gate of hybrid search: a candidate whose cosine similarity to the query is below this share of the best
+ * candidate's similarity is "far". Relative, because bge-m3 similarities are compressed (unrelated texts ~0.3-0.45,
+ * relevant ones ~0.55-0.8) and their level moves from query to query.
+ */
+export const SEMANTIC_NEAR_RATIO = 0.8;
+/** Fused-score factor of a far candidate (it stays in the results, below the near ones of a similar score). */
+export const SEMANTIC_FAR_WEIGHT = 0.25;
 /** Characters of the body shown as the snippet of a hit found only by the vector search (no match to highlight). */
 export const PLAIN_SNIPPET_CHARS = 200;
 
@@ -71,6 +89,8 @@ export type EmbedQuery = (text: string) => Promise<Float32Array | null>;
 export interface SearchServiceDeps {
   /** Query embedding for `hybrid` search (default: none, so `hybrid` always falls back to `fts`). */
   embedQuery?: EmbedQuery;
+  /** Test hook: overrides {@link HYBRID_PREFILTER_MAX}. */
+  prefilterMax?: number;
 }
 
 interface HitRow {
@@ -110,7 +130,8 @@ const splitDocId = (docId: string): [string, string] | null => {
   const i = docId.indexOf(':');
   return i > 0 ? [docId.slice(0, i), docId.slice(i + 1)] : null;
 };
-const docKey = (h: { kind: string; id: string }) => `${h.kind}:${h.id}`;
+type Ref = { kind: string; id: string };
+const docKey = (h: Ref) => `${h.kind}:${h.id}`;
 
 /**
  * Global search (CONTRACT "Search") over the `search_index` FTS5 table, which triggers keep in sync with
@@ -177,7 +198,28 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
     FROM search_docs d ${joins}
     WHERE (d.kind, d.ref_id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(:pairs)) ${filters}`;
 
-  const knn = 'SELECT doc_id AS docId FROM search_vec WHERE embedding MATCH ? AND k = ? ORDER BY distance';
+  const knn = 'SELECT doc_id AS docId, distance FROM search_vec WHERE embedding MATCH ? AND k = ? ORDER BY distance';
+  /**
+   * The KNN restricted to the doc ids in the JSON array `?` (sqlite-vec applies a `doc_id IN` constraint before
+   * picking the k nearest, so the result is the k nearest docs of that set, whatever lies outside it).
+   */
+  const knnWithin = `SELECT doc_id AS docId, distance FROM search_vec
+    WHERE embedding MATCH ? AND k = ? AND doc_id IN (SELECT value FROM json_each(?)) ORDER BY distance`;
+  /** The `search_vec` keys (`kind:ref_id`) of the docs that pass the filters (the same rules as the FTS query). */
+  const filteredDocIds = `
+    SELECT d.kind || ':' || d.ref_id
+    FROM search_docs d
+    JOIN projects p ON p.id = d.project_id
+    LEFT JOIN tasks t ON t.id = d.task_id
+    LEFT JOIN subtasks s ON d.kind = 'subtask' AND s.id = d.ref_id
+    WHERE 1 ${filters}`;
+  /** One doc's query similarity; a point lookup per doc (vec0 scans the whole table for an `IN` list). */
+  const cosineOf = 'SELECT 1 - vec_distance_cosine(embedding, ?) FROM search_vec WHERE doc_id = ?';
+  /** Which of the docs named by `:pairs` match every word (`:match` is the AND query). */
+  const allWords = `
+    SELECT d.kind AS kind, d.ref_id AS id
+    FROM search_index JOIN search_docs d ON d.id = search_index.rowid
+    WHERE search_index MATCH :match AND (d.kind, d.ref_id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(:pairs))`;
 
   const exactTask = `
     SELECT 'task' AS kind, t.id AS id, t.project_id AS projectId, p.name AS projectName, t.id AS taskId,
@@ -242,12 +284,42 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
     }
   }
 
+  type Near = { docId: string; distance: number };
+
+  /**
+   * The {@link HYBRID_CANDIDATES} nearest docs to `qvec` that pass the filters `f`, in distance order (unfiltered: the
+   * nearest of the whole table, deletion is checked later). With a filter the result is exact whatever lies outside it:
+   * a small filtered set ({@link HYBRID_PREFILTER_MAX}) runs inside the KNN; a larger one first takes the nearest
+   * {@link HYBRID_FILTERED_CANDIDATES} of the table and runs inside the KNN only when too few of them pass.
+   */
+  function nearestDocs(qvec: Buffer, f: ReturnType<typeof filterParams>): Near[] {
+    if (f.projectId === null && f.visible === null && f.kinds === null) {
+      return sqlite.prepare(knn).all(qvec, HYBRID_CANDIDATES) as Near[];
+    }
+    const allowed = sqlite.prepare(filteredDocIds).pluck().all(f) as string[];
+    if (!allowed.length) return [];
+    if (allowed.length > (deps.prefilterMax ?? HYBRID_PREFILTER_MAX)) {
+      const wide = sqlite.prepare(knn).all(qvec, HYBRID_FILTERED_CANDIDATES) as Near[];
+      const pass = new Set(allowed);
+      const kept = wide.filter((r) => pass.has(r.docId));
+      // Enough of the table's nearest pass (or that was the whole table): they are the filter's nearest too.
+      const exhausted = wide.length < HYBRID_FILTERED_CANDIDATES;
+      if (kept.length >= HYBRID_CANDIDATES || exhausted) return kept.slice(0, HYBRID_CANDIDATES);
+    }
+    return sqlite.prepare(knnWithin).all(qvec, HYBRID_CANDIDATES, JSON.stringify(allowed)) as Near[];
+  }
+
   /**
    * Hybrid search: bm25 candidates (any of the words) and the nearest docs in `search_vec` ({@link HYBRID_CANDIDATES}
-   * each, the same filters), fused with Reciprocal Rank Fusion (k = {@link RRF_K}) times the {@link KIND_WEIGHTS} of
-   * the hit's kind; the exact key / id task hit stays first. A hit found only by the vectors gets its plain title and
-   * the start of its body as the snippet. Falls back to {@link search} (`mode: 'fts'`) when there is no query vector
-   * or the vector query fails; never throws because of sqlite-vec or the embedder.
+   * each, the same filters; with a project, visibility or kinds filter the KNN returns the nearest docs inside the
+   * filter however many closer ones lie outside it, see {@link nearestDocs}), fused with Reciprocal Rank Fusion
+   * (k = {@link RRF_K}) times the {@link KIND_WEIGHTS} of the hit's kind; the exact key / id task hit stays first.
+   * Semantic gate: a candidate whose query cosine is below {@link SEMANTIC_NEAR_RATIO} times the best candidate's is
+   * "far" and its score is multiplied by {@link SEMANTIC_FAR_WEIGHT}, so a doc that only shares a common word with the
+   * query no longer outranks the docs that mean the same; a doc that holds every word of the query (any doc for a
+   * one-word query) or has no vector yet is never far. A hit found only by the vectors gets its plain title and the start of its body as the snippet.
+   * Falls back to {@link search} (`mode: 'fts'`) when there is no query vector or the vector query fails; never throws
+   * because of sqlite-vec or the embedder.
    */
   async function searchHybrid(query: SearchQuery, visible: VisibleProjects = '*'): Promise<SearchResult> {
     const vector = await queryVector(query.q);
@@ -256,17 +328,39 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
     try {
       fused = sqlite.transaction(() => {
         const exact = exactHits(query, visible);
-        const fts = ftsRows(query, visible, ftsQuery(query.q, 'OR'), HYBRID_CANDIDATES);
+        const orMatch = ftsQuery(query.q, 'OR');
+        const fts = ftsRows(query, visible, orMatch, HYBRID_CANDIDATES);
         const f = filterParams(query, visible);
-        const filtered = f.projectId !== null || f.visible !== null || f.kinds !== null;
-        const k = filtered ? HYBRID_FILTERED_CANDIDATES : HYBRID_CANDIDATES;
-        const near = (sqlite.prepare(knn).all(Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength), k) as { docId: string }[])
-          .map((r) => r.docId);
+        const qvec = Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength);
+        const nearest = nearestDocs(qvec, f);
+        const near = nearest.map((r) => r.docId);
         const pairs = near.map(splitDocId).filter((p): p is [string, string] => p !== null);
         const rows = pairs.length ? (sqlite.prepare(byDocs).all({ ...f, pairs: JSON.stringify(pairs) }) as HitRow[]) : [];
         const rowByKey = new Map(rows.map((r) => [docKey(r), r]));
         // KNN ranks count only the docs that passed the filters, in distance order.
         const knnRows = near.map((id) => rowByKey.get(id)).filter((r): r is HitRow => r !== undefined).slice(0, HYBRID_CANDIDATES);
+
+        // Query similarity of every candidate (absent: the doc has no vector yet, so it is never "far").
+        const cosine = new Map(nearest.map((r) => [r.docId, 1 - r.distance]));
+        const lookup = sqlite.prepare(cosineOf).pluck();
+        for (const row of fts) {
+          const key = docKey(row);
+          if (cosine.has(key)) continue;
+          const c = lookup.get(qvec, key);
+          if (typeof c === 'number') cosine.set(key, c);
+        }
+        const candidates = [...fts, ...knnRows].map(docKey);
+        const best = Math.max(...candidates.map((key) => cosine.get(key) ?? -Infinity));
+        // Docs holding every word are lexical answers: never far. One word: every bm25 candidate holds it.
+        const andMatch = ftsQuery(query.q, 'AND');
+        const allWordRows: Ref[] = andMatch === orMatch || !fts.length
+          ? fts
+          : (sqlite.prepare(allWords).all({ match: andMatch, pairs: JSON.stringify(fts.map((r) => [r.kind, r.id])) }) as Ref[]);
+        const lexical = new Set(allWordRows.map(docKey));
+        const isFar = (key: string) => {
+          const c = cosine.get(key);
+          return best > 0 && c !== undefined && c < SEMANTIC_NEAR_RATIO * best && !lexical.has(key);
+        };
 
         const scored = new Map<string, { row: HitRow; plain: boolean; rrf: number; order: number }>();
         const add = (list: HitRow[], plain: boolean) =>
@@ -279,7 +373,10 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
         add(fts, false); // FTS first: a doc found by both keeps its highlighted title and snippet
         add(knnRows, true);
         const hits = [...scored.values()]
-          .map((e) => ({ ...e, score: e.rrf * (KIND_WEIGHTS[e.row.kind] ?? 0.5) }))
+          .map((e) => ({
+            ...e,
+            score: e.rrf * (KIND_WEIGHTS[e.row.kind] ?? 0.5) * (isFar(docKey(e.row)) ? SEMANTIC_FAR_WEIGHT : 1),
+          }))
           .sort((a, b) => b.score - a.score || a.order - b.order)
           .map(({ row, plain, score }): SearchHit => ({
             ...(plain ? { ...toHit({ ...row, snippet: '' }), snippet: plainSnippet(row.snippet) } : toHit(row)),
