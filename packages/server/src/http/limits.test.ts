@@ -12,7 +12,16 @@ import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { startServer } from '../server.js';
 import { createServices, type Services } from '../services/index.js';
-import { DEFAULT_LIMITS, type LimitsConfig, MAX_RATE_KEYS, createRateLimiter, limitsLogLine, loadLimits } from './limits.js';
+import {
+  DEFAULT_LIMITS,
+  type LimitsConfig,
+  MAX_RATE_KEYS,
+  createRateLimiter,
+  importBodyMax,
+  isImportRequest,
+  limitsLogLine,
+  loadLimits,
+} from './limits.js';
 
 let cleanup: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -86,13 +95,22 @@ const streamInit = (text: string, headers: Record<string, string>) =>
 
 describe('loadLimits', () => {
   it('uses the defaults when the env is empty', () => {
-    expect(loadLimits({})).toEqual({ maxBodyBytes: 1_048_576, rateLimit: 600, rateWindowMs: 60_000, rateLimitLoopback: false });
+    expect(loadLimits({})).toEqual({
+      maxBodyBytes: 1_048_576,
+      importMaxBytes: 10 * 1024 * 1024,
+      rateLimit: 600,
+      rateWindowMs: 60_000,
+      rateLimitLoopback: false,
+    });
     expect(loadLimits({ AWM_RATE_LIMIT: '  ', AWM_MAX_BODY_BYTES: '' })).toEqual(DEFAULT_LIMITS);
   });
 
   it('reads valid values and accepts 0 to disable', () => {
-    expect(loadLimits({ AWM_MAX_BODY_BYTES: '0', AWM_RATE_LIMIT: '0', AWM_RATE_WINDOW_MS: '1000', AWM_RATE_LIMIT_LOOPBACK: '1' })).toEqual({
+    expect(
+      loadLimits({ AWM_MAX_BODY_BYTES: '0', AWM_IMPORT_MAX_BYTES: '0', AWM_RATE_LIMIT: '0', AWM_RATE_WINDOW_MS: '1000', AWM_RATE_LIMIT_LOOPBACK: '1' }),
+    ).toEqual({
       maxBodyBytes: 0,
+      importMaxBytes: 0,
       rateLimit: 0,
       rateWindowMs: 1000,
       rateLimitLoopback: true,
@@ -106,6 +124,8 @@ describe('loadLimits', () => {
       ['AWM_RATE_LIMIT', '-1'],
       ['AWM_MAX_BODY_BYTES', '1.5'],
       ['AWM_MAX_BODY_BYTES', '1e6'],
+      ['AWM_IMPORT_MAX_BYTES', '-5'],
+      ['AWM_IMPORT_MAX_BYTES', '10MB'],
       ['AWM_RATE_WINDOW_MS', '999'],
       ['AWM_RATE_WINDOW_MS', '0'],
     ] as const) {
@@ -114,8 +134,24 @@ describe('loadLimits', () => {
   });
 
   it('describes the limits in one log line', () => {
-    expect(limitsLogLine(DEFAULT_LIMITS)).toBe('limits: body <= 1048576 bytes, 600 requests / 60 s per IP for /api and /mcp each (loopback exempt)');
+    expect(limitsLogLine(DEFAULT_LIMITS)).toBe(
+      'limits: body <= 1048576 bytes (import <= 10485760 bytes), 600 requests / 60 s per IP for /api and /mcp each (loopback exempt)',
+    );
     expect(limitsLogLine({ ...DEFAULT_LIMITS, maxBodyBytes: 0, rateLimit: 0 })).toBe('limits: body unlimited, rate unlimited');
+    expect(limitsLogLine({ ...DEFAULT_LIMITS, importMaxBytes: 0, rateLimit: 0 })).toBe('limits: body <= 1048576 bytes (import unlimited), rate unlimited');
+    expect(limitsLogLine({ ...DEFAULT_LIMITS, importMaxBytes: 1000, rateLimit: 0 })).toBe('limits: body <= 1048576 bytes, rate unlimited');
+  });
+
+  it('importBodyMax: the larger cap for the import path, 0 when either is off', () => {
+    expect(importBodyMax({ maxBodyBytes: 1000, importMaxBytes: 5000 })).toBe(5000);
+    expect(importBodyMax({ maxBodyBytes: 9000, importMaxBytes: 5000 })).toBe(9000);
+    expect(importBodyMax({ maxBodyBytes: 1000, importMaxBytes: 0 })).toBe(0);
+    expect(importBodyMax({ maxBodyBytes: 0, importMaxBytes: 5000 })).toBe(0);
+    expect(isImportRequest('POST', '/api/projects/abc/import')).toBe(true);
+    expect(isImportRequest('POST', '/api/projects/abc/import/')).toBe(true);
+    expect(isImportRequest('GET', '/api/projects/abc/import')).toBe(false);
+    expect(isImportRequest('POST', '/api/projects/abc/imports')).toBe(false);
+    expect(isImportRequest('POST', '/api/import')).toBe(false);
   });
 
   it('startServer rejects an invalid env value before opening the database', async () => {
