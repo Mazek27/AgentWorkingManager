@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { runAsUser } from '../services/request-user.js';
+import type { AccessKind } from '../services/index.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
@@ -69,7 +71,7 @@ import {
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
 } from '@awm/shared';
-import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
+import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { daysLeftUtc, registerAgentResult, type Services } from '../services/index.js';
 import {
   MCP_LIST_DESCRIPTION_CHARS,
@@ -167,6 +169,7 @@ const toFailure = (err: unknown): CallToolResult => {
   if (
     err instanceof NotFoundError ||
     err instanceof ConflictError ||
+    err instanceof ForbiddenError ||
     err instanceof InvalidInputError ||
     err instanceof UpstreamError
   ) {
@@ -223,13 +226,32 @@ const ListTasksToolInput = ListTasksInput.extend({
   ),
 });
 
+/** Arg name -> the access kind of the id it carries. */
+const ARG_KINDS: Record<string, AccessKind> = {
+  projectId: 'project',
+  taskId: 'task',
+  subtaskId: 'subtask',
+  questionId: 'question',
+  documentId: 'document',
+  agentId: 'agent',
+};
+
+/** Throws NotFoundError when any id argument names a resource of a project the request's user cannot see. */
+function guardArgs(services: Services, args: unknown): void {
+  if (!args || typeof args !== 'object') return;
+  for (const [key, kind] of Object.entries(ARG_KINDS)) {
+    const value = (args as Record<string, unknown>)[key];
+    if (typeof value === 'string' && value) services.access.assertResource(kind, value);
+  }
+}
+
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 /** Description of a `taskId` input without its own (CONTRACT "Task keys"). */
 const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
 export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions } =
+  const { access, agents, projects, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions } =
     services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
@@ -255,7 +277,22 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     );
   };
 
-  server.registerTool(
+  // Every tool runs as the token's user and passes the generic args check (CONTRACT "Project access"): an id of a
+  // project the user cannot see answers the same `isError` "not found" as an unknown one. Unknown ids pass through.
+  const register = ((name: string, config: { inputSchema?: unknown }, handler: (...a: any[]) => unknown) =>
+    server.registerTool(name, config as never, ((...a: any[]) =>
+      runAsUser(opts.user ?? null, () => {
+        if (config.inputSchema) {
+          try {
+            guardArgs(services, a[0]);
+          } catch (err) {
+            return toFailure(err);
+          }
+        }
+        return handler(...a);
+      })) as never)) as unknown as McpServer['registerTool'];
+
+  register(
     'register_agent',
     {
       title: 'Register agent',
@@ -300,17 +337,17 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'list_projects',
     {
       title: 'List projects',
       description:
-        'Lists all projects with task counts per status (archived tasks excluded; archivedCount counts them). Returns { projects }.',
+        'Lists the projects you can access (all projects unless the board restricts some) with task counts per status (archived tasks excluded; archivedCount counts them). Returns { projects }.',
     },
-    () => run(() => ({ projects: projects.list() })),
+    () => run(() => ({ projects: access.filterVisible(projects.list()) })),
   );
 
-  server.registerTool(
+  register(
     'list_tasks',
     {
       title: 'List tasks',
@@ -369,7 +406,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'get_task',
     {
       title: 'Get task',
@@ -392,7 +429,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'create_task',
     {
       title: 'Create task',
@@ -432,7 +469,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'create_tasks',
     {
       title: 'Create several tasks',
@@ -482,7 +519,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'update_task',
     {
       title: 'Update task',
@@ -552,7 +589,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'claim_task',
     {
       title: 'Claim task',
@@ -578,7 +615,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'release_task',
     {
       title: 'Release task',
@@ -598,7 +635,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'restore_task',
     {
       title: 'Restore task',
@@ -628,7 +665,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'clone_task',
     {
       title: 'Clone task',
@@ -653,7 +690,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'add_subtasks',
     {
       title: 'Add subtasks',
@@ -676,7 +713,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'update_subtask',
     {
       title: 'Update subtask',
@@ -701,7 +738,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => lean(subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId)))),
   );
 
-  server.registerTool(
+  register(
     'add_links',
     {
       title: 'Add links',
@@ -722,7 +759,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId))),
   );
 
-  server.registerTool(
+  register(
     'sync_subtasks',
     {
       title: 'Sync subtasks',
@@ -744,7 +781,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'add_note',
     {
       title: 'Add note',
@@ -762,7 +799,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => trim(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
   );
 
-  server.registerTool(
+  register(
     'attach_document',
     {
       title: 'Attach document',
@@ -783,7 +820,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => documents.attach(taskId, AttachDocumentMcpInput.parse(rest), actorOf(agentId))),
   );
 
-  server.registerTool(
+  register(
     'list_documents',
     {
       title: 'List documents',
@@ -803,7 +840,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'get_document',
     {
       title: 'Get document',
@@ -845,7 +882,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'ask_human',
     {
       title: 'Ask human',
@@ -868,7 +905,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => questionResult(questions.ask(taskId, AskHumanInput.parse(rest), actorOf(agentId)))),
   );
 
-  server.registerTool(
+  register(
     'wait_for_answer',
     {
       title: 'Wait for answer',
@@ -897,7 +934,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'cancel_question',
     {
       title: 'Cancel question',
@@ -907,7 +944,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     ({ questionId, agentId }) => run(() => questionResult(questions.cancel(questionId, actorOf(agentId)))),
   );
 
-  server.registerTool(
+  register(
     'get_project_notes',
     {
       title: 'Get project notes',
@@ -923,7 +960,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'set_project_notes',
     {
       title: 'Set project notes',
@@ -955,7 +992,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'propose_decision',
     {
       title: 'Propose decision',
@@ -983,7 +1020,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'list_decisions',
     {
       title: 'List decisions',
@@ -1020,7 +1057,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'list_templates',
     {
       title: 'List templates',
@@ -1040,7 +1077,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'set_template',
     {
       title: 'Set template',
@@ -1067,7 +1104,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'delete_template',
     {
       title: 'Delete template',
@@ -1078,7 +1115,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => ({ deleted: templates.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
-  server.registerTool(
+  register(
     'list_milestones',
     {
       title: 'List milestones',
@@ -1106,7 +1143,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'set_milestone',
     {
       title: 'Set milestone',
@@ -1129,7 +1166,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'delete_milestone',
     {
       title: 'Delete milestone',
@@ -1142,7 +1179,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => ({ deleted: milestones.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
-  server.registerTool(
+  register(
     'list_sprints',
     {
       title: 'List sprints',
@@ -1175,7 +1212,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'set_sprint',
     {
       title: 'Set sprint',
@@ -1208,7 +1245,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'complete_sprint',
     {
       title: 'Complete sprint',
@@ -1246,7 +1283,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'list_schedules',
     {
       title: 'List schedules',
@@ -1264,7 +1301,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'set_schedule',
     {
       title: 'Set schedule',
@@ -1298,7 +1335,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'run_schedule',
     {
       title: 'Run schedule now',
@@ -1321,7 +1358,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'delete_schedule',
     {
       title: 'Delete schedule',
@@ -1333,7 +1370,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => ({ deleted: schedules.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
-  server.registerTool(
+  register(
     'list_labels',
     {
       title: 'List labels',
@@ -1350,7 +1387,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'set_label',
     {
       title: 'Set label',
@@ -1373,7 +1410,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'delete_label',
     {
       title: 'Delete label',
@@ -1385,7 +1422,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => ({ deleted: labels.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
-  server.registerTool(
+  register(
     'post_message',
     {
       title: 'Post message',
@@ -1407,7 +1444,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       }),
   );
 
-  server.registerTool(
+  register(
     'read_messages',
     {
       title: 'Read messages',

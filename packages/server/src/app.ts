@@ -11,6 +11,7 @@ import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
 import { type LoopbackPeerCheck, authRoutes, createAuthGuard } from './http/auth.js';
 import { createOriginGuards } from './http/csrf.js';
+import { projectAccessGuard } from './http/project-access.js';
 import { type ClientIp, DEFAULT_LIMITS, type LimitsConfig, createBodyLimit, createRateLimiter } from './http/limits.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
@@ -108,7 +109,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   const app = new Hono();
   const nodeWs = createNodeWebSocket({ app });
   nodeWs.wss.options.handleProtocols = selectProtocol;
-  const wsHub = new WsHub(bus, opts.ws);
+  const wsHub = new WsHub(bus, { ...opts.ws, visibility: (u) => services.access.visibleProjectIds(u) });
   const wsEnabled = opts.wsEnabled ?? true;
 
   if (process.env.AWM_LOG === '1') app.use('*', logger());
@@ -158,6 +159,8 @@ export function createApp(opts: CreateAppOptions): AwmApp {
 
   const features = { ws: wsEnabled, wsReads: wsEnabled };
   const api = new Hono();
+  // Project access (CONTRACT "Project access"): hidden projects' resources answer 404 on every id-addressed route.
+  api.use('*', projectAccessGuard(services));
   api.route('/auth', authRoutes(auth, services.users));
   api.route('/users', userRoutes(services));
   api.route('/health', healthRoutes(opts.lifecycle, features));
