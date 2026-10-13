@@ -381,12 +381,15 @@ export const GateResultSchema = z.object({
 });
 export type GateResult = z.infer<typeof GateResultSchema>;
 
+/** A full lowercase commit id: 40 hex (SHA-1) or 64 hex (SHA-256 object format). */
+export const FULL_SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
 /** The latest gate check of a task (`Task.gateCheck`), recorded by the plugin. */
 export const GateCheckSchema = z.object({
   checkedAt: Timestamp,
   step: z.enum(GATE_CHECK_STEPS),
-  /** The full HEAD sha the check ran on. */
-  sha: z.string().regex(/^[0-9a-f]{40}$/, 'sha must be a full 40-char lowercase hex SHA'),
+  /** The full HEAD sha the check ran on: 40 hex (SHA-1) or 64 hex (a SHA-256 repository). */
+  sha: z.string().regex(FULL_SHA_RE, 'sha must be a full 40- or 64-char lowercase hex SHA'),
   /** The base ref the diff was taken against (e.g. `origin/main`). */
   base: z.string().max(GATE_LIMITS.baseBranchMax),
   /** The worktree had uncommitted changes (a command gate result is then not fresh for `sha`). */
