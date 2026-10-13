@@ -89,6 +89,69 @@ describe('openDb / migrations', () => {
   });
 });
 
+describe('migration 0042_watch_notifications', () => {
+  it('adds task_watchers, user_notification_settings, notifications and webhooks.user_id to a DB at 0041 with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0042'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare("INSERT INTO users (id, name, token_hash, role, created_at) VALUES ('u', 'karol', 'h', 'member', ?)")
+      .run(ts);
+    sqlite
+      .prepare('INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('w', 'p', 'hook', 'https://example.com/h', '["note.added"]', ts, ts);
+
+    const upTo0042 = MIGRATIONS.filter((m) => m.id < '0043');
+    expect(runMigrations(sqlite, upTo0042)).toEqual(['0042_watch_notifications']);
+    expect(runMigrations(sqlite, upTo0042)).toEqual([]);
+
+    // Existing webhook kept, now a project webhook (user_id NULL); the column references users.
+    expect(sqlite.prepare('SELECT id, user_id FROM webhooks').all()).toEqual([{ id: 'w', user_id: null }]);
+    sqlite.prepare("UPDATE webhooks SET user_id = 'u'").run();
+    expect(() => sqlite.prepare("UPDATE webhooks SET user_id = 'nobody'").run()).toThrow(/FOREIGN KEY/);
+
+    // task_watchers: PK (task, user), source CHECK, cascade on task delete.
+    const watch = sqlite.prepare(
+      'INSERT INTO task_watchers (task_id, user_id, project_id, source, created_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    watch.run('t', 'u', 'p', 'creator', ts);
+    expect(() => watch.run('t', 'u', 'p', 'manual', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
+    expect(() => sqlite.prepare("INSERT INTO task_watchers (task_id, user_id, project_id, source, created_at) VALUES ('t', 'u2', 'p', 'x', ?)").run(ts)).toThrow();
+    expect(sqlite.prepare('SELECT unwatched_at FROM task_watchers').pluck().get()).toBeNull();
+
+    // user_notification_settings: one row per (user, scope).
+    const setting = sqlite.prepare('INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, ?, ?, ?)');
+    setting.run('u', '*', '{"kinds":{}}', ts);
+    setting.run('u', 'p', '{"kinds":{},"muted":true}', ts);
+    expect(() => setting.run('u', '*', '{}', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
+
+    // notifications feed: unread partial index used for the unread count.
+    sqlite
+      .prepare(
+        "INSERT INTO notifications (id, user_id, project_id, task_id, kind, reason, title, body, url, created_at) VALUES ('n', 'u', 'p', 't', 'blocked', 'watching', 'Task blocked', 'T', '/projects/p/tasks/t', ?)",
+      )
+      .run(ts);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notifications'").pluck().all();
+    expect(indexes).toEqual(expect.arrayContaining(['notifications_user_idx', 'notifications_unread_idx']));
+    expect(sqlite.prepare('SELECT count(*) FROM notifications WHERE user_id = ? AND read_at IS NULL').pluck().get('u')).toBe(1);
+
+    sqlite.prepare('DELETE FROM tasks').run();
+    expect(sqlite.prepare('SELECT count(*) FROM task_watchers').pluck().get()).toBe(0);
+  });
+
+  it('a fresh DB has the new tables and the drizzle schema reads them', () => {
+    const { sqlite, db } = openDb(':memory:');
+    const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all();
+    expect(tables).toEqual(expect.arrayContaining(['task_watchers', 'user_notification_settings', 'notifications']));
+    expect(db.select().from(schema.taskWatchers).all()).toEqual([]);
+    expect(db.select().from(schema.userNotificationSettings).all()).toEqual([]);
+    expect(db.select().from(schema.notifications).all()).toEqual([]);
+  });
+});
+
 describe('migration 0024_leases', () => {
   it('adds the leases table to a DB at 0023; idempotent', () => {
     const sqlite = new Database(':memory:');

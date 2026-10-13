@@ -7,7 +7,7 @@ import type { NotificationSpec, NotifyKind } from '@awm/shared';
  * wires this to the SSE stream and the Notification API.
  */
 
-export { NOTIFY_KINDS, NOTIFY_KIND_LABELS, NOTIFY_RULES, classify } from '@awm/shared';
+export { BROWSER_NOTIFY_KINDS, NOTIFY_KINDS, NOTIFY_KIND_LABELS, NOTIFY_RULES, classify } from '@awm/shared';
 export type { ClassifyOptions, NotificationSpec, NotifyKind } from '@awm/shared';
 
 export const NOTIFY_PREFS_KEY = 'awm.notifications.v1';
@@ -28,7 +28,17 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   onlyWhenHidden: true,
   sound: false,
   push: false,
-  kinds: { needsInput: true, blocked: true, done: true, inReview: true, agentRegistered: true, orphaned: false, agentStale: false },
+  kinds: {
+    needsInput: true,
+    blocked: true,
+    done: true,
+    inReview: true,
+    agentRegistered: true,
+    orphaned: false,
+    agentStale: false,
+    // Router-only (signed-in users); `classify` never produces it, so the browser path keeps it off.
+    statusChanged: false,
+  },
 };
 
 export type PrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;

@@ -3065,6 +3065,9 @@ export const WebhookSchema = z.object({
   /** Why the server disabled it (auto-disable), else null. */
   disabledReason: z.string().nullable(),
   lastDelivery: WebhookLastDeliverySchema.nullable(),
+  /** Owner of a personal webhook (gets only that user's routed notifications, CONTRACT "Webhooks"); null = project webhook. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -3167,6 +3170,8 @@ export const CreateWebhookInput = z.object({
   /** Extra request headers (e.g. ntfy `Authorization`); values are write-only. */
   headers: WebhookHeaders.optional(),
   enabled: z.boolean().optional(),
+  /** Personal webhook of the signed-in user: receives only the notifications routed to them (`event: 'notification'`). */
+  personal: z.boolean().optional(),
 });
 /** Request body as sent (format optional). */
 export type CreateWebhookInput = z.input<typeof CreateWebhookInput>;
@@ -3272,6 +3277,8 @@ export const ServerEventSchema = z.object({
     'webhook.changed',
     'schedule.changed',
     'decision.changed',
+    'notification.changed',
+    'watchers.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -3282,6 +3289,8 @@ export const ServerEventSchema = z.object({
   activity: ActivityHintSchema.optional(),
   /** Set on `webhook.changed`. */
   webhookId: Id.optional(),
+  /** Set on `notification.changed`: the user whose feed or settings changed (sent only to that user's sockets). */
+  userId: Id.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
