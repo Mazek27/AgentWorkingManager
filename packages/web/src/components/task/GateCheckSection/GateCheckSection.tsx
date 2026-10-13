@@ -1,8 +1,9 @@
-import type { GateCheck, GateCheckStep, GateResult } from '@awm/shared';
+import type { GateCheck, GateCheckStep, GateResult, ReviewRecord } from '@awm/shared';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LinkAnchor } from '@/components/task/LinkAnchor';
 import { TaskSection } from '@/components/task/TaskSection';
 import { GateChip } from '@/components/tasks/GateChip';
+import { ReviewVerdictChip } from '@/components/tasks/ReviewVerdictChip';
 import { Icon } from '@/components/ui/Icon';
 import { useTick } from '@/hooks/useTick';
 import { commitHref, type LinkProject } from '@/lib/links/repo';
@@ -49,32 +50,78 @@ function ResultRow({ result }: { result: GateResult }) {
   );
 }
 
+/** The recorded second-model review: verdict icon, focus and model, the counts, the reviewed sha and when. */
+function ReviewRow({ review, project, now }: { review: ReviewRecord; project?: LinkProject; now: number }) {
+  const pass = review.verdict === 'pass';
+  return (
+    <li className="flex flex-wrap items-start gap-x-2 gap-y-1 text-sm" aria-label="Review">
+      <span className="mt-0.5 shrink-0">
+        <ResultIcon status={pass ? 'pass' : 'fail'} />
+      </span>
+      <span className="shrink-0 font-medium">
+        Review ({review.focus}, {review.model})
+      </span>
+      <span className={cn('min-w-0 break-words', pass ? 'text-muted' : 'text-red-text')}>
+        {review.counts.confirmed} confirmed, {review.counts.uncertain} uncertain
+      </span>
+      <LinkAnchor href={commitHref(review.sha, project)} tip={review.sha} className="font-mono text-xs text-muted" linkClassName="text-accent-text hover:underline">
+        {review.sha.slice(0, 7)}
+      </LinkAnchor>
+      <RelativeTime iso={review.reviewedAt} now={now} />
+      {review.dirty && <span className="text-amber-text">uncommitted changes</span>}
+    </li>
+  );
+}
+
 /**
  * The task's latest gate check (CONTRACT "Gates"): one row per gate result and a footer with HEAD (a commit link when
  * the project has a repo URL), the base, the step, when it ran and "uncommitted changes" when it ran on a dirty tree.
- * `compact` (ReviewPanel) shows the chip and the failed gates only. Renders nothing without a check.
+ * `compact` (ReviewPanel) shows the chip and the failed gates only. A check with a second-model `review` also gets a
+ * Review row (a stub check, `results` empty, shows nothing else). Renders nothing without a check.
  */
 export function GateCheckSection({
   check,
   project,
   compact = false,
+  latestCommitSha,
+  openReviewCount = 0,
 }: {
   check: GateCheck | null | undefined;
   project?: LinkProject;
   compact?: boolean;
+  /** Newest commit linked to the task (stale check of the review chip). */
+  latestCommitSha?: string | null;
+  /** Open `review:` subtasks (open-findings state of the review chip). */
+  openReviewCount?: number;
 }) {
   const now = useTick();
   if (!check) return null;
   const sha7 = check.sha.slice(0, 7);
+  const review = check.review ?? null;
+  const hasResults = check.results.length > 0;
+  if (!hasResults && !review) return null;
+  const reviewChip = <ReviewVerdictChip check={check} latestCommitSha={latestCommitSha} openReviewCount={openReviewCount} />;
   if (compact) {
     const failed = check.results.filter((r) => r.status === 'fail');
     return (
-      <div className="flex flex-col gap-1.5" aria-label="Gates">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted">
-          Gates at {sha7}
-          <GateChip check={check} />
-          {check.dirty && <span className="text-amber-text">uncommitted changes</span>}
-        </div>
+      <div className="flex flex-col gap-1.5" aria-label={hasResults ? 'Gates' : 'Review'}>
+        {hasResults && (
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted">
+            Gates at {sha7}
+            <GateChip check={check} />
+            {check.dirty && <span className="text-amber-text">uncommitted changes</span>}
+          </div>
+        )}
+        {review && (
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted" aria-label="Review">
+            Review ({review.focus}, {review.model}) at {review.sha.slice(0, 7)}
+            {reviewChip}
+            <span className="font-normal">
+              {review.counts.confirmed} confirmed, {review.counts.uncertain} uncertain
+            </span>
+            {review.dirty && <span className="text-amber-text">uncommitted changes</span>}
+          </div>
+        )}
         {failed.length > 0 && (
           <ul className="flex flex-col gap-1">
             {failed.map((r, i) => (
@@ -86,13 +133,21 @@ export function GateCheckSection({
     );
   }
   const href = commitHref(check.sha, project);
+  const actions = (
+    <>
+      <GateChip check={check} />
+      {reviewChip}
+    </>
+  );
   return (
-    <TaskSection headingId="gates-heading" title="Gates" actions={<GateChip check={check} />}>
+    <TaskSection headingId="gates-heading" title="Gates" actions={actions}>
       <ul className="flex flex-col gap-1.5">
         {check.results.map((r, i) => (
           <ResultRow key={`${r.gate}-${i}`} result={r} />
         ))}
+        {review && <ReviewRow review={review} project={project} now={now} />}
       </ul>
+      {hasResults && (
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         <span>
           HEAD{' '}
@@ -105,6 +160,7 @@ export function GateCheckSection({
         <RelativeTime iso={check.checkedAt} now={now} />
         {check.dirty && <span className="text-amber-text">uncommitted changes</span>}
       </p>
+      )}
     </TaskSection>
   );
 }

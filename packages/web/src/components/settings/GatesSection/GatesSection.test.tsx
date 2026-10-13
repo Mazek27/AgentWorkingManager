@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PROJECT_GATES, type Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, DEFAULT_REVIEW_GATE, type Project } from '@awm/shared';
 import { renderStatic } from '@/test/renderStatic';
 import { GatesForm, GatesSection } from './GatesSection';
 import { buildGatesPatch, gatesToForm, parseGlobs } from './gatesForm';
@@ -38,6 +38,13 @@ describe('GatesSection', () => {
     expect(html).toContain('value="600"');
     expect(html).toContain('Only admins can change it.');
     expect(/<button[^>]*type="submit"[^>]*>Save<\/button>/.exec(html)?.[0]).toContain('disabled=""');
+  });
+
+  it('renders the Review group with its defaults', () => {
+    const html = renderStatic(<GatesSection project={project} />);
+    for (const text of ['Require a second-model review', 'Security', 'Correctness', 'Anything', 'Auto (by diff size)', 'Tolerated severity', 'Highest severity of a confirmed finding that still passes', 'The agent runs /awm:awm-review']) {
+      expect(html).toContain(text);
+    }
   });
 
   it('shows a save error (403) through MutationError', () => {
@@ -82,6 +89,23 @@ describe('buildGatesPatch', () => {
       mode: 'block',
       steps: ['push', 'pr-merge'],
     });
+  });
+
+  it('review: untouched (absent = defaults) sends nothing', () => {
+    expect(buildGatesPatch(DEFAULT_PROJECT_GATES, base).patch.review).toBeUndefined();
+  });
+
+  it('review: sends the complete object when any part changed', () => {
+    const { patch } = buildGatesPatch(DEFAULT_PROJECT_GATES, { ...base, reviewEnabled: true, reviewFocus: 'security', reviewModel: 'opus' });
+    expect(patch).toEqual({
+      review: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'low', steps: ['pr-merge'] },
+    });
+  });
+
+  it('review: Auto model is null and steps keep the canonical order', () => {
+    const cur = { ...DEFAULT_PROJECT_GATES, review: { ...DEFAULT_REVIEW_GATE, enabled: true, model: 'haiku' as const } };
+    const { patch } = buildGatesPatch(cur, { ...gatesToForm(cur), reviewModel: '', reviewSteps: ['pr-merge', 'push'] });
+    expect(patch.review).toEqual({ enabled: true, focus: 'any', model: null, maxFindingsSeverity: 'low', steps: ['push', 'pr-merge'] });
   });
 
   it('parseGlobs trims and drops blank lines', () => {
