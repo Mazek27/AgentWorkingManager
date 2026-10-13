@@ -88,6 +88,7 @@ import {
   taskFilterWhere,
   taskIndexOf,
   taskLinksOf,
+  prStatusesOf,
 } from './task-queries.js';
 
 /** Rows archived per transaction by `archiveDone` (keeps the write lock short on a large first sweep). */
@@ -310,13 +311,13 @@ export function createTasksService(
     const activityLimit = opts.activityLimit ?? TASK_DETAIL_ACTIVITY_LIMIT;
     const subs = subtasksOf(db, id);
     const actual = actualOfTask(db, task);
+    const links = taskLinksOf(db, id);
     return {
       ...task,
       notes: notesOf(db, id),
       summary: summaryOf(db, id),
-      ...taskLinksOf(db, id),
-      // Placeholder until the pr-status service fills it from pr_statuses (in `prs` order).
-      prStatuses: [],
+      ...links,
+      prStatuses: prStatusesOf(db, links.prs),
       subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
