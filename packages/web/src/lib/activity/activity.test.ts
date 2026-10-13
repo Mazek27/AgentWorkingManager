@@ -222,3 +222,10 @@ describe('describeActivity (time travel)', () => {
     expect(describeActivity(row('task.linked', { externalRef: 'github:octo/demo#4', via: 'export' }))).not.toContain('board restore');
   });
 });
+
+describe('describeActivity (pr.linked)', () => {
+  it('names the PR, the key and where it matched', () => {
+    expect(describeActivity(row('pr.linked', { url: 'u', number: 12, matchedKey: 'AWM-12', matchedIn: 'branch' }))).toBe('PR #12 linked by key AWM-12 (branch)');
+    expect(describeActivity(row('pr.linked', { url: 'https://x/pull/3', number: 0 }))).toBe('PR https://x/pull/3 linked');
+  });
+});
