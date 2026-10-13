@@ -139,6 +139,8 @@ export function createWebhooksService(
       hasSecret: secret !== null,
       headerNames: Object.keys(headers ?? {}),
       lastDelivery: lastDelivery(row.id),
+      // The owner's name of a personal webhook (`rest.userId`) is joined in by the personal-webhook step.
+      userName: null,
     };
   }
 

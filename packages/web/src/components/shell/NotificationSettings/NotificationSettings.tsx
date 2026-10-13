@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { useNotificationPrefs, useNotifySupport, showNotification } from '@/hooks/useNotifications';
 import { usePushError, usePushSupport, useTestPush } from '@/hooks/usePush';
 import { PUSH_SUPPORT_TEXT } from '@/lib/inbox/push';
-import { NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '@/lib/inbox/notify';
+import { BROWSER_NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '@/lib/inbox/notify';
 import type { NotificationPrefs, NotifySupport } from '@/lib/inbox/notify';
 import { beep, primeAudio } from '@/lib/inbox/sound';
 import { cn } from '@/lib/utils';
@@ -109,7 +109,7 @@ export function NotificationSettings() {
             </Check>
             <fieldset className="space-y-2" disabled={!usable}>
               <legend className="mb-1 text-xs font-medium text-muted">Events</legend>
-              {NOTIFY_KINDS.map((kind) => (
+              {BROWSER_NOTIFY_KINDS.map((kind) => (
                 <Check
                   key={kind}
                   checked={prefs.kinds[kind]}
