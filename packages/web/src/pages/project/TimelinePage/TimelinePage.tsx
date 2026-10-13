@@ -32,6 +32,10 @@ export function TimelinePage() {
   const [active, setActive] = useState<ActiveSession | null>(null);
 
   const titles = useMemo(() => new Map((tasks.data ?? []).map((t) => [t.id, t.title])), [tasks.data]);
+  const keys = useMemo(
+    () => new Map((tasks.data ?? []).flatMap((t): Array<[string, string]> => (t.key ? [[t.id, t.key]] : []))),
+    [tasks.data],
+  );
 
   const data = timeline.data;
   const win = data ? chartWindow(data, tick) : null;
@@ -51,7 +55,7 @@ export function TimelinePage() {
 
       <div className="flex flex-wrap justify-between gap-3 text-[13px] text-muted">
         <span>
-          Bars are sessions of writes (task, subtask, note and message changes).
+          What each agent worked on, session by session. Bars are task time, gaps are idle time.
           {data && ` A gap over ${formatDuration(data.gapMs)} starts a new session.`}
         </span>
         <TimelineLegend />
@@ -77,7 +81,7 @@ export function TimelinePage() {
       {data && win && data.lanes.length > 0 && (
         <>
           <Card className="overflow-hidden">
-            <TimelineChart timeline={data} win={win} projectId={projectId} titles={titles} active={active} onActiveChange={setActive} />
+            <TimelineChart timeline={data} win={win} projectId={projectId} titles={titles} keys={keys} active={active} onActiveChange={setActive} />
           </Card>
           <SessionPanel
             lane={activeLane ?? null}
