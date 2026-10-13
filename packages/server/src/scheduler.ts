@@ -1,4 +1,4 @@
-import type { DigestService, PrStatusService, ReviewService, SchedulesService } from './services/index.js';
+import type { DigestService, DueNotificationsService, PrStatusService, ReviewService, SchedulesService } from './services/index.js';
 
 export const SCHEDULER_INTERVAL_MS = 60_000;
 
@@ -116,6 +116,26 @@ export function projectReviewJob(review: Pick<ReviewService, 'runDue'>, opts: Di
         const state = f.disabled ? `; turned off after ${f.failures} failures in a row` : f.failures > 0 ? ` (failure ${f.failures} in a row; retried after a backoff)` : '';
         onError(`[awm] board review of ${f.projectId} failed${state}`, f.error);
       }
+    },
+  };
+}
+
+export interface DueNotificationsJobOptions {
+  /** Info sink (default console.log). */
+  log?: (message: string) => void;
+}
+
+/** The due-notifications job: records `task.due_soon` / `task.overdue` for tasks that newly entered either window. */
+export function dueNotificationsJob(
+  dueNotifications: Pick<DueNotificationsService, 'runDue'>,
+  opts: DueNotificationsJobOptions = {},
+): SchedulerJob {
+  const log = opts.log ?? ((message: string) => console.log(message));
+  return {
+    name: 'due-notifications',
+    run(now) {
+      const { soon, overdue } = dueNotifications.runDue(now);
+      if (soon.length + overdue.length > 0) log(`[awm] due notifications: ${soon.length} due soon, ${overdue.length} overdue`);
     },
   };
 }

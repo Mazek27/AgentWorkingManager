@@ -121,6 +121,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.webhooks(ev.projectId));
       // Deleting a webhook cascades away its digest schedule (no event of its own).
       inv(keys.digestSettings(ev.projectId));
+      // A personal webhook added / removed / toggled changes which notification-grid channels are available.
+      inv(keys.notificationSettings());
       if (ev.webhookId) inv(keys.webhookDeliveries(ev.webhookId));
       break;
     case 'watchers.changed':

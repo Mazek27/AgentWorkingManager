@@ -1347,7 +1347,7 @@ describe('migration 0032_project_root_paths', () => {
   });
 });
 
-describe('migration 0053_project_reviews', () => {
+describe('migration 0054_project_reviews', () => {
   // Looked up by name: the number is assigned at merge time.
   const migration = MIGRATIONS.find((m) => m.id.endsWith('_project_reviews'))!;
 

@@ -60,6 +60,8 @@ describe('event picker', () => {
   it('labels and presets', () => {
     expect(eventLabel('task.status_changed')).toBe('status changed');
     expect(eventLabel('project.notes_updated')).toBe('notes updated');
+    expect(eventLabel('task.due_soon')).toBe('due soon');
+    expect(eventLabel('task.overdue')).toBe('overdue');
     expect(presetFor('json')).toBeNull();
     expect(presetFor('ntfy')).toEqual({ events: ['task.status_changed', 'question.asked'], toStatuses: ['done', 'blocked'] });
   });
