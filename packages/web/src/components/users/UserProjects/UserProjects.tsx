@@ -29,7 +29,7 @@ export function UserProjects({ user, memberships }: { user: User; memberships?: 
         </Link>
       ))}
       {rest.length > 0 && (
-        <Badge tip={rest.map((m) => `${m.projectName}${m.role === 'owner' ? ' (owner)' : ''}`).join(', ')}>+{rest.length}</Badge>
+        <Badge mono ring tip={rest.map((m) => `${m.projectName}${m.role === 'owner' ? ' (owner)' : ''}`).join(', ')}>+{rest.length}</Badge>
       )}
     </span>
   );
