@@ -56,7 +56,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
           items={[
             { label: project.data?.name ?? 'Project', to: boardHref },
             { label: 'Board', to: boardHref },
-            { label: shortId(task.id), mono: true, tip: task.id },
+            { label: task.key ?? shortId(task.id), mono: true, tip: task.id },
           ]}
         />
         {!readOnly && !editingHeader && (

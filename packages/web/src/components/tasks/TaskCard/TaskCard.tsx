@@ -8,6 +8,7 @@ import { DragHandle } from '@/components/common/DragHandle';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
 import { DeleteTaskButton } from '@/components/tasks/DeleteTaskButton';
+import { TaskKey } from '@/components/tasks/TaskKey';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
 import { taskHref } from '@/lib/nav/hrefs';
 import { PriorityStripe } from '@/components/tasks/PriorityStripe';
@@ -63,7 +64,10 @@ export function TaskCard({
           tip="Drag to move (or focus, press Space, then the arrow keys)"
         />
         <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-col gap-2 p-3">
-          <h3 className="text-sm font-semibold break-words">{task.title}</h3>
+          <h3 className="text-sm font-semibold break-words">
+            <TaskKey task={task} className="mr-1.5 align-baseline font-normal" />
+            {task.title}
+          </h3>
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
           {c.total > 0 && <ProgressBar counts={c} />}
           <TaskCardFooter task={task} now={now} />
@@ -82,7 +86,10 @@ export function TaskCard({
       <Link to={taskHref(task)} className="block min-w-0 flex-1 p-3">
         {projectName !== undefined && <p className="mb-0.5 truncate text-xs font-medium text-muted">{projectName}</p>}
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-          <h3 className="min-w-0 text-sm font-medium break-words">{task.title}</h3>
+          <h3 className="min-w-0 text-sm font-medium break-words">
+            <TaskKey task={task} className="mr-1.5 align-baseline font-normal" />
+            {task.title}
+          </h3>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
             {chips}
             <StatusBadge status={task.status} />
