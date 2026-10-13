@@ -11,10 +11,23 @@ import {
   moveCursor,
   paletteGroups,
   plainText,
+  searchUrl,
+  semanticFallback,
   splitMarks,
   taskActions,
   toggleLabel,
 } from './search';
+
+describe('searchUrl', () => {
+  it('sends the mode and omits kinds when none are picked', () => {
+    expect(searchUrl('deploy board', 'fts')).toBe('/api/search?q=deploy%20board&mode=fts');
+    expect(searchUrl('x', 'hybrid', [])).toBe('/api/search?q=x&mode=hybrid');
+  });
+
+  it('adds the kinds as a sorted comma list', () => {
+    expect(searchUrl('x', 'hybrid', ['task', 'decision'])).toBe('/api/search?q=x&mode=hybrid&kinds=decision,task');
+  });
+});
 
 const hit = (over: Partial<SearchHit>): SearchHit => ({
   kind: 'task',
@@ -184,5 +197,15 @@ describe('matchAgents / agent items', () => {
     expect(itemHref(item)).toBe('/agents');
     expect(itemTask(item)).toBeNull();
     expect(paletteGroups([], [hit({})]).map((g) => g.label)).toEqual(['Tasks']);
+  });
+});
+
+describe('semanticFallback', () => {
+  it('is true only for a hybrid request answered with fts', () => {
+    expect(semanticFallback('hybrid', { mode: 'fts' })).toBe(true);
+    expect(semanticFallback('hybrid', { mode: 'hybrid' })).toBe(false);
+    expect(semanticFallback('hybrid', {})).toBe(false);
+    expect(semanticFallback('hybrid', undefined)).toBe(false);
+    expect(semanticFallback('fts', { mode: 'fts' })).toBe(false);
   });
 });

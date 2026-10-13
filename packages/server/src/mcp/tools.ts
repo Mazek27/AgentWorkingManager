@@ -60,8 +60,6 @@ import {
   SetScheduleInput,
   STATUSES,
   SEARCH_KINDS,
-  SEARCH_MARK_END,
-  SEARCH_MARK_START,
   SearchQuery,
   SetTemplateInput,
   type Schedule,
@@ -105,6 +103,7 @@ import {
   taskResult,
   trim,
 } from './results.js';
+import { RECALL_CONTEXT_CHARS, relatedFor, toRecallHits } from './related.js';
 import type { McpServerOptions } from './server.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
@@ -199,12 +198,11 @@ const SUBTASKS_TEXT =
   `${MODEL_TEXT} Steps without a model get a modelWarning in the result.`;
 /** create_task / create_tasks `criteria` (CONTRACT "Acceptance criteria"). */
 const CRITERIA_TEXT = 'Acceptance criteria: observable conditions for done, created unticked (max 50, 500 chars each).';
+const RELATED_TEXT =
+  'related (optional): up to 5 earlier tasks, handoffs, decisions or project notes similar to this task (same shape as recall hits); read them before planning.';
 const agentIdField = {
   agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
 };
-
-/** recall: characters kept of each handoff / decision text in a hit's context. */
-const RECALL_CONTEXT_CHARS = 600;
 
 const ok = (data: Record<string, unknown>): CallToolResult => ({
   content: [{ type: 'text', text: JSON.stringify(data) }],
@@ -565,7 +563,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'p3 low. "labels" tags the task with project labels by name (names: register_agent labels / list_labels; a ' +
         "template's labels are added). \"criteria\" are acceptance criteria (observable conditions for done, created unticked). \"estimate\" is S | M | L | XL or minutes. \"dueDate\" is a calendar date YYYY-MM-DD. " +
         '"parentId" files the task under a parent task (an epic: a task whose children are full tasks, unlike subtasks, which are steps). ' +
-        '"fields" sets custom field values by name (list_fields; required fields must be given). Returns the task with subtask ids.',
+        '"fields" sets custom field values by name (list_fields; required fields must be given). Returns the task with subtask ids. ' + RELATED_TEXT,
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
@@ -590,11 +588,18 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     (args) =>
-      run(() => {
+      runAsync(async () => {
         const input = CreateTaskInput.parse(args);
         const detail = trim(tasks.create(input, actorOf(input.agentId)), fields.liveOf(input.projectId));
         const warning = modelWarning(unmodelled(input.subtasks));
-        return warning ? { ...detail, modelWarning: warning } : detail;
+        const related = await relatedFor(services, {
+          projectId: detail.projectId,
+          title: detail.title,
+          description: detail.description,
+          excludeTaskIds: [detail.id],
+          visible: access.visibleProjectIds(),
+        });
+        return { ...detail, ...(warning ? { modelWarning: warning } : {}), ...(related.length ? { related } : {}) };
       }),
   );
 
@@ -608,7 +613,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'milestone, sprint, priority, labels, estimate, criteria, parentId, dueDate, fields) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
         'batch (earlier or later) as well as existing task ids; "parentId" likewise is a key of another item (the epic) or an existing task id or task key. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
-        'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
+        'blockedBy, isReady, subtaskIds}] } in input order (get_task for details). ' + RELATED_TEXT,
       inputSchema: {
         projectId: CreateTasksInput.shape.projectId,
         agentId: CreateTasksInput.shape.agentId.describe('Your agentId; every task is assigned to you.'),
@@ -644,11 +649,25 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     (args) =>
-      run(() => {
+      runAsync(async () => {
         const input = CreateTasksInput.parse(args);
         const result = tasks.createMany(input, actorOf(input.agentId));
         const warning = modelWarning(input.tasks.flatMap((t) => unmodelled(t.subtasks)));
-        return warning ? { ...result, modelWarning: warning } : result;
+        const visible = access.visibleProjectIds();
+        const batchIds = result.tasks.map((t) => t.id);
+        const withRelated = await Promise.all(
+          result.tasks.map(async (t, i) => {
+            const related = await relatedFor(services, {
+              projectId: input.projectId,
+              title: t.title,
+              description: input.tasks[i]?.description,
+              excludeTaskIds: batchIds,
+              visible,
+            });
+            return related.length ? { ...t, related } : t;
+          }),
+        );
+        return { ...result, tasks: withRelated, ...(warning ? { modelWarning: warning } : {}) };
       }),
   );
 
@@ -736,19 +755,32 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Fails if another live agent holds it (then pick another task), if it is done, blocked or in review, if it is not ready ' +
         '(a blockedBy task is not done), or while a human has paused you or asked you to stop. Returns the task (with summary = its previous handoff, if any) plus ' +
         'dependencyHandoffs: the handoffs of its blockedBy tasks (what they changed and left open). ' +
-        "wipWarning is present when you now hold more in_progress tasks than the project's WIP limit (never blocks).",
+        "wipWarning is present when you now hold more in_progress tasks than the project's WIP limit (never blocks). " +
+        RELATED_TEXT,
       inputSchema: {
         taskId: Id,
         agentId: ClaimTaskInput.shape.agentId.describe('Your agentId from register_agent (required).'),
       },
     },
     ({ taskId, ...rest }) =>
-      run(() => {
+      runAsync(async () => {
         const { agentId } = ClaimTaskInput.parse(rest);
         const detail = trimTask(tasks.claim(taskId, agentId));
         // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
         const warning = tasks.wipWarning(agentId);
-        return { ...detail, dependencyHandoffs: tasks.dependencyHandoffs(taskId), ...(warning ? { wipWarning: warning } : {}) };
+        const related = await relatedFor(services, {
+          projectId: detail.projectId,
+          title: detail.title,
+          description: detail.description,
+          excludeTaskIds: [detail.id],
+          visible: access.visibleProjectIds(),
+        });
+        return {
+          ...detail,
+          dependencyHandoffs: tasks.dependencyHandoffs(taskId),
+          ...(warning ? { wipWarning: warning } : {}),
+          ...(related.length ? { related } : {}),
+        };
       }),
   );
 
@@ -1431,31 +1463,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         if (projectId) access.assertResource('project', projectId);
         const q = SearchQuery.parse({ q: query, mode: 'hybrid', ...(kinds?.length ? { kinds } : {}), ...(projectId ? { projectId } : {}), limit: limit ?? 8 });
         const result = await services.search.searchHybrid(q, access.visibleProjectIds());
-        const clean = (t: string) => t.replaceAll(SEARCH_MARK_START, '**').replaceAll(SEARCH_MARK_END, '**');
-        const cut = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
-        const hits = result.results.map((h) => {
-          let context: Record<string, unknown> | undefined;
-          if (h.kind === 'handoff' && h.taskId) {
-            const s = tasks.get(h.taskId, { activityLimit: 0 })?.summary;
-            if (s) context = { changed: cut(s.changed, RECALL_CONTEXT_CHARS), remaining: cut(s.remaining, RECALL_CONTEXT_CHARS) };
-          } else if (h.kind === 'decision') {
-            const d = decisions.get(h.id);
-            if (d) context = { number: d.number, title: d.title, status: d.status, decision: cut(d.decision, RECALL_CONTEXT_CHARS) };
-          }
-          return {
-            kind: h.kind,
-            taskKey: h.taskKey ?? null,
-            taskId: h.taskId,
-            taskTitle: h.taskTitle,
-            taskStatus: h.taskStatus,
-            projectName: h.projectName,
-            title: clean(h.title),
-            snippet: clean(h.snippet),
-            date: h.date ?? null,
-            ...(h.fromName ? { fromName: h.fromName } : {}),
-            ...(context ? { context } : {}),
-          };
-        });
+        const hits = toRecallHits(result.results, { tasks, decisions }, RECALL_CONTEXT_CHARS);
         return { mode: result.mode, hits };
       }),
   );
