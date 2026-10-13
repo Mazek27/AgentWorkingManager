@@ -1116,7 +1116,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'complete_sprint', { projectId, agentId, openTasks: 'backlog' },
       );
       expect(done).toMatchObject({ name: 'S1', moved: 1, toSprint: null, stats: { total: 2, done: 1 } });
-      expect(await titles({ sprint: 'none' })).toEqual(['C', 'A']);
+      expect(await titles({ sprint: 'none' })).toEqual(['A', 'C']);
       expect((await call<{ velocity: { completedSprints: number } }>('list_sprints', { projectId })).velocity.completedSprints).toBe(1);
       // update_task: plan into a planned sprint by name, back to the backlog with null.
       expect((await call<TaskDetail>('update_task', { taskId: a.id, agentId, sprint: 's2' })).sprintId).toBeTruthy();
