@@ -6,6 +6,7 @@ import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
 import { DEFAULT_ARCHIVE_AFTER_DAYS, WS_CLOSE_SERVICE_RESTART } from '@awm/shared';
 import { startArchiveSweeper } from './archive-sweeper.js';
+import { startNotificationSweeper } from './notification-sweeper.js';
 import { createApp } from './app.js';
 import { type AuthConfig, resolveAuth } from './auth/config.js';
 import { createGitHubClient } from './github/client.js';
@@ -320,6 +321,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
         ...(opts.quiet ? { log: () => {} } : {}),
       }),
+      startNotificationSweeper(services.notifications),
       startMaintenance(sqlite, {
         everyMs: maintenanceEveryMs,
         ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : console.error(message)) } : {}),
