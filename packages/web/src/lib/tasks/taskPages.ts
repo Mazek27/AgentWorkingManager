@@ -106,6 +106,8 @@ function onlyStatusFilter(p: TaskPageParams): boolean {
     !p.label &&
     !p.updatedFrom &&
     !p.updatedTo &&
+    !p.parent &&
+    !p.epic &&
     !p.orphaned &&
     !p.needsInput &&
     !p.deleted &&

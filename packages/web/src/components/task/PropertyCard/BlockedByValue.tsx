@@ -5,7 +5,7 @@ import { Dot } from '@/components/ui/Dot';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
 import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
-import { TaskLink } from '@/components/task/TaskLink';
+import { TaskLink } from './TaskLink';
 
 /**
  * "Blocked by" row value: each prerequisite (a check when done, else its status dot) with a remove button, and

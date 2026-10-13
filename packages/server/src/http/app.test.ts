@@ -2121,6 +2121,11 @@ describe('GET /api/projects/:id/metrics', () => {
     expect(body.totals.tasksCompleted).toBe(1);
     expect(body.tasks[0]!.subtasks?.map((s) => s.title)).toEqual(['s']);
     expect(body.agents.map((a) => a.name)).toContain('alice');
+    expect(body.throughput.weeks).toBe(8);
+    expect(body.throughput.buckets).toHaveLength(8);
+    expect(body.byAgent).toEqual([{ agentId: agent.id, name: 'alice', open: 0, done: 1 }]);
+    const four = ProjectMetricsSchema.parse(await (await app.request(`/api/projects/${project.id}/metrics?weeks=4`)).json());
+    expect(four.throughput.buckets).toHaveLength(4);
 
     const plain = ProjectMetricsSchema.parse(await (await app.request(`/api/projects/${project.id}/metrics`)).json());
     expect(plain.tasks[0]).not.toHaveProperty('subtasks');
@@ -2134,6 +2139,9 @@ describe('GET /api/projects/:id/metrics', () => {
     expect((await bad('from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z')).status).toBe(400);
     expect((await bad('from=yesterday')).status).toBe(400);
     expect((await bad('includeSubtasks=maybe')).status).toBe(400);
+    expect((await bad('weeks=0')).status).toBe(400);
+    expect((await bad('weeks=27')).status).toBe(400);
+    expect((await bad('weeks=2.5')).status).toBe(400);
     expect((await bad('from=&to=')).status).toBe(200);
   });
 });
@@ -2560,6 +2568,14 @@ describe('saved views over REST', () => {
     expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((v) => v.name)).toEqual(['P0']);
   });
 
+  it('stores the board swimlane `group` key; an unknown key is still rejected', async () => {
+    const p = await createProject();
+    const res = await app.request(base(p.id), json('POST', { name: 'Lanes', tab: 'board', query: { group: 'priority' } }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ tab: 'board', query: { group: 'priority' } });
+    expect((await app.request(base(p.id), json('POST', { name: 'Bad', tab: 'board', query: { swimlane: 'x' } }))).status).toBe(400);
+  });
+
   it('PATCH / DELETE of a view under another project is 404', async () => {
     const p = await createProject('one');
     const q = await createProject('two');
@@ -2567,5 +2583,38 @@ describe('saved views over REST', () => {
     expect((await app.request(`${base(q.id)}/${v.id}`, json('PATCH', { name: 'b' }))).status).toBe(404);
     expect((await app.request(`${base(q.id)}/${v.id}`, { method: 'DELETE' })).status).toBe(404);
     expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((x) => x.name)).toEqual(['a']);
+  });
+});
+
+describe('parent / epic filters over REST', () => {
+  it('filters /tasks and /tasks/page by parent (id, none) and epic', async () => {
+    const { sqlite, db } = openDb(':memory:');
+    const bus = new EventBus();
+    const services = createServices(db, bus);
+    const app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+    const get = (path: string) => app.request(path, { headers: { host: 'localhost:4000' } });
+    const p = services.projects.create({ name: 'demo' });
+    const epic = services.tasks.create({ projectId: p.id, title: 'Epic' });
+    services.tasks.create({ projectId: p.id, title: 'Kid1', parentId: epic.id });
+    const kid2 = services.tasks.create({ projectId: p.id, title: 'Kid2', parentId: epic.id });
+    services.tasks.create({ projectId: p.id, title: 'Solo' });
+    const titles = async (path: string) => ((await (await get(path)).json()) as Array<{ title: string }>).map((t) => t.title);
+    const pageTitles = async (q: string) =>
+      ((await (await get(`/api/projects/${p.id}/tasks/page?${q}`)).json()) as { items: Array<{ title: string }> }).items.map((t) => t.title);
+
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=${epic.id}`)).toEqual(['Kid1', 'Kid2']);
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=nope`)).toEqual([]);
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=none`)).toEqual(['Epic', 'Solo']);
+    expect(await titles(`/api/projects/${p.id}/tasks?epic=true`)).toEqual(['Epic']);
+    expect(await titles(`/api/projects/${p.id}/tasks?epic=false`)).toHaveLength(4);
+    expect(await pageTitles(`parent=${epic.id}`)).toEqual(['Kid1', 'Kid2']);
+    expect(await pageTitles('epic=true')).toEqual(['Epic']);
+
+    // A child restored alone while its parent is trashed counts as top-level; an epic needs live children.
+    services.tasks.delete(epic.id);
+    services.tasks.restore(kid2.id);
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=none`)).toEqual(['Kid2', 'Solo']);
+    expect(await titles(`/api/projects/${p.id}/tasks?epic=true`)).toEqual([]);
+    sqlite.close();
   });
 });
