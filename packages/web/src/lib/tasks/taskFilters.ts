@@ -1,5 +1,5 @@
-import { AGENT_ROLES, MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
-import type { AgentRole, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
+import { AGENT_ROLES, BoardGroupSchema, MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
+import type { AgentRole, BoardGroup, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
 import type { TaskPageFilter } from './taskPages';
 
 /** Id of the task search box. */
@@ -9,9 +9,11 @@ export const TASK_SEARCH_ID = 'task-search';
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
  * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `label`
  * (comma list of label ids, or `none`), `role` (the assigned agent's role, CONTRACT "Agent roles"), `from` / `to`
- * (local `YYYY-MM-DD`, inclusive), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
+ * (local `YYYY-MM-DD`, inclusive), `parent` (an epic's id: its direct child tasks, or `none`: top-level tasks),
+ * `epic=1` (only tasks with child tasks, CONTRACT "Parent tasks (epics)"), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
  * list, CONTRACT "Pagination"); `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
- * `sort=priority` orders the List by priority first (paged list only). Both are view options, not filters.
+ * `sort=priority` orders the List by priority first (paged list only). `group=agent|priority|label|milestone`
+ * groups the Board into swimlanes (client-side only, never sent to the API). All three are view options, not filters.
  */
 export interface UiFilters {
   status: Status | null;
@@ -27,12 +29,18 @@ export interface UiFilters {
   role: AgentRole | '';
   from: string;
   to: string;
+  /** An epic's id (its direct child tasks), `none` (top-level tasks) or '' (all). */
+  parent: string;
+  /** Only epics (tasks with live child tasks). */
+  epic: boolean;
   orphaned: boolean;
   needsInput: boolean;
   /** Show archived tasks too. */
   archived: boolean;
   /** List order: board order (`position`, the default) or `priority` first. */
   sort: TaskSort;
+  /** Board swimlane grouping; `none` = no lanes. A view option: the List ignores it. */
+  group: BoardGroup;
 }
 
 /** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
@@ -57,10 +65,13 @@ export const EMPTY_FILTERS: UiFilters = {
   role: '',
   from: '',
   to: '',
+  parent: '',
+  epic: false,
   orphaned: false,
   needsInput: false,
   archived: false,
   sort: 'position',
+  group: 'none',
 };
 
 /** Every URL param the List / Board filters own (others in the query string are kept). */
@@ -77,7 +88,10 @@ export const FILTER_PARAMS = [
   'orphaned',
   'needsInput',
   'archived',
+  'parent',
+  'epic',
   'sort',
+  'group',
 ] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -129,20 +143,23 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     role: roleOrEmpty(params.get('role')),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
+    parent: (params.get('parent') ?? '').trim(),
+    epic: params.get('epic') === '1',
     orphaned: params.get('orphaned') === '1',
     needsInput: params.get('needsInput') === '1',
     archived: params.get('archived') === '1',
     sort: params.get('sort') === 'priority' ? 'priority' : 'position',
+    group: BoardGroupSchema.safeParse(params.get('group')).data ?? 'none',
   };
 }
 
 /**
- * The "Clear filters" patch: every narrowing filter reset, the view options (`archived`, `sort`) left out, so
+ * The "Clear filters" patch: every narrowing filter reset, the view options (`archived`, `sort`, `group`) left out, so
  * `applyFilterPatch` keeps them as they are in the URL (the board, which forces `sort: 'position'` in its effective
  * filters, must not drop the List's `sort=priority`).
  */
 export function clearFiltersPatch(): Partial<UiFilters> {
-  const { archived: _archived, sort: _sort, ...narrowing } = EMPTY_FILTERS;
+  const { archived: _archived, sort: _sort, group: _group, ...narrowing } = EMPTY_FILTERS;
   return narrowing;
 }
 
@@ -164,14 +181,17 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.role) out.set('role', filters.role);
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
+  if (filters.parent) out.set('parent', filters.parent);
+  if (filters.epic) out.set('epic', '1');
   if (filters.orphaned) out.set('orphaned', '1');
   if (filters.needsInput) out.set('needsInput', '1');
   if (filters.archived) out.set('archived', '1');
   if (filters.sort === 'priority') out.set('sort', 'priority');
+  if (filters.group !== 'none') out.set('group', filters.group);
   return out;
 }
 
-/** Whether any narrowing filter is set (`archived` only widens the list and `sort` only orders it: neither counts). */
+/** Whether any narrowing filter is set (`archived` only widens the list and `sort` / `group` only order or arrange it: none counts). */
 export function hasActiveFilters(f: UiFilters): boolean {
   return !!(
     f.status ||
@@ -183,6 +203,8 @@ export function hasActiveFilters(f: UiFilters): boolean {
     f.role ||
     f.from ||
     f.to ||
+    f.parent ||
+    f.epic ||
     f.orphaned ||
     f.needsInput
   );
@@ -208,6 +230,8 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.role ? { role: f.role } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
+    ...(f.parent ? { parent: f.parent } : {}),
+    ...(f.epic ? { epic: true } : {}),
     ...(f.archived ? { includeArchived: true } : {}),
   };
   return Object.keys(q).length > 0 ? q : undefined;
@@ -236,6 +260,8 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.role) p.set('role', filter.role);
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
+  if (filter.parent) p.set('parent', filter.parent);
+  if (filter.epic) p.set('epic', 'true');
   if (filter.includeArchived) p.set('includeArchived', 'true');
   if (filter.deleted) p.set('deleted', 'true');
   return p;

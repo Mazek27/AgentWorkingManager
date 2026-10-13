@@ -1,14 +1,16 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { DndContext, DragOverlay, type UniqueIdentifier } from '@dnd-kit/core';
-import type { Status, TaskRef, TaskWithCounts } from '@awm/shared';
+import type { BoardGroup, Status, TaskRef, TaskWithCounts } from '@awm/shared';
 import { useMoveTask } from '@/api/queries';
 import { KanbanColumn } from '@/components/board/KanbanColumn';
 import { KanbanItem } from '@/components/board/KanbanItem';
+import { KanbanSwimlanes } from '@/components/board/KanbanSwimlanes';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
-import { groupByStatus } from '@/lib/tasks/board';
+import { groupByStatus, type ArrowKey } from '@/lib/tasks/board';
+import type { LaneContext } from '@/lib/tasks/swimlanes';
 import type { WipStatus } from '@/lib/tasks/priority';
 import { boardStatuses, statusLabel } from '@/lib/tasks/status';
 import type { NeedMore, SubmitMove } from './dnd';
@@ -26,6 +28,8 @@ import { useKeyboardMove } from './useKeyboardMove';
  * column's "load more" footer. Moves use the loaded neighbours only: in a column with more pages (`partial`) a move
  * that would need the unloaded rest (a drop or Alt+Down at its loaded end) loads the next page (`onLoadMore`) and
  * asks to try again instead of sending the card to the column's real end.
+ * With `group` other than `none` the same columns are laid out as swimlane rows (`KanbanSwimlanes`): a drop there
+ * sets the row's value and the status with one PATCH, Alt+Left/Right still move the status, nothing reorders.
  */
 export function KanbanBoard({
   projectId,
@@ -43,8 +47,18 @@ export function KanbanBoard({
   hidden = [],
   onHide,
   onShow,
+  group = 'none',
+  agents,
+  labels,
+  milestones,
 }: {
   projectId: string;
+  /** Swimlane rows (`?group=`); `none` = the flat board. */
+  group?: BoardGroup;
+  /** Lane titles and order of the swimlane rows (agents / labels / milestones of the project). */
+  agents?: LaneContext['agents'];
+  labels?: NonNullable<LaneContext['labels']>;
+  milestones?: LaneContext['milestones'];
   tasks: TaskWithCounts[];
   taskIndex?: Map<string, TaskRef>;
   disabled: boolean;
@@ -106,6 +120,15 @@ export function KanbanBoard({
     order: columns,
   });
   const activeTask = drag.activeId ? byId.get(drag.activeId) : undefined;
+  // Grouped view: Alt+Left/Right still move the status (same row); there is no reordering inside a cell.
+  const groupedKeyMove = (id: string, key: ArrowKey) => {
+    if (key === 'ArrowUp' || key === 'ArrowDown') setAnnouncement('Reordering is not available in grouped view.');
+    else keys.onKeyMove(id, key);
+  };
+  const announceDrop = (text: string, showNotice = false) => {
+    setAnnouncement(text);
+    setNotice(showNotice ? text : '');
+  };
 
   return (
     <div ref={keys.boardRef}>
@@ -125,6 +148,27 @@ export function KanbanBoard({
           ))}
         </div>
       )}
+      {group !== 'none' ? (
+        <KanbanSwimlanes
+          projectId={projectId}
+          group={group}
+          tasks={tasks}
+          taskIndex={taskIndex}
+          agents={agents}
+          labels={labels}
+          milestones={milestones}
+          columns={columns}
+          totals={totals}
+          partial={partial}
+          columnEnd={columnEnd}
+          wip={wip}
+          archivable={archivable}
+          onArchive={onArchive}
+          onHide={onHide}
+          onKeyMove={disabled ? undefined : groupedKeyMove}
+          announce={announceDrop}
+        />
+      ) : (
       <DndContext {...drag.dndProps}>
         <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]">
           {columns.map((status) => {
@@ -160,6 +204,7 @@ export function KanbanBoard({
           )}
         </DragOverlay>
       </DndContext>
+      )}
     </div>
   );
 }
