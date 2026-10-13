@@ -6,5 +6,6 @@
     "name": "karlu"
   },
   "license": "MIT",
+  "types": "./types/index.d.ts",
   "keywords": ["awm", "task-board", "mcp", "agents", "planning", "todo", "hooks"]
 }
