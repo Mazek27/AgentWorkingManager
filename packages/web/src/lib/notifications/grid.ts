@@ -1,4 +1,4 @@
-import { NOTIFICATION_CHANNELS, NOTIFY_KINDS, NOTIFY_KIND_META } from '@awm/shared';
+import { NOTIFICATION_CHANNELS, NOTIFY_KINDS, NOTIFY_KIND_META, kindAllowsChannel } from '@awm/shared';
 import type { NotificationChannel, NotificationKindSetting, NotificationScope, NotificationSettings, NotifyKind } from '@awm/shared';
 
 /** What a grid row shows: the channels and, for task-scoped kinds, the scope. */
@@ -10,11 +10,13 @@ export interface RowValue {
 export const CHANNEL_LABELS: Record<NotificationChannel, string> = { inApp: 'In-app', push: 'Push', webhook: 'Webhook', email: 'Email' };
 
 /**
- * Channels and kinds the grid shows. The `email` column and the `projectDigest` row (email only) are left out until the
- * grid gates them on `features.email` (email channel, CONTRACT "Email").
+ * Channels and kinds the grid always shows. The `email` column and the `projectDigest` row (email only) are added by the
+ * grid when its `channels` prop lists `email` (the server has SMTP on, CONTRACT "Email").
  */
 export const GRID_CHANNELS: readonly NotificationChannel[] = NOTIFICATION_CHANNELS.filter((c) => c !== 'email');
 export const GRID_KINDS: readonly NotifyKind[] = NOTIFY_KINDS.filter((k) => k !== 'projectDigest');
+/** Kinds only the email channel serves (`projectDigest`). */
+export const EMAIL_ONLY_KINDS: readonly NotifyKind[] = NOTIFY_KINDS.filter((k) => !kindAllowsChannel(k, 'inApp'));
 
 export const SCOPE_LABELS: Record<NotificationScope, string> = { watched: 'Watched tasks', all: 'All tasks' };
 

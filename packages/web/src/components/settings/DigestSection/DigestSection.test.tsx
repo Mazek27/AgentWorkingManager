@@ -131,4 +131,18 @@ describe('DigestSection', () => {
     expect(render(saved, [hook()], notice)).not.toContain('was deleted.');
     expect(render(null, [])).not.toContain('>Dismiss</button>');
   });
+
+  it('email hint only when the server has SMTP on', () => {
+    const withMeta = (email: boolean) =>
+      renderStatic(<DigestSection project={project} />, {
+        data: [
+          [keys.meta(), { name: 'awm', serverVersion: '1', protocolVersion: 1, features: { ws: true, email } }],
+          [keys.digestSettings('p1'), null],
+          [keys.webhooks('p1'), []],
+          [keys.digestNotice('p1'), null],
+        ],
+      });
+    expect(withMeta(true)).toContain('also emails the users who opted in');
+    expect(withMeta(false)).not.toContain('also emails');
+  });
 });
