@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '@awm/shared';
 import { localToday } from '@/lib/tasks/dueDate';
 import { renderStatic } from '@/test/renderStatic';
+import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { TaskCard, type CardTask } from './TaskCard';
 
 const ts = '2026-10-08T00:00:00.000Z';
@@ -121,5 +122,65 @@ describe('TaskCard custom fields', () => {
 
   it('shows nothing without field definitions in context', () => {
     expect(renderStatic(<TaskCard task={task({ fields: { f1: 'o2' } })} variant="board" />)).not.toContain('Severity');
+  });
+});
+
+describe('TaskCard narrow variant', () => {
+  const rich = (): CardTask =>
+    task({
+      key: 'AWM-9',
+      status: 'in_progress',
+      estimate: 'M',
+      actualMinutes: 220,
+      milestoneId: 'm1',
+      labels: [
+        { id: 'l1', name: 'web', color: 'blue' },
+        { id: 'l2', name: 'ux', color: 'green' },
+      ],
+      subtaskModels: { opus: 1, sonnet: 2, haiku: 0, none: 0 },
+    });
+  const narrow = (extra: Partial<CardTask> = {}) =>
+    renderStatic(
+      <MilestoneNamesContext.Provider value={new Map([['m1', 'v1.0']])}>
+        <TaskCard task={{ ...rich(), ...extra }} narrow />
+      </MilestoneNamesContext.Provider>,
+    );
+  const wide = () =>
+    renderStatic(
+      <MilestoneNamesContext.Provider value={new Map([['m1', 'v1.0']])}>
+        <TaskCard task={rich()} narrow={false} />
+      </MilestoneNamesContext.Provider>,
+    );
+
+  it('moves the status chip to the top right beside the key', () => {
+    const html = narrow();
+    const head = /data-narrow[^>]*><div class="flex items-center justify-between[^>]*>(.*?)<\/div><h3/s.exec(html)?.[1] ?? '';
+    expect(head).toContain('>AWM-9<');
+    expect(head).toContain('In progress');
+    expect(wide()).not.toContain('data-narrow');
+  });
+
+  it('drops the `est ` prefix of the estimate and keeps the model mix chip', () => {
+    const html = narrow();
+    expect(html).toContain('M · 3h40');
+    expect(html).not.toContain('est M');
+    expect(wide()).toContain('est M · 3h40');
+    expect(html).toContain('opus');
+  });
+
+  it('folds milestone and labels into one Meta `+N` chip whose tip lists them', () => {
+    const html = narrow();
+    expect(html).toContain('>+3<');
+    expect(html).toContain('data-tip="Milestone: v1.0 · Label: web · Label: ux"');
+    expect(html).not.toContain('>v1.0<');
+    expect(html).not.toContain('>web<');
+    const desktop = wide();
+    expect(desktop).toContain('>v1.0<');
+    expect(desktop).toContain('>web<');
+    expect(desktop).not.toContain('>+3<');
+  });
+
+  it('shows no fold chip when nothing folds', () => {
+    expect(narrow({ milestoneId: null, labels: [] })).not.toContain('more detail');
   });
 });
