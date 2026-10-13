@@ -886,9 +886,18 @@ ALTER TABLE subtasks ADD COLUMN model TEXT;
 `,
   },
   {
+    // Parent tasks (CONTRACT "Parent tasks (epics)"): a task's parent task. Additive (expand-safe): a nullable column +
+    // index; old servers ignore it (their purge still works: the FK clears children's parent_id).
+    id: '0042_task_parent',
+    sql: `
+ALTER TABLE tasks ADD COLUMN parent_id TEXT REFERENCES tasks(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS tasks_parent_idx ON tasks(parent_id);
+`,
+  },
+  {
     // Acceptance criteria (CONTRACT "Acceptance criteria"). Additive (expand-safe): a new table only; old servers never
     // read it. Plus the per-project gate `require_criteria` (existing projects: off), a column old servers ignore.
-    id: '0042_task_criteria',
+    id: '0043_task_criteria',
     sql: `
 CREATE TABLE IF NOT EXISTS task_criteria (
   id TEXT PRIMARY KEY,
