@@ -916,6 +916,8 @@ export const ACTIVITY_TYPES = [
   'sprint.started',
   'sprint.completed',
   'sprint.deleted',
+  'user.invited',
+  'invite.accepted',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -4379,8 +4381,84 @@ export const AuthMeSchema = z.object({
   authRequired: z.boolean(),
   /** Whether this request may manage users (an admin, or the anonymous local owner). */
   canManageUsers: z.boolean(),
+  /** Whether this request may create invite links (an admin, the anonymous local owner, or an owner of any project). */
+  canInvite: z.boolean().default(false),
 });
 export type AuthMe = z.infer<typeof AuthMeSchema>;
+
+// ---------------------------------------------------------------------------
+// Invites (CONTRACT "Invites"): single-use, expiring links that create a user. Only the sha256 of the token is stored.
+// ---------------------------------------------------------------------------
+
+/** How long an invite link stays valid: 7 days (create and resend both start a new period). */
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Derived at read: `accepted` (used), `revoked`, `expired` (expiresAt passed), else `pending`. */
+export const INVITE_STATUSES = ['pending', 'accepted', 'revoked', 'expired'] as const;
+export const InviteStatusSchema = z.enum(INVITE_STATUSES);
+export type InviteStatus = z.infer<typeof InviteStatusSchema>;
+
+/** An invite as listed on the Users page (`GET /api/invites`). The token is never returned, only when it is issued. */
+export const InviteSchema = z.object({
+  id: Id,
+  role: UserRoleSchema,
+  /** Projects the new user joins as a member; [] = unscoped (admin / anonymous owner only). */
+  projectIds: z.array(Id),
+  /** The still-existing projects of `projectIds`, with names (deleted ones are skipped). */
+  projects: z.array(z.object({ id: Id, name: z.string() })),
+  /** Display and delivery only; null = "anyone with the link". */
+  email: z.string().nullable(),
+  /** Who created it; null = the anonymous local owner or the CLI. */
+  createdBy: z.object({ id: Id, name: z.string() }).nullable(),
+  createdAt: Timestamp,
+  expiresAt: Timestamp,
+  usedAt: Timestamp.nullable(),
+  usedByUserId: Id.nullable(),
+  usedByName: z.string().nullable(),
+  revokedAt: Timestamp.nullable(),
+  status: InviteStatusSchema,
+});
+export type Invite = z.infer<typeof InviteSchema>;
+
+/** `POST /api/invites`. */
+export const CreateInviteInput = z.object({
+  role: UserRoleSchema.default('member'),
+  projectIds: z.array(Id).max(50).default([]),
+  email: z.email().optional(),
+});
+export type CreateInviteInput = z.input<typeof CreateInviteInput>;
+
+/**
+ * `POST /api/invites` and `POST /api/invites/:id/resend`: the invite plus its new token (shown once), the link path
+ * (`/invite/<token>`, prefix it with the board's origin) and whether the link was e-mailed.
+ */
+export const InviteResultSchema = z.object({
+  invite: InviteSchema,
+  token: z.string(),
+  linkPath: z.string(),
+  emailed: z.boolean(),
+});
+export type InviteResult = z.infer<typeof InviteResultSchema>;
+
+/** `GET /api/invites/:token` (public): what the invitee sees before accepting, for every status. */
+export const InvitePreviewSchema = z.object({
+  status: InviteStatusSchema,
+  role: UserRoleSchema,
+  /** Name of the creator; null = the anonymous local owner or the CLI. */
+  invitedBy: z.string().nullable(),
+  expiresAt: Timestamp,
+  projects: z.array(z.object({ name: z.string() })),
+  email: z.string().nullable(),
+});
+export type InvitePreview = z.infer<typeof InvitePreviewSchema>;
+
+/** `POST /api/invites/:token/accept` (public): the invitee's display name. */
+export const AcceptInviteInput = z.object({ name: UserNameSchema });
+export type AcceptInviteInput = z.infer<typeof AcceptInviteInput>;
+
+/** `POST /api/invites/:token/accept`: the new user plus its token and login path (same shape as `UserTokenResult`). */
+export const AcceptInviteResultSchema = UserTokenResultSchema;
+export type AcceptInviteResult = UserTokenResult;
 
 /**
  * A user's role in one project (CONTRACT "Project access"): an `owner` manages the project's access (visibility,

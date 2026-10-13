@@ -130,6 +130,7 @@ describe('InboxPage', () => {
       user: { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: iso(0), lastSeenAt: null, deactivatedAt: null },
       authRequired: true,
       canManageUsers: false,
+      canInvite: false,
     });
     const all = render(qc, '/inbox');
     expect(all).toContain('aria-label="Questions for"');

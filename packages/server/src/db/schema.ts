@@ -229,6 +229,29 @@ export const users = sqliteTable(
   (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
 );
 
+/**
+ * Invite links (CONTRACT "Invites"): single-use, expiring; only the sha256 hex of the token is stored (rotated by
+ * resend). The status (pending | accepted | revoked | expired) is derived at read. `projectIds` has no FK: a deleted
+ * project is skipped on accept. `createdBy` null = the anonymous local owner or the CLI.
+ */
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: text('id').primaryKey(),
+    tokenHash: text('token_hash').notNull(),
+    role: text('role', { enum: USER_ROLES }).notNull(),
+    projectIds: text('project_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    email: text('email'),
+    createdBy: text('created_by').references(() => users.id),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    usedAt: text('used_at'),
+    usedByUserId: text('used_by_user_id').references(() => users.id),
+    revokedAt: text('revoked_at'),
+  },
+  (t) => [uniqueIndex('invites_token_hash_uq').on(t.tokenHash)],
+);
+
 /** Members of a project (CONTRACT "Project access"): owner | member; who sees a restricted project. */
 export const projectMembers = sqliteTable(
   'project_members',

@@ -9,14 +9,23 @@ import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
-import { type LoopbackPeerCheck, authRoutes, createAuthGuard } from './http/auth.js';
+import { type LoopbackPeerCheck, authRoutes, createAuthGuard, isPublicInviteRequest } from './http/auth.js';
 import { createOriginGuards } from './http/csrf.js';
 import { projectAccessGuard } from './http/project-access.js';
-import { type ClientIp, DEFAULT_LIMITS, type LimitsConfig, createBodyLimit, createRateLimiter } from './http/limits.js';
+import {
+  type ClientIp,
+  DEFAULT_LIMITS,
+  INVITE_RATE_LIMIT,
+  INVITE_RATE_WINDOW_MS,
+  type LimitsConfig,
+  createBodyLimit,
+  createRateLimiter,
+} from './http/limits.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
 import { githubRoutes } from './http/routes/github.js';
 import { messageRoutes } from './http/routes/messages.js';
+import { inviteRoutes } from './http/routes/invites.js';
 import { healthRoutes, metaRoutes } from './http/routes/meta.js';
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
@@ -146,6 +155,10 @@ export function createApp(opts: CreateAppOptions): AwmApp {
       ...(opts.now ? { now: opts.now } : {}),
       ...(opts.clientIp ? { ipOf: opts.clientIp } : {}),
     };
+    // The public invite routes get a tighter budget of their own on top of the `/api` one (CONTRACT "Invites").
+    // Mounted first, so it writes its `RateLimit-*` headers last: the client sees the binding budget.
+    const inviteLimit = createRateLimiter({ ...rate, limit: INVITE_RATE_LIMIT, windowMs: INVITE_RATE_WINDOW_MS, group: 'invite' });
+    app.use('/api/invites/*', async (c, next) => (isPublicInviteRequest(c.req.method, c.req.path) ? inviteLimit(c, next) : next()));
     app.use('/api/*', createRateLimiter({ ...rate, group: 'api' }));
     app.use('/mcp', createRateLimiter({ ...rate, group: 'mcp' }));
   }
@@ -161,8 +174,9 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   const api = new Hono();
   // Project access (CONTRACT "Project access"): hidden projects' resources answer 404 on every id-addressed route.
   api.use('*', projectAccessGuard(services));
-  api.route('/auth', authRoutes(auth, services.users));
+  api.route('/auth', authRoutes(auth, services.users, services.invites));
   api.route('/users', userRoutes(services));
+  api.route('/invites', inviteRoutes(services));
   api.route('/health', healthRoutes(opts.lifecycle, features));
   api.route('/meta', metaRoutes(features));
   api.route('/projects', projectRoutes(services));
