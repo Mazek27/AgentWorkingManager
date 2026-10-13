@@ -46,12 +46,17 @@ describe('gate schemas and helpers', () => {
     expect(Object.isFrozen(DEFAULT_PROJECT_GATES.ignorePaths)).toBe(true);
   });
 
-  it('accepts an open gate name, rejects bad names, a short sha and a client ok', () => {
+  it('accepts an open gate name and a 40- or 64-hex sha, rejects bad names, other sha lengths and a client ok', () => {
     const base = { step: 'push', sha: SHA, base: 'origin/main', dirty: false, mode: 'warn' } as const;
     const parsed = RecordGateCheckInput.parse({ ...base, ok: true, results: [{ gate: 'review', status: 'pass', detail: '' }] });
     expect(parsed).not.toHaveProperty('ok');
     expect(RecordGateCheckInput.safeParse({ ...base, results: [{ gate: 'Bad-name', status: 'pass', detail: '' }] }).success).toBe(false);
     expect(RecordGateCheckInput.safeParse({ ...base, sha: 'abc1234', results: [] }).success).toBe(false);
+    // SHA-256 repositories: 64 hex; nothing in between, no upper case
+    expect(RecordGateCheckInput.safeParse({ ...base, sha: 'e'.repeat(64), results: [] }).success).toBe(true);
+    for (const sha of ['e'.repeat(41), 'e'.repeat(63), 'e'.repeat(65), 'E'.repeat(40)]) {
+      expect(RecordGateCheckInput.safeParse({ ...base, sha, results: [] }).success).toBe(false);
+    }
     expect(RecordGateCheckInput.safeParse({ ...base, step: 'deploy', results: [] }).success).toBe(false);
     expect(GateCheckSchema.safeParse({ ...base, checkedAt: 'x', ok: true, results: [] }).success).toBe(true);
   });

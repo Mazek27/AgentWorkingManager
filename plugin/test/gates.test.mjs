@@ -3,6 +3,7 @@
 import { rmSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  FULL_SHA_RE,
   GATES,
   GitError,
   aheadCount,
@@ -257,6 +258,11 @@ describe('commandGateFindings', () => {
     c.results[2] = { gate: 'test', status: 'fail', detail: 'exit 1 in 9 s' };
     expect(commandGateFindings(both, c, SHA)).toEqual(['gate test: failed at aaaaaaa: exit 1 in 9 s']);
   });
+  it('a 64-hex (SHA-256) HEAD: fresh when the check has the same id, else not run', () => {
+    const sha256 = 'c'.repeat(64);
+    expect(commandGateFindings(both, check({ sha: sha256 }), sha256)).toEqual([]);
+    expect(commandGateFindings(both, check({ sha: 'c'.repeat(40) }), sha256)).toEqual(['gate build: not run for HEAD ccccccc', 'gate test: not run for HEAD ccccccc']);
+  });
   it('fresh and green → none; a skip is no finding; only configured gates count', () => {
     expect(commandGateFindings(both, check(), SHA)).toEqual([]);
     expect(commandGateFindings(both, check({ sha: SHA.toUpperCase() }), SHA)).toEqual([]);
@@ -314,6 +320,35 @@ describe('runCommandGate', () => {
     const r = await runCommandGate('build', 'echo hi', { cwd: '/nonexistent/awm-gates-dir', timeoutSec: 5 });
     expect(r.status).toBe('fail');
     expect(r.detail).toMatch(/^could not start: /);
+  });
+});
+
+describe('FULL_SHA_RE', () => {
+  it('accepts 40 or 64 lowercase hex only', () => {
+    expect(FULL_SHA_RE.test('a'.repeat(40))).toBe(true);
+    expect(FULL_SHA_RE.test('a'.repeat(64))).toBe(true);
+    for (const bad of ['a'.repeat(39), 'a'.repeat(41), 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(40), 'g'.repeat(40)]) {
+      expect(FULL_SHA_RE.test(bad)).toBe(false);
+    }
+  });
+});
+
+describe.skipIf(!HAS_GIT)('git helpers (SHA-256 repository)', () => {
+  let repo;
+  beforeAll(() => {
+    repo = makeRepo({ objectFormat: 'sha256' });
+    repo.run('checkout', '-q', '-b', 'main');
+    repo.write('a.txt', 'a\n');
+    repo.commit('2026-01-01T10:00:00Z', 'init');
+  });
+  afterAll(() => {
+    if (repo) rmSync(repo.base, { recursive: true, force: true });
+  });
+
+  it('headSha and resolveGateBase return the 64-hex ids', () => {
+    const sha = headSha(repo.repo);
+    expect(sha).toMatch(/^[0-9a-f]{64}$/);
+    expect(resolveGateBase(repo.repo, 'main')).toEqual({ ref: 'main', sha });
   });
 });
 

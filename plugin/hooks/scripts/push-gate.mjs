@@ -40,6 +40,7 @@ import {
   sessionActor,
 } from './lib.mjs';
 import {
+  FULL_SHA_RE,
   GATES,
   GitError,
   aheadCount,
@@ -209,7 +210,7 @@ function evaluateGates(kind, gates, task, cwd) {
   const commandFindings = commandGateFindings(gates, check, sha);
   const results = [...staticResults, ...commandResultsFor(gates, check, sha)];
   const record =
-    results.length > 0 && /^[0-9a-f]{40}$/.test(sha)
+    results.length > 0 && FULL_SHA_RE.test(sha)
       ? { step: kind, sha, base: base.ref, dirty, mode: gates.mode === 'block' ? 'block' : 'warn', results }
       : null;
   return { findings: [...gateFindingLines(staticResults), ...commandFindings], commandFindings: commandFindings.length, record };

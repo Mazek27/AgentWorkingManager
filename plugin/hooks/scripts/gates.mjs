@@ -54,11 +54,14 @@ function checkedRef(ref) {
   return ref.trim();
 }
 
+/** A full commit id: 40 hex (SHA-1) or 64 hex (a SHA-256 repository). */
+export const FULL_SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
 /** The commit sha `ref` names, or null (unknown ref, not a repository, git missing, timeout). */
 function commitOf(cwd, ref, opts) {
   try {
     const sha = git(['rev-parse', '--verify', '--quiet', `${checkedRef(ref)}^{commit}`], gitOpts(cwd, opts)).trim();
-    return /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
+    return FULL_SHA_RE.test(sha) ? sha : null;
   } catch {
     return null;
   }
@@ -113,7 +116,7 @@ export function diffStats(cwd, baseRef, opts) {
 /** The full sha of HEAD (40 hex; 64 in a SHA-256 repository). Throws GitError (also without commits). */
 export function headSha(cwd, opts) {
   const sha = git(['rev-parse', '--verify', 'HEAD^{commit}'], gitOpts(cwd, opts)).trim();
-  if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new GitError(`unexpected HEAD sha: ${sha}`);
+  if (!FULL_SHA_RE.test(sha)) throw new GitError(`unexpected HEAD sha: ${sha}`);
   return sha;
 }
 
