@@ -1,6 +1,6 @@
 /**
  * Board swimlanes (CONTRACT "Board swimlanes"): the pure part of the grouped board. `buildLanes` splits the loaded
- * board tasks into rows by agent, priority, label, milestone or a choice / boolean custom field (`field:<fieldId>`,
+ * board tasks into rows by agent, priority, label, milestone, sprint or a choice / boolean custom field (`field:<fieldId>`,
  * CONTRACT "Custom fields" "Sort and group by a field"; each row a full set of status columns), the id helpers
  * name the draggable cards and droppable cells, and `dropPatch` turns a drop into ONE `PATCH /api/tasks/:id` body (or
  * says why the cell refuses it).
@@ -20,6 +20,7 @@ import {
   type Milestone,
   type MilestoneTaskCounts,
   type Priority,
+  type Sprint,
   type Status,
   type TaskIndexEntry,
   type TaskWithCounts,
@@ -47,7 +48,7 @@ export const NO = 'false';
 
 /**
  * Stable key of a lane: `agent:<id|none>`, `priority:p0`, `label:<id|none>`, `milestone:<id|none>`,
- * `field.<fieldId>:<optionId|true|false|none>` (null value = the Unassigned / No label / No milestone / No <field>
+ * `sprint:<id|none>`, `field.<fieldId>:<optionId|true|false|none>` (null value = the Unassigned / No label / No milestone / No <field>
  * lane). Used for collapsed-lane prefs and the card / cell ids.
  */
 export function laneKey(group: LaneGroup, value: string | null): string {
@@ -63,7 +64,7 @@ export function parseLaneKey(key: string): { group: LaneGroup; value: string | n
   const raw = key.slice(at + 1);
   if (!raw || raw.includes(':') || raw.includes('|')) return null;
   if (group === 'priority') return (PRIORITIES as readonly string[]).includes(raw) ? { group, value: raw } : null;
-  if (group === 'agent' || group === 'label' || group === 'milestone') {
+  if (group === 'agent' || group === 'label' || group === 'milestone' || group === 'sprint') {
     return { group, value: raw === NONE ? null : raw };
   }
   if (group.startsWith(FIELD_LANE)) {
@@ -111,7 +112,8 @@ export interface Lane {
   key: string;
   /**
    * Row title: agent name, `P0 Urgent`.., label name, milestone name, option name, `Yes` / `No`; `Unassigned` /
-   * `No label` / `No milestone` / `No <field name>` for the null lane; `Unknown agent` / `Unknown milestone` /
+   * `No label` / `No milestone` / `Backlog` (sprint) / `No <field name>` for the null lane; `<name> (active)` /
+   * `<name> (completed)` for those sprints; `Unknown agent` / `Unknown milestone` / `Unknown sprint` /
    * `Unknown option` for ids not in the passed lists (a label falls back to the name on the task).
    */
   title: string;
@@ -135,7 +137,7 @@ export interface Lane {
 
 /** The task fields lanes and drops read (a board `TaskWithCounts` fits). */
 export type LaneTask = Pick<TaskWithCounts, 'id' | 'status' | 'assignedAgentId' | 'priority' | 'milestoneId' | 'labels'> &
-  Partial<Pick<TaskWithCounts, 'assignedAgent' | 'archivedAt' | 'fields'>>;
+  Partial<Pick<TaskWithCounts, 'assignedAgent' | 'archivedAt' | 'fields' | 'sprintId'>>;
 
 /** A custom field as field lanes and drops read it (`useFields` rows fit). */
 export type LaneField = Pick<CustomField, 'id' | 'name' | 'type' | 'options' | 'required'> &
@@ -146,6 +148,9 @@ export type LaneMilestone = Pick<Milestone, 'id' | 'name'> & {
   taskCounts?: Pick<MilestoneTaskCounts, 'total' | 'done'>;
 };
 
+/** A sprint as passed to buildLanes (`useSprints` rows fit). */
+export type LaneSprint = Pick<Sprint, 'id' | 'name' | 'state' | 'startDate'>;
+
 export interface LaneContext {
   /** The project's agents, in display order. */
   agents?: readonly Pick<Agent, 'id' | 'name' | 'removedAt'>[];
@@ -155,13 +160,16 @@ export interface LaneContext {
   milestones?: readonly LaneMilestone[];
   /** The project's custom fields (field grouping: lanes, titles, colours, the `required` refusal). */
   fields?: readonly LaneField[];
+  /** The project's sprints (sprint grouping: lane order, titles, the completed-sprint drop refusal). */
+  sprints?: readonly LaneSprint[];
 }
 
 /** The task-index fields lane counts read (`GET /tasks/index` entries fit; `fields` is absent on older servers). */
 export type LaneIndexEntry = Pick<
   TaskIndexEntry,
   'id' | 'status' | 'assignedAgentId' | 'priority' | 'milestoneId' | 'labelIds' | 'fields'
->;
+> &
+  Partial<Pick<TaskIndexEntry, 'sprintId'>>;
 
 /** The live choice / boolean field a `field:<fieldId>` grouping names, else null (built-in group, unknown, archived, other type). */
 export function groupField(group: BoardGrouping, fields: readonly LaneField[] | undefined): LaneField | null {
@@ -212,6 +220,9 @@ interface LaneSpec {
  *   each of its label lanes;
  * - milestone: the passed milestones (with tasks, or open while keepEmpty), milestones only the tasks know,
  *   `No milestone`;
+ * - sprint: the active sprint (`<name> (active)`), the planned ones by start date, then completed ones that have
+ *   tasks (`<name> (completed)`, not a drop target), sprint ids only the tasks know (`Unknown sprint`), `Backlog` last;
+ *   an index without `sprintId` (older server) is ignored for sprint lanes;
  * - `field:<fieldId>` (a live choice / boolean field of `ctx.fields`, else no lanes): the options in option order
  *   (tone = option colour) or `Yes` / `No`, option ids only the tasks know (`Unknown option`), `No <field name>` last
  *   (not a drop target, so not kept empty, when the field is required). An index without `fields` (older server)
@@ -253,6 +264,19 @@ export function buildLanes(
   } else if (group === 'label') {
     for (const l of ctx.labels ?? []) known.push({ value: l.id, title: l.name, tone: l.color, droppable: true });
     noneTitle = 'No label';
+  } else if (group === 'sprint') {
+    const sprints = ctx.sprints ?? [];
+    const byStart = (a: LaneSprint, b: LaneSprint) => a.startDate.localeCompare(b.startDate);
+    for (const sp of sprints.filter((x) => x.state === 'active').sort(byStart)) {
+      known.push({ value: sp.id, title: `${sp.name} (active)`, droppable: true });
+    }
+    for (const sp of sprints.filter((x) => x.state === 'planned').sort(byStart)) {
+      known.push({ value: sp.id, title: sp.name, droppable: true });
+    }
+    for (const sp of sprints.filter((x) => x.state === 'completed').sort(byStart)) {
+      known.push({ value: sp.id, title: `${sp.name} (completed)`, droppable: false });
+    }
+    noneTitle = 'Backlog';
   } else {
     for (const m of ctx.milestones ?? []) known.push({ value: m.id, title: m.name, droppable: isOpenMilestone(m) });
     noneTitle = 'No milestone';
@@ -278,6 +302,8 @@ export function buildLanes(
       add(t.priority, t, () => ({ title: t.priority }));
     } else if (group === 'milestone') {
       add(t.milestoneId, t, () => ({ title: 'Unknown milestone' }));
+    } else if (group === 'sprint') {
+      add(t.sprintId ?? null, t, () => ({ title: 'Unknown sprint' }));
     } else if (t.labels.length === 0) {
       add(null, t, () => noneSpec);
     } else {
@@ -287,7 +313,10 @@ export function buildLanes(
 
   // Exact counts: index entries the loaded tasks do not override, per lane (a multi-label entry is in each label lane).
   const extra = new Map<string, number>();
-  const index = field && opts.index?.some((e) => e.fields === undefined) ? undefined : opts.index;
+  const index =
+    (field && opts.index?.some((e) => e.fields === undefined)) || (group === 'sprint' && opts.index?.some((e) => e.sprintId === undefined))
+      ? undefined
+      : opts.index;
   if (index) {
     const loaded = new Set(tasks.map((t) => t.id));
     const bump = (value: string | null, title: string, tone?: LabelColor) => {
@@ -305,6 +334,8 @@ export function buildLanes(
         bump(e.priority, e.priority);
       } else if (group === 'milestone') {
         bump(e.milestoneId, 'Unknown milestone');
+      } else if (group === 'sprint') {
+        bump(e.sprintId ?? null, 'Unknown sprint');
       } else if (e.labelIds.length === 0) {
         bump(null, '');
       } else {
@@ -345,13 +376,16 @@ export const NEEDS_AGENT = 'An in-progress task needs an agent';
 export const ARCHIVED_REFUSAL = 'Archived tasks cannot be moved';
 /** Refusal of the No <field> row of a required field (a drop from another row would clear the value). */
 export const requiredRefusal = (field: Pick<LaneField, 'name'>) => `${field.name} is required`;
+/** Refusal of a drop into a lane of a completed sprint (the server answers 409). */
+export const completedSprintRefusal = (sprint: Pick<LaneSprint, 'name'>) => `Sprint ${sprint.name} is completed`;
 
 /**
  * The PATCH for dropping `task` from the lane with `fromValue` into the cell (`toValue` lane, `toStatus` column):
  * - same lane and status: null; an archived task: refused;
  * - agent: `assignedAgentId` = toValue (Unassigned = null); any drop into Unassigned x In progress is refused
  *   (NEEDS_AGENT), only the target status counts;
- * - priority: `priority`; milestone: `milestoneId` (No milestone = null);
+ * - priority: `priority`; milestone: `milestoneId` (No milestone = null); sprint: `sprintId` (Backlog = null); a drop
+ *   from another lane into a completed (or unknown) sprint is refused (a status move inside it is kept);
  * - label: `labelIds` = task labels - fromValue + toValue (from No label it adds toValue, into No label it removes
  *   fromValue, so the card stays in its other label lanes);
  * - `field:<fieldId>` (a live choice / boolean field of `ctx.fields`, else refused): `fieldValues: {<fieldId>:
@@ -365,7 +399,7 @@ export function dropPatch(
   fromValue: string | null,
   toValue: string | null,
   toStatus: Status,
-  ctx: Pick<LaneContext, 'fields'> = {},
+  ctx: Pick<LaneContext, 'fields' | 'sprints'> = {},
 ): DropResult {
   if (group === 'none') return null;
   const sameLane = fromValue === toValue;
@@ -377,6 +411,12 @@ export function dropPatch(
   if (isFieldRef(group)) {
     if (!field) return { refuse: 'Unknown field' };
     if (!sameLane && toValue === null && field.required) return { refuse: requiredRefusal(field) };
+  }
+
+  if (group === 'sprint' && !sameLane && toValue !== null) {
+    const sprint = ctx.sprints?.find((x) => x.id === toValue);
+    if (!sprint) return { refuse: 'Unknown sprint' };
+    if (sprint.state === 'completed') return { refuse: completedSprintRefusal(sprint) };
   }
 
   const patch: UpdateTaskInput = {};
@@ -393,6 +433,7 @@ export function dropPatch(
       patch.fieldValues = { [field.id]: value };
     } else if (group === 'agent') patch.assignedAgentId = toValue;
     else if (group === 'milestone') patch.milestoneId = toValue;
+    else if (group === 'sprint') patch.sprintId = toValue;
     else if (group === 'priority') {
       if (!(PRIORITIES as readonly string[]).includes(toValue ?? '')) return { refuse: 'Unknown priority' };
       patch.priority = toValue as Priority;

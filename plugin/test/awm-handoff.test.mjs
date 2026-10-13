@@ -262,6 +262,27 @@ describe('awm-handoff.mjs', () => {
     expect(requests.map((q) => q.url)).toContain('/api/projects/p1');
   });
 
+  it.skipIf(!HAS_GIT)('reviewGate: required only with gates.enabled && gates.review.enabled; state from the recorded review', async () => {
+    const { repo, commit } = makeRepo();
+    writeFileSync(join(repo, 'a.txt'), 'one\n');
+    const c1 = commit('2026-01-01T10:00:00Z', 'first');
+    routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
+    const gates = { enabled: true, review: { enabled: true, steps: ['push'] } };
+    const run = async (gatesValue, over = {}) => {
+      routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task(over)];
+      routes['GET /api/projects/p1'] = () => [200, { id: 'p1', ...(gatesValue ? { gates: gatesValue } : {}) }];
+      const r = await runHandoff(['--task', 't1', '--cwd', repo]);
+      expect(r.code).toBe(0);
+      return JSON.parse(r.stdout).reviewGate;
+    };
+    expect(await run(gates)).toEqual({ required: true, state: 'none' });
+    expect(await run(gates, { gateCheck: { review: { verdict: 'pass', sha: c1, dirty: false } } })).toEqual({ required: true, state: 'ok' });
+    expect(await run(gates, { gateCheck: { review: { verdict: 'pass', sha: 'b'.repeat(40), dirty: false } } })).toEqual({ required: true, state: 'stale' });
+    expect(await run({ enabled: true, review: { enabled: false } })).toMatchObject({ required: false });
+    expect(await run({ enabled: false, review: { enabled: true } })).toMatchObject({ required: false });
+    expect(await run(undefined)).toMatchObject({ required: false });
+  });
+
   it.skipIf(!HAS_GIT)('a failing project fetch gives dod [] and still exits 0', async () => {
     const { repo, commit } = makeRepo();
     writeFileSync(join(repo, 'a.txt'), 'one\n');
@@ -412,6 +433,8 @@ describe('awm-handoff skill', () => {
     expect(text).toContain('dodConfirmed');
     expect(text).toContain('release_task');
     expect(text).toContain('--yes');
+    expect(text).toContain('reviewGate');
+    expect(text).toContain('/awm:awm-review');
     expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);
   });
 });

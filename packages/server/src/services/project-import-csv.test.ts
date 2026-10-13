@@ -174,10 +174,10 @@ describe('csv import: mapping and values', () => {
     expect(d.warnings.every((w) => w.row === 3)).toBe(true);
   });
 
-  it('counts later-ticket columns as ignored fields and the key column silently; field: columns carry raw cells', () => {
+  it('ignores the key column silently; field: columns carry raw cells', () => {
     const csv = 'title,key,sprint,criteria,field:Size\nA,X-1,S1,[ ] c,L\nB,X-2,,,\n';
     const d = parse(csv);
-    expect(d.ignoredFields).toEqual({ criteria: 1 });
+    expect(d.ignoredFields).toEqual({});
     expect(d.tasks.map((t) => t.sprint)).toEqual(['S1', null]);
     expect(d.tasks.map((t) => t.fields)).toEqual([{ Size: 'L' }, {}]);
   });
@@ -319,6 +319,36 @@ describe('csv import through the service', () => {
     expect(sprints.map((x) => [x.name, x.state])).toEqual(expect.arrayContaining([['Sprint X', 'planned'], ['Existing', 'planned']]));
     const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
     expect(env.tasks.map((t: { title: string; sprint: string | null }) => [t.title, t.sprint])).toEqual([['A', 'Sprint X'], ['B', 'Sprint X'], ['C', 'Existing'], ['D', null]]);
+  });
+
+  it('round-trips criteria of an AWM CSV export (tick state, `;`, leading `=`) and reads unmarked items as unticked', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'source' });
+    const t = svc.tasks.create({ projectId: project.id, title: 'With criteria' });
+    const cs = svc.criteria.add(t.id, { texts: ['plain', 'has ; semi', '=starts with eq', '-dash'] });
+    svc.criteria.update(cs[1]!.id, { done: true });
+    svc.criteria.update(cs[2]!.id, { done: true });
+    svc.tasks.create({ projectId: project.id, title: 'No criteria' });
+    const csv = svc.projectExport.render(project.id, 'csv');
+    const dest = svc.projects.getOrCreateByName('target');
+    const result = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: false });
+    expect(result.warnings).toEqual([]);
+    const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
+    const crit = (title: string) => env.tasks.find((x: { title: string }) => x.title === title).criteria;
+    expect(crit('With criteria')).toEqual([
+      { text: 'plain', done: false },
+      { text: 'has ; semi', done: true },
+      { text: '=starts with eq', done: true },
+      { text: '-dash', done: false },
+    ]);
+    expect(crit('No criteria')).toEqual([]);
+
+    const d = parse('title,criteria\nT,"[x] done one; plain item; [ ] open one"\n');
+    expect(d.ignoredFields).toEqual({});
+    expect(d.tasks[0]!.criteria).toEqual([
+      { text: 'done one', done: true },
+      { text: 'plain item', done: false },
+      { text: 'open one', done: false },
+    ]);
   });
 
   it('round-trips an AWM CSV export with the sprint column', () => {
