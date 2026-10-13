@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Agent, CustomField, Label, Milestone } from '@awm/shared';
-import { moreFiltersCount } from '@/lib/tasks/projectTasks';
+import { GroupSelect } from '@/components/board/GroupSelect';
+import { moreFiltersCount, type EpicOption } from '@/lib/tasks/projectTasks';
 import type { FilterChange, FilterCounts, UiFilters } from '@/lib/tasks/taskFilters';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
 import { SearchBox } from '@/components/tasks/SearchBox';
@@ -13,9 +14,9 @@ import { Select } from '@/components/ui/Select';
 export const BOARD_MORE_FILTERS_ID = 'board-more-filters';
 
 /**
- * Board filters (spec 2.3 / 3.1): the search box (`/`) and the "Agent: all" menu (a Select in the secondary-button
- * look) in the tab-bar right slot, plus a "More filters" disclosure that opens the rest of the filter bar
- * (milestone, priority, labels, role, custom fields, date range, orphaned, needs input, show archived, trash; no sort: the columns keep board
+ * Board filters (spec 2.3 / 3.1): the search box (`/`), the "Agent: all" and "Group: none" menus (Selects in the
+ * secondary-button look) in the tab-bar right slot, plus a "More filters" disclosure that opens the rest of the filter bar
+ * (milestone, epic, priority, labels, role, custom fields, date range, orphaned, needs input, show archived, trash; no sort: the columns keep board
  * order) under the tab bar, so every URL filter stays
  * reachable. The disclosure opens by itself when a deep link activates one of those.
  */
@@ -26,6 +27,7 @@ export function BoardFilters({
   milestones = [],
   labels = [],
   fields,
+  epics = [],
   onChange,
   trash,
 }: {
@@ -35,6 +37,7 @@ export function BoardFilters({
   milestones?: Milestone[];
   labels?: Label[];
   fields?: readonly CustomField[];
+  epics?: EpicOption[];
   onChange: FilterChange;
   trash?: { count: number; open: boolean; onToggle: () => void };
 }) {
@@ -62,6 +65,7 @@ export function BoardFilters({
           onValueChange={(agent) => onChange({ agent })}
           options={agentOptions}
         />
+        <GroupSelect value={filters.group} onChange={(group) => onChange({ group })} />
         <Button aria-expanded={open} aria-controls={BOARD_MORE_FILTERS_ID} onClick={() => setOpen((o) => !o)}>
           More filters{more > 0 ? ` · ${more}` : ''}
         </Button>
@@ -75,6 +79,7 @@ export function BoardFilters({
             milestones={milestones}
             labels={labels}
             fields={fields}
+            epics={epics}
             onChange={onChange}
             hideStatus
             hideSearch

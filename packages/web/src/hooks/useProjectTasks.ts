@@ -6,6 +6,7 @@ import { STATUS_ORDER, showReviewColumn } from '@/lib/tasks/status';
 import {
   NO_COUNTS,
   archivableCount,
+  epicsOf,
   moreFiltersCount,
   taskIndexOf,
   type TaskView,
@@ -103,6 +104,7 @@ export function useProjectTasks({
   const moreFilters = moreFiltersCount(filters, trashOpen);
 
   const taskIndex = useMemo(() => taskIndexOf(index.data?.tasks ?? []), [index.data]);
+  const epics = useMemo(() => epicsOf(index.data?.tasks ?? []), [index.data]);
   // A disabled (not fetched) In review column never loads, so it does not count for the feed.
   const columnLists = STATUS_ORDER.filter((st) => st !== 'in_review' || reviewColumn).map((st) => columns[st]);
   // The loaded rows: the List query's, or every column's in board order (each column is one status).
@@ -149,6 +151,8 @@ export function useProjectTasks({
     /** `GET /tasks/index` (counts, titles). */
     index,
     taskIndex,
+    /** The project's epics (tasks with child tasks in the index): the "Epic" filter and bulk "Set epic". */
+    epics,
     counts,
     archivableCount: archivable,
     milestones,

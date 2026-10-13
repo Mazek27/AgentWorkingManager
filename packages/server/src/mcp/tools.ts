@@ -60,6 +60,7 @@ import {
   type TaskDetail,
   DefineFieldInput,
   SetFieldValueInput,
+  type TaskRef,
   ESTIMATE_SIZES,
   SUBTASK_MODELS,
   subtaskSpecOf,
@@ -111,6 +112,17 @@ export function modelWarning(titles: string[]): string | undefined {
     'Set it with update_subtask model so an orchestrator knows which model executes each step.'
   );
 }
+/**
+ * Added to the update_task result when an epic (a task with child tasks) is set done / in_review while children are
+ * still open (never blocks), e.g. `2 child task(s) still open: #a 'T' (todo), #b 'U' (in_progress); the epic is done anyway.`
+ * Lists at most 5. Undefined when none is open.
+ */
+export function childrenWarning(open: TaskRef[]): string | undefined {
+  if (open.length === 0) return undefined;
+  const shown = open.slice(0, 5).map((c) => `#${c.id} '${c.title}' (${c.status})`);
+  const more = open.length > shown.length ? `, +${open.length - shown.length} more` : '';
+  return `${open.length} child task(s) still open: ${shown.join(', ')}${more}; the epic is done anyway.`;
+}
 /** Titles of the create-input steps without a `model`. */
 const unmodelled = (specs: SubtaskSpec[] | undefined): string[] =>
   (specs ?? []).map(subtaskSpecOf).filter((s) => s.model === null).map((s) => s.title);
@@ -132,6 +144,8 @@ const LABEL_IDS_TEXT = 'Label ids (UI use); prefer labels by name.';
 const FIELDS_TEXT =
   'Custom field values by field name (list_fields / register_agent fields): text, number, YYYY-MM-DD, option name, ' +
   '[option names], true/false; null clears; only the named fields change.';
+/** `dueDate` of tasks (CONTRACT "Due dates"). */
+const DUE_DATE_TEXT = 'Due date, a calendar date YYYY-MM-DD.';
 /** `estimate` of tasks and subtasks (CONTRACT "Estimates and actual time"). */
 const ESTIMATE_TEXT = `Estimate: 'S' | 'M' | 'L' | 'XL' (${ESTIMATE_SIZES.map((s) => `${s} ~${formatMinutes(ESTIMATE_SIZE_MINUTES[s])}`).join(', ')}) or minutes as a number.`;
 /** create_task / create_tasks `subtasks`. */
@@ -207,6 +221,9 @@ const scheduleResult = (s: Schedule) => ({
 
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
+/** Description of a `taskId` input without its own (CONTRACT "Task keys"). */
+const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
+
 export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const { agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions } =
     services;
@@ -214,6 +231,26 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
   const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
+  };
+
+  // Task keys (CONTRACT "Task keys"): every tool's `taskId` input also takes a task key (`AWM-12`, any case). The
+  // handlers below always see the task id; tools registered on this server instance get it too.
+  const registerTool = server.registerTool.bind(server);
+  type ToolArgs = Record<string, unknown> & { taskId?: unknown };
+  (server as { registerTool: unknown }).registerTool = (
+    name: string,
+    config: { inputSchema?: Record<string, z.ZodType> },
+    cb: (...args: unknown[]) => unknown,
+  ) => {
+    const taskIdField = config.inputSchema?.taskId;
+    if (!taskIdField) return (registerTool as (...a: unknown[]) => unknown)(name, config, cb);
+    const inputSchema = {
+      ...config.inputSchema,
+      taskId: taskIdField.description ? taskIdField : taskIdField.describe(TASK_REF_DESCRIPTION),
+    };
+    return (registerTool as (...a: unknown[]) => unknown)(name, { ...config, inputSchema }, (args: ToolArgs, ...rest: unknown[]) =>
+      cb(typeof args.taskId === 'string' ? { ...args, taskId: tasks.resolveRef(args.taskId) } : args, ...rest),
+    );
   };
 
   server.registerTool(
@@ -283,8 +320,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         'the notes text is not included and description is cut to ' +
         `${MCP_LIST_DESCRIPTION_CHARS} characters (descriptionTruncated: true): read the full description, notes, noteEntries and documents with get_task. ` +
         'Only start tasks with isReady: true. Filters: status, priority, milestone: "<name>" ("none" = tasks without a ' +
-        'milestone), label: "<name>" ("none" = tasks without labels) and role (the role of the assigned agent). Archived (old done) tasks are hidden unless ' +
-        'includeArchived: true. Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
+        'milestone), label: "<name>" ("none" = tasks without labels), role (the role of the assigned agent) and due (overdue | soon | none | any). Archived (old done) tasks are hidden unless ' +
+        'includeArchived: true. parentId: "<taskId>" lists only the direct children of that parent task (an epic), "none" only top-level tasks; ' +
+        'items carry parentId and childCounts {total, done} (epic progress; omitted while the task has no children). Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
         'restore_task brings one back. Returns { tasks }.',
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
@@ -316,6 +354,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               milestone,
               label,
               role: input.role,
+              parent: input.parentId === undefined ? undefined : input.parentId.toLowerCase() === 'none' ? 'none' : input.parentId,
+              due: input.due,
             })
             .map(listItem),
         };
@@ -333,7 +373,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         `the last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, ` +
         'blockedByTasks (prerequisites), blocks (tasks waiting on it), openQuestions and questions ' +
         `(your questions to the human with their answers; up to ${MCP_TASK_QUESTIONS_LIMIT}, newest first, cancelled omitted), ` +
-        "dodCheck (the Definition-of-Done check recorded at done, or null) and definitionOfDone (the project's current DoD items [{id, text}]).",
+        "dodCheck (the Definition-of-Done check recorded at done, or null) and definitionOfDone (the project's current DoD items [{id, text}]). " +
+        'An epic or child task also has parentId, ancestors (the parent chain, root first) and children (its direct child tasks) and childCounts {total, done}; each is omitted when empty.',
       inputSchema: { taskId: Id, ...agentIdField },
     },
     ({ taskId, agentId }) =>
@@ -354,7 +395,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
         '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
         'p3 low. "labels" tags the task with project labels by name (names: register_agent labels / list_labels; a ' +
-        "template's labels are added). \"estimate\" is S | M | L | XL or minutes. \"fields\" sets custom field values by name (list_fields; required fields must be given). Returns the task with subtask ids.",
+        "template's labels are added). \"estimate\" is S | M | L | XL or minutes. \"dueDate\" is a calendar date YYYY-MM-DD. " +
+        '"parentId" files the task under a parent task (an epic: a task whose children are full tasks, unlike subtasks, which are steps). ' +
+        '"fields" sets custom field values by name (list_fields; required fields must be given). Returns the task with subtask ids.',
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
@@ -368,6 +411,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
         labelIds: CreateTaskInput.shape.labelIds.describe(LABEL_IDS_TEXT),
         estimate: CreateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
+        parentId: CreateTaskInput.shape.parentId.describe('Id of the parent task (an epic); same project.'),
+        dueDate: CreateTaskInput.shape.dueDate.describe(DUE_DATE_TEXT),
         fields: CreateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
@@ -387,8 +432,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
-        'milestone, priority, labels, estimate, fields) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
-        'batch (earlier or later) as well as existing task ids. Tasks are assigned to you (when agentId is given) and ' +
+        'milestone, priority, labels, estimate, parentId, dueDate, fields) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'batch (earlier or later) as well as existing task ids; "parentId" likewise is a key of another item (the epic) or an existing task id. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
       inputSchema: {
@@ -410,6 +455,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
               labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
               estimate: CreateTasksItem.shape.estimate.describe(ESTIMATE_TEXT),
+              parentId: CreateTasksItem.shape.parentId.describe('Parent task: a key of another item in this batch or an existing task id.'),
+              dueDate: CreateTasksItem.shape.dueDate.describe(DUE_DATE_TEXT),
               fields: CreateTasksItem.shape.fields.describe(FIELDS_TEXT),
             }),
           )
@@ -432,7 +479,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority, labels, estimate, fields). "fields" MERGES custom field values by name (null clears one). "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority, labels, estimate, parentId, dueDate, fields). "fields" MERGES custom field values by name (null clears one). "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
         'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'In a project with reviewRequired (register_agent) set status "in_review" instead: "done" from an agent is rejected there, ' +
@@ -440,7 +487,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         'To take a task use claim_task, not assignedAgentId. A task that is not ready (isReady: false) cannot be set to in_progress. ' +
         'Setting status "done" cancels the open questions of the task. ' +
         'If the project has a Definition of Done, pass dodConfirmed with the ids you verified when setting done (or in_review). ' +
-        'Done tasks are auto-archived after a while; pass archived: false to restore one.',
+        'Done tasks are auto-archived after a while; pass archived: false to restore one. ' +
+        '"parentId" moves the task under another parent task (an epic), null makes it top-level; a cycle is rejected. ' +
+        'Setting an epic done / in_review while child tasks are open adds childrenWarning (never blocks).',
       inputSchema: {
         taskId: Id,
         ...agentIdField,
@@ -469,6 +518,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         labels: UpdateTaskInput.shape.labels.describe(`REPLACES the task's labels ([] clears). ${LABELS_TEXT}`),
         labelIds: UpdateTaskInput.shape.labelIds.describe(`REPLACES the task's labels by id ([] clears). ${LABEL_IDS_TEXT}`),
         estimate: UpdateTaskInput.shape.estimate.describe(`${ESTIMATE_TEXT} null clears it.`),
+        parentId: UpdateTaskInput.shape.parentId.describe('Moves the task under this parent task; null makes it top-level.'),
+        dueDate: UpdateTaskInput.shape.dueDate.describe(`${DUE_DATE_TEXT} null clears it.`),
         fields: UpdateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
@@ -482,8 +533,10 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         // Definition of done never blocks: unconfirmed items on a done / in-review task only add a warning.
         const warning =
           isDodStatus(detail.status) && (finishing || input.dodConfirmed !== undefined) ? dodWarning(detail.dodCheck) : undefined;
+        const open = isDodStatus(detail.status) && finishing ? childrenWarning(tasks.openChildren(taskId)) : undefined;
         return {
           ...detail,
+          ...(open ? { childrenWarning: open } : {}),
           ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
           ...(warning ? { dodWarning: warning } : {}),
         };
