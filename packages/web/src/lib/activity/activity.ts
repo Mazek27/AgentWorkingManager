@@ -138,6 +138,9 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
+    case 'task.relations_changed':
+      // Placeholder until the relation texts land (task relations, web step).
+      return 'changed relations';
     case 'message.posted':
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
