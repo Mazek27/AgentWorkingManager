@@ -8,9 +8,12 @@ import {
   AWM_PROTOCOL_VERSION,
   AddCriteriaInput,
   AddLinksInput,
+  AddCommentInput,
   UpdateCriterionInput,
   CriterionText,
   AddNoteInput,
+  EditCommentInput,
+  ListCommentsQuery,
   AskHumanInput,
   AttachDocumentMcpInput,
   AddSubtasksInput,
@@ -280,6 +283,7 @@ const ARG_KINDS: Record<string, AccessKind> = {
   criterionId: 'criterion',
   questionId: 'question',
   documentId: 'document',
+  commentId: 'comment',
   agentId: 'agent',
 };
 
@@ -360,7 +364,7 @@ const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
 export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const server = controlAwareServer(mcpServer, services);
-  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations, criteria } =
+  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations, criteria, comments } =
     services;
   /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
   const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
@@ -1039,6 +1043,77 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => trimTask(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+  );
+
+  register(
+    'add_comment',
+    {
+      title: 'Add comment',
+      description:
+        "Adds a comment (Markdown, max 20000 chars) to a task's discussion thread. Mention a user or agent with @name: users get a notification, agents a direct message. " +
+        'Use comments to talk to people (questions, answers, review remarks); add_note stays the progress log. ' +
+        'Returns the comment plus unresolvedMentions: the @names that matched nobody.',
+      inputSchema: {
+        taskId: Id,
+        body: AddCommentInput.shape.body.describe(`The comment. ${MARKDOWN_TEXT}`),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const { comment, unresolved } = comments.add(taskId, AddCommentInput.parse(rest), actorOf(agentId));
+        return { ...comment, unresolvedMentions: unresolved };
+      }),
+  );
+
+  register(
+    'list_comments',
+    {
+      title: 'List comments',
+      description:
+        "Lists a task's comments, newest first: { comments, total } (total counts the not-deleted ones). Deleted comments come back as placeholders " +
+        '(deletedAt set, empty body). Page back with beforeId = the id of the oldest comment you have.',
+      inputSchema: {
+        taskId: Id,
+        limit: ListCommentsQuery.shape.limit.optional().describe('Max comments to return.'),
+        beforeId: ListCommentsQuery.shape.beforeId.describe('Return only comments older than this comment id (exclusive).'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, limit, beforeId }) => {
+      touch(agentId);
+      return run(() => ({ ...comments.list(taskId, { limit, beforeId }) }));
+    },
+  );
+
+  register(
+    'edit_comment',
+    {
+      title: 'Edit comment',
+      description:
+        "Replaces the body of your own comment (Markdown, max 20000 chars); editing someone else's comment fails. Newly added @mentions are notified. Returns the comment.",
+      inputSchema: {
+        commentId: Id.describe('Comment id (from add_comment / list_comments).'),
+        body: EditCommentInput.shape.body.describe(`The new comment text. ${MARKDOWN_TEXT}`),
+        ...agentIdField,
+      },
+    },
+    ({ commentId, agentId, ...rest }) =>
+      run(() => ({ ...comments.edit(commentId, EditCommentInput.parse(rest), actorOf(agentId)) })),
+  );
+
+  register(
+    'delete_comment',
+    {
+      title: 'Delete comment',
+      description: 'Deletes your own comment (it stays in the thread as a "deleted" placeholder). Returns { commentId, deleted: true }.',
+      inputSchema: { commentId: Id.describe('Comment id (from add_comment / list_comments).'), ...agentIdField },
+    },
+    ({ commentId, agentId }) =>
+      run(() => {
+        comments.remove(commentId, actorOf(agentId));
+        return { commentId, deleted: true };
+      }),
   );
 
   register(

@@ -3,6 +3,7 @@ import { LINK_LIMITS, effectiveGithubRepo, findTaskKeys, formatTaskKey, type PrM
 import { projects, taskPrSources } from '../db/schema.js';
 import { ConflictError } from '../errors.js';
 import { GitHubError, type GhPullListItem, type GitHubClient } from '../github/client.js';
+import type { RateLimitPause } from '../github/rate-limit.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { normalizePrUrl } from './links.js';
@@ -17,25 +18,6 @@ import type { TasksService } from './tasks.js';
 export const PR_SYNC_LIMIT = 50;
 /** Tasks one PR links to at most (keys beyond that are ignored). */
 export const MAX_TASKS_PER_PR = 5;
-/** Pause after a rate limit error that did not say when the limit resets. */
-export const DEFAULT_RATE_LIMIT_PAUSE_MS = 15 * 60_000;
-
-/**
- * Epoch ms until which PR syncs do not call GitHub (a rate limit hit; 0 = no pause). In memory, per process, shared
- * by every project (one token); later GitHub pollers can reuse it.
- */
-export let rateLimitedUntil = 0;
-
-/** Starts (or extends) the rate limit pause: until `err.retryAt`, else `DEFAULT_RATE_LIMIT_PAUSE_MS` from now. */
-export function pauseForRateLimit(err: GitHubError, nowMs = Date.now()): void {
-  rateLimitedUntil = Math.max(rateLimitedUntil, err.retryAt ?? nowMs + DEFAULT_RATE_LIMIT_PAUSE_MS);
-}
-
-/** Ends the rate limit pause (tests). */
-export function clearRateLimitPause(): void {
-  rateLimitedUntil = 0;
-}
-
 /** What `syncAll` did: totals over the synced projects, per-project failures, and why it stopped early. */
 export interface SyncAllResult {
   /** Projects synced without an error. */
@@ -65,15 +47,13 @@ export function prKeyMatches(pr: Pick<GhPullListItem, 'headRef' | 'title'>): { k
   return out;
 }
 
-const rateLimitError = (until: number) =>
-  new GitHubError(`GitHub rate limit, paused until ${new Date(until).toISOString()}`, 'rate_limit', 502, until);
-
 export type PrKeySyncService = ReturnType<typeof createPrKeySyncService>;
 
 export function createPrKeySyncService(
   ctx: ServiceContext,
   deps: { agents: AgentsService; projects: ProjectsService; tasks: TasksService },
   client: GitHubClient,
+  pause: RateLimitPause,
 ) {
   const { db } = ctx;
 
@@ -94,7 +74,7 @@ export function createPrKeySyncService(
     const project = deps.projects.mustGet(projectId);
     const repo = effectiveGithubRepo(project);
     if (!repo) throw new ConflictError('Project has no githubRepo (set it to owner/repo, or set a github.com repoUrl)');
-    if (Date.now() < rateLimitedUntil) throw rateLimitError(rateLimitedUntil);
+    if (pause.isPaused()) throw pause.error();
     const etag =
       opts.conditional === false
         ? undefined
@@ -104,7 +84,7 @@ export function createPrKeySyncService(
     try {
       list = await client.listPullRequests(repo, { limit: PR_SYNC_LIMIT, ...(etag ? { etag } : {}) });
     } catch (err) {
-      if (err instanceof GitHubError && err.code === 'rate_limit') pauseForRateLimit(err);
+      if (err instanceof GitHubError && err.code === 'rate_limit') pause.pause(err);
       throw err;
     }
     if (list.notModified || opts.signal?.aborted) return { checked: 0, linked: [], skipped: 0 };
@@ -144,13 +124,13 @@ export function createPrKeySyncService(
 
   /**
    * The poller's run (leader only): syncs, one after another, every project with a repository and `prKeyMatch` on.
-   * Returns at once while the rate limit pause is on (`now` < `rateLimitedUntil`) or when GitHub is disabled / has
+   * Returns at once while the rate limit pause is on (the shared pause is on at `now`) or when GitHub is disabled / has
    * no token. One project's error does not stop the others; a rate limit or unavailable GitHub stops the run.
    */
   async function syncAll(now: number = Date.now(), opts: { signal?: AbortSignal } = {}): Promise<SyncAllResult> {
     const out: SyncAllResult = { synced: 0, linked: 0, skipped: 0, failed: [], stopped: null };
     const aborted = () => opts.signal?.aborted === true;
-    if (now < rateLimitedUntil) return { ...out, stopped: 'rate_limit' };
+    if (pause.isPaused(now)) return { ...out, stopped: 'rate_limit' };
     const status = await client.status();
     if (aborted()) return { ...out, stopped: 'aborted' }; // shutting down: the DB may be closed already
     if (!status.enabled || !status.configured) return { ...out, stopped: 'unavailable' };

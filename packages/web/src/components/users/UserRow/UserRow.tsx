@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import type { User, UserMembership, UserRole, UserTokenResult } from '@awm/shared';
 import { useIssueUserToken, useUpdateUser } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ROLE_LABELS, userState } from '@/lib/agents/users';
 import { ROLE_OPTIONS } from '@/components/users/AddUserForm';
@@ -87,7 +89,43 @@ export function UserRow({
             </Button>
           ))}
       </div>
+      {canManage ? (
+        <EmailEditor user={user} />
+      ) : (
+        user.email && <span className="text-xs text-muted">{user.email}</span>
+      )}
       <MutationError error={update.error ?? issue.error} conflict="At least one active admin must remain." />
     </li>
+  );
+}
+
+/** Admin-only inline email edit: Input + Save; an empty field clears the address. */
+function EmailEditor({ user }: { user: User }) {
+  const update = useUpdateUser();
+  const [value, setValue] = useState(user.email ?? '');
+  const next = value.trim() === '' ? null : value.trim();
+  const dirty = next !== user.email;
+  return (
+    <form
+      aria-label={`Email of ${user.name}`}
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (dirty && !update.isPending) update.mutate({ id: user.id, patch: { email: next } });
+      }}
+    >
+      <Input
+        type="email"
+        aria-label={`Email address of ${user.name}`}
+        placeholder="no email"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        className="w-64 max-w-full"
+      />
+      <Button type="submit" size="xs" disabled={!dirty || update.isPending}>
+        Save email
+      </Button>
+      <MutationError error={update.error} conflict="This email is already used by another user." />
+    </form>
   );
 }
