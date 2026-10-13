@@ -1156,9 +1156,52 @@ ALTER TABLE projects ADD COLUMN pr_merge_action TEXT NOT NULL DEFAULT 'none';
 `,
   },
   {
+    // Due notifications (CONTRACT "Due dates", Notifications): one row per (task, state, due date) already notified, so the
+    // scanner never repeats a notification (a changed due date re-arms it). Additive (expand-safe): a new table only;
+    // old servers ignore it. No backfill.
+    id: '0053_task_due_notifications',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_due_notifications (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  state TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  notified_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, state, due_date)
+);
+`,
+  },
+  {
+    // Board review (CONTRACT "Board review"): per-project thresholds, the review's own schedule and its last result
+    // (JSON ReviewReport). No row = defaults, schedule off. Additive (expand-safe): a new table; old servers ignore it.
+    id: '0054_project_reviews',
+    sql: `
+CREATE TABLE IF NOT EXISTS project_reviews (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  cron TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  stale_days INTEGER NOT NULL DEFAULT 3,
+  question_days INTEGER NOT NULL DEFAULT 2,
+  min_steps INTEGER NOT NULL DEFAULT 2,
+  duplicate_threshold REAL NOT NULL DEFAULT 0.8,
+  allow_proposals INTEGER NOT NULL DEFAULT 0,
+  post_message INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  next_run_at TEXT,
+  last_result TEXT,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  last_failed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_reviews_due_idx ON project_reviews(next_run_at);
+`,
+  },
+  {
     // Acceptance criteria (CONTRACT "Acceptance criteria"). Additive (expand-safe): a new table only; old servers never
     // read it. Plus the per-project gate `require_criteria` (existing projects: off), a column old servers ignore.
-    id: '0053_task_criteria',
+    id: '0055_task_criteria',
     sql: `
 CREATE TABLE IF NOT EXISTS task_criteria (
   id TEXT PRIMARY KEY,

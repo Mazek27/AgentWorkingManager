@@ -14,6 +14,7 @@ export * from './metrics';
 export * from './timeline';
 export * from './changelog';
 export * from './digest';
+export * from './review';
 export * from './messages';
 export * from './questions';
 export * from './milestones';

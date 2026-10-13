@@ -67,7 +67,9 @@ describe('timeTravelColumns', () => {
 
 describe('wording', () => {
   it('names fields, scopes and differences for people', () => {
-    expect(fieldsText(['title', 'assignedAgentId', 'blockedBy', 'subtasks'])).toBe('title, assignee, dependencies, subtasks');
+    expect(fieldsText(['title', 'assignedAgentId', 'blockedBy', 'subtasks', 'fields'])).toBe(
+      'title, assignee, dependencies, subtasks, custom fields',
+    );
     expect(restoreScope({ tasks: 3, subtasks: 1 })).toBe('3 tasks and 1 subtask');
     expect(restoreScope({ tasks: 0, subtasks: 2 })).toBe('2 subtasks');
     expect(restoreScope({ tasks: 0, subtasks: 0 })).toBe('nothing');
