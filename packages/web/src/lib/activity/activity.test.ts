@@ -127,6 +127,15 @@ describe('describeActivity (labels)', () => {
   });
 });
 
+describe('describeActivity (gates)', () => {
+  it('describes a passed and a failed gate check', () => {
+    expect(describeActivity(row('task.gate_checked', { ok: true, sha: 'abc1234', failed: [] }))).toBe('gates passed on abc1234');
+    expect(describeActivity(row('task.gate_checked', { ok: false, sha: 'abc1234', failed: ['size', 'build'] }))).toBe(
+      'gates failed on abc1234: size, build',
+    );
+  });
+});
+
 describe('describeActivity (soft delete)', () => {
   it('describes trash, restore and purge entries', () => {
     expect(describeActivity(row('task.deleted', { title: 'Old' }))).toBe('moved task "Old" to the trash');
