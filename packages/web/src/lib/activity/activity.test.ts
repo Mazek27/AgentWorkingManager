@@ -238,6 +238,21 @@ describe('describeActivity (recurring tasks)', () => {
   });
 });
 
+describe('describeActivity (board review)', () => {
+  it('describes review.run (scheduled by AWM, run now by its actor) and review.disabled', () => {
+    const counts = { stale_in_progress: 2, thin_todo: 1, duplicate_title: 0, orphaned: 0, old_question: 0, overdue_milestone: 0 };
+    const auto = row('review.run', { total: 3, counts, scheduleRun: 'auto' });
+    expect(describeActivity(auto)).toBe('ran the board review (3 findings)');
+    expect(actorLabel(auto)).toBe('AWM');
+    const manual = row('review.run', { total: 0, counts, scheduleRun: 'manual' });
+    expect(describeActivity(manual)).toBe('ran the board review (no findings)');
+    expect(actorLabel(manual)).toBe('You');
+    const disabled = row('review.disabled', { failures: 10, error: 'boom' });
+    expect(describeActivity(disabled)).toBe('turned off the board review schedule after 10 failed runs: boom');
+    expect(actorLabel(disabled)).toBe('AWM');
+  });
+});
+
 describe('describeActivity (time travel)', () => {
   it('describes project.restored and marks the rows a restore wrote', () => {
     const at = '2026-10-08T12:00:00.000Z';
