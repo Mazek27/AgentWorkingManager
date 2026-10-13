@@ -29,17 +29,36 @@ describe('SprintProgressChip', () => {
     expect(html).toMatch(/aria-label="S2: 3 tasks done of 8 \(38%\).*1 unestimated/);
   });
 
-  it('says completed for a completed sprint', () => {
-    expect(renderStatic(<SprintProgressChip sprint={sprint({ state: 'completed' })} today="2026-10-30" />)).toContain('completed');
+  it('renders a completed sprint as muted text, not a pill', () => {
+    const html = renderStatic(
+      <SprintProgressChip sprint={sprint({ state: 'completed', stats: { total: 31, done: 31, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 } })} today="2026-10-30" />,
+    );
+    expect(html).toContain('31/31');
+    expect(html).toContain('completed');
+    expect(html).toContain('text-muted');
+    expect(html).not.toContain('rounded-full');
+    expect(html).not.toContain('shadow-[inset');
   });
 
-  it('is a Data chip (Badge mono + ring), focusable for the tooltip, not a control', () => {
+  it('is a control-shaped Data pill with mono numbers, focusable for the tooltip, not a control', () => {
     const html = renderStatic(<SprintProgressChip sprint={sprint()} today="2026-10-10" />);
     expect(html).toContain('rounded-full');
+    expect(html).toContain('py-[7px]');
+    expect(html).toContain('text-[13px]');
     expect(html).toContain('font-mono');
     expect(html).toContain('shadow-[inset_0_0_0_1px_var(--color-line-input)]');
+    expect(html).not.toContain('data-behind');
     expect(html).toContain('tabindex="0"');
     expect(html).toContain('aria-label="S2:');
     expect(html).not.toContain('<button');
+  });
+
+  it('turns amber (tint + amber ring) when under a third is done with a day or less left', () => {
+    const behind = sprint({ stats: { total: 9, done: 2, open: 7, estimatedMinutes: 600, doneMinutes: 120, unestimated: 0 } });
+    const html = renderStatic(<SprintProgressChip sprint={behind} today="2026-10-13" />);
+    expect(html).toContain('data-behind="true"');
+    expect(html).toContain('--color-amber-ring');
+    expect(html).toContain('bg-amber-chip');
+    expect(renderStatic(<SprintProgressChip sprint={behind} today="2026-10-10" />)).not.toContain('data-behind');
   });
 });
