@@ -104,6 +104,22 @@ export const TASK_SORTS = ['position', 'priority', 'due'] as const;
 export const TaskSortSchema = z.enum(TASK_SORTS);
 export type TaskSort = z.infer<typeof TaskSortSchema>;
 
+/**
+ * A custom field named in a `sort` / `group` URL value: `field:<fieldId>` (CONTRACT "Custom fields", "Sort and group
+ * by a field"). Field ids are nanoids.
+ */
+export type FieldRef = `field:${string}`;
+const FIELD_REF_RE = /^field:[A-Za-z0-9_-]{1,64}$/;
+export const isFieldRef = (v: unknown): v is FieldRef => typeof v === 'string' && FIELD_REF_RE.test(v);
+export const FieldRefSchema = z.custom<FieldRef>(isFieldRef, { message: 'expected field:<fieldId>' });
+export const fieldRef = (fieldId: string): FieldRef => `field:${fieldId}`;
+/** The field id of a `field:<fieldId>` value, else null. */
+export const fieldRefId = (v: string | null | undefined): string | null => (isFieldRef(v) ? v.slice('field:'.length) : null);
+
+/** `GET /tasks/page` `sort`: a built-in order or `field:<fieldId>` (a custom field's value, see "Pagination"). */
+export type TaskPageSort = TaskSort | FieldRef;
+export const TaskPageSortSchema = z.union([TaskSortSchema, FieldRefSchema]);
+
 // ---------------------------------------------------------------------------
 // Estimates (CONTRACT "Estimates and actual time")
 // ---------------------------------------------------------------------------
@@ -1099,6 +1115,13 @@ export const MAX_FIELD_OPTIONS = 50;
 export const FIELD_TEXT_MAX = 2000;
 /** Max options picked in one multi-choice value. */
 export const MAX_MULTI_CHOICE = 20;
+/** Field types the paged list can sort by (`sort=field:<id>`); a multi-choice value has no single sort key. */
+export const SORTABLE_FIELD_TYPES = ['text', 'number', 'date', 'choice', 'boolean'] as const satisfies readonly FieldType[];
+export const isSortableFieldType = (type: FieldType): boolean => (SORTABLE_FIELD_TYPES as readonly string[]).includes(type);
+/** Field types the board can group by (`group=field:<id>`, one swimlane per option / true / false + one for no value). */
+export const GROUPABLE_FIELD_TYPES = ['choice', 'boolean'] as const satisfies readonly FieldType[];
+export const isGroupableFieldType = (type: FieldType): type is (typeof GROUPABLE_FIELD_TYPES)[number] =>
+  type === 'choice' || type === 'boolean';
 /** Max clauses of the `fields` task filter. */
 export const FIELD_FILTER_MAX = 5;
 
@@ -1378,6 +1401,12 @@ export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
 export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone'] as const;
 export const BoardGroupSchema = z.enum(BOARD_GROUPS);
 export type BoardGroup = z.infer<typeof BoardGroupSchema>;
+/**
+ * A `group` URL value: a built-in grouping or `field:<fieldId>` (a live choice / boolean custom field,
+ * `GROUPABLE_FIELD_TYPES`; the web falls back to `none` for an unknown, archived or other-typed field).
+ */
+export type BoardGrouping = BoardGroup | FieldRef;
+export const BoardGroupingSchema = z.union([BoardGroupSchema, FieldRefSchema]);
 /** Flat object of URL params (string values); unknown keys are rejected. */
 export const ViewQuerySchema = z.partialRecord(z.enum(VIEW_QUERY_KEYS), z.string().max(500));
 export type ViewQuery = z.infer<typeof ViewQuerySchema>;
@@ -3245,8 +3274,11 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
-  /** `position` (board order, default), `priority` or `due` (then board order); the cursor is bound to the sort. */
-  sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
+  /**
+   * `position` (board order, default), `priority` or `due` (then board order), or `field:<fieldId>` (the value of a
+   * live, sortable custom field ascending, tasks without one last, then board order); the cursor is bound to the sort.
+   */
+  sort: z.preprocess(emptyAsAbsent, TaskPageSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
 
@@ -3445,6 +3477,11 @@ export const TaskIndexEntrySchema = z.object({
   milestoneId: Id.nullable(),
   /** The task's label ids in the order of `TaskWithCounts.labels` (name, then id), [] when none (swimlane row counts in the web). */
   labelIds: z.array(Id),
+  /**
+   * Values of the live groupable custom fields (`GROUPABLE_FIELD_TYPES`: choice = option id, boolean) by field id,
+   * only fields with a value (field swimlane row counts in the web). Absent on servers older than field grouping.
+   */
+  fields: z.record(Id, z.union([z.string(), z.boolean()])).optional(),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 

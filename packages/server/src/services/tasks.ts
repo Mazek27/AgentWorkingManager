@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, sql, type SQL } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
+  fieldRefId,
+  isSortableFieldType,
   DEFAULT_PRIORITY,
   IMPORT_MAX_TASKS,
   MAX_BULK_TASKS,
@@ -19,6 +21,7 @@ import {
   type BulkDeleteTasksInput,
   type BulkTasksResult,
   type BulkUpdateTasksInput,
+  type CustomField,
   type CloneTaskInput,
   CLONE_TITLE_PREFIX,
   type Links,
@@ -481,6 +484,15 @@ export function createTasksService(
 
   /** The project's fields (archived included) when the filter has `fields` clauses; none otherwise. */
   const fieldDefsFor = (projectId: string, filter: TaskFilter) => (filter.fields?.length ? deps.fields.allOf(projectId) : []);
+
+  /** The field of `sort=field:<id>` on the paged list: a live, sortable field of the project, else InvalidInputError. */
+  const sortFieldOf = (projectId: string, fieldId: string): CustomField => {
+    const field = deps.fields.get(fieldId);
+    if (!field || field.projectId !== projectId) throw new InvalidInputError(`Invalid sort: unknown field ${fieldId}`);
+    if (field.archivedAt !== null) throw new InvalidInputError(`Invalid sort: field ${field.name} is archived`);
+    if (!isSortableFieldType(field.type)) throw new InvalidInputError(`Invalid sort: field ${field.name} (${field.type}) cannot be sorted`);
+    return field;
+  };
 
   // A replayed hook write (actor.replayed) must not make its agent look live.
   const touch = (actor: Actor) => {
@@ -1413,19 +1425,35 @@ export function createTasksService(
 
     /**
      * One page of the tasks matching `query` (CONTRACT "Pagination"): the list filters plus `orphaned` / `needsInput`
-     * (in SQL, so pages are never thinned), `sort` (board order, priority first or due date first; the trash ignores it), keyset
-     * `cursor` (InvalidInputError when malformed or from another sort), `total` of all matches.
+     * (in SQL, so pages are never thinned), `sort` (board order, priority first, due date first or a custom field's
+     * value first; the trash ignores it), keyset `cursor` (InvalidInputError when malformed or from another sort / field),
+     * `total` of all matches. A field sort must name a live sortable field of the project (InvalidInputError otherwise).
      */
     page(projectId: string, query: TaskPageQuery): TaskPage {
       deps.projects.mustGet(projectId);
       const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
-      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : sort === 'due' ? 'due' : 'board';
+      const sortFieldId = filter.deleted ? null : fieldRefId(sort);
+      const field = sortFieldId === null ? undefined : sortFieldOf(projectId, sortFieldId);
+      const order = filter.deleted
+        ? 'deleted'
+        : field
+          ? 'field'
+          : sort === 'priority'
+            ? 'priority'
+            : sort === 'due'
+              ? 'due'
+              : 'board';
       const where = and(
         taskFilterWhere(projectId, withParentRef(filter), fieldDefsFor(projectId, filter)),
         orphaned ? orphanedTask : undefined,
         needsInput ? needsInputTask : undefined,
       )!;
-      return queryTaskPage(db, where, { order, limit, cursor: cursor === undefined ? undefined : decodeTaskCursor(cursor, order) });
+      return queryTaskPage(db, where, {
+        order,
+        limit,
+        field,
+        cursor: cursor === undefined ? undefined : decodeTaskCursor(cursor, order, field),
+      });
     },
 
     /** Ids, titles, statuses and counts of the project's live tasks (archived ones with `includeArchived`). */
