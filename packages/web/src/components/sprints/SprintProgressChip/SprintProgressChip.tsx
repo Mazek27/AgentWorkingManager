@@ -1,5 +1,5 @@
 import type { SprintWithStats } from '@awm/shared';
-import { Tip } from '@/components/ui/Tooltip';
+import { Badge } from '@/components/ui/Badge';
 import { countLabel } from '@/lib/format';
 import { daysLeftLabel, formatHours, sprintProgress } from '@/lib/sprints/sprints';
 
@@ -9,7 +9,10 @@ export interface SprintProgressChipProps {
   today: string;
 }
 
-/** Compact progress of the sprint a Board filter names: `done/total · Xh/Yh · N days left` (full numbers in the tooltip). */
+/**
+ * Compact progress of the sprint a Board filter names: `done/total · Xh/Yh · N days left` (full numbers in the tooltip).
+ * A Data chip (mono + ring), not a control: `tabIndex` only lets keyboard users reach the tooltip.
+ */
 export function SprintProgressChip({ sprint, today }: SprintProgressChipProps) {
   const { stats } = sprint;
   const { countPercent, minutesPercent } = sprintProgress(stats);
@@ -20,22 +23,16 @@ export function SprintProgressChip({ sprint, today }: SprintProgressChipProps) {
     `${minutesPercent !== null ? ` (${minutesPercent}%)` : ''}` +
     `${stats.unestimated > 0 ? `, ${stats.unestimated} unestimated` : ''}, ${left}.`;
   return (
-    <Tip content={detail}>
-      <span
-        tabIndex={0}
-        aria-label={detail}
-        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-ctl border border-line-input bg-surface px-2.5 py-[7px] text-xs font-medium text-fg"
-      >
-        <span>
-          {stats.done}/{stats.total}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>
-          {formatHours(stats.doneMinutes)}/{formatHours(stats.estimatedMinutes)}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>{left}</span>
+    <Badge tone="neutral" ring mono tip={detail} tabIndex={0} aria-label={detail} className="gap-1.5">
+      <span>
+        {stats.done}/{stats.total}
       </span>
-    </Tip>
+      <span aria-hidden="true">·</span>
+      <span>
+        {formatHours(stats.doneMinutes)}/{formatHours(stats.estimatedMinutes)}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>{left}</span>
+    </Badge>
   );
 }

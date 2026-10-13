@@ -8,7 +8,6 @@ describe('Badge', () => {
     expect(BADGE_TONE_CLASSES.neutral).toBe('bg-chip text-fg-body');
     expect(BADGE_TONE_CLASSES.accent).toBe('bg-accent-chip text-accent-text');
     expect(BADGE_TONE_CLASSES.purple).toBe('bg-purple-chip text-purple-text');
-    expect(BADGE_TONE_CLASSES['purple-solid']).toBe('bg-purple text-white');
     expect(BADGE_TONE_CLASSES.amber).toBe('bg-amber-chip text-amber-text');
     expect(BADGE_TONE_CLASSES.green).toBe('bg-green-chip text-green-text');
     expect(BADGE_TONE_CLASSES.red).toBe('bg-red-bg text-red-text');
@@ -37,7 +36,7 @@ describe('Badge', () => {
 
   it('a className override wins (cn) and `tip` becomes a tooltip trigger', () => {
     const html = renderToStaticMarkup(
-      <Badge tone="purple-solid" semantic className="px-2.5 py-0.5" tip="3 open questions">
+      <Badge tone="purple" solid semantic className="px-2.5 py-0.5" tip="3 open questions">
         3
       </Badge>,
     );

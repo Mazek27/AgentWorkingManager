@@ -16,6 +16,7 @@ import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { PrRollupChip } from '@/components/tasks/PrRollupChip';
+import { ReviewVerdictChip } from '@/components/tasks/ReviewVerdictChip';
 import { Badge } from '@/components/ui/Badge';
 import { Icon } from '@/components/ui/Icon';
 import { agentState } from '@/lib/agents/agents';
@@ -127,6 +128,7 @@ export function TaskChips({
       {/* State */}
       {task.prCount > 0 && <PrRollupChip state={task.prState} checks={task.prChecks} />}
       <GateChip check={task.gateCheck} gates={projectGates} />
+      <ReviewVerdictChip check={task.gateCheck} />
       {/* Data */}
       <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />
       <DueChip task={task} only="data" />
