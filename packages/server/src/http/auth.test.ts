@@ -71,8 +71,8 @@ describe('authGuard', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(await res.json()).toEqual({ status: 'ok', name: 'awm', serverVersion: expect.any(String), protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true, email: false },
-      // Semantic-search state: flags and counts only (no error text, no URL).
-      embeddings: { enabled: expect.any(Boolean), model: expect.any(String), ready: expect.any(Boolean), pending: expect.any(Number), embedded: expect.any(Number) } });
+      // Semantic-search state: the two flags only (no model, counts, error text or URL).
+      embeddings: { enabled: expect.any(Boolean), ready: expect.any(Boolean) } });
     expect((await app.request('/api/health', { method: 'POST' })).status).not.toBe(200);
     expect((await app.request('/api/health', { headers: { host: 'evil.example' } })).status).toBe(403);
     // also without a token configured

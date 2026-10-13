@@ -36,7 +36,7 @@ import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { createServices, registerAgentResult, type Services } from '../services/index.js';
-import { healthRoutes } from './routes/meta.js';
+import { healthRoutes, metaRoutes } from './routes/meta.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
@@ -714,10 +714,10 @@ describe('CSRF guard', () => {
     const res = await app.request('/api/meta');
     expect(res.status).toBe(200);
     const body = MetaSchema.parse(await res.json());
-    expect(body).toEqual({ name: 'awm', serverVersion: pkg.version, protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true, email: false } });
+    expect(body).toMatchObject({ name: 'awm', serverVersion: pkg.version, protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true, email: false } });
   });
 
-  it('GET /api/health adds the embeddings state without calling the model', async () => {
+  it('GET /api/health shows only the embeddings flags, GET /api/meta the full state, without calling the model', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     try {
       const res = await app.request('/api/health');
@@ -726,9 +726,11 @@ describe('CSRF guard', () => {
       const body = HealthSchema.parse(await res.json());
       const s = services.embeddings.status();
       expect(body.status).toBe('ok');
-      expect(body.embeddings).toEqual({ enabled: s.enabled, model: s.model, ready: false, pending: s.pending, embedded: 0 });
-      // Only the five public fields: no mode, dims or error text on the unauthenticated probe.
-      expect(Object.keys(body.embeddings!).sort()).toEqual(['embedded', 'enabled', 'model', 'pending', 'ready']);
+      // Only the two flags: no model name, doc counts, mode, dims or error text on the unauthenticated probe.
+      expect(body.embeddings).toEqual({ enabled: s.enabled, ready: false });
+      expect(Object.keys(body.embeddings!).sort()).toEqual(['enabled', 'ready']);
+      const meta = MetaSchema.parse(await (await app.request('/api/meta')).json());
+      expect(meta.embeddings).toEqual({ enabled: s.enabled, model: s.model, ready: false, pending: s.pending, embedded: 0 });
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       fetchSpy.mockRestore();
@@ -748,7 +750,9 @@ describe('CSRF guard', () => {
     expect(body).not.toHaveProperty('embeddings');
     const state = { enabled: true, model: 'bge-m3', ready: true, pending: 2, embedded: 40 };
     const ok = await healthRoutes(undefined, undefined, () => state).request('/');
-    expect(HealthSchema.parse(await ok.json()).embeddings).toEqual(state);
+    expect(HealthSchema.parse(await ok.json()).embeddings).toEqual({ enabled: true, ready: true });
+    const meta = await metaRoutes(undefined, () => state).request('/');
+    expect(MetaSchema.parse(await meta.json()).embeddings).toEqual(state);
   });
 
   it('GET /api/meta rejects foreign Host', async () => {
