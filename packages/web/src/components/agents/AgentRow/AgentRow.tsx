@@ -24,7 +24,7 @@ export interface AgentRowData {
 }
 
 /** Column template shared by the header and the rows (`Agent · Project · State · Current task · Session · Last seen`). */
-export const AGENT_GRID = 'grid grid-cols-[180px_170px_130px_minmax(0,1fr)_100px_100px] gap-4 px-[18px]';
+export const AGENT_GRID = 'grid grid-cols-[200px_120px_130px_minmax(0,1fr)_90px_90px] gap-4 px-[18px]';
 
 const STATE_UI: Record<AgentRowState, { label: string; className: string }> = {
   live: { label: 'Live', className: 'text-green-deep' },
@@ -100,7 +100,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
             </span>
             {asked ??
               (task.status === 'in_progress' && task.subtaskCounts.total > 0 ? (
-                <ProgressBar counts={task.subtaskCounts} className="max-w-[220px]" />
+                <ProgressBar counts={task.subtaskCounts} className="w-[160px]" />
               ) : null)}
           </>
         ) : (
