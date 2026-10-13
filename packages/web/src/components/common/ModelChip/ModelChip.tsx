@@ -10,20 +10,22 @@ import { cn } from '@/lib/utils';
  */
 export function ModelChip({
   model,
+  count,
   tip,
   className,
   ...rest
-}: { model: string; tip?: ReactNode; className?: string } & Omit<ComponentProps<'span'>, 'title' | 'className' | 'children'>) {
+}: { model: string; /** Renders `sonnet ×4`. */ count?: number; tip?: ReactNode; className?: string } & Omit<ComponentProps<'span'>, 'title' | 'className' | 'children'>) {
+  const label = count == null ? model : `${model} ×${count}`;
   if (isSubtaskModel(model)) {
     return (
       <Badge mono ring tone={model} icon={<ModelMeter model={model} />} tip={tip} className={cn('font-medium', className)} {...rest}>
-        {model}
+        {label}
       </Badge>
     );
   }
   return (
     <Badge mono ring tone="neutral" tip={tip} className={className} {...rest}>
-      {model}
+      {label}
     </Badge>
   );
 }
