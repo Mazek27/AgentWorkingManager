@@ -1,4 +1,5 @@
 import {
+  CreateInviteInput,
   CreateUserInput,
   PROJECT_MEMBER_ROLES,
   PROJECT_VISIBILITIES,
@@ -117,6 +118,26 @@ export function userRevoke(s: Services, name: string, project: string): UserCmdR
   const p = projectByName(s, project);
   s.access.removeMember(p.id, user.id);
   return ok([`revoked ${user.name} from ${p.name}`]);
+}
+
+/**
+ * `awm user invite [--role r] [--project name...] [--email addr]`: creates a single-use invite (as the anonymous
+ * owner) and prints the link, the only place the token appears.
+ */
+export function userInvite(
+  s: Services,
+  opts: { role: UserRole; projects: string[]; email?: string },
+  baseUrl: string,
+): UserCmdResult {
+  const projectIds = [...new Set(opts.projects.map((n) => projectByName(s, n).id))];
+  const input = CreateInviteInput.safeParse({ role: opts.role, projectIds, email: opts.email });
+  if (!input.success) return { lines: [z.prettifyError(input.error)], exitCode: 2 };
+  const { invite, linkPath } = s.invites.create(input.data);
+  const scope = opts.projects.length ? ` in ${opts.projects.map((n) => projectByName(s, n).name).join(', ')}` : '';
+  return ok([
+    `invite for ${invite.role}${scope}${invite.email ? ` (${invite.email})` : ''}, expires ${invite.expiresAt}`,
+    `invite link: ${baseUrl.replace(/\/+$/, '')}${linkPath}`,
+  ]);
 }
 
 /** `awm user access <project> [--visibility open|restricted]`: optionally switches visibility, prints the members. */

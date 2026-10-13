@@ -6,6 +6,7 @@ import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_S, AuthLoginInput, type AuthMe } from 
 import type { AuthConfig } from '../auth/config.js';
 import { isLoopbackAddress } from '../net.js';
 import { currentUser, runAsUser } from '../services/request-user.js';
+import type { InvitesService } from '../services/invites.js';
 import type { UsersService } from '../services/users.js';
 import { isWebSocketUpgrade } from './csrf.js';
 import { isHealthRequest } from './routes/meta.js';
@@ -57,6 +58,17 @@ export type UserAuthenticator = Pick<UsersService, 'authenticate' | 'hasActiveUs
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
+const PUBLIC_INVITE_PREVIEW = /^\/api\/invites\/[^/]+$/;
+const PUBLIC_INVITE_ACCEPT = /^\/api\/invites\/[^/]+\/accept$/;
+
+/**
+ * The two public invite routes (CONTRACT "Invites"): `GET /api/invites/:token` (preview) and
+ * `POST /api/invites/:token/accept`. `GET /api/invites` and `POST /api/invites` (list / create) are not public.
+ */
+export function isPublicInviteRequest(method: string, path: string): boolean {
+  return (method === 'GET' && PUBLIC_INVITE_PREVIEW.test(path)) || (method === 'POST' && PUBLIC_INVITE_ACCEPT.test(path));
+}
+
 /** True for the requests a `viewer` may not make: writes on `/api/*` (except `/api/auth`, `/api/push`) and anything on `/mcp`. */
 function viewerForbidden(method: string, path: string): boolean {
   if (path === '/mcp' || path.startsWith('/mcp/')) return true;
@@ -74,6 +86,7 @@ function viewerForbidden(method: string, path: string): boolean {
  * `GET /api/health`, or (unless `requireLoopback`) from a loopback peer; anything else -> 401 + `WWW-Authenticate`
  * (a WebSocket upgrade of `GET /api/ws` instead passes anonymously, marked for a 4401 close: `isUnauthorizedUpgrade`).
  * Without a server token every request passes and an unknown credential is ignored (anonymous).
+ * The public invite routes (`isPublicInviteRequest`) always pass and run anonymously, whatever credential they carry.
  */
 export function createAuthGuard(
   cfg: AuthConfig,
@@ -84,6 +97,8 @@ export function createAuthGuard(
   return async (c, next) => {
     if (c.req.method === 'OPTIONS') return next();
     const p = c.req.path;
+    // An invitee has no credential yet; a stale cookie of another user must not change who accepts.
+    if (isPublicInviteRequest(c.req.method, p)) return runAsUser(null, () => next());
     const presented = bearerToken(c.req.header('authorization')) ?? (p.startsWith('/api/') ? getCookie(c, AUTH_COOKIE) : undefined);
     const user = presented !== undefined && opts.users ? opts.users.authenticate(presented) : null;
     if (expected !== null && user === null) {
@@ -113,13 +128,24 @@ export function canManageUsers(): boolean {
   return user === null || user.role === 'admin';
 }
 
+/** Sets the HttpOnly `awm_token` cookie (SameSite=Strict, Path=/api, 30 days; `Secure` on https). */
+export function setAuthCookie(c: Context, value: string): void {
+  setCookie(c, AUTH_COOKIE, value, {
+    httpOnly: true,
+    sameSite: 'Strict',
+    path: '/api',
+    maxAge: AUTH_COOKIE_MAX_AGE_S,
+    secure: new URL(c.req.url).protocol === 'https:',
+  });
+}
+
 /**
  * `POST /api/auth {token}`: the server token or an active user's token -> 204 + the HttpOnly `awm_token` cookie
  * (SameSite=Strict, Path=/api, 30 days; `Secure` on https); a wrong one -> 401; neither a server token nor any user
  * -> 404. Lets the browser's WebSocket authenticate. `DELETE /api/auth` clears the cookie (sign out).
- * `GET /api/auth/me` -> the signed-in user (AuthMe).
+ * `GET /api/auth/me` -> the signed-in user (AuthMe); `canInvite` from the invites service (false without it).
  */
-export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator) {
+export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator, invites?: Pick<InvitesService, 'canInvite'>) {
   const app = new Hono();
   const expected = cfg.token === null ? null : digest(cfg.token);
   app.post('/', async (c) => {
@@ -128,13 +154,7 @@ export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator) {
     const value = token.trim();
     const ok = (expected !== null && tokenMatches(value, expected)) || (users?.authenticate(value) ?? null) !== null;
     if (!ok) return unauthorized(c, 'Invalid token');
-    setCookie(c, AUTH_COOKIE, value, {
-      httpOnly: true,
-      sameSite: 'Strict',
-      path: '/api',
-      maxAge: AUTH_COOKIE_MAX_AGE_S,
-      secure: new URL(c.req.url).protocol === 'https:',
-    });
+    setAuthCookie(c, value);
     return c.body(null, 204);
   });
   app.delete('/', (c) => {
@@ -147,6 +167,7 @@ export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator) {
       user: current && users ? users.get(current.id) : null,
       authRequired: expected !== null,
       canManageUsers: canManageUsers(),
+      canInvite: invites?.canInvite() ?? false,
     };
     return c.json(me);
   });

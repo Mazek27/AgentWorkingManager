@@ -32,6 +32,12 @@ export const keys = {
   me: () => ['me'] as const,
   /** Named users (`GET /api/users`). */
   users: () => ['users'] as const,
+  /** `GET /api/meta` (feature flags). */
+  meta: () => ['meta'] as const,
+  /** Invites for the Users page (`GET /api/invites`). */
+  invites: () => ['invites'] as const,
+  /** Public invite preview (`GET /api/invites/:token`). */
+  invitePreview: (token: string) => ['invite-preview', token] as const,
   /** Every (user, project) membership the caller can see (`GET /api/users/memberships`): child of users(). */
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`?includeRemoved=true`): child of agents(), so `agent.changed` refetches it. */

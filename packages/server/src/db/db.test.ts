@@ -78,6 +78,7 @@ describe('openDb / migrations', () => {
         '_migrations',
         'activity',
         'agents',
+        'invites',
         'labels',
         'message_cursors',
         'messages',
@@ -1431,6 +1432,56 @@ describe('migration 0045_project_access', () => {
     expect(services.projects.get('q')).toMatchObject({ visibility: 'open' });
     const reg = services.agents.register({ name: 'a1', project: 'fresh' });
     expect(reg.project.visibility).toBe('open');
+    sqlite.close();
+  });
+});
+
+describe('migration 0049_invites', () => {
+  it('adds the invites table (role CHECK, unique token_hash, project_ids default []) to a DB with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0049'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite
+      .prepare('INSERT INTO users (id, name, token_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run('u', 'alice', 'hash-u', 'admin', ts);
+
+    const upTo0049 = MIGRATIONS.filter((m) => m.id < '0050');
+    expect(runMigrations(sqlite, upTo0049)).toEqual(['0049_invites']);
+    expect(runMigrations(sqlite, upTo0049)).toEqual([]);
+
+    const insert = sqlite.prepare(
+      'INSERT INTO invites (id, token_hash, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    insert.run('i1', 'hash-1', 'member', 'u', ts, ts);
+    expect(sqlite.prepare('SELECT * FROM invites WHERE id = ?').get('i1')).toEqual({
+      id: 'i1',
+      token_hash: 'hash-1',
+      role: 'member',
+      project_ids: '[]',
+      email: null,
+      created_by: 'u',
+      created_at: ts,
+      expires_at: ts,
+      used_at: null,
+      used_by_user_id: null,
+      revoked_at: null,
+    });
+    expect(() => insert.run('i2', 'hash-2', 'owner', null, ts, ts)).toThrow(/CHECK/);
+    expect(() => insert.run('i3', 'hash-1', 'viewer', null, ts, ts)).toThrow(/UNIQUE/);
+    expect(() => insert.run('i4', 'hash-4', 'viewer', 'nobody', ts, ts)).toThrow(/FOREIGN KEY/);
+    insert.run('i5', 'hash-5', 'admin', null, ts, ts);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'invites'").pluck().all();
+    expect(indexes).toContain('invites_token_hash_uq');
+    sqlite.close();
+  });
+
+  it('exists on a fresh DB and maps through the drizzle schema', () => {
+    const { db, sqlite } = openDb(':memory:');
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0049_invites')).toBeTruthy();
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.insert(schema.invites).values({ id: 'i', tokenHash: 'h', role: 'viewer', createdAt: ts, expiresAt: ts }).run();
+    expect(db.select().from(schema.invites).get()).toMatchObject({ id: 'i', projectIds: [], email: null, createdBy: null });
     sqlite.close();
   });
 });

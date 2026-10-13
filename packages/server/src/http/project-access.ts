@@ -36,6 +36,7 @@ const NOT_AN_ID = new Set(['/api/agents/register']);
 export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/auth/*',
   'ALL /api/users/*',
+  'ALL /api/invites/*',
   'ALL /api/health/*',
   'ALL /api/meta/*',
   'ALL /api/push/*',

@@ -996,4 +996,27 @@ ALTER TABLE tasks ADD COLUMN sprint_id TEXT REFERENCES sprints(id) ON DELETE SET
 CREATE INDEX IF NOT EXISTS tasks_project_sprint_idx ON tasks(project_id, sprint_id);
 `,
   },
+  {
+    // Invite links (CONTRACT "Invites"): single-use, expiring links that create a user with a role and project
+    // memberships. Only the sha256 hex of the token is stored (rotated by resend); the status is derived at read.
+    // `project_ids` is a JSON array without FK (a deleted project is skipped on accept). Additive (expand-safe): a new
+    // table only, the old colour never touches it. No backfill.
+    id: '0049_invites',
+    sql: `
+CREATE TABLE IF NOT EXISTS invites (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),
+  project_ids TEXT NOT NULL DEFAULT '[]',
+  email TEXT,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  used_by_user_id TEXT REFERENCES users(id),
+  revoked_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS invites_token_hash_uq ON invites(token_hash);
+`,
+  },
 ];
