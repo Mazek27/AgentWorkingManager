@@ -26,8 +26,9 @@ describe('openDb / migrations', () => {
       .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
 
-    expect(runMigrations(sqlite)).toEqual(['0044_task_due_date']);
-    expect(runMigrations(sqlite)).toEqual([]);
+    const upTo0044 = MIGRATIONS.filter((m) => m.id < '0045');
+    expect(runMigrations(sqlite, upTo0044)).toEqual(['0044_task_due_date']);
+    expect(runMigrations(sqlite, upTo0044)).toEqual([]);
     const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'due_date');
     expect(col).toMatchObject({ name: 'due_date', notnull: 0 });
     expect(sqlite.prepare('SELECT due_date FROM tasks WHERE id = ?').get('t0')).toEqual({ due_date: null });
