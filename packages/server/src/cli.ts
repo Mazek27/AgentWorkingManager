@@ -396,6 +396,27 @@ user
   });
 
 user
+  .command('invite')
+  .description('Create a single-use invite link (expires; shown once) for a new user')
+  .option('--role <role>', 'admin | member | viewer', 'member')
+  .option('--project <name...>', 'project(s) the new user joins (member role on each)')
+  .option('--email <addr>', 'address the invite is meant for (recorded; sent only by the running server)')
+  .option('--url <url>', 'board URL for the link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)')
+  .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (opts: { role: string; project?: string[]; email?: string; url?: string; db?: string }) => {
+    const m = await import('./cli/user-cmd.js');
+    let role;
+    try {
+      role = m.parseRole(opts.role);
+    } catch (err) {
+      console.error((err as Error).message);
+      process.exitCode = 2;
+      return;
+    }
+    await runAccess(opts.db, (mod, s) => mod.userInvite(s, { role, projects: opts.project ?? [], email: opts.email }, boardUrl(opts.url)));
+  });
+
+user
   .command('list')
   .description('List the users (name, role, state)')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
