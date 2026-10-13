@@ -18,7 +18,7 @@ describe('AgentPauseBadge', () => {
     const html = renderStatic(<AgentPauseBadge agent={agent} now={NOW} />);
     expect(html).toContain('>paused<');
     expect(html).toContain('bg-amber-chip');
-    expect(html).toContain('font-semibold');
+    expect(html).not.toContain('font-semibold');
     expect(html).toContain('<svg');
   });
 

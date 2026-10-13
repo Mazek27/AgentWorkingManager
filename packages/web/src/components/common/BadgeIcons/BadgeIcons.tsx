@@ -95,3 +95,30 @@ export function ModelMeter({ model, className }: IconProps & { model: SubtaskMod
     </svg>
   );
 }
+
+/** Agent stopping. */
+export function StopIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <rect x="3" y="3" width="6" height="6" rx="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Worker run merged / done. */
+export function CheckIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <path d="M2.5 6.4l2.4 2.4 4.6-5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Worker run failed. */
+export function CrossIcon({ className }: IconProps) {
+  return (
+    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
+      <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+    </svg>
+  );
+}

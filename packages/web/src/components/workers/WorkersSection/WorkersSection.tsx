@@ -12,7 +12,7 @@ import { cardVariants } from '@/components/ui/Card';
 import { eyebrowClass } from '@/components/ui/Eyebrow';
 import { Toggle } from '@/components/ui/Toggle';
 import { WorkerPhaseChip } from '@/components/workers/WorkerPhaseChip';
-import { agentRowState, agentStateTitle, type AgentRowState } from '@/lib/agents/agents';
+import { agentRowState, agentRowStateTitle, type AgentRowState } from '@/lib/agents/agents';
 import { taskPath } from '@/lib/nav/hrefs';
 import { maxAttempts } from '@/lib/workers/workers';
 
@@ -99,7 +99,7 @@ function WorkerRow({ worker, now }: { worker: Worker; now: number }) {
         </span>
       </span>
       <span className={`flex items-center gap-2 font-semibold ${ui.className}`}>
-        {!stopped && <LiveDot state={state} label={agentStateTitle(agent, now)} emphasis />}
+        {!stopped && <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis />}
         {ui.label}
       </span>
       <RelativeTime iso={agent.lastSeenAt} now={now} className="text-muted" />
