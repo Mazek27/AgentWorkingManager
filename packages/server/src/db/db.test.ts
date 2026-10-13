@@ -103,6 +103,8 @@ describe('openDb / migrations', () => {
         'leases',
         'webhook_deliveries',
         'webhooks',
+        'worker_runs',
+        'workers',
       ]),
     );
     expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
@@ -169,6 +171,53 @@ describe('migration 0046_task_relations', () => {
     sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('a');
     expect(sqlite.prepare('SELECT COUNT(*) FROM task_relations').pluck().get()).toBe(0);
     expect(runMigrations(sqlite, upTo0046)).toEqual([]);
+    sqlite.close();
+  });
+});
+
+describe('migration _workers', () => {
+  it('adds workers + worker_runs (no CHECKs) and their indexes to a DB with data; drizzle round-trips; cascades; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    const mine = MIGRATIONS.find((m) => m.id.endsWith('_workers'))!;
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
+      .run('a', 'worker-host-1', 'p', ts, ts);
+    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+
+    expect(runMigrations(sqlite, [mine])).toEqual([mine.id]);
+    expect(runMigrations(sqlite, [mine])).toEqual([]);
+    expect(runMigrations(sqlite)).toEqual([]);
+
+    const tableSql = sqlite
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name IN ('workers', 'worker_runs')")
+      .pluck()
+      .all() as string[];
+    expect(tableSql).toHaveLength(2);
+    for (const s of tableSql) expect(s).not.toMatch(/CHECK/);
+    const idx = (name: string) => sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?").pluck().get(name);
+    expect(idx('idx_worker_runs_task')).toMatch(/worker_runs\s*\(\s*task_id\s*,\s*started_at\s*\)/);
+    expect(idx('idx_worker_runs_open')).toMatch(/\(\s*agent_id\s*\)\s*WHERE outcome IS NULL/);
+
+    const db = drizzle(sqlite, { schema }) as Db;
+    db.insert(schema.workers).values({ agentId: 'a', projectId: 'p', host: 'host', slot: 1, version: '1.0.0', startedAt: ts }).run();
+    db.insert(schema.workerRuns)
+      .values({ id: 'r1', agentId: 'a', projectId: 'p', taskId: 't', attempt: 1, phase: 'claim', phaseAt: ts, startedAt: ts })
+      .run();
+    expect(db.select().from(schema.workers).all()).toEqual([
+      { agentId: 'a', projectId: 'p', host: 'host', slot: 1, pid: null, version: '1.0.0', labelId: null, config: {}, startedAt: ts, stoppedAt: null },
+    ]);
+    expect(db.select().from(schema.workerRuns).all()[0]).toMatchObject({ outcome: null, escalated: false, lastOutputAt: null, prUrl: null });
+    // Any phase string is accepted by the DB (zod validates).
+    sqlite.prepare("UPDATE worker_runs SET phase = 'future_phase' WHERE id = 'r1'").run();
+
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM worker_runs').pluck().get()).toBe(0);
+    sqlite.prepare('DELETE FROM agents WHERE id = ?').run('a');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM workers').pluck().get()).toBe(0);
     sqlite.close();
   });
 });
