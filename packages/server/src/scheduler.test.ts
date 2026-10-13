@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { projectDigestJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
-import type { DigestRunResult, RunDueResult } from './services/index.js';
+import { projectDigestJob, projectReviewJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import type { DigestRunResult, ReviewRunResult, RunDueResult } from './services/index.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -118,5 +118,27 @@ describe('projectDigestJob', () => {
     runDue.mockReturnValue({ sent: [], skipped: [], failed: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('projectReviewJob', () => {
+  it('runs the due reviews at the tick time, logs the count and reports failures', () => {
+    const at = new Date('2026-10-12T07:00:00.000Z');
+    const result: ReviewRunResult = {
+      ran: [{ projectId: 'p1', total: 3, messageId: 'm1' }],
+      failed: [{ projectId: 'p3', error: new Error('boom'), failures: 10, disabled: true }],
+    };
+    const runDue = vi.fn(() => result);
+    const log = vi.fn();
+    const onError = vi.fn();
+    const job = projectReviewJob({ runDue }, { log, onError });
+    expect(job.name).toBe('project-review');
+    job.run(at);
+    expect(runDue).toHaveBeenCalledWith(at);
+    expect(log).toHaveBeenCalledWith('[awm] ran 1 board review(s)');
+    expect(onError).toHaveBeenCalledWith('[awm] board review of p3 failed; turned off after 10 failures in a row', result.failed[0]!.error);
+    runDue.mockReturnValue({ ran: [], failed: [] });
+    job.run(at);
+    expect(log).toHaveBeenCalledTimes(1);
   });
 });

@@ -4,7 +4,6 @@ import {
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
   SCHEDULE_AUTO_DISABLE_AFTER,
-  NOT_ORPHANABLE_STATUSES,
   STATUSES,
   resolveChangelogRange,
   type DigestNotice,
@@ -26,6 +25,7 @@ import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
 import { scheduleRetryDelayMs } from './schedules.js';
 import { renderDigestMarkdown } from './digest-markdown.js';
 import type { ProjectsService } from './projects.js';
+import { orphanedTasks } from './orphaned.js';
 import { parseSummary } from './task-queries.js';
 import type { WebhooksService } from './webhooks.js';
 
@@ -260,22 +260,7 @@ export function createDigestService(
     };
   }
 
-  function orphanedSection(projectId: string): ProjectDigest['orphaned'] {
-    // A task in review is never orphaned (CONTRACT "Review gate"), like a done one.
-    const stale = and(live(projectId), notInArray(tasks.status, [...NOT_ORPHANABLE_STATUSES]), isNotNull(agents.staleAt));
-    return {
-      total: db.select({ n: count() }).from(tasks).innerJoin(agents, eq(agents.id, tasks.assignedAgentId)).where(stale).get()?.n ?? 0,
-      items: db
-        .select({ taskId: tasks.id, title: tasks.title, agentName: agents.name, staleSince: agents.staleAt })
-        .from(tasks)
-        .innerJoin(agents, eq(agents.id, tasks.assignedAgentId))
-        .where(stale)
-        .orderBy(asc(agents.staleAt), asc(tasks.id))
-        .limit(listMax)
-        .all()
-        .map((o) => ({ ...o, staleSince: o.staleSince! })),
-    };
-  }
+  const orphanedSection = (projectId: string): ProjectDigest['orphaned'] => orphanedTasks(db, projectId, listMax);
 
   function agentsSection(projectId: string, since: string, until: string, closed: Array<{ completedBy: string | null }>): ProjectDigest['agents'] {
     const inWindow = and(

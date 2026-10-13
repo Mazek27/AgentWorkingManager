@@ -4,6 +4,7 @@ import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
 import { createDigestService, type DigestConfig } from './digest.js';
+import { createReviewService, type ReviewConfig } from './review.js';
 import { createContext } from './context.js';
 import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
@@ -38,6 +39,7 @@ export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, S
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
+export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
@@ -74,6 +76,8 @@ export type ServicesConfig = AgentsConfig & {
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
   digest?: DigestConfig;
+  /** Board review (clock injectable for tests). */
+  review?: ReviewConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -116,6 +120,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
+  const review = createReviewService(ctx, { activity, projects, messages }, config.review);
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
   const push = createPushService(ctx);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
@@ -142,6 +147,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     timeline,
     changelog,
     digest,
+    review,
     trash,
     timeTravel,
     webhooks,
