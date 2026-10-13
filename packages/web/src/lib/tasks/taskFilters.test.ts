@@ -71,6 +71,14 @@ describe('taskFilters: group', () => {
     expect(clearFiltersPatch()).not.toHaveProperty('group');
     expect(applyFilterPatch(new URLSearchParams('group=agent&q=x'), clearFiltersPatch()).toString()).toBe('group=agent');
   });
+
+  it('group=sprint parses, round-trips and is kept by effectiveGroup', () => {
+    const f = parseFilters(new URLSearchParams('group=sprint&sprint=active'));
+    expect(f.group).toBe('sprint');
+    expect(toSearchParams(f).get('group')).toBe('sprint');
+    expect(effectiveGroup('sprint', [])).toBe('sprint');
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, group: 'sprint' })).toBe(false);
+  });
 });
 
 describe('taskFilters: priority and sort', () => {

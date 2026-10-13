@@ -1074,7 +1074,7 @@ export function queryTaskPage(
 
 /**
  * The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt/priority/
- * assignedAgentId/parentId (effective: null while the parent is in the trash)/milestoneId/labelIds (label order of
+ * assignedAgentId/parentId (effective: null while the parent is in the trash)/milestoneId/sprintId (null = backlog)/labelIds (label order of
  * `TaskWithCounts.labels`, one extra query)/fields (values of the live choice and boolean fields, one extra query),
  * with counts.
  */
@@ -1089,6 +1089,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       assignedAgentId: tasks.assignedAgentId,
       parentId: liveParent.id,
       milestoneId: tasks.milestoneId,
+      sprintId: tasks.sprintId,
       orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
       needsInput: sql<number>`CASE WHEN ${needsInputTask} THEN 1 ELSE 0 END`,
     })
@@ -1109,7 +1110,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     if (r.archivedAt) counts.archived += 1;
   }
   return {
-    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId, milestoneId }) => ({
+    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId, milestoneId, sprintId }) => ({
       id,
       title,
       status,
@@ -1118,6 +1119,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       assignedAgentId,
       parentId: parentId ?? null,
       milestoneId: milestoneId ?? null,
+      sprintId: sprintId ?? null,
       labelIds: (labelsOf.get(id) ?? []).map((l) => l.id),
       fields: fieldsOf.get(id) ?? {},
     })),
