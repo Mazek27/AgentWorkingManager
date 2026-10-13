@@ -171,6 +171,7 @@ describe('shared GitHub helpers', () => {
       agentCleanup: { enabled: false, idleMinutes: 60, onTaskDone: true },
       wipLimit: 0,
       reviewRequired: false,
+      visibility: 'open',
       createdAt: 'x',
       updatedAt: 'x',
     };

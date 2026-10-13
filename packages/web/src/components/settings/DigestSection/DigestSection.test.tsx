@@ -16,6 +16,7 @@ const project: Project = {
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   wipLimit: 0,
   reviewRequired: false,
+  visibility: 'open',
   prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
