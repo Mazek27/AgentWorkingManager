@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { useProjectQuestions, useSprints, useWorkers } from '@/api/queries';
 import { BoardFilters } from '@/components/board/BoardFilters';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
+import { MobileColumnSwitcher } from '@/components/board/MobileColumnSwitcher';
 import { EmptyState } from '@/components/common/EmptyState';
 import { LoadMore } from '@/components/common/LoadMore';
 import { Loading } from '@/components/common/Loading';
@@ -16,6 +17,7 @@ import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { ViewBar } from '@/components/views/ViewBar';
 import { useBoardGroupPref } from '@/hooks/useBoardGroupPref';
 import { useHiddenColumns } from '@/hooks/useHiddenColumns';
+import { useMobileColumn } from '@/hooks/useMobileColumn';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
 import { runsByTask } from '@/lib/workers/workers';
@@ -78,6 +80,8 @@ function LiveBoard() {
   const workerRuns = useMemo(() => runsByTask(workers.data), [workers.data]);
   const archive = useDisclosure();
   const columnsPref = useHiddenColumns(projectId);
+  // The phone board shows one column at a time (`?column=`, auto-picked while absent).
+  const [mobileColumn, setMobileColumn] = useMobileColumn(statuses, columnsPref.hidden, totals);
   // The chosen grouping is remembered per browser and restored on a bare Board entry (useDefaultViewRedirect).
   const groupPref = useBoardGroupPref(projectId);
   const changeFilters: FilterChange = (patch, opts) => {
@@ -91,7 +95,7 @@ function LiveBoard() {
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
       <FieldDefsContext.Provider value={pt.fields.data ?? NO_FIELDS}>
       <ProjectGatesContext.Provider value={project.gates ?? null}>
-      <div className="flex flex-col gap-[18px]">
+      <div className="flex flex-col gap-[18px] max-md:pb-16">
         <div className="-mt-1.5">
           <ViewBar projectId={projectId} tab="board" />
         </div>
@@ -141,6 +145,7 @@ function LiveBoard() {
                   laneIndex={pt.filtersActive ? undefined : pt.index.data?.tasks}
                   statuses={statuses}
                   hidden={columnsPref.hidden}
+                  mobileColumn={mobileColumn}
                   onHide={columnsPref.hide}
                   onShow={columnsPref.show}
                   onLoadMore={(status) => columns[status].fetchNextPage()}
@@ -164,6 +169,16 @@ function LiveBoard() {
               </div>
             )}
           </div>
+        )}
+
+        {!trash.open && feed.loaded && !pt.fieldGroupPending && (feed.total > 0 || !filtersActive) && (
+          <MobileColumnSwitcher
+            statuses={statuses}
+            hidden={columnsPref.hidden}
+            totals={totals}
+            value={mobileColumn}
+            onChange={setMobileColumn}
+          />
         )}
 
         <ArchiveDoneDialog projectId={projectId} count={pt.archivableCount} {...archive.dialogProps} />
