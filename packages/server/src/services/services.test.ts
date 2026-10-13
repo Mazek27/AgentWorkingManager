@@ -1810,17 +1810,24 @@ describe('messages', () => {
     const { project, alice, bob } = setup();
     svc.messages.post({ projectId: project.id, text: 'one', agentId: alice.id });
     expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['one']);
-    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0 });
+    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0, nextCursor: null });
     svc.messages.post({ projectId: project.id, text: 'two', agentId: alice.id });
     expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['two']);
   });
 
-  it('read with limit returns the newest N with skipped and moves the cursor to the newest', () => {
+  it('read with limit returns the newest N with skipped and a nextCursor; the cursor moves only when the walk ends', () => {
     const { project, alice, bob } = setup();
     for (let i = 1; i <= 5; i++) svc.messages.post({ projectId: project.id, text: `m${i}`, agentId: alice.id });
     const r = svc.messages.read({ agentId: bob.id, limit: 2 });
     expect(texts(r)).toEqual(['m4', 'm5']);
     expect(r.skipped).toBe(3);
+    expect(r.nextCursor).toEqual(expect.any(String));
+    // Older unread messages are still unread until the walk reaches them.
+    expect(svc.messages.unreadCount(bob.id)).toBe(5);
+    const r2 = svc.messages.read({ agentId: bob.id, limit: 2, cursor: r.nextCursor! });
+    expect([texts(r2), r2.skipped]).toEqual([['m2', 'm3'], 1]);
+    const r3 = svc.messages.read({ agentId: bob.id, limit: 2, cursor: r2.nextCursor! });
+    expect([texts(r3), r3.skipped, r3.nextCursor]).toEqual([['m1'], 0, null]);
     expect(svc.messages.unreadCount(bob.id)).toBe(0);
   });
 
@@ -1845,7 +1852,10 @@ describe('messages', () => {
       (sqlite.prepare('SELECT last_read_seq FROM message_cursors WHERE agent_id = ?').pluck().get(bob.id) as number) ?? 0;
     const seen: number[] = [];
     for (const t of ['a', 'b', 'c']) svc.messages.post({ projectId: project.id, text: t, agentId: alice.id });
-    svc.messages.read({ agentId: bob.id, limit: 1 });
+    // Walk the unread messages one page at a time; the cursor moves when the last page is read.
+    let next: string | null | undefined;
+    do next = svc.messages.read({ agentId: bob.id, limit: 1, ...(next ? { cursor: next } : {}) }).nextCursor;
+    while (next);
     seen.push(cursor());
     // History reads (any since) never touch the cursor.
     expect(texts(svc.messages.read({ agentId: bob.id, since: '2000-01-01T00:00:00Z' }))).toEqual(['a', 'b', 'c']);
@@ -1853,7 +1863,7 @@ describe('messages', () => {
     svc.messages.post({ projectId: project.id, text: 'd', agentId: alice.id });
     expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['d']);
     seen.push(cursor());
-    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0 });
+    expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0, nextCursor: null });
     seen.push(cursor());
     expect(seen).toEqual([...seen].sort((x, y) => x - y));
     expect(seen[0]).toBeGreaterThan(0);
