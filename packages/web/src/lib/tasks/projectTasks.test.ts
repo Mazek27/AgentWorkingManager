@@ -40,6 +40,7 @@ describe('taskIndexOf', () => {
 describe('moreFiltersCount', () => {
   it('counts the filters behind the board disclosure (the date range as one), plus the trash view', () => {
     expect(moreFiltersCount(EMPTY_FILTERS)).toBe(0);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, due: 'soon' })).toBe(1);
     const searchOnly: UiFilters = { ...EMPTY_FILTERS, q: 'search', agent: 'a1' };
     expect(moreFiltersCount(searchOnly)).toBe(0);
     expect(moreFiltersCount({ ...EMPTY_FILTERS, from: '2026-10-01', to: '2026-10-08' })).toBe(1);
@@ -61,5 +62,6 @@ describe('reorderHint', () => {
     expect(reorderHint({ ...EMPTY_FILTERS, archived: true }, false)).toBe('Hide archived tasks to reorder');
     expect(reorderHint({ ...EMPTY_FILTERS, sort: 'priority' }, false)).toBe('Sort by board order to reorder');
     expect(reorderHint({ ...EMPTY_FILTERS, sort: 'priority' }, true)).toBe('Clear the filters and sort by board order to reorder');
+    expect(reorderHint({ ...EMPTY_FILTERS, sort: 'due' }, false)).toBe('Sort by board order to reorder');
   });
 });
