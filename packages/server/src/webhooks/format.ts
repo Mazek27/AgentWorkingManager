@@ -135,6 +135,25 @@ export function summaryLine(env: WebhookEnvelope): string {
       what = to ? `set the role of ${str(d, 'name') ?? '?'} to ${to}` : `cleared the role of ${str(d, 'name') ?? '?'}`;
       break;
     }
+    case 'agent.paused': {
+      const reason = str(d, 'reason');
+      what = `paused ${str(d, 'name') ?? '?'}${reason ? `: ${reason}` : ''}`;
+      break;
+    }
+    case 'agent.unpaused':
+      what = `resumed ${str(d, 'name') ?? '?'}`;
+      break;
+    case 'agent.stop_requested': {
+      const reason = str(d, 'reason');
+      what = `asked ${str(d, 'name') ?? '?'} to stop${reason ? `: ${reason}` : ''}`;
+      break;
+    }
+    case 'agent.stop_cancelled':
+      what = `cancelled the stop request of ${str(d, 'name') ?? '?'}`;
+      break;
+    case 'agent.stop_acknowledged':
+      what = 'stopped';
+      break;
     case 'project.restored': {
       const n = typeof d.changes === 'number' ? d.changes : null;
       what = `restored the board to ${str(d, 'at') ?? '?'}${n === null ? '' : ` (${n} change${n === 1 ? '' : 's'})`}`;

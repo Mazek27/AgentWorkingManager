@@ -22,7 +22,9 @@ export function agentRoutes(s: Services) {
    */
   app.patch('/:id', async (c) => {
     const { role } = await parseBody(c, UpdateAgentInput);
-    return c.json(s.agents.updateRole(c.req.param('id'), role, actorFrom(c, s)?.agentId));
+    const id = c.req.param('id');
+    // `paused` is handled by the pause/stop service step; until then only `role` changes anything.
+    return c.json(role === undefined ? s.agents.mustGet(id) : s.agents.updateRole(id, role, actorFrom(c, s)?.agentId));
   });
   /**
    * Heartbeat (plugin hooks): refreshes lastSeenAt and resumes a stale agent; restores a removed one only while it

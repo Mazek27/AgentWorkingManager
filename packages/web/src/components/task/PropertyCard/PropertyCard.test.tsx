@@ -16,6 +16,11 @@ const agent: Agent = {
   lastSeenAt: '2026-10-08T11:59:50.000Z',
   staleAt: null,
   removedAt: null,
+  pausedAt: null,
+  pauseReason: null,
+  pausedBy: null,
+  stopRequestedAt: null,
+  stopReason: null,
 };
 
 

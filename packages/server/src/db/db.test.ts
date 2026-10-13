@@ -16,6 +16,36 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
 
+  it('0042_agent_pause_stop adds nullable pause/stop columns to agents; existing agents read as not paused; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0042'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
+      .run('a', 'alice', 'p', ts, ts);
+
+    const upTo0042 = MIGRATIONS.filter((m) => m.id < '0043');
+    expect(runMigrations(sqlite, upTo0042)).toEqual(['0042_agent_pause_stop']);
+    expect(runMigrations(sqlite, upTo0042)).toEqual([]);
+    const cols = sqlite.pragma('table_info(agents)') as { name: string; type: string; notnull: number }[];
+    for (const name of ['paused_at', 'pause_reason', 'paused_by', 'stop_requested_at', 'stop_reason']) {
+      expect(cols.find((c) => c.name === name)).toMatchObject({ name, type: 'TEXT', notnull: 0 });
+    }
+
+    runMigrations(sqlite);
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.agents.mustGet('a')).toMatchObject({
+      pausedAt: null,
+      pauseReason: null,
+      pausedBy: null,
+      stopRequestedAt: null,
+      stopReason: null,
+    });
+    sqlite.close();
+  });
+
   it('creates all tables, enables foreign keys and is idempotent', () => {
     const { sqlite } = openDb(':memory:');
     const tables = sqlite

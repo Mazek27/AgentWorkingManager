@@ -18,6 +18,11 @@ const agent = (name: string, lastSeenMsAgo = 1_000): Agent => ({
   lastSeenAt: iso(lastSeenMsAgo),
   staleAt: null,
   removedAt: null,
+  pausedAt: null,
+  pauseReason: null,
+  pausedBy: null,
+  stopRequestedAt: null,
+  stopReason: null,
 });
 
 const task = (extra: Partial<ChipTask> = {}): ChipTask => ({

@@ -13,6 +13,11 @@ const agent: Agent = {
   lastSeenAt: new Date().toISOString(),
   staleAt: null,
   removedAt: null,
+  pausedAt: null,
+  pauseReason: null,
+  pausedBy: null,
+  stopRequestedAt: null,
+  stopReason: null,
 };
 
 const task = {
