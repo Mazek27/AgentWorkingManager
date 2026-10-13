@@ -12,7 +12,7 @@ import { sameSettings } from '@/lib/notifications/grid';
 function OverrideForm({ projectId, settings }: { projectId: string; settings: MyNotificationSettings }) {
   const save = useSaveProjectOverride();
   const remove = useDeleteProjectOverride();
-  const channels = useChannelAvailability();
+  const channels = useChannelAvailability(settings, projectId);
   const saved = settings.projects.find((p) => p.projectId === projectId)?.override;
   const [draft, setDraft] = useState<NotificationSettings>({ kinds: saved?.kinds ?? {} });
   const [muted, setMuted] = useState(saved?.muted ?? false);

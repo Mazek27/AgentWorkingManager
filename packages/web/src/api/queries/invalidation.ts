@@ -32,6 +32,12 @@ export function invalidateDigest(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }
 
+/** Board review settings / last result / report (`review.changed` refetches `keys.review(projectId)`). */
+export function invalidateReview(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'review.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
 export function invalidateMilestones(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'milestone.changed', projectId });
   invalidateForEvent(qc, { type: 'activity.added', projectId });
@@ -66,5 +72,11 @@ export function invalidateQuestion(qc: QueryClient, q: Pick<Question, 'id' | 'pr
 
 export function invalidateWebhooks(qc: QueryClient, projectId: string, webhookId?: string) {
   invalidateForEvent(qc, { type: 'webhook.changed', projectId, ...(webhookId ? { webhookId } : {}) });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
+/** A sprint write: `sprint.changed` (task lists are refetched by its handler). */
+export function invalidateSprints(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'sprint.changed', projectId });
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }

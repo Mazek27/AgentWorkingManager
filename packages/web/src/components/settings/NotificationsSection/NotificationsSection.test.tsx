@@ -50,4 +50,28 @@ describe('NotificationsSection', () => {
     expect(html).toContain('Save override');
     expect(html).not.toContain('Remove override');
   });
+
+  describe('Webhook column availability', () => {
+    const webhookBtn = (html: string) => /<button[^>]*aria-label="[^"]* via Webhook"[^>]*>/.exec(html)?.[0] ?? '';
+    // "done" has an override entry in settings(), so its row is editable
+    const doneWebhook = (html: string) => /<button[^>]*aria-label="Task done via Webhook"[^>]*>/.exec(html)?.[0] ?? webhookBtn(html);
+
+    it('is disabled without a personal webhook in this project', () => {
+      const html = render(signedIn, { ...settings(false), personalWebhookProjectIds: ['p2'] });
+      expect(doneWebhook(html)).toContain('disabled=""');
+      expect(html).toContain('No personal webhook yet in this project');
+    });
+
+    it('is enabled when this project has one', () => {
+      const html = render(signedIn, { ...settings(false), personalWebhookProjectIds: ['p1'] });
+      expect(doneWebhook(html)).not.toContain('disabled=""');
+      expect(html).not.toContain('No personal webhook yet');
+    });
+
+    it('stays enabled when an older server omits the field', () => {
+      const html = render(signedIn, settings(false));
+      expect(doneWebhook(html)).not.toContain('disabled=""');
+      expect(html).not.toContain('No personal webhook yet');
+    });
+  });
 });

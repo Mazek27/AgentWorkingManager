@@ -1,12 +1,14 @@
+import type { CustomField } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
-import { BulkActionBar, BulkDueDateForm, taskCount } from './BulkActionBar';
+import { BulkActionBar, BulkDueDateForm, BulkFieldForm, taskCount } from './BulkActionBar';
 
 const t = (id: string, status: 'todo' | 'done' = 'todo', archivedAt: string | null = null) => ({ id, status, archivedAt });
 const render = (
   tasks: ReturnType<typeof t>[],
   labels = [{ id: 'l1', name: 'bug' }],
   epics: { id: string; title: string }[] = [],
+  fields: CustomField[] = [],
 ) =>
   renderStatic(
     <BulkActionBar
@@ -16,6 +18,7 @@ const render = (
       milestones={[{ id: 'm1', name: 'v1' }]}
       labels={labels}
       epics={epics}
+      fields={fields}
       onClear={() => {}}
     />,
   );
@@ -48,6 +51,17 @@ describe('BulkActionBar', () => {
   });
 });
 
+describe('BulkActionBar sprints', () => {
+  it('offers "Set sprint" only when the project has sprints', () => {
+    const bar = (sprints: never[]) =>
+      renderStatic(
+        <BulkActionBar projectId="p1" tasks={[t('a')]} agents={[]} milestones={[]} labels={[]} sprints={sprints} onClear={() => {}} />,
+      );
+    expect(bar([])).not.toContain('aria-label="Set sprint"');
+    expect(bar([{ id: 's1', name: 'S1', state: 'active', startDate: '2026-10-01' }] as never)).toContain('aria-label="Set sprint"');
+  });
+});
+
 describe('BulkActionBar epics', () => {
   it('offers "Set epic" only when the project has epics', () => {
     expect(render([t('a')])).not.toContain('aria-label="Set epic"');
@@ -62,5 +76,40 @@ describe('BulkDueDateForm', () => {
     expect(html).toContain('aria-label="Due date"');
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Set<\/button>/);
     expect(html).toContain('Clear due date');
+  });
+});
+
+const ts = '2026-10-08T00:00:00.000Z';
+const textField: CustomField = {
+  id: 'f1',
+  projectId: 'p1',
+  name: 'Estimate',
+  position: 1,
+  type: 'text',
+  options: [],
+  onCard: false,
+  inList: false,
+  filterable: false,
+  required: false,
+  archivedAt: null,
+  createdAt: ts,
+  updatedAt: ts,
+} as CustomField;
+
+describe('BulkActionBar fields', () => {
+  it('offers "Set field" only when the project has fields', () => {
+    expect(render([t('a')])).not.toContain('aria-label="Set field"');
+    expect(render([t('a')], [], [], [textField])).toContain('aria-label="Set field"');
+  });
+});
+
+describe('BulkFieldForm', () => {
+  it('starts with the field select, a disabled Set and no value editor', () => {
+    const html = renderStatic(<BulkFieldForm fields={[textField]} onSet={() => {}} onClear={() => {}} />);
+    expect(html).toContain('aria-label="Field"');
+    expect(html).toContain('Choose a field');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Set<\/button>/);
+    expect(html).not.toContain('bulk-field-value');
+    expect(html).not.toContain('Clear value');
   });
 });

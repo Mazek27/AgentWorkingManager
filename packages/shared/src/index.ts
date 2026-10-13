@@ -882,6 +882,14 @@ export const DueDate = z.iso.date();
  * "overdue" when it is open, live, not archived and `dueDate < today`. Open = status is not `done`.
  */
 export const DUE_SOON_DAYS = 2;
+/**
+ * Overdue notifications only go out for tasks whose due date is at most this many days in the past, so long-overdue
+ * tasks never burst on the first deploy of the scanner.
+ */
+export const DUE_OVERDUE_NOTIFY_LOOKBACK_DAYS = 7;
+/** The states of the due-notification dedupe table (`task_due_notifications.state`). */
+export const DUE_NOTIFY_STATES = ['soon', 'overdue'] as const;
+export type DueNotifyState = (typeof DUE_NOTIFY_STATES)[number];
 
 const DUE_DAY_MS = 86_400_000;
 /** The UTC calendar day of `nowMs` (`YYYY-MM-DD`): "today" for MCP, the digest and REST calls without `today`. */
@@ -1473,6 +1481,8 @@ export const ACTIVITY_TYPES = [
   'schedule.deleted',
   'schedule.disabled',
   'digest.disabled',
+  'review.run',
+  'review.disabled',
   'decision.proposed',
   'decision.accepted',
   'decision.rejected',
@@ -1502,6 +1512,19 @@ export const ACTIVITY_TYPES = [
   'user.invited',
   'invite.accepted',
   'pr.merged',
+  /**
+   * `project.imported {source, fileName?, tasks, subtasks, labelsCreated, milestonesCreated, skipped, warnings}`
+   * (taskId null): a task import (`POST /api/projects/:id/import`) was written.
+   */
+  'project.imported',
+  // Due notifications (CONTRACT "Due dates", Notifications): written by the server's due scanner, no actor.
+  // Payloads: `task.due_soon` {dueDate, daysLeft}; `task.overdue` {dueDate, daysOverdue}.
+  'task.due_soon',
+  'task.overdue',
+  'worker.started',
+  'worker.stopped',
+  'worker.phase',
+  'worker.run_finished',
   'task.gate_checked',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
@@ -2790,6 +2813,13 @@ export const ListTasksInput = z.object({
     .describe(
       'Due-date filter: "overdue" (open, past due), "soon" (open, due today or within 2 days), "none" (no due date), "any" (has one). Today = the UTC date.',
     ),
+  fields: z
+    .record(z.string().trim().min(1).max(60), z.union([z.string().max(200), z.number(), z.boolean(), z.array(z.string().max(100)).min(1).max(MAX_FIELD_OPTIONS)]))
+    .refine((r) => Object.keys(r).length <= FIELD_FILTER_MAX, { message: `at most ${FIELD_FILTER_MAX} field filters` })
+    .optional()
+    .describe(
+      'Custom field filter {"<field name>": <expr>} (ANDed, names any case): "none" | "any"; choice: option name or [names]; boolean: true | false; number / date: "min..max" (or an exact number / "YYYY-MM-DD").',
+    ),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -3114,6 +3144,164 @@ export const ListAgentsQuery = z.object({
   includeRemoved: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 export type ListAgentsQuery = z.output<typeof ListAgentsQuery>;
+
+// ---------------------------------------------------------------------------
+// Workers (`awm worker`: runs Claude Code on approved tasks; CONTRACT "Workers")
+// ---------------------------------------------------------------------------
+
+/**
+ * Phase of a worker run, in order of a normal run; `waiting` (open question to the human) and `paused` (agent paused
+ * from the board) can interrupt any phase. Validated here only (no CHECK in the DDL: new phases need no rebuild).
+ */
+export const WORKER_PHASES = ['claim', 'worktree', 'agent', 'gates', 'push', 'pr', 'review', 'waiting', 'paused'] as const;
+export const WorkerPhaseSchema = z.enum(WORKER_PHASES);
+export type WorkerPhase = z.infer<typeof WorkerPhaseSchema>;
+
+/**
+ * How a worker run ended (null while it runs). `failed`, `timeout` and `abandoned` (the agent went stale: the lease)
+ * count as attempts; `interrupted`, `stopped` and `usage_limit` do not.
+ */
+export const WORKER_OUTCOMES = ['in_review', 'failed', 'timeout', 'interrupted', 'stopped', 'usage_limit', 'abandoned'] as const;
+export const WorkerOutcomeSchema = z.enum(WORKER_OUTCOMES);
+export type WorkerOutcome = z.infer<typeof WorkerOutcomeSchema>;
+/** Outcomes that count as an attempt (CONTRACT "Workers": the attempt rule); the others never do. */
+export const WORKER_COUNTED_OUTCOMES = ['failed', 'timeout', 'abandoned'] as const satisfies readonly WorkerOutcome[];
+
+/** Defaults of `awm worker` (CLI flags and the `.claude/awm.json` key `worker` override them) and of the web phase chip. */
+export const WORKER_DEFAULTS = {
+  /** Marker label a human gives a task to approve it for a worker. */
+  label: 'ready-for-agent',
+  maxAttempts: 3,
+  /** Minutes without progress before a step times out. */
+  stepTimeoutMin: 30,
+  /** Minutes of wall time (excluding waiting / paused) before a run times out. */
+  runTimeoutMin: 90,
+  pollSec: 30,
+  /** Minutes without output before the web phase chip turns amber. */
+  silenceWarnMin: 5,
+  /** Claude Code `--permission-mode` of the headless run: auto mode (classifier approvals). */
+  permissionMode: 'auto',
+} as const;
+/** Max slots (`--concurrency`) of one worker process. */
+export const WORKER_MAX_CONCURRENCY = 8;
+/** Max length of `WorkerRun.error`. */
+export const WORKER_ERROR_MAX = 2000;
+
+/** One attempt of a worker on a task (a `worker_runs` row). */
+export const WorkerRunSchema = z.object({
+  id: Id,
+  agentId: Id,
+  projectId: Id,
+  taskId: Id,
+  /** 1-based; CONTRACT "Workers" says which earlier runs count. */
+  attempt: z.number().int(),
+  phase: WorkerPhaseSchema,
+  /** When the run entered `phase`. */
+  phaseAt: Timestamp,
+  /** Last output seen from the Claude session; null = none yet. */
+  lastOutputAt: Timestamp.nullable(),
+  branch: z.string().nullable(),
+  worktree: z.string().nullable(),
+  /** Claude Code session id (for `--resume`). */
+  sessionId: z.string().nullable(),
+  prUrl: z.string().nullable(),
+  /** Null while the run is open. */
+  outcome: WorkerOutcomeSchema.nullable(),
+  error: z.string().nullable(),
+  /** The task was escalated (set to blocked) after this run, the last allowed attempt. */
+  escalated: z.boolean(),
+  startedAt: Timestamp,
+  finishedAt: Timestamp.nullable(),
+});
+export type WorkerRun = z.infer<typeof WorkerRunSchema>;
+
+/** A worker's open run with its task title (`Worker.currentRun`). */
+export const WorkerCurrentRunSchema = WorkerRunSchema.extend({ taskTitle: z.string() });
+export type WorkerCurrentRun = z.infer<typeof WorkerCurrentRunSchema>;
+
+/** A worker slot as listed by `GET /api/workers`: a normal agent plus its `workers` row. */
+export const WorkerSchema = z.object({
+  agent: AgentSchema,
+  projectId: Id,
+  host: z.string(),
+  slot: z.number().int(),
+  pid: z.number().int().nullable(),
+  /** AWM version of the worker process. */
+  version: z.string(),
+  labelId: Id.nullable(),
+  /** Name of the marker label; null = none given, or deleted since. */
+  labelName: z.string().nullable(),
+  /** Display config of the worker (model, permissionMode, maxAttempts, timeouts, pr). */
+  config: z.record(z.string(), z.unknown()),
+  startedAt: Timestamp,
+  /** Null = running (or crashed: see the agent's staleness). */
+  stoppedAt: Timestamp.nullable(),
+  /** The open run; null when idle. */
+  currentRun: WorkerCurrentRunSchema.nullable(),
+});
+export type Worker = z.infer<typeof WorkerSchema>;
+
+/** `POST /api/workers/register`: registers (or re-registers) the slot agent `worker-<host>-<slot>`. */
+export const RegisterWorkerInput = z.object({
+  /** Project id or name. */
+  project: z.string().min(1).max(200),
+  host: z.string().trim().min(1).max(100),
+  slot: z.number().int().min(1).max(WORKER_MAX_CONCURRENCY),
+  pid: z.number().int().min(0).optional(),
+  version: z.string().min(1).max(100),
+  /** Marker label name; absent = none. */
+  label: LabelName.optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
+  rootPath: z.string().max(1000).optional(),
+  protocolVersion: z.number().int().min(0).max(1000).optional(),
+});
+export type RegisterWorkerInput = z.infer<typeof RegisterWorkerInput>;
+
+export const RegisterWorkerResultSchema = z.object({
+  agentId: Id,
+  agentName: z.string(),
+  projectId: Id,
+  /** The project's review gate (CONTRACT "Review gate"); the worker refuses to run without it. */
+  reviewRequired: z.boolean(),
+  /** Id of the marker label; null when no label was given. */
+  labelId: Id.nullable(),
+});
+export type RegisterWorkerResult = z.infer<typeof RegisterWorkerResultSchema>;
+
+/** `POST /api/workers/:agentId/runs`: opens a run (phase `claim`) on a task the agent holds. */
+export const StartWorkerRunInput = z.object({
+  taskId: Id,
+  branch: z.string().min(1).max(500).optional(),
+  worktree: z.string().min(1).max(1000).optional(),
+});
+export type StartWorkerRunInput = z.infer<typeof StartWorkerRunInput>;
+
+/** `PATCH /api/worker-runs/:id` (the run's agent only): at least one field; an `outcome` finishes the run. */
+export const UpdateWorkerRunInput = z
+  .object({
+    phase: WorkerPhaseSchema.optional(),
+    lastOutputAt: Timestamp.optional(),
+    sessionId: z.string().min(1).max(200).optional(),
+    branch: z.string().min(1).max(500).optional(),
+    worktree: z.string().min(1).max(1000).optional(),
+    prUrl: z.string().min(1).max(500).optional(),
+    outcome: WorkerOutcomeSchema.optional(),
+    error: z.string().max(WORKER_ERROR_MAX).optional(),
+    escalated: z.boolean().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'At least one field is required' });
+export type UpdateWorkerRunInput = z.infer<typeof UpdateWorkerRunInput>;
+
+/** `POST /api/workers/:agentId/stopped`: the worker process exits. */
+export const WorkerStoppedInput = z.object({ reason: z.string().min(1).max(500) });
+export type WorkerStoppedInput = z.infer<typeof WorkerStoppedInput>;
+
+/** `GET /api/workers?projectId=&includeStopped=`: `includeStopped=true` lists stopped workers too. */
+export const WorkersQuery = z.object({
+  projectId: z.preprocess(emptyAsAbsent, Id.optional()),
+  includeStopped: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+});
+export type WorkersQuery = z.output<typeof WorkersQuery>;
 
 /** `GET /api/projects/:id/tasks/index?includeArchived=`. */
 export const TaskIndexQuerySchema = z.object({
@@ -4057,6 +4245,11 @@ export const TIME_TRAVEL_TASK_FIELDS = [
   'priority',
   /** The task's label ids, sorted. */
   'labels',
+  /**
+   * The task's stored custom field values (`FieldValue`, option ids) of the project's live (not archived) fields, by
+   * field id (unset = absent). One tracked unit: unknown / unrecoverable as a whole.
+   */
+  'fields',
 ] as const;
 export type TimeTravelTaskField = (typeof TIME_TRAVEL_TASK_FIELDS)[number];
 
@@ -4105,7 +4298,11 @@ export type TimeTravelTask = z.infer<typeof TimeTravelTaskSchema>;
 export const TimeTravelAddedTaskSchema = z.object({ id: Id, title: z.string(), status: z.string() });
 export type TimeTravelAddedTask = z.infer<typeof TimeTravelAddedTaskSchema>;
 
-/** A task / subtask whose `fields` a restore cannot set back (left as they are now; `labels`: only the surviving labels come back). */
+/**
+ * A task / subtask whose `fields` a restore cannot set back (left as they are now; `labels`: only the surviving labels
+ * come back; `fields`: custom field values naming an option deleted since keep the surviving options (multi_choice) or
+ * the current value (choice)).
+ */
 export const TimeTravelUnrecoverableSchema = z.object({
   taskId: Id,
   subtaskId: Id.nullable(),
@@ -4612,9 +4809,11 @@ export const ServerEventSchema = z.object({
     'webhook.changed',
     'schedule.changed',
     'decision.changed',
+    'review.changed',
     'field.changed',
     'notification.changed',
     'watchers.changed',
+    'worker.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -4916,6 +5115,152 @@ export const GithubStatusSchema = z.object({
 export type GithubStatus = z.infer<typeof GithubStatusSchema>;
 
 // ---------------------------------------------------------------------------
+// Board review (CONTRACT "Board review"): deterministic heuristics over the board, read-only
+// ---------------------------------------------------------------------------
+
+/** Limits of the board review report. */
+export const REVIEW_LIMITS = {
+  /** Findings listed per kind in a stored / delivered report (`counts` still count all). */
+  listMax: 20,
+  /** Chars of one free-text field (title, detail) of a finding. */
+  textMax: 200,
+  /** Newest open tasks compared for near-duplicate titles. */
+  maxTasks: 1000,
+} as const;
+
+/**
+ * Kinds of finding: `stale_in_progress` (no task activity for `staleDays`), `thin_todo` (empty description or fewer
+ * than `minSteps` steps), `duplicate_title` (near-duplicate open task titles, reported on the newer task),
+ * `orphaned` (held by a stale agent), `old_question` (open for `questionDays`), `overdue_milestone` (past its due
+ * date with open tasks).
+ */
+export const REVIEW_FINDING_KINDS = [
+  'stale_in_progress',
+  'thin_todo',
+  'duplicate_title',
+  'orphaned',
+  'old_question',
+  'overdue_milestone',
+] as const;
+export const ReviewFindingKindSchema = z.enum(REVIEW_FINDING_KINDS);
+export type ReviewFindingKind = z.infer<typeof ReviewFindingKindSchema>;
+
+/** Thresholds of a project without stored review settings. */
+export const DEFAULT_REVIEW_THRESHOLDS = { staleDays: 3, questionDays: 2, minSteps: 2, duplicateThreshold: 0.8 } as const;
+/** Cron of the review schedule when none was saved (weekdays 08:00 in the settings' time zone). */
+export const DEFAULT_REVIEW_CRON = '0 8 * * 1-5';
+
+const ReviewDays = z.number().int().min(1).max(90);
+const ReviewMinSteps = z.number().int().min(0).max(10);
+const ReviewDuplicateThreshold = z.number().min(0.5).max(1);
+
+/** Heuristic thresholds (days 1..90, minSteps 0..10, duplicateThreshold 0.5..1); omitted = the default. */
+export const ReviewThresholdsSchema = z.object({
+  staleDays: ReviewDays.default(DEFAULT_REVIEW_THRESHOLDS.staleDays),
+  questionDays: ReviewDays.default(DEFAULT_REVIEW_THRESHOLDS.questionDays),
+  minSteps: ReviewMinSteps.default(DEFAULT_REVIEW_THRESHOLDS.minSteps),
+  duplicateThreshold: ReviewDuplicateThreshold.default(DEFAULT_REVIEW_THRESHOLDS.duplicateThreshold),
+});
+export type ReviewThresholds = z.infer<typeof ReviewThresholdsSchema>;
+
+/** One finding. `taskId` is null for milestone-level findings (`overdue_milestone`, then `milestoneId` is set). */
+export const ReviewFindingSchema = z.object({
+  kind: ReviewFindingKindSchema,
+  taskId: Id.nullable(),
+  milestoneId: Id.optional(),
+  /** Task (or milestone) title, cut to REVIEW_LIMITS.textMax. */
+  title: z.string(),
+  /** Why it was flagged, one line, cut to REVIEW_LIMITS.textMax. */
+  detail: z.string(),
+  /** Whole days since the triggering moment (last activity, question asked, due date), when there is one. */
+  ageDays: z.number().int().nonnegative().optional(),
+  /** `duplicate_title`: the older task of the pair and its title. */
+  otherTaskId: Id.optional(),
+  otherTitle: z.string().optional(),
+  /** `duplicate_title`: title similarity 0..1. */
+  score: z.number().min(0).max(1).optional(),
+});
+export type ReviewFinding = z.infer<typeof ReviewFindingSchema>;
+
+/** Board review of one project at `generatedAt` with the thresholds it used. */
+export const ReviewReportSchema = z.object({
+  project: z.object({ id: Id, name: z.string() }),
+  generatedAt: Timestamp,
+  settings: ReviewThresholdsSchema,
+  /** Findings per kind (every kind present, 0 when none). */
+  counts: z.record(ReviewFindingKindSchema, z.number().int().nonnegative()),
+  /** Sum of `counts`. */
+  total: z.number().int().nonnegative(),
+  /** Findings grouped by kind in REVIEW_FINDING_KINDS order; `total` counts all, `items` may be cut per kind. */
+  findings: z.object({ total: z.number().int().nonnegative(), items: z.array(ReviewFindingSchema) }),
+});
+export type ReviewReport = z.infer<typeof ReviewReportSchema>;
+
+/** An optional number query param; `''` / whitespace-only is absent. */
+const OptionalNumberParam = (n: z.ZodNumber) => z.preprocess(emptyAsAbsent, z.coerce.number().pipe(n).optional());
+
+/** `GET /api/projects/:id/review` query: format plus one-off threshold overrides of the stored settings. */
+export const ReviewQuery = z.object({
+  /** Response format: `json` (ReviewReport, default) or `md` (text/markdown). */
+  format: z.preprocess(emptyAsAbsent, ExportFormatSchema.default('json')),
+  staleDays: OptionalNumberParam(ReviewDays),
+  questionDays: OptionalNumberParam(ReviewDays),
+  minSteps: OptionalNumberParam(ReviewMinSteps),
+  duplicateThreshold: OptionalNumberParam(ReviewDuplicateThreshold),
+});
+export type ReviewQuery = z.output<typeof ReviewQuery>;
+
+/**
+ * `PUT /api/projects/:id/review-settings`: replaces the project's review settings (omitted fields take their default;
+ * an identical PUT is a no-op). `enabled` switches the review's own schedule.
+ */
+export const SetReviewSettingsInput = ReviewThresholdsSchema.extend({
+  enabled: z.boolean(),
+  cron: CronExpression.default(DEFAULT_REVIEW_CRON),
+  timezone: TimeZoneName.optional(),
+  /** Advisory for the `awm:board-review` agent: it may file `proposal:` tasks. */
+  allowProposals: z.boolean().default(false),
+  /** A run with findings posts a project message. */
+  postMessage: z.boolean().default(true),
+});
+export type SetReviewSettingsInput = z.input<typeof SetReviewSettingsInput>;
+
+/**
+ * The project's review settings. A project without a stored row reads as the defaults with `enabled` false and
+ * `createdAt` / `updatedAt` / `lastRunAt` / `nextRunAt` / `lastResult` null.
+ */
+export const ReviewSettingsSchema = z.object({
+  projectId: Id,
+  enabled: z.boolean(),
+  cron: z.string(),
+  timezone: z.string(),
+  staleDays: z.number().int(),
+  questionDays: z.number().int(),
+  minSteps: z.number().int(),
+  duplicateThreshold: z.number(),
+  allowProposals: z.boolean(),
+  postMessage: z.boolean(),
+  /** Last run (scheduled or "Run now"); null = never. */
+  lastRunAt: Timestamp.nullable(),
+  /** The next scheduled run; null when disabled, auto-disabled or the expression never fires again. */
+  nextRunAt: Timestamp.nullable(),
+  /** Report of the last run (each kind cut to REVIEW_LIMITS.listMax); null = never ran. */
+  lastResult: ReviewReportSchema.nullable(),
+  /** Failed scheduled runs in a row (backoff, auto-disable at SCHEDULE_AUTO_DISABLE_AFTER); 0 when healthy. */
+  consecutiveFailures: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+  lastFailedAt: Timestamp.nullable(),
+  /** Null while nothing was saved (defaults). */
+  createdAt: Timestamp.nullable(),
+  updatedAt: Timestamp.nullable(),
+});
+export type ReviewSettings = z.infer<typeof ReviewSettingsSchema>;
+
+/** `POST /api/projects/:id/review/run`: the fresh report and the posted project message (null = none posted). */
+export const RunReviewResultSchema = z.object({ report: ReviewReportSchema, messageId: Id.nullable() });
+export type RunReviewResult = z.infer<typeof RunReviewResultSchema>;
+
+// ---------------------------------------------------------------------------
 // Project digest (CONTRACT "Project digest")
 // ---------------------------------------------------------------------------
 
@@ -5035,6 +5380,8 @@ export const ProjectDigestSchema = z.object({
       commits: z.number().int().nonnegative(),
     }),
   ),
+  /** Live board review (CONTRACT "Board review") when the project has review settings; null / absent otherwise. */
+  review: ReviewReportSchema.nullish(),
 });
 export type ProjectDigest = z.infer<typeof ProjectDigestSchema>;
 
@@ -5340,3 +5687,312 @@ export type SearchHit = z.infer<typeof SearchHitSchema>;
 
 export const SearchResultSchema = z.object({ query: z.string(), results: z.array(SearchHitSchema) });
 export type SearchResult = z.infer<typeof SearchResultSchema>;
+
+// ---------------------------------------------------------------------------
+// Export and import
+// ---------------------------------------------------------------------------
+
+export const EXPORT_FORMAT = 'awm-export';
+/** Bumped only for incompatible changes; additive optional fields never bump it. */
+export const EXPORT_VERSION = 1;
+/** Max tasks per import. */
+export const IMPORT_MAX_TASKS = 2000;
+/** Default body cap of `POST /api/projects/:id/import` (`AWM_IMPORT_MAX_BYTES`, 0 = off). */
+export const IMPORT_MAX_BYTES_DEFAULT = 10 * 1024 * 1024;
+
+export const EXPORT_TASK_FORMATS = ['json', 'csv'] as const;
+export const ExportTaskFormatSchema = z.enum(EXPORT_TASK_FORMATS);
+export type ExportTaskFormat = z.infer<typeof ExportTaskFormatSchema>;
+
+export const EXPORT_SCOPES = ['all', 'open', 'done'] as const;
+export const ExportScopeSchema = z.enum(EXPORT_SCOPES);
+export type ExportScope = z.infer<typeof ExportScopeSchema>;
+
+/** Readers ignore unknown keys (`.loose()`); every field a later ticket adds is optional. */
+export const ExportTaskSchema = z
+  .object({
+    /** The task's id on the exporting board; importers remap it, never reuse it as an id. */
+    ref: z.string().min(1),
+    /** Task key (`AWM-12`), informational: new keys come from the importing project's counter. */
+    key: z.string().nullable().optional(),
+    title: z.string(),
+    description: z.string().nullable().optional(),
+    status: StatusSchema,
+    priority: PrioritySchema.optional(),
+    estimate: EstimateSchema.nullable().optional(),
+    archived: z.boolean().optional(),
+    labels: z.array(z.string()).optional(),
+    milestone: z.string().nullable().optional(),
+    /** Refs of other exported tasks. */
+    blockedBy: z.array(z.string()).optional(),
+    /** Ref of the parent task; null when it is out of the export's scope. */
+    parentRef: z.string().nullable().optional(),
+    /** `YYYY-MM-DD`. */
+    dueDate: z.string().nullable().optional(),
+    position: z.number().optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+    completedAt: z.string().nullable().optional(),
+    /** Agent name, informational (not imported). */
+    assignee: z.string().nullable().optional(),
+    notes: z.string().nullable().optional(),
+    noteEntries: z
+      .array(
+        z
+          .object({
+            body: z.string(),
+            author: z.string().nullable().optional(),
+            createdAt: z.string().optional(),
+            subtaskIndex: z.number().int().min(0).optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    summary: z.object({ changed: z.string(), remaining: z.string() }).loose().nullable().optional(),
+    links: z
+      .object({
+        files: z.array(z.string()).optional(),
+        commits: z.array(z.string()).optional(),
+        prs: z.array(z.string()).optional(),
+      })
+      .loose()
+      .optional(),
+    externalRef: z.string().nullable().optional(),
+    subtasks: z
+      .array(
+        z
+          .object({
+            title: z.string(),
+            status: SubtaskStatusSchema.optional(),
+            estimate: EstimateSchema.nullable().optional(),
+            model: SubtaskModel.nullable().optional(),
+            notes: z.string().nullable().optional(),
+            files: z.array(z.string()).optional(),
+            commits: z.array(z.string()).optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    /**
+     * Custom field values `{"<field name>": value}` (text string, number, date `YYYY-MM-DD`, choice option NAME,
+     * multi_choice array of names, boolean); present on every task when the project has custom fields.
+     */
+    fields: z.record(z.string(), z.unknown()).optional(),
+    /** Name of the sprint the task is planned into, null = backlog; present on every task when the project has sprints. */
+    sprint: z.string().nullable().optional(),
+    /** Only with `documents=true`: the latest version of each document. */
+    documents: z.array(z.object({ name: z.string(), content: z.string() }).loose()).optional(),
+  })
+  .loose();
+export type ExportTask = z.infer<typeof ExportTaskSchema>;
+
+export const ExportEnvelopeSchema = z
+  .object({
+    format: z.literal(EXPORT_FORMAT),
+    version: z.number().int().min(1),
+    exportedAt: z.string().optional(),
+    generator: z.object({ name: z.string(), version: z.string().optional(), protocolVersion: z.number().optional() }).loose().optional(),
+    project: z.object({ id: z.string().optional(), name: z.string(), key: z.string().nullable().optional() }).loose().optional(),
+    scope: ExportScopeSchema.optional(),
+    includeArchived: z.boolean().optional(),
+    counts: z.object({ tasks: z.number().int(), subtasks: z.number().int() }).loose().optional(),
+    labels: z.array(z.object({ name: z.string(), color: z.string().optional() }).loose()).optional(),
+    milestones: z
+      .array(
+        z
+          .object({ name: z.string(), description: z.string().nullable().optional(), dueDate: z.string().nullable().optional() })
+          .loose(),
+      )
+      .optional(),
+    /** Non-blocking relations between exported tasks (refs), once per pair; `duplicates` from the duplicate side. */
+    relations: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() }).loose()).optional(),
+    /** Custom field definitions (archived ones too, flag `archived`); present only when the project has any. */
+    customFields: z
+      .array(
+        z
+          .object({
+            name: z.string(),
+            type: z.string(),
+            options: z.array(z.object({ name: z.string(), color: z.string().optional() }).loose()).optional(),
+            required: z.boolean().optional(),
+            onCard: z.boolean().optional(),
+            inList: z.boolean().optional(),
+            filterable: z.boolean().optional(),
+            archived: z.boolean().optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    /** Sprints of the project (all states, by start date then name); present only when the project has any. `state` stays a plain string so a future state remains readable. */
+    sprints: z
+      .array(
+        z
+          .object({
+            name: z.string(),
+            goal: z.string().nullable().optional(),
+            /** `YYYY-MM-DD`. */
+            startDate: z.string(),
+            /** `YYYY-MM-DD`. */
+            endDate: z.string(),
+            state: z.string(),
+          })
+          .loose(),
+      )
+      .optional(),
+    tasks: z.array(ExportTaskSchema),
+  })
+  .loose();
+export type ExportEnvelope = z.infer<typeof ExportEnvelopeSchema>;
+
+/** `GET /api/projects/:id/export/tasks` query. */
+export const ExportTasksQuery = z.object({
+  format: z.preprocess(emptyAsAbsent, ExportTaskFormatSchema.default('json')),
+  scope: z.preprocess(emptyAsAbsent, ExportScopeSchema.default('all')),
+  /** Include archived tasks (default true). */
+  includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().default(true)),
+  /** Include the latest version of each task document (default false). */
+  documents: z.preprocess(emptyAsAbsent, z.stringbool().default(false)),
+});
+export type ExportTasksQuery = z.output<typeof ExportTasksQuery>;
+
+export const IMPORT_SOURCES = ['awm-json', 'csv', 'trello'] as const;
+export const ImportSourceSchema = z.enum(IMPORT_SOURCES);
+export type ImportSource = z.infer<typeof ImportSourceSchema>;
+
+export const IMPORT_FIELDS = [
+  'title',
+  'description',
+  'status',
+  'priority',
+  'estimate',
+  'labels',
+  'milestone',
+  'blocked_by',
+  'ref',
+  'archived',
+  'notes',
+  'subtasks',
+  'external_ref',
+  'created_at',
+  'completed_at',
+  'summary_changed',
+  'summary_remaining',
+  'files',
+  'commits',
+  'prs',
+  // Added by later tickets; recognised now, ignored with a warning until they land.
+  'parent',
+  'due_date',
+  'sprint',
+  'criteria',
+  'key',
+] as const;
+/** A CSV column target: a base field, a later-ticket field or `field:<custom field name>`. */
+export const ImportFieldSchema = z.union([z.enum(IMPORT_FIELDS), z.string().regex(/^field:.{1,100}$/)]);
+export type ImportField = z.infer<typeof ImportFieldSchema>;
+
+export const ImportOptionsSchema = z.object({
+  fileName: z.string().max(300).optional(),
+  delimiter: z.enum([',', ';', '\t']).optional(),
+  /** CSV: the first row is a header (default true). */
+  hasHeader: z.boolean().optional(),
+  /** CSV: target per column INDEX; null = ignore. Overrides the detected mapping. */
+  columns: z.array(ImportFieldSchema.nullable()).max(500).optional(),
+  /** File value (case-insensitive) -> AWM value. */
+  statusMap: z.record(z.string(), StatusSchema).optional(),
+  priorityMap: z.record(z.string(), PrioritySchema).optional(),
+  /** Trello: list name -> status. */
+  listStatus: z.record(z.string(), StatusSchema).optional(),
+  /** Trello: include archived cards and lists (default false). */
+  includeClosed: z.boolean().optional(),
+  /** Trello: checklists become subtasks (default) or acceptance criteria. */
+  checklists: z.enum(['subtasks', 'criteria']).optional(),
+  /** Skip tasks whose title already exists in the project (default false). */
+  skipDuplicateTitles: z.boolean().optional(),
+  /** Default true. */
+  createLabels: z.boolean().optional(),
+  createMilestones: z.boolean().optional(),
+});
+export type ImportOptions = z.infer<typeof ImportOptionsSchema>;
+
+/** `POST /api/projects/:id/import` body. `dryRun: true` previews (the real pipeline, rolled back). */
+export const ImportRequest = z.object({
+  source: ImportSourceSchema,
+  content: z.string(),
+  dryRun: z.boolean(),
+  options: ImportOptionsSchema.optional(),
+});
+export type ImportRequest = z.infer<typeof ImportRequest>;
+
+export const IMPORT_PRESETS = ['awm', 'jira', 'asana', 'trello-csv', 'generic'] as const;
+export const ImportPresetSchema = z.enum(IMPORT_PRESETS);
+export type ImportPreset = z.infer<typeof ImportPresetSchema>;
+
+/** A warning or an error of an import; `row` is the 1-based file line when known. */
+export const ImportIssueSchema = z.object({ row: z.number().int().optional(), message: z.string() });
+export type ImportIssue = z.infer<typeof ImportIssueSchema>;
+export type ImportWarning = ImportIssue;
+export type ImportError = ImportIssue;
+
+export const ImportResultSchema = z.object({
+  source: ImportSourceSchema,
+  dryRun: z.boolean(),
+  /** false when there are errors: nothing was (or would be) written. */
+  ok: z.boolean(),
+  detected: z.object({ preset: ImportPresetSchema }).optional(),
+  /** CSV: one entry per column. */
+  columns: z
+    .array(z.object({ index: z.number().int(), header: z.string(), field: ImportFieldSchema.nullable(), sample: z.array(z.string()) }))
+    .optional(),
+  /** Distinct status values of the file (CSV column / Trello lists) and what they map to. */
+  statusValues: z.array(z.object({ value: z.string(), count: z.number().int(), mapsTo: StatusSchema.nullable() })).optional(),
+  counts: z.object({
+    rows: z.number().int(),
+    tasks: z.number().int(),
+    subtasks: z.number().int(),
+    byStatus: z.record(z.string(), z.number().int()),
+    labelsNew: z.array(z.object({ name: z.string(), color: LabelColorSchema })),
+    labelsExisting: z.number().int(),
+    milestonesNew: z.array(z.string()),
+    milestonesExisting: z.number().int(),
+    blockedByEdges: z.number().int(),
+    /** Parent links (`parentRef`) that will be / were set. */
+    parentLinks: z.number().int().optional(),
+    /** Relation edges (`relates` / `duplicates`) that will be / were created. */
+    relationEdges: z.number().int().optional(),
+    /** Names of the custom fields that will be / were created from the file's definitions. */
+    fieldsNew: z.array(z.string()).optional(),
+    /** Names of the sprints that will be / were created (planned) from the file. */
+    sprintsNew: z.array(z.string()).optional(),
+    duplicateTitles: z.number().int(),
+    skipped: z.number().int(),
+  }),
+  /** First 20 tasks. */
+  sample: z.array(
+    z.object({
+      title: z.string(),
+      status: StatusSchema,
+      priority: PrioritySchema,
+      labels: z.array(z.string()),
+      milestone: z.string().nullable(),
+      subtasks: z.number().int(),
+    }),
+  ),
+  /** Max 100 items; `warningCount` is the total. */
+  warnings: z.array(ImportIssueSchema),
+  warningCount: z.number().int(),
+  errors: z.array(ImportIssueSchema),
+  errorCount: z.number().int(),
+  /** Only for a real run (`dryRun: false`, ok). */
+  created: z
+    .object({
+      tasks: z.number().int(),
+      subtasks: z.number().int(),
+      labels: z.number().int(),
+      milestones: z.number().int(),
+      /** First 200 ids. */
+      taskIds: z.array(z.string()),
+    })
+    .optional(),
+});
+export type ImportResult = z.infer<typeof ImportResultSchema>;
