@@ -20,6 +20,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.digestNotice(ev.projectId));
       // Visibility and members change with project.changed (CONTRACT "Project access").
       inv(keys.projectAccess(ev.projectId));
+      inv(keys.projectCounts(ev.projectId));
       inv(keys.memberships());
       break;
     case 'task.changed':
@@ -49,6 +50,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.changelog(ev.projectId));
       // Delete / restore (and purge) move tasks in and out of the trash.
       inv(keys.trash(ev.projectId));
+      inv(keys.projectCounts(ev.projectId));
       break;
     case 'question.changed':
       inv(keys.projects());
@@ -64,6 +66,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.overview());
       inv(keys.changelog(ev.projectId));
       inv(keys.trash(ev.projectId));
+      inv(keys.projectCounts(ev.projectId));
       break;
     case 'activity.added':
       if (ev.taskId) inv(keys.task(ev.taskId));
@@ -136,7 +139,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       }
       break;
     case 'notification.changed':
-      // Feed, unread count and settings of the user (the server sends it only to that user's sockets).
+      // Feed, unread count (a child key of notifications()) and settings of the user (the server sends it only to that user's sockets).
       inv(keys.notifications());
       break;
     case 'agent.changed':

@@ -36,6 +36,9 @@ export function meRoutes(s: Services) {
     return c.json(s.notifications.feed(id, { limit, ...(unread !== undefined ? { unread } : {}), ...(before !== undefined ? { before } : {}), ...(kind !== undefined ? { kind } : {}) }));
   });
 
+  /** The feed's `unreadCount` without the feed (the shell / inbox badge). */
+  app.get('/notifications/unread-count', (c) => c.json({ unreadCount: s.notifications.unreadCount(userId()) }));
+
   app.post('/notifications/read', async (c) => {
     const id = userId();
     return c.json(s.notifications.markRead(id, await parseBody(c, MarkNotificationsReadInput)));

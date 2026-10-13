@@ -3439,6 +3439,23 @@ export const TrashSchema = z.object({
 });
 export type Trash = z.infer<typeof TrashSchema>;
 
+/**
+ * `GET /api/projects/:id/counts`: cheap counts for badges. `trash` = what `/trash` lists, `archived` = `archivedCount`
+ * of `/api/projects`, `byStatus` = live, non-archived tasks per status.
+ */
+export const ProjectCountsSchema = z.object({
+  trash: z.object({ tasks: z.number().int(), subtasks: z.number().int() }),
+  archived: z.number().int(),
+  byStatus: z.object({
+    todo: z.number().int(),
+    in_progress: z.number().int(),
+    in_review: z.number().int(),
+    done: z.number().int(),
+    blocked: z.number().int(),
+  }),
+});
+export type ProjectCounts = z.infer<typeof ProjectCountsSchema>;
+
 /** Max (and default) `activity` entries on a TaskDetail. */
 export const TASK_DETAIL_ACTIVITY_LIMIT = 50;
 

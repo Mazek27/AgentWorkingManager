@@ -30,6 +30,10 @@ export const keys = {
   notificationSettings: () => ['notifications', 'settings'] as const,
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */
   trash: (projectId: string) => ['trash', projectId] as const,
+  /** Badge counts of the project (`GET /api/projects/:id/counts`): trash, archived, tasks per status. */
+  projectCounts: (projectId: string) => ['projectCounts', projectId] as const,
+  /** Unread notification count without the feed (`GET /api/me/notifications/unread-count`): child of notifications(). */
+  unreadCount: () => ['notifications', 'unread-count'] as const,
   activity: (projectId: string) => ['activity', projectId] as const,
   /** Paged activity of a task: child of task(id), so task / activity events refetch it. */
   taskActivity: (id: string, includeDeleted: boolean) => ['task', id, 'activity', includeDeleted] as const,

@@ -259,6 +259,27 @@ describe('REST', () => {
       expect((await app.request('/api/projects/nope/trash')).status).toBe(404);
       expect((await app.request(`/api/tasks/${task.id}?includeDeleted=maybe`)).status).toBe(400);
     });
+
+    it('GET /api/projects/:id/counts matches trash, archivedCount and live tasks per status', async () => {
+      const { p, task } = await setup();
+      const other = (await (
+        await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'Other', subtasks: ['x'] }))
+      ).json()) as { id: string; subtasks: Array<{ id: string }> };
+      const zero = { trash: { tasks: 0, subtasks: 0 }, archived: 0 };
+      const counts = async () => (await (await app.request(`/api/projects/${p.id}/counts`)).json()) as typeof zero & { byStatus: Record<string, number> };
+      expect(await counts()).toEqual({ ...zero, byStatus: { todo: 2, in_progress: 0, in_review: 0, done: 0, blocked: 0 } });
+      await app.request(`/api/tasks/${other.id}`, json('PATCH', { status: 'done' }));
+      await app.request(`/api/projects/${p.id}/archive-done`, json('POST', { olderThanDays: 0 }));
+      await app.request(`/api/subtasks/${other.subtasks[0]!.id}`, { method: 'DELETE' });
+      await app.request(`/api/tasks/${task.id}`, { method: 'DELETE' });
+      const c = await counts();
+      expect(c).toEqual({ trash: { tasks: 1, subtasks: 1 }, archived: 1, byStatus: { todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 } });
+      const trash = (await (await app.request(`/api/projects/${p.id}/trash`)).json()) as { tasks: unknown[]; subtasks: unknown[] };
+      expect([trash.tasks.length, trash.subtasks.length]).toEqual([c.trash.tasks, c.trash.subtasks]);
+      const list = (await (await app.request('/api/projects')).json()) as Array<{ id: string; archivedCount: number }>;
+      expect(list.find((x) => x.id === p.id)?.archivedCount).toBe(c.archived);
+      expect((await app.request('/api/projects/nope/counts')).status).toBe(404);
+    });
   });
 
   it('returns 400 with zod details for invalid bodies and queries', async () => {
