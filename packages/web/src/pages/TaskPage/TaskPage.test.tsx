@@ -186,8 +186,9 @@ describe('TaskPage (static)', () => {
     expect(html).toContain('>tAbCdEf1<');
     expect(html).toMatch(/<h1[^>]*text-\[26px\]/);
     // Question card.
-    expect(html).toContain('worktree-ui is waiting for your answer');
-    expect(html).toContain('bg-purple-panel');
+    expect(html).toContain('worktree-ui</b>');
+    expect(html).toContain('>Questions</h2>');
+    expect(html).toContain('w-[3px] bg-purple');
     expect(html).toContain('Skip unmapped labels');
     expect(html).toContain('placeholder="Or write your own answer"');
     expect(html).toContain('>Send<');
@@ -199,15 +200,16 @@ describe('TaskPage (static)', () => {
     expect(html).toContain('>In progress<');
     expect(html).toContain('href="https://github.com/owner/AgentWorkingManager/commit/a41c9e2a41c9e2"');
     expect(html).toContain('placeholder="Add a subtask"');
-    // Files and commits: separate sections, each with its own add button.
+    // Files, then Commits / PRs (design order, before Notes), each with a collapsed "Add" disclosure.
     expect(html).toContain('<h2 id="files-heading" class="text-base font-semibold">Files</h2>');
-    expect(html).toContain('<h2 id="commits-heading" class="text-base font-semibold">Commits</h2>');
+    expect(html).toContain('<h2 id="commits-heading" class="text-base font-semibold">Commits / PRs</h2>');
     expect(html).not.toContain('Files and commits');
-    expect(html).toContain('>Add files</button>');
-    expect(html).toContain('>Add commits</button>');
-    // Pull requests: chips in the Commits section, once (not in the Files section or the subtask rows).
+    expect(html.indexOf('id="files-heading"')).toBeLessThan(html.indexOf('id="commits-heading"'));
+    expect(html.indexOf('id="commits-heading"')).toBeLessThan(html.indexOf('Add a note for the agent'));
+    expect(html).not.toContain('>Add files</button>');
+    expect(html).not.toContain('>Add commits</button>');
+    // Pull requests: rows in the Commits / PRs section, once (not in the Files section or the subtask rows).
     const commitsSection = html.slice(html.indexOf('id="commits-heading"'));
-    expect(commitsSection).toContain('id="task-commits-prs-heading"');
     expect(commitsSection).toContain('PR #42</a>');
     expect(html.split('PR #42</a>')).toHaveLength(2);
     // Notes header links and append row.

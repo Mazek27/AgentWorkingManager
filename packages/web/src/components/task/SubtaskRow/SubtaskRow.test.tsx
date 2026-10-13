@@ -53,11 +53,10 @@ describe('SubtaskRow', () => {
     dot('blocked', 'bg-amber');
   });
 
-  it('links the latest commit and counts links in the Details tooltip', () => {
+  it('keeps the commit link out of the row (it lives in Details) and counts links in the Details tooltip', () => {
     const html = row(subtask({ commits: ['aaaaaaa1111', 'bbbbbbb2222'], files: ['a.ts'] }));
-    expect(html).toContain('href="https://github.com/o/r/commit/bbbbbbb2222"');
-    expect(html).toContain('>bbbbbbb</a>');
-    expect(html).toContain('data-tip="2 commits (latest bbbbbbb2222)"');
+    expect(html).not.toContain('href="https://github.com/o/r/commit/bbbbbbb2222"');
+    expect(html).not.toContain('>bbbbbbb</a>');
     expect(html).toContain('data-tip="Status, notes and links (1 file · 2 commits)"');
     expect(html).toMatch(/aria-expanded="false" aria-controls="sub-s1-details" class="shrink-0 text-xs hover:text-fg text-accent-text"/);
     expect(html).toContain('>Details</button>');
@@ -92,6 +91,12 @@ describe('SubtaskRow', () => {
     expect(row(subtask({ effort: { seconds: 45, measuredAt, agentId: null } }))).toContain('>45s</span>');
     expect(row(subtask({ effort: null }))).not.toContain('Effort:');
     expect(row(subtask())).not.toContain('Effort:');
+  });
+
+  it('puts the In progress chip before the model chip', () => {
+    const html = row(subtask({ status: 'in_progress', model: 'sonnet' }));
+    expect(html.indexOf('>In progress</span>')).toBeGreaterThan(-1);
+    expect(html.indexOf('>In progress</span>')).toBeLessThan(html.indexOf('aria-label="Model: sonnet"'));
   });
 
   it('orders the chips model, estimate, effort and shows the tier meter on the model chip', () => {

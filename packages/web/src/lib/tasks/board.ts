@@ -110,3 +110,25 @@ export function safeDrop(
   if (!m.status && list.indexOf(id) === list.length - 2) return { id: list[list.length - 1]!, beforeId: id };
   return 'load-more';
 }
+
+/** A `?column=` value as a status, or null when absent / not a status. */
+export function parseColumnParam(raw: string | null): Status | null {
+  return (STATUS_ORDER as readonly string[]).includes(raw ?? '') ? (raw as Status) : null;
+}
+
+/**
+ * The column the phone board shows: the `param` column when it is one of the visible `statuses` (a hidden column is
+ * not rendered, so it is never picked), else the first visible column in board order that holds tasks, else the first
+ * visible column, else `todo`.
+ */
+export function pickMobileColumn(
+  statuses: Status[],
+  hidden: readonly Status[],
+  param: string | null,
+  totals: Partial<Record<Status, number>>,
+): Status {
+  const visible = statuses.filter((s) => !hidden.includes(s));
+  const picked = parseColumnParam(param);
+  if (picked && visible.includes(picked)) return picked;
+  return visible.find((s) => (totals[s] ?? 0) > 0) ?? visible[0] ?? 'todo';
+}

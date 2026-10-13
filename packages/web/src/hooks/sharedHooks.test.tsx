@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { useConfirm } from './useConfirm';
 import { useDisclosure } from './useDisclosure';
+import { useMediaQuery } from './useMediaQuery';
 import { editDialogState, useEditDialog } from './useEditDialog';
 import { hashTarget, useScrollToHash } from './useScrollToHash';
 import { useSearchParamState, withSearchParam } from './useSearchParamState';
@@ -17,6 +18,12 @@ function initial<T>(hook: () => T, wrap: (el: React.ReactElement) => React.React
   renderToStaticMarkup(wrap(<Probe />));
   return out!;
 }
+
+describe('useMediaQuery', () => {
+  it('is false on the server / without matchMedia', () => {
+    expect(initial(() => useMediaQuery('(max-width: 767px)'))).toBe(false);
+  });
+});
 
 describe('useDisclosure', () => {
   it('starts closed (or open) and exposes Radix dialog props', () => {

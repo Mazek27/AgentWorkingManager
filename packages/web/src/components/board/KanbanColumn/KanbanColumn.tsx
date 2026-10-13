@@ -33,6 +33,7 @@ export function KanbanColumn({
   wip,
   onHide,
   footer,
+  className,
   children,
 }: {
   status: Status;
@@ -50,6 +51,8 @@ export function KanbanColumn({
   onHide?: () => void;
   /** Below the cards: the paged column's "load more" sentinel. */
   footer?: ReactNode;
+  /** Extra classes of the column (the phone board hides the columns that are not picked). */
+  className?: string;
   children: ReactNode;
 }) {
   const { setNodeRef } = useDroppable({ id: columnId(status), disabled });
@@ -58,7 +61,7 @@ export function KanbanColumn({
       ref={setNodeRef}
       aria-label={`${statusLabel(status)} (${count})`}
       data-column={status}
-      className={cn('group flex min-w-0 flex-col gap-2.5 rounded-card bg-col-bg p-2.5 transition-shadow', highlight && 'outline-2 outline-offset-4 outline-accent')}
+      className={cn('group flex min-w-0 flex-col gap-2.5 rounded-card bg-col-bg p-2.5 transition-shadow', highlight && 'outline-2 outline-offset-4 outline-accent', className)}
     >
       <ColumnHeader status={status} count={count} archivable={archivable} onArchive={onArchive} wip={wip} onHide={onHide} />
       <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={disabled}>

@@ -4,12 +4,12 @@ import { DodChip } from '@/components/tasks/DodChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { ArchiveIcon, ArrowIcon, WarningIcon } from '@/components/common/BadgeIcons';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import { Badge } from '@/components/ui/Badge';
 
 /**
  * Chips under the task title, in the chip-row family order (`packages/web/CLAUDE.md` "Badges: five families"):
- * Alert (`needs input`, `orphaned`, `no handoff`, `N open subtasks`, `started early · blocked by N`), Data (`waiting on
- * dependencies`, DoD), Meta (`Archived <age>`).
+ * State (status), Alert (`needs input`, `orphaned`, `no handoff`, `N open subtasks`, `started early · blocked by N`), Data (`waiting on N`, DoD), Meta (`Archived <age>`).
  */
 export function TaskFlags({ task, now }: { task: TaskDetail; now: number }) {
   const openSubtasks = task.subtasks.filter((s) => s.status !== 'done').length;
@@ -20,6 +20,7 @@ export function TaskFlags({ task, now }: { task: TaskDetail; now: number }) {
   const blockers = (task.blockedByTasks ?? []).filter((t) => t.status !== 'done').length;
   const waiting = !task.isReady && !done;
   const flags = [
+    <StatusBadge key="status" status={task.status} />,
     // Alert
     <NeedsInputBadge key="needs-input" count={task.openQuestions} />,
     <OrphanedPill key="orphaned" task={task} />,
@@ -41,7 +42,7 @@ export function TaskFlags({ task, now }: { task: TaskDetail; now: number }) {
     // Data
     waiting && !started ? (
       <Badge key="deps" tone="neutral" mono ring tip={depsTip}>
-        waiting on dependencies
+        {blockers > 0 ? `waiting on ${blockers}` : 'waiting on dependencies'}
       </Badge>
     ) : null,
     done ? <DodChip key="dod" check={task.dodCheck} /> : null,

@@ -55,6 +55,7 @@ export function KanbanBoard({
   fields,
   sprints,
   workerRuns,
+  mobileColumn,
 }: {
   projectId: string;
   /** Swimlane rows (`?group=`, a built-in group or `field:<fieldId>`); `none` = the flat board. */
@@ -95,6 +96,8 @@ export function KanbanBoard({
   /** Hides a column (the eye-off button of its header). */
   onHide?: (status: Status) => void;
   onShow?: (status: Status) => void;
+  /** The one column the phone board shows below `md` (the others get `max-md:hidden`); absent = every column stacks. */
+  mobileColumn?: Status;
 }) {
   const move = useMoveTask(projectId);
   const [announcement, setAnnouncement] = useState('');
@@ -171,6 +174,7 @@ export function KanbanBoard({
           fields={fields}
           sprints={sprints}
           columns={columns}
+          mobileColumn={mobileColumn}
           totals={totals}
           partial={partial}
           laneIndex={laneIndex}
@@ -200,6 +204,7 @@ export function KanbanBoard({
                 wip={status === 'in_progress' ? wip : undefined}
                 onHide={onHide ? () => onHide(status) : undefined}
                 footer={columnEnd?.(status)}
+                className={mobileColumn && (status === mobileColumn ? 'max-md:bg-transparent max-md:p-0' : 'max-md:hidden')}
               >
                 {ids.map((id) => (
                   <KanbanItem key={id} id={id} disabled={disabled} onKeyMove={(key) => keys.onKeyMove(id, key)} workerRun={workerRuns?.get(id)}>

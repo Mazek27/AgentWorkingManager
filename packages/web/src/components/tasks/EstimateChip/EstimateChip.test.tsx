@@ -22,3 +22,12 @@ describe('EstimateChip', () => {
     expect(renderStatic(<EstimateChip estimate={null} actualMinutes={60} />)).toBe('');
   });
 });
+
+describe('EstimateChip short', () => {
+  it('drops the `est ` prefix and keeps the ring (V18)', () => {
+    const html = renderStatic(<EstimateChip estimate="S" actualMinutes={20} short />);
+    expect(html).toContain('S · 20m');
+    expect(html).not.toContain('est S');
+    expect(html).toContain(BADGE_RING_CLASSES.neutral);
+  });
+});
