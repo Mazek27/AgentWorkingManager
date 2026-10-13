@@ -102,6 +102,7 @@ describe('projectDigestJob', () => {
     const at = new Date('2026-10-12T07:00:00.000Z');
     const result: DigestRunResult = {
       sent: [{ projectId: 'p1', webhookId: 'w1', deliveryId: 'd1' }],
+      mailed: [{ projectId: 'p1', deliveryIds: ['m1', 'm2'] }],
       skipped: [{ projectId: 'p2', reason: 'webhook disabled' }],
       failed: [{ projectId: 'p3', error: new Error('boom') }],
     };
@@ -113,11 +114,12 @@ describe('projectDigestJob', () => {
     job.run(at);
     expect(runDue).toHaveBeenCalledWith(at);
     expect(log).toHaveBeenCalledWith('[awm] queued 1 project digest(s)');
+    expect(log).toHaveBeenCalledWith('[awm] queued 2 project digest mail(s)');
     expect(log).toHaveBeenCalledWith('[awm] project digest of p2 skipped: webhook disabled');
     expect(onError).toHaveBeenCalledWith('[awm] project digest of p3 failed', result.failed[0]!.error);
-    runDue.mockReturnValue({ sent: [], skipped: [], failed: [] });
+    runDue.mockReturnValue({ sent: [], mailed: [], skipped: [], failed: [] });
     job.run(at);
-    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledTimes(3);
   });
 });
 

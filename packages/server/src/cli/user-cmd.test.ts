@@ -16,6 +16,7 @@ import {
   userList,
   userRevoke,
   userSetActive,
+  userSetEmail,
 } from './user-cmd.js';
 
 let dirs: string[] = [];
@@ -130,5 +131,18 @@ describe('awm user grant / revoke / access', () => {
       exitCode: 1,
     });
     expect(() => parseRole('boss')).toThrow(/admin, member, viewer/);
+  });
+});
+
+describe('awm user email', () => {
+  it('add --email, set, clear and list', () => {
+    const db = dbFile();
+    expect(runUserCommand(db, (u) => userAdd(u, 'Ola', 'member', 'http://x', 'Ola@Example.com')).lines[0]).toBe('added Ola (member) <ola@example.com>');
+    expect(runUserCommand(db, (u) => userAdd(u, 'Bob', 'member', 'http://x', 'nope')).exitCode).toBe(2);
+    expect(runUserCommand(db, (u) => userList(u)).lines[0]).toContain('ola@example.com');
+    expect(runUserCommand(db, (u) => userSetEmail(u, 'ola', 'new@example.com')).lines).toEqual(['Ola email: new@example.com']);
+    expect(runUserCommand(db, (u) => userSetEmail(u, 'Ola', 'bad')).exitCode).toBe(2);
+    expect(runUserCommand(db, (u) => userSetEmail(u, 'Ola', 'none')).lines).toEqual(['Ola has no email']);
+    expect(runUserCommand(db, (u) => userSetEmail(u, 'ghost', 'a@b.pl')).exitCode).toBe(1);
   });
 });
