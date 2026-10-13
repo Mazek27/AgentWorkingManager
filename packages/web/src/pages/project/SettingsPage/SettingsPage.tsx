@@ -6,7 +6,7 @@ import { AgentCleanupSection } from '@/components/settings/AgentCleanupSection';
 import { DigestSection } from '@/components/settings/DigestSection';
 import { DodSection } from '@/components/settings/DodSection';
 import { EditorSection } from '@/components/settings/EditorSection';
-import { ExportSection } from '@/components/settings/ExportSection';
+import { DataSection } from '@/components/settings/DataSection';
 import { GeneralSection } from '@/components/settings/GeneralSection';
 import { GithubSection } from '@/components/settings/GithubSection';
 import { ProjectKeyForm } from '@/components/settings/ProjectKeyForm';
@@ -22,7 +22,7 @@ import { disabledCount } from '@/lib/projects/webhooks';
 
 /**
  * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Access, Editor, Definition of
- * Done, Review gate, Agents, Templates, Labels, Recurring tasks, Webhooks, Project digest, GitHub and "Export and trash" sections. `#<section>` (also from the
+ * Done, Review gate, Agents, Templates, Labels, Recurring tasks, Webhooks, Project digest, GitHub and "Data" (export, import, trash) sections. `#<section>` (also from the
  * retired /webhooks route) scrolls to the section; the old
  * `#milestones` anchor redirects to the Milestones tab.
  */
@@ -55,7 +55,7 @@ export function SettingsPage() {
         <WebhooksSection projectId={project.id} />
         <DigestSection project={project} />
         <GithubSection project={project} />
-        <ExportSection project={project} />
+        <DataSection project={project} />
       </div>
     </div>
   );

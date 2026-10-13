@@ -53,7 +53,7 @@ describe('SettingsPage', () => {
     }
     expect(html).toContain('aria-label="Settings sections"');
     // Section headings per the mock
-    for (const title of ['General', 'Access', 'Editor', 'Definition of Done', 'Task templates', 'Recurring tasks', 'Webhooks', 'GitHub', 'Export and trash']) {
+    for (const title of ['General', 'Access', 'Editor', 'Definition of Done', 'Task templates', 'Recurring tasks', 'Webhooks', 'GitHub', 'Data']) {
       expect(html).toContain(`>${title}</h2>`);
     }
   });
