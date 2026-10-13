@@ -1309,4 +1309,16 @@ CREATE INDEX IF NOT EXISTS task_criteria_task_idx ON task_criteria(task_id, posi
 ALTER TABLE projects ADD COLUMN require_criteria INTEGER NOT NULL DEFAULT 0;
 `,
   },
+  {
+    // Rich task templates (CONTRACT "Task templates"): the Markdown description copied into a new task, its acceptance
+    // criteria texts (JSON string[]), priority and estimate (JSON size string or minutes); NULL / '[]' = not set.
+    // Additive (expand-safe): an old server ignores the columns and the DDL defaults cover its inserts.
+    id: '0060_template_task_fields',
+    sql: `
+ALTER TABLE task_templates ADD COLUMN task_description TEXT;
+ALTER TABLE task_templates ADD COLUMN criteria TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE task_templates ADD COLUMN priority TEXT;
+ALTER TABLE task_templates ADD COLUMN estimate TEXT;
+`,
+  },
 ];
