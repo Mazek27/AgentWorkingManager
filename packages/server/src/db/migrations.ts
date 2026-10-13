@@ -912,6 +912,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_number_uq ON tasks(project_id, n
     },
   },
   {
+    // Task due dates (CONTRACT "Due dates"): a calendar date `YYYY-MM-DD`, null = none. Additive (expand-safe): a
+    // nullable column plus a partial index; old servers ignore them (explicit selects). No backfill.
+    id: '0044_task_due_date',
+    sql: `
+ALTER TABLE tasks ADD COLUMN due_date TEXT;
+CREATE INDEX IF NOT EXISTS tasks_project_due_idx ON tasks(project_id, due_date) WHERE due_date IS NOT NULL;
+`,
+  },
+  {
     // Acceptance criteria (CONTRACT "Acceptance criteria"). Additive (expand-safe): a new table only; old servers never
     // read it. Plus the per-project gate `require_criteria` (existing projects: off), a column old servers ignore.
     id: '0045_task_criteria',
