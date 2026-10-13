@@ -7,12 +7,9 @@ export function NewProjectCard({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-[200px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-card border border-dashed border-dot-idle bg-transparent p-[18px] text-fg-body transition-colors hover:border-col-todo hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="flex min-h-[180px] min-w-0 items-center justify-center rounded-card border border-dashed border-dot-idle bg-transparent p-[18px] font-semibold text-fg-body transition-colors hover:border-col-todo hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <span className="font-semibold">New project</span>
-      <span className="max-w-[260px] text-[13px] text-muted">
-        Create one here, or let an agent register itself via the MCP server.
-      </span>
+      + New project
     </button>
   );
 }
