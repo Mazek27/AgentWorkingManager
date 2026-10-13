@@ -105,15 +105,6 @@ export function StopIcon({ className }: IconProps) {
   );
 }
 
-/** Worker run merged / done. */
-export function CheckIcon({ className }: IconProps) {
-  return (
-    <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
-      <path d="M2.5 6.4l2.4 2.4 4.6-5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 /** Worker run failed. */
 export function CrossIcon({ className }: IconProps) {
   return (
