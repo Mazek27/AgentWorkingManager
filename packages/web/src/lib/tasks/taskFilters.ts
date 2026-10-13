@@ -1,5 +1,14 @@
-import { AGENT_ROLES, BoardGroupSchema, MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
-import type { AgentRole, BoardGroup, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
+import {
+  AGENT_ROLES,
+  BoardGroupSchema,
+  MAX_LABELS_PER_TASK,
+  PRIORITIES,
+  STATUSES,
+  TASK_FILTER_Q_MAX,
+  encodeFieldFilters,
+  parseFieldFilters,
+} from '@awm/shared';
+import type { AgentRole, BoardGroup, FieldFilterClause, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
 import { localToday } from './dueDate';
 import type { TaskPageFilter } from './taskPages';
 
@@ -13,7 +22,8 @@ export const TASK_SEARCH_ID = 'task-search';
  * (local `YYYY-MM-DD`, inclusive), `parent` (an epic's id: its direct child tasks, or `none`: top-level tasks),
  * `epic=1` (only tasks with child tasks, CONTRACT "Parent tasks (epics)"), `due` (`overdue` / `soon` / `none`, judged
  * against the viewer's local day, sent as `today`; CONTRACT "Due dates"), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
- * list, CONTRACT "Pagination"); `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
+ * list, CONTRACT "Pagination"); `fields` (`<fieldId>:<expr>;...`, CONTRACT "Custom fields") filters by custom field values;
+ * `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
  * `sort=priority` / `sort=due` order the List by priority / due date first (paged list only). `group=agent|priority|label|milestone`
  * groups the Board into swimlanes (client-side only, never sent to the API). All three are view options, not filters.
  */
@@ -33,6 +43,8 @@ export interface UiFilters {
   due: UiDueFilter;
   from: string;
   to: string;
+  /** Custom field clauses (ANDed, at most FIELD_FILTER_MAX); [] = none. */
+  fields: FieldFilterClause[];
   /** An epic's id (its direct child tasks), `none` (top-level tasks) or '' (all). */
   parent: string;
   /** Only epics (tasks with live child tasks). */
@@ -74,6 +86,7 @@ export const EMPTY_FILTERS: UiFilters = {
   due: '',
   from: '',
   to: '',
+  fields: [],
   parent: '',
   epic: false,
   orphaned: false,
@@ -94,6 +107,7 @@ export const FILTER_PARAMS = [
   'role',
   'from',
   'to',
+  'fields',
   'orphaned',
   'needsInput',
   'archived',
@@ -143,6 +157,12 @@ export function labelFilter(v: string | null): string[] | 'none' {
 /** Whether a label filter narrows the list (`none` or at least one id). */
 export const hasLabelFilter = (label: UiFilters['label']): boolean => label === 'none' || label.length > 0;
 
+/** The `fields` param as clauses; an invalid value is ignored (never throws). */
+export function fieldClauses(v: string | null): FieldFilterClause[] {
+  const parsed = parseFieldFilters(v ?? '');
+  return parsed.ok ? parsed.clauses : [];
+}
+
 /** Reads the filters from the URL; invalid values are ignored (never throws). */
 export function parseFilters(params: URLSearchParams): UiFilters {
   const status = params.get('status');
@@ -157,6 +177,7 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     due: dueOrEmpty(params.get('due')),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
+    fields: fieldClauses(params.get('fields')),
     parent: (params.get('parent') ?? '').trim(),
     epic: params.get('epic') === '1',
     orphaned: params.get('orphaned') === '1',
@@ -196,6 +217,7 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.due) out.set('due', filters.due);
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
+  if (filters.fields.length > 0) out.set('fields', encodeFieldFilters(filters.fields));
   if (filters.parent) out.set('parent', filters.parent);
   if (filters.epic) out.set('epic', '1');
   if (filters.orphaned) out.set('orphaned', '1');
@@ -219,6 +241,7 @@ export function hasActiveFilters(f: UiFilters): boolean {
     f.due ||
     f.from ||
     f.to ||
+    f.fields.length > 0 ||
     f.parent ||
     f.epic ||
     f.orphaned ||
@@ -244,6 +267,7 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.priority.length > 0 ? { priority: f.priority } : {}),
     ...(hasLabelFilter(f.label) ? { label: f.label } : {}),
     ...(f.role ? { role: f.role } : {}),
+    ...(f.fields.length > 0 ? { fields: f.fields } : {}),
     ...(f.due ? { due: f.due, today: localToday() } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
@@ -275,6 +299,7 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.priority?.length) p.set('priority', filter.priority.join(','));
   if (filter.label) p.set('label', filter.label === 'none' ? 'none' : filter.label.join(','));
   if (filter.role) p.set('role', filter.role);
+  if (filter.fields?.length) p.set('fields', encodeFieldFilters(filter.fields));
   if (filter.due) p.set('due', filter.due);
   if (filter.today) p.set('today', filter.today);
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);

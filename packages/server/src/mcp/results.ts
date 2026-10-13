@@ -1,7 +1,8 @@
 // Result shaping shared by the MCP tools and resources, so `get_task` and `awm://task/{taskId}` return the
 // same JSON.
-import type { Activity, Criterion, DodItem, Subtask, TaskDetail, TaskWithCounts } from '@awm/shared';
+import type { Activity, Criterion, CustomField, DodItem, Subtask, TaskDetail, TaskWithCounts } from '@awm/shared';
 import { withoutUndoData } from '../services/activity.js';
+import { namedFieldValues } from '../services/task-fields.js';
 
 /** get_task / awm://task/{taskId} return at most this many activity entries (newest first). */
 export const MCP_TASK_ACTIVITY_LIMIT = 20;
@@ -11,12 +12,12 @@ export const MCP_TASK_QUESTIONS_LIMIT = 10;
 export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 
 /** Fields dropped from MCP results while null (REST always includes them). */
-const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource', 'parentId', 'dueDate'] as const;
+const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource', 'parentId', 'dueDate', 'sprintId'] as const;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
- * `deleted: true` and restore_task), and `effort`, `estimate`, `model`, `actualMinutes`, `actualSource` and `dueDate`
- * while null (no measurement, estimate, actual time or due date). REST always includes them.
+ * `deleted: true` and restore_task), and `effort`, `estimate`, `model`, `actualMinutes`, `actualSource`, `dueDate`
+ * and `sprintId` while null (no measurement, estimate, actual time, due date or sprint). REST always includes them.
  */
 export function lean<T extends { deletedAt: string | null }>(row: T): T {
   const drop = NULLABLE_LEAN.filter((k) => k in row && (row as Record<string, unknown>)[k] === null);
@@ -45,6 +46,7 @@ export type McpTaskListItem = Omit<TaskWithCounts, 'assignedAgent'> & {
  */
 export function listItem(task: TaskWithCounts): McpTaskListItem {
   const row: Record<string, unknown> = { ...lean(task) };
+  delete row.fields; // custom field values: get_task only (CONTRACT "Custom fields")
   for (const k of LIST_NULLABLE_LEAN) if (row[k] === null) delete row[k];
   if (task.criteriaCounts.total === 0) delete row.criteriaCounts;
   if (task.childCounts.total === 0) delete row.childCounts;
@@ -71,17 +73,24 @@ function leanActivity(row: Activity): Activity {
   return payload === row.payload ? row : { ...row, payload };
 }
 
+function withNamedFields<T extends { fields?: Record<string, unknown> }>(row: T, defs: readonly CustomField[]): T {
+  const { fields, ...rest } = row;
+  const named = namedFieldValues(defs, fields as Parameters<typeof namedFieldValues>[1]);
+  return (Object.keys(named).length > 0 ? { ...rest, fields: named } : rest) as T;
+}
+
 // structuredContent must be a JSON object, so TaskDetail is returned as-is (it is one) with activity and
 // questions trimmed (cancelled questions are noise for agents) and null `deletedAt` dropped.
-export const trim = (detail: TaskDetail): TaskDetail => {
-  const out = trimmed(detail) as Partial<TaskDetail>;
+// `fields` becomes `{<name>: value}` (option names; `defs` = the project's live fields), omitted when empty.
+export const trim = (detail: TaskDetail, defs: readonly CustomField[]): TaskDetail => {
+  const out = trimmed(detail, defs) as Partial<TaskDetail>;
   if (detail.childCounts.total === 0) delete out.childCounts;
   if (detail.ancestors.length === 0) delete out.ancestors;
   if (detail.children.length === 0) delete out.children;
   return out as TaskDetail;
 };
-const trimmed = (detail: TaskDetail): TaskDetail => ({
-  ...lean(detail),
+const trimmed = (detail: TaskDetail, defs: readonly CustomField[]): TaskDetail => ({
+  ...withNamedFields(lean(detail), defs),
   subtasks: leanSubtasks(detail.subtasks),
   criteria: detail.criteria.map(leanCriterion) as TaskDetail['criteria'],
   activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT).map(leanActivity),
@@ -91,7 +100,11 @@ const trimmed = (detail: TaskDetail): TaskDetail => ({
 
 
 /** The `get_task` result: the trimmed detail plus the project's current Definition of Done. */
-export const taskResult = (detail: TaskDetail, definitionOfDone: DodItem[]): TaskDetail & { definitionOfDone: DodItem[] } => ({
-  ...trim(detail),
+export const taskResult = (
+  detail: TaskDetail,
+  definitionOfDone: DodItem[],
+  defs: readonly CustomField[],
+): TaskDetail & { definitionOfDone: DodItem[] } => ({
+  ...trim(detail, defs),
   definitionOfDone,
 });

@@ -30,7 +30,7 @@ describe('taskIndexOf', () => {
 
   it('takes the task index entries of GET /tasks/index', () => {
     const entries: TaskIndex['tasks'] = [
-      { id: 'x', title: 'X', status: 'blocked', archivedAt: null, priority: 'p2', assignedAgentId: null, parentId: null },
+      { id: 'x', title: 'X', status: 'blocked', archivedAt: null, priority: 'p2', assignedAgentId: null, parentId: null, milestoneId: null, labelIds: [] },
     ];
     const index = taskIndexOf(entries);
     expect(index.get('x')).toEqual({ id: 'x', title: 'X', status: 'blocked' });
@@ -52,6 +52,7 @@ describe('moreFiltersCount', () => {
     expect(moreFiltersCount({ ...EMPTY_FILTERS, label: ['l1', 'l2'] })).toBe(1);
     expect(moreFiltersCount({ ...EMPTY_FILTERS, label: 'none', priority: ['p0'] })).toBe(2);
     expect(moreFiltersCount({ ...EMPTY_FILTERS, label: [] })).toBe(0);
+    expect(moreFiltersCount({ ...EMPTY_FILTERS, fields: [{ fieldId: 'f1', op: 'any' }, { fieldId: 'f2', op: 'none' }] })).toBe(1);
   });
 });
 

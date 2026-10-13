@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { TaskDetail as TaskDetailData, TaskRef, TaskRelationKind } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useCloneTask, useDeleteTask, useLabels, useLinkTasks, useMilestones, useProject, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
+import { useCloneTask, useDeleteTask, useFields, useLabels, useLinkTasks, useMilestones, useProject, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
 import { CriteriaSection } from '@/components/task/CriteriaSection';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
+import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
 import { Breadcrumb } from '@/components/common/Breadcrumb';
 import { QuestionHistory } from '@/components/questions/QuestionHistory';
 import { ActivityCard } from '@/components/task/ActivityCard';
@@ -24,6 +25,7 @@ import { TaskDecisions } from '@/components/task/TaskDecisions';
 import { TaskHeading } from '@/components/task/TaskHeading';
 import { TaskQuestions } from '@/components/task/TaskQuestions';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { WatchButton } from '@/components/task/WatchButton';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Icon } from '@/components/ui/Icon';
@@ -46,6 +48,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   const project = useProject(task.projectId);
   const milestones = useMilestones(task.projectId);
   const labels = useLabels(task.projectId);
+  const fields = useFields(task.projectId);
   const tasks = useTasks(task.projectId);
   const now = useTick();
   const [editing, setEditing] = useState(false);
@@ -77,8 +80,10 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             { label: task.key ?? shortId(task.id), mono: true, tip: task.id },
           ]}
         />
-        {!readOnly && !editingHeader && (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-start gap-2">
+          {!readOnly && <WatchButton taskId={task.id} />}
+          {!readOnly && !editingHeader && (
+            <>
             <Tip content="Create a todo copy of this task with its subtasks and acceptance criteria (no notes, links or assignee)">
               <Button
                 disabled={clone.isPending}
@@ -97,8 +102,9 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
                 <span aria-hidden="true">{'✎'}</span> Edit
               </Button>
             </Tip>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
       <MutationError error={clone.error} prefix="Could not duplicate: " />
       <DeletedTaskBanner task={task} now={now} />
@@ -109,6 +115,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               <TaskHeading task={task} editing={editingHeader} onClose={() => setEditing(false)} />
               <TaskFlags task={task} now={now} />
               <OrphanedTaskBanner task={task} now={now} pending={update.isPending} onUnassign={() => patch({ assignedAgentId: null })} />
+              <PausedAgentBanner task={task} now={now} />
             </header>
 
             {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
@@ -158,6 +165,8 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               onRemoveRelation={(otherId) => unlink.mutate({ id: task.id, otherId, projectId: task.projectId })}
               onMilestoneChange={(milestoneId) => patch({ milestoneId })}
               labels={labels.data ?? []}
+              fields={fields.data ?? []}
+              onFieldChange={(fieldId, value) => patch({ fieldValues: { [fieldId]: value } })}
               onLabelsChange={(labelIds) => patch({ labelIds })}
               github={<TaskGithubControls task={task} project={project.data} />}
               error={update.error ?? link.error ?? unlink.error}

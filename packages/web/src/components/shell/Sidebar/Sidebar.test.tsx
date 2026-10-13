@@ -34,6 +34,14 @@ describe('Sidebar', () => {
     expect(busy).toContain('>3<');
   });
 
+  it('names open questions and unread notifications in the Inbox badge tooltip', () => {
+    const both = linkOf(render('/', { inboxCount: 5, unreadNotifications: 2 }), '/inbox')!;
+    expect(both).toContain('data-tip="3 open questions, 2 unread notifications"');
+    expect(both).toContain('>5<');
+    const onlyQuestions = linkOf(render('/', { inboxCount: 3 }), '/inbox')!;
+    expect(onlyQuestions).toContain('data-tip="3 open questions"');
+  });
+
   it('puts a lock on restricted projects only', () => {
     const html = render('/', { projects: [{ ...projects[0]!, visibility: 'restricted' }, { ...projects[1]!, visibility: 'open' }] });
     expect(linkOf(html, '/projects/p1')).toContain('aria-label="Restricted project"');

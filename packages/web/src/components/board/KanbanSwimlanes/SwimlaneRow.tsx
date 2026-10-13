@@ -33,8 +33,8 @@ function LaneTitle({ group, lane }: { group: BoardGroup; lane: Lane }) {
 }
 
 /**
- * One swimlane row: a header (chevron button that collapses the row, the lane title, the count of loaded tasks,
- * `n+` while a column has more pages) and the row's cells in the board grid. Collapsed = header only.
+ * One swimlane row: a header (chevron button that collapses the row, the lane title, the task count, `n+` while a column has
+ * more pages and the count is not exact, i.e. not taken from the task index) and the row's cells in the board grid. Collapsed = header only.
  */
 export function SwimlaneRow({
   group,
@@ -46,14 +46,14 @@ export function SwimlaneRow({
 }: {
   group: BoardGroup;
   lane: Lane;
-  /** Some visible column has more pages: the count is a lower bound. */
+  /** Some visible column has more pages: a count that is not `lane.exact` is a lower bound. */
   partial: boolean;
   collapsed: boolean;
   onToggle: () => void;
   /** The cells (one per visible status). */
   children: ReactNode;
 }) {
-  const count = `${lane.count}${partial ? '+' : ''}`;
+  const count = `${lane.count}${partial && !lane.exact ? '+' : ''}`;
   const bodyId = laneBodyId(lane.key);
   return (
     <section aria-label={`${lane.title} (${count})`} data-lane-row={lane.key} className="flex flex-col gap-2 border-t border-line pt-2">
