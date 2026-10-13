@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import type { TaskRef } from '@awm/shared';
+import { useNarrow } from '@/hooks/useNarrow';
 import { useTick } from '@/hooks/useTick';
 import { cn } from '@/lib/utils';
 import { cardVariants } from '@/components/ui/Card';
@@ -32,6 +33,7 @@ export function TaskCard({
   variant = 'card',
   projectName,
   idleHint = false,
+  narrow,
 }: {
   task: CardTask;
   taskIndex?: Map<string, TaskRef>;
@@ -42,11 +44,18 @@ export function TaskCard({
   projectName?: string;
   /** Flag an in-progress task whose assignee is idle (not live, not yet stale) with an "agent idle" chip. */
   idleHint?: boolean;
+  /**
+   * Narrow (mobile) layout; defaults to the viewport (below `md`). The status chip moves to the top right beside the
+   * key, the estimate drops `est `, and labels / milestone / parent fold into one `+N` chip. Desktop is unchanged.
+   */
+  narrow?: boolean;
 }) {
   const now = useTick();
+  const viewportNarrow = useNarrow();
+  const isNarrow = narrow ?? viewportNarrow;
   const v = variant;
   const { subtaskCounts: c } = task;
-  const chips = <TaskChips task={task} taskIndex={taskIndex} idleHint={idleHint} />;
+  const chips = <TaskChips task={task} taskIndex={taskIndex} idleHint={idleHint} narrow={isNarrow} />;
 
   if (v === 'row') return <TaskListRow task={task} taskIndex={taskIndex} />;
 
@@ -87,16 +96,27 @@ export function TaskCard({
       <DragHandle className="my-2 ml-1 self-start py-1" />
       <Link to={taskHref(task)} className="block min-w-0 flex-1 p-3">
         {projectName !== undefined && <p className="mb-0.5 truncate text-xs font-medium text-muted">{projectName}</p>}
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-          <h3 className="min-w-0 text-sm font-medium break-words">
-            <TaskKey task={task} className="mr-1.5 align-baseline font-normal" />
-            {task.title}
-          </h3>
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-            {chips}
-            <StatusBadge status={task.status} />
+        {isNarrow ? (
+          <div data-narrow className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <TaskKey task={task} />
+              <StatusBadge status={task.status} />
+            </div>
+            <h3 className="min-w-0 text-sm font-medium break-words">{task.title}</h3>
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
           </div>
-        </div>
+        ) : (
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+            <h3 className="min-w-0 text-sm font-medium break-words">
+              <TaskKey task={task} className="mr-1.5 align-baseline font-normal" />
+              {task.title}
+            </h3>
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+              {chips}
+              <StatusBadge status={task.status} />
+            </div>
+          </div>
+        )}
         {c.total > 0 && (
           <div className="mt-2">
             <ProgressBar counts={c} />
