@@ -32,4 +32,14 @@ describe('SprintProgressChip', () => {
   it('says completed for a completed sprint', () => {
     expect(renderStatic(<SprintProgressChip sprint={sprint({ state: 'completed' })} today="2026-10-30" />)).toContain('completed');
   });
+
+  it('is a Data chip (Badge mono + ring), focusable for the tooltip, not a control', () => {
+    const html = renderStatic(<SprintProgressChip sprint={sprint()} today="2026-10-10" />);
+    expect(html).toContain('rounded-full');
+    expect(html).toContain('font-mono');
+    expect(html).toContain('shadow-[inset_0_0_0_1px_var(--color-line-input)]');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('aria-label="S2:');
+    expect(html).not.toContain('<button');
+  });
 });
