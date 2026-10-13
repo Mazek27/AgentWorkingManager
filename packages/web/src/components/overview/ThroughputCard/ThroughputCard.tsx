@@ -5,7 +5,7 @@ import { throughputIsEmpty } from '@/lib/projects/throughput';
 
 /**
  * Overview "Throughput" card: title and caption over the compact created-vs-completed chart (weekly buckets: the API
- * has no daily data), the latest bucket's completed count as the big number at the right.
+ * has no daily data) at its native 560px width, the latest bucket's completed count as the big number at the right.
  */
 export function ThroughputCard({ buckets }: { buckets: ThroughputWeek[] }) {
   const empty = throughputIsEmpty(buckets);
@@ -25,7 +25,10 @@ export function ThroughputCard({ buckets }: { buckets: ThroughputWeek[] }) {
         {empty ? (
           <p className="text-[13px] text-muted">No tasks created or completed in 8 weeks</p>
         ) : (
-          <CreatedVsCompletedChart buckets={buckets} compact />
+          // Native size (560px viewBox): stretched to the card width the SVG grows ~200px tall with ~17px tick text.
+          <div className="w-full max-w-[560px]">
+            <CreatedVsCompletedChart buckets={buckets} compact />
+          </div>
         )}
       </div>
       {!empty && (
