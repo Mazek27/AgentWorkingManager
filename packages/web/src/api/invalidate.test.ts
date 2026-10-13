@@ -216,6 +216,20 @@ describe('invalidateForEvent: watchers and notifications', () => {
   });
 });
 
+describe('invalidateForEvent: comments', () => {
+  it('comment.changed refreshes the comment pages and the task detail of the task only', () => {
+    expect(invalidatedBy({ type: 'comment.changed', projectId: 'p', taskId: 't' })).toEqual([keys.comments('t'), keys.task('t')]);
+  });
+
+  it('comment.changed without a task invalidates nothing', () => {
+    expect(invalidatedBy({ type: 'comment.changed', projectId: 'p' })).toEqual([]);
+  });
+
+  it('the comments key is a child of the task key', () => {
+    expect(keys.comments('t').slice(0, 2)).toEqual([...keys.task('t')]);
+  });
+});
+
 describe('invalidateForEvent: project key', () => {
   it('project.changed refreshes the task lists (task keys carry the project key)', () => {
     expect(invalidatedBy({ type: 'project.changed', projectId: 'p' })).toContainEqual(keys.tasks('p'));

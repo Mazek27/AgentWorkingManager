@@ -4,6 +4,7 @@ import type {
   MyNotificationSettings,
   NotificationFeed,
   NotificationSettings,
+  NotifyKind,
   ProjectNotificationOverrideInput,
 } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
@@ -18,15 +19,16 @@ const projectOverridePath = (projectId: string) => `${SETTINGS_PATH}/projects/${
  * The signed-in user's in-app notification feed, newest first, paged by `nextBefore`
  * (`GET /api/me/notifications`). Disabled for anonymous viewers (the endpoint answers 409).
  */
-export function useNotificationFeed({ unread = false }: { unread?: boolean } = {}) {
+export function useNotificationFeed({ unread = false, kind }: { unread?: boolean; kind?: NotifyKind } = {}) {
   const me = useMe();
   return useInfiniteQuery({
-    queryKey: keys.notificationFeed(unread),
+    queryKey: keys.notificationFeed(unread, kind),
     enabled: !!me.data?.user,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => {
       const q = new URLSearchParams({ limit: String(FEED_PAGE) });
       if (unread) q.set('unread', '1');
+      if (kind) q.set('kind', kind);
       if (pageParam) q.set('before', pageParam);
       return apiFetch<NotificationFeed>(`/api/me/notifications?${q.toString()}`);
     },

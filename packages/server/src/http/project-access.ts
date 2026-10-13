@@ -24,6 +24,7 @@ const SCOPED: ReadonlyArray<readonly [RegExp, AccessKind]> = [
   [/^\/api\/webhooks\/([^/]+)/, 'webhook'],
   [/^\/api\/webhook-deliveries\/([^/]+)/, 'webhookDelivery'],
   [/^\/api\/agents\/([^/]+)/, 'agent'],
+  [/^\/api\/comments\/([^/]+)/, 'comment'],
   [/^\/api\/workers\/([^/]+)/, 'agent'],
   [/^\/api\/worker-runs\/([^/]+)/, 'workerRun'],
 ];

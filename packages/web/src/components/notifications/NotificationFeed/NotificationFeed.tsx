@@ -1,3 +1,4 @@
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { useMarkNotificationsRead, useNotificationFeed } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
@@ -11,14 +12,22 @@ import { useTick } from '@/hooks/useTick';
  * The signed-in user's in-app notifications (Inbox "Notifications" tab): newest first, infinite scroll, "Mark all
  * read". New rows arrive through `notification.changed` live events.
  */
-export function NotificationFeed() {
-  const feed = useNotificationFeed();
+export function NotificationFeed({ kind, onKindChange }: { kind?: 'mentioned'; onKindChange?: (kind: 'mentioned' | undefined) => void } = {}) {
+  const feed = useNotificationFeed({ kind });
   const mark = useMarkNotificationsRead();
   const now = useTick();
   const rows = feed.data?.pages.flatMap((p) => p.notifications) ?? [];
   const unreadCount = feed.data?.pages[0]?.unreadCount ?? 0;
   return (
     <section aria-label="Notifications" className="flex min-w-0 flex-1 flex-col">
+      {onKindChange && (
+        <Tabs value={kind ?? 'all'} onValueChange={(v) => onKindChange(v === 'mentioned' ? 'mentioned' : undefined)} className="px-5 pb-3 md:px-8">
+          <TabsList aria-label="Notification filter">
+            <TabsTrigger value="all">All</TabsTrigger>
+            <TabsTrigger value="mentioned">Mentions</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
       <div className="flex items-center justify-between gap-3 px-5 pb-3 md:px-8">
         <p className="text-sm text-muted">{unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}</p>
         <Button disabled={unreadCount === 0 || mark.isPending} onClick={() => mark.mutate({ all: true })}>
@@ -34,7 +43,11 @@ export function NotificationFeed() {
       )}
       {!feed.isPending && !feed.error && rows.length === 0 && (
         <div className="w-full max-w-[720px] px-5 md:px-8">
-          <EmptyState title="No notifications yet" description="Changes to the tasks you watch, and anything addressed to you, show up here." />
+          {kind === 'mentioned' ? (
+            <EmptyState title="No mentions yet" description="Comments that @mention you show up here." />
+          ) : (
+            <EmptyState title="No notifications yet" description="Changes to the tasks you watch, and anything addressed to you, show up here." />
+          )}
         </div>
       )}
       {rows.length > 0 && (
