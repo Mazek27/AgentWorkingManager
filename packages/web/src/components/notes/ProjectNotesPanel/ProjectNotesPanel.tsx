@@ -4,6 +4,7 @@ import { useDecisions, useProjectNotes, useSetProjectNotes } from '@/api/queries
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MutationError } from '@/components/common/MutationError';
 import { NotesConflictAlert } from '@/components/notes/NotesConflictAlert';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Textarea } from '@/components/ui/Textarea';
@@ -11,10 +12,11 @@ import { Toggle } from '@/components/ui/Toggle';
 import { Tip } from '@/components/ui/Tooltip';
 import { useMarkdownRaw } from '@/hooks/useMarkdownRaw';
 import { useTick } from '@/hooks/useTick';
+import { timeAgo } from '@/lib/format';
 import { isConflict } from '@/lib/common/errors';
 import { editorKeyDown } from '@/lib/browser/editorKeys';
 import { acceptedDecisionLines } from '@/lib/projects/decisions';
-import { notesMeta, notesRegisterCut, shownCharsLine } from '@/lib/notes/notes';
+import { editorName, notesRegisterCut, shownCharsLine } from '@/lib/notes/notes';
 
 /**
  * Project notes card (durable decisions/conventions agents read at registration): rendered Markdown with a
@@ -82,7 +84,7 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
 
   const onKeyDown = editorKeyDown({ onCancel: cancel });
 
-  const meta = latest ? notesMeta(latest, now) : '';
+  const written = !!latest && latest.version > 0 && !!latest.updatedAt;
   const cut = notesRegisterCut(draft, decisionLines);
   const shown = latest ? shownCharsLine(latest.notes, decisionLines) : '';
 
@@ -126,9 +128,20 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
               <p className="text-sm text-muted">No project notes yet. Agents read these at registration.</p>
             )}
           </div>
-          {(meta || shown) && (
+          {(written || shown) && (
             <div className="flex flex-wrap justify-between gap-3 border-t border-divider pt-3 text-[13px] text-muted">
-              <span>{meta}</span>
+              <span className="flex items-center gap-2">
+                {written && latest?.updatedAt && (
+                  <>
+                    <Badge tone="neutral" mono ring>
+                      v{latest.version}
+                    </Badge>
+                    <Badge className="text-muted">
+                      edited by {editorName(latest)} · {timeAgo(latest.updatedAt, now)}
+                    </Badge>
+                  </>
+                )}
+              </span>
               <span>{shown}</span>
             </div>
           )}
