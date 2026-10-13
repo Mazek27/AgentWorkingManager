@@ -284,14 +284,14 @@ describe('projectImport awm-json', () => {
     const dest = target();
     const content = envelope(
       [
-        { ref: 'a', title: 'A', status: 'todo', parentRef: null, criteria: [] },
+        { ref: 'a', title: 'A', status: 'todo', parentRef: null, extraThing: [] },
         { ref: 'b', title: 'B', status: 'todo', parentRef: 'a', subtasks: [{ title: 's', due: 'x' }] },
       ],
       { futureThing: [] },
     );
     const result = svc.projectImport.run(dest.id, req(content, false));
     expect(result.ok).toBe(true);
-    expect(result.warnings[0]?.message).toBe('Ignored fields: futureThing (1 task), criteria (1 task), subtasks.due (1 task)');
+    expect(result.warnings[0]?.message).toBe('Ignored fields: futureThing (1 task), extraThing (1 task), subtasks.due (1 task)');
   });
 
   it('round-trips custom field definitions and values (text, choice, multi_choice, boolean, archived)', () => {
