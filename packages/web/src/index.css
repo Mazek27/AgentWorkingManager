@@ -13,6 +13,7 @@
 :root {
   color-scheme: light;
   --awm-bg: #f6f7f9;
+  --awm-col-bg: #f0f2f5;
   --awm-surface: #ffffff;
   --awm-surface-muted: #e9ecf0;
   --awm-chip: #eef0f3;
@@ -82,6 +83,7 @@
 :root.dark {
   color-scheme: dark;
   --awm-bg: #0f1115;
+  --awm-col-bg: #13161c;
   --awm-surface: #16181d;
   --awm-surface-muted: #1f232b;
   --awm-chip: #232833;
@@ -154,6 +156,8 @@
 
   /* Neutral */
   --color-bg: var(--awm-bg);
+  /* Board column container (grey well behind the cards): `bg-col-bg`. */
+  --color-col-bg: var(--awm-col-bg);
   --color-surface: var(--awm-surface);
   --color-surface-muted: var(--awm-surface-muted);
   --color-chip: var(--awm-chip);
