@@ -39,8 +39,21 @@ export interface SessionOptions {
   lastSeenAt?: (agentId: string) => number | undefined;
 }
 
-/** Rows that are not an actor's own work: server sweeps attributed to an agent, and `awm purge` maintenance. */
-const SWEEP_ROWS = new Set<ActivityType>(['agent.stale', 'task.orphaned', 'agent.removed', 'trash.purged']);
+/**
+ * Rows that are not an actor's own work: server sweeps attributed to an agent, `awm purge` maintenance, and a human's
+ * pause / stop of an agent (the row carries the target agent's id; CONTRACT "Agent pause and stop").
+ */
+const SWEEP_ROWS = new Set<ActivityType>([
+  'agent.stale',
+  'task.orphaned',
+  'agent.removed',
+  'trash.purged',
+  'agent.paused',
+  'agent.unpaused',
+  'agent.stop_requested',
+  'agent.stop_cancelled',
+  'agent.stop_acknowledged',
+]);
 
 /** Key of an actor in the builder's result: the agent id, `''` for the UI. */
 export const actorKey = (agentId: string | null) => agentId ?? '';

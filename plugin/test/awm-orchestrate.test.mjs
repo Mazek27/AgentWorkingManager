@@ -1,0 +1,316 @@
+// The wave planner and prompt / brief builders (pure), plugin/scripts/awm-orchestrate.mjs as a child process against
+// a fake AWM server, and the awm-orchestrate skill text.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { parseDelegateMarker } from '../scripts/lib/delegate.mjs';
+import {
+  DEFAULT_BATCH,
+  DEFAULT_LOCK,
+  DEFAULT_MAX,
+  HARNESS_SUBAGENT_CAP,
+  briefSkeleton,
+  buildPrompt,
+  findMilestone,
+  groupOf,
+  parseTaskIds,
+  planWave,
+  positiveInt,
+  renderStatus,
+} from '../scripts/lib/orchestrate.mjs';
+
+const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPT = join(PLUGIN, 'scripts', 'awm-orchestrate.mjs');
+const ROOT = join(PLUGIN, '..');
+
+const t = (id, extra = {}) => ({ id, title: `Task ${id}`, status: 'todo', isReady: true, openQuestions: 0, position: 0, priority: 'p2', ...extra });
+
+describe('groupOf / planWave', () => {
+  it('sorts tickets into the launch groups', () => {
+    expect(groupOf(t('a'))).toBe('ready');
+    expect(groupOf(t('a', { status: 'in_progress', assignedAgentId: 'x' }))).toBe('running');
+    expect(groupOf(t('a', { status: 'in_progress', assignedAgentId: 'x', orphaned: true }))).toBe('stale');
+    expect(groupOf(t('a', { assignedAgentId: 'x' }))).toBe('held');
+    expect(groupOf(t('a', { assignedAgentId: 'x', orphaned: true }))).toBe('ready');
+    expect(groupOf(t('a', { isReady: false, blockedBy: ['b'] }))).toBe('waiting');
+    expect(groupOf(t('a', { openQuestions: 2 }))).toBe('needsInput');
+    expect(groupOf(t('a', { status: 'blocked' }))).toBe('blocked');
+    expect(groupOf(t('a', { childCounts: { total: 3, done: 1 } }))).toBe('epics');
+    expect(groupOf(t('a', { status: 'done', childCounts: { total: 3, done: 3 } }))).toBe('finished');
+    expect(groupOf(t('a', { status: 'in_review' }))).toBe('finished');
+  });
+
+  it('fills the free slots in priority, then board order, capped by the batch', () => {
+    const tasks = [
+      t('r1', { status: 'in_progress', assignedAgentId: 'x' }),
+      t('low', { priority: 'p3', position: 1 }),
+      t('b', { position: 5 }),
+      t('a', { position: 2 }),
+      t('urgent', { priority: 'p0', position: 9 }),
+    ];
+    const plan = planWave(tasks, { max: 3 });
+    expect(plan.running).toBe(1);
+    expect(plan.slots).toBe(2);
+    expect(plan.launch.map((x) => x.id)).toEqual(['urgent', 'a']);
+    expect(plan.groups.ready.map((x) => x.id)).toEqual(['urgent', 'a', 'b', 'low']);
+    expect(planWave(tasks, { max: 20, batch: 2 }).launch).toHaveLength(2);
+    expect(planWave(tasks, { max: 3, running: 3 }).launch).toHaveLength(0);
+    expect(planWave(tasks, { max: 3, running: 0 }).launch).toHaveLength(3);
+    expect(planWave([], {}).slots).toBe(DEFAULT_MAX);
+  });
+
+  it('defaults: 15 live orchestrators, 8 launches per message, harness cap 20, the shared lock file', () => {
+    expect(DEFAULT_MAX).toBe(15);
+    expect(DEFAULT_BATCH).toBe(8);
+    expect(HARNESS_SUBAGENT_CAP).toBe(20);
+    expect(DEFAULT_LOCK).toBe('/tmp/awm-merge-deploy.lock');
+  });
+
+  it('renders the status with blockers, open questions and the consolidation hint', () => {
+    const tasks = [t('d', { status: 'done' }), t('w', { isReady: false, blockedBy: ['d', 'x'] }), t('q', { openQuestions: 1 })];
+    const text = renderStatus(planWave(tasks, { max: 2 }), 'milestone "v1"');
+    expect(text).toContain('# Orchestration status: milestone "v1"');
+    expect(text).toContain('waits on `x`');
+    expect(text).not.toContain('waits on `d`');
+    expect(text).toContain('1 open question(s)');
+    expect(text).toContain('next launch: none');
+    expect(renderStatus(planWave([t('d', { status: 'done' })]), 's')).toContain('run the consolidation step');
+  });
+});
+
+describe('helpers', () => {
+  it('parseTaskIds, positiveInt, findMilestone', () => {
+    expect(parseTaskIds('a, b c,,a')).toEqual(['a', 'b', 'c']);
+    expect(positiveInt(undefined, 'max', 15)).toBe(15);
+    expect(positiveInt('4', 'max', 15)).toBe(4);
+    expect(() => positiveInt('0', 'max', 15)).toThrow(/--max must be/);
+    expect(() => positiveInt('x', 'batch', 8)).toThrow(/--batch must be/);
+    const ms = [{ id: 'm1', name: 'Features One' }];
+    expect(findMilestone(ms, 'features one')).toBe(ms[0]);
+    expect(findMilestone(ms, 'm1')).toBe(ms[0]);
+    expect(findMilestone(ms, 'nope')).toBeUndefined();
+  });
+
+  it('buildPrompt: the delegate marker first, the brief path, the marker-wins rule', () => {
+    const text = buildPrompt({ task: { id: 't1', title: 'Due "dates"' }, briefPath: '/tmp/s p/brief.md', branch: 'feat/t1' });
+    expect(text.split('\n')[0]).toBe('AWM-Delegate: task=t1 role=implementer');
+    expect(parseDelegateMarker(text)).toEqual({ taskId: 't1', subtaskId: null, role: 'implementer' });
+    expect(text).toContain(`AWM task #t1 "Due 'dates'"`);
+    expect(text).toContain('cat "/tmp/s p/brief.md"');
+    expect(text).toContain('claim_task t1');
+    expect(text).toContain('on branch `feat/t1`');
+    expect(text).toContain('the id on that first line is the right one');
+    expect(text).not.toContain('\r');
+    expect(() => buildPrompt({ task: { id: 't1', title: 'x' }, briefPath: ' ' })).toThrow(/brief path/);
+  });
+
+  it('briefSkeleton: the lock, merge, deploy from the worktree at origin/main, heartbeat and handoff', () => {
+    const text = briefSkeleton({ scope: 'milestone "v1"', lock: '/tmp/l.lock', project: 'Demo' });
+    expect(text).toContain('## Brief (task orchestrator, milestone "v1")');
+    expect(text).toContain("flock /tmp/l.lock bash -c '<steps>'");
+    expect(text).toContain('exec 9>/tmp/l.lock; flock 9');
+    expect(text).toContain('git fetch origin && git merge origin/main');
+    expect(text).toContain('gh pr merge --merge');
+    expect(text).toContain('git checkout --detach origin/main');
+    expect(text).toContain('project "Demo"');
+    expect(text).toContain('every 10 minutes');
+    expect(text).toContain('summary {changed, files, remaining}');
+    expect(text).toContain('TODO');
+    expect(briefSkeleton()).toContain(`flock ${DEFAULT_LOCK}`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// awm-orchestrate.mjs as a child process
+// ---------------------------------------------------------------------------
+
+let server;
+let fakeUrl;
+let routes;
+let requests;
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    requests.push({ method: req.method, url: req.url });
+    const handler = routes[`${req.method} ${req.url}`];
+    const [status, json] = handler ? handler() : [404, { error: 'Not found' }];
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(json));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  fakeUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+afterAll(
+  () =>
+    new Promise((r) => {
+      server.closeAllConnections();
+      server.close(r);
+    }),
+);
+
+let dir;
+beforeEach(() => {
+  routes = {};
+  requests = [];
+  dir = mkdtempSync(join(tmpdir(), 'awm orchestrate ł-'));
+  return () => rmSync(dir, { recursive: true, force: true });
+});
+
+function runOrchestrate(args, { url = fakeUrl } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [SCRIPT, ...args], {
+      cwd: dir,
+      env: { ...process.env, AWM_URL: url, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+}
+
+describe('awm-orchestrate.mjs', () => {
+  const tasks = [
+    t('run1', { status: 'in_progress', assignedAgentId: 'x', assignedAgent: { name: 'orch-1' } }),
+    t('ready1', { position: 1 }),
+    t('ready2', { position: 2 }),
+    t('wait1', { isReady: false, blockedBy: ['run1'] }),
+  ];
+  const project = { id: 'p1', name: 'Demo' };
+
+  function board() {
+    routes['GET /api/projects'] = () => [200, [project]];
+    routes['GET /api/projects/p1/milestones'] = () => [200, [{ id: 'm1', name: 'Features One' }]];
+    routes['GET /api/projects/p1/tasks?includeArchived=true&milestone=m1'] = () => [200, tasks];
+    routes['GET /api/projects/p1/tasks?includeArchived=true&parent=e1'] = () => [200, tasks.slice(1, 2)];
+    routes['GET /api/projects/p1/tasks?includeArchived=true'] = () => [200, tasks];
+  }
+
+  it('status: the groups of a milestone by name, read-only (GETs only)', async () => {
+    board();
+    const r = await runOrchestrate(['status', '--milestone', 'features one', '--project', 'demo', '--max', '2']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('# Orchestration status: milestone "Features One"');
+    expect(r.stdout).toContain('Slots: 1 running of max 2, 1 free; next launch: `ready1`');
+    expect(r.stdout).toContain('agent orch-1');
+    expect(r.stdout).toContain('waits on `run1`');
+    expect(requests.every((q) => q.method === 'GET')).toBe(true);
+  });
+
+  it('status --json; --parent and --tasks scopes', async () => {
+    board();
+    const j = await runOrchestrate(['status', '--milestone=m1', '--project=p1', '--json']);
+    expect(j.code, j.stderr).toBe(0);
+    const out = JSON.parse(j.stdout);
+    expect(out.launch).toEqual(['ready1', 'ready2']);
+    expect(out.counts).toMatchObject({ running: 1, ready: 2, waiting: 1 });
+    expect(out.groups.waiting[0]).toMatchObject({ id: 'wait1', isReady: false, blockedBy: ['run1'] });
+    const parent = await runOrchestrate(['status', '--parent', 'e1', '--project', 'p1', '--json']);
+    expect(JSON.parse(parent.stdout).launch).toEqual(['ready1']);
+    const list = await runOrchestrate(['status', '--tasks', 'wait1,ready2', '--project', 'p1', '--json']);
+    expect(JSON.parse(list.stdout).launch).toEqual(['ready2']);
+  });
+
+  it('next: one prompt per free slot, marker first, brief path, --running and --batch', async () => {
+    board();
+    const r = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/s/brief.md', '--branch-prefix', 'feat/']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('2 prompt(s) for milestone "Features One"');
+    expect(r.stdout).toContain('----- ready1 "Task ready1" -----\nAWM-Delegate: task=ready1 role=implementer');
+    expect(r.stdout).toContain('on branch `feat/ready2`');
+    const j = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/s/brief.md', '--batch', '1', '--json']);
+    const out = JSON.parse(j.stdout);
+    expect(out.prompts.map((p) => p.taskId)).toEqual(['ready1']);
+    expect(out.waitingReady).toBe(1);
+    expect(out.prompts[0].description).toBe('Orchestrate ticket ready1');
+    expect(parseDelegateMarker(out.prompts[0].prompt)).toMatchObject({ taskId: 'ready1', role: 'implementer' });
+    const full = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/s/b.md', '--max', '15', '--running', '15']);
+    expect(full.code).toBe(0);
+    expect(full.stdout).toContain('No ticket to launch');
+  });
+
+  it('brief: the skeleton without any request', async () => {
+    const r = await runOrchestrate(['brief', '--milestone', 'v1', '--lock', '/tmp/x.lock']);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('## Brief (task orchestrator, milestone "v1")');
+    expect(r.stdout).toContain('flock /tmp/x.lock');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('usage errors (exit 1) and an unreachable server (exit 2)', async () => {
+    board();
+    for (const args of [
+      [],
+      ['go'],
+      ['status', '--project', 'p1'],
+      ['status', '--milestone', 'm1', '--tasks', 'a', '--project', 'p1'],
+      ['status', '--milestone', 'm1', '--project', 'p1', '--max', '0'],
+      ['next', '--milestone', 'm1', '--project', 'p1'],
+      ['brief', '--milestone', 'a', '--scope', 'b'],
+    ]) {
+      const r = await runOrchestrate(args);
+      expect(r.code, args.join(' ')).toBe(1);
+      expect(r.stderr).toContain('usage: node awm-orchestrate.mjs status');
+    }
+    const unknownMs = await runOrchestrate(['status', '--milestone', 'nope', '--project', 'p1']);
+    expect(unknownMs.code).toBe(1);
+    expect(unknownMs.stderr).toContain('unknown milestone nope');
+    const unknownTask = await runOrchestrate(['status', '--tasks', 'zz', '--project', 'p1']);
+    expect(unknownTask.code).toBe(1);
+    expect(unknownTask.stderr).toContain('not a live task of project Demo: zz');
+    const noProject = await runOrchestrate(['status', '--milestone', 'm1']);
+    expect(noProject.code).toBe(1);
+    expect(noProject.stderr).toContain('pass --project');
+    const down = await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1'], { url: 'http://127.0.0.1:1' });
+    expect(down.code).toBe(2);
+    expect(down.stderr).toContain('(AWM at http://127.0.0.1:1)');
+  });
+});
+
+describe('awm-orchestrate skill', () => {
+  const text = readFileSync(join(PLUGIN, 'skills', 'awm-orchestrate', 'SKILL.md'), 'utf8');
+
+  it('has the frontmatter, LF endings and the trigger phrases', () => {
+    expect(text).toMatch(/^---\nname: awm-orchestrate\ndescription: This skill should be used when .+\n---\n/);
+    expect(text).not.toContain('\r');
+    for (const phrase of ['awm orchestrate', 'run the milestone', 'orchestrate these tasks']) expect(text).toContain(`"${phrase}"`);
+  });
+
+  it('documents the script, the launch rules, the lock, the loop and the consolidation; no protocol number', () => {
+    expect(text).toContain('awm-orchestrate.mjs" brief');
+    expect(text).toContain('awm-orchestrate.mjs" status');
+    expect(text).toContain('awm-orchestrate.mjs" next');
+    expect(text).toContain('awm-doc.mjs');
+    expect(text).toContain('`awm:orchestrator`');
+    expect(text).toContain('isolation: "worktree"');
+    expect(text).toContain('at most 8');
+    expect(text).toContain('20');
+    expect(text).toContain('flock');
+    expect(text).toContain('origin/main');
+    expect(text).toContain('first line');
+    expect(text).toContain('10 minutes');
+    expect(text).toContain('create_tasks');
+    expect(text).toContain('/api/health');
+    expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);
+  });
+});
+
+describe('plugin manifests list awm-orchestrate', () => {
+  it('plugin.json, marketplace.json and the plugin README name the skill and the script', () => {
+    const pluginJson = readFileSync(join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8');
+    const marketplace = readFileSync(join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8');
+    const readme = readFileSync(join(PLUGIN, 'README.md'), 'utf8');
+    expect(pluginJson).toContain('awm-orchestrate');
+    expect(marketplace).toContain('awm-orchestrate');
+    expect(readme).toContain('/awm:awm-orchestrate');
+    expect(readme).toContain('awm-orchestrate.mjs');
+  });
+});
