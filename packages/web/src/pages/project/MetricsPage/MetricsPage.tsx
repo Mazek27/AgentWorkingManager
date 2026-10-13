@@ -57,7 +57,7 @@ export function MetricsPage() {
       {metrics.error && !data && <EmptyState title="Could not load metrics" description={metrics.error.message} />}
       {data && (
         <>
-          <MetricsTiles totals={data.totals} />
+          <MetricsTiles totals={data.totals} throughput={data.throughput} estimates={data.estimates} />
           <ThroughputCard buckets={data.throughput.buckets} />
           <div className="flex flex-wrap items-start gap-5">
             <TimeInStatusCard projectId={project.id} range={range} data={data} />
