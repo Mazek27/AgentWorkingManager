@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { renderStatic } from '@/test/renderStatic';
 import { AgentCleanupSection, parseIdleMinutes } from './AgentCleanupSection';
 
@@ -15,6 +16,8 @@ const project = (agentCleanup: Project['agentCleanup']): Project => ({
   wipLimit: 0,
   definitionOfDone: [],
   reviewRequired: false,
+  gates: DEFAULT_PROJECT_GATES,
+  prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',

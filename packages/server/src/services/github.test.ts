@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_PROJECT_GATES,
   GITHUB_BODY_MAX,
   GITHUB_TITLE_MAX,
   GithubRepoSchema,
@@ -58,6 +59,10 @@ function fakeGitHub(repo = 'octo/demo') {
       if (!i) throw new GitHubError(`Repository or issue not found (or token lacks access): ${repo}`, 'not_found');
       if (i.pr) throw new GitHubError(`#${number} is a pull request`, 'pull_request');
       return strip(i);
+    }),
+    listPullRequests: vi.fn(async () => {
+      check();
+      return { notModified: false as const, etag: null, prs: [] };
     }),
     createIssue: vi.fn(async (r, input) => {
       if (state.gate) await state.gate;
@@ -172,6 +177,7 @@ describe('shared GitHub helpers', () => {
       wipLimit: 0,
       reviewRequired: false,
       visibility: 'open',
+      gates: DEFAULT_PROJECT_GATES,
       createdAt: 'x',
       updatedAt: 'x',
     };

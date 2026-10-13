@@ -185,6 +185,10 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
+    case 'task.gate_checked': {
+      const failed = Array.isArray(p.failed) ? p.failed.map(String) : [];
+      return p.ok ? `gates passed on ${str(p.sha)}` : `gates failed on ${str(p.sha)}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`;
+    }
     case 'task.relations_changed': {
       const list = (v: unknown): { title: string; relation: string }[] =>
         Array.isArray(v) ? v.map((c) => ({ title: str((c as { title?: unknown })?.title), relation: str((c as { relation?: unknown })?.relation) })) : [];
@@ -212,6 +216,13 @@ function describe(a: Activity): string {
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
       return describeLinks(p);
+    case 'pr.linked': {
+      const n = Number(p.number);
+      const key = str(p.matchedKey);
+      const where = str(p.matchedIn);
+      const via = key ? ` by key ${key}${where ? ` (${where})` : ''}` : '';
+      return `PR ${n ? `#${n}` : str(p.url)} linked${via}`;
+    }
     case 'document.attached': {
       const v = Number(p.version) || 1;
       return `attached document "${str(p.name)}"${v > 1 ? ` (v${v})` : ''}${p.subtaskId ? ' to a subtask' : ''}`;

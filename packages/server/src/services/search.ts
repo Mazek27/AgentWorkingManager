@@ -1,4 +1,14 @@
-import { SEARCH_MARK_END, SEARCH_MARK_START, parseTaskKey, type SearchHit, type SearchQuery, type SearchResult, type Status } from '@awm/shared';
+import {
+  SEARCH_MARK_END,
+  SEARCH_MARK_START,
+  parseTaskKey,
+  type SearchHit,
+  type SearchKind,
+  type SearchQuery,
+  type SearchResult,
+  type Status,
+} from '@awm/shared';
+import { vecAvailable, vecDims } from '../db/vec.js';
 import type { VisibleProjects } from './access.js';
 import type { ServiceContext } from './context.js';
 
@@ -19,14 +29,48 @@ const taskKeyOf = (q: string) => parseTaskKey(q.trim().replace(/^#/, ''));
 /**
  * The user's words as an FTS5 query: every word must match (AND), each as a quoted prefix (`"word"*`), so FTS5 syntax
  * in the input (`OR`, `NEAR`, `-`, `:`, `*`, quotes) is plain text. Words without a letter or digit are dropped (the
- * tokenizer would leave nothing of them). Returns null when no word is left.
+ * tokenizer would leave nothing of them). Returns null when no word is left. `op: 'OR'` (hybrid candidates) matches any
+ * word instead; bm25 still ranks docs with more of the words first.
  */
-export function ftsQuery(q: string): string | null {
+export function ftsQuery(q: string, op: 'AND' | 'OR' = 'AND'): string | null {
   const words = q
     .split(/\s+/)
     .map((w) => w.replaceAll('"', ''))
     .filter((w) => /[\p{L}\p{N}]/u.test(w));
-  return words.length ? words.map((w) => `"${w}"*`).join(' ') : null;
+  return words.length ? words.map((w) => `"${w}"*`).join(op === 'AND' ? ' ' : ' OR ') : null;
+}
+
+/** Hybrid search: candidates taken from each ranking (bm25 and vector KNN) before fusion. */
+export const HYBRID_CANDIDATES = 50;
+/** KNN candidates when a filter (project, visibility, kinds) is applied after the KNN (vec0 cannot filter here). */
+export const HYBRID_FILTERED_CANDIDATES = 200;
+/** Reciprocal Rank Fusion constant: score = Σ 1 / (k + rank), rank from 1. */
+export const RRF_K = 60;
+/**
+ * Per-kind weight multiplied into the fused score: durable knowledge (decisions, handoffs, documents, project notes)
+ * first, task work (tasks, notes, subtasks) next, board chatter (messages, task comments) and field values last.
+ */
+export const KIND_WEIGHTS: Readonly<Record<SearchKind, number>> = {
+  decision: 1,
+  handoff: 1,
+  document: 1,
+  project_notes: 1,
+  task: 0.8,
+  note: 0.8,
+  subtask: 0.8,
+  message: 0.5,
+  comment: 0.5,
+  field: 0.5,
+};
+/** Characters of the body shown as the snippet of a hit found only by the vector search (no match to highlight). */
+export const PLAIN_SNIPPET_CHARS = 200;
+
+/** Embeds the search text; null = no vector (FTS only). Must not throw (the search catches it anyway). */
+export type EmbedQuery = (text: string) => Promise<Float32Array | null>;
+
+export interface SearchServiceDeps {
+  /** Query embedding for `hybrid` search (default: none, so `hybrid` always falls back to `fts`). */
+  embedQuery?: EmbedQuery;
 }
 
 interface HitRow {
@@ -42,6 +86,7 @@ interface HitRow {
   title: string;
   snippet: string;
   fromName: string | null;
+  date: string | null;
 }
 
 /** FTS5 `snippet` falls back to the start of the text when only the title matched: such a snippet is dropped. */
@@ -51,29 +96,62 @@ const toHit = ({ archivedAt, snippet, ...row }: HitRow): SearchHit => ({
   archived: archivedAt !== null,
 });
 
+/** The start of a body as a plain snippet: whitespace collapsed, cut at a word near {@link PLAIN_SNIPPET_CHARS}. */
+export function plainSnippet(body: string): string {
+  const text = body.replace(/\s+/g, ' ').trim();
+  if (text.length <= PLAIN_SNIPPET_CHARS) return text;
+  const cut = text.slice(0, PLAIN_SNIPPET_CHARS);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > PLAIN_SNIPPET_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/** `search_docs.kind || ':' || ref_id` (the `search_vec` key) split back; the kind never has a colon. */
+const splitDocId = (docId: string): [string, string] | null => {
+  const i = docId.indexOf(':');
+  return i > 0 ? [docId.slice(0, i), docId.slice(i + 1)] : null;
+};
+const docKey = (h: { kind: string; id: string }) => `${h.kind}:${h.id}`;
+
 /**
- * Global full-text search (CONTRACT "Search") over the `search_index` FTS5 table, which triggers keep in sync with
+ * Global search (CONTRACT "Search") over the `search_index` FTS5 table, which triggers keep in sync with
  * tasks, handoffs, subtasks, note entries, task comments, messages, project notes, decisions, task documents and text custom field values (kind `field`, `id` = `<fieldId>:<taskId>`, live fields only: archiving a field drops its docs). Pure read: no activity, no events. Hits of
  * deleted tasks and subtasks are left out; archived tasks are kept (flagged).
+ *
+ * `search` is the synchronous full-text search; `searchHybrid` adds the vector KNN over `search_vec` (db/vec.ts) and
+ * fuses both rankings, falling back to `search` whenever no query vector is available. Neither throws because of
+ * sqlite-vec or the embedding model.
  */
-export function createSearchService(ctx: ServiceContext) {
+export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps = {}) {
   const sqlite = ctx.db.$client;
 
-  const select = `
-    SELECT d.kind AS kind, d.ref_id AS id, d.project_id AS projectId, p.name AS projectName, d.task_id AS taskId,
+  /** Own write time of a doc's source row (SearchHit.date); `d`, `t`, `s`, `m`, `c` as joined in the queries below. */
+  const dateExpr = `CASE d.kind
+      WHEN 'task' THEN t.updated_at
+      WHEN 'handoff' THEN t.updated_at
+      WHEN 'subtask' THEN s.updated_at
+      WHEN 'message' THEN m.created_at
+      WHEN 'comment' THEN COALESCE(c.edited_at, c.created_at)
+      WHEN 'note' THEN (SELECT created_at FROM note_entries WHERE id = d.ref_id)
+      WHEN 'project_notes' THEN (SELECT updated_at FROM project_notes WHERE project_id = d.ref_id)
+      WHEN 'decision' THEN (SELECT updated_at FROM decisions WHERE id = d.ref_id)
+      WHEN 'document' THEN (SELECT updated_at FROM task_documents WHERE id = d.ref_id)
+      WHEN 'field' THEN (SELECT updated_at FROM task_field_values WHERE task_id = d.task_id AND field_id || ':' || task_id = d.ref_id)
+    END`;
+
+  const columns = `d.kind AS kind, d.ref_id AS id, d.project_id AS projectId, p.name AS projectName, d.task_id AS taskId,
       t.title AS taskTitle, tp.key || '-' || t.number AS taskKey, t.status AS taskStatus, t.archived_at AS archivedAt,
-      highlight(search_index, 0, :start, :end) AS title,
-      snippet(search_index, 1, :start, :end, '…', ${SNIPPET_TOKENS}) AS snippet,
-      CASE WHEN d.kind = 'message' THEN m.from_name WHEN d.kind = 'comment' THEN COALESCE(c.agent_name, c.user_name) END AS fromName
-    FROM search_index
-    JOIN search_docs d ON d.id = search_index.rowid
+      CASE WHEN d.kind = 'message' THEN m.from_name WHEN d.kind = 'comment' THEN COALESCE(c.agent_name, c.user_name) END AS fromName, ${dateExpr} AS date`;
+
+  const joins = `
     JOIN projects p ON p.id = d.project_id
     LEFT JOIN tasks t ON t.id = d.task_id
     LEFT JOIN projects tp ON tp.id = t.project_id
     LEFT JOIN subtasks s ON d.kind = 'subtask' AND s.id = d.ref_id
     LEFT JOIN messages m ON d.kind = 'message' AND m.id = d.ref_id
-    LEFT JOIN task_comments c ON d.kind = 'comment' AND c.id = d.ref_id
-    WHERE search_index MATCH :match
+    LEFT JOIN task_comments c ON d.kind = 'comment' AND c.id = d.ref_id`;
+
+  /** Deletion, project, visibility and kind filters shared by the FTS and the KNN queries. */
+  const filters = `
       AND (d.task_id IS NULL OR t.deleted_at IS NULL)
       AND (s.id IS NULL OR s.deleted_at IS NULL)
       AND NOT (d.kind = 'document' AND EXISTS (
@@ -81,39 +159,139 @@ export function createSearchService(ctx: ServiceContext) {
         WHERE td.id = d.ref_id AND ds.deleted_at IS NOT NULL))
       AND (:projectId IS NULL OR d.project_id = :projectId)
       AND (:visible IS NULL OR d.project_id IN (SELECT value FROM json_each(:visible)))
+      AND (:kinds IS NULL OR d.kind IN (SELECT value FROM json_each(:kinds)))`;
+
+  const select = `
+    SELECT ${columns},
+      highlight(search_index, 0, :start, :end) AS title,
+      snippet(search_index, 1, :start, :end, '…', ${SNIPPET_TOKENS}) AS snippet
+    FROM search_index
+    JOIN search_docs d ON d.id = search_index.rowid ${joins}
+    WHERE search_index MATCH :match ${filters}
     ORDER BY bm25(search_index, ${TITLE_WEIGHT}, ${BODY_WEIGHT})
     LIMIT :limit`;
+
+  /** The docs named by `:pairs` (JSON `[[kind, refId], ...]`) that pass the filters; body raw (plain snippet later). */
+  const byDocs = `
+    SELECT ${columns}, d.title AS title, d.body AS snippet
+    FROM search_docs d ${joins}
+    WHERE (d.kind, d.ref_id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(:pairs)) ${filters}`;
+
+  const knn = 'SELECT doc_id AS docId FROM search_vec WHERE embedding MATCH ? AND k = ? ORDER BY distance';
 
   const exactTask = `
     SELECT 'task' AS kind, t.id AS id, t.project_id AS projectId, p.name AS projectName, t.id AS taskId,
       t.title AS taskTitle, p.key || '-' || t.number AS taskKey, t.status AS taskStatus, t.archived_at AS archivedAt,
-      t.title AS title, '' AS snippet, NULL AS fromName
+      t.title AS title, '' AS snippet, NULL AS fromName, t.updated_at AS date
     FROM tasks t JOIN projects p ON p.id = t.project_id
     WHERE t.deleted_at IS NULL AND (:projectId IS NULL OR t.project_id = :projectId)
       AND (:visible IS NULL OR t.project_id IN (SELECT value FROM json_each(:visible)))`;
   const byId = `${exactTask} AND t.id = :id`;
   const byKey = `${exactTask} AND p.key = :key COLLATE NOCASE AND t.number = :number`;
 
-  /** `visible`: the projects the caller sees (CONTRACT "Project access"); filtered in SQL so `limit` counts visible hits. */
-  function search({ q, limit, projectId }: SearchQuery, visible: VisibleProjects = '*'): SearchResult {
-    const vis = visible === '*' ? null : JSON.stringify([...visible]);
-    const params = { start: SEARCH_MARK_START, end: SEARCH_MARK_END, projectId: projectId ?? null, limit, visible: vis };
+  const filterParams = ({ projectId, kinds }: SearchQuery, visible: VisibleProjects) => ({
+    projectId: projectId ?? null,
+    visible: visible === '*' ? null : JSON.stringify([...visible]),
+    kinds: kinds?.length ? JSON.stringify(kinds) : null,
+  });
+
+  /** The task named by its key (`AWM-12`) or id; none when `kinds` leaves tasks out. */
+  function exactHits(query: SearchQuery, visible: VisibleProjects): HitRow[] {
+    if (query.kinds?.length && !query.kinds.includes('task')) return [];
+    const { projectId, visible: vis } = filterParams(query, visible);
+    const idMatch = ID_RE.exec(query.q);
+    const keyMatch = taskKeyOf(query.q);
+    return [
+      ...(keyMatch ? (sqlite.prepare(byKey).all({ key: keyMatch.projectKey, number: keyMatch.number, projectId, visible: vis }) as HitRow[]) : []),
+      ...(idMatch ? (sqlite.prepare(byId).all({ id: idMatch[1], projectId, visible: vis }) as HitRow[]) : []),
+    ];
+  }
+
+  function ftsRows(query: SearchQuery, visible: VisibleProjects, match: string | null, limit: number): HitRow[] {
+    if (!match) return [];
+    const params = { ...filterParams(query, visible), start: SEARCH_MARK_START, end: SEARCH_MARK_END, limit, match };
+    return sqlite.prepare(select).all(params) as HitRow[];
+  }
+
+  /** The exact task hit first, its own hit (if any) not repeated. */
+  const withExact = (exact: HitRow[], rest: SearchHit[], limit: number): SearchHit[] => [
+    ...exact.map(toHit),
+    ...rest.filter((h) => !exact.some((e) => h.kind === 'task' && h.id === e.id)),
+  ].slice(0, limit);
+
+  /**
+   * Full-text search (`mode` is ignored: always `fts`). `visible`: the projects the caller sees (CONTRACT "Project
+   * access"); filtered in SQL so `limit` counts visible hits.
+   */
+  function search(query: SearchQuery, visible: VisibleProjects = '*'): SearchResult {
     return sqlite.transaction(() => {
-      const idMatch = ID_RE.exec(q);
-      const keyMatch = taskKeyOf(q);
-      const exact = [
-        ...(keyMatch
-          ? (sqlite.prepare(byKey).all({ key: keyMatch.projectKey, number: keyMatch.number, projectId: params.projectId, visible: vis }) as HitRow[])
-          : []),
-        ...(idMatch ? (sqlite.prepare(byId).all({ id: idMatch[1], projectId: params.projectId, visible: vis }) as HitRow[]) : []),
-      ];
-      const match = ftsQuery(q);
-      const found = match ? (sqlite.prepare(select).all({ ...params, match }) as HitRow[]) : [];
-      // The task named by its key or id comes first; its own FTS hit (if any) is not repeated.
-      const rest = found.filter((h) => !exact.some((e) => h.kind === 'task' && h.id === e.id));
-      return { query: q, results: [...exact, ...rest].slice(0, limit).map(toHit) };
+      const exact = exactHits(query, visible);
+      const found = ftsRows(query, visible, ftsQuery(query.q), query.limit).map(toHit);
+      return { query: query.q, mode: 'fts' as const, results: withExact(exact, found, query.limit) };
     })();
   }
 
-  return { search };
+  /** The query vector, or null (no embedder, vec unavailable, embedder failed / threw, wrong dimension). */
+  async function queryVector(q: string): Promise<Float32Array | null> {
+    if (!deps.embedQuery || !vecAvailable(sqlite)) return null;
+    try {
+      const v = await deps.embedQuery(q);
+      return v && v.length > 0 && v.length === vecDims(sqlite) ? v : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Hybrid search: bm25 candidates (any of the words) and the nearest docs in `search_vec` ({@link HYBRID_CANDIDATES}
+   * each, the same filters), fused with Reciprocal Rank Fusion (k = {@link RRF_K}) times the {@link KIND_WEIGHTS} of
+   * the hit's kind; the exact key / id task hit stays first. A hit found only by the vectors gets its plain title and
+   * the start of its body as the snippet. Falls back to {@link search} (`mode: 'fts'`) when there is no query vector
+   * or the vector query fails; never throws because of sqlite-vec or the embedder.
+   */
+  async function searchHybrid(query: SearchQuery, visible: VisibleProjects = '*'): Promise<SearchResult> {
+    const vector = await queryVector(query.q);
+    if (!vector) return search(query, visible);
+    let fused: { exact: HitRow[]; hits: SearchHit[] };
+    try {
+      fused = sqlite.transaction(() => {
+        const exact = exactHits(query, visible);
+        const fts = ftsRows(query, visible, ftsQuery(query.q, 'OR'), HYBRID_CANDIDATES);
+        const f = filterParams(query, visible);
+        const filtered = f.projectId !== null || f.visible !== null || f.kinds !== null;
+        const k = filtered ? HYBRID_FILTERED_CANDIDATES : HYBRID_CANDIDATES;
+        const near = (sqlite.prepare(knn).all(Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength), k) as { docId: string }[])
+          .map((r) => r.docId);
+        const pairs = near.map(splitDocId).filter((p): p is [string, string] => p !== null);
+        const rows = pairs.length ? (sqlite.prepare(byDocs).all({ ...f, pairs: JSON.stringify(pairs) }) as HitRow[]) : [];
+        const rowByKey = new Map(rows.map((r) => [docKey(r), r]));
+        // KNN ranks count only the docs that passed the filters, in distance order.
+        const knnRows = near.map((id) => rowByKey.get(id)).filter((r): r is HitRow => r !== undefined).slice(0, HYBRID_CANDIDATES);
+
+        const scored = new Map<string, { row: HitRow; plain: boolean; rrf: number; order: number }>();
+        const add = (list: HitRow[], plain: boolean) =>
+          list.forEach((row, i) => {
+            const key = docKey(row);
+            const cur = scored.get(key);
+            if (cur) cur.rrf += 1 / (RRF_K + i + 1);
+            else scored.set(key, { row, plain, rrf: 1 / (RRF_K + i + 1), order: scored.size });
+          });
+        add(fts, false); // FTS first: a doc found by both keeps its highlighted title and snippet
+        add(knnRows, true);
+        const hits = [...scored.values()]
+          .map((e) => ({ ...e, score: e.rrf * (KIND_WEIGHTS[e.row.kind] ?? 0.5) }))
+          .sort((a, b) => b.score - a.score || a.order - b.order)
+          .map(({ row, plain, score }): SearchHit => ({
+            ...(plain ? { ...toHit({ ...row, snippet: '' }), snippet: plainSnippet(row.snippet) } : toHit(row)),
+            score,
+          }));
+        return { exact, hits };
+      })();
+    } catch {
+      return search(query, visible);
+    }
+    return { query: query.q, mode: 'hybrid', results: withExact(fused.exact, fused.hits, query.limit) };
+  }
+
+  return { search, searchHybrid };
 }
