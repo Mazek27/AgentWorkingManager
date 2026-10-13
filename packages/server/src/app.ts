@@ -181,7 +181,13 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/auth', authRoutes(auth, services.users, services.invites));
   api.route('/users', userRoutes(services));
   api.route('/invites', inviteRoutes(services));
-  api.route('/health', healthRoutes(opts.lifecycle, features));
+  const embeddingsHealth = services.embeddings
+    ? () => {
+        const { enabled, model, ready, pending, embedded } = services.embeddings.status();
+        return { enabled, model, ready, pending, embedded };
+      }
+    : undefined;
+  api.route('/health', healthRoutes(opts.lifecycle, features, embeddingsHealth));
   api.route('/meta', metaRoutes(features));
   api.route('/projects', projectRoutes(services));
   api.route('/tasks', taskRoutes(services));

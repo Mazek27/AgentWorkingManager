@@ -2079,6 +2079,13 @@ describe('--awm-url', () => {
 });
 
 describe('hooks.json', () => {
+  it('may carry a function-hooks `modules` key next to `hooks` (monitor pane); the module file exists', () => {
+    const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
+    expect(json.modules).toEqual(['./monitor/register.tsx']);
+    expect(existsSync(join(SCRIPTS, '..', json.modules[0]))).toBe(true);
+    expect(Object.keys(json.hooks).length).toBeGreaterThan(0);
+  });
+
   it('every command matches node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs" (awm init template form)', () => {
     const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
     const re = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/scripts\/([\w-]+\.mjs)"$/;
