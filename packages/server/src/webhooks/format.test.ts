@@ -79,6 +79,17 @@ describe('summaryLine (task.gate_checked)', () => {
   });
 });
 
+describe('summaryLine (task.review_recorded)', () => {
+  it('names the verdict, the confirmed count, the sha, focus and model; ntfy tags', () => {
+    const failed = env({ event: 'task.review_recorded', data: { verdict: 'fail', sha: 'abc1234', focus: 'security', model: 'opus', confirmed: 2, filed: 2 } });
+    expect(summaryLine(failed)).toBe('awm: claude-code review failed (2 confirmed) on task "Fix login" at abc1234 (security, opus)');
+    expect(renderBody('ntfy', failed).headers.Tags).toBe('no_entry');
+    const passed = env({ event: 'task.review_recorded', data: { verdict: 'pass', sha: 'abc1234', focus: 'any', model: 'sonnet', confirmed: 0, filed: 0 } });
+    expect(summaryLine(passed)).toBe('awm: claude-code review passed on task "Fix login" at abc1234 (any, sonnet)');
+    expect(renderBody('ntfy', passed).headers.Tags).toBe('white_check_mark');
+  });
+});
+
 describe('due notifications', () => {
   const due = (event: 'task.due_soon' | 'task.overdue', data: Record<string, unknown>) => env({ event, agent: null, data });
   it('summarises without an actor and tags ntfy with alarm_clock', () => {
