@@ -8,7 +8,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
       >
         A
       </span>
-      <span className="truncate font-semibold">{compact ? 'AWM' : 'Agent Working Manager'}</span>
+      <span className="truncate font-bold">{compact ? 'AWM' : 'Agent Working Manager'}</span>
     </span>
   );
 }
