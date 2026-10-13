@@ -75,7 +75,7 @@ export function TaskListRow({
           <span className={cn('break-words font-semibold', done && 'text-fg-body')}>{task.title}</span>
           {c.total > 0 && <ProgressBar counts={c} className="max-w-[220px]" />}
         </span>
-        <TaskChips task={task} taskIndex={taskIndex} idleHint />
+        <TaskChips task={task} taskIndex={taskIndex} idleHint fieldSurface="list" />
         <StatusBadge status={task.status} />
         <span className={cn('flex w-[130px] shrink-0 items-center gap-1.5 text-[13px]', done ? 'text-muted' : 'text-fg-body')}>
           {agent ? (

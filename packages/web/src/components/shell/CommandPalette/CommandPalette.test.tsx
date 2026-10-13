@@ -44,6 +44,16 @@ describe('PaletteResults', () => {
   });
 });
 
+describe('PaletteResults (field hits)', () => {
+  it('labels a field value hit "Field on <task>" with the value as snippet', () => {
+    const groups = paletteGroups([], [hit({ kind: 'field', id: 'f1', title: 'Severity', snippet: `${S}high${E} impact` })]);
+    const html = renderStatic(<PaletteResults groups={groups} activeKey={null} onPick={() => {}} onHover={() => {}} />);
+    expect(html).toContain('aria-label="Fields"');
+    expect(html).toContain('aria-label="Field on Deploy the board"');
+    expect(html).toContain('<mark class="rounded-sm bg-amber-chip px-0.5 text-amber-text">high</mark>');
+  });
+});
+
 describe('TaskActionsView', () => {
   it('lists the task actions with the current state checked', () => {
     const task = { id: 't1', projectId: 'p1', status: 'in_progress', milestoneId: null, labels: [{ id: 'l1', name: 'bug', color: 'red' }] };

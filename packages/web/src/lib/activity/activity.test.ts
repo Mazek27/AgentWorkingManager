@@ -222,3 +222,31 @@ describe('describeActivity (time travel)', () => {
     expect(describeActivity(row('task.linked', { externalRef: 'github:octo/demo#4', via: 'export' }))).not.toContain('board restore');
   });
 });
+
+describe('describeActivity (custom fields)', () => {
+  it('describes field create, update, archive and delete', () => {
+    expect(describeActivity(row('field.created', { name: 'Severity', type: 'multi_choice' }))).toBe('created multi-choice field "Severity"');
+    expect(describeActivity(row('field.updated', { name: 'Severity', changed: ['name', 'onCard'] }))).toBe(
+      'updated field "Severity" (name, onCard)',
+    );
+    expect(describeActivity(row('field.updated', { name: 'Severity', changed: ['archived'], archived: true }))).toBe('archived field "Severity"');
+    expect(describeActivity(row('field.updated', { name: 'Severity', changed: ['archived'], archived: false }))).toBe('unarchived field "Severity"');
+    expect(describeActivity(row('field.updated', { name: 'Severity', changed: ['options'], removedOptions: 2, detachedTasks: 3 }))).toBe(
+      'updated field "Severity" (options); removed 2 options, cleared 3 tasks',
+    );
+    expect(describeActivity(row('field.deleted', { name: 'Severity', type: 'choice', valueCount: 4 }))).toBe('deleted field "Severity" and 4 values');
+    expect(describeActivity(row('field.deleted', { name: 'Severity', type: 'choice', valueCount: 0 }))).toBe('deleted field "Severity"');
+  });
+
+  it('describes a task.updated fields diff', () => {
+    expect(
+      describeActivity(row('task.updated', { changed: ['fields'], fields: { Severity: { from: null, to: 'high' }, Due: { from: '2026-10-01', to: null } } })),
+    ).toBe('set Severity to high, cleared Due');
+    expect(describeActivity(row('task.updated', { changed: ['title', 'fields'], fields: { Areas: { from: [], to: ['api', 'ui'] } } }))).toBe(
+      'updated task (title); set Areas to api, ui',
+    );
+    expect(describeActivity(row('task.updated', { changed: ['labels', 'fields'], labels: { added: ['a'], removed: [] }, fields: { Done: { from: null, to: true } } }))).toBe(
+      'added label "a"; set Done to Yes',
+    );
+  });
+});
