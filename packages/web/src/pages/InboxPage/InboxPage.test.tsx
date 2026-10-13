@@ -225,7 +225,7 @@ describe('InboxPage', () => {
     qc.setQueryData(keys.notificationFeed(true), { pages: [{ notifications: [], unreadCount: 3, nextBefore: null }], pageParams: [undefined] });
     const html = render(qc, '/inbox');
     expect(html).toMatch(/<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>Questions<\/button>/);
-    expect(html).toContain('>Notifications · 3</button>');
+    expect(html).toMatch(/>Notifications <span[^>]*>3<\/span><\/button>/);
     expect(html).toContain('Question q?');
   });
 
