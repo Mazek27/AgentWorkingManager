@@ -3,9 +3,16 @@ import { SearchQuery } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { parseQuery } from '../validate.js';
 
-/** `GET /api/search?q=&limit=&projectId=`: full-text search across projects (CONTRACT "Search"); read-only. */
+/**
+ * `GET /api/search?q=&limit=&projectId=&mode=fts|hybrid&kinds=`: search across projects (CONTRACT "Search"); read-only.
+ * `mode=hybrid` adds semantic search and falls back to full-text when no query vector is available.
+ */
 export function searchRoutes(s: Services) {
   const app = new Hono();
-  app.get('/', (c) => c.json(s.search.search(parseQuery(c, SearchQuery), s.access.visibleProjectIds())));
+  app.get('/', async (c) => {
+    const query = parseQuery(c, SearchQuery);
+    const visible = s.access.visibleProjectIds();
+    return c.json(query.mode === 'hybrid' ? await s.search.searchHybrid(query, visible) : s.search.search(query, visible));
+  });
   return app;
 }
