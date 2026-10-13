@@ -60,9 +60,16 @@ const task = {
   comments: [],
   commentsTotal: 0,
   documents: [],
+  key: 'AWM-7',
+  priority: 'p1',
+  estimate: 'M',
+  labels: [],
+  blockedBy: [],
+  subtaskCounts: { total: 2, todo: 0, in_progress: 1, blocked: 0, done: 1 },
+  subtaskModels: { opus: 0, sonnet: 2, haiku: 0, none: 0 },
   subtasks: [
-    { id: 's1', title: 'Read label list', status: 'done', deletedAt: null },
-    { id: 's2', title: 'Mapping UI', status: 'in_progress', deletedAt: null },
+    { id: 's1', title: 'Read label list', status: 'done', deletedAt: null, model: 'sonnet' },
+    { id: 's2', title: 'Mapping UI', status: 'in_progress', deletedAt: null, model: 'sonnet' },
   ],
 } as unknown as TaskDetail;
 
@@ -110,10 +117,13 @@ describe('InboxPage', () => {
     expect(html).toContain('Open task');
     expect(html).toContain('and is waiting');
     expect(html).toContain('aria-pressed="false"');
-    expect(html).toContain('Send answer');
-    expect(html).toContain('Skip for now');
-    expect(html).toContain('Dismiss');
+    expect(html).toContain('>Send<');
+    expect(html).toContain('>Skip<');
+    expect(html).toContain('Cancel the question');
     expect(html).toContain('1 / 2');
+    expect(html).toContain('aria-label="Open task"');
+    expect(html).toContain('AWM-7');
+    expect(html).toContain('Mapping UI');
     expect(html).toContain('Label fetch works with pagination.');
     expect(html).not.toContain('First paragraph.');
     expect(html).not.toContain('j / k');
@@ -182,12 +192,12 @@ describe('InboxPage', () => {
     const qc = seeded([], [answered]);
     const empty = render(qc, '/inbox');
     expect(empty).toContain('Nothing waiting for you');
-    expect(empty).not.toContain('Send answer');
+    expect(empty).not.toContain('>Send<');
     const tab = render(qc, '/inbox?tab=answered');
     expect(tab).toContain('Question done?');
     expect(tab).toContain('aria-pressed="true"');
     expect(tab).toContain('and tag them');
-    expect(tab).not.toContain('Send answer');
+    expect(tab).not.toContain('>Send<');
     expect(tab).not.toContain('and is waiting');
   });
 
