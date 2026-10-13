@@ -13,6 +13,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'digest', label: 'Project digest' },
+  { id: 'board-review', label: 'Board review' },
   { id: 'github', label: 'GitHub' },
   { id: 'pull-requests', label: 'Pull requests' },
   { id: 'data', label: 'Data' },

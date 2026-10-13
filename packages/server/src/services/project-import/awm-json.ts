@@ -15,6 +15,7 @@ import {
   type ImportOptions,
   type LabelColor,
   type TaskRelationKind,
+  FIELD_TYPES,
 } from '@awm/shared';
 import { InvalidInputError } from '../../errors.js';
 import { draftSubtask, draftTask, emptyDraft, fail, ignoreField, warn, type DraftTask, type ImportDraft } from './draft.js';
@@ -65,6 +66,36 @@ export function parseAwmJson(content: string, _options: ImportOptions = {}): Imp
   }));
   draft.milestones = (head.data.milestones ?? []).map((m) => ({ name: m.name, description: m.description ?? null, dueDate: m.dueDate ?? null }));
 
+  draft.sprints = (head.data.sprints ?? []).map((x) => ({
+    name: x.name,
+    goal: emptyAsNull(x.goal),
+    startDate: x.startDate,
+    endDate: x.endDate,
+    state: x.state,
+  }));
+
+  draft.fieldDefs = (head.data.customFields ?? []).flatMap((f, i) => {
+    if (!(FIELD_TYPES as readonly string[]).includes(f.type)) {
+      warn(draft, `Custom field ${i + 1} "${f.name}": unknown type "${f.type}": dropped`);
+      return [];
+    }
+    return [
+      {
+        name: f.name,
+        type: f.type,
+        options: (f.options ?? []).map((o) => ({
+          name: o.name,
+          ...(LABEL_COLORS.includes(o.color as LabelColor) ? { color: o.color as LabelColor } : {}),
+        })),
+        required: f.required ?? false,
+        onCard: f.onCard ?? false,
+        inList: f.inList ?? false,
+        filterable: f.filterable ?? false,
+        archived: f.archived ?? false,
+      },
+    ];
+  });
+
   raw.tasks.forEach((item, i) => {
     const row = i + 1;
     draft.rows++;
@@ -113,6 +144,7 @@ function mapTask(t: ExportTask, row: number): DraftTask {
     archived: t.archived ?? false,
     labels: t.labels ?? [],
     milestone: emptyAsNull(t.milestone),
+    sprint: emptyAsNull(t.sprint),
     blockedBy: t.blockedBy ?? [],
     parentRef: emptyAsNull(t.parentRef),
     dueDate: emptyAsNull(t.dueDate),
@@ -135,6 +167,7 @@ function mapTask(t: ExportTask, row: number): DraftTask {
       }),
     ),
     documents: (t.documents ?? []).map((d) => ({ name: d.name, content: d.content })),
+    fields: t.fields ?? {},
     original: {
       ...(t.createdAt ? { createdAt: t.createdAt } : {}),
       ...(t.completedAt ? { completedAt: t.completedAt } : {}),
