@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EXPORT_VERSION, ExportEnvelopeSchema, IMPORT_MAX_TASKS, type ExportEnvelope, type ImportRequest, type ServerEvent } from '@awm/shared';
+import { importedCommentBody } from './project-import.js';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -71,6 +72,71 @@ function normalised(env: ExportEnvelope) {
     })),
   };
 }
+
+describe('importedCommentBody', () => {
+  it('prefixes author and UTC date; degrades when one is missing', () => {
+    const b = (author: string | null, createdAt: string | null) => importedCommentBody({ body: 'hi', author, createdAt }).body;
+    expect(b('alice', '2026-03-04T23:59:00.000Z')).toBe('**alice, 2026-03-04:**\n\nhi');
+    expect(b(null, '2026-03-04T10:00:00.000Z')).toBe('**2026-03-04:**\n\nhi');
+    expect(b('alice', 'garbage')).toBe('**alice:**\n\nhi');
+    expect(b('alice', null)).toBe('**alice:**\n\nhi');
+    expect(b(null, null)).toBe('hi');
+  });
+  it('cuts to the comment limit and reports it', () => {
+    const r = importedCommentBody({ body: 'x'.repeat(30_000), author: 'a', createdAt: null });
+    expect(r.cut).toBe(true);
+    expect(r.body).toHaveLength(20_000);
+  });
+});
+
+describe('projectImport comments', () => {
+  it('round-trips comments with prefixes in order; importer is the author; no mentions, DMs or comment activity', () => {
+    const { agent, project } = svc.agents.register({ name: 'alice', project: 'source' });
+    const other = svc.agents.register({ name: 'bobby', project: 'target' }).agent;
+    const t = svc.tasks.create({ projectId: project.id, title: 'T' });
+    svc.tasks.create({ projectId: project.id, title: 'No comments' });
+    svc.comments.add(t.id, { body: 'first' }, { agentId: agent.id });
+    svc.comments.add(t.id, { body: 'second @bobby' }, { agentId: agent.id });
+    const exported = exportOf(project.id);
+    const dest = target();
+    const importer = svc.agents.register({ name: 'importer', project: 'target' }).agent;
+    events.length = 0;
+    const dmsBefore = (sqlite.prepare('select count(*) n from messages').get() as { n: number }).n;
+    const res = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false), { agentId: importer.id });
+    expect(res.ok).toBe(true);
+    const back = exportOf(dest.id).tasks.find((x) => x.title === 'T')!;
+    const day = (iso: string) => iso.slice(0, 10);
+    const orig = exported.tasks.find((x) => x.title === 'T')!.comments!;
+    expect(back.comments!.map((c) => c.body)).toEqual([
+      `**alice, ${day(orig[0]!.createdAt)}:**\n\nfirst`,
+      `**alice, ${day(orig[1]!.createdAt)}:**\n\nsecond @bobby`,
+    ]);
+    expect(back.comments!.every((c) => c.author === 'importer')).toBe(true);
+    expect(sqlite.prepare('select count(*) n from comment_mentions').get()).toEqual({ n: 0 });
+    expect(sqlite.prepare("select count(*) n from activity where project_id = ? and type like 'comment.%'").get(dest.id)).toEqual({ n: 0 });
+    expect((sqlite.prepare('select count(*) n from messages').get() as { n: number }).n).toBe(dmsBefore);
+    void other;
+    expect(events.filter((e) => e.type === 'comment.changed')).toHaveLength(1);
+    const imported = sqlite.prepare("select payload from activity where project_id = ? and type = 'project.imported'").get(dest.id) as { payload: string };
+    expect(JSON.parse(imported.payload)).toMatchObject({ comments: 2 });
+  });
+
+  it('a dry run writes nothing; empty comments are dropped with a warning; no comments key without comments', () => {
+    const dest = target();
+    const file = envelope([
+      { ref: 'a', title: 'A', status: 'todo', comments: [{ body: 'keep', author: null, createdAt: 'nope' }, { body: '   ', author: 'x', createdAt: '2026-01-01T00:00:00.000Z' }] },
+    ]);
+    const dry = svc.projectImport.run(dest.id, req(file, true));
+    expect(dry.warnings.map((w) => w.message)).toContain('1 empty comment dropped');
+    expect(sqlite.prepare('select count(*) n from task_comments').get()).toEqual({ n: 0 });
+    svc.projectImport.run(dest.id, req(file, false));
+    expect(sqlite.prepare('select body from task_comments').all()).toEqual([{ body: 'keep' }]);
+    const dest2 = svc.projects.getOrCreateByName('plain');
+    svc.projectImport.run(dest2.id, req(envelope([{ ref: 'a', title: 'A', status: 'todo' }]), false));
+    const rec = sqlite.prepare("select payload from activity where project_id = ? and type = 'project.imported'").get(dest2.id) as { payload: string };
+    expect(JSON.parse(rec.payload)).not.toHaveProperty('comments');
+  });
+});
 
 describe('projectImport awm-json', () => {
   it('round-trips parent, due date and relations; keys are not copied', () => {

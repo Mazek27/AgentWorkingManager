@@ -31,6 +31,14 @@ export interface DraftSubtask {
   commits: string[];
 }
 
+export interface DraftComment {
+  body: string;
+  /** Original author name; null = unknown. */
+  author: string | null;
+  /** Original ISO-8601 time; null = unknown. */
+  createdAt: string | null;
+}
+
 export interface DraftNoteEntry {
   body: string;
   /** Original author name (kept as the entry's author name); null = the importing actor. */
@@ -94,6 +102,8 @@ export interface DraftTask {
   dueDate: string | null;
   notes: string | null;
   noteEntries: DraftNoteEntry[];
+  /** Task comments (awm-json only), oldest first; the importer writes them with the original author / date in a prefix. */
+  comments: DraftComment[];
   /** Handoff summary. */
   summary: { changed: string; remaining: string } | null;
   links: { files: string[]; commits: string[]; prs: string[] };
@@ -186,6 +196,7 @@ export const draftTask = (row: number, title: string, fields: Partial<Omit<Draft
   dueDate: null,
   notes: null,
   noteEntries: [],
+  comments: [],
   summary: null,
   links: { files: [], commits: [], prs: [] },
   subtasks: [],

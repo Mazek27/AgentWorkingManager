@@ -23,6 +23,7 @@ import {
   type FieldDef,
   type FieldType,
   type FieldValue,
+  COMMENT_BODY_MAX,
   DOCUMENT_MAX_BYTES,
   DocumentName,
   IMPORT_MAX_TASKS,
@@ -45,6 +46,7 @@ import {
 import { labels as labelsTable, milestones as milestonesTable, sprints as sprintsTable, tasks as tasksTable } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import type { ActivityService } from './activity.js';
+import type { CommentsService } from './comments.js';
 import type { Actor, ServiceContext } from './context.js';
 import { splitList } from './csv.js';
 import type { FieldsService } from './fields.js';
@@ -143,6 +145,19 @@ interface Plan {
 }
 
 const cut = (s: string, max: number): string => (s.length > max ? s.slice(0, max) : s);
+
+/**
+ * Stored body of an imported comment: `**<author>, <YYYY-MM-DD>:**\n\n<body>` (UTC date). No author: `**<date>:**`;
+ * no / invalid date: `**<author>:**`; neither: the body as is. Cut to COMMENT_BODY_MAX.
+ */
+export function importedCommentBody(c: { body: string; author: string | null; createdAt: string | null }): { body: string; cut: boolean } {
+  const time = c.createdAt ? Date.parse(c.createdAt) : NaN;
+  const date = Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10);
+  const author = c.author?.trim() || null;
+  const label = [author, date].filter((x): x is string => x !== null).join(', ');
+  const full = label === '' ? c.body : `**${label}:**\n\n${c.body}`;
+  return { body: cut(full, COMMENT_BODY_MAX), cut: full.length > COMMENT_BODY_MAX };
+}
 const lower = (s: string) => s.trim().toLowerCase();
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -150,6 +165,7 @@ export function createProjectImportService(
   ctx: ServiceContext,
   deps: {
     activity: ActivityService;
+    comments: CommentsService;
     fields: FieldsService;
     labels: LabelsService;
     milestones: MilestonesService;
@@ -640,6 +656,10 @@ export function createProjectImportService(
     const created = items.length > 0 ? deps.tasks.createMany({ projectId, tasks: items }, actor, { skipReviewGate: true, extras }).tasks : [];
     // Relations after the insert, inside the same mutate; never `close` (the file's statuses are kept as they are).
     const idOfKey = new Map(created.flatMap((t) => (t.key !== undefined ? [[t.key, t.id] as const] : [])));
+    let commentCount = 0;
+    plan.tasks.forEach(({ key, task }) => {
+      if (task.comments.length > 0) commentCount += deps.comments.importMany(idOfKey.get(key)!, task.comments.map((c) => c.body), actor);
+    });
     for (const r of plan.relations) deps.relations.link(idOfKey.get(r.from)!, { kind: r.kind, targets: [idOfKey.get(r.to)!] }, actor);
     // Fields the file marks archived are archived only now: an archived field accepts no values.
     for (const f of createdFields) if (f.archive) deps.fields.update(f.field.id, { archived: true }, actor);
@@ -658,6 +678,7 @@ export function createProjectImportService(
         milestonesCreated: createdMilestones.length,
         ...(createdFields.length > 0 ? { fieldsCreated: createdFields.length } : {}),
         ...(createdSprints.length > 0 ? { sprintsCreated: createdSprints.length } : {}),
+        ...(commentCount > 0 ? { comments: commentCount } : {}),
         skipped: plan.skipped,
         warnings: plan.warnings.length,
       },
@@ -807,6 +828,13 @@ function cleanSubtasks(t: DraftTask, warnAt: (row: number, message: string) => v
     warnAt(t.row, `More than ${IMPORT_LIMITS.subtasks} subtasks: only the first ${IMPORT_LIMITS.subtasks} kept`);
   }
   t.subtasks = subs;
+  const nonEmpty = t.comments.filter((c) => c.body.trim() !== '');
+  if (nonEmpty.length < t.comments.length) warnAt(t.row, `${plural(t.comments.length - nonEmpty.length, 'empty comment')} dropped`);
+  t.comments = nonEmpty.map((c) => {
+    const { body, cut: wasCut } = importedCommentBody(c);
+    if (wasCut) warnAt(t.row, `Comment cut to ${COMMENT_BODY_MAX} characters`);
+    return { ...c, body };
+  });
   t.noteEntries = t.noteEntries
     .filter((e) => e.body.trim() !== '')
     .map((e) => {
