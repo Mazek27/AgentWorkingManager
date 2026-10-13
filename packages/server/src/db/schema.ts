@@ -8,6 +8,8 @@ import {
   DELIVERY_STATUSES,
   LABEL_COLORS,
   PRIORITIES,
+  PR_LINK_SOURCES,
+  PR_MATCHED_IN,
   QUESTION_STATUSES,
   STATUSES,
   USER_ROLES,
@@ -60,6 +62,10 @@ export const projects = sqliteTable('projects', {
   wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
+  /** PR linking by task key (CONTRACT "Links"): the PR sync links PRs whose branch / title holds a task key. */
+  prKeyMatch: integer('pr_key_match', { mode: 'boolean' }).notNull().default(true),
+  /** ETag of the last GitHub PR list response (conditional request of the PR key sync); null = none yet. */
+  prSyncEtag: text('pr_sync_etag'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -422,6 +428,29 @@ export const taskDependencies = sqliteTable(
     check('task_dependencies_no_self', sql`${t.taskId} <> ${t.dependsOnTaskId}`),
     index('task_dependencies_dep_idx').on(t.dependsOnTaskId),
   ],
+);
+
+/**
+ * How each PR in `tasks.prs` got linked (CONTRACT "Links"); a PR without a row counts as `manual` (no backfill).
+ * `removedAt` is set when the PR is unlinked and blocks a relink by key matching; a human re-add clears it.
+ * Removed with the task on purge (CASCADE).
+ */
+export const taskPrSources = sqliteTable(
+  'task_pr_sources',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    /** normalizePrUrl form, the same string as in `tasks.prs`. */
+    url: text('url').notNull(),
+    source: text('source', { enum: PR_LINK_SOURCES }).notNull(),
+    /** The task key that matched (`AWM-12`); null for `manual`. */
+    matchedKey: text('matched_key'),
+    matchedIn: text('matched_in', { enum: PR_MATCHED_IN }),
+    linkedAt: text('linked_at').notNull(),
+    removedAt: text('removed_at'),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.url] })],
 );
 
 /** Task <-> label join (CONTRACT "Labels"). Kept while the task is in the trash; cascades on purge / label delete. */
