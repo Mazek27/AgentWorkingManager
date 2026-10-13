@@ -3803,6 +3803,12 @@ export const ProjectDigestSchema = z.object({
   ),
   /** Open tasks held by a stale agent now. */
   orphaned: DigestSection(z.object({ taskId: Id, title: z.string(), agentName: z.string(), staleSince: Timestamp })),
+  /** The active sprint at generation time (`daysLeft` in UTC days, end day included), else null. */
+  activeSprint: z
+    .object({ name: z.string(), startDate: SprintDate, endDate: SprintDate, daysLeft: z.number().int().nonnegative(), stats: SprintStatsSchema })
+    .nullable(),
+  /** Sprints completed in the window, with their frozen stats. */
+  completedSprints: DigestSection(z.object({ name: z.string(), completedAt: Timestamp, stats: SprintCompletedStatsSchema })),
   /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
   agents: DigestSection(
     z.object({
