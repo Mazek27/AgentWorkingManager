@@ -90,6 +90,44 @@ describe('GET /tasks/page sort=due and due filter', () => {
   });
 });
 
+describe('GET /tasks/page sort=field:<id> and the index fields', () => {
+  it('pages by a field value (no value last), 400 on a bad field or a cursor of another field; index carries choice / boolean values', async () => {
+    const p = project();
+    const sev = services.fields.create(p.id, { name: 'Sev', type: 'choice', options: [{ name: 'low' }, { name: 'high' }] });
+    const pts = services.fields.create(p.id, { name: 'Pts', type: 'number' });
+    const area = services.fields.create(p.id, { name: 'Area', type: 'multi_choice', options: [{ name: 'api' }] });
+    const mk = (title: string, fields: Record<string, unknown>) => services.tasks.create({ projectId: p.id, title, fields });
+    const a = mk('a', { sev: 'high', pts: 3 });
+    mk('b', {});
+    mk('c', { sev: 'low', pts: 1 });
+    mk('d', { sev: 'high' });
+    expect(titlesOf(await allPages(p.id, `?sort=field:${sev.id}`, 1))).toEqual(['c', 'a', 'd', 'b']);
+    expect(titlesOf(await allPages(p.id, `?sort=field:${pts.id}`, 2))).toEqual(['c', 'a', 'b', 'd']);
+    const first = TaskPageSchema.parse(await getJson(`/api/projects/${p.id}/tasks/page?sort=field:${sev.id}&limit=1`));
+    const bad = async (qs: string, error: string) => {
+      const res = await get(`/api/projects/${p.id}/tasks/page${qs}`);
+      expect(res.status, qs).toBe(400);
+      expect(((await res.json()) as { error: string }).error, qs).toContain(error);
+    };
+    await bad('?sort=field:nope', 'Invalid sort: unknown field nope');
+    await bad('?sort=field:', 'Validation failed');
+    await bad(`?sort=field:${area.id}`, 'Invalid sort: field Area (multi_choice) cannot be sorted');
+    await bad(`?sort=field:${pts.id}&cursor=${first.nextCursor}`, 'Invalid cursor');
+    await bad(`?sort=due&cursor=${first.nextCursor}`, 'Invalid cursor');
+    services.fields.update(pts.id, { archived: true });
+    await bad(`?sort=field:${pts.id}`, 'Invalid sort: field Pts is archived');
+
+    const index: TaskIndex = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index`));
+    expect(index.tasks.map((t) => [t.title, t.fields])).toEqual([
+      ['a', { [sev.id]: sev.options[1]!.id }],
+      ['b', {}],
+      ['c', { [sev.id]: sev.options[0]!.id }],
+      ['d', { [sev.id]: sev.options[1]!.id }],
+    ]);
+    expect(index.tasks[0]!.id).toBe(a.id);
+  });
+});
+
 describe('GET /api/projects/:id/tasks/page', () => {
   it('pages through the list in /tasks order without duplicates or gaps', async () => {
     const p = project();
@@ -272,7 +310,7 @@ describe('GET /api/projects/:id/tasks/index', () => {
 
     const index: TaskIndex = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index`));
     expect(index.tasks.map((t) => t.title)).toEqual(['A', 'B', 'C']);
-    expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id, parentId: null, milestoneId: null, labelIds: [] });
+    expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id, parentId: null, milestoneId: null, labelIds: [], fields: {} });
     expect(index.tasks[1]).toMatchObject({ title: 'B', milestoneId: null, labelIds: [la.id, lz.id] });
     expect(index.tasks[2]).toMatchObject({ title: 'C', milestoneId: ms.id, labelIds: [] });
     expect(index.counts).toEqual({ all: 3, todo: 1, in_progress: 0, in_review: 0, blocked: 1, done: 1, orphaned: 1, needsInput: 1, archived: 0 });
