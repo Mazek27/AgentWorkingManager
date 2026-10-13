@@ -12,7 +12,7 @@ export type GatesService = ReturnType<typeof createGatesService>;
 
 export interface RecordGateCheckResult {
   gateCheck: GateCheck;
-  /** True when the stored check already had the same sha, step, dirty flag and results: nothing was written. */
+  /** True when the stored check already had the same sha, step, dirty flag, results and commands: nothing was written. */
   unchanged: boolean;
   /** The note entry written for this check; null when `unchanged`. */
   noteEntryId: string | null;
@@ -20,6 +20,10 @@ export interface RecordGateCheckResult {
 
 const sameResults = (a: GateCheck['results'], b: GateCheck['results']): boolean =>
   a.length === b.length && a.every((r, i) => r.gate === b[i]!.gate && r.status === b[i]!.status && r.detail === b[i]!.detail);
+
+/** Same recorded commands (absent on both counts as the same). */
+const sameCommands = (a: GateCheck['commands'], b: GateCheck['commands']): boolean =>
+  (a?.build ?? null) === (b?.build ?? null) && (a?.test ?? null) === (b?.test ?? null) && !a === !b;
 
 /**
  * Gate checks (CONTRACT "Gates"): the plugin evaluates the gates locally and records the outcome here. The server
@@ -32,7 +36,7 @@ export function createGatesService(
   const { db } = ctx;
   return {
     /**
-     * Records the check. An identical repeat (same sha, step, dirty and results) is a no-op. Otherwise stores it,
+     * Records the check. An identical repeat (same sha, step, dirty, results and commands) is a no-op. Otherwise stores it,
      * adds a note entry (on `subtaskId` when given), records `task.gate_checked` and emits `task.changed`.
      * `updatedAt` is not bumped (a gate observation is not a change of the task; push retries must not reorder or
      * revive tasks).
@@ -46,7 +50,8 @@ export function createGatesService(
           stored.sha === input.sha &&
           stored.step === input.step &&
           stored.dirty === input.dirty &&
-          sameResults(stored.results, input.results)
+          sameResults(stored.results, input.results) &&
+          sameCommands(stored.commands, input.commands)
         ) {
           return { gateCheck: stored, unchanged: true, noteEntryId: null };
         }

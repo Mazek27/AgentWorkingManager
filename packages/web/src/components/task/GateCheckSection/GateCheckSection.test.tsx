@@ -1,4 +1,4 @@
-import type { GateCheck } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, type GateCheck } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { GateCheckSection, gateLabel } from './GateCheckSection';
@@ -40,6 +40,19 @@ describe('GateCheckSection', () => {
 
   it('flags a check that ran on uncommitted changes', () => {
     expect(renderStatic(<GateCheckSection check={check({ dirty: true })} />)).toContain('uncommitted changes');
+  });
+
+  it('flags a check whose build / test command changed since (project.gates); not judged without commands', () => {
+    const passed = check({ ok: true, results: [{ gate: 'test', status: 'pass', detail: 'exit 0' }], commands: { build: null, test: 'pnpm test' } });
+    const gates = { ...DEFAULT_PROJECT_GATES, enabled: true, testCommand: 'pnpm test:all' };
+    const html = renderStatic(<GateCheckSection check={passed} project={{ gates }} />);
+    expect(html).toContain('test command changed since this check');
+    expect(html).toContain('gates stale');
+    expect(renderStatic(<GateCheckSection check={passed} project={{ gates }} compact />)).toContain('test command changed since this check');
+    const same = renderStatic(<GateCheckSection check={passed} project={{ gates: { ...gates, testCommand: 'pnpm test' } }} />);
+    expect(same).not.toContain('changed since');
+    expect(same).toContain('gates ok');
+    expect(renderStatic(<GateCheckSection check={{ ...passed, commands: undefined }} project={{ gates }} />)).not.toContain('changed since');
   });
 
   it('compact: the chip and the failed gates only', () => {
