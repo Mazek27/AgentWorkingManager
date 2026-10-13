@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { QuestionWithProject } from '@/api/queries';
+import { QuestionIcon } from '@/components/common/BadgeIcons';
+import { Badge } from '@/components/ui/Badge';
+import { countLabel } from '@/lib/format';
 import { Loading } from '@/components/common/Loading';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { QuestionListRow } from '@/components/inbox/QuestionListRow';
@@ -34,6 +37,7 @@ export function QuestionList({
   filter,
   audience,
   review,
+  notifications,
 }: {
   tab: InboxTab;
   onTab: (tab: InboxTab) => void;
@@ -52,6 +56,8 @@ export function QuestionList({
   audience?: { forMe: boolean; onChange: (forMe: boolean) => void };
   /** The "To review" tab: tasks waiting for the human's review and their rows. */
   review?: { count: number; body: ReactNode };
+  /** Unread notifications of a signed-in user (the caption `N questions · M notifications`); omitted for anonymous viewers. */
+  notifications?: number;
 }) {
   const options: Array<{ id: InboxTab; label: string }> = [
     { id: 'open', label: `Open · ${openCount}` },
@@ -62,7 +68,16 @@ export function QuestionList({
   return (
     <section aria-label="Questions" className="flex min-w-0 flex-[1_1_360px] flex-col border-line md:border-r">
       <header className="flex flex-col gap-3 px-5 pb-3 pt-6">
-        <h1 className="text-2xl font-bold tracking-[-0.01em]">Inbox</h1>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-2xl font-bold tracking-[-0.01em]">Inbox</h1>
+          <Badge tone="purple" semantic icon={<QuestionIcon />} aria-label={`${openCount} open`}>
+            {openCount}
+          </Badge>
+          <span className="text-xs text-muted">
+            {countLabel(openCount, 'question')}
+            {notifications !== undefined && ` · ${countLabel(notifications, 'notification')}`}
+          </span>
+        </div>
         <SegmentedControl options={options} value={tab} onChange={onTab} aria-label="Question state" className="self-start" />
         {audience && (
           <SegmentedControl

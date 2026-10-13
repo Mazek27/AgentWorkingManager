@@ -236,18 +236,22 @@ export const DELIVERY_STATUS_TONES: Record<DeliveryStatus, BadgeTone> = {
 // Settings tab: status chips, the nav suffix and the one-line summary of a webhook card
 // ---------------------------------------------------------------------------
 
-/** `delivering` = enabled; `off` = switched off by hand; `disabled` = the server disabled it after failures. */
-export type WebhookStatus = 'delivering' | 'off' | 'disabled';
+/**
+ * `delivering` = enabled; `failing` = enabled but the last deliveries failed (`consecutiveFailures > 0`); `off` =
+ * switched off by hand; `disabled` = the server disabled it after failures.
+ */
+export type WebhookStatus = 'delivering' | 'failing' | 'off' | 'disabled';
 
-type StatusFields = Pick<Webhook, 'enabled' | 'disabledReason'>;
+type StatusFields = Pick<Webhook, 'enabled' | 'disabledReason'> & Partial<Pick<Webhook, 'consecutiveFailures'>>;
 
 export function webhookStatus(w: StatusFields): WebhookStatus {
-  if (w.enabled) return 'delivering';
+  if (w.enabled) return (w.consecutiveFailures ?? 0) > 0 ? 'failing' : 'delivering';
   return w.disabledReason ? 'disabled' : 'off';
 }
 
 export const WEBHOOK_STATUS_TONES: Record<WebhookStatus, BadgeTone> = {
   delivering: 'green',
+  failing: 'amber',
   off: 'neutral',
   disabled: 'red',
 };
@@ -257,6 +261,8 @@ export function webhookStatusLabel(w: StatusFields): string {
   switch (webhookStatus(w)) {
     case 'delivering':
       return 'Delivering';
+    case 'failing':
+      return `Failing ×${w.consecutiveFailures}`;
     case 'off':
       return 'Off';
     default: {

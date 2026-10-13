@@ -10,6 +10,7 @@ import { SectionCard } from '@/components/common/SectionCard';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
+import { ProjectKeyForm } from '@/components/settings/ProjectKeyForm';
 
 /** 2 rows, growing with the text up to 8. */
 const descriptionRows = (text: string) => {
@@ -155,6 +156,7 @@ export function GeneralSection({ project }: { project: Project }) {
           )}
         </div>
       </form>
+      <ProjectKeyForm key={`${project.id}:${project.key ?? ''}`} project={project} embedded />
     </SectionCard>
   );
 }

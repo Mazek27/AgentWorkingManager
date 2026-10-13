@@ -63,8 +63,8 @@ const saved: ProjectDigestSettings = {
   updatedAt: '2026-10-01T00:00:00.000Z',
 };
 
-const render = (settings: ProjectDigestSettings | null, webhooks: Webhook[], notice: DigestNotice | null = null) =>
-  renderStatic(<DigestSection project={project} />, {
+const render = (settings: ProjectDigestSettings | null, webhooks: Webhook[], notice: DigestNotice | null = null, editing = true) =>
+  renderStatic(<DigestSection project={project} defaultEditing={editing} />, {
     data: [
       [keys.digestSettings('p1'), settings],
       [keys.webhooks('p1'), webhooks],
@@ -107,6 +107,21 @@ describe('DigestSection', () => {
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Save<\/button>/);
     expect(html).toContain('Last window ended');
     expect(html).toContain('aria-label="Next runs"');
+  });
+
+  it('saved: enabled chip, summary row with Send test, cron form hidden behind Edit', () => {
+    const html = render(saved, [hook()], null, false);
+    expect(html).toContain('>enabled<');
+    expect(html).toContain('Every Monday 09:00');
+    expect(html).toContain('>Send test</button>');
+    expect(html).toContain('>Edit</button>');
+    expect(html).not.toContain('aria-label="Digest schedule"');
+    expect(render(saved, [hook()])).toContain('aria-label="Digest schedule"');
+  });
+
+  it('no enabled chip while off or after auto-disable', () => {
+    expect(render(null, [hook()], null, false)).not.toContain('>enabled<');
+    expect(render({ ...saved, nextRunAt: null }, [hook()], null, false)).not.toContain('>enabled<');
   });
 
   it('warns when the picked webhook is disabled', () => {
