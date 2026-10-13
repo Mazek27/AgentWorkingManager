@@ -163,3 +163,9 @@ describe('invalidateForEvent: note entries and documents', () => {
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(expect.arrayContaining(['note-entries']));
   });
 });
+
+describe('invalidateForEvent: project key', () => {
+  it('project.changed refreshes the task lists (task keys carry the project key)', () => {
+    expect(invalidatedBy({ type: 'project.changed', projectId: 'p' })).toContainEqual(keys.tasks('p'));
+  });
+});

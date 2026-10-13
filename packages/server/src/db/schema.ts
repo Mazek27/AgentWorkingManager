@@ -34,6 +34,13 @@ import {
 export const projects = sqliteTable('projects', {
   id: text('id').primaryKey(),
   name: text('name').notNull().unique(),
+  /**
+   * Project key (`AWM`, CONTRACT "Task keys"): unique board-wide, case-insensitive (partial unique index
+   * `projects_key_uq` in the migration). Null only until healed (a row written by an older server).
+   */
+  key: text('key'),
+  /** The next task number to hand out (never reused, also after delete / purge). */
+  nextTaskNumber: integer('next_task_number').notNull().default(1),
   rootPath: text('root_path'),
   /** Other checkout roots besides rootPath: JSON string[] (CONTRACT "Root paths"); '[]' = none. */
   rootPaths: text('root_paths', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
@@ -216,6 +223,8 @@ export const tasks = sqliteTable(
     priority: text('priority', { enum: PRIORITIES }).notNull().default('p2'),
     /** Estimate (CONTRACT "Estimates and actual time"): JSON size string or minutes; null = none. */
     estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
+    /** Per-project number (`12` in `AWM-12`, CONTRACT "Task keys"); null only until healed (written by an older server). */
+    number: integer('number'),
     /**
      * The parent task (CONTRACT "Parent tasks (epics)"); null = top-level. Same project, no cycles, at most
      * MAX_TASK_DEPTH levels (enforced by the services). Cleared when the parent is purged.
@@ -231,6 +240,7 @@ export const tasks = sqliteTable(
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
     index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
     uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
+    uniqueIndex('tasks_project_number_uq').on(t.projectId, t.number).where(sql`${t.number} IS NOT NULL`),
   ],
 );
 

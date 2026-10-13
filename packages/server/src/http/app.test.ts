@@ -2524,6 +2524,14 @@ describe('saved views over REST', () => {
     expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((v) => v.name)).toEqual(['P0']);
   });
 
+  it('stores the board swimlane `group` key; an unknown key is still rejected', async () => {
+    const p = await createProject();
+    const res = await app.request(base(p.id), json('POST', { name: 'Lanes', tab: 'board', query: { group: 'priority' } }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ tab: 'board', query: { group: 'priority' } });
+    expect((await app.request(base(p.id), json('POST', { name: 'Bad', tab: 'board', query: { swimlane: 'x' } }))).status).toBe(400);
+  });
+
   it('PATCH / DELETE of a view under another project is 404', async () => {
     const p = await createProject('one');
     const q = await createProject('two');

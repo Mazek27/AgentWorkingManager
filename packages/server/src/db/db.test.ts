@@ -16,9 +16,9 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
 
-  it('0043_task_criteria creates task_criteria with a cascading FK and projects.require_criteria (default 0)', () => {
+  it('0045_task_criteria creates task_criteria with a cascading FK and projects.require_criteria (default 0)', () => {
     const { sqlite } = openDb(':memory:');
-    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0043_task_criteria')).toBeTruthy();
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0045_task_criteria')).toBeTruthy();
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite
       .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')

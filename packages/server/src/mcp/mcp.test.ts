@@ -347,7 +347,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Schema' });
     const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'API', blockedBy: [a.id] });
     expect(b).toMatchObject({ blockedBy: [a.id], isReady: false });
-    expect(b.blockedByTasks).toEqual([{ id: a.id, title: 'Schema', status: 'todo' }]);
+    expect(b.blockedByTasks).toEqual([{ id: a.id, key: expect.any(String), title: 'Schema', status: 'todo' }]);
     const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'UI' });
     const updated = await call<TaskDetail>('update_task', { taskId: c.id, agentId, blockedBy: [b.id] });
     expect(updated.blockedBy).toEqual([b.id]);
@@ -977,7 +977,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       });
       const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Add X', subtasks: ['Implement X'], template: 'FEATURE' });
       expect(task.subtasks.map((s) => s.title)).toEqual(['Implement X', 'Run tests', 'Typecheck']);
-      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, status: 'todo', priority: 'p2', template: 'Feature' });
+      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', key: expect.any(String), subtaskCount: 3, status: 'todo', priority: 'p2', template: 'Feature' });
       expect(await call('delete_template', { projectId, agentId, name: 'bugfix' })).toEqual({ deleted: 'bugfix' });
       expect((await call<Listed>('list_templates', { projectId })).templates.map((t) => t.name)).toEqual(['Feature']);
       const acts = services.activity.listForProject(projectId, 20).filter((a) => a.type.startsWith('template.'));
@@ -1050,7 +1050,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A', milestone: 'V1.0' });
       const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', milestone: 'v1.0', status: 'done' });
       const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'C' });
-      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', subtaskCount: 0, status: 'todo', priority: 'p2', milestone: 'v1.0' });
+      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', key: expect.any(String), subtaskCount: 0, status: 'todo', priority: 'p2', milestone: 'v1.0' });
       expect([a.milestoneId === b.milestoneId, c.milestoneId]).toEqual([true, null]);
       const listed = await call<Listed>('list_milestones', { projectId, agentId });
       expect(listed.milestones.map((m) => [m.name, m.taskCounts.total, m.taskCounts.done])).toEqual([
