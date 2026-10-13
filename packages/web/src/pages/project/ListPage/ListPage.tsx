@@ -94,7 +94,7 @@ export function ListPage() {
                 </p>
               )}
               {visible.length > 0 && (
-                <div className="flex items-center gap-3 px-4 text-xs text-muted">
+                <div className="flex items-center gap-2.5 px-1 py-0.5 text-[13px] text-fg-body">
                   <Checkbox
                     checked={allState}
                     aria-label={allState === true ? 'Clear the selection' : `Select all ${visible.length} loaded tasks`}
