@@ -29,6 +29,7 @@ import { createTimelineService } from './timeline.js';
 import { createTimeTravelService } from './time-travel.js';
 import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
+import { createWatchersService } from './watchers.js';
 import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
@@ -61,6 +62,7 @@ export type { TimelineService, TimelineWindow } from './timeline.js';
 export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { IssuedToken, UsersService } from './users.js';
+export type { WatchersService } from './watchers.js';
 export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
@@ -114,6 +116,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const changelog = createChangelogService(ctx, { projects });
   const trash = createTrashService(ctx, { activity, projects });
   const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
+  // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
+  const watchers = createWatchersService(ctx, { activity });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
@@ -148,6 +152,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     github,
     users,
     push,
+    watchers,
   };
 }
 
