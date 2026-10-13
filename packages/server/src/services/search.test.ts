@@ -5,7 +5,16 @@ import { ensureVecTable, vecAvailable } from '../db/vec.js';
 import { runMigrations } from '../db/migrate.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
-import { KIND_WEIGHTS, PLAIN_SNIPPET_CHARS, RRF_K, createSearchService, ftsQuery, plainSnippet } from './search.js';
+import {
+  KIND_WEIGHTS,
+  PLAIN_SNIPPET_CHARS,
+  RRF_K,
+  SEMANTIC_FAR_WEIGHT,
+  SEMANTIC_NEAR_RATIO,
+  createSearchService,
+  ftsQuery,
+  plainSnippet,
+} from './search.js';
 
 let svc: Services;
 let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -281,6 +290,33 @@ describe('hybrid search', () => {
     expect(res.results[1]!.score).toBeCloseTo(KIND_WEIGHTS.message / (RRF_K + 1));
   });
 
+  it('semantic gate: a one-word match far from the query falls below the KNN-1 doc; all-word and unembedded matches do not', async () => {
+    const { project, actor } = setup();
+    const host = svc.tasks.create({ projectId: project.id, title: 'Ideas' });
+    const answer = svc.noteEntries.add(host.id, { text: 'Global lookup over all boards' }, actor); // no query word
+    const shipped = svc.tasks.create({ projectId: project.id, title: 'Release checklist' });
+    svc.tasks.update(shipped.id, { summary: { changed: 'Renamed the project', files: [], remaining: '' } }, actor); // "project" only
+    const literal = svc.tasks.create({ projectId: project.id, title: 'Find text across every project' }); // every word
+    const chatter = svc.messages.post({ projectId: project.id, text: 'project kickoff on Monday' }, actor); // no vector
+    putVec('note', answer.id, v(1, 0, 0, 1)); // cosine 1: KNN rank 1
+    putVec('handoff', shipped.id, v(0, 1, 0, 1)); // cosine 0.5 < SEMANTIC_NEAR_RATIO: far
+    putVec('task', literal.id, v(0, 0, 1, 1)); // cosine 0.5 too, but it holds every word
+    stubQuery(v(1, 0, 0, 1));
+    expect(0.5).toBeLessThan(SEMANTIC_NEAR_RATIO);
+
+    const res = await hybrid('find text across every project');
+    const at = (kind: string, id: string) => res.results.findIndex((h) => h.kind === kind && h.id === id);
+    const [lit, note, handoff, msg] = [at('task', literal.id), at('note', answer.id), at('handoff', shipped.id), at('message', chatter.id)];
+    expect(lit).toBe(0); // bm25 rank 1 + KNN, unpenalised
+    expect(note).toBe(1);
+    expect(handoff).toBeGreaterThan(note);
+    const score = (i: number) => res.results[i]!.score!;
+    expect(score(handoff) / SEMANTIC_FAR_WEIGHT).toBeGreaterThan(score(note)); // without the gate it would rank above the answer
+    expect(score(msg)).toBeGreaterThan(KIND_WEIGHTS.message * SEMANTIC_FAR_WEIGHT / (RRF_K + 1)); // unknown vector: not far
+    const scores = res.results.map((h) => h.score!);
+    expect([...scores].sort((a, b) => b - a)).toEqual(scores);
+  });
+
   it('keeps the exact key hit first and applies kinds, projectId, visibility and deletion to KNN hits', async () => {
     const { project } = setup();
     const { project: other } = svc.agents.register({ name: 'bob', project: 'other' });
@@ -352,20 +388,39 @@ function docKeyOf(h: { kind: string; id: string }) {
 }
 
 /**
- * Hybrid ranking probe set (AWM-275): a fixed corpus in an 8-axis toy vector space (one axis per topic) and paraphrase
- * queries that share no word with the doc that answers them. Each probe records the 1-based rank of its target in the
+ * Hybrid ranking probe set (AWM-275): a fixed corpus in a toy vector space shaped like bge-m3's (8 topic axes, a
+ * baseline axis every vector shares and a query-only axis), so unrelated docs are not orthogonal: an unrelated doc
+ * sits at cosine ~0.41 from a query, the on-topic target at ~0.82 and same-topic distractors in between. Paraphrase
+ * queries share no word with the doc that answers them. Each probe records the 1-based rank of its target in the
  * hybrid results (0 = absent). `PROBE_EXPECTED_RANKS` / `PROBE_EXPECTED_SUMMARY` hold the recorded behaviour: after
  * tuning the ranking, update those two constants (the diff is the improvement) and keep the sanity checks green.
  */
 describe('hybrid ranking probe set', () => {
-  const DIMS = 8;
+  const TOPICS = 8;
+  /** Shared by every doc and query vector: the "same language, same board" similarity of any two texts. */
+  const BASE = TOPICS;
+  /** Only queries have it: what a short query says that no doc says the same way (keeps the target below 1). */
+  const QUERY_ONLY = TOPICS + 1;
+  const DIMS = TOPICS + 2;
   const AX = { deploy: 0, db: 1, auth: 2, ui: 3, search: 4, backup: 5, tests: 6, notify: 7 } as const;
   type Axis = keyof typeof AX;
-  /** Unit axis with a small offset on the next axis: a larger `off` is slightly farther from the pure-axis query. */
+  /**
+   * A doc on one topic axis plus the shared baseline, with an offset on the next topic: a larger `off` is farther from
+   * the topic's query. Cosine to a query on the same axis: ~0.82 at `off` 0, ~0.69 at 0.9; on another axis ~0.41.
+   */
   const vec = (axis: Axis, off = 0): Float32Array => {
     const x = new Float32Array(DIMS);
     x[AX[axis]] = 1;
-    x[(AX[axis] + 1) % DIMS] = off;
+    x[(AX[axis] + 1) % TOPICS] = off;
+    x[BASE] = 1;
+    return x;
+  };
+  /** A query on one topic: the topic axis, the baseline and the query-only axis. */
+  const queryVec = (axis: Axis): Float32Array => {
+    const x = new Float32Array(DIMS);
+    x[AX[axis]] = 1;
+    x[BASE] = 1;
+    x[QUERY_ONLY] = 1;
     return x;
   };
   const putVec = (kind: string, refId: string, v: Float32Array) =>
@@ -458,24 +513,25 @@ describe('hybrid ranking probe set', () => {
   const PARAPHRASES = 8;
 
   /**
-   * RECORDED CURRENT BEHAVIOUR (before tuning). One line per probe, in `buildProbes` order: the 1-based rank of the
-   * target in the hybrid results (0 = absent). Edit these after changing the ranking.
+   * RECORDED BEHAVIOUR. One line per probe, in `buildProbes` order: the 1-based rank of the target in the hybrid
+   * results (0 = absent), after the semantic gate (SEMANTIC_NEAR_RATIO / SEMANTIC_FAR_WEIGHT); the plain RRF before it
+   * in brackets. Edit these after changing the ranking.
    */
   const PROBE_EXPECTED_RANKS: readonly number[] = [
-    7, // keep the site online while releasing
-    1, // who may open the board after logging in
-    8, // recovering lost records
-    11, // why are results slow to appear
-    4, // alert me when someone replies
-    2, // automated checks before merging
-    2, // which storage engine did we pick
-    8, // narrow the list by typing
-    1, // control: nightly snapshot
-    1, // control: vitest related
-    1, // exact key
+    1, // keep the site online while releasing (7)
+    1, // who may open the board after logging in (1)
+    1, // recovering lost records (9)
+    1, // why are results slow to appear (11)
+    1, // alert me when someone replies (4)
+    1, // automated checks before merging (2)
+    1, // which storage engine did we pick (2)
+    6, // narrow the list by typing (8): the distractor handoffs are on the same topic (ui), so they stay near
+    1, // control: nightly snapshot (1)
+    1, // control: vitest related (1)
+    1, // exact key (1)
   ];
-  /** Recorded summary over the probes above: mean reciprocal rank (4 decimals) and the number of rank-1 targets. */
-  const PROBE_EXPECTED_SUMMARY = { mrr: 0.5213, hitsAt1: 4 };
+  /** Recorded summary over the probes above: mean reciprocal rank (4 decimals) and the number of rank-1 targets. Plain RRF: 0.5200, 4. */
+  const PROBE_EXPECTED_SUMMARY = { mrr: 0.9242, hitsAt1: 10 };
 
   beforeEach(() => {
     expect(ensureVecTable(sqlite, DIMS)).toBe(true);
@@ -483,7 +539,7 @@ describe('hybrid ranking probe set', () => {
     targets = seeded.t;
     probes = buildProbes(seeded.key);
     const queryVectors = new Map<string, Float32Array>();
-    for (const p of probes) queryVectors.set(p.q, p.axis ? vec(p.axis) : vec('db', 0.5)); // key query: unrelated vector
+    for (const p of probes) queryVectors.set(p.q, queryVec(p.axis ?? 'db')); // key query: a vector unrelated to its target
     vi.spyOn(svc.embeddings, 'embedQuery').mockImplementation(async (q: string) => queryVectors.get(q) ?? null);
   });
 
@@ -492,6 +548,10 @@ describe('hybrid ranking probe set', () => {
     expect(res.mode).toBe('hybrid');
     const { kind, id } = targets[p.target]!;
     expect(kind).toBe(p.kind);
+    if (process.env.PROBE_DEBUG) {
+      const top = res.results.slice(0, 8).map((h) => `${h.kind === kind && h.id === id ? '*' : ' '} ${h.score?.toFixed(5) ?? 'exact  '} ${h.kind} ${h.title} | ${h.snippet.slice(0, 60)}`);
+      console.log([p.q, ...top].join('\n  '));
+    }
     return res.results.findIndex((h) => h.kind === kind && h.id === id) + 1;
   };
 
