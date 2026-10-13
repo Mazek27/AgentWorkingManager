@@ -41,6 +41,15 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
   );
   lines.push('', `**Board now:** ${board.join(' · ')}`);
 
+  if (d.activeSprint) {
+    const a = d.activeSprint;
+    const hours = (min: number) => `${Math.round((min / 60) * 10) / 10}h`;
+    lines.push(
+      '',
+      `## Sprint ${oneLine(a.name)}`,
+      `ends ${a.endDate} (${plural(a.daysLeft, 'day')} left): ${a.stats.done}/${a.stats.total} tasks, ${hours(a.stats.doneMinutes)} of ${hours(a.stats.estimatedMinutes)} estimated`,
+    );
+  }
   section(
     lines,
     'Closed',
@@ -90,8 +99,15 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     (a) => `**${oneLine(a.name)}** — ${plural(a.changes, 'change')}, ${plural(a.tasksClosed, 'task')} closed, ${plural(a.commits, 'commit')}`,
     'agents',
   );
-  const sections = [d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.overdue, d.agents];
-  if (sections.every((s) => s.total === 0)) lines.push('', '_Nothing to report for this period._');
+  section(
+    lines,
+    'Sprints completed',
+    d.completedSprints,
+    (c) => `**${oneLine(c.name)}** — ${c.stats.done}/${c.stats.total} tasks done${c.stats.carriedOver > 0 ? `, ${c.stats.carriedOver} carried over` : ''}`,
+    'sprints',
+  );
+  const sections = [d.completedSprints, d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.overdue, d.agents];
+  if (!d.activeSprint && sections.every((s) => s.total === 0)) lines.push('', '_Nothing to report for this period._');
 
   const text = lines.join('\n');
   const max = DIGEST_LIMITS.markdownMax;
