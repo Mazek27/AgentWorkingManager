@@ -53,6 +53,8 @@ export const agentsAtom = atom({ plugin: 'awm', key: 'monitorAgents' } as const,
 export const sessionAtom = atom({ plugin: 'awm', key: 'monitorSession' } as const, emptySession())
 export const boardAtom = atom({ plugin: 'awm', key: 'monitorBoard' } as const, null as BoardSnapshot | null)
 export const openAtom = atom({ plugin: 'awm', key: 'monitorOpen' } as const, false)
+/** Redraw trigger: the tick bumps it so clock-driven rows (turn timer, stale countdown) move between events. */
+export const tickAtom = atom({ plugin: 'awm', key: 'monitorTick' } as const, 0)
 
 // ------------------------------------------------- module values (lost on reload)
 
@@ -189,6 +191,12 @@ export async function pollBoard($: $): Promise<void> {
 
 // ---------------------------------------------------------------------- timer
 
+/** Bumps `monitorTick` when a shown row depends on the clock: a running turn or a stale countdown. */
+async function redrawTick($: $): Promise<void> {
+  const [session, board] = await Promise.all([read($, sessionAtom), read($, boardAtom)])
+  if (session.turnId !== undefined || board?.task?.assignedAgent?.staleAt) await update($, tickAtom, (n) => n + 1)
+}
+
 async function tick($: $): Promise<void> {
   if (tickRunning) return
   tickRunning = true
@@ -196,6 +204,7 @@ async function tick($: $): Promise<void> {
     tickCount++
     const placed = await refreshOpen($)
     if (placed || tickCount % RECONCILE_EVERY_HIDDEN === 0) await safe($, 'agent reconcile', () => reconcileTick($))
+    if (placed) await safe($, 'redraw tick', () => redrawTick($))
     if (tickCount % (placed ? BOARD_EVERY_PLACED : BOARD_EVERY_HIDDEN) === 0) void pollBoard($)
   } catch (err) {
     logDebug($, 'tick', err)
@@ -239,6 +248,7 @@ async function renderPane($: $, e: RenderInput<'Pane'>) {
     read($, sessionAtom),
     read($, boardAtom),
     now($),
+    read($, tickAtom), // subscribes the drawing to the clock tick
   ])
   const columns = room(e.props.bodyColumns) ?? room(e.viewport?.columns) ?? 80
   const limits = [room(e.viewport?.rows), room(e.props.scroll?.bodyRows)].filter((n): n is number => n !== undefined)

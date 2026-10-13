@@ -252,6 +252,20 @@ describe('awm monitor', () => {
     expect(cut[5]).toMatch(/… \d+ more/)
   })
 
+  test('the tick bumps monitorTick only while a turn runs or a stale countdown shows', async ($, on) => {
+    const { w, clock } = world(on)
+    on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+    w.fetch = (url) => (url.includes('/inbox') ? ok({ unread: 0 }) : ok(TASK_JSON))
+    await start($)
+    await clock.settle()
+    await $.command.run(MONITOR)
+    await clock.advance(4_000)
+    expect(written.monitorTick ?? 0).toBe(0) // nothing is clock-driven yet
+    await $.turn.start({ text: 'hi', turnId: 't1' })
+    await clock.advance(4_000)
+    expect(written.monitorTick as number).toBeGreaterThanOrEqual(2)
+  })
+
   test('the Pane says no AWM task claimed without a session state file', async ($, on) => {
     const { w, clock } = world(on)
     w.files = {}
