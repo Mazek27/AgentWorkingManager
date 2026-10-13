@@ -27,17 +27,21 @@ describe('pickMobileColumn / parseColumnParam', () => {
     expect(parseColumnParam('x')).toBeNull();
     expect(parseColumnParam(null)).toBeNull();
   });
-  it('uses the param when it is a shown column, even a hidden one', () => {
-    expect(pickMobileColumn(st, ['done'], 'done', { todo: 3 })).toBe('done');
+  it('uses the param when it is a visible column', () => {
+    expect(pickMobileColumn(st, [], 'done', { todo: 3 })).toBe('done');
     expect(pickMobileColumn(st, [], 'blocked', {})).toBe('blocked');
+  });
+  it('never picks a hidden column (it is not rendered)', () => {
+    expect(pickMobileColumn(st, ['done'], 'done', { todo: 3 })).toBe('todo');
   });
   it('ignores a param outside the statuses', () => {
     expect(pickMobileColumn(st, [], 'in_review', { in_progress: 2 })).toBe('in_progress');
     expect(pickMobileColumn(st, [], 'bogus', { blocked: 1 })).toBe('blocked');
   });
-  it('picks the first visible non-empty column, else todo', () => {
+  it('picks the first visible non-empty column, else the first visible one, else todo', () => {
     expect(pickMobileColumn(st, ['todo'], null, { todo: 5, blocked: 1, done: 9 })).toBe('blocked');
     expect(pickMobileColumn(st, [], null, { todo: 0, in_progress: 0 })).toBe('todo');
+    expect(pickMobileColumn(st, ['todo'], null, {})).toBe('in_progress');
     expect(pickMobileColumn(st, ['todo', 'in_progress', 'blocked', 'done'], null, { todo: 1 })).toBe('todo');
   });
 });

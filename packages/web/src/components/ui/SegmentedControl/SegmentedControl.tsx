@@ -21,19 +21,22 @@ export function SegmentedControl<T extends string>({
   onChange,
   'aria-label': ariaLabel,
   className,
+  triggerClassName,
 }: {
   options: ReadonlyArray<SegmentedOption<T>>;
   value: T;
   onChange: (id: T) => void;
   'aria-label': string;
   className?: string;
+  /** Extra class of every trigger (e.g. `flex-1` to stretch a full-width control). */
+  triggerClassName?: string;
 }) {
   return (
     <Tabs value={value} onValueChange={(v) => onChange(v as T)} activationMode="automatic" asChild>
       <TabsList variant="segmented" aria-label={ariaLabel} className={className}>
         {options.map((o) => (
           <Tip key={o.id} content={o.tip}>
-            <TabsTrigger variant="segmented" value={o.id} active={o.id === value}>
+            <TabsTrigger variant="segmented" value={o.id} active={o.id === value} className={triggerClassName}>
               {o.label}
             </TabsTrigger>
           </Tip>

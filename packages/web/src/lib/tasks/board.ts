@@ -117,8 +117,9 @@ export function parseColumnParam(raw: string | null): Status | null {
 }
 
 /**
- * The column the phone board shows: the `param` column when it is one of `statuses` (an explicit pick, hidden or not),
- * else the first visible column in board order that holds tasks, else `todo`.
+ * The column the phone board shows: the `param` column when it is one of the visible `statuses` (a hidden column is
+ * not rendered, so it is never picked), else the first visible column in board order that holds tasks, else the first
+ * visible column, else `todo`.
  */
 export function pickMobileColumn(
   statuses: Status[],
@@ -126,7 +127,8 @@ export function pickMobileColumn(
   param: string | null,
   totals: Partial<Record<Status, number>>,
 ): Status {
+  const visible = statuses.filter((s) => !hidden.includes(s));
   const picked = parseColumnParam(param);
-  if (picked && statuses.includes(picked)) return picked;
-  return statuses.find((s) => !hidden.includes(s) && (totals[s] ?? 0) > 0) ?? 'todo';
+  if (picked && visible.includes(picked)) return picked;
+  return visible.find((s) => (totals[s] ?? 0) > 0) ?? visible[0] ?? 'todo';
 }
