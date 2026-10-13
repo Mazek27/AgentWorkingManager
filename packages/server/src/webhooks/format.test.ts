@@ -54,6 +54,29 @@ describe('summaryLine', () => {
   });
 });
 
+describe('summaryLine (task.gate_checked)', () => {
+  it('names the result, the failed gates, the sha and the step; ntfy tags', () => {
+    const failed = env({ event: 'task.gate_checked', data: { ok: false, step: 'push', sha: 'abc1234', base: 'origin/main', failed: ['size', 'test'] } });
+    expect(summaryLine(failed)).toBe('awm: claude-code gates failed (size, test) on task "Fix login" at abc1234 (push)');
+    expect(renderBody('ntfy', failed).headers.Tags).toBe('no_entry');
+    const passed = env({ event: 'task.gate_checked', data: { ok: true, step: 'manual', sha: 'abc1234', base: 'origin/main', failed: [] } });
+    expect(summaryLine(passed)).toBe('awm: claude-code gates passed on task "Fix login" at abc1234 (manual)');
+    expect(renderBody('ntfy', passed).headers.Tags).toBe('white_check_mark');
+    expect(summaryLine(env({ event: 'task.gate_checked', data: { ok: false } }))).toBe('awm: claude-code gates failed on task "Fix login"');
+  });
+});
+
+describe('summaryLine (task.review_recorded)', () => {
+  it('names the verdict, the confirmed count, the sha, focus and model; ntfy tags', () => {
+    const failed = env({ event: 'task.review_recorded', data: { verdict: 'fail', sha: 'abc1234', focus: 'security', model: 'opus', confirmed: 2, filed: 2 } });
+    expect(summaryLine(failed)).toBe('awm: claude-code review failed (2 confirmed) on task "Fix login" at abc1234 (security, opus)');
+    expect(renderBody('ntfy', failed).headers.Tags).toBe('no_entry');
+    const passed = env({ event: 'task.review_recorded', data: { verdict: 'pass', sha: 'abc1234', focus: 'any', model: 'sonnet', confirmed: 0, filed: 0 } });
+    expect(summaryLine(passed)).toBe('awm: claude-code review passed on task "Fix login" at abc1234 (any, sonnet)');
+    expect(renderBody('ntfy', passed).headers.Tags).toBe('white_check_mark');
+  });
+});
+
 describe('due notifications', () => {
   const due = (event: 'task.due_soon' | 'task.overdue', data: Record<string, unknown>) => env({ event, agent: null, data });
   it('summarises without an actor and tags ntfy with alarm_clock', () => {

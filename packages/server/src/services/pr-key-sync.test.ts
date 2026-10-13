@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { GitHubError, type GhPullListItem, type GitHubClient } from '../github/client.js';
 import { createServices, type Services } from './index.js';
-import { clearRateLimitPause, prKeyMatches, rateLimitedUntil } from './pr-key-sync.js';
+import { prKeyMatches } from './pr-key-sync.js';
 
 let sqlite: ReturnType<typeof openDb>['sqlite'];
 
@@ -50,12 +50,10 @@ beforeEach(() => {
   bus.subscribe((e) => events.push(e));
   gh = fakeGitHub();
   svc = createServices(opened.db, bus, { github: gh.client });
-  clearRateLimitPause();
 });
 
 afterEach(() => {
   sqlite.close();
-  clearRateLimitPause();
 });
 
 const REPO = 'octo/demo';
@@ -247,7 +245,7 @@ describe('prKeySync.syncProject', () => {
     const { project } = setup(0);
     gh.state.fail.set(REPO, new GitHubError('GitHub is not configured', 'not_configured', 503));
     await expect(svc.prKeySync.syncProject(project.id)).rejects.toMatchObject({ code: 'not_configured', status: 503 });
-    expect(rateLimitedUntil).toBe(0);
+    expect(svc.githubRateLimit.until()).toBe(0);
   });
 
   it('a rate limit starts the pause; later syncs fail fast without calling GitHub', async () => {
@@ -255,7 +253,7 @@ describe('prKeySync.syncProject', () => {
     const until = Date.now() + 60_000;
     gh.state.fail.set(REPO, new GitHubError('GitHub rate limit', 'rate_limit', 502, until));
     await expect(svc.prKeySync.syncProject(project.id)).rejects.toMatchObject({ code: 'rate_limit' });
-    expect(rateLimitedUntil).toBe(until);
+    expect(svc.githubRateLimit.until()).toBe(until);
     const calls = gh.state.calls.length;
     await expect(svc.prKeySync.syncProject(project.id)).rejects.toMatchObject({ code: 'rate_limit' });
     expect(gh.state.calls).toHaveLength(calls);
@@ -324,6 +322,6 @@ describe('prKeySync.syncAll', () => {
     const before = Date.now();
     gh.state.fail.set(REPO, new GitHubError('GitHub rate limit, try again later', 'rate_limit'));
     await svc.prKeySync.syncAll();
-    expect(rateLimitedUntil).toBeGreaterThanOrEqual(before + 15 * 60_000);
+    expect(svc.githubRateLimit.until()).toBeGreaterThanOrEqual(before + 15 * 60_000);
   });
 });

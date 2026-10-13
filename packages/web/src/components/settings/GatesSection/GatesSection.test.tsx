@@ -16,6 +16,7 @@ const project: Project = {
   wipLimit: 0,
   definitionOfDone: [],
   reviewRequired: false,
+  requireCriteria: false,
   visibility: 'open',
   gates: DEFAULT_PROJECT_GATES,
   prKeyMatch: true,

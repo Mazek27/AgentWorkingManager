@@ -1,6 +1,7 @@
 // PreToolUse on Bash / PowerShell: a gate before `git push`, `gh pr create` and `gh pr merge`. With a current
 // AWM task it checks the task over REST and lists what is still open (open questions, in_progress subtasks, no
-// handoff summary, unconfirmed Definition-of-Done items, a red last test run from test-result). For a PR step
+// handoff summary, unconfirmed Definition-of-Done items, unticked acceptance criteria, a red last test run from
+// test-result). For a PR step
 // without a current task it checks the session's last finished task (`lastFinishedTask` from capture-state, at
 // most 24 h old), so a merge while that task waits in review (`in_review`) is flagged; a `gh pr merge <number|URL>`
 // only when that PR is linked to the task (its `prs`).
@@ -22,7 +23,7 @@
 // subagent.
 // While a human has paused the agent or asked it to stop (CONTRACT "Agent pause and stop") the push / PR step is
 // denied in any mode, with or without a task (the control the pause gate and the other hooks cached; no extra
-// request).
+// request). In a worker run (env AWM_WORKER_RUN) `gh pr merge` is always denied.
 import {
   GATE_SCRIPT_PATH,
   GATE_STEP_LABELS,
@@ -42,14 +43,18 @@ import {
   sessionActor,
 } from './lib.mjs';
 import {
+  COMMAND_CHANGED,
+  FULL_SHA_RE,
   GATES,
   GitError,
   aheadCount,
   commandGateFindings,
   diffStats,
+  gateCommands,
   gateFindingLines,
   headSha,
   isDirty,
+  ranWithOtherCommand,
   resolveGateBase,
   reviewGateFindings,
   staticGateResults,
@@ -99,6 +104,14 @@ function gateFindings(kind, task, dodItems, lastTestRun) {
     const open = dodItems.filter((i) => !confirmed.has(i.id));
     if (open.length > 0) {
       findings.push(`${open.length} Definition-of-Done item(s) not confirmed: ${open.map((i) => `#${i.id}`).join(', ')}`);
+    }
+    // Acceptance criteria (GET /api/tasks/:id `criteria`); a server without the field gives no finding.
+    const openCriteria = (Array.isArray(task.criteria) ? task.criteria : []).filter((c) => !c.done);
+    if (openCriteria.length > 0) {
+      const texts = openCriteria.slice(0, MAX_TITLES).map((c) => `'${c.text}'`);
+      findings.push(
+        `${openCriteria.length} acceptance criteria not ticked: ${texts.join(', ')}${openCriteria.length > MAX_TITLES ? ', ...' : ''}`,
+      );
     }
   }
 
@@ -160,7 +173,8 @@ function gitBudget() {
 
 /**
  * The command gate results to record for HEAD `sha`: those of `gateCheck` when it ran on `sha` (a check made on
- * uncommitted changes counts as failed), else `fail: not run for HEAD <sha7>`. One per configured command gate.
+ * uncommitted changes or with another command counts as failed), else `fail: not run for HEAD <sha7>`. One per
+ * configured command gate.
  */
 function commandResultsFor(gates, gateCheck, sha) {
   const fresh = Boolean(gateCheck) && typeof gateCheck.sha === 'string' && gateCheck.sha.toLowerCase() === sha && Array.isArray(gateCheck.results);
@@ -169,6 +183,7 @@ function commandResultsFor(gates, gateCheck, sha) {
     if (g.kind !== 'command' || !g.command(gates)) continue;
     const r = fresh ? gateCheck.results.find((x) => x && x.gate === g.name) : null;
     if (!r) out.push({ gate: g.name, status: 'fail', detail: `not run for HEAD ${sha7(sha)}` });
+    else if (ranWithOtherCommand(gateCheck, g.name, g.command(gates))) out.push({ gate: g.name, status: 'fail', detail: COMMAND_CHANGED });
     else if (gateCheck.dirty === true) out.push({ gate: g.name, status: 'fail', detail: 'ran on uncommitted changes' });
     else {
       const status = RESULT_STATUSES.has(r.status) ? r.status : 'fail';
@@ -214,8 +229,8 @@ function evaluateGates(kind, gates, task, cwd) {
   const commandFindings = commandGateFindings(gates, check, sha);
   const results = [...staticResults, ...commandResultsFor(gates, check, sha)];
   const record =
-    results.length > 0 && /^[0-9a-f]{40}$/.test(sha)
-      ? { step: kind, sha, base: base.ref, dirty, mode: gates.mode === 'block' ? 'block' : 'warn', results }
+    results.length > 0 && FULL_SHA_RE.test(sha)
+      ? { step: kind, sha, base: base.ref, dirty, mode: gates.mode === 'block' ? 'block' : 'warn', results, commands: gateCommands(gates) }
       : null;
   const review = reviewGateFindings(gates, task, { sha, dirty, kind, ahead });
   return { findings: [...gateFindingLines(staticResults), ...commandFindings, ...review], commandFindings: commandFindings.length, record };
@@ -232,6 +247,17 @@ await main(async (input) => {
   const sessionId = input.session_id;
   const kind = gateCommand(input.tool_input && input.tool_input.command);
   if (!sessionId || !kind) return;
+  // Worker mode (`awm worker`, README "Worker mode"): the run stops at in_review, a human merges. Any gate mode.
+  if (process.env.AWM_WORKER_RUN && kind === 'pr-merge') {
+    emit({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'AWM worker runs stop at in_review: a human reviews and merges the PR.',
+      },
+    });
+    return;
+  }
   const state = loadState(sessionId);
   const actor = sessionActor(input, state);
   const control = cachedControl(state, actor.agentId, Date.now(), Infinity);

@@ -53,9 +53,20 @@ describe('buildHandoffDraft', () => {
       uncommitted: [],
       uncommittedTruncated: 0,
       openSubtasks: [],
+      openCriteria: [],
       dod: [],
       draft: { changed: '', changedHint: '', files: [], remaining: '' },
     });
+  });
+
+  it('openCriteria: texts of the unticked criteria, [] when the task has none', () => {
+    const criteria = [
+      { id: 'c1', text: 'Export works', done: true },
+      { id: 'c2', text: 'Offline mode', done: false },
+    ];
+    expect(buildHandoffDraft(input({ task: task({ criteria }) })).openCriteria).toEqual(['Offline mode']);
+    expect(buildHandoffDraft(input({ task: task({ criteria: [] }) })).openCriteria).toEqual([]);
+    expect(buildHandoffDraft(input()).openCriteria).toEqual([]);
   });
 
   it('files: sorted unique union of diff files and untracked, capped at 50 with filesTruncated', () => {

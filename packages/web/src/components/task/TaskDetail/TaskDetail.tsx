@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { openReviewSubtaskCount, type TaskDetail as TaskDetailData, type TaskRef, type TaskRelationKind } from '@awm/shared';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useCloneTask, useDeleteTask, useFields, useLabels, useLinkTasks, useMilestones, useProject, useSprints, useTasks, useUnlinkTask, useUpdateTask } from '@/api/queries';
+import { CriteriaSection } from '@/components/task/CriteriaSection';
 import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
 import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
@@ -15,6 +16,7 @@ import { GateCheckSection } from '@/components/task/GateCheckSection';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
 import { NotesSection } from '@/components/task/NotesSection';
 import { PropertyCard } from '@/components/task/PropertyCard';
+import { WorkerRunsCard } from '@/components/task/WorkerRunsCard';
 import { parentCandidates } from '@/components/task/PropertyCard/ParentValue';
 import { ChildTasksSection } from '@/components/task/ChildTasksSection';
 import { ReviewPanel } from '@/components/task/ReviewPanel';
@@ -85,7 +87,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
           {!readOnly && <WatchButton taskId={task.id} />}
           {!readOnly && !editingHeader && (
             <>
-            <Tip content="Create a todo copy of this task with its subtasks (no notes, links or assignee)">
+            <Tip content="Create a todo copy of this task with its subtasks and acceptance criteria (no notes, links or assignee)">
               <Button
                 disabled={clone.isPending}
                 onClick={() =>
@@ -121,6 +123,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
 
             {!readOnly && <ReviewPanel key={`${task.id}-${task.status}`} task={task} project={project.data} />}
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
+            <CriteriaSection task={task} readOnly={readOnly} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
             <ChildTasksSection task={task} readOnly={readOnly} />
             <LinksSection task={task} project={project.data} kind="files" />
@@ -179,6 +182,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               github={<TaskGithubControls task={task} project={project.data} />}
               error={update.error ?? link.error ?? unlink.error}
             />
+            <WorkerRunsCard taskId={task.id} now={now} />
             <ActivityCard taskId={task.id} includeDeleted={task.deletedAt !== null} />
           </aside>
         </div>

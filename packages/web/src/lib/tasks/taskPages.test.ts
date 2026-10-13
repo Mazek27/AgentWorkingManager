@@ -43,6 +43,7 @@ describe('taskPageQueryString', () => {
       '?priority=p0%2Cp1&sort=priority&limit=50&cursor=c',
     );
     expect(taskPageQueryString({ sort: 'position', limit: 50 })).toBe('?limit=50');
+    expect(taskPageQueryString({ sort: 'field:f1', limit: 50 })).toBe('?sort=field%3Af1&limit=50');
     expect(taskPageQueryString({ due: 'overdue', today: '2026-10-13', sort: 'due', limit: 50 })).toBe(
       '?due=overdue&today=2026-10-13&sort=due&limit=50',
     );
@@ -162,6 +163,8 @@ describe('applyTaskMove', () => {
     // A priority-sorted list does not follow the board order either.
     const sorted = keys.taskPages('p1', { sort: 'priority', limit: 50 });
     expect(applyTaskMove(sorted, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
+    const fieldSorted = keys.taskPages('p1', { sort: 'field:f1', limit: 50 });
+    expect(applyTaskMove(fieldSorted, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
     const milestoneTasks = pages(page(['a', 'x'], null, 2));
     const msKey = ['tasks', 'p1', 'milestone', 'm1'];
     expect(ids(applyTaskMove(msKey, milestoneTasks, { id: 'x', beforeId: 'a' }, undefined))).toEqual([['x', 'a']]);

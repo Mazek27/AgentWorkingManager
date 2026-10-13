@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono';
 import {
+  AddCriteriaInput,
   AddLinksInput,
   AddNoteInput,
   AddSubtasksInput,
@@ -127,6 +128,12 @@ export function taskRoutes(s: Services) {
   app.post('/:id/subtasks', async (c) => {
     const input = await parseBody(c, AddSubtasksInput);
     return c.json(s.subtasks.add(taskId(c), input, actorFrom(c, s)), 201);
+  });
+
+  /** Appends acceptance criteria (CONTRACT "Acceptance criteria"); 201 with the created ones, 409 over the cap. */
+  app.post('/:id/criteria', async (c) => {
+    const input = await parseBody(c, AddCriteriaInput);
+    return c.json(s.criteria.add(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   app.put('/:id/subtasks/sync', async (c) => {
