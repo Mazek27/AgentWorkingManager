@@ -36,7 +36,7 @@ export interface EntityListSectionProps<T extends { id: string }> {
     /** The form (`item` null = create); call `done()` to close. Remounted per target. */
     render: (item: T | null, done: () => void) => ReactNode;
   };
-  /** Card padding; `none` = full-bleed body (the list brings its own row padding and hairlines; the loading / error / empty states get `px-5 pb-5`). */
+  /** Card padding; `none` = full-bleed body (the list brings its own row padding and hairlines; the loading / error / empty states get `px-5 pb-5`; the list and the footer sit flush). */
   padding?: SectionCardPadding;
   className?: string;
 }
@@ -85,8 +85,18 @@ export function EntityListSection<T extends { id: string }>({
       }
     >
       {padding === 'none' ? <div className="flex flex-col gap-3 px-5 pb-5 empty:hidden">{states}</div> : states}
-      {items && items.length > 0 && renderList(items, edit.openEdit)}
-      {footer}
+      {padding === 'none' ? (
+        // One block so the section's gap does not open a band between the last row and the footer's hairline.
+        <div>
+          {items && items.length > 0 && renderList(items, edit.openEdit)}
+          {footer}
+        </div>
+      ) : (
+        <>
+          {items && items.length > 0 && renderList(items, edit.openEdit)}
+          {footer}
+        </>
+      )}
       <Dialog {...edit.dialogProps}>
         {edit.target !== null && (
           <DialogContent title={dialog.title(edit.target)} size={dialog.wide ? 'wide' : 'default'}>

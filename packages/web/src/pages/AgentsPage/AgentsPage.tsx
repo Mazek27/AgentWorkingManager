@@ -61,7 +61,7 @@ export function AgentsPage() {
         subtitle="Every agent registered through the MCP server, across projects."
         align="end"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Toggle pressed={showRemoved} onPressedChange={(on) => setRemovedParam(on ? '1' : '0')}>
               Show removed
             </Toggle>
