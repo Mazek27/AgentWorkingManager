@@ -34,7 +34,8 @@ export function MailPanel({ now }: { now: number }) {
             <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-2 text-sm first:border-t-0">
               <span className="flex min-w-0 basis-full flex-col sm:basis-auto sm:flex-1">
                 <span className="truncate">{d.subject}</span>
-                <span className="truncate text-xs text-muted">{d.toEmail}</span>
+                {/* A `message` to an address that is not a user has no user name: the address only. */}
+                <span className="truncate text-xs text-muted">{d.userName ? `${d.userName} · ${d.toEmail}` : d.toEmail}</span>
               </span>
               <Badge>{d.kind}</Badge>
               <Badge tone={STATUS_TONE[d.status]} semantic tip={d.error}>

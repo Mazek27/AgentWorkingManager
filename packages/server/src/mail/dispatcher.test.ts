@@ -152,6 +152,22 @@ describe('mail dispatcher', () => {
     expect(sent[0]!.subject).toBe('AWM: test mail');
   });
 
+  it('sends a message row to a non-user as its producer rendered it; an unrenderable payload fails at once', async () => {
+    const d = start();
+    const m = svc.mail.enqueueMessage({ to: 'Guest@Example.com', subject: 'You are invited', text: 'plain body', html: '<p>html body</p>' });
+    await d.idle();
+    expect(sent).toEqual([{ to: 'guest@example.com', subject: 'You are invited', text: 'plain body', html: '<p>html body</p>' }]);
+    expect(row(m.id)).toMatchObject({ status: 'sent', message_id: '<m1@test>', user_id: null });
+
+    const broken = svc.mail.enqueueMessage({ to: 'guest@example.com', subject: 'x', text: 't', html: 'h' });
+    sqlite.prepare("UPDATE mail_deliveries SET payload = '{}' WHERE id = ?").run(broken.id);
+    d.kick();
+    await d.idle();
+    expect(row(broken.id)).toMatchObject({ status: 'failed', attempts: 1 });
+    expect(row(broken.id)!.error).toMatch(/^render failed/);
+    expect(sent).toHaveLength(1);
+  });
+
   it('after stop() nothing is claimed any more', async () => {
     const ann = user('Ann');
     const d = start();

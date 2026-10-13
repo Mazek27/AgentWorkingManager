@@ -745,10 +745,10 @@ export const mailDeliveries = sqliteTable(
   'mail_deliveries',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id),
+    /** Null for a `message` row to an address that is not a user (an invite). */
+    userId: text('user_id').references(() => users.id),
     toEmail: text('to_email').notNull(),
+    /** No CHECK in the table: the app validates (MAIL_KINDS), so a new kind needs no table rebuild. */
     kind: text('kind', { enum: MAIL_KINDS }).notNull(),
     projectId: text('project_id'),
     payload: text('payload', { mode: 'json' }).$type<unknown>().notNull(),

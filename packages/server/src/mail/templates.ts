@@ -26,7 +26,8 @@ export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 const e = escapeHtml;
 
 const base = (ctx: MailContext) => ctx.publicUrl.replace(/\/+$/, '');
-const subjectLine = (s: string) =>
+/** A subject as every template writes it: one line (whitespace runs collapsed), trimmed, at most 200 characters. */
+export const subjectLine = (s: string) =>
   s
     .replace(/\s+/g, ' ')
     .trim()
@@ -167,4 +168,20 @@ export function renderTestMail(ctx: MailContext, toEmail: string): { subject: st
     text: line + '\n' + footerText(ctx),
     html: shell(ctx, 'Test mail', `<p style="margin:0">${e(line)}</p>`),
   };
+}
+
+/** Payload of a `message` row: a mail its producer rendered (`services.mail.enqueueMessage`), sent as-is. */
+export interface MessageMail {
+  subject: string;
+  text: string;
+  html: string;
+}
+
+/** A `message` row's mail from its payload, unchanged; throws when the payload is not a {subject, text, html} object. */
+export function renderMessageMail(payload: unknown): { subject: string; text: string; html: string } {
+  const p = payload as Partial<MessageMail> | null;
+  if (!p || typeof p.subject !== 'string' || typeof p.text !== 'string' || typeof p.html !== 'string') {
+    throw new Error('message payload needs subject, text and html');
+  }
+  return { subject: p.subject, text: p.text, html: p.html };
 }

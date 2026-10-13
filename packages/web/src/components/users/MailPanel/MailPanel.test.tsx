@@ -51,4 +51,15 @@ describe('MailPanel', () => {
     expect(html).toContain('data-tip="connection refused"');
     expect(html.match(/>Retry</g)).toHaveLength(1);
   });
+
+  it('shows the user with the address, and the address only for a message to a non-user', () => {
+    const html = render(on, [
+      delivery('d1'),
+      delivery('d2', { kind: 'message', userId: null, userName: null, toEmail: 'guest@example.com', subject: 'You are invited' }),
+    ]);
+    expect(html).toContain('Ola · ola@example.com');
+    expect(html).toContain('>guest@example.com<');
+    expect(html).toContain('>message<');
+    expect(html).toContain('You are invited');
+  });
 });

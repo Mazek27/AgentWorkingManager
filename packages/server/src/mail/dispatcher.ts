@@ -1,6 +1,6 @@
 import type { MailDelivery, MailNotificationItem, ProjectDigest } from '@awm/shared';
 import type { MailAttemptResult, MailJob, MailService } from '../services/index.js';
-import { renderDigestMail, renderNotificationMail, renderTestMail, type MailContext } from './templates.js';
+import { renderDigestMail, renderMessageMail, renderNotificationMail, renderTestMail, type MailContext } from './templates.js';
 import { isPermanentMailError, type MailMessage, type MailTransport } from './transport.js';
 
 export const MAIL_DISPATCH_MAX_IDLE_MS = 30_000;
@@ -49,7 +49,9 @@ export function renderJob(job: MailJob, ctx: MailContext): MailMessage {
       ? renderNotificationMail(job.rows.map((r) => r.payload as MailNotificationItem), ctx)
       : job.kind === 'digest'
         ? renderDigestMail(job.rows[0]!.payload as ProjectDigest, ctx)
-        : renderTestMail(ctx, job.toEmail);
+        : job.kind === 'message'
+          ? renderMessageMail(job.rows[0]!.payload)
+          : renderTestMail(ctx, job.toEmail);
   return { to: job.toEmail, ...rendered };
 }
 

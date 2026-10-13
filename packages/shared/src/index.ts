@@ -4512,8 +4512,11 @@ export type AcceptInviteResult = UserTokenResult;
 // Email (CONTRACT "Email"): SMTP outbox for the email notification channel, the digest mail and test mails
 // ---------------------------------------------------------------------------
 
-/** What a `mail_deliveries` row sends: routed notifications (batched per user), a project digest, a test mail. */
-export const MAIL_KINDS = ['notification', 'digest', 'test'] as const;
+/**
+ * What a `mail_deliveries` row sends: routed notifications (batched per user), a project digest, a test mail, or a
+ * pre-rendered `message` (subject, text, html) to any address, user or not (`services.mail.enqueueMessage`, e.g. invites).
+ */
+export const MAIL_KINDS = ['notification', 'digest', 'test', 'message'] as const;
 export const MailKindSchema = z.enum(MAIL_KINDS);
 export type MailKind = z.infer<typeof MailKindSchema>;
 
@@ -4569,8 +4572,9 @@ export type MailStatus = z.infer<typeof MailStatusSchema>;
 /** One outbox row as the mail log lists it. */
 export const MailDeliverySchema = z.object({
   id: Id,
-  userId: Id,
-  userName: z.string(),
+  /** Null for a `message` to an address that is not a user. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   /** The address at enqueue time. */
   toEmail: z.string(),
   kind: MailKindSchema,
