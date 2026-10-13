@@ -110,7 +110,7 @@ export function SprintPlanning({ projectId, sprints }: SprintPlanningProps) {
           />
           <PlanningPanel
             id="sprint"
-            title={target ? `Sprint ${target.name}` : 'Sprint'}
+            title={target ? target.name : 'Sprint'}
             controls={
               options.length > 0 && (
                 <Select aria-label="Target sprint" size="sm" value={sprintId} onValueChange={setRequested} options={options} />
