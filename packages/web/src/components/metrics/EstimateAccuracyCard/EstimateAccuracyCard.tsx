@@ -1,42 +1,78 @@
+import { useMemo, useState } from 'react';
 import { ESTIMATE_RATIO_BUCKETS, formatMinutes, type ProjectMetrics } from '@awm/shared';
+import { useTasks } from '@/api/queries';
+import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
 import { SectionCard } from '@/components/common/SectionCard';
+import { Button } from '@/components/ui/Button';
+import { EstimateTaskRow } from '@/components/metrics/EstimateTaskRow';
 import { EstimateTable } from './EstimateTable';
 import { BUCKET_COLORS, RatioBar } from './RatioBar';
 
 /**
- * "Estimate accuracy" card (CONTRACT "Estimates and actual time"): the actual / estimate ratio of the tasks completed in
- * the window, as a bucket bar for all of them and per template / per completing agent (count, median ratio, buckets).
+ * "Estimate accuracy" card (CONTRACT "Estimates and actual time"): the estimated tasks completed (most recent first,
+ * top 5 + "Show all") as rows `key · title · estimate · estimated · actual`, a one-line summary, and behind a
+ * disclosure the bucket bar with legend and the per-template / per-agent tables of the window.
  */
-export function EstimateAccuracyCard({ estimates }: { estimates: ProjectMetrics['estimates'] }) {
+export function EstimateAccuracyCard({ estimates, projectId }: { estimates: ProjectMetrics['estimates']; projectId: string }) {
   const { total } = estimates;
+  const [showAll, setShowAll] = useState(false);
+  const tasks = useTasks(projectId, { status: ['done'] });
+  const rows = useMemo(
+    () =>
+      (tasks.data ?? [])
+        .filter((t) => t.estimate != null && (t.actualMinutes ?? 0) > 0)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [tasks.data],
+  );
+  const shown = showAll ? rows : topN(rows, METRICS_TOP_TASKS);
+
   return (
-    <SectionCard
-      title="Estimate accuracy"
-      headingId="metrics-estimates"
-      padding="md"
-      className="min-w-0 gap-2.5"
-      intro="Actual time / estimate of the tasks completed in this window that had an estimate (1× = on target)."
-    >
+    <SectionCard title="Estimate accuracy" headingId="metrics-estimates" padding="sm" className="min-w-0 flex-[2_1_360px] gap-2">
       {total.count === 0 ? (
         <p className="text-[13px] text-muted">No estimated tasks completed in this window</p>
       ) : (
         <>
-          <p className="text-[13px]" data-testid="estimate-total">
-            <span className="font-semibold">{total.count}</span> tasks · median{' '}
-            <span className="font-semibold tabular-nums">{total.medianRatio}×</span> · estimated {formatMinutes(total.estimateMinutes)}, actual{' '}
-            {formatMinutes(total.actualMinutes)}
+          <p className="text-xs text-muted" data-testid="estimate-total">
+            <span className="tabular-nums">{total.count}</span> tasks · median <span className="tabular-nums">{total.medianRatio}×</span> · estimated{' '}
+            {formatMinutes(total.estimateMinutes)}, actual {formatMinutes(total.actualMinutes)}
           </p>
-          <RatioBar buckets={total.buckets} size="lg" />
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Legend">
-            {ESTIMATE_RATIO_BUCKETS.map((b, i) => (
-              <li key={b.key} className="inline-flex items-center gap-1.5">
-                <span className={`size-2 rounded-full ${BUCKET_COLORS[i]}`} aria-hidden />
-                {b.label} <span className="tabular-nums text-fg-body">{total.buckets[i]}</span>
-              </li>
-            ))}
-          </ul>
-          <EstimateTable caption="Per template" nameHeader="Template" rows={estimates.templates} />
-          <EstimateTable caption="Per agent" nameHeader="Agent" rows={estimates.agents} />
+          {shown.length > 0 && (
+            <ul className="flex flex-col">
+              {shown.map((t) => (
+                <EstimateTaskRow
+                  key={t.id}
+                  projectId={projectId}
+                  taskId={t.id}
+                  taskKey={t.key}
+                  title={t.title}
+                  estimate={t.estimate!}
+                  actualMinutes={t.actualMinutes!}
+                />
+              ))}
+            </ul>
+          )}
+          {rows.length > METRICS_TOP_TASKS && (
+            <Button variant="link" className="self-start" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? `Show top ${METRICS_TOP_TASKS}` : 'Show all'}
+            </Button>
+          )}
+          <details className="flex flex-col gap-2.5">
+            <summary className="cursor-pointer text-[13px] font-semibold">Distribution, per template and per agent</summary>
+            <div className="mt-2 flex flex-col gap-2.5">
+              <p className="text-xs text-muted">Actual time / estimate of the tasks completed in this window (1× = on target).</p>
+              <RatioBar buckets={total.buckets} size="lg" />
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Legend">
+                {ESTIMATE_RATIO_BUCKETS.map((b, i) => (
+                  <li key={b.key} className="inline-flex items-center gap-1.5">
+                    <span className={`size-2 rounded-full ${BUCKET_COLORS[i]}`} aria-hidden />
+                    {b.label} <span className="tabular-nums text-fg-body">{total.buckets[i]}</span>
+                  </li>
+                ))}
+              </ul>
+              <EstimateTable caption="Per template" nameHeader="Template" rows={estimates.templates} />
+              <EstimateTable caption="Per agent" nameHeader="Agent" rows={estimates.agents} />
+            </div>
+          </details>
         </>
       )}
     </SectionCard>

@@ -10,12 +10,62 @@ function Swatch({ className, dash }: { className?: string; dash?: string }) {
   );
 }
 
+/** ISO 8601 week number of a `YYYY-MM-DD` day (UTC). */
+export function isoWeek(day: string): number {
+  const d = new Date(`${day}T00:00:00Z`);
+  const dow = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dow);
+  const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1);
+  return Math.ceil(((d.getTime() - yearStart) / 86400000 + 1) / 7);
+}
+
+const PLAIN_W = 560;
+const PLAIN_H = 70;
+
+/** Plain variant: only the green completed-per-week bars, 70px tall, `W<isoWeek>` labels below; no legend, axis or average. */
+function PlainVelocity({ buckets }: { buckets: ThroughputWeek[] }) {
+  const max = Math.max(1, ...buckets.map((b) => b.completed));
+  const slot = PLAIN_W / Math.max(1, buckets.length);
+  const bw = slot * 0.62;
+  const label = `Velocity, tasks completed per week: ${seriesText(buckets, (b) => b.completed) || 'no data'}`;
+  return (
+    <figure className="m-0 flex min-w-0 flex-col gap-1.5">
+      <svg viewBox={`0 0 ${PLAIN_W} ${PLAIN_H}`} preserveAspectRatio="none" role="img" aria-label={label} className="h-[70px] w-full text-green">
+        {buckets.map((b, i) => {
+          const h = Math.max(b.completed > 0 ? 2 : 0, (b.completed / max) * PLAIN_H);
+          return (
+            <rect
+              key={b.weekStart}
+              data-bar={b.weekStart}
+              data-partial={b.partial ? 'true' : undefined}
+              x={slot * i + (slot - bw) / 2}
+              y={PLAIN_H - h}
+              width={bw}
+              height={h}
+              fill="currentColor"
+              fillOpacity={b.partial ? 0.35 : 1}
+            />
+          );
+        })}
+      </svg>
+      <div aria-hidden="true" className="flex text-[11px] text-muted">
+        {buckets.map((b) => (
+          <span key={b.weekStart} className="min-w-0 flex-1 text-center">
+            W{isoWeek(b.weekStart)}
+          </span>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
 /**
  * Velocity: completed tasks per week as bars (green) with a dashed 4-week moving average (accent). The current,
  * unfinished week is lighter with a dashed outline. Inline SVG on `currentColor`; the numbers are also in the
  * `aria-label`. `compact` is the smaller variant (shorter, fewer week labels) for the Overview.
  */
-export function VelocityChart({ buckets, compact = false }: { buckets: ThroughputWeek[]; compact?: boolean }) {
+export function VelocityChart({ buckets, compact = false, plain = false }: { buckets: ThroughputWeek[]; compact?: boolean; plain?: boolean }) {
+  if (plain) return <PlainVelocity buckets={buckets} />;
   const g = barGeometry(buckets, { compact });
   const { width, height, pad } = g.size;
   const label = `Velocity, tasks completed per week with a 4-week moving average: ${seriesText(buckets, (b) => b.completed) || 'no data'}`;
