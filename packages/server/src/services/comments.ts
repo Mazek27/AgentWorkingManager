@@ -254,6 +254,27 @@ export function createCommentsService(
       return result;
     },
 
+    /**
+     * Import path (CONTRACT "Export and import"): inserts `bodies` as comments of a live task in order, authored by
+     * `actor` (the importer). No mention parsing, no `comment_mentions`, no `comment.*` activity, no DMs; emits one
+     * `comment.changed`. Returns the number inserted. Runs inside the caller's `ctx.mutate` (nesting is fine).
+     */
+    importMany(taskId: string, bodies: string[], actor?: Actor): number {
+      if (bodies.length === 0) return 0;
+      return ctx.mutate(() => {
+        const task = liveTaskOf(taskId);
+        const author = authorOf(db, actor);
+        const at = now();
+        for (const body of bodies) {
+          db.insert(taskComments)
+            .values({ id: newId(), taskId: task.id, body, ...author, createdAt: at, editedAt: null, deletedAt: null })
+            .run();
+        }
+        ctx.emit({ type: 'comment.changed', projectId: task.projectId, taskId: task.id });
+        return bodies.length;
+      });
+    },
+
     /** One comment (a deleted one as its placeholder). NotFoundError for an unknown id. Read-only. */
     get(commentId: string): Comment {
       return toComments([mustGetRow(commentId)])[0]!;
