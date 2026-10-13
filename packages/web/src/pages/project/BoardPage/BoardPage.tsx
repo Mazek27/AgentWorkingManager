@@ -109,7 +109,7 @@ function LiveBoard() {
             {feed.loaded && (
               <FilteredSummary active={filtersActive} shown={feed.total} total={counts.all} onClear={pt.clearFilters} />
             )}
-            {!reorderable && visible.length > 1 && (
+            {!reorderable && visible.length > 1 && pt.filters.group === 'none' && (
               <p className="text-xs text-muted">
                 Clear the filters{pt.filters.archived ? ' and hide archived tasks' : ''} to move cards.
               </p>
@@ -131,6 +131,10 @@ function LiveBoard() {
                   onShow={columnsPref.show}
                   onLoadMore={(status) => columns[status].fetchNextPage()}
                   wip={wip}
+                  group={pt.filters.group}
+                  agents={agents}
+                  labels={pt.labels.data}
+                  milestones={pt.milestones.data}
                   columnEnd={(status) => (
                     <LoadMore
                       hasNextPage={columns[status].hasNextPage}
