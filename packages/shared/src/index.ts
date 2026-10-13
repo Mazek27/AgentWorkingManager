@@ -695,6 +695,10 @@ export const ACTIVITY_TYPES = [
   'view.updated',
   'view.deleted',
   'task.returned',
+  'project.member_added',
+  'project.member_removed',
+  'project.member_role_changed',
+  'project.visibility_changed',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
