@@ -5352,6 +5352,13 @@ export const ExportTaskSchema = z
           .loose(),
       )
       .optional(),
+    /**
+     * Custom field values `{"<field name>": value}` (text string, number, date `YYYY-MM-DD`, choice option NAME,
+     * multi_choice array of names, boolean); present on every task when the project has custom fields.
+     */
+    fields: z.record(z.string(), z.unknown()).optional(),
+    /** Name of the sprint the task is planned into, null = backlog; present on every task when the project has sprints. */
+    sprint: z.string().nullable().optional(),
     /** Only with `documents=true`: the latest version of each document. */
     documents: z.array(z.object({ name: z.string(), content: z.string() }).loose()).optional(),
   })
@@ -5378,6 +5385,39 @@ export const ExportEnvelopeSchema = z
       .optional(),
     /** Non-blocking relations between exported tasks (refs), once per pair; `duplicates` from the duplicate side. */
     relations: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() }).loose()).optional(),
+    /** Custom field definitions (archived ones too, flag `archived`); present only when the project has any. */
+    customFields: z
+      .array(
+        z
+          .object({
+            name: z.string(),
+            type: z.string(),
+            options: z.array(z.object({ name: z.string(), color: z.string().optional() }).loose()).optional(),
+            required: z.boolean().optional(),
+            onCard: z.boolean().optional(),
+            inList: z.boolean().optional(),
+            filterable: z.boolean().optional(),
+            archived: z.boolean().optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    /** Sprints of the project (all states, by start date then name); present only when the project has any. `state` stays a plain string so a future state remains readable. */
+    sprints: z
+      .array(
+        z
+          .object({
+            name: z.string(),
+            goal: z.string().nullable().optional(),
+            /** `YYYY-MM-DD`. */
+            startDate: z.string(),
+            /** `YYYY-MM-DD`. */
+            endDate: z.string(),
+            state: z.string(),
+          })
+          .loose(),
+      )
+      .optional(),
     tasks: z.array(ExportTaskSchema),
   })
   .loose();
@@ -5499,6 +5539,10 @@ export const ImportResultSchema = z.object({
     parentLinks: z.number().int().optional(),
     /** Relation edges (`relates` / `duplicates`) that will be / were created. */
     relationEdges: z.number().int().optional(),
+    /** Names of the custom fields that will be / were created from the file's definitions. */
+    fieldsNew: z.array(z.string()).optional(),
+    /** Names of the sprints that will be / were created (planned) from the file. */
+    sprintsNew: z.array(z.string()).optional(),
     duplicateTitles: z.number().int(),
     skipped: z.number().int(),
   }),
