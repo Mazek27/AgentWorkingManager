@@ -3,6 +3,7 @@ import { parsePrUrl, type PrChecks, type PrState, type Project, type Status, typ
 import { prStatuses } from '../db/schema.js';
 import { ConflictError, InvalidInputError } from '../errors.js';
 import { GitHubError, type GhPullRequest, type GitHubClient } from '../github/client.js';
+import type { RateLimitPause } from '../github/rate-limit.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
 import { normalizePrUrl } from './links.js';
@@ -25,8 +26,6 @@ export const PR_REFRESH_COOLDOWN_MS = 10_000;
 export const PR_GC_INTERVAL_MS = 60 * 60_000;
 /** A PR seen for the first time already merged counts as "just merged" when it merged less than this ago. */
 export const PR_MERGE_FRESH_MS = 60 * 60_000;
-/** Pause of the poller after a rate limit without a reset time. */
-const RATE_LIMIT_PAUSE_MS = 15 * 60_000;
 
 /** Errors that end a poll tick without being stored on a row (not about one PR: no token, GitHub down, rate limit). */
 const FATAL_CODES = new Set(['disabled', 'not_configured', 'auth', 'unreachable', 'rate_limit', 'upstream']);
@@ -76,6 +75,7 @@ export function createPrStatusService(
   ctx: ServiceContext,
   deps: { activity: ActivityService; projects: ProjectsService; tasks: TasksService },
   client: GitHubClient,
+  pause: RateLimitPause,
   config: PrStatusConfig = {},
 ) {
   const { db } = ctx;
@@ -85,7 +85,6 @@ export function createPrStatusService(
   const lastManual = new Map<string, number>();
   /** Closed PRs already re-checked once (in memory: a restart allows one more check). */
   const rechecked = new Set<string>();
-  let pausedUntil = 0;
   let lastGc = 0;
   let lastSkipReason: string | null = null;
 
@@ -254,7 +253,7 @@ export function createPrStatusService(
     async refreshDue(now: Date = new Date(clock()), opts: { signal?: AbortSignal } = {}): Promise<PrPollResult> {
       const nowMs = now.getTime();
       const aborted = () => opts.signal?.aborted === true;
-      if (nowMs < pausedUntil) return { fetched: 0, stopped: 'rate_limit' };
+      if (pause.isPaused(nowMs)) return { fetched: 0, stopped: 'rate_limit' };
       const status = await client.status();
       if (aborted()) return { fetched: 0, stopped: 'aborted' };
       if (!status.enabled || !status.configured) {
@@ -276,8 +275,8 @@ export function createPrStatusService(
           if (err instanceof GitHubError) {
             stopped = err.code;
             if (err.code === 'rate_limit') {
-              pausedUntil = err.retryAt ?? nowMs + RATE_LIMIT_PAUSE_MS;
-              log(`[awm] PR status polling paused until ${new Date(pausedUntil).toISOString()}: ${err.message}`);
+              const until = pause.pause(err, nowMs);
+              log(`[awm] PR status polling paused until ${new Date(until).toISOString()}: ${err.message}`);
             }
             break;
           }
@@ -307,6 +306,7 @@ export function createPrStatusService(
       const github = urls.filter((u) => parsePrUrl(u) !== null);
       if (github.length === 0) throw new ConflictError('Task links no github.com pull request');
       const nowMs = clock();
+      if (pause.isPaused(nowMs)) throw pause.error();
       const rows = new Map(
         db
           .select({ url: prStatuses.url, etag: prStatuses.etag })
@@ -322,15 +322,20 @@ export function createPrStatusService(
           results.push(await fetchOne(url, rows.get(url) ?? null));
           lastManual.set(url, nowMs);
         }
+      } catch (err) {
+        if (err instanceof GitHubError && err.code === 'rate_limit') {
+          const until = pause.pause(err, nowMs);
+          log(`[awm] PR status polling paused until ${new Date(until).toISOString()}: ${err.message}`);
+        }
+        throw err;
       } finally {
         apply(results);
       }
       return deps.tasks.mustGet(taskId);
     },
 
-    /** Test hook: forget the in-memory pause, cooldowns, re-check marks and GC time. */
+    /** Test hook: forget the cooldowns, re-check marks and GC time. */
     resetForTests(): void {
-      pausedUntil = 0;
       lastGc = 0;
       lastManual.clear();
       rechecked.clear();
