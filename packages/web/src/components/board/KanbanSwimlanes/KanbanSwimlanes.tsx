@@ -1,6 +1,6 @@
 import { useMemo, useRef, type ReactNode } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import type { BoardGroup, Status, TaskRef, TaskWithCounts } from '@awm/shared';
+import type { BoardGrouping, Status, TaskRef, TaskWithCounts } from '@awm/shared';
 import { ColumnHeader } from '@/components/board/KanbanColumn';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
@@ -16,7 +16,8 @@ import { SWIMLANE_GRID, SwimlaneRow } from './SwimlaneRow';
 import { dropFor, useSwimlaneDrag } from './useSwimlaneDrag';
 
 /**
- * The Board grouped into swimlane rows (`?group=agent|priority|label|milestone`, CONTRACT "Board swimlanes"): a
+ * The Board grouped into swimlane rows (`?group=agent|priority|label|milestone|field:<fieldId>`, CONTRACT "Board
+ * swimlanes"; a field grouping needs that field in `fields`): a
  * header strip with the status columns (hidden below `md`, where each cell shows its own caption), then one
  * collapsible row per lane (`buildLanes`; collapsed rows remembered per browser), each with the same columns, and
  * a footer strip with each column's "load more". Dragging a card (by its handle) into another cell sends ONE
@@ -31,6 +32,7 @@ export function KanbanSwimlanes({
   agents,
   labels = [],
   milestones,
+  fields,
   columns,
   totals,
   partial,
@@ -44,12 +46,14 @@ export function KanbanSwimlanes({
   announce,
 }: {
   projectId: string;
-  group: BoardGroup;
+  group: BoardGrouping;
   tasks: TaskWithCounts[];
   taskIndex?: Map<string, TaskRef>;
   agents?: LaneContext['agents'];
   labels?: NonNullable<LaneContext['labels']>;
   milestones?: LaneContext['milestones'];
+  /** The project's custom fields (field grouping: lanes, titles, colours, drop rules). */
+  fields?: LaneContext['fields'];
   /** The visible status columns, in board order. */
   columns: readonly Status[];
   totals?: Partial<Record<Status, number>>;
@@ -69,14 +73,15 @@ export function KanbanSwimlanes({
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const lanesRef = useRef<Lane[]>([]);
   const laneTitle = (key: string) => lanesRef.current.find((l) => l.key === key)?.title ?? key;
-  const drag = useSwimlaneDrag({ projectId, group, byId, laneTitle, announce });
+  const drag = useSwimlaneDrag({ projectId, group, fields, byId, laneTitle, announce });
   const { collapsed, toggle } = useCollapsedLanes(projectId, group);
 
   const shown = useMemo(() => withPendingDrops(tasks, drag.pending, labels), [tasks, drag.pending, labels]);
   const shownById = useMemo(() => new Map(shown.map((t) => [t.id, t])), [shown]);
   const lanes = useMemo(
-    () => buildLanes(group, shown, { agents, labels, milestones }, { keepEmpty: drag.active !== null, index: laneIndex }),
-    [group, shown, agents, labels, milestones, drag.active, laneIndex],
+    () =>
+      buildLanes(group, shown, { agents, labels, milestones, fields }, { keepEmpty: drag.active !== null, index: laneIndex }),
+    [group, shown, agents, labels, milestones, fields, drag.active, laneIndex],
   );
   lanesRef.current = lanes;
   const rowPartial = columns.some((s) => !!partial?.[s]);
@@ -112,7 +117,7 @@ export function KanbanSwimlanes({
             {columns.map((status) => {
               const id = cellId(status, lane.key);
               const ids = lane.tasksByStatus[status];
-              const result = drag.active ? dropFor(group, drag.active, id) : null;
+              const result = drag.active ? dropFor(group, drag.active, id, { fields }) : null;
               return (
                 <SwimlaneCell
                   key={status}

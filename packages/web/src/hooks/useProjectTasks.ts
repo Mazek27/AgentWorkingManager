@@ -19,6 +19,7 @@ import {
   parseFilters,
   toPageFilter,
   type FilterChange,
+  effectiveGroup,
   effectiveSort,
 } from '@/lib/tasks/taskFilters';
 import { columnPageParams, listPageParams } from '@/lib/tasks/taskPages';
@@ -59,10 +60,18 @@ export function useProjectTasks({
   // A field sort naming an unknown / archived / unsortable field is ignored (board order); the request waits for the
   // field definitions so it never carries a field the server would reject.
   const fieldSortPending = !board && isFieldRef(urlFilters.sort) && fields.data === undefined && !fields.isError;
+  // Likewise a field grouping (Board swimlanes) naming an unknown / archived / non choice-boolean field is no grouping;
+  // until the definitions load it is kept and `fieldGroupPending` (the Board waits).
+  const fieldGroupPending = board && isFieldRef(urlFilters.group) && fields.data === undefined && !fields.isError;
   const filters = useMemo(
     () =>
       board
-        ? { ...urlFilters, status: null, sort: 'position' as const }
+        ? {
+            ...urlFilters,
+            status: null,
+            sort: 'position' as const,
+            group: effectiveGroup(urlFilters.group, fields.isError ? [] : fields.data),
+          }
         : { ...urlFilters, sort: effectiveSort(urlFilters.sort, fields.isError ? [] : fields.data) },
     [board, urlFilters, fields.data, fields.isError],
   );
@@ -139,8 +148,10 @@ export function useProjectTasks({
     : { loaded: list.loaded, isPending: list.isPending, error: list.error, isPlaceholderData: list.isPlaceholderData, total: list.total };
 
   return {
-    /** The effective filters (the URL's; `status` and `sort` dropped on the board). */
+    /** The effective filters (the URL's; `status` and `sort` dropped on the board, `group` per `effectiveGroup`). */
     filters,
+    /** The Board's `group` names a field while the field definitions load (render the grouped board after). */
+    fieldGroupPending,
     changeFilters,
     /** Resets every filter but keeps the view options ("Show archived", the List sort). */
     clearFilters,
