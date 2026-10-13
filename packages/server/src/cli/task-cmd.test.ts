@@ -157,6 +157,9 @@ describe('resolveTask', () => {
     expect((await resolveTask(api, todo.id.slice(0, 6), p)).id).toBe(todo.id);
     // full id: looked up directly, any project
     expect((await resolveTask(api, todo.id, async () => Promise.reject(new Error('unused')))).id).toBe(todo.id);
+    // a task key (any case): looked up directly, any project
+    const key = services.tasks.get(todo.id)!.key!;
+    expect((await resolveTask(api, key.toLowerCase(), async () => Promise.reject(new Error('unused')))).id).toBe(todo.id);
     await expect(resolveTask(api, 'abc', p)).rejects.toThrow('need at least 4 characters');
     await expect(resolveTask(api, '~~~~', p)).rejects.toThrow('Task not found: no task id in project demo starts with "~~~~"');
 
@@ -177,8 +180,8 @@ describe('awm task', () => {
     expect(await runCliCommand(c.ctx, () => taskList(c.ctx, {}))).toBe(0);
     const lines = c.out().trimEnd().split('\n');
     expect(lines[0]).toBe('project demo (3 tasks)');
-    expect(lines.slice(1).map((l) => l.split(/\s{2,}/)[1])).toEqual(['todo', 'in_progress', 'blocked']);
-    expect(lines[1]).toMatch(/^\S{8} {2}todo +0\/2 {2}- +Todo task$/);
+    expect(lines.slice(1).map((l) => l.split(/\s{2,}/)[2])).toEqual(['todo', 'in_progress', 'blocked']);
+    expect(lines[1]).toMatch(/^DEM-\d +\S{8} {2}todo +0\/2 {2}- +Todo task$/);
     expect(sent[sent.length - 1]!.path).toMatch(/status=todo%2Cin_progress%2Cblocked$/);
 
     const all = cli({ cwd: '/work/demo' });
@@ -203,7 +206,7 @@ describe('awm task', () => {
     services.tasks.addNote(todo.id, { text: 'first line\nsecond line' });
     const c = cli({ cwd: '/work/demo' });
     await taskShow(c.ctx, todo.id.slice(0, 5), {});
-    expect(c.out()).toContain(`${todo.id}  todo  Todo task`);
+    expect(c.out()).toMatch(new RegExp(`^DEM-\\d  ${todo.id}  todo  Todo task`));
     expect(c.out()).toMatch(/Subtasks:\n {2}\[ \] \S+ {2}a\n {2}\[ \] \S+ {2}b/);
     expect(c.out()).toMatch(/Note entries:\n {2}\[\S+\] human: first line second line/);
     const j = cli({ cwd: '/work/demo' });

@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { AgentsAside } from '@/components/overview/AgentsAside';
 import { MilestonesAtRisk } from '@/components/overview/MilestonesAtRisk';
 import { ReviewCard } from '@/components/overview/ReviewCard';
+import { ThroughputCard } from '@/components/overview/ThroughputCard';
 import { StatTiles } from '@/components/overview/StatTiles';
 import { OverviewTaskList } from '@/components/overview/OverviewTaskList';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
@@ -43,6 +44,7 @@ export function OverviewPage() {
     <div className="flex flex-col gap-5">
       <PageHeader title="Overview" subtitle="Agents and open work across all projects." />
       <StatTiles counts={counts} />
+      <ThroughputCard buckets={data.throughput} />
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-5">
