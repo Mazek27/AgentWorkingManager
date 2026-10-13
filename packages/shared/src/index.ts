@@ -315,9 +315,29 @@ export const AGENT_ROLES = ['planner', 'implementer', 'reviewer', 'other'] as co
 export const AgentRoleSchema = z.enum(AGENT_ROLES);
 export type AgentRole = z.infer<typeof AgentRoleSchema>;
 
-/** `PATCH /api/agents/:id` (CONTRACT "Agent roles"): sets (a role) or clears (null) the agent's role. */
-export const UpdateAgentInput = z.object({ role: AgentRoleSchema.nullable() });
+/**
+ * `PATCH /api/agents/:id` (CONTRACT "Agent roles", "Agent pause and stop"): sets (a role) or clears (null) the agent's
+ * role, and/or pauses (`paused: true`, optional `reason`) or resumes (`paused: false`) the agent. At least one of
+ * `role` / `paused` is required.
+ */
+export const UpdateAgentInput = z
+  .object({
+    role: AgentRoleSchema.nullable().optional(),
+    paused: z.boolean().optional(),
+    reason: z.string().max(500).nullable().optional(),
+  })
+  .refine((v) => v.role !== undefined || v.paused !== undefined, {
+    message: 'At least one of role or paused is required',
+  });
 export type UpdateAgentInput = z.infer<typeof UpdateAgentInput>;
+
+/** `POST /api/agents/:id/stop` (CONTRACT "Agent pause and stop"): asks the agent to release its task and end its turn. */
+export const StopAgentInput = z.object({ reason: z.string().max(500).optional() });
+export type StopAgentInput = z.infer<typeof StopAgentInput>;
+
+/** `POST /api/agents/:id/stop-ack` (CONTRACT "Agent pause and stop"): the agent confirms a stop request. */
+export const StopAckInput = z.object({ releasedTaskIds: z.array(z.string()) });
+export type StopAckInput = z.infer<typeof StopAckInput>;
 
 export const AgentSchema = z.object({
   id: Id,
@@ -338,8 +358,33 @@ export const AgentSchema = z.object({
    * else null. Cleared by the agent's next call (CONTRACT "Agent cleanup"); the row and its history stay.
    */
   removedAt: Timestamp.nullable(),
+  /** When a human paused this agent (CONTRACT "Agent pause and stop"), else null. Cleared by resume. */
+  pausedAt: Timestamp.nullable(),
+  /** The reason given when pausing; null = none. */
+  pauseReason: z.string().nullable(),
+  /** Name of the user who paused the agent; null = unknown. */
+  pausedBy: z.string().nullable(),
+  /** When a human asked this agent to stop, else null. Cleared by the agent's stop-ack, a cancel or a re-register. */
+  stopRequestedAt: Timestamp.nullable(),
+  /** The reason given with the stop request; null = none. */
+  stopReason: z.string().nullable(),
 });
 export type Agent = z.infer<typeof AgentSchema>;
+
+/**
+ * An agent's pause / stop state (CONTRACT "Agent pause and stop"), derived from its `Agent` row: the heartbeat body
+ * and the `agentControl` field of MCP results.
+ */
+export const AgentControlSchema = z.object({
+  paused: z.boolean(),
+  pauseReason: z.string().nullable(),
+  pausedBy: z.string().nullable(),
+  pausedAt: Timestamp.nullable(),
+  stopRequested: z.boolean(),
+  stopReason: z.string().nullable(),
+  stopRequestedAt: Timestamp.nullable(),
+});
+export type AgentControl = z.infer<typeof AgentControlSchema>;
 
 // ---------------------------------------------------------------------------
 // Subtask effort (CONTRACT "Subtask effort")
@@ -640,6 +685,11 @@ export const ACTIVITY_TYPES = [
   'agent.removed',
   'agent.restored',
   'agent.role_changed',
+  'agent.paused',
+  'agent.unpaused',
+  'agent.stop_requested',
+  'agent.stop_cancelled',
+  'agent.stop_acknowledged',
   'task.orphaned',
   'question.asked',
   'question.answered',

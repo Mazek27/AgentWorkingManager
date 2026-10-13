@@ -41,6 +41,11 @@ const agent = (name: string, seenAgo: number): Agent =>
     lastSeenAt: at(seenAgo),
     staleAt: null,
     removedAt: null,
+    pausedAt: null,
+    pauseReason: null,
+    pausedBy: null,
+    stopRequestedAt: null,
+    stopReason: null,
   }) as Agent;
 
 const render = (ui: React.ReactElement) => renderToStaticMarkup(<MemoryRouter>{ui}</MemoryRouter>);
