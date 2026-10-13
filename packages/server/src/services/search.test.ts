@@ -94,6 +94,15 @@ describe('search service', () => {
     expect(kinds('axolotl')).toEqual([]);
   });
 
+  it('finds task comments with the author, and drops them after a soft delete', () => {
+    const { project, actor } = setup();
+    const task = svc.tasks.create({ projectId: project.id, title: 'Parent' });
+    const { comment } = svc.comments.add(task.id, { body: 'Spotted a capybara' }, actor);
+    expect(find('capybara')[0]).toMatchObject({ kind: 'comment', id: comment.id, taskId: task.id, fromName: 'alice' });
+    svc.comments.remove(comment.id, actor);
+    expect(find('capybara')).toEqual([]);
+  });
+
   it('leaves out deleted tasks and subtasks until they are restored, and drops purged rows from the index', () => {
     const { project, actor } = setup();
     const task = svc.tasks.create({ projectId: project.id, title: 'Gone pelican', subtasks: ['pelican step'] });

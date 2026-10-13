@@ -127,6 +127,37 @@ describe('notification router: resolution', () => {
   });
 });
 
+describe('notification router: mentions', () => {
+  it('a mention notifies only the mentioned users (direct), not watchers, all-scope subscribers or the author', () => {
+    const { project, ola, bo, task, actor } = setup();
+    const eve = asUser(svc.users.create({ name: 'Eve', role: 'member' }).user);
+    runAsUser(bo, () => svc.watchers.watch(task.id));
+    runAsUser(eve, () => svc.notifications.setGlobal(eve.id, { kinds: { mentioned: { channels: ['inApp'], scope: 'all' } } }));
+    const { comment } = runAsUser(ola, () => svc.comments.add(task.id, { body: 'ping @Eve please look' }));
+    expect(feedOf(eve.id)).toMatchObject([
+      { kind: 'mentioned', reason: 'direct', taskId: task.id, actorName: 'Ola', url: `/projects/${project.id}/tasks/${task.id}#comment-${comment.id}` },
+    ]);
+    expect(feedOf(eve.id)[0]!.body).toContain('Ola: ');
+    expect(kinds(bo.id)).not.toContain('mentioned');
+    expect(kinds(ola.id)).not.toContain('mentioned');
+    // Channels: the defaults are inApp + push.
+    expect(
+      svc.notifications.resolve(event(project.id, task.id, { kind: 'mentioned', directUserIds: [bo.id] })),
+    ).toMatchObject([{ userId: bo.id, reason: 'direct', channels: ['inApp', 'push'] }]);
+    expect(svc.notifications.resolve(event(project.id, task.id, { kind: 'mentioned' }))).toEqual([]);
+  });
+
+  it('the feed filters by kind while unreadCount stays global', () => {
+    const { project, ola, task } = setup();
+    runAsUser(ola, () => svc.watchers.watch(task.id));
+    svc.notifications.notify(event(project.id, task.id));
+    svc.notifications.notify(event(project.id, task.id, { kind: 'mentioned', directUserIds: [ola.id], title: 'm' }));
+    const feed = svc.notifications.feed(ola.id, { kind: 'mentioned' });
+    expect(feed.notifications.map((n) => n.title)).toEqual(['m']);
+    expect(feed.unreadCount).toBe(2);
+  });
+});
+
 describe('notification router: delivery', () => {
   it('calls the adapters of the recipient channels; a failing adapter is isolated; afterCommit work is dropped on rollback', () => {
     const { project, ola, task } = setup();

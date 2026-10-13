@@ -22,6 +22,7 @@ const SCOPED: ReadonlyArray<readonly [RegExp, AccessKind]> = [
   [/^\/api\/webhooks\/([^/]+)/, 'webhook'],
   [/^\/api\/webhook-deliveries\/([^/]+)/, 'webhookDelivery'],
   [/^\/api\/agents\/([^/]+)/, 'agent'],
+  [/^\/api\/comments\/([^/]+)/, 'comment'],
 ];
 
 /** `/api/agents/register` is a name, not an agent id (the register route checks the project by name itself). */

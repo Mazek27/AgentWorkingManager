@@ -41,7 +41,8 @@ export type AccessKind =
   | 'webhook'
   | 'webhookDelivery'
   | 'agent'
-  | 'view';
+  | 'view'
+  | 'comment';
 
 /** Per kind: the `SELECT project_id` by id and the entity word of the handler's own NotFoundError (same 404 text). */
 const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
@@ -64,6 +65,10 @@ const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
   webhookDelivery: { sql: 'SELECT project_id FROM webhook_deliveries WHERE id = ?', entity: 'Webhook delivery' },
   agent: { sql: 'SELECT project_id FROM agents WHERE id = ?', entity: 'Agent' },
   view: { sql: 'SELECT project_id FROM views WHERE id = ?', entity: 'View' },
+  comment: {
+    sql: 'SELECT t.project_id FROM task_comments c JOIN tasks t ON t.id = c.task_id WHERE c.id = ?',
+    entity: 'Comment',
+  },
 };
 
 export const ACCESS_KINDS = Object.keys(SOURCES) as AccessKind[];

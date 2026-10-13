@@ -7,6 +7,7 @@ import {
   DEFAULT_AGENT_CLEANUP,
   DELIVERY_STATUSES,
   LABEL_COLORS,
+  MENTION_KINDS,
   PRIORITIES,
   PROJECT_MEMBER_ROLES,
   PROJECT_VISIBILITIES,
@@ -410,6 +411,52 @@ export const noteEntries = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (t) => [index('note_entries_target_idx').on(t.taskId, t.subtaskId, t.createdAt)],
+);
+
+/**
+ * Task comments (CONTRACT "Comments"): a flat discussion thread per task, editable by the author, soft-deleted
+ * (`deletedAt` set, `body` blanked). Removed with their task (CASCADE). Author names denormalised like note entries.
+ */
+export const taskComments = sqliteTable(
+  'task_comments',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    userId: text('user_id'),
+    userName: text('user_name'),
+    createdAt: text('created_at').notNull(),
+    editedAt: text('edited_at'),
+    deletedAt: text('deleted_at'),
+  },
+  (t) => [index('task_comments_task_idx').on(t.taskId, t.createdAt)],
+);
+
+/**
+ * `@mentions` of a comment (CONTRACT "Comments"): one row per mentioned user or agent; removed with the comment
+ * (CASCADE). `taskId` is denormalised for lookups by target; the project comes from `tasks`.
+ */
+export const commentMentions = sqliteTable(
+  'comment_mentions',
+  {
+    commentId: text('comment_id')
+      .notNull()
+      .references(() => taskComments.id, { onDelete: 'cascade' }),
+    targetKind: text('target_kind', { enum: MENTION_KINDS }).notNull(),
+    targetId: text('target_id').notNull(),
+    targetName: text('target_name').notNull(),
+    taskId: text('task_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.commentId, t.targetKind, t.targetId] }),
+    index('comment_mentions_target_idx').on(t.targetKind, t.targetId, t.createdAt),
+    check('comment_mentions_target_kind', sql`${t.targetKind} IN ('user', 'agent')`),
+  ],
 );
 
 /**
