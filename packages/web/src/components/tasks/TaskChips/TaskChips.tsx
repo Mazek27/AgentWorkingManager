@@ -5,6 +5,7 @@ import { externalRefChip, externalRefLabel } from '@/lib/links/github';
 import { LabelChips } from '@/components/labels/LabelChips';
 import { CriteriaChip } from '@/components/tasks/CriteriaChip';
 import { DodChip } from '@/components/tasks/DodChip';
+import { epicProgressText } from '@/components/tasks/EpicProgress';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
@@ -21,6 +22,13 @@ export { LABEL_CHIPS_SHOWN } from '@/components/labels/LabelChips';
 /** What the chips need: a task list item; description / notes are never shown (overview items omit them). */
 export type ChipTask = Omit<TaskWithCounts, 'description' | 'notes'>;
 
+/** Parent chip text cap: `↑ ` + at most this many characters of the parent title (then `…`). */
+const PARENT_CHIP_CHARS = 24;
+
+/** `↑ <parent title>`, truncated to PARENT_CHIP_CHARS. */
+const parentChipText = (title: string) =>
+  `↑ ${title.length > PARENT_CHIP_CHARS ? `${title.slice(0, PARENT_CHIP_CHARS - 1)}…` : title}`;
+
 /** `1 linked PR` / `3 linked PRs`. */
 const prCountText = (n: number) => countLabel(n, 'linked PR');
 
@@ -30,7 +38,8 @@ const prCountText = (n: number) => countLabel(n, 'linked PR');
  * `2/3` acceptance-criteria progress (only with criteria),
  * `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub issue), a pull-request icon with the number of
  * linked PRs, a notes icon (`hasNotes`), `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
- * plus milestone, labels (at most LABEL_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived` and `orphaned`. Renders the chips only (the caller
+ * plus `Epic d/t` (a task with child tasks, CONTRACT "Parent tasks (epics)"), `↑ <parent title>` (a child task whose parent
+ * is in `taskIndex`), milestone, labels (at most LABEL_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived` and `orphaned`. Renders the chips only (the caller
  * wraps them); nothing when no chip applies.
  */
 export function TaskChips({
@@ -50,6 +59,8 @@ export function TaskChips({
   const refChip = externalRefChip(task.externalRef);
   const milestoneNames = useContext(MilestoneNamesContext);
   const milestoneName = task.milestoneId ? milestoneNames.get(task.milestoneId) : undefined;
+  const children = task.childCounts;
+  const parent = task.parentId ? taskIndex?.get(task.parentId) : undefined;
   return (
     <>
       <PriorityBadge priority={task.priority} />
@@ -86,6 +97,16 @@ export function TaskChips({
         </Badge>
       )}
       {task.status === 'done' && <DodChip check={task.dodCheck} />}
+      {children && children.total > 0 && (
+        <Badge tone="accent" className="tabular-nums" tip={epicProgressText(children)}>
+          Epic {children.done}/{children.total}
+        </Badge>
+      )}
+      {parent && (
+        <Badge tone="neutral" className="max-w-[14rem] truncate" tip={`Parent task: ${parent.title}`}>
+          {parentChipText(parent.title)}
+        </Badge>
+      )}
       {milestoneName && (
         <Badge tone="accent" className="max-w-[10rem] truncate" tip={`Milestone: ${milestoneName}`}>
           {milestoneName}

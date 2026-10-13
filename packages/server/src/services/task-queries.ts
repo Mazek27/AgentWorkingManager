@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import {
   HANDOFF_BRIEF_TEXT_MAX,
+  MAX_TASK_DEPTH,
   PrioritySchema,
   NOT_ORPHANABLE_STATUSES,
   TASK_FILTER_MAX_TERMS,
@@ -14,6 +15,7 @@ import {
   type ActualSource,
   type Criterion,
   type CriteriaCounts,
+  type ChildCounts,
   type EffortTotals,
   type HandoffBrief,
   type Links,
@@ -259,6 +261,30 @@ function openQuestionCounts(db: Db, where: SQL): Map<string, number> {
   return new Map(rows.map((r) => [r.taskId, r.n]));
 }
 
+const child = alias(tasks, 'child');
+/** The parent row of a task when it is live (the effective parent, CONTRACT "Parent tasks (epics)"). */
+const liveParent = alias(tasks, 'live_parent');
+const liveParentJoin = and(eq(liveParent.id, tasks.parentId), isNull(liveParent.deletedAt));
+
+/**
+ * Epic progress per task matching `where` (a condition on `tasks`, the parent): its live direct children, archived
+ * ones included and counted as done (CONTRACT "Parent tasks (epics)"). Tasks without children are absent.
+ */
+function childCounts(db: Db, where: SQL): Map<string, ChildCounts> {
+  const rows = db
+    .select({
+      parentId: tasks.id,
+      total: count(),
+      done: sql<number>`sum(CASE WHEN ${child.status} = 'done' OR ${child.archivedAt} IS NOT NULL THEN 1 ELSE 0 END)`,
+    })
+    .from(child)
+    .innerJoin(tasks, eq(tasks.id, child.parentId))
+    .where(and(where, isNull(child.deletedAt)))
+    .groupBy(tasks.id)
+    .all();
+  return new Map(rows.map((r) => [r.parentId, { total: r.total, done: Number(r.done) || 0 }]));
+}
+
 // Task lists never carry the handoff summary or the linked files/commits/PRs (TaskDetail only); they get `prCount`.
 // List items carry no notes text (CONTRACT "Task list items"): only whether there are any.
 const {
@@ -291,15 +317,22 @@ export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
 }
 
 /**
- * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions and prCount) matching `where`,
+ * Tasks (with subtask counts, assigned agent, blockedBy, isReady, orphaned, openQuestions, prCount, childCounts and the
+ * effective `parentId`: null while the parent is in the trash) matching `where`,
  * ordered by position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides
  * whether deleted tasks are included: callers add `liveTask` (or a `deletedAt` condition).
  */
 export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskWithCounts[] {
   const rows = db
-    .select({ task: listColumns, prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`, agent: agents })
+    .select({
+      task: listColumns,
+      prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`,
+      agent: agents,
+      liveParentId: liveParent.id,
+    })
     .from(tasks)
     .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
+    .leftJoin(liveParent, liveParentJoin)
     .where(where)
     .orderBy(
       ...(order === 'deleted'
@@ -315,8 +348,11 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
   const labelMap = labelsByTask(db, scope);
   const actual = actualByTask(db, scope, rows.map((r) => r.task));
   const criteria = criteriaCountsByTask(db, scope);
-  return rows.map(({ task, prCount, agent }) => ({
+  const children = childCounts(db, scope);
+  return rows.map(({ task, prCount, agent, liveParentId }) => ({
     ...task,
+    // The effective parent: null while the parent is in the trash.
+    parentId: liveParentId ?? null,
     subtaskCounts: counts.get(task.id) ?? emptyCounts(),
     assignedAgent: agent,
     blockedBy: deps.get(task.id)?.blockedBy ?? [],
@@ -327,6 +363,7 @@ export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'del
     labels: labelMap.get(task.id) ?? [],
     actualMinutes: actual.get(task.id)?.minutes ?? null,
     criteriaCounts: criteria.get(task.id) ?? { total: 0, done: 0 },
+    childCounts: children.get(task.id) ?? { total: 0, done: 0 },
   }));
 }
 
@@ -464,6 +501,38 @@ export function dependencyRefs(db: Db, taskId: string): { blockedByTasks: TaskRe
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
   return { blockedByTasks, blocks };
+}
+
+/**
+ * The task's parent chain (CONTRACT "Parent tasks (epics)", `TaskDetail.ancestors`): root first, the last one is the
+ * direct parent. Stops at an ancestor in the trash (or missing), and after MAX_TASK_DEPTH ancestors.
+ */
+export function ancestorsOf(db: Db, taskId: string): TaskRef[] {
+  const chain: TaskRef[] = [];
+  const seen = new Set([taskId]);
+  let parentId = db.select({ parentId: tasks.parentId }).from(tasks).where(eq(tasks.id, taskId)).get()?.parentId ?? null;
+  while (parentId && !seen.has(parentId) && chain.length < MAX_TASK_DEPTH) {
+    seen.add(parentId);
+    const row = db
+      .select({ ...refColumns, parentId: tasks.parentId, deletedAt: tasks.deletedAt })
+      .from(tasks)
+      .where(eq(tasks.id, parentId))
+      .get();
+    if (!row || row.deletedAt) break;
+    chain.push({ id: row.id, title: row.title, status: row.status });
+    parentId = row.parentId;
+  }
+  return chain.reverse();
+}
+
+/** The task's live direct children (archived ones included), in board order (`TaskDetail.children`). */
+export function childrenOf(db: Db, taskId: string): TaskRef[] {
+  return db
+    .select(refColumns)
+    .from(tasks)
+    .where(and(eq(tasks.parentId, taskId), liveTask))
+    .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+    .all();
 }
 
 /** Live prerequisites of `taskId` that are not `done` (insertion order); deleted ones never block. */
@@ -617,6 +686,14 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
       : filter.milestone === 'none'
         ? isNull(tasks.milestoneId)
         : eq(tasks.milestoneId, filter.milestone),
+    filter.parent === undefined
+      ? undefined
+      : filter.parent === 'none'
+        ? sql`(${tasks.parentId} IS NULL OR NOT EXISTS (SELECT 1 FROM ${tasks} AS par WHERE par.id = ${tasks.parentId} AND par.deleted_at IS NULL))`
+        : eq(tasks.parentId, filter.parent),
+    filter.epic
+      ? sql`EXISTS (SELECT 1 FROM ${tasks} AS kid WHERE kid.parent_id = ${tasks.id} AND kid.deleted_at IS NULL)`
+      : undefined,
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
     filter.deleted ? isNotNull(tasks.deletedAt) : liveTask,
@@ -738,7 +815,7 @@ export function queryTaskPage(
 
 /**
  * The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt/priority/
- * assignedAgentId, with counts.
+ * assignedAgentId/parentId (effective: null while the parent is in the trash), with counts.
  */
 export function taskIndexOf(db: Db, projectId: string, includeArchived = false): TaskIndex {
   const rows = db
@@ -749,10 +826,12 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
       archivedAt: tasks.archivedAt,
       priority: tasks.priority,
       assignedAgentId: tasks.assignedAgentId,
+      parentId: liveParent.id,
       orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
       needsInput: sql<number>`CASE WHEN ${needsInputTask} THEN 1 ELSE 0 END`,
     })
     .from(tasks)
+    .leftJoin(liveParent, liveParentJoin)
     .where(and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt)))
     .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
     .all();
@@ -765,13 +844,14 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     if (r.archivedAt) counts.archived += 1;
   }
   return {
-    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId }) => ({
+    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId }) => ({
       id,
       title,
       status,
       archivedAt,
       priority,
       assignedAgentId,
+      parentId: parentId ?? null,
     })),
     counts,
   };

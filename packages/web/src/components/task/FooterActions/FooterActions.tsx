@@ -15,7 +15,7 @@ export function archiveAction(task: Pick<TaskDetail, 'status' | 'archivedAt'>): 
 }
 
 export interface FooterActionsProps {
-  task: Pick<TaskDetail, 'status' | 'archivedAt' | 'title' | 'subtaskCounts'>;
+  task: Pick<TaskDetail, 'status' | 'archivedAt' | 'title' | 'subtaskCounts'> & { childCounts?: { total: number } };
   archivePending?: boolean;
   onArchiveToggle: () => void;
   /** The trash mutation (`useDeleteTask()`): its pending state and error show in the confirm dialog. */
@@ -51,7 +51,7 @@ export function FooterActions({ task, archivePending = false, onArchiveToggle, t
         mutation={trash}
         onConfirm={onTrash}
       >
-        {deleteTaskText(task.title, task.subtaskCounts)}
+        {deleteTaskText(task.title, task.subtaskCounts, task.childCounts?.total)}
       </ConfirmDialog>
     </div>
   );
