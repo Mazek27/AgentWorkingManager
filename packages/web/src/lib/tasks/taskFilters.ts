@@ -1,5 +1,5 @@
-import { AGENT_ROLES, MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
-import type { AgentRole, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
+import { AGENT_ROLES, BoardGroupSchema, MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
+import type { AgentRole, BoardGroup, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
 import type { TaskPageFilter } from './taskPages';
 
 /** Id of the task search box. */
@@ -12,7 +12,8 @@ export const TASK_SEARCH_ID = 'task-search';
  * (local `YYYY-MM-DD`, inclusive), `parent` (an epic's id: its direct child tasks, or `none`: top-level tasks),
  * `epic=1` (only tasks with child tasks, CONTRACT "Parent tasks (epics)"), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
  * list, CONTRACT "Pagination"); `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
- * `sort=priority` orders the List by priority first (paged list only). Both are view options, not filters.
+ * `sort=priority` orders the List by priority first (paged list only). `group=agent|priority|label|milestone`
+ * groups the Board into swimlanes (client-side only, never sent to the API). All three are view options, not filters.
  */
 export interface UiFilters {
   status: Status | null;
@@ -38,6 +39,8 @@ export interface UiFilters {
   archived: boolean;
   /** List order: board order (`position`, the default) or `priority` first. */
   sort: TaskSort;
+  /** Board swimlane grouping; `none` = no lanes. A view option: the List ignores it. */
+  group: BoardGroup;
 }
 
 /** `archived`: archived tasks in the fetched list (only fetched while "Show archived" is on). */
@@ -68,6 +71,7 @@ export const EMPTY_FILTERS: UiFilters = {
   needsInput: false,
   archived: false,
   sort: 'position',
+  group: 'none',
 };
 
 /** Every URL param the List / Board filters own (others in the query string are kept). */
@@ -87,6 +91,7 @@ export const FILTER_PARAMS = [
   'parent',
   'epic',
   'sort',
+  'group',
 ] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -144,16 +149,17 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     needsInput: params.get('needsInput') === '1',
     archived: params.get('archived') === '1',
     sort: params.get('sort') === 'priority' ? 'priority' : 'position',
+    group: BoardGroupSchema.safeParse(params.get('group')).data ?? 'none',
   };
 }
 
 /**
- * The "Clear filters" patch: every narrowing filter reset, the view options (`archived`, `sort`) left out, so
+ * The "Clear filters" patch: every narrowing filter reset, the view options (`archived`, `sort`, `group`) left out, so
  * `applyFilterPatch` keeps them as they are in the URL (the board, which forces `sort: 'position'` in its effective
  * filters, must not drop the List's `sort=priority`).
  */
 export function clearFiltersPatch(): Partial<UiFilters> {
-  const { archived: _archived, sort: _sort, ...narrowing } = EMPTY_FILTERS;
+  const { archived: _archived, sort: _sort, group: _group, ...narrowing } = EMPTY_FILTERS;
   return narrowing;
 }
 
@@ -181,10 +187,11 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.needsInput) out.set('needsInput', '1');
   if (filters.archived) out.set('archived', '1');
   if (filters.sort === 'priority') out.set('sort', 'priority');
+  if (filters.group !== 'none') out.set('group', filters.group);
   return out;
 }
 
-/** Whether any narrowing filter is set (`archived` only widens the list and `sort` only orders it: neither counts). */
+/** Whether any narrowing filter is set (`archived` only widens the list and `sort` / `group` only order or arrange it: none counts). */
 export function hasActiveFilters(f: UiFilters): boolean {
   return !!(
     f.status ||
