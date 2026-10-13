@@ -32,12 +32,12 @@ export const swimlaneCollision: CollisionDetection = (args) => {
   return hits.length > 0 ? hits : closestCorners(args);
 };
 
-/** What dropping `active` on cell `cellDndId` would do (null = nothing to do / not a cell); `ctx.fields` for a field grouping. */
+/** What dropping `active` on cell `cellDndId` would do (null = nothing to do / not a cell); `ctx.fields` / `ctx.sprints` for a field / sprint grouping. */
 export function dropFor(
   group: BoardGrouping,
   active: ActiveCard,
   cellDndId: UniqueIdentifier,
-  ctx: Pick<LaneContext, 'fields'> = {},
+  ctx: Pick<LaneContext, 'fields' | 'sprints'> = {},
 ): DropResult {
   const cell = parseCellId(String(cellDndId));
   const lane = cell && parseLaneKey(cell.laneKey);
@@ -55,6 +55,7 @@ export function useSwimlaneDrag({
   projectId,
   group,
   fields,
+  sprints,
   byId,
   laneTitle,
   announce,
@@ -63,6 +64,8 @@ export function useSwimlaneDrag({
   group: BoardGrouping;
   /** The project's custom fields (a field grouping's drop rules). */
   fields?: LaneContext['fields'];
+  /** The project's sprints (a sprint grouping's drop rules). */
+  sprints?: LaneContext['sprints'];
   byId: ReadonlyMap<string, TaskWithCounts>;
   laneTitle: (laneKey: string) => string;
   /** Text for the board's polite live region and notice line (refusals). */
@@ -113,7 +116,7 @@ export function useSwimlaneDrag({
     const card = active ?? activeFrom(a.id);
     setActive(null);
     if (!card || !over) return;
-    const result = dropFor(group, card, over.id, { fields });
+    const result = dropFor(group, card, over.id, { fields, sprints });
     if (!result) return;
     if ('refuse' in result) {
       announce(`Cannot drop "${card.task.title}" in ${cellName(over.id) ?? 'that cell'}: ${result.refuse}.`, true);
@@ -141,14 +144,14 @@ export function useSwimlaneDrag({
           const name = over ? cellName(over.id) : null;
           if (!name) return undefined;
           const card = activeFrom(a.id);
-          const result = card ? dropFor(group, card, over!.id, { fields }) : null;
+          const result = card ? dropFor(group, card, over!.id, { fields, sprints }) : null;
           const refused = result && 'refuse' in result ? ` Cannot drop here: ${result.refuse}.` : '';
           return `Task "${titleOf(a.id)}" is over ${name}.${refused}`;
         },
         onDragEnd: ({ active: a, over }) => {
           const name = over ? cellName(over.id) : null;
           const card = activeFrom(a.id);
-          const result = card && over ? dropFor(group, card, over.id, { fields }) : null;
+          const result = card && over ? dropFor(group, card, over.id, { fields, sprints }) : null;
           if (result && 'refuse' in result) return `Cannot drop task "${titleOf(a.id)}": ${result.refuse}.`;
           return name && result ? `Dropped task "${titleOf(a.id)}" in ${name}.` : 'Dropped; nothing changed.';
         },

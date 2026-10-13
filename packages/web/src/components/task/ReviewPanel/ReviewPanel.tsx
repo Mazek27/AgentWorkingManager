@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { RETURN_COMMENT_MAX, type DodItem, type Project, type TaskDetail } from '@awm/shared';
+import { openReviewSubtaskCount, RETURN_COMMENT_MAX, type DodItem, type Project, type TaskDetail } from '@awm/shared';
 import { useReturnTask, useUpdateTask } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { GateCheckSection } from '@/components/task/GateCheckSection';
@@ -66,7 +66,13 @@ export function ReviewPanel({ task, project, onResolved }: { task: TaskDetail; p
           a comment{agent ? ` (${agent} gets it as a message)` : ''}.
         </p>
       </div>
-      <GateCheckSection check={task.gateCheck} project={project} compact />
+      <GateCheckSection
+        check={task.gateCheck}
+        project={project}
+        compact
+        latestCommitSha={task.commits?.at(-1)}
+        openReviewCount={openReviewSubtaskCount(task.subtasks)}
+      />
       {items.length > 0 && (
         <fieldset className="flex flex-col gap-1.5" disabled={pending}>
           <legend className="mb-1 text-xs font-medium text-muted">Definition of done (tick what you verified)</legend>
