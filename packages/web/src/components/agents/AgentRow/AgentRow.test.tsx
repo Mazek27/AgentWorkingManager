@@ -1,7 +1,7 @@
 import type { Agent, OverviewTask } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
-import { AgentRow, type AgentRowData } from './AgentRow';
+import { AgentRow, splitAgentName, type AgentRowData } from './AgentRow';
 
 const NOW = Date.parse('2026-10-13T12:00:00.000Z');
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -89,5 +89,23 @@ describe('AgentRow', () => {
   it('keeps the subtask progress bar on an in-progress task and "no task" without one', () => {
     expect(render(row())).toContain('role="progressbar"');
     expect(render(row({ task: null }))).toContain('no task');
+  });
+
+  it('shows a subagent as its parent name with the sub id (and session label) on the mono second line', () => {
+    expect(splitAgentName('claude-code-7ae344/sub-aa204e5e')).toEqual({ name: 'claude-code-7ae344', sub: 'sub-aa204e5e' });
+    expect(splitAgentName('impl-1')).toEqual({ name: 'impl-1', sub: null });
+    expect(splitAgentName('/x')).toEqual({ name: '/x', sub: null });
+    const html = render(row({ agent: agent({ name: 'claude-code-7ae344/sub-aa204e5e', sessionLabel: 'tab 2' }) }));
+    expect(html).toContain('>claude-code-7ae344<');
+    expect(html).toContain('font-mono text-[11px] text-muted">sub-aa204e5e · tab 2<');
+    expect(html).toContain('aria-label="Open claude-code-7ae344/sub-aa204e5e"');
+  });
+
+  it('keeps Pause / Stop, revealed on row hover on a hovering pointer; session and last seen are captions', () => {
+    const html = render(row());
+    expect(html).toContain('>Pause<');
+    expect(html).toContain('>Stop<');
+    expect(html).toContain('[@media(hover:hover)]:group-hover:opacity-100');
+    expect(html).toContain('class="text-xs text-muted">');
   });
 });
