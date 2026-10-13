@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lte, max, ne, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, sql, type SQL } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   DEFAULT_PRIORITY,
@@ -43,6 +43,8 @@ import {
   type TaskWithCounts,
   type Trash,
   type UpdateTaskInput,
+  formatTaskKey,
+  parseTaskKey,
 } from '@awm/shared';
 import { decisions, labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
@@ -215,9 +217,9 @@ export interface GetTaskOptions {
 }
 
 type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate' | 'parentId'>
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate' | 'parentId' | 'dueDate'>
 >;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate', 'parentId'] as const;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate', 'parentId', 'dueDate'] as const;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -294,6 +296,24 @@ export function createTasksService(
   const notFound = (id: string): NotFoundError => {
     const row = db.select({ deletedAt: tasks.deletedAt }).from(tasks).where(eq(tasks.id, id)).get();
     return new NotFoundError('Task', id, row?.deletedAt ? DELETED_TASK_HINT : undefined);
+  };
+
+  /**
+   * The task id a reference names (CONTRACT "Task keys"): `ref` itself when it is a task id (deleted tasks too),
+   * else the task whose key it is (`AWM-12`, any case; deleted tasks too, so the restore hint still shows), else
+   * `ref` unchanged (the caller's lookup then fails with NotFound for it, as before keys).
+   */
+  const resolveRef = (ref: string): string => {
+    if (db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, ref)).get()) return ref;
+    const key = parseTaskKey(ref);
+    if (!key) return ref;
+    const row = db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .innerJoin(projects, eq(projects.id, tasks.projectId))
+      .where(and(sql`${projects.key} = ${key.projectKey} COLLATE NOCASE`, eq(tasks.number, key.number)))
+      .get();
+    return row?.id ?? ref;
   };
 
   /** The live task row; a deleted task is NotFound with the restore hint (CONTRACT "Soft delete"). */
@@ -401,7 +421,8 @@ export function createTasksService(
    * writes the row without its `activity.added` / `task.changed` events.
    */
   const setDependencies = (task: Task, ids: string[], actor: Actor, opts: { emit?: boolean } = {}): void => {
-    const wanted = [...new Set(ids)];
+    // Entries may be task keys (`AWM-12`, CONTRACT "Task keys").
+    const wanted = [...new Set(ids.map(resolveRef))];
     if (wanted.includes(task.id)) throw new ConflictError(`Task #${task.id} cannot depend on itself`);
     if (wanted.length > MAX_DEPENDENCIES) {
       throw new ConflictError(`A task can have at most ${MAX_DEPENDENCIES} dependencies`);
@@ -795,6 +816,26 @@ export function createTasksService(
     db.select({ m: max(tasks.position) }).from(tasks).where(eq(tasks.projectId, projectId)).get()?.m ?? 0;
 
   /**
+   * The next task number of the project (CONTRACT "Task keys"): bumps `projects.next_task_number` and returns the
+   * number it held. A counter behind the numbers in use (a task an older server inserted, numbered by the boot heal
+   * meanwhile) is lifted first, so a number is never handed out twice. Must run inside `ctx.mutate`.
+   */
+  const nextTaskNumber = (projectId: string): number => {
+    const inUse = db
+      .select({ m: max(tasks.number) })
+      .from(tasks)
+      .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.number)))
+      .get()?.m ?? 0;
+    const row = db
+      .update(projects)
+      .set({ nextTaskNumber: sql`max(${projects.nextTaskNumber}, ${inUse + 1}) + 1` })
+      .where(eq(projects.id, projectId))
+      .returning({ next: projects.nextTaskNumber })
+      .get();
+    return (row?.next ?? inUse + 2) - 1;
+  };
+
+  /**
    * Inserts one task at `position` with its subtasks (explicit ones first, then the template's steps) and records
    * `task.created` + one `subtask.created` per subtask; must run inside `ctx.mutate`. `subtask.created` rows never
    * emit (the `task.created` event refreshes the same views); `emit: false` (bulk create) silences `task.created`
@@ -802,7 +843,7 @@ export function createTasksService(
    * An unknown template / milestone throws before anything is written.
    */
   const insertTask = (
-    project: { id: string; definitionOfDone: DodItem[]; reviewRequired: boolean },
+    project: { id: string; key?: string | null; definitionOfDone: DodItem[]; reviewRequired: boolean },
     input: CreateTaskInput,
     actorId: string | undefined,
     position: number,
@@ -826,6 +867,7 @@ export function createTasksService(
     const ts = now();
     // A task created as done (or in review) gets a DoD snapshot like one set to it later (nothing confirmed yet).
     const dod = input.status && isDodStatus(input.status) ? project.definitionOfDone : [];
+    const number = nextTaskNumber(project.id);
     const task = db
       .insert(tasks)
       .values({
@@ -844,7 +886,9 @@ export function createTasksService(
         milestoneId,
         priority: input.priority ?? DEFAULT_PRIORITY,
         estimate: input.estimate ?? null,
+        number,
         parentId: input.parentId ?? null,
+        dueDate: input.dueDate ?? null,
       })
       .returning()
       .get();
@@ -858,11 +902,13 @@ export function createTasksService(
         type: 'task.created',
         payload: {
           title: task.title,
+          ...(project.key ? { key: formatTaskKey(project.key, number) } : {}),
           subtaskCount: steps.length,
           status: task.status,
           priority: task.priority,
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
           ...(task.parentId !== null ? { parentId: task.parentId } : {}),
+          ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
@@ -900,13 +946,13 @@ export function createTasksService(
 
     /**
      * One page of the tasks matching `query` (CONTRACT "Pagination"): the list filters plus `orphaned` / `needsInput`
-     * (in SQL, so pages are never thinned), `sort` (board order or priority first; the trash ignores it), keyset
+     * (in SQL, so pages are never thinned), `sort` (board order, priority first or due date first; the trash ignores it), keyset
      * `cursor` (InvalidInputError when malformed or from another sort), `total` of all matches.
      */
     page(projectId: string, query: TaskPageQuery): TaskPage {
       deps.projects.mustGet(projectId);
       const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
-      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : 'board';
+      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : sort === 'due' ? 'due' : 'board';
       const where = and(
         taskFilterWhere(projectId, filter),
         orphaned ? orphanedTask : undefined,
@@ -935,6 +981,8 @@ export function createTasksService(
     },
 
     get,
+
+    resolveRef,
 
     /**
      * The task's live direct children that are not done (board order), for the "done with open children" warning
@@ -1066,6 +1114,7 @@ export function createTasksService(
           return {
             ...(key !== undefined ? { key } : {}),
             id: task.id,
+            taskKey: t?.key ?? null,
             title: task.title,
             status: t?.status ?? task.status,
             position: t?.position ?? task.position,
@@ -1413,7 +1462,8 @@ export function createTasksService(
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
      * it; null = none), prerequisites, the parent (`parentId`: the copy is a sibling; children are not cloned) and the
      * live subtasks (title, estimate, model; all `todo`). Not copied: status,
-     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check. Records `task.created`
+     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
+     * would usually be stale). Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
      */
     clone(id: string, input: CloneTaskInput = {}, actor?: Actor): TaskDetail {

@@ -74,8 +74,11 @@ export type Priority = z.infer<typeof PrioritySchema>;
 export const DEFAULT_PRIORITY: Priority = 'p2';
 /** Max project `wipLimit` (in_progress tasks per agent; 0 = off). */
 export const WIP_LIMIT_MAX = 100;
-/** Paged task list order: board order (`position`) or `priority`, then board order. */
-export const TASK_SORTS = ['position', 'priority'] as const;
+/**
+ * Paged task list order: board order (`position`), `priority` (then board order) or `due` (due date ascending, tasks
+ * without one last, then board order).
+ */
+export const TASK_SORTS = ['position', 'priority', 'due'] as const;
 export const TaskSortSchema = z.enum(TASK_SORTS);
 export type TaskSort = z.infer<typeof TaskSortSchema>;
 
@@ -272,8 +275,96 @@ export function projectRoots(p: { rootPath: string | null; rootPaths?: readonly 
   return out;
 }
 
+/**
+ * Project access (CONTRACT "Project access"): `open` = every user of the board sees the project (the default and the
+ * behaviour before per-project access); `restricted` = only its members (`project_members`) and admins.
+ */
+export const PROJECT_VISIBILITIES = ['open', 'restricted'] as const;
+export const ProjectVisibilitySchema = z.enum(PROJECT_VISIBILITIES);
+export type ProjectVisibility = z.infer<typeof ProjectVisibilitySchema>;
+
+// ---------------------------------------------------------------------------
+// Task keys (AWM-12): project key + per-project task number. CONTRACT "Task keys".
+// ---------------------------------------------------------------------------
+
+/** Project key: 2-10 upper-case letters/digits, starting with a letter. Unique board-wide (case-insensitive). */
+export const PROJECT_KEY_RE = /^[A-Z][A-Z0-9]{1,9}$/;
+
+/** Project key input: trimmed and upper-cased, then checked against `PROJECT_KEY_RE`. */
+export const ProjectKeySchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(PROJECT_KEY_RE, 'Project key must be 2-10 letters/digits starting with a letter');
+
+/** A whole string is a task key `KEY-N` (case-insensitive; N is 1-9 digits without a leading zero). */
+export const TASK_KEY_RE = /^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,8})$/i;
+
+/**
+ * Source of the free-text task key matcher (find keys inside branch names, commit messages, PR titles). Exported as
+ * a string so dependency-free copies (the plugin scripts) can pin it; build a fresh `RegExp(src, 'g')` per use.
+ */
+export const TASK_KEY_IN_TEXT_SOURCE = '(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]{1,9})-([1-9][0-9]{0,8})(?![A-Za-z0-9])';
+
+/** Parses a whole task key reference (`AWM-12`, `awm-12`; surrounding whitespace ignored). Anything else is null. */
+export function parseTaskKey(ref: string): { projectKey: string; number: number } | null {
+  const m = TASK_KEY_RE.exec(ref.trim());
+  if (!m) return null;
+  return { projectKey: m[1]!.toUpperCase(), number: Number(m[2]) };
+}
+
+/** `AWM`, 12 -> `AWM-12`. */
+export function formatTaskKey(projectKey: string, number: number): string {
+  return `${projectKey}-${number}`;
+}
+
+/**
+ * Task keys mentioned in free text (case-insensitive, normalised to upper case), unique, in order of first
+ * appearance. `feat/awm-12-x`, `AWM-12: fix` and `[AWM-12]` match; `AWM-12x`, `AWM-012` and `1AWM-12` do not
+ * (`fooAWM-12` matches as `FOOAWM-12`: a key prefix is any 2-10 letters/digits, so callers resolve each match).
+ */
+export function findTaskKeys(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(new RegExp(TASK_KEY_IN_TEXT_SOURCE, 'g'))) {
+    const key = formatTaskKey(m[1]!.toUpperCase(), Number(m[2]));
+    if (!out.includes(key)) out.push(key);
+  }
+  return out;
+}
+
+/**
+ * Derives a project key from its name; always matches `PROJECT_KEY_RE` and is not in `taken` (compared
+ * case-insensitively). Words are split on non-alphanumerics and camelCase boundaries (diacritics dropped).
+ * Several words: their initials (max 5); one word: its first 3 characters. A key not starting with a letter gets a
+ * `P` prefix, one shorter than 2 characters is padded with `X`, an empty name gives `PX`. A collision appends
+ * 2, 3, ... (the base is trimmed so the key stays at most 10 characters).
+ */
+export function deriveProjectKey(name: string, taken: Iterable<string>): string {
+  const used = new Set<string>();
+  for (const t of taken) used.add(t.toUpperCase());
+  const ascii = name.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const words = ascii
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  let base = words.length > 1 ? words.slice(0, 5).map((w) => w[0]).join('') : (words[0] ?? '').slice(0, 3);
+  base = base.toUpperCase();
+  if (base === '') base = 'PX';
+  if (!/^[A-Z]/.test(base)) base = `P${base}`;
+  if (base.length < 2) base += 'X';
+  let key = base;
+  for (let n = 2; used.has(key); n++) {
+    const suffix = String(n);
+    key = base.slice(0, 10 - suffix.length) + suffix;
+  }
+  return key;
+}
+
 export const ProjectSchema = z.object({
   id: Id,
+  /** Project key (`AWM`), unique board-wide; absent/null from a server without task keys. */
+  key: z.string().nullish(),
   name: z.string().min(1),
   /** Primary checkout path (absolute); null = unknown. */
   rootPath: z.string().nullable(),
@@ -301,6 +392,8 @@ export const ProjectSchema = z.object({
    * Edited over REST / UI only; false = no `in_review` status.
    */
   reviewRequired: z.boolean(),
+  /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
+  visibility: ProjectVisibilitySchema,
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -439,9 +532,28 @@ export type ChildCounts = z.infer<typeof ChildCountsSchema>;
 export const TaskCountsSchema = SubtaskCountsSchema.extend({ in_review: z.number().int() });
 export type TaskCounts = z.infer<typeof TaskCountsSchema>;
 
+/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. Task and milestone due dates. */
+export const DueDate = z.iso.date();
+/**
+ * A task is "due soon" when it is open and `today <= dueDate <= today + DUE_SOON_DAYS` (CONTRACT "Due dates");
+ * "overdue" when it is open, live, not archived and `dueDate < today`. Open = status is not `done`.
+ */
+export const DUE_SOON_DAYS = 2;
+
+const DUE_DAY_MS = 86_400_000;
+/** The UTC calendar day of `nowMs` (`YYYY-MM-DD`): "today" for MCP, the digest and REST calls without `today`. */
+export const utcDay = (nowMs: number = Date.now()): string => new Date(nowMs).toISOString().slice(0, 10);
+/** `date` (`YYYY-MM-DD`) plus `days` calendar days (negative = back); UTC arithmetic, no DST effects. */
+export const addDays = (date: string, days: number): string => utcDay(Date.parse(`${date}T00:00:00Z`) + days * DUE_DAY_MS);
+/** Whole calendar days from `from` to `to` (`YYYY-MM-DD`; positive when `to` is later). */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DUE_DAY_MS);
+
 export const TaskSchema = z.object({
   id: Id,
   projectId: Id,
+  /** Per-project task number (`12` in `AWM-12`), never reused; absent/null from a server without task keys. */
+  number: z.number().int().positive().nullish(),
   title: z.string().min(1),
   description: z.string().nullable(),
   status: StatusSchema,
@@ -478,6 +590,8 @@ export const TaskSchema = z.object({
    * parent). MCP results omit it while null.
    */
   parentId: Id.nullable(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
+  dueDate: DueDate.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -555,6 +669,7 @@ export const VIEW_QUERY_KEYS = [
   'archived',
   'parent',
   'epic',
+  'due',
   'sort',
   'group',
 ] as const;
@@ -620,6 +735,8 @@ export const MAX_TASK_DEPTH = 5;
  * `hasNotes` and the derived list fields.
  */
 export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
+  /** Task key (`AWM-12`): project key + number; absent/null while the task has no number yet. */
+  key: z.string().nullish(),
   /** True when the task has non-empty notes (the text itself is only on the detail). */
   hasNotes: z.boolean(),
   subtaskCounts: SubtaskCountsSchema,
@@ -715,6 +832,10 @@ export const ACTIVITY_TYPES = [
   'view.updated',
   'view.deleted',
   'task.returned',
+  'project.member_added',
+  'project.member_removed',
+  'project.member_role_changed',
+  'project.visibility_changed',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -830,6 +951,8 @@ export type InboxSummary = z.infer<typeof InboxSummarySchema>;
 /** Small task reference used for dependency lists. */
 export const TaskRefSchema = z.object({
   id: Id,
+  /** Task key (`AWM-12`), when the task has one. */
+  key: z.string().nullish(),
   title: z.string(),
   status: StatusSchema,
 });
@@ -949,8 +1072,8 @@ export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
 /** Milestone name: free text, trimmed; unique per project case-insensitively. */
 export const MilestoneName = z.string().trim().min(1).max(80);
-/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. */
-export const MilestoneDueDate = z.iso.date();
+/** Calendar date `YYYY-MM-DD` (no time zone); compared as a string. Same schema as the task `DueDate`. */
+export const MilestoneDueDate = DueDate;
 
 export const MilestoneSchema = z.object({
   id: Id,
@@ -1587,6 +1710,8 @@ export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
 export const CreateProjectInput = z.object({
   name: z.string().min(1).max(200),
+  /** Project key; derived from the name when omitted. */
+  key: ProjectKeySchema.optional(),
   rootPath: z.string().max(1000).optional(),
   repoUrl: RepoUrl.optional(),
   githubRepo: GithubRepoSchema.optional(),
@@ -1596,6 +1721,8 @@ export type CreateProjectInput = z.infer<typeof CreateProjectInput>;
 
 export const UpdateProjectInput = z.object({
   name: z.string().min(1).max(200).optional(),
+  /** New project key (changes every task key of the project). */
+  key: ProjectKeySchema.optional(),
   rootPath: z.string().max(1000).nullable().optional(),
   /** REPLACES the other checkout paths (CONTRACT "Root paths"); `[]` clears. Blank entries and `rootPath` are dropped. */
   rootPaths: z.array(z.string().max(1000)).max(ROOT_PATHS_MAX).optional(),
@@ -1733,6 +1860,12 @@ export const ListTasksInput = z.object({
     .max(50)
     .optional()
     .describe('Only the direct children of this parent task (task id), or "none" for top-level tasks.'),
+  due: z
+    .enum(['overdue', 'soon', 'none', 'any'])
+    .optional()
+    .describe(
+      'Due-date filter: "overdue" (open, past due), "soon" (open, due today or within 2 days), "none" (no due date), "any" (has one). Today = the UTC date.',
+    ),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -1844,6 +1977,10 @@ const LabelFilter = z.preprocess(
     .optional(),
 );
 
+export const DUE_FILTERS = ['overdue', 'soon', 'none', 'any'] as const;
+export const DueFilterSchema = z.enum(DUE_FILTERS);
+export type DueFilter = z.infer<typeof DueFilterSchema>;
+
 /** ISO-8601 datetime (offset allowed), normalised to UTC `toISOString()` form for string comparison. */
 const FilterDatetime = z.iso.datetime({ offset: true }).transform((v) => new Date(v).toISOString());
 
@@ -1880,6 +2017,13 @@ export const TaskFilterBaseSchema = z.object({
   parent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
   /** true = only epics (tasks with live children); false = no filter. */
   epic: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /**
+   * Due date (CONTRACT "Due dates"): `overdue` / `soon` (open, not archived, past due / due within `DUE_SOON_DAYS`),
+   * `none` (no due date), `any` (has one).
+   */
+  due: z.preprocess(emptyAsAbsent, DueFilterSchema.optional()),
+  /** The caller's calendar day for `due=overdue|soon` (`YYYY-MM-DD`); default the server's UTC date. */
+  today: z.preprocess(emptyAsAbsent, DueDate.optional()),
 });
 
 const updatedRangeOk = (f: { updatedFrom?: string; updatedTo?: string }) =>
@@ -1914,7 +2058,7 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
-  /** `position` (board order, default) or `priority` (then board order); the cursor is bound to the sort. */
+  /** `position` (board order, default), `priority` or `due` (then board order); the cursor is bound to the sort. */
   sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
@@ -2053,6 +2197,8 @@ export const CreateTaskInput = z.object({
   estimate: EstimateSchema.optional(),
   /** Parent task (an epic, CONTRACT "Parent tasks (epics)") by id; same project. */
   parentId: Id.optional(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"). */
+  dueDate: DueDate.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -2098,6 +2244,8 @@ export const CreatedTaskRefSchema = z.object({
   /** The item's `key`, when it had one. */
   key: z.string().optional(),
   id: Id,
+  /** The created task's key (`AWM-12`, CONTRACT "Task keys"); `key` above is the batch-local item key. */
+  taskKey: z.string().nullish(),
   title: z.string(),
   status: StatusSchema,
   position: z.number().int(),
@@ -2152,6 +2300,8 @@ export const UpdateTaskInput = z.object({
   estimate: EstimateSchema.nullable().optional(),
   /** Moves the task under this parent task (CONTRACT "Parent tasks (epics)"); `null` makes it top-level. */
   parentId: Id.nullable().optional(),
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"); null clears it. */
+  dueDate: DueDate.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -3052,6 +3202,8 @@ export const ChangelogEntrySchema = z.object({
   archived: z.boolean(),
   /** Only with `includeSubtasks`: the done subtasks, board order. */
   subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
+  /** The task's due date `YYYY-MM-DD`, else null. */
+  dueDate: DueDate.nullable(),
 });
 export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
 
@@ -3412,6 +3564,8 @@ export const WS_RESUME_BUFFER_MAX = 1000;
 export const WS_RESUME_BUFFER_MS = 5 * 60_000;
 /** Heartbeat interval (server ping frames, client app-level `ping`). */
 export const WS_HEARTBEAT_MS = 25_000;
+/** How long a socket caches the project ids its user may see (cleared at once by any `project.changed`). */
+export const WS_ACCESS_TTL_MS = 10_000;
 
 /** Reads over WebSocket (`req` / `res`): max requests one socket may have in flight; more get `res` 429. */
 export const WS_RPC_MAX_INFLIGHT = 16;
@@ -3741,6 +3895,19 @@ export const ProjectDigestSchema = z.object({
   ),
   /** Open tasks held by a stale agent now. */
   orphaned: DigestSection(z.object({ taskId: Id, title: z.string(), agentName: z.string(), staleSince: Timestamp })),
+  /**
+   * Open (not done), live, non-archived tasks past their due date (CONTRACT "Due dates"; today = the UTC date of
+   * `generatedAt`), most overdue first; `agentName` = the assignee.
+   */
+  overdue: DigestSection(
+    z.object({
+      taskId: Id,
+      title: z.string(),
+      dueDate: DueDate,
+      daysOverdue: z.number().int().positive(),
+      agentName: z.string().nullable(),
+    }),
+  ),
   /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
   agents: DigestSection(
     z.object({
@@ -3875,6 +4042,58 @@ export const AuthMeSchema = z.object({
 });
 export type AuthMe = z.infer<typeof AuthMeSchema>;
 
+/**
+ * A user's role in one project (CONTRACT "Project access"): an `owner` manages the project's access (visibility,
+ * members); a `member` only gains visibility of a restricted project. The instance role still decides writes.
+ */
+export const PROJECT_MEMBER_ROLES = ['owner', 'member'] as const;
+export const ProjectMemberRoleSchema = z.enum(PROJECT_MEMBER_ROLES);
+export type ProjectMemberRole = z.infer<typeof ProjectMemberRoleSchema>;
+
+/** One member of a project, joined with the user. */
+export const ProjectMemberSchema = z.object({
+  projectId: Id,
+  userId: Id,
+  userName: z.string(),
+  /** The user's instance role (admin / member / viewer). */
+  userRole: UserRoleSchema,
+  /** false while the user is deactivated. */
+  active: z.boolean(),
+  role: ProjectMemberRoleSchema,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type ProjectMember = z.infer<typeof ProjectMemberSchema>;
+
+/** `GET /api/projects/:id/access`: visibility, members (owners first) and what the caller may do. */
+export const ProjectAccessSchema = z.object({
+  projectId: Id,
+  visibility: ProjectVisibilitySchema,
+  members: z.array(ProjectMemberSchema),
+  /** The caller's role in the project; null = not a member (an admin, the anonymous local owner, or an open project). */
+  myRole: ProjectMemberRoleSchema.nullable(),
+  /** Whether the caller may change visibility and members (an admin, the anonymous local owner or a project owner). */
+  canManage: z.boolean(),
+});
+export type ProjectAccess = z.infer<typeof ProjectAccessSchema>;
+
+/** `PATCH /api/projects/:id/access`. */
+export const SetProjectVisibilityInput = z.object({ visibility: ProjectVisibilitySchema });
+export type SetProjectVisibilityInput = z.infer<typeof SetProjectVisibilityInput>;
+
+/** `PUT /api/projects/:id/members/:userId`: adds the user or changes the role. */
+export const SetProjectMemberInput = z.object({ role: ProjectMemberRoleSchema.default('member') });
+export type SetProjectMemberInput = z.input<typeof SetProjectMemberInput>;
+
+/** `GET /api/users/memberships`: one row per (user, project) the caller can see. */
+export const UserMembershipSchema = z.object({
+  userId: Id,
+  projectId: Id,
+  projectName: z.string(),
+  role: ProjectMemberRoleSchema,
+});
+export type UserMembership = z.infer<typeof UserMembershipSchema>;
+
 // ---------------------------------------------------------------------------
 // Search (CONTRACT "Search")
 // ---------------------------------------------------------------------------
@@ -3909,6 +4128,8 @@ export const SearchHitSchema = z.object({
   /** The task the hit belongs to (itself for `task` / `handoff`); null for `message` / `project_notes`. */
   taskId: z.string().nullable(),
   taskTitle: z.string().nullable(),
+  /** Key (`AWM-12`) of the task the hit belongs to; absent/null when it has none. */
+  taskKey: z.string().nullish(),
   taskStatus: StatusSchema.nullable(),
   /** The task is archived (old done work). */
   archived: z.boolean(),

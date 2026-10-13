@@ -22,7 +22,7 @@ import {
 } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { createServices, type Services } from '../services/index.js';
+import { createServices, runAsUser, type Services } from '../services/index.js';
 import { createMcpHandler, type McpHandler } from './index.js';
 import { MCP_TASK_NOTE_ENTRIES_LIMIT } from './results.js';
 import { MARKDOWN_TEXT, REVIEW_HANDOFF_HINT } from './tools.js';
@@ -344,7 +344,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Schema' });
     const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'API', blockedBy: [a.id] });
     expect(b).toMatchObject({ blockedBy: [a.id], isReady: false });
-    expect(b.blockedByTasks).toEqual([{ id: a.id, title: 'Schema', status: 'todo' }]);
+    expect(b.blockedByTasks).toEqual([{ id: a.id, key: expect.any(String), title: 'Schema', status: 'todo' }]);
     const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'UI' });
     const updated = await call<TaskDetail>('update_task', { taskId: c.id, agentId, blockedBy: [b.id] });
     expect(updated.blockedBy).toEqual([b.id]);
@@ -974,7 +974,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       });
       const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Add X', subtasks: ['Implement X'], template: 'FEATURE' });
       expect(task.subtasks.map((s) => s.title)).toEqual(['Implement X', 'Run tests', 'Typecheck']);
-      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', subtaskCount: 3, status: 'todo', priority: 'p2', template: 'Feature' });
+      expect(task.activity.find((a) => a.type === 'task.created')?.payload).toEqual({ title: 'Add X', key: expect.any(String), subtaskCount: 3, status: 'todo', priority: 'p2', template: 'Feature' });
       expect(await call('delete_template', { projectId, agentId, name: 'bugfix' })).toEqual({ deleted: 'bugfix' });
       expect((await call<Listed>('list_templates', { projectId })).templates.map((t) => t.name)).toEqual(['Feature']);
       const acts = services.activity.listForProject(projectId, 20).filter((a) => a.type.startsWith('template.'));
@@ -1047,7 +1047,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A', milestone: 'V1.0' });
       const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', milestone: 'v1.0', status: 'done' });
       const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'C' });
-      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', subtaskCount: 0, status: 'todo', priority: 'p2', milestone: 'v1.0' });
+      expect(a.activity.find((x) => x.type === 'task.created')?.payload).toEqual({ title: 'A', key: expect.any(String), subtaskCount: 0, status: 'todo', priority: 'p2', milestone: 'v1.0' });
       expect([a.milestoneId === b.milestoneId, c.milestoneId]).toEqual([true, null]);
       const listed = await call<Listed>('list_milestones', { projectId, agentId });
       expect(listed.milestones.map((m) => [m.name, m.taskCounts.total, m.taskCounts.done])).toEqual([
@@ -1705,6 +1705,36 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('due dates', () => {
+    it('create_task / create_tasks / update_task take dueDate (null clears), list_tasks filters by due; null dueDate omitted', async () => {
+      const { tools } = await client.listTools();
+      type Schema = { description?: string; properties?: Record<string, Schema> };
+      const update = tools.find((t) => t.name === 'update_task')?.inputSchema as Schema;
+      expect(update.properties?.dueDate?.description).toContain('YYYY-MM-DD. null clears it');
+      const list = tools.find((t) => t.name === 'list_tasks')?.inputSchema as Schema;
+      expect(list.properties?.due?.description).toContain('overdue');
+
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'due', project: 'due-p' });
+      const late = await call<TaskDetail>('create_task', { projectId, title: 'Late', dueDate: '2020-01-01', agentId });
+      expect(late.dueDate).toBe('2020-01-01');
+      const plain = await call<TaskDetail>('create_task', { projectId, title: 'Plain', agentId });
+      expect(Object.keys(plain)).not.toContain('dueDate');
+      await call('create_tasks', { projectId, agentId, tasks: [{ title: 'Far', dueDate: '2099-01-01' }] });
+
+      const overdue = await call<{ tasks: Array<{ title: string; dueDate?: string }> }>('list_tasks', { projectId, agentId, due: 'overdue' });
+      expect(overdue.tasks.map((t) => [t.title, t.dueDate])).toEqual([['Late', '2020-01-01']]);
+      const none = await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, agentId, due: 'none' });
+      expect(none.tasks.map((t) => t.title)).toEqual(['Plain']);
+
+      const moved = await call<TaskDetail>('update_task', { taskId: late.id, agentId, dueDate: '2099-02-01' });
+      expect(moved.dueDate).toBe('2099-02-01');
+      const cleared = await call<TaskDetail>('update_task', { taskId: late.id, agentId, dueDate: null });
+      expect(Object.keys(cleared)).not.toContain('dueDate');
+      const bad = (await client.callTool({ name: 'update_task', arguments: { taskId: late.id, agentId, dueDate: '2026-02-30' } })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+    });
+  });
+
   describe('subtask model', () => {
     it('create / add / sync warn about steps without a model, update_subtask sets and clears it', async () => {
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'mdl', project: 'mdl-p' });
@@ -2260,5 +2290,146 @@ describe('agent cleanup over MCP', () => {
     expect(services.agents.get(agentId)?.removedAt).toEqual(expect.any(String));
     await call<TaskDetail>('create_task', { projectId, agentId, title: 'Follow-up' });
     expect(services.agents.get(agentId)?.removedAt).toBeNull();
+  });
+});
+
+describe('MCP and project access', () => {
+  let s: Services;
+  let db: ReturnType<typeof openDb>;
+  let h: McpHandler;
+  let srv: ServerType;
+  let endpoint: URL;
+  let secretId: string;
+  let secretTaskId: string;
+  let secretAgentId: string;
+  let openId: string;
+
+  beforeAll(async () => {
+    db = openDb(':memory:');
+    s = createServices(db.db, new EventBus());
+    const owner = s.users.create({ name: 'Olga', role: 'member' }).user;
+    const member = s.users.create({ name: 'Marek', role: 'member' }).user;
+    const outsider = s.users.create({ name: 'Zofia', role: 'member' }).user;
+    const admin = s.users.create({ name: 'Ada', role: 'admin' }).user;
+    const users: Record<string, { id: string; name: string; role: 'admin' | 'member' }> = {
+      member: { id: member.id, name: member.name, role: 'member' },
+      outsider: { id: outsider.id, name: outsider.name, role: 'member' },
+      admin: { id: admin.id, name: admin.name, role: 'admin' },
+    };
+    const secret = runAsUser({ id: owner.id, name: owner.name, role: 'member' }, () => s.projects.create({ name: 'secret' }));
+    secretId = secret.id;
+    s.access.addMember(secretId, member.id, 'member');
+    s.access.setVisibility(secretId, 'restricted');
+    openId = s.projects.create({ name: 'public' }).id;
+    secretTaskId = s.tasks.create({ projectId: secretId, title: 'Hidden task' }).id;
+    secretAgentId = s.agents.register({ name: 'sec-agent', project: 'secret', protocolVersion: AWM_PROTOCOL_VERSION } as never).agent.id;
+    s.tasks.create({ projectId: openId, title: 'Open task' });
+
+    h = createMcpHandler(s);
+    const app = new Hono();
+    app.all('/mcp', (c) => {
+      const key = c.req.header('x-user');
+      return runAsUser(key ? users[key]! : null, () => h.handle(c.req.raw));
+    });
+    const port = await new Promise<number>((resolve) => {
+      srv = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) => resolve(info.port));
+    });
+    endpoint = new URL(`http://127.0.0.1:${port}/mcp`);
+  });
+
+  afterAll(async () => {
+    await h?.close();
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+    db?.sqlite.close();
+  });
+
+  async function as(who: string | null) {
+    const c = new Client({ name: 'awm-access', version: '0.0.0' });
+    await c.connect(new StreamableHTTPClientTransport(endpoint, { requestInit: { headers: who ? { 'x-user': who } : {} } }));
+    return c;
+  }
+  const tool = async (who: string | null, name: string, args: Record<string, unknown> = {}) => {
+    const c = await as(who);
+    try {
+      return (await c.callTool({ name, arguments: args })) as CallToolResult;
+    } finally {
+      await c.close();
+    }
+  };
+  const text = (r: CallToolResult) => (r.content[0] as { text: string }).text;
+
+  it('list_projects hides a restricted project from a non-member, shows it to a member, an admin and anonymous', async () => {
+    const names = async (who: string | null) =>
+      ((await tool(who, 'list_projects')).structuredContent as { projects: { name: string }[] }).projects.map((p) => p.name).sort();
+    expect(await names('outsider')).toEqual(['public']);
+    expect(await names('member')).toEqual(['public', 'secret']);
+    expect(await names('admin')).toEqual(['public', 'secret']);
+    expect(await names(null)).toEqual(['public', 'secret']);
+  });
+
+  it('ids of a hidden project answer the same isError as an unknown id', async () => {
+    const cases: [string, Record<string, unknown>, string][] = [
+      ['get_task', { taskId: secretTaskId }, 'Task not found'],
+      ['update_task', { taskId: secretTaskId, status: 'in_progress' }, 'Task not found'],
+      ['add_note', { taskId: secretTaskId, text: 'x' }, 'Task not found'],
+      ['read_messages', { agentId: secretAgentId }, 'Agent not found'],
+      ['list_tasks', { projectId: secretId }, 'Project not found'],
+    ];
+    for (const [name, args, msg] of cases) {
+      const r = await tool('outsider', name, args);
+      expect(r.isError, name).toBe(true);
+      expect(text(r), name).toContain(msg);
+    }
+    expect((await tool('member', 'get_task', { taskId: secretTaskId })).isError).toBeFalsy();
+    expect((await tool('admin', 'get_task', { taskId: secretTaskId })).isError).toBeFalsy();
+    expect((await tool(null, 'get_task', { taskId: secretTaskId })).isError).toBeFalsy();
+    expect(text(await tool('outsider', 'get_task', { taskId: 'nope' }))).toContain('Task not found');
+  });
+
+  it('register_agent on a hidden project answers the Forbidden text as isError', async () => {
+    const args = { name: 'x', project: 'secret', rootPath: '/x', protocolVersion: AWM_PROTOCOL_VERSION };
+    const r = await tool('outsider', 'register_agent', args);
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/access/i);
+    expect((await tool('member', 'register_agent', args)).isError).toBeFalsy();
+  });
+
+  it('resources are filtered on list and read', async () => {
+    const c = await as('outsider');
+    try {
+      const uris = (await c.listResources()).resources.map((r) => r.uri);
+      expect(uris).toContain(`awm://project/${openId}/tasks`);
+      expect(uris).not.toContain(`awm://project/${secretId}/tasks`);
+      expect(uris).not.toContain(`awm://task/${secretTaskId}`);
+      await expect(c.readResource({ uri: `awm://task/${secretTaskId}` })).rejects.toThrow(/not found/i);
+      await expect(c.readResource({ uri: `awm://project/${secretId}/tasks` })).rejects.toThrow(/not found/i);
+    } finally {
+      await c.close();
+    }
+    const m = await as('member');
+    try {
+      expect((await m.listResources()).resources.map((r) => r.uri)).toContain(`awm://task/${secretTaskId}`);
+      await expect(m.readResource({ uri: `awm://task/${secretTaskId}` })).resolves.toBeTruthy();
+    } finally {
+      await m.close();
+    }
+  });
+
+  it('a tool runs as the request user even without the surrounding async context', async () => {
+    // createMcpServer with an explicit user, no runAsUser around the transport: the wrapper supplies it.
+    const { createMcpServer } = await import('./index.js');
+    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+    const server = createMcpServer(s, { user: { id: 'x', name: 'Zofia', role: 'member' } });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    await server.connect(st);
+    const c = new Client({ name: 't', version: '0' });
+    await c.connect(ct);
+    try {
+      const r = (await c.callTool({ name: 'list_projects', arguments: {} })) as CallToolResult;
+      expect((r.structuredContent as { projects: { name: string }[] }).projects.map((p) => p.name)).toEqual(['public']);
+    } finally {
+      await c.close();
+      await server.close();
+    }
   });
 });
