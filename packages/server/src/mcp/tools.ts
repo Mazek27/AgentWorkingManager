@@ -211,11 +211,34 @@ const scheduleResult = (s: Schedule) => ({
 
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
+/** Description of a `taskId` input without its own (CONTRACT "Task keys"). */
+const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
+
 export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions } =
     services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
+  };
+
+  // Task keys (CONTRACT "Task keys"): every tool's `taskId` input also takes a task key (`AWM-12`, any case). The
+  // handlers below always see the task id; tools registered on this server instance get it too.
+  const registerTool = server.registerTool.bind(server);
+  type ToolArgs = Record<string, unknown> & { taskId?: unknown };
+  (server as { registerTool: unknown }).registerTool = (
+    name: string,
+    config: { inputSchema?: Record<string, z.ZodType> },
+    cb: (...args: unknown[]) => unknown,
+  ) => {
+    const taskIdField = config.inputSchema?.taskId;
+    if (!taskIdField) return (registerTool as (...a: unknown[]) => unknown)(name, config, cb);
+    const inputSchema = {
+      ...config.inputSchema,
+      taskId: taskIdField.description ? taskIdField : taskIdField.describe(TASK_REF_DESCRIPTION),
+    };
+    return (registerTool as (...a: unknown[]) => unknown)(name, { ...config, inputSchema }, (args: ToolArgs, ...rest: unknown[]) =>
+      cb(typeof args.taskId === 'string' ? { ...args, taskId: tasks.resolveRef(args.taskId) } : args, ...rest),
+    );
   };
 
   server.registerTool(
