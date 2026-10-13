@@ -1,4 +1,5 @@
-import type { Agent, CustomField, Label as ProjectLabel, Milestone, Priority, SprintWithStats, Status, TaskSort } from '@awm/shared';
+import type { Agent, CustomField, Label as ProjectLabel, Milestone, Priority, SprintWithStats, Status, TaskPageSort } from '@awm/shared';
+import { fieldRef, isSortableFieldType } from '@awm/shared';
 import { roleFilterOptions } from '@/lib/agents/agentRoles';
 import type { EpicOption } from '@/lib/tasks/projectTasks';
 import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/tasks/labels';
@@ -40,11 +41,16 @@ const DATE_INPUT = 'py-2';
 
 const PRIORITY_FILTER_OPTIONS = priorityOptions();
 const ROLE_FILTER_OPTIONS = roleFilterOptions();
-const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
+const SORT_OPTIONS: { value: TaskPageSort; label: string }[] = [
   { value: 'position', label: 'Sort: board order' },
   { value: 'priority', label: 'Sort: priority' },
   { value: 'due', label: 'Sort: due date' },
 ];
+/** The sort select: the built-in orders plus "Sort: <field name>" per live sortable custom field (position order). */
+export function sortOptions(fields: readonly CustomField[] | undefined): { value: TaskPageSort; label: string }[] {
+  const sortable = (fields ?? []).filter((f) => !f.archivedAt && isSortableFieldType(f.type)).sort((a, b) => a.position - b.position);
+  return [...SORT_OPTIONS, ...sortable.map((f) => ({ value: fieldRef(f.id), label: `Sort: ${f.name}` }))];
+}
 const DUE_OPTIONS: { value: UiDueFilter; label: string }[] = [
   { value: '', label: 'Any due date' },
   { value: 'overdue', label: 'Overdue' },
@@ -274,7 +280,7 @@ export function TaskFilterBar({
             className={FILTER_SELECT}
             value={filters.sort}
             onValueChange={(sort) => onChange({ sort })}
-            options={SORT_OPTIONS}
+            options={sortOptions(fields)}
           />
         )}
         <Label variant="inline">

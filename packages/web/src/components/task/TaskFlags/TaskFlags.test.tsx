@@ -17,6 +17,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     archivedAt: null,
     summary: null,
     dodCheck: null,
+    gateCheck: null,
     assignedAgent: null,
     subtasks: [],
     ...over,

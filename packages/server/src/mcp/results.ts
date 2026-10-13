@@ -1,6 +1,6 @@
 // Result shaping shared by the MCP tools and resources, so `get_task` and `awm://task/{taskId}` return the
 // same JSON.
-import type { Activity, CustomField, DodItem, Subtask, TaskDetail, TaskWithCounts } from '@awm/shared';
+import type { Activity, Criterion, CustomField, DodItem, Subtask, TaskDetail, TaskWithCounts } from '@awm/shared';
 import { withoutUndoData } from '../services/activity.js';
 import { namedFieldValues } from '../services/task-fields.js';
 
@@ -12,7 +12,7 @@ export const MCP_TASK_QUESTIONS_LIMIT = 10;
 export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 
 /** Fields dropped from MCP results while null (REST always includes them). */
-const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource', 'parentId', 'dueDate', 'sprintId'] as const;
+const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource', 'parentId', 'dueDate', 'sprintId', 'gateCheck'] as const;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
@@ -48,6 +48,7 @@ export function listItem(task: TaskWithCounts): McpTaskListItem {
   const row: Record<string, unknown> = { ...lean(task) };
   delete row.fields; // custom field values: get_task only (CONTRACT "Custom fields")
   for (const k of LIST_NULLABLE_LEAN) if (row[k] === null) delete row[k];
+  if (task.criteriaCounts.total === 0) delete row.criteriaCounts;
   if (task.childCounts.total === 0) delete row.childCounts;
   row.assignedAgent = task.assignedAgent && { id: task.assignedAgent.id, name: task.assignedAgent.name };
   if (task.description !== null && task.description.length > MCP_LIST_DESCRIPTION_CHARS) {
@@ -56,6 +57,13 @@ export function listItem(task: TaskWithCounts): McpTaskListItem {
   }
   return row as McpTaskListItem;
 }
+
+/** A criterion for agents: just `{id, text, done}` (token economy). */
+export const leanCriterion = (c: Pick<Criterion, 'id' | 'text' | 'done'>): { id: string; text: string; done: boolean } => ({
+  id: c.id,
+  text: c.text,
+  done: c.done,
+});
 
 const leanSubtasks = (subtasks: Subtask[]): Subtask[] => subtasks.map(lean);
 
@@ -84,6 +92,7 @@ export const trim = (detail: TaskDetail, defs: readonly CustomField[]): TaskDeta
 const trimmed = (detail: TaskDetail, defs: readonly CustomField[]): TaskDetail => ({
   ...withNamedFields(lean(detail), defs),
   subtasks: leanSubtasks(detail.subtasks),
+  criteria: detail.criteria.map(leanCriterion) as TaskDetail['criteria'],
   activity: detail.activity.slice(0, MCP_TASK_ACTIVITY_LIMIT).map(leanActivity),
   questions: detail.questions.filter((q) => q.status !== 'cancelled').slice(0, MCP_TASK_QUESTIONS_LIMIT),
   noteEntries: detail.noteEntries.slice(-MCP_TASK_NOTE_ENTRIES_LIMIT),

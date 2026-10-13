@@ -4,6 +4,8 @@ export const SETTINGS_SECTIONS = [
   { id: 'editor', label: 'Editor' },
   { id: 'dod', label: 'Definition of Done' },
   { id: 'review', label: 'Review gate' },
+  { id: 'criteria', label: 'Acceptance criteria' },
+  { id: 'gates', label: 'Gates' },
   { id: 'agents', label: 'Agents' },
   { id: 'templates', label: 'Templates' },
   { id: 'labels', label: 'Labels' },

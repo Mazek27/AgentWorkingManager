@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_AGENT_CLEANUP } from '@awm/shared';
+import { DEFAULT_AGENT_CLEANUP, DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { openDb, schema, type Db } from './index.js';
 import { runMigrations, unknownMigrations } from './migrate.js';
 import { MIGRATIONS } from './migrations.js';
@@ -14,6 +14,27 @@ describe('openDb / migrations', () => {
     const col = (sqlite.pragma('table_info(subtasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'model');
     expect(col).toMatchObject({ name: 'model', notnull: 0 });
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
+  });
+
+  it('0059_task_criteria creates task_criteria with a cascading FK and projects.require_criteria (default 0)', () => {
+    const { sqlite } = openDb(':memory:');
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0059_task_criteria')).toBeTruthy();
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p1', 'demo', ts, ts);
+    expect(sqlite.prepare('SELECT require_criteria FROM projects WHERE id = ?').pluck().get('p1')).toBe(0);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t1', 'p1', 'task', ts, ts);
+    sqlite
+      .prepare('INSERT INTO task_criteria (id, task_id, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('c1', 't1', 'export works offline', ts, ts);
+    expect(sqlite.prepare('SELECT done, position FROM task_criteria WHERE id = ?').get('c1')).toEqual({ done: 0, position: 0 });
+    const idx = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_criteria'").pluck().all();
+    expect(idx).toContain('task_criteria_task_idx');
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t1');
+    expect(sqlite.prepare('SELECT COUNT(*) FROM task_criteria').pluck().get()).toBe(0);
   });
 
   it('the agent_pause_stop migration adds nullable pause/stop columns to agents; existing agents read as not paused; idempotent', () => {
@@ -97,6 +118,7 @@ describe('openDb / migrations', () => {
         'schedules',
         'sprints',
         'subtasks',
+        'task_criteria',
         'task_dependencies',
         'task_documents',
         'task_labels',
@@ -1286,6 +1308,37 @@ describe('migration 0021_agent_cleanup', () => {
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
     expect(services.projects.mustGet('p').agentCleanup).toEqual(DEFAULT_AGENT_CLEANUP);
     expect(services.agents.mustGet('a').removedAt).toBeNull();
+    sqlite.close();
+  });
+});
+
+describe('migration 0058_gates', () => {
+  it('adds projects.gates (existing projects read as DEFAULT_PROJECT_GATES) and tasks.gate_check (NULL); idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0058'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Task', ts, ts);
+
+    const upToGates = MIGRATIONS.filter((m) => m.id < '0059');
+    expect(runMigrations(sqlite, upToGates)).toEqual(['0058_gates']);
+    expect(runMigrations(sqlite, upToGates)).toEqual([]);
+    const raw = sqlite.prepare('SELECT gates FROM projects WHERE id = ?').pluck().get('p') as string;
+    expect(JSON.parse(raw)).toEqual(DEFAULT_PROJECT_GATES);
+    expect(sqlite.prepare('SELECT gate_check FROM tasks WHERE id = ?').pluck().get('t')).toBeNull();
+    // An old server's INSERT (without the column) gets the default too.
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p2', 'old', ts, ts);
+    expect(JSON.parse(sqlite.prepare('SELECT gates FROM projects WHERE id = ?').pluck().get('p2') as string)).toEqual(
+      DEFAULT_PROJECT_GATES,
+    );
+
+    runMigrations(sqlite);
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.projects.mustGet('p').gates).toEqual(DEFAULT_PROJECT_GATES);
+    expect(services.tasks.mustGet('t').gateCheck).toBeNull();
     sqlite.close();
   });
 });

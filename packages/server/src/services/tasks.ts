@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, sql, type SQL } from 'drizzle-orm';
 import {
   CLAIM_DEPENDENCY_HANDOFF_LIMIT,
+  fieldRefId,
+  isSortableFieldType,
   DEFAULT_PRIORITY,
   IMPORT_MAX_TASKS,
   MAX_BULK_TASKS,
@@ -19,6 +21,7 @@ import {
   type BulkDeleteTasksInput,
   type BulkTasksResult,
   type BulkUpdateTasksInput,
+  type CustomField,
   type CloneTaskInput,
   CLONE_TITLE_PREFIX,
   type Links,
@@ -51,6 +54,7 @@ import {
   type Trash,
   type UpdateTaskInput,
   formatTaskKey,
+  parsePrUrl,
   parseTaskKey,
 } from '@awm/shared';
 import {
@@ -60,6 +64,7 @@ import {
   projects,
   sprints,
   subtasks,
+  taskCriteria,
   taskDependencies,
   taskDocuments,
   taskLabels,
@@ -123,6 +128,7 @@ import {
   recentHandoffs,
   relationRefs,
   subtasksOf,
+  criteriaOf,
   summaryOf,
   taskFilterWhere,
   taskIndexOf,
@@ -205,6 +211,37 @@ export const REVIEW_REQUIRED_MESSAGE =
 export function assertReviewGate(project: Pick<Project, 'reviewRequired'>, to: Status | undefined, actor: Actor): void {
   if (to === 'in_review' && !project.reviewRequired) throw new ConflictError(REVIEW_GATE_OFF_MESSAGE);
   if (to === 'done' && project.reviewRequired && isAgentActor(actor)) throw new ConflictError(REVIEW_REQUIRED_MESSAGE);
+}
+
+/** At most this many unticked criteria are named in the criteria gate message, each clipped to this many chars. */
+const CRITERIA_GATE_LIST_MAX = 5;
+const CRITERIA_GATE_TEXT_MAX = 80;
+
+/** 409 / isError text for an agent finishing a task with unticked criteria while the project requires them. */
+export function criteriaRequiredMessage(open: readonly { text: string }[], total: number): string {
+  const listed = open
+    .slice(0, CRITERIA_GATE_LIST_MAX)
+    .map((c) => (c.text.length > CRITERIA_GATE_TEXT_MAX ? `${c.text.slice(0, CRITERIA_GATE_TEXT_MAX - 1)}…` : c.text));
+  const more = open.length > CRITERIA_GATE_LIST_MAX ? `; and ${open.length - CRITERIA_GATE_LIST_MAX} more` : '';
+  return (
+    `This project requires acceptance criteria: ${open.length}/${total} not ticked: ${listed.join('; ')}${more}. ` +
+    'Verify them and tick them with update_criterion (done: true), then finish again; a human can also finish the task'
+  );
+}
+
+/**
+ * The acceptance-criteria gate (CONTRACT "Acceptance criteria"): with the project's `requireCriteria` on, an agent
+ * cannot move a task to `done` / `in_review` while `criteria` has unticked items. Humans and other statuses pass.
+ */
+export function assertCriteriaGate(
+  project: Pick<Project, 'requireCriteria'>,
+  to: Status | undefined,
+  actor: Actor,
+  criteria: readonly { text: string; done: boolean }[],
+): void {
+  if (!project.requireCriteria || !to || !isDodStatus(to) || !isAgentActor(actor)) return;
+  const open = criteria.filter((c) => !c.done);
+  if (open.length > 0) throw new ConflictError(criteriaRequiredMessage(open, criteria.length));
 }
 
 /** The text of the direct message to the assignee of a task sent back from review (capped at MESSAGE_TEXT_MAX). */
@@ -303,7 +340,7 @@ export interface PrSourceInput {
   source: Exclude<PrLinkSource, 'manual'>;
   matchedKey: string;
   matchedIn: PrMatchedIn;
-  title: string;
+  title: string | null;
   repo: string;
   number: number;
 }
@@ -448,6 +485,15 @@ export function createTasksService(
   /** The project's fields (archived included) when the filter has `fields` clauses; none otherwise. */
   const fieldDefsFor = (projectId: string, filter: TaskFilter) => (filter.fields?.length ? deps.fields.allOf(projectId) : []);
 
+  /** The field of `sort=field:<id>` on the paged list: a live, sortable field of the project, else InvalidInputError. */
+  const sortFieldOf = (projectId: string, fieldId: string): CustomField => {
+    const field = deps.fields.get(fieldId);
+    if (!field || field.projectId !== projectId) throw new InvalidInputError(`Invalid sort: unknown field ${fieldId}`);
+    if (field.archivedAt !== null) throw new InvalidInputError(`Invalid sort: field ${field.name} is archived`);
+    if (!isSortableFieldType(field.type)) throw new InvalidInputError(`Invalid sort: field ${field.name} (${field.type}) cannot be sorted`);
+    return field;
+  };
+
   // A replayed hook write (actor.replayed) must not make its agent look live.
   const touch = (actor: Actor) => {
     if (actor?.agentId && !actor.replayed) deps.agents.touch(actor.agentId);
@@ -519,8 +565,14 @@ export function createTasksService(
    * transaction). With `opts.prSource` the one PR in `input.prs` gets its `task_pr_sources` row and `pr.linked`.
    */
   const addLinksTx = (id: string, input: AddLinksInput, actor: Actor, opts: AddLinksOptions = {}): LinksResult => {
-    if (opts.prSource && (input.prs?.length !== 1 || input.files?.length || input.commits?.length || input.subtaskId)) {
-      throw new InvalidInputError('prSource needs exactly one PR and nothing else');
+    if ((opts.prSource || input.prSource) && (input.prs?.length !== 1 || input.subtaskId)) {
+      throw new InvalidInputError('prSource needs exactly one PR and no subtaskId');
+    }
+    let prSource = opts.prSource;
+    if (!prSource && input.prSource) {
+      // The plugin's source (REST): repo / number from the URL; a PR URL that is not github.com stays a manual link.
+      const parsed = parsePrUrl(input.prs![0]);
+      if (parsed) prSource = { ...input.prSource, title: null, repo: parsed.repo, number: parsed.number };
     }
     const task = mustGetTask(id);
     // Same rule as the AddLinksInput schema, for callers that skip it.
@@ -588,9 +640,9 @@ export function createTasksService(
       },
       createdAt: opts.at,
     });
-    if (opts.prSource && prs.added.length === 1) {
+    if (prSource && prs.added.length === 1) {
       const url = prs.added[0]!;
-      const src = opts.prSource;
+      const src = prSource;
       db.insert(taskPrSources)
         .values({ taskId: id, url, source: src.source, matchedKey: src.matchedKey, matchedIn: src.matchedIn, linkedAt: ts, removedAt: null })
         .onConflictDoUpdate({
@@ -641,6 +693,7 @@ export function createTasksService(
       prSources: prSourcesOf(db, id, links.prs),
       prStatuses: prStatusesOf(db, links.prs),
       subtasks: subs,
+      criteria: criteriaOf(db, id),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       relations: relationRefs(db, id),
@@ -893,7 +946,10 @@ export function createTasksService(
     if (fieldChanges.length > 0) changed.push('fields');
     const statusChanged = input.status !== undefined && input.status !== cur.status;
     const project = deps.projects.mustGet(cur.projectId);
-    if (statusChanged) assertReviewGate(project, input.status, actor);
+    if (statusChanged) {
+      assertReviewGate(project, input.status, actor);
+      assertCriteriaGate(project, input.status, actor, criteriaOf(db, id));
+    }
     // Definition of done (`done`, and `in_review` with the review gate): undefined = leave dod_check as is.
     let dodValue: DodCheck | null | undefined;
     const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
@@ -1250,6 +1306,9 @@ export function createTasksService(
     }
     // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
     const steps = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])].map(subtaskSpecOf);
+    // Acceptance criteria, all unticked (CONTRACT "Acceptance criteria"). The single merge point: explicit texts first;
+    // template criteria (a later ticket) are appended here.
+    const criteriaTexts = [...(input.criteria ?? [])];
     const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
     deps.activity.record(
       {
@@ -1259,6 +1318,7 @@ export function createTasksService(
           title: task.title,
           ...(project.key ? { key: formatTaskKey(project.key, number) } : {}),
           subtaskCount: steps.length,
+          ...(criteriaTexts.length > 0 ? { criteriaCount: criteriaTexts.length } : {}),
           status: task.status,
           priority: task.priority,
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
@@ -1302,6 +1362,9 @@ export function createTasksService(
         { emit: false },
       );
       return sub.id;
+    });
+    criteriaTexts.forEach((text, i) => {
+      db.insert(taskCriteria).values({ id: newId(), taskId: task.id, text, done: false, position: i + 1, createdAt: ts, updatedAt: ts }).run();
     });
     if (extras) insertImportedRows(task, subtaskIds, extras, author!, ts, base, opts.emit);
     return { task, subtaskIds };
@@ -1362,19 +1425,35 @@ export function createTasksService(
 
     /**
      * One page of the tasks matching `query` (CONTRACT "Pagination"): the list filters plus `orphaned` / `needsInput`
-     * (in SQL, so pages are never thinned), `sort` (board order, priority first or due date first; the trash ignores it), keyset
-     * `cursor` (InvalidInputError when malformed or from another sort), `total` of all matches.
+     * (in SQL, so pages are never thinned), `sort` (board order, priority first, due date first or a custom field's
+     * value first; the trash ignores it), keyset `cursor` (InvalidInputError when malformed or from another sort / field),
+     * `total` of all matches. A field sort must name a live sortable field of the project (InvalidInputError otherwise).
      */
     page(projectId: string, query: TaskPageQuery): TaskPage {
       deps.projects.mustGet(projectId);
       const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
-      const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : sort === 'due' ? 'due' : 'board';
+      const sortFieldId = filter.deleted ? null : fieldRefId(sort);
+      const field = sortFieldId === null ? undefined : sortFieldOf(projectId, sortFieldId);
+      const order = filter.deleted
+        ? 'deleted'
+        : field
+          ? 'field'
+          : sort === 'priority'
+            ? 'priority'
+            : sort === 'due'
+              ? 'due'
+              : 'board';
       const where = and(
         taskFilterWhere(projectId, withParentRef(filter), fieldDefsFor(projectId, filter)),
         orphaned ? orphanedTask : undefined,
         needsInput ? needsInputTask : undefined,
       )!;
-      return queryTaskPage(db, where, { order, limit, cursor: cursor === undefined ? undefined : decodeTaskCursor(cursor, order) });
+      return queryTaskPage(db, where, {
+        order,
+        limit,
+        field,
+        cursor: cursor === undefined ? undefined : decodeTaskCursor(cursor, order, field),
+      });
     },
 
     /** Ids, titles, statuses and counts of the project's live tasks (archived ones with `includeArchived`). */
@@ -1471,6 +1550,7 @@ export function createTasksService(
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
+        assertCriteriaGate(project, input.status, actor, (input.criteria ?? []).map((text) => ({ text, done: false })));
         if (input.parentId !== undefined) assertParent({ id: null, projectId: project.id }, input.parentId);
         // Required custom fields bind people and agents; system creates (schedule runs, GitHub import) are exempt.
         const requireFields = !(opts.schedule || opts.externalRef || opts.skipRequiredFields);
@@ -1514,7 +1594,12 @@ export function createTasksService(
       const created = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.assertAgentActive(input.agentId);
-        if (!internal?.skipReviewGate) for (const item of input.tasks) assertReviewGate(project, item.status, actor);
+        if (!internal?.skipReviewGate) {
+          for (const item of input.tasks) {
+            assertReviewGate(project, item.status, actor);
+            assertCriteriaGate(project, item.status, actor, (item.criteria ?? []).map((text) => ({ text, done: false })));
+          }
+        }
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
         const rows = input.tasks.map(({ key, blockedBy: _refs, parentId: _parent, ...item }, i) => {
@@ -1944,7 +2029,7 @@ export function createTasksService(
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
      * it; null = none), prerequisites, every custom field value (archived fields included; required fields are not
      * checked), the parent (`parentId`: the copy is a sibling; children are not cloned) and the
-     * live subtasks (title, estimate, model; all `todo`). Not copied: status,
+     * live subtasks (title, estimate, model; all `todo`) and the acceptance criteria (texts, all unticked). Not copied: status,
      * assignee, sprint (the copy starts in the backlog), notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
      * would usually be stale). Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
@@ -1969,6 +2054,7 @@ export function createTasksService(
             ...(cur.description !== null ? { description: cur.description } : {}),
             status: 'todo',
             subtasks: steps,
+            criteria: criteriaOf(db, id).map((c) => c.text),
             ...(milestoneId ? { milestoneId } : {}),
             priority: cur.priority,
             ...(cur.estimate !== null ? { estimate: cur.estimate } : {}),

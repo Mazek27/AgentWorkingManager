@@ -112,6 +112,16 @@ function describe(a: Activity): string {
       const n = (v: unknown) => (typeof v === 'number' ? v : 0);
       return `purged ${countLabel(n(p.tasks), 'task')} and ${countLabel(n(p.subtasks), 'subtask')} from the trash`;
     }
+    case 'criterion.added':
+      return `added criterion "${truncate(str(p.text))}"`;
+    case 'criterion.updated': {
+      const changed = Array.isArray(p.changed) ? p.changed : [];
+      const text = `"${truncate(str(p.text))}"`;
+      if (changed.includes('done') && !changed.includes('text')) return `${p.done === true ? 'ticked' : 'unticked'} criterion ${text}`;
+      return `edited criterion ${text}`;
+    }
+    case 'criterion.removed':
+      return `removed criterion "${truncate(str(p.text))}"`;
     case 'note.added':
       return `added a ${p.subtaskId ? 'subtask ' : ''}note: ${truncate(str(p.text))}`;
     case 'task.claimed':
@@ -154,15 +164,17 @@ function describe(a: Activity): string {
       const n = Array.isArray(p.releasedTaskIds) ? p.releasedTaskIds.length : 0;
       return `stopped${n > 0 ? ` (released ${countLabel(n, 'task')})` : ''}`;
     }
-    // Workers (CONTRACT "Workers"): generic texts until the web worker step.
+    // Workers (CONTRACT "Workers").
     case 'worker.started':
-      return `started worker${str(p.host) ? ` on ${str(p.host)}` : ''}`;
+      return `started worker${str(p.host) ? ` on ${str(p.host)}` : ''}${typeof p.slot === 'number' ? ` (slot ${p.slot})` : ''}`;
     case 'worker.stopped':
       return `worker stopped${str(p.reason) ? `: ${truncate(str(p.reason))}` : ''}`;
     case 'worker.phase':
-      return `worker phase: ${str(p.phase) || '?'}`;
-    case 'worker.run_finished':
-      return `worker run finished: ${str(p.outcome) || '?'}`;
+      return `worker${typeof p.attempt === 'number' ? ` attempt ${p.attempt}` : ''}: ${str(p.from) ? `${str(p.from)} → ` : ''}${str(p.phase) || '?'}`;
+    case 'worker.run_finished': {
+      const detail = str(p.prUrl) ? ` (${str(p.prUrl)})` : str(p.error) ? `: ${truncate(str(p.error))}` : '';
+      return `worker run${typeof p.attempt === 'number' ? ` ${p.attempt}` : ''} finished: ${str(p.outcome) || '?'}${p.escalated === true ? ', escalated' : ''}${detail}`;
+    }
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'task.due_soon': {
@@ -185,6 +197,10 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
+    case 'task.gate_checked': {
+      const failed = Array.isArray(p.failed) ? p.failed.map(String) : [];
+      return p.ok ? `gates passed on ${str(p.sha)}` : `gates failed on ${str(p.sha)}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`;
+    }
     case 'task.relations_changed': {
       const list = (v: unknown): { title: string; relation: string }[] =>
         Array.isArray(v) ? v.map((c) => ({ title: str((c as { title?: unknown })?.title), relation: str((c as { relation?: unknown })?.relation) })) : [];

@@ -107,21 +107,38 @@ function branchKey(cwd) {
 }
 
 /** Values of `--title` / `-t` / `--head` / `-H` in a `gh pr create` command (`--flag value`, `--flag=value`, quoted or not). */
-function ghFlagValues(command) {
-  const re = /(?:^|\s)(?:--title|-t|--head|-H)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))/g;
-  return [...command.matchAll(re)].map((m) => m[1] ?? m[2] ?? m[3]);
+function ghFlagEntries(command) {
+  const re = /(?:^|\s)(--title|-t|--head|-H)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))/g;
+  return [...command.matchAll(re)].map((m) => ({ flag: m[1], value: m[2] ?? m[3] ?? m[4] }));
 }
 
 /**
  * Fallback task for a commit / PR when there is no marker and no session task: the first task key in the current
  * branch and, for `gh pr create`, in the `--title` / `--head` values. '' when `hooks.keyLinks` is off or nothing
- * matches. The server resolves the key; an unknown key answers 404, which the step swallows.
+ * matches. Returns `{ key, matchedIn }` (`branch`: the branch or `--head`; `title`: `--title`) or null. The server
+ * resolves the key; an unknown key answers 404, which the step swallows.
  */
 function keyFromContext(input, command, { pr = false } = {}) {
   const cwd = input.cwd || process.cwd();
-  if (!hookEnabled(cwd, 'keyLinks')) return '';
-  return branchKey(cwd) || (pr ? findTaskKeys(ghFlagValues(command).join('\n'))[0] || '' : '');
+  if (!hookEnabled(cwd, 'keyLinks')) return null;
+  const fromBranch = branchKey(cwd);
+  if (fromBranch) return { key: fromBranch, matchedIn: 'branch' };
+  if (!pr) return null;
+  for (const { flag, value } of ghFlagEntries(command)) {
+    const key = findTaskKeys(value)[0];
+    if (key) return { key, matchedIn: flag === '--title' || flag === '-t' ? 'title' : 'branch' };
+  }
+  return null;
 }
+
+/** Task ref of a `[AWM-12]` / `[awm:<id>]` marker in `text`; `prSource` only for a key marker (not for an id). */
+function markerRef(text) {
+  const ref = commitMarker(text);
+  if (!ref || String(text).includes(`[awm:${ref}]`)) return { ref };
+  return { ref, prSource: { source: 'plugin', matchedKey: ref.toUpperCase(), matchedIn: 'marker' } };
+}
+
+const keySource = (ctx) => ({ source: 'plugin', matchedKey: ctx.key.toUpperCase(), matchedIn: ctx.matchedIn });
 
 /** "task #id" for an id, "task AWM-12" for a key. */
 const taskLabel = (ref) => (/^[A-Za-z][A-Za-z0-9]{1,9}-[1-9][0-9]{0,8}$/.test(ref) ? `task ${ref}` : `task #${ref}`);
@@ -157,7 +174,7 @@ async function linkCommit(input, command, actor) {
   if (!short) return ''; // nothing committed (or -q / failed)
 
   const commit = gitCommit(short, input.cwd || process.cwd());
-  const taskId = commitMarker(commit && commit.message) || commitMarker(command) || actor.taskId || keyFromContext(input, command);
+  const taskId = commitMarker(commit && commit.message) || commitMarker(command) || actor.taskId || keyFromContext(input, command)?.key;
   if (!taskId) return '';
   // The subagent's subtask only when the commit goes to its task (a marker for another task drops it).
   const subtaskId = actor.subtaskId && taskId === actor.taskId ? actor.subtaskId : null;
@@ -185,12 +202,15 @@ async function linkCommit(input, command, actor) {
 /** Links the PR printed by `gh pr create` to the task (task-level); returns the context line or ''. */
 async function linkCreatedPr(input, command, actor) {
   const url = prUrlFrom(mainOutput(input)) || prUrlFrom(allOutput(input));
-  const taskId = commitMarker(command) || actor.taskId || (url ? keyFromContext(input, command, { pr: true }) : '');
+  const marker = markerRef(command);
+  const ctx = marker.ref || actor.taskId || !url ? null : keyFromContext(input, command, { pr: true });
+  const taskId = marker.ref || actor.taskId || (ctx ? ctx.key : '');
   if (!url || !taskId) return '';
+  const prSource = marker.ref ? marker.prSource : ctx ? keySource(ctx) : undefined;
   const n = prNumberFrom(url);
   const sent = await sendOrQueue(`/api/tasks/${encodeURIComponent(taskId)}/links`, {
     method: 'POST',
-    body: { prs: [url] },
+    body: prSource ? { prs: [url], prSource } : { prs: [url] },
     agentId: actor.agentId,
     sessionId: input.session_id,
   });
@@ -214,8 +234,11 @@ function hasMergeNote(detail, label) {
 async function recordMergedPr(input, command, actor) {
   const target = ghPrMergeTarget(command);
   if (!target || target.auto) return '';
-  const taskId = commitMarker(command) || actor.taskId || keyFromContext(input, command);
+  const marker = markerRef(command);
+  const ctx = marker.ref || actor.taskId ? null : keyFromContext(input, command);
+  const taskId = marker.ref || actor.taskId || (ctx ? ctx.key : '');
   if (!taskId) return '';
+  const keySrc = marker.ref ? marker.prSource : ctx ? keySource(ctx) : undefined;
   const output = allOutput(input);
   const outputNumber = /merged pull request/i.test(output) ? prNumberFrom(output) : '';
   // No argument: the number from the output, else the current branch's PR.
@@ -230,7 +253,11 @@ async function recordMergedPr(input, command, actor) {
 
   const base = `/api/tasks/${encodeURIComponent(taskId)}`;
   const opts = { method: 'POST', agentId: actor.agentId, sessionId: input.session_id };
-  const links = { ...(url ? { prs: [url] } : {}), ...(sha ? { commits: [sha] } : {}) };
+  const links = {
+    ...(url ? { prs: [url] } : {}),
+    ...(sha ? { commits: [sha] } : {}),
+    ...(url && keySrc ? { prSource: keySrc } : {}),
+  };
   // Reasons of the queued writes: all 'behind' -> "queued behind earlier writes", else "server unreachable".
   const queued = [];
   const track = (sent) => {
