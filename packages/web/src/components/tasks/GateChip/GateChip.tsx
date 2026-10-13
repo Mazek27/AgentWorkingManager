@@ -26,6 +26,8 @@ export function staleCommandsText(stale: readonly string[]): string {
 export function GateChip({ check, gates, className }: { check: GateCheck | null | undefined; gates?: GateCommandsSource; className?: string }) {
   const s = gateSummary(check);
   if (!check || !s) return null;
+  // A stub check (no results) only carries a second-model review: ReviewVerdictChip shows that.
+  if (check.results.length === 0) return null;
   const sha7 = check.sha.slice(0, 7);
   if (s.failed > 0) {
     return (
