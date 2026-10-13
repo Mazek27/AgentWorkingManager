@@ -14,7 +14,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 31 as const;
+export const AWM_PROTOCOL_VERSION = 32 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -284,6 +284,49 @@ export const ProjectVisibilitySchema = z.enum(PROJECT_VISIBILITIES);
 export type ProjectVisibility = z.infer<typeof ProjectVisibilitySchema>;
 
 // ---------------------------------------------------------------------------
+// Pull request status (CONTRACT "PR status")
+// ---------------------------------------------------------------------------
+
+/** State of a linked GitHub pull request. */
+export const PR_STATES = ['open', 'draft', 'merged', 'closed'] as const;
+export const PrStateSchema = z.enum(PR_STATES);
+export type PrState = z.infer<typeof PrStateSchema>;
+
+/** Rolled-up CI result of a pull request's head commit (check runs + commit statuses); `none` = no checks. */
+export const PR_CHECKS = ['none', 'pending', 'success', 'failure'] as const;
+export const PrChecksSchema = z.enum(PR_CHECKS);
+export type PrChecks = z.infer<typeof PrChecksSchema>;
+
+/** Project setting: what a merge of a linked pull request does to the task. */
+export const PR_MERGE_ACTIONS = ['none', 'in_review', 'done'] as const;
+export const PrMergeActionSchema = z.enum(PR_MERGE_ACTIONS);
+export type PrMergeAction = z.infer<typeof PrMergeActionSchema>;
+
+/** Cached status of one linked pull request (keyed by its normalised URL, the string in `TaskDetail.prs`). */
+export const PrStatusSchema = z.object({
+  /** The normalised PR URL, as stored in the task's `prs`. */
+  url: z.string(),
+  /** `owner/repo`. */
+  repo: z.string(),
+  number: z.number().int(),
+  title: z.string().nullable(),
+  state: PrStateSchema,
+  checks: PrChecksSchema,
+  mergedAt: Timestamp.nullable(),
+  /** Last fetch attempt that reached GitHub. */
+  fetchedAt: Timestamp,
+  /** Last successful refresh; null = never succeeded. */
+  checkedAt: Timestamp.nullable(),
+  /** Last fetch error (state / checks keep the last good values); null when the last fetch was ok. */
+  error: z.string().nullable(),
+});
+export type PrStatus = z.infer<typeof PrStatusSchema>;
+
+/** `POST /api/tasks/:id/prs/refresh`: refetch one linked PR (`url`) or all of them (omitted). */
+export const RefreshPrsInput = z.object({ url: z.string().trim().min(1).max(500).optional() });
+export type RefreshPrsInput = z.infer<typeof RefreshPrsInput>;
+
+// ---------------------------------------------------------------------------
 // Task keys (AWM-12): project key + per-project task number. CONTRACT "Task keys".
 // ---------------------------------------------------------------------------
 
@@ -394,6 +437,11 @@ export const ProjectSchema = z.object({
   reviewRequired: z.boolean(),
   /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
   visibility: ProjectVisibilitySchema,
+  /**
+   * What a merge of a linked pull request does to the task (CONTRACT "PR status"): `none` (nothing), `in_review` or
+   * `done`. Defaults to `none` so payloads of an older server (no field) still parse.
+   */
+  prMergeAction: PrMergeActionSchema.default('none'),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -696,6 +744,272 @@ export const SetLabelInput = z.object({ projectId: Id, name: NewLabelName, color
 export type SetLabelInput = z.infer<typeof SetLabelInput>;
 
 // ---------------------------------------------------------------------------
+// Custom fields (typed per-project fields with values on tasks, CONTRACT "Custom fields")
+// ---------------------------------------------------------------------------
+
+export const FIELD_TYPES = ['text', 'number', 'date', 'choice', 'multi_choice', 'boolean'] as const;
+export const FieldTypeSchema = z.enum(FIELD_TYPES);
+export type FieldType = z.infer<typeof FieldTypeSchema>;
+/** Field types whose values are option ids (the field carries `options`). */
+export const CHOICE_FIELD_TYPES = ['choice', 'multi_choice'] as const satisfies readonly FieldType[];
+/** Field types without options. */
+const PLAIN_FIELD_TYPES = ['text', 'number', 'date', 'boolean'] as const satisfies readonly FieldType[];
+export const isChoiceFieldType = (type: FieldType): type is (typeof CHOICE_FIELD_TYPES)[number] =>
+  type === 'choice' || type === 'multi_choice';
+
+/** Max fields per project (archived ones count); creating more is a conflict. */
+export const MAX_FIELDS_PER_PROJECT = 30;
+/** Max options of one choice / multi-choice field. */
+export const MAX_FIELD_OPTIONS = 50;
+/** Max length of a text value. */
+export const FIELD_TEXT_MAX = 2000;
+/** Max options picked in one multi-choice value. */
+export const MAX_MULTI_CHOICE = 20;
+/** Max clauses of the `fields` task filter. */
+export const FIELD_FILTER_MAX = 5;
+
+/** Field name: free text, trimmed; unique per project case-insensitively (stored as first written). */
+export const FieldName = z.string().trim().min(1).max(40);
+/** Option name: trimmed, unique per field case-insensitively; `none` is reserved (the "no value" filter value). */
+export const FieldOptionName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .refine((n) => n.toLowerCase() !== 'none', { message: 'The option name "none" is reserved (it means "no value" in filters)' });
+
+/** One option of a choice / multi-choice field: a stable id, a name and a label palette colour. */
+export const FieldOptionSchema = z.object({ id: Id, name: z.string(), color: LabelColorSchema });
+export type FieldOption = z.infer<typeof FieldOptionSchema>;
+
+const CustomFieldBase = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  /** Show the value on Board cards. */
+  onCard: z.boolean(),
+  /** Show the value in List rows. */
+  inList: z.boolean(),
+  /** Offer a filter control on Board / List (UI only; the REST filter takes any field). */
+  filterable: z.boolean(),
+  /** Must be given on create (REST / MCP); schedules, GitHub import and clone are exempt. */
+  required: z.boolean(),
+  /** 1-based order inside the project. */
+  position: z.number().int(),
+  /** Archived fields keep their values but are hidden and not settable; null = live. */
+  archivedAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+
+/** The two field shapes over a base object: choice types carry 1..MAX_FIELD_OPTIONS options, the others none. */
+const customFieldUnion = <S extends z.ZodRawShape>(base: z.ZodObject<S>) =>
+  z.discriminatedUnion('type', [
+    base.extend({ type: z.enum(PLAIN_FIELD_TYPES), options: z.array(FieldOptionSchema).max(0) }),
+    base.extend({ type: z.enum(CHOICE_FIELD_TYPES), options: z.array(FieldOptionSchema).min(1).max(MAX_FIELD_OPTIONS) }),
+  ]);
+
+/** A custom field definition. The type is immutable (create a new field instead). */
+export const CustomFieldSchema = customFieldUnion(CustomFieldBase);
+export type CustomField = z.infer<typeof CustomFieldSchema>;
+
+/**
+ * A field as listed (`GET /api/projects/:id/fields`): with `taskCount` (live tasks with a value) and `optionCounts`
+ * (option id -> live tasks with that option; `{}` for non-choice types).
+ */
+export const CustomFieldWithCountSchema = customFieldUnion(
+  CustomFieldBase.extend({ taskCount: z.number().int(), optionCounts: z.record(z.string(), z.number().int()) }),
+);
+export type CustomFieldWithCount = z.infer<typeof CustomFieldWithCountSchema>;
+
+/** What value parsing / formatting needs of a field. */
+export type FieldDef = { type: FieldType; options: readonly FieldOption[]; name?: string };
+
+const uniqueCI = (names: string[]) => new Set(names.map((n) => n.toLowerCase())).size === names.length;
+const FieldFlags = {
+  onCard: z.boolean().optional(),
+  inList: z.boolean().optional(),
+  filterable: z.boolean().optional(),
+  required: z.boolean().optional(),
+};
+/** An option of a new field; `color` omitted = the next palette colour. */
+const NewFieldOption = z.object({ name: FieldOptionName, color: LabelColorSchema.optional() });
+
+/** `POST /api/projects/:id/fields`: `options` only (and at least one) for choice types; option names unique. */
+export const CreateFieldInput = z.discriminatedUnion('type', [
+  z.object({ name: FieldName, type: z.enum(PLAIN_FIELD_TYPES), options: z.array(NewFieldOption).max(0).optional(), ...FieldFlags }),
+  z.object({
+    name: FieldName,
+    type: z.enum(CHOICE_FIELD_TYPES),
+    options: z
+      .array(NewFieldOption)
+      .min(1)
+      .max(MAX_FIELD_OPTIONS)
+      .refine((o) => uniqueCI(o.map((x) => x.name)), { message: 'option names must be unique (any case)' }),
+    ...FieldFlags,
+  }),
+]);
+export type CreateFieldInput = z.infer<typeof CreateFieldInput>;
+
+/**
+ * `PATCH /api/fields/:id` (strict: `type` cannot change). `options` is the full new list: an `id` keeps / renames /
+ * recolours that option, no `id` adds one, a missing id removes it (and clears it from task values). `archived`
+ * archives / unarchives, `position` moves the field (the project's fields are renumbered 1..n).
+ */
+export const UpdateFieldInput = z.strictObject({
+  name: FieldName.optional(),
+  options: z
+    .array(z.object({ id: Id.optional(), name: FieldOptionName, color: LabelColorSchema.optional() }))
+    .min(1)
+    .max(MAX_FIELD_OPTIONS)
+    .refine((o) => uniqueCI(o.map((x) => x.name)), { message: 'option names must be unique (any case)' })
+    .refine(
+      (o) => {
+        const ids = o.flatMap((x) => (x.id === undefined ? [] : [x.id]));
+        return new Set(ids).size === ids.length;
+      },
+      { message: 'option ids must be unique' },
+    )
+    .optional(),
+  ...FieldFlags,
+  archived: z.boolean().optional(),
+  position: z.number().int().min(1).optional(),
+});
+export type UpdateFieldInput = z.infer<typeof UpdateFieldInput>;
+
+/**
+ * MCP `define_field` (upsert by name, any case): `type` is needed for a new field and must match an existing one;
+ * `options` names are added (never removed or renamed over MCP); omitted flags keep their value (new: false).
+ */
+export const DefineFieldInput = z.object({
+  projectId: Id,
+  name: FieldName,
+  type: FieldTypeSchema.optional(),
+  options: z
+    .array(FieldOptionName)
+    .max(MAX_FIELD_OPTIONS)
+    .transform((names) => names.filter((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i))
+    .optional(),
+  ...FieldFlags,
+  archived: z.boolean().optional(),
+});
+export type DefineFieldInput = z.infer<typeof DefineFieldInput>;
+
+/** MCP `set_field`: sets (or with `null` clears) one field value on one task, by field name (and option names). */
+export const SetFieldValueInput = z.object({
+  taskId: Id,
+  name: FieldName,
+  value: z.unknown().refine((v) => v !== undefined, { message: 'value is required (null clears it)' }),
+});
+export type SetFieldValueInput = z.infer<typeof SetFieldValueInput>;
+
+/**
+ * A stored / output field value: text, date (`YYYY-MM-DD`) and choice (an option id; a name in display / portable
+ * form) as a string, number as a number, boolean as a boolean, multi-choice as an array of option ids (names).
+ */
+export const FieldValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
+export type FieldValue = z.infer<typeof FieldValueSchema>;
+
+const FIELD_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** True for a `YYYY-MM-DD` string that is a real calendar date. */
+export const isFieldDate = (s: string): boolean => {
+  if (!FIELD_DATE_RE.test(s)) return false;
+  const d = new Date(`${s}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+
+/** A numeric string (`'12'`, `' -1.5 '`) as a number; anything else unchanged. */
+const numericString = (v: unknown) => (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v);
+
+/** Raw (input) value per field type, before option resolution; '' / [] / null are handled by `parseFieldValue`. */
+export const FIELD_VALUE_INPUT = {
+  text: z.string().trim().min(1).max(FIELD_TEXT_MAX),
+  number: z.preprocess(numericString, z.number()),
+  date: z.string().trim().refine(isFieldDate, { message: 'expected a date YYYY-MM-DD' }),
+  choice: z.string().trim().min(1),
+  multi_choice: z.array(z.string().trim().min(1)).max(MAX_MULTI_CHOICE),
+  boolean: z.boolean(),
+} satisfies Record<FieldType, z.ZodType>;
+
+/** What each type expects, for error messages. */
+const FIELD_TYPE_EXPECTS: Record<FieldType, string> = {
+  text: `text (1-${FIELD_TEXT_MAX} characters)`,
+  number: 'a number',
+  date: 'a date YYYY-MM-DD',
+  choice: 'one option',
+  multi_choice: `a list of options (at most ${MAX_MULTI_CHOICE})`,
+  boolean: 'true or false',
+};
+
+export type ParseFieldValueResult =
+  | { ok: true; value: FieldValue | null }
+  | { ok: false; reason: 'invalid' | 'unknown_option'; error: string };
+
+/**
+ * Parses one raw input value for `field` into its stored form (pure; the server and the web forms share it).
+ * `null`, `undefined`, '' (or blank) and `[]` clear the value (`value: null`). Choice values are option ids
+ * (`by: 'id'`, UI / REST `fieldValues`) or option names, case-insensitive (`by: 'name'`, MCP / import `fields`);
+ * either way the stored value is the option id (multi-choice: ids deduplicated, in option order). Numbers accept
+ * numeric strings; dates must be real `YYYY-MM-DD` dates. `reason` tells an invalid value (400) from an unknown
+ * option (404).
+ */
+export function parseFieldValue(field: FieldDef, raw: unknown, by: 'id' | 'name'): ParseFieldValueResult {
+  if (raw === null || raw === undefined) return { ok: true, value: null };
+  if (typeof raw === 'string' && raw.trim() === '') return { ok: true, value: null };
+  if (Array.isArray(raw) && raw.length === 0) return { ok: true, value: null };
+  const label = field.name === undefined ? 'Field' : `Field ${field.name}`;
+  const parsed = FIELD_VALUE_INPUT[field.type].safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, reason: 'invalid', error: `${label} (${field.type}): expected ${FIELD_TYPE_EXPECTS[field.type]}` };
+  }
+  const value = parsed.data as FieldValue;
+  if (!isChoiceFieldType(field.type)) return { ok: true, value };
+
+  const resolve = (ref: string): FieldOption | undefined =>
+    by === 'id'
+      ? field.options.find((o) => o.id === ref)
+      : field.options.find((o) => o.name.toLowerCase() === ref.toLowerCase());
+  const refs = typeof value === 'string' ? [value] : (value as string[]);
+  const picked = new Set<string>();
+  for (const ref of refs) {
+    const option = resolve(ref);
+    if (!option) {
+      const options = field.options.map((o) => (by === 'id' ? `${o.id} (${o.name})` : o.name)).join(', ');
+      return { ok: false, reason: 'unknown_option', error: `${label}: unknown option "${ref}" (options: ${options})` };
+    }
+    picked.add(option.id);
+  }
+  if (field.type === 'choice') return { ok: true, value: [...picked][0]! };
+  return { ok: true, value: field.options.filter((o) => picked.has(o.id)).map((o) => o.id) };
+}
+
+/**
+ * A stored value in display / portable form (activity, MCP, export): choice option ids become option names
+ * (unknown ids are dropped; a choice whose option is gone is null); every other type is returned unchanged.
+ */
+export function formatFieldValue(field: FieldDef, value: FieldValue | null | undefined): FieldValue | null {
+  if (value === null || value === undefined) return null;
+  if (!isChoiceFieldType(field.type)) return value;
+  const nameOf = (id: string) => field.options.find((o) => o.id === id)?.name;
+  if (field.type === 'choice') return typeof value === 'string' ? (nameOf(value) ?? null) : null;
+  if (!Array.isArray(value)) return null;
+  return value.flatMap((id) => {
+    const name = nameOf(id);
+    return name === undefined ? [] : [name];
+  });
+}
+
+const maxFieldKeys = (r: Record<string, unknown>) => Object.keys(r).length <= MAX_FIELDS_PER_PROJECT;
+/** Task input values by field id (UI / REST; choice values are option ids). MERGE: only the named fields change; null clears. */
+const FieldValuesById = z
+  .record(Id, z.unknown().nullable())
+  .refine(maxFieldKeys, { message: `at most ${MAX_FIELDS_PER_PROJECT} field values` });
+/** Task input values by field name (MCP / agents; any case; choice values are option names). MERGE; null clears. */
+const FieldValuesByName = z
+  .record(FieldName, z.unknown().nullable())
+  .refine(maxFieldKeys, { message: `at most ${MAX_FIELDS_PER_PROJECT} field values` });
+
+// ---------------------------------------------------------------------------
 // Saved views (a named set of List / Board filter params; CONTRACT "Saved views")
 // ---------------------------------------------------------------------------
 
@@ -723,6 +1037,7 @@ export const VIEW_QUERY_KEYS = [
   'due',
   'sort',
   'group',
+  'fields',
 ] as const;
 export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
 /** Board swimlane grouping, stored in a view's query as `group`; `none` is the default and never stored. */
@@ -820,8 +1135,21 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   openQuestions: z.number().int(),
   /** Number of pull requests linked to the task (CONTRACT "Links"); the URLs are on the detail only. */
   prCount: z.number().int(),
+  /**
+   * Rollup of the linked PRs' cached states (CONTRACT "PR status"): `open` if any is open (beats `draft`), else
+   * `draft`, else `merged` if any, else `closed`; null when no linked PR has a status (or an older server).
+   */
+  prState: PrStateSchema.nullable().default(null),
+  /** Worst CI result over the open / draft linked PRs (failure > pending > success > none); null like `prState`. */
+  prChecks: PrChecksSchema.nullable().default(null),
   /** The task's labels (CONTRACT "Labels"), sorted by name case-insensitively. */
   labels: z.array(TaskLabelRefSchema),
+  /**
+   * Custom field values by field id (CONTRACT "Custom fields"), live (not archived) fields with a value only: lists
+   * carry the fields shown on cards or rows (`onCard || inList`), the detail every live field. Absent on servers
+   * older than custom fields.
+   */
+  fields: z.record(Id, FieldValueSchema).optional(),
   /**
    * Actual time in minutes (CONTRACT "Estimates and actual time"): time spent `in_progress`, else the measured effort
    * of its subtasks; null when neither exists. MCP results omit it while null.
@@ -906,6 +1234,9 @@ export const ACTIVITY_TYPES = [
   'view.updated',
   'view.deleted',
   'task.returned',
+  'field.created',
+  'field.updated',
+  'field.deleted',
   'project.member_added',
   'project.member_removed',
   'project.member_role_changed',
@@ -918,6 +1249,12 @@ export const ACTIVITY_TYPES = [
   'sprint.deleted',
   'user.invited',
   'invite.accepted',
+  'pr.merged',
+  /**
+   * `project.imported {source, fileName?, tasks, subtasks, labelsCreated, milestonesCreated, skipped, warnings}`
+   * (taskId null): a task import (`POST /api/projects/:id/import`) was written.
+   */
+  'project.imported',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -1899,6 +2236,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   commits: z.array(z.string()),
   /** Pull request URLs linked to the task (task-level only); only on the detail. */
   prs: z.array(z.string()),
+  /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
+  prStatuses: z.array(PrStatusSchema).default([]),
   subtasks: z.array(SubtaskSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
@@ -2047,6 +2386,8 @@ export const UpdateProjectInput = z.object({
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
   reviewRequired: z.boolean().optional(),
+  /** What a merge of a linked PR does to the task (CONTRACT "PR status"); `in_review` needs the review gate. */
+  prMergeAction: PrMergeActionSchema.optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -2061,6 +2402,15 @@ export const RegisterAgentInput = z.object({
   role: AgentRoleSchema.nullable().optional(),
 });
 export type RegisterAgentInput = z.infer<typeof RegisterAgentInput>;
+
+/** A live custom field as `register_agent` lists it (CONTRACT "Custom fields", MCP): `options` (names) only for choice types. */
+export const FieldBriefSchema = z.object({
+  name: z.string(),
+  type: FieldTypeSchema,
+  required: z.boolean(),
+  options: z.array(z.string()).optional(),
+});
+export type FieldBrief = z.infer<typeof FieldBriefSchema>;
 
 /** Result of the `register_agent` MCP tool. */
 export const RegisterAgentResultSchema = z.object({
@@ -2111,6 +2461,8 @@ export const RegisterAgentResultSchema = z.object({
   milestones: z.array(z.string()),
   /** Names of the project's labels (sorted case-insensitively); pass them as create_task / update_task `labels`. */
   labels: z.array(z.string()),
+  /** The project's live custom fields in position order; omitted when none are defined (CONTRACT "Custom fields"). */
+  fields: z.array(FieldBriefSchema).optional(),
   /** The project's Definition of Done ([] = none); confirm verified items with update_task dodConfirmed. */
   definitionOfDone: z.array(DodItemSchema),
   /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */
@@ -2301,6 +2653,113 @@ export type DueFilter = z.infer<typeof DueFilterSchema>;
 /** ISO-8601 datetime (offset allowed), normalised to UTC `toISOString()` form for string comparison. */
 const FilterDatetime = z.iso.datetime({ offset: true }).transform((v) => new Date(v).toISOString());
 
+/** `GET /api/projects/:id/fields?includeArchived=`: archived fields are listed only with the flag (default false). */
+export const ListFieldsQuery = z.object({
+  includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+});
+export type ListFieldsQuery = z.output<typeof ListFieldsQuery>;
+
+/**
+ * One clause of the `fields` task filter (CONTRACT "Custom fields"): `none` (no value), `any` (has a value), `in`
+ * (choice / multi-choice: any of these option ids), `bool` (`false` also matches unset) or `range` (number or date,
+ * inclusive, either bound may be missing). The parse is type-agnostic: the server checks the clause against the
+ * field's type.
+ */
+export const FieldFilterClauseSchema = z.discriminatedUnion('op', [
+  z.object({ fieldId: Id, op: z.literal('none') }),
+  z.object({ fieldId: Id, op: z.literal('any') }),
+  z.object({ fieldId: Id, op: z.literal('in'), values: z.array(Id).min(1).max(MAX_FIELD_OPTIONS) }),
+  z.object({ fieldId: Id, op: z.literal('bool'), bool: z.boolean() }),
+  z.object({ fieldId: Id, op: z.literal('range'), min: z.string().min(1).optional(), max: z.string().min(1).optional() }),
+]);
+export type FieldFilterClause = z.infer<typeof FieldFilterClauseSchema>;
+
+/** Max length of the `fields` filter param. */
+export const FIELD_FILTER_PARAM_MAX = 1000;
+
+export type ParseFieldFiltersResult = { ok: true; clauses: FieldFilterClause[] } | { ok: false; error: string };
+
+/**
+ * Parses the `fields` filter param: `<fieldId>:<expr>[;<fieldId>:<expr>...]` (at most FIELD_FILTER_MAX clauses,
+ * empty segments ignored). `expr`: `none`, `any`, `true` | `false`, `<min>..<max>` (either side may be empty, not
+ * both), or a comma list of option ids. Pure and never throws (the web ignores an invalid param; the server 400s).
+ */
+export function parseFieldFilters(raw: string): ParseFieldFiltersResult {
+  if (raw.length > FIELD_FILTER_PARAM_MAX) return { ok: false, error: `fields filter longer than ${FIELD_FILTER_PARAM_MAX} characters` };
+  const clauses: FieldFilterClause[] = [];
+  for (const segment of raw.split(';')) {
+    const part = segment.trim();
+    if (part === '') continue;
+    const colon = part.indexOf(':');
+    const fieldId = colon < 0 ? '' : part.slice(0, colon).trim();
+    const expr = colon < 0 ? '' : part.slice(colon + 1).trim();
+    if (fieldId === '' || expr === '') return { ok: false, error: `fields filter "${part}": expected <fieldId>:<expr>` };
+    const range = expr.indexOf('..');
+    if (expr === 'none' || expr === 'any') clauses.push({ fieldId, op: expr });
+    else if (expr === 'true' || expr === 'false') clauses.push({ fieldId, op: 'bool', bool: expr === 'true' });
+    else if (range >= 0) {
+      const min = expr.slice(0, range).trim();
+      const max = expr.slice(range + 2).trim();
+      if (min === '' && max === '') return { ok: false, error: `fields filter "${part}": a range needs a lower or an upper bound` };
+      if (min.includes('..') || max.includes('..')) return { ok: false, error: `fields filter "${part}": invalid range` };
+      clauses.push({ fieldId, op: 'range', ...(min === '' ? {} : { min }), ...(max === '' ? {} : { max }) });
+    } else {
+      const values = dedupe(
+        expr
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean),
+      );
+      if (values.length === 0) return { ok: false, error: `fields filter "${part}": expected option ids` };
+      if (values.includes('none') || values.includes('any')) {
+        return { ok: false, error: `fields filter "${part}": none / any cannot be combined with option ids` };
+      }
+      if (values.length > MAX_FIELD_OPTIONS) return { ok: false, error: `fields filter "${part}": at most ${MAX_FIELD_OPTIONS} options` };
+      clauses.push({ fieldId, op: 'in', values });
+    }
+    if (clauses.length > FIELD_FILTER_MAX) return { ok: false, error: `at most ${FIELD_FILTER_MAX} field filters` };
+  }
+  return { ok: true, clauses };
+}
+
+/** Encodes clauses as the `fields` filter param (the inverse of `parseFieldFilters`); '' for none. */
+export function encodeFieldFilters(clauses: readonly FieldFilterClause[]): string {
+  return clauses
+    .map((c) => {
+      switch (c.op) {
+        case 'none':
+        case 'any':
+          return `${c.fieldId}:${c.op}`;
+        case 'bool':
+          return `${c.fieldId}:${c.bool}`;
+        case 'in':
+          return `${c.fieldId}:${c.values.join(',')}`;
+        case 'range':
+          return `${c.fieldId}:${c.min ?? ''}..${c.max ?? ''}`;
+      }
+    })
+    .join(';');
+}
+
+/** The `fields` filter param parsed into clauses; '' / only empty segments = absent; invalid = an issue (400). */
+const FieldFilterParam = z.preprocess(
+  emptyAsAbsent,
+  z
+    .union([
+      z.string().transform((s, ctx) => {
+        const parsed = parseFieldFilters(s);
+        if (!parsed.ok) {
+          ctx.issues.push({ code: 'custom', message: parsed.error, input: s });
+          return z.NEVER;
+        }
+        return parsed.clauses;
+      }),
+      z.array(FieldFilterClauseSchema).max(FIELD_FILTER_MAX),
+    ])
+    .transform((clauses) => (clauses.length === 0 ? undefined : clauses))
+    .optional(),
+);
+
 /**
  * `GET /api/projects/:id/tasks` filters without the cross-field check, for schemas that extend it
  * (zod v4 objects with refinements cannot be extended). Use `TaskFilterSchema` to validate.
@@ -2321,6 +2780,8 @@ export const TaskFilterBaseSchema = z.object({
   label: LabelFilter,
   /** Only tasks whose assigned agent has this role (CONTRACT "Agent roles"). */
   role: z.preprocess(emptyAsAbsent, AgentRoleSchema.optional()),
+  /** Custom field clauses `<fieldId>:<expr>;...` (at most FIELD_FILTER_MAX, ANDed; see `parseFieldFilters`). */
+  fields: FieldFilterParam,
   /** Inclusive lower bound on `updatedAt`. */
   updatedFrom: z.preprocess(emptyAsAbsent, FilterDatetime.optional()),
   /** Inclusive upper bound on `updatedAt`. */
@@ -2520,6 +2981,10 @@ export const CreateTaskInput = z.object({
   labels: LabelNames.optional(),
   /** Label ids (UI / REST). */
   labelIds: LabelIds.optional(),
+  /** Custom field values by field id (UI / REST; choice values are option ids); null = unset. */
+  fieldValues: FieldValuesById.optional(),
+  /** Custom field values by field name (any case; choice values are option names); win over `fieldValues` per field. */
+  fields: FieldValuesByName.optional(),
   /** Estimate: `S` | `M` | `L` | `XL` or minutes (CONTRACT "Estimates and actual time"). */
   estimate: EstimateSchema.optional(),
   /** Parent task (an epic, CONTRACT "Parent tasks (epics)") by id; same project. */
@@ -2627,6 +3092,10 @@ export const UpdateTaskInput = z.object({
   labels: LabelNames.optional(),
   /** REPLACES the task's labels by id (`[]` clears). */
   labelIds: LabelIds.optional(),
+  /** MERGES custom field values by field id (only the named fields change; null clears). */
+  fieldValues: FieldValuesById.optional(),
+  /** MERGES custom field values by field name (any case; option names); win over `fieldValues` per field. */
+  fields: FieldValuesByName.optional(),
   /** Estimate: `S` | `M` | `L` | `XL` or minutes; null clears it. */
   estimate: EstimateSchema.nullable().optional(),
   /** Moves the task under this parent task (CONTRACT "Parent tasks (epics)"); `null` makes it top-level. */
@@ -2659,6 +3128,10 @@ export const BulkTaskPatch = z
     addLabelIds: LabelIds.optional(),
     /** Label ids to remove from every task (absent ones are ignored). */
     removeLabelIds: LabelIds.optional(),
+    /** Custom field values (by field id) MERGED into every task; null clears. */
+    fieldValues: FieldValuesById.optional(),
+    /** Custom field values (by field name, option names) MERGED into every task; win over `fieldValues` per field. */
+    fields: FieldValuesByName.optional(),
     /** Moves every task under this parent task (id); `null` makes them top-level. */
     parentId: Id.nullable().optional(),
   })
@@ -3535,6 +4008,11 @@ export const ChangelogEntrySchema = z.object({
   /** Subtasks that are not done. */
   openSubtasks: z.number().int().nonnegative(),
   archived: z.boolean(),
+  /**
+   * Custom field values in portable form (CONTRACT "Custom fields"): by field name, option names, live fields with a
+   * value only; omitted when none.
+   */
+  fields: z.record(z.string(), FieldValueSchema).optional(),
   /** Only with `includeSubtasks`: the done subtasks, board order. */
   subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
   /** The task's due date `YYYY-MM-DD`, else null. */
@@ -3575,10 +4053,16 @@ export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 
 /**
- * Event of a delivery: an activity type, `ping` for "Send test", or `project.digest` for the periodic project digest
- * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable).
+ * Event of a delivery: an activity type, `ping` for "Send test", `project.digest` for the periodic project digest
+ * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable), or
+ * `notification` for a notification routed to the owner of a personal webhook (CONTRACT "Watchers and notifications").
  */
-export const WebhookDeliveryEventSchema = z.union([WebhookEventTypeSchema, z.literal('ping'), z.literal('project.digest')]);
+export const WebhookDeliveryEventSchema = z.union([
+  WebhookEventTypeSchema,
+  z.literal('ping'),
+  z.literal('project.digest'),
+  z.literal('notification'),
+]);
 export type WebhookDeliveryEvent = z.infer<typeof WebhookDeliveryEventSchema>;
 
 /** Body format: `json` = the AWM envelope; the others render a chat / push message. */
@@ -3656,6 +4140,9 @@ export const WebhookSchema = z.object({
   /** Why the server disabled it (auto-disable), else null. */
   disabledReason: z.string().nullable(),
   lastDelivery: WebhookLastDeliverySchema.nullable(),
+  /** Owner of a personal webhook (gets only that user's routed notifications, CONTRACT "Webhooks"); null = project webhook. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -3746,19 +4233,27 @@ export const WEBHOOK_SECRET_MIN = 16;
 const WebhookSecret = z.string().min(WEBHOOK_SECRET_MIN).max(256);
 const WebhookName = z.string().trim().min(1).max(100);
 
-/** `POST /api/projects/:id/webhooks`. */
-export const CreateWebhookInput = z.object({
+/** `POST /api/projects/:id/webhooks`. `events` is required (1+) unless `personal` (then it is ignored). */
+export const CreateWebhookInput = z
+  .object({
   name: WebhookName,
   url: WebhookUrl,
   format: WebhookFormatSchema.default('json'),
-  events: WebhookEvents,
+  events: z.array(WebhookEventTypeSchema).max(WEBHOOK_EVENT_TYPES.length).transform(dedupe).default([]),
   toStatuses: WebhookToStatuses.nullable().optional(),
   /** HMAC-SHA256 signing secret (`X-AWM-Signature`); write-only. */
   secret: WebhookSecret.optional(),
   /** Extra request headers (e.g. ntfy `Authorization`); values are write-only. */
   headers: WebhookHeaders.optional(),
   enabled: z.boolean().optional(),
-});
+  /** Personal webhook of the signed-in user: receives only the notifications routed to them (`event: 'notification'`). */
+  personal: z.boolean().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.personal && v.events.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['events'], message: 'Pick at least one event (or make the webhook personal)' });
+    }
+  });
 /** Request body as sent (format optional). */
 export type CreateWebhookInput = z.input<typeof CreateWebhookInput>;
 /** Parsed body (defaults applied, lists deduplicated). */
@@ -3864,6 +4359,9 @@ export const ServerEventSchema = z.object({
     'webhook.changed',
     'schedule.changed',
     'decision.changed',
+    'field.changed',
+    'notification.changed',
+    'watchers.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -3874,6 +4372,8 @@ export const ServerEventSchema = z.object({
   activity: ActivityHintSchema.optional(),
   /** Set on `webhook.changed`. */
   webhookId: Id.optional(),
+  /** Set on `notification.changed`: the user whose feed or settings changed (sent only to that user's sockets). */
+  userId: Id.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
@@ -4087,6 +4587,28 @@ export function githubRepoFromUrl(url: string | null | undefined): string | null
 /** The repository GitHub calls use: `githubRepo`, else derived from a github.com `repoUrl`, else null. */
 export function effectiveGithubRepo(project: Pick<Project, 'githubRepo' | 'repoUrl'>): string | null {
   return project.githubRepo ?? githubRepoFromUrl(project.repoUrl);
+}
+
+/**
+ * `{repo: 'owner/name', number}` of a github.com pull request URL (`https://github.com/owner/repo/pull/N`, trailing
+ * path such as `/files`, query and hash tolerated), else null (other hosts, issues, malformed numbers).
+ */
+export function parsePrUrl(url: string | null | undefined): { repo: string; number: number } | null {
+  if (!url) return null;
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:') return null;
+  if (!['github.com', 'www.github.com'].includes(u.hostname.toLowerCase())) return null;
+  if (u.port) return null;
+  const [owner, name, kind, num] = u.pathname.split('/').filter(Boolean);
+  if (!owner || !name || kind !== 'pull' || !num || !/^[1-9]\d{0,9}$/.test(num)) return null;
+  const repo = `${owner}/${name}`;
+  if (!GithubRepoSchema.safeParse(repo).success) return null;
+  return { repo, number: Number(num) };
 }
 
 export const GITHUB_ISSUE_STATES = ['open', 'closed', 'all'] as const;
@@ -4516,8 +5038,11 @@ export type UserMembership = z.infer<typeof UserMembershipSchema>;
 // Search (CONTRACT "Search")
 // ---------------------------------------------------------------------------
 
-/** What a search hit is: a task (title, description, notes), its handoff, a subtask, a note entry, a message, project notes, a decision (ADR) or a task document. */
-export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes', 'decision', 'document'] as const;
+/**
+ * What a search hit is: a task (title, description, notes), its handoff, a subtask, a note entry, a message, project
+ * notes, a decision (ADR), a task document or a text custom field value (`field`: id `<fieldId>:<taskId>`, live fields only).
+ */
+export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes', 'decision', 'document', 'field'] as const;
 export const SearchKindSchema = z.enum(SEARCH_KINDS);
 export type SearchKind = z.infer<typeof SearchKindSchema>;
 
@@ -4562,3 +5087,268 @@ export type SearchHit = z.infer<typeof SearchHitSchema>;
 
 export const SearchResultSchema = z.object({ query: z.string(), results: z.array(SearchHitSchema) });
 export type SearchResult = z.infer<typeof SearchResultSchema>;
+
+// ---------------------------------------------------------------------------
+// Export and import
+// ---------------------------------------------------------------------------
+
+export const EXPORT_FORMAT = 'awm-export';
+/** Bumped only for incompatible changes; additive optional fields never bump it. */
+export const EXPORT_VERSION = 1;
+/** Max tasks per import. */
+export const IMPORT_MAX_TASKS = 2000;
+/** Default body cap of `POST /api/projects/:id/import` (`AWM_IMPORT_MAX_BYTES`, 0 = off). */
+export const IMPORT_MAX_BYTES_DEFAULT = 10 * 1024 * 1024;
+
+export const EXPORT_TASK_FORMATS = ['json', 'csv'] as const;
+export const ExportTaskFormatSchema = z.enum(EXPORT_TASK_FORMATS);
+export type ExportTaskFormat = z.infer<typeof ExportTaskFormatSchema>;
+
+export const EXPORT_SCOPES = ['all', 'open', 'done'] as const;
+export const ExportScopeSchema = z.enum(EXPORT_SCOPES);
+export type ExportScope = z.infer<typeof ExportScopeSchema>;
+
+/** Readers ignore unknown keys (`.loose()`); every field a later ticket adds is optional. */
+export const ExportTaskSchema = z
+  .object({
+    /** The task's id on the exporting board; importers remap it, never reuse it as an id. */
+    ref: z.string().min(1),
+    /** Task key (`AWM-12`), informational: new keys come from the importing project's counter. */
+    key: z.string().nullable().optional(),
+    title: z.string(),
+    description: z.string().nullable().optional(),
+    status: StatusSchema,
+    priority: PrioritySchema.optional(),
+    estimate: EstimateSchema.nullable().optional(),
+    archived: z.boolean().optional(),
+    labels: z.array(z.string()).optional(),
+    milestone: z.string().nullable().optional(),
+    /** Refs of other exported tasks. */
+    blockedBy: z.array(z.string()).optional(),
+    /** Ref of the parent task; null when it is out of the export's scope. */
+    parentRef: z.string().nullable().optional(),
+    /** `YYYY-MM-DD`. */
+    dueDate: z.string().nullable().optional(),
+    position: z.number().optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+    completedAt: z.string().nullable().optional(),
+    /** Agent name, informational (not imported). */
+    assignee: z.string().nullable().optional(),
+    notes: z.string().nullable().optional(),
+    noteEntries: z
+      .array(
+        z
+          .object({
+            body: z.string(),
+            author: z.string().nullable().optional(),
+            createdAt: z.string().optional(),
+            subtaskIndex: z.number().int().min(0).optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    summary: z.object({ changed: z.string(), remaining: z.string() }).loose().nullable().optional(),
+    links: z
+      .object({
+        files: z.array(z.string()).optional(),
+        commits: z.array(z.string()).optional(),
+        prs: z.array(z.string()).optional(),
+      })
+      .loose()
+      .optional(),
+    externalRef: z.string().nullable().optional(),
+    subtasks: z
+      .array(
+        z
+          .object({
+            title: z.string(),
+            status: SubtaskStatusSchema.optional(),
+            estimate: EstimateSchema.nullable().optional(),
+            model: SubtaskModel.nullable().optional(),
+            notes: z.string().nullable().optional(),
+            files: z.array(z.string()).optional(),
+            commits: z.array(z.string()).optional(),
+          })
+          .loose(),
+      )
+      .optional(),
+    /** Only with `documents=true`: the latest version of each document. */
+    documents: z.array(z.object({ name: z.string(), content: z.string() }).loose()).optional(),
+  })
+  .loose();
+export type ExportTask = z.infer<typeof ExportTaskSchema>;
+
+export const ExportEnvelopeSchema = z
+  .object({
+    format: z.literal(EXPORT_FORMAT),
+    version: z.number().int().min(1),
+    exportedAt: z.string().optional(),
+    generator: z.object({ name: z.string(), version: z.string().optional(), protocolVersion: z.number().optional() }).loose().optional(),
+    project: z.object({ id: z.string().optional(), name: z.string(), key: z.string().nullable().optional() }).loose().optional(),
+    scope: ExportScopeSchema.optional(),
+    includeArchived: z.boolean().optional(),
+    counts: z.object({ tasks: z.number().int(), subtasks: z.number().int() }).loose().optional(),
+    labels: z.array(z.object({ name: z.string(), color: z.string().optional() }).loose()).optional(),
+    milestones: z
+      .array(
+        z
+          .object({ name: z.string(), description: z.string().nullable().optional(), dueDate: z.string().nullable().optional() })
+          .loose(),
+      )
+      .optional(),
+    /** Non-blocking relations between exported tasks (refs), once per pair; `duplicates` from the duplicate side. */
+    relations: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() }).loose()).optional(),
+    tasks: z.array(ExportTaskSchema),
+  })
+  .loose();
+export type ExportEnvelope = z.infer<typeof ExportEnvelopeSchema>;
+
+/** `GET /api/projects/:id/export/tasks` query. */
+export const ExportTasksQuery = z.object({
+  format: z.preprocess(emptyAsAbsent, ExportTaskFormatSchema.default('json')),
+  scope: z.preprocess(emptyAsAbsent, ExportScopeSchema.default('all')),
+  /** Include archived tasks (default true). */
+  includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().default(true)),
+  /** Include the latest version of each task document (default false). */
+  documents: z.preprocess(emptyAsAbsent, z.stringbool().default(false)),
+});
+export type ExportTasksQuery = z.output<typeof ExportTasksQuery>;
+
+export const IMPORT_SOURCES = ['awm-json', 'csv', 'trello'] as const;
+export const ImportSourceSchema = z.enum(IMPORT_SOURCES);
+export type ImportSource = z.infer<typeof ImportSourceSchema>;
+
+export const IMPORT_FIELDS = [
+  'title',
+  'description',
+  'status',
+  'priority',
+  'estimate',
+  'labels',
+  'milestone',
+  'blocked_by',
+  'ref',
+  'archived',
+  'notes',
+  'subtasks',
+  'external_ref',
+  'created_at',
+  'completed_at',
+  'summary_changed',
+  'summary_remaining',
+  'files',
+  'commits',
+  'prs',
+  // Added by later tickets; recognised now, ignored with a warning until they land.
+  'parent',
+  'due_date',
+  'sprint',
+  'criteria',
+  'key',
+] as const;
+/** A CSV column target: a base field, a later-ticket field or `field:<custom field name>`. */
+export const ImportFieldSchema = z.union([z.enum(IMPORT_FIELDS), z.string().regex(/^field:.{1,100}$/)]);
+export type ImportField = z.infer<typeof ImportFieldSchema>;
+
+export const ImportOptionsSchema = z.object({
+  fileName: z.string().max(300).optional(),
+  delimiter: z.enum([',', ';', '\t']).optional(),
+  /** CSV: the first row is a header (default true). */
+  hasHeader: z.boolean().optional(),
+  /** CSV: target per column INDEX; null = ignore. Overrides the detected mapping. */
+  columns: z.array(ImportFieldSchema.nullable()).max(500).optional(),
+  /** File value (case-insensitive) -> AWM value. */
+  statusMap: z.record(z.string(), StatusSchema).optional(),
+  priorityMap: z.record(z.string(), PrioritySchema).optional(),
+  /** Trello: list name -> status. */
+  listStatus: z.record(z.string(), StatusSchema).optional(),
+  /** Trello: include archived cards and lists (default false). */
+  includeClosed: z.boolean().optional(),
+  /** Trello: checklists become subtasks (default) or acceptance criteria. */
+  checklists: z.enum(['subtasks', 'criteria']).optional(),
+  /** Skip tasks whose title already exists in the project (default false). */
+  skipDuplicateTitles: z.boolean().optional(),
+  /** Default true. */
+  createLabels: z.boolean().optional(),
+  createMilestones: z.boolean().optional(),
+});
+export type ImportOptions = z.infer<typeof ImportOptionsSchema>;
+
+/** `POST /api/projects/:id/import` body. `dryRun: true` previews (the real pipeline, rolled back). */
+export const ImportRequest = z.object({
+  source: ImportSourceSchema,
+  content: z.string(),
+  dryRun: z.boolean(),
+  options: ImportOptionsSchema.optional(),
+});
+export type ImportRequest = z.infer<typeof ImportRequest>;
+
+export const IMPORT_PRESETS = ['awm', 'jira', 'asana', 'trello-csv', 'generic'] as const;
+export const ImportPresetSchema = z.enum(IMPORT_PRESETS);
+export type ImportPreset = z.infer<typeof ImportPresetSchema>;
+
+/** A warning or an error of an import; `row` is the 1-based file line when known. */
+export const ImportIssueSchema = z.object({ row: z.number().int().optional(), message: z.string() });
+export type ImportIssue = z.infer<typeof ImportIssueSchema>;
+export type ImportWarning = ImportIssue;
+export type ImportError = ImportIssue;
+
+export const ImportResultSchema = z.object({
+  source: ImportSourceSchema,
+  dryRun: z.boolean(),
+  /** false when there are errors: nothing was (or would be) written. */
+  ok: z.boolean(),
+  detected: z.object({ preset: ImportPresetSchema }).optional(),
+  /** CSV: one entry per column. */
+  columns: z
+    .array(z.object({ index: z.number().int(), header: z.string(), field: ImportFieldSchema.nullable(), sample: z.array(z.string()) }))
+    .optional(),
+  /** Distinct status values of the file (CSV column / Trello lists) and what they map to. */
+  statusValues: z.array(z.object({ value: z.string(), count: z.number().int(), mapsTo: StatusSchema.nullable() })).optional(),
+  counts: z.object({
+    rows: z.number().int(),
+    tasks: z.number().int(),
+    subtasks: z.number().int(),
+    byStatus: z.record(z.string(), z.number().int()),
+    labelsNew: z.array(z.object({ name: z.string(), color: LabelColorSchema })),
+    labelsExisting: z.number().int(),
+    milestonesNew: z.array(z.string()),
+    milestonesExisting: z.number().int(),
+    blockedByEdges: z.number().int(),
+    /** Parent links (`parentRef`) that will be / were set. */
+    parentLinks: z.number().int().optional(),
+    /** Relation edges (`relates` / `duplicates`) that will be / were created. */
+    relationEdges: z.number().int().optional(),
+    duplicateTitles: z.number().int(),
+    skipped: z.number().int(),
+  }),
+  /** First 20 tasks. */
+  sample: z.array(
+    z.object({
+      title: z.string(),
+      status: StatusSchema,
+      priority: PrioritySchema,
+      labels: z.array(z.string()),
+      milestone: z.string().nullable(),
+      subtasks: z.number().int(),
+    }),
+  ),
+  /** Max 100 items; `warningCount` is the total. */
+  warnings: z.array(ImportIssueSchema),
+  warningCount: z.number().int(),
+  errors: z.array(ImportIssueSchema),
+  errorCount: z.number().int(),
+  /** Only for a real run (`dryRun: false`, ok). */
+  created: z
+    .object({
+      tasks: z.number().int(),
+      subtasks: z.number().int(),
+      labels: z.number().int(),
+      milestones: z.number().int(),
+      /** First 200 ids. */
+      taskIds: z.array(z.string()),
+    })
+    .optional(),
+});
+export type ImportResult = z.infer<typeof ImportResultSchema>;

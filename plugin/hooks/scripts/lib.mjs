@@ -24,7 +24,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 31;
+export const PROTOCOL_VERSION = 32;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -711,6 +711,27 @@ export function labelsLine(labels, max = 10) {
   return `Labels: ${shown} — create_task labels: ["<name>"] tags a task.`;
 }
 
+/**
+ * `Fields: Severity (choice, required), Area (multi_choice) — create_task fields: {"<name>": value}.` for the
+ * project's custom fields (GET /api/projects/:id/fields: entries with `name`, `type`, `required`, `archivedAt`;
+ * archived ones are skipped; at most `max`, then `…`); '' when there are none or the value is not a list.
+ */
+export function fieldsLine(fields, max = 10) {
+  const live = (Array.isArray(fields) ? fields : []).filter(
+    (f) => f && typeof f.name === 'string' && f.name !== '' && !f.archivedAt,
+  );
+  if (live.length === 0) return '';
+  const shown =
+    live
+      .slice(0, max)
+      .map((f) => {
+        const tags = [typeof f.type === 'string' ? f.type : '', f.required ? 'required' : ''].filter(Boolean);
+        return tags.length ? `${f.name} (${tags.join(', ')})` : f.name;
+      })
+      .join(', ') + (live.length > max ? ', …' : '');
+  return `Fields: ${shown} — create_task fields: {"<name>": value}.`;
+}
+
 /** Sort rank of a task priority (`p0` urgent .. `p3` low); missing or unknown (older servers) = `p2`. */
 export function priorityRank(priority) {
   const i = ['p0', 'p1', 'p2', 'p3'].indexOf(priority);
@@ -751,7 +772,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once.`,
-    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open. Task lists (claimableTasks, list_tasks) have hasNotes, not the notes text: read notes, noteEntries and documents with get_task; list_tasks hides done tasks (status "done" / includeDone: true shows them) and cuts description to 300 chars (descriptionTruncated; full text in get_task). Take the highest-priority ready task (claimableTasks: yours first, then by priority; open tasks marked [p0] urgent / [p1] high). create_task(s) / update_task take priority p0..p3 (default p2; set it when the user states urgency, never inflate it) and labels = names from register_agent labels / the "Labels:" line (list_labels when the line is cut with "…"; never invent one: unknown names fail; set_label only when the user asks; update_task labels replaces the whole set: include the ones to keep). Planning: estimate the task and its steps (estimate S ~30m | M ~2h | L ~8h | XL ~1d or minutes; subtasks as {title, estimate, model}); get_task returns actualMinutes. Pick each step\'s model: haiku = mechanical (renames, version bumps, doc tweaks, running scripts), sonnet = regular implementation, opus = risky / cross-cutting / design-heavy; a result with modelWarning: set the missing ones with update_subtask model.',
+    '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open. Task lists (claimableTasks, list_tasks) have hasNotes, not the notes text: read notes, noteEntries and documents with get_task; list_tasks hides done tasks (status "done" / includeDone: true shows them) and cuts description to 300 chars (descriptionTruncated; full text in get_task). Take the highest-priority ready task (claimableTasks: yours first, then by priority; open tasks marked [p0] urgent / [p1] high). create_task(s) / update_task take priority p0..p3 (default p2; set it when the user states urgency, never inflate it) and labels = names from register_agent labels / the "Labels:" line (list_labels when the line is cut with "…"; never invent one: unknown names fail; set_label only when the user asks; update_task labels replaces the whole set: include the ones to keep). If register_agent returns fields (project custom fields), pass values as fields: {name: value} on create_task / create_tasks / update_task, or set one with set_field (choice values by option name; list_fields shows them); required fields must be given on create_task. Call define_field only when the user asks to define a field. Planning: estimate the task and its steps (estimate S ~30m | M ~2h | L ~8h | XL ~1d or minutes; subtasks as {title, estimate, model}); get_task returns actualMinutes. Pick each step\'s model: haiku = mechanical (renames, version bumps, doc tweaks, running scripts), sonnet = regular implementation, opus = risky / cross-cutting / design-heavy; a result with modelWarning: set the missing ones with update_subtask model.',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
     '5. Need a human decision: ask_human (taskId, question, options?, toUser? = a name from register_agent users to ask one person), then wait_for_answer (repeat on timeout) or keep working; read answers via get_task; cancel_question if no longer needed.',

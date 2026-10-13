@@ -59,8 +59,8 @@ export type WsDispatch = (path: string, headers: Record<string, string>) => Prom
 type WsReq = Extract<WsClientMessage, { type: 'req' }>;
 type WsRes = Extract<WsServerMessage, { type: 'res' }>;
 
-/** Paths never served over `req`: the socket itself and the push settings (non-JSON or not a plain read). */
-const RPC_DENIED = /^\/api\/(ws|push)(\/|$)/;
+/** Paths never served over `req`: the socket, the push settings (non-JSON or not a plain read) and the streamed full task export. */
+const RPC_DENIED = /^\/api\/(ws|push)(\/|$)|^\/api\/projects\/[^/?]+\/export\/tasks(\?|$)/;
 
 type Filter = { projects: '*' | Set<string>; hints: boolean };
 
@@ -272,7 +272,7 @@ export class WsHub {
   }
 
   private deliver(client: Client, seq: number, event: ServerEvent): void {
-    if (client.filter && passes(client.filter, event, this.visibleFor(client))) send(client.ws, { type: 'event', seq, event });
+    if (client.filter && passesClient(client.user, client.filter, event, this.visibleFor(client))) send(client.ws, { type: 'event', seq, event });
   }
 
   /** The project ids the client's user may see, cached for accessTtlMs. */
@@ -319,6 +319,20 @@ export function passes(filter: Filter, event: ServerEvent, visible: '*' | Set<st
   if (visible !== '*' && !visible.has(event.projectId)) return false;
   if (filter.projects === '*' || filter.projects.has(event.projectId)) return true;
   return filter.hints && event.type === 'activity.added' && event.activity !== undefined;
+}
+
+/**
+ * `passes` plus the per-user rule: `notification.changed` reaches only the sockets of its user,
+ * whatever the project filter; anonymous sockets never get it (CONTRACT "Watchers and notifications").
+ */
+export function passesClient(
+  user: Pick<RequestUser, 'id'> | null,
+  filter: Filter,
+  event: ServerEvent,
+  visible: '*' | Set<string> = '*',
+): boolean {
+  if (event.type === 'notification.changed') return event.userId !== undefined && user?.id === event.userId;
+  return passes(filter, event, visible);
 }
 
 /** The normalised `/api/...` path (+ query) of a `req`, or null when it leaves `/api/` (also after `..` resolution). */

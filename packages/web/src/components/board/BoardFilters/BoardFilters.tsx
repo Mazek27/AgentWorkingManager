@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { Agent, Label, Milestone } from '@awm/shared';
+import type { Agent, CustomField, Label, Milestone, SprintWithStats } from '@awm/shared';
 import { GroupSelect } from '@/components/board/GroupSelect';
 import { moreFiltersCount, type EpicOption } from '@/lib/tasks/projectTasks';
 import type { FilterChange, FilterCounts, UiFilters } from '@/lib/tasks/taskFilters';
+import { SprintProgressChip } from '@/components/sprints/SprintProgressChip';
+import { todayLocal } from '@/lib/sprints/sprints';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
@@ -16,7 +18,7 @@ export const BOARD_MORE_FILTERS_ID = 'board-more-filters';
 /**
  * Board filters (spec 2.3 / 3.1): the search box (`/`), the "Agent: all" and "Group: none" menus (Selects in the
  * secondary-button look) in the tab-bar right slot, plus a "More filters" disclosure that opens the rest of the filter bar
- * (milestone, epic, priority, labels, role, date range, orphaned, needs input, show archived, trash; no sort: the columns keep board
+ * (milestone, sprint, epic, priority, labels, role, custom fields, date range, orphaned, needs input, show archived, trash; no sort: the columns keep board
  * order) under the tab bar, so every URL filter stays
  * reachable. The disclosure opens by itself when a deep link activates one of those.
  */
@@ -25,7 +27,9 @@ export function BoardFilters({
   counts,
   agents,
   milestones = [],
+  sprints = [],
   labels = [],
+  fields,
   epics = [],
   onChange,
   trash,
@@ -34,7 +38,9 @@ export function BoardFilters({
   counts: FilterCounts;
   agents: Agent[];
   milestones?: Milestone[];
+  sprints?: SprintWithStats[];
   labels?: Label[];
+  fields?: readonly CustomField[];
   epics?: EpicOption[];
   onChange: FilterChange;
   trash?: { count: number; open: boolean; onToggle: () => void };
@@ -45,6 +51,13 @@ export function BoardFilters({
     if (more > 0) setOpen(true);
   }, [more]);
   const unknownAgent = filters.agent && filters.agent !== 'none' && !agents.some((a) => a.id === filters.agent);
+  // The sprint the filter names (`active` follows whichever sprint is active): its progress shows in the tab bar.
+  const chipSprint =
+    filters.sprint === 'active'
+      ? sprints.find((s) => s.state === 'active')
+      : filters.sprint && filters.sprint !== 'none'
+        ? sprints.find((s) => s.id === filters.sprint)
+        : undefined;
   const agentOptions = [
     { value: '', label: 'Agent: all' },
     { value: 'none', label: 'Agent: unassigned' },
@@ -55,6 +68,7 @@ export function BoardFilters({
   return (
     <>
       <TabBarSlot>
+        {chipSprint && <SprintProgressChip sprint={chipSprint} today={todayLocal()} />}
         <SearchBox value={filters.q} onChange={onChange} className="w-[200px]" placeholder="Search tasks  /" />
         <Select
           aria-label="Agent"
@@ -75,7 +89,9 @@ export function BoardFilters({
             counts={counts}
             agents={agents}
             milestones={milestones}
+            sprints={sprints}
             labels={labels}
+            fields={fields}
             epics={epics}
             onChange={onChange}
             hideStatus

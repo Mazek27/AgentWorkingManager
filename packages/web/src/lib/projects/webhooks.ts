@@ -48,6 +48,7 @@ const GROUP_OF: Record<string, string> = {
   decision: 'Project',
   label: 'Project',
   view: 'Project',
+  field: 'Project',
   user: 'Users',
   invite: 'Users',
 };
@@ -106,6 +107,8 @@ export interface WebhookFormState {
   headersMode: 'keep' | 'replace';
   headers: HeaderRow[];
   enabled: boolean;
+  /** Personal webhook of the signed-in user (only their routed notifications): no events / statuses. */
+  personal: boolean;
 }
 
 export function emptyForm(): WebhookFormState {
@@ -120,6 +123,7 @@ export function emptyForm(): WebhookFormState {
     headersMode: 'replace',
     headers: [],
     enabled: true,
+    personal: false,
   };
 }
 
@@ -135,6 +139,7 @@ export function formFromWebhook(w: Webhook): WebhookFormState {
     headersMode: 'keep',
     headers: w.headerNames.map((name) => ({ name, value: '' })),
     enabled: w.enabled,
+    personal: w.userId !== null,
   };
 }
 
@@ -146,7 +151,7 @@ export function formProblems(s: WebhookFormState, editing: boolean): string[] {
   if (!s.name.trim()) problems.push('Name is required.');
   if (!editing && !s.url.trim()) problems.push('URL is required.');
   if (s.url.trim() && !/^https?:\/\//i.test(s.url.trim())) problems.push('URL must start with http:// or https://.');
-  if (s.events.length === 0) problems.push('Pick at least one event.');
+  if (!s.personal && s.events.length === 0) problems.push('Pick at least one event.');
   if (s.secretMode === 'set' && s.secret !== '' && s.secret.length < WEBHOOK_SECRET_MIN) {
     problems.push(`The secret needs at least ${WEBHOOK_SECRET_MIN} characters.`);
   }
@@ -174,6 +179,17 @@ const sameSet = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length 
 /** `POST /api/projects/:id/webhooks` body. */
 export function toCreateInput(s: WebhookFormState): CreateWebhookInput {
   const headers = headerRecord(s.headers);
+  if (s.personal) {
+    return {
+      name: s.name.trim(),
+      url: s.url.trim(),
+      format: s.format,
+      personal: true,
+      ...(s.secretMode === 'set' && s.secret ? { secret: s.secret } : {}),
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      enabled: s.enabled,
+    };
+  }
   return {
     name: s.name.trim(),
     url: s.url.trim(),
@@ -300,6 +316,7 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'project.visibility_changed': 'project visibility',
   'user.invited': 'invites',
   'invite.accepted': 'accepted invites',
+  'project.imported': 'imports',
   'decision.proposed': 'proposed decisions',
   'decision.accepted': 'accepted decisions',
   'decision.rejected': 'rejected decisions',
@@ -308,6 +325,9 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'label.created': 'new labels',
   'label.updated': 'label edits',
   'label.deleted': 'deleted labels',
+  'field.created': 'new fields',
+  'field.updated': 'field edits',
+  'field.deleted': 'deleted fields',
   'view.created': 'new views',
   'view.updated': 'view edits',
   'view.deleted': 'deleted views',
@@ -357,8 +377,8 @@ export function lastDeliveryText(last: Webhook['lastDelivery'], now: number = Da
 }
 
 /** The meta line of a webhook card: `3 events · questions, blocked, done · last delivery HTTP 200, 4m ago`. */
-export function webhookMetaLine(w: Pick<Webhook, 'events' | 'toStatuses' | 'lastDelivery'>, now: number = Date.now()): string {
-  return `${eventsSummary(w)} · ${lastDeliveryText(w.lastDelivery, now)}`;
+export function webhookMetaLine(w: Pick<Webhook, 'events' | 'toStatuses' | 'lastDelivery'> & { userId?: string | null }, now: number = Date.now()): string {
+  return `${w.userId ? 'my notifications' : eventsSummary(w)} · ${lastDeliveryText(w.lastDelivery, now)}`;
 }
 
 /** `HTTP 404 · channel_not_found` of a delivery row (the "Recent deliveries" grid of a disabled card). */

@@ -43,8 +43,11 @@ export function withoutUndoData(payload: Record<string, unknown>): Record<string
 
 export type ActivityService = ReturnType<typeof createActivityService>;
 
-/** Called by `record` right after the insert, inside the caller's transaction (e.g. the webhook outbox). */
-export type ActivityRecordedHook = (row: Activity) => void;
+/**
+ * Called by `record` right after the insert, inside the caller's transaction (e.g. the webhook outbox, auto-watch,
+ * the notification router), in registration order. `opts` are the options of that `record` call (`isNew`).
+ */
+export type ActivityRecordedHook = (row: Activity, opts: RecordActivityOptions) => void;
 
 // rowid breaks ties between rows written in the same millisecond.
 const rowid = sql<number>`${activity}.rowid`;
@@ -124,7 +127,7 @@ export function createActivityService(ctx: ServiceContext) {
         })
         .returning()
         .get();
-      for (const hook of hooks) hook(row);
+      for (const hook of hooks) hook(row, opts);
       if (opts.emit === false) return row;
       const hint = hintFor(row, opts);
       ctx.emit({

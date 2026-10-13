@@ -16,6 +16,7 @@ const ProjectsPage = lazy(() => import('@/pages/ProjectsPage').then((m) => ({ de
 const OverviewPage = lazy(() => import('@/pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const InboxPage = lazy(() => import('@/pages/InboxPage').then((m) => ({ default: m.InboxPage })));
 const AgentsPage = lazy(() => import('@/pages/AgentsPage').then((m) => ({ default: m.AgentsPage })));
+const NotificationSettingsPage = lazy(() => import('@/pages/NotificationSettingsPage').then((m) => ({ default: m.NotificationSettingsPage })));
 const UsersPage = lazy(() => import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 const ProjectLayout = lazy(() => import('@/components/shell/ProjectLayout').then((m) => ({ default: m.ProjectLayout })));
 const BoardPage = lazy(() => import('@/pages/project/BoardPage').then((m) => ({ default: m.BoardPage })));
@@ -23,6 +24,7 @@ const ListPage = lazy(() => import('@/pages/project/ListPage').then((m) => ({ de
 const GraphPage = lazy(() => import('@/pages/project/GraphPage').then((m) => ({ default: m.GraphPage })));
 const TaskPage = lazy(() => import('@/pages/TaskPage').then((m) => ({ default: m.TaskPage })));
 const MilestonesPage = lazy(() => import('@/pages/project/MilestonesPage').then((m) => ({ default: m.MilestonesPage })));
+const SprintsPage = lazy(() => import('@/pages/project/SprintsPage').then((m) => ({ default: m.SprintsPage })));
 const TimelinePage = lazy(() => import('@/pages/project/TimelinePage').then((m) => ({ default: m.TimelinePage })));
 const MetricsPage = lazy(() => import('@/pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));
 const NotesPage = lazy(() => import('@/pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
@@ -82,12 +84,14 @@ export default function App() {
                   <Route path="/inbox" element={page(<InboxPage />)} />
                   <Route path="/agents" element={page(<AgentsPage />)} />
                   <Route path="/users" element={page(<UsersPage />)} />
+                  <Route path="/settings/notifications" element={page(<NotificationSettingsPage />)} />
                   <Route path="/webhooks" element={<Navigate to="/" replace />} />
                   <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
                     <Route index element={page(<BoardPage />)} />
                     <Route path="list" element={page(<ListPage />)} />
                     <Route path="graph" element={page(<GraphPage />)} />
                     <Route path="milestones" element={page(<MilestonesPage />)} />
+                    <Route path="sprints" element={page(<SprintsPage />)} />
                     <Route path="timeline" element={page(<TimelinePage />)} />
                     <Route path="metrics" element={page(<MetricsPage />)} />
                     <Route path="notes" element={page(<NotesPage />)} />
