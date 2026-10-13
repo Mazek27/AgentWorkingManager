@@ -60,6 +60,10 @@ function fakeGitHub(repo = 'octo/demo') {
       if (i.pr) throw new GitHubError(`#${number} is a pull request`, 'pull_request');
       return strip(i);
     }),
+    listPullRequests: vi.fn(async () => {
+      check();
+      return { notModified: false as const, etag: null, prs: [] };
+    }),
     createIssue: vi.fn(async (r, input) => {
       if (state.gate) await state.gate;
       check();

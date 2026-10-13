@@ -64,8 +64,11 @@ export function cleanRootPaths(input: readonly string[], rootPath: string | null
   return out.slice(0, ROOT_PATHS_MAX);
 }
 
-/** Project columns of the API (`next_task_number` is the server's task counter, never exposed). */
-const { nextTaskNumber: _nextTaskNumber, ...projectColumns } = getTableColumns(projects);
+/**
+ * Project columns of the API (`next_task_number` is the server's task counter and `pr_sync_etag` the PR key sync's
+ * cache validator, never exposed).
+ */
+const { nextTaskNumber: _nextTaskNumber, prSyncEtag: _prSyncEtag, ...projectColumns } = getTableColumns(projects);
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -175,6 +178,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           | 'wipLimit'
           | 'prMergeAction'
           | 'gates'
+          | 'prKeyMatch'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -217,6 +221,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       if (input.reviewRequired !== undefined && input.reviewRequired !== cur.reviewRequired) {
         patch.reviewRequired = input.reviewRequired;
       }
+      if (input.prKeyMatch !== undefined && input.prKeyMatch !== cur.prKeyMatch) patch.prKeyMatch = input.prKeyMatch;
       if (input.prMergeAction !== undefined && input.prMergeAction !== cur.prMergeAction) {
         // `in_review` needs the review gate (after this update); `done` under the gate is applied as in_review.
         if (input.prMergeAction === 'in_review' && !(patch.reviewRequired ?? cur.reviewRequired)) {
