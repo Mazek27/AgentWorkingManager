@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { GithubIssueSummary, GithubStatus, ImportGithubIssuesInput, ImportGithubIssuesResult, TaskDetail } from '@awm/shared';
+import type { GithubIssueSummary, GithubStatus, ImportGithubIssuesInput, ImportGithubIssuesResult, SyncPrsResult, TaskDetail } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -72,6 +72,19 @@ export function useUnlinkExternalRef() {
     onSettled: (_data, _err, vars) => {
       invalidateTask(qc, vars.projectId, vars.taskId);
       void qc.invalidateQueries({ queryKey: keys.githubIssuesOf(vars.projectId) });
+    },
+  });
+}
+
+/** "Sync PRs": links the repository's recent PRs to tasks by key (`POST /api/projects/:id/prs/sync`). */
+export function useSyncProjectPrs(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch<SyncPrsResult>(`/api/projects/${encodeURIComponent(projectId)}/prs/sync`, { method: 'POST', ...jsonBody({}) }),
+    onSettled: () => {
+      invalidateForEvent(qc, { type: 'task.changed', projectId });
+      invalidateForEvent(qc, { type: 'activity.added', projectId });
+      invalidateForEvent(qc, { type: 'project.changed', projectId });
     },
   });
 }
