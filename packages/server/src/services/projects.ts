@@ -175,6 +175,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           | 'definitionOfDone'
           | 'agentCleanup'
           | 'reviewRequired'
+          | 'requireCriteria'
           | 'wipLimit'
           | 'prMergeAction'
           | 'gates'
@@ -220,6 +221,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       if (input.wipLimit !== undefined && input.wipLimit !== cur.wipLimit) patch.wipLimit = input.wipLimit;
       if (input.reviewRequired !== undefined && input.reviewRequired !== cur.reviewRequired) {
         patch.reviewRequired = input.reviewRequired;
+      }
+      if (input.requireCriteria !== undefined && input.requireCriteria !== cur.requireCriteria) {
+        patch.requireCriteria = input.requireCriteria;
       }
       if (input.prKeyMatch !== undefined && input.prKeyMatch !== cur.prKeyMatch) patch.prKeyMatch = input.prKeyMatch;
       if (input.prMergeAction !== undefined && input.prMergeAction !== cur.prMergeAction) {

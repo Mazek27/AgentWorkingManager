@@ -14,7 +14,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 33 as const;
+export const AWM_PROTOCOL_VERSION = 34 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -103,6 +103,22 @@ export const WIP_LIMIT_MAX = 100;
 export const TASK_SORTS = ['position', 'priority', 'due'] as const;
 export const TaskSortSchema = z.enum(TASK_SORTS);
 export type TaskSort = z.infer<typeof TaskSortSchema>;
+
+/**
+ * A custom field named in a `sort` / `group` URL value: `field:<fieldId>` (CONTRACT "Custom fields", "Sort and group
+ * by a field"). Field ids are nanoids.
+ */
+export type FieldRef = `field:${string}`;
+const FIELD_REF_RE = /^field:[A-Za-z0-9_-]{1,64}$/;
+export const isFieldRef = (v: unknown): v is FieldRef => typeof v === 'string' && FIELD_REF_RE.test(v);
+export const FieldRefSchema = z.custom<FieldRef>(isFieldRef, { message: 'expected field:<fieldId>' });
+export const fieldRef = (fieldId: string): FieldRef => `field:${fieldId}`;
+/** The field id of a `field:<fieldId>` value, else null. */
+export const fieldRefId = (v: string | null | undefined): string | null => (isFieldRef(v) ? v.slice('field:'.length) : null);
+
+/** `GET /tasks/page` `sort`: a built-in order or `field:<fieldId>` (a custom field's value, see "Pagination"). */
+export type TaskPageSort = TaskSort | FieldRef;
+export const TaskPageSortSchema = z.union([TaskSortSchema, FieldRefSchema]);
 
 // ---------------------------------------------------------------------------
 // Estimates (CONTRACT "Estimates and actual time")
@@ -705,6 +721,11 @@ export const ProjectSchema = z.object({
    * Edited over REST / UI only; false = no `in_review` status.
    */
   reviewRequired: z.boolean(),
+  /**
+   * Acceptance criteria gate (CONTRACT "Acceptance criteria"): true = an agent's update_task done / in_review is
+   * rejected while the task has unticked criteria; false = only criteriaWarning. Edited over REST / UI only; absent (older payloads) = false.
+   */
+  requireCriteria: z.boolean().default(false),
   /** Gates before push / PR / merge (CONTRACT "Gates"); edited over REST / UI only, commands by an admin only. */
   gates: ProjectGatesSchema,
   /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
@@ -879,6 +900,48 @@ export const SubtaskSchema = z.object({
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
+// ---------------------------------------------------------------------------
+// Acceptance criteria (CONTRACT "Acceptance criteria")
+
+/** Max length of an acceptance criterion's text. */
+export const CRITERION_TEXT_MAX = 500;
+/** Max acceptance criteria per task. */
+export const MAX_CRITERIA_PER_TASK = 50;
+/** The text of one acceptance criterion (trimmed). */
+export const CriterionText = z.string().trim().min(1).max(CRITERION_TEXT_MAX);
+/** Acceptance criteria texts of a create input (also reused by template criteria). */
+export const CriteriaTexts = z.array(CriterionText).max(MAX_CRITERIA_PER_TASK);
+
+/** One acceptance criterion of a task: an observable condition that must hold for the task to be done. */
+export const CriterionSchema = z.object({
+  id: Id,
+  taskId: Id,
+  text: z.string().min(1),
+  /** Ticked: verified to hold. */
+  done: z.boolean(),
+  position: z.number().int(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Criterion = z.infer<typeof CriterionSchema>;
+
+/** Acceptance criteria ticked / total of a task; `{total: 0, done: 0}` when it has none. */
+export const CriteriaCountsSchema = z.object({
+  total: z.number().int(),
+  done: z.number().int(),
+});
+export type CriteriaCounts = z.infer<typeof CriteriaCountsSchema>;
+
+/** `POST /api/tasks/:id/criteria`: appends unticked criteria after the existing ones. */
+export const AddCriteriaInput = z.object({ texts: CriteriaTexts.min(1) });
+export type AddCriteriaInput = z.infer<typeof AddCriteriaInput>;
+
+/** `PATCH /api/criteria/:id`: edits the text and / or ticks / unticks (at least one field). */
+export const UpdateCriterionInput = z
+  .object({ text: CriterionText.optional(), done: z.boolean().optional() })
+  .refine((v) => v.text !== undefined || v.done !== undefined, { message: 'Nothing to update: pass text and / or done' });
+export type UpdateCriterionInput = z.infer<typeof UpdateCriterionInput>;
+
 export const SubtaskCountsSchema = z.object({
   total: z.number().int(),
   todo: z.number().int(),
@@ -1052,6 +1115,13 @@ export const MAX_FIELD_OPTIONS = 50;
 export const FIELD_TEXT_MAX = 2000;
 /** Max options picked in one multi-choice value. */
 export const MAX_MULTI_CHOICE = 20;
+/** Field types the paged list can sort by (`sort=field:<id>`); a multi-choice value has no single sort key. */
+export const SORTABLE_FIELD_TYPES = ['text', 'number', 'date', 'choice', 'boolean'] as const satisfies readonly FieldType[];
+export const isSortableFieldType = (type: FieldType): boolean => (SORTABLE_FIELD_TYPES as readonly string[]).includes(type);
+/** Field types the board can group by (`group=field:<id>`, one swimlane per option / true / false + one for no value). */
+export const GROUPABLE_FIELD_TYPES = ['choice', 'boolean'] as const satisfies readonly FieldType[];
+export const isGroupableFieldType = (type: FieldType): type is (typeof GROUPABLE_FIELD_TYPES)[number] =>
+  type === 'choice' || type === 'boolean';
 /** Max clauses of the `fields` task filter. */
 export const FIELD_FILTER_MAX = 5;
 
@@ -1331,6 +1401,12 @@ export type ViewQueryKey = (typeof VIEW_QUERY_KEYS)[number];
 export const BOARD_GROUPS = ['none', 'agent', 'priority', 'label', 'milestone'] as const;
 export const BoardGroupSchema = z.enum(BOARD_GROUPS);
 export type BoardGroup = z.infer<typeof BoardGroupSchema>;
+/**
+ * A `group` URL value: a built-in grouping or `field:<fieldId>` (a live choice / boolean custom field,
+ * `GROUPABLE_FIELD_TYPES`; the web falls back to `none` for an unknown, archived or other-typed field).
+ */
+export type BoardGrouping = BoardGroup | FieldRef;
+export const BoardGroupingSchema = z.union([BoardGroupSchema, FieldRefSchema]);
 /** Flat object of URL params (string values); unknown keys are rejected. */
 export const ViewQuerySchema = z.partialRecord(z.enum(VIEW_QUERY_KEYS), z.string().max(500));
 export type ViewQuery = z.infer<typeof ViewQuerySchema>;
@@ -1442,6 +1518,8 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
    * of its subtasks; null when neither exists. MCP results omit it while null.
    */
   actualMinutes: z.number().int().nonnegative().nullable(),
+  /** Acceptance criteria ticked / total; {0,0} when none (CONTRACT "Acceptance criteria"). */
+  criteriaCounts: CriteriaCountsSchema,
   /**
    * Epic progress (CONTRACT "Parent tasks (epics)"): live direct children, archived ones counted as done; `{0, 0}` for
    * a task without children. MCP results omit it while `total` is 0.
@@ -1523,6 +1601,9 @@ export const ACTIVITY_TYPES = [
   'view.updated',
   'view.deleted',
   'task.returned',
+  'criterion.added',
+  'criterion.updated',
+  'criterion.removed',
   'field.created',
   'field.updated',
   'field.deleted',
@@ -2569,6 +2650,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
   prStatuses: z.array(PrStatusSchema).default([]),
   subtasks: z.array(SubtaskSchema),
+  /** Acceptance criteria (CONTRACT "Acceptance criteria"), in position order; only on the detail. */
+  criteria: z.array(CriterionSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
   blockedByTasks: z.array(TaskRefSchema),
@@ -2716,6 +2799,8 @@ export const UpdateProjectInput = z.object({
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
   reviewRequired: z.boolean().optional(),
+  /** Turns the acceptance criteria gate on / off (CONTRACT "Acceptance criteria"). */
+  requireCriteria: z.boolean().optional(),
   /**
    * Merged into the project's gate settings (CONTRACT "Gates"; arrays replace). Changing `buildCommand` /
    * `testCommand` needs an admin (or the local owner) and no agent: 403 otherwise.
@@ -2804,6 +2889,11 @@ export const RegisterAgentResultSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */
   reviewRequired: z.boolean(),
+  /**
+   * The project's acceptance criteria gate: true = update_task done / in_review is rejected while the task has
+   * unticked criteria (tick verified ones with update_criterion first).
+   */
+  requireCriteria: z.boolean().default(false),
   /** The project's gate settings (CONTRACT "Gates"): what the plugin checks before git push / gh pr create / gh pr merge. */
   gates: ProjectGatesSchema,
   /** Names of the active users (CONTRACT "Users", sorted); pass one as ask_human `toUser`. [] = no named users. */
@@ -3184,8 +3274,11 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
   orphaned: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Only tasks with open questions (`openQuestions > 0`). Default false. */
   needsInput: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
-  /** `position` (board order, default), `priority` or `due` (then board order); the cursor is bound to the sort. */
-  sort: z.preprocess(emptyAsAbsent, TaskSortSchema.default('position')),
+  /**
+   * `position` (board order, default), `priority` or `due` (then board order), or `field:<fieldId>` (the value of a
+   * live, sortable custom field ascending, tasks without one last, then board order); the cursor is bound to the sort.
+   */
+  sort: z.preprocess(emptyAsAbsent, TaskPageSortSchema.default('position')),
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
 
@@ -3384,6 +3477,11 @@ export const TaskIndexEntrySchema = z.object({
   milestoneId: Id.nullable(),
   /** The task's label ids in the order of `TaskWithCounts.labels` (name, then id), [] when none (swimlane row counts in the web). */
   labelIds: z.array(Id),
+  /**
+   * Values of the live groupable custom fields (`GROUPABLE_FIELD_TYPES`: choice = option id, boolean) by field id,
+   * only fields with a value (field swimlane row counts in the web). Absent on servers older than field grouping.
+   */
+  fields: z.record(Id, z.union([z.string(), z.boolean()])).optional(),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 
@@ -3466,6 +3564,8 @@ export const CreateTaskInput = z.object({
   status: StatusSchema.optional(),
   /** Step titles, or `{title, estimate, model}` for a step with an estimate and / or a model. */
   subtasks: z.array(SubtaskSpecSchema).max(100).optional(),
+  /** Acceptance criteria texts, created unticked, before a template's. */
+  criteria: CriteriaTexts.optional(),
   agentId: Id.optional(),
   /** Ids of tasks (same project) that must be done before this task can start. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),

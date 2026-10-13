@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { BoardGroup, Priority } from '@awm/shared';
+import { isFieldRef, type BoardGrouping, type Priority } from '@awm/shared';
 import { LabelChip } from '@/components/labels/LabelChip';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -12,11 +12,14 @@ import { cn } from '@/lib/utils';
 export const SWIMLANE_GRID =
   'grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]';
 
-/** DOM id of a row's cells (`aria-controls` of its chevron); lane keys only hold `[a-z0-9:_-]`. */
+/** DOM id of a row's cells (`aria-controls` of its chevron); lane keys only hold `[A-Za-z0-9.:_-]`. */
 export const laneBodyId = (key: string) => `swimlane-${key.replace(/[^A-Za-z0-9_-]/g, '-')}`;
 
-/** The row's title: agent / milestone name, a priority chip, a label chip (plain text for the null lanes). */
-function LaneTitle({ group, lane }: { group: BoardGroup; lane: Lane }) {
+/**
+ * The row's title: agent / milestone name, a priority chip, a label chip, a choice option chip (option colour),
+ * `Yes` / `No` (plain text for the null lanes).
+ */
+function LaneTitle({ group, lane }: { group: BoardGrouping; lane: Lane }) {
   if (group === 'priority' && lane.value) {
     const style = PRIORITY_STYLE[lane.value as Priority];
     return (
@@ -28,7 +31,7 @@ function LaneTitle({ group, lane }: { group: BoardGroup; lane: Lane }) {
       </span>
     );
   }
-  if (group === 'label' && lane.value && lane.tone) return <LabelChip label={{ name: lane.title, color: lane.tone }} />;
+  if ((group === 'label' || isFieldRef(group)) && lane.value && lane.tone) return <LabelChip label={{ name: lane.title, color: lane.tone }} />;
   return <span className="truncate">{lane.title}</span>;
 }
 
@@ -44,7 +47,7 @@ export function SwimlaneRow({
   onToggle,
   children,
 }: {
-  group: BoardGroup;
+  group: BoardGrouping;
   lane: Lane;
   /** Some visible column has more pages: a count that is not `lane.exact` is a lower bound. */
   partial: boolean;

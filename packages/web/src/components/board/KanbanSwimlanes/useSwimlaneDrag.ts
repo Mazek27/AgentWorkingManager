@@ -12,9 +12,9 @@ import {
   type DragStartEvent,
   type UniqueIdentifier,
 } from '@dnd-kit/core';
-import type { BoardGroup, TaskWithCounts, UpdateTaskInput } from '@awm/shared';
+import type { BoardGrouping, TaskWithCounts, UpdateTaskInput } from '@awm/shared';
 import { useUpdateTask } from '@/api/queries';
-import { dropPatch, parseCardId, parseCellId, parseLaneKey, type DropResult } from '@/lib/tasks/swimlanes';
+import { dropPatch, parseCardId, parseCellId, parseLaneKey, type DropResult, type LaneContext } from '@/lib/tasks/swimlanes';
 import { statusLabel } from '@/lib/tasks/status';
 import type { PendingDrops } from './pending';
 
@@ -32,12 +32,17 @@ export const swimlaneCollision: CollisionDetection = (args) => {
   return hits.length > 0 ? hits : closestCorners(args);
 };
 
-/** What dropping `active` on cell `cellDndId` would do (null = nothing to do / not a cell). */
-export function dropFor(group: BoardGroup, active: ActiveCard, cellDndId: UniqueIdentifier): DropResult {
+/** What dropping `active` on cell `cellDndId` would do (null = nothing to do / not a cell); `ctx.fields` for a field grouping. */
+export function dropFor(
+  group: BoardGrouping,
+  active: ActiveCard,
+  cellDndId: UniqueIdentifier,
+  ctx: Pick<LaneContext, 'fields'> = {},
+): DropResult {
   const cell = parseCellId(String(cellDndId));
   const lane = cell && parseLaneKey(cell.laneKey);
   if (!cell || !lane) return null;
-  return dropPatch(group, active.task, active.laneValue, lane.value, cell.status);
+  return dropPatch(group, active.task, active.laneValue, lane.value, cell.status, ctx);
 }
 
 /**
@@ -49,12 +54,15 @@ export function dropFor(group: BoardGroup, active: ActiveCard, cellDndId: Unique
 export function useSwimlaneDrag({
   projectId,
   group,
+  fields,
   byId,
   laneTitle,
   announce,
 }: {
   projectId: string;
-  group: BoardGroup;
+  group: BoardGrouping;
+  /** The project's custom fields (a field grouping's drop rules). */
+  fields?: LaneContext['fields'];
   byId: ReadonlyMap<string, TaskWithCounts>;
   laneTitle: (laneKey: string) => string;
   /** Text for the board's polite live region and notice line (refusals). */
@@ -105,7 +113,7 @@ export function useSwimlaneDrag({
     const card = active ?? activeFrom(a.id);
     setActive(null);
     if (!card || !over) return;
-    const result = dropFor(group, card, over.id);
+    const result = dropFor(group, card, over.id, { fields });
     if (!result) return;
     if ('refuse' in result) {
       announce(`Cannot drop "${card.task.title}" in ${cellName(over.id) ?? 'that cell'}: ${result.refuse}.`, true);
@@ -133,14 +141,14 @@ export function useSwimlaneDrag({
           const name = over ? cellName(over.id) : null;
           if (!name) return undefined;
           const card = activeFrom(a.id);
-          const result = card ? dropFor(group, card, over!.id) : null;
+          const result = card ? dropFor(group, card, over!.id, { fields }) : null;
           const refused = result && 'refuse' in result ? ` Cannot drop here: ${result.refuse}.` : '';
           return `Task "${titleOf(a.id)}" is over ${name}.${refused}`;
         },
         onDragEnd: ({ active: a, over }) => {
           const name = over ? cellName(over.id) : null;
           const card = activeFrom(a.id);
-          const result = card && over ? dropFor(group, card, over.id) : null;
+          const result = card && over ? dropFor(group, card, over.id, { fields }) : null;
           if (result && 'refuse' in result) return `Cannot drop task "${titleOf(a.id)}": ${result.refuse}.`;
           return name && result ? `Dropped task "${titleOf(a.id)}" in ${name}.` : 'Dropped; nothing changed.';
         },

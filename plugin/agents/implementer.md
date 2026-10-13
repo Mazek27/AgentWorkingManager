@@ -22,6 +22,7 @@ While you work:
 
 Finish:
 
+- Acceptance criteria (`criteria` on `get_task`): tick each one you verified with `update_criterion` `done: true`, never one you did not check; name the others in your report.
 - Own task: `update_task` with status "done" (or "in_review" when the project requires review), `summary` {changed, files, remaining} and `dodConfirmed` with the Definition-of-Done ids you verified. That handoff is what the orchestrator reads; `remaining` lists real follow-up work only.
 - Subtask: `update_subtask` status "done" (or "blocked" with a note saying why). The plugin records your final message on the subtask.
 - If you stop early: `release_task` with a note (own task), or set the subtask "blocked" with a note.

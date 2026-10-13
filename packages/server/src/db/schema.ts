@@ -80,6 +80,8 @@ export const projects = sqliteTable('projects', {
   wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
+  /** Acceptance criteria gate (CONTRACT "Acceptance criteria"): agents cannot finish while criteria are unticked; false = warn only. */
+  requireCriteria: integer('require_criteria', { mode: 'boolean' }).notNull().default(false),
   /** Gate settings: JSON ProjectGates (CONTRACT "Gates"); the DDL default is DEFAULT_PROJECT_GATES (off). */
   gates: text('gates', { mode: 'json' })
     .$type<ProjectGates>()
@@ -470,6 +472,26 @@ export const subtasks = sqliteTable(
     model: text('model', { enum: SUBTASK_MODELS }),
   },
   (t) => [index('subtasks_task_idx').on(t.taskId)],
+);
+
+/**
+ * Acceptance criteria of a task (CONTRACT "Acceptance criteria"): a checklist of observable conditions for done, in
+ * `position` order. Removed with their task (CASCADE); hard-deleted on their own (no trash).
+ */
+export const taskCriteria = sqliteTable(
+  'task_criteria',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    done: integer('done', { mode: 'boolean' }).notNull().default(false),
+    position: integer('position').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('task_criteria_task_idx').on(t.taskId, t.position)],
 );
 
 /**
