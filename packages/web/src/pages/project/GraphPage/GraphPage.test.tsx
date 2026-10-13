@@ -7,7 +7,7 @@ import { keys } from '@/api/keys';
 import type { ProjectOutletContext } from '@/components/shell/ProjectLayout';
 import { graphTask } from '@/test/graphFixtures';
 import { renderStatic } from '@/test/renderStatic';
-import { GraphPage } from './GraphPage';
+import { GraphPage, refocusSelector } from './GraphPage';
 
 const project: Project = {
   id: 'p1',
@@ -79,6 +79,36 @@ describe('GraphPage', () => {
     expect(html).toContain('<p role="status" class="sr-only"></p>');
   });
 
+  it('draws the nodes as HTML boxes inside the data-graph group: link + handle each, what drag, drop and refocus look up', () => {
+    const html = page('/projects/p1/graph', [[keys.tasks('p1'), tasks]]);
+    const graph = html.slice(html.indexOf('<div role="group" aria-label="Dependency graph" data-graph=""'), html.indexOf('>Unlinked tasks</h2>'));
+    expect(graph).not.toBe('');
+    for (const id of ['b', 'c']) {
+      // `nodeIdAt` (closest('[data-node-id]')) finds the box; the box holds the task link and the keyboard-pick handle.
+      expect(graph).toMatch(new RegExp(`<div data-node-id="${id}"[^>]*class="absolute"[^>]*><a href="/projects/p1/tasks/${id}"`));
+      expect(graph).toMatch(new RegExp(`<span data-handle="${id}" role="button" tabindex="0" aria-pressed="false"`));
+    }
+    expect(graph).not.toContain('foreignObject');
+  });
+
+  it('builds the refocus selectors: the graph node link after a save, any node or row link after a cancel', () => {
+    expect(refocusSelector('b', true)).toBe('[data-graph] [data-node-id="b"] a');
+    expect(refocusSelector('lone', false)).toBe('[data-node-id="lone"] a');
+    expect(refocusSelector('a"b\\c', false)).toBe('[data-node-id="a\\"b\\\\c"] a');
+    // The rendered markup has what the selectors name: a [data-graph] ancestor > [data-node-id] > <a>, and an
+    // unlinked row [data-node-id] > <a>.
+    const html = page('/projects/p1/graph', [[keys.tasks('p1'), tasks]]);
+    expect(html).toMatch(/data-graph=""[^>]*>[^]*<div data-node-id="b"[^>]*><a href=/);
+    expect(html).toMatch(/<li data-node-id="lone"[^>]*><a [^>]*href="\/projects\/p1\/tasks\/lone"/);
+  });
+
+  it('every graph node and unlinked row has a keyboard pick button (keyboard connect)', () => {
+    // Static markup cannot press Enter: the pick-mode label of a node is checked in the GraphNodeCard test.
+    const html = page('/projects/p1/graph', [[keys.tasks('p1'), tasks]]);
+    for (const id of ['b', 'c', 'lone']) expect(html).toContain(`data-handle="${id}" role="button" tabindex="0"`);
+    expect(html).toContain('aria-label="Drag, or press Enter, to make another task wait for this one"');
+  });
+
   it('shows done tasks with ?done=1', () => {
     const html = page('/projects/p1/graph?done=1', [[keys.tasks('p1'), tasks]]);
     expect(html).toContain('aria-label="#a Schema (Done)"');
@@ -91,7 +121,7 @@ describe('GraphPage', () => {
       [[...keys.tasks('p1'), { milestone: 'm1' }], [graphTask('x', { title: 'In v1', milestoneId: 'm1' })]],
       [keys.milestones('p1'), milestones],
     ]);
-    expect(html).toMatch(/row-start-1 min-w-0 truncate"><span[^>]*>v1\.0</);
+    expect(html).toMatch(/row-start-1 min-w-0 truncate"><span[^>]*>Milestone: v1\.0</);
     expect(html).toContain('In v1');
   });
 
@@ -124,19 +154,19 @@ describe('GraphPage', () => {
       const html = page('/projects/p1/graph', data);
       expect(html).toContain('data-relation="lone-&gt;c"');
       expect(html).toContain('aria-label="Dependency graph with relations"');
-      expect(html).toMatch(/aria-pressed="true"[^>]*>Relations</);
+      expect(html).toMatch(/aria-pressed="true"[^>]*>Show relations</);
       expect(html).not.toContain('Unlinked tasks');
     });
 
     it('hides them with ?rel=0 (toggle stays, off)', () => {
       const html = page('/projects/p1/graph?rel=0', data);
       expect(html).not.toContain('data-relation=');
-      expect(html).toMatch(/aria-pressed="false"[^>]*>Relations</);
+      expect(html).toMatch(/aria-pressed="false"[^>]*>Show relations</);
       expect(html).toContain('Unlinked tasks');
     });
 
     it('has no toggle without relations', () => {
-      expect(page('/projects/p1/graph', [[keys.tasks('p1'), tasks]])).not.toContain('>Relations<');
+      expect(page('/projects/p1/graph', [[keys.tasks('p1'), tasks]])).not.toContain('>Show relations<');
     });
   });
 });

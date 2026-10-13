@@ -41,7 +41,7 @@ function UnlinkedTasksView({ tasks, dropTarget = null, onHandlePointerDown, pick
     onPick?.(id);
   };
   const onHandleKeyDown = (id: string, e: KeyboardEvent<HTMLSpanElement>) => {
-    // Esc on a focused handle: its tooltip swallows the page's Esc, so cancel the pick here (see `GraphNode`).
+    // Esc on a focused handle: its tooltip swallows the page's Esc, so cancel the pick here (see `GraphNodeCard`).
     if (e.key === 'Escape' && pickFrom !== null) {
       onPick?.(pickFrom);
       return;

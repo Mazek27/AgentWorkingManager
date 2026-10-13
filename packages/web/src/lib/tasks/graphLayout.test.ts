@@ -14,7 +14,6 @@ import {
   connectProblem,
   criticalPath,
   edgeKey,
-  fitLabel,
   keyConnectStep,
   layoutGraph,
   orderLayers,
@@ -274,15 +273,6 @@ describe('layoutGraph', () => {
     expect(g.edges).toHaveLength(3);
     expect(g.edges.every((e) => e.broken)).toBe(true);
     expect(g.nodes.some((n) => n.critical)).toBe(false);
-  });
-});
-
-describe('fitLabel', () => {
-  it('keeps short text and cuts long text with an ellipsis', () => {
-    expect(fitLabel('Short', 10)).toBe('Short');
-    expect(fitLabel('Exactly 10', 10)).toBe('Exactly 10');
-    expect(fitLabel('A much longer title', 10)).toBe('A much lo…');
-    expect(fitLabel('Ends in space here', 8)).toBe('Ends in…');
   });
 });
 
