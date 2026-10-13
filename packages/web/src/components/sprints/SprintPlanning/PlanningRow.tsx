@@ -3,6 +3,9 @@ import { useDraggable } from '@dnd-kit/core';
 import type { TaskWithCounts } from '@awm/shared';
 import { DragHandle, DragHandleProvider, type HandleProps } from '@/components/common/DragHandle';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { WarningIcon } from '@/components/common/BadgeIcons';
+import { LabelChips } from '@/components/labels/LabelChips';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Tip } from '@/components/ui/Tooltip';
@@ -24,7 +27,7 @@ export interface PlanningRowProps {
 }
 
 /**
- * A planning row: checkbox, drag handle, priority, title (link to the task), estimate, status and the `+` / `-` button.
+ * A planning row: checkbox, drag handle, title (link to the task), then the chips in family order (`unestimated` alert, priority, status, estimate, labels) and the `+` / `-` button.
  * The whole row is draggable through its handle (dnd-kit `useDraggable`); the checkbox and buttons never start a drag.
  */
 export function PlanningRow({ task, panel, selected, onToggle, onMove, disabled }: PlanningRowProps) {
@@ -42,10 +45,17 @@ export function PlanningRow({ task, panel, selected, onToggle, onMove, disabled 
         <DragHandle tip="Drag to the other panel" />
       </DragHandleProvider>
       <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <PriorityBadge priority={task.priority} />
         <span className="min-w-0 truncate text-sm font-medium text-fg">{task.title}</span>
-        <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />
+        {/* TaskChips order: Alert, Priority, (State), Data, Meta */}
+        {task.estimate == null && (
+          <Badge tone="amber" semantic icon={<WarningIcon />} tip="No estimate: it does not count towards the planned hours">
+            unestimated
+          </Badge>
+        )}
+        <PriorityBadge priority={task.priority} />
         <StatusBadge status={task.status} />
+        <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />
+        <LabelChips labels={task.labels ?? []} />
       </Link>
       <Tip content={label}>
         <Button variant="icon" aria-label={`${label}: ${task.title}`} disabled={disabled} onClick={onMove}>

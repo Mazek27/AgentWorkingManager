@@ -42,6 +42,8 @@ describe('ReviewCard', () => {
     const html = renderStatic(<ReviewCard projectId="p1" projectName="demo" />, { data: [[keys.reviewSettings('p1'), settings(report(9, items))]] });
     expect(html).toContain('Board review · demo · 9');
     expect(html).toContain('Task 5');
+    expect(html).toContain('w-[118px] justify-center');
+    expect(html).toContain('Thin descriptions');
     expect(html).not.toContain('Task 6');
     expect(html).toContain('... and 4 more');
     expect(html).toContain('href="/projects/p1/settings#board-review"');
