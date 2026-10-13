@@ -20,7 +20,7 @@ export function TimeInStatusCard({ projectId, data }: { projectId: string; range
   const shown = showAll ? sorted : topN(sorted, METRICS_TOP_TASKS);
 
   return (
-    <SectionCard title="Time in status" headingId="metrics-time" padding="sm" className="min-w-0 flex-[3_1_480px] gap-2">
+    <SectionCard title="Time in status" headingId="metrics-time" padding="sm" className="min-w-0 gap-2">
       {shown.length === 0 ? (
         <p className="text-[13px] text-muted">No task activity in this window.</p>
       ) : (

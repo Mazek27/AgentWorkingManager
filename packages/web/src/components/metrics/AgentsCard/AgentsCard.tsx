@@ -1,20 +1,79 @@
 import type { Agent, AgentMetrics, AgentOpenDone } from '@awm/shared';
 import { SectionCard } from '@/components/common/SectionCard';
+import { type MetricsColumn, MetricsTable } from '@/components/metrics/MetricsTable';
 import { AgentStateCell } from '@/components/metrics/AgentStateCell';
 import { MetricsRow } from '@/components/metrics/MetricsRow';
 import { Badge } from '@/components/ui/Badge';
 import { agentState } from '@/lib/agents/agents';
-import { formatDuration } from '@/lib/format';
+import { formatDuration, timeAgo } from '@/lib/format';
 import { cn } from '@/lib/utils';
+
+interface DetailRow {
+  key: string;
+  name: string;
+  agentId: string | null;
+  metrics: AgentMetrics | null;
+  open: number;
+  done: number;
+}
+
+/** Merge `agents` with `byAgent` by agentId; byAgent rows of unlisted agents (e.g. the UI row) are appended. */
+function detailRows(agents: readonly AgentMetrics[], byAgent: readonly AgentOpenDone[]): DetailRow[] {
+  const counts = new Map(byAgent.map((b) => [b.agentId, b]));
+  const rows: DetailRow[] = agents.map((a) => ({
+    key: a.agentId ?? 'ui',
+    name: a.name,
+    agentId: a.agentId,
+    metrics: a,
+    open: counts.get(a.agentId)?.open ?? 0,
+    done: counts.get(a.agentId)?.done ?? 0,
+  }));
+  const listed = new Set(agents.map((a) => a.agentId));
+  for (const b of byAgent) {
+    if (!listed.has(b.agentId)) rows.push({ key: b.agentId ?? 'ui', name: b.name, agentId: b.agentId, metrics: null, open: b.open, done: b.done });
+  }
+  return rows;
+}
+
+function AgentDetails({ agents, byAgent, now }: { agents: readonly AgentMetrics[]; byAgent: readonly AgentOpenDone[]; now: number }) {
+  const m = (r: DetailRow, f: (a: AgentMetrics) => string | number): string | number => (r.metrics ? f(r.metrics) : '-');
+  const columns: MetricsColumn<DetailRow>[] = [
+    {
+      header: 'Agent',
+      cell: (r) => r.name,
+      className: (r) => `max-w-48 truncate ${r.agentId === null ? 'text-muted' : 'font-semibold'}`,
+      tip: (r) => (r.metrics?.lastActiveAt ? `Last active ${timeAgo(r.metrics.lastActiveAt, now)}` : undefined),
+    },
+    { header: 'Sessions', cell: (r) => m(r, (a) => a.sessions) },
+    { header: 'Longest', cell: (r) => m(r, (a) => formatDuration(a.longestSessionMs)) },
+    { header: 'Open', headerTip: 'Open: assigned tasks not done', cell: (r) => r.open },
+    { header: 'Done', headerTip: 'Done: tasks completed in the throughput weeks', cell: (r) => r.done },
+    {
+      header: 'Completed',
+      headerTip: 'Tasks / subtasks completed in the window',
+      cell: (r) => (r.metrics ? `${r.metrics.tasksCompleted} / ${r.metrics.subtasksCompleted}` : '-'),
+    },
+  ];
+  return (
+    <details className="border-t border-line pt-2">
+      <summary className="cursor-pointer text-[13px] font-semibold">Details</summary>
+      <div className="mt-2">
+        <MetricsTable columns={columns} rows={detailRows(agents, byAgent)} rowKey={(r) => r.key} className="min-w-[420px]" />
+      </div>
+    </details>
+  );
+}
 
 /**
  * "Agents" card: one row per actor (server order, longest total first): state dot + word (joined from
  * `projectAgents` by agentId; the UI pseudo agent and unknown agents have no state) · name · `N done` chip
- * (tasks completed) · total session time. `byAgent` is accepted for the page's call signature but no longer shown.
+ * (tasks completed) · total session time. A "Details" disclosure under the rows holds the rest: sessions, longest
+ * session, tasks / subtasks completed and the open / done counts per assignee (`byAgent`).
  */
 export function AgentsCard({
   agents,
   projectAgents = [],
+  byAgent,
   now,
 }: {
   agents: readonly AgentMetrics[];
@@ -24,7 +83,7 @@ export function AgentsCard({
 }) {
   const live = new Map(projectAgents.map((a) => [a.id, a]));
   return (
-    <SectionCard title="Agents" headingId="metrics-agents" padding="sm" className="min-w-0 flex-[2_1_380px] gap-2">
+    <SectionCard title="Agents" headingId="metrics-agents" padding="sm" className="min-w-0 gap-2">
       {agents.length === 0 ? (
         <p className="text-[13px] text-muted">No agent sessions in this window.</p>
       ) : (
@@ -47,6 +106,7 @@ export function AgentsCard({
           })}
         </ul>
       )}
+      {(agents.length > 0 || (byAgent?.length ?? 0) > 0) && <AgentDetails agents={agents} byAgent={byAgent ?? []} now={now} />}
     </SectionCard>
   );
 }
