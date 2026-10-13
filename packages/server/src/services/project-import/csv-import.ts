@@ -26,7 +26,7 @@ const MAX_COLUMNS = 500;
 const SAMPLE_VALUES = 3;
 const SAMPLE_CHARS = 100;
 /** Fields several columns may feed (merged in column order). */
-const MULTI_FIELDS = new Set<string>(['labels', 'blocked_by', 'subtasks']);
+const MULTI_FIELDS = new Set<string>(['labels', 'blocked_by', 'subtasks', 'files', 'commits', 'prs']);
 /** Recognised, but stored by a later ticket: counted in `ignoredFields`. */
 const isLaterField = (f: string): boolean => f === 'sprint' || f === 'criteria' || f.startsWith('field:');
 
@@ -109,7 +109,6 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     const row = rowBase + r;
     const single = new Map<string, string>();
     const multi = new Map<string, string[]>();
-    let completedRaw = '';
     const laterSeen = new Set<string>();
     let seconds = false;
 
@@ -124,10 +123,6 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
         laterSeen.add(field);
         return;
       }
-      if (spec.hint === 'completed') {
-        if (completedRaw === '') completedRaw = raw.trim();
-        return;
-      }
       if (MULTI_FIELDS.has(field)) {
         const list = multi.get(field) ?? [];
         list.push(raw);
@@ -140,6 +135,7 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
       }
     });
     const statusRaw = single.get('status')?.trim() ?? '';
+    const completedRaw = single.get('completed_at')?.trim() ?? '';
 
     const title = text(single.get('title') ?? '').trim();
     if (title === '') {
@@ -164,7 +160,7 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     const externalRef = orNull(single.get('external_ref'));
     if (externalRef) task.original.externalRef = externalRef;
 
-    // Status: a completion date (Asana `Completed At`) wins; an unknown value is todo + a warning (statusValues lists it).
+    // Status: a completion date (`completed_at`: Asana `Completed At`, the AWM export) wins; an unknown value is todo + a warning (statusValues lists it).
     let status: Status = 'todo';
     if (statusRaw !== '') {
       const mapped = mapStatus(statusRaw, options.statusMap);
@@ -209,6 +205,14 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
       if (at === undefined) warn(draft, `Created date "${createdRaw.trim()}" is not a date: dropped`, row);
       else if (at) task.original.createdAt = at;
     }
+    const changed = text(single.get('summary_changed') ?? '');
+    const remaining = text(single.get('summary_remaining') ?? '');
+    if (changed.trim() !== '' || remaining.trim() !== '') task.summary = { changed, remaining };
+    task.links = {
+      files: uniq((multi.get('files') ?? []).flatMap((c) => splitCell(text(c)))),
+      commits: uniq((multi.get('commits') ?? []).flatMap((c) => splitCell(text(c)))),
+      prs: uniq((multi.get('prs') ?? []).flatMap((c) => splitCell(text(c)))),
+    };
     const dueRaw = single.get('due_date');
     if (dueRaw !== undefined) {
       const d = parseDateOnly(dueRaw);
