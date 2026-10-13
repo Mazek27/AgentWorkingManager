@@ -85,6 +85,12 @@ describe('TaskListRow', () => {
     expect(html).toContain('bg-accent-chip');
     expect(html).toContain('3 / 5');
     expect(html).toContain('4m ago');
+    // Fixed columns on md+: chips 210px, status 96px, agent 130px, time 70px right-aligned at 12px.
+    expect(html).toContain('md:flex-[0_0_210px]');
+    expect(html).toContain('md:w-24');
+    expect(html).toContain('md:w-[130px]');
+    expect(html).toContain('md:w-[70px] md:text-right');
+    expect(html).toContain('text-[12px]');
     // No delete button on rows (it lives on the task page).
     expect(html).not.toContain('Move to trash');
   });
@@ -112,6 +118,11 @@ describe('TaskListRow', () => {
     expect(html).not.toContain('Unassigned');
     // The live dot (the Done chip's bg-green-chip is not it).
     expect(html).toContain('animate-ping');
+    // Live agent: body colour; stale or none: muted.
+    expect(html).toContain('text-fg-body');
+    const stale = render(task({ assignedAgent: { ...agent('old-one'), staleAt: iso(1_000) } }));
+    expect(stale).not.toContain('text-fg-body');
+    expect(render(task())).not.toContain('text-fg-body');
   });
 
   it('shows the notes icon in the chip column when the task has notes', () => {
