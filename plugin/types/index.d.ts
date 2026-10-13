@@ -82,6 +82,8 @@ declare module 'claude-code' {
       monitorSession: MonitorSession
       monitorBoard: BoardSnapshot | null
       monitorOpen: boolean
+      /** bumped by the 2 s tick while the pane is placed and a clock-driven row shows (running turn, stale countdown) */
+      monitorTick: number
     }
   }
 }
