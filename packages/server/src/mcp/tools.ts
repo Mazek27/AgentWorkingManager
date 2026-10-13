@@ -63,7 +63,7 @@ import {
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
 } from '@awm/shared';
-import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
+import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
 import {
   MCP_LIST_DESCRIPTION_CHARS,
@@ -148,6 +148,7 @@ const toFailure = (err: unknown): CallToolResult => {
   if (
     err instanceof NotFoundError ||
     err instanceof ConflictError ||
+    err instanceof ForbiddenError ||
     err instanceof InvalidInputError ||
     err instanceof UpstreamError
   ) {

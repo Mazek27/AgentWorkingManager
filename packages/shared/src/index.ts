@@ -272,6 +272,14 @@ export function projectRoots(p: { rootPath: string | null; rootPaths?: readonly 
   return out;
 }
 
+/**
+ * Project access (CONTRACT "Project access"): `open` = every user of the board sees the project (the default and the
+ * behaviour before per-project access); `restricted` = only its members (`project_members`) and admins.
+ */
+export const PROJECT_VISIBILITIES = ['open', 'restricted'] as const;
+export const ProjectVisibilitySchema = z.enum(PROJECT_VISIBILITIES);
+export type ProjectVisibility = z.infer<typeof ProjectVisibilitySchema>;
+
 export const ProjectSchema = z.object({
   id: Id,
   name: z.string().min(1),
@@ -301,6 +309,8 @@ export const ProjectSchema = z.object({
    * Edited over REST / UI only; false = no `in_review` status.
    */
   reviewRequired: z.boolean(),
+  /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
+  visibility: ProjectVisibilitySchema,
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -3770,6 +3780,58 @@ export const AuthMeSchema = z.object({
   canManageUsers: z.boolean(),
 });
 export type AuthMe = z.infer<typeof AuthMeSchema>;
+
+/**
+ * A user's role in one project (CONTRACT "Project access"): an `owner` manages the project's access (visibility,
+ * members); a `member` only gains visibility of a restricted project. The instance role still decides writes.
+ */
+export const PROJECT_MEMBER_ROLES = ['owner', 'member'] as const;
+export const ProjectMemberRoleSchema = z.enum(PROJECT_MEMBER_ROLES);
+export type ProjectMemberRole = z.infer<typeof ProjectMemberRoleSchema>;
+
+/** One member of a project, joined with the user. */
+export const ProjectMemberSchema = z.object({
+  projectId: Id,
+  userId: Id,
+  userName: z.string(),
+  /** The user's instance role (admin / member / viewer). */
+  userRole: UserRoleSchema,
+  /** false while the user is deactivated. */
+  active: z.boolean(),
+  role: ProjectMemberRoleSchema,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type ProjectMember = z.infer<typeof ProjectMemberSchema>;
+
+/** `GET /api/projects/:id/access`: visibility, members (owners first) and what the caller may do. */
+export const ProjectAccessSchema = z.object({
+  projectId: Id,
+  visibility: ProjectVisibilitySchema,
+  members: z.array(ProjectMemberSchema),
+  /** The caller's role in the project; null = not a member (an admin, the anonymous local owner, or an open project). */
+  myRole: ProjectMemberRoleSchema.nullable(),
+  /** Whether the caller may change visibility and members (an admin, the anonymous local owner or a project owner). */
+  canManage: z.boolean(),
+});
+export type ProjectAccess = z.infer<typeof ProjectAccessSchema>;
+
+/** `PATCH /api/projects/:id/access`. */
+export const SetProjectVisibilityInput = z.object({ visibility: ProjectVisibilitySchema });
+export type SetProjectVisibilityInput = z.infer<typeof SetProjectVisibilityInput>;
+
+/** `PUT /api/projects/:id/members/:userId`: adds the user or changes the role. */
+export const SetProjectMemberInput = z.object({ role: ProjectMemberRoleSchema.default('member') });
+export type SetProjectMemberInput = z.input<typeof SetProjectMemberInput>;
+
+/** `GET /api/users/memberships`: one row per (user, project) the caller can see. */
+export const UserMembershipSchema = z.object({
+  userId: Id,
+  projectId: Id,
+  projectName: z.string(),
+  role: ProjectMemberRoleSchema,
+});
+export type UserMembership = z.infer<typeof UserMembershipSchema>;
 
 // ---------------------------------------------------------------------------
 // Search (CONTRACT "Search")
