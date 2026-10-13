@@ -38,6 +38,8 @@ export const DEFAULT_PREFS: NotificationPrefs = {
     agentStale: false,
     // Router-only (signed-in users); `classify` never produces it, so the browser path keeps it off.
     statusChanged: false,
+    // Router-only pseudo-kind (the digest mail opt-in); no rule, so the browser path never notifies it.
+    projectDigest: false,
   },
 };
 

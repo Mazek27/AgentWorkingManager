@@ -16,6 +16,8 @@ export const NOTIFY_KINDS = [
   'orphaned',
   'agentStale',
   'statusChanged',
+  // Pseudo-kind (router only, no NOTIFY_RULES entry): the per-user opt-in for the project digest mail.
+  'projectDigest',
 ] as const;
 export const NotifyKindSchema = z.enum(NOTIFY_KINDS);
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
@@ -29,6 +31,7 @@ export const NOTIFY_KIND_LABELS: Record<NotifyKind, string> = {
   orphaned: 'Task orphaned (its agent went stale)',
   agentStale: 'Agent went stale',
   statusChanged: 'Task moved to To do or In progress',
+  projectDigest: 'Project digest (email)',
 };
 
 interface Rule {
@@ -125,7 +128,10 @@ export const NOTIFY_RULES: readonly Rule[] = [
   },
 ];
 
-/** Kinds the browser path can produce (`classify`, the bell dialog, legacy push `kinds`): router-only kinds left out. */
+/**
+ * Kinds the browser path can produce (`classify`, the bell dialog, legacy push `kinds`): router-only kinds left out,
+ * and so are kinds without a rule (`projectDigest`).
+ */
 export const BROWSER_NOTIFY_KINDS: readonly NotifyKind[] = NOTIFY_KINDS.filter((k) =>
   NOTIFY_RULES.some((r) => r.kind === k && !r.routerOnly),
 );
@@ -228,7 +234,7 @@ export function classify(ev: ServerEvent, opts: ClassifyOptions = {}): Notificat
 // ---------------------------------------------------------------------------
 
 /** Channels a routed notification can go out on. A new channel is appended here and registered as a server adapter. */
-export const NOTIFICATION_CHANNELS = ['inApp', 'push', 'webhook'] as const;
+export const NOTIFICATION_CHANNELS = ['inApp', 'push', 'webhook', 'email'] as const;
 export const NotificationChannelSchema = z.enum(NOTIFICATION_CHANNELS);
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
@@ -243,6 +249,8 @@ export interface NotifyKindMeta {
   taskScoped: boolean;
   defaultScope: NotificationScope;
   defaultChannels: readonly NotificationChannel[];
+  /** The only channels the kind may use (settings with others are rejected / dropped); missing = every channel. */
+  allowedChannels?: readonly NotificationChannel[];
 }
 
 /** Label and router defaults per kind (what a user without settings gets). */
@@ -255,7 +263,21 @@ export const NOTIFY_KIND_META: Record<NotifyKind, NotifyKindMeta> = {
   orphaned: { label: NOTIFY_KIND_LABELS.orphaned, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
   agentRegistered: { label: NOTIFY_KIND_LABELS.agentRegistered, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
   agentStale: { label: NOTIFY_KIND_LABELS.agentStale, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
+  // Not produced from activity rows: the digest resolves it (`kind: 'projectDigest'`) to find its email recipients.
+  projectDigest: {
+    label: NOTIFY_KIND_LABELS.projectDigest,
+    taskScoped: false,
+    defaultScope: 'all',
+    defaultChannels: [],
+    allowedChannels: ['email'],
+  },
 };
+
+/** Whether `kind` may notify on `channel` (NotifyKindMeta.allowedChannels). */
+export function kindAllowsChannel(kind: NotifyKind, channel: NotificationChannel): boolean {
+  const allowed = NOTIFY_KIND_META[kind].allowedChannels;
+  return !allowed || allowed.includes(channel);
+}
 
 const uniq = <T>(list: T[]): T[] => [...new Set(list)];
 
@@ -266,9 +288,20 @@ export const NotificationKindSettingSchema = z.object({
 });
 export type NotificationKindSetting = z.infer<typeof NotificationKindSettingSchema>;
 
-/** A user's global settings (`PUT /api/me/notification-settings`); a missing kind = its default. */
+/** A user's global settings (`PUT /api/me/notification-settings`); a missing kind = its default. A channel the kind does not allow is rejected. */
 export const NotificationSettingsSchema = z.object({
-  kinds: z.partialRecord(NotifyKindSchema, NotificationKindSettingSchema),
+  kinds: z.partialRecord(NotifyKindSchema, NotificationKindSettingSchema).superRefine((kinds, ctx) => {
+    for (const [kind, setting] of Object.entries(kinds) as [NotifyKind, NotificationKindSetting | undefined][]) {
+      for (const channel of setting?.channels ?? []) {
+        if (kindAllowsChannel(kind, channel)) continue;
+        ctx.addIssue({
+          code: 'custom',
+          path: [kind, 'channels'],
+          message: `${kind} only allows ${(NOTIFY_KIND_META[kind].allowedChannels ?? []).join(', ')} (got ${channel})`,
+        });
+      }
+    }
+  }),
 });
 export type NotificationSettings = z.output<typeof NotificationSettingsSchema>;
 
@@ -304,7 +337,8 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v ===
 /**
  * Reads a stored settings document (`user_notification_settings.settings`: a JSON string or the parsed value)
  * leniently. Never throws: invalid JSON or shapes give empty settings; unknown kinds, unknown channels and a bad scope
- * are dropped (so a rollback to a server with fewer kinds or channels keeps reading). Works for global documents too
+ * are dropped (so a rollback to a server with fewer kinds or channels keeps reading), and so are channels the kind does
+ * not allow. Works for global documents too
  * (`muted` is then false).
  */
 export function parseStoredNotificationSettings(raw: unknown): ProjectNotificationOverride {
@@ -322,7 +356,11 @@ export function parseStoredNotificationSettings(raw: unknown): ProjectNotificati
     for (const [key, value] of Object.entries(doc.kinds)) {
       const kind = NotifyKindSchema.safeParse(key);
       if (!kind.success || !isPlainObject(value) || !Array.isArray(value.channels)) continue;
-      const channels = uniq(value.channels.filter((c): c is NotificationChannel => NotificationChannelSchema.safeParse(c).success));
+      const channels = uniq(
+        value.channels.filter(
+          (c): c is NotificationChannel => NotificationChannelSchema.safeParse(c).success && kindAllowsChannel(kind.data, c as NotificationChannel),
+        ),
+      );
       const scope = NotificationScopeSchema.safeParse(value.scope);
       kinds[kind.data] = { channels, ...(scope.success ? { scope: scope.data } : {}) };
     }
@@ -339,7 +377,7 @@ export interface EffectiveNotificationSetting {
 /**
  * The setting that applies to `kind` for one user in one project. Per kind, the override's entry replaces the global
  * entry, which replaces the default (NOTIFY_KIND_META); an entry without `scope` uses the default scope; project-level
- * kinds always resolve to scope `all`. `muted` comes from the override (false without one).
+ * kinds always resolve to scope `all`; channels the kind does not allow are dropped. `muted` comes from the override (false without one).
  */
 export function effectiveNotificationSetting(
   kind: NotifyKind,
@@ -348,7 +386,7 @@ export function effectiveNotificationSetting(
 ): EffectiveNotificationSetting {
   const meta = NOTIFY_KIND_META[kind];
   const entry = override?.kinds[kind] ?? global?.kinds[kind];
-  const channels = entry ? [...entry.channels] : [...meta.defaultChannels];
+  const channels = (entry ? [...entry.channels] : [...meta.defaultChannels]).filter((c) => kindAllowsChannel(kind, c));
   const scope: NotificationScope = meta.taskScoped ? (entry?.scope ?? meta.defaultScope) : 'all';
   return { channels, scope, muted: override?.muted === true };
 }

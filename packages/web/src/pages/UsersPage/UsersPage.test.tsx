@@ -12,6 +12,7 @@ const user = (id: string, name: string, extra: Partial<User> = {}): User => ({
   createdAt: '2026-10-01T00:00:00.000Z',
   lastSeenAt: null,
   deactivatedAt: null,
+  email: null,
   ...extra,
 });
 

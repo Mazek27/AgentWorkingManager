@@ -1,10 +1,10 @@
-import { NOTIFICATION_CHANNELS, NOTIFY_KINDS, NOTIFY_KIND_META } from '@awm/shared';
+import { NOTIFY_KIND_META } from '@awm/shared';
 import type { NotificationChannel, NotificationScope, NotificationSettings } from '@awm/shared';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
 import { Tip } from '@/components/ui/Tooltip';
-import { CHANNEL_LABELS, SCOPE_LABELS, rowValue, setChannel, setInherit, setScope } from '@/lib/notifications/grid';
+import { CHANNEL_LABELS, GRID_CHANNELS, GRID_KINDS, SCOPE_LABELS, rowValue, setChannel, setInherit, setScope } from '@/lib/notifications/grid';
 import { cn } from '@/lib/utils';
 
 export interface ChannelAvailability {
@@ -44,14 +44,14 @@ export function NotificationGrid({ mode, value, defaults, global, onChange, chan
       <div className={cn('hidden items-center gap-x-4 px-3 text-xs font-medium text-muted sm:grid', COLS)} aria-hidden="true">
         <span>Event</span>
         <span>Tasks</span>
-        {NOTIFICATION_CHANNELS.map((channel) => (
+        {GRID_CHANNELS.map((channel) => (
           <Tip key={channel} content={availability(channel)?.reason}>
             <span>{CHANNEL_LABELS[channel]}</span>
           </Tip>
         ))}
         <span>{override ? 'Inherit' : ''}</span>
       </div>
-      {NOTIFY_KINDS.map((kind) => {
+      {GRID_KINDS.map((kind) => {
         const meta = NOTIFY_KIND_META[kind];
         const own = value.kinds[kind];
         const inherited = override && !own;
@@ -79,7 +79,7 @@ export function NotificationGrid({ mode, value, defaults, global, onChange, chan
                 <span className="text-xs text-muted">Whole project</span>
               )}
             </div>
-            {NOTIFICATION_CHANNELS.map((channel) => {
+            {GRID_CHANNELS.map((channel) => {
               const a = availability(channel);
               return (
                 <div key={channel} className={cn('flex items-center gap-2 text-sm', inherited && 'opacity-60')}>

@@ -262,6 +262,78 @@ describe('migration <n>_sprints', () => {
   });
 });
 
+describe('migration <n>_user_email_mail', () => {
+  it('adds users.email (existing users null) and mail_deliveries with its checks and indexes to a DB just before it; idempotent', () => {
+    // The number is taken at merge time, so the test finds it by name.
+    const mine = MIGRATIONS.find((m) => m.id.endsWith('_user_email_mail'))!;
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < mine.id));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare("INSERT INTO users (id, name, token_hash, role, created_at) VALUES ('u', 'karol', 'h', 'member', ?)").run(ts);
+
+    const upTo = MIGRATIONS.filter((m) => m.id <= mine.id);
+    expect(runMigrations(sqlite, upTo)).toEqual([mine.id]);
+    expect(runMigrations(sqlite, upTo)).toEqual([]);
+    // A rerun of the migration itself (e.g. `_migrations` lost) does not fail on the existing column.
+    expect(() => sqlite.transaction(() => (sqlite.exec(mine.sql), mine.run?.(sqlite)))()).not.toThrow();
+
+    expect(sqlite.prepare('SELECT name, email FROM users').get()).toEqual({ name: 'karol', email: null });
+    const cols = (sqlite.pragma('table_info(mail_deliveries)') as { name: string }[]).map((c) => c.name);
+    expect(cols).toEqual([
+      'id',
+      'user_id',
+      'to_email',
+      'kind',
+      'project_id',
+      'payload',
+      'status',
+      'send_after',
+      'attempts',
+      'next_attempt_at',
+      'lease_until',
+      'last_attempt_at',
+      'error',
+      'message_id',
+      'batch_id',
+      'created_at',
+      'sent_at',
+    ]);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'mail_deliveries'").pluck().all();
+    expect(indexes).toEqual(expect.arrayContaining(['mail_deliveries_due_idx', 'mail_deliveries_user_idx']));
+
+    const add = sqlite.prepare(
+      'INSERT INTO mail_deliveries (id, user_id, to_email, kind, payload, status, send_after, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    add.run('m1', 'u', 'k@example.com', 'notification', '{}', 'pending', ts, ts);
+    expect(sqlite.prepare('SELECT attempts, project_id, sent_at FROM mail_deliveries WHERE id = ?').get('m1')).toEqual({
+      attempts: 0,
+      project_id: null,
+      sent_at: null,
+    });
+    expect(() => add.run('m2', 'u', 'k@example.com', 'sms', '{}', 'pending', ts, ts)).toThrow(/CHECK/);
+    expect(() => add.run('m3', 'u', 'k@example.com', 'test', '{}', 'sending', ts, ts)).toThrow(/CHECK/);
+    expect(() => add.run('m4', 'nope', 'k@example.com', 'test', '{}', 'pending', ts, ts)).toThrow(/FOREIGN KEY/);
+    sqlite.close();
+  });
+
+  it('round-trips users.email and a mail delivery through the drizzle schema (payload as JSON)', () => {
+    const { db } = openDb(':memory:');
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.insert(schema.users).values({ id: 'u', name: 'karol', tokenHash: 'h', role: 'member', createdAt: ts, email: 'k@example.com' }).run();
+    db.insert(schema.users).values({ id: 'v', name: 'other', tokenHash: 'h2', role: 'member', createdAt: ts }).run();
+    expect(db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users).orderBy(schema.users.id).all()).toEqual([
+      { id: 'u', email: 'k@example.com' },
+      { id: 'v', email: null },
+    ]);
+    const payload = { title: 'Task done', body: 'T', url: '/projects/p', kind: 'done', reason: 'watching', projectName: null, actorName: null };
+    db.insert(schema.mailDeliveries)
+      .values({ id: 'm', userId: 'u', toEmail: 'k@example.com', kind: 'notification', payload, status: 'pending', sendAfter: ts, createdAt: ts })
+      .run();
+    expect(db.select().from(schema.mailDeliveries).get()).toMatchObject({ kind: 'notification', status: 'pending', attempts: 0, payload, batchId: null });
+  });
+});
+
 describe('migration 0024_leases', () => {
   it('adds the leases table to a DB at 0023; idempotent', () => {
     const sqlite = new Database(':memory:');
