@@ -10,6 +10,7 @@ import {
   toPageFilter,
   toSearchParams,
 } from './taskFilters';
+import { localToday } from './dueDate';
 
 describe('taskFilters: milestone', () => {
   it('round-trips the milestone id / none through the URL and the API query', () => {
@@ -61,6 +62,29 @@ describe('taskFilters: priority and sort', () => {
     expect(toApiQuery({ ...EMPTY_FILTERS, sort: 'priority' })).toBeUndefined();
     expect(toPageFilter(f)).toEqual({ status: ['todo'], sort: 'priority' });
     expect(toPageFilter({ ...EMPTY_FILTERS, priority: ['p1'] })).toEqual({ priority: ['p1'] });
+  });
+});
+
+describe('taskFilters: due date', () => {
+  it('round-trips due through the URL; the API query carries it with the local today; unknown values are ignored', () => {
+    const f = parseFilters(new URLSearchParams('due=overdue'));
+    expect(f).toEqual({ ...EMPTY_FILTERS, due: 'overdue' });
+    expect(parseFilters(new URLSearchParams('due=later')).due).toBe('');
+    expect(parseFilters(new URLSearchParams('due=any')).due).toBe('');
+    expect(hasActiveFilters(f)).toBe(true);
+    expect(toSearchParams(f).toString()).toBe('due=overdue');
+    expect(toApiQuery(f)).toEqual({ due: 'overdue', today: localToday() });
+    expect(taskFilterQueryString(toApiQuery({ ...EMPTY_FILTERS, due: 'none' }))).toBe(`?due=none&today=${localToday()}`);
+    expect(applyFilterPatch(new URLSearchParams('due=soon&sort=due'), clearFiltersPatch()).toString()).toBe('sort=due');
+  });
+
+  it('sort=due is a view option like sort=priority, sent to the paged list', () => {
+    const f = parseFilters(new URLSearchParams('sort=due'));
+    expect(f.sort).toBe('due');
+    expect(hasActiveFilters(f)).toBe(false);
+    expect(toSearchParams(f).toString()).toBe('sort=due');
+    expect(toPageFilter(f)).toEqual({ sort: 'due' });
+    expect(toPageFilter({ ...EMPTY_FILTERS, due: 'soon', sort: 'due' })).toEqual({ due: 'soon', today: localToday(), sort: 'due' });
   });
 });
 
