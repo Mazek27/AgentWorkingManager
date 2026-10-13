@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
-import { Badge } from '@/components/ui/Badge';
+import { countLabel } from '@/lib/format/text';
+import { Counter } from '@/components/ui/Counter';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
@@ -20,11 +21,7 @@ export function MobileTopBar({ inboxCount, open, onToggle }: { inboxCount: numbe
       <div className="flex items-center gap-2">
         <Link to="/inbox" className="inline-flex items-center gap-1.5 rounded-ctl px-2 py-1 text-sm text-fg hover:bg-bg">
           Inbox
-          {inboxCount > 0 && (
-            <Badge tone="purple" semantic>
-              {inboxCount}
-            </Badge>
-          )}
+          {inboxCount > 0 && <Counter tone="inbox" count={inboxCount} tip={countLabel(inboxCount, 'open item')} />}
         </Link>
         <Button
           variant="icon"
