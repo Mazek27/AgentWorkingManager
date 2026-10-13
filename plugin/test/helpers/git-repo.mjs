@@ -15,18 +15,19 @@ export const HAS_GIT = (() => {
 })();
 
 /**
- * `git init` in `<base>/repo ż` (a path with a space and a non-ASCII character). `base` is `parent` when given, else a
+ * `git init` in `<base>/repo ż` (a path with a space and a non-ASCII character; `objectFormat: 'sha256'` for a SHA-256
+ * repository). `base` is `parent` when given, else a
  * new temp folder (the caller removes `base`). Returns `{ base, repo, run, commit, write }`:
  * - `run(...gitArgs)` runs git in the repo and returns trimmed stdout;
  * - `write(relPath, content)` writes a file (creating folders);
  * - `commit(isoDate, message)` stages everything, commits with that author/committer date and returns the sha.
  */
-export function makeRepo({ parent } = {}) {
+export function makeRepo({ parent, objectFormat } = {}) {
   const base = parent ?? mkdtempSync(join(tmpdir(), 'awm gił-'));
   const repo = join(base, 'repo ż');
   mkdirSync(repo);
   const run = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  run('init', '-q');
+  run('init', '-q', ...(objectFormat ? [`--object-format=${objectFormat}`] : []));
   const write = (rel, content) => {
     const p = join(repo, rel);
     mkdirSync(dirname(p), { recursive: true });
