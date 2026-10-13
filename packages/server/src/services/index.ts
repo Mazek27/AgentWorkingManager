@@ -31,7 +31,7 @@ import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
 import { createWatchersService } from './watchers.js';
 import { createNotificationsService } from './notifications.js';
-import { createWebhooksService, type WebhooksConfig } from './webhooks.js';
+import { createWebhooksService, webhookChannelAdapter, type WebhooksConfig } from './webhooks.js';
 
 export type { Actor } from './context.js';
 export { isAgentActor } from './context.js';
@@ -132,6 +132,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const notifications = createNotificationsService(ctx, { activity, watchers });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
+  // Personal webhooks are the router's `webhook` channel.
+  notifications.registerChannel(webhookChannelAdapter(webhooks));
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
   const push = createPushService(ctx);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());

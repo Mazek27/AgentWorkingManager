@@ -18,7 +18,7 @@ import { startLeaderLease } from './leader.js';
 import { createLifecycle } from './lifecycle.js';
 import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
-import { createPushSender, webPushSend, type PushSender } from './push/sender.js';
+import { createPushSender, pushChannelAdapter, webPushSend, type PushSender } from './push/sender.js';
 import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
@@ -244,6 +244,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         send: webPushSend(vapid),
         projectName: (id) => services.projects.get(id)?.name,
       });
+      // Signed-in users' subscriptions get what the notification router sends them (CONTRACT "Web Push").
+      services.notifications.registerChannel(pushChannelAdapter(pushSender, services.notifications.afterCommit));
     } catch (err) {
       console.error('[awm] Web Push is off: could not load or create the VAPID keys', err);
     }

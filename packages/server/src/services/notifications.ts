@@ -83,12 +83,14 @@ export const NOTIFICATION_READ_RETENTION_DAYS = 30;
 /** Newest notifications kept per user. */
 export const NOTIFICATION_MAX_PER_USER = 500;
 const GLOBAL_SCOPE = '*';
+// rowid breaks ties between rows written in the same millisecond (insertion order).
+const rowid = sql<number>`${notifications}.rowid`;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface FeedQuery {
   unread?: boolean;
   limit?: number;
-  /** A notification id: only older rows (keyset on `createdAt`, `id`). */
+  /** A notification id: only older rows (keyset on `createdAt`, then insertion order). */
   before?: string;
 }
 
@@ -298,24 +300,32 @@ export function createNotificationsService(ctx: ServiceContext, deps: { activity
   return {
     ...router,
 
+    /**
+     * Defers `fn` until the producer's transaction commits (dropped on rollback): for channel adapters registered
+     * outside the services (e.g. Web Push in `server.ts`).
+     */
+    afterCommit(fn: () => void): void {
+      ctx.afterCommit(fn);
+    },
+
     /** The user's feed, newest first (CONTRACT "Watchers and notifications"); `nextBefore` = id for the next page. */
     feed(userId: string, query: FeedQuery = {}): NotificationFeed {
       const limit = Math.min(Math.max(query.limit ?? 50, 1), NOTIFICATION_FEED_LIMIT_MAX);
       let keyset;
       if (query.before !== undefined) {
         const ref = db
-          .select({ createdAt: notifications.createdAt, id: notifications.id })
+          .select({ createdAt: notifications.createdAt, rowid })
           .from(notifications)
           .where(and(eq(notifications.userId, userId), eq(notifications.id, query.before)))
           .get();
         if (!ref) throw new InvalidInputError(`Unknown notification id for before: ${query.before}`);
-        keyset = or(lt(notifications.createdAt, ref.createdAt), and(eq(notifications.createdAt, ref.createdAt), lt(notifications.id, ref.id)));
+        keyset = or(lt(notifications.createdAt, ref.createdAt), and(eq(notifications.createdAt, ref.createdAt), lt(rowid, ref.rowid)));
       }
       const rows = db
         .select()
         .from(notifications)
         .where(and(eq(notifications.userId, userId), query.unread ? isNull(notifications.readAt) : undefined, keyset))
-        .orderBy(desc(notifications.createdAt), desc(notifications.id))
+        .orderBy(desc(notifications.createdAt), desc(rowid))
         .limit(limit + 1)
         .all();
       const page = rows.slice(0, limit);
@@ -391,7 +401,7 @@ export function createNotificationsService(ctx: ServiceContext, deps: { activity
           .prepare(
             `DELETE FROM notifications WHERE id IN (
                SELECT id FROM (
-                 SELECT id, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC, id DESC) AS n FROM notifications
+                 SELECT id, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC, rowid DESC) AS n FROM notifications
                ) WHERE n > ?
              )`,
           )

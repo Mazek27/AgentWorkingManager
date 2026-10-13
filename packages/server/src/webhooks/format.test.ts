@@ -54,6 +54,21 @@ describe('summaryLine', () => {
   });
 });
 
+describe('notification deliveries (personal webhooks)', () => {
+  const n = env({
+    event: 'notification',
+    agent: null,
+    data: { kind: 'blocked', title: 'Task blocked', body: 'Fix login\nby claude', reason: 'watching', recipient: { id: 'u1', name: 'Ola' } },
+  });
+  it('render as title: body with the link; ntfy rings a bell', () => {
+    expect(summaryLine(n)).toBe('Task blocked: Fix login\nby claude');
+    expect(JSON.parse(renderBody('slack', n).body).text).toContain('Task blocked: Fix login');
+    expect(JSON.parse(renderBody('discord', n).body).content).toContain('Task blocked: Fix login');
+    expect(renderBody('ntfy', n).headers.Tags).toBe('bell');
+    expect(JSON.parse(renderBody('json', n).body)).toMatchObject({ event: 'notification', data: { reason: 'watching' } });
+  });
+});
+
 describe('project.restored', () => {
   const restored = (data: Record<string, unknown>) => env({ event: 'project.restored', task: null, agent: null, data });
   it('summaryLine names the moment and the change count; detailText lists the affected tasks', () => {

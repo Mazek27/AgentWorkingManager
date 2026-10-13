@@ -9,8 +9,8 @@ import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import type { PushRuntime } from '../http/routes/push.js';
-import { createServices, type PushTarget, type Services } from '../services/index.js';
-import { createPushSender, webPushSend, type PushSendFn } from './sender.js';
+import { createServices, runAsUser, type PushTarget, type Services } from '../services/index.js';
+import { createPushSender, pushChannelAdapter, webPushSend, type PushSendFn } from './sender.js';
 import { defaultVapidFile, loadOrCreateVapid } from './vapid.js';
 
 let bus: EventBus;
@@ -161,6 +161,32 @@ describe('push sender', () => {
     await sender.idle();
     expect(sent).toHaveLength(1);
     expect(sent[0]!.payload).toMatchObject({ kind: 'blocked', title: 'Task blocked', url: `/projects/${project.id}/tasks/${task.id}` });
+    await sender.stop();
+  });
+});
+
+describe('push through the notification router', () => {
+  it('user subscriptions get routed notifications after commit; their kinds are ignored; anonymous ones keep kinds', async () => {
+    const ola = services.users.create({ name: 'Ola', role: 'member' }).user;
+    const olaU = { id: ola.id, name: ola.name, role: 'member' as const };
+    runAsUser(olaU, () => services.push.subscribe(sub(1, ['done']))); // kinds ignored for a user subscription
+    services.push.subscribe(sub(2, ['blocked'])); // anonymous: legacy path
+    expect(services.push.recipients('blocked').map((t) => t.endpoint)).toEqual([sub(2).endpoint]);
+    expect(services.push.forUser(ola.id).map((t) => t.endpoint)).toEqual([sub(1).endpoint]);
+
+    const { send, sent } = fakeSend();
+    const sender = createPushSender(services.push, bus, { send, projectName: (id) => services.projects.get(id)?.name });
+    sender.start();
+    services.notifications.registerChannel(pushChannelAdapter(sender, services.notifications.afterCommit));
+    const { agent, project } = services.agents.register({ name: 'alice', project: 'demo' });
+    const task = services.tasks.create({ projectId: project.id, title: 'Ship it' }, { agentId: agent.id });
+    runAsUser(olaU, () => services.watchers.watch(task.id));
+    services.tasks.update(task.id, { status: 'blocked' }, { agentId: agent.id });
+    await sender.idle();
+    expect(sent.map((s) => s.endpoint).sort()).toEqual([sub(1).endpoint, sub(2).endpoint].sort());
+    const routed = sent.find((s) => s.endpoint === sub(1).endpoint)!;
+    expect(PushPayloadSchema.parse(routed.payload)).toMatchObject({ kind: 'blocked', url: `/projects/${project.id}/tasks/${task.id}` });
+
     await sender.stop();
   });
 });

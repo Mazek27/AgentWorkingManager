@@ -1,9 +1,9 @@
 import https from 'node:https';
 import { isIP } from 'node:net';
-import { classify, type NotifyKind, type PushPayload } from '@awm/shared';
+import { classify, type PushPayload } from '@awm/shared';
 import webpush from 'web-push';
 import type { EventBus } from '../events.js';
-import type { PushService, PushTarget } from '../services/index.js';
+import type { NotificationChannelAdapter, PushService, PushTarget } from '../services/index.js';
 import { blockedReason, guardedLookup, targetOf, type WebhookPolicy } from '../webhooks/ssrf.js';
 import type { VapidKeys } from './vapid.js';
 
@@ -77,6 +77,8 @@ export interface PushSender {
   start(): void;
   /** Stops listening and waits for the sends in flight. */
   stop(): Promise<void>;
+  /** Sends `payload` to every subscription of the user (the router's push channel); fire and forget. */
+  sendToUser(userId: string, payload: PushPayload): void;
   /** Sends a test message to one subscription; rejects with the push service's error. */
   sendTest(target: PushTarget): Promise<void>;
   /** Resolves once nothing is in flight (tests). */
@@ -86,11 +88,12 @@ export interface PushSender {
 /**
  * Web Push sender (CONTRACT "Web Push"): on every committed `activity.added` event of this process it classifies the
  * event with the shared notification rules (`classify`) and sends the payload to every subscription that wants its
- * kind. Fire and forget: nothing is queued or retried (the push service itself holds a message for an offline browser
+ * kind, for anonymous subscriptions only; a signed-in user's subscriptions get what the notification router sends them
+ * (`sendToUser`, via `pushChannelAdapter`). Fire and forget: nothing is queued or retried (the push service itself holds a message for an offline browser
  * up to PUSH_TTL_SECONDS); 404 / 410 deletes the subscription. Each event is emitted only by the process that made the
  * change, so blue/green colours never send it twice.
  */
-export function createPushSender(push: Pick<PushService, 'recipients' | 'recordSuccess' | 'recordFailure'>, bus: EventBus, opts: PushSenderOptions): PushSender {
+export function createPushSender(push: Pick<PushService, 'recipients' | 'forUser' | 'recordSuccess' | 'recordFailure'>, bus: EventBus, opts: PushSenderOptions): PushSender {
   const onError = opts.onError ?? ((err: unknown) => console.error('[awm] push sender', err));
   const inFlight = new Set<Promise<void>>();
   let unsubscribe: (() => void) | undefined;
@@ -109,10 +112,10 @@ export function createPushSender(push: Pick<PushService, 'recipients' | 'recordS
     }
   }
 
-  function fanOut(kind: NotifyKind, payload: PushPayload) {
+  function fanOut(targetsOf: () => PushTarget[], payload: PushPayload) {
     let targets: PushTarget[];
     try {
-      targets = push.recipients(kind);
+      targets = targetsOf();
     } catch (err) {
       onError(err);
       return;
@@ -128,8 +131,12 @@ export function createPushSender(push: Pick<PushService, 'recipients' | 'recordS
         const projectName = opts.projectName?.(ev.projectId);
         const spec = classify(ev, projectName === undefined ? {} : { projectName });
         if (!spec) return;
-        fanOut(spec.kind, { kind: spec.kind, title: spec.title, body: spec.body, tag: spec.tag, url: spec.url });
+        fanOut(() => push.recipients(spec.kind), { kind: spec.kind, title: spec.title, body: spec.body, tag: spec.tag, url: spec.url });
       });
+    },
+
+    sendToUser(userId, payload) {
+      fanOut(() => push.forUser(userId), payload);
     },
 
     async stop() {
@@ -151,6 +158,23 @@ export function createPushSender(push: Pick<PushService, 'recipients' | 'recordS
 
     async idle() {
       while (inFlight.size > 0) await Promise.allSettled([...inFlight]);
+    },
+  };
+}
+
+/**
+ * The notification router's `push` channel (CONTRACT "Watchers and notifications"): sends the routed notification to
+ * every subscription of the recipient once the producer's transaction commits (`afterCommit`), never on rollback.
+ */
+export function pushChannelAdapter(
+  sender: Pick<PushSender, 'sendToUser'>,
+  afterCommit: (fn: () => void) => void,
+): NotificationChannelAdapter {
+  return {
+    channel: 'push',
+    deliver(recipient, event) {
+      const payload: PushPayload = { kind: event.kind, title: event.title, body: event.body, tag: event.tag, url: event.url };
+      afterCommit(() => sender.sendToUser(recipient.userId, payload));
     },
   };
 }

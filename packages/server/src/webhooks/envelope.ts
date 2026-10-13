@@ -4,6 +4,7 @@ import type { Activity, Project, WebhookEnvelope } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import { subtasks, tasks } from '../db/schema.js';
 import { withoutUndoData } from '../services/activity.js';
+import type { NotificationEvent, Recipient } from '../services/notifications.js';
 
 /** Copy of `value` with every string longer than `max` cut to `max` chars (ending in `…`). */
 export function truncateStrings(value: unknown, max: number = WEBHOOK_LIMITS.envelopeStringMax, depth = 0): unknown {
@@ -135,5 +136,51 @@ export function digestEnvelope(
     agent: null,
     data: { ...data },
     url: uiUrl(publicUrl, project.id),
+  });
+}
+
+/**
+ * Envelope of a `notification` delivery to a personal webhook (CONTRACT "Watchers and notifications"): the routed
+ * notification for its recipient. `activityId` = the activity row behind it (null for other producers).
+ */
+export function notificationEnvelope(
+  db: Db,
+  project: Pick<Project, 'id' | 'name'>,
+  publicUrl: string | null,
+  at: string,
+  recipient: Pick<Recipient, 'userId' | 'userName' | 'reason'>,
+  event: NotificationEvent,
+): WebhookEnvelope {
+  let task: WebhookEnvelope['task'] = null;
+  let subtask: WebhookEnvelope['subtask'] = null;
+  if (event.taskId) {
+    const t = db.select({ title: tasks.title, status: tasks.status, deletedAt: tasks.deletedAt }).from(tasks).where(eq(tasks.id, event.taskId)).get();
+    if (t) task = { id: event.taskId, title: t.title, status: t.deletedAt ? null : StatusSchema.parse(t.status) };
+  }
+  if (event.subtaskId) {
+    const st = db
+      .select({ title: subtasks.title, status: subtasks.status, deletedAt: subtasks.deletedAt })
+      .from(subtasks)
+      .where(eq(subtasks.id, event.subtaskId))
+      .get();
+    if (st) subtask = { id: event.subtaskId, title: st.title, status: st.deletedAt ? null : StatusSchema.parse(st.status) };
+  }
+  return capSize({
+    version: 1,
+    event: 'notification',
+    activityId: event.activityId ?? null,
+    occurredAt: at,
+    project: { id: project.id, name: project.name },
+    task,
+    subtask,
+    agent: event.actor.agentId ? { id: event.actor.agentId, name: event.actor.agentName ?? event.actor.agentId } : null,
+    data: truncateStrings({
+      kind: event.kind,
+      title: event.title,
+      body: event.body,
+      reason: recipient.reason,
+      recipient: { id: recipient.userId, name: recipient.userName },
+    }) as Record<string, unknown>,
+    url: uiUrl(publicUrl, project.id, event.taskId ?? null),
   });
 }

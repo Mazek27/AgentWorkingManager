@@ -2984,10 +2984,16 @@ export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 
 /**
- * Event of a delivery: an activity type, `ping` for "Send test", or `project.digest` for the periodic project digest
- * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable).
+ * Event of a delivery: an activity type, `ping` for "Send test", `project.digest` for the periodic project digest
+ * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable), or
+ * `notification` for a notification routed to the owner of a personal webhook (CONTRACT "Watchers and notifications").
  */
-export const WebhookDeliveryEventSchema = z.union([WebhookEventTypeSchema, z.literal('ping'), z.literal('project.digest')]);
+export const WebhookDeliveryEventSchema = z.union([
+  WebhookEventTypeSchema,
+  z.literal('ping'),
+  z.literal('project.digest'),
+  z.literal('notification'),
+]);
 export type WebhookDeliveryEvent = z.infer<typeof WebhookDeliveryEventSchema>;
 
 /** Body format: `json` = the AWM envelope; the others render a chat / push message. */
@@ -3158,12 +3164,13 @@ export const WEBHOOK_SECRET_MIN = 16;
 const WebhookSecret = z.string().min(WEBHOOK_SECRET_MIN).max(256);
 const WebhookName = z.string().trim().min(1).max(100);
 
-/** `POST /api/projects/:id/webhooks`. */
-export const CreateWebhookInput = z.object({
+/** `POST /api/projects/:id/webhooks`. `events` is required (1+) unless `personal` (then it is ignored). */
+export const CreateWebhookInput = z
+  .object({
   name: WebhookName,
   url: WebhookUrl,
   format: WebhookFormatSchema.default('json'),
-  events: WebhookEvents,
+  events: z.array(WebhookEventTypeSchema).max(WEBHOOK_EVENT_TYPES.length).transform(dedupe).default([]),
   toStatuses: WebhookToStatuses.nullable().optional(),
   /** HMAC-SHA256 signing secret (`X-AWM-Signature`); write-only. */
   secret: WebhookSecret.optional(),
@@ -3172,7 +3179,12 @@ export const CreateWebhookInput = z.object({
   enabled: z.boolean().optional(),
   /** Personal webhook of the signed-in user: receives only the notifications routed to them (`event: 'notification'`). */
   personal: z.boolean().optional(),
-});
+  })
+  .superRefine((v, ctx) => {
+    if (!v.personal && v.events.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['events'], message: 'Pick at least one event (or make the webhook personal)' });
+    }
+  });
 /** Request body as sent (format optional). */
 export type CreateWebhookInput = z.input<typeof CreateWebhookInput>;
 /** Parsed body (defaults applied, lists deduplicated). */
