@@ -65,6 +65,10 @@ export interface DraftTask {
   milestone: string | null;
   /** Refs of other draft tasks. */
   blockedBy: string[];
+  /** Ref of the parent draft task (CONTRACT "Parent tasks"); null = none. Unknown ref = warning, dropped. */
+  parentRef: string | null;
+  /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"); null = none. Parsers drop invalid dates with a warning. */
+  dueDate: string | null;
   notes: string | null;
   noteEntries: DraftNoteEntry[];
   /** Handoff summary. */
@@ -89,8 +93,17 @@ export interface DraftMilestone {
   dueDate?: string | null;
 }
 
+/** A non-blocking relation between two draft tasks (CONTRACT "Task relations"), by ref. */
+export interface DraftRelation {
+  from: string;
+  to: string;
+  kind: 'relates' | 'duplicates';
+}
+
 export interface ImportDraft {
   tasks: DraftTask[];
+  /** Relations between draft tasks (awm-json only); edges to unknown refs are dropped with a warning. */
+  relations: DraftRelation[];
   labels: DraftLabel[];
   milestones: DraftMilestone[];
   warnings: ImportIssue[];
@@ -106,6 +119,7 @@ export interface ImportDraft {
 /** An empty draft to fill. */
 export const emptyDraft = (): ImportDraft => ({
   tasks: [],
+  relations: [],
   labels: [],
   milestones: [],
   warnings: [],
@@ -128,6 +142,8 @@ export const draftTask = (row: number, title: string, fields: Partial<Omit<Draft
   labels: [],
   milestone: null,
   blockedBy: [],
+  parentRef: null,
+  dueDate: null,
   notes: null,
   noteEntries: [],
   summary: null,
