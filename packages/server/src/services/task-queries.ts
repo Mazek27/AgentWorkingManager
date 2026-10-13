@@ -32,6 +32,9 @@ import {
   type TaskLabelRef,
   type TaskPage,
   type TaskRef,
+  type TaskRelationEdge,
+  type TaskRelationRef,
+  type TaskRelationSide,
   type TaskSummary,
   type TaskWithCounts,
 } from '@awm/shared';
@@ -44,10 +47,12 @@ import {
   milestones,
   noteEntries,
   questions,
+  sprints,
   subtasks,
   taskDependencies,
   taskDocuments,
   taskLabels,
+  taskRelations,
   taskTemplates,
   tasks,
   users,
@@ -487,6 +492,63 @@ export function dependencyRefs(db: Db, taskId: string): { blockedByTasks: TaskRe
   return { blockedByTasks, blocks };
 }
 
+const RELATION_SIDE_ORDER: Record<TaskRelationSide, number> = { relates: 0, duplicates: 1, duplicatedBy: 2 };
+
+/**
+ * The task's relations for TaskDetail (CONTRACT "Task relations"), each seen from `taskId`: rows it owns give their
+ * kind (`relates` / `duplicates`), rows pointing at it give `relates` or `duplicatedBy`. Relations whose other task is
+ * in the trash are left out. Order: relates, then duplicates (the original), then duplicatedBy; within each by
+ * createdAt, then insertion order.
+ */
+export function relationRefs(db: Db, taskId: string): TaskRelationRef[] {
+  const columns = {
+    ...refColumns,
+    kind: taskRelations.kind,
+    createdAt: taskRelations.createdAt,
+    rowid: sql<number>`${taskRelations}.rowid`,
+  };
+  const outgoing = db
+    .select(columns)
+    .from(taskRelations)
+    .innerJoin(tasks, eq(tasks.id, taskRelations.relatedTaskId))
+    .where(and(eq(taskRelations.taskId, taskId), liveTask))
+    .all()
+    .map((r) => ({ ...r, relation: r.kind as TaskRelationSide }));
+  const incoming = db
+    .select(columns)
+    .from(taskRelations)
+    .innerJoin(tasks, eq(tasks.id, taskRelations.taskId))
+    .where(and(eq(taskRelations.relatedTaskId, taskId), liveTask))
+    .all()
+    .map((r) => ({ ...r, relation: (r.kind === 'duplicates' ? 'duplicatedBy' : 'relates') as TaskRelationSide }));
+  return [...outgoing, ...incoming]
+    .sort(
+      (a, b) =>
+        RELATION_SIDE_ORDER[a.relation] - RELATION_SIDE_ORDER[b.relation] ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.rowid - b.rowid,
+    )
+    .map(({ id, title, status, relation, createdAt }) => ({ id, title, status, relation, createdAt }));
+}
+
+/** Every relation between two live tasks of the project (`GET /api/projects/:id/relations`), oldest first. */
+export function projectRelations(db: Db, projectId: string): TaskRelationEdge[] {
+  const other = alias(tasks, 'related_task');
+  return db
+    .select({
+      taskId: taskRelations.taskId,
+      relatedTaskId: taskRelations.relatedTaskId,
+      kind: taskRelations.kind,
+      createdAt: taskRelations.createdAt,
+    })
+    .from(taskRelations)
+    .innerJoin(tasks, eq(tasks.id, taskRelations.taskId))
+    .innerJoin(other, eq(other.id, taskRelations.relatedTaskId))
+    .where(and(eq(tasks.projectId, projectId), liveTask, eq(other.projectId, projectId), isNull(other.deletedAt)))
+    .orderBy(asc(taskRelations.createdAt), asc(sql`${taskRelations}.rowid`))
+    .all();
+}
+
 /**
  * The task's parent chain (CONTRACT "Parent tasks (epics)", `TaskDetail.ancestors`): root first, the last one is the
  * direct parent. Stops at an ancestor in the trash (or missing), and after MAX_TASK_DEPTH ancestors.
@@ -692,6 +754,14 @@ export function taskFilterWhere(projectId: string, filter: TaskFilter = {}): SQL
     filter.epic
       ? sql`EXISTS (SELECT 1 FROM ${tasks} AS kid WHERE kid.parent_id = ${tasks.id} AND kid.deleted_at IS NULL)`
       : undefined,
+    filter.sprint === undefined
+      ? undefined
+      : filter.sprint === 'none'
+        ? isNull(tasks.sprintId)
+        : filter.sprint === 'active'
+          ? // No active sprint: the subquery is NULL and `=` matches nothing.
+            sql`${tasks.sprintId} = (SELECT ${sprints.id} FROM ${sprints} WHERE ${sprints.projectId} = ${projectId} AND ${sprints.state} = 'active')`
+          : eq(tasks.sprintId, filter.sprint),
     filter.updatedFrom ? gte(tasks.updatedAt, filter.updatedFrom) : undefined,
     filter.updatedTo ? lte(tasks.updatedAt, filter.updatedTo) : undefined,
     filter.due === undefined ? undefined : dueMatch(filter.due, filter.today),

@@ -7,6 +7,7 @@ import {
   UpdateViewInput,
   CreateProjectInput,
   CreateMilestoneInput,
+  CreateSprintInput,
   CreateScheduleInput,
   ListDecisionsQuery,
   CreateTasksBody,
@@ -124,6 +125,14 @@ export function projectRoutes(s: Services) {
     return c.json(s.milestones.page(c.req.param('id'), query));
   });
 
+  /** Sprints of the project with stats: active, planned, completed (CONTRACT "Sprints"). */
+  app.get('/:id/sprints', (c) => c.json(s.sprints.list(c.req.param('id'))));
+
+  app.post('/:id/sprints', async (c) => {
+    const input = await parseBody(c, CreateSprintInput);
+    return c.json(s.sprints.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
   app.post('/:id/milestones', async (c) => {
     const input = await parseBody(c, CreateMilestoneInput);
     return c.json(s.milestones.create(c.req.param('id'), input, actorFrom(c, s)), 201);
@@ -221,6 +230,9 @@ export function projectRoutes(s: Services) {
 
   /** The project's trash (CONTRACT "Soft delete"): deleted tasks and deleted subtasks of live tasks, newest first. */
   app.get('/:id/trash', (c) => c.json(s.tasks.trash(c.req.param('id'))));
+
+  /** Relations between live tasks of the project (CONTRACT "Task relations"; the Graph tab), oldest first. */
+  app.get('/:id/relations', (c) => c.json(s.relations.forProject(c.req.param('id'))));
 
   /** Archives the project's done tasks untouched for `olderThanDays` days (0 = all); returns { archived }. */
   app.post('/:id/archive-done', async (c) => {

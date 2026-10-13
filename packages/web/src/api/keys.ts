@@ -8,6 +8,8 @@ export const keys = {
   /** Visibility and members of a project (`GET /api/projects/:id/access`): child of project(id), so `project.changed` refetches it. */
   projectAccess: (id: string) => ['project', id, 'access'] as const,
   tasks: (projectId: string) => ['tasks', projectId] as const,
+  /** Task relations edges (`GET /api/projects/:id/relations`, the Graph tab): child of tasks(projectId). */
+  taskRelations: (projectId: string) => ['tasks', projectId, 'relations'] as const,
   /** Paged task list (`GET /api/projects/:id/tasks/page`; `params` = filters + limit): child of tasks(projectId). */
   taskPages: (projectId: string, params: TaskPageParams) => ['tasks', projectId, 'page', params] as const,
   /** Task index with counts (`GET /api/projects/:id/tasks/index`): child of tasks(projectId). */
@@ -42,6 +44,8 @@ export const keys = {
   schedules: (projectId: string) => ['schedules', projectId] as const,
   /** Milestones of a project with task counts (`GET /api/projects/:id/milestones`). */
   milestones: (projectId: string) => ['milestones', projectId] as const,
+  /** Sprints of a project with stats (`GET /api/projects/:id/sprints`). */
+  sprints: (projectId: string) => ['sprints', projectId] as const,
   /** Labels of a project with task counts (`GET /api/projects/:id/labels`). */
   labels: (projectId: string) => ['labels', projectId] as const,
   /** Saved filter views of a project (`GET /api/projects/:id/views`). */

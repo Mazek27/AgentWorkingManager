@@ -19,6 +19,11 @@ const agent = {
   lastSeenAt: iso(10_000),
   staleAt: null,
   removedAt: null,
+  pausedAt: null,
+  pauseReason: null,
+  pausedBy: null,
+  stopRequestedAt: null,
+  stopReason: null,
 } satisfies Agent;
 
 const question = (id: string, createdAt: string, extra: Partial<Question> = {}): Question => ({

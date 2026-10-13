@@ -7,12 +7,16 @@
 // Subtask statuses in update_subtask results and in sync_subtasks results (only the synced titles) time the
 // session's steps (trackSubtaskTransitions: an effort PATCH when a timed step is done); skipped inside a subagent,
 // whose step subagent-lifecycle measures.
+// Results also tell the pause / stop state (CONTRACT "Agent pause and stop"): `agentControl` of a call with agentId
+// (absent = working normally) and the register_agent flags refresh the pause gate's cache (rememberControl).
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
 import {
   FINISHED_STATUSES,
   loadState,
   loadSubagent,
   main,
+  normalizeControl,
+  rememberControl,
   saveState,
   saveSubagent,
   sessionActor,
@@ -126,6 +130,13 @@ await main(async (input) => {
   const patch = {};
 
   if (args.agentId && !state.agentId) patch.agentId = args.agentId;
+
+  // The pause gate's cache: register_agent's flags, else the result's agentControl (absent = normal).
+  if (tool === 'register_agent' && result && typeof result.agentId === 'string' && 'paused' in result) {
+    rememberControl(sessionId, result.agentId, normalizeControl(result));
+  } else if (result && typeof args.agentId === 'string' && args.agentId) {
+    rememberControl(sessionId, args.agentId, normalizeControl(result.agentControl));
+  }
 
   if (tool === 'register_agent' && result && result.agentId) {
     patch.agentId = result.agentId;
