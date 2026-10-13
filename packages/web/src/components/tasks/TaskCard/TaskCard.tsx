@@ -78,20 +78,28 @@ export function TaskCard({
         <DragHandle
           className={cn(
             'absolute top-2 z-10 py-0.5 text-dot-idle opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100',
-            task.assignedAgent ? 'right-9' : 'right-2',
+            isNarrow ? 'right-24' : task.assignedAgent ? 'right-9' : 'right-2',
           )}
           tip="Drag to move (or focus, press Space, then the arrow keys)"
         />
-        <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-col gap-2 p-3 pl-4">
+        <Link
+          to={taskHref(task)}
+          data-narrow={isNarrow ? '' : undefined}
+          className="flex min-w-0 flex-1 flex-col gap-2 p-3 pl-4"
+        >
           <div className="flex min-h-[18px] items-center justify-between gap-2">
             <TaskKey task={task} />
-            {task.assignedAgent && <AgentAvatar agent={task.assignedAgent} now={now} />}
+            {isNarrow ? (
+              <StatusBadge status={task.status} />
+            ) : (
+              task.assignedAgent && <AgentAvatar agent={task.assignedAgent} now={now} />
+            )}
           </div>
           <h3 className="text-sm font-semibold break-words">{task.title}</h3>
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
           {c.total > 0 && <ProgressBar counts={c} />}
           {task.childCounts && <EpicProgress counts={task.childCounts} />}
-          <TaskCardFooter task={task} now={now} />
+          {!isNarrow && <TaskCardFooter task={task} now={now} />}
         </Link>
       </div>
     );

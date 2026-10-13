@@ -1,4 +1,4 @@
-import { Fragment, useContext, type ReactNode } from 'react';
+import { Fragment, useContext, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
 import { externalRefChip, externalRefLabel } from '@/lib/links/github';
@@ -43,6 +43,13 @@ const parentChipText = (title: string) =>
 
 /** `1 linked PR` / `3 linked PRs`. */
 const prCountText = (n: number) => countLabel(n, 'linked PR');
+
+/** The `+N` chip sits inside the card `<Link>`: expand in place without following it. */
+function expand(e: { preventDefault(): void; stopPropagation(): void }, set: (v: boolean) => void) {
+  e.preventDefault();
+  e.stopPropagation();
+  set(true);
+}
 
 /** At most this many Alert chips per row (design "at most two per card"); the rest go into a `+N` Meta chip. */
 export const ALERT_CHIPS_SHOWN = 2;
@@ -95,6 +102,7 @@ export function TaskChips({
   narrow?: boolean;
 }) {
   const now = useTick();
+  const [expanded, setExpanded] = useState(false);
   const { subtaskCounts: c, assignedAgent: agent } = task;
   const openSubtasks = c.total - c.done;
   const waiting = !task.isReady && task.status !== 'done' ? waitingOn(task, taskIndex) : null;
@@ -182,9 +190,21 @@ export function TaskChips({
           Epic {children.done}/{children.total}
         </Badge>
       )}
-      {narrow ? (
+      {narrow && !expanded ? (
         folded.length > 0 && (
-          <Badge tone="neutral" aria-label={countLabel(folded.length, 'more detail')} tip={folded.join(' · ')}>
+          <Badge
+            tone="neutral"
+            role="button"
+            tabIndex={0}
+            aria-expanded={false}
+            aria-label={`${countLabel(folded.length, 'more detail')}, show`}
+            className="cursor-pointer"
+            tip={folded.join(' · ')}
+            onClick={(e: MouseEvent) => expand(e, setExpanded)}
+            onKeyDown={(e: KeyboardEvent) => {
+              if (e.key === 'Enter' || e.key === ' ') expand(e, setExpanded);
+            }}
+          >
             +{folded.length}
           </Badge>
         )
