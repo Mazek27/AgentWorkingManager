@@ -59,6 +59,7 @@ describe('FieldsSection', () => {
     expect(html).toContain('>Choice<');
     expect(html).toContain('>On card<');
     expect(html).toContain('>Required<');
+    expect(html).toMatch(/<span class="(?![^"]*font-semibold)[^"]*bg-accent-chip[^"]*"[^>]*>On card<\/span>/);
     expect(html).not.toContain('>Filterable<');
     expect(html).toContain('3 tasks');
     expect(html).toContain('data-tip="Edit field"');
@@ -71,7 +72,7 @@ describe('FieldsSection', () => {
     const archived = field({ id: 'f0', name: 'Old', position: 1, archivedAt: T, taskCount: 2 });
     const html = renderStatic(<FieldsSection projectId="p1" />, seed([archived, choice]));
     expect(html.indexOf('Size')).toBeLessThan(html.indexOf('Old'));
-    expect(html).toContain('>Archived<');
+    expect(html).toContain('>archived<');
     expect(html).toContain('>Unarchive<');
     expect(html).toContain('>Delete<');
     expect(html).not.toContain('Move Old');

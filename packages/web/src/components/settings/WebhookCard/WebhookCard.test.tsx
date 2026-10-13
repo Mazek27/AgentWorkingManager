@@ -49,15 +49,28 @@ describe('WebhookCard', () => {
     expect(html).toContain('Recent deliveries');
   });
 
-  it('a personal webhook shows the "Personal - <user>" badge; a project webhook does not', () => {
-    expect(render(hook)).not.toContain('Personal -');
+  it('a personal webhook shows the "Personal · <user>" Meta badge; a project webhook does not', () => {
+    expect(render(hook)).not.toContain('Personal ·');
     const html = render({ ...hook, events: [], userId: 'u1', userName: 'Ola' });
-    expect(html).toContain('>Personal - Ola</span>');
+    expect(html).toContain('>Personal · Ola</span>');
     expect(html).toContain('my notifications');
   });
 
   it('the format tag is a Meta Badge chip', () => {
     const html = render(hook);
     expect(html).toMatch(/<span class="[^"]*rounded-full[^"]*bg-chip[^"]*"[^>]*>slack<\/span>/);
+  });
+
+  it('status is a State chip with a dot; a failing enabled webhook adds an amber Alert chip with the warning icon', () => {
+    expect(render(hook)).toContain('bg-green');
+    expect(render(hook)).not.toContain('Failing');
+    const html = render({ ...hook, consecutiveFailures: 3 });
+    expect(html).toContain('>Failing ×3</span>');
+    expect(html).toMatch(/<span class="[^"]*bg-amber-chip[^"]*"[^>]*><svg[^>]*aria-hidden="true"/);
+  });
+
+  it('Personal chip is Meta (weight 400, purple tint)', () => {
+    const html = render({ ...hook, userId: 'u1', userName: 'Ola' });
+    expect(html).toMatch(/<span class="(?![^"]*font-semibold)[^"]*bg-purple-chip[^"]*"[^>]*>Personal · Ola<\/span>/);
   });
 });
