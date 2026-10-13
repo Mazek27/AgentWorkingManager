@@ -2401,6 +2401,41 @@ export const OverviewMilestoneSchema = MilestoneForecastSummarySchema.extend({
 });
 export type OverviewMilestone = z.infer<typeof OverviewMilestoneSchema>;
 
+/** Default and largest number of weekly buckets of the throughput chart (CONTRACT "Metrics"). */
+export const METRICS_THROUGHPUT_WEEKS_DEFAULT = 8;
+export const METRICS_THROUGHPUT_WEEKS_MAX = 26;
+
+/** One ISO week (Monday 00:00 UTC) of created vs completed tasks (CONTRACT "Metrics"). */
+export const ThroughputWeekSchema = z.object({
+  /** Monday of the week, `YYYY-MM-DD` (UTC). */
+  weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  created: z.number().int().nonnegative(),
+  completed: z.number().int().nonnegative(),
+  /** True for the current, unfinished week. */
+  partial: z.boolean(),
+});
+export type ThroughputWeek = z.infer<typeof ThroughputWeekSchema>;
+
+/** Weekly created/completed buckets of a project, oldest first (CONTRACT "Metrics"). */
+export const ProjectThroughputSchema = z.object({
+  weeks: z.number().int().positive(),
+  buckets: z.array(ThroughputWeekSchema),
+});
+export type ProjectThroughput = z.infer<typeof ProjectThroughputSchema>;
+
+/**
+ * Open and done task counts of one actor (CONTRACT "Metrics"): `open` = live, non-archived, non-done tasks assigned to
+ * the agent; `done` = completions credited to it in the throughput span. Null `agentId` = completions made in the UI
+ * (name METRICS_UI_AGENT_NAME); unassigned open tasks have no row.
+ */
+export const AgentOpenDoneSchema = z.object({
+  agentId: Id.nullable(),
+  name: z.string(),
+  open: z.number().int().nonnegative(),
+  done: z.number().int().nonnegative(),
+});
+export type AgentOpenDone = z.infer<typeof AgentOpenDoneSchema>;
+
 /** `GET /api/overview`: cross-project attention list (archived tasks excluded). */
 export const OverviewSchema = z.object({
   /** Milestones with an open task and a risk of `at_risk` or `late`, late first, then by due date. */
@@ -2409,6 +2444,8 @@ export const OverviewSchema = z.object({
   agents: z.array(OverviewAgentSchema),
   /** Open-question tasks and tasks in OVERVIEW_STATUSES, ordered by overviewGroupOf rank, then updatedAt desc. */
   tasks: z.array(OverviewTaskSchema),
+  /** Created vs completed tasks per week over all projects, oldest first (METRICS_THROUGHPUT_WEEKS_DEFAULT weeks). */
+  throughput: z.array(ThroughputWeekSchema),
 });
 export type Overview = z.infer<typeof OverviewSchema>;
 
@@ -2447,6 +2484,8 @@ export const MetricsQuery = z.object({
   includeSubtasks: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
   /** Keep archived tasks in the per-task list (default false; totals always include them). */
   includeArchived: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  /** Weekly throughput buckets, 1..METRICS_THROUGHPUT_WEEKS_MAX (default METRICS_THROUGHPUT_WEEKS_DEFAULT). */
+  weeks: z.preprocess(emptyAsAbsent, z.coerce.number().int().min(1).max(METRICS_THROUGHPUT_WEEKS_MAX).optional()),
 });
 export type MetricsQuery = z.output<typeof MetricsQuery>;
 
@@ -2617,6 +2656,10 @@ export const ProjectMetricsSchema = z.object({
     templates: z.array(EstimateErrorGroupSchema),
     agents: z.array(EstimateErrorGroupSchema),
   }),
+  /** Created vs completed tasks per ISO week, independent of the window (CONTRACT "Metrics"). */
+  throughput: ProjectThroughputSchema,
+  /** Open and done tasks per assignee (CONTRACT "Metrics"). */
+  byAgent: z.array(AgentOpenDoneSchema),
 });
 export type ProjectMetrics = z.infer<typeof ProjectMetricsSchema>;
 
