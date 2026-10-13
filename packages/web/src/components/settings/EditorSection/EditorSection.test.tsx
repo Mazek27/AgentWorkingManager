@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { setEditorPrefs } from '@/hooks/useEditorPrefs';
 import { DEFAULT_EDITOR_PREFS, EDITOR_PRESETS } from '@/lib/links/editor';
 import { renderStatic } from '@/test/renderStatic';
@@ -16,6 +17,7 @@ const project: Project = {
   definitionOfDone: [],
   reviewRequired: false,
   requireCriteria: false,
+  gates: DEFAULT_PROJECT_GATES,
   prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',

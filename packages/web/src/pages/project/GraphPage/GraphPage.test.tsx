@@ -1,5 +1,6 @@
 import type { QueryKey } from '@tanstack/react-query';
 import type { Project, TaskWithCounts } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
@@ -21,6 +22,7 @@ const project: Project = {
   wipLimit: 0,
   reviewRequired: false,
   requireCriteria: false,
+  gates: DEFAULT_PROJECT_GATES,
   prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',

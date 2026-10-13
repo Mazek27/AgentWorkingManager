@@ -9,6 +9,7 @@ import { DodChip } from '@/components/tasks/DodChip';
 import { DueChip } from '@/components/tasks/DueChip';
 import { epicProgressText } from '@/components/tasks/EpicProgress';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
+import { GateChip } from '@/components/tasks/GateChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
@@ -44,6 +45,7 @@ const prCountText = (n: number) => countLabel(n, 'linked PR');
  * `2/3` acceptance-criteria progress (only with criteria),
  * `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub issue), a pull-request icon with the number of
  * linked PRs and their rollup state (`open` / `draft` / `merged` / `closed` with a CI dot, see PrRollupChip), a notes icon (`hasNotes`), `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
+ * `gates ok` / `gates N failed` / `gates skipped` (the latest recorded gate check),
  * plus `Epic d/t` (a task with child tasks, CONTRACT "Parent tasks (epics)"), `↑ <parent title>` (a child task whose parent
  * is in `taskIndex`), milestone, labels (at most LABEL_CHIPS_SHOWN, then `+N`), custom field values (`FieldDefsContext`; at most
  * FIELD_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived` and `orphaned`. Renders the chips only (the caller
@@ -111,6 +113,7 @@ export function TaskChips({
         </Badge>
       )}
       {task.status === 'done' && <DodChip check={task.dodCheck} />}
+      <GateChip check={task.gateCheck} />
       {children && children.total > 0 && (
         <Badge tone="accent" className="tabular-nums" tip={epicProgressText(children)}>
           Epic {children.done}/{children.total}

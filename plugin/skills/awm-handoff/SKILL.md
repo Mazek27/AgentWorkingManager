@@ -47,6 +47,7 @@ The base covers all linked work of the task, also the commits of earlier session
 
 ## Notes
 
+- When the project has gates (SessionStart "Gates" line), run `node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs" --task <id> --agent <agentId>` before `git push` / `gh pr create`, and fix failures first.
 - Run it again after more work: a new summary replaces the old one (the board keeps the latest handoff, the activity log keeps the history).
 - The script and this skill never change the repository. Only `update_task`, `update_subtask` and `release_task` write to AWM.
 - The summary limits: `changed` and `remaining` up to 2000 characters each, `files` up to 50 paths. `summary`, `remaining` and notes are Markdown (GFM): short paragraphs, `-` lists, backticks for paths, commands, ids and SHAs.

@@ -8,6 +8,7 @@ import {
   type CreateProjectInput,
   type DodItem,
   type Project,
+  type ProjectGates,
   type ProjectNotes,
   type ProjectWithCounts,
   type SetProjectNotesInput,
@@ -19,8 +20,9 @@ import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
 import type { AccessService } from './access.js';
 import { emptyTaskCounts, newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
-import type { Actor, ServiceContext } from './context.js';
+import { isAgentActor, type Actor, type ServiceContext } from './context.js';
 import { isAbsolutePath, isUnderRoot, normalizeRepoUrl, samePath } from './links.js';
+import { currentUser } from './request-user.js';
 
 /** `taskCounts` exclude archived tasks; `archivedCount` counts them (CONTRACT "Archiving"). */
 
@@ -72,6 +74,27 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
 
 const sameDod = (a: DodItem[], b: DodItem[]) =>
   a.length === b.length && a.every((item, i) => item.id === b[i].id && item.text === b[i].text);
+
+/** JSON with sorted object keys, for a key-order independent deep-equal of plain JSON values. */
+const canonicalJson = (v: unknown): string =>
+  JSON.stringify(v, (_k, val: unknown) =>
+    val && typeof val === 'object' && !Array.isArray(val)
+      ? Object.fromEntries(Object.entries(val as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : val,
+  );
+
+/** Message of the 403 for a gate command change by an agent or a non-admin user (CONTRACT "Gates"). */
+export const GATE_COMMANDS_FORBIDDEN = 'Forbidden: only an admin can change gate commands';
+
+/**
+ * Who may change `buildCommand` / `testCommand` (they run on the agents' machines): a human, never an agent, and only
+ * an admin or the anonymous local owner (`canManageUsers`); no request user at all (CLI, tests) passes too.
+ */
+function canChangeGateCommands(actor: Actor, opts?: { agentRequest?: boolean }): boolean {
+  if (isAgentActor(actor) || opts?.agentRequest) return false;
+  const user = currentUser();
+  return user === null || user.role === 'admin';
+}
 
 export function createProjectsService(ctx: ServiceContext, deps: { activity: ActivityService; access: AccessService }) {
   const { db } = ctx;
@@ -132,7 +155,11 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     });
   }
 
-  function update(id: string, input: UpdateProjectInput, actor?: Actor): Project {
+  /**
+   * Applies `input` (only the fields that differ; none = no-op, no activity). `opts.agentRequest`: the REST request
+   * named an agent (`x-awm-agent-id`), even an unknown one; gate command changes are then refused like an agent's.
+   */
+  function update(id: string, input: UpdateProjectInput, actor?: Actor, opts?: { agentRequest?: boolean }): Project {
     return ctx.mutate(() => {
       const cur = mustGet(id);
       const patch: Partial<
@@ -151,6 +178,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           | 'requireCriteria'
           | 'wipLimit'
           | 'prMergeAction'
+          | 'gates'
           | 'prKeyMatch'
         >
       > = {};
@@ -204,6 +232,13 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           throw new ConflictError(PR_MERGE_IN_REVIEW_OFF_MESSAGE);
         }
         patch.prMergeAction = input.prMergeAction;
+      }
+      if (input.gates !== undefined) {
+        // Merged: omitted fields keep their value, arrays replace (CONTRACT "Gates").
+        const next: ProjectGates = { ...cur.gates, ...input.gates };
+        const commandsChanged = next.buildCommand !== cur.gates.buildCommand || next.testCommand !== cur.gates.testCommand;
+        if (commandsChanged && !canChangeGateCommands(actor, opts)) throw new ForbiddenError(GATE_COMMANDS_FORBIDDEN);
+        if (canonicalJson(next) !== canonicalJson(cur.gates)) patch.gates = next;
       }
       const changed = Object.keys(patch);
       if (changed.length === 0) return cur;

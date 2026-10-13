@@ -233,7 +233,8 @@ describe('outbox end to end', () => {
       tool_input: { command: 'git push' },
     });
     expect(gate.json.hookSpecificOutput.additionalContext).toContain('1 open question(s)');
-    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1']);
+    // The task and its project (gates; a 404 here) are read, no queued write is replayed.
+    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1', '/api/projects/p1']);
     expect(outbox()).toHaveLength(1);
 
     await runHook('stop-reminder.mjs', { session_id: 'o4', hook_event_name: 'Stop', stop_hook_active: true });

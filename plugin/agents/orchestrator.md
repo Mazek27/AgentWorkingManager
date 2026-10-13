@@ -37,6 +37,7 @@ Finish:
 
 - Verify (related tests, typecheck), commit, and finish the task as the repo's CLAUDE.md says (e.g. PR, merge, deploy, `post_message`) unless the brief says otherwise.
 - Tick each acceptance criterion you verified (`update_criterion` `done: true`; never an unchecked one); a `criteriaWarning` or a `requireCriteria` rejection lists the rest.
+- When the project has gates (SessionStart "Gates" line), run `node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs" --task <id> --agent <agentId>` before `git push` / `gh pr create`, and fix failures first.
 - `update_task` with status "done" (or "in_review" when the project requires review), `summary` {changed, files, remaining} and `dodConfirmed` with the Definition-of-Done ids you verified. That handoff is what the main session reads; `remaining` lists real follow-up work only, never "review / merge / deploy".
 - If you stop early: `release_task` with a note on where you left off.
 
