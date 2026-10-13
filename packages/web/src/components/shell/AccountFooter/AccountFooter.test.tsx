@@ -7,7 +7,7 @@ describe('AccountFooter', () => {
     const html = renderStatic(
       <AccountFooter
         me={{
-          user: { id: 'u1', name: 'Ola', role: 'viewer', isBootstrap: false, createdAt: '', lastSeenAt: null, deactivatedAt: null },
+          user: { id: 'u1', name: 'Ola', role: 'viewer', isBootstrap: false, createdAt: '', lastSeenAt: null, deactivatedAt: null, email: null },
           authRequired: true,
           canManageUsers: false,
           canInvite: false,

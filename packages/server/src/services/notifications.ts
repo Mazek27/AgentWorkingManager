@@ -91,6 +91,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface FeedQuery {
   unread?: boolean;
+  /** Only this kind (`unreadCount` stays global). */
+  kind?: NotifyKind;
   limit?: number;
   /** A notification id: only older rows (keyset on `createdAt`, then insertion order). */
   before?: string;
@@ -150,7 +152,9 @@ export function createNotificationsService(
         ? 'direct'
         : watching.has(user.id)
           ? 'watching'
-          : effective.scope === 'all'
+          : meta.directOnly
+            ? null
+            : effective.scope === 'all'
             ? 'subscribed'
             : null;
       if (!reason) continue;
@@ -357,7 +361,7 @@ export function createNotificationsService(
       const rows = db
         .select()
         .from(notifications)
-        .where(and(eq(notifications.userId, userId), query.unread ? isNull(notifications.readAt) : undefined, keyset, visibleFilter(userId)))
+        .where(and(eq(notifications.userId, userId), query.unread ? isNull(notifications.readAt) : undefined, query.kind ? eq(notifications.kind, query.kind) : undefined, keyset, visibleFilter(userId)))
         .orderBy(desc(notifications.createdAt), desc(rowid))
         .limit(limit + 1)
         .all();

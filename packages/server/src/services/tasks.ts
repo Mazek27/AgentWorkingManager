@@ -80,6 +80,7 @@ import { isAgentActor, type Actor, type ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, mergePrs, normalizeLinks, rootPathOf } from './links.js';
 import type { DocumentsService } from './documents.js';
 import type { MessagesService } from './messages.js';
+import type { CommentsService } from './comments.js';
 import type { NoteEntriesService } from './note-entries.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
@@ -381,6 +382,7 @@ export function createTasksService(
     fields: FieldsService;
     noteVersions: NoteVersionsService;
     noteEntries: NoteEntriesService;
+    comments: CommentsService;
     documents: DocumentsService;
     messages: MessagesService;
   },
@@ -699,6 +701,7 @@ export function createTasksService(
       relations: relationRefs(db, id),
       questions: questionsOf(db, id),
       ...deps.noteEntries.forDetail(id),
+      ...deps.comments.forDetail(id),
       documents: deps.documents.forDetail(id),
       effort: effortTotals(subs),
       actualMinutes: actual?.minutes ?? null,

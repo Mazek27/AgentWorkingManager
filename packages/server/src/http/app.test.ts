@@ -692,7 +692,7 @@ describe('CSRF guard', () => {
     const res = await app.request('/api/meta');
     expect(res.status).toBe(200);
     const body = MetaSchema.parse(await res.json());
-    expect(body).toEqual({ name: 'awm', serverVersion: pkg.version, protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true } });
+    expect(body).toEqual({ name: 'awm', serverVersion: pkg.version, protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true, email: false } });
   });
 
   it('GET /api/health adds the embeddings state without calling the model', async () => {

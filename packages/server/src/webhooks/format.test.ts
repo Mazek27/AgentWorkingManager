@@ -54,6 +54,19 @@ describe('summaryLine', () => {
   });
 });
 
+describe('comment summaries', () => {
+  it('describes comments and mentions', () => {
+    const added = env({ event: 'comment.added', data: { excerpt: 'Looks good' } });
+    expect(summaryLine(added)).toBe('awm: claude-code commented on task "Fix login"');
+    expect(renderBody('ntfy', added).headers.Tags).toBe('speech_balloon');
+    expect(renderBody('ntfy', added).body).toContain('Looks good');
+    const mentioned = env({ event: 'comment.mentioned', data: { excerpt: 'hi', mentions: [{ kind: 'user', id: 'u', name: 'Ola' }] } });
+    expect(summaryLine(mentioned)).toBe('awm: claude-code mentioned @Ola in task "Fix login"');
+    expect(summaryLine(env({ event: 'comment.edited' }))).toBe('awm: claude-code edited a comment on task "Fix login"');
+    expect(summaryLine(env({ event: 'comment.deleted' }))).toBe('awm: claude-code deleted a comment on task "Fix login"');
+  });
+});
+
 describe('summaryLine (task.gate_checked)', () => {
   it('names the result, the failed gates, the sha and the step; ntfy tags', () => {
     const failed = env({ event: 'task.gate_checked', data: { ok: false, step: 'push', sha: 'abc1234', base: 'origin/main', failed: ['size', 'test'] } });
