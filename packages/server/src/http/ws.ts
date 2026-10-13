@@ -9,6 +9,7 @@ import {
   type ServerEvent,
   WS_CLOSE_PROTOCOL_ERROR,
   WS_CLOSE_TOO_MANY,
+  WS_ACCESS_TTL_MS,
   WS_CLOSE_UNAUTHORIZED,
   WS_HEARTBEAT_MS,
   WS_MAX_FRAME_CHARS,
@@ -23,7 +24,7 @@ import {
 } from '@awm/shared';
 import { z } from 'zod';
 import type { EventBus } from '../events.js';
-import { currentUser } from '../services/request-user.js';
+import { currentUser, type RequestUser } from '../services/request-user.js';
 import { serverVersion } from '../util.js';
 import { isUnauthorizedUpgrade } from './auth.js';
 import { type ClientIp, clientIp as defaultClientIp } from './limits.js';
@@ -43,6 +44,10 @@ export interface WsHubOptions {
   now?: () => number;
   /** Max `req` in flight per socket (default WS_RPC_MAX_INFLIGHT); more get `res` 429. */
   maxInflight?: number;
+  /** Project ids a user may see (Project access); absent = everything is visible. */
+  visibility?: (user: RequestUser | null) => '*' | Set<string>;
+  /** How long a socket caches its visible set (default WS_ACCESS_TTL_MS); any `project.changed` clears it. */
+  accessTtlMs?: number;
 }
 
 /**
@@ -71,6 +76,10 @@ interface Client {
   dispatch: WsDispatch | undefined;
   /** `req` currently being answered. */
   inflight: number;
+  /** The socket's user (null = anonymous / auth off). */
+  user: RequestUser | null;
+  /** Cached visible project ids. */
+  access: { visible: '*' | Set<string>; at: number } | undefined;
 }
 
 /**
@@ -92,6 +101,8 @@ export class WsHub {
   private readonly bufferMs: number;
   private readonly now: () => number;
   private readonly maxInflight: number;
+  private readonly visibility: ((user: RequestUser | null) => '*' | Set<string>) | undefined;
+  private readonly accessTtlMs: number;
 
   constructor(
     private readonly bus: EventBus,
@@ -103,6 +114,8 @@ export class WsHub {
     this.bufferMs = opts.bufferMs ?? WS_RESUME_BUFFER_MS;
     this.now = opts.now ?? Date.now;
     this.maxInflight = opts.maxInflight ?? WS_RPC_MAX_INFLIGHT;
+    this.visibility = opts.visibility;
+    this.accessTtlMs = opts.accessTtlMs ?? WS_ACCESS_TTL_MS;
   }
 
   /** Open sockets. */
@@ -130,7 +143,7 @@ export class WsHub {
   }
 
   /** Registers a just-opened socket (checks the cap, sends `hello`); returns the client or null when it was closed. */
-  open(ws: WebSocket, key: string, dispatch?: WsDispatch): Client | null {
+  open(ws: WebSocket, key: string, dispatch?: WsDispatch, user: RequestUser | null = null): Client | null {
     let count = 0;
     for (const c of this.clients) if (c.key === key) count++;
     if (count >= this.maxSockets) {
@@ -138,7 +151,7 @@ export class WsHub {
       return null;
     }
     this.unsubscribe ??= this.bus.subscribe((event) => this.publish(event));
-    const client: Client = { ws, key, filter: null, cursor: this.seq, missedPongs: 0, dispatch, inflight: 0 };
+    const client: Client = { ws, key, filter: null, cursor: this.seq, missedPongs: 0, dispatch, inflight: 0, user, access: undefined };
     this.clients.add(client);
     ws.on('pong', () => {
       client.missedPongs = 0;
@@ -250,6 +263,7 @@ export class WsHub {
     const seq = ++this.seq;
     this.buffer.push({ seq, at: this.now(), event });
     this.prune();
+    if (event.type === 'project.changed') for (const client of this.clients) client.access = undefined;
     for (const client of this.clients) {
       if (client.filter === null) continue;
       this.deliver(client, seq, event);
@@ -258,7 +272,17 @@ export class WsHub {
   }
 
   private deliver(client: Client, seq: number, event: ServerEvent): void {
-    if (client.filter && passesClient(client.key, client.filter, event)) send(client.ws, { type: 'event', seq, event });
+    if (client.filter && passesClient(client.user, client.filter, event, this.visibleFor(client))) send(client.ws, { type: 'event', seq, event });
+  }
+
+  /** The project ids the client's user may see, cached for accessTtlMs. */
+  private visibleFor(client: Client): '*' | Set<string> {
+    if (!this.visibility) return '*';
+    const at = this.now();
+    if (!client.access || at - client.access.at >= this.accessTtlMs) {
+      client.access = { visible: this.visibility(client.user), at };
+    }
+    return client.access.visible;
   }
 
   private startHeartbeat(): void {
@@ -286,20 +310,29 @@ export class WsHub {
   }
 }
 
-/** Per-project filter: `agent.changed` / `project.changed` always pass; hinted `activity.added` passes with `hints`. */
-export function passes(filter: Filter, event: ServerEvent): boolean {
+/**
+ * Per-project filter: `agent.changed` / `project.changed` always pass; every other event needs the project to be
+ * visible to the socket's user, then the subscribe filter (hinted `activity.added` passes with `hints`).
+ */
+export function passes(filter: Filter, event: ServerEvent, visible: '*' | Set<string> = '*'): boolean {
   if (event.type === 'agent.changed' || event.type === 'project.changed') return true;
+  if (visible !== '*' && !visible.has(event.projectId)) return false;
   if (filter.projects === '*' || filter.projects.has(event.projectId)) return true;
   return filter.hints && event.type === 'activity.added' && event.activity !== undefined;
 }
 
 /**
- * `passes` plus the per-user rule: `notification.changed` reaches only the sockets of its user (key `user:<userId>`),
+ * `passes` plus the per-user rule: `notification.changed` reaches only the sockets of its user,
  * whatever the project filter; anonymous sockets never get it (CONTRACT "Watchers and notifications").
  */
-export function passesClient(key: string, filter: Filter, event: ServerEvent): boolean {
-  if (event.type === 'notification.changed') return event.userId !== undefined && key === `user:${event.userId}`;
-  return passes(filter, event);
+export function passesClient(
+  user: Pick<RequestUser, 'id'> | null,
+  filter: Filter,
+  event: ServerEvent,
+  visible: '*' | Set<string> = '*',
+): boolean {
+  if (event.type === 'notification.changed') return event.userId !== undefined && user?.id === event.userId;
+  return passes(filter, event, visible);
 }
 
 /** The normalised `/api/...` path (+ query) of a `req`, or null when it leaves `/api/` (also after `..` resolution). */
@@ -387,7 +420,7 @@ export function wsRoutes(
           const ws = ctx.raw!;
           if (unauthorized) return ws.close(WS_CLOSE_UNAUTHORIZED, 'Unauthorized');
           if (ws.protocol !== AWM_WS_PROTOCOL) return ws.close(WS_CLOSE_PROTOCOL_ERROR, `Subprotocol ${AWM_WS_PROTOCOL} required`);
-          client = hub.open(ws, key, dispatch);
+          client = hub.open(ws, key, dispatch, user);
         },
         onMessage(evt) {
           if (client) hub.message(client, evt.data);

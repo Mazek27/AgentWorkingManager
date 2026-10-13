@@ -1,7 +1,8 @@
-import { and, asc, count, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, getTableColumns, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   PROJECT_NOTES_MAX,
   ROOT_PATHS_MAX,
+  deriveProjectKey,
   projectRoots,
   type AgentCleanup,
   type CreateProjectInput,
@@ -14,7 +15,8 @@ import {
   type UpdateProjectInput,
 } from '@awm/shared';
 import { agents, projectNotes, projects, questions, tasks } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
+import type { AccessService } from './access.js';
 import { emptyTaskCounts, newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
@@ -56,19 +58,28 @@ export function cleanRootPaths(input: readonly string[], rootPath: string | null
   return out.slice(0, ROOT_PATHS_MAX);
 }
 
+/** Project columns of the API (`next_task_number` is the server's task counter, never exposed). */
+const { nextTaskNumber: _nextTaskNumber, ...projectColumns } = getTableColumns(projects);
+
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 const sameDod = (a: DodItem[], b: DodItem[]) =>
   a.length === b.length && a.every((item, i) => item.id === b[i].id && item.text === b[i].text);
 
-export function createProjectsService(ctx: ServiceContext, deps: { activity: ActivityService }) {
+export function createProjectsService(ctx: ServiceContext, deps: { activity: ActivityService; access: AccessService }) {
   const { db } = ctx;
 
   // Project names are COLLATE NOCASE, so this lookup is case-insensitive.
   const getByName = (name: string): Project | null =>
-    db.select().from(projects).where(eq(projects.name, name)).get() ?? null;
+    db.select(projectColumns).from(projects).where(eq(projects.name, name)).get() ?? null;
 
-  const get = (id: string): Project | null => db.select().from(projects).where(eq(projects.id, id)).get() ?? null;
+  const get = (id: string): Project | null => db.select(projectColumns).from(projects).where(eq(projects.id, id)).get() ?? null;
+
+  /** The project holding `key` (case-insensitive, like the unique index), or null. */
+  const getByKey = (key: string): Project | null =>
+    db.select(projectColumns).from(projects).where(sql`${projects.key} = ${key} COLLATE NOCASE`).get() ?? null;
+
+  const keyTaken = (key: string) => new ConflictError(`Project key already exists: ${key}`);
 
   const mustGet = (id: string): Project => {
     const p = get(id);
@@ -79,12 +90,18 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
   function create(input: CreateProjectInput, actor?: Actor): Project {
     return ctx.mutate(() => {
       if (getByName(input.name)) throw new ConflictError(`Project name already exists: ${input.name}`);
+      // CONTRACT "Task keys": an explicit key must be free; otherwise one is derived from the name.
+      if (input.key !== undefined && getByKey(input.key)) throw keyTaken(input.key);
+      const key =
+        input.key ??
+        deriveProjectKey(input.name, db.select({ key: projects.key }).from(projects).all().flatMap((r) => (r.key ? [r.key] : [])));
       const ts = now();
       const project = db
         .insert(projects)
         .values({
           id: newId(),
           name: input.name,
+          key,
           rootPath: input.rootPath ?? null,
           repoUrl: input.repoUrl ? normalizeRepoUrl(input.repoUrl) : null,
           githubRepo: input.githubRepo ?? null,
@@ -93,7 +110,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           createdAt: ts,
           updatedAt: ts,
         })
-        .returning()
+        .returning(projectColumns)
         .get();
       deps.activity.record({
         projectId: project.id,
@@ -101,6 +118,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         type: 'project.created',
         payload: { name: project.name },
       });
+      // A named creator becomes the owner (CONTRACT "Project access"); anonymous creation adds no member.
+      deps.access.addCreator(project.id, actor);
       ctx.emit({ type: 'project.changed', projectId: project.id });
       return project;
     });
@@ -112,13 +131,19 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       const patch: Partial<
         Pick<
           Project,
-          'name' | 'rootPath' | 'rootPaths' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired' | 'wipLimit'
+          'name' | 'key' | 'rootPath' | 'rootPaths' | 'repoUrl' | 'githubRepo' | 'description' | 'definitionOfDone' | 'agentCleanup' | 'reviewRequired' | 'wipLimit'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getByName(input.name);
         if (other && other.id !== id) throw new ConflictError(`Project name already exists: ${input.name}`);
         patch.name = input.name;
+      }
+      // A new key changes every task key of the project; the old keys stop resolving (CONTRACT "Task keys").
+      if (input.key !== undefined && input.key !== cur.key) {
+        const other = getByKey(input.key);
+        if (other && other.id !== id) throw keyTaken(input.key);
+        patch.key = input.key;
       }
       if (input.rootPath !== undefined && input.rootPath !== cur.rootPath) patch.rootPath = input.rootPath;
       // A new primary that was one of the other roots leaves that list (the old primary is not kept).
@@ -155,7 +180,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         .update(projects)
         .set({ ...patch, updatedAt: now() })
         .where(eq(projects.id, id))
-        .returning()
+        .returning(projectColumns)
         .get();
       deps.activity.record({ projectId: id, agentId: actor?.agentId, type: 'project.updated', payload: { changed } });
       ctx.emit({ type: 'project.changed', projectId: id });
@@ -244,7 +269,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
 
   return {
     list(): ProjectWithTaskCounts[] {
-      const rows = db.select().from(projects).orderBy(asc(projects.name)).all();
+      const rows = db.select(projectColumns).from(projects).orderBy(asc(projects.name)).all();
       const grouped = db
         .select({ projectId: tasks.projectId, status: tasks.status, n: count() })
         .from(tasks)
@@ -287,6 +312,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     },
     get,
     getByName,
+    getByKey,
     /** Throws NotFoundError when missing. */
     mustGet,
     create,
@@ -303,6 +329,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       return ctx.mutate(() => {
         const existing = getByName(name);
         if (!existing) return create({ name, ...(rootPath ? { rootPath } : {}) });
+        if (!deps.access.canSeeProject(existing.id)) {
+          throw new ForbiddenError(`No access to project "${name}"; ask a project owner or an admin to add you`);
+        }
         if (rootPath && !existing.rootPath) return update(existing.id, { rootPath });
         if (rootPath && isAbsolutePath(rootPath) && !isAbsolutePath(existing.rootPath)) {
           return update(existing.id, { rootPath });

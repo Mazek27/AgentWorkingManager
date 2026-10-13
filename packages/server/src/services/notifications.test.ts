@@ -107,6 +107,15 @@ describe('notification router: resolution', () => {
     expect(ids()).toEqual([]);
   });
 
+  it('users who cannot see a restricted project are not notified (project access)', () => {
+    const { project, ola, bo, task, actor } = setup();
+    svc.access.addMember(project.id, ola.id, 'owner');
+    svc.access.setVisibility(project.id, 'restricted');
+    svc.questions.ask(task.id, { question: 'A or B?' }, actor);
+    expect(kinds(ola.id)).toEqual(['needsInput']);
+    expect(kinds(bo.id)).toEqual([]);
+  });
+
   it('a stored unknown kind or channel is ignored (lenient read)', () => {
     const { project, ola, task } = setup();
     runAsUser(ola, () => svc.watchers.watch(task.id));
