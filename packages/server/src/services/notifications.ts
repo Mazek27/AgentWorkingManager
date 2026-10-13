@@ -24,6 +24,7 @@ import { newId, now } from '../util.js';
 import type { AccessService } from './access.js';
 import type { ActivityService, RecordActivityOptions } from './activity.js';
 import type { ServiceContext } from './context.js';
+import { currentUser } from './request-user.js';
 import type { WatchersService } from './watchers.js';
 
 export type { NotificationReason } from '@awm/shared';
@@ -99,7 +100,7 @@ export type NotificationsService = ReturnType<typeof createNotificationsService>
 
 export function createNotificationsService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; watchers: WatchersService; access: Pick<AccessService, 'userCanSee' | 'assertProject'> },
+  deps: { activity: ActivityService; watchers: WatchersService; access: Pick<AccessService, 'userCanSee' | 'assertProject' | 'visibleProjectIds'> },
 ) {
   const { db } = ctx;
   const adapters = new Map<NotificationChannel, NotificationChannelAdapter>();
@@ -236,12 +237,29 @@ export function createNotificationsService(
 
   deps.activity.onRecorded(fromActivity);
 
+  /**
+   * WHERE part limiting the user's rows to projects they currently see (rows of hidden projects are kept, so they
+   * come back if access returns). undefined = no filter; the request's own user keeps an OAuth token's projectScope.
+   */
+  function visibleFilter(userId: string) {
+    const me = currentUser();
+    let principal = me && me.id === userId ? me : null;
+    if (!principal) {
+      const u = db.select({ id: users.id, name: users.name, role: users.role }).from(users).where(eq(users.id, userId)).get();
+      if (!u) return sql`0`;
+      principal = { id: u.id, name: u.name, role: u.role };
+    }
+    const visible = deps.access.visibleProjectIds(principal);
+    if (visible === '*') return undefined;
+    return visible.size === 0 ? sql`0` : inArray(notifications.projectId, [...visible]);
+  }
+
   function unreadCount(userId: string): number {
     return (
       db
         .select({ n: sql<number>`count(*)` })
         .from(notifications)
-        .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)))
+        .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), visibleFilter(userId)))
         .get()?.n ?? 0
     );
   }
@@ -332,7 +350,7 @@ export function createNotificationsService(
       const rows = db
         .select()
         .from(notifications)
-        .where(and(eq(notifications.userId, userId), query.unread ? isNull(notifications.readAt) : undefined, keyset))
+        .where(and(eq(notifications.userId, userId), query.unread ? isNull(notifications.readAt) : undefined, keyset, visibleFilter(userId)))
         .orderBy(desc(notifications.createdAt), desc(rowid))
         .limit(limit + 1)
         .all();
