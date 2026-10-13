@@ -7,6 +7,8 @@ export interface MetaFeatures {
   ws: boolean;
   /** `req` / `res` reads over `/api/ws` (CONTRACT "Reads over WebSocket"). */
   wsReads?: boolean;
+  /** SMTP is configured (`AWM_SMTP_URL`, CONTRACT "Email"). */
+  email?: boolean;
 }
 
 const metaBody = (features: MetaFeatures = { ws: true, wsReads: true }): Meta => ({

@@ -12,6 +12,7 @@ import { createDocumentsService } from './documents.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
+import { createMailService, type MailServiceConfig } from './mail.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
@@ -49,6 +50,7 @@ export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
+export type { MailAttemptResult, MailJob, MailJobRow, MailService, MailServiceConfig } from './mail.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { PushService, PushTarget } from './push.js';
@@ -100,6 +102,8 @@ export type ServicesConfig = AgentsConfig & {
   sprints?: SprintsConfig;
   /** Invite links (clock injectable for tests). */
   invites?: { now?: () => number };
+  /** Email outbox (clock injectable for tests). */
+  mail?: MailServiceConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -159,6 +163,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   // Personal webhooks are the router's `webhook` channel.
   notifications.registerChannel(webhookChannelAdapter(webhooks));
+  // Email outbox (CONTRACT "Email"); the dispatcher and the channel adapter exist only when SMTP is configured.
+  const mail = createMailService(ctx, config.mail);
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints }, config.digest);
   const push = createPushService(ctx);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
@@ -195,6 +201,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     access,
     invites,
     push,
+    mail,
     watchers,
     notifications,
   };

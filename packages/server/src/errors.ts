@@ -33,6 +33,19 @@ export class ConflictError extends Error {
   }
 }
 
+/** The same request came too soon (e.g. a second test mail within the cooldown); 429 + `Retry-After` over REST. */
+export class RateLimitedError extends Error {
+  readonly status = 429;
+  constructor(
+    message: string,
+    /** Seconds until the request may be repeated (>= 1). */
+    readonly retryAfterSec: number,
+  ) {
+    super(message);
+    this.name = 'RateLimitedError';
+  }
+}
+
 /**
  * An external service (GitHub) failed or is unavailable: 502 for an upstream error (rejected token, rate limit,
  * not found upstream, unreachable), 503 when the integration is disabled or not configured. Messages never

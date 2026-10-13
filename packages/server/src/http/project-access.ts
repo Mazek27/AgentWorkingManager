@@ -32,7 +32,7 @@ const NOT_AN_ID = new Set(['/api/agents/register']);
  * `GET /projects`, `GET /agents`, `/overview`, `/search` list visible projects only; `POST /projects` creates one;
  * `POST /tasks` and `POST /messages` check the body's `projectId`; `POST /agents/register` answers 403 for a hidden
  * project by name; `/me/*` is the user's own feed and settings (the router only notifies about visible projects, a
- * project override checks the project itself); the rest has no project.
+ * project override checks the project itself); `/mail/*` is the admin-only mail log; the rest has no project.
  */
 export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/auth/*',
@@ -42,6 +42,7 @@ export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/meta/*',
   'ALL /api/push/*',
   'ALL /api/me/*',
+  'ALL /api/mail/*',
   'ALL /api/ws/*',
   'GET /api/search',
   'GET /api/overview',
