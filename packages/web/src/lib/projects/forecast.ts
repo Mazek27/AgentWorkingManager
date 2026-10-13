@@ -1,6 +1,6 @@
 /** Pure helpers of the milestone forecast UI: risk chip text / tone and the burn-down chart geometry. */
 import type { MilestoneForecast, MilestoneRisk } from '@awm/shared';
-import type { BadgeTone } from '@/lib/common/tones';
+import type { BadgeTone, DotTone } from '@/lib/common/tones';
 
 const DAY_MS = 86_400_000;
 const dayIndex = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
@@ -8,7 +8,10 @@ const dayIndex = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / 
 const RISK_LABELS: Record<MilestoneRisk, string> = { ok: 'On track', at_risk: 'At risk', late: 'Late' };
 const RISK_TONES: Record<MilestoneRisk, BadgeTone> = { ok: 'green', at_risk: 'amber', late: 'red' };
 
+const RISK_DOTS: Record<MilestoneRisk, DotTone> = { ok: 'green', at_risk: 'amber', late: 'red' };
+
 export const riskLabel = (risk: MilestoneRisk): string => RISK_LABELS[risk];
+export const riskDot = (risk: MilestoneRisk): DotTone => RISK_DOTS[risk];
 export const riskTone = (risk: MilestoneRisk): BadgeTone => RISK_TONES[risk];
 
 /** Chip tooltip: the ETA against the due date, flagged when it rests on < 3 days of data. */

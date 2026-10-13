@@ -1,7 +1,7 @@
 import type { MilestoneWithCounts } from '@awm/shared';
 import { useMilestoneForecast } from '@/api/queries';
 import { Badge } from '@/components/ui/Badge';
-import { forecastSummary, riskLabel, riskTone, showsRisk } from '@/lib/projects/forecast';
+import { forecastSummary, riskDot, riskLabel, riskTone, showsRisk } from '@/lib/projects/forecast';
 
 /**
  * Risk chip next to a milestone's name: "On track" / "At risk" / "Late" (+ "?" when the forecast rests on < 3 days
@@ -12,7 +12,7 @@ export function MilestoneRiskChip({ projectId, milestone }: { projectId: string;
   const { data } = useMilestoneForecast(projectId, milestone.id, wanted);
   if (!wanted || !data || !showsRisk(data)) return null;
   return (
-    <Badge tone={riskTone(data.risk)} semantic tip={forecastSummary(data)} data-risk={data.risk}>
+    <Badge tone={riskTone(data.risk)} semantic dot={riskDot(data.risk)} tip={forecastSummary(data)} data-risk={data.risk}>
       {riskLabel(data.risk)}
       {data.uncertain ? ' ?' : ''}
     </Badge>
