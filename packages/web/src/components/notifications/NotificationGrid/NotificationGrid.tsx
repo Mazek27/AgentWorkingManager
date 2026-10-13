@@ -31,10 +31,10 @@ export interface NotificationGridProps {
 const SCOPE_OPTIONS = (Object.keys(SCOPE_LABELS) as NotificationScope[]).map((value) => ({ value, label: SCOPE_LABELS[value] }));
 
 // Static class strings (Tailwind): kind | channel columns (90px) | tasks scope | inherit (override only). Three channels, four with email.
-const COLS_3 = 'sm:grid-cols-[minmax(0,1fr)_repeat(3,5.625rem)_7.5rem]';
-const COLS_4 = 'sm:grid-cols-[minmax(0,1fr)_repeat(4,5.625rem)_7.5rem]';
-const COLS_3_OVERRIDE = 'sm:grid-cols-[minmax(0,1fr)_repeat(3,5.625rem)_7.5rem_4.5rem]';
-const COLS_4_OVERRIDE = 'sm:grid-cols-[minmax(0,1fr)_repeat(4,5.625rem)_7.5rem_4.5rem]';
+const COLS_3 = 'sm:grid-cols-[minmax(0,1fr)_repeat(3,5.625rem)_8.5rem]';
+const COLS_4 = 'sm:grid-cols-[minmax(0,1fr)_repeat(4,5.625rem)_8.5rem]';
+const COLS_3_OVERRIDE = 'sm:grid-cols-[minmax(0,1fr)_repeat(3,5.625rem)_8.5rem_4.5rem]';
+const COLS_4_OVERRIDE = 'sm:grid-cols-[minmax(0,1fr)_repeat(4,5.625rem)_8.5rem_4.5rem]';
 
 /**
  * Notification kinds x channels (CONTRACT "Watchers and notifications"): per kind a Watched / All tasks select (task-scoped
@@ -54,7 +54,7 @@ export function NotificationGrid({ mode, value, defaults, global, onChange, chan
         <span />
         {shownChannels.map((channel) => (
           <Tip key={channel} content={availability(channel)?.reason}>
-            <span className="text-center">{CHANNEL_LABELS[channel]}</span>
+            <span>{CHANNEL_LABELS[channel]}</span>
           </Tip>
         ))}
         <span>Tasks</span>
@@ -78,7 +78,7 @@ export function NotificationGrid({ mode, value, defaults, global, onChange, chan
               if (!kindAllowsChannel(kind, channel)) return <span key={channel} className="hidden sm:block" />;
               const a = availability(channel);
               return (
-                <div key={channel} className={cn('flex items-center gap-2 text-sm sm:justify-center', inherited && 'opacity-60')}>
+                <div key={channel} className={cn('flex items-center gap-2 text-sm', inherited && 'opacity-60')}>
                   <Tip content={a?.available === false ? a.reason : undefined} wrap>
                     <Checkbox
                       checked={row.channels.includes(channel)}
