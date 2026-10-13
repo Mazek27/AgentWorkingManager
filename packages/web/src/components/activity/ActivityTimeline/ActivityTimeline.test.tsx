@@ -46,4 +46,14 @@ describe('ActivityTimeline', () => {
     expect(html).toContain('outdated instructions (protocol 11)');
     expect(html).toContain('bg-amber-chip');
   });
+
+  it('renders dense rows (12px / 17px, 6px dot) only with dense', () => {
+    const dense = renderStatic(<ActivityTimeline activity={[entry()]} dense />);
+    expect(dense).toContain('text-[12px] leading-[17px]');
+    expect(dense).toContain('size-1.5');
+    expect(dense).not.toContain('size-2 ');
+    const regular = renderStatic(<ActivityTimeline activity={[entry()]} />);
+    expect(regular).toContain('flex gap-2.5 text-sm');
+    expect(regular).not.toContain('leading-[17px]');
+  });
 });

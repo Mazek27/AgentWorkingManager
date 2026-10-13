@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import type { TaskRef } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
+import { agentState } from '@/lib/agents/agents';
 import { AgentDot } from '@/components/common/AgentDot';
 import { DragHandle } from '@/components/common/DragHandle';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -43,6 +44,7 @@ export function TaskListRow({
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
   const done = task.status === 'done';
+  const mutedAgent = done || !agent || agentState(agent, now) === 'stale';
   return (
     <div
       className={cn(
@@ -63,7 +65,7 @@ export function TaskListRow({
         />
       )}
       {reorderable ? (
-        <DragHandle className="-ml-1 py-0.5" />
+        <DragHandle className="-ml-1 py-0.5 text-dot-idle" />
       ) : (
         <Tip content={reorderHint}>
           <span aria-hidden="true" className="-ml-1 select-none px-1 py-0.5 text-dot-idle opacity-50">
@@ -71,7 +73,7 @@ export function TaskListRow({
           </span>
         </Tip>
       )}
-      <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+      <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-wrap items-center gap-3 md:flex-nowrap">
         <span className="flex min-w-0 flex-[1_1_260px] flex-col gap-1">
           <span className={cn('break-words font-semibold', done && 'text-fg-body')}>
             <TaskKey task={task} className="mr-2 align-baseline font-normal" />
@@ -79,19 +81,23 @@ export function TaskListRow({
           </span>
           {c.total > 0 && <ProgressBar counts={c} className="max-w-[220px]" />}
         </span>
-        <TaskChips task={task} taskIndex={taskIndex} idleHint fieldSurface="list" />
-        <StatusBadge status={task.status} />
-        <span className={cn('flex w-[130px] shrink-0 items-center gap-1.5 text-[13px]', done ? 'text-muted' : 'text-fg-body')}>
+        <span className="flex flex-wrap items-center gap-1.5 md:flex-[0_0_210px]">
+          <TaskChips task={task} taskIndex={taskIndex} idleHint fieldSurface="list" />
+        </span>
+        <span className="flex shrink-0 items-center md:w-24">
+          <StatusBadge status={task.status} />
+        </span>
+        <span className={cn('flex shrink-0 items-center gap-1.5 text-[13px] md:w-[130px]', mutedAgent ? 'text-muted' : 'text-fg-body')}>
           {agent ? (
             <>
               {!done && <AgentDot agent={agent} now={now} />}
               <span className="truncate">{agent.name}</span>
             </>
           ) : (
-            <span className="text-muted">Unassigned</span>
+            <span>Unassigned</span>
           )}
         </span>
-        <RelativeTime iso={task.updatedAt} now={now} className="w-[70px] shrink-0 text-right text-[13px] text-muted" />
+        <RelativeTime iso={task.updatedAt} now={now} className="shrink-0 text-[12px] text-muted md:w-[70px] md:text-right" />
       </Link>
     </div>
   );
