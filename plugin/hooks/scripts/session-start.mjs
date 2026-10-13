@@ -22,6 +22,7 @@ import {
   inbox,
   inReviewLine,
   labelsLine,
+  fieldsLine,
   loadState,
   messagePreview,
   main,
@@ -182,6 +183,7 @@ await main(async (input) => {
   if (result && result.protocolNotice) lines.push(`Protocol notice (relay it to the user once): ${result.protocolNotice}`);
   let templates = '';
   let labels = '';
+  let fields = '';
   let dod = [];
   let review = '';
   let ready = 0;
@@ -189,7 +191,7 @@ await main(async (input) => {
     const pid = encodeURIComponent(project.id);
     // The register result carries handoffs, notes, templates and label names; older servers: separate requests
     // (/handoffs, /notes, /templates and /labels are missing on even older ones (404): ignore them).
-    const [tasks, handoffs, notes, tpls, labelNames] = await Promise.all([
+    const [tasks, handoffs, notes, tpls, labelNames, fieldDefs] = await Promise.all([
       api(`/api/projects/${pid}/tasks`).catch(() => []),
       result ? result.recentHandoffs : api(`/api/projects/${pid}/handoffs?limit=${HANDOFF_LIMIT}`).catch(() => []),
       result ? result.projectNotes : api(`/api/projects/${pid}/notes`).catch(() => null),
@@ -199,9 +201,12 @@ await main(async (input) => {
         : api(`/api/projects/${pid}/labels`)
             .then((ls) => (Array.isArray(ls) ? ls.map((l) => l && l.name) : []))
             .catch(() => []),
+      // Custom fields (protocol 30): fail-open (404 on older servers).
+      api(`/api/projects/${pid}/fields`).catch(() => []),
     ]);
     templates = templatesLine(tpls);
     labels = labelsLine(labelNames);
+    fields = fieldsLine(fieldDefs);
     // definitionOfDone comes with the project (GET /api/projects or the register result); missing on older servers.
     dod = dodLines(project.definitionOfDone);
     review = reviewGateLine(project);
@@ -285,6 +290,7 @@ await main(async (input) => {
   }
   if (templates) lines.push(templates);
   if (labels) lines.push(labels);
+  if (fields) lines.push(fields);
   lines.push(...dod);
   if (review) lines.push(review);
   const settingsWarn = settingsWarnings(cwd);
