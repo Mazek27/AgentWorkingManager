@@ -17,19 +17,19 @@ const H = 3_600_000;
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
 
 describe('notesMeta', () => {
-  it('reads "v7 · edited by main · 3h ago"', () => {
-    expect(notesMeta({ version: 7, updatedByName: 'main', updatedAt: at(3 * H) }, NOW)).toBe('v7 · edited by main · 3h ago');
+  it('reads "v7" and "edited 3h ago by main"', () => {
+    expect(notesMeta({ version: 7, updatedByName: 'main', updatedAt: at(3 * H) }, NOW)).toEqual({ version: 'v7', edited: 'edited 3h ago by main' });
   });
 
   it('names the UI as the editor when updatedByName is null', () => {
-    expect(notesMeta({ version: 2, updatedByName: null, updatedAt: at(40_000) }, NOW)).toBe('v2 · edited by you (UI) · 40s ago');
+    expect(notesMeta({ version: 2, updatedByName: null, updatedAt: at(40_000) }, NOW)).toEqual({ version: 'v2', edited: 'edited 40s ago by you (UI)' });
     expect(editorName({ updatedByName: null })).toBe('you (UI)');
     expect(editorName({ updatedByName: 'reviewer' })).toBe('reviewer');
   });
 
-  it('is empty for notes that were never written', () => {
-    expect(notesMeta({ version: 0, updatedByName: null, updatedAt: null }, NOW)).toBe('');
-    expect(notesMeta({ version: 3, updatedByName: 'main', updatedAt: null }, NOW)).toBe('');
+  it('is null for notes that were never written', () => {
+    expect(notesMeta({ version: 0, updatedByName: null, updatedAt: null }, NOW)).toBeNull();
+    expect(notesMeta({ version: 3, updatedByName: 'main', updatedAt: null }, NOW)).toBeNull();
   });
 });
 
