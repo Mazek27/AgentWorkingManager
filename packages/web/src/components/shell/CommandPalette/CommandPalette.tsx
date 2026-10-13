@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { useProjects, useSearch } from '@/api/queries';
+import { useAgents, useOverview, useProjects, useSearch } from '@/api/queries';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { MutationError } from '@/components/common/MutationError';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { Tip } from '@/components/ui/Tooltip';
 import { Keycap } from '@/components/ui/Keycap';
-import { itemHref, itemTask, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/nav/search';
+import { itemHref, itemTask, matchAgents, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/nav/search';
 import { optionId, PaletteResults } from './PaletteResults';
 import { TaskActionsView, type PaletteTask, type TaskActionsHandle, type TaskActionsState } from './TaskActionsView';
 
@@ -34,8 +34,15 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const debounced = useDebouncedValue(q, SEARCH_DEBOUNCE_MS);
   const search = useSearch(debounced);
   const projects = useProjects();
+  const overview = useOverview();
+  const agents = useAgents();
   const hits = q.trim() ? (search.data?.results ?? []) : [];
-  const groups = useMemo(() => paletteGroups(matchProjects(projects.data ?? [], q), hits), [projects.data, q, hits]);
+  // Alerts and agents come from data the app already has (the search hits carry neither).
+  const alertTasks = useMemo(() => new Map((overview.data?.tasks ?? []).map((t) => [t.id, t])), [overview.data]);
+  const groups = useMemo(
+    () => paletteGroups(matchProjects(projects.data ?? [], q), hits, matchAgents(agents.data ?? [], q)),
+    [projects.data, agents.data, q, hits],
+  );
   const items = groups.flatMap((g) => g.items);
   const index = Math.min(cursor, items.length - 1);
   const active: PaletteItem | undefined = items[index];
@@ -162,7 +169,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
           />
         ) : (
           <>
-            <PaletteResults groups={groups} activeKey={active?.key ?? null} onPick={open} onHover={(key) => setCursor(items.findIndex((i) => i.key === key))} />
+            <PaletteResults groups={groups} alertTasks={alertTasks} activeKey={active?.key ?? null} onPick={open} onHover={(key) => setCursor(items.findIndex((i) => i.key === key))} />
             {!q.trim() && <p className="px-2.5 py-1 text-sm text-muted">Type to search tasks, handoffs, subtasks, notes and messages across all projects.</p>}
             {q.trim() && search.isFetching && hits.length === 0 && <p className="px-2.5 py-1 text-sm text-muted">Searching…</p>}
             {q.trim() && !search.isFetching && search.isSuccess && items.length === 0 && (
