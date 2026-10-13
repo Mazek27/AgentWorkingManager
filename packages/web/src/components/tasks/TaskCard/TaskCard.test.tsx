@@ -35,6 +35,7 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   prState: null,
   prChecks: null,
   estimate: null,
+  subtaskModels: { opus: 0, sonnet: 0, haiku: 0, none: 0 },
   dueDate: null,
   actualMinutes: null,
   hasNotes: false,
