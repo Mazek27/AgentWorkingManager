@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import type { Agent, AgentMetrics, AgentOpenDone } from '@awm/shared';
 import { SectionCard } from '@/components/common/SectionCard';
 import { type MetricsColumn, MetricsTable } from '@/components/metrics/MetricsTable';
 import { AgentStateCell } from '@/components/metrics/AgentStateCell';
 import { MetricsRow } from '@/components/metrics/MetricsRow';
 import { Badge } from '@/components/ui/Badge';
+import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
+import { Button } from '@/components/ui/Button';
 import { agentState } from '@/lib/agents/agents';
 import { formatDuration, timeAgo } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -55,7 +58,7 @@ function AgentDetails({ agents, byAgent, now }: { agents: readonly AgentMetrics[
     },
   ];
   return (
-    <details className="border-t border-line pt-2">
+    <details className="mt-1.5 border-t border-line pt-2">
       <summary className="cursor-pointer text-[13px] font-semibold">Details</summary>
       <div className="mt-2">
         <MetricsTable columns={columns} rows={detailRows(agents, byAgent)} rowKey={(r) => r.key} className="min-w-[420px]" />
@@ -81,14 +84,16 @@ export function AgentsCard({
   byAgent?: readonly AgentOpenDone[];
   now: number;
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? agents : topN(agents, METRICS_TOP_TASKS);
   const live = new Map(projectAgents.map((a) => [a.id, a]));
   return (
-    <SectionCard title="Agents" headingId="metrics-agents" padding="sm" className="min-w-0 gap-2">
+    <SectionCard title="Agents" headingId="metrics-agents" padding="sm" className="min-w-0 gap-0 pb-1.5">
       {agents.length === 0 ? (
         <p className="text-[13px] text-muted">No agent sessions in this window.</p>
       ) : (
         <ul className="flex flex-col">
-          {agents.map((a) => {
+          {shown.map((a) => {
             const known = a.agentId ? live.get(a.agentId) : undefined;
             return (
               <MetricsRow
@@ -100,11 +105,16 @@ export function AgentsCard({
                 <Badge tone="neutral" mono ring>
                   {a.tasksCompleted} done
                 </Badge>
-                <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted">{formatDuration(a.totalSessionMs)}</span>
+                <span className="min-w-11 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">{formatDuration(a.totalSessionMs)}</span>
               </MetricsRow>
             );
           })}
         </ul>
+      )}
+      {agents.length > METRICS_TOP_TASKS && (
+        <Button variant="link" className="mt-1.5 self-start" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? `Show top ${METRICS_TOP_TASKS}` : 'Show all'}
+        </Button>
       )}
       {(agents.length > 0 || (byAgent?.length ?? 0) > 0) && <AgentDetails agents={agents} byAgent={byAgent ?? []} now={now} />}
     </SectionCard>

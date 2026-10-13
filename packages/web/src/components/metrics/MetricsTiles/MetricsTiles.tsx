@@ -20,7 +20,7 @@ export function MetricsTiles({
   const perWeek = donePerWeek(throughput.buckets);
   const accuracy = estimateAccuracyPct(estimates.total);
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
       <StatTile value={perWeek ?? DASH} label="done / week" />
       <StatTile value={formatDays(totals.cycleMs.medianMs)} label="cycle time" />
       <StatTile value={DASH} label="lead time" />

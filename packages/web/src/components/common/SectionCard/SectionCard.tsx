@@ -14,7 +14,7 @@ const PADDING: Record<SectionCardPadding, string> = {
 
 /**
  * White section card (`padding 20px; radius 12px; gap 12px`; `padding="md"` = 18px, metrics cards; `"sm"` = 14px / 18px; `"none"` = the
- * heading row and intro keep the 20px padding, the body is full-bleed, e.g. list rows with their own hairlines): heading row
+ * heading keeps the 20px padding with title + intro stacked on the left and the action centred on the right, the body is full-bleed, e.g. list rows with their own hairlines): heading row
  * with an optional action on the right, an optional intro line, then the body. `id` is the anchor a hash link
  * scrolls to (`scroll-mt` keeps the heading clear of the top edge); the `h2` id is `h-<id>`, or `headingId`, or a
  * generated one.
@@ -52,9 +52,14 @@ export function SectionCard({
   return (
     <section id={id} aria-labelledby={hId} className={cn(cardVariants(), 'flex scroll-mt-5 flex-col gap-3', PADDING[padding], className)}>
       {padding === 'none' ? (
-        <div className="flex flex-col gap-3 px-5 pt-5">
-          {headRow}
-          {introEl}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 id={hId} className="text-base font-semibold">
+              {title}
+            </h2>
+            {introEl}
+          </div>
+          {action}
         </div>
       ) : (
         <>
