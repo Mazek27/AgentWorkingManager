@@ -14,7 +14,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 33 as const;
+export const AWM_PROTOCOL_VERSION = 34 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -721,6 +721,11 @@ export const ProjectSchema = z.object({
    * Edited over REST / UI only; false = no `in_review` status.
    */
   reviewRequired: z.boolean(),
+  /**
+   * Acceptance criteria gate (CONTRACT "Acceptance criteria"): true = an agent's update_task done / in_review is
+   * rejected while the task has unticked criteria; false = only criteriaWarning. Edited over REST / UI only; absent (older payloads) = false.
+   */
+  requireCriteria: z.boolean().default(false),
   /** Gates before push / PR / merge (CONTRACT "Gates"); edited over REST / UI only, commands by an admin only. */
   gates: ProjectGatesSchema,
   /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
@@ -894,6 +899,48 @@ export const SubtaskSchema = z.object({
   model: SubtaskModel.nullable(),
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
+
+// ---------------------------------------------------------------------------
+// Acceptance criteria (CONTRACT "Acceptance criteria")
+
+/** Max length of an acceptance criterion's text. */
+export const CRITERION_TEXT_MAX = 500;
+/** Max acceptance criteria per task. */
+export const MAX_CRITERIA_PER_TASK = 50;
+/** The text of one acceptance criterion (trimmed). */
+export const CriterionText = z.string().trim().min(1).max(CRITERION_TEXT_MAX);
+/** Acceptance criteria texts of a create input (also reused by template criteria). */
+export const CriteriaTexts = z.array(CriterionText).max(MAX_CRITERIA_PER_TASK);
+
+/** One acceptance criterion of a task: an observable condition that must hold for the task to be done. */
+export const CriterionSchema = z.object({
+  id: Id,
+  taskId: Id,
+  text: z.string().min(1),
+  /** Ticked: verified to hold. */
+  done: z.boolean(),
+  position: z.number().int(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Criterion = z.infer<typeof CriterionSchema>;
+
+/** Acceptance criteria ticked / total of a task; `{total: 0, done: 0}` when it has none. */
+export const CriteriaCountsSchema = z.object({
+  total: z.number().int(),
+  done: z.number().int(),
+});
+export type CriteriaCounts = z.infer<typeof CriteriaCountsSchema>;
+
+/** `POST /api/tasks/:id/criteria`: appends unticked criteria after the existing ones. */
+export const AddCriteriaInput = z.object({ texts: CriteriaTexts.min(1) });
+export type AddCriteriaInput = z.infer<typeof AddCriteriaInput>;
+
+/** `PATCH /api/criteria/:id`: edits the text and / or ticks / unticks (at least one field). */
+export const UpdateCriterionInput = z
+  .object({ text: CriterionText.optional(), done: z.boolean().optional() })
+  .refine((v) => v.text !== undefined || v.done !== undefined, { message: 'Nothing to update: pass text and / or done' });
+export type UpdateCriterionInput = z.infer<typeof UpdateCriterionInput>;
 
 export const SubtaskCountsSchema = z.object({
   total: z.number().int(),
@@ -1471,6 +1518,8 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
    * of its subtasks; null when neither exists. MCP results omit it while null.
    */
   actualMinutes: z.number().int().nonnegative().nullable(),
+  /** Acceptance criteria ticked / total; {0,0} when none (CONTRACT "Acceptance criteria"). */
+  criteriaCounts: CriteriaCountsSchema,
   /**
    * Epic progress (CONTRACT "Parent tasks (epics)"): live direct children, archived ones counted as done; `{0, 0}` for
    * a task without children. MCP results omit it while `total` is 0.
@@ -1552,6 +1601,9 @@ export const ACTIVITY_TYPES = [
   'view.updated',
   'view.deleted',
   'task.returned',
+  'criterion.added',
+  'criterion.updated',
+  'criterion.removed',
   'field.created',
   'field.updated',
   'field.deleted',
@@ -2598,6 +2650,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
   prStatuses: z.array(PrStatusSchema).default([]),
   subtasks: z.array(SubtaskSchema),
+  /** Acceptance criteria (CONTRACT "Acceptance criteria"), in position order; only on the detail. */
+  criteria: z.array(CriterionSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
   blockedByTasks: z.array(TaskRefSchema),
@@ -2745,6 +2799,8 @@ export const UpdateProjectInput = z.object({
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
   reviewRequired: z.boolean().optional(),
+  /** Turns the acceptance criteria gate on / off (CONTRACT "Acceptance criteria"). */
+  requireCriteria: z.boolean().optional(),
   /**
    * Merged into the project's gate settings (CONTRACT "Gates"; arrays replace). Changing `buildCommand` /
    * `testCommand` needs an admin (or the local owner) and no agent: 403 otherwise.
@@ -2833,6 +2889,11 @@ export const RegisterAgentResultSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */
   reviewRequired: z.boolean(),
+  /**
+   * The project's acceptance criteria gate: true = update_task done / in_review is rejected while the task has
+   * unticked criteria (tick verified ones with update_criterion first).
+   */
+  requireCriteria: z.boolean().default(false),
   /** The project's gate settings (CONTRACT "Gates"): what the plugin checks before git push / gh pr create / gh pr merge. */
   gates: ProjectGatesSchema,
   /** Names of the active users (CONTRACT "Users", sorted); pass one as ask_human `toUser`. [] = no named users. */
@@ -3503,6 +3564,8 @@ export const CreateTaskInput = z.object({
   status: StatusSchema.optional(),
   /** Step titles, or `{title, estimate, model}` for a step with an estimate and / or a model. */
   subtasks: z.array(SubtaskSpecSchema).max(100).optional(),
+  /** Acceptance criteria texts, created unticked, before a template's. */
+  criteria: CriteriaTexts.optional(),
   agentId: Id.optional(),
   /** Ids of tasks (same project) that must be done before this task can start. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),

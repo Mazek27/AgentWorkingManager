@@ -64,6 +64,7 @@ import {
   projects,
   sprints,
   subtasks,
+  taskCriteria,
   taskDependencies,
   taskDocuments,
   taskLabels,
@@ -127,6 +128,7 @@ import {
   recentHandoffs,
   relationRefs,
   subtasksOf,
+  criteriaOf,
   summaryOf,
   taskFilterWhere,
   taskIndexOf,
@@ -209,6 +211,37 @@ export const REVIEW_REQUIRED_MESSAGE =
 export function assertReviewGate(project: Pick<Project, 'reviewRequired'>, to: Status | undefined, actor: Actor): void {
   if (to === 'in_review' && !project.reviewRequired) throw new ConflictError(REVIEW_GATE_OFF_MESSAGE);
   if (to === 'done' && project.reviewRequired && isAgentActor(actor)) throw new ConflictError(REVIEW_REQUIRED_MESSAGE);
+}
+
+/** At most this many unticked criteria are named in the criteria gate message, each clipped to this many chars. */
+const CRITERIA_GATE_LIST_MAX = 5;
+const CRITERIA_GATE_TEXT_MAX = 80;
+
+/** 409 / isError text for an agent finishing a task with unticked criteria while the project requires them. */
+export function criteriaRequiredMessage(open: readonly { text: string }[], total: number): string {
+  const listed = open
+    .slice(0, CRITERIA_GATE_LIST_MAX)
+    .map((c) => (c.text.length > CRITERIA_GATE_TEXT_MAX ? `${c.text.slice(0, CRITERIA_GATE_TEXT_MAX - 1)}…` : c.text));
+  const more = open.length > CRITERIA_GATE_LIST_MAX ? `; and ${open.length - CRITERIA_GATE_LIST_MAX} more` : '';
+  return (
+    `This project requires acceptance criteria: ${open.length}/${total} not ticked: ${listed.join('; ')}${more}. ` +
+    'Verify them and tick them with update_criterion (done: true), then finish again; a human can also finish the task'
+  );
+}
+
+/**
+ * The acceptance-criteria gate (CONTRACT "Acceptance criteria"): with the project's `requireCriteria` on, an agent
+ * cannot move a task to `done` / `in_review` while `criteria` has unticked items. Humans and other statuses pass.
+ */
+export function assertCriteriaGate(
+  project: Pick<Project, 'requireCriteria'>,
+  to: Status | undefined,
+  actor: Actor,
+  criteria: readonly { text: string; done: boolean }[],
+): void {
+  if (!project.requireCriteria || !to || !isDodStatus(to) || !isAgentActor(actor)) return;
+  const open = criteria.filter((c) => !c.done);
+  if (open.length > 0) throw new ConflictError(criteriaRequiredMessage(open, criteria.length));
 }
 
 /** The text of the direct message to the assignee of a task sent back from review (capped at MESSAGE_TEXT_MAX). */
@@ -660,6 +693,7 @@ export function createTasksService(
       prSources: prSourcesOf(db, id, links.prs),
       prStatuses: prStatusesOf(db, links.prs),
       subtasks: subs,
+      criteria: criteriaOf(db, id),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       relations: relationRefs(db, id),
@@ -912,7 +946,10 @@ export function createTasksService(
     if (fieldChanges.length > 0) changed.push('fields');
     const statusChanged = input.status !== undefined && input.status !== cur.status;
     const project = deps.projects.mustGet(cur.projectId);
-    if (statusChanged) assertReviewGate(project, input.status, actor);
+    if (statusChanged) {
+      assertReviewGate(project, input.status, actor);
+      assertCriteriaGate(project, input.status, actor, criteriaOf(db, id));
+    }
     // Definition of done (`done`, and `in_review` with the review gate): undefined = leave dod_check as is.
     let dodValue: DodCheck | null | undefined;
     const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
@@ -1269,6 +1306,9 @@ export function createTasksService(
     }
     // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
     const steps = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])].map(subtaskSpecOf);
+    // Acceptance criteria, all unticked (CONTRACT "Acceptance criteria"). The single merge point: explicit texts first;
+    // template criteria (a later ticket) are appended here.
+    const criteriaTexts = [...(input.criteria ?? [])];
     const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
     deps.activity.record(
       {
@@ -1278,6 +1318,7 @@ export function createTasksService(
           title: task.title,
           ...(project.key ? { key: formatTaskKey(project.key, number) } : {}),
           subtaskCount: steps.length,
+          ...(criteriaTexts.length > 0 ? { criteriaCount: criteriaTexts.length } : {}),
           status: task.status,
           priority: task.priority,
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
@@ -1321,6 +1362,9 @@ export function createTasksService(
         { emit: false },
       );
       return sub.id;
+    });
+    criteriaTexts.forEach((text, i) => {
+      db.insert(taskCriteria).values({ id: newId(), taskId: task.id, text, done: false, position: i + 1, createdAt: ts, updatedAt: ts }).run();
     });
     if (extras) insertImportedRows(task, subtaskIds, extras, author!, ts, base, opts.emit);
     return { task, subtaskIds };
@@ -1506,6 +1550,7 @@ export function createTasksService(
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
+        assertCriteriaGate(project, input.status, actor, (input.criteria ?? []).map((text) => ({ text, done: false })));
         if (input.parentId !== undefined) assertParent({ id: null, projectId: project.id }, input.parentId);
         // Required custom fields bind people and agents; system creates (schedule runs, GitHub import) are exempt.
         const requireFields = !(opts.schedule || opts.externalRef || opts.skipRequiredFields);
@@ -1549,7 +1594,12 @@ export function createTasksService(
       const created = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.assertAgentActive(input.agentId);
-        if (!internal?.skipReviewGate) for (const item of input.tasks) assertReviewGate(project, item.status, actor);
+        if (!internal?.skipReviewGate) {
+          for (const item of input.tasks) {
+            assertReviewGate(project, item.status, actor);
+            assertCriteriaGate(project, item.status, actor, (item.criteria ?? []).map((text) => ({ text, done: false })));
+          }
+        }
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
         const rows = input.tasks.map(({ key, blockedBy: _refs, parentId: _parent, ...item }, i) => {
@@ -1979,7 +2029,7 @@ export function createTasksService(
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
      * it; null = none), prerequisites, every custom field value (archived fields included; required fields are not
      * checked), the parent (`parentId`: the copy is a sibling; children are not cloned) and the
-     * live subtasks (title, estimate, model; all `todo`). Not copied: status,
+     * live subtasks (title, estimate, model; all `todo`) and the acceptance criteria (texts, all unticked). Not copied: status,
      * assignee, sprint (the copy starts in the backlog), notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
      * would usually be stale). Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
@@ -2004,6 +2054,7 @@ export function createTasksService(
             ...(cur.description !== null ? { description: cur.description } : {}),
             status: 'todo',
             subtasks: steps,
+            criteria: criteriaOf(db, id).map((c) => c.text),
             ...(milestoneId ? { milestoneId } : {}),
             priority: cur.priority,
             ...(cur.estimate !== null ? { estimate: cur.estimate } : {}),

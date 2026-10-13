@@ -46,6 +46,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   sprintId: null,
   priority: 'p2',
   subtaskCounts: { total: 5, todo: 2, in_progress: 0, blocked: 0, done: 3 },
+  criteriaCounts: { total: 0, done: 0 },
   assignedAgent: null,
   blockedBy: [],
   isReady: true,

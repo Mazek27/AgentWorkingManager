@@ -17,6 +17,7 @@ const project: Project = {
   visibility: 'open',
   wipLimit: 0,
   reviewRequired: false,
+  requireCriteria: false,
   prKeyMatch: true,
   gates: DEFAULT_PROJECT_GATES,
   prMergeAction: 'none',
