@@ -210,3 +210,20 @@ describe('webhooks over REST', () => {
     expect(ev).toEqual({ type: 'webhook.changed', projectId: p.id, webhookId: hook.id });
   });
 });
+
+describe('personal webhooks over REST', () => {
+  it('personal: true needs a signed-in user (409 anonymous) and stores the owner; no events needed', async () => {
+    const p = await createProject();
+    const anon = await app.request(`/api/projects/${p.id}/webhooks`, json('POST', { name: 'Mine', url: hookBody().url, personal: true }));
+    expect(anon.status).toBe(409);
+    expect((await app.request(`/api/projects/${p.id}/webhooks`, json('POST', { name: 'No events', url: hookBody().url, events: [] }))).status).toBe(400);
+    const user = services.users.create({ name: 'Ola', role: 'member' });
+    const init = json('POST', { name: 'Mine', url: hookBody().url, format: 'ntfy', personal: true });
+    const res = await app.request(`/api/projects/${p.id}/webhooks`, {
+      ...init,
+      headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${user.token}` },
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ userId: user.user.id, userName: 'Ola', events: [] });
+  });
+});

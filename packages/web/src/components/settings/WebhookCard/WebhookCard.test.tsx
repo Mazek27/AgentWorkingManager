@@ -18,6 +18,8 @@ const hook: Webhook = {
   consecutiveFailures: 0,
   disabledReason: null,
   lastDelivery: null,
+  userId: null,
+  userName: null,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
@@ -45,5 +47,12 @@ describe('WebhookCard', () => {
     expect(html).toContain('>Re-enable</button>');
     expect(html).not.toContain('Enabled webhooks receive new events');
     expect(html).toContain('Recent deliveries');
+  });
+
+  it('a personal webhook shows the "Personal - <user>" badge; a project webhook does not', () => {
+    expect(render(hook)).not.toContain('Personal -');
+    const html = render({ ...hook, events: [], userId: 'u1', userName: 'Ola' });
+    expect(html).toContain('>Personal - Ola</span>');
+    expect(html).toContain('my notifications');
   });
 });
