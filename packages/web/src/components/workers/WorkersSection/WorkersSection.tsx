@@ -110,7 +110,7 @@ function WorkerRow({ worker, now }: { worker: Worker; now: number }) {
               {run.taskTitle}
             </Link>
             <WorkerPhaseChip run={run} now={now} />
-            <Badge tone="neutral" tip="Attempt of the worker on this task">
+            <Badge tone="neutral" mono ring tip="Attempt of the worker on this task">
               attempt {run.attempt}/{maxAttempts(worker.config)}
             </Badge>
           </>
