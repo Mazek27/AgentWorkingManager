@@ -159,3 +159,11 @@ describe('settings tab: status, nav suffix and card summary', () => {
     expect(DELIVERY_STATUS_TONES).toEqual({ pending: 'amber', sending: 'accent', success: 'green', failed: 'red' });
   });
 });
+
+describe('webhook field events', () => {
+  it('groups field events under Project with short summary labels', () => {
+    const groups = groupWebhookEvents();
+    expect(groups.find((g) => g.label === 'Project')?.types).toEqual(expect.arrayContaining(['field.created', 'field.updated', 'field.deleted']));
+    expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('field.created');
+  });
+});

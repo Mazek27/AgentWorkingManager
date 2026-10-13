@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { DEFAULT_PRIORITY, type Priority } from '@awm/shared';
-import { useCreateTask, useLabels, useMilestones, useTasks, useTemplates } from '@/api/queries';
+import { DEFAULT_PRIORITY, type FieldValue, type Priority } from '@awm/shared';
+import { useCreateTask, useFields, useLabels, useMilestones, useTasks, useTemplates } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
+import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { MutationError } from '@/components/common/MutationError';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { Button } from '@/components/ui/Button';
@@ -11,6 +12,7 @@ import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { countLabel, splitLines } from '@/lib/format';
+import { isEmptyValue, liveFields, missingRequired } from '@/lib/fields/fields';
 import { labelOptions } from '@/lib/tasks/labels';
 
 /**
@@ -32,14 +34,22 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const [milestoneId, setMilestoneId] = useState('');
   const labels = useLabels(projectId);
   const [labelIds, setLabelIds] = useState<string[]>([]);
+  const fields = useFields(projectId);
+  const [fieldValues, setFieldValues] = useState<Record<string, FieldValue | null>>({});
+  const [moreFields, setMoreFields] = useState(false);
+  const live = liveFields(fields.data ?? []);
+  const requiredFields = live.filter((f) => f.required);
+  const optionalFields = live.filter((f) => !f.required);
+  const missing = missingRequired(live, fieldValues);
   const template = (templates.data ?? []).find((t) => t.name === templateName) ?? null;
   const openTasks = (tasks.data ?? []).filter((t) => t.status !== 'done');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const t = title.trim();
-    if (!t) return;
+    if (!t || missing.length > 0) return;
     const lines = splitLines(subtasks);
+    const setValues = Object.entries(fieldValues).filter(([, v]) => !isEmptyValue(v));
     create.mutate(
       {
         title: t,
@@ -50,10 +60,38 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
         ...(template ? { template: template.name } : {}),
         ...(milestoneId ? { milestoneId } : {}),
         ...(labelIds.length > 0 ? { labelIds } : {}),
+        ...(setValues.length > 0 ? { fieldValues: Object.fromEntries(setValues) } : {}),
       },
       { onSuccess: onDone },
     );
   };
+
+  const fieldRow = (f: (typeof live)[number]) => (
+    <FormField
+      key={f.id}
+      id={`t-field-${f.id}`}
+      label={
+        <>
+          {f.name}
+          {f.required ? (
+            <span aria-label="required" className="ml-0.5 text-red-text">
+              *
+            </span>
+          ) : (
+            ' (optional)'
+          )}
+        </>
+      }
+    >
+      <FieldValueEditor
+        id={`t-field-${f.id}`}
+        field={f}
+        value={fieldValues[f.id]}
+        className="justify-start"
+        onChange={(v) => setFieldValues((prev) => ({ ...prev, [f.id]: v }))}
+      />
+    </FormField>
+  );
 
   return (
     <form onSubmit={submit} className="space-y-3">
@@ -102,6 +140,24 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
           />
         </FormField>
       )}
+      {requiredFields.map((f) => fieldRow(f))}
+      {optionalFields.length > 0 && (
+        <div className="space-y-3">
+          <Button
+            variant="link"
+            aria-expanded={moreFields}
+            aria-controls="t-more-fields"
+            onClick={() => setMoreFields((v) => !v)}
+          >
+            {moreFields ? 'Fewer fields' : `More fields (${optionalFields.length})`}
+          </Button>
+          {moreFields && (
+            <div id="t-more-fields" className="space-y-3">
+              {optionalFields.map((f) => fieldRow(f))}
+            </div>
+          )}
+        </div>
+      )}
       <FormField id="t-sub" label="Subtasks (one per line)">
         <Textarea id="t-sub" rows={4} value={subtasks} onChange={(e) => setSubtasks(e.target.value)} />
         {template && (
@@ -127,10 +183,15 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
           />
         </FormField>
       )}
+      {missing.length > 0 && (
+        <p className="text-xs text-muted" data-testid="required-fields-hint">
+          Required: {missing.map((f) => f.name).join(', ')}
+        </p>
+      )}
       <MutationError error={create.error} />
       <div className="flex justify-end gap-2">
         <Button onClick={onDone}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={create.isPending || !title.trim()}>
+        <Button type="submit" variant="primary" disabled={create.isPending || !title.trim() || missing.length > 0}>
           {create.isPending ? 'Creating...' : 'Create task'}
         </Button>
       </div>
