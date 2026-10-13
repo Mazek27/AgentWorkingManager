@@ -505,7 +505,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
         labelIds: CreateTaskInput.shape.labelIds.describe(LABEL_IDS_TEXT),
         estimate: CreateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
-        parentId: CreateTaskInput.shape.parentId.describe('Id of the parent task (an epic); same project.'),
+        parentId: CreateTaskInput.shape.parentId.describe('Id or task key (AWM-12) of the parent task (an epic); same project.'),
         dueDate: CreateTaskInput.shape.dueDate.describe(DUE_DATE_TEXT),
       },
     },
@@ -526,7 +526,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
         'milestone, priority, labels, estimate, parentId, dueDate) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
-        'batch (earlier or later) as well as existing task ids; "parentId" likewise is a key of another item (the epic) or an existing task id. Tasks are assigned to you (when agentId is given) and ' +
+        'batch (earlier or later) as well as existing task ids; "parentId" likewise is a key of another item (the epic) or an existing task id or task key. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
       inputSchema: {
@@ -548,7 +548,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
               labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
               estimate: CreateTasksItem.shape.estimate.describe(ESTIMATE_TEXT),
-              parentId: CreateTasksItem.shape.parentId.describe('Parent task: a key of another item in this batch or an existing task id.'),
+              parentId: CreateTasksItem.shape.parentId.describe('Parent task: a key of another item in this batch, or an existing task id or task key (AWM-12).'),
               dueDate: CreateTasksItem.shape.dueDate.describe(DUE_DATE_TEXT),
             }),
           )
@@ -610,7 +610,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         labels: UpdateTaskInput.shape.labels.describe(`REPLACES the task's labels ([] clears). ${LABELS_TEXT}`),
         labelIds: UpdateTaskInput.shape.labelIds.describe(`REPLACES the task's labels by id ([] clears). ${LABEL_IDS_TEXT}`),
         estimate: UpdateTaskInput.shape.estimate.describe(`${ESTIMATE_TEXT} null clears it.`),
-        parentId: UpdateTaskInput.shape.parentId.describe('Moves the task under this parent task; null makes it top-level.'),
+        parentId: UpdateTaskInput.shape.parentId.describe('Moves the task under this parent task (id or task key AWM-12); null makes it top-level.'),
         dueDate: UpdateTaskInput.shape.dueDate.describe(`${DUE_DATE_TEXT} null clears it.`),
       },
     },
