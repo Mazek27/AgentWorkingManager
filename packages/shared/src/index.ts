@@ -916,6 +916,8 @@ export const ACTIVITY_TYPES = [
   'sprint.started',
   'sprint.completed',
   'sprint.deleted',
+  'user.invited',
+  'invite.accepted',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -2413,6 +2415,10 @@ export const TaskIndexEntrySchema = z.object({
   assignedAgentId: Id.nullable(),
   /** The effective parent task (CONTRACT "Parent tasks (epics)"), else null. */
   parentId: Id.nullable(),
+  /** The task's milestone, else null (swimlane row counts in the web). */
+  milestoneId: Id.nullable(),
+  /** The task's label ids in the order of `TaskWithCounts.labels` (name, then id), [] when none (swimlane row counts in the web). */
+  labelIds: z.array(Id),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 
@@ -3569,10 +3575,16 @@ export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 
 /**
- * Event of a delivery: an activity type, `ping` for "Send test", or `project.digest` for the periodic project digest
- * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable).
+ * Event of a delivery: an activity type, `ping` for "Send test", `project.digest` for the periodic project digest
+ * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable), or
+ * `notification` for a notification routed to the owner of a personal webhook (CONTRACT "Watchers and notifications").
  */
-export const WebhookDeliveryEventSchema = z.union([WebhookEventTypeSchema, z.literal('ping'), z.literal('project.digest')]);
+export const WebhookDeliveryEventSchema = z.union([
+  WebhookEventTypeSchema,
+  z.literal('ping'),
+  z.literal('project.digest'),
+  z.literal('notification'),
+]);
 export type WebhookDeliveryEvent = z.infer<typeof WebhookDeliveryEventSchema>;
 
 /** Body format: `json` = the AWM envelope; the others render a chat / push message. */
@@ -3650,6 +3662,9 @@ export const WebhookSchema = z.object({
   /** Why the server disabled it (auto-disable), else null. */
   disabledReason: z.string().nullable(),
   lastDelivery: WebhookLastDeliverySchema.nullable(),
+  /** Owner of a personal webhook (gets only that user's routed notifications, CONTRACT "Webhooks"); null = project webhook. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -3740,19 +3755,27 @@ export const WEBHOOK_SECRET_MIN = 16;
 const WebhookSecret = z.string().min(WEBHOOK_SECRET_MIN).max(256);
 const WebhookName = z.string().trim().min(1).max(100);
 
-/** `POST /api/projects/:id/webhooks`. */
-export const CreateWebhookInput = z.object({
+/** `POST /api/projects/:id/webhooks`. `events` is required (1+) unless `personal` (then it is ignored). */
+export const CreateWebhookInput = z
+  .object({
   name: WebhookName,
   url: WebhookUrl,
   format: WebhookFormatSchema.default('json'),
-  events: WebhookEvents,
+  events: z.array(WebhookEventTypeSchema).max(WEBHOOK_EVENT_TYPES.length).transform(dedupe).default([]),
   toStatuses: WebhookToStatuses.nullable().optional(),
   /** HMAC-SHA256 signing secret (`X-AWM-Signature`); write-only. */
   secret: WebhookSecret.optional(),
   /** Extra request headers (e.g. ntfy `Authorization`); values are write-only. */
   headers: WebhookHeaders.optional(),
   enabled: z.boolean().optional(),
-});
+  /** Personal webhook of the signed-in user: receives only the notifications routed to them (`event: 'notification'`). */
+  personal: z.boolean().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.personal && v.events.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['events'], message: 'Pick at least one event (or make the webhook personal)' });
+    }
+  });
 /** Request body as sent (format optional). */
 export type CreateWebhookInput = z.input<typeof CreateWebhookInput>;
 /** Parsed body (defaults applied, lists deduplicated). */
@@ -3858,6 +3881,8 @@ export const ServerEventSchema = z.object({
     'webhook.changed',
     'schedule.changed',
     'decision.changed',
+    'notification.changed',
+    'watchers.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -3868,6 +3893,8 @@ export const ServerEventSchema = z.object({
   activity: ActivityHintSchema.optional(),
   /** Set on `webhook.changed`. */
   webhookId: Id.optional(),
+  /** Set on `notification.changed`: the user whose feed or settings changed (sent only to that user's sockets). */
+  userId: Id.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
@@ -4375,8 +4402,84 @@ export const AuthMeSchema = z.object({
   authRequired: z.boolean(),
   /** Whether this request may manage users (an admin, or the anonymous local owner). */
   canManageUsers: z.boolean(),
+  /** Whether this request may create invite links (an admin, the anonymous local owner, or an owner of any project). */
+  canInvite: z.boolean().default(false),
 });
 export type AuthMe = z.infer<typeof AuthMeSchema>;
+
+// ---------------------------------------------------------------------------
+// Invites (CONTRACT "Invites"): single-use, expiring links that create a user. Only the sha256 of the token is stored.
+// ---------------------------------------------------------------------------
+
+/** How long an invite link stays valid: 7 days (create and resend both start a new period). */
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Derived at read: `accepted` (used), `revoked`, `expired` (expiresAt passed), else `pending`. */
+export const INVITE_STATUSES = ['pending', 'accepted', 'revoked', 'expired'] as const;
+export const InviteStatusSchema = z.enum(INVITE_STATUSES);
+export type InviteStatus = z.infer<typeof InviteStatusSchema>;
+
+/** An invite as listed on the Users page (`GET /api/invites`). The token is never returned, only when it is issued. */
+export const InviteSchema = z.object({
+  id: Id,
+  role: UserRoleSchema,
+  /** Projects the new user joins as a member; [] = unscoped (admin / anonymous owner only). */
+  projectIds: z.array(Id),
+  /** The still-existing projects of `projectIds`, with names (deleted ones are skipped). */
+  projects: z.array(z.object({ id: Id, name: z.string() })),
+  /** Display and delivery only; null = "anyone with the link". */
+  email: z.string().nullable(),
+  /** Who created it; null = the anonymous local owner or the CLI. */
+  createdBy: z.object({ id: Id, name: z.string() }).nullable(),
+  createdAt: Timestamp,
+  expiresAt: Timestamp,
+  usedAt: Timestamp.nullable(),
+  usedByUserId: Id.nullable(),
+  usedByName: z.string().nullable(),
+  revokedAt: Timestamp.nullable(),
+  status: InviteStatusSchema,
+});
+export type Invite = z.infer<typeof InviteSchema>;
+
+/** `POST /api/invites`. */
+export const CreateInviteInput = z.object({
+  role: UserRoleSchema.default('member'),
+  projectIds: z.array(Id).max(50).default([]),
+  email: z.email().optional(),
+});
+export type CreateInviteInput = z.input<typeof CreateInviteInput>;
+
+/**
+ * `POST /api/invites` and `POST /api/invites/:id/resend`: the invite plus its new token (shown once), the link path
+ * (`/invite/<token>`, prefix it with the board's origin) and whether the link was e-mailed.
+ */
+export const InviteResultSchema = z.object({
+  invite: InviteSchema,
+  token: z.string(),
+  linkPath: z.string(),
+  emailed: z.boolean(),
+});
+export type InviteResult = z.infer<typeof InviteResultSchema>;
+
+/** `GET /api/invites/:token` (public): what the invitee sees before accepting, for every status. */
+export const InvitePreviewSchema = z.object({
+  status: InviteStatusSchema,
+  role: UserRoleSchema,
+  /** Name of the creator; null = the anonymous local owner or the CLI. */
+  invitedBy: z.string().nullable(),
+  expiresAt: Timestamp,
+  projects: z.array(z.object({ name: z.string() })),
+  email: z.string().nullable(),
+});
+export type InvitePreview = z.infer<typeof InvitePreviewSchema>;
+
+/** `POST /api/invites/:token/accept` (public): the invitee's display name. */
+export const AcceptInviteInput = z.object({ name: UserNameSchema });
+export type AcceptInviteInput = z.infer<typeof AcceptInviteInput>;
+
+/** `POST /api/invites/:token/accept`: the new user plus its token and login path (same shape as `UserTokenResult`). */
+export const AcceptInviteResultSchema = UserTokenResultSchema;
+export type AcceptInviteResult = UserTokenResult;
 
 /**
  * A user's role in one project (CONTRACT "Project access"): an `owner` manages the project's access (visibility,
