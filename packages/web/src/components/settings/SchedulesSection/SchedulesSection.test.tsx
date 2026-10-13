@@ -63,7 +63,8 @@ describe('SchedulesSection', () => {
     expect(html.match(/>Run now<\/button>/g)).toHaveLength(2);
     expect(html).toContain('data-tip="Edit schedule"');
     // The paused one: badge, no next runs.
-    expect(html).toContain('>Paused</span>');
+    expect(html).toContain('>paused</span>');
+    expect(html).toContain('>enabled</span>');
     expect(html).not.toContain('aria-label="Next runs of Nightly"');
   });
 
@@ -80,10 +81,10 @@ describe('SchedulesSection', () => {
       ],
     });
     expect(html).toContain('labels chore, ops');
-    expect(html).toContain('>Failing</span>');
+    expect(html).toContain('>failing ×2</span>');
     expect(html).toContain('Last 2 runs failed, retrying with a backoff: boom');
-    expect(html).toContain('>Disabled</span>');
+    expect(html).toContain('>disabled</span>');
     expect(html).toContain('Disabled after 10 failed runs in a row: bang');
-    expect(html).not.toContain('>Paused</span>');
+    expect(html).not.toContain('>paused</span>');
   });
 });
