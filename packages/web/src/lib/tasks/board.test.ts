@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { STATUS_ORDER, boardStatuses } from './status';
-import { boardMove, columnOf, groupByStatus, keyboardMove, placeIn, safeDrop, type BoardColumns } from './board';
+import {
+  boardMove,
+  columnOf,
+  groupByStatus,
+  keyboardMove,
+  parseColumnParam,
+  pickMobileColumn,
+  placeIn,
+  safeDrop,
+  type BoardColumns,
+} from './board';
 
 const tasks = [
   { id: 'd1', status: 'done' as const },
@@ -9,6 +19,28 @@ const tasks = [
   { id: 't2', status: 'todo' as const },
   { id: 'b1', status: 'blocked' as const },
 ];
+
+describe('pickMobileColumn / parseColumnParam', () => {
+  const st = boardStatuses(false);
+  it('parses only statuses', () => {
+    expect(parseColumnParam('blocked')).toBe('blocked');
+    expect(parseColumnParam('x')).toBeNull();
+    expect(parseColumnParam(null)).toBeNull();
+  });
+  it('uses the param when it is a shown column, even a hidden one', () => {
+    expect(pickMobileColumn(st, ['done'], 'done', { todo: 3 })).toBe('done');
+    expect(pickMobileColumn(st, [], 'blocked', {})).toBe('blocked');
+  });
+  it('ignores a param outside the statuses', () => {
+    expect(pickMobileColumn(st, [], 'in_review', { in_progress: 2 })).toBe('in_progress');
+    expect(pickMobileColumn(st, [], 'bogus', { blocked: 1 })).toBe('blocked');
+  });
+  it('picks the first visible non-empty column, else todo', () => {
+    expect(pickMobileColumn(st, ['todo'], null, { todo: 5, blocked: 1, done: 9 })).toBe('blocked');
+    expect(pickMobileColumn(st, [], null, { todo: 0, in_progress: 0 })).toBe('todo');
+    expect(pickMobileColumn(st, ['todo', 'in_progress', 'blocked', 'done'], null, { todo: 1 })).toBe('todo');
+  });
+});
 
 describe('groupByStatus', () => {
   it('has one column per board status in board order, each in the input (server) order', () => {
