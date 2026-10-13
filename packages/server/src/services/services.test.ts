@@ -16,6 +16,7 @@ import {
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
+import { listItem } from '../mcp/results.js';
 import { createActivityService } from './activity.js';
 import { createContext } from './context.js';
 import { computeMilestoneForecast } from './milestone-forecast.js';
@@ -507,6 +508,49 @@ describe('subtask model', () => {
     const synced = svc.subtasks.sync(t.id, { items: [{ title: 'a', status: 'todo', model: 'haiku' }, { title: 'd', status: 'todo', model: 'opus' }] });
     expect(synced.subtasks.find((s) => s.title === 'a')!.model).toBe('haiku');
     expect(synced.subtasks.find((s) => s.title === 'd')!.model).toBe('opus');
+  });
+
+  it('list items carry subtaskModels: live subtasks of every status per model, none = no model', () => {
+    const { project, agent } = register();
+    const t = svc.tasks.create(
+      {
+        projectId: project.id,
+        title: 'mixed',
+        subtasks: [
+          { title: 'o1', model: 'opus' },
+          { title: 'o2', model: 'opus' },
+          { title: 's', model: 'sonnet' },
+          { title: 'h', model: 'haiku' },
+          'plain',
+          { title: 'gone', model: 'haiku' },
+        ],
+      },
+      { agentId: agent.id },
+    );
+    const byTitle = new Map(t.subtasks.map((s) => [s.title, s.id]));
+    svc.subtasks.update(byTitle.get('o2')!, { status: 'done' });
+    svc.subtasks.update(byTitle.get('s')!, { status: 'in_progress' });
+    svc.subtasks.delete(byTitle.get('gone')!); // trashed subtasks are not counted
+    const empty = svc.tasks.create({ projectId: project.id, title: 'empty' });
+    svc.tasks.update(t.id, { status: 'in_progress' });
+    const mixed = { opus: 2, sonnet: 1, haiku: 1, none: 1 };
+    const zeros = { opus: 0, sonnet: 0, haiku: 0, none: 0 };
+
+    const list = svc.tasks.list(project.id);
+    expect(list.find((x) => x.id === t.id)!.subtaskModels).toEqual(mixed);
+    expect(list.find((x) => x.id === empty.id)!.subtaskModels).toEqual(zeros);
+    // MCP list items keep it only while the task has subtasks (token economy).
+    expect(listItem(list.find((x) => x.id === t.id)!).subtaskModels).toEqual(mixed);
+    expect(listItem(list.find((x) => x.id === empty.id)!)).not.toHaveProperty('subtaskModels');
+    expect(svc.tasks.get(t.id).subtaskModels).toEqual(mixed);
+    const page = svc.tasks.page(project.id, TaskPageQuerySchema.parse({}));
+    expect(page.items.map((x) => [x.title, x.subtaskModels])).toEqual([
+      ['mixed', mixed],
+      ['empty', zeros],
+    ]);
+    expect(svc.overview.get().tasks.find((x) => x.id === t.id)!.subtaskModels).toEqual(mixed);
+    svc.tasks.delete(empty.id);
+    expect(svc.tasks.trash(project.id).tasks.find((x) => x.id === empty.id)!.subtaskModels).toEqual(zeros);
   });
 });
 
