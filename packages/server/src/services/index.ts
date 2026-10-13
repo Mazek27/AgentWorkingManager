@@ -11,12 +11,15 @@ import { createDueNotificationsService, type DueNotificationsConfig } from './du
 import { createContext } from './context.js';
 import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
+import { createEmbeddingsService, type EmbeddingsServiceDeps } from './embeddings.js';
+import type { EmbedConfig } from './embeddings-client.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
 import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
+import { createGatesService } from './gates.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
@@ -58,6 +61,7 @@ export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
 export type { DueNotificationsConfig, DueNotificationsService } from './due-notifications.js';
 export type { DocumentsService } from './documents.js';
+export type { EmbeddingsService, EmbeddingsServiceDeps, EmbeddingsStatus } from './embeddings.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
@@ -74,7 +78,7 @@ export type { MetricsOptions, MetricsService } from './metrics.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
 export type { RelationsService } from './relations.js';
-export type { SearchService } from './search.js';
+export type { EmbedQuery, SearchService, SearchServiceDeps } from './search.js';
 export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint } from './sprints.js';
 export { daysLeftUtc } from './sprints.js';
 export type { SubtasksService } from './subtasks.js';
@@ -125,6 +129,8 @@ export type ServicesConfig = AgentsConfig & {
   prStatus?: PrStatusConfig;
   /** Due-soon / overdue scanner (clock injectable for tests). */
   dueNotifications?: DueNotificationsConfig;
+  /** Embeddings (CONTRACT "Search"): config (default from env `AWM_EMBED*`), client and clock injectable for tests. */
+  embeddings?: { config?: EmbedConfig } & EmbeddingsServiceDeps;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -164,6 +170,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     messages,
   });
+  const gates = createGatesService(ctx, { activity, agents, noteEntries });
   // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
   const sprints = createSprintsService(
     ctx,
@@ -174,7 +181,10 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
-  const search = createSearchService(ctx);
+  const { config: embedConfig, ...embedDeps } = config.embeddings ?? {};
+  const embeddings = createEmbeddingsService(ctx, embedConfig, embedDeps);
+  // Looked up per call, so tests can stub `embeddings.embedQuery`.
+  const search = createSearchService(ctx, { embedQuery: (text) => embeddings.embedQuery(text) });
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
@@ -220,8 +230,10 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     activity,
     overview,
     search,
+    embeddings,
     noteVersions,
     noteEntries,
+    gates,
     documents,
     metrics,
     timeline,

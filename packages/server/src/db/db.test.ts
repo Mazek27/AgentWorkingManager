@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_AGENT_CLEANUP } from '@awm/shared';
+import { DEFAULT_AGENT_CLEANUP, DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { openDb, schema, type Db } from './index.js';
 import { runMigrations, unknownMigrations } from './migrate.js';
 import { MIGRATIONS } from './migrations.js';
@@ -1217,6 +1217,37 @@ describe('migration 0021_agent_cleanup', () => {
   });
 });
 
+describe('migration 0058_gates', () => {
+  it('adds projects.gates (existing projects read as DEFAULT_PROJECT_GATES) and tasks.gate_check (NULL); idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0058'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Task', ts, ts);
+
+    const upToGates = MIGRATIONS.filter((m) => m.id < '0059');
+    expect(runMigrations(sqlite, upToGates)).toEqual(['0058_gates']);
+    expect(runMigrations(sqlite, upToGates)).toEqual([]);
+    const raw = sqlite.prepare('SELECT gates FROM projects WHERE id = ?').pluck().get('p') as string;
+    expect(JSON.parse(raw)).toEqual(DEFAULT_PROJECT_GATES);
+    expect(sqlite.prepare('SELECT gate_check FROM tasks WHERE id = ?').pluck().get('t')).toBeNull();
+    // An old server's INSERT (without the column) gets the default too.
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p2', 'old', ts, ts);
+    expect(JSON.parse(sqlite.prepare('SELECT gates FROM projects WHERE id = ?').pluck().get('p2') as string)).toEqual(
+      DEFAULT_PROJECT_GATES,
+    );
+
+    runMigrations(sqlite);
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.projects.mustGet('p').gates).toEqual(DEFAULT_PROJECT_GATES);
+    expect(services.tasks.mustGet('t').gateCheck).toBeNull();
+    sqlite.close();
+  });
+});
+
 describe('migration 0028_task_prs', () => {
   it('adds tasks.prs after the 0023_review_gate rebuild (existing tasks read as [] and prCount 0); idempotent', () => {
     const sqlite = new Database(':memory:');
@@ -1990,6 +2021,65 @@ describe('migration 0056_pr_link_sources', () => {
     expect(sqlite.prepare('SELECT count(*) FROM task_pr_sources').pluck().get()).toBe(1);
     services.trash.purge();
     expect(sqlite.prepare('SELECT count(*) FROM task_pr_sources').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+});
+
+describe('migration 0057_search_embeddings', () => {
+  it('adds search_embeddings + a search_docs delete trigger to a DB at 0056 with data; additive and idempotent; no vec0', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0057'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const insertTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    insertTask.run('t0', 'p', 'Flaky checkout', 'todo', 1, ts, ts);
+    insertTask.run('t1', 'p', 'Keep me', 'todo', 2, ts, ts);
+
+    const upTo0057 = MIGRATIONS.filter((m) => m.id < '0058');
+    expect(runMigrations(sqlite, upTo0057)).toEqual(['0057_search_embeddings']);
+    expect(runMigrations(sqlite, upTo0057)).toEqual([]);
+    const mine = MIGRATIONS.find((m) => m.id === '0057_search_embeddings')!;
+    expect(() => sqlite.exec(mine.sql)).not.toThrow();
+    // The vec0 table is created at runtime (db/vec.ts), never by a migration: a process without sqlite-vec migrates.
+    expect(mine.sql).not.toMatch(/vec0|search_vec/);
+
+    const cols = (sqlite.pragma('table_info(search_embeddings)') as { name: string; notnull: number; pk: number }[]).map(
+      (c) => [c.name, c.notnull, c.pk],
+    );
+    expect(cols).toEqual([
+      ['doc_id', 1, 1],
+      ['model', 1, 0],
+      ['content_hash', 1, 0],
+      ['embedded_at', 1, 0],
+    ]);
+
+    const docIds = () =>
+      sqlite.prepare("SELECT kind || ':' || ref_id FROM search_docs ORDER BY 1").pluck().all() as string[];
+    expect(docIds()).toEqual(['task:t0', 'task:t1']);
+    const embed = sqlite.prepare('INSERT INTO search_embeddings (doc_id, model, content_hash, embedded_at) VALUES (?, ?, ?, ?)');
+    for (const id of docIds()) embed.run(id, 'bge-m3', 'h', ts);
+    expect(() => embed.run('task:t0', 'bge-m3', 'h2', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
+    const embedded = () => sqlite.prepare('SELECT doc_id FROM search_embeddings ORDER BY doc_id').pluck().all();
+
+    // An update of the doc keeps the state row (the worker sees the changed content_hash).
+    sqlite.prepare('UPDATE tasks SET title = ? WHERE id = ?').run('Stable checkout', 't0');
+    expect(embedded()).toEqual(['task:t0', 'task:t1']);
+    // Deleting the source (and so its search_docs row) drops only its embedding state.
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t0');
+    expect(docIds()).toEqual(['task:t1']);
+    expect(embedded()).toEqual(['task:t1']);
+    sqlite.close();
+  });
+
+  it('a fresh DB has search_embeddings and the trigger', () => {
+    const { sqlite } = openDb(':memory:');
+    expect(sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_embeddings'").get()).toBeTruthy();
+    expect(
+      sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'search_docs_embeddings_ad'").get(),
+    ).toBeTruthy();
     sqlite.close();
   });
 });

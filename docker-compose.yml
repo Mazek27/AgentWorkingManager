@@ -14,6 +14,11 @@ x-awm: &awm
     # Every request reaches the server from the proxy's container IP, so a per-IP limit would be one shared bucket
     # for the whole board. Loopback-only port + no token: nothing to throttle (see CONTRACT "Limits").
     AWM_RATE_LIMIT: "0"
+    # Semantic search (CONTRACT "Search"): the leader embeds search docs with the `llm` service (profile `gpu`).
+    # auto = use it when it answers, FTS only otherwise; off = never; on = like auto, louder logs.
+    AWM_EMBED_URL: ${AWM_EMBED_URL:-http://llm:11434}
+    AWM_EMBED_MODEL: ${AWM_EMBED_MODEL:-bge-m3}
+    AWM_EMBED: ${AWM_EMBED:-auto}
     # AWM_LOG: "1"
   volumes:
     - awm-data:/data

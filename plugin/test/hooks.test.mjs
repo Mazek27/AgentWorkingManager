@@ -19,6 +19,7 @@ import {
   compareVersions,
   dodLines,
   findProject,
+  gatesLine,
   identityFromGit,
   inReviewLine,
   labelsLine,
@@ -2079,6 +2080,13 @@ describe('--awm-url', () => {
 });
 
 describe('hooks.json', () => {
+  it('may carry a function-hooks `modules` key next to `hooks` (monitor pane); the module file exists', () => {
+    const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
+    expect(json.modules).toEqual(['./monitor/register.tsx']);
+    expect(existsSync(join(SCRIPTS, '..', json.modules[0]))).toBe(true);
+    expect(Object.keys(json.hooks).length).toBeGreaterThan(0);
+  });
+
   it('every command matches node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs" (awm init template form)', () => {
     const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
     const re = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/scripts\/([\w-]+\.mjs)"$/;
@@ -2635,6 +2643,288 @@ describe('push-gate', () => {
     serve({ ...clean(), openQuestions: 1 });
     const res = await run('git add .; git commit -m x; git push', { tool_name: 'PowerShell' });
     expect(out(res).additionalContext).toContain('AWM gate (git push)');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// push-gate: project gates (CONTRACT "Gates")
+// ---------------------------------------------------------------------------
+
+const GATES_ON = Object.freeze({
+  enabled: true,
+  mode: 'warn',
+  steps: ['push', 'pr-create', 'pr-merge'],
+  baseBranch: null,
+  maxLines: null,
+  maxFiles: null,
+  ignorePaths: [],
+  protectedPaths: [],
+  requireTestChange: false,
+  testPathPatterns: ['**/*.test.*'],
+  buildCommand: null,
+  testCommand: null,
+  commandTimeoutSec: 600,
+});
+
+const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: 'T',
+  GIT_AUTHOR_EMAIL: 't@example.com',
+  GIT_COMMITTER_NAME: 'T',
+  GIT_COMMITTER_EMAIL: 't@example.com',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+};
+
+/** A temp repository at `dir`: one commit on `main`, then branch `feature` checked out. Returns git(...args). */
+function gateRepo(dir) {
+  mkdirSync(dir, { recursive: true });
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: GIT_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+  git('init', '-q', '-b', 'main');
+  git('config', 'commit.gpgsign', 'false');
+  writeFileSync(join(dir, 'README.md'), '# repo\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'init');
+  git('checkout', '-q', '-b', 'feature');
+  return git;
+}
+
+/** Writes `files` ({path: content}) into the repo and commits them. */
+function commitFiles(dir, git, files) {
+  for (const [p, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, p)), { recursive: true });
+    writeFileSync(join(dir, p), content);
+  }
+  git('add', '-A');
+  git('commit', '-q', '-m', 'work');
+}
+
+describe('push-gate project gates', () => {
+  const dod = [{ id: 'd1', text: 'Tests pass' }];
+  const clean = (over = {}) =>
+    task({
+      subtasks: [{ id: 's1', title: 'Done step', status: 'done' }],
+      summary: { changed: 'x', files: [], remaining: '' },
+      dodCheck: { checkedAt: minutesAgo(1), items: dod.map((i) => ({ ...i, confirmed: true })) },
+      gateCheck: null,
+      ...over,
+    });
+  let repo;
+  let git;
+  const serve = (t, gates = GATES_ON) => {
+    routes['GET /api/tasks/t1'] = () => [200, t];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', definitionOfDone: dod, ...(gates ? { gates } : {}) }];
+    routes['POST /api/tasks/t1/gate-check'] = (body) => [201, clean({ gateCheck: { ...body, ok: true, checkedAt: minutesAgo(0) } })];
+  };
+  const run = (command, { cwd = repo, session = 'pg1', env } = {}) =>
+    runHook('push-gate.mjs', { session_id: session, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }, { env });
+  const out = (res) => res.json && res.json.hookSpecificOutput;
+  const posts = () => requests.filter((r) => r.method === 'POST' && r.url === '/api/tasks/t1/gate-check');
+  const head = () => git('rev-parse', 'HEAD').trim();
+
+  beforeEach(() => {
+    writeState('pg1', { agentId: 'a1', taskId: 't1', projectId: 'p1' });
+    repo = join(awmHome, 'gate repo');
+    git = gateRepo(repo);
+  });
+
+  it('size over the limit: a warning with the gate finding, and the static results are recorded', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\nb\nc\nd\ne\n', 'src/a.test.js': 'x\n' });
+    serve(clean(), { ...GATES_ON, maxLines: 3 });
+    const res = await run('git push');
+    expect(res.code).toBe(0);
+    const o = out(res);
+    expect(o.permissionDecision).toBeUndefined();
+    expect(o.additionalContext).toBe(
+      "AWM gate (git push) for task #t1 'Build plugin': gate size: 6 changed lines > 3 max (2 files). Resolve these or tell the user why it is fine.",
+    );
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0].headers['x-awm-agent-id']).toBe('a1');
+    expect(posts()[0].body).toEqual({
+      step: 'push',
+      sha: head(),
+      base: 'main',
+      dirty: false,
+      mode: 'warn',
+      results: [{ gate: 'size', status: 'fail', detail: '6 changed lines > 3 max (2 files)' }],
+    });
+  });
+
+  it('mode "block" denies with the project suffix; a clean diff passes silently', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\nb\nc\nd\ne\n' });
+    serve(clean(), { ...GATES_ON, mode: 'block', maxFiles: 1, maxLines: 3 });
+    const o = out(await run('gh pr create --fill'));
+    expect(o.permissionDecision).toBe('deny');
+    expect(o.permissionDecisionReason).toBe(
+      "AWM gate (gh pr create) for task #t1 'Build plugin': gate size: 5 changed lines > 3 max (1 files). (gates mode \"block\" in the project settings)",
+    );
+    serve(clean(), { ...GATES_ON, mode: 'block', maxLines: 50 });
+    expect((await run('gh pr create --fill')).stdout).toBe('');
+    expect(posts().at(-1).body.mode).toBe('block');
+  });
+
+  it('mode "block" denies only for a gate finding, not for a board finding alone', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\n' });
+    serve(clean({ openQuestions: 1 }), { ...GATES_ON, mode: 'block', maxLines: 50 });
+    const o = out(await run('git push'));
+    expect(o.permissionDecision).toBeUndefined();
+    expect(o.additionalContext).toContain('1 open question(s) to the human.');
+  });
+
+  it('a touched protected path and a missing test change are findings', async () => {
+    commitFiles(repo, git, { 'deploy/Caddyfile': 'x\n', 'src/a.js': 'a\n' });
+    serve(clean(), { ...GATES_ON, protectedPaths: ['deploy/**'], requireTestChange: true });
+    const msg = out(await run('git push')).additionalContext;
+    expect(msg).toContain('gate protectedPaths: touches protected paths: deploy/Caddyfile');
+    expect(msg).toContain('gate testChange: no test file changed (patterns: **/*.test.*)');
+    expect(posts()[0].body.results.map((r) => [r.gate, r.status])).toEqual([
+      ['protectedPaths', 'fail'],
+      ['testChange', 'fail'],
+    ]);
+  });
+
+  it('a command gate without a check: "not run for HEAD" plus the awm-gate hint, recorded as failed', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\n' });
+    serve(clean(), { ...GATES_ON, testCommand: 'pnpm test', commandTimeoutSec: 900 });
+    const sha = head();
+    const msg = out(await run('git push')).additionalContext;
+    expect(msg).toContain(`gate test: not run for HEAD ${sha.slice(0, 7)}; run node "`);
+    expect(msg).toMatch(/run node "[^"]*\/scripts\/awm-gate\.mjs" --task t1 --agent a1 \(Bash timeout >= 900 s\)\./);
+    expect(posts()[0].body.results).toEqual([{ gate: 'test', status: 'fail', detail: `not run for HEAD ${sha.slice(0, 7)}` }]);
+  });
+
+  it('a fresh green gateCheck for HEAD: no finding; its results are carried into the record', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\n' });
+    const sha = head();
+    const gateCheck = { checkedAt: minutesAgo(1), step: 'manual', sha, base: 'main', dirty: false, mode: 'warn', ok: true, results: [{ gate: 'test', status: 'pass', detail: 'exit 0 in 3 s' }] };
+    serve(clean({ gateCheck }), { ...GATES_ON, testCommand: 'pnpm test' });
+    expect((await run('git push')).stdout).toBe('');
+    expect(posts()[0].body.results).toEqual([{ gate: 'test', status: 'pass', detail: 'exit 0 in 3 s' }]);
+  });
+
+  it('a gateCheck for another sha is stale', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\n' });
+    const gateCheck = { checkedAt: minutesAgo(1), step: 'manual', sha: 'f'.repeat(40), base: 'main', dirty: false, mode: 'warn', ok: true, results: [{ gate: 'build', status: 'pass', detail: 'exit 0' }] };
+    serve(clean({ gateCheck }), { ...GATES_ON, buildCommand: 'pnpm build' });
+    expect(out(await run('git push')).additionalContext).toContain(`gate build: not run for HEAD ${head().slice(0, 7)}`);
+  });
+
+  it('no commits ahead of the base (merge from main): the recorded check decides, nothing is recorded', async () => {
+    git('checkout', '-q', 'main');
+    serve(clean(), { ...GATES_ON, maxLines: 1 });
+    expect(out(await run('gh pr merge 12')).additionalContext).toContain('gate: no gate check recorded for this task.');
+    const failed = { checkedAt: minutesAgo(1), step: 'push', sha: 'a'.repeat(40), base: 'main', dirty: false, mode: 'warn', ok: false, results: [{ gate: 'size', status: 'fail', detail: 'x' }, { gate: 'test', status: 'pass', detail: 'y' }] };
+    serve(clean({ gateCheck: failed }), { ...GATES_ON, maxLines: 1 });
+    expect(out(await run('gh pr merge 12')).additionalContext).toContain('gate: last check failed at aaaaaaa: size.');
+    serve(clean({ gateCheck: { ...failed, ok: true, results: [] } }), { ...GATES_ON, maxLines: 1 });
+    expect((await run('gh pr merge 12')).stdout).toBe('');
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('a configured base branch that does not exist is a finding', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\n' });
+    serve(clean(), { ...GATES_ON, baseBranch: 'develop', maxLines: 100 });
+    expect(out(await run('git push')).additionalContext).toContain('gate: base branch develop not found');
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('gates disabled, missing (older server) or not for this step: unchanged behaviour, nothing recorded', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\nb\nc\n' });
+    for (const gates of [{ ...GATES_ON, enabled: false, maxLines: 1 }, null, { ...GATES_ON, steps: ['pr-merge'], maxLines: 1 }]) {
+      serve(clean(), gates);
+      expect((await run('git push')).stdout).toBe('');
+      serve(clean({ openQuestions: 1 }), gates);
+      expect(out(await run('git push')).additionalContext).toBe(
+        "AWM gate (git push) for task #t1 'Build plugin': 1 open question(s) to the human. Resolve these or tell the user why it is fine.",
+      );
+    }
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('the project fetch fails: the gates saved in the session state are used', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\nb\nc\n' });
+    writeState('pg1', { agentId: 'a1', taskId: 't1', projectId: 'p1', gates: { ...GATES_ON, maxLines: 1 } });
+    serve(clean());
+    routes['GET /api/projects/p1'] = () => [500, { error: 'boom' }];
+    expect(out(await run('git push')).additionalContext).toContain('gate size: 3 changed lines > 1 max');
+    // pr-merge needs the project for the Definition of Done: as before the gates, no output when it fails.
+    expect((await run('gh pr merge 1')).stdout).toBe('');
+  });
+
+  it('not a git repository or git missing: no gate finding, no record', async () => {
+    serve(clean(), { ...GATES_ON, maxLines: 1, testCommand: 'pnpm test' });
+    const plain = join(awmHome, 'plain');
+    mkdirSync(plain, { recursive: true });
+    expect((await run('git push', { cwd: plain })).stdout).toBe('');
+    commitFiles(repo, git, { 'src/a.js': 'a\nb\nc\n' });
+    expect((await run('git push', { env: { PATH: join(awmHome, 'no-bin') } })).stdout).toBe('');
+    serve(clean({ openQuestions: 1 }), { ...GATES_ON, maxLines: 1 });
+    expect(out(await run('git push', { cwd: plain })).additionalContext).toBe(
+      "AWM gate (git push) for task #t1 'Build plugin': 1 open question(s) to the human. Resolve these or tell the user why it is fine.",
+    );
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('a failing record POST changes nothing', async () => {
+    commitFiles(repo, git, { 'src/a.js': 'a\nb\nc\n' });
+    serve(clean(), { ...GATES_ON, maxLines: 1 });
+    routes['POST /api/tasks/t1/gate-check'] = () => [500, { error: 'boom' }];
+    const res = await run('git push');
+    expect(res.code).toBe(0);
+    expect(out(res).additionalContext).toContain('gate size:');
+  });
+});
+
+describe('gatesLine', () => {
+  it('summarises the enabled gates; empty when off or missing', () => {
+    const gates = {
+      ...GATES_ON,
+      mode: 'block',
+      maxLines: 600,
+      maxFiles: 20,
+      protectedPaths: ['deploy/**'],
+      requireTestChange: true,
+      buildCommand: 'pnpm build',
+      testCommand: 'pnpm test',
+    };
+    expect(gatesLine(gates, { taskId: 't1', agentId: 'a1', script: '/p/awm-gate.mjs' })).toBe(
+      'Gates (block) before git push, gh pr create, gh pr merge: max 600 lines, max 20 files, protected deploy/**, tests required, build `pnpm build`, tests `pnpm test`. ' +
+        'Run node "/p/awm-gate.mjs" --task t1 --agent a1 (Bash timeout >= 600 s) before pushing.',
+    );
+    expect(gatesLine({ ...GATES_ON, steps: ['push'] })).toBe(
+      'Gates (warn) before git push: no gate configured. Run node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs" --task <taskId> --agent <agentId> before pushing.',
+    );
+    expect(gatesLine({ ...GATES_ON, enabled: false })).toBe('');
+    expect(gatesLine({ ...GATES_ON, steps: [] })).toBe('');
+    expect(gatesLine(undefined)).toBe('');
+  });
+
+  it('session-start shows the Gates line and saves the gates; none without gates', async () => {
+    const gates = { ...GATES_ON, maxLines: 600 };
+    routes['GET /api/projects'] = () => [200, []];
+    routes['POST /api/agents/register'] = () => [200, regResult({ gates })];
+    routes['GET /api/projects/p1/tasks'] = () => [200, []];
+    const { json } = await runHook('session-start.mjs', { session_id: 'gl1', cwd: 'C:\\work\\MyRepo', hook_event_name: 'SessionStart', source: 'startup' });
+    const lines = json.hookSpecificOutput.additionalContext.split('\n');
+    const line = lines.find((l) => l.startsWith('Gates ('));
+    expect(line).toMatch(/^Gates \(warn\) before git push, gh pr create, gh pr merge: max 600 lines\. Run node "[^"]*\/scripts\/awm-gate\.mjs" --task <taskId> --agent aNew before pushing\.$/);
+    expect(readState('gl1').gates).toEqual(gates);
+
+    routes['POST /api/agents/register'] = () => [200, regResult()];
+    const plain = await runHook('session-start.mjs', { session_id: 'gl1', cwd: 'C:\\work\\MyRepo', hook_event_name: 'SessionStart', source: 'startup' });
+    expect(plain.json.hookSpecificOutput.additionalContext).not.toContain('Gates (');
+    expect(readState('gl1').gates).toBeUndefined();
+  });
+
+  it('capture-state saves the gates of a register_agent result (not inside a subagent)', async () => {
+    const gates = { ...GATES_ON, maxFiles: 5 };
+    await runHook('capture-state.mjs', {
+      session_id: 'gl2',
+      tool_name: 'mcp__plugin_awm_awm__register_agent',
+      tool_input: { name: 'claude-code-gl2', project: 'MyRepo' },
+      tool_response: mcpResult({ agentId: 'a1', projectId: 'p1', projectName: 'MyRepo', claimableTasks: [], otherOpenCount: 0, gates }),
+    });
+    expect(readState('gl2')).toMatchObject({ agentId: 'a1', projectId: 'p1', gates });
   });
 });
 

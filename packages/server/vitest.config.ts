@@ -10,5 +10,9 @@ export default defineConfig({
     environment: 'node',
     testTimeout: 15_000,
     hookTimeout: 15_000,
+    // A server started by a test runs the embeddings worker (leader loop). Point it at a closed loopback port so its
+    // probe fails at once (connection refused, then backoff) instead of resolving / waiting on http://llm:11434 or a
+    // model the developer happens to run; tests of the worker and service inject fake clients.
+    env: { AWM_EMBED_URL: 'http://127.0.0.1:9', AWM_EMBED_TIMEOUT_MS: '1000' },
   },
 });

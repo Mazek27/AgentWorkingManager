@@ -16,7 +16,7 @@ export class InvalidInputError extends Error {
   }
 }
 
-/** The principal may see the resource but not do this (e.g. a non-owner managing project access); 403. */
+/** The caller may not do this (e.g. a non-owner managing project access, an agent or a non-admin changing gate commands); 403. */
 export class ForbiddenError extends Error {
   readonly status = 403;
   constructor(message: string) {

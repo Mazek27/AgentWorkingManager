@@ -93,7 +93,7 @@ describe('awm init --hooks', () => {
     let s = await readSettings();
     expect(s.hooks.PreToolUse).toEqual([
       { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('pretool-reminder.mjs'), timeout: 5 }] },
-      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('push-gate.mjs'), timeout: 5 }] },
+      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('push-gate.mjs'), timeout: 10 }] },
     ]);
     expect(commands(s).PostToolUse).toEqual([scriptCommand('capture-state.mjs'), scriptCommand('posttool-links.mjs'), scriptCommand('test-result.mjs')]);
     expect(s.hooks.PostToolUseFailure).toEqual([
