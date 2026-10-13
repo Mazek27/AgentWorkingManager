@@ -1866,6 +1866,15 @@ export const RegisterAgentInput = z.object({
 });
 export type RegisterAgentInput = z.infer<typeof RegisterAgentInput>;
 
+/** A live custom field as `register_agent` lists it (CONTRACT "Custom fields", MCP): `options` (names) only for choice types. */
+export const FieldBriefSchema = z.object({
+  name: z.string(),
+  type: FieldTypeSchema,
+  required: z.boolean(),
+  options: z.array(z.string()).optional(),
+});
+export type FieldBrief = z.infer<typeof FieldBriefSchema>;
+
 /** Result of the `register_agent` MCP tool. */
 export const RegisterAgentResultSchema = z.object({
   agentId: Id,
@@ -1906,6 +1915,8 @@ export const RegisterAgentResultSchema = z.object({
   milestones: z.array(z.string()),
   /** Names of the project's labels (sorted case-insensitively); pass them as create_task / update_task `labels`. */
   labels: z.array(z.string()),
+  /** The project's live custom fields in position order; omitted when none are defined (CONTRACT "Custom fields"). */
+  fields: z.array(FieldBriefSchema).optional(),
   /** The project's Definition of Done ([] = none); confirm verified items with update_task dodConfirmed. */
   definitionOfDone: z.array(DodItemSchema),
   /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */

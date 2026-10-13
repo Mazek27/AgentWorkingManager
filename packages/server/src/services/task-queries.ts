@@ -8,12 +8,14 @@ import {
   TASK_FILTER_MAX_TERMS,
   TaskSummarySchema,
   decisionLine,
+  isChoiceFieldType,
   shortenNotesAndDecisions,
   isTaskOrphaned,
   type ActivityType,
   type ActualSource,
   type CustomField,
   type EffortTotals,
+  type FieldBrief,
   type HandoffBrief,
   type Links,
   type Question,
@@ -34,6 +36,7 @@ import type { Db } from '../db/index.js';
 import {
   activity,
   agents,
+  customFields,
   decisions,
   labels,
   milestones,
@@ -147,6 +150,22 @@ export function labelNamesOf(db: Db, projectId: string): string[] {
     .orderBy(asc(labels.name))
     .all()
     .map((r) => r.name);
+}
+
+/** The project's live custom fields in position order as `register_agent` lists them (`options` = names, choice types only). */
+export function fieldBriefsOf(db: Db, projectId: string): FieldBrief[] {
+  return db
+    .select()
+    .from(customFields)
+    .where(and(eq(customFields.projectId, projectId), isNull(customFields.archivedAt)))
+    .orderBy(asc(customFields.position), asc(customFields.id))
+    .all()
+    .map((f) => ({
+      name: f.name,
+      type: f.type,
+      required: f.required,
+      ...(isChoiceFieldType(f.type) ? { options: (f.options ?? []).map((o) => o.name) } : {}),
+    }));
 }
 
 /** Labels per task matching `where` (a condition on `tasks`), each list sorted by name case-insensitively. */

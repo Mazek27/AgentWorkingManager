@@ -52,10 +52,14 @@ import {
   WAIT_FOR_ANSWER_MAX_SEC,
   WaitForAnswerInput,
   dodSummary,
+  isChoiceFieldType,
   isDodStatus,
   type DocumentChunk,
   type DodCheck,
   type Question,
+  type TaskDetail,
+  DefineFieldInput,
+  SetFieldValueInput,
   ESTIMATE_SIZES,
   SUBTASK_MODELS,
   subtaskSpecOf,
@@ -124,6 +128,10 @@ const PRIORITY_TEXT = "'p0' urgent | 'p1' high | 'p2' normal (default) | 'p3' lo
 /** create_task / create_tasks `labels` (CONTRACT "Labels"). */
 const LABELS_TEXT = 'Label names (case-insensitive; register_agent labels / list_labels); an unknown name fails listing the valid ones.';
 const LABEL_IDS_TEXT = 'Label ids (UI use); prefer labels by name.';
+/** create_task / create_tasks / update_task `fields` (CONTRACT "Custom fields"). */
+const FIELDS_TEXT =
+  'Custom field values by field name (list_fields / register_agent fields): text, number, YYYY-MM-DD, option name, ' +
+  '[option names], true/false; null clears; only the named fields change.';
 /** `estimate` of tasks and subtasks (CONTRACT "Estimates and actual time"). */
 const ESTIMATE_TEXT = `Estimate: 'S' | 'M' | 'L' | 'XL' (${ESTIMATE_SIZES.map((s) => `${s} ~${formatMinutes(ESTIMATE_SIZE_MINUTES[s])}`).join(', ')}) or minutes as a number.`;
 /** create_task / create_tasks `subtasks`. */
@@ -200,8 +208,10 @@ const scheduleResult = (s: Schedule) => ({
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
 export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
-  const { agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions } =
+  const { agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions } =
     services;
+  /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
+  const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
@@ -247,7 +257,9 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     (args) =>
       run(() => {
         const input = RegisterAgentInput.parse(args);
-        return registerAgentResult(agents.register(input), input.protocolVersion);
+        const result = registerAgentResult(agents.register(input), input.protocolVersion);
+        // claimableTasks are list items: no custom field values (get_task has them).
+        return { ...result, claimableTasks: result.claimableTasks.map(({ fields: _f, ...t }) => t) };
       }),
   );
 
@@ -328,7 +340,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => {
         touch(agentId);
         const detail = tasks.mustGet(taskId);
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
       }),
   );
 
@@ -342,7 +354,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
         '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
         'p3 low. "labels" tags the task with project labels by name (names: register_agent labels / list_labels; a ' +
-        "template's labels are added). \"estimate\" is S | M | L | XL or minutes. Returns the task with subtask ids.",
+        "template's labels are added). \"estimate\" is S | M | L | XL or minutes. \"fields\" sets custom field values by name (list_fields; required fields must be given). Returns the task with subtask ids.",
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
@@ -356,12 +368,13 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
         labelIds: CreateTaskInput.shape.labelIds.describe(LABEL_IDS_TEXT),
         estimate: CreateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
+        fields: CreateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
     (args) =>
       run(() => {
         const input = CreateTaskInput.parse(args);
-        const detail = trim(tasks.create(input, actorOf(input.agentId)));
+        const detail = trim(tasks.create(input, actorOf(input.agentId)), fields.liveOf(input.projectId));
         const warning = modelWarning(unmodelled(input.subtasks));
         return warning ? { ...detail, modelWarning: warning } : detail;
       }),
@@ -374,7 +387,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
-        'milestone, priority, labels, estimate) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'milestone, priority, labels, estimate, fields) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
         'batch (earlier or later) as well as existing task ids. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
@@ -397,6 +410,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
               labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
               estimate: CreateTasksItem.shape.estimate.describe(ESTIMATE_TEXT),
+              fields: CreateTasksItem.shape.fields.describe(FIELDS_TEXT),
             }),
           )
           .min(1)
@@ -418,7 +432,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority, labels, estimate). "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority, labels, estimate, fields). "fields" MERGES custom field values by name (null clears one). "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
         'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'In a project with reviewRequired (register_agent) set status "in_review" instead: "done" from an agent is rejected there, ' +
@@ -455,12 +469,13 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         labels: UpdateTaskInput.shape.labels.describe(`REPLACES the task's labels ([] clears). ${LABELS_TEXT}`),
         labelIds: UpdateTaskInput.shape.labelIds.describe(`REPLACES the task's labels by id ([] clears). ${LABEL_IDS_TEXT}`),
         estimate: UpdateTaskInput.shape.estimate.describe(`${ESTIMATE_TEXT} null clears it.`),
+        fields: UpdateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => {
         const input = UpdateTaskInput.parse(rest);
-        const detail = trim(tasks.update(taskId, input, actorOf(agentId)));
+        const detail = trimTask(tasks.update(taskId, input, actorOf(agentId)));
         // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
         const finishing = input.status !== undefined && isDodStatus(input.status);
         const missing = finishing && input.summary === undefined && detail.summary === null;
@@ -494,7 +509,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     ({ taskId, ...rest }) =>
       run(() => {
         const { agentId } = ClaimTaskInput.parse(rest);
-        const detail = trim(tasks.claim(taskId, agentId));
+        const detail = trimTask(tasks.claim(taskId, agentId));
         // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
         const warning = tasks.wipWarning(agentId);
         return { ...detail, dependencyHandoffs: tasks.dependencyHandoffs(taskId), ...(warning ? { wipWarning: warning } : {}) };
@@ -544,10 +559,10 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
           if (!sub || sub.taskId !== taskId) throw new NotFoundError('Subtask', subtaskId);
           subtasks.restore(subtaskId, actor);
           const detail = tasks.mustGet(taskId);
-          return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+          return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
         }
         const detail = tasks.restore(taskId, actor);
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
       }),
   );
 
@@ -572,7 +587,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => {
         const input = CloneTaskInput.parse(rest);
         const detail = tasks.clone(taskId, input, actorOf(agentId));
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone);
+        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
       }),
   );
 
@@ -660,7 +675,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => {
         const input = SyncSubtasksInput.parse(rest);
         const before = new Set(tasks.mustGet(taskId).subtasks.map((s) => s.id));
-        const detail = trim(subtasks.sync(taskId, input, actorOf(agentId)));
+        const detail = trimTask(subtasks.sync(taskId, input, actorOf(agentId)));
         // New steps (not there before the sync) that still have no model.
         const warning = modelWarning(detail.subtasks.filter((s) => !before.has(s.id) && s.model == null).map((s) => s.title));
         return warning ? { ...detail, modelWarning: warning } : detail;
@@ -682,7 +697,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => trim(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+      run(() => trimTask(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
   );
 
   server.registerTool(
@@ -1202,6 +1217,83 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     },
     ({ projectId, name, agentId }) =>
       run(() => ({ deleted: labels.deleteByName(projectId, name, actorOf(agentId)).name })),
+  );
+
+  server.registerTool(
+    'list_fields',
+    {
+      title: 'List fields',
+      description:
+        "Shows the project's custom fields (typed values on tasks). Set values with create_task / create_tasks / update_task " +
+        'fields: {name: value}; choice values by option name. Returns { fields }.',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return {
+          fields: fields.liveOf(projectId).map((f) => ({
+            name: f.name,
+            type: f.type,
+            required: f.required,
+            onCard: f.onCard,
+            inList: f.inList,
+            filterable: f.filterable,
+            ...(isChoiceFieldType(f.type) ? { options: f.options.map((o) => o.name) } : {}),
+          })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    'define_field',
+    {
+      title: 'Define field',
+      description:
+        'Creates a project custom field by name (case-insensitive), or changes the flags of the existing one (omitted values ' +
+        'keep it; its type cannot change). A new field needs type (text, number, boolean, date, choice, multi_choice) and, for ' +
+        'choice types, options. Options are added, never removed. Only when the user asks to define a field. ' +
+        'Returns { name, type, options, created }.',
+      inputSchema: {
+        ...projectIdField,
+        name: DefineFieldInput.shape.name.describe('Field name (unique per project, case-insensitive).'),
+        type: DefineFieldInput.shape.type.describe('text | number | boolean | date | choice | multi_choice (required for a new field).'),
+        options: DefineFieldInput.shape.options.describe('Option names to add (choice / multi_choice only).'),
+        required: DefineFieldInput.shape.required.describe('true: create_task must give a value.'),
+        onCard: DefineFieldInput.shape.onCard.describe('Show the value on Board cards.'),
+        inList: DefineFieldInput.shape.inList.describe('Show the value in List rows.'),
+        filterable: DefineFieldInput.shape.filterable.describe('Offer a filter control in the UI.'),
+        archived: DefineFieldInput.shape.archived.describe('true archives the field (hidden, values kept), false restores it.'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = DefineFieldInput.parse(rest);
+        const { field, created } = fields.defineByName(input, actorOf(agentId));
+        return { name: field.name, type: field.type, options: field.options.map((o) => o.name), created };
+      }),
+  );
+
+  server.registerTool(
+    'set_field',
+    {
+      title: 'Set field value',
+      description:
+        'Sets one custom field value on one task by field name (list_fields): text, number, YYYY-MM-DD, option name, ' +
+        '[option names] for multi_choice, true/false; value null clears it. Same as update_task fields. Returns the task (as update_task).',
+      inputSchema: {
+        taskId: Id,
+        name: SetFieldValueInput.shape.name.describe('Field name (case-insensitive).'),
+        value: SetFieldValueInput.shape.value.describe('The value; null clears it.'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetFieldValueInput.parse(rest);
+        return trimTask(tasks.setFieldValue(input.taskId, input.name, input.value, actorOf(agentId)));
+      }),
   );
 
   server.registerTool(
