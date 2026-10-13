@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useDroppable } from '@dnd-kit/core';
-import type { TaskWithCounts } from '@awm/shared';
+import type { TaskCard } from '@awm/shared';
 import { Button } from '@/components/ui/Button';
 import { PlanningRow } from './PlanningRow';
 import type { PlanningPanelId } from '@/lib/sprints/planning';
@@ -13,7 +13,7 @@ export interface PlanningPanelProps {
   controls?: ReactNode;
   /** The count / estimate line under the title. */
   summary: ReactNode;
-  tasks: readonly TaskWithCounts[];
+  tasks: readonly TaskCard[];
   loading: boolean;
   emptyText: string;
   selected: ReadonlySet<string>;

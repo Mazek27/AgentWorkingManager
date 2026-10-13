@@ -57,7 +57,7 @@ describe('GraphPage', () => {
 
   it('draws the graph with done hidden by default and lists unlinked tasks below', () => {
     const html = page('/projects/p1/graph', [
-      [keys.tasks('p1'), tasks],
+      [[...keys.tasks('p1'), { view: 'graph' }], tasks],
       [keys.milestones('p1'), milestones],
     ]);
     expect(html).toContain('aria-label="Dependency graph"');
@@ -80,7 +80,7 @@ describe('GraphPage', () => {
   });
 
   it('draws the nodes as HTML boxes inside the data-graph group: link + handle each, what drag, drop and refocus look up', () => {
-    const html = page('/projects/p1/graph', [[keys.tasks('p1'), tasks]]);
+    const html = page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]]);
     const graph = html.slice(html.indexOf('<div role="group" aria-label="Dependency graph" data-graph=""'), html.indexOf('>Unlinked tasks</h2>'));
     expect(graph).not.toBe('');
     for (const id of ['b', 'c']) {
@@ -97,20 +97,20 @@ describe('GraphPage', () => {
     expect(refocusSelector('a"b\\c', false)).toBe('[data-node-id="a\\"b\\\\c"] a');
     // The rendered markup has what the selectors name: a [data-graph] ancestor > [data-node-id] > <a>, and an
     // unlinked row [data-node-id] > <a>.
-    const html = page('/projects/p1/graph', [[keys.tasks('p1'), tasks]]);
+    const html = page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]]);
     expect(html).toMatch(/data-graph=""[^>]*>[^]*<div data-node-id="b"[^>]*><a href=/);
     expect(html).toMatch(/<li data-node-id="lone"[^>]*><a [^>]*href="\/projects\/p1\/tasks\/lone"/);
   });
 
   it('every graph node and unlinked row has a keyboard pick button (keyboard connect)', () => {
     // Static markup cannot press Enter: the pick-mode label of a node is checked in the GraphNodeCard test.
-    const html = page('/projects/p1/graph', [[keys.tasks('p1'), tasks]]);
+    const html = page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]]);
     for (const id of ['b', 'c', 'lone']) expect(html).toContain(`data-handle="${id}" role="button" tabindex="0"`);
     expect(html).toContain('aria-label="Drag, or press Enter, to make another task wait for this one"');
   });
 
   it('shows done tasks with ?done=1', () => {
-    const html = page('/projects/p1/graph?done=1', [[keys.tasks('p1'), tasks]]);
+    const html = page('/projects/p1/graph?done=1', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]]);
     expect(html).toContain('aria-label="#a Schema (Done)"');
     expect(html).toContain('data-edge="a-&gt;b"');
     expect(html).toMatch(/aria-pressed="true"[^>]*>Show done</);
@@ -118,7 +118,7 @@ describe('GraphPage', () => {
 
   it('reads the milestone filter from the URL (its own query)', () => {
     const html = page('/projects/p1/graph?milestone=m1', [
-      [[...keys.tasks('p1'), { milestone: 'm1' }], [graphTask('x', { title: 'In v1', milestoneId: 'm1' })]],
+      [[...keys.tasks('p1'), { view: 'graph', milestone: 'm1' }], [graphTask('x', { title: 'In v1', milestoneId: 'm1' })]],
       [keys.milestones('p1'), milestones],
     ]);
     expect(html).toMatch(/min-w-0 truncate"><span[^>]*>Milestone: v1\.0</);
@@ -126,7 +126,7 @@ describe('GraphPage', () => {
   });
 
   it('without any dependency: no graph, the unlinked tasks are the drag sources and targets', () => {
-    const html = page('/projects/p1/graph', [[keys.tasks('p1'), [graphTask('u1'), graphTask('u2')]]]);
+    const html = page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], [graphTask('u1'), graphTask('u2')]]]);
     expect(html).not.toContain('aria-label="Dependency graph"');
     expect(html).toContain('No dependencies yet');
     expect(html).toContain(
@@ -137,7 +137,7 @@ describe('GraphPage', () => {
   });
 
   it('shows an empty view without tasks (no drag hint)', () => {
-    const html = page('/projects/p1/graph', [[keys.tasks('p1'), []]]);
+    const html = page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], []]]);
     expect(html).toContain('No tasks in this view');
     expect(html).not.toContain('No dependencies yet');
     expect(html).not.toContain('Unlinked tasks');
@@ -146,7 +146,7 @@ describe('GraphPage', () => {
   describe('relations', () => {
     const relations = [{ taskId: 'lone', relatedTaskId: 'c', kind: 'relates', createdAt: '2026-10-09T00:00:00.000Z' }];
     const data = [
-      [keys.tasks('p1'), tasks],
+      [[...keys.tasks('p1'), { view: 'graph' }], tasks],
       [keys.taskRelations('p1'), relations],
     ] as const;
 
@@ -166,7 +166,7 @@ describe('GraphPage', () => {
     });
 
     it('has no toggle without relations', () => {
-      expect(page('/projects/p1/graph', [[keys.tasks('p1'), tasks]])).not.toContain('>Show relations<');
+      expect(page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]])).not.toContain('>Show relations<');
     });
   });
 });

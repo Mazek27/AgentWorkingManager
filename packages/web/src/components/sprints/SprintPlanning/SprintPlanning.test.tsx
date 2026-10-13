@@ -37,7 +37,7 @@ const task = (id: string, title: string, over: Partial<TaskWithCounts> = {}): Ta
     ...over,
   }) as unknown as TaskWithCounts;
 
-const planKey = (sprintId: string, statuses: readonly string[]) => [...keys.tasks('p1'), 'sprint-plan', sprintId, statuses.join(',')] as const;
+const planKey = (sprintId: string, statuses: readonly string[]) => [...keys.tasks('p1'), 'sprint-plan', sprintId, statuses.join(','), 'card'] as const;
 
 describe('SprintPlanning', () => {
   it('renders both panels with +/- buttons and disabled bulk buttons', () => {

@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import type { TaskWithCounts } from '@awm/shared';
+import type { TaskCard } from '@awm/shared';
 import { Loading } from '@/components/common/Loading';
 import { SprintTaskRow } from '@/components/sprints/SprintTaskRow';
 import { cardVariants } from '@/components/ui/Card';
@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 
 export interface SprintTaskSectionProps {
   title: string;
-  tasks: readonly TaskWithCounts[];
+  tasks: readonly TaskCard[];
   emptyText: string;
   footer?: ReactNode;
   loading?: boolean;
