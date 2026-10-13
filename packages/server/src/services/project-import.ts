@@ -28,7 +28,10 @@ import {
   IMPORT_MAX_TASKS,
   MAX_DEPENDENCIES,
   MAX_LABELS_PER_TASK,
+  MAX_SPRINTS_PER_PROJECT,
   MilestoneDueDate,
+  SprintDate,
+  SprintName,
   PrUrlSchema,
   LINK_LIMITS,
   utf8Bytes,
@@ -39,7 +42,7 @@ import {
   type LabelColor,
   type TaskRelationKind,
 } from '@awm/shared';
-import { labels as labelsTable, milestones as milestonesTable, tasks as tasksTable } from '../db/schema.js';
+import { labels as labelsTable, milestones as milestonesTable, sprints as sprintsTable, tasks as tasksTable } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
@@ -49,6 +52,7 @@ import { firstUnusedColor, type LabelsService } from './labels.js';
 import type { MilestonesService } from './milestones.js';
 import type { RelationsService } from './relations.js';
 import type { ProjectsService } from './projects.js';
+import type { SprintsService } from './sprints.js';
 import { parseAwmJson } from './project-import/awm-json.js';
 import { parseCsvImport } from './project-import/csv-import.js';
 import type { DraftFieldDef, DraftTask, ImportDraft } from './project-import/draft.js';
@@ -94,6 +98,16 @@ interface PlannedTask {
   parentKey: string | null;
   /** Custom field values by field name, option NAMES (checked against the field's type / options). */
   fields: Record<string, FieldValue>;
+  /** Canonical name of the sprint to plan it into (existing, or created by the import); null = backlog. */
+  sprint: string | null;
+}
+
+/** A sprint to create from the file (always `planned`). */
+interface PlannedSprint {
+  name: string;
+  goal?: string;
+  startDate?: string;
+  endDate?: string;
 }
 
 /** A custom field definition to create from the file. */
@@ -120,6 +134,8 @@ interface Plan {
   milestonesExisting: number;
   /** Fields to create (file order), before the tasks. */
   fieldsNew: PlannedField[];
+  /** Sprints to create (planned), before the tasks. */
+  sprintsNew: PlannedSprint[];
   duplicateTitles: number;
   skipped: number;
   warnings: ImportIssue[];
@@ -138,6 +154,7 @@ export function createProjectImportService(
     labels: LabelsService;
     milestones: MilestonesService;
     projects: ProjectsService;
+    sprints: SprintsService;
     relations: RelationsService;
     tasks: TasksService;
   },
@@ -254,7 +271,7 @@ export function createProjectImportService(
         if (keyOfRef.has(task.ref) || skippedRefs.has(task.ref)) errors.push({ row: task.row, message: `Duplicate ref "${task.ref}"` });
         else keyOfRef.set(task.ref, key);
       }
-      return { key, task, blockedByKeys: [], parentKey: null, fields: {} };
+      return { key, task, blockedByKeys: [], parentKey: null, fields: {}, sprint: null };
     });
     for (const p of planned) {
       const keys: string[] = [];
@@ -384,8 +401,9 @@ export function createProjectImportService(
     }
 
     const fieldsNew = planFields(project.id, draft, planned, warnings);
+    const sprintsNew = planSprints(project.id, draft, planned, warnings);
 
-    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, fieldsNew, duplicateTitles, skipped, warnings, errors };
+    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, fieldsNew, sprintsNew, duplicateTitles, skipped, warnings, errors };
   };
 
   /**
@@ -463,12 +481,129 @@ export function createProjectImportService(
     }
     return fieldsNew;
   };
+  /**
+   * Sprints (CONTRACT "Export and import"): a task's `sprint` is matched by name (case-insensitive) against the
+   * project's sprints, then the file's `sprints`. Missing ones are planned for creation as `planned` (the file's goal /
+   * dates kept; a sprint the file had `active` / `completed` is still created planned, one warning). A sprint that is
+   * completed in the project is read-only: its tasks go to the backlog (one counted warning). A name without a sprint
+   * anywhere (CSV) is created planned with default dates (one warning). An invalid name, the 200-sprint cap or bad
+   * dates drop the sprint (row warning per task) and the task goes to the backlog.
+   */
+  const planSprints = (projectId: string, draft: ImportDraft, planned: PlannedTask[], warnings: ImportIssue[]): PlannedSprint[] => {
+    const used = new Map<string, string>();
+    for (const p of planned) {
+      const name = p.task.sprint?.trim() ?? '';
+      if (name !== '' && !used.has(lower(name))) used.set(lower(name), name);
+    }
+    if (used.size === 0 && draft.sprints.length === 0) return [];
+
+    const existing = new Map(
+      db
+        .select()
+        .from(sprintsTable)
+        .where(eq(sprintsTable.projectId, projectId))
+        .all()
+        .map((x) => [lower(x.name), x]),
+    );
+    let total = existing.size;
+    const inFile = new Map<string, ImportDraft['sprints'][number]>();
+    for (const x of draft.sprints) if (!inFile.has(lower(x.name))) inFile.set(lower(x.name), x);
+
+    /** Lower-case name -> canonical name to plan tasks into. */
+    const usable = new Map<string, string>();
+    /** Lower-case name -> why its tasks go to the backlog (row warning per task). */
+    const unusable = new Map<string, string>();
+    const completedNames = new Set<string>();
+    const sprintsNew: PlannedSprint[] = [];
+    const reopened: string[] = [];
+    const defaulted: string[] = [];
+
+    const plan = (key: string, name: string, def: ImportDraft['sprints'][number] | undefined): void => {
+      const label = `Sprint "${name}"`;
+      const nameOk = SprintName.safeParse(name);
+      if (!nameOk.success) {
+        unusable.set(key, `${label}: invalid name (1-80 characters, not none / active / backlog)`);
+        return;
+      }
+      if (total >= MAX_SPRINTS_PER_PROJECT) {
+        unusable.set(key, `Too many sprints in the project (max ${MAX_SPRINTS_PER_PROJECT}): "${name}" not created`);
+        return;
+      }
+      const item: PlannedSprint = { name: nameOk.data };
+      if (def) {
+        const goal = def.goal?.trim() ?? '';
+        if (goal !== '') item.goal = cut(goal, 2000);
+        if (!SprintDate.safeParse(def.startDate).success || !SprintDate.safeParse(def.endDate).success || def.endDate < def.startDate) {
+          unusable.set(key, `${label}: dates "${def.startDate}" - "${def.endDate}" are not valid YYYY-MM-DD dates in order`);
+          return;
+        }
+        item.startDate = def.startDate;
+        item.endDate = def.endDate;
+        if (def.state !== 'planned') reopened.push(name);
+      } else {
+        defaulted.push(name);
+      }
+      total++;
+      sprintsNew.push(item);
+      usable.set(key, item.name);
+    };
+
+    // The file's own sprints first (file order), used by a task or not, then names only tasks mention.
+    for (const x of draft.sprints) {
+      const key = lower(x.name);
+      const cur = existing.get(key);
+      if (cur) {
+        if (cur.state === 'completed') completedNames.add(key);
+        else usable.set(key, cur.name);
+        continue;
+      }
+      if (usable.has(key) || unusable.has(key)) continue;
+      plan(key, x.name.trim(), x);
+      // A file sprint nobody uses that cannot be created is one general warning.
+      if (!used.has(key) && unusable.has(key)) warnings.push({ message: `${unusable.get(key)}: dropped` });
+    }
+    for (const [key, name] of used) {
+      if (usable.has(key) || unusable.has(key) || completedNames.has(key)) continue;
+      const cur = existing.get(key);
+      if (cur) {
+        if (cur.state === 'completed') completedNames.add(key);
+        else usable.set(key, cur.name);
+        continue;
+      }
+      plan(key, name, inFile.get(key));
+    }
+
+    const shownNames = (names: string[]): string => names.map((n) => `"${n}"`).join(', ');
+    if (reopened.length > 0) warnings.push({ message: `Sprint${reopened.length === 1 ? '' : 's'} ${shownNames(reopened)} ${reopened.length === 1 ? 'was' : 'were'} active or completed in the file: created as planned` });
+    if (defaulted.length > 0) warnings.push({ message: `Sprint${defaulted.length === 1 ? '' : 's'} ${shownNames(defaulted)} not found in the project or the file: created as planned with default dates` });
+
+    let inCompleted = 0;
+    for (const p of planned) {
+      const raw = p.task.sprint?.trim() ?? '';
+      if (raw === '') continue;
+      const key = lower(raw);
+      if (completedNames.has(key)) {
+        inCompleted++;
+        continue;
+      }
+      const name = usable.get(key);
+      if (name !== undefined) p.sprint = name;
+      else warnings.push({ row: p.task.row, message: `${unusable.get(key) ?? `Sprint "${raw}" is not usable`}: imported into the backlog` });
+    }
+    if (inCompleted > 0) {
+      const names = [...completedNames].map((k) => existing.get(k)!.name);
+      warnings.push({ message: `${plural(inCompleted, 'task')} in the completed sprint${names.length === 1 ? '' : 's'} ${shownNames(names)} (read-only) imported into the backlog` });
+    }
+    return sprintsNew;
+  };
+
   /** Phase 2 body (inside `ctx.mutate`): labels, milestones, tasks, `project.imported`. */
   const write = (projectId: string, req: ImportRequest, plan: Plan, actor: Actor) => {
     const createdLabels = plan.labelsNew.map((l) => deps.labels.create(projectId, { name: l.name, ...(l.color ? { color: l.color } : {}) }, actor));
     const createdMilestones = plan.milestonesNew.map((m) => deps.milestones.create(projectId, m, actor));
+    const createdSprints = plan.sprintsNew.map((x) => deps.sprints.create(projectId, x, actor));
     const createdFields = plan.fieldsNew.map((f) => ({ field: deps.fields.create(projectId, f.input, actor), archive: f.archive }));
-    const items: CreateTasksItem[] = plan.tasks.map(({ key, task, blockedByKeys, parentKey, fields }) => ({
+    const items: CreateTasksItem[] = plan.tasks.map(({ key, task, blockedByKeys, parentKey, fields, sprint }) => ({
       key,
       title: task.title,
       ...(task.description !== null ? { description: task.description } : {}),
@@ -481,6 +616,7 @@ export function createProjectImportService(
       ...(parentKey !== null ? { parentId: parentKey } : {}),
       ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
       ...(Object.keys(fields).length > 0 ? { fields } : {}),
+      ...(sprint !== null ? { sprint } : {}),
       ...(task.subtasks.length > 0
         ? { subtasks: task.subtasks.map((s) => ({ title: s.title, ...(s.estimate !== null ? { estimate: s.estimate } : {}), ...(s.model !== null ? { model: s.model } : {}) })) }
         : {}),
@@ -521,6 +657,7 @@ export function createProjectImportService(
         labelsCreated: createdLabels.length,
         milestonesCreated: createdMilestones.length,
         ...(createdFields.length > 0 ? { fieldsCreated: createdFields.length } : {}),
+        ...(createdSprints.length > 0 ? { sprintsCreated: createdSprints.length } : {}),
         skipped: plan.skipped,
         warnings: plan.warnings.length,
       },
@@ -564,6 +701,7 @@ export function createProjectImportService(
         milestonesNew: plan.milestonesNew.map((m) => m.name),
         milestonesExisting: plan.milestonesExisting,
         ...(plan.fieldsNew.length > 0 ? { fieldsNew: plan.fieldsNew.map((f) => f.input.name) } : {}),
+        ...(plan.sprintsNew.length > 0 ? { sprintsNew: plan.sprintsNew.map((x) => x.name) } : {}),
         blockedByEdges: plan.tasks.reduce((n, p) => n + p.blockedByKeys.length, 0),
         parentLinks: plan.tasks.filter((p) => p.parentKey !== null).length,
         relationEdges: plan.relations.length,

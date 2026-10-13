@@ -59,6 +59,15 @@ export interface DraftFieldDef {
   archived: boolean;
 }
 
+/** A sprint of the file (awm-json `sprints`); `state` is unchecked (the importer always creates it planned). */
+export interface DraftSprint {
+  name: string;
+  goal: string | null;
+  startDate: string;
+  endDate: string;
+  state: string;
+}
+
 export interface DraftTask {
   /** 1-based source row for issues (CSV file line, JSON task / card index + 1). */
   row: number;
@@ -75,6 +84,8 @@ export interface DraftTask {
   labels: string[];
   /** Milestone name; null = none. */
   milestone: string | null;
+  /** Sprint name (matched case-insensitively against the project's, then the file's `sprints`); null = backlog. */
+  sprint: string | null;
   /** Refs of other draft tasks. */
   blockedBy: string[];
   /** Ref of the parent draft task (CONTRACT "Parent tasks"); null = none. Unknown ref = warning, dropped. */
@@ -123,6 +134,8 @@ export interface ImportDraft {
   relations: DraftRelation[];
   labels: DraftLabel[];
   milestones: DraftMilestone[];
+  /** Sprints of the file (awm-json); the service creates the missing ones (planned). CSV has none. */
+  sprints: DraftSprint[];
   /** Custom field definitions of the file (awm-json); the service creates the missing ones. */
   fieldDefs: DraftFieldDef[];
   /**
@@ -146,6 +159,7 @@ export const emptyDraft = (): ImportDraft => ({
   relations: [],
   labels: [],
   milestones: [],
+  sprints: [],
   fieldDefs: [],
   warnings: [],
   errors: [],
@@ -166,6 +180,7 @@ export const draftTask = (row: number, title: string, fields: Partial<Omit<Draft
   archived: false,
   labels: [],
   milestone: null,
+  sprint: null,
   blockedBy: [],
   parentRef: null,
   dueDate: null,

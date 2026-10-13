@@ -28,7 +28,7 @@ const SAMPLE_CHARS = 100;
 /** Fields several columns may feed (merged in column order). */
 const MULTI_FIELDS = new Set<string>(['labels', 'blocked_by', 'subtasks', 'files', 'commits', 'prs']);
 /** Recognised, but stored by a later ticket: counted in `ignoredFields`. */
-const isLaterField = (f: string): boolean => f === 'sprint' || f === 'criteria';
+const isLaterField = (f: string): boolean => f === 'criteria';
 const FIELD_PREFIX = 'field:';
 
 const SUBTASK_MARKS: Record<string, SubtaskStatus> = { ' ': 'todo', '~': 'in_progress', x: 'done', X: 'done', '!': 'blocked' };
@@ -164,6 +164,7 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     const description = text(single.get('description') ?? '');
     task.description = description.trim() === '' ? null : description;
     task.milestone = orNull(single.get('milestone'));
+    task.sprint = orNull(single.get('sprint'));
     task.parentRef = orNull(single.get('parent'));
     const notes = text(single.get('notes') ?? '');
     task.notes = notes.trim() === '' ? null : notes;

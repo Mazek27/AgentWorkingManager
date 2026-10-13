@@ -18,6 +18,7 @@ import {
   activity,
   agents,
   customFields,
+  sprints,
   labels,
   milestones,
   noteEntries,
@@ -93,6 +94,8 @@ export interface ExportTaskSource {
   }>;
   /** Custom field values by field name (portable form); set (possibly `{}`) only when the project has fields. */
   fields?: Record<string, FieldValue>;
+  /** Name of the task's sprint (null = backlog); set only when the project has sprints. */
+  sprint?: string | null;
   /** Present only when documents were requested. */
   documents?: Array<{ name: string; content: string }>;
 }
@@ -142,6 +145,7 @@ export function buildExportTask(src: ExportTaskSource): ExportTask {
       commits: s.commits,
     })),
     ...(src.fields ? { fields: src.fields } : {}),
+    ...(src.sprint !== undefined ? { sprint: src.sprint } : {}),
     ...(src.documents ? { documents: src.documents } : {}),
   };
 }
@@ -178,6 +182,8 @@ export const EXPORT_CSV_COLUMNS = [
 
 /** Extra CSV columns a ticket appends after the base ones (`exportCsvHeader` / `exportCsvRow`). */
 export interface ExportCsvExtras {
+  /** One `sprint` column right after the base ones (before the `field:` columns). */
+  sprint?: boolean;
   /** Names of the custom fields (definition order): one `field:<name>` column each. */
   fieldNames?: readonly string[];
 }
@@ -214,7 +220,8 @@ export function exportCsvRow(t: ExportTask, extras: ExportCsvExtras = {}): strin
     g(t.key ?? ''),
     g(t.parentRef ?? ''),
     t.dueDate ?? '',
-    // Appended columns, same order as `exportCsvHeader`: custom fields (a later ticket adds its cells after these).
+    // Appended columns, same order as `exportCsvHeader`: sprint, then custom fields.
+    ...(extras.sprint ? [g(t.sprint ?? '')] : []),
     ...(extras.fieldNames ?? []).map((name) => fieldCell(t.fields?.[name])),
   ];
 }
@@ -229,11 +236,16 @@ function fieldCell(v: unknown): string {
 
 /** CSV header row text. */
 export function exportCsvHeader(extras: ExportCsvExtras = {}): string {
-  return stringifyCsv([[...EXPORT_CSV_COLUMNS, ...(extras.fieldNames ?? []).map((n) => `field:${n}`)]]);
+  return stringifyCsv([[...EXPORT_CSV_COLUMNS, ...(extras.sprint ? ['sprint'] : []), ...(extras.fieldNames ?? []).map((n) => `field:${n}`)]]);
 }
 
 /** The custom field definitions of a project (archived included), in position order. */
 export type ExportFieldDefs = CustomField[];
+
+/** Sprint names by id when the project has sprints (any state), else null (no `sprint` keys / column). */
+type SprintNames = ReadonlyMap<string, string> | null;
+
+type SprintRow = typeof sprints.$inferSelect;
 
 export interface ExportRefs {
   project: { id: string; name: string; key: string | null };
@@ -285,6 +297,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
     opts: ProjectExportOptions,
     inScope: ReadonlySet<string>,
     defs: ExportFieldDefs,
+    sprintNames: SprintNames,
     cursor: { position: number; id: string } | null,
   ): ExportTask[] {
     const where = and(
@@ -313,6 +326,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
         dueDate: tasks.dueDate,
         key: taskKeySql,
         milestone: milestones.name,
+        sprintId: tasks.sprintId,
         assignee: agents.name,
       })
       .from(tasks)
@@ -485,6 +499,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
         noteEntries: entryMap.get(r.id) ?? [],
         subtasks: subMap.get(r.id) ?? [],
         ...(defs.length > 0 ? { fields: namedFieldValues(defs, valueMap.get(r.id)) } : {}),
+        ...(sprintNames ? { sprint: (r.sprintId && sprintNames.get(r.sprintId)) || null } : {}),
         ...(opts.documents ? { documents: docMap.get(r.id) ?? [] } : {}),
       }),
     );
@@ -496,10 +511,11 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
     opts: ProjectExportOptions,
     inScope: ReadonlySet<string>,
     defs: ExportFieldDefs,
+    sprintNames: SprintNames,
   ): Generator<ExportTask> {
     let cursor: { position: number; id: string } | null = null;
     for (;;) {
-      const page = readPage(projectId, opts, inScope, defs, cursor);
+      const page = readPage(projectId, opts, inScope, defs, sprintNames, cursor);
       yield* page;
       if (page.length < EXPORT_PAGE_SIZE) return;
       const last = page[page.length - 1]!;
@@ -518,6 +534,16 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
       .map((row) => ({ ...row, options: row.options ?? [] }) as CustomField);
   }
 
+  /** The project's sprints (all states), ordered by start date then name; read once per export. */
+  function readSprints(projectId: string): SprintRow[] {
+    return db
+      .select()
+      .from(sprints)
+      .where(eq(sprints.projectId, projectId))
+      .orderBy(asc(sprints.startDate), asc(sprints.name), asc(sprints.id))
+      .all();
+  }
+
   /** Envelope without `tasks` (key order fixed). */
   function head(
     projectId: string,
@@ -525,6 +551,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
     r: ExportRefs,
     nowMs: number,
     defs: ExportFieldDefs,
+    sprintRows: SprintRow[],
   ): Omit<ExportEnvelope, 'tasks'> {
     const inScope = new Set(r.ids);
     const projectLabels = db
@@ -568,6 +595,17 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
             })),
           }
         : {}),
+      ...(sprintRows.length > 0
+        ? {
+            sprints: sprintRows.map((x) => ({
+              name: x.name,
+              goal: x.goal,
+              startDate: x.startDate,
+              endDate: x.endDate,
+              state: x.state,
+            })),
+          }
+        : {}),
     };
   }
 
@@ -584,16 +622,18 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
   ): Generator<string> {
     const inScope = new Set(resolved.ids);
     const defs = readFieldDefs(projectId);
+    const sprintRows = readSprints(projectId);
+    const sprintNames: SprintNames = sprintRows.length > 0 ? new Map(sprintRows.map((x) => [x.id, x.name])) : null;
     if (format === 'csv') {
-      const csvExtras: ExportCsvExtras = { fieldNames: defs.map((f) => f.name) };
+      const csvExtras: ExportCsvExtras = { ...(sprintNames ? { sprint: true } : {}), fieldNames: defs.map((f) => f.name) };
       yield exportCsvHeader(csvExtras);
-      for (const t of tasksIn(projectId, opts, inScope, defs)) yield stringifyCsv([exportCsvRow(t, csvExtras)]);
+      for (const t of tasksIn(projectId, opts, inScope, defs, sprintNames)) yield stringifyCsv([exportCsvRow(t, csvExtras)]);
       return;
     }
-    const text = JSON.stringify(head(projectId, opts, resolved, nowMs, defs), null, 2);
+    const text = JSON.stringify(head(projectId, opts, resolved, nowMs, defs, sprintRows), null, 2);
     yield `${text.slice(0, -2)},\n  "tasks": [`;
     let first = true;
-    for (const t of tasksIn(projectId, opts, inScope, defs)) {
+    for (const t of tasksIn(projectId, opts, inScope, defs, sprintNames)) {
       const body = JSON.stringify(t, null, 2).replace(/^/gm, '    ');
       yield `${first ? '\n' : ',\n'}${body}`;
       first = false;

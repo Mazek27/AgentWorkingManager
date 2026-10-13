@@ -287,11 +287,11 @@ describe('projectImport awm-json', () => {
         { ref: 'a', title: 'A', status: 'todo', parentRef: null, criteria: [] },
         { ref: 'b', title: 'B', status: 'todo', parentRef: 'a', subtasks: [{ title: 's', due: 'x' }] },
       ],
-      { sprintsSoon: [] },
+      { futureThing: [] },
     );
     const result = svc.projectImport.run(dest.id, req(content, false));
     expect(result.ok).toBe(true);
-    expect(result.warnings[0]?.message).toBe('Ignored fields: sprintsSoon (1 task), criteria (1 task), subtasks.due (1 task)');
+    expect(result.warnings[0]?.message).toBe('Ignored fields: futureThing (1 task), criteria (1 task), subtasks.due (1 task)');
   });
 
   it('round-trips custom field definitions and values (text, choice, multi_choice, boolean, archived)', () => {
@@ -485,5 +485,82 @@ describe('projectImport awm-json', () => {
     const dest = target();
     expect(() => svc.projectImport.run(dest.id, { source: 'csv', content: '', dryRun: true })).toThrow(InvalidInputError);
     expect(() => svc.projectImport.run(dest.id, { source: 'trello', content: '{}', dryRun: true })).toThrow(InvalidInputError);
+  });
+
+  it('round-trips sprints (planned / active / completed) and the tasks in them; dry run equals the real run', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'source' });
+    const old = svc.sprints.create(project.id, { name: 'Sprint 1', goal: 'Old goal', startDate: '2026-01-01', endDate: '2026-01-14' });
+    const now = svc.sprints.create(project.id, { name: 'Sprint 2', startDate: '2026-02-01', endDate: '2026-02-14' });
+    svc.sprints.create(project.id, { name: 'Sprint 3', goal: 'Plan', startDate: '2026-03-01', endDate: '2026-03-14' });
+    svc.tasks.create({ projectId: project.id, title: 'A', sprintId: old.id });
+    svc.tasks.create({ projectId: project.id, title: 'B', sprint: 'Sprint 3' });
+    svc.tasks.create({ projectId: project.id, title: 'C backlog' });
+    svc.sprints.start(old.id);
+    svc.sprints.complete(old.id, { openTasks: 'keep' });
+    svc.sprints.start(now.id);
+    svc.tasks.update(svc.tasks.create({ projectId: project.id, title: 'D' }).id, { sprintId: now.id });
+    const exported = exportOf(project.id);
+
+    const dest = target();
+    const dry = svc.projectImport.run(dest.id, req(JSON.stringify(exported), true));
+    expect(dry).toMatchObject({ ok: true, counts: { sprintsNew: ['Sprint 1', 'Sprint 2', 'Sprint 3'] } });
+    expect(dry.warnings.map((w) => w.message)).toEqual(['Sprints "Sprint 1", "Sprint 2" were active or completed in the file: created as planned']);
+    expect(svc.sprints.list(dest.id)).toHaveLength(0);
+
+    const real = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false));
+    expect(real.ok).toBe(true);
+    expect(real.warnings).toEqual(dry.warnings);
+    expect(real.counts).toEqual(dry.counts);
+    const back = exportOf(dest.id);
+    expect(back.sprints).toEqual(exported.sprints!.map((x) => ({ ...x, state: 'planned' })));
+    expect(back.tasks.map((t) => [t.title, t.sprint])).toEqual(exported.tasks.map((t) => [t.title, t.sprint]));
+    expect(exported.tasks.map((t) => [t.title, t.sprint])).toEqual([['A', 'Sprint 1'], ['B', 'Sprint 3'], ['C backlog', null], ['D', 'Sprint 2']]);
+
+    // Again: the sprints exist now (planned): nothing new, no warning, tasks planned into them.
+    const again = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false));
+    expect(again.counts.sprintsNew).toBeUndefined();
+    expect(again.warnings).toEqual([]);
+  });
+
+  it('leaves a task whose sprint is completed in the project in the backlog, with one counted warning', () => {
+    const dest = target();
+    const done = svc.sprints.create(dest.id, { name: 'Sprint 1', startDate: '2026-01-01', endDate: '2026-01-14' });
+    svc.sprints.start(done.id);
+    svc.sprints.complete(done.id, { openTasks: 'backlog' });
+    svc.sprints.create(dest.id, { name: 'Next', startDate: '2026-05-01', endDate: '2026-05-14' });
+    const file = envelope(
+      [
+        { ref: 'a', title: 'A', status: 'todo', sprint: 'sprint 1' },
+        { ref: 'b', title: 'B', status: 'todo', sprint: 'SPRINT 1' },
+        { ref: 'c', title: 'C', status: 'todo', sprint: 'next' },
+      ],
+      { sprints: [{ name: 'Sprint 1', goal: null, startDate: '2026-01-01', endDate: '2026-01-14', state: 'completed' }] },
+    );
+    const result = svc.projectImport.run(dest.id, req(file, false));
+    expect(result.ok).toBe(true);
+    expect(result.warnings.map((w) => w.message)).toEqual(['2 tasks in the completed sprint "Sprint 1" (read-only) imported into the backlog']);
+    expect(result.counts.sprintsNew).toBeUndefined();
+    expect(exportOf(dest.id).tasks.map((t) => [t.title, t.sprint])).toEqual([['A', null], ['B', null], ['C', 'Next']]);
+  });
+
+  it('drops an invalid sprint name with a row warning and keeps the task in the backlog', () => {
+    const dest = target();
+    const file = envelope([
+      { ref: 'a', title: 'A', status: 'todo', sprint: 'Active' },
+      { ref: 'b', title: 'B', status: 'todo', sprint: 'x'.repeat(81) },
+    ]);
+    const result = svc.projectImport.run(dest.id, req(file, false));
+    expect(result.ok).toBe(true);
+    expect(result.warnings.filter((w) => w.row !== undefined).map((w) => w.row)).toEqual([1, 2]);
+    expect(svc.sprints.list(dest.id)).toHaveLength(0);
+    expect(svc.tasks.list(dest.id).every((t) => t.sprintId === null)).toBe(true);
+  });
+
+  it('a file without sprints imports as before (no sprint warnings, no sprints)', () => {
+    const dest = target();
+    const result = svc.projectImport.run(dest.id, req(envelope([{ ref: 'a', title: 'A', status: 'todo' }]), false));
+    expect(result.warnings).toEqual([]);
+    expect(result.counts.sprintsNew).toBeUndefined();
+    expect(Object.keys(exportOf(dest.id))).not.toContain('sprints');
   });
 });
