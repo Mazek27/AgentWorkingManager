@@ -41,6 +41,15 @@ export function sprintProgress(stats: Pick<SprintStats, 'total' | 'done' | 'esti
   };
 }
 
+/**
+ * Whether an active sprint is behind (amber SprintProgressChip): fewer than a third of its tasks are done with one day
+ * or less left (an overdue active sprint counts). A completed / planned sprint, or one without tasks, never is.
+ */
+export function isSprintBehind(sprint: Pick<SprintWithStats, 'state' | 'endDate' | 'stats'>, today: string): boolean {
+  const { total, done } = sprint.stats;
+  return sprint.state === 'active' && total > 0 && done * 3 < total && daysLeft(sprint.endDate, today) <= 1;
+}
+
 function shortDate(date: string, withYear: boolean): string {
   const [y, m, d] = date.split('-');
   const month = MONTHS[Number(m) - 1] ?? m;
