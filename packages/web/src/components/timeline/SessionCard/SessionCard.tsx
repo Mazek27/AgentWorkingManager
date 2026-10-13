@@ -113,7 +113,7 @@ export function SessionCard({
           </Badge>
         )}
         {model && <ModelChip model={model} />}
-        {session.open && <span className="text-muted">still running</span>}
+        {session.open && <span className="text-xs text-muted">still running</span>}
       </span>
       <Tip content={title}>
         <p className="text-xs text-muted">{caption}</p>
