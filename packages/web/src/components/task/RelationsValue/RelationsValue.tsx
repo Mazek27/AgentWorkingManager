@@ -4,9 +4,9 @@ import { XS_LEADING } from '@/components/task/linkLeading';
 import { TaskLink } from '@/components/task/PropertyCard/TaskLink';
 import { RemoveButton } from '@/components/task/RemoveButton';
 import { Badge } from '@/components/ui/Badge';
-import { Dot } from '@/components/ui/Dot';
 import { Select } from '@/components/ui/Select';
-import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { statusLabel } from '@/lib/tasks/status';
 
 /** Side label of a relation seen from this task. */
 export const RELATION_SIDE_LABEL: Record<TaskRelationSide, string> = {
@@ -16,7 +16,7 @@ export const RELATION_SIDE_LABEL: Record<TaskRelationSide, string> = {
 };
 
 /**
- * "Related" row value (CONTRACT "Task relations"): each related task as status dot, link, side badge and a remove button;
+ * "Related" row value (CONTRACT "Task relations"): each related task as link, side chip (Meta, muted), status chip (State) and a remove button;
  * then "Add relation" (kind select, then target select) when there are candidates. "Duplicate of..." is hidden once the
  * task is already a duplicate. Changes go through the callbacks.
  */
@@ -46,9 +46,9 @@ export function RelationsValue({
       {relations.length === 0 && <span className="text-muted">none</span>}
       {relations.map((r) => (
         <span key={r.id} className="flex min-w-0 items-center gap-1.5">
-          <Dot tone={STATUS_STYLE[r.status].dot} label={statusLabel(r.status)} />
           <TaskLink projectId={task.projectId} task={r} />
-          <Badge>{RELATION_SIDE_LABEL[r.relation]}</Badge>
+          <Badge className="text-muted">{RELATION_SIDE_LABEL[r.relation]}</Badge>
+          <StatusBadge status={r.status} />
           <RemoveButton
             label={`Remove relation ${r.title}`}
             tip="Remove relation"
