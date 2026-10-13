@@ -20,6 +20,8 @@ export interface UnlinkedTasksProps {
   onHandlePointerDown?: (id: string, e: PointerEvent<HTMLSpanElement>) => void;
   /** The prerequisite picked with the keyboard: a row link then picks the dependent instead of navigating. */
   pickFrom?: string | null;
+  /** The picked prerequisite's task key (read out instead of its id). */
+  pickFromKey?: string | null;
   /** Enter / Space on a handle, or activating a row while `pickFrom` is set (the page's keyboard connect). */
   onPick?: (id: string) => void;
 }
@@ -30,7 +32,7 @@ export interface UnlinkedTasksProps {
  * two such tasks, or to a graph node, can be drawn here too. The handle is a button for the keyboard path as well
  * (Enter picks the prerequisite, then Enter on a task picks the dependent; see `keyConnectStep`).
  */
-function UnlinkedTasksView({ tasks, dropTarget = null, onHandlePointerDown, pickFrom = null, onPick }: UnlinkedTasksProps) {
+function UnlinkedTasksView({ tasks, dropTarget = null, onHandlePointerDown, pickFrom = null, pickFromKey = null, onPick }: UnlinkedTasksProps) {
   const [expanded, setExpanded] = useState(false);
   const capped = !expanded && tasks.length > UNLINKED_CAP;
   // A picked prerequisite stays rendered even beyond the cap, so the pick (and focus) is not lost.
@@ -62,11 +64,11 @@ function UnlinkedTasksView({ tasks, dropTarget = null, onHandlePointerDown, pick
       </div>
       <ul className="grid grid-cols-1 gap-x-7 sm:grid-cols-2">
         {shown.map((t) => (
-          <li key={t.id} data-node-id={t.id} className={cn('flex items-center gap-2 border-b border-divider py-1.5 last:border-b-0', (dropTarget === t.id || pickFrom === t.id) && 'bg-accent-row ring-2 ring-accent ring-inset')}>
+          <li key={t.id} data-node-id={t.id} className={cn('flex items-center gap-2 border-b border-divider py-1.5 last:border-b-0 sm:nth-last-2:odd:border-b-0', (dropTarget === t.id || pickFrom === t.id) && 'bg-accent-row ring-2 ring-accent ring-inset')}>
             <Link
               to={taskHref(t)}
               onClick={(e) => onRowClick(t.id, e)}
-              aria-label={pickFrom !== null && pickFrom !== t.id ? `${t.title}, ${pickLabel(pickFrom)}` : undefined}
+              aria-label={pickFrom !== null && pickFrom !== t.id ? `${t.title}, ${pickLabel(pickFrom, pickFromKey)}` : undefined}
               className="flex min-w-0 flex-1 items-center gap-2 text-[13px]">
               <StatusBadge status={t.status} />
               <span className="min-w-0 truncate">{t.title}</span>
@@ -77,7 +79,7 @@ function UnlinkedTasksView({ tasks, dropTarget = null, onHandlePointerDown, pick
                 role="button"
                 tabIndex={0}
                 aria-pressed={pickFrom === t.id}
-                aria-label={handleKeyLabel(t.id, pickFrom === t.id)}
+                aria-label={handleKeyLabel(t.id, pickFrom === t.id, t.key)}
                 className={cn(
                   'size-3 shrink-0 cursor-crosshair touch-none rounded-full border-[1.5px] outline-none hover:border-accent hover:bg-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1',
                   pickFrom === t.id ? 'border-accent bg-accent' : 'border-muted bg-surface',
