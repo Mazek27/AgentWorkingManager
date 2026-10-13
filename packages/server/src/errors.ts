@@ -16,6 +16,15 @@ export class InvalidInputError extends Error {
   }
 }
 
+/** The principal may see the resource but not do this (e.g. a non-owner managing project access); 403. */
+export class ForbiddenError extends Error {
+  readonly status = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
+}
+
 export class ConflictError extends Error {
   readonly status = 409;
   constructor(message: string) {

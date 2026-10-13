@@ -15,6 +15,9 @@ export function userRoutes(s: Services) {
 
   app.get('/', (c) => c.json(s.users.list()));
 
+  /** Memberships of the projects the caller sees (CONTRACT "Project access"). */
+  app.get('/memberships', (c) => c.json(s.access.memberships()));
+
   app.post('/', async (c) => {
     if (!canManageUsers()) return forbidden(c);
     const input = await parseBody(c, CreateUserInput);
