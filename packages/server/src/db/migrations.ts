@@ -1155,4 +1155,19 @@ CREATE TABLE IF NOT EXISTS pr_statuses (
 ALTER TABLE projects ADD COLUMN pr_merge_action TEXT NOT NULL DEFAULT 'none';
 `,
   },
+  {
+    // Due notifications (CONTRACT "Due dates", Notifications): one row per (task, state, due date) already notified, so the
+    // scanner never repeats a notification (a changed due date re-arms it). Additive (expand-safe): a new table only;
+    // old servers ignore it. No backfill.
+    id: '0053_task_due_notifications',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_due_notifications (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  state TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  notified_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, state, due_date)
+);
+`,
+  },
 ];
