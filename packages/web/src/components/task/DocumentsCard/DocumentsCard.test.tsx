@@ -3,6 +3,7 @@ import type { DocumentMeta, DocumentVersionMeta, TaskDetail, TaskDocument } from
 import { keys } from '@/api/keys';
 import { documentUrl } from '@/api/queries';
 import { renderStatic } from '@/test/renderStatic';
+import { documentType } from './DocumentRow';
 import { DocumentPreview, versionOptions } from './DocumentPreview';
 import { documentMetaText } from './DocumentRow';
 import { DocumentsCard, deleteDocumentText } from './DocumentsCard';
@@ -48,9 +49,12 @@ describe('DocumentsCard', () => {
     expect(html).toContain('2 documents');
     expect(html).toContain('aria-label="Documents"');
     expect(html).toMatch(/aria-expanded="false" aria-controls="doc-d1-preview"[^>]*>spec\.md<\/button>/);
-    expect(html).toContain('v3 · 1.5 KB · alice');
+    expect(html).toContain('v3 · 1.5 KB</span>');
+    expect(html).toContain('>md</span>');
+    expect(html).toContain('alice');
     expect(html).toContain('5m ago');
-    expect(html).toContain('v1 · 10 B · You');
+    expect(html).toContain('v1 · 10 B</span>');
+    expect(html).toContain('You');
     expect(html).toContain('on &quot;Write tests&quot;');
     expect(html).toContain('href="/api/documents/d1?raw=1"');
     expect(html).toContain('data-tip="Download the Markdown file"');
@@ -70,6 +74,13 @@ describe('DocumentsCard', () => {
     expect(documentUrl('d 1')).toBe('/api/documents/d%201');
     expect(documentUrl('d1', 2)).toBe('/api/documents/d1?version=2');
     expect(documentUrl('d1', 2, true)).toBe('/api/documents/d1?version=2&raw=1');
+  });
+});
+
+describe('documentType', () => {
+  it('is the lowercase extension, md without one', () => {
+    expect(documentType('Spec.PDF')).toBe('pdf');
+    expect(documentType('notes')).toBe('md');
   });
 });
 

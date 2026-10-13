@@ -7,6 +7,8 @@ import { BROWSER_NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '@/lib/inbox/notify';
 import type { NotificationPrefs, NotifySupport } from '@/lib/inbox/notify';
 import { beep, primeAudio } from '@/lib/inbox/sound';
 import { cn } from '@/lib/utils';
+import { WarningIcon } from '@/components/common/BadgeIcons';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 
 const SUPPORT_TEXT: Partial<Record<NotifySupport, string>> = {
@@ -127,6 +129,19 @@ export function BrowserNotificationSettings({ showKinds }: { showKinds: boolean 
         >
           Also when no AWM tab is open (Web Push)
         </Check>
+        {support === 'denied' ? (
+          <Badge tone="red" semantic icon={<WarningIcon />}>
+            blocked by browser
+          </Badge>
+        ) : (
+          active &&
+          prefs.push &&
+          pushSupport === 'ready' && (
+            <Badge tone="green" semantic dot="green">
+              Web Push: enabled
+            </Badge>
+          )
+        )}
         {pushSupport && PUSH_SUPPORT_TEXT[pushSupport] && <p className="text-xs text-muted">{PUSH_SUPPORT_TEXT[pushSupport]}</p>}
         {pushError && <p className="text-xs text-red-text">Web Push: {pushError}</p>}
         {pushTest && <p className="text-xs text-muted">{pushTest}</p>}
