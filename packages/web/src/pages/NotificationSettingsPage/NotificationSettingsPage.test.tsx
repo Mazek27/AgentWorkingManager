@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { defaultNotificationSettings } from '@awm/shared';
+import type { AuthMe, MyNotificationSettings } from '@awm/shared';
+import { keys } from '@/api/keys';
+import { renderStatic } from '@/test/renderStatic';
+import { NotificationSettingsPage } from './NotificationSettingsPage';
+
+const user = { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: '', lastSeenAt: null, deactivatedAt: null };
+const signedIn = { user, authRequired: true, canManageUsers: false } as unknown as AuthMe;
+const anonymous: AuthMe = { user: null, authRequired: false, canManageUsers: true };
+const defaults = defaultNotificationSettings();
+const settings: MyNotificationSettings = {
+  global: { kinds: {} },
+  defaults,
+  projects: [{ projectId: 'p1', override: { kinds: {}, muted: true } }],
+};
+
+describe('NotificationSettingsPage', () => {
+  it('signed in: the global grid with Save / Reset, the project overrides and the browser section', () => {
+    const html = renderStatic(<NotificationSettingsPage />, {
+      data: [
+        [keys.me(), signedIn],
+        [keys.notificationSettings(), settings],
+        [keys.projects(), [{ id: 'p1', name: 'Alpha' }]],
+      ],
+    });
+    expect(html).toContain('>Notifications</h1>');
+    expect(html).toContain('aria-label="Notification settings"');
+    expect(html).toContain('aria-label="Task done via In-app"');
+    expect(html).toContain('Save');
+    expect(html).toContain('Reset to defaults');
+    expect(html).toContain('Alpha');
+    expect(html).toContain('Muted');
+    expect(html).toContain('href="/projects/p1/settings#notifications"');
+    expect(html).toContain('This browser');
+    // kinds are picked in the grid, not in the browser section
+    expect(html).not.toContain('<legend');
+  });
+
+  it('anonymous: a notice and the browser section with its event checkboxes, no grid', () => {
+    const html = renderStatic(<NotificationSettingsPage />, { data: [[keys.me(), anonymous]] });
+    expect(html).toContain('Sign in as a user to choose notifications per kind');
+    expect(html).not.toContain('aria-label="Notification settings"');
+    expect(html).toContain('This browser');
+    expect(html).toContain('<legend');
+  });
+});
