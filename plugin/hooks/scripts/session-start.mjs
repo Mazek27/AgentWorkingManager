@@ -1,9 +1,9 @@
 // SessionStart (startup/resume/clear/compact): register this session's agent on the board (POST
 // /api/agents/register; older servers: leave it to the model), then inject the project's notes and accepted decisions (short form),
 // open AWM tasks (and the ones in review), its task template and label names, its Definition of Done, the review gate line,
-// the plugin/server versions + the agent protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
+// the project gates line, the plugin/server versions + the agent protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
 // checkout, so worktrees share it. Records the first start's versions as the baseline of the Stop hook's
-// version check (awm-update).
+// version check (awm-update), and the project's gate settings (`gates`) for push-gate's fallback.
 import {
   ApiError,
   OPEN_STATUSES,
@@ -14,11 +14,13 @@ import {
   isStale,
   baseUrl,
   DOC_SCRIPT_PATH,
+  GATE_SCRIPT_PATH,
   debug,
   dodLines,
   emit,
   ensureRegistered,
   findProject,
+  gatesLine,
   inbox,
   inReviewLine,
   labelsLine,
@@ -174,8 +176,13 @@ await main(async (input) => {
         name: result.projectName,
         definitionOfDone: result.definitionOfDone,
         ...(typeof result.reviewRequired === 'boolean' ? { reviewRequired: result.reviewRequired } : {}),
+        ...(result.gates && typeof result.gates === 'object' ? { gates: result.gates } : {}),
       }
     : findProject(projects, identity, cwd);
+  // Gate settings (register result or GET /api/projects; missing on older servers): push-gate falls back to them
+  // when it cannot fetch the project. Cleared when this project has none.
+  const gates = project && project.gates && typeof project.gates === 'object' ? project.gates : null;
+  if (input.session_id && (gates || state.gates)) saveState(input.session_id, { gates });
 
   const lines = [`AWM task board (${url})`];
   if (onBoard) lines.push(registeredLine(reg));
@@ -287,6 +294,8 @@ await main(async (input) => {
   if (labels) lines.push(labels);
   lines.push(...dod);
   if (review) lines.push(review);
+  const gatesInfo = gatesLine(gates, { taskId: state.taskId, agentId, script: GATE_SCRIPT_PATH });
+  if (gatesInfo) lines.push(gatesInfo);
   const settingsWarn = settingsWarnings(cwd);
   if (settingsWarn.length > 0) lines.push(`AWM: .claude/awm.json has invalid values (defaults used): ${settingsWarn.join('; ')}.`);
   lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));
