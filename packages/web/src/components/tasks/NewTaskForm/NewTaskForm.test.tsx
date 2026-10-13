@@ -49,6 +49,13 @@ describe('NewTaskForm', () => {
     expect(html).toMatch(/id="t-labels"[^>]*aria-haspopup="dialog"|aria-haspopup="dialog"[^>]*id="t-labels"/);
   });
 
+  it('has an optional Due date field (date input, no Clear while empty)', () => {
+    const html = render();
+    expect(html).toContain('Due date (optional)');
+    expect(html).toMatch(/id="t-due"[^>]*type="date"|type="date"[^>]*id="t-due"/);
+    expect(html).not.toContain('Clear due date');
+  });
+
   it('hides Blocked by without open tasks', () => {
     const html = renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, { data: [[keys.tasks('p1'), []]] });
     expect(html).not.toContain('Blocked by');

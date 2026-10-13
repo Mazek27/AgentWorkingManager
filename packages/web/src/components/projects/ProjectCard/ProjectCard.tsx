@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import type { ProjectWithCounts } from '@/api/queries';
 import { agentsSummary, lastActiveAt } from '@/lib/agents/agents';
 import { taskCountsRow } from '@/lib/projects/projects';
+import { ProjectVisibilityBadge } from '@/components/projects/ProjectVisibilityBadge';
 import { Badge } from '@/components/ui/Badge';
 import { cardVariants } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
@@ -45,7 +46,10 @@ export function ProjectCard({
       })}
     >
       <span className="flex items-start justify-between gap-3">
-        <span className="min-w-0 break-words text-[17px] font-bold leading-tight">{project.name}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 break-words text-[17px] font-bold leading-tight">{project.name}</span>
+          <ProjectVisibilityBadge visibility={project.visibility} />
+        </span>
         {project.openQuestions > 0 && (
           <Badge tone="purple" semantic className="shrink-0 px-2.5" tip="Open questions from agents waiting for your answer">
             {project.openQuestions} waiting
