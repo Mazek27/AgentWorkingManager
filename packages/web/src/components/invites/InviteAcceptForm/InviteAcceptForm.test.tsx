@@ -16,10 +16,15 @@ const preview = (extra: Partial<InvitePreview> = {}): InvitePreview => ({
 describe('InviteAcceptView', () => {
   it('pending: inviter, role, projects and the name form', () => {
     const html = renderStatic(<InviteAcceptView preview={preview()} onAccept={() => {}} />);
-    expect(html).toContain('Karol');
+    expect(html).toContain('invited');
+    expect(html).toContain('Karol invited you to Alpha, Beta as a member.');
+    expect(html).toContain('pending');
     expect(html).toContain('Member');
-    expect(html).toContain('Alpha, Beta');
     expect(html).toContain('aria-label="Your name"');
+    expect(html).toContain('aria-describedby="invite-name-rule"');
+    expect(html).toContain('id="invite-name-rule"');
+    expect(html).toContain('Accept invite');
+    expect(html).toContain('Signing in creates a user token stored in this browser.');
   });
 
   it('accepted: shows the personal login link and Open the board', () => {
@@ -41,6 +46,7 @@ describe('InviteAcceptView', () => {
     ['revoked', 'was revoked'],
   ] as const)('%s: message, no form', (status, text) => {
     const html = renderStatic(<InviteAcceptView preview={preview({ status })} onAccept={() => {}} />);
+    expect(html).toContain('This invite link is not valid.');
     expect(html).toContain(text);
     expect(html).not.toContain('aria-label="Your name"');
   });

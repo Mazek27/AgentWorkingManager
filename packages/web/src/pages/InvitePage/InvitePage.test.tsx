@@ -17,5 +17,6 @@ describe('InvitePage', () => {
     const html = renderStatic(<InvitePage />, { route: '/invite/abc', path: '/invite/:token', data: [[keys.invitePreview('abc'), data]] });
     expect(html).toContain('aria-label="Accept invite"');
     expect(html).toContain('Viewer');
+    expect(html).toContain('You were invited to the board as a viewer.');
   });
 });
