@@ -1735,6 +1735,44 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
+/**
+ * The assignee on a slim task list item (`view=card`, CONTRACT "Task list items"): what a card or row draws (the
+ * name, and the live / stale dot from `lastSeenAt` / `staleAt`), not the whole `Agent` row.
+ */
+export const TaskAgentRefSchema = AgentSchema.pick({ id: true, name: true, lastSeenAt: true, staleAt: true });
+export type TaskAgentRef = z.infer<typeof TaskAgentRefSchema>;
+
+/**
+ * A task list item for the web Board / List / Sprint planning (`view=card` on `GET /tasks` and `GET /tasks/page`,
+ * CONTRACT "Task list items"): the `TaskWithCounts` item without `description`, its `assignedAgent` cut to a
+ * `TaskAgentRef`. Every other field (counts, `subtaskModels`, PR state, labels, custom fields, ...) stays.
+ */
+export const TaskCardSchema = TaskWithCountsSchema.omit({ description: true }).extend({
+  assignedAgent: TaskAgentRefSchema.nullable(),
+});
+export type TaskCard = z.infer<typeof TaskCardSchema>;
+
+/**
+ * A task list item for the web Graph tab (`view=graph`, CONTRACT "Task list items"): only what the dependency graph
+ * lays out and draws (edges from `blockedBy`, layer order from `position`, the node card's key / title / status /
+ * priority, its needs-input and orphaned rings, the task link) plus `milestoneId` / `parentId`.
+ */
+export const TaskGraphNodeSchema = TaskWithCountsSchema.pick({
+  id: true,
+  projectId: true,
+  key: true,
+  title: true,
+  status: true,
+  priority: true,
+  position: true,
+  blockedBy: true,
+  milestoneId: true,
+  parentId: true,
+  openQuestions: true,
+  orphaned: true,
+});
+export type TaskGraphNode = z.infer<typeof TaskGraphNodeSchema>;
+
 export const ACTIVITY_TYPES = [
   'project.created',
   'project.updated',
@@ -3653,12 +3691,31 @@ export const TaskFilterBaseSchema = z.object({
 const updatedRangeOk = (f: { updatedFrom?: string; updatedTo?: string }) =>
   !f.updatedFrom || !f.updatedTo || f.updatedFrom <= f.updatedTo;
 
+/**
+ * Slim task list views (CONTRACT "Task list items"): `card` = `TaskCard` items (web Board / List / Sprint planning),
+ * `graph` = `TaskGraphNode` items (web Graph tab). No `view` = the full `TaskWithCounts` items (MCP, older clients).
+ */
+export const TASK_LIST_VIEWS = ['card', 'graph'] as const;
+export const TaskListViewSchema = z.enum(TASK_LIST_VIEWS);
+export type TaskListView = z.infer<typeof TaskListViewSchema>;
+/** The `view` query param of the task lists; `''` / whitespace-only = absent (the full items). */
+const TaskListViewParam = z.preprocess(emptyAsAbsent, TaskListViewSchema.optional());
+
 export const TaskFilterSchema = TaskFilterBaseSchema.refine(updatedRangeOk, {
   message: 'updatedFrom must be <= updatedTo',
   path: ['updatedFrom'],
 });
 /** Parsed filter (status as a deduplicated list, dates in UTC ISO form). */
 export type TaskFilter = z.output<typeof TaskFilterSchema>;
+
+/**
+ * `GET /api/projects/:id/tasks` query: the task list filters plus the optional `view` (`card` | `graph`, see
+ * `TASK_LIST_VIEWS`). A separate schema so `view` stays out of `TaskFilter`, which the services and MCP share.
+ */
+export const TaskListQuerySchema = TaskFilterBaseSchema.extend({
+  view: TaskListViewParam,
+}).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
+export type TaskListQuery = z.output<typeof TaskListQuerySchema>;
 
 // ---------------------------------------------------------------------------
 // Pagination (CONTRACT "Pagination"): paged lists for the web UI; the full lists stay unchanged
@@ -3687,19 +3744,31 @@ export const TaskPageQuerySchema = TaskFilterBaseSchema.extend({
    * live, sortable custom field ascending, tasks without one last, then board order); the cursor is bound to the sort.
    */
   sort: z.preprocess(emptyAsAbsent, TaskPageSortSchema.default('position')),
+  /** Slim items: `card` (`TaskCardPage`) or `graph` (`TaskGraphPage`); absent = the full items (`TaskPage`). */
+  view: TaskListViewParam,
 }).refine(updatedRangeOk, { message: 'updatedFrom must be <= updatedTo', path: ['updatedFrom'] });
 export type TaskPageQuery = z.output<typeof TaskPageQuerySchema>;
 
+/** A task page schema (`items`, `nextCursor`, `total`) for one item type: the full, card or graph items. */
+const taskPageOf = <T extends z.ZodType>(item: T) =>
+  z.object({
+    items: z.array(item),
+    nextCursor: z.string().nullable(),
+    total: z.number().int(),
+  });
+
 /**
  * One page of tasks, in `GET /tasks` order. `nextCursor`: pass it as `cursor` for the next page (null = last page).
- * `total`: tasks matching all filters (every page, not just this one).
+ * `total`: tasks matching all filters (every page, not just this one). Built by `taskPageOf` for each item type.
  */
-export const TaskPageSchema = z.object({
-  items: z.array(TaskWithCountsSchema),
-  nextCursor: z.string().nullable(),
-  total: z.number().int(),
-});
+export const TaskPageSchema = taskPageOf(TaskWithCountsSchema);
 export type TaskPage = z.infer<typeof TaskPageSchema>;
+/** A page of `view=card` items (same order, cursor and total as `TaskPage`). */
+export const TaskCardPageSchema = taskPageOf(TaskCardSchema);
+export type TaskCardPage = z.infer<typeof TaskCardPageSchema>;
+/** A page of `view=graph` items (same order, cursor and total as `TaskPage`). */
+export const TaskGraphPageSchema = taskPageOf(TaskGraphNodeSchema);
+export type TaskGraphPage = z.infer<typeof TaskGraphPageSchema>;
 
 /** `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too. */
 export const ListAgentsQuery = z.object({

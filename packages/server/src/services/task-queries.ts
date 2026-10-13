@@ -46,6 +46,9 @@ import {
   type TaskRelationRef,
   type TaskRelationSide,
   type TaskSummary,
+  type TaskCard,
+  type TaskGraphNode,
+  type TaskListView,
   type TaskWithCounts,
 } from '@awm/shared';
 import type { Db } from '../db/index.js';
@@ -1236,4 +1239,38 @@ export function dependencyHandoffs(db: Db, taskId: string, limit: number): Hando
       return s ? [toBrief(r, s)] : [];
     })
     .slice(0, limit);
+}
+
+/** `view=card` item (CONTRACT "Task list items"): no `description`, `assignedAgent` cut to its 4 fields. */
+export function toTaskCard(t: TaskWithCounts): TaskCard {
+  const { description: _description, assignedAgent, ...rest } = t;
+  return {
+    ...rest,
+    assignedAgent: assignedAgent
+      ? { id: assignedAgent.id, name: assignedAgent.name, lastSeenAt: assignedAgent.lastSeenAt, staleAt: assignedAgent.staleAt }
+      : null,
+  };
+}
+
+/** `view=graph` item (CONTRACT "Task list items"): exactly the fields the dependency graph draws. */
+export function toTaskGraphNode(t: TaskWithCounts): TaskGraphNode {
+  return {
+    id: t.id,
+    projectId: t.projectId,
+    key: t.key,
+    title: t.title,
+    status: t.status,
+    priority: t.priority,
+    position: t.position,
+    blockedBy: t.blockedBy,
+    milestoneId: t.milestoneId,
+    parentId: t.parentId,
+    openQuestions: t.openQuestions,
+    orphaned: t.orphaned,
+  };
+}
+
+/** Projects a task list item to the requested view; no view = the full item (unchanged). */
+export function projectTaskView(t: TaskWithCounts, view?: TaskListView): TaskWithCounts | TaskCard | TaskGraphNode {
+  return view === 'card' ? toTaskCard(t) : view === 'graph' ? toTaskGraphNode(t) : t;
 }

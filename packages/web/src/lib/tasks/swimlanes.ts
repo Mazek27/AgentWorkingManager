@@ -137,7 +137,7 @@ export interface Lane {
 
 /** The task fields lanes and drops read (a board `TaskWithCounts` fits). */
 export type LaneTask = Pick<TaskWithCounts, 'id' | 'status' | 'assignedAgentId' | 'priority' | 'milestoneId' | 'labels'> &
-  Partial<Pick<TaskWithCounts, 'assignedAgent' | 'archivedAt' | 'fields' | 'sprintId'>>;
+  Partial<Pick<TaskWithCounts, 'archivedAt' | 'fields' | 'sprintId'>> & { assignedAgent?: { name: string } | null };
 
 /** A custom field as field lanes and drops read it (`useFields` rows fit). */
 export type LaneField = Pick<CustomField, 'id' | 'name' | 'type' | 'options' | 'required'> &

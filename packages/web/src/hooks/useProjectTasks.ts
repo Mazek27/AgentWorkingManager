@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { isFieldRef } from '@awm/shared';
-import type { Status } from '@awm/shared';
+import type { Status, TaskCard } from '@awm/shared';
 import { useFields, useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, type PagedTasks } from '@/api/queries';
 import { STATUS_ORDER, showReviewColumn } from '@/lib/tasks/status';
 import {
@@ -80,17 +80,17 @@ export function useProjectTasks({
   const index = useTaskIndex(projectId, filters.archived);
   const pageFilter = useMemo(() => toPageFilter(filters), [filters]);
   const trashOpen = searchParams.get('trash') === '1';
-  const list = useTaskPages(projectId, listPageParams(pageFilter), { enabled: !board && !trashOpen && !fieldSortPending });
+  const list = useTaskPages(projectId, listPageParams(pageFilter, 'card'), { enabled: !board && !trashOpen && !fieldSortPending });
   const boardOn = { enabled: board && !trashOpen };
   const counts = index.data?.counts ?? NO_COUNTS;
   // The In review column is fetched only with the review gate or while tasks are in review (CONTRACT "Review gate").
   const reviewColumn = showReviewColumn(reviewRequired, counts.in_review);
-  const columns: Record<Status, PagedTasks> = {
-    todo: useTaskPages(projectId, columnPageParams(pageFilter, 'todo'), boardOn),
-    in_progress: useTaskPages(projectId, columnPageParams(pageFilter, 'in_progress'), boardOn),
-    in_review: useTaskPages(projectId, columnPageParams(pageFilter, 'in_review'), { enabled: boardOn.enabled && reviewColumn }),
-    blocked: useTaskPages(projectId, columnPageParams(pageFilter, 'blocked'), boardOn),
-    done: useTaskPages(projectId, columnPageParams(pageFilter, 'done'), boardOn),
+  const columns: Record<Status, PagedTasks<TaskCard>> = {
+    todo: useTaskPages(projectId, columnPageParams(pageFilter, 'todo', 'card'), boardOn),
+    in_progress: useTaskPages(projectId, columnPageParams(pageFilter, 'in_progress', 'card'), boardOn),
+    in_review: useTaskPages(projectId, columnPageParams(pageFilter, 'in_review', 'card'), { enabled: boardOn.enabled && reviewColumn }),
+    blocked: useTaskPages(projectId, columnPageParams(pageFilter, 'blocked', 'card'), boardOn),
+    done: useTaskPages(projectId, columnPageParams(pageFilter, 'done', 'card'), boardOn),
   };
   const milestones = useMilestones(projectId);
   const labels = useLabels(projectId);

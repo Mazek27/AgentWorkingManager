@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { useDraggable } from '@dnd-kit/core';
-import type { TaskWithCounts } from '@awm/shared';
+import type { TaskCard } from '@awm/shared';
 import { DragHandle, DragHandleProvider, type HandleProps } from '@/components/common/DragHandle';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { LabelChips } from '@/components/labels/LabelChips';
@@ -15,7 +15,7 @@ import type { PlanningPanelId } from '@/lib/sprints/planning';
 import { cn } from '@/lib/utils';
 
 export interface PlanningRowProps {
-  task: TaskWithCounts;
+  task: TaskCard;
   /** The panel the row sits in: the backlog row adds to the sprint, the sprint row sends back to the backlog. */
   panel: PlanningPanelId;
   selected: boolean;
