@@ -637,6 +637,11 @@ export const TaskSchema = z.object({
   parentId: Id.nullable(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
   dueDate: DueDate.nullable(),
+  /**
+   * The sprint this task is planned into (CONTRACT "Sprints"), else null = backlog. Cleared when the sprint is
+   * deleted. MCP results omit it while null.
+   */
+  sprintId: Id.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -704,6 +709,7 @@ export const VIEW_QUERY_KEYS = [
   'q',
   'agent',
   'milestone',
+  'sprint',
   'priority',
   'label',
   'role',
@@ -905,6 +911,13 @@ export const ACTIVITY_TYPES = [
   'project.member_role_changed',
   'project.visibility_changed',
   'task.relations_changed',
+  'sprint.created',
+  'sprint.updated',
+  'sprint.started',
+  'sprint.completed',
+  'sprint.deleted',
+  'user.invited',
+  'invite.accepted',
   'worker.started',
   'worker.stopped',
   'worker.phase',
@@ -1253,6 +1266,148 @@ export type MilestoneForecast = z.infer<typeof MilestoneForecastSchema>;
 /** Compact forecast fields (MCP `list_milestones`, overview tile). */
 export const MilestoneForecastSummarySchema = MilestoneForecastSchema.pick({ etaDate: true, risk: true, uncertain: true });
 export type MilestoneForecastSummary = z.infer<typeof MilestoneForecastSummarySchema>;
+
+// ---------------------------------------------------------------------------
+// Sprints (time boxes per project: planned -> active -> completed, CONTRACT "Sprints")
+// ---------------------------------------------------------------------------
+
+export const SPRINT_STATES = ['planned', 'active', 'completed'] as const;
+export const SprintStateSchema = z.enum(SPRINT_STATES);
+export type SprintState = z.infer<typeof SprintStateSchema>;
+
+/** Length of a sprint created without an end date (days, start day included). */
+export const SPRINT_DEFAULT_DAYS = 14;
+/** Max sprints per project (all states). */
+export const MAX_SPRINTS_PER_PROJECT = 200;
+/** Names a sprint cannot have: they are filter values (`sprint=none|active`) or mean "no sprint". */
+export const SPRINT_RESERVED_NAMES = ['none', 'active', 'backlog'] as const;
+
+/** Sprint name: free text, trimmed; unique per project case-insensitively; not a reserved name (case-insensitive). */
+export const SprintName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .refine((n) => !(SPRINT_RESERVED_NAMES as readonly string[]).includes(n.toLowerCase()), {
+    message: `sprint name cannot be ${SPRINT_RESERVED_NAMES.join(' / ')}`,
+  });
+/** Sprint start / end date `YYYY-MM-DD` (no time zone); compared as a string. */
+export const SprintDate = z.iso.date();
+/** A sprint by name (case-insensitive), or `active` for the project's active sprint (task create / update). */
+export const SprintRef = z.string().trim().min(1).max(80);
+
+/**
+ * Task counts and estimate sums of a sprint: its live tasks (deleted excluded, archived included). Minutes via
+ * `estimateMinutes` (sizes through ESTIMATE_SIZE_MINUTES); unestimated tasks count only in the counts.
+ */
+export const SprintStatsSchema = z.object({
+  total: z.number().int().nonnegative(),
+  done: z.number().int().nonnegative(),
+  /** total - done (status != done). */
+  open: z.number().int().nonnegative(),
+  /** Sum of the estimates of all tasks. */
+  estimatedMinutes: z.number().int().nonnegative(),
+  /** Sum of the estimates of the done tasks (velocity). */
+  doneMinutes: z.number().int().nonnegative(),
+  /** Tasks without an estimate. */
+  unestimated: z.number().int().nonnegative(),
+});
+export type SprintStats = z.infer<typeof SprintStatsSchema>;
+
+/** What `complete` does with the open tasks: to the backlog, keep them in the completed sprint, or move them. */
+export const SPRINT_CARRY_OVER = ['backlog', 'keep', 'move'] as const;
+export const SprintCarryOverSchema = z.enum(SPRINT_CARRY_OVER);
+export type SprintCarryOver = z.infer<typeof SprintCarryOverSchema>;
+
+/** Stats snapshot frozen at completion (taken before the open tasks are carried over). */
+export const SprintCompletedStatsSchema = SprintStatsSchema.extend({
+  /** Open tasks at completion. */
+  carriedOver: z.number().int().nonnegative(),
+  openTasks: SprintCarryOverSchema,
+  /** The sprint the open tasks moved to (`openTasks: move`), else null. */
+  toSprintId: Id.nullable(),
+});
+export type SprintCompletedStats = z.infer<typeof SprintCompletedStatsSchema>;
+
+export const SprintSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  goal: z.string().nullable(),
+  /** `YYYY-MM-DD`. */
+  startDate: z.string(),
+  /** `YYYY-MM-DD`, >= startDate. */
+  endDate: z.string(),
+  state: SprintStateSchema,
+  startedAt: Timestamp.nullable(),
+  completedAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Sprint = z.infer<typeof SprintSchema>;
+
+/**
+ * Sprint as listed (`GET /api/projects/:id/sprints`): `stats` are live for planned / active sprints and the frozen
+ * snapshot for completed ones; `completedStats` is the snapshot (null until completed).
+ */
+export const SprintWithStatsSchema = SprintSchema.extend({
+  stats: SprintStatsSchema,
+  completedStats: SprintCompletedStatsSchema.nullable(),
+});
+export type SprintWithStats = z.infer<typeof SprintWithStatsSchema>;
+
+/** `POST /api/projects/:id/sprints`; dates default (CONTRACT "Sprints"); `endDate` >= `startDate`. */
+export const CreateSprintInput = z
+  .object({
+    name: SprintName,
+    goal: z.string().max(2000).optional(),
+    startDate: SprintDate.optional(),
+    endDate: SprintDate.optional(),
+  })
+  .refine((s) => s.startDate === undefined || s.endDate === undefined || s.endDate >= s.startDate, {
+    message: 'endDate must not be before startDate',
+    path: ['endDate'],
+  });
+export type CreateSprintInput = z.infer<typeof CreateSprintInput>;
+
+/** `PATCH /api/sprints/:id`; `goal: null` clears it. Planned / active sprints only (completed = read-only). */
+export const UpdateSprintInput = z.object({
+  name: SprintName.optional(),
+  goal: z.string().max(2000).nullable().optional(),
+  startDate: SprintDate.optional(),
+  endDate: SprintDate.optional(),
+});
+export type UpdateSprintInput = z.infer<typeof UpdateSprintInput>;
+
+/** `POST /api/sprints/:id/complete`: `move` needs `toSprintId` (a planned sprint of the same project). */
+export const CompleteSprintInput = z
+  .object({
+    openTasks: SprintCarryOverSchema,
+    toSprintId: Id.optional(),
+  })
+  .refine((c) => c.openTasks !== 'move' || c.toSprintId !== undefined, {
+    message: 'toSprintId is required when openTasks is move',
+    path: ['toSprintId'],
+  });
+export type CompleteSprintInput = z.infer<typeof CompleteSprintInput>;
+
+/** `POST /api/sprints/:id/complete` result: the completed sprint and the ids of the tasks moved out of it. */
+export const CompleteSprintResultSchema = z.object({
+  sprint: SprintWithStatsSchema,
+  moved: z.array(Id),
+});
+export type CompleteSprintResult = z.infer<typeof CompleteSprintResultSchema>;
+
+/** MCP `set_sprint` (upsert by name): `goal` omitted = keep, `null` = clear; `start: true` starts it. */
+export const SetSprintInput = z.object({
+  projectId: Id,
+  name: SprintName,
+  goal: z.string().max(2000).nullable().optional(),
+  startDate: SprintDate.optional(),
+  endDate: SprintDate.optional(),
+  start: z.boolean().optional(),
+});
+export type SetSprintInput = z.infer<typeof SetSprintInput>;
 
 // ---------------------------------------------------------------------------
 // Recurring tasks (per-project cron schedules that create a task per run, CONTRACT "Recurring tasks")
@@ -2025,7 +2180,7 @@ export const ListTasksInput = z.object({
     .min(1)
     .max(50)
     .optional()
-    .describe('Only the direct children of this parent task (task id), or "none" for top-level tasks.'),
+    .describe('Only the direct children of this parent task (task id or task key AWM-12), or "none" for top-level tasks.'),
   due: z
     .enum(['overdue', 'soon', 'none', 'any'])
     .optional()
@@ -2162,6 +2317,8 @@ export const TaskFilterBaseSchema = z.object({
   agent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
   /** A milestone id, or `none` for tasks without a milestone. */
   milestone: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
+  /** A sprint id, `none` for the backlog (no sprint), or `active` for the active sprint (matches nothing when none). */
+  sprint: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), z.literal('active'), Id]).optional()),
   /** One priority or a comma list (`p0,p1`, OR within the list). */
   priority: PriorityList,
   /** `none` (tasks without labels), or one label id / a comma list of ids (tasks carrying any of them). */
@@ -2420,6 +2577,10 @@ export const TaskIndexEntrySchema = z.object({
   assignedAgentId: Id.nullable(),
   /** The effective parent task (CONTRACT "Parent tasks (epics)"), else null. */
   parentId: Id.nullable(),
+  /** The task's milestone, else null (swimlane row counts in the web). */
+  milestoneId: Id.nullable(),
+  /** The task's label ids in the order of `TaskWithCounts.labels` (name, then id), [] when none (swimlane row counts in the web). */
+  labelIds: z.array(Id),
 });
 export type TaskIndexEntry = z.infer<typeof TaskIndexEntrySchema>;
 
@@ -2511,6 +2672,10 @@ export const CreateTaskInput = z.object({
   milestoneId: Id.optional(),
   /** Milestone to file the task under, by name (case-insensitive); wins over `milestoneId` when both are given. */
   milestone: MilestoneName.optional(),
+  /** Sprint to plan the task into, by id (UI / REST); omitted = backlog. */
+  sprintId: Id.optional(),
+  /** Sprint by name (case-insensitive) or `active`; wins over `sprintId` when both are given. */
+  sprint: SprintRef.optional(),
   /** `p0` urgent | `p1` high | `p2` normal (default) | `p3` low. */
   priority: PrioritySchema.optional(),
   /** Label names (case-insensitive; must exist in the project); win over `labelIds` when both are given. */
@@ -2614,6 +2779,10 @@ export const UpdateTaskInput = z.object({
   milestoneId: Id.nullable().optional(),
   /** Moves the task to a milestone by name (case-insensitive); `null` removes it. Wins over `milestoneId`. */
   milestone: MilestoneName.nullable().optional(),
+  /** Moves the task to a sprint by id; `null` moves it to the backlog. */
+  sprintId: Id.nullable().optional(),
+  /** Moves the task to a sprint by name (case-insensitive) or `active`; `null` = backlog. Wins over `sprintId`. */
+  sprint: SprintRef.nullable().optional(),
   /** `p0` urgent | `p1` high | `p2` normal | `p3` low. */
   priority: PrioritySchema.optional(),
   /** REPLACES the task's labels by name (case-insensitive; `[]` clears). Wins over `labelIds`. */
@@ -2641,6 +2810,8 @@ export const BulkTaskPatch = z
     assignedAgentId: Id.nullable().optional(),
     /** Moves every task to this milestone (id); `null` removes them from their milestone. */
     milestoneId: Id.nullable().optional(),
+    /** Moves every task to this sprint (id); `null` moves them to the backlog. */
+    sprintId: Id.nullable().optional(),
     estimate: EstimateSchema.nullable().optional(),
     /** Sets every task's due date (`YYYY-MM-DD`); `null` clears it. */
     dueDate: DueDate.nullable().optional(),
@@ -3566,10 +3737,16 @@ export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 
 /**
- * Event of a delivery: an activity type, `ping` for "Send test", or `project.digest` for the periodic project digest
- * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable).
+ * Event of a delivery: an activity type, `ping` for "Send test", `project.digest` for the periodic project digest
+ * (CONTRACT "Project digest"; sent to the one webhook named in the project's digest setting, not subscribable), or
+ * `notification` for a notification routed to the owner of a personal webhook (CONTRACT "Watchers and notifications").
  */
-export const WebhookDeliveryEventSchema = z.union([WebhookEventTypeSchema, z.literal('ping'), z.literal('project.digest')]);
+export const WebhookDeliveryEventSchema = z.union([
+  WebhookEventTypeSchema,
+  z.literal('ping'),
+  z.literal('project.digest'),
+  z.literal('notification'),
+]);
 export type WebhookDeliveryEvent = z.infer<typeof WebhookDeliveryEventSchema>;
 
 /** Body format: `json` = the AWM envelope; the others render a chat / push message. */
@@ -3647,6 +3824,9 @@ export const WebhookSchema = z.object({
   /** Why the server disabled it (auto-disable), else null. */
   disabledReason: z.string().nullable(),
   lastDelivery: WebhookLastDeliverySchema.nullable(),
+  /** Owner of a personal webhook (gets only that user's routed notifications, CONTRACT "Webhooks"); null = project webhook. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -3737,19 +3917,27 @@ export const WEBHOOK_SECRET_MIN = 16;
 const WebhookSecret = z.string().min(WEBHOOK_SECRET_MIN).max(256);
 const WebhookName = z.string().trim().min(1).max(100);
 
-/** `POST /api/projects/:id/webhooks`. */
-export const CreateWebhookInput = z.object({
+/** `POST /api/projects/:id/webhooks`. `events` is required (1+) unless `personal` (then it is ignored). */
+export const CreateWebhookInput = z
+  .object({
   name: WebhookName,
   url: WebhookUrl,
   format: WebhookFormatSchema.default('json'),
-  events: WebhookEvents,
+  events: z.array(WebhookEventTypeSchema).max(WEBHOOK_EVENT_TYPES.length).transform(dedupe).default([]),
   toStatuses: WebhookToStatuses.nullable().optional(),
   /** HMAC-SHA256 signing secret (`X-AWM-Signature`); write-only. */
   secret: WebhookSecret.optional(),
   /** Extra request headers (e.g. ntfy `Authorization`); values are write-only. */
   headers: WebhookHeaders.optional(),
   enabled: z.boolean().optional(),
-});
+  /** Personal webhook of the signed-in user: receives only the notifications routed to them (`event: 'notification'`). */
+  personal: z.boolean().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.personal && v.events.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['events'], message: 'Pick at least one event (or make the webhook personal)' });
+    }
+  });
 /** Request body as sent (format optional). */
 export type CreateWebhookInput = z.input<typeof CreateWebhookInput>;
 /** Parsed body (defaults applied, lists deduplicated). */
@@ -3849,11 +4037,14 @@ export const ServerEventSchema = z.object({
     'message.changed',
     'template.changed',
     'milestone.changed',
+    'sprint.changed',
     'label.changed',
     'view.changed',
     'webhook.changed',
     'schedule.changed',
     'decision.changed',
+    'notification.changed',
+    'watchers.changed',
     'worker.changed',
   ]),
   projectId: Id,
@@ -3865,6 +4056,8 @@ export const ServerEventSchema = z.object({
   activity: ActivityHintSchema.optional(),
   /** Set on `webhook.changed`. */
   webhookId: Id.optional(),
+  /** Set on `notification.changed`: the user whose feed or settings changed (sent only to that user's sockets). */
+  userId: Id.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
@@ -4235,6 +4428,12 @@ export const ProjectDigestSchema = z.object({
       agentName: z.string().nullable(),
     }),
   ),
+  /** The active sprint at generation time (`daysLeft` in UTC days, end day included), else null. */
+  activeSprint: z
+    .object({ name: z.string(), startDate: SprintDate, endDate: SprintDate, daysLeft: z.number().int().nonnegative(), stats: SprintStatsSchema })
+    .nullable(),
+  /** Sprints completed in the window, with their frozen stats. */
+  completedSprints: DigestSection(z.object({ name: z.string(), completedAt: Timestamp, stats: SprintCompletedStatsSchema })),
   /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
   agents: DigestSection(
     z.object({
@@ -4366,8 +4565,84 @@ export const AuthMeSchema = z.object({
   authRequired: z.boolean(),
   /** Whether this request may manage users (an admin, or the anonymous local owner). */
   canManageUsers: z.boolean(),
+  /** Whether this request may create invite links (an admin, the anonymous local owner, or an owner of any project). */
+  canInvite: z.boolean().default(false),
 });
 export type AuthMe = z.infer<typeof AuthMeSchema>;
+
+// ---------------------------------------------------------------------------
+// Invites (CONTRACT "Invites"): single-use, expiring links that create a user. Only the sha256 of the token is stored.
+// ---------------------------------------------------------------------------
+
+/** How long an invite link stays valid: 7 days (create and resend both start a new period). */
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Derived at read: `accepted` (used), `revoked`, `expired` (expiresAt passed), else `pending`. */
+export const INVITE_STATUSES = ['pending', 'accepted', 'revoked', 'expired'] as const;
+export const InviteStatusSchema = z.enum(INVITE_STATUSES);
+export type InviteStatus = z.infer<typeof InviteStatusSchema>;
+
+/** An invite as listed on the Users page (`GET /api/invites`). The token is never returned, only when it is issued. */
+export const InviteSchema = z.object({
+  id: Id,
+  role: UserRoleSchema,
+  /** Projects the new user joins as a member; [] = unscoped (admin / anonymous owner only). */
+  projectIds: z.array(Id),
+  /** The still-existing projects of `projectIds`, with names (deleted ones are skipped). */
+  projects: z.array(z.object({ id: Id, name: z.string() })),
+  /** Display and delivery only; null = "anyone with the link". */
+  email: z.string().nullable(),
+  /** Who created it; null = the anonymous local owner or the CLI. */
+  createdBy: z.object({ id: Id, name: z.string() }).nullable(),
+  createdAt: Timestamp,
+  expiresAt: Timestamp,
+  usedAt: Timestamp.nullable(),
+  usedByUserId: Id.nullable(),
+  usedByName: z.string().nullable(),
+  revokedAt: Timestamp.nullable(),
+  status: InviteStatusSchema,
+});
+export type Invite = z.infer<typeof InviteSchema>;
+
+/** `POST /api/invites`. */
+export const CreateInviteInput = z.object({
+  role: UserRoleSchema.default('member'),
+  projectIds: z.array(Id).max(50).default([]),
+  email: z.email().optional(),
+});
+export type CreateInviteInput = z.input<typeof CreateInviteInput>;
+
+/**
+ * `POST /api/invites` and `POST /api/invites/:id/resend`: the invite plus its new token (shown once), the link path
+ * (`/invite/<token>`, prefix it with the board's origin) and whether the link was e-mailed.
+ */
+export const InviteResultSchema = z.object({
+  invite: InviteSchema,
+  token: z.string(),
+  linkPath: z.string(),
+  emailed: z.boolean(),
+});
+export type InviteResult = z.infer<typeof InviteResultSchema>;
+
+/** `GET /api/invites/:token` (public): what the invitee sees before accepting, for every status. */
+export const InvitePreviewSchema = z.object({
+  status: InviteStatusSchema,
+  role: UserRoleSchema,
+  /** Name of the creator; null = the anonymous local owner or the CLI. */
+  invitedBy: z.string().nullable(),
+  expiresAt: Timestamp,
+  projects: z.array(z.object({ name: z.string() })),
+  email: z.string().nullable(),
+});
+export type InvitePreview = z.infer<typeof InvitePreviewSchema>;
+
+/** `POST /api/invites/:token/accept` (public): the invitee's display name. */
+export const AcceptInviteInput = z.object({ name: UserNameSchema });
+export type AcceptInviteInput = z.infer<typeof AcceptInviteInput>;
+
+/** `POST /api/invites/:token/accept`: the new user plus its token and login path (same shape as `UserTokenResult`). */
+export const AcceptInviteResultSchema = UserTokenResultSchema;
+export type AcceptInviteResult = UserTokenResult;
 
 /**
  * A user's role in one project (CONTRACT "Project access"): an `owner` manages the project's access (visibility,

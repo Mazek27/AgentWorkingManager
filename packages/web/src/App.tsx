@@ -16,6 +16,7 @@ const ProjectsPage = lazy(() => import('@/pages/ProjectsPage').then((m) => ({ de
 const OverviewPage = lazy(() => import('@/pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const InboxPage = lazy(() => import('@/pages/InboxPage').then((m) => ({ default: m.InboxPage })));
 const AgentsPage = lazy(() => import('@/pages/AgentsPage').then((m) => ({ default: m.AgentsPage })));
+const NotificationSettingsPage = lazy(() => import('@/pages/NotificationSettingsPage').then((m) => ({ default: m.NotificationSettingsPage })));
 const UsersPage = lazy(() => import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 const ProjectLayout = lazy(() => import('@/components/shell/ProjectLayout').then((m) => ({ default: m.ProjectLayout })));
 const BoardPage = lazy(() => import('@/pages/project/BoardPage').then((m) => ({ default: m.BoardPage })));
@@ -27,6 +28,8 @@ const TimelinePage = lazy(() => import('@/pages/project/TimelinePage').then((m) 
 const MetricsPage = lazy(() => import('@/pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));
 const NotesPage = lazy(() => import('@/pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
 const SettingsPage = lazy(() => import('@/pages/project/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+
+const InvitePage = lazy(() => import('@/pages/InvitePage').then((m) => ({ default: m.InvitePage })));
 
 const page = (node: ReactNode) => <Suspense fallback={<Loading />}>{node}</Suspense>;
 
@@ -52,6 +55,21 @@ const queryClient = new QueryClient({
  * tabs nested in ProjectLayout (index = Board); the task page outside the tab layout.
  */
 export default function App() {
+  // The invite page is public: it runs outside AuthGate, AppShell and LiveProvider (no token gate, no sockets).
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/invite/')) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/invite/:token" element={page(<InvitePage />)} />
+              <Route path="*" element={<EmptyState title="Page not found" />} />
+            </Routes>
+          </BrowserRouter>
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -65,6 +83,7 @@ export default function App() {
                   <Route path="/inbox" element={page(<InboxPage />)} />
                   <Route path="/agents" element={page(<AgentsPage />)} />
                   <Route path="/users" element={page(<UsersPage />)} />
+                  <Route path="/settings/notifications" element={page(<NotificationSettingsPage />)} />
                   <Route path="/webhooks" element={<Navigate to="/" replace />} />
                   <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
                     <Route index element={page(<BoardPage />)} />
