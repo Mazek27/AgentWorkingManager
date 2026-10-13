@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Agent, OverviewSummary, ProjectWithCounts, Question, TaskDetail } from '@awm/shared';
+import { sortQuestions } from '@/lib/inbox/inbox';
 import { keys } from '@/api/keys';
 import { InboxPage } from './InboxPage';
 
@@ -77,8 +78,9 @@ const task = {
 function seeded(questions: Question[], answered: Question[] = []) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(keys.projects(), [project]);
-  qc.setQueryData([...keys.questions('p1'), 'open'], questions);
-  qc.setQueryData([...keys.questions('p1'), 'answered'], answered);
+  const withProject = (list: Question[]) => sortQuestions(list).map((q) => ({ ...q, projectName: project.name }));
+  qc.setQueryData(keys.questionsAcross('open'), withProject(questions));
+  qc.setQueryData(keys.questionsAcross('answered'), withProject(answered));
   qc.setQueryData(keys.overviewSummary(), { agents: [], tasks: [{ ...task, openQuestions: questions.length }] } as unknown as OverviewSummary);
   qc.setQueryData(keys.agents(), [agent]);
   qc.setQueryData(keys.task('t1'), task);

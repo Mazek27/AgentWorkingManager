@@ -45,6 +45,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       }
       // A deleted or finished task removes its open questions.
       inv(keys.questions(ev.projectId));
+      inv(keys.questionsAcross());
       inv(keys.overview());
       // Completions, summaries and links feed an open Export preview.
       inv(keys.changelog(ev.projectId));
@@ -57,6 +58,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.tasks(ev.projectId));
       if (ev.taskId) inv(keys.task(ev.taskId));
       inv(keys.questions(ev.projectId));
+      inv(keys.questionsAcross());
       inv(keys.overview());
       break;
     case 'subtask.changed':

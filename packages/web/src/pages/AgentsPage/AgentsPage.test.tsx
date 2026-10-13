@@ -69,7 +69,7 @@ const question: Question = {
 function seeded() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(keys.projects(), [{ id: 'p1', name: 'AgentWorkingManager', openQuestions: 1 } as unknown as ProjectWithCounts]);
-  qc.setQueryData([...keys.questions('p1'), 'open'], [question]);
+  qc.setQueryData(keys.questionsAcross('open'), [{ ...question, projectName: 'AgentWorkingManager' }]);
   qc.setQueryData(keys.agents(), [live, waiting, idle, stale]);
   qc.setQueryData(keys.overviewSummary(), {
     agents: [],

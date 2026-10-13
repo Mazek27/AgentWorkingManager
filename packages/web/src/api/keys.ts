@@ -64,6 +64,8 @@ export const keys = {
   taskWorkerRuns: (taskId: string) => ['task', taskId, 'worker-runs'] as const,
   agentsFor: (projectId: string) => ['agents', projectId] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
+  /** Questions of every visible project (`GET /api/questions?status=`); invalidated by question.changed / task.changed. */
+  questionsAcross: (status?: 'open' | 'answered') => (status ? (['questions-across', status] as const) : (['questions-across'] as const)),
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
   /** Recurring-task schedules of a project (`GET /api/projects/:id/schedules`). */
