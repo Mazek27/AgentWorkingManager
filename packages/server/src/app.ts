@@ -29,6 +29,7 @@ import { userRoutes } from './http/routes/users.js';
 import { fieldRoutes } from './http/routes/fields.js';
 import { labelRoutes } from './http/routes/labels.js';
 import { milestoneRoutes } from './http/routes/milestones.js';
+import { sprintRoutes } from './http/routes/sprints.js';
 import { scheduleRoutes } from './http/routes/schedules.js';
 import { searchRoutes } from './http/routes/search.js';
 import { decisionRoutes } from './http/routes/decisions.js';
@@ -175,6 +176,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/search', searchRoutes(services));
   api.route('/templates', templateRoutes(services));
   api.route('/milestones', milestoneRoutes(services));
+  api.route('/sprints', sprintRoutes(services));
   api.route('/schedules', scheduleRoutes(services));
   api.route('/decisions', decisionRoutes(services));
   api.route('/labels', labelRoutes(services));

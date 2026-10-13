@@ -47,6 +47,8 @@ export const keys = {
   /** Custom field definitions of a project (prefix: both list variants). */
   fields: (projectId: string) => ['fields', projectId] as const,
   fieldsList: (projectId: string, includeArchived: boolean) => ['fields', projectId, { includeArchived }] as const,
+  /** Sprints of a project with stats (`GET /api/projects/:id/sprints`). */
+  sprints: (projectId: string) => ['sprints', projectId] as const,
   /** Labels of a project with task counts (`GET /api/projects/:id/labels`). */
   labels: (projectId: string) => ['labels', projectId] as const,
   /** Saved filter views of a project (`GET /api/projects/:id/views`). */

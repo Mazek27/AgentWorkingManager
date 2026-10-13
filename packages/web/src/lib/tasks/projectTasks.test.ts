@@ -30,7 +30,7 @@ describe('taskIndexOf', () => {
 
   it('takes the task index entries of GET /tasks/index', () => {
     const entries: TaskIndex['tasks'] = [
-      { id: 'x', title: 'X', status: 'blocked', archivedAt: null, priority: 'p2', assignedAgentId: null, parentId: null },
+      { id: 'x', title: 'X', status: 'blocked', archivedAt: null, priority: 'p2', assignedAgentId: null, parentId: null, milestoneId: null, labelIds: [] },
     ];
     const index = taskIndexOf(entries);
     expect(index.get('x')).toEqual({ id: 'x', title: 'X', status: 'blocked' });

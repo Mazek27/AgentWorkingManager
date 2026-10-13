@@ -36,6 +36,7 @@ export type AccessKind =
   | 'label'
   | 'field'
   | 'milestone'
+  | 'sprint'
   | 'schedule'
   | 'template'
   | 'webhook'
@@ -58,6 +59,7 @@ const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
   label: { sql: 'SELECT project_id FROM labels WHERE id = ?', entity: 'Label' },
   field: { sql: 'SELECT project_id FROM custom_fields WHERE id = ?', entity: 'Field' },
   milestone: { sql: 'SELECT project_id FROM milestones WHERE id = ?', entity: 'Milestone' },
+  sprint: { sql: 'SELECT project_id FROM sprints WHERE id = ?', entity: 'Sprint' },
   schedule: { sql: 'SELECT project_id FROM schedules WHERE id = ?', entity: 'Schedule' },
   template: { sql: 'SELECT project_id FROM task_templates WHERE id = ?', entity: 'Template' },
   webhook: { sql: 'SELECT project_id FROM webhooks WHERE id = ?', entity: 'Webhook' },
