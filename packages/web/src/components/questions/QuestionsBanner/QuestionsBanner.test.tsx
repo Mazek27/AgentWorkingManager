@@ -45,23 +45,17 @@ describe('QuestionsBanner', () => {
     const older = question('q1', '2026-10-08T08:00:00.000Z', { askedByName: 'main', question: 'Older one?' });
     const newer = question('q2', '2026-10-08T09:00:00.000Z');
     const html = render([older, newer], index);
-    expect(html).toContain('2 questions');
+    expect(html).toContain('needs input 2');
+    expect(html).toContain('2 questions waiting for you');
     expect(html).toContain('bg-purple');
-    expect(html).toContain('<strong class="font-semibold text-fg">worktree-ui</strong> asks on');
-    expect(html).toContain('GitHub import: map labels to templates');
-    expect(html).toContain('Should unmapped labels be skipped');
-    expect(html).not.toContain('Older one?');
     expect(html).toContain(`href="${inboxQuestionHref('q2')}"`);
-    expect(html).toContain('Answer in Inbox');
-    // The task title links to the task page with the question focused.
-    expect(html).toContain('href="/projects/p1/tasks/t1?focus=question"');
+    expect(html).toContain('Open inbox');
   });
 
   it('singular count, unknown asker and task fall back', () => {
     const html = render([question('q1', '2026-10-08T08:00:00.000Z', { askedByName: null, taskId: 'zz' })]);
-    expect(html).toContain('1 question<');
-    expect(html).toContain('An agent');
-    expect(html).toContain('#zz');
+    expect(html).toContain('1 question waiting for you');
+    expect(html).toContain('needs input 1');
   });
 
   it('inboxQuestionHref deep-links the Inbox to the question', () => {

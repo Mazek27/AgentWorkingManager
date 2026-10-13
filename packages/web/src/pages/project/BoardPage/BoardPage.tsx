@@ -92,7 +92,9 @@ function LiveBoard() {
       <FieldDefsContext.Provider value={pt.fields.data ?? NO_FIELDS}>
       <ProjectGatesContext.Provider value={project.gates ?? null}>
       <div className="flex flex-col gap-[18px]">
-        <ViewBar projectId={projectId} tab="board" />
+        <div className="-mt-1.5">
+          <ViewBar projectId={projectId} tab="board" />
+        </div>
         <BoardFilters
           filters={pt.filters}
           counts={counts}

@@ -4,6 +4,7 @@ import { CSS } from '@dnd-kit/utilities';
 import type { WorkerCurrentRun } from '@awm/shared';
 import { DragHandleProvider } from '@/components/common/DragHandle';
 import { CardWorkerChip } from '@/components/workers/CardWorkerChip';
+import { cn } from '@/lib/utils';
 import type { ArrowKey } from '@/lib/tasks/board';
 
 /**
@@ -39,7 +40,8 @@ export function KanbanItem({
   return (
     <div ref={setNodeRef} style={style} data-task-id={id} onKeyDown={onKeyDown} className={isDragging ? 'opacity-50' : undefined}>
       <DragHandleProvider value={disabled ? null : { attributes, listeners, setActivatorNodeRef }}>
-        {children}
+        {/* A running worker: an accent ring around the card (the phase pill stays under it). */}
+        <div className={cn('rounded-board', workerRun && 'ring-2 ring-accent-glow')}>{children}</div>
       </DragHandleProvider>
       {workerRun && <CardWorkerChip run={workerRun} />}
     </div>

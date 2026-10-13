@@ -29,6 +29,16 @@ export function agentStateTitle(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, no
   return state === 'live' ? 'Live' : 'Idle';
 }
 
+/**
+ * Two uppercase initials of an agent name: the first letters of its first two words (split on `-`, `/`, `_`, space
+ * and any other non-alphanumeric), or the first two characters of a single word; `?` for a name without any.
+ */
+export function agentInitials(name: string): string {
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const chars = words.length >= 2 ? [...words[0]!].slice(0, 1).concat([...words[1]!].slice(0, 1)) : [...(words[0] ?? '')].slice(0, 2);
+  return chars.length > 0 ? chars.join('').toUpperCase() : '?';
+}
+
 const minutes = (ms: number) => Math.round(ms / 60_000);
 
 /** Vocabulary of the state dots (Agents canvas), with the real thresholds of `@awm/shared`. */
