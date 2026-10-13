@@ -133,6 +133,14 @@ export const taskTemplates = sqliteTable(
     subtasks: text('subtasks', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     /** Label ids applied on create-from-template (JSON string[]); ids of labels deleted since are skipped. */
     labelIds: text('label_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    /** Markdown description copied into tasks created from the template; null = none. */
+    taskDescription: text('task_description'),
+    /** Acceptance criteria texts (JSON string[]) added unticked to tasks created from the template. */
+    criteria: text('criteria', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    /** Priority of tasks created from the template; null = the default (p2) or the caller's. */
+    priority: text('priority', { enum: PRIORITIES }),
+    /** Estimate of tasks created from the template (JSON size string or minutes); null = none. */
+    estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
