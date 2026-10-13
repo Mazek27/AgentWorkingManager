@@ -8,14 +8,17 @@ const week = (weekStart: string, created: number, completed: number): Throughput
 describe('overview ThroughputCard', () => {
   it('shows the chart and the totals', () => {
     const html = renderToStaticMarkup(<ThroughputCard buckets={[week('2026-10-05', 3, 1), week('2026-10-12', 2, 4)]} />);
-    expect(html).toContain('Throughput (8 weeks)');
+    expect(html).toContain('Throughput');
     expect(html).toContain('<svg');
-    expect(html).toContain('5 created, 5 completed');
+    expect(html).toContain('Tasks created and completed per week');
+    expect(html).toContain('tabular-nums">4</b>');
+    expect(html).toContain('done this week');
   });
 
   it('has an empty state', () => {
     const html = renderToStaticMarkup(<ThroughputCard buckets={[week('2026-10-05', 0, 0)]} />);
     expect(html).toContain('No tasks created or completed in 8 weeks');
     expect(html).not.toContain('<svg');
+    expect(html).not.toContain('done this week');
   });
 });
