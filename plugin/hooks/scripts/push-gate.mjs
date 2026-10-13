@@ -8,7 +8,7 @@
 // instead. No task, an unreachable server or any error: no output (never blocks). Writes no session state, also
 // in a subagent. While a human has paused the agent or asked it to stop (CONTRACT "Agent pause and stop") the
 // push / PR step is denied in any mode, with or without a task (the control the pause gate and the other hooks
-// cached; no extra request).
+// cached; no extra request). In a worker run (env AWM_WORKER_RUN) `gh pr merge` is always denied.
 import {
   api,
   cachedControl,
@@ -93,6 +93,17 @@ await main(async (input) => {
   const sessionId = input.session_id;
   const kind = gateCommand(input.tool_input && input.tool_input.command);
   if (!sessionId || !kind) return;
+  // Worker mode (`awm worker`, README "Worker mode"): the run stops at in_review, a human merges. Any gate mode.
+  if (process.env.AWM_WORKER_RUN && kind === 'pr-merge') {
+    emit({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: 'AWM worker runs stop at in_review: a human reviews and merges the PR.',
+      },
+    });
+    return;
+  }
   const state = loadState(sessionId);
   const actor = sessionActor(input, state);
   const control = cachedControl(state, actor.agentId, Date.now(), Infinity);
