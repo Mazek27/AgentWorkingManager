@@ -7,11 +7,14 @@ import {
   EXPORT_FORMAT,
   EXPORT_VERSION,
   ExportEnvelopeSchema,
+  DueDate,
   ExportTaskSchema,
   LABEL_COLORS,
+  TASK_RELATION_KINDS,
   type ExportTask,
   type ImportOptions,
   type LabelColor,
+  type TaskRelationKind,
 } from '@awm/shared';
 import { InvalidInputError } from '../../errors.js';
 import { draftSubtask, draftTask, emptyDraft, fail, ignoreField, warn, type DraftTask, type ImportDraft } from './draft.js';
@@ -79,7 +82,19 @@ export function parseAwmJson(content: string, _options: ImportOptions = {}): Imp
       warn(draft, 'Empty title, task skipped', row);
       return;
     }
-    draft.tasks.push(mapTask(t, row));
+    const task = mapTask(t, row);
+    if (task.dueDate !== null && !DueDate.safeParse(task.dueDate).success) {
+      warn(draft, `Due date "${task.dueDate}" is not YYYY-MM-DD: dropped`, row);
+      task.dueDate = null;
+    }
+    draft.tasks.push(task);
+  });
+  (head.data.relations ?? []).forEach((r, i) => {
+    if (!TASK_RELATION_KINDS.includes(r.kind as TaskRelationKind)) {
+      warn(draft, `Relation ${i + 1}: unknown kind "${r.kind}": dropped`);
+      return;
+    }
+    draft.relations.push({ from: r.from, to: r.to, kind: r.kind as TaskRelationKind });
   });
   return draft;
 }
@@ -99,6 +114,8 @@ function mapTask(t: ExportTask, row: number): DraftTask {
     labels: t.labels ?? [],
     milestone: emptyAsNull(t.milestone),
     blockedBy: t.blockedBy ?? [],
+    parentRef: emptyAsNull(t.parentRef),
+    dueDate: emptyAsNull(t.dueDate),
     notes: emptyAsNull(t.notes),
     noteEntries: (t.noteEntries ?? []).map((e) => ({
       body: e.body,

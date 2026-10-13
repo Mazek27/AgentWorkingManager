@@ -126,7 +126,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
   const projectExport = createProjectExportService(ctx, { projects });
-  const projectImport = createProjectImportService(ctx, { activity, labels, milestones, projects, tasks });
+  const projectImport = createProjectImportService(ctx, { activity, labels, milestones, projects, relations, tasks });
   const trash = createTrashService(ctx, { activity, projects });
   const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
   // Registers the outbox writer with activity.onRecorded.

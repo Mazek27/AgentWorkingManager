@@ -61,8 +61,10 @@ function normalised(env: ExportEnvelope) {
     labels: env.labels,
     milestones: env.milestones,
     counts: env.counts,
-    tasks: env.tasks.map(({ ref: _r, position: _p, createdAt: _c, updatedAt: _u, completedAt, assignee: _a, noteEntries, blockedBy, ...t }) => ({
+    relations: (env.relations ?? []).map((r) => ({ from: titleOf.get(r.from), to: titleOf.get(r.to), kind: r.kind })),
+    tasks: env.tasks.map(({ ref: _r, key: _k, position: _p, createdAt: _c, updatedAt: _u, completedAt, assignee: _a, noteEntries, blockedBy, parentRef, ...t }) => ({
       ...t,
+      parentRef: parentRef ? titleOf.get(parentRef) : null,
       completed: completedAt !== null,
       blockedBy: (blockedBy ?? []).map((r) => titleOf.get(r)),
       noteEntries: (noteEntries ?? []).map(({ createdAt: _t, ...e }) => e),
@@ -71,6 +73,71 @@ function normalised(env: ExportEnvelope) {
 }
 
 describe('projectImport awm-json', () => {
+  it('round-trips parent, due date and relations; keys are not copied', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'source' });
+    const epic = svc.tasks.create({ projectId: project.id, title: 'Epic' });
+    const child = svc.tasks.create({ projectId: project.id, title: 'Child', parentId: epic.id, dueDate: '2026-11-05' });
+    const dup = svc.tasks.create({ projectId: project.id, title: 'Dup' });
+    svc.relations.link(child.id, { kind: 'relates', targets: [epic.id] });
+    svc.relations.link(dup.id, { kind: 'duplicates', targets: [child.id] });
+    const exported = exportOf(project.id);
+    expect(exported.project?.key).toBeTruthy();
+    expect(exported.relations).toHaveLength(2);
+    const dest = target();
+    const result = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false));
+    expect(result).toMatchObject({ ok: true, counts: { parentLinks: 1, relationEdges: 2 } });
+    expect(result.warnings).toEqual([]);
+    expect(normalised(exportOf(dest.id))).toEqual(normalised(exported));
+    const back = exportOf(dest.id);
+    const newChild = back.tasks.find((t) => t.title === 'Child')!;
+    expect(newChild.dueDate).toBe('2026-11-05');
+    expect(newChild.parentRef).toBe(back.tasks.find((t) => t.title === 'Epic')!.ref);
+    expect(newChild.key).toMatch(/-\d+$/);
+    expect(newChild.key).not.toBe(exported.tasks.find((t) => t.title === 'Child')!.key);
+    expect(back.relations).toContainEqual({ from: back.tasks.find((t) => t.title === 'Dup')!.ref, to: newChild.ref, kind: 'duplicates' });
+  });
+
+  it('drops unknown parent refs and relation edges with warnings; a bad due date is dropped', () => {
+    const dest = target();
+    const file = envelope(
+      [
+        { ref: 'a', title: 'A', status: 'todo', parentRef: 'ghost', dueDate: 'tomorrow' },
+        { ref: 'b', title: 'B', status: 'todo', parentRef: 'a', dueDate: '2026-12-24' },
+      ],
+      {
+        relations: [
+          { from: 'a', to: 'b', kind: 'relates' },
+          { from: 'b', to: 'a', kind: 'relates' },
+          { from: 'a', to: 'ghost', kind: 'relates' },
+          { from: 'a', to: 'b', kind: 'weird' },
+        ],
+      },
+    );
+    const dry = svc.projectImport.run(dest.id, req(file, true));
+    expect(dry).toMatchObject({ ok: true, counts: { parentLinks: 1, relationEdges: 1 } });
+    const messages = dry.warnings.map((w) => w.message);
+    expect(messages).toContain('Unknown parent ref "ghost": dropped');
+    expect(messages.some((m) => m.includes('Due date "tomorrow"'))).toBe(true);
+    expect(messages.some((m) => m.includes('2 relations dropped'))).toBe(true);
+    expect(messages.some((m) => m.includes('unknown kind "weird"'))).toBe(true);
+    expect(messages.some((m) => m.startsWith('Ignored fields'))).toBe(false);
+    expect(svc.tasks.list(dest.id)).toHaveLength(0);
+    const real = svc.projectImport.run(dest.id, req(file, false));
+    expect(real.created?.tasks).toBe(2);
+    expect(exportOf(dest.id).tasks.find((t) => t.title === 'B')).toMatchObject({ dueDate: '2026-12-24' });
+  });
+
+  it('a parent cycle in the file is a conflict (nothing written) and an error on a dry run', () => {
+    const dest = target();
+    const file = envelope([
+      { ref: 'a', title: 'A', status: 'todo', parentRef: 'b' },
+      { ref: 'b', title: 'B', status: 'todo', parentRef: 'a' },
+    ]);
+    expect(svc.projectImport.run(dest.id, req(file, true)).ok).toBe(false);
+    expect(() => svc.projectImport.run(dest.id, req(file, false))).toThrow(ConflictError);
+    expect(svc.tasks.list(dest.id)).toHaveLength(0);
+  });
+
   it('round-trips an export into another project (refs remapped, blockedBy intact)', () => {
     const { project } = seedSource();
     const exported = svc.projectExport.render(project.id, 'json', { documents: true });
@@ -224,7 +291,7 @@ describe('projectImport awm-json', () => {
     );
     const result = svc.projectImport.run(dest.id, req(content, false));
     expect(result.ok).toBe(true);
-    expect(result.warnings[0]?.message).toBe('Ignored fields: customFields (1 task), parentRef (2 tasks), criteria (1 task), subtasks.due (1 task)');
+    expect(result.warnings[0]?.message).toBe('Ignored fields: customFields (1 task), criteria (1 task), subtasks.due (1 task)');
   });
 
   it('refuses unreadable files with InvalidInputError', () => {

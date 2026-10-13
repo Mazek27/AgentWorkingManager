@@ -25,6 +25,7 @@ import {
   type ImportRequest,
   type ImportResult,
   type LabelColor,
+  type TaskRelationKind,
 } from '@awm/shared';
 import { labels as labelsTable, milestones as milestonesTable, tasks as tasksTable } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
@@ -32,6 +33,7 @@ import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
 import { firstUnusedColor, type LabelsService } from './labels.js';
 import type { MilestonesService } from './milestones.js';
+import type { RelationsService } from './relations.js';
 import type { ProjectsService } from './projects.js';
 import { parseAwmJson } from './project-import/awm-json.js';
 import { parseCsvImport } from './project-import/csv-import.js';
@@ -73,10 +75,20 @@ interface PlannedTask {
   key: string;
   task: DraftTask;
   blockedByKeys: string[];
+  /** Batch key of the parent task; null = none. */
+  parentKey: string | null;
+}
+
+/** A relation edge between two planned tasks, by batch key. */
+interface PlannedRelation {
+  from: string;
+  to: string;
+  kind: TaskRelationKind;
 }
 
 interface Plan {
   tasks: PlannedTask[];
+  relations: PlannedRelation[];
   /** Label names to create (first-use order) with the colour to use. */
   labelsNew: { name: string; color?: LabelColor }[];
   labelsExisting: number;
@@ -99,6 +111,7 @@ export function createProjectImportService(
     labels: LabelsService;
     milestones: MilestonesService;
     projects: ProjectsService;
+    relations: RelationsService;
     tasks: TasksService;
   },
 ) {
@@ -214,7 +227,7 @@ export function createProjectImportService(
         if (keyOfRef.has(task.ref) || skippedRefs.has(task.ref)) errors.push({ row: task.row, message: `Duplicate ref "${task.ref}"` });
         else keyOfRef.set(task.ref, key);
       }
-      return { key, task, blockedByKeys: [] };
+      return { key, task, blockedByKeys: [], parentKey: null };
     });
     for (const p of planned) {
       const keys: string[] = [];
@@ -236,6 +249,47 @@ export function createProjectImportService(
       }
       if (keys.length > MAX_DEPENDENCIES) warnAt(p.task.row, `Blocked by more than ${MAX_DEPENDENCIES} tasks: only the first ${MAX_DEPENDENCIES} kept`);
       p.blockedByKeys = keys.slice(0, MAX_DEPENDENCIES);
+    }
+
+    // Parents: `parentRef` -> batch key; a ref the file does not hold (or that was skipped) is dropped with a warning.
+    // Cycles and the depth limit are the service's rules (409 / error of the dry run).
+    for (const p of planned) {
+      const ref = p.task.parentRef?.trim();
+      if (!ref) continue;
+      if (ref === p.task.ref) {
+        warnAt(p.task.row, 'A task cannot be its own parent: dropped');
+      } else if (skippedRefs.has(ref)) {
+        warnAt(p.task.row, `Parent "${ref}" is skipped: dropped`);
+      } else {
+        const key = keyOfRef.get(ref);
+        if (key === undefined) warnAt(p.task.row, `Unknown parent ref "${ref}": dropped`);
+        else p.parentKey = key;
+      }
+    }
+
+    // Relations (awm-json): edges to unknown / skipped refs, self edges, repeated pairs and a second original are dropped.
+    const relations: PlannedRelation[] = [];
+    const pairs = new Set<string>();
+    const hasOriginal = new Set<string>();
+    let relationsDropped = 0;
+    for (const r of draft.relations) {
+      const from = keyOfRef.get(r.from.trim());
+      const to = keyOfRef.get(r.to.trim());
+      if (from === undefined || to === undefined || from === to) {
+        relationsDropped++;
+        continue;
+      }
+      const pair = from < to ? `${from}|${to}` : `${to}|${from}`;
+      if (pairs.has(pair) || (r.kind === 'duplicates' && hasOriginal.has(from))) {
+        relationsDropped++;
+        continue;
+      }
+      pairs.add(pair);
+      if (r.kind === 'duplicates') hasOriginal.add(from);
+      relations.push({ from, to, kind: r.kind });
+    }
+    if (relationsDropped > 0) {
+      warnings.push({ message: `${plural(relationsDropped, 'relation')} dropped (unknown or skipped task, self or repeated pair, second original)` });
     }
 
     // Labels: existing (case-insensitive) or new (draft colour, else the next unused palette colour).
@@ -302,14 +356,14 @@ export function createProjectImportService(
       for (const p of planned) if (p.task.milestone !== null && dropMilestones.has(lower(p.task.milestone))) p.task.milestone = null;
     }
 
-    return { tasks: planned, labelsNew, labelsExisting, milestonesNew, milestonesExisting, duplicateTitles, skipped, warnings, errors };
+    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, duplicateTitles, skipped, warnings, errors };
   };
 
   /** Phase 2 body (inside `ctx.mutate`): labels, milestones, tasks, `project.imported`. */
   const write = (projectId: string, req: ImportRequest, plan: Plan, actor: Actor) => {
     const createdLabels = plan.labelsNew.map((l) => deps.labels.create(projectId, { name: l.name, ...(l.color ? { color: l.color } : {}) }, actor));
     const createdMilestones = plan.milestonesNew.map((m) => deps.milestones.create(projectId, m, actor));
-    const items: CreateTasksItem[] = plan.tasks.map(({ key, task, blockedByKeys }) => ({
+    const items: CreateTasksItem[] = plan.tasks.map(({ key, task, blockedByKeys, parentKey }) => ({
       key,
       title: task.title,
       ...(task.description !== null ? { description: task.description } : {}),
@@ -319,6 +373,8 @@ export function createProjectImportService(
       ...(task.labels.length > 0 ? { labels: task.labels } : {}),
       ...(task.milestone !== null ? { milestone: task.milestone } : {}),
       ...(blockedByKeys.length > 0 ? { blockedBy: blockedByKeys } : {}),
+      ...(parentKey !== null ? { parentId: parentKey } : {}),
+      ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
       ...(task.subtasks.length > 0
         ? { subtasks: task.subtasks.map((s) => ({ title: s.title, ...(s.estimate !== null ? { estimate: s.estimate } : {}), ...(s.model !== null ? { model: s.model } : {}) })) }
         : {}),
@@ -340,6 +396,9 @@ export function createProjectImportService(
       },
     }));
     const created = items.length > 0 ? deps.tasks.createMany({ projectId, tasks: items }, actor, { skipReviewGate: true, extras }).tasks : [];
+    // Relations after the insert, inside the same mutate; never `close` (the file's statuses are kept as they are).
+    const idOfKey = new Map(created.flatMap((t) => (t.key !== undefined ? [[t.key, t.id] as const] : [])));
+    for (const r of plan.relations) deps.relations.link(idOfKey.get(r.from)!, { kind: r.kind, targets: [idOfKey.get(r.to)!] }, actor);
     const subtasks = plan.tasks.reduce((n, p) => n + p.task.subtasks.length, 0);
     const fileName = req.options?.fileName;
     deps.activity.record({
@@ -396,6 +455,8 @@ export function createProjectImportService(
         milestonesNew: plan.milestonesNew.map((m) => m.name),
         milestonesExisting: plan.milestonesExisting,
         blockedByEdges: plan.tasks.reduce((n, p) => n + p.blockedByKeys.length, 0),
+        parentLinks: plan.tasks.filter((p) => p.parentKey !== null).length,
+        relationEdges: plan.relations.length,
         duplicateTitles: plan.duplicateTitles,
         skipped: plan.skipped,
       },
