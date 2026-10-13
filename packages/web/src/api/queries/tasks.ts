@@ -5,11 +5,14 @@ import type {
   BulkTasksResult,
   CloneTaskInput,
   CreateTaskInput,
+  LinkTasksInput,
+  LinkTasksResult,
   MoveTaskInput,
   TaskDetail,
   TaskFilter,
   TaskIndex,
   TaskPage,
+  TaskRelationEdge,
   TaskWithCounts,
   Trash,
   UpdateTaskInput,
@@ -169,6 +172,56 @@ export function useUpdateTask() {
       qc.setQueryData(keys.task(task.id), task);
     },
     onSettled: (_data, _err, vars) => invalidateTask(qc, vars.projectId, vars.id),
+  });
+}
+
+/** The project's stored relation edges (`GET /api/projects/:id/relations`, the Graph tab); refreshed by `task.changed`. */
+export function useTaskRelations(projectId: string) {
+  return useQuery({
+    queryKey: keys.taskRelations(projectId),
+    queryFn: () => apiFetch<TaskRelationEdge[]>(`/api/projects/${encodeURIComponent(projectId)}/relations`),
+  });
+}
+
+export interface LinkTasksVars extends LinkTasksInput {
+  id: string;
+  projectId: string;
+}
+
+/** `POST /api/tasks/:id/relations`: relates the task to each target, or marks it a duplicate (optionally closing it). */
+export function useLinkTasks() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, kind, targets, close }: LinkTasksVars) =>
+      apiFetch<LinkTasksResult>(`/api/tasks/${encodeURIComponent(id)}/relations`, {
+        method: 'POST',
+        ...jsonBody({ kind, targets, ...(close !== undefined ? { close } : {}) }),
+      }),
+    onSettled: (_data, _err, vars) => {
+      invalidateTask(qc, vars.projectId, vars.id);
+      for (const other of vars.targets) invalidateTask(qc, vars.projectId, other);
+    },
+  });
+}
+
+export interface UnlinkTaskVars {
+  id: string;
+  otherId: string;
+  projectId: string;
+}
+
+/** `DELETE /api/tasks/:id/relations/:otherId`: removes the relation between the two tasks. */
+export function useUnlinkTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, otherId }: UnlinkTaskVars) =>
+      apiFetch<LinkTasksResult>(`/api/tasks/${encodeURIComponent(id)}/relations/${encodeURIComponent(otherId)}`, {
+        method: 'DELETE',
+      }),
+    onSettled: (_data, _err, vars) => {
+      invalidateTask(qc, vars.projectId, vars.id);
+      invalidateTask(qc, vars.projectId, vars.otherId);
+    },
   });
 }
 

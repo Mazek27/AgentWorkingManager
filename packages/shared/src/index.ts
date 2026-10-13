@@ -14,7 +14,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 29 as const;
+export const AWM_PROTOCOL_VERSION = 31 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -408,9 +408,29 @@ export const AGENT_ROLES = ['planner', 'implementer', 'reviewer', 'other'] as co
 export const AgentRoleSchema = z.enum(AGENT_ROLES);
 export type AgentRole = z.infer<typeof AgentRoleSchema>;
 
-/** `PATCH /api/agents/:id` (CONTRACT "Agent roles"): sets (a role) or clears (null) the agent's role. */
-export const UpdateAgentInput = z.object({ role: AgentRoleSchema.nullable() });
+/**
+ * `PATCH /api/agents/:id` (CONTRACT "Agent roles", "Agent pause and stop"): sets (a role) or clears (null) the agent's
+ * role, and/or pauses (`paused: true`, optional `reason`) or resumes (`paused: false`) the agent. At least one of
+ * `role` / `paused` is required.
+ */
+export const UpdateAgentInput = z
+  .object({
+    role: AgentRoleSchema.nullable().optional(),
+    paused: z.boolean().optional(),
+    reason: z.string().max(500).nullable().optional(),
+  })
+  .refine((v) => v.role !== undefined || v.paused !== undefined, {
+    message: 'At least one of role or paused is required',
+  });
 export type UpdateAgentInput = z.infer<typeof UpdateAgentInput>;
+
+/** `POST /api/agents/:id/stop` (CONTRACT "Agent pause and stop"): asks the agent to release its task and end its turn. */
+export const StopAgentInput = z.object({ reason: z.string().max(500).optional() });
+export type StopAgentInput = z.infer<typeof StopAgentInput>;
+
+/** `POST /api/agents/:id/stop-ack` (CONTRACT "Agent pause and stop"): the agent confirms a stop request. */
+export const StopAckInput = z.object({ releasedTaskIds: z.array(z.string()) });
+export type StopAckInput = z.infer<typeof StopAckInput>;
 
 export const AgentSchema = z.object({
   id: Id,
@@ -431,8 +451,33 @@ export const AgentSchema = z.object({
    * else null. Cleared by the agent's next call (CONTRACT "Agent cleanup"); the row and its history stay.
    */
   removedAt: Timestamp.nullable(),
+  /** When a human paused this agent (CONTRACT "Agent pause and stop"), else null. Cleared by resume. */
+  pausedAt: Timestamp.nullable(),
+  /** The reason given when pausing; null = none. */
+  pauseReason: z.string().nullable(),
+  /** Name of the user who paused the agent; null = unknown. */
+  pausedBy: z.string().nullable(),
+  /** When a human asked this agent to stop, else null. Cleared by the agent's stop-ack, a cancel or a re-register. */
+  stopRequestedAt: Timestamp.nullable(),
+  /** The reason given with the stop request; null = none. */
+  stopReason: z.string().nullable(),
 });
 export type Agent = z.infer<typeof AgentSchema>;
+
+/**
+ * An agent's pause / stop state (CONTRACT "Agent pause and stop"), derived from its `Agent` row: the heartbeat body
+ * and the `agentControl` field of MCP results.
+ */
+export const AgentControlSchema = z.object({
+  paused: z.boolean(),
+  pauseReason: z.string().nullable(),
+  pausedBy: z.string().nullable(),
+  pausedAt: Timestamp.nullable(),
+  stopRequested: z.boolean(),
+  stopReason: z.string().nullable(),
+  stopRequestedAt: Timestamp.nullable(),
+});
+export type AgentControl = z.infer<typeof AgentControlSchema>;
 
 // ---------------------------------------------------------------------------
 // Subtask effort (CONTRACT "Subtask effort")
@@ -592,6 +637,11 @@ export const TaskSchema = z.object({
   parentId: Id.nullable(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
   dueDate: DueDate.nullable(),
+  /**
+   * The sprint this task is planned into (CONTRACT "Sprints"), else null = backlog. Cleared when the sprint is
+   * deleted. MCP results omit it while null.
+   */
+  sprintId: Id.nullable(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -659,6 +709,7 @@ export const VIEW_QUERY_KEYS = [
   'q',
   'agent',
   'milestone',
+  'sprint',
   'priority',
   'label',
   'role',
@@ -730,6 +781,24 @@ export const MAX_DEPENDENCIES = 20;
 export const MAX_TASK_DEPTH = 5;
 
 /**
+ * Kinds of a non-blocking task relation (CONTRACT "Task relations"): `relates` (symmetric) or `duplicates` (stored from
+ * the duplicate to the original).
+ */
+export const TASK_RELATION_KINDS = ['relates', 'duplicates'] as const;
+export const TaskRelationKindSchema = z.enum(TASK_RELATION_KINDS);
+export type TaskRelationKind = z.infer<typeof TaskRelationKindSchema>;
+
+/** A relation as seen from one task: `relates`, `duplicates` (this task is the duplicate) or `duplicatedBy`. */
+export const TASK_RELATION_SIDES = ['relates', 'duplicates', 'duplicatedBy'] as const;
+export const TaskRelationSideSchema = z.enum(TASK_RELATION_SIDES);
+export type TaskRelationSide = z.infer<typeof TaskRelationSideSchema>;
+
+/** Max live relations per task (either direction, any kind). */
+export const MAX_RELATIONS_PER_TASK = 50;
+/** Max targets per `link_tasks` / `unlink_tasks` call. */
+export const MAX_RELATION_TARGETS = 20;
+
+/**
  * A task list item (REST task lists, the trash, MCP `list_tasks`, `register_agent` claimableTasks): the task without
  * its `notes` text (lists stay small; the notes come only with the detail, `GET /api/tasks/:id` / `get_task`), plus
  * `hasNotes` and the derived list fields.
@@ -787,6 +856,11 @@ export const ACTIVITY_TYPES = [
   'agent.removed',
   'agent.restored',
   'agent.role_changed',
+  'agent.paused',
+  'agent.unpaused',
+  'agent.stop_requested',
+  'agent.stop_cancelled',
+  'agent.stop_acknowledged',
   'task.orphaned',
   'question.asked',
   'question.answered',
@@ -836,6 +910,12 @@ export const ACTIVITY_TYPES = [
   'project.member_removed',
   'project.member_role_changed',
   'project.visibility_changed',
+  'task.relations_changed',
+  'sprint.created',
+  'sprint.updated',
+  'sprint.started',
+  'sprint.completed',
+  'sprint.deleted',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -957,6 +1037,13 @@ export const TaskRefSchema = z.object({
   status: StatusSchema,
 });
 export type TaskRef = z.infer<typeof TaskRefSchema>;
+
+/** A related task on the detail (CONTRACT "Task relations"): the other task plus the relation seen from this task. */
+export const TaskRelationRefSchema = TaskRefSchema.extend({
+  relation: TaskRelationSideSchema,
+  createdAt: Timestamp,
+});
+export type TaskRelationRef = z.infer<typeof TaskRelationRefSchema>;
 
 // ---------------------------------------------------------------------------
 // Project notes (durable project memory, CONTRACT "Project notes")
@@ -1173,6 +1260,148 @@ export type MilestoneForecast = z.infer<typeof MilestoneForecastSchema>;
 /** Compact forecast fields (MCP `list_milestones`, overview tile). */
 export const MilestoneForecastSummarySchema = MilestoneForecastSchema.pick({ etaDate: true, risk: true, uncertain: true });
 export type MilestoneForecastSummary = z.infer<typeof MilestoneForecastSummarySchema>;
+
+// ---------------------------------------------------------------------------
+// Sprints (time boxes per project: planned -> active -> completed, CONTRACT "Sprints")
+// ---------------------------------------------------------------------------
+
+export const SPRINT_STATES = ['planned', 'active', 'completed'] as const;
+export const SprintStateSchema = z.enum(SPRINT_STATES);
+export type SprintState = z.infer<typeof SprintStateSchema>;
+
+/** Length of a sprint created without an end date (days, start day included). */
+export const SPRINT_DEFAULT_DAYS = 14;
+/** Max sprints per project (all states). */
+export const MAX_SPRINTS_PER_PROJECT = 200;
+/** Names a sprint cannot have: they are filter values (`sprint=none|active`) or mean "no sprint". */
+export const SPRINT_RESERVED_NAMES = ['none', 'active', 'backlog'] as const;
+
+/** Sprint name: free text, trimmed; unique per project case-insensitively; not a reserved name (case-insensitive). */
+export const SprintName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .refine((n) => !(SPRINT_RESERVED_NAMES as readonly string[]).includes(n.toLowerCase()), {
+    message: `sprint name cannot be ${SPRINT_RESERVED_NAMES.join(' / ')}`,
+  });
+/** Sprint start / end date `YYYY-MM-DD` (no time zone); compared as a string. */
+export const SprintDate = z.iso.date();
+/** A sprint by name (case-insensitive), or `active` for the project's active sprint (task create / update). */
+export const SprintRef = z.string().trim().min(1).max(80);
+
+/**
+ * Task counts and estimate sums of a sprint: its live tasks (deleted excluded, archived included). Minutes via
+ * `estimateMinutes` (sizes through ESTIMATE_SIZE_MINUTES); unestimated tasks count only in the counts.
+ */
+export const SprintStatsSchema = z.object({
+  total: z.number().int().nonnegative(),
+  done: z.number().int().nonnegative(),
+  /** total - done (status != done). */
+  open: z.number().int().nonnegative(),
+  /** Sum of the estimates of all tasks. */
+  estimatedMinutes: z.number().int().nonnegative(),
+  /** Sum of the estimates of the done tasks (velocity). */
+  doneMinutes: z.number().int().nonnegative(),
+  /** Tasks without an estimate. */
+  unestimated: z.number().int().nonnegative(),
+});
+export type SprintStats = z.infer<typeof SprintStatsSchema>;
+
+/** What `complete` does with the open tasks: to the backlog, keep them in the completed sprint, or move them. */
+export const SPRINT_CARRY_OVER = ['backlog', 'keep', 'move'] as const;
+export const SprintCarryOverSchema = z.enum(SPRINT_CARRY_OVER);
+export type SprintCarryOver = z.infer<typeof SprintCarryOverSchema>;
+
+/** Stats snapshot frozen at completion (taken before the open tasks are carried over). */
+export const SprintCompletedStatsSchema = SprintStatsSchema.extend({
+  /** Open tasks at completion. */
+  carriedOver: z.number().int().nonnegative(),
+  openTasks: SprintCarryOverSchema,
+  /** The sprint the open tasks moved to (`openTasks: move`), else null. */
+  toSprintId: Id.nullable(),
+});
+export type SprintCompletedStats = z.infer<typeof SprintCompletedStatsSchema>;
+
+export const SprintSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  goal: z.string().nullable(),
+  /** `YYYY-MM-DD`. */
+  startDate: z.string(),
+  /** `YYYY-MM-DD`, >= startDate. */
+  endDate: z.string(),
+  state: SprintStateSchema,
+  startedAt: Timestamp.nullable(),
+  completedAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Sprint = z.infer<typeof SprintSchema>;
+
+/**
+ * Sprint as listed (`GET /api/projects/:id/sprints`): `stats` are live for planned / active sprints and the frozen
+ * snapshot for completed ones; `completedStats` is the snapshot (null until completed).
+ */
+export const SprintWithStatsSchema = SprintSchema.extend({
+  stats: SprintStatsSchema,
+  completedStats: SprintCompletedStatsSchema.nullable(),
+});
+export type SprintWithStats = z.infer<typeof SprintWithStatsSchema>;
+
+/** `POST /api/projects/:id/sprints`; dates default (CONTRACT "Sprints"); `endDate` >= `startDate`. */
+export const CreateSprintInput = z
+  .object({
+    name: SprintName,
+    goal: z.string().max(2000).optional(),
+    startDate: SprintDate.optional(),
+    endDate: SprintDate.optional(),
+  })
+  .refine((s) => s.startDate === undefined || s.endDate === undefined || s.endDate >= s.startDate, {
+    message: 'endDate must not be before startDate',
+    path: ['endDate'],
+  });
+export type CreateSprintInput = z.infer<typeof CreateSprintInput>;
+
+/** `PATCH /api/sprints/:id`; `goal: null` clears it. Planned / active sprints only (completed = read-only). */
+export const UpdateSprintInput = z.object({
+  name: SprintName.optional(),
+  goal: z.string().max(2000).nullable().optional(),
+  startDate: SprintDate.optional(),
+  endDate: SprintDate.optional(),
+});
+export type UpdateSprintInput = z.infer<typeof UpdateSprintInput>;
+
+/** `POST /api/sprints/:id/complete`: `move` needs `toSprintId` (a planned sprint of the same project). */
+export const CompleteSprintInput = z
+  .object({
+    openTasks: SprintCarryOverSchema,
+    toSprintId: Id.optional(),
+  })
+  .refine((c) => c.openTasks !== 'move' || c.toSprintId !== undefined, {
+    message: 'toSprintId is required when openTasks is move',
+    path: ['toSprintId'],
+  });
+export type CompleteSprintInput = z.infer<typeof CompleteSprintInput>;
+
+/** `POST /api/sprints/:id/complete` result: the completed sprint and the ids of the tasks moved out of it. */
+export const CompleteSprintResultSchema = z.object({
+  sprint: SprintWithStatsSchema,
+  moved: z.array(Id),
+});
+export type CompleteSprintResult = z.infer<typeof CompleteSprintResultSchema>;
+
+/** MCP `set_sprint` (upsert by name): `goal` omitted = keep, `null` = clear; `start: true` starts it. */
+export const SetSprintInput = z.object({
+  projectId: Id,
+  name: SprintName,
+  goal: z.string().max(2000).nullable().optional(),
+  startDate: SprintDate.optional(),
+  endDate: SprintDate.optional(),
+  start: z.boolean().optional(),
+});
+export type SetSprintInput = z.infer<typeof SetSprintInput>;
 
 // ---------------------------------------------------------------------------
 // Recurring tasks (per-project cron schedules that create a task per run, CONTRACT "Recurring tasks")
@@ -1674,6 +1903,11 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   blockedByTasks: z.array(TaskRefSchema),
   /** Dependents: tasks that wait on this one. */
   blocks: z.array(TaskRefSchema),
+  /**
+   * Non-blocking relations with live tasks (CONTRACT "Task relations"): relates first, then duplicates (the original),
+   * then duplicatedBy; by createdAt within each.
+   */
+  relations: z.array(TaskRelationRefSchema),
   /** Questions to the human about this task, newest first. */
   questions: z.array(QuestionSchema),
   /**
@@ -1703,6 +1937,78 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   children: z.array(TaskRefSchema),
 });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
+
+// ---------------------------------------------------------------------------
+// Task relations (CONTRACT "Task relations")
+// ---------------------------------------------------------------------------
+
+/**
+ * One stored relation (`GET /api/projects/:id/relations`, the Graph tab). `relates`: taskId is the side it was created
+ * from; `duplicates`: taskId is the duplicate and relatedTaskId the original.
+ */
+export const TaskRelationEdgeSchema = z.object({
+  taskId: Id,
+  relatedTaskId: Id,
+  kind: TaskRelationKindSchema,
+  createdAt: Timestamp,
+});
+export type TaskRelationEdge = z.infer<typeof TaskRelationEdgeSchema>;
+
+/**
+ * `POST /api/tasks/:id/relations` / MCP `link_tasks`: relate the task to each target. `duplicates` takes exactly one
+ * target (the original); `close: true` (only with `duplicates`) also sets the task to done.
+ */
+export const LinkTasksInput = z
+  .object({
+    kind: TaskRelationKindSchema,
+    targets: z.array(Id).min(1).max(MAX_RELATION_TARGETS),
+    close: z.boolean().optional(),
+  })
+  .refine((v) => v.kind !== 'duplicates' || v.targets.length === 1, {
+    message: 'duplicates takes exactly one target (the original)',
+    path: ['targets'],
+  })
+  .refine((v) => v.close === undefined || v.kind === 'duplicates', {
+    message: 'close is only allowed with kind "duplicates"',
+    path: ['close'],
+  });
+export type LinkTasksInput = z.infer<typeof LinkTasksInput>;
+
+/** MCP `unlink_tasks` (REST: `DELETE /api/tasks/:id/relations/:otherId`): remove the relation with each target. */
+export const UnlinkTasksInput = z.object({
+  targets: z.array(Id).min(1).max(MAX_RELATION_TARGETS),
+});
+export type UnlinkTasksInput = z.infer<typeof UnlinkTasksInput>;
+
+/** Result of link / unlink: the task's relations after the call and what changed. */
+export const LinkTasksResultSchema = z.object({
+  taskId: Id,
+  relations: z.array(TaskRelationRefSchema),
+  added: z.number().int().nonnegative(),
+  removed: z.number().int().nonnegative(),
+  /** True when this call moved the task to done (`close: true`). */
+  closed: z.boolean(),
+});
+export type LinkTasksResult = z.infer<typeof LinkTasksResultSchema>;
+
+/** One changed relation in a `task.relations_changed` payload, seen from the activity row's own task. */
+export const RelationChangeSchema = z.object({
+  taskId: Id,
+  title: z.string(),
+  relation: TaskRelationSideSchema,
+});
+export type RelationChange = z.infer<typeof RelationChangeSchema>;
+
+/**
+ * Payload of `task.relations_changed`. `mirror: true` marks the copy on the other task of the change (not delivered to
+ * webhooks: one action, one delivery).
+ */
+export const TaskRelationsChangedPayloadSchema = z.object({
+  added: z.array(RelationChangeSchema),
+  removed: z.array(RelationChangeSchema),
+  mirror: z.literal(true).optional(),
+});
+export type TaskRelationsChangedPayload = z.infer<typeof TaskRelationsChangedPayloadSchema>;
 
 // ---------------------------------------------------------------------------
 // Inputs (shared by MCP tools and REST)
@@ -1761,6 +2067,15 @@ export const RegisterAgentResultSchema = z.object({
   projectName: z.string(),
   /** The agent's stored role after this call (CONTRACT "Agent roles"); null = none. */
   role: AgentRoleSchema.nullable(),
+  /**
+   * A human paused this agent (CONTRACT "Agent pause and stop"): start no work and claim nothing until resumed; tell
+   * the user. `pauseReason` = the human's reason (null = none).
+   */
+  paused: z.boolean(),
+  pauseReason: z.string().nullable(),
+  /** A human asked this agent to stop: record your state, release_task with a note and end your turn. */
+  stopRequested: z.boolean(),
+  stopReason: z.string().nullable(),
   protocolVersion: z.number().int(),
   /** Present only when the client's protocol differs from the server's; relay it to the user once. */
   protocolNotice: z.string().optional(),
@@ -1859,7 +2174,7 @@ export const ListTasksInput = z.object({
     .min(1)
     .max(50)
     .optional()
-    .describe('Only the direct children of this parent task (task id), or "none" for top-level tasks.'),
+    .describe('Only the direct children of this parent task (task id or task key AWM-12), or "none" for top-level tasks.'),
   due: z
     .enum(['overdue', 'soon', 'none', 'any'])
     .optional()
@@ -1996,6 +2311,8 @@ export const TaskFilterBaseSchema = z.object({
   agent: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
   /** A milestone id, or `none` for tasks without a milestone. */
   milestone: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), Id]).optional()),
+  /** A sprint id, `none` for the backlog (no sprint), or `active` for the active sprint (matches nothing when none). */
+  sprint: z.preprocess(emptyAsAbsent, z.union([z.literal('none'), z.literal('active'), Id]).optional()),
   /** One priority or a comma list (`p0,p1`, OR within the list). */
   priority: PriorityList,
   /** `none` (tasks without labels), or one label id / a comma list of ids (tasks carrying any of them). */
@@ -2191,6 +2508,10 @@ export const CreateTaskInput = z.object({
   milestoneId: Id.optional(),
   /** Milestone to file the task under, by name (case-insensitive); wins over `milestoneId` when both are given. */
   milestone: MilestoneName.optional(),
+  /** Sprint to plan the task into, by id (UI / REST); omitted = backlog. */
+  sprintId: Id.optional(),
+  /** Sprint by name (case-insensitive) or `active`; wins over `sprintId` when both are given. */
+  sprint: SprintRef.optional(),
   /** `p0` urgent | `p1` high | `p2` normal (default) | `p3` low. */
   priority: PrioritySchema.optional(),
   /** Label names (case-insensitive; must exist in the project); win over `labelIds` when both are given. */
@@ -2294,6 +2615,10 @@ export const UpdateTaskInput = z.object({
   milestoneId: Id.nullable().optional(),
   /** Moves the task to a milestone by name (case-insensitive); `null` removes it. Wins over `milestoneId`. */
   milestone: MilestoneName.nullable().optional(),
+  /** Moves the task to a sprint by id; `null` moves it to the backlog. */
+  sprintId: Id.nullable().optional(),
+  /** Moves the task to a sprint by name (case-insensitive) or `active`; `null` = backlog. Wins over `sprintId`. */
+  sprint: SprintRef.nullable().optional(),
   /** `p0` urgent | `p1` high | `p2` normal | `p3` low. */
   priority: PrioritySchema.optional(),
   /** REPLACES the task's labels by name (case-insensitive; `[]` clears). Wins over `labelIds`. */
@@ -2321,7 +2646,11 @@ export const BulkTaskPatch = z
     assignedAgentId: Id.nullable().optional(),
     /** Moves every task to this milestone (id); `null` removes them from their milestone. */
     milestoneId: Id.nullable().optional(),
+    /** Moves every task to this sprint (id); `null` moves them to the backlog. */
+    sprintId: Id.nullable().optional(),
     estimate: EstimateSchema.nullable().optional(),
+    /** Sets every task's due date (`YYYY-MM-DD`); `null` clears it. */
+    dueDate: DueDate.nullable().optional(),
     /** true archives (every task must be, or become, done), false unarchives. */
     archived: z.boolean().optional(),
     /** Label ids to add to every task (a task over the label cap is a 409). */
@@ -3527,6 +3856,7 @@ export const ServerEventSchema = z.object({
     'message.changed',
     'template.changed',
     'milestone.changed',
+    'sprint.changed',
     'label.changed',
     'view.changed',
     'webhook.changed',
@@ -3912,6 +4242,12 @@ export const ProjectDigestSchema = z.object({
       agentName: z.string().nullable(),
     }),
   ),
+  /** The active sprint at generation time (`daysLeft` in UTC days, end day included), else null. */
+  activeSprint: z
+    .object({ name: z.string(), startDate: SprintDate, endDate: SprintDate, daysLeft: z.number().int().nonnegative(), stats: SprintStatsSchema })
+    .nullable(),
+  /** Sprints completed in the window, with their frozen stats. */
+  completedSprints: DigestSection(z.object({ name: z.string(), completedAt: Timestamp, stats: SprintCompletedStatsSchema })),
   /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
   agents: DigestSection(
     z.object({

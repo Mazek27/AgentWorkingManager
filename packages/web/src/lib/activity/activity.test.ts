@@ -76,6 +76,33 @@ describe('describeActivity (milestones)', () => {
   });
 });
 
+describe('describeActivity (sprints)', () => {
+  it('describes create, update, start, complete and delete', () => {
+    expect(describeActivity(row('sprint.created', { name: 'S1', startDate: '2026-10-13', endDate: '2026-10-26' }))).toBe(
+      'created sprint "S1" (2026-10-13 to 2026-10-26)',
+    );
+    expect(describeActivity(row('sprint.updated', { name: 'S1', changed: ['goal'] }))).toBe('updated sprint "S1" (goal)');
+    expect(describeActivity(row('sprint.started', { name: 'S1' }))).toBe('started sprint "S1"');
+    const stats = (over: Record<string, unknown>) => ({ total: 5, done: 3, carriedOver: 2, openTasks: 'backlog', ...over });
+    expect(describeActivity(row('sprint.completed', { name: 'S1', stats: stats({}) }))).toBe(
+      'completed sprint "S1" (3/5 tasks done, 2 open tasks moved to the backlog)',
+    );
+    expect(describeActivity(row('sprint.completed', { name: 'S1', stats: stats({ openTasks: 'keep' }) }))).toBe(
+      'completed sprint "S1" (3/5 tasks done, 2 open tasks kept)',
+    );
+    expect(describeActivity(row('sprint.completed', { name: 'S1', stats: stats({ openTasks: 'move' }), toSprint: 'S2' }))).toBe(
+      'completed sprint "S1" (3/5 tasks done, 2 open tasks moved to "S2")',
+    );
+    expect(describeActivity(row('sprint.completed', { name: 'S1', stats: stats({ done: 5, carriedOver: 0 }) }))).toBe(
+      'completed sprint "S1" (5/5 tasks done)',
+    );
+    expect(describeActivity(row('sprint.deleted', { name: 'S1', detachedTasks: 0 }))).toBe('deleted sprint "S1"');
+    expect(describeActivity(row('sprint.deleted', { name: 'S1', detachedTasks: 1 }))).toBe(
+      'deleted sprint "S1" (1 task moved to the backlog)',
+    );
+  });
+});
+
 describe('describeActivity (decisions)', () => {
   const adr = { number: 3, title: 'Use SQLite' };
 
@@ -220,6 +247,19 @@ describe('describeActivity (time travel)', () => {
     expect(actorLabel(row('project.restored', { at, changes: 1 }))).toBe('You');
     expect(describeActivity(row('task.restored', { title: 'A', via: 'restore' }))).toBe('restored task "A" (board restore)');
     expect(describeActivity(row('task.linked', { externalRef: 'github:octo/demo#4', via: 'export' }))).not.toContain('board restore');
+  });
+});
+
+describe('describeActivity (relations)', () => {
+  const ch = (title: string, relation: string) => ({ taskId: 'x', title, relation });
+  it('describes a single change', () => {
+    expect(describeActivity(row('task.relations_changed', { added: [ch('Twin', 'duplicates')], removed: [] }))).toBe('marked as duplicate of "Twin"');
+    expect(describeActivity(row('task.relations_changed', { added: [ch('Twin', 'duplicatedBy')], removed: [], mirror: true }))).toBe('"Twin" marked as a duplicate of this task');
+    expect(describeActivity(row('task.relations_changed', { added: [ch('Twin', 'relates')], removed: [] }))).toBe('related to "Twin"');
+    expect(describeActivity(row('task.relations_changed', { added: [], removed: [ch('Twin', 'relates')] }))).toBe('removed relation to "Twin"');
+  });
+  it('summarises several changes', () => {
+    expect(describeActivity(row('task.relations_changed', { added: [ch('A', 'relates'), ch('B', 'relates')], removed: [ch('C', 'relates')] }))).toBe('added 2 relations, removed 1');
   });
 });
 
