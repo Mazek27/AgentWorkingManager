@@ -3,7 +3,7 @@ import { LINK_LIMITS, TaskDetailSchema, type GithubStatus, type ServerEvent } fr
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { GitHubError, type GhPullRequest, type GitHubClient } from '../github/client.js';
+import { GitHubError, type GhPullListItem, type GitHubClient } from '../github/client.js';
 import { createServices, type Services } from './index.js';
 import { clearRateLimitPause, prKeyMatches, rateLimitedUntil } from './pr-key-sync.js';
 
@@ -12,7 +12,7 @@ let sqlite: ReturnType<typeof openDb>['sqlite'];
 /** In-memory GitHub PR list per repo with an ETag; records whether a call happened inside a transaction. */
 function fakeGitHub() {
   const state = {
-    prs: new Map<string, GhPullRequest[]>(),
+    prs: new Map<string, GhPullListItem[]>(),
     etag: 'W/"v1"',
     fail: new Map<string, Error>(),
     status: { enabled: true, configured: true, tokenSource: 'env', reason: null } as GithubStatus,
@@ -60,7 +60,7 @@ afterEach(() => {
 
 const REPO = 'octo/demo';
 const prUrl = (n: number, repo = REPO) => `https://github.com/${repo}/pull/${n}`;
-const pr = (number: number, headRef: string, title = 'Some change', repo = REPO): GhPullRequest => ({
+const pr = (number: number, headRef: string, title = 'Some change', repo = REPO): GhPullListItem => ({
   number,
   title,
   url: prUrl(number, repo),
@@ -68,7 +68,7 @@ const pr = (number: number, headRef: string, title = 'Some change', repo = REPO)
   state: 'open',
   draft: false,
 });
-const setPrs = (...prs: GhPullRequest[]) => gh.state.prs.set(REPO, prs);
+const setPrs = (...prs: GhPullListItem[]) => gh.state.prs.set(REPO, prs);
 
 /** Project AWM on octo/demo with tasks AWM-1..AWM-n. */
 const setup = (n = 3, over: { key?: string; githubRepo?: string | null; name?: string } = {}) => {
@@ -294,6 +294,16 @@ describe('prKeySync.syncAll', () => {
     gh.state.status = { enabled: false, configured: false, tokenSource: null, reason: 'disabled' };
     expect(await svc.prKeySync.syncAll()).toMatchObject({ synced: 0, stopped: 'unavailable' });
     expect(gh.client.listPullRequests).not.toHaveBeenCalled();
+  });
+
+  it('an aborted signal (shutdown) stops the run before any DB access or GitHub call', async () => {
+    const a = setup(1, { key: 'AWM' });
+    setPrs(pr(1, 'awm-1'));
+    const ac = new AbortController();
+    ac.abort();
+    expect(await svc.prKeySync.syncAll(Date.now(), { signal: ac.signal })).toMatchObject({ synced: 0, stopped: 'aborted' });
+    expect(gh.client.listPullRequests).not.toHaveBeenCalled();
+    expect(svc.tasks.get(a.tasks[0]!.id)?.prs).toEqual([]);
   });
 
   it('stops on a rate limit and stays paused until the reset', async () => {

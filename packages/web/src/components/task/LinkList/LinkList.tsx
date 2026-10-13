@@ -1,4 +1,4 @@
-import type { Links, PrSource } from '@awm/shared';
+import type { Links, PrSource, PrStatus } from '@awm/shared';
 import { Card } from '@/components/ui/Card';
 import { useEditorPrefs } from '@/hooks/useEditorPrefs';
 import { linkRows } from '@/lib/links/links';
@@ -17,6 +17,11 @@ export interface LinkListProps extends Links {
   prSources?: PrSource[];
   /** Adds an unlink button per PR chip. */
   onRemovePr?: (url: string) => void;
+  /** Status chip per PR (state + CI, `TaskDetail.prStatuses`); omitted = none (GitHub not configured). */
+  prStatuses?: readonly PrStatus[];
+  /** Adds a Refresh button to the PR group (refetch the status from GitHub). */
+  onRefreshPrs?: () => void;
+  refreshingPrs?: boolean;
   /** Link targets: files open in the editor chosen in Settings → Editor (needs `rootPath`), commits on the repo (`repoUrl` / `githubRepo`). */
   project: LinkProject | undefined;
   /** Adds an unlink button per row. */
@@ -49,6 +54,9 @@ export function LinkList({
   project,
   onRemove,
   onRemovePr,
+  prStatuses,
+  onRefreshPrs,
+  refreshingPrs = false,
   onAdd,
   removing = false,
   idPrefix = 'links',
@@ -62,7 +70,18 @@ export function LinkList({
   );
   return (
     <div className="space-y-2.5 text-sm">
-      {prs && prs.length > 0 && <PrChips prs={prs} prSources={prSources} idPrefix={idPrefix} onRemove={onRemovePr} removing={removing} />}
+      {prs && prs.length > 0 && (
+        <PrChips
+          prs={prs}
+          prSources={prSources}
+          idPrefix={idPrefix}
+          onRemove={onRemovePr}
+          removing={removing}
+          statuses={prStatuses}
+          onRefresh={onRefreshPrs}
+          refreshing={refreshingPrs}
+        />
+      )}
       {rows.length === 0 ? (
         <p className="text-sm text-muted">{EMPTY_TEXT[kind ?? 'all']}</p>
       ) : (

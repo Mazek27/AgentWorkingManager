@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
+import { stream } from 'hono/streaming';
 import {
   ArchiveDoneInput,
   CreateDecisionInput,
+  CreateFieldInput,
   CreateLabelInput,
   CreateViewInput,
   UpdateViewInput,
@@ -10,6 +12,7 @@ import {
   CreateSprintInput,
   CreateScheduleInput,
   ListDecisionsQuery,
+  ListFieldsQuery,
   CreateTasksBody,
   BulkDeleteTasksInput,
   BulkUpdateTasksInput,
@@ -17,6 +20,8 @@ import {
   CreateWebhookInput,
   DigestQuery,
   ExportQuery,
+  ExportTasksQuery,
+  ImportRequest,
   ListAgentsQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
@@ -44,6 +49,7 @@ import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import { renderDigestMarkdown } from '../../services/digest-markdown.js';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
+import { contentDisposition } from './documents.js';
 import { ValidationError } from '../errors.js';
 import { parseBody, parseQuery } from '../validate.js';
 
@@ -155,6 +161,14 @@ export function projectRoutes(s: Services) {
   });
 
   /** Labels of the project, by name, with live task counts (CONTRACT "Labels"). */
+  /** Custom field definitions of the project in position order (CONTRACT "Custom fields"). */
+  app.get('/:id/fields', (c) => c.json(s.fields.list(c.req.param('id'), parseQuery(c, ListFieldsQuery))));
+
+  app.post('/:id/fields', async (c) => {
+    const input = await parseBody(c, CreateFieldInput);
+    return c.json(s.fields.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
   app.get('/:id/labels', (c) => c.json(s.labels.list(c.req.param('id'))));
 
   app.post('/:id/labels', async (c) => {
@@ -312,6 +326,37 @@ export function projectRoutes(s: Services) {
     }
     c.header('Cache-Control', 'no-store');
     return c.json(changelog);
+  });
+
+  /**
+   * Full task export, streamed (CONTRACT "Export and import"); read-only. 400 bad query, 404 unknown project (answered
+   * before any byte is sent). Not served over the WebSocket.
+   */
+  app.get('/:id/export/tasks', (c) => {
+    const { format, scope, includeArchived, documents } = parseQuery(c, ExportTasksQuery);
+    const opts = { scope, includeArchived, documents };
+    const resolved = s.projectExport.refs(c.req.param('id'), opts);
+    const slug = resolved.project.name.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '') || 'project';
+    const day = new Date().toISOString().slice(0, 10);
+    c.header('Content-Type', format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+    c.header('Content-Disposition', contentDisposition(`${slug}-${scope}-${day}.${format}`));
+    c.header('Cache-Control', 'no-store');
+    return stream(c, async (out) => {
+      for (const piece of s.projectExport.chunks(resolved.project.id, format, opts, resolved)) {
+        if (out.aborted) return;
+        await out.write(piece);
+      }
+    });
+  });
+
+  /**
+   * Task import (CONTRACT "Export and import"): `{source, content, dryRun, options}` -> 200 `ImportResult` for both
+   * modes. 400 unreadable file / row errors on a real run, 404 unknown project, 409 service rule (label cap, cycle),
+   * 413 over `AWM_IMPORT_MAX_BYTES` (the body limit of this path).
+   */
+  app.post('/:id/import', async (c) => {
+    const input = await parseBody(c, ImportRequest);
+    return c.json(s.projectImport.run(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Periodic digest report (CONTRACT "Project digest"); read-only. 400 bad query, 404 unknown project. */

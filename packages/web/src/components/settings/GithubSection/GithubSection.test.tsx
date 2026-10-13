@@ -18,6 +18,7 @@ const project: Project = {
   wipLimit: 0,
   reviewRequired: false,
   prKeyMatch: true,
+  prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };

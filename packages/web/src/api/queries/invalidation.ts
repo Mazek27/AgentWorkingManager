@@ -52,6 +52,11 @@ export function invalidateLabels(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }
 
+export function invalidateFields(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'field.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
 // Questions: the server's question.changed event drives the refresh; invalidate here too so the
 // answering tab updates even without SSE.
 export function invalidateQuestion(qc: QueryClient, q: Pick<Question, 'id' | 'projectId' | 'taskId'>) {
@@ -61,5 +66,11 @@ export function invalidateQuestion(qc: QueryClient, q: Pick<Question, 'id' | 'pr
 
 export function invalidateWebhooks(qc: QueryClient, projectId: string, webhookId?: string) {
   invalidateForEvent(qc, { type: 'webhook.changed', projectId, ...(webhookId ? { webhookId } : {}) });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
+/** A sprint write: `sprint.changed` (task lists are refetched by its handler). */
+export function invalidateSprints(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'sprint.changed', projectId });
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }

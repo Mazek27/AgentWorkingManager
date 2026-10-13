@@ -88,3 +88,25 @@ export function useSyncProjectPrs(projectId: string) {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// Linked pull request status (CONTRACT "PR status")
+// ---------------------------------------------------------------------------
+
+/** Refetches the status of the task's linked github.com PRs (or one `url`) now; answers the fresh detail. */
+export function useRefreshTaskPrs() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, url }: { taskId: string; projectId: string; url?: string }) =>
+      apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(taskId)}/prs/refresh`, {
+        method: 'POST',
+        ...jsonBody(url ? { url } : {}),
+      }),
+    onSuccess: (task) => {
+      qc.setQueryData(keys.task(task.id), task);
+    },
+    onSettled: (_data, _err, vars) => {
+      invalidateTask(qc, vars.projectId, vars.taskId);
+    },
+  });
+}

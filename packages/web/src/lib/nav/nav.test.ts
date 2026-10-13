@@ -15,8 +15,8 @@ import {
 } from './nav';
 
 describe('project tabs', () => {
-  it('lists Board · List · Graph · Milestones · Timeline · Metrics · Notes · Settings and builds their hrefs', () => {
-    expect(PROJECT_TABS.map((t) => t.label)).toEqual(['Board', 'List', 'Graph', 'Milestones', 'Timeline', 'Metrics', 'Notes', 'Settings']);
+  it('lists Board · List · Graph · Milestones · Sprints · Timeline · Metrics · Notes · Settings and builds their hrefs', () => {
+    expect(PROJECT_TABS.map((t) => t.label)).toEqual(['Board', 'List', 'Graph', 'Milestones', 'Sprints', 'Timeline', 'Metrics', 'Notes', 'Settings']);
     expect(projectTabHref('p1', 'board')).toBe('/projects/p1');
     expect(projectTabHref('p1', 'list')).toBe('/projects/p1/list');
     expect(projectTabHref('p1', 'graph')).toBe('/projects/p1/graph');
@@ -31,6 +31,7 @@ describe('project tabs', () => {
     expect(activeProjectTab('/projects/p1/list')).toBe('list');
     expect(activeProjectTab('/projects/p1/graph')).toBe('graph');
     expect(activeProjectTab('/projects/p1/milestones')).toBe('milestones');
+    expect(activeProjectTab('/projects/p1/sprints')).toBe('sprints');
     expect(activeProjectTab('/projects/p1/timeline')).toBe('timeline');
     expect(activeProjectTab('/projects/p1/metrics')).toBe('metrics');
     expect(activeProjectTab('/projects/p1/notes')).toBe('notes');
@@ -71,10 +72,11 @@ describe('graph tab', () => {
 });
 
 describe('milestones tab', () => {
-  it('sits between Graph and Timeline', () => {
+  it('sits between Graph and Sprints', () => {
     const ids = PROJECT_TABS.map((t) => t.id);
     expect(ids.indexOf('milestones')).toBe(ids.indexOf('graph') + 1);
-    expect(ids.indexOf('timeline')).toBe(ids.indexOf('milestones') + 1);
+    expect(ids.indexOf('sprints')).toBe(ids.indexOf('milestones') + 1);
+    expect(ids.indexOf('timeline')).toBe(ids.indexOf('sprints') + 1);
   });
 
   it('redirects the old Settings #milestones anchor to the tab, and no other settings hash', () => {

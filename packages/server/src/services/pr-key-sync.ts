@@ -2,7 +2,7 @@ import { and, eq, isNotNull } from 'drizzle-orm';
 import { LINK_LIMITS, effectiveGithubRepo, findTaskKeys, formatTaskKey, type PrMatchedIn, type SyncPrsResult } from '@awm/shared';
 import { projects, taskPrSources } from '../db/schema.js';
 import { ConflictError } from '../errors.js';
-import { GitHubError, type GhPullRequest, type GitHubClient } from '../github/client.js';
+import { GitHubError, type GhPullListItem, type GitHubClient } from '../github/client.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import { normalizePrUrl } from './links.js';
@@ -43,17 +43,22 @@ export interface SyncAllResult {
   linked: number;
   skipped: number;
   failed: { projectId: string; message: string }[];
-  /** `rate_limit`: paused (before or during the run); `unavailable`: GitHub disabled or no token; null = ran through. */
-  stopped: 'rate_limit' | 'unavailable' | null;
+  /**
+   * `rate_limit`: paused (before or during the run); `unavailable`: GitHub disabled or no token; `aborted`: the
+   * signal fired (shutdown); null = ran through.
+   */
+  stopped: 'rate_limit' | 'unavailable' | 'aborted' | null;
 }
 
 export interface SyncProjectOptions {
   /** Send the stored ETag (`If-None-Match`; 304 = nothing to do). Default true; false re-reads the list. */
   conditional?: boolean;
+  /** Shutdown: once aborted, nothing is written after the GitHub call (the DB may be closed already). */
+  signal?: AbortSignal;
 }
 
 /** One (key, place) found in a PR, in order: branch keys first, then title keys not in the branch. */
-export function prKeyMatches(pr: Pick<GhPullRequest, 'headRef' | 'title'>): { key: string; matchedIn: PrMatchedIn }[] {
+export function prKeyMatches(pr: Pick<GhPullListItem, 'headRef' | 'title'>): { key: string; matchedIn: PrMatchedIn }[] {
   const out: { key: string; matchedIn: PrMatchedIn }[] = [];
   for (const key of findTaskKeys(pr.headRef)) out.push({ key, matchedIn: 'branch' });
   for (const key of findTaskKeys(pr.title)) if (!out.some((m) => m.key === key)) out.push({ key, matchedIn: 'title' });
@@ -102,7 +107,7 @@ export function createPrKeySyncService(
       if (err instanceof GitHubError && err.code === 'rate_limit') pauseForRateLimit(err);
       throw err;
     }
-    if (list.notModified) return { checked: 0, linked: [], skipped: 0 };
+    if (list.notModified || opts.signal?.aborted) return { checked: 0, linked: [], skipped: 0 };
     const { prs, etag: nextEtag } = list;
 
     const result = ctx.mutate((): SyncPrsResult => {
@@ -142,10 +147,12 @@ export function createPrKeySyncService(
    * Returns at once while the rate limit pause is on (`now` < `rateLimitedUntil`) or when GitHub is disabled / has
    * no token. One project's error does not stop the others; a rate limit or unavailable GitHub stops the run.
    */
-  async function syncAll(now: number = Date.now()): Promise<SyncAllResult> {
+  async function syncAll(now: number = Date.now(), opts: { signal?: AbortSignal } = {}): Promise<SyncAllResult> {
     const out: SyncAllResult = { synced: 0, linked: 0, skipped: 0, failed: [], stopped: null };
+    const aborted = () => opts.signal?.aborted === true;
     if (now < rateLimitedUntil) return { ...out, stopped: 'rate_limit' };
     const status = await client.status();
+    if (aborted()) return { ...out, stopped: 'aborted' }; // shutting down: the DB may be closed already
     if (!status.enabled || !status.configured) return { ...out, stopped: 'unavailable' };
     const candidates = db
       .select({ id: projects.id, githubRepo: projects.githubRepo, repoUrl: projects.repoUrl })
@@ -154,8 +161,9 @@ export function createPrKeySyncService(
       .all()
       .filter((p) => effectiveGithubRepo(p));
     for (const p of candidates) {
+      if (aborted()) return { ...out, stopped: 'aborted' };
       try {
-        const r = await syncProject(p.id);
+        const r = await syncProject(p.id, undefined, opts.signal ? { signal: opts.signal } : {});
         out.synced++;
         out.linked += r.linked.length;
         out.skipped += r.skipped;

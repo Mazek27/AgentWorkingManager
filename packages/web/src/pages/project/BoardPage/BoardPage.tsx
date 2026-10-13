@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { useProjectQuestions } from '@/api/queries';
+import { useProjectQuestions, useSprints } from '@/api/queries';
 import { BoardFilters } from '@/components/board/BoardFilters';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -10,7 +10,7 @@ import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
 import { FilteredSummary } from '@/components/tasks/FilteredSummary';
-import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
+import { FieldDefsContext, MilestoneNamesContext, NO_FIELDS } from '@/components/tasks/TaskChips';
 import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { ViewBar } from '@/components/views/ViewBar';
@@ -70,6 +70,7 @@ function LiveBoard() {
   };
   // The In review column shows with the review gate, or while tasks are still in review (CONTRACT "Review gate").
   const statuses = boardStatuses(showReviewColumn(project.reviewRequired, Math.max(columns.in_review.total, counts.in_review)));
+  const sprints = useSprints(projectId);
   const questions = useProjectQuestions(projectId, 'open');
   const archive = useDisclosure();
   const columnsPref = useHiddenColumns(projectId);
@@ -84,6 +85,7 @@ function LiveBoard() {
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
+      <FieldDefsContext.Provider value={pt.fields.data ?? NO_FIELDS}>
       <div className="flex flex-col gap-[18px]">
         <ViewBar projectId={projectId} tab="board" />
         <BoardFilters
@@ -91,7 +93,9 @@ function LiveBoard() {
           counts={counts}
           agents={agents}
           milestones={pt.milestones.data ?? []}
+          sprints={sprints.data ?? []}
           labels={pt.labels.data ?? []}
+          fields={pt.fields.data}
           epics={pt.epics}
           onChange={changeFilters}
           trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
@@ -154,6 +158,7 @@ function LiveBoard() {
 
         <ArchiveDoneDialog projectId={projectId} count={pt.archivableCount} {...archive.dialogProps} />
       </div>
+      </FieldDefsContext.Provider>
     </MilestoneNamesContext.Provider>
   );
 }

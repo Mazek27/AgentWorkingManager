@@ -15,6 +15,7 @@ const SCOPED: ReadonlyArray<readonly [RegExp, AccessKind]> = [
   [/^\/api\/questions\/([^/]+)/, 'question'],
   [/^\/api\/decisions\/([^/]+)/, 'decision'],
   [/^\/api\/labels\/([^/]+)/, 'label'],
+  [/^\/api\/fields\/([^/]+)/, 'field'],
   [/^\/api\/milestones\/([^/]+)/, 'milestone'],
   [/^\/api\/sprints\/([^/]+)/, 'sprint'],
   [/^\/api\/schedules\/([^/]+)/, 'schedule'],
@@ -31,14 +32,17 @@ const NOT_AN_ID = new Set(['/api/agents/register']);
  * `/api` routes that are not id-addressed, each either global or filtering / checking projects itself:
  * `GET /projects`, `GET /agents`, `/overview`, `/search` list visible projects only; `POST /projects` creates one;
  * `POST /tasks` and `POST /messages` check the body's `projectId`; `POST /agents/register` answers 403 for a hidden
- * project by name; the rest has no project.
+ * project by name; `/me/*` is the user's own feed and settings (the router only notifies about visible projects, a
+ * project override checks the project itself); the rest has no project.
  */
 export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/auth/*',
   'ALL /api/users/*',
+  'ALL /api/invites/*',
   'ALL /api/health/*',
   'ALL /api/meta/*',
   'ALL /api/push/*',
+  'ALL /api/me/*',
   'ALL /api/ws/*',
   'GET /api/search',
   'GET /api/overview',

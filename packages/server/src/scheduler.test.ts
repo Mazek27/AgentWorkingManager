@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PR_KEY_SYNC_INTERVAL_MS, prKeySyncJob, projectDigestJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import { PR_KEY_SYNC_INTERVAL_MS, prKeySyncJob, projectDigestJob, prStatusJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
 import type { DigestRunResult, RunDueResult } from './services/index.js';
 
 afterEach(() => {
@@ -133,7 +133,7 @@ describe('prKeySyncJob', () => {
     const job = prKeySyncJob({ syncAll }, { log, onError: vi.fn() });
     expect(job.name).toBe('pr-key-sync');
     job.run(t0);
-    expect(syncAll).toHaveBeenCalledWith(t0.getTime());
+    expect(syncAll).toHaveBeenCalledWith(t0.getTime(), { signal: expect.any(AbortSignal) });
     job.run(new Date(t0.getTime() + PR_KEY_SYNC_INTERVAL_MS)); // still in flight
     expect(syncAll).toHaveBeenCalledTimes(1);
     release();
@@ -157,5 +157,56 @@ describe('prKeySyncJob', () => {
     job.run(new Date(t0.getTime() + PR_KEY_SYNC_INTERVAL_MS));
     await flush();
     expect(onError).toHaveBeenCalledWith('[awm] PR key sync of project p1 failed: bad', 'bad');
+  });
+
+  it('stop() (scheduler stop) aborts the run in flight', () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    const syncAll = vi.fn((_now: number, opts?: { signal?: AbortSignal }) => {
+      signals.push(opts!.signal!);
+      return new Promise<typeof result>(() => {});
+    });
+    const scheduler = startScheduler([prKeySyncJob({ syncAll })], { intervalMs: 1000 });
+    expect(signals[0]!.aborted).toBe(false);
+    scheduler.stop();
+    expect(signals[0]!.aborted).toBe(true);
+  });
+});
+
+describe('prStatusJob', () => {
+  it('starts one poll round per tick, skips ticks while one is in flight, logs and reports failures', async () => {
+    const at = new Date('2026-10-13T12:00:00.000Z');
+    let release: (v: { fetched: number; stopped: null }) => void = () => {};
+    const refreshDue = vi.fn(() => new Promise<{ fetched: number; stopped: null }>((r) => (release = r)));
+    const log = vi.fn();
+    const onError = vi.fn();
+    const job = prStatusJob({ refreshDue }, { log, onError });
+    expect(job.name).toBe('pr-status');
+    job.run(at);
+    job.run(at); // in flight: no second round
+    expect(refreshDue).toHaveBeenCalledTimes(1);
+    expect(refreshDue).toHaveBeenCalledWith(at, { signal: expect.any(AbortSignal) });
+    release({ fetched: 2, stopped: null });
+    await job.idle();
+    expect(log).toHaveBeenCalledWith('[awm] refreshed 2 linked PR status(es)');
+    const err = new Error('boom');
+    refreshDue.mockImplementationOnce(() => Promise.reject(err));
+    job.run(at);
+    await job.idle();
+    expect(refreshDue).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenCalledWith('[awm] PR status poll failed', err);
+  });
+
+  it('stop() (scheduler stop) aborts the round in flight', () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    const refreshDue = vi.fn((_at: Date, opts?: { signal?: AbortSignal }) => {
+      signals.push(opts!.signal!);
+      return new Promise<{ fetched: number; stopped: null }>(() => {});
+    });
+    const scheduler = startScheduler([prStatusJob({ refreshDue })], { intervalMs: 1000 });
+    expect(signals[0]!.aborted).toBe(false);
+    scheduler.stop();
+    expect(signals[0]!.aborted).toBe(true);
   });
 });
