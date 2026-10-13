@@ -165,6 +165,7 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
         files: extra?.files ?? [],
         openSubtasks: t.subtaskCounts.total - t.subtaskCounts.done,
         archived: t.archivedAt !== null,
+        dueDate: t.dueDate,
         ...(opts.includeSubtasks ? { subtasks: subsByTask.get(t.id) ?? [] } : {}),
       });
     }
