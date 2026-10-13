@@ -19,6 +19,8 @@ describe('AccountFooter', () => {
     expect(html).toContain('Viewer');
     expect(html).toContain('Sign out');
     expect(html).toMatch(/<a[^>]*href="\/settings\/notifications"[^>]*>Notifications<\/a>/);
+    expect(html).toMatch(/<p class="truncate">Signed in as <b class="font-semibold text-fg">Ola<\/b>/);
+    expect(html).toMatch(/class="text-accent-text[^"]*"[^>]*>Notifications</);
   });
 
   it('renders nothing when anonymous', () => {
