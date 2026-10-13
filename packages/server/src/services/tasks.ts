@@ -23,6 +23,8 @@ import {
   CLONE_TITLE_PREFIX,
   type Links,
   type LinksResult,
+  type PrLinkSource,
+  type PrMatchedIn,
   type MoveTaskInput,
   type HandoffBrief,
   type Project,
@@ -61,6 +63,7 @@ import {
   taskDependencies,
   taskDocuments,
   taskLabels,
+  taskPrSources,
   tasks,
 } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
@@ -111,6 +114,7 @@ import {
   needsInputTask,
   orphanedTask,
   parseSummary,
+  prSourcesOf,
   queryTaskPage,
   notesOf,
   queryTasks,
@@ -291,6 +295,26 @@ export const dodSummary = (check: DodCheck | null | undefined): { dod?: { confir
 /** A full tasks row (Task plus the detail-only columns: summary, files, commits). */
 type TaskRow = typeof tasks.$inferSelect;
 
+/**
+ * How `addLinks` got its one PR when it is not a plain manual link (CONTRACT "Links"): writes the
+ * `task_pr_sources` row and records `pr.linked` (the PR's `title`, `repo`, `number` go into its payload).
+ */
+export interface PrSourceInput {
+  source: Exclude<PrLinkSource, 'manual'>;
+  matchedKey: string;
+  matchedIn: PrMatchedIn;
+  title: string;
+  repo: string;
+  number: number;
+}
+
+export interface AddLinksOptions {
+  /** ISO time dating the activity row (a replayed hook write). */
+  at?: string;
+  /** Link source of the single PR in `input.prs` (the PR key sync); without it a new PR link is `manual`. */
+  prSource?: PrSourceInput;
+}
+
 export interface GetTaskOptions {
   includeDeleted?: boolean;
   /** Max `activity` entries (0..TASK_DETAIL_ACTIVITY_LIMIT, the default). */
@@ -453,6 +477,31 @@ export function createTasksService(
     return row?.id ?? ref;
   };
 
+  /** The live (not trashed) task a reference (id or key) names, or null; never throws (the PR key sync uses it). */
+  const findRef = (ref: string): TaskRow | null => {
+    const t = db.select().from(tasks).where(eq(tasks.id, resolveRef(ref))).get();
+    return t && !t.deletedAt ? t : null;
+  };
+
+  /**
+   * PR link sources after a manual change of the task's PRs (CONTRACT "Links"); must run inside `ctx.mutate`.
+   * `removed` URLs get `removed_at` (a `manual` row is inserted when there is none), so the PR key sync never links
+   * them to this task again; `added` URLs (a human or agent linking them again) become `manual` and live.
+   */
+  const notePrChanges = (taskId: string, added: string[], removed: string[], ts: string) => {
+    if (added.length > 0) {
+      db.update(taskPrSources)
+        .set({ source: 'manual', matchedKey: null, matchedIn: null, linkedAt: ts, removedAt: null })
+        .where(and(eq(taskPrSources.taskId, taskId), inArray(taskPrSources.url, added)))
+        .run();
+    }
+    for (const url of removed) {
+      db.insert(taskPrSources)
+        .values({ taskId, url, source: 'manual', matchedKey: null, matchedIn: null, linkedAt: ts, removedAt: ts })
+        .onConflictDoUpdate({ target: [taskPrSources.taskId, taskPrSources.url], set: { removedAt: ts } })
+        .run();
+    }
+  };
   /** `filter` with its `parent` filter resolved when it is a task key (`AWM-12`, CONTRACT "Task keys"). */
   const withParentRef = <F extends { parent?: string }>(filter: F): F =>
     filter.parent && filter.parent !== 'none' ? { ...filter, parent: resolveRef(filter.parent) } : filter;
@@ -463,6 +512,114 @@ export function createTasksService(
     if (!t) throw new NotFoundError('Task', id);
     if (t.deletedAt) throw new NotFoundError('Task', id, DELETED_TASK_HINT);
     return t;
+  };
+
+  /**
+   * The body of `addLinks` (doc there); must run inside `ctx.mutate` (the PR key sync runs it for many PRs in one
+   * transaction). With `opts.prSource` the one PR in `input.prs` gets its `task_pr_sources` row and `pr.linked`.
+   */
+  const addLinksTx = (id: string, input: AddLinksInput, actor: Actor, opts: AddLinksOptions = {}): LinksResult => {
+    if (opts.prSource && (input.prs?.length !== 1 || input.files?.length || input.commits?.length || input.subtaskId)) {
+      throw new InvalidInputError('prSource needs exactly one PR and nothing else');
+    }
+    const task = mustGetTask(id);
+    // Same rule as the AddLinksInput schema, for callers that skip it.
+    if (input.subtaskId && input.prs?.length) throw new InvalidInputError('prs are task-level: omit subtaskId');
+    let sub: { id: string; files: string[]; commits: string[]; updatedAt: string } | undefined;
+    if (input.subtaskId) {
+      const found = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
+      if (!found || found.taskId !== id) throw new NotFoundError('Subtask', input.subtaskId);
+      if (found.deletedAt) throw new NotFoundError('Subtask', input.subtaskId, DELETED_SUBTASK_HINT);
+      sub = found;
+    }
+    const target = sub ?? task;
+    const files = mergeFiles(target.files, input.files ?? [], rootPathOf(db, task.projectId));
+    const commits = mergeCommits(target.commits, input.commits ?? []);
+    // PRs are task-level (the schema rejects them with subtaskId), so they always merge into the task.
+    const prs = mergePrs(task.prs, input.prs ?? []);
+    if (files.next.length > LINK_LIMITS.filesPerEntity) {
+      throw new ConflictError(`Too many files linked (max ${LINK_LIMITS.filesPerEntity})`);
+    }
+    if (commits.next.length > LINK_LIMITS.commitsPerEntity) {
+      throw new ConflictError(`Too many commits linked (max ${LINK_LIMITS.commitsPerEntity})`);
+    }
+    if (prs.next.length > LINK_LIMITS.prsPerEntity) {
+      throw new ConflictError(`Too many PRs linked (max ${LINK_LIMITS.prsPerEntity})`);
+    }
+    const added: LinksResult['added'] = {
+      files: files.added,
+      commits: commits.added,
+      ...(prs.added.length > 0 ? { prs: prs.added } : {}),
+    };
+    const out: LinksResult = {
+      taskId: id,
+      subtaskId: sub?.id ?? null,
+      files: files.next,
+      commits: commits.next,
+      prs: prs.next,
+      added,
+    };
+    if (isEmptyLinks(added) && prs.added.length === 0) return out;
+
+    const ts = now();
+    if (sub) {
+      db.update(subtasks)
+        .set({ files: files.next, commits: commits.next, updatedAt: subtaskStamp(sub.updatedAt, opts.at, ts) })
+        .where(eq(subtasks.id, sub.id))
+        .run();
+      db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
+      ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: sub.id });
+    } else {
+      db.update(tasks).set({ files: files.next, commits: commits.next, prs: prs.next, updatedAt: ts }).where(eq(tasks.id, id)).run();
+    }
+    deps.activity.record({
+      projectId: task.projectId,
+      taskId: id,
+      subtaskId: sub?.id ?? null,
+      agentId: actor?.agentId,
+      type: 'links.changed',
+      payload: {
+        subtaskId: sub?.id ?? null,
+        added,
+        removed: { files: [], commits: [] },
+        before: { files: target.files, commits: target.commits, ...(prs.added.length > 0 ? { prs: task.prs } : {}) },
+        // A backdated row keeps when it was written: its `before` describes that moment (time travel undoes by it).
+        ...(opts.at !== undefined ? { recordedAt: ts } : {}),
+      },
+      createdAt: opts.at,
+    });
+    if (opts.prSource && prs.added.length === 1) {
+      const url = prs.added[0]!;
+      const src = opts.prSource;
+      db.insert(taskPrSources)
+        .values({ taskId: id, url, source: src.source, matchedKey: src.matchedKey, matchedIn: src.matchedIn, linkedAt: ts, removedAt: null })
+        .onConflictDoUpdate({
+          target: [taskPrSources.taskId, taskPrSources.url],
+          set: { source: src.source, matchedKey: src.matchedKey, matchedIn: src.matchedIn, linkedAt: ts, removedAt: null },
+        })
+        .run();
+      deps.activity.record({
+        projectId: task.projectId,
+        taskId: id,
+        agentId: actor?.agentId,
+        type: 'pr.linked',
+        payload: {
+          url,
+          repo: src.repo,
+          number: src.number,
+          title: src.title,
+          source: src.source,
+          matchedKey: src.matchedKey,
+          matchedIn: src.matchedIn,
+        },
+        createdAt: opts.at,
+      });
+    } else if (prs.added.length > 0) {
+      // A manual link of a PR that was unlinked before (or linked by key) makes it a live manual link.
+      notePrChanges(id, prs.added, [], ts);
+    }
+    ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
+    return out;
   };
 
   /**
@@ -481,6 +638,7 @@ export function createTasksService(
       notes: notesOf(db, id),
       summary: summaryOf(db, id),
       ...links,
+      prSources: prSourcesOf(db, id, links.prs),
       prStatuses: prStatusesOf(db, links.prs),
       subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
@@ -800,6 +958,7 @@ export function createTasksService(
       }
     }
     // PRs: `prs` REPLACES the task's list (normalised, de-duplicated); the diff joins the same `links.changed`.
+    // A removed PR gets `removed_at` in task_pr_sources (the key sync never relinks it); a re-added one becomes manual.
     const nextPrs = input.prs !== undefined ? mergePrs([], input.prs).next : cur.prs;
     const prsAdded = nextPrs.filter((u) => !cur.prs.includes(u));
     const prsRemoved = cur.prs.filter((u) => !nextPrs.includes(u));
@@ -844,6 +1003,7 @@ export function createTasksService(
       })
       .where(eq(tasks.id, id))
       .run();
+    if (prsChanged) notePrChanges(id, prsAdded, prsRemoved, now());
     if (labelDiff) {
       if (labelDiff.remove.length > 0) {
         db.delete(taskLabels)
@@ -1239,6 +1399,10 @@ export function createTasksService(
     get,
 
     resolveRef,
+
+    findRef,
+
+    addLinksTx,
 
     /**
      * The task's live direct children that are not done (board order), for the "done with open children" warning
@@ -1863,79 +2027,12 @@ export function createTasksService(
      * `subtaskId`, and PR URLs to the task (task-level only; CONTRACT "Links"). Over the per-entity cap -> ConflictError (nothing written). Adding only
      * duplicates records no activity and emits no events. Never changes a status. `opts.at` (ISO) dates the
      * activity row (a replayed hook write, CONTRACT "Original timestamp (hook outbox)"); the task's `updatedAt` stays
-     * now, a subtask's becomes `at` (never earlier than before, see `subtaskStamp`).
+     * now, a subtask's becomes `at` (never earlier than before, see `subtaskStamp`). `opts.prSource` (the PR key sync)
+     * records how its single PR got linked (`task_pr_sources` + `pr.linked`); a PR linked without it is `manual` and
+     * clears an earlier unlink (`removed_at`).
      */
-    addLinks(id: string, input: AddLinksInput, actor?: Actor, opts: { at?: string } = {}): LinksResult {
-      const result = ctx.mutate((): LinksResult => {
-        const task = mustGetTask(id);
-        // Same rule as the AddLinksInput schema, for callers that skip it.
-        if (input.subtaskId && input.prs?.length) throw new InvalidInputError('prs are task-level: omit subtaskId');
-        let sub: { id: string; files: string[]; commits: string[]; updatedAt: string } | undefined;
-        if (input.subtaskId) {
-          const found = db.select().from(subtasks).where(eq(subtasks.id, input.subtaskId)).get();
-          if (!found || found.taskId !== id) throw new NotFoundError('Subtask', input.subtaskId);
-          if (found.deletedAt) throw new NotFoundError('Subtask', input.subtaskId, DELETED_SUBTASK_HINT);
-          sub = found;
-        }
-        const target = sub ?? task;
-        const files = mergeFiles(target.files, input.files ?? [], rootPathOf(db, task.projectId));
-        const commits = mergeCommits(target.commits, input.commits ?? []);
-        // PRs are task-level (the schema rejects them with subtaskId), so they always merge into the task.
-        const prs = mergePrs(task.prs, input.prs ?? []);
-        if (files.next.length > LINK_LIMITS.filesPerEntity) {
-          throw new ConflictError(`Too many files linked (max ${LINK_LIMITS.filesPerEntity})`);
-        }
-        if (commits.next.length > LINK_LIMITS.commitsPerEntity) {
-          throw new ConflictError(`Too many commits linked (max ${LINK_LIMITS.commitsPerEntity})`);
-        }
-        if (prs.next.length > LINK_LIMITS.prsPerEntity) {
-          throw new ConflictError(`Too many PRs linked (max ${LINK_LIMITS.prsPerEntity})`);
-        }
-        const added: LinksResult['added'] = {
-          files: files.added,
-          commits: commits.added,
-          ...(prs.added.length > 0 ? { prs: prs.added } : {}),
-        };
-        const out: LinksResult = {
-          taskId: id,
-          subtaskId: sub?.id ?? null,
-          files: files.next,
-          commits: commits.next,
-          prs: prs.next,
-          added,
-        };
-        if (isEmptyLinks(added) && prs.added.length === 0) return out;
-
-        const ts = now();
-        if (sub) {
-          db.update(subtasks)
-            .set({ files: files.next, commits: commits.next, updatedAt: subtaskStamp(sub.updatedAt, opts.at, ts) })
-            .where(eq(subtasks.id, sub.id))
-            .run();
-          db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
-          ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: sub.id });
-        } else {
-          db.update(tasks).set({ files: files.next, commits: commits.next, prs: prs.next, updatedAt: ts }).where(eq(tasks.id, id)).run();
-        }
-        deps.activity.record({
-          projectId: task.projectId,
-          taskId: id,
-          subtaskId: sub?.id ?? null,
-          agentId: actor?.agentId,
-          type: 'links.changed',
-          payload: {
-            subtaskId: sub?.id ?? null,
-            added,
-            removed: { files: [], commits: [] },
-            before: { files: target.files, commits: target.commits, ...(prs.added.length > 0 ? { prs: task.prs } : {}) },
-            // A backdated row keeps when it was written: its `before` describes that moment (time travel undoes by it).
-            ...(opts.at !== undefined ? { recordedAt: ts } : {}),
-          },
-          createdAt: opts.at,
-        });
-        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
-        return out;
-      });
+    addLinks(id: string, input: AddLinksInput, actor?: Actor, opts: AddLinksOptions = {}): LinksResult {
+      const result = ctx.mutate(() => addLinksTx(id, input, actor, opts));
       touch(actor);
       return result;
     },

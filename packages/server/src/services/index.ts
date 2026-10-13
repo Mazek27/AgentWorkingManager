@@ -20,6 +20,7 @@ import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
+import { createPrKeySyncService } from './pr-key-sync.js';
 import { createProjectExportService } from './project-export.js';
 import { createProjectImportService } from './project-import.js';
 import { createProjectsService } from './projects.js';
@@ -59,6 +60,7 @@ export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
+export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
 export type { ProjectExportService } from './project-export.js';
 export type { ProjectImportService } from './project-import.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
@@ -192,6 +194,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const push = createPushService(ctx);
   const githubClient = config.github ?? createGitHubClient();
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
+  const prKeySync = createPrKeySyncService(ctx, { agents, projects, tasks }, githubClient);
   const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, config.prStatus);
   return {
     projects,
@@ -228,6 +231,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     timeTravel,
     webhooks,
     github,
+    prKeySync,
     prStatus,
     users,
     access,

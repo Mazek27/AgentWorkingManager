@@ -3,6 +3,12 @@ import { effectiveGithubRepo, type Project } from '@awm/shared';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { githubUnavailableReason } from '@/lib/links/github';
 import { SectionCard } from '@/components/common/SectionCard';
+import { useSyncProjectPrs } from '@/api/queries/github';
+import { useUpdateProject } from '@/api/queries/projects';
+import { MutationError } from '@/components/common/MutationError';
+import { Checkbox } from '@/components/ui/Checkbox';
+import { Label } from '@/components/ui/Label';
+import { countLabel } from '@/lib/format';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { GithubImportModal } from '@/components/github/GithubImportModal';
@@ -20,6 +26,8 @@ export function GithubSection({ project }: { project: Project }) {
   const [editing, setEditing] = useState(false);
   const repo = effectiveGithubRepo(project);
   const unavailable = status.error ? status.error.message : githubUnavailableReason(status.data);
+  const updateProject = useUpdateProject();
+  const sync = useSyncProjectPrs(project.id);
   const reason = !repo ? 'Set the repository first.' : unavailable;
 
   return (
@@ -58,6 +66,37 @@ export function GithubSection({ project }: { project: Project }) {
           {unavailable}
         </p>
       )}
+      <div className="space-y-2 border-t border-line pt-3">
+        <Label htmlFor="pr-key-match" variant="inline" className="text-fg-body">
+          <Checkbox
+            id="pr-key-match"
+            checked={project.prKeyMatch}
+            disabled={updateProject.isPending}
+            onCheckedChange={(v) => updateProject.mutate({ id: project.id, patch: { prKeyMatch: v === true } })}
+          />
+          Link PRs by task key
+        </Label>
+        <p className="text-[13px] text-muted">
+          A PR whose branch name or title contains a task key (e.g. AWM-12) is linked to that task automatically, every few
+          minutes. Sync PRs does it now, even while this is off.
+        </p>
+        <Tip content={reason} wrap>
+          <Button className="w-full sm:w-auto" disabled={!!reason || sync.isPending} onClick={() => sync.mutate()}>
+            {sync.isPending ? 'Syncing...' : 'Sync PRs'}
+          </Button>
+        </Tip>
+        {sync.data && (
+          <p role="status" className="text-[13px] text-muted">
+            {sync.data.linked.length > 0
+              ? `Linked ${countLabel(sync.data.linked.length, 'PR')}`
+              : sync.data.disabled
+                ? 'PR sync is disabled on this server.'
+                : 'Nothing new'}
+            {sync.data.skipped > 0 && ` (${sync.data.skipped} skipped)`}
+          </p>
+        )}
+        <MutationError error={updateProject.error ?? sync.error} />
+      </div>
       <GithubImportModal project={project} {...importDialog.dialogProps} />
     </SectionCard>
   );

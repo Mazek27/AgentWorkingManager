@@ -35,6 +35,7 @@ import {
   sendOrQueue,
   sessionActor,
 } from './lib.mjs';
+import { findTaskKeys } from '../../scripts/lib/taskKey.mjs';
 import { hookEnabled } from './settings.mjs';
 
 // Per-call / per-entry caps of AddLinksInput (LINK_LIMITS in @awm/shared; keep in sync).
@@ -88,6 +89,43 @@ function ghPrView(arg, repo, cwd) {
   }
 }
 
+/** First task key in the current git branch of `cwd`, or '' (not a repo, detached HEAD, git missing, timeout). */
+function branchKey(cwd) {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd,
+      encoding: 'utf8',
+      timeout: GIT_TIMEOUT_MS,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return findTaskKeys(out)[0] || '';
+  } catch (err) {
+    debug(`git rev-parse failed: ${err && err.message ? err.message : String(err)}`);
+    return '';
+  }
+}
+
+/** Values of `--title` / `-t` / `--head` / `-H` in a `gh pr create` command (`--flag value`, `--flag=value`, quoted or not). */
+function ghFlagValues(command) {
+  const re = /(?:^|\s)(?:--title|-t|--head|-H)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|(\S+))/g;
+  return [...command.matchAll(re)].map((m) => m[1] ?? m[2] ?? m[3]);
+}
+
+/**
+ * Fallback task for a commit / PR when there is no marker and no session task: the first task key in the current
+ * branch and, for `gh pr create`, in the `--title` / `--head` values. '' when `hooks.keyLinks` is off or nothing
+ * matches. The server resolves the key; an unknown key answers 404, which the step swallows.
+ */
+function keyFromContext(input, command, { pr = false } = {}) {
+  const cwd = input.cwd || process.cwd();
+  if (!hookEnabled(cwd, 'keyLinks')) return '';
+  return branchKey(cwd) || (pr ? findTaskKeys(ghFlagValues(command).join('\n'))[0] || '' : '');
+}
+
+/** "task #id" for an id, "task AWM-12" for a key. */
+const taskLabel = (ref) => (/^[A-Za-z][A-Za-z0-9]{1,9}-[1-9][0-9]{0,8}$/.test(ref) ? `task ${ref}` : `task #${ref}`);
+
 const failedCommand = (input) => input.hook_event_name === 'PostToolUseFailure';
 
 /** The command's output: stdout (PostToolUse), or the `error` text (`Exit code N` + output) of a failed command. */
@@ -119,7 +157,7 @@ async function linkCommit(input, command, actor) {
   if (!short) return ''; // nothing committed (or -q / failed)
 
   const commit = gitCommit(short, input.cwd || process.cwd());
-  const taskId = commitMarker(commit && commit.message) || commitMarker(command) || actor.taskId;
+  const taskId = commitMarker(commit && commit.message) || commitMarker(command) || actor.taskId || keyFromContext(input, command);
   if (!taskId) return '';
   // The subagent's subtask only when the commit goes to its task (a marker for another task drops it).
   const subtaskId = actor.subtaskId && taskId === actor.taskId ? actor.subtaskId : null;
@@ -141,13 +179,13 @@ async function linkCommit(input, command, actor) {
   }
   if (sent.status === 'queued') return queuedText(`commit ${sha.slice(0, 7)} link`, sent.reason === 'behind');
   const filesText = linkedFiles > 0 ? ` and ${linkedFiles} file(s)` : '';
-  return `AWM: linked commit ${sha.slice(0, 7)}${filesText} to ${subtaskId ? `subtask #${subtaskId} of ` : ''}task #${taskId} (no add_links needed for it).`;
+  return `AWM: linked commit ${sha.slice(0, 7)}${filesText} to ${subtaskId ? `subtask #${subtaskId} of ` : ''}${taskLabel(taskId)} (no add_links needed for it).`;
 }
 
 /** Links the PR printed by `gh pr create` to the task (task-level); returns the context line or ''. */
 async function linkCreatedPr(input, command, actor) {
   const url = prUrlFrom(mainOutput(input)) || prUrlFrom(allOutput(input));
-  const taskId = commitMarker(command) || actor.taskId;
+  const taskId = commitMarker(command) || actor.taskId || (url ? keyFromContext(input, command, { pr: true }) : '');
   if (!url || !taskId) return '';
   const n = prNumberFrom(url);
   const sent = await sendOrQueue(`/api/tasks/${encodeURIComponent(taskId)}/links`, {
@@ -157,7 +195,7 @@ async function linkCreatedPr(input, command, actor) {
     sessionId: input.session_id,
   });
   if (sent.status === 'queued') return queuedText(`PR #${n} link`, sent.reason === 'behind');
-  return `AWM: linked PR #${n} to task #${taskId}.`;
+  return `AWM: linked PR #${n} to ${taskLabel(taskId)}.`;
 }
 
 /**
@@ -176,7 +214,7 @@ function hasMergeNote(detail, label) {
 async function recordMergedPr(input, command, actor) {
   const target = ghPrMergeTarget(command);
   if (!target || target.auto) return '';
-  const taskId = commitMarker(command) || actor.taskId;
+  const taskId = commitMarker(command) || actor.taskId || keyFromContext(input, command);
   if (!taskId) return '';
   const output = allOutput(input);
   const outputNumber = /merged pull request/i.test(output) ? prNumberFrom(output) : '';
@@ -212,14 +250,14 @@ async function recordMergedPr(input, command, actor) {
   }
   // Already noted (gh pr merge re-run on a merged PR): the links are idempotent, the note is not.
   if (n && hasMergeNote(linked, label)) {
-    return `AWM: ${label} was already recorded as merged on task #${taskId}.`;
+    return `AWM: ${label} was already recorded as merged on ${taskLabel(taskId)}.`;
   }
   const note = `Merged ${label}${sha ? ` (${sha.slice(0, 7)})` : ''}`;
   track(await sendOrQueue(`${base}/notes`, { ...opts, body: { text: note } }));
   if (queued.length > 0) return queuedText(`the merge of ${label}`, queued.every((r) => r === 'behind'));
   return sha
-    ? `AWM: linked merged ${label} and its merge commit ${sha.slice(0, 7)} to task #${taskId}.`
-    : `AWM: noted the merge of ${label} on task #${taskId}.`;
+    ? `AWM: linked merged ${label} and its merge commit ${sha.slice(0, 7)} to ${taskLabel(taskId)}.`
+    : `AWM: noted the merge of ${label} on ${taskLabel(taskId)}.`;
 }
 
 await main(async (input) => {

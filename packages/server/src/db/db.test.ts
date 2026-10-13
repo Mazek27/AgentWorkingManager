@@ -1904,3 +1904,92 @@ describe('migration 0052_pr_statuses', () => {
     sqlite.close();
   });
 });
+
+describe('migration 0056_pr_link_sources', () => {
+  const ts = '2026-01-01T00:00:00.000Z';
+  const prUrl = 'https://github.com/o/r/pull/7';
+
+  it('adds task_pr_sources and projects.pr_key_match / pr_sync_etag to a DB at 0055 with data; additive and idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0056'));
+    const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    addProject.run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('t', 'p', 'Existing', 'todo', 1, ts, ts);
+
+    const upTo0056 = MIGRATIONS.filter((m) => m.id < '0057');
+    expect(runMigrations(sqlite, upTo0056)).toEqual(['0056_pr_link_sources']);
+    expect(runMigrations(sqlite, upTo0056)).toEqual([]);
+
+    // Existing projects read as matching on, with no ETag yet.
+    expect(sqlite.prepare('SELECT pr_key_match, pr_sync_etag FROM projects WHERE id = ?').get('p')).toEqual({
+      pr_key_match: 1,
+      pr_sync_etag: null,
+    });
+    const cols = (sqlite.pragma('table_info(projects)') as { name: string; notnull: number; dflt_value: string | null }[]).filter(
+      (c) => c.name === 'pr_key_match' || c.name === 'pr_sync_etag',
+    );
+    expect(cols).toEqual([
+      expect.objectContaining({ name: 'pr_key_match', notnull: 1, dflt_value: '1' }),
+      expect.objectContaining({ name: 'pr_sync_etag', notnull: 0 }),
+    ]);
+    // The old server's INSERT (no new columns) still works during a blue/green overlap and gets the default.
+    addProject.run('p2', 'older', ts, ts);
+    expect(sqlite.prepare('SELECT pr_key_match FROM projects WHERE id = ?').pluck().get('p2')).toBe(1);
+
+    const srcCols = (sqlite.pragma('table_info(task_pr_sources)') as { name: string; notnull: number; pk: number }[]).map((c) => [
+      c.name,
+      c.notnull,
+      c.pk,
+    ]);
+    expect(srcCols).toEqual([
+      ['task_id', 1, 1],
+      ['url', 1, 2],
+      ['source', 1, 0],
+      ['matched_key', 0, 0],
+      ['matched_in', 0, 0],
+      ['linked_at', 1, 0],
+      ['removed_at', 0, 0],
+    ]);
+    const fks = sqlite.pragma('foreign_key_list(task_pr_sources)') as { table: string; from: string; to: string; on_delete: string }[];
+    expect(fks).toEqual([expect.objectContaining({ table: 'tasks', from: 'task_id', to: 'id', on_delete: 'CASCADE' })]);
+
+    const addSource = sqlite.prepare(
+      'INSERT INTO task_pr_sources (task_id, url, source, matched_key, matched_in, linked_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    addSource.run('t', prUrl, 'key-match', 'AWM-1', 'branch', ts);
+    expect(() => addSource.run('t', prUrl, 'manual', null, null, ts)).toThrow(/UNIQUE|PRIMARY KEY/);
+    expect(() => addSource.run('nope', prUrl, 'manual', null, null, ts)).toThrow(/FOREIGN KEY/);
+    // Purging the task removes its source rows.
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
+    expect(sqlite.prepare('SELECT count(*) FROM task_pr_sources').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+
+  it('a fresh DB has the table; projects read prKeyMatch true (never the ETag); the trash purge cascades to the source rows', () => {
+    const { sqlite, db } = openDb(':memory:');
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0056_pr_link_sources')).toBeTruthy();
+    const services = createServices(db, new EventBus());
+    const project = services.projects.create({ name: 'demo' });
+    expect(project.prKeyMatch).toBe(true);
+    expect(project).not.toHaveProperty('prSyncEtag');
+    sqlite.prepare('UPDATE projects SET pr_sync_etag = ? WHERE id = ?').run('W/"abc"', project.id);
+    expect(services.projects.get(project.id)).not.toHaveProperty('prSyncEtag');
+    expect(services.projects.update(project.id, { prKeyMatch: false }).prKeyMatch).toBe(false);
+    expect(sqlite.prepare('SELECT pr_key_match FROM projects WHERE id = ?').pluck().get(project.id)).toBe(0);
+
+    const task = services.tasks.create({ projectId: project.id, title: 'T' });
+    expect(services.tasks.get(task.id)?.prSources).toEqual([]);
+    db.insert(schema.taskPrSources)
+      .values({ taskId: task.id, url: prUrl, source: 'key-match', matchedKey: 'DEMO-1', matchedIn: 'title', linkedAt: ts })
+      .run();
+    services.tasks.delete(task.id);
+    // The trash keeps the row (a restore brings the link source back); only the purge removes it.
+    expect(sqlite.prepare('SELECT count(*) FROM task_pr_sources').pluck().get()).toBe(1);
+    services.trash.purge();
+    expect(sqlite.prepare('SELECT count(*) FROM task_pr_sources').pluck().get()).toBe(0);
+    sqlite.close();
+  });
+});
