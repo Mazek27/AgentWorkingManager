@@ -18,6 +18,8 @@ import {
   SUBTASK_STATUSES,
   TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
+  WORKER_OUTCOMES,
+  WORKER_PHASES,
   type AgentCleanup,
   type DodCheck,
   type DodItem,
@@ -782,3 +784,63 @@ export const leases = sqliteTable('leases', {
   holder: text('holder').notNull(),
   expiresAt: text('expires_at').notNull(),
 });
+
+/**
+ * `awm worker` slots (CONTRACT "Workers"): each one is a normal agent (`worker-<host>-<slot>`); this row adds host,
+ * slot and display config. `stoppedAt` null = running (or crashed: see the agent's staleness). `labelId` has no FK
+ * (the marker label may be deleted).
+ */
+export const workers = sqliteTable('workers', {
+  agentId: text('agent_id')
+    .primaryKey()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  projectId: text('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  host: text('host').notNull(),
+  slot: integer('slot').notNull(),
+  pid: integer('pid'),
+  /** AWM version of the worker process. */
+  version: text('version').notNull(),
+  labelId: text('label_id'),
+  config: text('config', { mode: 'json' }).$type<Record<string, unknown>>().notNull().default({}),
+  startedAt: text('started_at').notNull(),
+  stoppedAt: text('stopped_at'),
+});
+
+/**
+ * One attempt of a worker on a task (CONTRACT "Workers"). `phase` / `outcome` are validated by zod only (no CHECK in
+ * the DDL); `outcome` null = the run is open (at most one open run per agent, enforced by the workers service).
+ */
+export const workerRuns = sqliteTable(
+  'worker_runs',
+  {
+    id: text('id').primaryKey(),
+    agentId: text('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    attempt: integer('attempt').notNull(),
+    phase: text('phase', { enum: WORKER_PHASES }).notNull(),
+    phaseAt: text('phase_at').notNull(),
+    lastOutputAt: text('last_output_at'),
+    branch: text('branch'),
+    worktree: text('worktree'),
+    sessionId: text('session_id'),
+    prUrl: text('pr_url'),
+    outcome: text('outcome', { enum: WORKER_OUTCOMES }),
+    error: text('error'),
+    escalated: integer('escalated', { mode: 'boolean' }).notNull().default(false),
+    startedAt: text('started_at').notNull(),
+    finishedAt: text('finished_at'),
+  },
+  (t) => [
+    index('idx_worker_runs_task').on(t.taskId, t.startedAt),
+    index('idx_worker_runs_open').on(t.agentId).where(sql`${t.outcome} IS NULL`),
+  ],
+);

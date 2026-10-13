@@ -905,6 +905,10 @@ export const ACTIVITY_TYPES = [
   'project.member_role_changed',
   'project.visibility_changed',
   'task.relations_changed',
+  'worker.started',
+  'worker.stopped',
+  'worker.phase',
+  'worker.run_finished',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -2241,6 +2245,162 @@ export const ListAgentsQuery = z.object({
   includeRemoved: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 export type ListAgentsQuery = z.output<typeof ListAgentsQuery>;
+
+// ---------------------------------------------------------------------------
+// Workers (`awm worker`: runs Claude Code on approved tasks; CONTRACT "Workers")
+// ---------------------------------------------------------------------------
+
+/**
+ * Phase of a worker run, in order of a normal run; `waiting` (open question to the human) and `paused` (agent paused
+ * from the board) can interrupt any phase. Validated here only (no CHECK in the DDL: new phases need no rebuild).
+ */
+export const WORKER_PHASES = ['claim', 'worktree', 'agent', 'gates', 'push', 'pr', 'review', 'waiting', 'paused'] as const;
+export const WorkerPhaseSchema = z.enum(WORKER_PHASES);
+export type WorkerPhase = z.infer<typeof WorkerPhaseSchema>;
+
+/**
+ * How a worker run ended (null while it runs). `failed`, `timeout` and `abandoned` (the agent went stale: the lease)
+ * count as attempts; `interrupted`, `stopped` and `usage_limit` do not.
+ */
+export const WORKER_OUTCOMES = ['in_review', 'failed', 'timeout', 'interrupted', 'stopped', 'usage_limit', 'abandoned'] as const;
+export const WorkerOutcomeSchema = z.enum(WORKER_OUTCOMES);
+export type WorkerOutcome = z.infer<typeof WorkerOutcomeSchema>;
+
+/** Defaults of `awm worker` (CLI flags and the `.claude/awm.json` key `worker` override them) and of the web phase chip. */
+export const WORKER_DEFAULTS = {
+  /** Marker label a human gives a task to approve it for a worker. */
+  label: 'ready-for-agent',
+  maxAttempts: 3,
+  /** Minutes without progress before a step times out. */
+  stepTimeoutMin: 30,
+  /** Minutes of wall time (excluding waiting / paused) before a run times out. */
+  runTimeoutMin: 90,
+  pollSec: 30,
+  /** Minutes without output before the web phase chip turns amber. */
+  silenceWarnMin: 5,
+  /** Claude Code `--permission-mode` of the headless run: auto mode (classifier approvals). */
+  permissionMode: 'auto',
+} as const;
+/** Max slots (`--concurrency`) of one worker process. */
+export const WORKER_MAX_CONCURRENCY = 8;
+/** Max length of `WorkerRun.error`. */
+export const WORKER_ERROR_MAX = 2000;
+
+/** One attempt of a worker on a task (a `worker_runs` row). */
+export const WorkerRunSchema = z.object({
+  id: Id,
+  agentId: Id,
+  projectId: Id,
+  taskId: Id,
+  /** 1-based; CONTRACT "Workers" says which earlier runs count. */
+  attempt: z.number().int(),
+  phase: WorkerPhaseSchema,
+  /** When the run entered `phase`. */
+  phaseAt: Timestamp,
+  /** Last output seen from the Claude session; null = none yet. */
+  lastOutputAt: Timestamp.nullable(),
+  branch: z.string().nullable(),
+  worktree: z.string().nullable(),
+  /** Claude Code session id (for `--resume`). */
+  sessionId: z.string().nullable(),
+  prUrl: z.string().nullable(),
+  /** Null while the run is open. */
+  outcome: WorkerOutcomeSchema.nullable(),
+  error: z.string().nullable(),
+  /** The task was escalated (set to blocked) after this run, the last allowed attempt. */
+  escalated: z.boolean(),
+  startedAt: Timestamp,
+  finishedAt: Timestamp.nullable(),
+});
+export type WorkerRun = z.infer<typeof WorkerRunSchema>;
+
+/** A worker's open run with its task title (`Worker.currentRun`). */
+export const WorkerCurrentRunSchema = WorkerRunSchema.extend({ taskTitle: z.string() });
+export type WorkerCurrentRun = z.infer<typeof WorkerCurrentRunSchema>;
+
+/** A worker slot as listed by `GET /api/workers`: a normal agent plus its `workers` row. */
+export const WorkerSchema = z.object({
+  agent: AgentSchema,
+  projectId: Id,
+  host: z.string(),
+  slot: z.number().int(),
+  pid: z.number().int().nullable(),
+  /** AWM version of the worker process. */
+  version: z.string(),
+  labelId: Id.nullable(),
+  /** Name of the marker label; null = none given, or deleted since. */
+  labelName: z.string().nullable(),
+  /** Display config of the worker (model, permissionMode, maxAttempts, timeouts, pr). */
+  config: z.record(z.string(), z.unknown()),
+  startedAt: Timestamp,
+  /** Null = running (or crashed: see the agent's staleness). */
+  stoppedAt: Timestamp.nullable(),
+  /** The open run; null when idle. */
+  currentRun: WorkerCurrentRunSchema.nullable(),
+});
+export type Worker = z.infer<typeof WorkerSchema>;
+
+/** `POST /api/workers/register`: registers (or re-registers) the slot agent `worker-<host>-<slot>`. */
+export const RegisterWorkerInput = z.object({
+  /** Project id or name. */
+  project: z.string().min(1).max(200),
+  host: z.string().trim().min(1).max(100),
+  slot: z.number().int().min(1).max(WORKER_MAX_CONCURRENCY),
+  pid: z.number().int().min(0).optional(),
+  version: z.string().min(1).max(100),
+  /** Marker label name; absent = none. */
+  label: LabelName.optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
+  rootPath: z.string().max(1000).optional(),
+  protocolVersion: z.number().int().min(0).max(1000).optional(),
+});
+export type RegisterWorkerInput = z.infer<typeof RegisterWorkerInput>;
+
+export const RegisterWorkerResultSchema = z.object({
+  agentId: Id,
+  agentName: z.string(),
+  projectId: Id,
+  /** The project's review gate (CONTRACT "Review gate"); the worker refuses to run without it. */
+  reviewRequired: z.boolean(),
+  /** Id of the marker label; null when no label was given. */
+  labelId: Id.nullable(),
+});
+export type RegisterWorkerResult = z.infer<typeof RegisterWorkerResultSchema>;
+
+/** `POST /api/workers/:agentId/runs`: opens a run (phase `claim`) on a task the agent holds. */
+export const StartWorkerRunInput = z.object({
+  taskId: Id,
+  branch: z.string().min(1).max(500).optional(),
+  worktree: z.string().min(1).max(1000).optional(),
+});
+export type StartWorkerRunInput = z.infer<typeof StartWorkerRunInput>;
+
+/** `PATCH /api/worker-runs/:id` (the run's agent only): at least one field; an `outcome` finishes the run. */
+export const UpdateWorkerRunInput = z
+  .object({
+    phase: WorkerPhaseSchema.optional(),
+    lastOutputAt: Timestamp.optional(),
+    sessionId: z.string().min(1).max(200).optional(),
+    branch: z.string().min(1).max(500).optional(),
+    worktree: z.string().min(1).max(1000).optional(),
+    prUrl: z.string().min(1).max(500).optional(),
+    outcome: WorkerOutcomeSchema.optional(),
+    error: z.string().max(WORKER_ERROR_MAX).optional(),
+    escalated: z.boolean().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'At least one field is required' });
+export type UpdateWorkerRunInput = z.infer<typeof UpdateWorkerRunInput>;
+
+/** `POST /api/workers/:agentId/stopped`: the worker process exits. */
+export const WorkerStoppedInput = z.object({ reason: z.string().min(1).max(500) });
+export type WorkerStoppedInput = z.infer<typeof WorkerStoppedInput>;
+
+/** `GET /api/workers?projectId=&includeStopped=`: `includeStopped=true` lists stopped workers too. */
+export const WorkersQuery = z.object({
+  projectId: z.preprocess(emptyAsAbsent, Id.optional()),
+  includeStopped: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+});
+export type WorkersQuery = z.output<typeof WorkersQuery>;
 
 /** `GET /api/projects/:id/tasks/index?includeArchived=`. */
 export const TaskIndexQuerySchema = z.object({
@@ -3692,6 +3852,7 @@ export const ServerEventSchema = z.object({
     'webhook.changed',
     'schedule.changed',
     'decision.changed',
+    'worker.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),

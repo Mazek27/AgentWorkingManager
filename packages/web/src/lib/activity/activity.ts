@@ -138,6 +138,15 @@ function describe(a: Activity): string {
       const n = Array.isArray(p.releasedTaskIds) ? p.releasedTaskIds.length : 0;
       return `stopped${n > 0 ? ` (released ${countLabel(n, 'task')})` : ''}`;
     }
+    // Workers (CONTRACT "Workers"): generic texts until the web worker step.
+    case 'worker.started':
+      return `started worker${str(p.host) ? ` on ${str(p.host)}` : ''}`;
+    case 'worker.stopped':
+      return `worker stopped${str(p.reason) ? `: ${truncate(str(p.reason))}` : ''}`;
+    case 'worker.phase':
+      return `worker phase: ${str(p.phase) || '?'}`;
+    case 'worker.run_finished':
+      return `worker run finished: ${str(p.outcome) || '?'}`;
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'question.asked':
