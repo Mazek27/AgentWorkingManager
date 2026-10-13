@@ -3,6 +3,7 @@ import { useWebhooks } from '@/api/queries';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
 import { AccessSection } from '@/components/settings/AccessSection';
 import { AgentCleanupSection } from '@/components/settings/AgentCleanupSection';
+import { BoardReviewSection } from '@/components/settings/BoardReviewSection';
 import { DigestSection } from '@/components/settings/DigestSection';
 import { DodSection } from '@/components/settings/DodSection';
 import { EditorSection } from '@/components/settings/EditorSection';
@@ -26,7 +27,7 @@ import { disabledCount } from '@/lib/projects/webhooks';
 
 /**
  * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Access, Editor, Definition of
- * Done, Review gate, Gates, Agents, Templates, Labels, Recurring tasks, Webhooks, Notifications, Project digest, GitHub and "Data" (export, import, trash) sections. `#<section>` (also from the
+ * Done, Review gate, Gates, Agents, Templates, Labels, Recurring tasks, Webhooks, Notifications, Project digest, Board review, GitHub and "Data" (export, import, trash) sections. `#<section>` (also from the
  * retired /webhooks route) scrolls to the section; the old
  * `#milestones` anchor redirects to the Milestones tab.
  */
@@ -61,6 +62,7 @@ export function SettingsPage() {
         <WebhooksSection projectId={project.id} />
         <NotificationsSection projectId={project.id} />
         <DigestSection project={project} />
+        <BoardReviewSection project={project} />
         <GithubSection project={project} />
         <PrMergeSection project={project} />
         <DataSection project={project} />

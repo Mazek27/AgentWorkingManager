@@ -4,7 +4,6 @@ import {
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
   SCHEDULE_AUTO_DISABLE_AFTER,
-  NOT_ORPHANABLE_STATUSES,
   STATUSES,
   daysBetween,
   resolveChangelogRange,
@@ -28,6 +27,8 @@ import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
 import { scheduleRetryDelayMs } from './schedules.js';
 import { renderDigestMarkdown } from './digest-markdown.js';
 import type { ProjectsService } from './projects.js';
+import type { ReviewService } from './review.js';
+import { orphanedTasks } from './orphaned.js';
 import { daysLeftUtc, type SprintsService } from './sprints.js';
 import { parseSummary } from './task-queries.js';
 import type { WebhooksService } from './webhooks.js';
@@ -76,6 +77,7 @@ export function digestDeliveryData(d: ProjectDigest): DigestDeliveryData {
       orphaned: d.orphaned.total,
       inReview: d.inReview.total,
       overdue: d.overdue.total,
+      reviewFindings: d.review?.total ?? 0,
     },
     markdown: renderDigestMarkdown(d),
   };
@@ -89,7 +91,14 @@ export function digestDeliveryData(d: ProjectDigest): DigestDeliveryData {
  */
 export function createDigestService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; projects: ProjectsService; changelog: ChangelogService; webhooks: WebhooksService; sprints: SprintsService },
+  deps: {
+    activity: ActivityService;
+    projects: ProjectsService;
+    changelog: ChangelogService;
+    webhooks: WebhooksService;
+    review: Pick<ReviewService, 'build' | 'hasSettings'>;
+    sprints: SprintsService;
+  },
   config: DigestConfig = {},
 ) {
   const { db } = ctx;
@@ -160,6 +169,8 @@ export function createDigestService(
         overdue: overdueSection(projectId, nowMs),
         ...sprintSections(projectId, since, until, nowMs),
         agents: agentsSection(projectId, since, until, closedAll),
+        // The live board review, only for projects that configured one (CONTRACT "Board review").
+        review: deps.review.hasSettings(projectId) ? deps.review.build(projectId, {}, nowMs) : null,
       };
     })();
   }
@@ -283,22 +294,7 @@ export function createDigestService(
     };
   }
 
-  function orphanedSection(projectId: string): ProjectDigest['orphaned'] {
-    // A task in review is never orphaned (CONTRACT "Review gate"), like a done one.
-    const stale = and(live(projectId), notInArray(tasks.status, [...NOT_ORPHANABLE_STATUSES]), isNotNull(agents.staleAt));
-    return {
-      total: db.select({ n: count() }).from(tasks).innerJoin(agents, eq(agents.id, tasks.assignedAgentId)).where(stale).get()?.n ?? 0,
-      items: db
-        .select({ taskId: tasks.id, title: tasks.title, agentName: agents.name, staleSince: agents.staleAt })
-        .from(tasks)
-        .innerJoin(agents, eq(agents.id, tasks.assignedAgentId))
-        .where(stale)
-        .orderBy(asc(agents.staleAt), asc(tasks.id))
-        .limit(listMax)
-        .all()
-        .map((o) => ({ ...o, staleSince: o.staleSince! })),
-    };
-  }
+  const orphanedSection = (projectId: string): ProjectDigest['orphaned'] => orphanedTasks(db, projectId, listMax);
 
   function overdueSection(projectId: string, nowMs: number): ProjectDigest['overdue'] {
     const today = utcDay(nowMs);

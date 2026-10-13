@@ -38,8 +38,9 @@ export function summaryLine(env: WebhookEnvelope): string {
     const day = (key: string) => (str(env.data, key) ?? '').slice(0, 10);
     return `${env.project.name}: project digest ${day('since')} → ${day('until')}`;
   }
-  const actor = env.agent?.name ?? 'UI';
   const d = env.data;
+  if (env.event === 'task.due_soon' || env.event === 'task.overdue') return `${env.project.name}: ${dueText(env, d)}`;
+  const actor = env.agent?.name ?? 'UI';
   const task = env.task ? `task "${env.task.title}"` : '';
   const target = env.subtask ? `subtask "${env.subtask.title}"${env.task ? ` of "${env.task.title}"` : ''}` : task;
   const on = target ? ` ${target}` : '';
@@ -169,6 +170,20 @@ export function summaryLine(env: WebhookEnvelope): string {
   return `${env.project.name}: ${actor} ${what}`;
 }
 
+/** `task.due_soon` / `task.overdue` (system rows, no actor): `task "X" is due soon (due 2026-10-15)`. */
+function dueText(env: WebhookEnvelope, d: Record<string, unknown>): string {
+  const task = env.task ? `task "${env.task.title}"` : 'a task';
+  const due = str(d, 'dueDate');
+  const when = due ? ` (due ${due})` : '';
+  if (env.event === 'task.due_soon') {
+    const left = typeof d.daysLeft === 'number' ? d.daysLeft : null;
+    const text = left === 0 ? 'due today' : left === 1 ? 'due tomorrow' : 'due soon';
+    return `${task} is ${text}${when}`;
+  }
+  const n = typeof d.daysOverdue === 'number' ? d.daysOverdue : null;
+  return `${task} is overdue${n === null ? '' : ` by ${n} day${n === 1 ? '' : 's'}`}${when}`;
+}
+
 /**
  * `task.relations_changed`: one change reads `marked task "A" as duplicate of "B"` / `related task "A" to "B"` /
  * `removed the relation between task "A" and "B"`; several read `changed the relations of task "A" (+2, -1)`.
@@ -266,6 +281,7 @@ function ntfyTags(env: WebhookEnvelope): string | null {
     if (to === 'in_review') return 'eyes';
     return 'arrows_counterclockwise';
   }
+  if (env.event === 'task.due_soon' || env.event === 'task.overdue') return 'alarm_clock';
   if (env.event === 'task.returned') return 'leftwards_arrow_with_hook';
   if (env.event === 'note.added' || env.event === 'task.handoff') return 'memo';
   if (env.event.startsWith('question.')) return 'question';
