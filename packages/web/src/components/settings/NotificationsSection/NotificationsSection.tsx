@@ -7,6 +7,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
 import { NotificationGrid, useChannelAvailability } from '@/components/notifications/NotificationGrid';
 import { Button } from '@/components/ui/Button';
+import { Switch } from '@/components/ui/Switch';
 import { sameSettings } from '@/lib/notifications/grid';
 
 function OverrideForm({ projectId, settings }: { projectId: string; settings: MyNotificationSettings }) {
@@ -20,11 +21,23 @@ function OverrideForm({ projectId, settings }: { projectId: string; settings: My
   const pending = save.isPending || remove.isPending;
   return (
     <>
-      <label className="flex items-center gap-2 text-sm font-medium">
-        <input type="checkbox" checked={muted} disabled={pending} onChange={(e) => setMuted(e.target.checked)} />
-        Mute this project
-      </label>
-      <p className="-mt-2 text-xs text-muted">Nothing from this project notifies you, whatever the events below say.</p>
+      <div className="flex items-center justify-between gap-4 border-b border-line py-2.5">
+        <div className="min-w-0">
+          <div id="mute-project-label" className="text-sm font-semibold">
+            Mute this project
+          </div>
+          <p id="mute-project-caption" className="text-xs text-muted">
+            Nothing from this project notifies you, whatever the events below say.
+          </p>
+        </div>
+        <Switch
+          checked={muted}
+          disabled={pending}
+          onCheckedChange={setMuted}
+          aria-labelledby="mute-project-label"
+          aria-describedby="mute-project-caption"
+        />
+      </div>
       <NotificationGrid
         mode="override"
         value={draft}
