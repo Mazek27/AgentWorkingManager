@@ -14,6 +14,7 @@ const project: Project = {
   description: null,
   definitionOfDone: [],
   reviewRequired: false,
+  requireCriteria: false,
   visibility: 'open',
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
   wipLimit: 0,
