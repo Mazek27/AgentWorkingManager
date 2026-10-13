@@ -78,10 +78,10 @@ describe('validateSettings', () => {
     expect(JSON.stringify(DEFAULT_SETTINGS)).toBe(
       '{"autoClaim":false,"staleReminderMin":10,"hooks":{"todoSync":true,"stopReminder":true,"commitReminder":true,"commitLinks":true,"notify":true},"defaults":{"template":null,"milestone":null}}',
     );
-    expect(HOOK_SWITCHES).toEqual(['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify', 'subagents']);
+    expect(HOOK_SWITCHES).toEqual(['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify', 'subagents', 'keyLinks']);
     expect(Object.isFrozen(DEFAULT_SETTINGS) && Object.isFrozen(DEFAULT_SETTINGS.hooks)).toBe(true);
     // subagents defaults to true but is not written by awm init (old default files stay "default" for --remove).
-    expect(HOOK_DEFAULTS).toEqual({ ...DEFAULT_SETTINGS.hooks, subagents: true });
+    expect(HOOK_DEFAULTS).toEqual({ ...DEFAULT_SETTINGS.hooks, subagents: true, keyLinks: true });
     expect(Object.keys(HOOK_DEFAULTS)).toEqual(HOOK_SWITCHES);
   });
 
@@ -105,7 +105,7 @@ describe('validateSettings', () => {
       project: 'Other',
       autoClaim: true,
       staleReminderMin: 0,
-      hooks: { todoSync: false, stopReminder: true, commitReminder: true, commitLinks: true, notify: false, subagents: true },
+      hooks: { todoSync: false, stopReminder: true, commitReminder: true, commitLinks: true, notify: false, subagents: true, keyLinks: true },
       defaults: { template: 'feature', milestone: 'M1' },
     });
     expect(validateSettings({ staleReminderMin: 1440, project: null }).warnings).toEqual([]);
