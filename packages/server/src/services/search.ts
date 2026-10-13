@@ -48,7 +48,7 @@ export const HYBRID_FILTERED_CANDIDATES = 200;
 export const RRF_K = 60;
 /**
  * Per-kind weight multiplied into the fused score: durable knowledge (decisions, handoffs, documents, project notes)
- * first, task work (tasks, notes, subtasks) next, board chatter and field values last.
+ * first, task work (tasks, notes, subtasks) next, board chatter (messages, task comments) and field values last.
  */
 export const KIND_WEIGHTS: Readonly<Record<SearchKind, number>> = {
   decision: 1,
@@ -59,6 +59,7 @@ export const KIND_WEIGHTS: Readonly<Record<SearchKind, number>> = {
   note: 0.8,
   subtask: 0.8,
   message: 0.5,
+  comment: 0.5,
   field: 0.5,
 };
 /** Characters of the body shown as the snippet of a hit found only by the vector search (no match to highlight). */
@@ -113,7 +114,7 @@ const docKey = (h: { kind: string; id: string }) => `${h.kind}:${h.id}`;
 
 /**
  * Global search (CONTRACT "Search") over the `search_index` FTS5 table, which triggers keep in sync with
- * tasks, handoffs, subtasks, note entries, messages, project notes, decisions, task documents and text custom field values (kind `field`, `id` = `<fieldId>:<taskId>`, live fields only: archiving a field drops its docs). Pure read: no activity, no events. Hits of
+ * tasks, handoffs, subtasks, note entries, task comments, messages, project notes, decisions, task documents and text custom field values (kind `field`, `id` = `<fieldId>:<taskId>`, live fields only: archiving a field drops its docs). Pure read: no activity, no events. Hits of
  * deleted tasks and subtasks are left out; archived tasks are kept (flagged).
  *
  * `search` is the synchronous full-text search; `searchHybrid` adds the vector KNN over `search_vec` (db/vec.ts) and
@@ -123,12 +124,13 @@ const docKey = (h: { kind: string; id: string }) => `${h.kind}:${h.id}`;
 export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps = {}) {
   const sqlite = ctx.db.$client;
 
-  /** Own write time of a doc's source row (SearchHit.date); `d`, `t`, `s`, `m` as joined in the queries below. */
+  /** Own write time of a doc's source row (SearchHit.date); `d`, `t`, `s`, `m`, `c` as joined in the queries below. */
   const dateExpr = `CASE d.kind
       WHEN 'task' THEN t.updated_at
       WHEN 'handoff' THEN t.updated_at
       WHEN 'subtask' THEN s.updated_at
       WHEN 'message' THEN m.created_at
+      WHEN 'comment' THEN COALESCE(c.edited_at, c.created_at)
       WHEN 'note' THEN (SELECT created_at FROM note_entries WHERE id = d.ref_id)
       WHEN 'project_notes' THEN (SELECT updated_at FROM project_notes WHERE project_id = d.ref_id)
       WHEN 'decision' THEN (SELECT updated_at FROM decisions WHERE id = d.ref_id)
@@ -138,14 +140,15 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
 
   const columns = `d.kind AS kind, d.ref_id AS id, d.project_id AS projectId, p.name AS projectName, d.task_id AS taskId,
       t.title AS taskTitle, tp.key || '-' || t.number AS taskKey, t.status AS taskStatus, t.archived_at AS archivedAt,
-      CASE WHEN d.kind = 'message' THEN m.from_name END AS fromName, ${dateExpr} AS date`;
+      CASE WHEN d.kind = 'message' THEN m.from_name WHEN d.kind = 'comment' THEN COALESCE(c.agent_name, c.user_name) END AS fromName, ${dateExpr} AS date`;
 
   const joins = `
     JOIN projects p ON p.id = d.project_id
     LEFT JOIN tasks t ON t.id = d.task_id
     LEFT JOIN projects tp ON tp.id = t.project_id
     LEFT JOIN subtasks s ON d.kind = 'subtask' AND s.id = d.ref_id
-    LEFT JOIN messages m ON d.kind = 'message' AND m.id = d.ref_id`;
+    LEFT JOIN messages m ON d.kind = 'message' AND m.id = d.ref_id
+    LEFT JOIN task_comments c ON d.kind = 'comment' AND c.id = d.ref_id`;
 
   /** Deletion, project, visibility and kind filters shared by the FTS and the KNN queries. */
   const filters = `

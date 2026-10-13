@@ -39,6 +39,18 @@ describe('NotificationFeed', () => {
     expect(html).not.toMatch(/<button[^>]* disabled=""[^>]*>Mark all read<\/button>/);
   });
 
+  it('Mentions filter: tabs, its own feed and "No mentions yet"', () => {
+    const html = renderStatic(<NotificationFeed kind="mentioned" onKindChange={() => {}} />, {
+      data: [
+        [keys.me(), me],
+        [keys.notificationFeed(false, 'mentioned'), { pages: [{ notifications: [], unreadCount: 2, nextBefore: null }], pageParams: [undefined] }],
+      ],
+    });
+    expect(html).toContain('>All</button>');
+    expect(html).toMatch(/<button[^>]*aria-selected="true"[^>]*>Mentions<\/button>/);
+    expect(html).toContain('No mentions yet');
+  });
+
   it('empty state, with Mark all read disabled', () => {
     const html = renderStatic(<NotificationFeed />, { data: seeded({ notifications: [], unreadCount: 0, nextBefore: null }) });
     expect(html).toContain('No notifications yet');

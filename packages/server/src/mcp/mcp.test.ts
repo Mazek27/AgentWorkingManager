@@ -95,6 +95,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
+        'add_comment',
         'add_links',
         'add_note',
         'add_subtasks',
@@ -104,7 +105,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'claim_task',
         'create_task',
         'create_tasks',
+        'delete_comment',
         'delete_label',
+        'edit_comment',
         'delete_milestone',
         'delete_schedule',
         'define_field',
@@ -117,6 +120,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'link_tasks',
         'unlink_tasks',
         'get_task',
+        'list_comments',
         'list_decisions',
         'list_fields',
         'list_documents',
@@ -2820,5 +2824,78 @@ describe('agent pause and stop over MCP', () => {
     expect(firstText(res)).toContain('asked you to STOP (done for today)');
     const reg = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
     expect(reg).toMatchObject({ paused: true, stopRequested: true, stopReason: 'done for today' });
+  });
+});
+
+describe('comment tools', () => {
+  const fails = async (name: string, args: Record<string, unknown>) => {
+    const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+    expect(res.isError, name).toBe(true);
+    return (res.content[0] as { text: string }).text;
+  };
+
+  it('add / list / edit / delete round trip; get_task keeps comments and commentsTotal', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'cm-a', project: 'cm-proj' });
+    const t = await call<TaskDetail>('create_task', { projectId: a.projectId, title: 'Discuss' });
+    const added = await call<{ id: string; body: string; agentId: string; unresolvedMentions: string[] }>('add_comment', {
+      taskId: t.id,
+      body: 'First **comment**',
+      agentId: a.agentId,
+    });
+    expect(added).toMatchObject({ body: 'First **comment**', agentId: a.agentId, unresolvedMentions: [] });
+    await call('add_comment', { taskId: t.id, body: 'Second', agentId: a.agentId });
+
+    const listed = await call<{ comments: { id: string; body: string; deletedAt: string | null }[]; total: number }>('list_comments', {
+      taskId: t.id,
+      agentId: a.agentId,
+    });
+    expect(listed.total).toBe(2);
+    expect(listed.comments.map((c) => c.body)).toEqual(['Second', 'First **comment**']);
+    const older = await call<{ comments: { body: string }[] }>('list_comments', { taskId: t.id, beforeId: listed.comments[0]!.id, limit: 5 });
+    expect(older.comments.map((c) => c.body)).toEqual(['First **comment**']);
+
+    const edited = await call<{ body: string; editedAt: string | null }>('edit_comment', {
+      commentId: added.id,
+      body: 'First, edited',
+      agentId: a.agentId,
+    });
+    expect(edited.body).toBe('First, edited');
+    expect(edited.editedAt).not.toBeNull();
+
+    const detail = await call<TaskDetail>('get_task', { taskId: t.id });
+    expect(detail.commentsTotal).toBe(2);
+    expect(detail.comments.map((c) => c.body)).toEqual(['First, edited', 'Second']);
+
+    expect(await call('delete_comment', { commentId: added.id, agentId: a.agentId })).toEqual({ commentId: added.id, deleted: true });
+    const after = await call<{ comments: { id: string; body: string; deletedAt: string | null }[]; total: number }>('list_comments', { taskId: t.id });
+    expect(after.total).toBe(1);
+    expect(after.comments.find((c) => c.id === added.id)).toMatchObject({ body: '', deletedAt: expect.any(String) });
+  });
+
+  it("editing or deleting another agent's comment is an isError", async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'cm-own', project: 'cm-own-proj' });
+    const b = await call<RegisterAgentResult>('register_agent', { name: 'cm-other', project: 'cm-own-proj' });
+    const t = await call<TaskDetail>('create_task', { projectId: a.projectId, title: 'Mine' });
+    const c = await call<{ id: string }>('add_comment', { taskId: t.id, body: 'mine', agentId: a.agentId });
+    expect(await fails('edit_comment', { commentId: c.id, body: 'hijack', agentId: b.agentId })).toContain('Only the author');
+    expect(await fails('delete_comment', { commentId: c.id, agentId: b.agentId })).toContain('Only the author');
+  });
+
+  it('reports unresolvedMentions and DMs a mentioned agent (readable via read_messages)', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'cm-writer', project: 'cm-mention' });
+    const b = await call<RegisterAgentResult>('register_agent', { name: 'cm-reader', project: 'cm-mention' });
+    const t = await call<TaskDetail>('create_task', { projectId: a.projectId, title: 'Ping' });
+    const c = await call<{ mentions: { kind: string; id: string }[]; unresolvedMentions: string[] }>('add_comment', {
+      taskId: t.id,
+      body: 'Hi @cm-reader and @nobody-here, please look',
+      agentId: a.agentId,
+    });
+    expect(c.mentions).toEqual([expect.objectContaining({ kind: 'agent', id: b.agentId })]);
+    expect(c.unresolvedMentions).toEqual(['@nobody-here']);
+    const read = await call<{ messages: { text: string; fromName: string | null }[] }>('read_messages', { agentId: b.agentId });
+    expect(read.messages).toHaveLength(1);
+    expect(read.messages[0]).toMatchObject({ fromName: 'cm-writer' });
+    expect(read.messages[0]!.text).toContain(`task #${t.id}`);
+    expect(read.messages[0]!.text).toContain('please look');
   });
 });

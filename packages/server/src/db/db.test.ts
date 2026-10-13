@@ -118,6 +118,8 @@ describe('openDb / migrations', () => {
         'schedules',
         'sprints',
         'subtasks',
+        'comment_mentions',
+        'task_comments',
         'task_criteria',
         'task_dependencies',
         'task_documents',
@@ -285,6 +287,79 @@ describe('migration <n>_sprints', () => {
     db.insert(schema.tasks).values({ id: 't', projectId: 'p', title: 'T', createdAt: ts, updatedAt: ts, sprintId: 's' }).run();
     expect(db.select().from(schema.sprints).get()).toMatchObject({ state: 'completed', goal: null, completedStats });
     expect(db.select({ sprintId: schema.tasks.sprintId }).from(schema.tasks).get()).toEqual({ sprintId: 's' });
+  });
+});
+
+describe('migration <n>_user_email_mail', () => {
+  it('adds users.email (existing users null) and mail_deliveries with its checks and indexes to a DB just before it; idempotent', () => {
+    // The number is taken at merge time, so the test finds it by name.
+    const mine = MIGRATIONS.find((m) => m.id.endsWith('_user_email_mail'))!;
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < mine.id));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare("INSERT INTO users (id, name, token_hash, role, created_at) VALUES ('u', 'karol', 'h', 'member', ?)").run(ts);
+
+    const upTo = MIGRATIONS.filter((m) => m.id <= mine.id);
+    expect(runMigrations(sqlite, upTo)).toEqual([mine.id]);
+    expect(runMigrations(sqlite, upTo)).toEqual([]);
+    // A rerun of the migration itself (e.g. `_migrations` lost) does not fail on the existing column.
+    expect(() => sqlite.transaction(() => (sqlite.exec(mine.sql), mine.run?.(sqlite)))()).not.toThrow();
+
+    expect(sqlite.prepare('SELECT name, email FROM users').get()).toEqual({ name: 'karol', email: null });
+    const cols = (sqlite.pragma('table_info(mail_deliveries)') as { name: string }[]).map((c) => c.name);
+    expect(cols).toEqual([
+      'id',
+      'user_id',
+      'to_email',
+      'kind',
+      'project_id',
+      'payload',
+      'status',
+      'send_after',
+      'attempts',
+      'next_attempt_at',
+      'lease_until',
+      'last_attempt_at',
+      'error',
+      'message_id',
+      'batch_id',
+      'created_at',
+      'sent_at',
+    ]);
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'mail_deliveries'").pluck().all();
+    expect(indexes).toEqual(expect.arrayContaining(['mail_deliveries_due_idx', 'mail_deliveries_user_idx']));
+
+    const add = sqlite.prepare(
+      'INSERT INTO mail_deliveries (id, user_id, to_email, kind, payload, status, send_after, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    add.run('m1', 'u', 'k@example.com', 'notification', '{}', 'pending', ts, ts);
+    expect(sqlite.prepare('SELECT attempts, project_id, sent_at FROM mail_deliveries WHERE id = ?').get('m1')).toEqual({
+      attempts: 0,
+      project_id: null,
+      sent_at: null,
+    });
+    // `kind` has no CHECK (the app validates MAIL_KINDS) and `user_id` is nullable (a `message` to a non-user).
+    expect(() => add.run('m2', null, 'guest@example.com', 'message', '{}', 'pending', ts, ts)).not.toThrow();
+    expect(() => add.run('m3', 'u', 'k@example.com', 'test', '{}', 'sending', ts, ts)).toThrow(/CHECK/);
+    expect(() => add.run('m4', 'nope', 'k@example.com', 'test', '{}', 'pending', ts, ts)).toThrow(/FOREIGN KEY/);
+    sqlite.close();
+  });
+
+  it('round-trips users.email and a mail delivery through the drizzle schema (payload as JSON)', () => {
+    const { db } = openDb(':memory:');
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.insert(schema.users).values({ id: 'u', name: 'karol', tokenHash: 'h', role: 'member', createdAt: ts, email: 'k@example.com' }).run();
+    db.insert(schema.users).values({ id: 'v', name: 'other', tokenHash: 'h2', role: 'member', createdAt: ts }).run();
+    expect(db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users).orderBy(schema.users.id).all()).toEqual([
+      { id: 'u', email: 'k@example.com' },
+      { id: 'v', email: null },
+    ]);
+    const payload = { title: 'Task done', body: 'T', url: '/projects/p', kind: 'done', reason: 'watching', projectName: null, actorName: null };
+    db.insert(schema.mailDeliveries)
+      .values({ id: 'm', userId: 'u', toEmail: 'k@example.com', kind: 'notification', payload, status: 'pending', sendAfter: ts, createdAt: ts })
+      .run();
+    expect(db.select().from(schema.mailDeliveries).get()).toMatchObject({ kind: 'notification', status: 'pending', attempts: 0, payload, batchId: null });
   });
 });
 
@@ -1709,6 +1784,70 @@ describe('migration 0050_watch_notifications', () => {
     expect(db.select().from(schema.taskWatchers).all()).toEqual([]);
     expect(db.select().from(schema.userNotificationSettings).all()).toEqual([]);
     expect(db.select().from(schema.notifications).all()).toEqual([]);
+  });
+});
+
+describe('migration 0060_task_comments', () => {
+  it('adds task_comments and comment_mentions to a DB at the previous migration; cascades; PK dedupe; search docs; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    const mine = MIGRATIONS.find((m) => m.id.endsWith('_task_comments'))!;
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < mine.id));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+
+    const upToMine = MIGRATIONS.filter((m) => m.id <= mine.id);
+    expect(runMigrations(sqlite, upToMine)).toEqual([mine.id]);
+    expect(runMigrations(sqlite, upToMine)).toEqual([]);
+    const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all();
+    expect(tables).toEqual(expect.arrayContaining(['task_comments', 'comment_mentions']));
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").pluck().all();
+    expect(indexes).toEqual(expect.arrayContaining(['task_comments_task_idx', 'comment_mentions_target_idx']));
+
+    // Insert: indexed as kind `comment` with the task's project.
+    const comment = sqlite.prepare('INSERT INTO task_comments (id, task_id, body, user_id, user_name, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+    comment.run('c1', 't', 'hello @karol about the zebra', 'u', 'karol', ts);
+    comment.run('c2', 't', 'second', null, null, ts);
+    const doc = (id: string) =>
+      sqlite.prepare("SELECT project_id, task_id, title, body FROM search_docs WHERE kind = 'comment' AND ref_id = ?").get(id);
+    expect(doc('c1')).toEqual({ project_id: 'p', task_id: 't', title: '', body: 'hello @karol about the zebra' });
+
+    // Edit: the doc follows the body.
+    sqlite.prepare("UPDATE task_comments SET body = 'edited zebra', edited_at = ? WHERE id = 'c1'").run(ts);
+    expect(doc('c1')).toMatchObject({ body: 'edited zebra' });
+
+    // Mentions: PK (comment, kind, target), kind CHECK, FK to the comment.
+    const mention = sqlite.prepare(
+      'INSERT INTO comment_mentions (comment_id, target_kind, target_id, target_name, task_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    mention.run('c1', 'user', 'u', 'karol', 't', ts);
+    mention.run('c1', 'agent', 'u', 'karol', 't', ts);
+    expect(() => mention.run('c1', 'user', 'u', 'karol', 't', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
+    expect(() => mention.run('c1', 'team', 'x', 'x', 't', ts)).toThrow(/CHECK/);
+    expect(() => mention.run('nope', 'user', 'u', 'karol', 't', ts)).toThrow(/FOREIGN KEY/);
+
+    // Soft delete: the doc leaves the index; a later body change on a deleted comment does not bring it back.
+    sqlite.prepare("UPDATE task_comments SET deleted_at = ?, body = '' WHERE id = 'c1'").run(ts);
+    expect(doc('c1')).toBeUndefined();
+    sqlite.prepare("UPDATE task_comments SET body = 'x' WHERE id = 'c1'").run();
+    expect(doc('c1')).toBeUndefined();
+    expect(doc('c2')).toBeTruthy();
+
+    // Hard delete of a comment removes its mentions; deleting the task cascades to comments, mentions and docs.
+    sqlite.prepare("DELETE FROM task_comments WHERE id = 'c1'").run();
+    expect(sqlite.prepare('SELECT count(*) FROM comment_mentions').pluck().get()).toBe(0);
+    mention.run('c2', 'user', 'u', 'karol', 't', ts);
+    sqlite.prepare('DELETE FROM tasks').run();
+    expect(sqlite.prepare('SELECT count(*) FROM task_comments').pluck().get()).toBe(0);
+    expect(sqlite.prepare('SELECT count(*) FROM comment_mentions').pluck().get()).toBe(0);
+    expect(sqlite.prepare("SELECT count(*) FROM search_docs WHERE kind = 'comment'").pluck().get()).toBe(0);
+  });
+
+  it('a fresh DB has the new tables and the drizzle schema reads them', () => {
+    const { db } = openDb(':memory:');
+    expect(db.select().from(schema.taskComments).all()).toEqual([]);
+    expect(db.select().from(schema.commentMentions).all()).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cronProblem, isValidTimeZone } from './cron.js';
+import { NotificationReasonSchema, NotifyKindSchema } from './notify.js';
 
 export * from './cron.js';
 export * from './notify.js';
@@ -14,7 +15,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 34 as const;
+export const AWM_PROTOCOL_VERSION = 35 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -37,6 +38,8 @@ export const MetaSchema = z.object({
       ws: z.boolean(),
       /** GET reads as `req` / `res` messages over `/api/ws` (CONTRACT "Reads over WebSocket"); absent on older servers. */
       wsReads: z.boolean().optional(),
+      /** SMTP is configured (`AWM_SMTP_URL`, CONTRACT "Email"); absent on older servers = off. */
+      email: z.boolean().optional(),
     })
     .optional(),
 });
@@ -1619,6 +1622,10 @@ export const ACTIVITY_TYPES = [
   'sprint.deleted',
   'user.invited',
   'invite.accepted',
+  'comment.added',
+  'comment.edited',
+  'comment.deleted',
+  'comment.mentioned',
   'pr.merged',
   /**
    * `project.imported {source, fileName?, tasks, subtasks, labelsCreated, milestonesCreated, skipped, warnings}`
@@ -2452,6 +2459,167 @@ export const NoteEntrySchema = z.object({
 });
 export type NoteEntry = z.infer<typeof NoteEntrySchema>;
 
+// ---------------------------------------------------------------------------
+// Comments (CONTRACT "Comments")
+// ---------------------------------------------------------------------------
+
+/** Max chars of a comment body (Markdown). */
+export const COMMENT_BODY_MAX = 20_000;
+/** Max mentions resolved per comment (`parseMentions` keeps the first ones). */
+export const COMMENT_MENTIONS_MAX = 20;
+/** Max `@tokens` that matched nobody reported per comment (`parseMentions().unresolved`). */
+export const COMMENT_UNRESOLVED_MAX = 10;
+/** Newest not-deleted comments embedded in TaskDetail (`commentsTotal` counts all not-deleted ones). */
+export const COMMENTS_IN_DETAIL = 10;
+/** `GET /api/tasks/:id/comments` default / max `limit`. */
+export const COMMENTS_PAGE_DEFAULT = 50;
+export const COMMENTS_PAGE_MAX = 200;
+/** Max chars of the comment excerpt in activity payloads, hints and notifications (longer ones end with `…`). */
+export const COMMENT_EXCERPT_MAX = 200;
+
+/** What an `@mention` points at: a named user or an agent. */
+export const MENTION_KINDS = ['user', 'agent'] as const;
+export const MentionKindSchema = z.enum(MENTION_KINDS);
+export type MentionKind = z.infer<typeof MentionKindSchema>;
+
+/** One resolved `@mention` (the name as it was when the comment was written). */
+export const MentionRefSchema = z.object({
+  kind: MentionKindSchema,
+  id: Id,
+  name: z.string(),
+});
+export type MentionRef = z.infer<typeof MentionRefSchema>;
+
+/** One comment of a task's discussion thread. A deleted comment stays as a placeholder (`body` '', `deletedAt` set). */
+export const CommentSchema = z.object({
+  id: Id,
+  taskId: Id,
+  /** Markdown; '' once deleted. */
+  body: z.string(),
+  /** Agent author; null = a human. */
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  /** The named user who wrote it (CONTRACT "Users"); all three author ids null = the anonymous local owner. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
+  createdAt: Timestamp,
+  /** Last edit by the author; null = never edited. */
+  editedAt: Timestamp.nullable(),
+  /** Soft delete by the author or an admin; null = live. */
+  deletedAt: Timestamp.nullable(),
+  /** Users and agents mentioned in the body (empty once deleted). */
+  mentions: z.array(MentionRefSchema),
+});
+export type Comment = z.infer<typeof CommentSchema>;
+
+/** `GET /api/tasks/:id/comments` response: newest first; `total` counts the not-deleted comments of the task. */
+export const CommentsPageSchema = z.object({ comments: z.array(CommentSchema), total: z.number().int() });
+export type CommentsPage = z.infer<typeof CommentsPageSchema>;
+
+const CommentBody = z.string().trim().min(1).max(COMMENT_BODY_MAX);
+
+/** `POST /api/tasks/:id/comments` / add_comment. */
+export const AddCommentInput = z.object({ body: CommentBody });
+export type AddCommentInput = z.infer<typeof AddCommentInput>;
+
+/** `PATCH /api/comments/:id` / edit_comment (the author only). */
+export const EditCommentInput = z.object({ body: CommentBody });
+export type EditCommentInput = z.infer<typeof EditCommentInput>;
+
+/**
+ * `GET /api/tasks/:id/comments`: newest first. Paging: `beforeId` = the oldest comment loaded so far (exclusive; exact
+ * also for comments of the same millisecond).
+ */
+export const ListCommentsQuery = z.object({
+  beforeId: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(COMMENTS_PAGE_MAX).default(COMMENTS_PAGE_DEFAULT),
+});
+export type ListCommentsQuery = z.output<typeof ListCommentsQuery>;
+
+/** `GET /api/projects/:id/mentionables`: who can be `@mentioned` (composer suggestions). */
+export const MentionableSchema = MentionRefSchema.extend({
+  /** A short hint next to the name: the user's role, or the agent's role / "stale". */
+  detail: z.string().nullable(),
+});
+export type Mentionable = z.infer<typeof MentionableSchema>;
+
+/** add_comment result (MCP): the comment plus the `@tokens` that matched nobody. */
+export const AddCommentResultSchema = CommentSchema.extend({ unresolvedMentions: z.array(z.string()) });
+export type AddCommentResult = z.infer<typeof AddCommentResultSchema>;
+
+/** `parseMentions` result: resolved mentions in order of appearance, and the `@tokens` that matched no candidate. */
+export interface ParsedMentions {
+  mentions: MentionRef[];
+  unresolved: string[];
+}
+
+/**
+ * Fenced code blocks (``` or ~~~ up to the closing fence, else to the end of the text; a backtick fence line has no
+ * other backticks, as in CommonMark) and inline code spans (a backtick run closed by a run of the same length).
+ */
+const FENCED_CODE_RE = /^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*(?:(?:\n[\s\S]*?)?\n {0,3}\1[`~]*[ \t]*(?=\n|$)|[\s\S]*$)/gm;
+const INLINE_CODE_RE = /(`+)[\s\S]*?(?<!`)\1(?!`)/g;
+/** A char that glues an `@` to the word before it (so `a@b.com` is no mention). */
+const MENTION_GLUE_BEFORE_RE = /[\p{L}\p{N}._-]/u;
+/** A char that continues a name after the match (so `@bob` matches neither `@bobby` nor `@bob/sub-1`). */
+const MENTION_GLUE_AFTER_RE = /[\p{L}\p{N}_/-]/u;
+const TRAILING_PUNCT_RE = /[.,;:!?)\]}"'”’»]+$/u;
+
+/**
+ * Finds the `@mentions` of `body` among `candidates` (pure; CONTRACT "Comments"). Code (fenced blocks, inline spans)
+ * is ignored. An `@` counts at the start or after a char outside `[\p{L}\p{N}._-]`; the mention is the longest
+ * candidate name (case-insensitive) the text after it starts with, followed by the end or a char outside
+ * `[\p{L}\p{N}_/-]`, so names with spaces or `/` work without markup. A user and an agent with the same name are both
+ * mentioned. Mentions are deduped in order and capped at COMMENT_MENTIONS_MAX; `unresolved` holds up to
+ * COMMENT_UNRESOLVED_MAX distinct `@tokens` (trailing punctuation dropped) that matched nobody.
+ */
+export function parseMentions(body: string, candidates: readonly MentionRef[]): ParsedMentions {
+  const text = body.replace(FENCED_CODE_RE, ' ').replace(INLINE_CODE_RE, ' ');
+  const named = candidates
+    .map((ref) => {
+      const name = ref.name.trim();
+      return { ref, len: name.length, lower: name.toLowerCase() };
+    })
+    .filter((c) => c.len > 0)
+    .sort((a, b) => b.len - a.len);
+  const mentions: MentionRef[] = [];
+  const seen = new Set<string>();
+  const unresolved: string[] = [];
+  const seenUnresolved = new Set<string>();
+  let at = text.indexOf('@');
+  while (at !== -1) {
+    let next = at + 1;
+    const before = at > 0 ? text[at - 1]! : '';
+    if (!before || !MENTION_GLUE_BEFORE_RE.test(before)) {
+      const rest = text.slice(at + 1);
+      let matchLen = 0;
+      for (const c of named) {
+        if (matchLen && c.len < matchLen) break;
+        if (rest.slice(0, c.len).toLowerCase() !== c.lower) continue;
+        const after = rest[c.len];
+        if (after !== undefined && MENTION_GLUE_AFTER_RE.test(after)) continue;
+        matchLen = c.len;
+        const key = `${c.ref.kind}:${c.ref.id}`;
+        if (!seen.has(key) && mentions.length < COMMENT_MENTIONS_MAX) {
+          seen.add(key);
+          mentions.push(c.ref);
+        }
+      }
+      if (matchLen) next = at + 1 + matchLen;
+      else {
+        const token = (/^[^\s@]+/.exec(rest)?.[0] ?? '').replace(TRAILING_PUNCT_RE, '');
+        const lower = token.toLowerCase();
+        if (token && !seenUnresolved.has(lower) && unresolved.length < COMMENT_UNRESOLVED_MAX) {
+          seenUnresolved.add(lower);
+          unresolved.push(`@${token}`);
+        }
+      }
+    }
+    at = text.indexOf('@', next);
+  }
+  return { mentions, unresolved };
+}
+
 /** A document's metadata (lists, TaskDetail, attach results). Never carries the content. */
 export const DocumentMetaSchema = z.object({
   id: Id,
@@ -2671,6 +2839,10 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   noteEntries: z.array(NoteEntrySchema),
   /** Count of all visible note entries of the task. */
   noteEntriesTotal: z.number().int(),
+  /** Newest COMMENTS_IN_DETAIL not-deleted comments, oldest first (CONTRACT "Comments"). */
+  comments: z.array(CommentSchema),
+  /** Count of the task's not-deleted comments. */
+  commentsTotal: z.number().int(),
   /** Metadata of the task's and its live subtasks' documents (never the content; CONTRACT "Documents"). */
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
@@ -4939,6 +5111,7 @@ export const HINTED_ACTIVITY_TYPES = [
   'question.asked',
   'task.orphaned',
   'agent.stale',
+  'comment.mentioned',
 ] as const satisfies readonly ActivityType[];
 export type HintedActivityType = (typeof HINTED_ACTIVITY_TYPES)[number];
 
@@ -4966,6 +5139,10 @@ export const ActivityHintSchema = z.object({
   agentName: z.string().nullable(),
   /** `agent.registered` only: true when this call created the agent (first registration of the name). */
   isNew: z.boolean().optional(),
+  /** `comment.mentioned` only: excerpt of the comment (COMMENT_EXCERPT_MAX). */
+  comment: z.string().max(COMMENT_EXCERPT_MAX).optional(),
+  /** `comment.mentioned` only: the users mentioned by this comment (or added by its edit). */
+  mentionedUserIds: z.array(Id).optional(),
 });
 export type ActivityHint = z.infer<typeof ActivityHintSchema>;
 
@@ -4990,6 +5167,7 @@ export const ServerEventSchema = z.object({
     'field.changed',
     'notification.changed',
     'watchers.changed',
+    'comment.changed',
     'worker.changed',
   ]),
   projectId: Id,
@@ -5620,11 +5798,15 @@ export const DigestNoticeSchema = z.object({
 });
 export type DigestNotice = z.infer<typeof DigestNoticeSchema>;
 
-/** `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. */
+/**
+ * `POST /api/projects/:id/digest/send` ("Send now"); `webhookId` defaults to the configured one. `email` (default
+ * true): also mail the report to the users who opted in (`projectDigest` on the `email` channel; only with SMTP on).
+ */
 export const SendDigestInput = z.object({
   webhookId: Id.optional(),
   since: DateOrDatetime.optional(),
   until: DateOrDatetime.optional(),
+  email: z.boolean().optional(),
 });
 export type SendDigestInput = z.infer<typeof SendDigestInput>;
 
@@ -5675,18 +5857,38 @@ export const UserSchema = z.object({
   lastSeenAt: Timestamp.nullable(),
   /** Set while deactivated (the token is refused). */
   deactivatedAt: Timestamp.nullable(),
+  /**
+   * Email address for the email channel (CONTRACT "Email"), lowercase; null = none, or masked (only admins, the
+   * anonymous owner and the user itself see it).
+   */
+  email: z.string().nullable(),
 });
 export type User = z.infer<typeof UserSchema>;
 
+/** Max length of an email address (RFC 5321 path limit). */
+export const EMAIL_MAX = 254;
+
+/** An email address: trimmed, lowercased, at most 254 characters. Not unique (shared inboxes are allowed). */
+export const EmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(EMAIL_MAX));
+
 /** `POST /api/users`. */
-export const CreateUserInput = z.object({ name: UserNameSchema, role: UserRoleSchema.default('member') });
+export const CreateUserInput = z.object({ name: UserNameSchema, role: UserRoleSchema.default('member'), email: EmailSchema.optional() });
 export type CreateUserInput = z.input<typeof CreateUserInput>;
 
-/** `PATCH /api/users/:id`: `active: false` deactivates, `true` reactivates. */
+/** `PATCH /api/users/:id`: `active: false` deactivates, `true` reactivates; `email: null` clears the address. */
 export const UpdateUserInput = z
-  .object({ name: UserNameSchema.optional(), role: UserRoleSchema.optional(), active: z.boolean().optional() })
+  .object({
+    name: UserNameSchema.optional(),
+    role: UserRoleSchema.optional(),
+    active: z.boolean().optional(),
+    email: EmailSchema.nullable().optional(),
+  })
   .refine((v) => Object.keys(v).length > 0, 'nothing to update');
 export type UpdateUserInput = z.infer<typeof UpdateUserInput>;
+
+/** `PUT /api/me/email`: the signed-in user's own address; null clears it. */
+export const SetMyEmailInput = z.object({ email: EmailSchema.nullable() });
+export type SetMyEmailInput = z.infer<typeof SetMyEmailInput>;
 
 /**
  * `POST /api/users` and `POST /api/users/:id/token`: the user plus its new token (shown once) and the login path
@@ -5780,6 +5982,107 @@ export type AcceptInviteInput = z.infer<typeof AcceptInviteInput>;
 export const AcceptInviteResultSchema = UserTokenResultSchema;
 export type AcceptInviteResult = UserTokenResult;
 
+// ---------------------------------------------------------------------------
+// Email (CONTRACT "Email"): SMTP outbox for the email notification channel, the digest mail and test mails
+// ---------------------------------------------------------------------------
+
+/**
+ * What a `mail_deliveries` row sends: routed notifications (batched per user), a project digest, a test mail, or a
+ * pre-rendered `message` (subject, text, html) to any address, user or not (`services.mail.enqueueMessage`, e.g. invites).
+ */
+export const MAIL_KINDS = ['notification', 'digest', 'test', 'message'] as const;
+export const MailKindSchema = z.enum(MAIL_KINDS);
+export type MailKind = z.infer<typeof MailKindSchema>;
+
+/** `pending` (queued or waiting for a retry), `sent`, `failed` (attempts used up or a permanent SMTP error). */
+export const MAIL_STATUSES = ['pending', 'sent', 'failed'] as const;
+export const MailDeliveryStatusSchema = z.enum(MAIL_STATUSES);
+export type MailDeliveryStatus = z.infer<typeof MailDeliveryStatusSchema>;
+
+/** Limits and policy of the mail outbox. */
+export const MAIL_LIMITS = {
+  /** A notification row waits this long so close events merge into one mail (`needsInput` / `mentioned`: immediate). */
+  batchWindowMs: 120_000,
+  /** Rows merged into one mail at most (the rest go in the next one). */
+  maxItemsPerMail: 20,
+  /** Attempts per row (the first one included). */
+  maxAttempts: 5,
+  /** Sent and failed rows are pruned after this many days. */
+  retentionDays: 30,
+  /** Min time between two test mails of one user (`POST /api/me/email/test` -> 429). */
+  testCooldownMs: 60_000,
+} as const;
+
+/** Wait after failed attempt n (1-based) for a temporary error: 1 min, 5 min, 30 min, 2 h. */
+export const MAIL_RETRY_DELAYS_MS = [60_000, 300_000, 1_800_000, 7_200_000] as const;
+
+/** Payload of a `notification` row: one routed notification as the mail renders it. */
+export const MailNotificationItemSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  /** In-app path (prefixed with the public URL in the mail). */
+  url: z.string(),
+  kind: NotifyKindSchema,
+  reason: NotificationReasonSchema,
+  projectName: z.string().nullable(),
+  actorName: z.string().nullable(),
+});
+export type MailNotificationItem = z.infer<typeof MailNotificationItemSchema>;
+
+/** `GET /api/mail` (admin): whether SMTP is on and the outbox counters; never credentials. */
+export const MailStatusSchema = z.object({
+  enabled: z.boolean(),
+  /** `AWM_MAIL_FROM`; null when off. */
+  from: z.string().nullable(),
+  host: z.string().nullable(),
+  port: z.number().int().nullable(),
+  /** Implicit TLS (`smtps://`). */
+  secure: z.boolean(),
+  pending: z.number().int(),
+  failedLast24h: z.number().int(),
+});
+export type MailStatus = z.infer<typeof MailStatusSchema>;
+
+/** One outbox row as the mail log lists it. */
+export const MailDeliverySchema = z.object({
+  id: Id,
+  /** Null for a `message` to an address that is not a user. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
+  /** The address at enqueue time. */
+  toEmail: z.string(),
+  kind: MailKindSchema,
+  projectId: Id.nullable(),
+  /** The subject the row renders to on its own. */
+  subject: z.string(),
+  status: MailDeliveryStatusSchema,
+  attempts: z.number().int(),
+  error: z.string().nullable(),
+  createdAt: Timestamp,
+  sentAt: Timestamp.nullable(),
+});
+export type MailDelivery = z.infer<typeof MailDeliverySchema>;
+
+/** Max page size of `GET /api/mail/deliveries`. */
+export const MAIL_DELIVERIES_LIMIT_MAX = 200;
+
+const mailBlankAsAbsent = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+/** `GET /api/mail/deliveries?status=&limit=50&before=<id>`. */
+export const MailDeliveriesQuery = z.object({
+  status: z.preprocess(mailBlankAsAbsent, MailDeliveryStatusSchema.optional()),
+  limit: z.preprocess(mailBlankAsAbsent, z.coerce.number().int().min(1).max(MAIL_DELIVERIES_LIMIT_MAX).default(50)),
+  before: z.preprocess(mailBlankAsAbsent, z.string().min(1).optional()),
+});
+export type MailDeliveriesQuery = z.infer<typeof MailDeliveriesQuery>;
+
+/** `GET /api/mail/deliveries`: newest first; `nextBefore` = the id to pass as `before` for the next page, null = end. */
+export const MailDeliveriesPageSchema = z.object({
+  deliveries: z.array(MailDeliverySchema),
+  nextBefore: z.string().nullable(),
+});
+export type MailDeliveriesPage = z.infer<typeof MailDeliveriesPageSchema>;
+
 /**
  * A user's role in one project (CONTRACT "Project access"): an `owner` manages the project's access (visibility,
  * members); a `member` only gains visibility of a restricted project. The instance role still decides writes.
@@ -5838,9 +6141,10 @@ export type UserMembership = z.infer<typeof UserMembershipSchema>;
 
 /**
  * What a search hit is: a task (title, description, notes), its handoff, a subtask, a note entry, a message, project
- * notes, a decision (ADR), a task document or a text custom field value (`field`: id `<fieldId>:<taskId>`, live fields only).
+ * notes, a decision (ADR), a task document, a text custom field value (`field`: id `<fieldId>:<taskId>`, live fields
+ * only) or a task comment.
  */
-export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes', 'decision', 'document', 'field'] as const;
+export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes', 'decision', 'document', 'field', 'comment'] as const;
 export const SearchKindSchema = z.enum(SEARCH_KINDS);
 export type SearchKind = z.infer<typeof SearchKindSchema>;
 
