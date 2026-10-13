@@ -53,7 +53,7 @@ const toHit = ({ archivedAt, snippet, ...row }: HitRow): SearchHit => ({
 
 /**
  * Global full-text search (CONTRACT "Search") over the `search_index` FTS5 table, which triggers keep in sync with
- * tasks, handoffs, subtasks, note entries, task comments, messages, project notes, decisions and task documents. Pure read: no activity, no events. Hits of
+ * tasks, handoffs, subtasks, note entries, task comments, messages, project notes, decisions, task documents and text custom field values (kind `field`, `id` = `<fieldId>:<taskId>`, live fields only: archiving a field drops its docs). Pure read: no activity, no events. Hits of
  * deleted tasks and subtasks are left out; archived tasks are kept (flagged).
  */
 export function createSearchService(ctx: ServiceContext) {

@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
-import { formatMinutes, type Estimate, type Label, type Milestone, type Priority, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
+import { formatMinutes, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
+import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LabelChip } from '@/components/labels/LabelChip';
 import { taskStatusOptions } from '@/components/task/statusOptions';
+import { SprintSelect } from '@/components/sprints/SprintSelect';
 import { DueChip } from '@/components/tasks/DueChip';
 import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
@@ -12,6 +14,7 @@ import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
+import { liveFields, valueOf } from '@/lib/fields/fields';
 import { labelOptions } from '@/lib/tasks/labels';
 import { STATUS_STYLE } from '@/lib/tasks/status';
 import { AssigneeValue } from './AssigneeValue';
@@ -28,6 +31,10 @@ export interface PropertyCardProps {
   pending?: boolean;
   /** The project's milestones (the row is hidden when there are none and the task has none). */
   milestones: readonly Milestone[];
+  /** The project's sprints (the Sprint row shows with `onSprintChange`, when there are any or the task has one). */
+  sprints?: readonly SprintWithStats[];
+  /** The task's new sprint (null = backlog). Completed sprints cannot be chosen. */
+  onSprintChange?: (id: string | null) => void;
   /** The project's labels (the row is hidden when there are none and the task has none). */
   labels: readonly Label[];
   /** The task's new label set (ids; replaces the current one). */
@@ -54,6 +61,10 @@ export interface PropertyCardProps {
   onAddRelation?: (kind: TaskRelationKind, id: string) => void;
   onRemoveRelation?: (id: string) => void;
   onMilestoneChange: (id: string | null) => void;
+  /** The project's custom field definitions (live ones get a row each, after Labels). */
+  fields?: readonly CustomField[];
+  /** A custom field's new value (option ids for choice types; null clears it). */
+  onFieldChange?: (fieldId: string, value: FieldValue | null) => void;
   /** Content of the "GitHub issue" row (link + Unlink, or "Create GitHub issue"). */
   github?: ReactNode;
   error?: Error | null;
@@ -75,7 +86,7 @@ function taskLabelOptions(labels: readonly Label[], current: readonly TaskLabelR
 /**
  * Task properties in the aside of the task page (spec 3.6): Status select, Priority select, Estimate select (+ Actual time), Due date
  * (date input + Clear, with the due chip while open and dated), Assignee (+ Unassign), Blocked by
- * (+ Add dependency), Blocks, Related (relates to / duplicate chips + add), Milestone, Labels (chips + multi-select), GitHub issue and Updated, as rows divided by hairlines. Pure: every
+ * (+ Add dependency), Blocks, Related (relates to / duplicate chips + add), Milestone, Sprint, Labels (chips + multi-select), GitHub issue and Updated, as rows divided by hairlines. Pure: every
  * change goes through a callback, so it renders statically in tests.
  */
 export function PropertyCard({
@@ -83,6 +94,8 @@ export function PropertyCard({
   now,
   pending = false,
   milestones,
+  sprints = [],
+  onSprintChange,
   labels,
   dependencyCandidates,
   parentCandidates = [],
@@ -100,10 +113,13 @@ export function PropertyCard({
   onRemoveRelation,
   onMilestoneChange,
   onLabelsChange,
+  fields = [],
+  onFieldChange,
   github,
   error,
 }: PropertyCardProps) {
   const showMilestone = milestones.length > 0 || !!task.milestoneId;
+  const showSprint = !!onSprintChange && (sprints.length > 0 || !!task.sprintId);
   const showLabels = labels.length > 0 || task.labels.length > 0;
   const label = (text: string, htmlFor?: string) =>
     htmlFor ? (
@@ -215,6 +231,20 @@ export function PropertyCard({
         </PropertyRow>
       )}
 
+      {showSprint && (
+        <PropertyRow label={label('Sprint', 'task-sprint')}>
+          <SprintSelect
+            id="task-sprint"
+            mode="assign"
+            className="max-w-[14rem]"
+            sprints={sprints}
+            value={task.sprintId ?? ''}
+            disabled={pending}
+            onValueChange={(v) => onSprintChange?.(v || null)}
+          />
+        </PropertyRow>
+      )}
+
       {showLabels && (
         <PropertyRow label={label('Labels', 'task-labels')} align="start">
           <div className="flex min-w-0 flex-col items-end gap-1.5">
@@ -240,6 +270,31 @@ export function PropertyCard({
           </div>
         </PropertyRow>
       )}
+
+      {liveFields(fields).map((f) => (
+        <PropertyRow
+          key={f.id}
+          align="start"
+          label={
+            <label htmlFor={`task-field-${f.id}`} className="text-muted">
+              {f.name}
+              {f.required && (
+                <span aria-label="required" className="ml-0.5 text-red-text">
+                  *
+                </span>
+              )}
+            </label>
+          }
+        >
+          <FieldValueEditor
+            id={`task-field-${f.id}`}
+            field={f}
+            value={valueOf(task.fields, f)}
+            disabled={pending || !onFieldChange}
+            onChange={(v) => onFieldChange?.(f.id, v)}
+          />
+        </PropertyRow>
+      ))}
 
       {github !== undefined && <PropertyRow label={label('GitHub issue')}>{github}</PropertyRow>}
 
