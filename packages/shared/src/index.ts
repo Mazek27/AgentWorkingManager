@@ -14,7 +14,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 29 as const;
+export const AWM_PROTOCOL_VERSION = 31 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -408,9 +408,29 @@ export const AGENT_ROLES = ['planner', 'implementer', 'reviewer', 'other'] as co
 export const AgentRoleSchema = z.enum(AGENT_ROLES);
 export type AgentRole = z.infer<typeof AgentRoleSchema>;
 
-/** `PATCH /api/agents/:id` (CONTRACT "Agent roles"): sets (a role) or clears (null) the agent's role. */
-export const UpdateAgentInput = z.object({ role: AgentRoleSchema.nullable() });
+/**
+ * `PATCH /api/agents/:id` (CONTRACT "Agent roles", "Agent pause and stop"): sets (a role) or clears (null) the agent's
+ * role, and/or pauses (`paused: true`, optional `reason`) or resumes (`paused: false`) the agent. At least one of
+ * `role` / `paused` is required.
+ */
+export const UpdateAgentInput = z
+  .object({
+    role: AgentRoleSchema.nullable().optional(),
+    paused: z.boolean().optional(),
+    reason: z.string().max(500).nullable().optional(),
+  })
+  .refine((v) => v.role !== undefined || v.paused !== undefined, {
+    message: 'At least one of role or paused is required',
+  });
 export type UpdateAgentInput = z.infer<typeof UpdateAgentInput>;
+
+/** `POST /api/agents/:id/stop` (CONTRACT "Agent pause and stop"): asks the agent to release its task and end its turn. */
+export const StopAgentInput = z.object({ reason: z.string().max(500).optional() });
+export type StopAgentInput = z.infer<typeof StopAgentInput>;
+
+/** `POST /api/agents/:id/stop-ack` (CONTRACT "Agent pause and stop"): the agent confirms a stop request. */
+export const StopAckInput = z.object({ releasedTaskIds: z.array(z.string()) });
+export type StopAckInput = z.infer<typeof StopAckInput>;
 
 export const AgentSchema = z.object({
   id: Id,
@@ -431,8 +451,33 @@ export const AgentSchema = z.object({
    * else null. Cleared by the agent's next call (CONTRACT "Agent cleanup"); the row and its history stay.
    */
   removedAt: Timestamp.nullable(),
+  /** When a human paused this agent (CONTRACT "Agent pause and stop"), else null. Cleared by resume. */
+  pausedAt: Timestamp.nullable(),
+  /** The reason given when pausing; null = none. */
+  pauseReason: z.string().nullable(),
+  /** Name of the user who paused the agent; null = unknown. */
+  pausedBy: z.string().nullable(),
+  /** When a human asked this agent to stop, else null. Cleared by the agent's stop-ack, a cancel or a re-register. */
+  stopRequestedAt: Timestamp.nullable(),
+  /** The reason given with the stop request; null = none. */
+  stopReason: z.string().nullable(),
 });
 export type Agent = z.infer<typeof AgentSchema>;
+
+/**
+ * An agent's pause / stop state (CONTRACT "Agent pause and stop"), derived from its `Agent` row: the heartbeat body
+ * and the `agentControl` field of MCP results.
+ */
+export const AgentControlSchema = z.object({
+  paused: z.boolean(),
+  pauseReason: z.string().nullable(),
+  pausedBy: z.string().nullable(),
+  pausedAt: Timestamp.nullable(),
+  stopRequested: z.boolean(),
+  stopReason: z.string().nullable(),
+  stopRequestedAt: Timestamp.nullable(),
+});
+export type AgentControl = z.infer<typeof AgentControlSchema>;
 
 // ---------------------------------------------------------------------------
 // Subtask effort (CONTRACT "Subtask effort")
@@ -736,6 +781,24 @@ export const MAX_DEPENDENCIES = 20;
 export const MAX_TASK_DEPTH = 5;
 
 /**
+ * Kinds of a non-blocking task relation (CONTRACT "Task relations"): `relates` (symmetric) or `duplicates` (stored from
+ * the duplicate to the original).
+ */
+export const TASK_RELATION_KINDS = ['relates', 'duplicates'] as const;
+export const TaskRelationKindSchema = z.enum(TASK_RELATION_KINDS);
+export type TaskRelationKind = z.infer<typeof TaskRelationKindSchema>;
+
+/** A relation as seen from one task: `relates`, `duplicates` (this task is the duplicate) or `duplicatedBy`. */
+export const TASK_RELATION_SIDES = ['relates', 'duplicates', 'duplicatedBy'] as const;
+export const TaskRelationSideSchema = z.enum(TASK_RELATION_SIDES);
+export type TaskRelationSide = z.infer<typeof TaskRelationSideSchema>;
+
+/** Max live relations per task (either direction, any kind). */
+export const MAX_RELATIONS_PER_TASK = 50;
+/** Max targets per `link_tasks` / `unlink_tasks` call. */
+export const MAX_RELATION_TARGETS = 20;
+
+/**
  * A task list item (REST task lists, the trash, MCP `list_tasks`, `register_agent` claimableTasks): the task without
  * its `notes` text (lists stay small; the notes come only with the detail, `GET /api/tasks/:id` / `get_task`), plus
  * `hasNotes` and the derived list fields.
@@ -793,6 +856,11 @@ export const ACTIVITY_TYPES = [
   'agent.removed',
   'agent.restored',
   'agent.role_changed',
+  'agent.paused',
+  'agent.unpaused',
+  'agent.stop_requested',
+  'agent.stop_cancelled',
+  'agent.stop_acknowledged',
   'task.orphaned',
   'question.asked',
   'question.answered',
@@ -842,6 +910,7 @@ export const ACTIVITY_TYPES = [
   'project.member_removed',
   'project.member_role_changed',
   'project.visibility_changed',
+  'task.relations_changed',
   'sprint.created',
   'sprint.updated',
   'sprint.started',
@@ -968,6 +1037,13 @@ export const TaskRefSchema = z.object({
   status: StatusSchema,
 });
 export type TaskRef = z.infer<typeof TaskRefSchema>;
+
+/** A related task on the detail (CONTRACT "Task relations"): the other task plus the relation seen from this task. */
+export const TaskRelationRefSchema = TaskRefSchema.extend({
+  relation: TaskRelationSideSchema,
+  createdAt: Timestamp,
+});
+export type TaskRelationRef = z.infer<typeof TaskRelationRefSchema>;
 
 // ---------------------------------------------------------------------------
 // Project notes (durable project memory, CONTRACT "Project notes")
@@ -1827,6 +1903,11 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   blockedByTasks: z.array(TaskRefSchema),
   /** Dependents: tasks that wait on this one. */
   blocks: z.array(TaskRefSchema),
+  /**
+   * Non-blocking relations with live tasks (CONTRACT "Task relations"): relates first, then duplicates (the original),
+   * then duplicatedBy; by createdAt within each.
+   */
+  relations: z.array(TaskRelationRefSchema),
   /** Questions to the human about this task, newest first. */
   questions: z.array(QuestionSchema),
   /**
@@ -1856,6 +1937,78 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   children: z.array(TaskRefSchema),
 });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
+
+// ---------------------------------------------------------------------------
+// Task relations (CONTRACT "Task relations")
+// ---------------------------------------------------------------------------
+
+/**
+ * One stored relation (`GET /api/projects/:id/relations`, the Graph tab). `relates`: taskId is the side it was created
+ * from; `duplicates`: taskId is the duplicate and relatedTaskId the original.
+ */
+export const TaskRelationEdgeSchema = z.object({
+  taskId: Id,
+  relatedTaskId: Id,
+  kind: TaskRelationKindSchema,
+  createdAt: Timestamp,
+});
+export type TaskRelationEdge = z.infer<typeof TaskRelationEdgeSchema>;
+
+/**
+ * `POST /api/tasks/:id/relations` / MCP `link_tasks`: relate the task to each target. `duplicates` takes exactly one
+ * target (the original); `close: true` (only with `duplicates`) also sets the task to done.
+ */
+export const LinkTasksInput = z
+  .object({
+    kind: TaskRelationKindSchema,
+    targets: z.array(Id).min(1).max(MAX_RELATION_TARGETS),
+    close: z.boolean().optional(),
+  })
+  .refine((v) => v.kind !== 'duplicates' || v.targets.length === 1, {
+    message: 'duplicates takes exactly one target (the original)',
+    path: ['targets'],
+  })
+  .refine((v) => v.close === undefined || v.kind === 'duplicates', {
+    message: 'close is only allowed with kind "duplicates"',
+    path: ['close'],
+  });
+export type LinkTasksInput = z.infer<typeof LinkTasksInput>;
+
+/** MCP `unlink_tasks` (REST: `DELETE /api/tasks/:id/relations/:otherId`): remove the relation with each target. */
+export const UnlinkTasksInput = z.object({
+  targets: z.array(Id).min(1).max(MAX_RELATION_TARGETS),
+});
+export type UnlinkTasksInput = z.infer<typeof UnlinkTasksInput>;
+
+/** Result of link / unlink: the task's relations after the call and what changed. */
+export const LinkTasksResultSchema = z.object({
+  taskId: Id,
+  relations: z.array(TaskRelationRefSchema),
+  added: z.number().int().nonnegative(),
+  removed: z.number().int().nonnegative(),
+  /** True when this call moved the task to done (`close: true`). */
+  closed: z.boolean(),
+});
+export type LinkTasksResult = z.infer<typeof LinkTasksResultSchema>;
+
+/** One changed relation in a `task.relations_changed` payload, seen from the activity row's own task. */
+export const RelationChangeSchema = z.object({
+  taskId: Id,
+  title: z.string(),
+  relation: TaskRelationSideSchema,
+});
+export type RelationChange = z.infer<typeof RelationChangeSchema>;
+
+/**
+ * Payload of `task.relations_changed`. `mirror: true` marks the copy on the other task of the change (not delivered to
+ * webhooks: one action, one delivery).
+ */
+export const TaskRelationsChangedPayloadSchema = z.object({
+  added: z.array(RelationChangeSchema),
+  removed: z.array(RelationChangeSchema),
+  mirror: z.literal(true).optional(),
+});
+export type TaskRelationsChangedPayload = z.infer<typeof TaskRelationsChangedPayloadSchema>;
 
 // ---------------------------------------------------------------------------
 // Inputs (shared by MCP tools and REST)
@@ -1914,6 +2067,15 @@ export const RegisterAgentResultSchema = z.object({
   projectName: z.string(),
   /** The agent's stored role after this call (CONTRACT "Agent roles"); null = none. */
   role: AgentRoleSchema.nullable(),
+  /**
+   * A human paused this agent (CONTRACT "Agent pause and stop"): start no work and claim nothing until resumed; tell
+   * the user. `pauseReason` = the human's reason (null = none).
+   */
+  paused: z.boolean(),
+  pauseReason: z.string().nullable(),
+  /** A human asked this agent to stop: record your state, release_task with a note and end your turn. */
+  stopRequested: z.boolean(),
+  stopReason: z.string().nullable(),
   protocolVersion: z.number().int(),
   /** Present only when the client's protocol differs from the server's; relay it to the user once. */
   protocolNotice: z.string().optional(),
@@ -2012,7 +2174,7 @@ export const ListTasksInput = z.object({
     .min(1)
     .max(50)
     .optional()
-    .describe('Only the direct children of this parent task (task id), or "none" for top-level tasks.'),
+    .describe('Only the direct children of this parent task (task id or task key AWM-12), or "none" for top-level tasks.'),
   due: z
     .enum(['overdue', 'soon', 'none', 'any'])
     .optional()
@@ -2483,6 +2645,8 @@ export const BulkTaskPatch = z
     /** Moves every task to this sprint (id); `null` moves them to the backlog. */
     sprintId: Id.nullable().optional(),
     estimate: EstimateSchema.nullable().optional(),
+    /** Sets every task's due date (`YYYY-MM-DD`); `null` clears it. */
+    dueDate: DueDate.nullable().optional(),
     /** true archives (every task must be, or become, done), false unarchives. */
     archived: z.boolean().optional(),
     /** Label ids to add to every task (a task over the label cap is a 409). */

@@ -37,6 +37,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     activity: [],
     blockedByTasks: [],
     blocks: [],
+    relations: [],
     questions: [],
     ...over,
   } as TaskDetail;

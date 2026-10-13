@@ -129,6 +129,81 @@ describe('agents', () => {
     expect(() => svc.agents.updateRole('nope', 'other')).toThrow(NotFoundError);
   });
 
+  it('setPaused pauses and resumes (human only), emits agent.changed + task.changed, no-op on the same state', () => {
+    const { agent, project } = register();
+    const task = svc.tasks.create({ projectId: project.id, title: 'T', agentId: agent.id });
+    events.length = 0;
+    const paused = svc.agents.setPaused(agent.id, true, '  hold on ', undefined);
+    expect(paused).toMatchObject({ pausedAt: expect.any(String), pauseReason: 'hold on', pausedBy: null });
+    expect(events).toContainEqual({ type: 'agent.changed', projectId: project.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id });
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'agent.paused',
+      agentId: null,
+      payload: { agentId: agent.id, name: 'alice', reason: 'hold on' },
+    });
+
+    events.length = 0;
+    expect(svc.agents.setPaused(agent.id, true, 'other', undefined).pauseReason).toBe('hold on');
+    expect(events).toEqual([]);
+
+    expect(() => svc.agents.setPaused(agent.id, false, null, { agentId: agent.id })).toThrow(ConflictError);
+    expect(() => svc.agents.setPaused(agent.id, false, null, { via: 'mcp' })).toThrow(ConflictError);
+    expect(() => svc.agents.assertAgentActive(agent.id)).toThrow(/is paused: hold on/);
+    const other = svc.tasks.create({ projectId: project.id, title: 'U' });
+    expect(() => svc.tasks.claim(other.id, agent.id)).toThrow(ConflictError);
+    expect(() => svc.tasks.create({ projectId: project.id, title: 'V', agentId: agent.id })).toThrow(ConflictError);
+    expect(svc.tasks.release(task.id, agent.id).status).toBe('todo');
+
+    const resumed = svc.agents.setPaused(agent.id, false, null, undefined);
+    expect(resumed).toMatchObject({ pausedAt: null, pauseReason: null, pausedBy: null });
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'agent.unpaused',
+      payload: { agentId: agent.id, pausedSince: paused.pausedAt },
+    });
+    expect(svc.tasks.claim(other.id, agent.id).assignedAgentId).toBe(agent.id);
+    expect(() => svc.agents.setPaused('nope', true, null, undefined)).toThrow(NotFoundError);
+  });
+
+  it('requestStop / cancelStop / ackStop; the request survives re-register; register reports the flags', () => {
+    const { agent, project } = register();
+    const first = svc.agents.requestStop(agent.id, 'wrap up', undefined);
+    expect(first).toMatchObject({ stopRequestedAt: expect.any(String), stopReason: 'wrap up' });
+    expect(svc.agents.requestStop(agent.id, 'again', undefined)).toMatchObject({
+      stopRequestedAt: first.stopRequestedAt,
+      stopReason: 'wrap up',
+    });
+    expect(() => svc.agents.requestStop(agent.id, null, { agentId: agent.id })).toThrow(ConflictError);
+    expect(() => svc.agents.assertAgentActive(agent.id)).toThrow(/has a stop request: wrap up/);
+    expect(register().agent.stopRequestedAt).toBe(first.stopRequestedAt);
+
+    events.length = 0;
+    expect(svc.agents.ackStop(agent.id, ['t1']).stopRequestedAt).toBeNull();
+    expect(events).toContainEqual({ type: 'agent.changed', projectId: project.id });
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'agent.stop_acknowledged',
+      agentId: agent.id,
+      payload: { agentId: agent.id, releasedTaskIds: ['t1'] },
+    });
+    events.length = 0;
+    svc.agents.ackStop(agent.id, []);
+    expect(events).toEqual([]);
+
+    svc.agents.requestStop(agent.id, undefined, undefined);
+    expect(svc.agents.cancelStop(agent.id, undefined).stopRequestedAt).toBeNull();
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'agent.stop_cancelled' });
+    expect(() => svc.agents.cancelStop(agent.id, { via: 'mcp' })).toThrow(ConflictError);
+    expect(svc.agents.controlOf(svc.agents.mustGet(agent.id))).toEqual({
+      paused: false,
+      pauseReason: null,
+      pausedBy: null,
+      pausedAt: null,
+      stopRequested: false,
+      stopReason: null,
+      stopRequestedAt: null,
+    });
+  });
+
   it('task lists filter by the role of the assigned agent', () => {
     const impl = svc.agents.register({ name: 'impl', project: 'demo', role: 'implementer' });
     const rev = svc.agents.register({ name: 'rev', project: 'demo', role: 'reviewer' });
