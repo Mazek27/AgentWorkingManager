@@ -46,6 +46,13 @@ describe('SubtaskRow', () => {
     expect(row(subtask({ status: 'blocked' }))).toContain('>Blocked</span>');
   });
 
+  it('gives the In progress and Blocked chips a State dot', () => {
+    const dot = (status: 'in_progress' | 'blocked', tone: string) =>
+      expect(row(subtask({ status }))).toMatch(new RegExp(`<span aria-hidden="true" class="size-1.5 shrink-0 rounded-full ${tone}"></span>(In progress|Blocked)</span>`));
+    dot('in_progress', 'bg-accent');
+    dot('blocked', 'bg-amber');
+  });
+
   it('links the latest commit and counts links in the Details tooltip', () => {
     const html = row(subtask({ commits: ['aaaaaaa1111', 'bbbbbbb2222'], files: ['a.ts'] }));
     expect(html).toContain('href="https://github.com/o/r/commit/bbbbbbb2222"');
@@ -75,14 +82,39 @@ describe('SubtaskRow', () => {
   it('shows the measured effort as a mono chip with the token breakdown in its tooltip; none without effort', () => {
     const measuredAt = '2026-10-09T11:55:00.000Z';
     const html = row(subtask({ effort: { seconds: 754, inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000, measuredAt, agentId: 'a1' } }));
-    expect(html).toContain('aria-label="Effort: 12m · 34k tok"');
-    expect(html).toContain('>12m · 34k tok</span>');
+    expect(html).toContain('aria-label="Effort: 12m · 34k"');
+    expect(html).toMatch(/<svg[^>]*viewBox="0 0 12 12"[^>]*><\/svg>|<svg[^>]*viewBox="0 0 12 12"/);
+    expect(html).toMatch(/12m · 34k<\/span>/);
+    expect(html).not.toContain(' tok');
     expect(html).toContain('font-mono');
     // The absolute local time (a tooltip string cannot tick like RelativeTime).
     expect(html).toContain(`data-tip="Time: 12m (754 s)\nTokens: 30,000 in · 4,000 out · 900,000 cache read\nMeasured ${absoluteTime(measuredAt)}"`);
     expect(row(subtask({ effort: { seconds: 45, measuredAt, agentId: null } }))).toContain('>45s</span>');
     expect(row(subtask({ effort: null }))).not.toContain('Effort:');
     expect(row(subtask())).not.toContain('Effort:');
+  });
+
+  it('orders the chips model, estimate, effort and shows the tier meter on the model chip', () => {
+    const measuredAt = '2026-10-09T11:55:00.000Z';
+    const html = row(subtask({ model: 'sonnet', estimate: 'S', effort: { seconds: 754, measuredAt, agentId: null } } as Partial<Subtask>));
+    const model = html.indexOf('aria-label="Model: sonnet"');
+    const est = html.indexOf('est ');
+    const effort = html.indexOf('aria-label="Effort:');
+    expect(model).toBeGreaterThan(-1);
+    expect(est).toBeGreaterThan(model);
+    expect(effort).toBeGreaterThan(est);
+    const modelChip = html.slice(html.lastIndexOf('<span', model), html.indexOf('</span>', model));
+    expect(modelChip).toContain('<rect');
+    expect(modelChip).toContain('font-mono');
+  });
+
+  it('says "ran on <tier>" in amber only when the measured tier differs from the planned one', () => {
+    const measuredAt = '2026-10-09T11:55:00.000Z';
+    const other = row(subtask({ model: 'sonnet', effort: { seconds: 754, model: 'claude-opus-4-8', measuredAt, agentId: null } } as Partial<Subtask>));
+    expect(other).toContain('ran on opus');
+    expect(other).toContain('text-amber');
+    const same = row(subtask({ model: 'sonnet', effort: { seconds: 754, model: 'claude-sonnet-4-6', measuredAt, agentId: null } } as Partial<Subtask>));
+    expect(same).not.toContain('ran on');
   });
 
   it('disables the checkbox when read-only', () => {

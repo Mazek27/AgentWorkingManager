@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
+import { BADGE_RING_CLASSES } from '@/lib/common/tones';
 import { EstimateChip } from './EstimateChip';
 
 describe('EstimateChip', () => {
@@ -7,8 +8,14 @@ describe('EstimateChip', () => {
     const html = renderStatic(<EstimateChip estimate="S" actualMinutes={20} />);
     expect(html).toContain('est S · 20m');
     expect(html).toContain('data-tip="Estimate S (30m), actual 20m (0.67× the estimate)"');
+    expect(html).toContain(BADGE_RING_CLASSES.neutral);
+    expect(html).toContain('bg-transparent');
     expect(html).not.toContain('bg-amber-chip');
-    expect(renderStatic(<EstimateChip estimate="S" actualMinutes={60} />)).toContain('bg-amber-chip');
+    expect(html).not.toContain('font-semibold');
+    const over = renderStatic(<EstimateChip estimate="S" actualMinutes={60} />);
+    expect(over).toContain('bg-amber-chip');
+    expect(over).toContain(BADGE_RING_CLASSES.amber);
+    expect(over).not.toContain('bg-transparent');
   });
 
   it('renders nothing without an estimate', () => {

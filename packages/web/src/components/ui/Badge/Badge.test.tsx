@@ -155,7 +155,7 @@ describe('Badge', () => {
     it('bare overrides tone, ring and solid colours (measurement)', () => {
       const cls = classesOf(
         renderToStaticMarkup(
-          <Badge tone="amber" ring solid bare>
+          <Badge tone="red" ring solid bare>
             M
           </Badge>,
         ),
@@ -164,6 +164,19 @@ describe('Badge', () => {
       for (const gone of ['bg-amber-chip', 'bg-amber', 'text-amber-text', 'text-white', 'px-2', BADGE_RING_CLASSES.amber]) {
         expect(cls).not.toContain(gone);
       }
+    });
+
+    it('bare + amber tone gives amber text without a box', () => {
+      const cls = classesOf(renderToStaticMarkup(<Badge tone="amber" bare>M</Badge>));
+      expect(cls).toEqual(expect.arrayContaining(['bg-transparent', 'shadow-none', 'px-0.5', 'text-amber-text']));
+      expect(cls).not.toContain('text-muted');
+      expect(cls).not.toContain('bg-amber-chip');
+    });
+
+    it('bare keeps px-0.5 with an icon (wins over the icon lead padding)', () => {
+      const cls = classesOf(renderToStaticMarkup(<Badge bare icon={<i />}>M</Badge>));
+      expect(cls).toContain('px-0.5');
+      expect(cls).not.toContain('pl-1.5');
     });
 
     it('className still wins over the new variants', () => {
