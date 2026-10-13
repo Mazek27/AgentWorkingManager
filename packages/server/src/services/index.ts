@@ -6,6 +6,7 @@ import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
 import { createDigestService, type DigestConfig } from './digest.js';
+import { createReviewService, type ReviewConfig } from './review.js';
 import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
 import { createContext } from './context.js';
 import { createDecisionsService } from './decisions.js';
@@ -51,6 +52,7 @@ export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, S
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
+export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
 export type { DueNotificationsConfig, DueNotificationsService } from './due-notifications.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
@@ -106,6 +108,8 @@ export type ServicesConfig = AgentsConfig & {
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
   digest?: DigestConfig;
+  /** Board review (clock injectable for tests). */
+  review?: ReviewConfig;
   /** Sprints (clock injectable for tests). */
   sprints?: SprintsConfig;
   /** Invite links (clock injectable for tests). */
@@ -177,7 +181,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   // Personal webhooks are the router's `webhook` channel.
   notifications.registerChannel(webhookChannelAdapter(webhooks));
-  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints }, config.digest);
+  const review = createReviewService(ctx, { activity, projects, messages }, config.review);
+  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints, review }, config.digest);
   // Its rows reach the notification router and the webhook outbox through activity.onRecorded.
   const dueNotifications = createDueNotificationsService(ctx, { activity }, config.dueNotifications);
   const push = createPushService(ctx);
@@ -212,6 +217,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     projectExport,
     projectImport,
     digest,
+    review,
     dueNotifications,
     trash,
     timeTravel,
