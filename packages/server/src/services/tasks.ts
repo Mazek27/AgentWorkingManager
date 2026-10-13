@@ -10,7 +10,6 @@ import {
   MESSAGE_TEXT_MAX,
   TASK_DETAIL_ACTIVITY_LIMIT,
   isDodStatus,
-  formatFieldValue,
   type Activity,
   type AddLinksInput,
   type AddNoteInput,
@@ -69,11 +68,11 @@ import {
   applyFieldChanges,
   assertRequiredFields,
   copyFieldValues,
+  fieldDiffPayload,
   fieldValuesByTask,
   namedFieldValues,
   planFieldChanges,
   resolveFieldInput,
-  type FieldChange,
 } from './task-fields.js';
 import type { MilestonesService } from './milestones.js';
 import type { TemplatesService } from './templates.js';
@@ -354,12 +353,6 @@ export function createTasksService(
       .where(eq(taskLabels.taskId, taskId))
       .orderBy(asc(labels.name))
       .all();
-
-  /** `task.updated` `fields` payload: `{<name>: {from, to}}` in display form (option names; null = unset). */
-  const fieldDiffPayload = (changes: FieldChange[]) =>
-    Object.fromEntries(
-      changes.map((c) => [c.field.name, { from: formatFieldValue(c.field, c.from), to: formatFieldValue(c.field, c.to) }]),
-    );
 
   /** The project's fields (archived included) when the filter has `fields` clauses; none otherwise. */
   const fieldDefsFor = (projectId: string, filter: TaskFilter) => (filter.fields?.length ? deps.fields.allOf(projectId) : []);

@@ -158,7 +158,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
   const trash = createTrashService(ctx, { activity, projects });
-  const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
+  const timeTravel = createTimeTravelService(ctx, { activity, agents, fields, messages, projects, noteVersions, questions });
   // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
   const watchers = createWatchersService(ctx, { activity });
   // The notification router; its activity producer runs after auto-watch. Channel adapters register with it.

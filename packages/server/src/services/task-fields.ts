@@ -206,6 +206,13 @@ export function planFieldChanges(
   return changes;
 }
 
+/** `task.updated` `fields` payload: `{<name>: {from, to}}` in display form (option names; null = unset). */
+export function fieldDiffPayload(changes: readonly FieldChange[]): Record<string, { from: FieldValue | null; to: FieldValue | null }> {
+  return Object.fromEntries(
+    changes.map((c) => [c.field.name, { from: formatFieldValue(c.field, c.from), to: formatFieldValue(c.field, c.to) }]),
+  );
+}
+
 /** Writes `changes` (upsert / delete rows); must run inside `ctx.mutate`. */
 export function applyFieldChanges(db: Db, taskId: string, changes: FieldChange[], ts: string): void {
   for (const { field, to } of changes) {

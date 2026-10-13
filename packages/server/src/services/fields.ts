@@ -9,6 +9,7 @@ import {
   type DefineFieldInput,
   type FieldFilterClause,
   type FieldOption,
+  type FieldValue,
   type UpdateFieldInput,
 } from '@awm/shared';
 import { customFields, taskFieldValues, tasks } from '../db/schema.js';
@@ -245,16 +246,20 @@ export function createFieldsService(
         projectId,
         agentId: actor?.agentId,
         type: 'field.created',
-        payload: { name: row.name, type: row.type },
+        payload: { fieldId: row.id, name: row.name, type: row.type },
       });
       emit(projectId);
       return toField(row);
     });
   }
 
-  /** Drops removed option ids from the field's values; returns the live tasks that lost a value / an option. */
-  function detachOptions(field: CustomField, removed: string[]): number {
-    if (removed.length === 0) return 0;
+  /**
+   * Drops removed option ids from the field's values. Returns how many live tasks lost a value / an option and, for
+   * time travel, the replaced stored value of every task that did (deleted tasks included), by task id.
+   */
+  function detachOptions(field: CustomField, removed: string[]): { live: number; before: Record<string, FieldValue> } {
+    const before: Record<string, FieldValue> = {};
+    if (removed.length === 0) return { live: 0, before };
     const gone = new Set(removed);
     const live = new Set(
       db
@@ -274,17 +279,19 @@ export function createFieldsService(
         if (r.valueText !== null && gone.has(r.valueText)) {
           db.delete(taskFieldValues).where(where).run();
           affected.add(r.taskId);
+          before[r.taskId] = r.valueText;
         }
       } else {
         const cur = r.valueJson ?? [];
         const next = cur.filter((id) => !gone.has(id));
         if (next.length === cur.length) continue;
         affected.add(r.taskId);
+        before[r.taskId] = cur;
         if (next.length === 0) db.delete(taskFieldValues).where(where).run();
         else db.update(taskFieldValues).set({ valueJson: next, updatedAt: ts }).where(where).run();
       }
     }
-    return [...affected].filter((id) => live.has(id)).length;
+    return { live: [...affected].filter((id) => live.has(id)).length, before };
   }
 
   function updateIn(id: string, input: UpdateFieldInput, actor?: Actor): CustomField {
@@ -359,7 +366,8 @@ export function createFieldsService(
       if (changed.length === 0) return cur;
 
       const ts = now();
-      const detachedTasks = detachOptions(cur, removedIds);
+      const detached = detachOptions(cur, removedIds);
+      const detachedTasks = detached.live;
       const hadValues = liveValueCount(id) > 0 || detachedTasks > 0;
 
       const sets = Object.keys(patch).length > 0 ? patch : null;
@@ -375,10 +383,12 @@ export function createFieldsService(
       if (reorder) renumber(reorder, ts);
       const row = toField(getRow(id)!);
 
-      const payload: Record<string, unknown> = { name: row.name, changed };
+      const payload: Record<string, unknown> = { fieldId: id, name: row.name, changed };
       if (archivedNow !== undefined) payload.archived = archivedNow;
       if (removedNames.length > 0) payload.removedOptions = removedNames;
       if (detachedTasks > 0) payload.detachedTasks = detachedTasks;
+      // Undo data (CONTRACT "Time travel"): the replaced stored value of every task that lost a value / an option.
+      if (Object.keys(detached.before).length > 0) payload.before = { values: detached.before };
       deps.activity.record({ projectId: cur.projectId, agentId: actor?.agentId, type: 'field.updated', payload });
       emit(cur.projectId);
       const visible = changed.some((c) => ['name', 'options', 'archived', 'onCard', 'inList'].includes(c));
@@ -403,7 +413,7 @@ export function createFieldsService(
         projectId: cur.projectId,
         agentId: actor?.agentId,
         type: 'field.deleted',
-        payload: { name: cur.name, type: cur.type, valueCount },
+        payload: { fieldId: cur.id, name: cur.name, type: cur.type, valueCount },
       });
       emit(cur.projectId);
       if (valueCount > 0) ctx.emit({ type: 'task.changed', projectId: cur.projectId });

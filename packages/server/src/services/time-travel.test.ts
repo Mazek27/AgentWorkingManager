@@ -983,3 +983,197 @@ describe('restore', () => {
     mem.sqlite.close();
   });
 });
+
+describe('custom field values', () => {
+  /** A project with a choice, a multi_choice and a number field; `opt(field, name)` = an option id. */
+  function fieldsProject() {
+    const { project } = svc.agents.register({ name: 'f', project: 'fields' });
+    const projectId = project.id;
+    const sev = svc.fields.create(projectId, { name: 'Severity', type: 'choice', options: [{ name: 'low' }, { name: 'mid' }, { name: 'high' }] });
+    const tags = svc.fields.create(projectId, { name: 'Tags', type: 'multi_choice', options: [{ name: 'a' }, { name: 'b' }, { name: 'c' }] });
+    const pts = svc.fields.create(projectId, { name: 'Points', type: 'number' });
+    const opt = (f: { options: { id: string; name: string }[] }, name: string) => f.options.find((o) => o.name === name)!.id;
+    return { projectId, sev, tags, pts, opt };
+  }
+
+  /** The `task.updated` row a restore wrote on the task. */
+  const restoreUpdate = (taskId: string) =>
+    svc.activity.listForTask(taskId, 50).find((r) => r.type === 'task.updated' && r.payload.via === 'restore');
+
+  it('reconstructs values changed and set after the moment, restores them (a required one cleared too), undoably', async () => {
+    const { projectId, sev, tags, pts, opt } = fieldsProject();
+    const t = svc.tasks.create({ projectId, title: 'T', fields: { Severity: 'low', Tags: ['b', 'a'] } });
+    tick();
+    const at = iso(clock);
+    const atState = plain(loadBoardState(db, projectId));
+    tick();
+    svc.tasks.update(t.id, { fields: { Severity: 'high', Tags: ['c'], Points: 3 } });
+    svc.fields.update(pts.id, { required: true });
+    tick();
+
+    const then = { [sev.id]: opt(sev, 'low'), [tags.id]: [opt(tags, 'a'), opt(tags, 'b')] };
+    expect(svc.timeTravel.reconstruct(projectId, at).get(t.id)!.fields).toEqual(then);
+    expect(plain(svc.timeTravel.reconstruct(projectId, at))).toEqual(atState);
+    const board = TimeTravelBoardSchema.parse(svc.timeTravel.board(projectId, at));
+    const item = board.tasks.find((i) => i.id === t.id)!;
+    expect(item).toMatchObject({ change: 'changed', changedFields: ['fields'], unknown: [] });
+    expect(board.restore).toMatchObject({ changes: 1, tasks: 1, unrecoverable: [] });
+
+    const beforeRestore = plain(loadBoardState(db, projectId));
+    const beforeAt = iso(clock);
+    tick();
+    await svc.timeTravel.restore(projectId, at, board.restore.token);
+    // The required Points value is cleared (a restore checks no field rules).
+    expect(svc.tasks.mustGet(t.id).fields).toEqual(then);
+    expect(svc.tasks.mustGet(t.id).updatedAt).toBe(iso(clock));
+    const row = restoreUpdate(t.id)!;
+    expect(row.payload).toMatchObject({
+      changed: ['fields'],
+      fields: { Severity: { from: 'high', to: 'low' }, Tags: { from: ['c'], to: ['a', 'b'] }, Points: { from: 3, to: null } },
+      before: { fields: { [sev.id]: opt(sev, 'high'), [tags.id]: [opt(tags, 'c')], [pts.id]: 3 } },
+    });
+    // A restore is itself undoable: the moment before it comes back.
+    tick();
+    expect(plain(svc.timeTravel.reconstruct(projectId, beforeAt))).toEqual(beforeRestore);
+    expect(svc.timeTravel.board(projectId, at).restore.changes).toBe(0);
+  });
+
+  it('an option removed since: undone in the preview; the restore writes the survivors, keeps the choice, lists `fields`', async () => {
+    const { projectId, sev, tags, pts, opt } = fieldsProject();
+    const t = svc.tasks.create({ projectId, title: 'T', fields: { Severity: 'mid', Tags: ['a', 'b'] } });
+    const u = svc.tasks.create({ projectId, title: 'U', fields: { Tags: ['b'] } });
+    svc.tasks.delete(u.id);
+    tick();
+    const at = iso(clock);
+    const atState = plain(loadBoardState(db, projectId));
+    tick();
+    svc.fields.update(sev.id, { options: sev.options.filter((o) => o.name !== 'mid').map(({ id, name }) => ({ id, name })) });
+    svc.fields.update(tags.id, { options: tags.options.filter((o) => o.name !== 'b').map(({ id, name }) => ({ id, name })) });
+    // The removal records the field id and the replaced values of every task that lost one (deleted ones too).
+    const removal = svc.activity
+      .listForProject(projectId, 50)
+      .find((r) => r.type === 'field.updated' && r.payload.fieldId === tags.id && Array.isArray(r.payload.removedOptions))!;
+    expect(removal.payload).toMatchObject({
+      removedOptions: ['b'],
+      detachedTasks: 1,
+      before: { values: { [t.id]: [opt(tags, 'a'), opt(tags, 'b')], [u.id]: [opt(tags, 'b')] } },
+    });
+    svc.tasks.update(t.id, { fields: { Severity: 'high', Tags: ['c'], Points: 5 } });
+    tick();
+
+    // The values at the moment name the deleted options.
+    expect(plain(svc.timeTravel.reconstruct(projectId, at))).toEqual(atState);
+    expect(svc.timeTravel.reconstruct(projectId, at).get(t.id)!.fields).toEqual({
+      [sev.id]: opt(sev, 'mid'),
+      [tags.id]: [opt(tags, 'a'), opt(tags, 'b')],
+    });
+    const board = svc.timeTravel.board(projectId, at);
+    expect(board.tasks.find((i) => i.id === t.id)!.changedFields).toEqual(['fields']);
+    // U (in the trash then and now) lost its option too: listed like a lost label.
+    expect(board.restore.unrecoverable).toEqual(
+      expect.arrayContaining([
+        { taskId: t.id, subtaskId: null, title: 'T', fields: ['fields'] },
+        { taskId: u.id, subtaskId: null, title: 'U', fields: ['fields'] },
+      ]),
+    );
+    expect(board.restore.unrecoverableTotal).toBe(2);
+
+    await svc.timeTravel.restore(projectId, at, board.restore.token);
+    // Severity keeps its current value (its option at the moment is gone), Tags gets its surviving option back.
+    expect(svc.tasks.mustGet(t.id).fields).toEqual({ [sev.id]: opt(sev, 'high'), [tags.id]: [opt(tags, 'a')] });
+    expect(restoreUpdate(t.id)!.payload).toMatchObject({
+      changed: ['fields'],
+      fields: { Tags: { from: ['c'], to: ['a'] }, Points: { from: 5, to: null } },
+      before: { fields: { [tags.id]: [opt(tags, 'c')], [pts.id]: 5 } },
+    });
+    expect(restoreUpdate(t.id)!.payload.fields).not.toHaveProperty('Severity');
+    tick();
+    const again = svc.timeTravel.board(projectId, at);
+    expect(again.restore.changes).toBe(0);
+    expect(again.restore.unrecoverable.map((x) => x.fields)).toEqual([['fields'], ['fields']]);
+    expect(loadBoardState(db, projectId).get(u.id)!.fields).toEqual({});
+  });
+
+  it('makes `fields` unknown for legacy rows (option removal or value change without undo data); the restore skips them', () => {
+    const { projectId, sev } = fieldsProject();
+    const t = svc.tasks.create({ projectId, title: 'T', fields: { Severity: 'low' } });
+    const u = svc.tasks.create({ projectId, title: 'U' });
+    const row = (type: UndoRow['type'], taskId: string | null, payload: Record<string, unknown>): UndoRow => ({
+      type,
+      taskId,
+      subtaskId: null,
+      agentId: null,
+      payload,
+    });
+
+    // A current option removal that detached nothing carries `fieldId` and no undo data: nothing to undo.
+    const state = loadBoardState(db, projectId);
+    undoActivity(state, [row('field.updated', null, { fieldId: sev.id, name: 'Severity', changed: ['options'], removedOptions: ['x'] })]);
+    expect(state.get(t.id)!.unknown.size + state.get(u.id)!.unknown.size).toBe(0);
+    // A legacy removal (no `fieldId`, no `before.values`): any task may have lost a value.
+    undoActivity(state, [row('field.updated', null, { name: 'Severity', changed: ['options'], removedOptions: ['x'], detachedTasks: 1 })]);
+    expect([...state.get(t.id)!.unknown]).toEqual(['fields']);
+    expect([...state.get(u.id)!.unknown]).toEqual(['fields']);
+
+    // A legacy value change: only that task.
+    const other = loadBoardState(db, projectId);
+    undoActivity(other, [row('task.updated', t.id, { changed: ['fields'], fields: { Severity: { from: null, to: 'low' } } })]);
+    expect([...other.get(t.id)!.unknown]).toEqual(['fields']);
+    expect(other.get(u.id)!.unknown.size).toBe(0);
+    // A later row with `before.fields` sets that field but does not make the whole set known.
+    undoActivity(other, [row('task.updated', t.id, { changed: ['fields'], before: { fields: { [sev.id]: null } } })]);
+    expect(other.get(t.id)!.fields).toEqual({});
+    expect([...other.get(t.id)!.unknown]).toEqual(['fields']);
+
+    const refs = { milestoneIds: new Set<string>(), agentIds: new Set<string>(), labelIds: new Set<string>() };
+    const plan = planRestore(iso(T0), other, loadBoardState(db, projectId), refs);
+    expect(plan.changes).toEqual([]);
+    expect(plan.unrecoverable).toEqual([{ taskId: t.id, subtaskId: null, title: 'T', fields: ['fields'] }]);
+  });
+
+  it('ignores the values of archived and deleted fields (hidden / gone): not shown, not restored', async () => {
+    const { projectId, sev, pts, opt } = fieldsProject();
+    const area = svc.fields.create(projectId, { name: 'Area', type: 'text' });
+    expect(svc.activity.listForProject(projectId, 1)[0]!.payload).toMatchObject({ fieldId: area.id, name: 'Area' });
+    const t = svc.tasks.create({ projectId, title: 'T', fields: { Severity: 'low', Points: 1, Area: 'api' } });
+    tick();
+    const at = iso(clock);
+    tick();
+    svc.tasks.update(t.id, { fields: { Points: 2, Area: 'web' } });
+    svc.fields.update(pts.id, { archived: true });
+    svc.fields.update(area.id, { archived: true });
+    svc.fields.delete(area.id);
+    expect(svc.activity.listForProject(projectId, 1)[0]!).toMatchObject({ type: 'field.deleted', payload: { fieldId: area.id } });
+    tick();
+
+    expect(svc.timeTravel.reconstruct(projectId, at).get(t.id)!.fields).toEqual({ [sev.id]: opt(sev, 'low') });
+    const board = svc.timeTravel.board(projectId, at);
+    expect(board.tasks.find((i) => i.id === t.id)).toMatchObject({ change: null, changedFields: [], unknown: [] });
+    expect(board.restore.changes).toBe(0);
+    // Back from the archive, the value set after the moment is visible again and restorable.
+    svc.fields.update(pts.id, { archived: false });
+    tick();
+    const after = svc.timeTravel.board(projectId, at);
+    expect(after.tasks.find((i) => i.id === t.id)!.changedFields).toEqual(['fields']);
+    await svc.timeTravel.restore(projectId, at, after.restore.token);
+    expect(svc.tasks.mustGet(t.id).fields).toEqual({ [sev.id]: opt(sev, 'low'), [pts.id]: 1 });
+  });
+
+  it('a field value edited after the preview changes the token (409)', async () => {
+    const { projectId } = fieldsProject();
+    const t = svc.tasks.create({ projectId, title: 'T', fields: { Severity: 'low' } });
+    tick();
+    const at = iso(clock);
+    tick();
+    svc.tasks.update(t.id, { fields: { Severity: 'high' } });
+    tick();
+    const preview = svc.timeTravel.board(projectId, at);
+    tick();
+    // The restore writes Severity back to low either way; the user confirmed overwriting high, not mid.
+    svc.tasks.update(t.id, { fields: { Severity: 'mid' } });
+    const now = svc.timeTravel.board(projectId, at);
+    expect(now.restore.changes).toBe(preview.restore.changes);
+    expect(now.restore.token).not.toBe(preview.restore.token);
+    await expect(svc.timeTravel.restore(projectId, at, preview.restore.token)).rejects.toThrow(/changed since the preview/);
+  });
+});
