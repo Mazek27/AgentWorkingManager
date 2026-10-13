@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { DEFAULT_PROJECT_GATES, type Project, type SprintWithStats } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES, type Project, type SprintWithStats, type TaskWithCounts } from '@awm/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
@@ -68,16 +68,20 @@ function page(client: QueryClient, url = '/projects/p1/sprints'): string {
   );
 }
 
-const seeded = (list: SprintWithStats[]) => {
+const task = (id: string, title: string, over: Partial<TaskWithCounts> = {}): TaskWithCounts =>
+  ({ id, projectId: 'p1', key: 'AWM-' + id, title, status: 'todo', priority: 'p2', position: 1, estimate: null, actualMinutes: null, openQuestions: 0, labels: [], subtaskCounts: { total: 0, done: 0 }, isReady: true, ...over }) as unknown as TaskWithCounts;
+
+const seeded = (list: SprintWithStats[], tasks?: { sprintId: string; list: TaskWithCounts[] }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(keys.sprints('p1'), list);
+  if (tasks) client.setQueryData([...keys.tasks('p1'), 'sprint-plan', tasks.sprintId, ''], tasks.list);
   return client;
 };
 
 describe('SprintsPage', () => {
   it('shows the hint while loading', () => {
     const html = page(new QueryClient());
-    expect(html).toContain('Sprints are time boxes; milestones group tasks by outcome.');
+    expect(html).toContain('Sprints are time boxes; tasks carry over to the next sprint when you complete this one.');
     expect(html).toContain('Loading...');
   });
 
@@ -92,14 +96,19 @@ describe('SprintsPage', () => {
           state: 'completed',
           completedStats: { ...stats, carriedOver: 3, openTasks: 'backlog', toSprintId: null },
         }),
-      ]),
+      ],
+      {
+        sprintId: 'a',
+        list: [task('1', 'Open thing'), task('2', 'Estimated thing', { estimate: 'S' }), task('3', 'Finished thing', { status: 'done' })],
+      }),
     );
     expect(html).toContain('Active one');
     expect(html).toContain('Complete sprint');
-    expect(html).toContain('role="progressbar"');
-    expect(html).toContain('aria-valuenow="1"');
-    expect(html).toContain('2h / 8h estimated (25%)');
-    expect(html).toContain('1 unestimated');
+    expect(html).toContain('Other sprints');
+    expect(html).toContain('Open thing');
+    expect(html).toContain('Finished thing');
+    expect(html).not.toContain('Nothing left');
+    expect(html).toContain('Planned:');
     expect(html).toContain('Next one');
     expect(html).toContain('>Start</button>');
     expect(html).toContain('disabled=""'); // Start is disabled while a sprint is active
@@ -111,9 +120,8 @@ describe('SprintsPage', () => {
   it('shows the empty states without sprints', () => {
     const html = page(seeded([]));
     expect(html).toContain('No active sprint');
-    expect(html).toContain('No planned sprints.');
-    expect(html).toContain('No completed sprints yet.');
-    expect(html).toContain('Velocity appears after 2 completed sprints');
+    expect(html).not.toContain('Other sprints');
+    expect(html).toContain('Velocity');
   });
 
   it('renders the planning view (backlog and sprint panels) in planning mode', () => {

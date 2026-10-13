@@ -41,8 +41,9 @@ export type McpTaskListItem = Omit<TaskWithCounts, 'assignedAgent'> & {
 
 /**
  * A task list item for agents (token economy, CONTRACT "Task list items"): `lean`, minus `dodCheck`, `externalRef`
- * and `archivedAt` while null, `assignedAgent` as `{id, name}` (staleness is in `orphaned`) and `description` cut to
- * MCP_LIST_DESCRIPTION_CHARS with `descriptionTruncated: true` (get_task has the full text).
+ * and `archivedAt` while null, `subtaskModels` while the task has no subtasks, `assignedAgent` as `{id, name}`
+ * (staleness is in `orphaned`) and `description` cut to MCP_LIST_DESCRIPTION_CHARS with `descriptionTruncated: true`
+ * (get_task has the full text).
  */
 export function listItem(task: TaskWithCounts): McpTaskListItem {
   const row: Record<string, unknown> = { ...lean(task) };
@@ -50,6 +51,7 @@ export function listItem(task: TaskWithCounts): McpTaskListItem {
   for (const k of LIST_NULLABLE_LEAN) if (row[k] === null) delete row[k];
   if (task.criteriaCounts.total === 0) delete row.criteriaCounts;
   if (task.childCounts.total === 0) delete row.childCounts;
+  if (task.subtaskCounts.total === 0) delete row.subtaskModels;
   row.assignedAgent = task.assignedAgent && { id: task.assignedAgent.id, name: task.assignedAgent.name };
   if (task.description !== null && task.description.length > MCP_LIST_DESCRIPTION_CHARS) {
     row.description = task.description.slice(0, MCP_LIST_DESCRIPTION_CHARS);
@@ -85,6 +87,7 @@ function withNamedFields<T extends { fields?: Record<string, unknown> }>(row: T,
 export const trim = (detail: TaskDetail, defs: readonly CustomField[]): TaskDetail => {
   const out = trimmed(detail, defs) as Partial<TaskDetail>;
   if (detail.childCounts.total === 0) delete out.childCounts;
+  if (detail.subtaskCounts.total === 0) delete out.subtaskModels;
   if (detail.ancestors.length === 0) delete out.ancestors;
   if (detail.children.length === 0) delete out.children;
   return out as TaskDetail;
