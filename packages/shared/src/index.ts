@@ -6497,6 +6497,8 @@ export const ExportTaskSchema = z
     fields: z.record(z.string(), z.unknown()).optional(),
     /** Name of the sprint the task is planned into, null = backlog; present on every task when the project has sprints. */
     sprint: z.string().nullable().optional(),
+    /** Acceptance criteria in position order; absent in files from before criteria were exported. Text is not re-validated (a stored text must always parse). */
+    criteria: z.array(z.object({ text: z.string(), done: z.boolean().optional() }).loose()).optional(),
     /** Only with `documents=true`: the latest version of each document. */
     documents: z.array(z.object({ name: z.string(), content: z.string() }).loose()).optional(),
   })
