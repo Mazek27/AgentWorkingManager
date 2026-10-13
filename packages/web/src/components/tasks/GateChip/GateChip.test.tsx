@@ -16,10 +16,11 @@ const gateCheck = (results: GateCheck['results'], extra: Partial<GateCheck> = {}
 });
 
 describe('GateChip', () => {
-  it('is green "gates ok" when nothing failed', () => {
+  it('is a neutral ring "gates ok" when nothing failed', () => {
     const html = renderToStaticMarkup(<GateChip check={gateCheck([{ gate: 'size', status: 'pass', detail: '10 lines, 1 file' }])} />);
     expect(html).toContain('gates ok');
-    expect(html).toContain('bg-green-chip');
+    expect(html).toContain('--color-line-input');
+    expect(html).toContain('font-mono');
     expect(html).toContain('abcdef1 vs origin/main');
   });
 
@@ -34,14 +35,14 @@ describe('GateChip', () => {
       />,
     );
     expect(html).toContain('gates 2 failed');
-    expect(html).toContain('bg-red-bg');
+    expect(html).toContain('--color-red-border');
     expect(html).toContain('size: 812 changed lines; build: exit 2 in 12 s');
   });
 
   it('is neutral when every gate was skipped, nothing without a check', () => {
     const html = renderToStaticMarkup(<GateChip check={gateCheck([{ gate: 'build', status: 'skip', detail: 'disabled' }])} />);
     expect(html).toContain('gates skipped');
-    expect(html).toContain('bg-chip');
+    expect(html).toContain('--color-line-input');
     expect(renderToStaticMarkup(<GateChip check={null} />)).toBe('');
   });
 
