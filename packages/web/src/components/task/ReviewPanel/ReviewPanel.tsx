@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { RETURN_COMMENT_MAX, type DodItem, type Project, type TaskDetail } from '@awm/shared';
 import { useReturnTask, useUpdateTask } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
+import { GateCheckSection } from '@/components/task/GateCheckSection';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Textarea } from '@/components/ui/Textarea';
@@ -21,7 +22,7 @@ export function reviewDodItems(task: Pick<TaskDetail, 'dodCheck'>, project?: Pic
 
 /**
  * The human's review of a task in `in_review` (CONTRACT "Review gate"), on the task page and in the Inbox "To review"
- * tab: the DoD items to tick, "Approve" (`PATCH {status: 'done', dodConfirmed}` = the ticked items) and "Send back"
+ * tab: the latest gate check (compact: chip + failed gates), the DoD items to tick, "Approve" (`PATCH {status: 'done', dodConfirmed}` = the ticked items) and "Send back"
  * with a comment (`POST /api/tasks/:id/return`: `in_progress`, a note entry and a direct message to the agent).
  * Renders nothing for a task that is not in review. `onResolved` runs after either succeeded.
  */
@@ -65,6 +66,7 @@ export function ReviewPanel({ task, project, onResolved }: { task: TaskDetail; p
           a comment{agent ? ` (${agent} gets it as a message)` : ''}.
         </p>
       </div>
+      <GateCheckSection check={task.gateCheck} project={project} compact />
       {items.length > 0 && (
         <fieldset className="flex flex-col gap-1.5" disabled={pending}>
           <legend className="mb-1 text-xs font-medium text-muted">Definition of done (tick what you verified)</legend>

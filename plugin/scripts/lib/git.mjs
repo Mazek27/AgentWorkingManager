@@ -1,36 +1,15 @@
 // Git helpers of the plugin's CLI scripts. Argument arrays only (never a shell string), `core.quotepath=off`, NUL-separated
 // output wherever paths are listed, repo-relative paths with `/`. Importing this module has no side effects.
-import { execFileSync } from 'node:child_process';
+import { GitError, git } from '../../hooks/scripts/gates.mjs';
 import { UsageError } from './cli.mjs';
 
-/** A git invocation failed (message = the first line of git's stderr), or git is missing. */
-export class GitError extends Error {
-  name = 'GitError'; // lets cli.mjs's runCli recognise it without importing this module
-}
+// `git()` and GitError live in hooks/scripts/gates.mjs (the gate helpers need them too); re-exported here.
+export { GitError, git };
 
 /** The well-known hash of the empty tree: the "base" of a repository's whole history. */
 export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 const SHA_RE = /^[0-9a-f]{4,64}$/i;
-
-/** Runs `git -c core.quotepath=off <args>` in `cwd` and returns stdout. Any failure throws GitError. */
-export function git(args, { cwd, timeoutMs = 10000 } = {}) {
-  try {
-    return execFileSync('git', ['-c', 'core.quotepath=off', ...args], {
-      cwd,
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: timeoutMs,
-      maxBuffer: 16 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  } catch (err) {
-    const stderr = typeof err?.stderr === 'string' ? err.stderr : String(err?.stderr ?? '');
-    const first = stderr.split(/\r?\n/).find((l) => l.trim() !== '');
-    const fallback = err?.code === 'ETIMEDOUT' ? `git ${args[0] ?? ''} timed out` : err?.code === 'ENOENT' ? 'git not found' : (err?.message ?? 'git failed').split(/\r?\n/)[0];
-    throw new GitError(first ? first.trim() : fallback);
-  }
-}
 
 /** The repository's top level (trimmed, `/` separators), or null outside a repository (or when git is missing). */
 export function repoRoot(cwd) {
