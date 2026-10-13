@@ -1,6 +1,7 @@
 import { AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Services } from '../services/index.js';
+import { type RequestUser } from '../services/request-user.js';
 import { serverVersion } from '../util.js';
 import { registerResources } from './resources.js';
 import { registerTools } from './tools.js';
@@ -29,11 +30,13 @@ Statuses: todo | in_progress | in_review | done | blocked (in_review only with t
 export interface McpServerOptions {
   /** Aborted on graceful shutdown: in-flight `wait_for_answer` calls return their timed-out result right away. */
   shutdown?: AbortSignal;
+  /** The request's user (null = anonymous / in-process): every tool and resource runs as it (CONTRACT "Project access"). */
+  user?: RequestUser | null;
 }
 
 export function createMcpServer(services: Services, opts: McpServerOptions = {}): McpServer {
   const server = new McpServer({ name: 'awm', version: serverVersion() }, { instructions: MCP_INSTRUCTIONS });
   registerTools(server, services, opts);
-  registerResources(server, services);
+  registerResources(server, services, opts.user ?? null);
   return server;
 }

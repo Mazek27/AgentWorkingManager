@@ -31,6 +31,12 @@ export function priorityOptions(): { value: Priority; label: string; textValue: 
   });
 }
 
+/** The `n / limit` chip's tooltip: the agents above the limit, or the limit and the busiest agent's count. */
+export function wipTip(wip: WipStatus): string {
+  if (wip.over.length === 0) return `WIP limit per agent: ${wip.limit} (most held by one agent: ${wip.max})`;
+  return [`Over the WIP limit (${wip.limit} per agent):`, ...wip.over.map((a) => `${a.name}: ${a.count} / ${wip.limit}`)].join('\n');
+}
+
 export interface WipStatus {
   /** The most live in_progress tasks one agent holds (0 when none). */
   max: number;

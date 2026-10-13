@@ -24,8 +24,8 @@ export const onError: ErrorHandler = (err, c) => {
   if (err instanceof UnsupportedMediaTypeError) return c.json({ error: err.message }, 415);
   if (err instanceof ValidationError) return c.json({ error: err.message, details: err.details }, 400);
   if (err instanceof InvalidInputError) return c.json({ error: err.message }, 400);
-  if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);
   if (err instanceof ForbiddenError) return c.json({ error: err.message }, 403);
+  if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);
   if (err instanceof ConflictError) return c.json({ error: err.message }, 409);
   if (err instanceof UpstreamError) return c.json({ error: err.message }, err.status);
   console.error('[awm] unhandled error', err);

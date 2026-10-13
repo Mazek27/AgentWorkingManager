@@ -113,7 +113,7 @@ export function pingEnvelope(project: Pick<Project, 'id' | 'name'>, publicUrl: s
 export interface DigestDeliveryData {
   since: string;
   until: string;
-  counts: { closed: number; opened: number; blocked: number; openQuestions: number; orphaned: number; inReview: number };
+  counts: { closed: number; opened: number; blocked: number; openQuestions: number; orphaned: number; inReview: number; overdue: number };
   markdown: string;
 }
 

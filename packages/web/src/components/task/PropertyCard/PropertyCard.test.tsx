@@ -1,7 +1,9 @@
-import type { Agent, TaskDetail } from '@awm/shared';
+import { addDays, type Agent, type TaskDetail } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
+import { localToday } from '@/lib/tasks/dueDate';
 import { PropertyCard } from './PropertyCard';
+import { parentCandidates } from './ParentValue';
 
 const NOW = Date.parse('2026-10-08T12:00:00.000Z');
 
@@ -39,6 +41,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     milestoneId: null,
     priority: 'p2',
     estimate: null,
+    dueDate: null,
     actualMinutes: null,
     actualSource: null,
     subtaskCounts: { total: 4, todo: 2, in_progress: 1, done: 1, blocked: 0 },
@@ -103,6 +106,19 @@ describe('PropertyCard', () => {
     expect(html).toMatch(/role="combobox"[^>]*id="task-priority"|id="task-priority"[^>]*role="combobox"/);
     expect(html).toContain('P0 Urgent');
     expect(card(task(), { pending: true })).toMatch(/id="task-priority"[^>]*disabled=""|disabled=""[^>]*id="task-priority"/);
+  });
+
+  it('renders the Due date row: date input (disabled without a callback), Clear and the chip while set', () => {
+    const none = card(task());
+    expect(none).toContain('for="task-due"');
+    expect(none).toMatch(/id="task-due"[^>]*disabled=""|disabled=""[^>]*id="task-due"/);
+    expect(none).not.toContain('Clear due date');
+    const past = addDays(localToday(), -2);
+    const html = card(task({ dueDate: past }), { onDueDateChange: noop });
+    expect(html).toContain(`value="${past}"`);
+    expect(html).not.toMatch(/id="task-due"[^>]*disabled=""/);
+    expect(html).toContain('Clear due date');
+    expect(html).toContain('2d overdue');
   });
 
   it('renders the Estimate select and the Actual time row with its source', () => {
@@ -183,5 +199,26 @@ describe('PropertyCard', () => {
   it('renders the GitHub row from the slot', () => {
     expect(card(task(), { github: <span>owner/repo#138</span> })).toContain('owner/repo#138');
     expect(card(task())).not.toContain('GitHub issue');
+  });
+
+  it('renders the Parent row: parent link with remove, or none, plus Set parent', () => {
+    const none = card(task({ ancestors: [] }), { onParentChange: noop, parentCandidates: [{ id: 'x', title: 'Other', status: 'todo' }] });
+    expect(none).toContain('>Parent<');
+    expect(none).toContain('aria-label="Set parent"');
+    const withParent = card(task({ ancestors: [{ id: 'root', title: 'Big epic', status: 'in_progress' }] }), { onParentChange: noop });
+    expect(withParent).toContain('Big epic');
+    expect(withParent).toContain('Remove parent Big epic');
+    expect(card(task())).not.toContain('>Parent<');
+  });
+
+  it('parentCandidates excludes the task, its descendants and the current parent', () => {
+    const all = [
+      { id: 'a', title: 'A', status: 'todo' as const, parentId: null },
+      { id: 'me', title: 'Me', status: 'todo' as const, parentId: 'a' },
+      { id: 'kid', title: 'Kid', status: 'todo' as const, parentId: 'me' },
+      { id: 'grandkid', title: 'Grandkid', status: 'todo' as const, parentId: 'kid' },
+      { id: 'other', title: 'Other', status: 'todo' as const, parentId: null },
+    ];
+    expect(parentCandidates('me', 'a', all).map((t) => t.id)).toEqual(['other']);
   });
 });

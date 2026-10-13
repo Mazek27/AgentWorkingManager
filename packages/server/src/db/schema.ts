@@ -9,6 +9,8 @@ import {
   DELIVERY_STATUSES,
   LABEL_COLORS,
   PRIORITIES,
+  PROJECT_MEMBER_ROLES,
+  PROJECT_VISIBILITIES,
   QUESTION_STATUSES,
   STATUSES,
   USER_ROLES,
@@ -37,6 +39,13 @@ import {
 export const projects = sqliteTable('projects', {
   id: text('id').primaryKey(),
   name: text('name').notNull().unique(),
+  /**
+   * Project key (`AWM`, CONTRACT "Task keys"): unique board-wide, case-insensitive (partial unique index
+   * `projects_key_uq` in the migration). Null only until healed (a row written by an older server).
+   */
+  key: text('key'),
+  /** The next task number to hand out (never reused, also after delete / purge). */
+  nextTaskNumber: integer('next_task_number').notNull().default(1),
   rootPath: text('root_path'),
   /** Other checkout roots besides rootPath: JSON string[] (CONTRACT "Root paths"); '[]' = none. */
   rootPaths: text('root_paths', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
@@ -61,6 +70,8 @@ export const projects = sqliteTable('projects', {
     .$type<ProjectGates>()
     .notNull()
     .$defaultFn(() => ({ ...DEFAULT_PROJECT_GATES })),
+  /** Project access (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
+  visibility: text('visibility', { enum: PROJECT_VISIBILITIES }).notNull().default('open'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -183,6 +194,23 @@ export const users = sqliteTable(
   (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
 );
 
+/** Members of a project (CONTRACT "Project access"): owner | member; who sees a restricted project. */
+export const projectMembers = sqliteTable(
+  'project_members',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    role: text('role', { enum: PROJECT_MEMBER_ROLES }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] }), index('project_members_user_idx').on(t.userId)],
+);
+
 export const tasks = sqliteTable(
   'tasks',
   {
@@ -224,15 +252,27 @@ export const tasks = sqliteTable(
     estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
     /** The latest gate check (JSON GateCheck, CONTRACT "Gates"); null = none recorded. */
     gateCheck: text('gate_check', { mode: 'json' }).$type<GateCheck>(),
+    /** Per-project number (`12` in `AWM-12`, CONTRACT "Task keys"); null only until healed (written by an older server). */
+    number: integer('number'),
+    /**
+     * The parent task (CONTRACT "Parent tasks (epics)"); null = top-level. Same project, no cycles, at most
+     * MAX_TASK_DEPTH levels (enforced by the services). Cleared when the parent is purged.
+     */
+    parentId: text('parent_id').references((): AnySQLiteColumn => tasks.id, { onDelete: 'set null' }),
+    /** Due date (CONTRACT "Due dates"): calendar date `YYYY-MM-DD`, no time zone; null = none. */
+    dueDate: text('due_date'),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
+    index('tasks_parent_idx').on(t.parentId),
     index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
     index('tasks_project_position_idx').on(t.projectId, t.position),
     index('tasks_project_priority_idx').on(t.projectId, t.priority, t.position),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
     index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
     uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
+    uniqueIndex('tasks_project_number_uq').on(t.projectId, t.number).where(sql`${t.number} IS NOT NULL`),
+    index('tasks_project_due_idx').on(t.projectId, t.dueDate).where(sql`${t.dueDate} IS NOT NULL`),
   ],
 );
 

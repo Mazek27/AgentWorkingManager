@@ -1,0 +1,17 @@
+import { useCallback, useState } from 'react';
+import type { BoardGroup } from '@awm/shared';
+import { readBoardGroup, writeBoardGroup } from '@/lib/tasks/boardGroupPref';
+
+/** The Board grouping last chosen in this browser for a project (`localStorage`, kept in state too when storage is blocked). */
+export function useBoardGroupPref(projectId: string): { saved: BoardGroup | null; save: (group: BoardGroup) => void } {
+  const [state, setState] = useState(() => ({ projectId, saved: readBoardGroup(projectId) }));
+  const saved = state.projectId === projectId ? state.saved : readBoardGroup(projectId);
+  const save = useCallback(
+    (group: BoardGroup) => {
+      writeBoardGroup(projectId, group);
+      setState({ projectId, saved: group });
+    },
+    [projectId],
+  );
+  return { saved, save };
+}

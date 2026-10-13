@@ -7,19 +7,13 @@ import { Button } from '@/components/ui/Button';
 import { Dot } from '@/components/ui/Dot';
 import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
-import type { WipStatus } from '@/lib/tasks/priority';
+import { wipTip, type WipStatus } from '@/lib/tasks/priority';
 import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
 
 /** dnd-kit droppable id of a board column (task ids are nanoids, so the prefix cannot clash). */
 export const COLUMN_PREFIX = 'column:';
 export const columnId = (status: Status) => `${COLUMN_PREFIX}${status}`;
-
-/** The `n / limit` chip's tooltip: the agents above the limit, or the limit and the busiest agent's count. */
-function wipTip(wip: WipStatus): string {
-  if (wip.over.length === 0) return `WIP limit per agent: ${wip.limit} (most held by one agent: ${wip.max})`;
-  return [`Over the WIP limit (${wip.limit} per agent):`, ...wip.over.map((a) => `${a.name}: ${a.count} / ${wip.limit}`)].join('\n');
-}
 
 /**
  * One board column (spec 3.1): header with the 10px colour square, the name and the count (the Done column shows
@@ -60,7 +54,6 @@ export function KanbanColumn({
   children: ReactNode;
 }) {
   const { setNodeRef } = useDroppable({ id: columnId(status), disabled });
-  const archiveLink = status === 'done' && archivable > 0 && onArchive;
   return (
     <section
       ref={setNodeRef}
@@ -68,12 +61,47 @@ export function KanbanColumn({
       data-column={status}
       className={cn('flex min-w-0 flex-col gap-2 rounded-board transition-shadow', highlight && 'outline-2 outline-offset-4 outline-accent')}
     >
-      <header className="flex items-center justify-between gap-2 px-1 pb-1">
-        <span className="flex items-center gap-2 text-sm font-semibold">
-          <Dot tone={STATUS_STYLE[status].dot} square />
-          {statusLabel(status)}
-        </span>
-        <span className="flex items-center gap-2">
+      <ColumnHeader status={status} count={count} archivable={archivable} onArchive={onArchive} wip={wip} onHide={onHide} />
+      <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={disabled}>
+        <div className="flex min-h-24 flex-col gap-2">
+          {ids.length === 0 ? <p className="py-6 text-center text-xs text-muted">No tasks</p> : children}
+        </div>
+      </SortableContext>
+      {footer}
+    </section>
+  );
+}
+
+/**
+ * A board column's header: the 10px colour square and the name, then (Done with `archivable` tasks) an "Archive N"
+ * link, else the optional WIP chip and the count, and the optional eye-off button. Shared by the flat board's
+ * columns and the swimlane header strip.
+ */
+export function ColumnHeader({
+  status,
+  count,
+  archivable = 0,
+  onArchive,
+  wip,
+  onHide,
+  className,
+}: {
+  status: Status;
+  count: number;
+  archivable?: number;
+  onArchive?: () => void;
+  wip?: WipStatus;
+  onHide?: () => void;
+  className?: string;
+}) {
+  const archiveLink = status === 'done' && archivable > 0 && onArchive;
+  return (
+    <header className={cn('flex items-center justify-between gap-2 px-1 pb-1', className)}>
+      <span className="flex items-center gap-2 text-sm font-semibold">
+        <Dot tone={STATUS_STYLE[status].dot} square />
+        {statusLabel(status)}
+      </span>
+      <span className="flex items-center gap-2">
         {archiveLink ? (
           <Tip content="Hide every done task from the list and from agents (reversible)">
             <button
@@ -107,15 +135,7 @@ export function KanbanColumn({
             </Button>
           </Tip>
         )}
-        </span>
-      </header>
-      <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={disabled}>
-        <div className="flex min-h-24 flex-col gap-2">
-          {ids.length === 0 ? <p className="py-6 text-center text-xs text-muted">No tasks</p> : children}
-        </div>
-      </SortableContext>
-      {footer}
-    </section>
+      </span>
+    </header>
   );
 }
-

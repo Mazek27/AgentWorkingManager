@@ -43,6 +43,9 @@ describe('taskPageQueryString', () => {
       '?priority=p0%2Cp1&sort=priority&limit=50&cursor=c',
     );
     expect(taskPageQueryString({ sort: 'position', limit: 50 })).toBe('?limit=50');
+    expect(taskPageQueryString({ due: 'overdue', today: '2026-10-13', sort: 'due', limit: 50 })).toBe(
+      '?due=overdue&today=2026-10-13&sort=due&limit=50',
+    );
   });
 
   it('starts without a cursor (first page) and leaves default toggles out', () => {
@@ -166,7 +169,7 @@ describe('applyTaskMove', () => {
 
   it('updates status and counts in the task index', () => {
     const index: TaskIndex = {
-      tasks: [{ id: 'x', title: 'X', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: null }],
+      tasks: [{ id: 'x', title: 'X', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: null, parentId: null }],
       counts: { all: 1, todo: 1, in_progress: 0, in_review: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 },
     };
     const next = applyTaskMove(keys.taskIndex('p1', false), index, { id: 'x', status: 'done', beforeId: null }, undefined) as TaskIndex;
