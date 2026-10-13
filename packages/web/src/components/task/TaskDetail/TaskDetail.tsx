@@ -24,6 +24,7 @@ import { TaskDecisions } from '@/components/task/TaskDecisions';
 import { TaskHeading } from '@/components/task/TaskHeading';
 import { TaskQuestions } from '@/components/task/TaskQuestions';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { WatchButton } from '@/components/task/WatchButton';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Icon } from '@/components/ui/Icon';
@@ -77,8 +78,10 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             { label: task.key ?? shortId(task.id), mono: true, tip: task.id },
           ]}
         />
-        {!readOnly && !editingHeader && (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-start gap-2">
+          {!readOnly && <WatchButton taskId={task.id} />}
+          {!readOnly && !editingHeader && (
+            <>
             <Tip content="Create a todo copy of this task with its subtasks (no notes, links or assignee)">
               <Button
                 disabled={clone.isPending}
@@ -97,8 +100,9 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
                 <span aria-hidden="true">{'✎'}</span> Edit
               </Button>
             </Tip>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
       <MutationError error={clone.error} prefix="Could not duplicate: " />
       <DeletedTaskBanner task={task} now={now} />

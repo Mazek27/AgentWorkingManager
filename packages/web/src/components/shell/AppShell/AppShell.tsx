@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAgents, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
+import { useNotificationFeed } from '@/api/queries/notifications';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
@@ -40,7 +41,9 @@ export function AppShell() {
   const { setOpen: setNavOpen } = nav;
   useEffect(() => setNavOpen(false), [pathname, search, setNavOpen]);
 
-  const inbox = inboxCount(projects.data ?? []);
+  // Open questions plus (signed in) unread notifications; the feed query is disabled for anonymous viewers.
+  const unreadNotifications = useNotificationFeed({ unread: true }).data?.pages[0]?.unreadCount ?? 0;
+  const inbox = inboxCount(projects.data ?? []) + unreadNotifications;
   const live = liveCount(agents.data ?? [], now);
   const list = projects.data ?? [];
   // Saved views of the project the page is in, listed under its sidebar row (the active one is highlighted).
@@ -62,6 +65,7 @@ export function AppShell() {
         onOpenChange={nav.setOpen}
         projects={list}
         inboxCount={inbox}
+        unreadNotifications={unreadNotifications}
         liveCount={live}
         views={views}
         status={status}
@@ -78,6 +82,7 @@ export function AppShell() {
         <Sidebar
           projects={list}
           inboxCount={inbox}
+          unreadNotifications={unreadNotifications}
           liveCount={live}
           views={views}
           status={status}
