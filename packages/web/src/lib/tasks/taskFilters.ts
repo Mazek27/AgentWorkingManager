@@ -1,5 +1,13 @@
-import { AGENT_ROLES, MAX_LABELS_PER_TASK, PRIORITIES, STATUSES, TASK_FILTER_Q_MAX } from '@awm/shared';
-import type { AgentRole, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
+import {
+  AGENT_ROLES,
+  MAX_LABELS_PER_TASK,
+  PRIORITIES,
+  STATUSES,
+  TASK_FILTER_Q_MAX,
+  encodeFieldFilters,
+  parseFieldFilters,
+} from '@awm/shared';
+import type { AgentRole, FieldFilterClause, Priority, Status, TaskFilter, TaskSort } from '@awm/shared';
 import type { TaskPageFilter } from './taskPages';
 
 /** Id of the task search box. */
@@ -10,7 +18,8 @@ export const TASK_SEARCH_ID = 'task-search';
  * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `label`
  * (comma list of label ids, or `none`), `role` (the assigned agent's role, CONTRACT "Agent roles"), `from` / `to`
  * (local `YYYY-MM-DD`, inclusive), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
- * list, CONTRACT "Pagination"); `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
+ * list, CONTRACT "Pagination"); `fields` (`<fieldId>:<expr>;...`, CONTRACT "Custom fields") filters by custom field values;
+ * `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
  * `sort=priority` orders the List by priority first (paged list only). Both are view options, not filters.
  */
 export interface UiFilters {
@@ -27,6 +36,8 @@ export interface UiFilters {
   role: AgentRole | '';
   from: string;
   to: string;
+  /** Custom field clauses (ANDed, at most FIELD_FILTER_MAX); [] = none. */
+  fields: FieldFilterClause[];
   orphaned: boolean;
   needsInput: boolean;
   /** Show archived tasks too. */
@@ -57,6 +68,7 @@ export const EMPTY_FILTERS: UiFilters = {
   role: '',
   from: '',
   to: '',
+  fields: [],
   orphaned: false,
   needsInput: false,
   archived: false,
@@ -74,6 +86,7 @@ export const FILTER_PARAMS = [
   'role',
   'from',
   'to',
+  'fields',
   'orphaned',
   'needsInput',
   'archived',
@@ -116,6 +129,12 @@ export function labelFilter(v: string | null): string[] | 'none' {
 /** Whether a label filter narrows the list (`none` or at least one id). */
 export const hasLabelFilter = (label: UiFilters['label']): boolean => label === 'none' || label.length > 0;
 
+/** The `fields` param as clauses; an invalid value is ignored (never throws). */
+export function fieldClauses(v: string | null): FieldFilterClause[] {
+  const parsed = parseFieldFilters(v ?? '');
+  return parsed.ok ? parsed.clauses : [];
+}
+
 /** Reads the filters from the URL; invalid values are ignored (never throws). */
 export function parseFilters(params: URLSearchParams): UiFilters {
   const status = params.get('status');
@@ -129,6 +148,7 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     role: roleOrEmpty(params.get('role')),
     from: dateOrEmpty(params.get('from')),
     to: dateOrEmpty(params.get('to')),
+    fields: fieldClauses(params.get('fields')),
     orphaned: params.get('orphaned') === '1',
     needsInput: params.get('needsInput') === '1',
     archived: params.get('archived') === '1',
@@ -164,6 +184,7 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.role) out.set('role', filters.role);
   if (filters.from) out.set('from', filters.from);
   if (filters.to) out.set('to', filters.to);
+  if (filters.fields.length > 0) out.set('fields', encodeFieldFilters(filters.fields));
   if (filters.orphaned) out.set('orphaned', '1');
   if (filters.needsInput) out.set('needsInput', '1');
   if (filters.archived) out.set('archived', '1');
@@ -183,6 +204,7 @@ export function hasActiveFilters(f: UiFilters): boolean {
     f.role ||
     f.from ||
     f.to ||
+    f.fields.length > 0 ||
     f.orphaned ||
     f.needsInput
   );
@@ -206,6 +228,7 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.priority.length > 0 ? { priority: f.priority } : {}),
     ...(hasLabelFilter(f.label) ? { label: f.label } : {}),
     ...(f.role ? { role: f.role } : {}),
+    ...(f.fields.length > 0 ? { fields: f.fields } : {}),
     ...(from ? { updatedFrom: localDayBound(from, false) } : {}),
     ...(to ? { updatedTo: localDayBound(to, true) } : {}),
     ...(f.archived ? { includeArchived: true } : {}),
@@ -234,6 +257,7 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.priority?.length) p.set('priority', filter.priority.join(','));
   if (filter.label) p.set('label', filter.label === 'none' ? 'none' : filter.label.join(','));
   if (filter.role) p.set('role', filter.role);
+  if (filter.fields?.length) p.set('fields', encodeFieldFilters(filter.fields));
   if (filter.updatedFrom) p.set('updatedFrom', filter.updatedFrom);
   if (filter.updatedTo) p.set('updatedTo', filter.updatedTo);
   if (filter.includeArchived) p.set('includeArchived', 'true');

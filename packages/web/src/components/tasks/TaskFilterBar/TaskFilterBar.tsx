@@ -1,4 +1,4 @@
-import type { Agent, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
+import type { Agent, CustomField, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
 import { roleFilterOptions } from '@/lib/agents/agentRoles';
 import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/tasks/labels';
 import { PRIORITY_STYLE, priorityOptions } from '@/lib/tasks/priority';
@@ -12,6 +12,7 @@ import {
   type UiFilters,
 } from '@/lib/tasks/taskFilters';
 import { showTrashToggle } from '@/lib/tasks/trash';
+import { FieldFilters } from '@/components/tasks/FieldFilters';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -47,7 +48,7 @@ const SORT_OPTIONS: { value: TaskSort; label: string }[] = [
  * archived", which lists archived tasks too; "Trash N"); row 2 = text search, agent, milestone (when the project
  * has any), priority (multi-select), labels (multi-select with "No labels"; when the project has labels or the URL
  * names one), the assignee's role (when an agent has a role or the URL names one), the sort (board order / priority), last-updated date range and "Clear filters"
- * (which keeps "Show archived" and the sort).
+ * (which keeps "Show archived" and the sort). Each live filterable custom field adds a control after the role (`FieldFilters`).
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
  * the status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the
  * tab bar); `hideSort` drops the sort (board columns keep board order). The "In review" tab shows with `showReview`
@@ -59,6 +60,7 @@ export function TaskFilterBar({
   agents,
   milestones = [],
   labels = [],
+  fields,
   onChange,
   hideStatus = false,
   hideSearch = false,
@@ -74,6 +76,8 @@ export function TaskFilterBar({
   milestones?: Milestone[];
   /** The project's labels; the multi-select is shown only when there are any (or the URL names one). */
   labels?: ProjectLabel[];
+  /** The project's custom fields (`undefined` while loading); each live filterable one gets a control. */
+  fields?: readonly CustomField[];
   onChange: FilterChange;
   hideStatus?: boolean;
   hideSearch?: boolean;
@@ -201,6 +205,7 @@ export function TaskFilterBar({
             options={ROLE_FILTER_OPTIONS}
           />
         )}
+        <FieldFilters fields={fields} clauses={filters.fields} onChange={onChange} />
         {!hideSort && (
           <Select
             aria-label="Sort"
