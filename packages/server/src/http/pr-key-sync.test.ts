@@ -7,12 +7,10 @@ import { EventBus } from '../events.js';
 import { createGitHubClient, type GitHubClientOptions } from '../github/client.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { createServices } from '../services/index.js';
-import { clearRateLimitPause } from '../services/pr-key-sync.js';
 
 let sqlite: ReturnType<typeof openDb>['sqlite'] | undefined;
 afterEach(() => {
   sqlite?.close();
-  clearRateLimitPause();
 });
 
 function setup(handler: (url: string, init: RequestInit) => Response, opts: GitHubClientOptions = {}) {
