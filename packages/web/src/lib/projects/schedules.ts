@@ -161,3 +161,22 @@ export function toScheduleUpdatePatch(s: ScheduleFormState, cur: Schedule): Upda
   if (s.enabled !== cur.enabled) patch.enabled = s.enabled;
   return patch;
 }
+
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/**
+ * A cron expression in plain words for the common shapes (`Daily 08:00`, `Weekdays 09:00`, `Every Monday 08:00`);
+ * anything else comes back unchanged.
+ */
+export function describeCron(expr: string): string {
+  const m = /^\s*(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+(\*|[0-7]|1-5)\s*$/.exec(expr);
+  if (!m) return expr;
+  const minute = Number(m[1]);
+  const hour = Number(m[2]);
+  if (minute > 59 || hour > 23) return expr;
+  const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  const dow = m[3]!;
+  if (dow === '*') return `Daily ${time}`;
+  if (dow === '1-5') return `Weekdays ${time}`;
+  return `Every ${WEEKDAY_NAMES[Number(dow) % 7]} ${time}`;
+}

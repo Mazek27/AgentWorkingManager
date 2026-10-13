@@ -36,7 +36,8 @@ describe('NotificationsSection', () => {
   it('signed in: mute switch, the override grid and Remove override for an existing override', () => {
     const html = render(signedIn, settings(true));
     expect(html).toContain('Mute this project');
-    expect(/<input[^>]*type="checkbox"[^>]*checked/.test(html)).toBe(true);
+    expect(/<button[^>]*role="switch"[^>]*aria-checked="true"[^>]*aria-labelledby="mute-project-label"/.test(html)).toBe(true);
+    expect(html).toContain('Nothing from this project notifies you');
     expect(html).toContain('Project notification override');
     expect(html).toContain('data-kind="blocked" data-inherited="true"');
     expect(html).not.toMatch(/data-kind="done" data-inherited/);
