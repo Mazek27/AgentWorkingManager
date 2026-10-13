@@ -44,7 +44,7 @@ export function SettingsPage() {
   if (legacy) return <Navigate to={legacy} replace />;
 
   return (
-    <div className="flex flex-wrap items-start gap-8">
+    <div className="flex flex-wrap items-start gap-7">
       <SettingsNav active={activeSettingsSection(hash)} disabledWebhooks={disabledCount(webhooks.data)} />
       <div className="flex min-w-0 max-w-[860px] flex-1 flex-col gap-4 max-lg:basis-full">
         <GeneralSection key={project.id} project={project} />

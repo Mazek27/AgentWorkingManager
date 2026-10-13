@@ -9,6 +9,6 @@ describe('TimelineLegend', () => {
     for (const cls of ['bg-accent', 'bg-green', 'bg-purple', 'bg-amber', 'bg-red']) expect(html).toContain(cls);
     expect(html).toContain('repeating-linear-gradient(45deg');
     expect(html).not.toContain('rotate-45');
-    expect(html.match(/size-2 rounded-full/g)).toHaveLength(4);
+    expect(html.match(/size-1.5 rounded-full/g)).toHaveLength(4);
   });
 });

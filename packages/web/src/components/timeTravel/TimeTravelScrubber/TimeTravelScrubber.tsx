@@ -36,13 +36,13 @@ export function TimeTravelScrubber({ projectId, fromMs, toMs }: { projectId: str
   const restoreTip = !data ? 'Pick an earlier moment' : noChanges ? 'Nothing to restore' : undefined;
   const restoreDisabled = !data || noChanges;
   const restoreButton = (
-    <Button variant="primary" disabled={restoreDisabled} onClick={() => data && setPlan(data.restore)}>
+    <Button variant="primary" size="sm" className="rounded-[8px] px-[11px] text-xs" disabled={restoreDisabled} onClick={() => data && setPlan(data.restore)}>
       Restore this board
     </Button>
   );
 
   return (
-    <Card className="flex flex-1 flex-col items-start gap-2.5 px-4 py-3.5">
+    <Card className="flex flex-1 flex-col items-start gap-2 px-4 py-3.5">
       <Eyebrow>Time travel</Eyebrow>
       <div className="flex flex-wrap items-center gap-3">
         <MomentStepper fromMs={fromMs} toMs={toMs} value={ms} onChange={setPicked} />
@@ -53,6 +53,9 @@ export function TimeTravelScrubber({ projectId, fromMs, toMs }: { projectId: str
         ) : (
           restoreButton
         )}
+        <Button asChild size="xs" className="px-2 py-1">
+          <Link to={boardAtHref(projectId, at)}>Open the board at this moment</Link>
+        </Button>
       </div>
       <input
         type="range"
@@ -62,7 +65,7 @@ export function TimeTravelScrubber({ projectId, fromMs, toMs }: { projectId: str
         step={TIME_TRAVEL_STEP_MS}
         value={ms}
         onChange={(e) => setPicked(Number(e.target.value))}
-        className="w-full accent-accent"
+        className="-my-1 h-3 w-full accent-accent"
       />
       <p className="text-xs text-muted">Drag the scrubber to see the board as it was; restoring changes the live board.</p>
       {data && (
@@ -79,9 +82,6 @@ export function TimeTravelScrubber({ projectId, fromMs, toMs }: { projectId: str
             `. Sent a direct message to ${countLabel(restored.notifiedAgentIds.length, 'agent')} holding a changed task.`}
         </p>
       )}
-      <Button asChild>
-        <Link to={boardAtHref(projectId, at)}>Open the board at this moment</Link>
-      </Button>
       {plan && (
         <RestoreBoardDialog
           projectId={projectId}
