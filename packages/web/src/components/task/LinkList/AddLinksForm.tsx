@@ -18,11 +18,14 @@ export function AddLinksForm({
   idPrefix,
   kind,
   withPrs = false,
+  buttonLabel,
 }: {
   onAdd: (links: LinkInput) => Promise<unknown>;
   idPrefix: string;
   kind?: keyof Links;
   withPrs?: boolean;
+  /** Label of the closed disclosure button (default per kind). */
+  buttonLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState('');
@@ -60,7 +63,7 @@ export function AddLinksForm({
     setError(null);
   };
 
-  if (!open) return <Button onClick={() => setOpen(true)}>{BUTTON_LABEL[kind ?? 'all']}</Button>;
+  if (!open) return <Button onClick={() => setOpen(true)}>{buttonLabel ?? BUTTON_LABEL[kind ?? 'all']}</Button>;
   return (
     <form onSubmit={(e) => void submit(e)} className="space-y-2">
       {kind !== 'commits' && (

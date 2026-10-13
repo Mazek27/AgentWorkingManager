@@ -14,12 +14,8 @@ import { Label } from '@/components/ui/Label';
 import { agentState } from '@/lib/agents/agents';
 import { QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
 
-/** Option button of the task-page question card: white, `purple-option` border, 40px. */
-const optionBtn =
-  'inline-flex min-h-10 items-center rounded-ctl border border-purple-option bg-surface px-3.5 py-[9px] text-left text-sm text-fg transition-colors hover:bg-purple-chip disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple';
-
 /**
- * An open question to the human, as the task-page question card (spec 3.6): purple panel, "<agent> is waiting for your answer",
+ * An open question to the human, as the task-page question card (spec 3.6): 3px purple stripe, meta line (agent, "asked ..."),
  * option buttons, a single-line input + purple Send, Dismiss as a text link.
  */
 export function QuestionCard({
@@ -48,25 +44,25 @@ export function QuestionCard({
   const askerName = asker?.name ?? question.askedByName ?? 'An agent';
   return (
     <section
-      aria-labelledby={`question-${question.id}-heading`}
-      className="flex flex-col gap-3 rounded-card border border-purple-border bg-purple-panel px-[18px] py-4"
+      aria-label={`Question from ${askerName}`}
+      className="relative flex flex-col gap-2 overflow-hidden rounded-card border border-line bg-surface py-3.5 pl-[19px] pr-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={`question-${question.id}-heading`} className="flex items-center gap-1.5 text-sm font-semibold text-purple-text">
-          {asker && <AgentDot agent={asker} now={now} />}
-          {askerName} is waiting for your answer
-        </h2>
-        <span className="text-[13px] text-purple-text">asked <RelativeTime iso={question.createdAt} now={now} />
+      <div aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-purple" />
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        {asker && <AgentDot agent={asker} now={now} />}
+        <b className="font-semibold text-fg">{askerName}</b>
+        <span>
+          asked <RelativeTime iso={question.createdAt} now={now} />
         </span>
       </div>
       {subtaskTitle && <p className="text-[13px] text-muted">on subtask &ldquo;{subtaskTitle}&rdquo;</p>}
-      <p className="whitespace-pre-wrap break-words text-base font-semibold">{question.question}</p>
+      <p className="whitespace-pre-wrap break-words text-sm font-semibold leading-5">{question.question}</p>
       {question.options && question.options.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {question.options.map((o) => (
-            <button key={o} type="button" className={optionBtn} disabled={busy} onClick={() => send(o)}>
+            <Button key={o} type="button" disabled={busy} onClick={() => send(o)}>
               {o}
-            </button>
+            </Button>
           ))}
         </div>
       )}

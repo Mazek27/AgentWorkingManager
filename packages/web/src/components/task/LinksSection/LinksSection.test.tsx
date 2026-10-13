@@ -3,22 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { LinksSection } from './LinksSection';
 
-const pr = 'https://github.com/o/r/pull/12';
-const task = { id: 't1', projectId: 'p1', files: ['src/a.ts'], commits: ['abcdef1234567'], prs: [pr] } as unknown as TaskDetail;
+const task = { id: 't1', projectId: 'p1', files: ['src/a.ts'], commits: ['abcdef1234567'], prs: [] } as unknown as TaskDetail;
 
 describe('LinksSection', () => {
-  it('puts an unlink button on each PR chip in the Commits section', () => {
-    const html = renderStatic(<LinksSection task={task} kind="commits" />);
-    expect(html).toContain('PR #12</a>');
-    expect(html).toMatch(/<button[^>]*aria-label="Unlink https:\/\/github.com\/o\/r\/pull\/12"/);
-    expect(html).toMatch(/<button[^>]*aria-label="Unlink abcdef1234567"/);
-    expect(html).toContain('>Add commits</button>');
-  });
-
-  it('shows no PRs in the Files section', () => {
-    const html = renderStatic(<LinksSection task={task} kind="files" />);
-    expect(html).not.toContain('PR #12');
-    expect(html).not.toContain('Pull requests');
+  it('lists only the files, headed "Files" without a count, with unlink buttons and a collapsed Add', () => {
+    const html = renderStatic(<LinksSection task={task} />);
+    expect(html).toContain('>Files</h2>');
+    expect(html).not.toContain('1 file');
+    expect(html).toContain('src/a.ts');
+    expect(html).not.toContain('abcdef1');
     expect(html).toMatch(/<button[^>]*aria-label="Unlink src\/a.ts"/);
+    expect(html).toContain('>Add</button>');
+    expect(html).not.toContain('<textarea');
   });
 });

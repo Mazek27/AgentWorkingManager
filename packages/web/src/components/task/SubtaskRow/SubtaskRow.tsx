@@ -9,7 +9,6 @@ import { countLabel } from '@/lib/format';
 import { linkCountText } from '@/lib/links/links';
 import { statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
-import { SubtaskCommit } from './SubtaskCommit';
 import { SubtaskDetails } from './SubtaskDetails';
 import { SubtaskEffortChip } from './SubtaskEffortChip';
 import { SubtaskModelChip } from './SubtaskModelChip';
@@ -34,8 +33,8 @@ export interface SubtaskRowProps {
 
 /**
  * A subtask of the task page (spec 3.6): a 16px checkbox toggles done, in-progress rows are highlighted with an
- * "In progress" badge, then the chips on the right in the order model, estimate (`est S · 12m`), measured effort and the latest commit link; the status
- * and estimate selects, Move to trash, notes and links live in the expanded details.
+ * "In progress" badge, then the chips on the right in the order model, estimate (`est S · 12m`) and measured effort, then Details; the status
+ * and estimate selects, Move to trash, notes and the commit / file links live in the expanded details.
  */
 export function SubtaskRow({
   subtask,
@@ -100,7 +99,6 @@ export function SubtaskRow({
         <SubtaskModelChip model={subtask.model} />
         <EstimateChip estimate={subtask.estimate} actualMinutes={actualMinutes} />
         <SubtaskEffortChip effort={subtask.effort} plannedModel={subtask.model} />
-        <SubtaskCommit commits={subtask.commits} project={project} />
         <Tip content={detailsTip}>
           <button
             type="button"
