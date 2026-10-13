@@ -13,7 +13,7 @@ import {
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { createServices, type Services, type WebhooksConfig } from './index.js';
+import { createServices, runAsUser, type Services, type WebhooksConfig } from './index.js';
 import { AUTO_DISABLE_REASON, CANCELLED_ERROR, QUEUE_FULL_ERROR } from './webhooks.js';
 
 let svc: Services;
@@ -448,5 +448,48 @@ describe('delivery state', () => {
     expect(svc.webhooks.listDeliveries(w.id, { limit: 50, status: 'success' })).toEqual([]);
     expect(() => svc.webhooks.listDeliveries('nope', { limit: 5 })).toThrow(NotFoundError);
     expect(JSON.stringify(list)).not.toContain('envelope');
+  });
+});
+
+describe('personal webhooks', () => {
+  it('need a signed-in user, ignore events, are skipped by the activity outbox and get routed notifications', () => {
+    const { project, task } = setup();
+    const ola = svc.users.create({ name: 'Ola', role: 'member' }).user;
+    const olaU = { id: ola.id, name: ola.name, role: 'member' as const };
+    expect(() => create(project.id, { personal: true })).toThrow(ConflictError);
+    expect(CreateWebhookInput.safeParse({ name: 'x', url: URL, events: [] }).success).toBe(false);
+    expect(CreateWebhookInput.safeParse({ name: 'x', url: URL, personal: true }).success).toBe(true);
+
+    const personal = runAsUser(olaU, () => create(project.id, { personal: true }));
+    expect(WebhookSchema.parse(personal)).toMatchObject({ userId: ola.id, userName: 'Ola', events: [], toStatuses: null });
+    const shared = create(project.id);
+    expect(shared).toMatchObject({ userId: null, userName: null });
+
+    const { agent } = svc.agents.register({ name: 'bot', project: 'demo' });
+    svc.notifications.setGlobal(ola.id, { kinds: { blocked: { channels: ['webhook'] } } });
+    runAsUser(olaU, () => svc.watchers.watch(task.id));
+    sqlite.prepare('DELETE FROM webhook_deliveries').run();
+    events.length = 0;
+    svc.tasks.update(task.id, { status: 'blocked' }, { agentId: agent.id });
+
+    const rows = deliveryRows();
+    expect(rows.map((r) => [r.webhook_id, r.event]).sort()).toEqual(
+      [
+        [shared.id, 'task.status_changed'],
+        [personal.id, 'notification'],
+      ].sort(),
+    );
+    const notification = rows.find((r) => r.event === 'notification')!;
+    expect(notification.status).toBe('pending');
+    expect(JSON.parse(notification.envelope)).toMatchObject({
+      event: 'notification',
+      task: { id: task.id, title: 'Fix login', status: 'blocked' },
+      agent: { id: agent.id, name: 'bot' },
+      data: { kind: 'blocked', reason: 'watching', recipient: { id: ola.id, name: 'Ola' } },
+      url: `http://awm.test/projects/${project.id}/tasks/${task.id}`,
+    });
+    expect(events).toContainEqual({ type: 'webhook.changed', projectId: project.id, webhookId: personal.id });
+    // No in-app row: Ola's only channel for `blocked` is the webhook.
+    expect(svc.notifications.feed(ola.id).notifications).toEqual([]);
   });
 });

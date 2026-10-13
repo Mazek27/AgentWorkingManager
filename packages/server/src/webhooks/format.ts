@@ -33,6 +33,7 @@ const str = (data: Record<string, unknown>, key: string): string | null => (type
 /** One-line summary, e.g. `awm: claude-code task "Fix login" in_progress → done`. */
 export function summaryLine(env: WebhookEnvelope): string {
   if (env.event === 'ping') return `${env.project.name}: AWM test message`;
+  if (env.event === 'notification') return `${str(env.data, 'title') ?? 'AWM'}: ${str(env.data, 'body') ?? ''}`;
   if (env.event === 'project.digest') {
     const day = (key: string) => (str(env.data, key) ?? '').slice(0, 10);
     return `${env.project.name}: project digest ${day('since')} → ${day('until')}`;
@@ -211,7 +212,7 @@ export function asciiHeader(text: string, max = 200): string {
 }
 
 function ntfyTags(env: WebhookEnvelope): string | null {
-  if (env.event === 'ping') return 'bell';
+  if (env.event === 'ping' || env.event === 'notification') return 'bell';
   const to = str(env.data, 'to');
   if (env.event.endsWith('.status_changed')) {
     if (to === 'done') return 'white_check_mark';

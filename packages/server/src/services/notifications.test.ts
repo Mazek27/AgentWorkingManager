@@ -122,19 +122,19 @@ describe('notification router: delivery', () => {
   it('calls the adapters of the recipient channels; a failing adapter is isolated; afterCommit work is dropped on rollback', () => {
     const { project, ola, task } = setup();
     runAsUser(ola, () => svc.watchers.watch(task.id));
-    svc.notifications.setGlobal(ola.id, { kinds: { blocked: { channels: ['inApp', 'push', 'webhook'] } } });
+    svc.notifications.setGlobal(ola.id, { kinds: { blocked: { channels: ['inApp', 'push'] } } });
     const sent: string[] = [];
+    let fail = false;
     const unregister = svc.notifications.registerChannel({
       channel: 'push',
-      deliver: (r, e, id) => sent.push(`push:${r.userId}:${e.kind}:${id ? 'row' : 'none'}`),
-    });
-    svc.notifications.registerChannel({
-      channel: 'webhook',
-      deliver: () => {
-        throw new Error('boom');
+      deliver: (r, e, id) => {
+        sent.push(`push:${r.userId}:${e.kind}:${id ? 'row' : 'none'}`);
+        if (fail) throw new Error('boom');
       },
     });
     expect(() => svc.notifications.registerChannel({ channel: 'push', deliver: () => {} })).toThrow('already registered');
+    expect(() => svc.notifications.registerChannel({ channel: 'webhook', deliver: () => {} })).toThrow('already registered');
+    expect(() => svc.notifications.registerChannel({ channel: 'inApp', deliver: () => {} })).toThrow('built in');
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const recipients = (opened.db.$client.transaction(() => svc.notifications.notify(event(project.id, task.id))) as () => unknown)();
@@ -142,7 +142,13 @@ describe('notification router: delivery', () => {
     expect(sent).toEqual([`push:${ola.id}:blocked:row`]);
     expect(feedOf(ola.id)).toHaveLength(1);
 
-    // The producer's transaction rolls back: no row, no event.
+    // A failing adapter is isolated: the in-app row and the other recipients stay.
+    fail = true;
+    expect(svc.notifications.notify(event(project.id, task.id))).toHaveLength(1);
+    expect(feedOf(ola.id)).toHaveLength(2);
+    fail = false;
+
+    // The producer's transaction rolls back: no row (afterCommit rollback is covered in watchers.test.ts).
     events.length = 0;
     expect(() =>
       opened.db.$client.transaction(() => {
@@ -150,13 +156,13 @@ describe('notification router: delivery', () => {
         throw new Error('producer failed');
       })(),
     ).toThrow('producer failed');
-    expect(feedOf(ola.id)).toHaveLength(1);
+    expect(feedOf(ola.id)).toHaveLength(2);
 
     unregister();
     sent.length = 0;
     svc.tasks.update(task.id, { status: 'blocked' }, { agentId: svc.agents.list()[0]!.id });
     expect(sent).toEqual([]);
-    expect(feedOf(ola.id)).toHaveLength(2);
+    expect(feedOf(ola.id)).toHaveLength(3);
   });
 
   it('a routing error never fails the producer write', () => {

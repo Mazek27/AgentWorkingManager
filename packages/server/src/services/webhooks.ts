@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import {
   WEBHOOK_LIMITS,
   WEBHOOK_RETRY_DELAYS_MS,
@@ -15,12 +15,14 @@ import type {
   WebhookDeliveryDetail,
   WebhookFormat,
 } from '@awm/shared';
-import { projectDigestNotices, projectDigests, webhookDeliveries, webhooks } from '../db/schema.js';
+import { projectDigestNotices, projectDigests, users, webhookDeliveries, webhooks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
-import { buildEnvelope, digestEnvelope, pingEnvelope, type DigestDeliveryData } from '../webhooks/envelope.js';
+import { buildEnvelope, digestEnvelope, notificationEnvelope, pingEnvelope, type DigestDeliveryData } from '../webhooks/envelope.js';
 import { staticUrlProblem, type WebhookPolicy } from '../webhooks/ssrf.js';
 import type { ActivityService } from './activity.js';
+import type { NotificationChannelAdapter, NotificationEvent, Recipient } from './notifications.js';
+import { currentUser } from './request-user.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
@@ -139,8 +141,7 @@ export function createWebhooksService(
       hasSecret: secret !== null,
       headerNames: Object.keys(headers ?? {}),
       lastDelivery: lastDelivery(row.id),
-      // The owner's name of a personal webhook (`rest.userId`) is joined in by the personal-webhook step.
-      userName: null,
+      userName: rest.userId ? (db.select({ name: users.name }).from(users).where(eq(users.id, rest.userId)).get()?.name ?? null) : null,
     };
   }
 
@@ -187,7 +188,7 @@ export function createWebhooksService(
       const hooks = db
         .select()
         .from(webhooks)
-        .where(and(eq(webhooks.projectId, row.projectId), eq(webhooks.enabled, true)))
+        .where(and(eq(webhooks.projectId, row.projectId), eq(webhooks.enabled, true), isNull(webhooks.userId)))
         .all()
         .filter((h) => matches(h, row));
       if (hooks.length === 0) return;
@@ -229,6 +230,9 @@ export function createWebhooksService(
   deps.activity.onRecorded(enqueueForActivity);
 
   function createIn(projectId: string, input: CreateWebhookData, actor: Actor): Webhook {
+    // A personal webhook belongs to the signed-in user and only receives the notifications routed to them.
+    const owner = input.personal ? currentUser() : null;
+    if (input.personal && !owner) throw new ConflictError('Personal webhooks need a signed-in user');
     return ctx.mutate(() => {
       deps.projects.mustGet(projectId);
       const n = db.select({ n: count() }).from(webhooks).where(eq(webhooks.projectId, projectId)).get()?.n ?? 0;
@@ -245,8 +249,9 @@ export function createWebhooksService(
           name: input.name,
           url: input.url,
           format: input.format,
-          events: input.events,
-          toStatuses: input.toStatuses ?? null,
+          events: owner ? [] : input.events,
+          toStatuses: owner ? null : (input.toStatuses ?? null),
+          userId: owner?.id ?? null,
           secret: input.secret ?? null,
           headers: input.headers && Object.keys(input.headers).length > 0 ? input.headers : null,
           enabled: input.enabled ?? true,
@@ -414,6 +419,51 @@ export function createWebhooksService(
           .get();
         emit(hook.projectId, id);
         return toDelivery(row);
+      });
+    },
+
+    /**
+     * The router's `webhook` channel: one `notification` delivery to each enabled personal webhook of the recipient in
+     * the event's project (CONTRACT "Watchers and notifications"). Runs in the router's savepoint, so a rolled-back
+     * producer drops it. A full queue stores the delivery as `failed` ("queue full"). Returns the number queued.
+     */
+    enqueueNotification(recipient: Recipient, event: NotificationEvent): number {
+      return ctx.mutate(() => {
+        const hooks = db
+          .select()
+          .from(webhooks)
+          .where(and(eq(webhooks.projectId, event.projectId), eq(webhooks.enabled, true), eq(webhooks.userId, recipient.userId)))
+          .all();
+        if (hooks.length === 0) return 0;
+        const project = deps.projects.mustGet(event.projectId);
+        const ts = now();
+        const envelope = notificationEnvelope(db, project, config.publicUrl ?? null, ts, recipient, event);
+        for (const hook of hooks) {
+          const pending =
+            db
+              .select({ n: count() })
+              .from(webhookDeliveries)
+              .where(and(eq(webhookDeliveries.webhookId, hook.id), eq(webhookDeliveries.status, 'pending')))
+              .get()?.n ?? 0;
+          const full = pending >= WEBHOOK_LIMITS.maxPending;
+          db.insert(webhookDeliveries)
+            .values({
+              id: newId(),
+              webhookId: hook.id,
+              projectId: event.projectId,
+              activityId: event.activityId ?? null,
+              event: 'notification',
+              envelope,
+              status: full ? 'failed' : 'pending',
+              nextAttemptAt: full ? null : ts,
+              error: full ? QUEUE_FULL_ERROR : null,
+              createdAt: ts,
+              updatedAt: ts,
+            })
+            .run();
+          emit(event.projectId, hook.id);
+        }
+        return hooks.length;
       });
     },
 
@@ -660,5 +710,15 @@ export function createWebhooksService(
 
     /** Retry delay for `attempts` failed attempts (exported for tests / docs). */
     retryDelayMs,
+  };
+}
+
+/** The notification router's `webhook` channel: queues to the recipient's personal webhooks (durable outbox). */
+export function webhookChannelAdapter(webhooks: Pick<WebhooksService, 'enqueueNotification'>): NotificationChannelAdapter {
+  return {
+    channel: 'webhook',
+    deliver(recipient, event) {
+      webhooks.enqueueNotification(recipient, event);
+    },
   };
 }
