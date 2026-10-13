@@ -1229,6 +1229,8 @@ export const ACTIVITY_TYPES = [
   'schedule.deleted',
   'schedule.disabled',
   'digest.disabled',
+  'review.run',
+  'review.disabled',
   'decision.proposed',
   'decision.accepted',
   'decision.rejected',
@@ -4371,6 +4373,7 @@ export const ServerEventSchema = z.object({
     'webhook.changed',
     'schedule.changed',
     'decision.changed',
+    'review.changed',
     'field.changed',
     'notification.changed',
     'watchers.changed',
@@ -4675,6 +4678,152 @@ export const GithubStatusSchema = z.object({
 export type GithubStatus = z.infer<typeof GithubStatusSchema>;
 
 // ---------------------------------------------------------------------------
+// Board review (CONTRACT "Board review"): deterministic heuristics over the board, read-only
+// ---------------------------------------------------------------------------
+
+/** Limits of the board review report. */
+export const REVIEW_LIMITS = {
+  /** Findings listed per kind in a stored / delivered report (`counts` still count all). */
+  listMax: 20,
+  /** Chars of one free-text field (title, detail) of a finding. */
+  textMax: 200,
+  /** Newest open tasks compared for near-duplicate titles. */
+  maxTasks: 1000,
+} as const;
+
+/**
+ * Kinds of finding: `stale_in_progress` (no task activity for `staleDays`), `thin_todo` (empty description or fewer
+ * than `minSteps` steps), `duplicate_title` (near-duplicate open task titles, reported on the newer task),
+ * `orphaned` (held by a stale agent), `old_question` (open for `questionDays`), `overdue_milestone` (past its due
+ * date with open tasks).
+ */
+export const REVIEW_FINDING_KINDS = [
+  'stale_in_progress',
+  'thin_todo',
+  'duplicate_title',
+  'orphaned',
+  'old_question',
+  'overdue_milestone',
+] as const;
+export const ReviewFindingKindSchema = z.enum(REVIEW_FINDING_KINDS);
+export type ReviewFindingKind = z.infer<typeof ReviewFindingKindSchema>;
+
+/** Thresholds of a project without stored review settings. */
+export const DEFAULT_REVIEW_THRESHOLDS = { staleDays: 3, questionDays: 2, minSteps: 2, duplicateThreshold: 0.8 } as const;
+/** Cron of the review schedule when none was saved (weekdays 08:00 in the settings' time zone). */
+export const DEFAULT_REVIEW_CRON = '0 8 * * 1-5';
+
+const ReviewDays = z.number().int().min(1).max(90);
+const ReviewMinSteps = z.number().int().min(0).max(10);
+const ReviewDuplicateThreshold = z.number().min(0.5).max(1);
+
+/** Heuristic thresholds (days 1..90, minSteps 0..10, duplicateThreshold 0.5..1); omitted = the default. */
+export const ReviewThresholdsSchema = z.object({
+  staleDays: ReviewDays.default(DEFAULT_REVIEW_THRESHOLDS.staleDays),
+  questionDays: ReviewDays.default(DEFAULT_REVIEW_THRESHOLDS.questionDays),
+  minSteps: ReviewMinSteps.default(DEFAULT_REVIEW_THRESHOLDS.minSteps),
+  duplicateThreshold: ReviewDuplicateThreshold.default(DEFAULT_REVIEW_THRESHOLDS.duplicateThreshold),
+});
+export type ReviewThresholds = z.infer<typeof ReviewThresholdsSchema>;
+
+/** One finding. `taskId` is null for milestone-level findings (`overdue_milestone`, then `milestoneId` is set). */
+export const ReviewFindingSchema = z.object({
+  kind: ReviewFindingKindSchema,
+  taskId: Id.nullable(),
+  milestoneId: Id.optional(),
+  /** Task (or milestone) title, cut to REVIEW_LIMITS.textMax. */
+  title: z.string(),
+  /** Why it was flagged, one line, cut to REVIEW_LIMITS.textMax. */
+  detail: z.string(),
+  /** Whole days since the triggering moment (last activity, question asked, due date), when there is one. */
+  ageDays: z.number().int().nonnegative().optional(),
+  /** `duplicate_title`: the older task of the pair and its title. */
+  otherTaskId: Id.optional(),
+  otherTitle: z.string().optional(),
+  /** `duplicate_title`: title similarity 0..1. */
+  score: z.number().min(0).max(1).optional(),
+});
+export type ReviewFinding = z.infer<typeof ReviewFindingSchema>;
+
+/** Board review of one project at `generatedAt` with the thresholds it used. */
+export const ReviewReportSchema = z.object({
+  project: z.object({ id: Id, name: z.string() }),
+  generatedAt: Timestamp,
+  settings: ReviewThresholdsSchema,
+  /** Findings per kind (every kind present, 0 when none). */
+  counts: z.record(ReviewFindingKindSchema, z.number().int().nonnegative()),
+  /** Sum of `counts`. */
+  total: z.number().int().nonnegative(),
+  /** Findings grouped by kind in REVIEW_FINDING_KINDS order; `total` counts all, `items` may be cut per kind. */
+  findings: z.object({ total: z.number().int().nonnegative(), items: z.array(ReviewFindingSchema) }),
+});
+export type ReviewReport = z.infer<typeof ReviewReportSchema>;
+
+/** An optional number query param; `''` / whitespace-only is absent. */
+const OptionalNumberParam = (n: z.ZodNumber) => z.preprocess(emptyAsAbsent, z.coerce.number().pipe(n).optional());
+
+/** `GET /api/projects/:id/review` query: format plus one-off threshold overrides of the stored settings. */
+export const ReviewQuery = z.object({
+  /** Response format: `json` (ReviewReport, default) or `md` (text/markdown). */
+  format: z.preprocess(emptyAsAbsent, ExportFormatSchema.default('json')),
+  staleDays: OptionalNumberParam(ReviewDays),
+  questionDays: OptionalNumberParam(ReviewDays),
+  minSteps: OptionalNumberParam(ReviewMinSteps),
+  duplicateThreshold: OptionalNumberParam(ReviewDuplicateThreshold),
+});
+export type ReviewQuery = z.output<typeof ReviewQuery>;
+
+/**
+ * `PUT /api/projects/:id/review-settings`: replaces the project's review settings (omitted fields take their default;
+ * an identical PUT is a no-op). `enabled` switches the review's own schedule.
+ */
+export const SetReviewSettingsInput = ReviewThresholdsSchema.extend({
+  enabled: z.boolean(),
+  cron: CronExpression.default(DEFAULT_REVIEW_CRON),
+  timezone: TimeZoneName.optional(),
+  /** Advisory for the `awm:board-review` agent: it may file `proposal:` tasks. */
+  allowProposals: z.boolean().default(false),
+  /** A run with findings posts a project message. */
+  postMessage: z.boolean().default(true),
+});
+export type SetReviewSettingsInput = z.input<typeof SetReviewSettingsInput>;
+
+/**
+ * The project's review settings. A project without a stored row reads as the defaults with `enabled` false and
+ * `createdAt` / `updatedAt` / `lastRunAt` / `nextRunAt` / `lastResult` null.
+ */
+export const ReviewSettingsSchema = z.object({
+  projectId: Id,
+  enabled: z.boolean(),
+  cron: z.string(),
+  timezone: z.string(),
+  staleDays: z.number().int(),
+  questionDays: z.number().int(),
+  minSteps: z.number().int(),
+  duplicateThreshold: z.number(),
+  allowProposals: z.boolean(),
+  postMessage: z.boolean(),
+  /** Last run (scheduled or "Run now"); null = never. */
+  lastRunAt: Timestamp.nullable(),
+  /** The next scheduled run; null when disabled, auto-disabled or the expression never fires again. */
+  nextRunAt: Timestamp.nullable(),
+  /** Report of the last run (each kind cut to REVIEW_LIMITS.listMax); null = never ran. */
+  lastResult: ReviewReportSchema.nullable(),
+  /** Failed scheduled runs in a row (backoff, auto-disable at SCHEDULE_AUTO_DISABLE_AFTER); 0 when healthy. */
+  consecutiveFailures: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+  lastFailedAt: Timestamp.nullable(),
+  /** Null while nothing was saved (defaults). */
+  createdAt: Timestamp.nullable(),
+  updatedAt: Timestamp.nullable(),
+});
+export type ReviewSettings = z.infer<typeof ReviewSettingsSchema>;
+
+/** `POST /api/projects/:id/review/run`: the fresh report and the posted project message (null = none posted). */
+export const RunReviewResultSchema = z.object({ report: ReviewReportSchema, messageId: Id.nullable() });
+export type RunReviewResult = z.infer<typeof RunReviewResultSchema>;
+
+// ---------------------------------------------------------------------------
 // Project digest (CONTRACT "Project digest")
 // ---------------------------------------------------------------------------
 
@@ -4794,6 +4943,8 @@ export const ProjectDigestSchema = z.object({
       commits: z.number().int().nonnegative(),
     }),
   ),
+  /** Live board review (CONTRACT "Board review") when the project has review settings; null / absent otherwise. */
+  review: ReviewReportSchema.nullish(),
 });
 export type ProjectDigest = z.infer<typeof ProjectDigestSchema>;
 
