@@ -315,6 +315,8 @@ export function createTasksService(
       notes: notesOf(db, id),
       summary: summaryOf(db, id),
       ...taskLinksOf(db, id),
+      // Placeholder until the pr-status service fills it from pr_statuses (in `prs` order).
+      prStatuses: [],
       subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),

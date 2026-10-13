@@ -138,6 +138,10 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
+    case 'pr.merged': {
+      const pr = str(p.repo) && typeof p.number === 'number' ? `${str(p.repo)}#${p.number}` : str(p.url) || 'a linked PR';
+      return `pull request ${pr} merged${str(p.movedTo) ? `; moved the task to ${statusText(p.movedTo)}` : ''}`;
+    }
     case 'message.posted':
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
