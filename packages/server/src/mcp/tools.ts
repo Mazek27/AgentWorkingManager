@@ -62,6 +62,7 @@ import {
   type SubtaskSpec,
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
+  ReviewFindingKindSchema,
 } from '@awm/shared';
 import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { registerAgentResult, type Services } from '../services/index.js';
@@ -843,6 +844,36 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       run(() => {
         touch(agentId);
         return projects.getNotes(projectId);
+      }),
+  );
+
+  server.registerTool(
+    'get_board_review',
+    {
+      title: 'Get board review',
+      description:
+        'Heuristic board review (stale in-progress tasks, thin todos, near-duplicate titles, orphaned tasks, old open questions, overdue milestones); read-only. ' +
+        'Returns { report: { project, generatedAt, settings, counts, total, findings: { total, items: [{kind, taskId, milestoneId?, title, detail, ageDays?, otherTaskId?, otherTitle?, score?}] } }, settings: { allowProposals } }. ' +
+        'Used by the awm:board-review agent; it never changes the board.',
+      inputSchema: {
+        projectId: Id.optional().describe('Project to review (default: the project of agentId).'),
+        kinds: z.array(ReviewFindingKindSchema).min(1).optional().describe('Only these finding kinds (default: all).'),
+        ...agentIdField,
+      },
+    },
+    ({ projectId, kinds, agentId }) =>
+      run(() => {
+        touch(agentId);
+        const pid = projectId ?? (agentId ? agents.mustGet(agentId).projectId : undefined);
+        if (!pid) throw new InvalidInputError('Pass projectId or agentId');
+        const report = services.review.build(pid);
+        const wanted = kinds ? new Set(kinds) : null;
+        const items = wanted ? report.findings.items.filter((f) => wanted.has(f.kind)) : report.findings.items;
+        const total = wanted ? [...wanted].reduce((n, k) => n + (report.counts[k] ?? 0), 0) : report.findings.total;
+        return {
+          report: { ...report, findings: { total, items } },
+          settings: { allowProposals: services.review.getSettings(pid).allowProposals },
+        };
       }),
   );
 
