@@ -1,60 +1,69 @@
-import type { AgentMetrics } from '@awm/shared';
-import { renderToStaticMarkup } from 'react-dom/server';
+import type { Agent, AgentMetrics } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { AgentsCard, doneText, mergeAgentRows } from './AgentsCard';
+import { renderStatic } from '@/test/renderStatic';
+import { AgentsCard } from './AgentsCard';
 
 const H = 3_600_000;
+const NOW = Date.parse('2026-01-15T12:30:00.000Z');
 
+const agent = (over: Partial<AgentMetrics>): AgentMetrics => ({
+  agentId: 'a1',
+  name: 'main',
+  sessions: 38,
+  totalSessionMs: 41 * H + 10 * 60_000,
+  longestSessionMs: 3 * H,
+  tasksCompleted: 9,
+  subtasksCompleted: 40,
+  lastActiveAt: '2026-01-15T12:00:00.000Z',
+  ...over,
+});
+const live = { id: 'a1', name: 'main', lastSeenAt: '2026-01-15T12:29:30.000Z', staleAt: null } as unknown as Agent;
 
 describe('AgentsCard', () => {
-  const agent = (over: Partial<AgentMetrics>): AgentMetrics => ({
-    agentId: 'a1',
-    name: 'main',
-    sessions: 38,
-    totalSessionMs: 41 * H + 10 * 60_000,
-    longestSessionMs: 3 * H + 2 * 60_000,
-    tasksCompleted: 9,
-    subtasksCompleted: 40,
-    lastActiveAt: '2026-01-15T12:00:00.000Z',
-    ...over,
-  });
-
-  it('renders one row per actor with the done counts', () => {
-    const html = renderToStaticMarkup(
-      <AgentsCard agents={[agent({}), agent({ agentId: null, name: 'You (UI)', tasksCompleted: 0, subtasksCompleted: 0 })]} now={Date.parse('2026-01-15T12:30:00.000Z')} />,
-    );
-    expect(html).toContain('<th class="py-2 px-2 text-left font-semibold border-b border-line pl-0">Agent</th>');
-    expect(html).toContain('1d 17h');
-    expect(html).toContain('3h 02m');
-    expect(html).toContain('9<span class="text-muted"> / 40</span>');
-    expect(html).toContain('Last active 30m ago');
-    expect(html).toContain('You (UI)');
-    expect(html).not.toContain('Last active column');
-    expect(doneText({ tasksCompleted: 0, subtasksCompleted: 0 })).toEqual({ tasks: '0', subtasks: null });
-    expect(doneText({ tasksCompleted: 0, subtasksCompleted: 3 })).toEqual({ tasks: '0', subtasks: '/ 3' });
-  });
-
-  it('merges open/done counts and appends unlisted rows', () => {
-    const html = renderToStaticMarkup(
+  it('renders state, name, done chip and total per actor', () => {
+    const html = renderStatic(
       <AgentsCard
-        agents={[agent({}), agent({ agentId: 'a2', name: 'idle' })]}
-        byAgent={[
-          { agentId: 'a1', name: 'main', open: 4, done: 7 },
-          { agentId: null, name: 'You (UI)', open: 0, done: 5 },
-        ]}
-        now={0}
+        agents={[agent({}), agent({ agentId: null, name: 'You (UI)', tasksCompleted: 0 })]}
+        projectAgents={[live]}
+        now={NOW}
       />,
     );
-    expect(html).toContain('Open: assigned tasks not done');
-    expect(html).toContain('Done: tasks completed in the throughput weeks');
-    expect(html).toContain('tabular-nums border-b border-divider">4</td>');
+    expect(html).toContain('data-state="live"');
+    expect(html).toContain('9 done');
+    expect(html).toContain('0 done');
+    expect(html).toContain('1d 17h');
     expect(html).toContain('You (UI)');
-    expect(mergeAgentRows([agent({ agentId: 'a2' })], []).map((r) => [r.open, r.done])).toEqual([[0, 0]]);
+    expect(html).toContain('font-semibold');
+    expect(html.split('<details')[0]).not.toContain('<table');
+  });
+
+  it('keeps sessions, longest, completed and open/done behind a Details disclosure', () => {
+    const html = renderStatic(
+      <AgentsCard
+        agents={[agent({})]}
+        byAgent={[
+          { agentId: 'a1', name: 'main', open: 2, done: 5 },
+          { agentId: null, name: 'You (UI)', open: 0, done: 1 },
+        ]}
+        now={NOW}
+      />,
+    );
+    const details = html.slice(html.indexOf('<details'));
+    expect(details).toContain('<summary');
+    for (const h of ['Sessions', 'Longest', 'Open', 'Done', 'Completed']) expect(details).toContain(`>${h}<`);
+    expect(details).toContain('9 / 40');
+    expect(details).toContain('3h 00m');
+    expect(details).toContain('You (UI)');
+  });
+
+  it('leaves the state empty for an unknown agent', () => {
+    const html = renderStatic(<AgentsCard agents={[agent({ agentId: 'zz' })]} projectAgents={[live]} now={NOW} />);
+    expect(html.split('<details')[0]).not.toContain('data-state="live"');
+    expect(html).toContain('w-[62px]');
   });
 
   it('has an empty state', () => {
-    const html = renderToStaticMarkup(<AgentsCard agents={[]} now={0} />);
+    const html = renderStatic(<AgentsCard agents={[]} now={0} />);
     expect(html).toContain('No agent sessions in this window.');
-    expect(html).not.toContain('<table');
   });
 });
