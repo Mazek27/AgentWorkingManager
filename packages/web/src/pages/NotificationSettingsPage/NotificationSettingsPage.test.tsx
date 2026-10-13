@@ -22,6 +22,7 @@ describe('NotificationSettingsPage', () => {
         [keys.me(), signedIn],
         [keys.notificationSettings(), settings],
         [keys.projects(), [{ id: 'p1', name: 'Alpha' }]],
+        [keys.meta(), { name: 'awm', serverVersion: '1', protocolVersion: 1, features: { ws: true, email: true } }],
       ],
     });
     expect(html).toContain('>Notifications</h1>');
@@ -30,9 +31,14 @@ describe('NotificationSettingsPage', () => {
     expect(html).toContain('Save');
     expect(html).toContain('Reset to defaults');
     expect(html).toContain('Alpha');
-    expect(html).toContain('Muted');
+    expect(html).toContain('>muted<');
     expect(html).toContain('href="/projects/p1/settings#notifications"');
     expect(html).toContain('This browser');
+    const at = (s: string) => html.indexOf(s);
+    expect(at('Everywhere')).toBeGreaterThan(-1);
+    expect(at('Everywhere')).toBeLessThan(at('Project overrides'));
+    expect(at('Project overrides')).toBeLessThan(at('This browser'));
+    expect(at('This browser')).toBeLessThan(at('Your email address'));
     // kinds are picked in the grid, not in the browser section
     expect(html).not.toContain('<legend');
   });
