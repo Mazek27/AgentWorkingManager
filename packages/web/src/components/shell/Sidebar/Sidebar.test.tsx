@@ -26,12 +26,22 @@ describe('Sidebar', () => {
   it('hides the Inbox badge at 0 and shows the purple count otherwise', () => {
     const quiet = linkOf(render('/'), '/inbox')!;
     expect(quiet).toContain('Inbox');
-    expect(quiet).not.toContain('bg-purple-chip');
+    expect(quiet).not.toContain('rounded-full');
 
     const busy = linkOf(render('/', { inboxCount: 3 }), '/inbox')!;
-    expect(busy).toContain('bg-purple-chip text-purple-text');
-    expect(busy).toContain('font-semibold');
+    expect(busy).toContain('bg-purple text-white');
+    expect(busy).toContain('h-[18px] min-w-[18px]');
+    expect(busy).toContain('font-bold');
     expect(busy).toContain('>3<');
+  });
+
+  it('shows an amber idle-agent counter on Agents, hidden at 0', () => {
+    expect(linkOf(render('/'), '/agents')).not.toContain('bg-amber-chip');
+    const idle = linkOf(render('/', { liveCount: 1, idleCount: 2 }), '/agents')!;
+    expect(idle).toContain('1 live');
+    expect(idle).toContain('bg-amber-chip text-amber-text');
+    expect(idle).toContain('data-tip="2 idle agents"');
+    expect(idle).toContain('>2<');
   });
 
   it('names open questions and unread notifications in the Inbox badge tooltip', () => {
