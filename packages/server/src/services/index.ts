@@ -68,7 +68,7 @@ export type { DueNotificationsConfig, DueNotificationsService } from './due-noti
 export type { DocumentsService } from './documents.js';
 export type { EmbeddingsService, EmbeddingsServiceDeps, EmbeddingsStatus } from './embeddings.js';
 export type { GithubService } from './github.js';
-export type { InvitesService, IssuedInvite } from './invites.js';
+export type { InviteDelivery, InvitesService, IssuedInvite } from './invites.js';
 export type { MailAttemptResult, MailJob, MailJobRow, MailService, MailServiceConfig } from './mail.js';
 export { IMMEDIATE_MAIL_KINDS, mailChannelAdapter } from './mail-channel.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
@@ -132,7 +132,7 @@ export type ServicesConfig = AgentsConfig & {
   /** Sprints (clock injectable for tests). */
   sprints?: SprintsConfig;
   /** Invite links (clock injectable for tests). */
-  invites?: { now?: () => number };
+  invites?: { now?: () => number; publicUrl?: () => string | null | undefined };
   /**
    * Email outbox (clock injectable for tests). `enabled` = SMTP is configured (`startServer`: `AWM_SMTP_URL` set):
    * only then the router's `email` channel adapter is registered and the digest queues mails (CONTRACT "Email").
@@ -153,7 +153,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const activity = createActivityService(ctx);
   const users = createUsersService(ctx);
   const access = createAccessService(ctx, { activity });
-  const invites = createInvitesService(ctx, { users, access, activity }, config.invites);
+  const mail = createMailService(ctx, config.mail);
+  const mailEnabled = config.mail?.enabled === true;
+  const invites = createInvitesService(ctx, { users, access, activity, mail }, { ...config.invites, mailEnabled });
   const projects = createProjectsService(ctx, { activity, access });
   const views = createViewsService(ctx, { activity, projects });
   const agents = createAgentsService(ctx, { activity, projects }, config);
@@ -218,8 +220,6 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   notifications.registerChannel(webhookChannelAdapter(webhooks));
   const review = createReviewService(ctx, { activity, projects, messages }, config.review);
   // Email outbox (CONTRACT "Email"); the dispatcher and the channel adapter exist only when SMTP is configured.
-  const mail = createMailService(ctx, config.mail);
-  const mailEnabled = config.mail?.enabled === true;
   if (mailEnabled) notifications.registerChannel(mailChannelAdapter(mail, { projectName: (id) => projects.get(id)?.name }));
   // After notifications and mail: the digest resolves its `projectDigest` email recipients and queues their mails.
   const digest = createDigestService(
