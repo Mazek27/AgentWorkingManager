@@ -1,4 +1,4 @@
-import { SEARCH_MARK_END, SEARCH_MARK_START, type SearchHit, type SearchQuery, type SearchResult, type Status } from '@awm/shared';
+import { SEARCH_MARK_END, SEARCH_MARK_START, parseTaskKey, type SearchHit, type SearchQuery, type SearchResult, type Status } from '@awm/shared';
 import type { ServiceContext } from './context.js';
 
 export type SearchService = ReturnType<typeof createSearchService>;
@@ -11,6 +11,9 @@ const SNIPPET_TOKENS = 16;
 
 /** Looks like an AWM id (nanoid), optionally written as `#id`: also matched exactly against task ids. */
 const ID_RE = /^#?([A-Za-z0-9_-]{8,32})$/;
+
+/** A task key (`AWM-12`, any case), optionally written as `#AWM-12` (CONTRACT "Task keys"): matched exactly too. */
+const taskKeyOf = (q: string) => parseTaskKey(q.trim().replace(/^#/, ''));
 
 /**
  * The user's words as an FTS5 query: every word must match (AND), each as a quoted prefix (`"word"*`), so FTS5 syntax
@@ -32,6 +35,7 @@ interface HitRow {
   projectName: string;
   taskId: string | null;
   taskTitle: string | null;
+  taskKey: string | null;
   taskStatus: Status | null;
   archivedAt: string | null;
   title: string;
@@ -56,7 +60,7 @@ export function createSearchService(ctx: ServiceContext) {
 
   const select = `
     SELECT d.kind AS kind, d.ref_id AS id, d.project_id AS projectId, p.name AS projectName, d.task_id AS taskId,
-      t.title AS taskTitle, t.status AS taskStatus, t.archived_at AS archivedAt,
+      t.title AS taskTitle, tp.key || '-' || t.number AS taskKey, t.status AS taskStatus, t.archived_at AS archivedAt,
       highlight(search_index, 0, :start, :end) AS title,
       snippet(search_index, 1, :start, :end, '…', ${SNIPPET_TOKENS}) AS snippet,
       CASE WHEN d.kind = 'message' THEN m.from_name END AS fromName
@@ -64,6 +68,7 @@ export function createSearchService(ctx: ServiceContext) {
     JOIN search_docs d ON d.id = search_index.rowid
     JOIN projects p ON p.id = d.project_id
     LEFT JOIN tasks t ON t.id = d.task_id
+    LEFT JOIN projects tp ON tp.id = t.project_id
     LEFT JOIN subtasks s ON d.kind = 'subtask' AND s.id = d.ref_id
     LEFT JOIN messages m ON d.kind = 'message' AND m.id = d.ref_id
     WHERE search_index MATCH :match
@@ -76,21 +81,29 @@ export function createSearchService(ctx: ServiceContext) {
     ORDER BY bm25(search_index, ${TITLE_WEIGHT}, ${BODY_WEIGHT})
     LIMIT :limit`;
 
-  const byId = `
+  const exactTask = `
     SELECT 'task' AS kind, t.id AS id, t.project_id AS projectId, p.name AS projectName, t.id AS taskId,
-      t.title AS taskTitle, t.status AS taskStatus, t.archived_at AS archivedAt, t.title AS title, '' AS snippet,
-      NULL AS fromName
+      t.title AS taskTitle, p.key || '-' || t.number AS taskKey, t.status AS taskStatus, t.archived_at AS archivedAt,
+      t.title AS title, '' AS snippet, NULL AS fromName
     FROM tasks t JOIN projects p ON p.id = t.project_id
-    WHERE t.id = :id AND t.deleted_at IS NULL AND (:projectId IS NULL OR t.project_id = :projectId)`;
+    WHERE t.deleted_at IS NULL AND (:projectId IS NULL OR t.project_id = :projectId)`;
+  const byId = `${exactTask} AND t.id = :id`;
+  const byKey = `${exactTask} AND p.key = :key COLLATE NOCASE AND t.number = :number`;
 
   function search({ q, limit, projectId }: SearchQuery): SearchResult {
     const params = { start: SEARCH_MARK_START, end: SEARCH_MARK_END, projectId: projectId ?? null, limit };
     return sqlite.transaction(() => {
       const idMatch = ID_RE.exec(q);
-      const exact = idMatch ? (sqlite.prepare(byId).all({ id: idMatch[1], projectId: params.projectId }) as HitRow[]) : [];
+      const keyMatch = taskKeyOf(q);
+      const exact = [
+        ...(keyMatch
+          ? (sqlite.prepare(byKey).all({ key: keyMatch.projectKey, number: keyMatch.number, projectId: params.projectId }) as HitRow[])
+          : []),
+        ...(idMatch ? (sqlite.prepare(byId).all({ id: idMatch[1], projectId: params.projectId }) as HitRow[]) : []),
+      ];
       const match = ftsQuery(q);
       const found = match ? (sqlite.prepare(select).all({ ...params, match }) as HitRow[]) : [];
-      // The task named by its id comes first; its own FTS hit (if any) is not repeated.
+      // The task named by its key or id comes first; its own FTS hit (if any) is not repeated.
       const rest = found.filter((h) => !exact.some((e) => h.kind === 'task' && h.id === e.id));
       return { query: q, results: [...exact, ...rest].slice(0, limit).map(toHit) };
     })();
