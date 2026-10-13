@@ -127,7 +127,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
-  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
+  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints }, config.digest);
   const push = createPushService(ctx);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
   return {
