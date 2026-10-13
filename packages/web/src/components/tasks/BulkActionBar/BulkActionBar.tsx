@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
+import type { EpicOption } from '@/lib/tasks/projectTasks';
 import { priorityOptions } from '@/lib/tasks/priority';
 import { statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
@@ -17,6 +18,8 @@ export interface BulkActionBarProps {
   agents: ReadonlyArray<Pick<Agent, 'id' | 'name'>>;
   milestones: ReadonlyArray<Pick<Milestone, 'id' | 'name'>>;
   labels: ReadonlyArray<Pick<Label, 'id' | 'name'>>;
+  /** The project's epics: the "Set epic" choices (the selected tasks themselves are left out). */
+  epics?: ReadonlyArray<EpicOption>;
   /** Offer `in_review` (the project's review gate). */
   showReview?: boolean;
   onClear: () => void;
@@ -31,11 +34,21 @@ export const taskCount = (n: number) => `${n} task${n === 1 ? '' : 's'}`;
 
 /**
  * Sticky bar under the List rows while tasks are selected (CONTRACT "Bulk update"): set status / priority / assignee
- * / milestone, add or remove a label, archive (done tasks only) or move to the trash (confirmed), each for every
+ * / milestone / epic (parent task, CONTRACT "Parent tasks (epics)"), add or remove a label, archive (done tasks only) or move to the trash (confirmed), each for every
  * selected task in one all-or-nothing request. The selects are actions, not state: they always show their
  * placeholder. Wraps onto several lines on narrow screens.
  */
-export function BulkActionBar({ projectId, tasks, agents, milestones, labels, showReview = false, onClear, className }: BulkActionBarProps) {
+export function BulkActionBar({
+  projectId,
+  tasks,
+  agents,
+  milestones,
+  labels,
+  epics = [],
+  showReview = false,
+  onClear,
+  className,
+}: BulkActionBarProps) {
   const bulk = useBulkUpdateTasks(projectId);
   const del = useBulkDeleteTasks(projectId);
   const confirm = useConfirm();
@@ -49,6 +62,11 @@ export function BulkActionBar({ projectId, tasks, agents, milestones, labels, sh
   const statusOptions = STATUSES.filter((s) => showReview || s !== 'in_review').map((s) => ({ value: s, label: statusLabel(s) }));
   const agentOptions = [{ value: NONE, label: 'Unassigned' }, ...agents.map((a) => ({ value: a.id, label: a.name }))];
   const milestoneOptions = [{ value: NONE, label: 'No milestone' }, ...milestones.map((m) => ({ value: m.id, label: m.name }))];
+  const selected = new Set(ids);
+  const epicOptions = [
+    { value: NONE, label: 'No epic' },
+    ...epics.filter((e) => !selected.has(e.id)).map((e) => ({ value: e.id, label: e.title })),
+  ];
   const labelOptions = labels.map((l) => ({ value: l.id, label: l.name }));
   const common = { value: '', variant: 'button' as const, fit: 'content' as const, disabled: busy };
 
@@ -81,6 +99,15 @@ export function BulkActionBar({ projectId, tasks, agents, milestones, labels, sh
           onValueChange={(v) => apply({ milestoneId: v === NONE ? null : v })}
           {...common}
         />
+        {epics.length > 0 && (
+          <Select
+            aria-label="Set epic"
+            placeholder="Epic"
+            options={epicOptions}
+            onValueChange={(v) => apply({ parentId: v === NONE ? null : v })}
+            {...common}
+          />
+        )}
         {labelOptions.length > 0 && (
           <>
             <Select aria-label="Add label" placeholder="+ Label" options={labelOptions} onValueChange={(id) => apply({ addLabelIds: [id] })} {...common} />
@@ -115,7 +142,7 @@ export function BulkActionBar({ projectId, tasks, agents, milestones, labels, sh
           })
         }
       >
-        {`${taskCount(n)} and their subtasks will be hidden from the board and from agents. You can restore them from the project's Trash.`}
+        {`${taskCount(n)}, their subtasks and their child tasks will be hidden from the board and from agents. You can restore them from the project's Trash.`}
       </ConfirmDialog>
     </div>
   );
