@@ -221,3 +221,16 @@ describe('invalidateForEvent: project key', () => {
     expect(invalidatedBy({ type: 'project.changed', projectId: 'p' })).toContainEqual(keys.tasks('p'));
   });
 });
+
+describe('invalidateForEvent: workers', () => {
+  it('worker.changed refreshes the workers lists and the worker runs of its task', () => {
+    const calls = invalidatedBy({ type: 'worker.changed', projectId: 'p', taskId: 't' });
+    expect(calls).toContainEqual(['agents', 'workers']);
+    expect(calls).toContainEqual(['task', 't', 'worker-runs']);
+    expect(invalidatedBy({ type: 'worker.changed', projectId: 'p' })).toEqual([['agents', 'workers']]);
+    const prefix = ['agents', 'workers'];
+    expect(keys.workers('p').slice(0, 2)).toEqual(prefix);
+    expect(keys.workers().slice(0, 2)).toEqual(prefix);
+    expect(keys.taskWorkerRuns('t').slice(0, 2)).toEqual([...keys.task('t')].concat('worker-runs').slice(0, 2));
+  });
+});

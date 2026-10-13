@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { useProjectQuestions, useSprints } from '@/api/queries';
+import { useProjectQuestions, useSprints, useWorkers } from '@/api/queries';
 import { BoardFilters } from '@/components/board/BoardFilters';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -18,6 +18,7 @@ import { useBoardGroupPref } from '@/hooks/useBoardGroupPref';
 import { useHiddenColumns } from '@/hooks/useHiddenColumns';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { runsByTask } from '@/lib/workers/workers';
 import { wipStatus } from '@/lib/tasks/priority';
 import { boardStatuses, showReviewColumn } from '@/lib/tasks/status';
 import type { FilterChange } from '@/lib/tasks/taskFilters';
@@ -72,6 +73,9 @@ function LiveBoard() {
   const statuses = boardStatuses(showReviewColumn(project.reviewRequired, Math.max(columns.in_review.total, counts.in_review)));
   const sprints = useSprints(projectId);
   const questions = useProjectQuestions(projectId, 'open');
+  // Open `awm worker` runs by task id: the board cards show their phase chip (CONTRACT "Workers").
+  const workers = useWorkers({ projectId });
+  const workerRuns = useMemo(() => runsByTask(workers.data), [workers.data]);
   const archive = useDisclosure();
   const columnsPref = useHiddenColumns(projectId);
   // The chosen grouping is remembered per browser and restored on a bare Board entry (useDefaultViewRedirect).
@@ -125,6 +129,7 @@ function LiveBoard() {
                   projectId={projectId}
                   tasks={visible}
                   taskIndex={pt.taskIndex}
+                  workerRuns={workerRuns}
                   disabled={!reorderable}
                   archivable={pt.archivableCount}
                   onArchive={archive.onOpen}
