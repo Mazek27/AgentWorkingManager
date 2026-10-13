@@ -2077,6 +2077,11 @@ describe('GET /api/projects/:id/metrics', () => {
     expect(body.totals.tasksCompleted).toBe(1);
     expect(body.tasks[0]!.subtasks?.map((s) => s.title)).toEqual(['s']);
     expect(body.agents.map((a) => a.name)).toContain('alice');
+    expect(body.throughput.weeks).toBe(8);
+    expect(body.throughput.buckets).toHaveLength(8);
+    expect(body.byAgent).toEqual([{ agentId: agent.id, name: 'alice', open: 0, done: 1 }]);
+    const four = ProjectMetricsSchema.parse(await (await app.request(`/api/projects/${project.id}/metrics?weeks=4`)).json());
+    expect(four.throughput.buckets).toHaveLength(4);
 
     const plain = ProjectMetricsSchema.parse(await (await app.request(`/api/projects/${project.id}/metrics`)).json());
     expect(plain.tasks[0]).not.toHaveProperty('subtasks');
@@ -2090,6 +2095,9 @@ describe('GET /api/projects/:id/metrics', () => {
     expect((await bad('from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z')).status).toBe(400);
     expect((await bad('from=yesterday')).status).toBe(400);
     expect((await bad('includeSubtasks=maybe')).status).toBe(400);
+    expect((await bad('weeks=0')).status).toBe(400);
+    expect((await bad('weeks=27')).status).toBe(400);
+    expect((await bad('weeks=2.5')).status).toBe(400);
     expect((await bad('from=&to=')).status).toBe(200);
   });
 });
