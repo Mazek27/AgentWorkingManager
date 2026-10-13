@@ -4399,6 +4399,12 @@ export const IMPORT_FIELDS = [
   'subtasks',
   'external_ref',
   'created_at',
+  'completed_at',
+  'summary_changed',
+  'summary_remaining',
+  'files',
+  'commits',
+  'prs',
   // Added by later tickets; recognised now, ignored with a warning until they land.
   'parent',
   'due_date',

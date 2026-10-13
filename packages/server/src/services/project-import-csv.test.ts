@@ -239,4 +239,32 @@ describe('csv import through the service', () => {
     expect(dark.parentRef).toBe(login.ref);
     expect(login.dueDate).toBe('2026-10-20');
   });
+  it('round-trips the handoff, links and completion of an AWM CSV export', () => {
+    const { agent, project } = svc.agents.register({ name: 'alice', project: 'source' });
+    const t = svc.tasks.create({ projectId: project.id, title: 'Ship it' });
+    svc.tasks.update(
+      t.id,
+      {
+        status: 'done',
+        summary: { changed: 'did it; really', remaining: 'nothing' },
+        files: ['src/a.ts', 'src/b.ts'],
+        commits: ['abcdef1'],
+        prs: ['https://github.com/o/r/pull/1'],
+      },
+      { agentId: agent.id },
+    );
+    const csv = svc.projectExport.render(project.id, 'csv');
+    const dest = svc.projects.getOrCreateByName('target');
+    const result = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: false });
+    expect(result).toMatchObject({ ok: true, detected: { preset: 'awm' } });
+    expect(result.warnings).toEqual([]);
+    const back = JSON.parse(svc.projectExport.render(dest.id, 'json', {})).tasks[0];
+    expect(back).toMatchObject({
+      title: 'Ship it',
+      status: 'done',
+      summary: { changed: 'did it; really', remaining: 'nothing' },
+      links: { files: ['src/a.ts', 'src/b.ts'], commits: ['abcdef1'], prs: ['https://github.com/o/r/pull/1'] },
+    });
+    expect(back.completedAt).toEqual(expect.any(String));
+  });
 });

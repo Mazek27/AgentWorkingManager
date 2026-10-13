@@ -6,11 +6,7 @@ import type { ImportField, ImportPreset } from '@awm/shared';
 import { normaliseValue } from './value-maps.js';
 
 /** How a column's cells are read beyond the field itself. */
-export type ColumnHint =
-  /** `estimate` cells are seconds (Jira `Original Estimate`). */
-  | 'seconds'
-  /** `status` column holding a completion date: non-empty means done (Asana `Completed At`). */
-  | 'completed';
+export type ColumnHint = /** `estimate` cells are seconds (Jira `Original Estimate`). */ 'seconds';
 
 export interface ColumnSpec {
   field: ImportField;
@@ -31,9 +27,15 @@ const AWM: PresetTable = {
   'blocked by': 'blocked_by',
   archived: 'archived',
   'created at': 'created_at',
+  'completed at': 'completed_at',
   notes: 'notes',
   subtasks: 'subtasks',
   'external ref': 'external_ref',
+  'summary changed': 'summary_changed',
+  'summary remaining': 'summary_remaining',
+  files: 'files',
+  commits: 'commits',
+  prs: 'prs',
   key: 'key',
   parent: 'parent',
   'due date': 'due_date',
@@ -59,7 +61,7 @@ const ASANA: PresetTable = {
   name: 'title',
   notes: 'description',
   'section/column': 'status',
-  'completed at': { field: 'status', hint: 'completed' },
+  'completed at': 'completed_at',
   tags: 'labels',
   'parent task': 'parent',
   'due date': 'due_date',

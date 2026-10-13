@@ -16,7 +16,7 @@ import {
 import { checkLines, initLines, removeLines } from './cli/init-output.js';
 import { runStatus } from './cli/status-cmd.js';
 import { parseStatusLineMode } from './cli/statusline.js';
-import { runCliCommand, taskClaim, taskDone, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
+import { runCliCommand, type ImportCliOptions, taskClaim, taskDone, taskImport, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
 import { serverVersion } from './util.js';
 
 /** `awm init --token [value]` / `--token-env [var]` / `--no-token` -> the token header option (at most one). */
@@ -526,7 +526,7 @@ async function runTask(fn: (ctx: ReturnType<typeof defaultCliContext>) => Promis
 
 const task = program
   .command('task')
-  .description('List, show, claim, release, finish or annotate tasks of the running server (REST client)')
+  .description('List, show, claim, release, finish, annotate or import tasks of the running server (REST client)')
   .exitOverride(usageExit);
 
 withCommon(
@@ -579,6 +579,19 @@ withCommon(
     .argument('<text>', 'note text, or - to read it from stdin')
     .option('--subtask <subtaskId>', 'add the note to this subtask (full id) instead'),
 ).action((id: string, text: string, opts: CommonOptions & { subtask?: string }) => runTask((ctx) => taskNote(ctx, id, text, opts)));
+
+withCommon(
+  task
+    .command('import')
+    .description('Import tasks from an AWM JSON export, a CSV file (AWM, Jira, Asana, Trello or any, with --map) or a Trello board JSON; previews first')
+    .argument('<file>', 'file to import')
+    .option('--format <format>', 'awm-json | csv | trello (default: inferred from the extension and content)')
+    .option('--map <pairs>', 'CSV column mapping "Column=field,..." (field: title, status, labels, ... field:<name> or ignore); detected columns otherwise')
+    .option('--status-map <pairs>', 'file status value -> AWM status, "Doing=in_progress,Shipped=done"')
+    .option('--delimiter <char>', 'CSV delimiter: "," ";" or tab (default: detected)')
+    .option('--skip-duplicates', 'leave out tasks whose title already exists in the project')
+    .option('--dry-run', 'only print the preview; write nothing'),
+).action((file: string, opts: ImportCliOptions) => runTask((ctx) => taskImport(ctx, file, opts)));
 
 program
   .command('status')
