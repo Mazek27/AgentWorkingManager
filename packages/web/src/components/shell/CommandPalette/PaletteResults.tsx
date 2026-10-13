@@ -1,10 +1,19 @@
-import type { SearchHit } from '@awm/shared';
+import type { OverviewTask, SearchHit } from '@awm/shared';
+import { useTick } from '@/hooks/useTick';
+import { AgentDot } from '@/components/common/AgentDot';
+import { AgentIdleBadge } from '@/components/tasks/AgentIdleBadge';
+import { DueChip } from '@/components/tasks/DueChip';
+import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
+import { OrphanedPill } from '@/components/tasks/OrphanedPill';
+import { Icon } from '@/components/ui/Icon';
+import { agentState } from '@/lib/agents/agents';
+import { localToday } from '@/lib/tasks/dueDate';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { Badge } from '@/components/ui/Badge';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { selectedRowClass } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
-import { plainText, type PaletteGroup, type PaletteItem } from '@/lib/nav/search';
+import { firstAlert, plainText, type PaletteGroup, type PaletteItem } from '@/lib/nav/search';
 import { MarkedText } from './MarkedText';
 
 /** Id of the option element of `key` (the input's `aria-activedescendant`). */
@@ -26,7 +35,40 @@ function hitContext(hit: SearchHit): string {
   return [hit.projectName, inTask && hit.title ? hit.taskTitle : null, hit.archived && hit.kind !== 'task' ? 'archived' : null].filter(Boolean).join(' · ');
 }
 
-function Row({ item, active, onPick, onHover }: { item: PaletteItem; active: boolean; onPick(): void; onHover(): void }) {
+const STATE_WORD = { live: 'Live', idle: 'Idle', stale: 'Stale' } as const;
+const EMPTY_TASKS: ReadonlyMap<string, OverviewTask> = new Map();
+
+/** The single alert chip of a task row (Alert family components). */
+function RowAlert({ task, now }: { task: OverviewTask; now: number }) {
+  switch (firstAlert(task, localToday(now), now)) {
+    case 'needs_input':
+      return <NeedsInputBadge count={task.openQuestions} />;
+    case 'orphaned':
+      return <OrphanedPill task={task} />;
+    case 'overdue':
+      return <DueChip task={task} only="alert" />;
+    case 'agent_idle':
+      return task.assignedAgent ? <AgentIdleBadge agent={task.assignedAgent} now={now} /> : null;
+    default:
+      return null;
+  }
+}
+
+function Row({
+  item,
+  active,
+  alertTask,
+  now,
+  onPick,
+  onHover,
+}: {
+  item: PaletteItem;
+  active: boolean;
+  alertTask?: OverviewTask;
+  now: number;
+  onPick(): void;
+  onHover(): void;
+}) {
   const ref = useScrollIntoViewWhen<HTMLDivElement>(active);
   const hit = item.type === 'hit' ? item.hit : null;
   return (
@@ -35,7 +77,7 @@ function Row({ item, active, onPick, onHover }: { item: PaletteItem; active: boo
       id={optionId(item.key)}
       role="option"
       aria-selected={active}
-      aria-label={hit ? plainText(hitHeading(hit)) : item.type === 'project' ? item.project.name : undefined}
+      aria-label={hit ? plainText(hitHeading(hit)) : item.type === 'project' ? item.project.name : item.type === 'agent' ? item.agent.name : undefined}
       // Keep the focus in the input: a click only picks.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPick}
@@ -44,6 +86,15 @@ function Row({ item, active, onPick, onHover }: { item: PaletteItem; active: boo
     >
       {item.type === 'project' ? (
         <div className="min-w-0 flex-1 truncate text-sm font-medium">{item.project.name}</div>
+      ) : item.type === 'agent' ? (
+        <>
+          <Icon name="agents" className="mt-0.5 size-3 shrink-0 text-muted" />
+          <div className="min-w-0 flex-1 truncate text-sm font-medium">{item.agent.name}</div>
+          <div className="flex shrink-0 items-center gap-1.5 text-xs font-semibold">
+            <AgentDot agent={item.agent} now={now} />
+            <span className={agentState(item.agent, now) === 'live' ? 'text-green-text' : 'text-muted'}>{STATE_WORD[agentState(item.agent, now)]}</span>
+          </div>
+        </>
       ) : (
         <>
           <div className="min-w-0 flex-1">
@@ -64,9 +115,10 @@ function Row({ item, active, onPick, onHover }: { item: PaletteItem; active: boo
             )}
             <div className="truncate text-[11px] text-muted">{hitContext(hit!)}</div>
           </div>
-          {/* Right edge: Meta `archived` (task rows), then the State chip. */}
-          {(hit!.kind === 'task' && hit!.archived) || hit!.taskStatus ? (
+          {/* Right edge: the one Alert chip, Meta `archived` (task rows), then the State chip. */}
+          {(hit!.kind === 'task' && hit!.archived) || hit!.taskStatus || alertTask ? (
             <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+              {alertTask && <RowAlert task={alertTask} now={now} />}
               {hit!.kind === 'task' && hit!.archived && <Badge tone="neutral">archived</Badge>}
               {hit!.taskStatus && <StatusBadge status={hit!.taskStatus} />}
             </div>
@@ -79,20 +131,23 @@ function Row({ item, active, onPick, onHover }: { item: PaletteItem; active: boo
 
 export interface PaletteResultsProps {
   groups: PaletteGroup[];
+  /** Overview tasks by id: a hit of one of them shows its most urgent alert (the search hits carry none). */
+  alertTasks?: ReadonlyMap<string, OverviewTask>;
   activeKey: string | null;
   onPick(item: PaletteItem): void;
   onHover(key: string): void;
 }
 
 /** The grouped result list (`role="listbox"`); the input drives the active row (`aria-activedescendant`). */
-export function PaletteResults({ groups, activeKey, onPick, onHover }: PaletteResultsProps) {
+export function PaletteResults({ groups, alertTasks = EMPTY_TASKS, activeKey, onPick, onHover }: PaletteResultsProps) {
+  const now = useTick(60_000);
   return (
     <div id="palette-results" role="listbox" aria-label="Search results" className="flex flex-col gap-2">
       {groups.map((g) => (
         <div key={g.label} role="group" aria-label={g.label}>
           <div className="px-2.5 pb-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase">{g.label}</div>
           {g.items.map((item) => (
-            <Row key={item.key} item={item} active={item.key === activeKey} onPick={() => onPick(item)} onHover={() => onHover(item.key)} />
+            <Row key={item.key} item={item} now={now} alertTask={item.type === 'hit' && item.hit.taskId ? alertTasks.get(item.hit.taskId) : undefined} active={item.key === activeKey} onPick={() => onPick(item)} onHover={() => onHover(item.key)} />
           ))}
         </div>
       ))}
