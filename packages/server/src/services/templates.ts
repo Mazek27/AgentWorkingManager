@@ -11,7 +11,7 @@ import type { ProjectsService } from './projects.js';
 
 export type TemplatesService = ReturnType<typeof createTemplatesService>;
 
-const UPDATABLE = ['name', 'description', 'subtasks', 'labels'] as const;
+const UPDATABLE = ['name', 'description', 'subtasks', 'labels', 'taskDescription', 'criteria', 'priority', 'estimate'] as const;
 
 const sameSteps = (a: string[], b: string[]) => a.length === b.length && a.every((s, i) => s === b[i]);
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -132,6 +132,10 @@ export function createTemplatesService(
             description: input.description ?? null,
             subtasks: input.subtasks,
             labelIds,
+            taskDescription: input.taskDescription ?? null,
+            criteria: input.criteria ?? [],
+            priority: input.priority ?? null,
+            estimate: input.estimate ?? null,
             createdAt: ts,
             updatedAt: ts,
           })
@@ -152,7 +156,9 @@ export function createTemplatesService(
   function updateIn(id: string, input: UpdateTemplateInput, actor?: Actor): TaskTemplate {
     return ctx.mutate(() => {
       const cur = mustGetRow(id);
-      const patch: Partial<Pick<TemplateRow, 'name' | 'description' | 'subtasks' | 'labelIds'>> = {};
+      const patch: Partial<
+        Pick<TemplateRow, 'name' | 'description' | 'subtasks' | 'labelIds' | 'taskDescription' | 'criteria' | 'priority' | 'estimate'>
+      > = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getRowByName(cur.projectId, input.name);
         if (other && other.id !== cur.id) throw new ConflictError(`Template name already exists: ${input.name}`);
@@ -164,6 +170,12 @@ export function createTemplatesService(
         const next = labelIdsFor(cur.projectId, input.labels);
         if (!sameSet(next, liveLabelIds(cur))) patch.labelIds = next;
       }
+      if (input.taskDescription !== undefined && input.taskDescription !== cur.taskDescription) {
+        patch.taskDescription = input.taskDescription;
+      }
+      if (input.criteria !== undefined && !sameSteps(input.criteria, cur.criteria)) patch.criteria = input.criteria;
+      if (input.priority !== undefined && input.priority !== cur.priority) patch.priority = input.priority;
+      if (input.estimate !== undefined && input.estimate !== cur.estimate) patch.estimate = input.estimate;
       const changed = UPDATABLE.filter((k) => (k === 'labels' ? 'labelIds' in patch : k in patch));
       if (changed.length === 0) return toTemplate(cur);
       const row = mapUnique(patch.name ?? cur.name, () =>
@@ -252,6 +264,12 @@ export function createTemplatesService(
           deps.projects.mustGet(input.projectId);
           const cur = getRowByName(input.projectId, input.name);
           const labelsPart = input.labels !== undefined ? { labels: input.labels } : {};
+          const fieldsPart = {
+            ...(input.taskDescription !== undefined ? { taskDescription: input.taskDescription } : {}),
+            ...(input.criteria !== undefined ? { criteria: input.criteria } : {}),
+            ...(input.priority !== undefined ? { priority: input.priority } : {}),
+            ...(input.estimate !== undefined ? { estimate: input.estimate } : {}),
+          };
           if (cur) {
             const template = updateIn(
               cur.id,
@@ -259,6 +277,7 @@ export function createTemplatesService(
                 subtasks: input.subtasks,
                 ...(input.description !== undefined ? { description: input.description } : {}),
                 ...labelsPart,
+                ...fieldsPart,
               },
               actor,
             );
@@ -271,6 +290,7 @@ export function createTemplatesService(
               subtasks: input.subtasks,
               ...(input.description != null ? { description: input.description } : {}),
               ...labelsPart,
+              ...Object.fromEntries(Object.entries(fieldsPart).filter(([, v]) => v !== null)),
             },
             actor,
           );

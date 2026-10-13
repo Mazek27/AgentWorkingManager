@@ -2034,6 +2034,14 @@ export const TaskTemplateSchema = z.object({
   subtasks: z.array(z.string()),
   /** Names of the labels added to tasks created from the template (labels deleted since are left out). */
   labels: z.array(z.string()),
+  /** Markdown description copied into tasks created from the template; null = none. */
+  taskDescription: z.string().nullable(),
+  /** Acceptance criteria texts added (unticked) to tasks created from the template. */
+  criteria: z.array(z.string()),
+  /** Priority of tasks created from the template; null = not set. */
+  priority: PrioritySchema.nullable(),
+  /** Estimate of tasks created from the template; null = not set. */
+  estimate: EstimateSchema.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -2046,25 +2054,47 @@ export const CreateTemplateInput = z.object({
   subtasks: TemplateSteps,
   /** Label names (case-insensitive; must exist) added to tasks created from the template. */
   labels: LabelNames.optional(),
+  /** Markdown description copied into tasks created from the template. */
+  taskDescription: z.string().max(10000).optional(),
+  /** Acceptance criteria texts added (unticked) to tasks created from the template. */
+  criteria: CriteriaTexts.optional(),
+  /** Priority of tasks created from the template (an explicit create_task priority wins). */
+  priority: PrioritySchema.optional(),
+  /** Estimate of tasks created from the template (an explicit create_task estimate wins). */
+  estimate: EstimateSchema.optional(),
 });
 export type CreateTemplateInput = z.infer<typeof CreateTemplateInput>;
 
-/** `PATCH /api/templates/:id`; `description: null` clears it; `labels` replaces (`[]` clears). */
+/**
+ * `PATCH /api/templates/:id`; `description` / `taskDescription` / `priority` / `estimate`: `null` clears, omitted
+ * keeps; `labels` / `criteria` replace (`[]` clears).
+ */
 export const UpdateTemplateInput = z.object({
   name: TemplateName.optional(),
   description: z.string().max(2000).nullable().optional(),
   subtasks: TemplateSteps.optional(),
   labels: LabelNames.optional(),
+  taskDescription: z.string().max(10000).nullable().optional(),
+  criteria: CriteriaTexts.optional(),
+  priority: PrioritySchema.nullable().optional(),
+  estimate: EstimateSchema.nullable().optional(),
 });
 export type UpdateTemplateInput = z.infer<typeof UpdateTemplateInput>;
 
-/** MCP `set_template` (upsert by name): `description` omitted = keep, `null` = clear; `labels` omitted = keep. */
+/**
+ * MCP `set_template` (upsert by name): `description` / `taskDescription` / `priority` / `estimate` omitted = keep,
+ * `null` = clear; `labels` / `criteria` omitted = keep, given = replace (`[]` clears).
+ */
 export const SetTemplateInput = z.object({
   projectId: Id,
   name: TemplateName,
   description: z.string().max(2000).nullable().optional(),
   subtasks: TemplateSteps,
   labels: LabelNames.optional(),
+  taskDescription: z.string().max(10000).nullable().optional(),
+  criteria: CriteriaTexts.optional(),
+  priority: PrioritySchema.nullable().optional(),
+  estimate: EstimateSchema.nullable().optional(),
 });
 export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
@@ -6141,13 +6171,15 @@ export type CreateInviteInput = z.input<typeof CreateInviteInput>;
 
 /**
  * `POST /api/invites` and `POST /api/invites/:id/resend`: the invite plus its new token (shown once), the link path
- * (`/invite/<token>`, prefix it with the board's origin) and whether the link was e-mailed.
+ * (`/invite/<token>`, prefix it with the board's origin) and whether the link was e-mailed (`emailError`: it could not be).
  */
 export const InviteResultSchema = z.object({
   invite: InviteSchema,
   token: z.string(),
   linkPath: z.string(),
   emailed: z.boolean(),
+  /** The invite has an address and SMTP is on, but queuing the mail failed (the invite exists; copy the link). */
+  emailError: z.string().optional(),
 });
 export type InviteResult = z.infer<typeof InviteResultSchema>;
 

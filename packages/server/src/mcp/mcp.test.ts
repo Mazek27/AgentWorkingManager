@@ -999,11 +999,12 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         name: 'Feature',
         subtasks: ['Run tests', 'Update docs'],
         labels: [],
+        taskDescription: null, criteria: [], priority: null, estimate: null,
         created: true,
       });
       expect(
         await call('set_template', { projectId, agentId, name: 'feature', description: 'Std', subtasks: ['Run tests', 'Typecheck'] }),
-      ).toEqual({ name: 'Feature', subtasks: ['Run tests', 'Typecheck'], labels: [], created: false });
+      ).toEqual({ name: 'Feature', subtasks: ['Run tests', 'Typecheck'], labels: [], taskDescription: null, criteria: [], priority: null, estimate: null, created: false });
       await call('set_template', { projectId, agentId, name: 'bugfix', subtasks: ['Add a failing test'] });
       expect(await call<Listed>('list_templates', { projectId, agentId })).toEqual({
         templates: [
@@ -1549,10 +1550,56 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         name: 'bugfix',
         subtasks: ['Fix'],
         labels: ['zeta'],
+        taskDescription: null, criteria: [], priority: null, estimate: null,
         created: true,
       });
       const t = await call<WithLabels>('create_task', { projectId, agentId, title: 'T', template: 'bugfix', labels: ['alpha'] });
       expect(t.labels.map((l) => l.name)).toEqual(['Alpha', 'zeta']);
+    });
+
+    it('set_template stores task fields (keep on omit, clear with null); list_templates omits unset ones; create_task fills from them', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'tf1', project: 'tpl-fields' });
+      const full = {
+        taskDescription: 'Std body',
+        criteria: ['Tests pass', 'Docs updated'],
+        priority: 'p1',
+        estimate: 'M',
+      };
+      expect(await call('set_template', { projectId, agentId, name: 'rich', subtasks: ['Do'], ...full })).toMatchObject({ ...full, created: true });
+      // omitted keeps
+      expect(await call('set_template', { projectId, agentId, name: 'rich', subtasks: ['Do', 'More'] })).toMatchObject({ ...full, created: false });
+      await call('set_template', { projectId, agentId, name: 'plain', subtasks: ['x'] });
+      type L = { templates: Array<Record<string, unknown>> };
+      const listed = await call<L>('list_templates', { projectId });
+      expect(listed.templates.find((t) => t.name === 'plain')).toEqual({ name: 'plain', description: null, subtasks: ['x'], labels: [] });
+      expect(listed.templates.find((t) => t.name === 'rich')).toEqual({
+        name: 'rich',
+        description: null,
+        subtasks: ['Do', 'More'],
+        labels: [],
+        ...full,
+      });
+      const task = await call<TaskDetail & { priority: string; estimate: unknown; description: string | null }>('create_task', {
+        projectId,
+        agentId,
+        title: 'From rich',
+        template: 'rich',
+      });
+      expect(task.description).toBe('Std body');
+      expect(task.priority).toBe('p1');
+      expect(task.estimate).toBe('M');
+      const withCriteria = await call<{ criteria: Array<{ text: string }> }>('get_task', { taskId: task.id, agentId });
+      expect(withCriteria.criteria.map((c) => c.text)).toEqual(['Tests pass', 'Docs updated']);
+      // clear with null / []
+      expect(
+        await call('set_template', { projectId, agentId, name: 'rich', subtasks: ['Do'], taskDescription: null, criteria: [], priority: null, estimate: null }),
+      ).toMatchObject({ taskDescription: null, criteria: [], priority: null, estimate: null });
+      expect((await call<L>('list_templates', { projectId })).templates.find((t) => t.name === 'rich')).toEqual({
+        name: 'rich',
+        description: null,
+        subtasks: ['Do'],
+        labels: [],
+      });
     });
 
     it('unknown label names return isError listing the available ones', async () => {

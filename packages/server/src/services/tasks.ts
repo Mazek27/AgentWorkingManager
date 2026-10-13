@@ -9,6 +9,7 @@ import {
   subtaskSpecOf,
   LINK_LIMITS,
   MAX_DEPENDENCIES,
+  MAX_CRITERIA_PER_TASK,
   MAX_LABELS_PER_TASK,
   MAX_TASK_DEPTH,
   MESSAGE_TEXT_MAX,
@@ -474,6 +475,26 @@ export function createTasksService(
 
   const assertLabelCount = (n: number) => {
     if (n > MAX_LABELS_PER_TASK) throw new ConflictError(`Too many labels (max ${MAX_LABELS_PER_TASK})`);
+  };
+
+  /**
+   * Acceptance criteria of a new task (CONTRACT "Acceptance criteria"): the explicit texts as given (explicit
+   * duplicates are kept, like `criteria.add`), then the template's texts not already present (trimmed,
+   * case-insensitive; the first spelling wins). Over MAX_CRITERIA_PER_TASK -> ConflictError.
+   */
+  const mergeCriteria = (explicit: readonly string[], fromTemplate: readonly string[]): string[] => {
+    const merged = [...explicit];
+    const seen = new Set(explicit.map((t) => t.trim().toLowerCase()));
+    for (const text of fromTemplate) {
+      const k = text.trim().toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      merged.push(text);
+    }
+    if (merged.length > MAX_CRITERIA_PER_TASK && fromTemplate.length > 0) {
+      throw new ConflictError(`Too many acceptance criteria (max ${MAX_CRITERIA_PER_TASK}) including the template's`);
+    }
+    return merged;
   };
 
   /** The task's current labels (id + name), by name. */
@@ -1234,10 +1255,12 @@ export function createTasksService(
    * `task.created` + one `subtask.created` per subtask; must run inside `ctx.mutate`. `subtask.created` rows never
    * emit (the `task.created` event refreshes the same views); `emit: false` (bulk create) silences `task.created`
    * too. Dependencies, the readiness gate, the parent rules (`assertParent`) and `task.changed` are the caller's job.
-   * An unknown template / milestone throws before anything is written.
+   * The template also fills the description, priority and estimate the input leaves out and appends its acceptance
+   * criteria (`mergeCriteria`). An unknown template / milestone, too many labels / criteria and the criteria gate
+   * (`opts.criteriaGate`) throw before anything is written.
    */
   const insertTask = (
-    project: { id: string; key?: string | null; definitionOfDone: DodItem[]; reviewRequired: boolean },
+    project: { id: string; key?: string | null; definitionOfDone: DodItem[]; reviewRequired: boolean; requireCriteria: boolean },
     input: CreateTaskInput,
     actorId: string | undefined,
     position: number,
@@ -1253,6 +1276,8 @@ export function createTasksService(
       requireFields?: boolean;
       /** Prefix of the required-fields error (names the item of a bulk create). */
       requiredPrefix?: string;
+      /** Run the acceptance-criteria gate on the merged criteria (explicit + template's) for this actor. */
+      criteriaGate?: { actor: Actor | undefined };
     },
   ): { task: TaskRow; subtaskIds: string[] } => {
     // Custom field values (by id / by name); a clone copies the original's rows instead.
@@ -1268,6 +1293,12 @@ export function createTasksService(
     const templateLabels = fromTemplate ? deps.labels.resolveIds(project.id, fromTemplate.labelIds) : [];
     const taskLabelList = [...explicitLabels, ...templateLabels.filter((l) => !explicitLabels.some((e) => e.id === l.id))];
     assertLabelCount(taskLabelList.length);
+    // Acceptance criteria, all unticked (CONTRACT "Acceptance criteria"). The single merge point: explicit texts
+    // first, then the template's (deduplicated against them, capped); checked here, before anything is written.
+    const criteriaTexts = mergeCriteria(input.criteria ?? [], template?.criteria ?? []);
+    if (opts.criteriaGate) {
+      assertCriteriaGate(project, input.status, opts.criteriaGate.actor, criteriaTexts.map((text) => ({ text, done: false })));
+    }
     const ts = now();
     // A task created as done (or in review) gets a DoD snapshot like one set to it later (nothing confirmed yet).
     const dod = input.status && isDodStatus(input.status) ? project.definitionOfDone : [];
@@ -1282,7 +1313,8 @@ export function createTasksService(
         id: newId(),
         projectId: project.id,
         title: input.title,
-        description: input.description ?? null,
+        // The task's own description wins (an empty string counts as given); the template's only fills a gap.
+        description: input.description ?? template?.taskDescription ?? null,
         status,
         assignedAgentId: input.agentId ?? null,
         notes: extras?.notes || null,
@@ -1293,8 +1325,8 @@ export function createTasksService(
         externalRef: opts.externalRef ?? null,
         milestoneId,
         sprintId,
-        priority: input.priority ?? DEFAULT_PRIORITY,
-        estimate: input.estimate ?? null,
+        priority: input.priority ?? template?.priority ?? DEFAULT_PRIORITY,
+        estimate: input.estimate ?? template?.estimate ?? null,
         number,
         parentId: input.parentId ?? null,
         dueDate: input.dueDate ?? null,
@@ -1311,10 +1343,10 @@ export function createTasksService(
     }
     // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
     const steps = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])].map(subtaskSpecOf);
-    // Acceptance criteria, all unticked (CONTRACT "Acceptance criteria"). The single merge point: explicit texts first;
-    // template criteria (a later ticket) are appended here.
+    // Acceptance criteria rows: the merged texts (explicit + template's, `mergeCriteria`, all unticked), then an
+    // imported task's criteria with their tick state.
     const criteriaItems = [
-      ...(input.criteria ?? []).map((text) => ({ text, done: false })),
+      ...criteriaTexts.map((text) => ({ text, done: false })),
       ...(extras?.criteria ?? []),
     ];
     const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
@@ -1558,7 +1590,6 @@ export function createTasksService(
         const project = deps.projects.mustGet(input.projectId);
         if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
-        assertCriteriaGate(project, input.status, actor, (input.criteria ?? []).map((text) => ({ text, done: false })));
         if (input.parentId !== undefined) assertParent({ id: null, projectId: project.id }, input.parentId);
         // Required custom fields bind people and agents; system creates (schedule runs, GitHub import) are exempt.
         const requireFields = !(opts.schedule || opts.externalRef || opts.skipRequiredFields);
@@ -1567,6 +1598,7 @@ export function createTasksService(
           schedule: opts.schedule,
           emit: true,
           requireFields,
+          criteriaGate: { actor },
         });
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
@@ -1605,7 +1637,6 @@ export function createTasksService(
         if (!internal?.skipReviewGate) {
           for (const item of input.tasks) {
             assertReviewGate(project, item.status, actor);
-            assertCriteriaGate(project, item.status, actor, (item.criteria ?? []).map((text) => ({ text, done: false })));
           }
         }
         let position = maxPosition(project.id);
@@ -1617,8 +1648,8 @@ export function createTasksService(
             actorId,
             ++position,
             internal
-              ? { emit: false, extras: internal.extras?.[i] }
-              : { emit: false, requireFields: true, requiredPrefix: `tasks[${i}] "${item.title}": ` },
+              ? { emit: false, extras: internal.extras?.[i], ...(internal.skipReviewGate ? {} : { criteriaGate: { actor } }) }
+              : { emit: false, requireFields: true, requiredPrefix: `tasks[${i}] "${item.title}": `, criteriaGate: { actor } },
           );
           if (key !== undefined) keyToId.set(key, row.task.id);
           return { key, ...row };
