@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Effort } from '@awm/shared';
 import { absoluteTime } from '@/lib/format';
-import { avgTokensText, effortChipText, effortTip, formatDuration, formatTokens, hasTokens, modelLabel } from './effort';
+import { avgTokensText, effortChipText, effortRanOn, effortTip, formatDuration, formatTokens, hasTokens, modelLabel } from './effort';
 
 const effort = (over: Partial<Effort> = {}): Effort => ({
   seconds: 754,
@@ -38,7 +38,7 @@ describe('formatTokens', () => {
 
 describe('effort labels', () => {
   it('chip: time plus input + output tokens; time only without tokens', () => {
-    expect(effortChipText(effort({ inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000 }))).toBe('12m · 34k tok');
+    expect(effortChipText(effort({ inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000 }))).toBe('12m · 34k');
     expect(effortChipText(effort())).toBe('12m');
     expect(hasTokens(effort({ outputTokens: 0 }))).toBe(true);
     expect(hasTokens(effort())).toBe(false);
@@ -62,5 +62,22 @@ describe('effort labels', () => {
   it('average token cells show - when unknown', () => {
     expect(avgTokensText(null)).toBe('-');
     expect(avgTokensText(1234)).toBe('1.2k');
+  });
+});
+
+describe('effortRanOn', () => {
+  it('returns the measured tier when it differs from the planned one', () => {
+    expect(effortRanOn(effort({ model: 'claude-opus-4-1' }), 'sonnet')).toBe('opus');
+    expect(effortRanOn(effort({ model: 'claude-haiku-4-5' }), 'opus')).toBe('haiku');
+  });
+  it('is null for the same tier (any full id)', () => {
+    expect(effortRanOn(effort({ model: 'claude-sonnet-4-5' }), 'sonnet')).toBeNull();
+    expect(effortRanOn(effort({ model: 'claude-opus-4-1' }), 'opus')).toBeNull();
+  });
+  it('is null when the measured model or the planned one is unknown', () => {
+    expect(effortRanOn(effort(), 'sonnet')).toBeNull();
+    expect(effortRanOn(effort({ model: 'mystery-1' }), 'sonnet')).toBeNull();
+    expect(effortRanOn(effort({ model: 'claude-opus-4-1' }), null)).toBeNull();
+    expect(effortRanOn(effort({ model: 'claude-opus-4-1' }), undefined)).toBeNull();
   });
 });
