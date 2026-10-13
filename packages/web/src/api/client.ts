@@ -58,7 +58,9 @@ const isRead = (init: RequestInit | undefined) => (init?.method ?? 'GET').toUppe
 function fromWs<T>(res: WsResponse): T {
   // A socket answer is a fresh one: it ends the offline state like a network response.
   offlineStore.report({ kind: 'response', header: null });
-  if (res.status >= 200 && res.status < 300) return (res.body ?? undefined) as T;
+  // `body` is null both for a 204 and for a JSON `null` answer (e.g. no digest schedule): only the 204 is `undefined`,
+  // as over REST (React Query rejects `undefined` query data).
+  if (res.status >= 200 && res.status < 300) return (res.status === 204 ? undefined : res.body) as T;
   const body = (res.body ?? {}) as { error?: unknown; details?: unknown };
   const message = typeof body.error === 'string' ? body.error : String(res.status);
   if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));

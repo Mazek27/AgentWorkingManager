@@ -72,7 +72,7 @@ export function SwimlaneRow({
         <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           <LaneTitle group={group} lane={lane} />
         </span>
-        <span className="text-[13px] text-muted tabular-nums">{count}</span>
+        <span className="font-mono text-[11px] text-muted tabular-nums">{count}</span>
       </header>
       <div id={bodyId} hidden={collapsed} className={collapsed ? undefined : SWIMLANE_GRID}>
         {!collapsed && children}

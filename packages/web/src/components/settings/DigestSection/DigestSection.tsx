@@ -29,18 +29,18 @@ export function DigestSection({ project, defaultEditing = false }: { project: Pr
   return (
     <SectionCard
       id="digest"
-      title="Project digest"
-      intro="A report of what was closed and opened, what is blocked, which questions are open, which tasks wait for review, are orphaned or overdue and what each agent did. Download it here or send it on a schedule through a webhook (Slack, Discord, ntfy or JSON)."
-      action={
-        <div className="flex items-center gap-2">
+      title={
+        <>
+          Project digest
           {settings.data != null && settings.data.nextRunAt !== null && (
-            <Badge tone="green" semantic dot="green">
+            <Badge tone="green" semantic dot="green" className="ml-2.5 align-text-bottom">
               enabled
             </Badge>
           )}
-          <Button onClick={dialog.onOpen}>Get digest</Button>
-        </div>
+        </>
       }
+      intro="A report of what was closed and opened, what is blocked, which questions are open, which tasks wait for review, are orphaned or overdue and what each agent did. Download it here or send it on a schedule through a webhook (Slack, Discord, ntfy or JSON)."
+      action={<Button onClick={dialog.onOpen}>Get digest</Button>}
     >
       {settings.data && settings.data.nextRunAt === null && settings.data.consecutiveFailures > 0 && (
         <p role="status" className="rounded-ctl bg-amber-chip px-3 py-2 text-[13px] text-amber-text">

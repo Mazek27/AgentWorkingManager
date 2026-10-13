@@ -74,10 +74,10 @@ export function TaskCard({
       >
         {/* Board cards: a decorative left stripe in the priority colour (none for p2); the chip row carries the label. */}
         <PriorityStripe priority={task.priority} />
-        {/* Hidden until the card is hovered or the handle focused; absolutely placed in the key row. */}
+        {/* Hidden until the card is hovered or the handle focused (always shown below md: no hover on touch); absolutely placed in the key row. */}
         <DragHandle
           className={cn(
-            'absolute top-2 z-10 py-0.5 text-dot-idle opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100',
+            'absolute top-2 z-10 py-0.5 text-dot-idle opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-md:px-2 max-md:py-1 max-md:opacity-100',
             isNarrow ? 'right-24' : task.assignedAgent ? 'right-9' : 'right-2',
           )}
           tip="Drag to move (or focus, press Space, then the arrow keys)"
@@ -85,21 +85,21 @@ export function TaskCard({
         <Link
           to={taskHref(task)}
           data-narrow={isNarrow ? '' : undefined}
-          className="flex min-w-0 flex-1 flex-col gap-2 p-3 pl-4"
+          className="flex min-w-0 flex-1 flex-col gap-2 py-[11px] pr-3 pl-3.5"
         >
           <div className="flex min-h-[18px] items-center justify-between gap-2">
-            <TaskKey task={task} />
+            <TaskKey task={task} className="text-[11px]" />
             {isNarrow ? (
               <StatusBadge status={task.status} />
             ) : (
               task.assignedAgent && <AgentAvatar agent={task.assignedAgent} now={now} />
             )}
           </div>
-          <h3 className="text-sm font-semibold break-words">{task.title}</h3>
+          <h3 className="text-sm leading-[18px] font-semibold break-words">{task.title}</h3>
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
-          {c.total > 0 && <ProgressBar counts={c} />}
+          {c.total > 0 && <ProgressBar counts={c} compact />}
           {task.childCounts && <EpicProgress counts={task.childCounts} />}
-          {!isNarrow && <TaskCardFooter task={task} now={now} />}
+          {!isNarrow && <TaskCardFooter task={task} now={now} board />}
         </Link>
       </div>
     );

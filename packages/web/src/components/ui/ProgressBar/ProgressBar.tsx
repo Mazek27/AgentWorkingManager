@@ -15,11 +15,14 @@ export function ProgressBar({
   counts,
   className = '',
   bare = false,
+  compact = false,
 }: {
   counts: ProgressCounts;
   className?: string;
   /** Just a thin 4px bar, no `done / total` label (the List row); the tooltip and aria stay. */
   bare?: boolean;
+  /** Board card: a 4px bar and a `done/total` label without spaces. */
+  compact?: boolean;
 }) {
   const { total, ...values } = counts;
   const { done } = counts;
@@ -34,13 +37,13 @@ export function ProgressBar({
       <StatusStackBar
         values={values}
         palette="projects"
-        size={bare ? 'xs' : 'sm'}
+        size={bare || compact ? 'xs' : 'sm'}
         label={taskCountsRow(values).join(', ')}
-        className={bare ? 'h-1' : 'min-w-16'}
+        className={bare ? 'h-1' : compact ? 'h-1 min-w-16' : 'min-w-16'}
       />
       {!bare && (
         <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
-          {done} / {total}
+          {compact ? `${done}/${total}` : `${done} / ${total}`}
         </span>
       )}
     </div>
