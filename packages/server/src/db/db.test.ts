@@ -16,6 +16,36 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
 
+  it('the agent_pause_stop migration adds nullable pause/stop columns to agents; existing agents read as not paused; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    const mine = MIGRATIONS.find((m) => m.id.endsWith('_agent_pause_stop'))!;
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
+      .run('a', 'alice', 'p', ts, ts);
+
+    expect(runMigrations(sqlite, [mine])).toEqual([mine.id]);
+    expect(runMigrations(sqlite, [mine])).toEqual([]);
+    const cols = sqlite.pragma('table_info(agents)') as { name: string; type: string; notnull: number }[];
+    for (const name of ['paused_at', 'pause_reason', 'paused_by', 'stop_requested_at', 'stop_reason']) {
+      expect(cols.find((c) => c.name === name)).toMatchObject({ name, type: 'TEXT', notnull: 0 });
+    }
+
+    runMigrations(sqlite);
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.agents.mustGet('a')).toMatchObject({
+      pausedAt: null,
+      pauseReason: null,
+      pausedBy: null,
+      stopRequestedAt: null,
+      stopReason: null,
+    });
+    sqlite.close();
+  });
+
   it('0044_task_due_date adds a nullable tasks.due_date column and a partial index to a DB with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
