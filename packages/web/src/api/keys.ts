@@ -116,6 +116,8 @@ export const keys = {
   search: (q: string) => ['search', q] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
+  /** `GET /api/overview?view=summary` (child of `overview()`, so its invalidations cover it). */
+  overviewSummary: () => ['overview', 'summary'] as const,
   /** Prefix of every metrics query of a project (any window / subtask detail). */
   metrics: (projectId: string) => ['metrics', projectId] as const,
   /** One metrics query: child of metrics(projectId). */
