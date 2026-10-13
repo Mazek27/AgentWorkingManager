@@ -33,6 +33,7 @@ import { searchRoutes } from './http/routes/search.js';
 import { decisionRoutes } from './http/routes/decisions.js';
 import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
+import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
 import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
 import type { ServerLifecycle } from './lifecycle.js';
 import type { McpHandler } from './mcp/index.js';
@@ -169,6 +170,8 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/subtasks', subtaskRoutes(services));
   api.route('/documents', documentRoutes(services));
   api.route('/agents', agentRoutes(services));
+  api.route('/workers', workerRoutes(services));
+  api.route('/worker-runs', workerRunRoutes(services));
   api.route('/questions', questionRoutes(services));
   api.route('/messages', messageRoutes(services));
   api.route('/search', searchRoutes(services));

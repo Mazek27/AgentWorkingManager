@@ -107,10 +107,12 @@ describe('scopeOf', () => {
     expect(scopeOf('/api/webhooks/x/test')).toEqual({ kind: 'webhook', id: 'x' });
     expect(scopeOf('/api/webhook-deliveries/x/retry')).toEqual({ kind: 'webhookDelivery', id: 'x' });
     expect(scopeOf('/api/agents/a1/inbox')).toEqual({ kind: 'agent', id: 'a1' });
+    expect(scopeOf('/api/workers/a1/runs')).toEqual({ kind: 'agent', id: 'a1' });
+    expect(scopeOf('/api/worker-runs/r1')).toEqual({ kind: 'workerRun', id: 'r1' });
   });
 
   it('leaves global and list routes alone', () => {
-    for (const path of ['/api/projects', '/api/tasks', '/api/agents', '/api/agents/register', '/api/search', '/api/overview', '/api/users/u1', '/api/github/status', '/api/meta']) {
+    for (const path of ['/api/projects', '/api/tasks', '/api/agents', '/api/agents/register', '/api/workers', '/api/workers/register', '/api/search', '/api/overview', '/api/users/u1', '/api/github/status', '/api/meta']) {
       expect(scopeOf(path)).toBeNull();
     }
   });
