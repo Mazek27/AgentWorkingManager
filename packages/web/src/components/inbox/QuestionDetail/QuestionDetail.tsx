@@ -73,8 +73,8 @@ export function QuestionDetail({
 
   return (
     <section aria-label="Selected question" className="flex min-w-0 flex-[2_1_520px] flex-col gap-5 px-5 py-6 md:px-8 md:py-7">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+      <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
           <Breadcrumb
             items={[
               { label: question.projectName, to: `/projects/${question.projectId}` },
@@ -85,13 +85,13 @@ export function QuestionDetail({
           {status && <StatusBadge status={status} />}
         </div>
         <Tip content="Open task">
-          <Link to={taskHref} aria-label="Open task" className={buttonVariants({ variant: 'icon' })}>
+          <Link to={taskHref} aria-label="Open task" className={buttonVariants({ size: 'sm', className: 'shrink-0 px-[7px] text-muted hover:text-fg' })}>
             <Icon name="external" className="size-3.5" />
           </Link>
         </Tip>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2" data-testid="question-header-chips">
+      <div className="flex max-w-[640px] flex-wrap items-center gap-2" data-testid="question-header-chips">
         {question.status === 'open' && (
           <>
             <Badge tone="purple" semantic icon={<QuestionIcon />}>
@@ -124,12 +124,12 @@ export function QuestionDetail({
             {readOnly ? '' : ' and is waiting'}
           </span>
         </div>
-        <h2 className="max-w-[720px] whitespace-pre-wrap break-words text-[22px] font-semibold leading-[1.3]">{question.question}</h2>
-        {subtaskTitle && <p className="max-w-[720px] text-fg-body">On subtask “{subtaskTitle}”.</p>}
+        <h2 className="max-w-[640px] whitespace-pre-wrap break-words text-[22px] font-semibold leading-[1.3]">{question.question}</h2>
+        {subtaskTitle && <p className="max-w-[640px] text-fg-body">On subtask “{subtaskTitle}”.</p>}
       </div>
 
       {readOnly ? (
-        <div className="flex max-w-[720px] flex-col gap-2">
+        <div className="flex max-w-[640px] flex-col gap-2">
           {options.length > 0 && (
             <OptionButtons options={options} selected={answeredOption(options, question.answer)} onSelect={() => {}} readOnly />
           )}
@@ -143,7 +143,7 @@ export function QuestionDetail({
         </div>
       ) : (
         <form
-          className="flex max-w-[720px] flex-col gap-2"
+          className="flex max-w-[640px] flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             send();
@@ -166,12 +166,12 @@ export function QuestionDetail({
           <div className="flex flex-wrap items-center gap-2.5">
             <Tip content={askerState && askerState !== 'live' ? 'The agent is offline; it sees the answer on its next call.' : 'The agent resumes as soon as you answer.'}>
               <span className="inline-flex">
-                <Button type="submit" variant="primary" size="lg" disabled={busy || !text}>
+                <Button type="submit" variant="primary" size="sm" disabled={busy || !text}>
                   {answer.isPending ? 'Sending...' : 'Send'}
                 </Button>
               </span>
             </Tip>
-            <Button className="min-h-10 px-4" disabled={busy} onClick={onSkip}>
+            <Button size="sm" disabled={busy} onClick={onSkip}>
               Skip
             </Button>
             <Button variant="link" className="ml-auto" disabled={busy} onClick={() => dismiss.ask()}>
@@ -182,7 +182,7 @@ export function QuestionDetail({
       )}
 
       {task.data && (
-        <div className="grid max-w-[720px] grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3.5">
+        <div className="grid max-w-[640px] grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3.5">
           <TaskChipsCard task={task.data} />
           <SubtaskProgressCard task={task.data} />
           <LatestNoteCard task={task.data} className="col-span-full" />

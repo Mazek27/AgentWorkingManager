@@ -40,10 +40,11 @@ export function AddUserForm({ onCreated }: { onCreated: (result: UserTokenResult
           maxLength={USER_NAME_MAX}
           value={name}
           onChange={(e) => setName(e.target.value)}
+          size="sm"
           className="w-[260px] max-w-full"
         />
-        <Select aria-label="Role" value={role} onValueChange={setRole} options={ROLE_OPTIONS} className="w-[160px]" />
-        <Button type="submit" variant="primary" disabled={create.isPending || name.trim() === ''}>
+        <Select aria-label="Role" value={role} onValueChange={setRole} options={ROLE_OPTIONS} size="sm" className="w-[160px]" />
+        <Button type="submit" variant="primary" size="sm" disabled={create.isPending || name.trim() === ''}>
           {create.isPending ? 'Adding…' : 'Add'}
         </Button>
       </div>

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { USER_NAME_MAX, UserNameSchema, type InvitePreview } from '@awm/shared';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { MutationError } from '@/components/common/MutationError';
@@ -71,27 +71,24 @@ export function InviteAcceptView({ preview, error, pending = false, loginUrl, on
 
   if (preview.status !== 'pending') {
     return (
-      <div role="alert" className="flex w-full max-w-[440px] flex-col gap-1 text-sm text-red-text">
-        <p className="font-medium">This invite link is not valid.</p>
-        <p>
-          {DEAD[preview.status]} Ask {preview.invitedBy ?? 'whoever sent it'} for a new link.
-        </p>
-      </div>
+      <InviteInvalid>
+        {DEAD[preview.status]} Ask {preview.invitedBy ?? 'whoever sent it'} for a new link.
+      </InviteInvalid>
     );
   }
 
   return (
-    <Card className="flex w-full max-w-[440px] flex-col gap-4 p-6">
+    <Card className="flex w-full max-w-[440px] flex-col gap-3.5 p-5">
       <Brand />
-      <h1 className="text-lg font-semibold">You're invited</h1>
-      <p className="text-sm">{inviteSummary(preview)}</p>
-      <div className="flex flex-wrap items-center gap-2">
+      <h1 className="mt-1.5 text-2xl font-bold tracking-[-0.01em]">You're invited</h1>
+      <p className="text-sm leading-[21px] text-fg-body">{inviteSummary(preview)}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
         <Badge tone="amber" dot="amber" semantic>
           pending
         </Badge>
         <Badge>{ROLE_LABELS[preview.role]}</Badge>
         <span className="text-xs text-muted">
-          Expires <RelativeTime iso={preview.expiresAt} now={Date.now()} />
+          Expires <RelativeTime iso={preview.expiresAt} now={Date.now()} format="until" />
         </span>
       </div>
       <form onSubmit={submit} aria-label="Accept invite" className="flex flex-col gap-3">
@@ -113,12 +110,25 @@ export function InviteAcceptView({ preview, error, pending = false, loginUrl, on
             {nameError}
           </p>
         )}
-        <Button type="submit" variant="primary" className="w-full" disabled={pending || name.trim() === ''}>
+        <Button type="submit" variant="primary" size="lg" className="w-full text-[13px]" disabled={pending || name.trim() === ''}>
           {pending ? 'Accepting…' : 'Accept invite'}
         </Button>
         <MutationError error={error} conflict="This name is taken or the invite is no longer valid." />
       </form>
       <p className="text-xs text-muted">Signing in creates a user token stored in this browser.</p>
     </Card>
+  );
+}
+
+/**
+ * Dead link: one centred red line (`This invite link is not valid.`, V17); `children` adds the reason as a muted
+ * caption (expired / used / revoked). Also used by `InvitePage` for an unknown token.
+ */
+export function InviteInvalid({ children }: { children?: ReactNode }) {
+  return (
+    <div role="alert" className="flex w-full max-w-[440px] flex-col items-center gap-0.5 text-center">
+      <p className="text-[13px] font-medium text-red-text">This invite link is not valid.</p>
+      {children && <p className="text-xs text-muted">{children}</p>}
+    </div>
   );
 }
