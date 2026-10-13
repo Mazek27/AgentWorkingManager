@@ -9,6 +9,8 @@ import { createDigestService, type DigestConfig } from './digest.js';
 import { createContext } from './context.js';
 import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
+import { createEmbeddingsService, type EmbeddingsServiceDeps } from './embeddings.js';
+import type { EmbedConfig } from './embeddings-client.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
@@ -51,6 +53,7 @@ export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
+export type { EmbeddingsService, EmbeddingsServiceDeps, EmbeddingsStatus } from './embeddings.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
@@ -110,6 +113,8 @@ export type ServicesConfig = AgentsConfig & {
   invites?: { now?: () => number };
   /** Linked PR status poller (clock, log sink). */
   prStatus?: PrStatusConfig;
+  /** Embeddings (CONTRACT "Search"): config (default from env `AWM_EMBED*`), client and clock injectable for tests. */
+  embeddings?: { config?: EmbedConfig } & EmbeddingsServiceDeps;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -158,6 +163,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
   const search = createSearchService(ctx);
+  const { config: embedConfig, ...embedDeps } = config.embeddings ?? {};
+  const embeddings = createEmbeddingsService(ctx, embedConfig, embedDeps);
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
@@ -197,6 +204,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     activity,
     overview,
     search,
+    embeddings,
     noteVersions,
     noteEntries,
     documents,
