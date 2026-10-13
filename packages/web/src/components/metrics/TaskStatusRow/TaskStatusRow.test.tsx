@@ -51,7 +51,21 @@ describe('TaskStatusRow', () => {
     expect(html).not.toContain('href=');
     expect(html).toContain('line-through');
     expect(html).toContain('deleted</span>');
+    expect(html).toMatch(/class="[^"]*text-muted"[^>]*>deleted</);
     expect(html).toContain('Reconnect with backoff');
     expect(html).toContain('width:max(6px, 4%)');
+  });
+
+  it('shows archived as a muted Meta chip (plain tint, no ring)', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ul>
+          <TaskStatusRow projectId="p1" task={{ ...task, archived: true }} maxMs={100 * H} expanded={false} onToggle={() => {}} detail={undefined} />
+        </ul>
+      </MemoryRouter>,
+    );
+    expect(html).toMatch(/<span class="[^"]*rounded-full[^"]*text-muted"[^>]*>archived<\/span>/);
+    expect(html).not.toContain('shadow-[inset');
+    expect(html).not.toContain('deleted');
   });
 });
