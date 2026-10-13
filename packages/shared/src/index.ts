@@ -284,6 +284,49 @@ export const ProjectVisibilitySchema = z.enum(PROJECT_VISIBILITIES);
 export type ProjectVisibility = z.infer<typeof ProjectVisibilitySchema>;
 
 // ---------------------------------------------------------------------------
+// Pull request status (CONTRACT "PR status")
+// ---------------------------------------------------------------------------
+
+/** State of a linked GitHub pull request. */
+export const PR_STATES = ['open', 'draft', 'merged', 'closed'] as const;
+export const PrStateSchema = z.enum(PR_STATES);
+export type PrState = z.infer<typeof PrStateSchema>;
+
+/** Rolled-up CI result of a pull request's head commit (check runs + commit statuses); `none` = no checks. */
+export const PR_CHECKS = ['none', 'pending', 'success', 'failure'] as const;
+export const PrChecksSchema = z.enum(PR_CHECKS);
+export type PrChecks = z.infer<typeof PrChecksSchema>;
+
+/** Project setting: what a merge of a linked pull request does to the task. */
+export const PR_MERGE_ACTIONS = ['none', 'in_review', 'done'] as const;
+export const PrMergeActionSchema = z.enum(PR_MERGE_ACTIONS);
+export type PrMergeAction = z.infer<typeof PrMergeActionSchema>;
+
+/** Cached status of one linked pull request (keyed by its normalised URL, the string in `TaskDetail.prs`). */
+export const PrStatusSchema = z.object({
+  /** The normalised PR URL, as stored in the task's `prs`. */
+  url: z.string(),
+  /** `owner/repo`. */
+  repo: z.string(),
+  number: z.number().int(),
+  title: z.string().nullable(),
+  state: PrStateSchema,
+  checks: PrChecksSchema,
+  mergedAt: Timestamp.nullable(),
+  /** Last fetch attempt that reached GitHub. */
+  fetchedAt: Timestamp,
+  /** Last successful refresh; null = never succeeded. */
+  checkedAt: Timestamp.nullable(),
+  /** Last fetch error (state / checks keep the last good values); null when the last fetch was ok. */
+  error: z.string().nullable(),
+});
+export type PrStatus = z.infer<typeof PrStatusSchema>;
+
+/** `POST /api/tasks/:id/prs/refresh`: refetch one linked PR (`url`) or all of them (omitted). */
+export const RefreshPrsInput = z.object({ url: z.string().trim().min(1).max(500).optional() });
+export type RefreshPrsInput = z.infer<typeof RefreshPrsInput>;
+
+// ---------------------------------------------------------------------------
 // Task keys (AWM-12): project key + per-project task number. CONTRACT "Task keys".
 // ---------------------------------------------------------------------------
 
@@ -394,6 +437,11 @@ export const ProjectSchema = z.object({
   reviewRequired: z.boolean(),
   /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
   visibility: ProjectVisibilitySchema,
+  /**
+   * What a merge of a linked pull request does to the task (CONTRACT "PR status"): `none` (nothing), `in_review` or
+   * `done`. Defaults to `none` so payloads of an older server (no field) still parse.
+   */
+  prMergeAction: PrMergeActionSchema.default('none'),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -1087,6 +1135,13 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   openQuestions: z.number().int(),
   /** Number of pull requests linked to the task (CONTRACT "Links"); the URLs are on the detail only. */
   prCount: z.number().int(),
+  /**
+   * Rollup of the linked PRs' cached states (CONTRACT "PR status"): `open` if any is open (beats `draft`), else
+   * `draft`, else `merged` if any, else `closed`; null when no linked PR has a status (or an older server).
+   */
+  prState: PrStateSchema.nullable().default(null),
+  /** Worst CI result over the open / draft linked PRs (failure > pending > success > none); null like `prState`. */
+  prChecks: PrChecksSchema.nullable().default(null),
   /** The task's labels (CONTRACT "Labels"), sorted by name case-insensitively. */
   labels: z.array(TaskLabelRefSchema),
   /**
@@ -1194,6 +1249,7 @@ export const ACTIVITY_TYPES = [
   'sprint.deleted',
   'user.invited',
   'invite.accepted',
+  'pr.merged',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -2175,6 +2231,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   commits: z.array(z.string()),
   /** Pull request URLs linked to the task (task-level only); only on the detail. */
   prs: z.array(z.string()),
+  /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
+  prStatuses: z.array(PrStatusSchema).default([]),
   subtasks: z.array(SubtaskSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
@@ -2323,6 +2381,8 @@ export const UpdateProjectInput = z.object({
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
   reviewRequired: z.boolean().optional(),
+  /** What a merge of a linked PR does to the task (CONTRACT "PR status"); `in_review` needs the review gate. */
+  prMergeAction: PrMergeActionSchema.optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -4522,6 +4582,28 @@ export function githubRepoFromUrl(url: string | null | undefined): string | null
 /** The repository GitHub calls use: `githubRepo`, else derived from a github.com `repoUrl`, else null. */
 export function effectiveGithubRepo(project: Pick<Project, 'githubRepo' | 'repoUrl'>): string | null {
   return project.githubRepo ?? githubRepoFromUrl(project.repoUrl);
+}
+
+/**
+ * `{repo: 'owner/name', number}` of a github.com pull request URL (`https://github.com/owner/repo/pull/N`, trailing
+ * path such as `/files`, query and hash tolerated), else null (other hosts, issues, malformed numbers).
+ */
+export function parsePrUrl(url: string | null | undefined): { repo: string; number: number } | null {
+  if (!url) return null;
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:') return null;
+  if (!['github.com', 'www.github.com'].includes(u.hostname.toLowerCase())) return null;
+  if (u.port) return null;
+  const [owner, name, kind, num] = u.pathname.split('/').filter(Boolean);
+  if (!owner || !name || kind !== 'pull' || !num || !/^[1-9]\d{0,9}$/.test(num)) return null;
+  const repo = `${owner}/${name}`;
+  if (!GithubRepoSchema.safeParse(repo).success) return null;
+  return { repo, number: Number(num) };
 }
 
 export const GITHUB_ISSUE_STATES = ['open', 'closed', 'all'] as const;

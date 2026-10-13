@@ -12,6 +12,7 @@ import { createDocumentsService } from './documents.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
+import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
@@ -88,6 +89,7 @@ export type {
 export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
+export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
 
 export type ServicesConfig = AgentsConfig & {
   /** Outgoing webhooks (policy, links); the object is read on every call, so `startServer` can fill it later. */
@@ -102,6 +104,8 @@ export type ServicesConfig = AgentsConfig & {
   sprints?: SprintsConfig;
   /** Invite links (clock injectable for tests). */
   invites?: { now?: () => number };
+  /** Linked PR status poller (clock, log sink). */
+  prStatus?: PrStatusConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -165,7 +169,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   notifications.registerChannel(webhookChannelAdapter(webhooks));
   const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints }, config.digest);
   const push = createPushService(ctx);
-  const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
+  const githubClient = config.github ?? createGitHubClient();
+  const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
+  const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, config.prStatus);
   return {
     projects,
     agents,
@@ -196,6 +202,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     timeTravel,
     webhooks,
     github,
+    prStatus,
     users,
     access,
     invites,

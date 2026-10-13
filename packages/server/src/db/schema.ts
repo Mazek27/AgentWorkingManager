@@ -11,6 +11,9 @@ import {
   PRIORITIES,
   PROJECT_MEMBER_ROLES,
   PROJECT_VISIBILITIES,
+  PR_CHECKS,
+  PR_MERGE_ACTIONS,
+  PR_STATES,
   QUESTION_STATUSES,
   STATUSES,
   USER_ROLES,
@@ -71,6 +74,8 @@ export const projects = sqliteTable('projects', {
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
   /** Project access (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
   visibility: text('visibility', { enum: PROJECT_VISIBILITIES }).notNull().default('open'),
+  /** What a merge of a linked PR does to the task (CONTRACT "PR status"): none | in_review | done. */
+  prMergeAction: text('pr_merge_action', { enum: PR_MERGE_ACTIONS }).notNull().default('none'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -396,6 +401,30 @@ export const tasks = sqliteTable(
     index('tasks_project_due_idx').on(t.projectId, t.dueDate).where(sql`${t.dueDate} IS NOT NULL`),
   ],
 );
+
+/**
+ * Cached status of a linked pull request (CONTRACT "PR status"), keyed by the normalised URL stored in `tasks.prs`
+ * (shared by every task linking it; no FK). Written by the PR status poller / refresh only.
+ */
+export const prStatuses = sqliteTable('pr_statuses', {
+  url: text('url').primaryKey(),
+  /** `owner/repo`. */
+  repo: text('repo').notNull(),
+  number: integer('number').notNull(),
+  title: text('title'),
+  state: text('state', { enum: PR_STATES }).notNull(),
+  checks: text('checks', { enum: PR_CHECKS }).notNull().default('none'),
+  headSha: text('head_sha'),
+  mergedAt: text('merged_at'),
+  /** ETag of the last PR fetch (conditional `If-None-Match` requests). */
+  etag: text('etag'),
+  /** Last fetch error; null when the last fetch was ok. */
+  error: text('error'),
+  /** Last attempt that reached GitHub. */
+  fetchedAt: text('fetched_at').notNull(),
+  /** Last successful refresh; null = never. */
+  checkedAt: text('checked_at'),
+});
 
 export const subtasks = sqliteTable(
   'subtasks',

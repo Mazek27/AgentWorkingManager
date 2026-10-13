@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-export type IconName = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy' | 'notes' | 'search' | 'eye' | 'eye-off' | 'lock';
+export type IconName = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy' | 'notes' | 'search' | 'eye' | 'eye-off' | 'lock' | 'refresh';
 
 /** 24x24 stroke paths (bell / menu / close copied from NotificationSettings and MobileTopBar; git-pull-request, copy and notes after Lucide). */
 const PATHS: Record<IconName, ReactNode> = {
@@ -64,6 +64,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z" />
       <path d="M15 3v4a2 2 0 0 0 2 2h4" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
     </>
   ),
 };
