@@ -20,17 +20,20 @@ export function NotesConflictAlert({
   onOverwrite: () => void;
 }) {
   return (
-    <div role="alert" className="rounded-ctl border border-amber-bar/50 bg-amber-chip p-2.5 text-xs text-amber-text">
+    <div
+      role="alert"
+      className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-ctl border border-amber-bar/50 bg-amber-chip px-3 py-2.5 text-xs text-amber-text"
+    >
       {latest && (
-        <Badge tone="amber" semantic icon={<WarningIcon />} className="mb-1.5">
+        <Badge tone="amber" semantic icon={<WarningIcon />}>
           conflict: v{latest.version} on the server
         </Badge>
       )}
-      <p>
+      <p className="min-w-0 flex-1">
         Notes were changed by {latest ? editorName(latest) : 'someone'} meanwhile
         {latest ? ` (now v${latest.version})` : ''}.
       </p>
-      <div className="mt-1.5 flex gap-2">
+      <div className="flex gap-2">
         <Button onClick={onLoadLatest}>Reload</Button>
         <Button disabled={pending} onClick={onOverwrite}>
           Overwrite

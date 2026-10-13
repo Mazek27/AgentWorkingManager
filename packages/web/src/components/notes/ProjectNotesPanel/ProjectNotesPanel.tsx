@@ -2,21 +2,18 @@ import { useState } from 'react';
 import { PROJECT_NOTES_MAX, PROJECT_NOTES_SHORT_MAX, type ProjectNotes } from '@awm/shared';
 import { useDecisions, useProjectNotes, useSetProjectNotes } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
+import { MarkdownToggle } from '@/components/common/MarkdownToggle';
 import { MutationError } from '@/components/common/MutationError';
+import { NotesHeaderMeta } from '@/components/notes/NotesHeaderMeta';
 import { NotesConflictAlert } from '@/components/notes/NotesConflictAlert';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Textarea } from '@/components/ui/Textarea';
-import { Toggle } from '@/components/ui/Toggle';
-import { Tip } from '@/components/ui/Tooltip';
-import { useMarkdownRaw } from '@/hooks/useMarkdownRaw';
 import { useTick } from '@/hooks/useTick';
-import { timeAgo } from '@/lib/format';
 import { isConflict } from '@/lib/common/errors';
 import { editorKeyDown } from '@/lib/browser/editorKeys';
 import { acceptedDecisionLines } from '@/lib/projects/decisions';
-import { editorName, notesRegisterCut, shownCharsLine } from '@/lib/notes/notes';
+import { notesRegisterCut, shownCharsLine } from '@/lib/notes/notes';
 
 /**
  * Project notes card (durable decisions/conventions agents read at registration): rendered Markdown with a
@@ -30,7 +27,6 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
   const save = useSetProjectNotes(projectId);
   // The accepted decisions share the register budget with the notes (CONTRACT "Decision log").
   const decisionLines = acceptedDecisionLines(useDecisions(projectId).data ?? []);
-  const [raw, setRaw] = useMarkdownRaw();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [baseVersion, setBaseVersion] = useState(0);
@@ -84,32 +80,22 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
 
   const onKeyDown = editorKeyDown({ onCancel: cancel });
 
-  const written = !!latest && latest.version > 0 && !!latest.updatedAt;
   const cut = notesRegisterCut(draft, decisionLines);
   const shown = latest ? shownCharsLine(latest.notes, decisionLines) : '';
 
   return (
     <Card as="section" aria-labelledby="project-notes-heading" className={`flex flex-col gap-3 p-5 ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 id="project-notes-heading" className="text-base font-semibold">
-            Project notes
-          </h2>
-          <span className="text-[13px] text-muted">Agents read these when they register. Keep the key rules at the top.</span>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="project-notes-heading" className="text-base font-semibold">
+          Project notes
+        </h2>
+        {latest && <NotesHeaderMeta notes={latest} now={now} />}
+        <span className="flex-1" />
         {!editing && latest && (
-          <div className="flex gap-2">
-            {latest.notes && (
-              <Tip content={raw ? 'Show rendered Markdown' : 'Show the Markdown source'}>
-                <Toggle variant="button" pressed={raw} onPressedChange={setRaw} className="py-[7px]">
-                  Raw Markdown
-                </Toggle>
-              </Tip>
-            )}
-            <Button variant="primary" onClick={startEdit}>
-              Edit
-            </Button>
-          </div>
+          <>
+            {latest.notes && <MarkdownToggle />}
+            <Button onClick={startEdit}>Edit</Button>
+          </>
         )}
       </div>
 
@@ -118,7 +104,7 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
 
       {latest && !editing && (
         <>
-          <div className="border-t border-divider pt-3">
+          <div className="rounded-ctl bg-bg p-4">
             {latest.notes ? (
               <MarkdownText
                 source={latest.notes}
@@ -128,29 +114,13 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
               <p className="text-sm text-muted">No project notes yet. Agents read these at registration.</p>
             )}
           </div>
-          {(written || shown) && (
-            <div className="flex flex-wrap justify-between gap-3 border-t border-divider pt-3 text-[13px] text-muted">
-              <span className="flex items-center gap-2">
-                {written && latest?.updatedAt && (
-                  <>
-                    <Badge tone="neutral" mono ring>
-                      v{latest.version}
-                    </Badge>
-                    <Badge className="text-muted">
-                      edited by {editorName(latest)} · {timeAgo(latest.updatedAt, now)}
-                    </Badge>
-                  </>
-                )}
-              </span>
-              <span>{shown}</span>
-            </div>
-          )}
+          {shown && <p className="text-[13px] text-muted">{shown}</p>}
         </>
       )}
 
       {editing && (
         <form
-          className="flex flex-col gap-2 border-t border-divider pt-3"
+          className="flex flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             submit(baseVersion);
