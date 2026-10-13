@@ -33,7 +33,7 @@ export function ViewBar({ projectId, tab }: { projectId: string; tab: ViewTab })
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Saved view">
       {active && (
-        <span className="text-muted">
+        <span className="text-[13px] text-muted">
           View: <span className="font-semibold text-fg">{active.name}</span>
           {active.isDefault && <span> (default)</span>}
           <span aria-hidden="true"> · </span>

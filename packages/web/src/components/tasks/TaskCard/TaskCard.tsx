@@ -85,21 +85,21 @@ export function TaskCard({
         <Link
           to={taskHref(task)}
           data-narrow={isNarrow ? '' : undefined}
-          className="flex min-w-0 flex-1 flex-col gap-2 p-3 pl-4"
+          className="flex min-w-0 flex-1 flex-col gap-2 py-[11px] pr-3 pl-3.5"
         >
           <div className="flex min-h-[18px] items-center justify-between gap-2">
-            <TaskKey task={task} />
+            <TaskKey task={task} className="text-[11px]" />
             {isNarrow ? (
               <StatusBadge status={task.status} />
             ) : (
               task.assignedAgent && <AgentAvatar agent={task.assignedAgent} now={now} />
             )}
           </div>
-          <h3 className="text-sm font-semibold break-words">{task.title}</h3>
+          <h3 className="text-sm leading-[18px] font-semibold break-words">{task.title}</h3>
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
-          {c.total > 0 && <ProgressBar counts={c} />}
+          {c.total > 0 && <ProgressBar counts={c} compact />}
           {task.childCounts && <EpicProgress counts={task.childCounts} />}
-          {!isNarrow && <TaskCardFooter task={task} now={now} />}
+          {!isNarrow && <TaskCardFooter task={task} now={now} board />}
         </Link>
       </div>
     );
