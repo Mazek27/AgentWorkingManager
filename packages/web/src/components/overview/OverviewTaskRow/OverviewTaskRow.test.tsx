@@ -94,7 +94,8 @@ describe('OverviewTaskRow', () => {
       <OverviewTaskRow task={task({ status: 'blocked', assignedAgent: idle, subtaskCounts: { total: 0, todo: 0, in_progress: 0, done: 0, blocked: 0 } })} group="blocked" now={NOW} />,
     );
     expect(html).toContain('agent idle');
-    expect(html).toContain('bg-amber-chip');
+    // The shared AgentIdleBadge (Alert family: amber tint, 600, pause icon).
+    expect(html).toMatch(/<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*data-tip="reviewer has not called the server for 38m"[^>]*><svg/);
     expect(html).toContain('reviewer · 38m');
     expect(html).not.toContain('role="progressbar"');
     expect(html).not.toContain('Answer');
@@ -112,6 +113,8 @@ describe('OverviewTaskRow', () => {
     );
     expect(html).toContain('ghost · 4m');
     expect(html).not.toContain('aria-label="Live"');
-    expect(html).toContain('orphaned');
+    // The shared OrphanedPill (Alert family: red tint, 600, dashed-circle icon), named after the assignee.
+    expect(html).toMatch(/<span class="[^"]*bg-red-bg[^"]*font-semibold[^"]*"[^>]*data-tip="worktree-ui stopped responding; another agent may claim this task."[^>]*><svg[^]*?<\/svg>orphaned</);
+    expect(render(<OverviewTaskRow task={task()} group="in_progress" now={NOW} />)).not.toContain('orphaned');
   });
 });
