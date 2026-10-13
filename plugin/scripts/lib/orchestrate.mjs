@@ -1,0 +1,201 @@
+// Pure logic of awm-orchestrate.mjs (/awm:awm-orchestrate): sorts the tickets of a milestone, an epic or a task list
+// into launch groups, picks the ones that fit the free orchestrator slots, builds each ticket's prompt (the
+// awm-delegate header plus the pointer to the shared brief) and the shared-brief skeleton. No I/O here.
+import { priorityRank } from '../../hooks/scripts/lib.mjs';
+import { buildBrief } from './delegate.mjs';
+
+/** Live orchestrators of one session (the user can lower or raise it with --max). */
+export const DEFAULT_MAX = 15;
+/** Launches per message: the SubagentStart hook mis-binds task ids when one message starts more subagents. */
+export const DEFAULT_BATCH = 8;
+/** The harness's cap on concurrent subagents, nested implementers included. */
+export const HARNESS_SUBAGENT_CAP = 20;
+/** The lock file that serialises merge + deploy across the orchestrators. */
+export const DEFAULT_LOCK = '/tmp/awm-merge-deploy.lock';
+
+/** The launch groups, in display order, with their headings. */
+export const GROUPS = [
+  ['running', 'Running (in progress, agent live)'],
+  ['ready', 'Ready to launch'],
+  ['needsInput', 'Needs input (open questions; answer them first)'],
+  ['waiting', 'Waiting on dependencies'],
+  ['stale', 'Stale (in progress, agent stopped responding; check before relaunching)'],
+  ['held', 'Held by another agent (todo, assigned)'],
+  ['blocked', 'Blocked'],
+  ['epics', 'Epics (parents of other tasks; not launched)'],
+  ['finished', 'Finished (done / in review)'],
+];
+
+const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+const quoted = (text) => `"${clean(text).replace(/"/g, "'")}"`;
+const childTotal = (t) => (t && t.childCounts && Number.isInteger(t.childCounts.total) ? t.childCounts.total : 0);
+
+/** Splits `a,b c` into unique non-empty ids, in order. */
+export function parseTaskIds(value) {
+  const ids = String(value ?? '')
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return [...new Set(ids)];
+}
+
+/** A positive integer from a flag value, or `fallback` when the value is undefined; throws Error when invalid. */
+export function positiveInt(value, name, fallback) {
+  if (value === undefined) return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 1000) throw new Error(`--${name} must be an integer from 1 to 1000`);
+  return n;
+}
+
+/** The milestone of `milestones` whose id equals `ref`, else whose name matches it case-insensitively; undefined. */
+export function findMilestone(milestones, ref) {
+  const list = Array.isArray(milestones) ? milestones : [];
+  const want = clean(ref).toLowerCase();
+  return list.find((m) => m && m.id === ref) || list.find((m) => m && clean(m.name).toLowerCase() === want);
+}
+
+/** The project of `projects` whose id equals `ref`, else whose name matches it case-insensitively; undefined. */
+export function findProjectByRef(projects, ref) {
+  const list = Array.isArray(projects) ? projects : [];
+  const want = clean(ref).toLowerCase();
+  return list.find((p) => p && p.id === ref) || list.find((p) => p && clean(p.name).toLowerCase() === want);
+}
+
+/** The group of one ticket (`TaskWithCounts`): one of the GROUPS keys. */
+export function groupOf(task) {
+  const status = task.status;
+  if (status === 'done' || status === 'in_review') return 'finished';
+  if (childTotal(task) > 0) return 'epics';
+  if (status === 'blocked') return 'blocked';
+  if (status === 'in_progress') return task.orphaned ? 'stale' : 'running';
+  // todo
+  if (task.assignedAgentId && !task.orphaned) return 'held';
+  if (task.isReady === false) return 'waiting';
+  if ((task.openQuestions || 0) > 0) return 'needsInput';
+  return 'ready';
+}
+
+/** Ready tickets first by priority (`p0` first), then by board position, then id. */
+export function launchOrder(a, b) {
+  return (
+    priorityRank(a.priority) - priorityRank(b.priority) ||
+    (a.position ?? 0) - (b.position ?? 0) ||
+    String(a.id).localeCompare(String(b.id))
+  );
+}
+
+/**
+ * Sorts `tasks` into the GROUPS and picks the launch list: `slots` = max - running (running = the scope's tickets
+ * in progress with a live agent, or `running` when given: the orchestrators this session has live), `launch` = the
+ * first ready tickets (launchOrder) up to min(slots, batch). Returns `{ groups, counts, total, running, max, slots,
+ * batch, launch }`; `groups` maps each key to its tickets (board order, ready ones in launch order).
+ */
+export function planWave(tasks, { max = DEFAULT_MAX, batch = DEFAULT_BATCH, running } = {}) {
+  const groups = Object.fromEntries(GROUPS.map(([key]) => [key, []]));
+  for (const task of Array.isArray(tasks) ? tasks : []) if (task && task.id) groups[groupOf(task)].push(task);
+  groups.ready.sort(launchOrder);
+  const live = Number.isInteger(running) ? running : groups.running.length;
+  const slots = Math.max(0, max - live);
+  const launch = groups.ready.slice(0, Math.min(slots, batch));
+  const counts = Object.fromEntries(GROUPS.map(([key]) => [key, groups[key].length]));
+  return { groups, counts, total: tasks.length, running: live, max, slots, batch, launch };
+}
+
+/** `blockedBy` ids of a ticket that are not finished according to `byId` (ids outside the scope count as open). */
+function openBlockers(task, byId) {
+  return (Array.isArray(task.blockedBy) ? task.blockedBy : []).filter((id) => {
+    const t = byId.get(id);
+    return !t || (t.status !== 'done' && t.status !== 'in_review');
+  });
+}
+
+/** One line of a ticket in the status listing. */
+function ticketLine(task, key, byId) {
+  const parts = [`- \`${task.id}\` ${quoted(task.title)}`];
+  if (task.priority && task.priority !== 'p2') parts.push(task.priority);
+  if (task.estimate !== undefined && task.estimate !== null) parts.push(`estimate ${task.estimate}`);
+  if (key !== 'finished' && task.assignedAgent && task.assignedAgent.name) parts.push(`agent ${task.assignedAgent.name}`);
+  if (key === 'waiting') {
+    const open = openBlockers(task, byId);
+    if (open.length) parts.push(`waits on ${open.map((id) => `\`${id}\``).join(', ')}`);
+  }
+  if (key === 'needsInput') parts.push(`${task.openQuestions} open question(s)`);
+  if (key === 'epics') parts.push(`${task.childCounts.done}/${task.childCounts.total} children done`);
+  if (key === 'finished') parts.push(task.status);
+  return parts.join(' · ');
+}
+
+/** The Markdown status of a wave (`plan` from planWave, `scope` = a short label such as `milestone "v1"`). */
+export function renderStatus(plan, scope) {
+  const byId = new Map(Object.values(plan.groups).flat().map((t) => [t.id, t]));
+  const lines = [
+    `# Orchestration status: ${scope}`,
+    '',
+    `${plan.total} ticket(s): ${GROUPS.map(([key]) => `${plan.counts[key]} ${key}`).join(', ')}.`,
+    `Slots: ${plan.running} running of max ${plan.max}, ${plan.slots} free; next launch: ${
+      plan.launch.length ? plan.launch.map((t) => `\`${t.id}\``).join(', ') : 'none'
+    } (at most ${plan.batch} per message).`,
+  ];
+  for (const [key, heading] of GROUPS) {
+    const list = plan.groups[key];
+    if (!list.length) continue;
+    lines.push('', `## ${heading}`, '', ...list.map((t) => ticketLine(t, key, byId)));
+  }
+  if (plan.total > 0 && plan.counts.finished === plan.total) lines.push('', 'All tickets are finished: run the consolidation step.');
+  return lines.join('\n');
+}
+
+/**
+ * The prompt of one ticket's orchestrator: the awm-delegate header (marker line + scope line, role implementer),
+ * the pointer to the shared brief, the rule that the marker line wins over a mis-bound hook context, and the
+ * end-to-end instruction. `task` = `{id, title}`; `briefPath` = the shared brief file; `branch` = optional branch name.
+ */
+export function buildPrompt({ task, briefPath, branch = '' }) {
+  if (!clean(briefPath)) throw new Error('a brief path is required');
+  const header = buildBrief({ task: { id: task.id, title: task.title }, role: 'implementer' });
+  return [
+    header,
+    '',
+    `You are the task orchestrator for this ticket. Before anything else read the shared brief (repo rules, the merge + deploy lock, the handoff rules): \`cat "${clean(briefPath)}"\`.`,
+    `Then claim_task ${task.id}, read its plan with get_task (description, subtasks with their model, notes, answered questions, attached documents) and run it end to end as the brief says${
+      branch ? ` on branch \`${clean(branch)}\`` : ''
+    }: merge and deploy under the lock, then the handoff (update_task done + summary).`,
+    `The \`AWM-Delegate:\` line at the top of this prompt names your task: if the plugin hook reports a different task id in your context, the id on that first line is the right one.`,
+  ].join('\n');
+}
+
+/**
+ * The shared-brief skeleton (Markdown, LF): what every ticket orchestrator reads first. `<...>` placeholders and
+ * `TODO` lines are for the main session to fill once (repo-specific rules, the deploy command). `scope` names the
+ * milestone / epic / task list, `lock` the merge + deploy lock file.
+ */
+export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAULT_LOCK, project = '<project>' } = {}) {
+  const s = clean(scope) || '<milestone or task list>';
+  const l = clean(lock) || DEFAULT_LOCK;
+  return [
+    `## Brief (task orchestrator, ${s})`,
+    '',
+    `**Goal.** Run your planned AWM ticket end to end: the plan is in the ticket's \`description\` (and attached documents, read them with \`get_document\`); every subtask has \`notes\`, \`estimate\` and \`model\`. The human answered the \`ask_human\` questions on the ticket (\`get_task\` -> \`questions[].answer\`): follow those answers. Deliver the change merged to the main branch and deployed, then the handoff. You do not need the main session's confirmation for anything.`,
+    '',
+    `**Workflow.** \`claim_task\` the ticket (your agentId comes from the plugin hook, else \`register_agent\` on project ${quoted(project)}). For each subtask in plan order: \`update_subtask\` in_progress, delegate it to an \`awm:implementer\` with the subtask's \`model\` (header via \`node "<scripts dir>/awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer\`), or do it yourself when you have no Agent tool or the subagent cap is reached; set it done after verifying. Schema / migration / shared-contract steps first and alone; parallel implementers only on disjoint files. Keep your AWM heartbeat alive: pass your agentId to an AWM call at least every 10 minutes (\`get_task\` or \`add_note\` with progress), or the board marks you stale and your ticket orphaned.`,
+    '',
+    `**Repo rules (binding).** The repo's \`CLAUDE.md\` files and contract docs. Key points:`,
+    `- You are in your own git worktree on a fresh branch from the main branch (\`feat/<short-name>\`). Never commit on the main branch.`,
+    `- Tests: only the tests related to the files you changed, as \`CLAUDE.md\` says; never the full suite.`,
+    `- TODO: numbers taken at merge time (migrations, protocol / plugin versions): the next free one on the freshly pulled main branch; other tickets merge in parallel, so renumber when you merge.`,
+    `- TODO: other rules every ticket must know (contract docs to update, generated files, ...).`,
+    '',
+    `**Finishing: merge + deploy are serialised across the parallel orchestrators.** Do the whole block below inside one lock so nobody merges or deploys at the same time:`,
+    '```',
+    `flock ${l} bash -c '<steps>'`,
+    '```',
+    `or hold the lock with \`exec 9>${l}; flock 9\` in a single Bash call that runs all steps. Steps under the lock:`,
+    `1. \`git fetch origin && git merge origin/main\` into your branch (resolve conflicts; renumber your migration / version if someone took it), re-run the related tests, push.`,
+    `2. \`gh pr create\` (if not yet), then \`gh pr merge --merge --delete-branch=false\`.`,
+    `3. The worktree guard forbids git commands on the main checkout, so deploy from your own worktree: \`git fetch origin && git checkout --detach origin/main\` (the merged main, in your worktree).`,
+    `4. \`post_message\` "deploying <ticket>", then TODO: the deploy command from the repo root of your worktree (e.g. \`node scripts/deploy.mjs\`), then the health check (e.g. \`curl -s http://localhost:4000/api/health\`).`,
+    `Keep the lock no longer than needed (no long test suites inside it beyond the related tests). If the merge is rejected or the deploy fails, fix it and retry; do not leave an open PR behind.`,
+    '',
+    `**Report.** \`add_links\` after each commit, \`update_task\` status \`done\` + \`summary {changed, files, remaining}\` + \`dodConfirmed\`, \`post_message\` what was merged and deployed. Real follow-ups only in \`remaining\`; file them with one \`create_tasks\` (unassigned). If you get truly stuck (external blocker), set the task \`blocked\` with a note instead of silently stopping. Don't touch the other tickets of ${s}: they run in parallel and belong to other agents.`,
+  ].join('\n');
+}

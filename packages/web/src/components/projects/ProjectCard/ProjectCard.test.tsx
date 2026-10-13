@@ -24,6 +24,7 @@ const project = (extra: Partial<ProjectWithCounts> = {}): ProjectWithCounts => (
   wipLimit: 0,
   reviewRequired: false,
   requireCriteria: false,
+  visibility: 'open',
   createdAt: at(10 * 24 * 60 * MIN),
   updatedAt: at(3 * 24 * 60 * MIN),
   taskCounts: { total: 8, todo: 3, in_progress: 2, in_review: 0, blocked: 1, done: 2 },
@@ -72,6 +73,11 @@ describe('ProjectCard', () => {
     const html = render(<ProjectCard project={project({ openQuestions: 0, archivedCount: 0 })} now={NOW} />);
     expect(html).not.toContain('waiting');
     expect(html).not.toContain('archived');
+  });
+
+  it('shows the restricted lock only for a restricted project', () => {
+    expect(render(<ProjectCard project={project({ visibility: 'restricted' })} now={NOW} />)).toContain('aria-label="Restricted project"');
+    expect(render(<ProjectCard project={project()} now={NOW} />)).not.toContain('Restricted project');
   });
 
   it('skips zero statuses in the counts row and says so without tasks', () => {

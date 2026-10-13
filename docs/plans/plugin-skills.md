@@ -144,3 +144,16 @@ by other branches that merged first).
   per subtask with `model` = the subtask's model (falls back to doing the steps itself without an Agent tool). The board's
   roles stay a closed list, so the orchestrator registers as `implementer`. The protocol lines mention
   `{title, estimate, model}` and the orchestrator.
+
+## Skill awm-orchestrate (`hTaY6g7dC7Z3`)
+
+- `/awm:awm-orchestrate` turns the flow used for milestone "features one" (task `pChyJ3Q8LjEx`) into a repeatable
+  procedure: the main session only orchestrates, one `awm:orchestrator` per ready ticket in its own worktree, a shared
+  brief file, merge + deploy serialised by `flock /tmp/awm-merge-deploy.lock`, slots refilled as tickets finish, then a
+  consolidation step.
+- `scripts/awm-orchestrate.mjs` (read-only, logic in `scripts/lib/orchestrate.mjs`): `status` (launch groups and free
+  slots), `next` (the prompts for the free slots, reusing the `awm-delegate` header), `brief` (the shared-brief skeleton).
+- Encoded limits: harness cap of 20 concurrent subagents including nested implementers, at most 8 launches per message
+  (the SubagentStart hook can mis-bind task ids beyond that; prompts say the `AWM-Delegate:` line wins), deploy from the
+  worktree at `origin/main` (the worktree guard blocks git on the main checkout), a 10-minute heartbeat.
+- No protocol bump: a workflow over existing tools (like the plugin 0.29.0 skills). Plugin 0.47.0.

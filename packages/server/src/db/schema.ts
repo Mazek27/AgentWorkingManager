@@ -8,12 +8,15 @@ import {
   DELIVERY_STATUSES,
   LABEL_COLORS,
   PRIORITIES,
+  PROJECT_MEMBER_ROLES,
+  PROJECT_VISIBILITIES,
   QUESTION_STATUSES,
   STATUSES,
   USER_ROLES,
   VIEW_TABS,
   SUBTASK_MODELS,
   SUBTASK_STATUSES,
+  TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
   type AgentCleanup,
   type DodCheck,
@@ -62,6 +65,8 @@ export const projects = sqliteTable('projects', {
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
   /** Acceptance criteria gate (CONTRACT "Acceptance criteria"): agents cannot finish while criteria are unticked; false = warn only. */
   requireCriteria: integer('require_criteria', { mode: 'boolean' }).notNull().default(false),
+  /** Project access (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
+  visibility: text('visibility', { enum: PROJECT_VISIBILITIES }).notNull().default('open'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -182,6 +187,23 @@ export const users = sqliteTable(
     deactivatedAt: text('deactivated_at'),
   },
   (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
+);
+
+/** Members of a project (CONTRACT "Project access"): owner | member; who sees a restricted project. */
+export const projectMembers = sqliteTable(
+  'project_members',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    role: text('role', { enum: PROJECT_MEMBER_ROLES }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] }), index('project_members_user_idx').on(t.userId)],
 );
 
 export const tasks = sqliteTable(
@@ -446,6 +468,31 @@ export const taskDependencies = sqliteTable(
     primaryKey({ columns: [t.taskId, t.dependsOnTaskId] }),
     check('task_dependencies_no_self', sql`${t.taskId} <> ${t.dependsOnTaskId}`),
     index('task_dependencies_dep_idx').on(t.dependsOnTaskId),
+  ],
+);
+
+/**
+ * Non-blocking relation between two tasks of one project (CONTRACT "Task relations"). `relates`: taskId is the side it
+ * was created from; `duplicates`: taskId is the duplicate and relatedTaskId the original. One relation per unordered
+ * pair (enforced by the relations service); hidden while either end is in the trash, cascades on purge.
+ */
+export const taskRelations = sqliteTable(
+  'task_relations',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    relatedTaskId: text('related_task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: TASK_RELATION_KINDS }).notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.relatedTaskId] }),
+    check('task_relations_no_self', sql`${t.taskId} <> ${t.relatedTaskId}`),
+    check('task_relations_kind', sql`${t.kind} IN ('relates', 'duplicates')`),
+    index('task_relations_related_idx').on(t.relatedTaskId),
   ],
 );
 

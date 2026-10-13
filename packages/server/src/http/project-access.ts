@@ -1,0 +1,83 @@
+import type { MiddlewareHandler } from 'hono';
+import type { AccessKind, Services } from '../services/index.js';
+
+/**
+ * Id-addressed `/api` prefixes and the resource kind their first segment names (CONTRACT "Project access"). Every
+ * route under them answers 404 for a resource of a project the request's user cannot see, before its handler runs.
+ * GitHub routes (`/projects/:id/github/*`, `/tasks/:id/github/export`, `/tasks/:id/external-ref`) and saved views
+ * (`/projects/:id/views/:viewId`) are covered by their project / task prefix.
+ */
+const SCOPED: ReadonlyArray<readonly [RegExp, AccessKind]> = [
+  [/^\/api\/projects\/([^/]+)/, 'project'],
+  [/^\/api\/tasks\/([^/]+)/, 'task'],
+  [/^\/api\/subtasks\/([^/]+)/, 'subtask'],
+  [/^\/api\/criteria\/([^/]+)/, 'criterion'],
+  [/^\/api\/documents\/([^/]+)/, 'document'],
+  [/^\/api\/questions\/([^/]+)/, 'question'],
+  [/^\/api\/decisions\/([^/]+)/, 'decision'],
+  [/^\/api\/labels\/([^/]+)/, 'label'],
+  [/^\/api\/milestones\/([^/]+)/, 'milestone'],
+  [/^\/api\/schedules\/([^/]+)/, 'schedule'],
+  [/^\/api\/templates\/([^/]+)/, 'template'],
+  [/^\/api\/webhooks\/([^/]+)/, 'webhook'],
+  [/^\/api\/webhook-deliveries\/([^/]+)/, 'webhookDelivery'],
+  [/^\/api\/agents\/([^/]+)/, 'agent'],
+];
+
+/** `/api/agents/register` is a name, not an agent id (the register route checks the project by name itself). */
+const NOT_AN_ID = new Set(['/api/agents/register']);
+
+/**
+ * `/api` routes that are not id-addressed, each either global or filtering / checking projects itself:
+ * `GET /projects`, `GET /agents`, `/overview`, `/search` list visible projects only; `POST /projects` creates one;
+ * `POST /tasks` and `POST /messages` check the body's `projectId`; `POST /agents/register` answers 403 for a hidden
+ * project by name; the rest has no project.
+ */
+export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
+  'ALL /api/auth/*',
+  'ALL /api/users/*',
+  'ALL /api/health/*',
+  'ALL /api/meta/*',
+  'ALL /api/push/*',
+  'ALL /api/ws/*',
+  'GET /api/search',
+  'GET /api/overview',
+  'GET /api/github/status',
+  'GET /api/projects',
+  'POST /api/projects',
+  'POST /api/tasks',
+  'POST /api/messages',
+  'GET /api/agents',
+  'POST /api/agents/register',
+];
+
+const decode = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+/** The resource an `/api` path addresses by id, or null for a global / list route. */
+export function scopeOf(path: string): { kind: AccessKind; id: string } | null {
+  if (NOT_AN_ID.has(path)) return null;
+  for (const [re, kind] of SCOPED) {
+    const m = re.exec(path);
+    if (m) return { kind, id: decode(m[1]) };
+  }
+  return null;
+}
+
+/**
+ * The REST guard of "Project access": an id-addressed resource of a project the request's user cannot see answers
+ * the same 404 as an unknown id. Runs after the auth guard (which sets the user); WebSocket `req` reads go through
+ * `app.fetch`, so they pass it too.
+ */
+export function projectAccessGuard(s: Services): MiddlewareHandler {
+  return async (c, next) => {
+    const scope = scopeOf(c.req.path);
+    if (scope) s.access.assertResource(scope.kind, scope.id);
+    await next();
+  };
+}
