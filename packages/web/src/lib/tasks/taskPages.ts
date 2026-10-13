@@ -71,7 +71,7 @@ export function taskPagesTotal(pages: readonly TaskPage[] | undefined): number {
 }
 
 // ---------------------------------------------------------------------------
-// Optimistic reorder (useMoveTask) over every cached task list shape under keys.tasks(projectId)
+// Optimistic reorder (useMoveTask) over every cached task list shape of the project (taskRowPrefixes in api/keys)
 // ---------------------------------------------------------------------------
 
 export interface TaskMove {
@@ -88,9 +88,12 @@ const isTaskPages = (data: unknown): data is TaskPages =>
 const isTaskIndex = (data: unknown): data is TaskIndex =>
   !!data && typeof data === 'object' && Array.isArray((data as TaskIndex).tasks) && !!(data as TaskIndex).counts;
 
-/** The page params of a `keys.taskPages` key (`['tasks', projectId, 'page', params]`); null for other keys. */
+/**
+ * The page params of a `keys.taskPages` key (`['task-pages', projectId, params]`); null for other keys (milestone
+ * rows: `['milestone-tasks', projectId, milestoneId]`).
+ */
 function pageParamsOf(key: QueryKey): TaskPageParams | null {
-  return key[2] === 'page' && key[3] && typeof key[3] === 'object' ? (key[3] as TaskPageParams) : null;
+  return key[0] === 'task-pages' && key[2] && typeof key[2] === 'object' ? (key[2] as TaskPageParams) : null;
 }
 
 /**
@@ -170,7 +173,7 @@ function moveInIndex(data: TaskIndex, move: TaskMove): TaskIndex {
 }
 
 /**
- * The optimistic state of one cached query under keys.tasks(projectId) after `move` (CONTRACT "Reordering"):
+ * The optimistic state of one cached query under taskRowPrefixes(projectId) after `move` (CONTRACT "Reordering"):
  * plain lists (`useTasks`) reorder, paged lists (`useTaskPages`, milestone task pages) reorder their loaded rows and
  * drop / take in a task whose status leaves / enters their status filter, the task index updates status and counts.
  * Anything else is returned unchanged. `task` = the moved task from any cache (findCachedTask).

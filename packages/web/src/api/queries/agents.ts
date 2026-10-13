@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Agent, UpdateAgentInput } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
-import { keys } from '@/api/keys';
+import { agentListPrefixes, keys } from '@/api/keys';
 
 /**
  * Every registered agent across projects (`GET /api/agents`); refreshed on `agent.changed`. Agents removed by the
@@ -30,9 +30,9 @@ function useInvalidateAgentControl() {
   const qc = useQueryClient();
   return () =>
     Promise.all([
-      qc.invalidateQueries({ queryKey: keys.agents() }),
+      ...agentListPrefixes().map((queryKey) => qc.invalidateQueries({ queryKey })),
       qc.invalidateQueries({ queryKey: keys.overview() }),
-      qc.invalidateQueries({ queryKey: ['task'] }),
+      qc.invalidateQueries({ queryKey: keys.taskDetails() }),
     ]);
 }
 
@@ -81,6 +81,6 @@ export function useUpdateAgentRole() {
   return useMutation({
     mutationFn: ({ id, role }: { id: string } & UpdateAgentInput) =>
       apiFetch<Agent>('/api/agents/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody({ role }) }),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.agents() }),
+    onSettled: () => Promise.all(agentListPrefixes().map((queryKey) => qc.invalidateQueries({ queryKey }))),
   });
 }

@@ -19,7 +19,7 @@ import type {
 } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
-import { keys } from '@/api/keys';
+import { keys, taskListPrefixes, taskRowPrefixes } from '@/api/keys';
 import { invalidateTask } from '@/api/queries/invalidation';
 import { taskFilterQueryString } from '@/lib/tasks/taskFilters';
 import {
@@ -34,7 +34,7 @@ import {
 
 /**
  * Tasks of the project; with `filter`, the server-filtered list (CONTRACT "Task list filters"). The key
- * extends keys.tasks(projectId), so every task/subtask/agent invalidation refetches filtered lists too.
+ * extends keys.tasks(projectId), so every invalidation of the full list refetches the filtered lists too.
  */
 export function useTasks(projectId: string, filter?: TaskFilter) {
   return useQuery({
@@ -86,8 +86,8 @@ export interface PagedTasks {
 
 /**
  * A task list a page at a time (`GET /tasks/page`, CONTRACT "Pagination"); `fetchNextPage` appends the next one.
- * The key is a child of keys.tasks(projectId), so every task / subtask / question / agent event refetches the loaded
- * pages. New filters start from the first page; the previous rows stay on screen meanwhile.
+ * The key is a child of keys.taskPagesOf(projectId), so every task / subtask / question / sprint / project event
+ * refetches the loaded pages. New filters start from the first page; the previous rows stay on screen meanwhile.
  */
 export function useTaskPages(projectId: string, params: TaskPageParams, { enabled = true }: { enabled?: boolean } = {}): PagedTasks {
   const q = useInfiniteQuery({
@@ -147,7 +147,7 @@ export function useCreateTask(projectId: string) {
       }),
     onSettled: (task) => {
       if (task) invalidateTask(qc, projectId, task.id);
-      void qc.invalidateQueries({ queryKey: keys.tasks(projectId) });
+      for (const queryKey of taskListPrefixes(projectId)) void qc.invalidateQueries({ queryKey });
       void qc.invalidateQueries({ queryKey: keys.projects() });
       void qc.invalidateQueries({ queryKey: keys.activity(projectId) });
     },
@@ -265,9 +265,10 @@ export function useMoveTask(projectId: string) {
     mutationFn: ({ id, ...input }: MoveTaskVars) =>
       apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}/move`, { method: 'POST', ...jsonBody(input) }),
     onMutate: async (vars) => {
-      const prefix = keys.tasks(projectId);
-      await qc.cancelQueries({ queryKey: prefix });
-      const previous = qc.getQueriesData<unknown>({ queryKey: prefix });
+      // Every cached shape holding task rows / index entries (each family has its own root).
+      const prefixes = taskRowPrefixes(projectId);
+      await Promise.all(prefixes.map((queryKey) => qc.cancelQueries({ queryKey })));
+      const previous = prefixes.flatMap((queryKey) => qc.getQueriesData<unknown>({ queryKey }));
       const task = findCachedTask(
         previous.map(([, data]) => data),
         vars.id,
@@ -301,7 +302,7 @@ export function useArchiveDone(projectId: string) {
       invalidateForEvent(qc, { type: 'task.changed', projectId });
       invalidateForEvent(qc, { type: 'activity.added', projectId });
       // The server emits project-level events only; refresh any open task detail too.
-      void qc.invalidateQueries({ queryKey: ['task'] });
+      void qc.invalidateQueries({ queryKey: keys.taskDetails() });
     },
   });
 }
@@ -310,7 +311,7 @@ export function useArchiveDone(projectId: string) {
 function invalidateProjectTasks(qc: ReturnType<typeof useQueryClient>, projectId: string) {
   invalidateForEvent(qc, { type: 'task.changed', projectId });
   invalidateForEvent(qc, { type: 'activity.added', projectId });
-  void qc.invalidateQueries({ queryKey: ['task'] });
+  void qc.invalidateQueries({ queryKey: keys.taskDetails() });
 }
 
 /** `PATCH /api/projects/:id/tasks/bulk` (CONTRACT "Bulk update"): one patch for the selected tasks, all or nothing. */

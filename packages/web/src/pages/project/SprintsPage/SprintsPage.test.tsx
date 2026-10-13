@@ -74,7 +74,7 @@ const task = (id: string, title: string, over: Partial<TaskWithCounts> = {}): Ta
 const seeded = (list: SprintWithStats[], tasks?: { sprintId: string; list: TaskWithCounts[] }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(keys.sprints('p1'), list);
-  if (tasks) client.setQueryData([...keys.tasks('p1'), 'sprint-plan', tasks.sprintId, ''], tasks.list);
+  if (tasks) client.setQueryData(keys.sprintPlan('p1', tasks.sprintId, ''), tasks.list);
   return client;
 };
 

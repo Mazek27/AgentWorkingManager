@@ -84,13 +84,14 @@ export interface SprintTasksParams {
 
 /**
  * Tasks of one planning panel (`GET /tasks?sprint=..&status=..`; archived ones are excluded by the server default).
- * The key extends keys.tasks(projectId), so task events and the update / bulk mutations refetch it.
+ * Keyed by keys.sprintPlan (a task-list family: taskListPrefixes), so task / subtask / sprint events and the update /
+ * bulk mutations refetch it.
  */
 export function useSprintTasks(projectId: string, { sprint, statuses = [] }: SprintTasksParams, { enabled = true }: { enabled?: boolean } = {}) {
   const params = new URLSearchParams({ sprint });
   if (statuses.length > 0) params.set('status', statuses.join(','));
   return useQuery({
-    queryKey: [...keys.tasks(projectId), 'sprint-plan', sprint, statuses.join(',')],
+    queryKey: keys.sprintPlan(projectId, sprint, statuses.join(',')),
     queryFn: () => apiFetch<TaskWithCounts[]>('/api/projects/' + encodeURIComponent(projectId) + '/tasks?' + params.toString()),
     enabled,
     placeholderData: keepPreviousData,

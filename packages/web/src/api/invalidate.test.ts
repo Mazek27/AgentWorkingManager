@@ -53,7 +53,7 @@ describe('invalidateForEvent: sprints', () => {
   it('sprint.changed refreshes the sprints and the task lists; task.changed refreshes the sprint stats', () => {
     const bySprint = invalidatedBy({ type: 'sprint.changed', projectId: 'p' });
     expect(bySprint).toContainEqual(['sprints', 'p']);
-    expect(bySprint).toContainEqual(['tasks', 'p']);
+    expect(bySprint).toContainEqual(keys.tasks('p'));
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).toContainEqual(['sprints', 'p']);
     expect(invalidatedBy({ type: 'milestone.changed', projectId: 'p' })).not.toContainEqual(['sprints', 'p']);
   });
@@ -185,8 +185,8 @@ describe('invalidateForEvent: cross-project fan-outs (useQuestionsAcross, useAge
 
   it('agent.changed refreshes the global agent list and the project agent list', () => {
     const calls = invalidatedBy({ type: 'agent.changed', projectId: 'p' });
-    expect(calls).toContainEqual(['agents']);
-    expect(calls).toContainEqual(['agents', 'p']);
+    expect(calls).toContainEqual(keys.agents());
+    expect(calls).toContainEqual(keys.agentsFor('p'));
     expect(invalidatedBy({ type: 'question.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['agents']);
   });
 });
@@ -204,7 +204,7 @@ describe('invalidateForEvent: note entries and documents', () => {
 
 describe('invalidateForEvent: watchers and notifications', () => {
   it('watchers.changed refreshes the task watcher list only', () => {
-    expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p', taskId: 't' })).toEqual([['task', 't', 'watchers']]);
+    expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p', taskId: 't' })).toEqual([keys.taskWatchers('t')]);
     expect(invalidatedBy({ type: 'watchers.changed', projectId: 'p' })).toEqual([]);
   });
 
@@ -212,7 +212,8 @@ describe('invalidateForEvent: watchers and notifications', () => {
     expect(invalidatedBy({ type: 'notification.changed', projectId: 'p', userId: 'u' })).toEqual([['notifications']]);
     expect(keys.notificationFeed(true).slice(0, 1)).toEqual([...keys.notifications()]);
     expect(keys.notificationSettings().slice(0, 1)).toEqual([...keys.notifications()]);
-    expect(keys.taskWatchers('t').slice(0, 2)).toEqual([...keys.task('t')]);
+    // Own root: a task event refreshes the detail without its watchers.
+    expect(keys.taskWatchers('t').slice(0, 2)).not.toEqual([...keys.task('t')]);
   });
 });
 
@@ -225,8 +226,8 @@ describe('invalidateForEvent: comments', () => {
     expect(invalidatedBy({ type: 'comment.changed', projectId: 'p' })).toEqual([]);
   });
 
-  it('the comments key is a child of the task key', () => {
-    expect(keys.comments('t').slice(0, 2)).toEqual([...keys.task('t')]);
+  it('the comments key has its own root (not a child of the task key)', () => {
+    expect(keys.comments('t').slice(0, 2)).not.toEqual([...keys.task('t')]);
   });
 });
 
@@ -239,12 +240,10 @@ describe('invalidateForEvent: project key', () => {
 describe('invalidateForEvent: workers', () => {
   it('worker.changed refreshes the workers lists and the worker runs of its task', () => {
     const calls = invalidatedBy({ type: 'worker.changed', projectId: 'p', taskId: 't' });
-    expect(calls).toContainEqual(['agents', 'workers']);
-    expect(calls).toContainEqual(['task', 't', 'worker-runs']);
-    expect(invalidatedBy({ type: 'worker.changed', projectId: 'p' })).toEqual([['agents', 'workers']]);
-    const prefix = ['agents', 'workers'];
-    expect(keys.workers('p').slice(0, 2)).toEqual(prefix);
-    expect(keys.workers().slice(0, 2)).toEqual(prefix);
-    expect(keys.taskWorkerRuns('t').slice(0, 2)).toEqual([...keys.task('t')].concat('worker-runs').slice(0, 2));
+    expect(calls).toEqual([keys.allWorkers(), keys.taskWorkerRuns('t')]);
+    expect(invalidatedBy({ type: 'worker.changed', projectId: 'p' })).toEqual([keys.allWorkers()]);
+    const prefix = keys.allWorkers();
+    expect(keys.workers('p').slice(0, 1)).toEqual([...prefix]);
+    expect(keys.workers().slice(0, 1)).toEqual([...prefix]);
   });
 });

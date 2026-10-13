@@ -72,10 +72,9 @@ describe('list / column params', () => {
     );
   });
 
-  it('keys every paged list and the index under keys.tasks(projectId), so task events refetch them', () => {
-    const prefix = keys.tasks('p1');
-    expect(keys.taskPages('p1', listPageParams({})).slice(0, 2)).toEqual([...prefix]);
-    expect(keys.taskIndex('p1', false).slice(0, 2)).toEqual([...prefix]);
+  it('keys every paged list under taskPagesOf(projectId) and the index under taskIndexOf(projectId)', () => {
+    expect(keys.taskPages('p1', listPageParams({})).slice(0, 2)).toEqual([...keys.taskPagesOf('p1')]);
+    expect(keys.taskIndex('p1', false).slice(0, 2)).toEqual([...keys.taskIndexOf('p1')]);
   });
 });
 
@@ -166,7 +165,7 @@ describe('applyTaskMove', () => {
     const fieldSorted = keys.taskPages('p1', { sort: 'field:f1', limit: 50 });
     expect(applyTaskMove(fieldSorted, searched, { id: 'x', beforeId: 'a' }, t('x'))).toBe(searched);
     const milestoneTasks = pages(page(['a', 'x'], null, 2));
-    const msKey = ['tasks', 'p1', 'milestone', 'm1'];
+    const msKey = keys.milestoneTasks('p1', 'm1');
     expect(ids(applyTaskMove(msKey, milestoneTasks, { id: 'x', beforeId: 'a' }, undefined))).toEqual([['x', 'a']]);
   });
 
@@ -183,7 +182,7 @@ describe('applyTaskMove', () => {
 
   it('leaves unknown shapes alone', () => {
     const other = { something: 1 };
-    expect(applyTaskMove(['tasks', 'p1', 'x'], other, { id: 'x', beforeId: null }, undefined)).toBe(other);
-    expect(applyTaskMove(['tasks', 'p1'], undefined, { id: 'x', beforeId: null }, undefined)).toBeUndefined();
+    expect(applyTaskMove([...keys.tasks('p1'), 'x'], other, { id: 'x', beforeId: null }, undefined)).toBe(other);
+    expect(applyTaskMove(keys.tasks('p1'), undefined, { id: 'x', beforeId: null }, undefined)).toBeUndefined();
   });
 });
