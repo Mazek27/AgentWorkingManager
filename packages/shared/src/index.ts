@@ -6141,13 +6141,15 @@ export type CreateInviteInput = z.input<typeof CreateInviteInput>;
 
 /**
  * `POST /api/invites` and `POST /api/invites/:id/resend`: the invite plus its new token (shown once), the link path
- * (`/invite/<token>`, prefix it with the board's origin) and whether the link was e-mailed.
+ * (`/invite/<token>`, prefix it with the board's origin) and whether the link was e-mailed (`emailError`: it could not be).
  */
 export const InviteResultSchema = z.object({
   invite: InviteSchema,
   token: z.string(),
   linkPath: z.string(),
   emailed: z.boolean(),
+  /** The invite has an address and SMTP is on, but queuing the mail failed (the invite exists; copy the link). */
+  emailError: z.string().optional(),
 });
 export type InviteResult = z.infer<typeof InviteResultSchema>;
 

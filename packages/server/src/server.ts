@@ -242,6 +242,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     github: createGitHubClient({ enabled: githubEnabled }),
     // SMTP on: the router's `email` channel adapter is registered and the digest mails opted-in users (CONTRACT "Email").
     mail: { enabled: mailConfig !== null },
+    // Invite mails link to the board's public URL (set once the server listens).
+    invites: { publicUrl: () => webhookConfig.publicUrl },
   });
   // The server token becomes the bootstrap admin (CONTRACT "Users"); idempotent, so both blue/green colours run it.
   if (auth.token !== null) services.users.ensureBootstrap(auth.token);
