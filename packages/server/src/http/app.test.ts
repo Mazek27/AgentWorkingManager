@@ -2525,3 +2525,36 @@ describe('saved views over REST', () => {
     expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((x) => x.name)).toEqual(['a']);
   });
 });
+
+describe('parent / epic filters over REST', () => {
+  it('filters /tasks and /tasks/page by parent (id, none) and epic', async () => {
+    const { sqlite, db } = openDb(':memory:');
+    const bus = new EventBus();
+    const services = createServices(db, bus);
+    const app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+    const get = (path: string) => app.request(path, { headers: { host: 'localhost:4000' } });
+    const p = services.projects.create({ name: 'demo' });
+    const epic = services.tasks.create({ projectId: p.id, title: 'Epic' });
+    services.tasks.create({ projectId: p.id, title: 'Kid1', parentId: epic.id });
+    const kid2 = services.tasks.create({ projectId: p.id, title: 'Kid2', parentId: epic.id });
+    services.tasks.create({ projectId: p.id, title: 'Solo' });
+    const titles = async (path: string) => ((await (await get(path)).json()) as Array<{ title: string }>).map((t) => t.title);
+    const pageTitles = async (q: string) =>
+      ((await (await get(`/api/projects/${p.id}/tasks/page?${q}`)).json()) as { items: Array<{ title: string }> }).items.map((t) => t.title);
+
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=${epic.id}`)).toEqual(['Kid1', 'Kid2']);
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=nope`)).toEqual([]);
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=none`)).toEqual(['Epic', 'Solo']);
+    expect(await titles(`/api/projects/${p.id}/tasks?epic=true`)).toEqual(['Epic']);
+    expect(await titles(`/api/projects/${p.id}/tasks?epic=false`)).toHaveLength(4);
+    expect(await pageTitles(`parent=${epic.id}`)).toEqual(['Kid1', 'Kid2']);
+    expect(await pageTitles('epic=true')).toEqual(['Epic']);
+
+    // A child restored alone while its parent is trashed counts as top-level; an epic needs live children.
+    services.tasks.delete(epic.id);
+    services.tasks.restore(kid2.id);
+    expect(await titles(`/api/projects/${p.id}/tasks?parent=none`)).toEqual(['Kid2', 'Solo']);
+    expect(await titles(`/api/projects/${p.id}/tasks?epic=true`)).toEqual([]);
+    sqlite.close();
+  });
+});
