@@ -27,7 +27,6 @@ const ICONS = [
   ['LockIcon', LockIcon, '0 0 12 12'],
   ['GlobeIcon', GlobeIcon, '0 0 12 12'],
   ['StopIcon', StopIcon, '0 0 12 12'],
-  ['CheckIcon', CheckIcon, '0 0 12 12'],
   ['CrossIcon', CrossIcon, '0 0 12 12'],
 ] as const;
 

@@ -22,7 +22,7 @@ describe('MilestoneRiskChip', () => {
     const data = [[keys.milestoneForecast('p1', 'm1'), forecast({ risk: 'late', uncertain: true })]] as const;
     const html = renderStatic(<MilestoneRiskChip projectId="p1" milestone={milestone()} />, { data });
     expect(html).toContain('data-risk="late"');
-    expect(html).toContain('Late ?');
+    expect(html).toContain('Late<span class="opacity-60"> ?</span>');
     expect(html).toContain('font-semibold');
     expect(html).toContain('size-1.5 shrink-0 rounded-full bg-red');
   });

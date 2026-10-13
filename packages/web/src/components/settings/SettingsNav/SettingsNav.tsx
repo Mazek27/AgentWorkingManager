@@ -12,7 +12,7 @@ export function SettingsNav({ active, disabledWebhooks = 0 }: { active: Settings
   return (
     <nav
       aria-label="Settings sections"
-      className="flex max-w-full flex-[1_1_170px] gap-0.5 overflow-x-auto max-lg:-mx-1 max-lg:px-1 lg:sticky lg:top-4 lg:flex-col lg:overflow-visible"
+      className="flex max-w-full flex-[1_1_170px] gap-0.5 lg:flex-[0_0_170px] overflow-x-auto max-lg:-mx-1 max-lg:px-1 lg:sticky lg:top-4 lg:flex-col lg:overflow-visible"
     >
       {SETTINGS_SECTIONS.map((s) => {
         const isActive = s.id === active;
