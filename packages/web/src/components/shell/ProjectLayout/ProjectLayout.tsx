@@ -15,6 +15,8 @@ import { TabBarSlotContext } from '@/components/shell/TabBarSlot';
 import { type ProjectOutletContext } from './useProjectLayout';
 
 /** Header and List show the presence group + "New task". */
+/** Tabs whose page (or header pill) reads `useProjectLayout().agents`. */
+const AGENT_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>(['board', 'list', 'notes', 'metrics']);
 const ACTION_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>(['board', 'list']);
 
 /**
@@ -25,8 +27,9 @@ export function ProjectLayout() {
   const { projectId = '' } = useParams();
   const { pathname, search } = useLocation();
   const project = useProject(projectId);
-  const agents = useProjectAgents(projectId);
   const tab = activeProjectTab(pathname);
+  // Only Board, List, Notes and Metrics (and the header pill on Board / List) read the agents.
+  const agents = useProjectAgents(projectId, tab !== null && AGENT_TABS.has(tab));
   const newTask = useDisclosure();
   const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
   // Saved views: the default view opens when entering the project.

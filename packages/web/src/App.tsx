@@ -40,10 +40,13 @@ function WebhooksRedirect() {
   return <Navigate to={webhooksRedirect(projectId)} replace />;
 }
 
+import { LIVE_STALE_MS } from '@/api/staleTime';
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5_000,
+      // WebSocket events keep most families current (api/staleTime.ts); a reconnect invalidates everything.
+      staleTime: LIVE_STALE_MS,
       refetchOnWindowFocus: true,
       // A 401 shows the TokenGate at once instead of retrying.
       retry: (failureCount, error) => !(error instanceof ApiError && error.status === 401) && failureCount < 1,

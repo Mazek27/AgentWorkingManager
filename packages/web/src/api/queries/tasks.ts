@@ -136,11 +136,12 @@ export function useTask(id: string) {
   });
 }
 
-/** The project's trash (CONTRACT "Soft delete"); refreshed by task / subtask events. */
-export function useTrash(projectId: string) {
+/** The project's trash (CONTRACT "Soft delete"); refreshed by task / subtask events. Fetched only while `enabled` (the trash view is open; badges read `useProjectCounts`). */
+export function useTrash(projectId: string, enabled = true) {
   return useQuery({
     queryKey: keys.trash(projectId),
     queryFn: () => apiFetch<Trash>(`/api/projects/${encodeURIComponent(projectId)}/trash`),
+    enabled,
   });
 }
 
