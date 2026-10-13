@@ -189,6 +189,21 @@ describe('PropertyCard', () => {
     expect(card(task({ milestoneId: 'gone' }))).toContain('Unknown milestone');
   });
 
+const sprint = (id: string, name: string, state: 'planned' | 'active' | 'completed') =>
+  ({ id, projectId: 'p1', name, goal: null, startDate: '2026-10-01', endDate: '2026-10-14', state, stats: {} }) as never;
+
+  it('shows the Sprint row only with onSprintChange and sprints (or a sprint on the task); completed sprints are not choosable', () => {
+    const sprints = [sprint('s1', 'Sprint 1', 'active'), sprint('s0', 'Sprint 0', 'completed')];
+    expect(card(task())).not.toContain('task-sprint');
+    expect(card(task(), { sprints })).not.toContain('task-sprint');
+    const withList = card(task(), { sprints, onSprintChange: noop });
+    expect(withList).toMatch(/<button[^>]*role="combobox"[^>]*id="task-sprint"/);
+    expect(withList).toContain('Backlog (no sprint)');
+    expect(card(task({ sprintId: 's1' }), { sprints, onSprintChange: noop })).toContain('Sprint 1 (active)');
+    expect(card(task({ sprintId: 's0' }), { sprints, onSprintChange: noop })).toContain('Sprint 0 (completed)');
+    expect(card(task({ sprintId: 'gone' }), { onSprintChange: noop })).toContain('Unknown sprint');
+  });
+
   it('shows the Labels row (chips + multi-select) only when the project has labels or the task carries some', () => {
     expect(card(task())).not.toContain('task-labels');
     const labels = [{ id: 'l1', projectId: 'p1', name: 'bug', color: 'red' as const, createdAt: '', updatedAt: '' }];
