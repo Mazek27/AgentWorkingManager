@@ -11,6 +11,7 @@ export const optionId = (key: string) => `palette-option-${key.replace(/[^A-Za-z
 
 /** What a hit row shows as its first line when the hit has no title of its own. */
 function hitHeading(hit: SearchHit): string {
+  if (hit.kind === 'comment') return `Comment by ${hit.fromName ?? 'someone'} on ${hit.taskTitle ?? 'a task'}`;
   if (hit.kind === 'field') return `Field on ${hit.taskTitle ?? 'a task'}`;
   if (hit.title) return hit.title;
   if (hit.kind === 'message') return `Message from ${hit.fromName ?? 'the human'}`;
@@ -20,7 +21,7 @@ function hitHeading(hit: SearchHit): string {
 
 /** The grey third line: project, and the parent task for hits inside a task. */
 function hitContext(hit: SearchHit): string {
-  const inTask = hit.kind === 'subtask' || hit.kind === 'note' || hit.kind === 'handoff' || hit.kind === 'document';
+  const inTask = hit.kind === 'subtask' || hit.kind === 'note' || hit.kind === 'handoff' || hit.kind === 'document' || hit.kind === 'comment';
   return [hit.projectName, inTask && hit.title ? hit.taskTitle : null, hit.archived ? 'archived' : null].filter(Boolean).join(' · ');
 }
 

@@ -58,8 +58,11 @@ describe('CommentItem', () => {
   it('permissions: anonymous owner owns anonymous comments only; agents never own; viewers nothing', () => {
     const anonymous = { agentId: null, userId: null };
     expect(commentPermissions(anonymous, anon)).toEqual({ canEdit: true, canDelete: true });
-    expect(commentPermissions({ agentId: null, userId: 'u1' }, anon)).toEqual({ canEdit: false, canDelete: false });
-    expect(commentPermissions({ agentId: 'a1', userId: null }, anon)).toEqual({ canEdit: false, canDelete: false });
+    expect(commentPermissions({ agentId: null, userId: 'u1' }, anon)).toEqual({ canEdit: false, canDelete: true });
+    expect(commentPermissions({ agentId: 'a1', userId: null }, anon)).toEqual({ canEdit: false, canDelete: true });
+    // Auth off: the local owner is admin, so Delete on every comment, Edit only on own.
+    expect(commentPermissions({ agentId: 'a1', userId: null }, anon).canDelete).toBe(true);
+    expect(commentPermissions({ agentId: null, userId: 'u1' }, anon).canDelete).toBe(true);
     expect(commentPermissions(anonymous, user('u1', 'viewer'))).toEqual({ canEdit: false, canDelete: false });
     expect(commentPermissions(anonymous, undefined)).toEqual({ canEdit: false, canDelete: false });
   });

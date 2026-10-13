@@ -21,13 +21,13 @@ export function commentAuthorName(c: Pick<Comment, 'agentId' | 'agentName' | 'us
 
 /**
  * What the viewer may do with a comment. Own = written by the same named user, or by the anonymous local owner when
- * nobody is signed in (agent comments are never own). Admins may also delete any comment; viewers change nothing.
+ * nobody is signed in (agent comments are never own). Admins (and the anonymous local owner) may also delete any comment; viewers change nothing.
  */
 export function commentPermissions(c: Pick<Comment, 'agentId' | 'userId'>, me: AuthMe | undefined): { canEdit: boolean; canDelete: boolean } {
   if (!me || me.user?.role === 'viewer') return { canEdit: false, canDelete: false };
   const meId = me.user?.id ?? null;
   const own = c.agentId === null && c.userId === meId;
-  return { canEdit: own, canDelete: own || me.user?.role === 'admin' };
+  return { canEdit: own, canDelete: own || me.user === null || me.user.role === 'admin' };
 }
 
 export interface CommentItemProps {
