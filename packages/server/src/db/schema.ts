@@ -17,6 +17,7 @@ import {
   VIEW_TABS,
   SUBTASK_MODELS,
   SUBTASK_STATUSES,
+  TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
   type AgentCleanup,
   type DodCheck,
@@ -505,6 +506,31 @@ export const taskDependencies = sqliteTable(
     primaryKey({ columns: [t.taskId, t.dependsOnTaskId] }),
     check('task_dependencies_no_self', sql`${t.taskId} <> ${t.dependsOnTaskId}`),
     index('task_dependencies_dep_idx').on(t.dependsOnTaskId),
+  ],
+);
+
+/**
+ * Non-blocking relation between two tasks of one project (CONTRACT "Task relations"). `relates`: taskId is the side it
+ * was created from; `duplicates`: taskId is the duplicate and relatedTaskId the original. One relation per unordered
+ * pair (enforced by the relations service); hidden while either end is in the trash, cascades on purge.
+ */
+export const taskRelations = sqliteTable(
+  'task_relations',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    relatedTaskId: text('related_task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: TASK_RELATION_KINDS }).notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.relatedTaskId] }),
+    check('task_relations_no_self', sql`${t.taskId} <> ${t.relatedTaskId}`),
+    check('task_relations_kind', sql`${t.kind} IN ('relates', 'duplicates')`),
+    index('task_relations_related_idx').on(t.relatedTaskId),
   ],
 );
 

@@ -268,6 +268,7 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'task.linked': 'linked',
   'task.unlinked': 'unlinked',
   'task.dependencies_changed': 'dependencies',
+  'task.relations_changed': 'relations',
   'subtask.created': 'new subtasks',
   'subtask.updated': 'subtask edits',
   'subtask.deleted': 'deleted subtasks',

@@ -57,6 +57,7 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     activity: [],
     blockedByTasks: [],
     blocks: [],
+    relations: [],
     questions: [],
     ...over,
   } as TaskDetail;
@@ -198,6 +199,13 @@ describe('PropertyCard', () => {
   it('renders the GitHub row from the slot', () => {
     expect(card(task(), { github: <span>owner/repo#138</span> })).toContain('owner/repo#138');
     expect(card(task())).not.toContain('GitHub issue');
+  });
+
+  it('renders the Related row', () => {
+    const html = card(task({ relations: [{ id: 'r1', title: 'Twin', status: 'todo', relation: 'relates', createdAt: '2026-10-08T00:00:00.000Z' }] }));
+    expect(html).toContain('Related');
+    expect(html).toContain('Twin');
+    expect(card(task())).toContain('Related');
   });
 
   it('renders the Parent row: parent link with remove, or none, plus Set parent', () => {

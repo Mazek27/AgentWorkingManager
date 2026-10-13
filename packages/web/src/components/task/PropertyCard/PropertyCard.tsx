@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatMinutes, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type Status, type TaskDetail, type TaskLabelRef, type TaskRef } from '@awm/shared';
+import { formatMinutes, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -18,6 +18,7 @@ import { labelOptions } from '@/lib/tasks/labels';
 import { STATUS_STYLE } from '@/lib/tasks/status';
 import { AssigneeValue } from './AssigneeValue';
 import { BlockedByValue } from './BlockedByValue';
+import { RelationsValue } from '@/components/task/RelationsValue';
 import { ParentValue } from './ParentValue';
 import { PropertyRow } from './PropertyRow';
 import { TaskLink } from './TaskLink';
@@ -50,6 +51,10 @@ export interface PropertyCardProps {
   onUnassign: () => void;
   onAddDependency: (id: string) => void;
   onRemoveDependency: (id: string) => void;
+  /** Tasks that can be related to this one (not this task, not already related). */
+  relationCandidates?: readonly TaskRef[];
+  onAddRelation?: (kind: TaskRelationKind, id: string) => void;
+  onRemoveRelation?: (id: string) => void;
   onMilestoneChange: (id: string | null) => void;
   /** The project's custom field definitions (live ones get a row each, after Labels). */
   fields?: readonly CustomField[];
@@ -76,7 +81,7 @@ function taskLabelOptions(labels: readonly Label[], current: readonly TaskLabelR
 /**
  * Task properties in the aside of the task page (spec 3.6): Status select, Priority select, Estimate select (+ Actual time), Due date
  * (date input + Clear, with the due chip while open and dated), Assignee (+ Unassign), Blocked by
- * (+ Add dependency), Blocks, Milestone, Labels (chips + multi-select), GitHub issue and Updated, as rows divided by hairlines. Pure: every
+ * (+ Add dependency), Blocks, Related (relates to / duplicate chips + add), Milestone, Labels (chips + multi-select), GitHub issue and Updated, as rows divided by hairlines. Pure: every
  * change goes through a callback, so it renders statically in tests.
  */
 export function PropertyCard({
@@ -96,6 +101,9 @@ export function PropertyCard({
   onUnassign,
   onAddDependency,
   onRemoveDependency,
+  relationCandidates = [],
+  onAddRelation,
+  onRemoveRelation,
   onMilestoneChange,
   onLabelsChange,
   fields = [],
@@ -191,6 +199,16 @@ export function PropertyCard({
           </div>
         </PropertyRow>
       )}
+
+      <PropertyRow label={label('Related')} align="start">
+        <RelationsValue
+          task={task}
+          candidates={relationCandidates}
+          pending={pending}
+          onAdd={(kind, id) => onAddRelation?.(kind, id)}
+          onRemove={(id) => onRemoveRelation?.(id)}
+        />
+      </PropertyRow>
 
       {showMilestone && (
         <PropertyRow label={label('Milestone', 'task-milestone')}>

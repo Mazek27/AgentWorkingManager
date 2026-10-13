@@ -36,6 +36,10 @@ import {
   ReleaseTaskInput,
   RestoreTaskInput,
   CloneTaskInput,
+  LinkTasksInput,
+  MAX_RELATION_TARGETS,
+  TaskRelationKindSchema,
+  UnlinkTasksInput,
   SetProjectNotesInput,
   MilestoneName,
   ScheduleName,
@@ -247,7 +251,7 @@ const projectIdField = { projectId: Id.describe('Your projectId from register_ag
 const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
 export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
-  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions } =
+  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions, relations } =
     services;
   /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
   const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
@@ -678,6 +682,67 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         const input = CloneTaskInput.parse(rest);
         const detail = tasks.clone(taskId, input, actorOf(agentId));
         return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
+      }),
+  );
+
+  const relationTargets = z
+    .array(Id)
+    .min(1)
+    .max(MAX_RELATION_TARGETS)
+    .describe(`Task ids of the same project (1-${MAX_RELATION_TARGETS}).`);
+
+  // Targets take task keys too (CONTRACT "Task keys") and pass the same access check as `taskId` (CONTRACT "Project
+  // access"): a task of a project the user cannot see answers "not found" like an unknown id.
+  const relationTargetIds = (targets: string[]): string[] =>
+    targets.map((t) => {
+      const id = tasks.resolveRef(t);
+      access.assertResource('task', id);
+      return id;
+    });
+
+  register(
+    'link_tasks',
+    {
+      title: 'Link tasks',
+      description:
+        'Record a non-blocking relation between tasks of the same project: kind "relates" (symmetric, any number of ' +
+        'targets) or "duplicates" (taskId is a duplicate of the single target, the original; close: true also sets ' +
+        'taskId to done, subject to the review gate). Both tasks show it (get_task relations). Not for ordering (use ' +
+        'blockedBy) and not for files/commits (use add_links). Linking an already-related pair with another kind ' +
+        'fails: unlink_tasks first. Returns { taskId, relations, added, removed, closed }.',
+      inputSchema: {
+        taskId: Id,
+        kind: TaskRelationKindSchema.describe(
+          '"relates" (symmetric) or "duplicates" (taskId duplicates the single target, the original).',
+        ),
+        targets: relationTargets,
+        close: z
+          .boolean()
+          .optional()
+          .describe('Only with "duplicates": also set taskId to done in the same call.'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const input = LinkTasksInput.parse({ ...rest, targets: relationTargetIds(rest.targets) });
+        return relations.link(taskId, input, actorOf(agentId));
+      }),
+  );
+
+  register(
+    'unlink_tasks',
+    {
+      title: 'Unlink tasks',
+      description:
+        'Remove the relation (any kind, either direction) between taskId and each target; targets without one are ' +
+        "ignored. Returns the task's remaining relations ({ taskId, relations, added, removed, closed }).",
+      inputSchema: { taskId: Id, targets: relationTargets, ...agentIdField },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const input = UnlinkTasksInput.parse({ ...rest, targets: relationTargetIds(rest.targets) });
+        return relations.unlink(taskId, input, actorOf(agentId));
       }),
   );
 
