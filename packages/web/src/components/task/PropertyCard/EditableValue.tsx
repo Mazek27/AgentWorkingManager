@@ -104,7 +104,7 @@ export function EditableValue({ id, name, children, editor, disabled = false }: 
   };
 
   return (
-    <span ref={box} className="inline-flex min-w-0 justify-end" onKeyDown={onKeyDown} onBlur={onBlur}>
+    <span ref={box} className="-my-1.5 inline-flex min-w-0 justify-end" onKeyDown={onKeyDown} onBlur={onBlur}>
       {typeof editor === 'function' ? editor(() => close(true)) : editor}
     </span>
   );
