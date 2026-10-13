@@ -159,6 +159,7 @@ export function KanbanBoard({
           projectId={projectId}
           group={group}
           tasks={tasks}
+          workerRuns={workerRuns}
           taskIndex={taskIndex}
           agents={agents}
           labels={labels}
