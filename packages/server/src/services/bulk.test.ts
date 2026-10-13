@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ServerEvent } from '@awm/shared';
+import { BulkUpdateTasksInput, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -57,6 +57,28 @@ describe('tasks.bulkUpdate', () => {
     expect(events.filter((e) => e.type === 'task.changed').map((e) => (e as { taskId?: string }).taskId)).toEqual(
       expect.arrayContaining([a.id, b.id]),
     );
+  });
+
+  it('sets and clears dueDate per task with task.updated {changed, before}; a task already on the date is a no-op', () => {
+    const { project } = setup();
+    const a = svc.tasks.create({ projectId: project.id, title: 'A', dueDate: '2026-10-20' });
+    const b = svc.tasks.create({ projectId: project.id, title: 'B' });
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', dueDate: '2026-11-01' });
+    const set = svc.tasks.bulkUpdate(project.id, { ids: [a.id, b.id, c.id], patch: { dueDate: '2026-11-01' } });
+    expect(set.changed).toEqual([a.id, b.id]);
+    for (const id of [a.id, b.id, c.id]) expect(svc.tasks.mustGet(id).dueDate).toBe('2026-11-01');
+    expect(svc.tasks.mustGet(a.id).activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['dueDate'], before: { dueDate: '2026-10-20' } } });
+    expect(svc.tasks.mustGet(b.id).activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['dueDate'], before: { dueDate: null } } });
+    expect(svc.tasks.mustGet(c.id).activity.filter((x) => x.type === 'task.updated')).toHaveLength(0);
+    const cleared = svc.tasks.bulkUpdate(project.id, { ids: [a.id, b.id], patch: { dueDate: null } });
+    expect(cleared.changed).toEqual([a.id, b.id]);
+    for (const id of [a.id, b.id]) expect(svc.tasks.mustGet(id).dueDate).toBeNull();
+    expect(svc.tasks.mustGet(a.id).activity[0]).toMatchObject({ payload: { changed: ['dueDate'], before: { dueDate: '2026-11-01' } } });
+  });
+
+  it('rejects an invalid dueDate in the BulkUpdateTasksInput schema', () => {
+    expect(BulkUpdateTasksInput.safeParse({ ids: ['x'], patch: { dueDate: '2026-13-40' } }).success).toBe(false);
+    expect(BulkUpdateTasksInput.safeParse({ ids: ['x'], patch: { dueDate: null } }).success).toBe(true);
   });
 
   it('leaves out a task the patch does not change', () => {

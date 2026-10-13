@@ -71,9 +71,16 @@ describe('filterCounts / filterAgents', () => {
   const all = [live, idle, stale, agent('worktree-ui', 30_000), agent('docs-writer', 5 * MIN)];
 
   it('counts per filter, live + idle + stale summing to all', () => {
-    expect(filterCounts(all, NOW)).toEqual({ all: 5, live: 2, idle: 2, stale: 1 });
-    expect(filterCounts([], NOW)).toEqual({ all: 0, live: 0, idle: 0, stale: 0 });
-    expect(AGENT_FILTERS.map((f) => f.id)).toEqual(['all', 'live', 'idle', 'stale']);
+    expect(filterCounts(all, NOW)).toEqual({ all: 5, live: 2, idle: 2, stale: 1, paused: 0 });
+    expect(filterCounts([], NOW)).toEqual({ all: 0, live: 0, idle: 0, stale: 0, paused: 0 });
+    expect(AGENT_FILTERS.map((f) => f.id)).toEqual(['all', 'live', 'idle', 'stale', 'paused']);
+    const paused = [
+      { ...all[0]!, pausedAt: '2026-10-13T08:00:00.000Z', stopRequestedAt: null },
+      { ...all[1]!, pausedAt: null, stopRequestedAt: '2026-10-13T08:00:00.000Z' },
+      ...all.slice(2),
+    ];
+    expect(filterCounts(paused, NOW).paused).toBe(2);
+    expect(filterAgents(paused, 'paused', NOW)).toHaveLength(2);
   });
 
   it('filters by the same rule', () => {

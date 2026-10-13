@@ -141,6 +141,18 @@ function describe(a: Activity): string {
       const name = str(p.name) || 'an agent';
       return str(p.to) ? `set the role of ${name} to ${str(p.to)}` : `cleared the role of ${name}`;
     }
+    case 'agent.paused':
+      return `paused ${str(p.name) || 'an agent'}${str(p.reason) ? `: ${truncate(str(p.reason))}` : ''}`;
+    case 'agent.unpaused':
+      return `resumed ${str(p.name) || 'an agent'}`;
+    case 'agent.stop_requested':
+      return `asked ${str(p.name) || 'an agent'} to stop${str(p.reason) ? `: ${truncate(str(p.reason))}` : ''}`;
+    case 'agent.stop_cancelled':
+      return `cancelled the stop request of ${str(p.name) || 'an agent'}`;
+    case 'agent.stop_acknowledged': {
+      const n = Array.isArray(p.releasedTaskIds) ? p.releasedTaskIds.length : 0;
+      return `stopped${n > 0 ? ` (released ${countLabel(n, 'task')})` : ''}`;
+    }
     case 'task.orphaned':
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'question.asked':
@@ -153,6 +165,25 @@ function describe(a: Activity): string {
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
       return `sent the task back from review: ${truncate(str(p.comment))}`;
+    case 'task.relations_changed': {
+      const list = (v: unknown): { title: string; relation: string }[] =>
+        Array.isArray(v) ? v.map((c) => ({ title: str((c as { title?: unknown })?.title), relation: str((c as { relation?: unknown })?.relation) })) : [];
+      const added = list(p.added);
+      const removed = list(p.removed);
+      if (added.length + removed.length === 0) return 'changed relations';
+      if (added.length + removed.length === 1) {
+        if (removed.length === 1) return `removed relation to "${removed[0]!.title}"`;
+        const a = added[0]!;
+        if (a.relation === 'duplicates') return `marked as duplicate of "${a.title}"`;
+        if (a.relation === 'duplicatedBy') return `"${a.title}" marked as a duplicate of this task`;
+        return `related to "${a.title}"`;
+      }
+      const parts = [
+        added.length > 0 ? `added ${countLabel(added.length, 'relation')}` : '',
+        removed.length > 0 ? `removed ${removed.length}` : '',
+      ].filter(Boolean);
+      return parts.join(', ');
+    }
     case 'message.posted':
       return `→ ${str(p.toName) || (p.toAgentId ? 'an agent' : 'everyone')}: "${truncate(str(p.text))}"`;
     case 'links.changed':
@@ -357,6 +388,8 @@ export function activityTone(a: Pick<Activity, 'type' | 'payload'>): ActivityTon
       return 'purple';
     case 'task.orphaned':
     case 'agent.stale':
+    case 'agent.paused':
+    case 'agent.stop_requested':
       return 'amber';
     default:
       return 'neutral';

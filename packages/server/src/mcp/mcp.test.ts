@@ -109,6 +109,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'get_project_notes',
         'clone_task',
         'complete_sprint',
+        'link_tasks',
+        'unlink_tasks',
         'get_task',
         'list_decisions',
         'list_documents',
@@ -1964,6 +1966,59 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('task relations', () => {
+    type LinkResult = { taskId: string; relations: { id: string; relation: string }[]; added: number; removed: number; closed: boolean };
+    const failText = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError).toBe(true);
+      return (res.content[0] as { text: string }).text;
+    };
+    const setup = async (project: string) => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: `rel-${project}`, project });
+      const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A' });
+      const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B' });
+      return { agentId, projectId, a, b };
+    };
+
+    it('link_tasks relates: both get_task results show it with their side; unlink_tasks removes it', async () => {
+      const { agentId, a, b } = await setup('rel-relates');
+      const res = await call<LinkResult>('link_tasks', { taskId: a.id, kind: 'relates', targets: [b.id], agentId });
+      expect(res).toMatchObject({ taskId: a.id, added: 1, removed: 0, closed: false });
+      expect(res.relations.map((r) => [r.id, r.relation])).toEqual([[b.id, 'relates']]);
+      const other = await call<TaskDetail>('get_task', { taskId: b.id, agentId });
+      expect(other.relations.map((r) => [r.id, r.relation])).toEqual([[a.id, 'relates']]);
+      const gone = await call<LinkResult>('unlink_tasks', { taskId: b.id, targets: [a.id], agentId });
+      expect(gone).toMatchObject({ removed: 1, relations: [] });
+      expect((await call<TaskDetail>('get_task', { taskId: a.id, agentId })).relations).toEqual([]);
+    });
+
+    it('link_tasks duplicates with close: true marks the duplicate done', async () => {
+      const { agentId, a, b } = await setup('rel-dup');
+      const res = await call<LinkResult>('link_tasks', { taskId: a.id, kind: 'duplicates', targets: [b.id], close: true, agentId });
+      expect(res).toMatchObject({ added: 1, closed: true });
+      expect(res.relations.map((r) => [r.id, r.relation])).toEqual([[b.id, 'duplicates']]);
+      const dup = await call<TaskDetail>('get_task', { taskId: a.id, agentId });
+      expect(dup.status).toBe('done');
+      const original = await call<TaskDetail>('get_task', { taskId: b.id, agentId });
+      expect(original.relations.map((r) => [r.id, r.relation])).toEqual([[a.id, 'duplicatedBy']]);
+    });
+
+    it('conflicts and invalid input come back as isError', async () => {
+      const { agentId, a, b } = await setup('rel-err');
+      expect(await failText('link_tasks', { taskId: a.id, kind: 'relates', targets: [a.id], agentId })).toBe(
+        `Task #${a.id} cannot be related to itself`,
+      );
+      await call<LinkResult>('link_tasks', { taskId: a.id, kind: 'relates', targets: [b.id], agentId });
+      expect(await failText('link_tasks', { taskId: a.id, kind: 'duplicates', targets: [b.id], agentId })).toMatch(
+        /already related .*unlink_tasks first/,
+      );
+      expect(await failText('link_tasks', { taskId: a.id, kind: 'relates', targets: [b.id], close: true, agentId })).toMatch(
+        /Invalid input/,
+      );
+      expect(await failText('unlink_tasks', { taskId: 'nope', targets: [b.id], agentId })).toBe('Task not found: nope');
+    });
+  });
+
   describe('parent tasks (epics)', () => {
     const failText = async (name: string, args: Record<string, unknown>) => {
       const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
@@ -2476,5 +2531,66 @@ describe('MCP and project access', () => {
       await c.close();
       await server.close();
     }
+  });
+});
+
+describe('agent pause and stop over MCP', () => {
+  const raw = async (name: string, args: Record<string, unknown>) =>
+    (await client.callTool({ name, arguments: args })) as CallToolResult;
+  const firstText = (res: CallToolResult) => (res.content[0] as { text: string }).text;
+
+  it('results carry agentControl while paused; claim and create with agentId fail; release and notes work', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'pausable', project: 'pause-mcp' });
+    expect(reg).toMatchObject({ paused: false, pauseReason: null, stopRequested: false, stopReason: null });
+    const { agentId, projectId } = reg;
+    const task = services.tasks.create({ projectId, title: 'Held' });
+    const held = await call<TaskDetail & { agentControl?: unknown }>('claim_task', { taskId: task.id, agentId });
+    expect(held.agentControl).toBeUndefined();
+
+    services.agents.setPaused(agentId, true, 'wrong branch', undefined);
+    const reread = await raw('get_task', { taskId: task.id, agentId });
+    expect(reread.isError).toBeFalsy();
+    expect((reread.structuredContent as { agentControl: unknown }).agentControl).toEqual({
+      paused: true,
+      pauseReason: 'wrong branch',
+      pausedBy: null,
+    });
+    expect(firstText(reread)).toMatch(/^AWM: you are PAUSED \(wrong branch\)/);
+    // The JSON mirror of structuredContent follows the notice.
+    expect(JSON.parse((reread.content[1] as { text: string }).text)).toEqual(reread.structuredContent);
+
+    const again = await call<RegisterAgentResult>('register_agent', { name: 'pausable', project: 'pause-mcp' });
+    expect(again).toMatchObject({ paused: true, pauseReason: 'wrong branch', stopRequested: false });
+
+    const other = services.tasks.create({ projectId, title: 'Other' });
+    const claim = await raw('claim_task', { taskId: other.id, agentId });
+    expect(claim.isError).toBe(true);
+    expect(JSON.stringify(claim.content)).toContain('is paused: wrong branch');
+    expect(firstText(claim)).toContain('AWM: you are PAUSED');
+    expect((await raw('create_task', { projectId, title: 'Mine', agentId })).isError).toBe(true);
+
+    expect((await raw('add_note', { taskId: task.id, agentId, text: 'pausing here' })).isError).toBeFalsy();
+    const released = await raw('release_task', { taskId: task.id, agentId, note: 'paused by the human' });
+    expect(released.isError).toBeFalsy();
+    expect(released.structuredContent).toMatchObject({ status: 'todo', agentControl: { paused: true } });
+
+    services.agents.setPaused(agentId, false, null, undefined);
+    const resumed = await raw('get_task', { taskId: task.id, agentId });
+    expect((resumed.structuredContent as { agentControl?: unknown }).agentControl).toBeUndefined();
+    expect(resumed.content).toHaveLength(1);
+  });
+
+  it('a stop request wins over a pause; register_agent reports it', async () => {
+    const { agentId } = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
+    services.agents.setPaused(agentId, true, null, undefined);
+    services.agents.requestStop(agentId, 'done for today', undefined);
+    const res = await raw('read_messages', { agentId });
+    expect((res.structuredContent as { agentControl: unknown }).agentControl).toEqual({
+      stopRequested: true,
+      stopReason: 'done for today',
+    });
+    expect(firstText(res)).toContain('asked you to STOP (done for today)');
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
+    expect(reg).toMatchObject({ paused: true, stopRequested: true, stopReason: 'done for today' });
   });
 });

@@ -940,10 +940,41 @@ CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members(user_id);
 `,
   },
   {
+    // Task relations (CONTRACT "Task relations"): non-blocking "relates" (symmetric) and "duplicates" (task_id is the
+    // duplicate, related_task_id the original) links between two tasks of one project. One relation per unordered pair
+    // is enforced by the relations service. Additive (expand-safe): a new table plus an index, no backfill; old servers
+    // ignore it.
+    id: '0046_task_relations',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_relations (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  related_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('relates', 'duplicates')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, related_task_id),
+  CHECK (task_id <> related_task_id)
+);
+CREATE INDEX IF NOT EXISTS task_relations_related_idx ON task_relations(related_task_id);
+`,
+  },
+  {
+    // Agent pause / stop (CONTRACT "Agent pause and stop"): a human pauses an agent (no new work until resumed) or asks
+    // it to stop (release its task and end the turn). paused_by is the user name (denormalised). Additive (expand-safe):
+    // nullable columns, no backfill; old servers ignore them.
+    id: '0047_agent_pause_stop',
+    sql: `
+ALTER TABLE agents ADD COLUMN paused_at TEXT;
+ALTER TABLE agents ADD COLUMN pause_reason TEXT;
+ALTER TABLE agents ADD COLUMN paused_by TEXT;
+ALTER TABLE agents ADD COLUMN stop_requested_at TEXT;
+ALTER TABLE agents ADD COLUMN stop_reason TEXT;
+`,
+  },
+  {
     // Sprints (CONTRACT "Sprints"): time-boxed iterations per project (planned -> active -> completed) and the task's
     // sprint (NULL = backlog). Additive (expand-safe): a new table, a nullable FK column and indexes; old servers ignore
     // them and their inserts leave sprint_id NULL. The partial unique index allows one active sprint per project.
-    id: '0046_sprints',
+    id: '0048_sprints',
     sql: `
 CREATE TABLE IF NOT EXISTS sprints (
   id TEXT PRIMARY KEY,
