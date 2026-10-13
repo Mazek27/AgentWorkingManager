@@ -1,5 +1,5 @@
 import { NOTIFY_KINDS } from '@awm/shared';
-import type { NotificationSpec, NotifyKind } from '@awm/shared';
+import type { InAppNotification, NotificationSpec, NotifyKind } from '@awm/shared';
 
 /**
  * Desktop notifications: preferences and coalescing (no React, no DOM globals unless passed in). The kind rules and
@@ -7,7 +7,7 @@ import type { NotificationSpec, NotifyKind } from '@awm/shared';
  * wires this to the SSE stream and the Notification API.
  */
 
-export { NOTIFY_KINDS, NOTIFY_KIND_LABELS, NOTIFY_RULES, classify } from '@awm/shared';
+export { BROWSER_NOTIFY_KINDS, NOTIFY_KINDS, NOTIFY_KIND_LABELS, NOTIFY_RULES, classify } from '@awm/shared';
 export type { ClassifyOptions, NotificationSpec, NotifyKind } from '@awm/shared';
 
 export const NOTIFY_PREFS_KEY = 'awm.notifications.v1';
@@ -28,7 +28,17 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   onlyWhenHidden: true,
   sound: false,
   push: false,
-  kinds: { needsInput: true, blocked: true, done: true, inReview: true, agentRegistered: true, orphaned: false, agentStale: false },
+  kinds: {
+    needsInput: true,
+    blocked: true,
+    done: true,
+    inReview: true,
+    agentRegistered: true,
+    orphaned: false,
+    agentStale: false,
+    // Router-only (signed-in users); `classify` never produces it, so the browser path keeps it off.
+    statusChanged: false,
+  },
 };
 
 export type PrefsStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -158,4 +168,37 @@ export function shouldShow(
   env: { support: NotifySupport; background: boolean },
 ): boolean {
   return prefs.enabled && env.support === 'granted' && prefs.kinds[kind] && (!prefs.onlyWhenHidden || env.background);
+}
+
+/**
+ * Whether a router notification (signed-in user) is shown as a desktop toast. The server already applied the user's
+ * kind and project settings, so the local per-kind switches are ignored; `enabled` and `onlyWhenHidden` still apply.
+ */
+export function shouldShowRouted(prefs: NotificationPrefs, env: { support: NotifySupport; background: boolean }): boolean {
+  return prefs.enabled && env.support === 'granted' && (!prefs.onlyWhenHidden || env.background);
+}
+
+/** Browser tag of a feed row: the one Web Push uses (`awm-<activity id>`), so a toast and a push dedupe. */
+export const notificationTag = (n: Pick<InAppNotification, 'id' | 'activityId'>): string => `awm-${n.activityId ?? n.id}`;
+
+/** The desktop notification of a feed row (merged with others of the same kind and task by the coalescer). */
+export function specFromNotification(n: InAppNotification): NotificationSpec {
+  const item = n.body.split('\n')[0] || n.title;
+  return {
+    kind: n.kind,
+    title: n.title,
+    body: n.body,
+    tag: notificationTag(n),
+    url: n.url,
+    groupKey: `${n.kind}|${n.taskId ?? n.projectId}`,
+    item,
+    plural: (count) => `${count} notifications: ${n.title}`,
+  };
+}
+
+/** Unread rows that were not shown yet, oldest first; every row's id is added to `seen`. */
+export function takeNewNotifications(rows: readonly InAppNotification[], seen: Set<string>): InAppNotification[] {
+  const fresh = rows.filter((r) => r.readAt === null && !seen.has(r.id));
+  for (const r of rows) seen.add(r.id);
+  return fresh.reverse();
 }

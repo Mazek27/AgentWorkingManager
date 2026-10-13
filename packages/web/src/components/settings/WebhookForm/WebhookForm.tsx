@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { WEBHOOK_FORMATS } from '@awm/shared';
 import type { Webhook, WebhookFormat } from '@awm/shared';
-import { useCreateWebhook, useUpdateWebhook } from '@/api/queries';
+import { useCreateWebhook, useMe, useUpdateWebhook } from '@/api/queries';
 import {
   FORMAT_HINTS,
   FORMAT_LABELS,
@@ -20,6 +20,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { Toggle } from '@/components/ui/Toggle';
 import { EventsField } from './EventsField';
 import { HeadersField } from './HeadersField';
 import { SecretField } from './SecretField';
@@ -42,6 +43,7 @@ export function WebhookForm({ projectId, webhook, onDone }: WebhookFormProps) {
   const editing = !!webhook;
   const [s, setState] = useState<WebhookFormState>(() => (webhook ? formFromWebhook(webhook) : emptyForm()));
   const [touched, setTouched] = useState(false);
+  const signedIn = !!useMe().data?.user;
   const create = useCreateWebhook(projectId);
   const update = useUpdateWebhook(projectId);
   const mutation = editing ? update : create;
@@ -92,15 +94,25 @@ export function WebhookForm({ projectId, webhook, onDone }: WebhookFormProps) {
         hint={
           <>
             {FORMAT_HINTS[s.format]}
-            {!editing && s.format !== 'json' && ' Preset: status changes to done / blocked and questions.'}
+            {!editing && !s.personal && s.format !== 'json' && ' Preset: status changes to done / blocked and questions.'}
           </>
         }
       >
         <Select id="wh-format" value={s.format} onValueChange={setFormat} options={FORMAT_OPTIONS} />
       </FormField>
 
-      <EventsField s={s} set={set} />
-      {s.events.some(isStatusEvent) && <StatusFilterField s={s} set={set} />}
+      {!editing && signedIn && (
+        <div className="space-y-1">
+          <Toggle pressed={s.personal} variant="button" onPressedChange={(personal) => set({ personal })}>
+            Personal (only my notifications)
+          </Toggle>
+          {s.personal && (
+            <p className="text-xs text-muted">Receives only the notifications routed to you, as configured in your notification settings.</p>
+          )}
+        </div>
+      )}
+      {!s.personal && <EventsField s={s} set={set} />}
+      {!s.personal && s.events.some(isStatusEvent) && <StatusFilterField s={s} set={set} />}
       <SecretField s={s} set={set} webhook={webhook} />
       <HeadersField s={s} set={set} webhook={webhook} />
 

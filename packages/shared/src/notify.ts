@@ -1,12 +1,22 @@
 import { z } from 'zod';
-import type { ActivityHint, ServerEvent, Status } from './index.js';
+import type { Activity, ActivityHint, ServerEvent, Status } from './index.js';
 
 /**
- * Notification rules shared by the browser (desktop notifications from the live feed, `web/lib/inbox/notify.ts`) and the
- * server (Web Push, CONTRACT "Web Push"): which `activity.added` events notify, under which kind, with which text.
+ * Notification rules shared by the browser (desktop notifications from the live feed, `web/lib/inbox/notify.ts`), the
+ * server's legacy Web Push path (CONTRACT "Web Push") and the server's notification router (CONTRACT "Watchers and
+ * notifications"): which activity rows notify, under which kind, with which text.
  */
 
-export const NOTIFY_KINDS = ['needsInput', 'blocked', 'done', 'inReview', 'agentRegistered', 'orphaned', 'agentStale'] as const;
+export const NOTIFY_KINDS = [
+  'needsInput',
+  'blocked',
+  'done',
+  'inReview',
+  'agentRegistered',
+  'orphaned',
+  'agentStale',
+  'statusChanged',
+] as const;
 export const NotifyKindSchema = z.enum(NOTIFY_KINDS);
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 
@@ -18,6 +28,7 @@ export const NOTIFY_KIND_LABELS: Record<NotifyKind, string> = {
   agentRegistered: 'New agent registered',
   orphaned: 'Task orphaned (its agent went stale)',
   agentStale: 'Agent went stale',
+  statusChanged: 'Task moved to To do or In progress',
 };
 
 interface Rule {
@@ -32,9 +43,13 @@ interface Rule {
   item: (h: ActivityHint) => string;
   /** Extra condition on the hint. */
   when?: (h: ActivityHint) => boolean;
+  /** Only the server's notification router uses the rule; `classify` (browser + legacy push path) skips it. */
+  routerOnly?: boolean;
 }
 
 const taskLine = (h: ActivityHint) => (h.subtaskTitle ? `${h.title ?? 'Task'} / ${h.subtaskTitle}` : (h.title ?? 'Task'));
+
+const STATUS_WORDS: Partial<Record<Status, string>> = { todo: 'To do', in_progress: 'In progress' };
 
 /** One row per notified (activity type, status); first match wins. */
 export const NOTIFY_RULES: readonly Rule[] = [
@@ -99,7 +114,21 @@ export const NOTIFY_RULES: readonly Rule[] = [
     plural: (n) => `${n} agents stale`,
     item: (h) => h.agentName ?? 'agent',
   },
+  {
+    type: 'task.status_changed',
+    kind: 'statusChanged',
+    title: 'Status changed',
+    plural: (n) => `${n} tasks changed status`,
+    item: taskLine,
+    when: (h) => h.status === 'todo' || h.status === 'in_progress',
+    routerOnly: true,
+  },
 ];
+
+/** Kinds the browser path can produce (`classify`, the bell dialog, legacy push `kinds`): router-only kinds left out. */
+export const BROWSER_NOTIFY_KINDS: readonly NotifyKind[] = NOTIFY_KINDS.filter((k) =>
+  NOTIFY_RULES.some((r) => r.kind === k && !r.routerOnly),
+);
 
 export interface NotificationSpec {
   kind: NotifyKind;
@@ -130,47 +159,331 @@ export function notifyPath(projectId: string, taskId?: string): string {
   return taskId ? `${project}/tasks/${enc(taskId)}` : project;
 }
 
-/** Whether `ev` deserves a notification, and its text. UI-originated changes (`agentName` null) never do. */
-export function classify(ev: ServerEvent, opts: ClassifyOptions = {}): NotificationSpec | null {
-  const h = ev.activity;
-  if (ev.type !== 'activity.added' || !h || h.agentName === null) return null;
-  const rule = NOTIFY_RULES.find((r) => r.type === h.type && (r.status === undefined || r.status === h.status) && (!r.when || r.when(h)));
-  if (!rule) return null;
+/** First rule matching `h`; router-only rules only when `withRouterOnly`. */
+const findRule = (h: ActivityHint, withRouterOnly: boolean) =>
+  NOTIFY_RULES.find(
+    (r) =>
+      (withRouterOnly || !r.routerOnly) &&
+      r.type === h.type &&
+      (r.status === undefined || r.status === h.status) &&
+      (!r.when || r.when(h)),
+  );
 
+/**
+ * The text of the notification for `h` under `rule`, shared by `classify` and `notificationFromActivity`.
+ * `h.agentName` is the actor (an agent, or a user's name on the router path); null = no actor line.
+ */
+function specFor(rule: Rule, h: ActivityHint, projectId: string, taskId: string | undefined, projectName?: string): NotificationSpec {
+  const actor = h.agentName;
   let main: string;
   let by: string;
   switch (h.type) {
     case 'question.asked':
       main = h.question ? `${taskLine(h)}: ${h.question}` : taskLine(h);
-      by = `asked by ${h.agentName}`;
+      by = actor ? `asked by ${actor}` : '';
       break;
     case 'agent.registered':
-      main = `${h.agentName} joined`;
+      main = `${actor ?? 'An agent'} joined`;
       by = '';
       break;
     case 'agent.stale':
-      main = `${h.agentName} stopped responding`;
+      main = `${actor ?? 'An agent'} stopped responding`;
       by = '';
       break;
     case 'task.orphaned':
       main = taskLine(h);
-      by = `${h.agentName} went stale`;
+      by = actor ? `${actor} went stale` : '';
       break;
     default:
-      main = taskLine(h);
-      by = `by ${h.agentName}`;
+      main = rule.routerOnly && h.status ? `${taskLine(h)} -> ${STATUS_WORDS[h.status] ?? h.status}` : taskLine(h);
+      by = actor ? `by ${actor}` : '';
   }
-  const meta = [by, opts.projectName].filter(Boolean).join(' · ');
+  const meta = [by, projectName].filter(Boolean).join(' · ');
   return {
     kind: rule.kind,
     title: rule.title,
     body: meta ? `${main}\n${meta}` : main,
     tag: `awm-${h.id}`,
-    url: notifyPath(ev.projectId, ev.taskId),
-    groupKey: `${rule.kind}|${ev.taskId ?? ev.projectId}`,
+    url: notifyPath(projectId, taskId),
+    groupKey: `${rule.kind}|${taskId ?? projectId}`,
     item: rule.item(h),
     plural: rule.plural,
   };
+}
+
+/**
+ * Whether `ev` deserves a notification on the browser path, and its text. UI-originated changes (`agentName` null)
+ * never do, nor do router-only kinds (`statusChanged`).
+ */
+export function classify(ev: ServerEvent, opts: ClassifyOptions = {}): NotificationSpec | null {
+  const h = ev.activity;
+  if (ev.type !== 'activity.added' || !h || h.agentName === null) return null;
+  const rule = findRule(h, false);
+  if (!rule) return null;
+  return specFor(rule, h, ev.projectId, ev.taskId, opts.projectName);
+}
+
+// ---------------------------------------------------------------------------
+// Notification router: watchers, per-user settings, in-app feed (CONTRACT "Watchers and notifications")
+// ---------------------------------------------------------------------------
+
+/** Channels a routed notification can go out on. A new channel is appended here and registered as a server adapter. */
+export const NOTIFICATION_CHANNELS = ['inApp', 'push', 'webhook'] as const;
+export const NotificationChannelSchema = z.enum(NOTIFICATION_CHANNELS);
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+
+/** Which tasks a task-scoped kind notifies about: the user's watched tasks only, or every task. */
+export const NOTIFICATION_SCOPES = ['watched', 'all'] as const;
+export const NotificationScopeSchema = z.enum(NOTIFICATION_SCOPES);
+export type NotificationScope = (typeof NOTIFICATION_SCOPES)[number];
+
+export interface NotifyKindMeta {
+  label: string;
+  /** About a task (scope `watched` / `all` applies); false = project-level, always resolved as scope `all`. */
+  taskScoped: boolean;
+  defaultScope: NotificationScope;
+  defaultChannels: readonly NotificationChannel[];
+}
+
+/** Label and router defaults per kind (what a user without settings gets). */
+export const NOTIFY_KIND_META: Record<NotifyKind, NotifyKindMeta> = {
+  needsInput: { label: NOTIFY_KIND_LABELS.needsInput, taskScoped: true, defaultScope: 'all', defaultChannels: ['inApp', 'push'] },
+  blocked: { label: NOTIFY_KIND_LABELS.blocked, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp', 'push'] },
+  done: { label: NOTIFY_KIND_LABELS.done, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
+  inReview: { label: NOTIFY_KIND_LABELS.inReview, taskScoped: true, defaultScope: 'all', defaultChannels: ['inApp', 'push'] },
+  statusChanged: { label: NOTIFY_KIND_LABELS.statusChanged, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
+  orphaned: { label: NOTIFY_KIND_LABELS.orphaned, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
+  agentRegistered: { label: NOTIFY_KIND_LABELS.agentRegistered, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
+  agentStale: { label: NOTIFY_KIND_LABELS.agentStale, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
+};
+
+const uniq = <T>(list: T[]): T[] => [...new Set(list)];
+
+/** One kind's setting: the channels it notifies on and, for task-scoped kinds, which tasks (missing = the default). */
+export const NotificationKindSettingSchema = z.object({
+  channels: z.array(NotificationChannelSchema).max(NOTIFICATION_CHANNELS.length * 2).transform(uniq),
+  scope: NotificationScopeSchema.optional(),
+});
+export type NotificationKindSetting = z.infer<typeof NotificationKindSettingSchema>;
+
+/** A user's global settings (`PUT /api/me/notification-settings`); a missing kind = its default. */
+export const NotificationSettingsSchema = z.object({
+  kinds: z.partialRecord(NotifyKindSchema, NotificationKindSettingSchema),
+});
+export type NotificationSettings = z.output<typeof NotificationSettingsSchema>;
+
+/** A per-project override (`PUT /api/me/notification-settings/projects/:projectId`): a kind set here replaces the global entry. */
+export const ProjectNotificationOverrideSchema = NotificationSettingsSchema.extend({
+  /** Nothing from this project notifies the user. */
+  muted: z.boolean().default(false),
+});
+export type ProjectNotificationOverride = z.output<typeof ProjectNotificationOverrideSchema>;
+/** Request body as sent (`muted` optional). */
+export type ProjectNotificationOverrideInput = z.input<typeof ProjectNotificationOverrideSchema>;
+
+/** `GET /api/me/notification-settings`. `defaults` lists every kind (NOTIFY_KIND_META). */
+export const MyNotificationSettingsSchema = z.object({
+  global: NotificationSettingsSchema,
+  projects: z.array(z.object({ projectId: z.string(), override: ProjectNotificationOverrideSchema })),
+  defaults: NotificationSettingsSchema,
+});
+export type MyNotificationSettings = z.output<typeof MyNotificationSettingsSchema>;
+
+/** The defaults of every kind as one NotificationSettings document (scope only on task-scoped kinds). */
+export function defaultNotificationSettings(): NotificationSettings {
+  const kinds: NotificationSettings['kinds'] = {};
+  for (const kind of NOTIFY_KINDS) {
+    const meta = NOTIFY_KIND_META[kind];
+    kinds[kind] = { channels: [...meta.defaultChannels], ...(meta.taskScoped ? { scope: meta.defaultScope } : {}) };
+  }
+  return { kinds };
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Reads a stored settings document (`user_notification_settings.settings`: a JSON string or the parsed value)
+ * leniently. Never throws: invalid JSON or shapes give empty settings; unknown kinds, unknown channels and a bad scope
+ * are dropped (so a rollback to a server with fewer kinds or channels keeps reading). Works for global documents too
+ * (`muted` is then false).
+ */
+export function parseStoredNotificationSettings(raw: unknown): ProjectNotificationOverride {
+  let data: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = undefined;
+    }
+  }
+  const doc = isPlainObject(data) ? data : {};
+  const kinds: NotificationSettings['kinds'] = {};
+  if (isPlainObject(doc.kinds)) {
+    for (const [key, value] of Object.entries(doc.kinds)) {
+      const kind = NotifyKindSchema.safeParse(key);
+      if (!kind.success || !isPlainObject(value) || !Array.isArray(value.channels)) continue;
+      const channels = uniq(value.channels.filter((c): c is NotificationChannel => NotificationChannelSchema.safeParse(c).success));
+      const scope = NotificationScopeSchema.safeParse(value.scope);
+      kinds[kind.data] = { channels, ...(scope.success ? { scope: scope.data } : {}) };
+    }
+  }
+  return { kinds, muted: doc.muted === true };
+}
+
+export interface EffectiveNotificationSetting {
+  channels: NotificationChannel[];
+  scope: NotificationScope;
+  muted: boolean;
+}
+
+/**
+ * The setting that applies to `kind` for one user in one project. Per kind, the override's entry replaces the global
+ * entry, which replaces the default (NOTIFY_KIND_META); an entry without `scope` uses the default scope; project-level
+ * kinds always resolve to scope `all`. `muted` comes from the override (false without one).
+ */
+export function effectiveNotificationSetting(
+  kind: NotifyKind,
+  global?: Pick<NotificationSettings, 'kinds'> | null,
+  override?: (Pick<NotificationSettings, 'kinds'> & { muted?: boolean }) | null,
+): EffectiveNotificationSetting {
+  const meta = NOTIFY_KIND_META[kind];
+  const entry = override?.kinds[kind] ?? global?.kinds[kind];
+  const channels = entry ? [...entry.channels] : [...meta.defaultChannels];
+  const scope: NotificationScope = meta.taskScoped ? (entry?.scope ?? meta.defaultScope) : 'all';
+  return { channels, scope, muted: override?.muted === true };
+}
+
+/** Why a user got a notification: addressed to them, a task they watch, or a kind they take for all tasks. */
+export const NOTIFICATION_REASONS = ['direct', 'watching', 'subscribed'] as const;
+export const NotificationReasonSchema = z.enum(NOTIFICATION_REASONS);
+export type NotificationReason = (typeof NOTIFICATION_REASONS)[number];
+
+/** One in-app notification (a row of the user's feed). */
+export const NotificationSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  taskId: z.string().nullable(),
+  subtaskId: z.string().nullable(),
+  activityId: z.string().nullable(),
+  kind: NotifyKindSchema,
+  reason: NotificationReasonSchema,
+  title: z.string(),
+  body: z.string(),
+  /** In-app path opened on click. */
+  url: z.string(),
+  actorName: z.string().nullable(),
+  createdAt: z.string(),
+  /** When the user marked it read; null = unread. */
+  readAt: z.string().nullable(),
+});
+/** Named `InAppNotification` so it never shadows the DOM `Notification` in the web app. */
+export type InAppNotification = z.infer<typeof NotificationSchema>;
+
+/** `GET /api/me/notifications`: newest first; `nextBefore` = the id to pass as `before` for the next page, null = end. */
+export const NotificationFeedSchema = z.object({
+  notifications: z.array(NotificationSchema),
+  unreadCount: z.number().int(),
+  nextBefore: z.string().nullable(),
+});
+export type NotificationFeed = z.infer<typeof NotificationFeedSchema>;
+
+/** Max page size of `GET /api/me/notifications`. */
+export const NOTIFICATION_FEED_LIMIT_MAX = 100;
+
+const blankAsAbsent = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+/** `GET /api/me/notifications?unread=1&limit=50&before=<id>`. */
+export const NotificationFeedQuery = z.object({
+  unread: z.preprocess(blankAsAbsent, z.stringbool().optional()),
+  limit: z.preprocess(blankAsAbsent, z.coerce.number().int().min(1).max(NOTIFICATION_FEED_LIMIT_MAX).default(50)),
+  before: z.preprocess(blankAsAbsent, z.string().min(1).optional()),
+});
+export type NotificationFeedQuery = z.infer<typeof NotificationFeedQuery>;
+
+/** Max ids per `POST /api/me/notifications/read`. */
+export const MARK_NOTIFICATIONS_READ_MAX = 200;
+
+/** `POST /api/me/notifications/read`: these ids, or every unread notification. */
+export const MarkNotificationsReadInput = z.union([
+  z.object({ ids: z.array(z.string().min(1)).min(1).max(MARK_NOTIFICATIONS_READ_MAX) }),
+  z.object({ all: z.literal(true) }),
+]);
+export type MarkNotificationsReadInput = z.infer<typeof MarkNotificationsReadInput>;
+
+/** How a user came to watch a task: the Watch button, created it, answered a question on it, was asked a question on it. */
+export const WATCH_SOURCES = ['manual', 'creator', 'answer', 'asked'] as const;
+export const WatchSourceSchema = z.enum(WATCH_SOURCES);
+export type WatchSource = (typeof WATCH_SOURCES)[number];
+
+export const TaskWatcherSchema = z.object({
+  userId: z.string(),
+  userName: z.string(),
+  source: WatchSourceSchema,
+  createdAt: z.string(),
+});
+export type TaskWatcher = z.infer<typeof TaskWatcherSchema>;
+
+/** `GET /api/tasks/:id/watchers`, `PUT|DELETE /api/tasks/:id/watch`. `watching`: the signed-in user is one of them. */
+export const TaskWatchersSchema = z.object({
+  watchers: z.array(TaskWatcherSchema),
+  count: z.number().int(),
+  watching: z.boolean(),
+});
+export type TaskWatchers = z.infer<typeof TaskWatchersSchema>;
+
+/** A notification derived from an activity row, before the router picks its recipients. */
+export interface NotificationDraft {
+  kind: NotifyKind;
+  title: string;
+  body: string;
+  /** `awm-<activityId>`: the browser path's tag, so a routed push and a desktop notification dedupe. */
+  tag: string;
+  /** In-app path opened on click. */
+  url: string;
+  /** New status (`*.status_changed` rows). */
+  status?: Status;
+  /** Users who always get it (`question.asked` addressed to a user: `payload.toUserId`). */
+  directUserIds?: string[];
+}
+
+/** What `notificationFromActivity` cannot read from the row itself. */
+export interface NotificationLookup {
+  taskTitle?: string;
+  subtaskTitle?: string;
+  projectName?: string;
+  /** `agent.registered`: whether this registration created the agent. */
+  isNew?: boolean;
+}
+
+const STATUS_VALUES: readonly string[] = ['todo', 'in_progress', 'in_review', 'done', 'blocked'] satisfies Status[];
+const asStatus = (v: unknown): Status | undefined => (typeof v === 'string' && STATUS_VALUES.includes(v) ? (v as Status) : undefined);
+
+/**
+ * The router's notification for an activity row, or null when the row does not notify. Same rules and text as
+ * `classify` plus the router-only kinds; unlike `classify`, UI changes notify too (the actor line names the agent,
+ * else the user, else nobody). Pure: titles and the project name come from `lookup`.
+ */
+export function notificationFromActivity(
+  row: Pick<Activity, 'id' | 'type' | 'projectId' | 'taskId' | 'subtaskId' | 'agentName' | 'userName' | 'payload'>,
+  lookup: NotificationLookup = {},
+): NotificationDraft | null {
+  const h: ActivityHint = { id: row.id, type: row.type, agentName: row.agentName ?? row.userName ?? null };
+  const from = asStatus(row.payload.from);
+  const to = asStatus(row.payload.to);
+  if (from) h.from = from;
+  if (to) h.status = to;
+  if (lookup.taskTitle !== undefined) h.title = lookup.taskTitle;
+  if (lookup.subtaskTitle !== undefined) h.subtaskTitle = lookup.subtaskTitle;
+  if (row.type === 'question.asked' && typeof row.payload.question === 'string') h.question = row.payload.question;
+  if (row.type === 'agent.registered' && lookup.isNew !== undefined) h.isNew = lookup.isNew;
+  const rule = findRule(h, true);
+  if (!rule) return null;
+  const spec = specFor(rule, h, row.projectId, row.taskId ?? undefined, lookup.projectName);
+  const draft: NotificationDraft = { kind: spec.kind, title: spec.title, body: spec.body, tag: spec.tag, url: spec.url };
+  if (to) draft.status = to;
+  const toUserId = row.payload.toUserId;
+  if (row.type === 'question.asked' && typeof toUserId === 'string' && toUserId) draft.directUserIds = [toUserId];
+  return draft;
 }
 
 // ---------------------------------------------------------------------------

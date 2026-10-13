@@ -38,6 +38,21 @@ function isMove(p: Record<string, unknown>): p is { changed: string[]; from: num
   );
 }
 
+/** ` (3/5 tasks done, 2 open tasks moved to the backlog)` from a `sprint.completed` payload; '' without stats. */
+function sprintCompletion(p: Record<string, unknown>): string {
+  const s = p.stats as { done?: unknown; total?: unknown; carriedOver?: unknown; openTasks?: unknown } | undefined;
+  if (!s || typeof s.done !== 'number' || typeof s.total !== 'number') return '';
+  const open = typeof s.carriedOver === 'number' ? s.carriedOver : 0;
+  let carry = '';
+  if (open > 0) {
+    const tasks = countLabel(open, 'open task');
+    if (s.openTasks === 'keep') carry = `, ${tasks} kept`;
+    else if (s.openTasks === 'move') carry = `, ${tasks} moved to ${str(p.toSprint) ? `"${str(p.toSprint)}"` : 'another sprint'}`;
+    else carry = `, ${tasks} moved to the backlog`;
+  }
+  return ` (${s.done}/${s.total} tasks done${carry})`;
+}
+
 function describe(a: Activity): string {
   const p = a.payload;
   switch (a.type) {
@@ -63,10 +78,10 @@ function describe(a: Activity): string {
       return `unlinked ${externalRefLabel(str(p.externalRef)) ?? 'the external issue'}`;
     case 'task.updated': {
       if (isMove(p)) return `moved task from position ${p.from} to ${p.to}`;
-      const labels = describeLabelDiff(p.labels);
-      if (!labels) return `updated task (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
-      const others = Array.isArray(p.changed) ? p.changed.filter((c) => c !== 'labels') : [];
-      return others.length > 0 ? `updated task (${others.join(', ')}); ${labels}` : labels;
+      const diffs = [describeLabelDiff(p.labels), describeFieldDiff(p.fields)].filter(Boolean).join('; ');
+      if (!diffs) return `updated task (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+      const others = Array.isArray(p.changed) ? p.changed.filter((c) => c !== 'labels' && c !== 'fields') : [];
+      return others.length > 0 ? `updated task (${others.join(', ')}); ${diffs}` : diffs;
     }
     case 'task.status_changed': {
       const dod = p.dod as { confirmed?: unknown; total?: unknown } | undefined;
@@ -191,6 +206,10 @@ function describe(a: Activity): string {
       return `changed ${str(p.userName) || 'a user'} from ${str(p.from)} to ${str(p.to)}`;
     case 'project.visibility_changed':
       return `made the project ${str(p.to)}`;
+    case 'user.invited':
+      return `invited ${str(p.email) || 'someone'} as ${str(p.role) || 'member'}`;
+    case 'invite.accepted':
+      return `${str(p.userName) || 'someone'} accepted the invite`;
     case 'project.notes_updated':
       if (p.mode === 'append') return `added to project notes: ${truncate(str(p.excerpt))}`;
       return Number(p.length) === 0 ? 'cleared the project notes' : `updated project notes (${Number(p.length) || 0} chars)`;
@@ -208,6 +227,18 @@ function describe(a: Activity): string {
       const n = Number(p.detachedTasks) || 0;
       return `deleted milestone "${str(p.name)}"${n > 0 ? ` (${countLabel(n, 'task')} left without one)` : ''}`;
     }
+    case 'sprint.created':
+      return `created sprint "${str(p.name)}"${p.startDate && p.endDate ? ` (${str(p.startDate)} to ${str(p.endDate)})` : ''}`;
+    case 'sprint.updated':
+      return `updated sprint "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'sprint.started':
+      return `started sprint "${str(p.name)}"`;
+    case 'sprint.completed':
+      return `completed sprint "${str(p.name)}"${sprintCompletion(p)}`;
+    case 'sprint.deleted': {
+      const n = Number(p.detachedTasks) || 0;
+      return `deleted sprint "${str(p.name)}"${n > 0 ? ` (${countLabel(n, 'task')} moved to the backlog)` : ''}`;
+    }
     case 'decision.proposed':
       return `proposed ${adr(p)}${typeof p.supersedes === 'number' ? ` (supersedes ADR-${p.supersedes})` : ''}`;
     case 'decision.accepted':
@@ -218,6 +249,12 @@ function describe(a: Activity): string {
       return `${adr(p)} superseded by ADR-${Number(p.byNumber) || '?'}`;
     case 'decision.updated':
       return `updated ${adr(p)} (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'field.created':
+      return `created ${str(p.type) ? `${str(p.type).replace(/_/g, '-')} ` : ''}field "${str(p.name)}"`;
+    case 'field.updated':
+      return describeFieldUpdate(p);
+    case 'field.deleted':
+      return `deleted field "${str(p.name)}"${typeof p.valueCount === 'number' && p.valueCount > 0 ? ` and ${countLabel(p.valueCount, 'value')}` : ''}`;
     case 'label.created':
       return `created label "${str(p.name)}"`;
     case 'label.updated':
@@ -276,6 +313,43 @@ function describeLabelDiff(diff: unknown): string {
   const part = (verb: string, list: string[]) =>
     list.length > 0 ? `${verb} label${list.length > 1 ? 's' : ''} ${list.map((n) => `"${n}"`).join(', ')}` : '';
   return [part('added', names(added)), part('removed', names(removed))].filter(Boolean).join(', ');
+}
+
+/** A field value from an activity payload (display form: option names, null = unset) as text. */
+function fieldValueLabel(v: unknown): string {
+  if (v === null || v === undefined) return 'nothing';
+  if (Array.isArray(v)) return v.length === 0 ? 'nothing' : v.map(String).join(', ');
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  return String(v);
+}
+
+/** `set Severity to high, cleared Due` for a `task.updated` fields diff `{<name>: {from, to}}`; '' when there is none. */
+function describeFieldDiff(diff: unknown): string {
+  if (!diff || typeof diff !== 'object' || Array.isArray(diff)) return '';
+  return Object.entries(diff as Record<string, unknown>)
+    .map(([name, change]) => {
+      const to = change && typeof change === 'object' ? (change as { to?: unknown }).to : undefined;
+      const unset = to === null || to === undefined || (Array.isArray(to) && to.length === 0);
+      return unset ? `cleared ${name}` : `set ${name} to ${fieldValueLabel(to)}`;
+    })
+    .join(', ');
+}
+
+/** `archived field "Severity"`, `updated field "Severity" (name); removed 2 options, detached 3 tasks`. */
+function describeFieldUpdate(p: Record<string, unknown>): string {
+  const name = `"${str(p.name)}"`;
+  const changed = Array.isArray(p.changed) ? p.changed.filter((c): c is string => typeof c === 'string') : [];
+  const extras = [
+    typeof p.removedOptions === 'number' && p.removedOptions > 0 ? `removed ${countLabel(p.removedOptions, 'option')}` : '',
+    Array.isArray(p.removedOptions) && p.removedOptions.length > 0 ? `removed ${countLabel(p.removedOptions.length, 'option')}` : '',
+    typeof p.detachedTasks === 'number' && p.detachedTasks > 0 ? `cleared ${countLabel(p.detachedTasks, 'task')}` : '',
+  ].filter(Boolean);
+  const rest = changed.filter((c) => c !== 'archived');
+  if (changed.includes('archived') && rest.length === 0 && extras.length === 0) {
+    return p.archived === false ? `unarchived field ${name}` : `archived field ${name}`;
+  }
+  const head = `updated field ${name}${changed.length > 0 ? ` (${changed.join(', ')})` : ''}`;
+  return extras.length > 0 ? `${head}; ${extras.join(', ')}` : head;
 }
 
 /** "linked 2 files, 1 commit, 1 PR" / "unlinked 1 file" (+ " on a subtask") for a `links.changed` payload. */

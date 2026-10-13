@@ -10,6 +10,7 @@ import {
   MESSAGE_TEXT_MAX,
   TASK_DETAIL_ACTIVITY_LIMIT,
   isDodStatus,
+  formatFieldValue,
   type Activity,
   type AddLinksInput,
   type AddNoteInput,
@@ -29,6 +30,7 @@ import {
   type CreateTasksResult,
   type DodCheck,
   type DodItem,
+  type FieldValue,
   type Status,
   type SummaryInput,
   type Task,
@@ -46,7 +48,7 @@ import {
   formatTaskKey,
   parseTaskKey,
 } from '@awm/shared';
-import { decisions, labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
+import { decisions, labels, projects, sprints, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -62,6 +64,17 @@ import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import type { LabelsService } from './labels.js';
+import type { FieldsService } from './fields.js';
+import {
+  applyFieldChanges,
+  assertRequiredFields,
+  copyFieldValues,
+  fieldValuesByTask,
+  namedFieldValues,
+  planFieldChanges,
+  resolveFieldInput,
+  type FieldChange,
+} from './task-fields.js';
 import type { MilestonesService } from './milestones.js';
 import type { TemplatesService } from './templates.js';
 import { humanUserColumns } from './request-user.js';
@@ -219,9 +232,12 @@ export interface GetTaskOptions {
 }
 
 type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate' | 'parentId' | 'dueDate'>
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'sprintId' | 'priority' | 'estimate' | 'parentId' | 'dueDate'>
 >;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate', 'parentId', 'dueDate'] as const;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'sprintId', 'priority', 'estimate', 'parentId', 'dueDate'] as const;
+
+/** ConflictError message for planning a task into a completed sprint (CONTRACT "Sprints": completed = read-only). */
+export const sprintReadOnlyMessage = (name: string) => `Sprint ${name} is completed (read-only)`;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -235,6 +251,7 @@ export function createTasksService(
     templates: TemplatesService;
     milestones: MilestonesService;
     labels: LabelsService;
+    fields: FieldsService;
     noteVersions: NoteVersionsService;
     noteEntries: NoteEntriesService;
     documents: DocumentsService;
@@ -259,6 +276,55 @@ export function createTasksService(
     const m = deps.milestones.mustGet(input.milestoneId);
     if (m.projectId !== projectId) throw new ConflictError(`Milestone ${m.name} belongs to another project`);
     return m.id;
+  };
+
+  /**
+   * The sprint id an input asks for (CONTRACT "Sprints"): `sprint` (a name, case-insensitive, or `active` for the
+   * project's active sprint) wins over `sprintId`; `null` = backlog; undefined = not mentioned. Reads the `sprints`
+   * table directly. Unknown name / id or no active sprint -> NotFoundError; another project's sprint -> ConflictError;
+   * a completed sprint -> ConflictError (read-only), unless it is `current` (the task is already there: a no-op).
+   * Only the target is checked: moving a task OUT of a completed sprint is allowed.
+   */
+  const resolveSprintId = (
+    projectId: string,
+    input: { sprint?: string | null; sprintId?: string | null },
+    current: string | null = null,
+  ): string | null | undefined => {
+    let row: typeof sprints.$inferSelect | undefined;
+    if (input.sprint !== undefined) {
+      if (input.sprint === null) return null;
+      const ref = input.sprint.trim();
+      if (ref.toLowerCase() === 'active') {
+        row = db.select().from(sprints).where(and(eq(sprints.projectId, projectId), eq(sprints.state, 'active'))).get();
+        if (!row) {
+          const err = new NotFoundError('Sprint', 'active');
+          err.message = 'No active sprint in this project';
+          throw err;
+        }
+      } else {
+        // `name` is COLLATE NOCASE in the DDL, so `=` matches case-insensitively.
+        row = db.select().from(sprints).where(and(eq(sprints.projectId, projectId), eq(sprints.name, ref))).get();
+        if (!row) {
+          const open = db
+            .select({ name: sprints.name })
+            .from(sprints)
+            .where(and(eq(sprints.projectId, projectId), inArray(sprints.state, ['planned', 'active'])))
+            .orderBy(asc(sprints.startDate), asc(sprints.name))
+            .all()
+            .map((x) => x.name);
+          const err = new NotFoundError('Sprint', ref);
+          err.message = `Sprint not found: ${ref} (${open.length ? `available: ${open.join(', ')}` : 'no planned or active sprint'})`;
+          throw err;
+        }
+      }
+    } else {
+      if (input.sprintId === undefined || input.sprintId === null) return input.sprintId;
+      row = db.select().from(sprints).where(eq(sprints.id, input.sprintId)).get();
+      if (!row) throw new NotFoundError('Sprint', input.sprintId);
+      if (row.projectId !== projectId) throw new ConflictError(`Sprint ${row.name} belongs to another project`);
+    }
+    if (row.state === 'completed' && row.id !== current) throw new ConflictError(sprintReadOnlyMessage(row.name));
+    return row.id;
   };
 
   /**
@@ -288,6 +354,15 @@ export function createTasksService(
       .where(eq(taskLabels.taskId, taskId))
       .orderBy(asc(labels.name))
       .all();
+
+  /** `task.updated` `fields` payload: `{<name>: {from, to}}` in display form (option names; null = unset). */
+  const fieldDiffPayload = (changes: FieldChange[]) =>
+    Object.fromEntries(
+      changes.map((c) => [c.field.name, { from: formatFieldValue(c.field, c.from), to: formatFieldValue(c.field, c.to) }]),
+    );
+
+  /** The project's fields (archived included) when the filter has `fields` clauses; none otherwise. */
+  const fieldDefsFor = (projectId: string, filter: TaskFilter) => (filter.fields?.length ? deps.fields.allOf(projectId) : []);
 
   // A replayed hook write (actor.replayed) must not make its agent look live.
   const touch = (actor: Actor) => {
@@ -335,7 +410,7 @@ export function createTasksService(
    * (default TASK_DETAIL_ACTIVITY_LIMIT) caps `activity`; 0 skips it.
    */
   function get(id: string, opts: GetTaskOptions = {}): TaskDetail | null {
-    const [task] = queryTasks(db, and(eq(tasks.id, id), opts.includeDeleted ? undefined : liveTask));
+    const [task] = queryTasks(db, and(eq(tasks.id, id), opts.includeDeleted ? undefined : liveTask), 'board', { fields: 'all' });
     if (!task) return null;
     const activityLimit = opts.activityLimit ?? TASK_DETAIL_ACTIVITY_LIMIT;
     const subs = subtasksOf(db, id);
@@ -555,8 +630,9 @@ export function createTasksService(
     if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
     const patch: TaskPatch = {};
     const milestoneId = resolveMilestoneId(cur.projectId, input);
+    const sprintId = resolveSprintId(cur.projectId, input, cur.sprintId);
     for (const key of PATCHABLE) {
-      const value = key === 'milestoneId' ? milestoneId : input[key];
+      const value = key === 'milestoneId' ? milestoneId : key === 'sprintId' ? sprintId : input[key];
       if (value !== undefined && value !== cur[key]) Object.assign(patch, { [key]: value });
     }
     // A paused agent or one with a stop request gets no new work (CONTRACT "Agent pause and stop").
@@ -583,6 +659,10 @@ export function createTasksService(
         changed.push('labels');
       }
     }
+    // Custom fields MERGE (only the named fields change; null clears); clearing a required value is a conflict.
+    const resolvedFields = resolveFieldInput(deps.fields, cur.projectId, input);
+    const fieldChanges = resolvedFields ? planFieldChanges(db, id, resolvedFields, { forbidClearRequired: true }) : [];
+    if (fieldChanges.length > 0) changed.push('fields');
     const statusChanged = input.status !== undefined && input.status !== cur.status;
     const project = deps.projects.mustGet(cur.projectId);
     if (statusChanged) assertReviewGate(project, input.status, actor);
@@ -703,6 +783,7 @@ export function createTasksService(
       const ts = now();
       for (const l of labelDiff.add) db.insert(taskLabels).values({ taskId: id, labelId: l.id, createdAt: ts }).run();
     }
+    if (fieldChanges.length > 0) applyFieldChanges(db, id, fieldChanges, now());
     const base = { projectId: cur.projectId, taskId: id, agentId: actor?.agentId };
     if (statusChanged) {
       deps.activity.record({
@@ -727,14 +808,24 @@ export function createTasksService(
       // Time travel undoes the row with the replaced values (`undoData`; the label set as `before.labels`, ids).
       const undo = undoData(cur, Object.keys(patch), notesVersionId);
       if (labelDiff) undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: labelDiff.before };
+      // Field values: display diff by name (option names) and the replaced stored values by field id (`before.fields`).
+      const fieldsPayload = fieldChanges.length > 0 ? { fields: fieldDiffPayload(fieldChanges) } : {};
+      if (fieldChanges.length > 0) {
+        undo.before = {
+          ...(undo.before as Record<string, unknown> | undefined),
+          fields: Object.fromEntries(fieldChanges.map((c) => [c.field.id, c.from])),
+        };
+      }
       // A milestone move also records the old and new id (`milestoneId {from, to}`), which the forecast reads.
       const milestonePayload = patch.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: patch.milestoneId } } : {};
+      // Same for a sprint move (`sprintId {from, to}`; null = backlog). Time travel does not track it (CONTRACT "Time travel").
+      const sprintPayload = patch.sprintId !== undefined ? { sprintId: { from: cur.sprintId, to: patch.sprintId } } : {};
       // A parent change records the old and new parent (`parentId {from, to}`); time travel ignores it.
       const parentPayload = patch.parentId !== undefined ? { parentId: { from: cur.parentId, to: patch.parentId } } : {};
       deps.activity.record({
         ...base,
         type: 'task.updated',
-        payload: { changed, ...labelsPayload, ...milestonePayload, ...parentPayload, ...undo },
+        payload: { changed, ...labelsPayload, ...fieldsPayload, ...milestonePayload, ...sprintPayload, ...parentPayload, ...undo },
       });
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
@@ -863,14 +954,22 @@ export function createTasksService(
       externalRef?: string;
       schedule?: { id: string; name: string; run: 'auto' | 'manual' };
       emit: boolean;
-      /** The original's id when the task is a clone (`clonedFrom` in `task.created`). */
+      /** The original's id when the task is a clone (`clonedFrom` in `task.created`); its field values are copied. */
       clonedFrom?: string;
+      /** Enforce the project's required custom fields (REST / MCP creates; schedules, imports and clones are exempt). */
+      requireFields?: boolean;
+      /** Prefix of the required-fields error (names the item of a bulk create). */
+      requiredPrefix?: string;
     },
   ): { task: TaskRow; subtaskIds: string[] } => {
+    // Custom field values (by id / by name); a clone copies the original's rows instead.
+    const resolvedFields = opts.clonedFrom ? undefined : resolveFieldInput(deps.fields, project.id, input);
+    if (opts.requireFields) assertRequiredFields(deps.fields.liveOf(project.id), resolvedFields, opts.requiredPrefix);
     // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
     const fromTemplate = input.template ? deps.templates.forTask(project.id, input.template) : null;
     const template = fromTemplate?.template ?? null;
     const milestoneId = resolveMilestoneId(project.id, input) ?? null;
+    const sprintId = resolveSprintId(project.id, input) ?? null;
     // Explicit labels, then the template's (union, deduplicated; labels deleted since were already skipped).
     const explicitLabels = resolveLabels(project.id, input) ?? [];
     const templateLabels = fromTemplate ? deps.labels.resolveIds(project.id, fromTemplate.labelIds) : [];
@@ -896,6 +995,7 @@ export function createTasksService(
         dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
         externalRef: opts.externalRef ?? null,
         milestoneId,
+        sprintId,
         priority: input.priority ?? DEFAULT_PRIORITY,
         estimate: input.estimate ?? null,
         number,
@@ -905,6 +1005,12 @@ export function createTasksService(
       .returning()
       .get();
     for (const l of taskLabelList) db.insert(taskLabels).values({ taskId: task.id, labelId: l.id, createdAt: ts }).run();
+    let fieldsSet: Record<string, FieldValue> = {};
+    if (opts.clonedFrom || (resolvedFields && resolvedFields.size > 0)) {
+      if (opts.clonedFrom) copyFieldValues(db, opts.clonedFrom, task.id, ts);
+      else applyFieldChanges(db, task.id, [...resolvedFields!.values()].map(({ field, value }) => ({ field, from: null, to: value })), ts);
+      fieldsSet = namedFieldValues(deps.fields.liveOf(project.id), fieldValuesByTask(db, eq(tasks.id, task.id), 'all').get(task.id));
+    }
     // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
     const steps = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])].map(subtaskSpecOf);
     const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
@@ -923,7 +1029,9 @@ export function createTasksService(
           ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
+          ...(sprintId ? { sprint: db.select({ name: sprints.name }).from(sprints).where(eq(sprints.id, sprintId)).get()!.name } : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
+          ...(Object.keys(fieldsSet).length > 0 ? { fields: fieldsSet } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
           ...(opts.clonedFrom ? { clonedFrom: opts.clonedFrom } : {}),
           ...(opts.schedule ? { scheduleId: opts.schedule.id, schedule: opts.schedule.name, scheduleRun: opts.schedule.run } : {}),
@@ -953,7 +1061,7 @@ export function createTasksService(
      */
     list(projectId: string, filter: TaskFilter = {}): TaskWithCounts[] {
       deps.projects.mustGet(projectId);
-      return queryTasks(db, taskFilterWhere(projectId, withParentRef(filter)), filter.deleted ? 'deleted' : 'board');
+      return queryTasks(db, taskFilterWhere(projectId, withParentRef(filter), fieldDefsFor(projectId, filter)), filter.deleted ? 'deleted' : 'board');
     },
 
     /**
@@ -966,7 +1074,7 @@ export function createTasksService(
       const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
       const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : sort === 'due' ? 'due' : 'board';
       const where = and(
-        taskFilterWhere(projectId, withParentRef(filter)),
+        taskFilterWhere(projectId, withParentRef(filter), fieldDefsFor(projectId, filter)),
         orphaned ? orphanedTask : undefined,
         needsInput ? needsInputTask : undefined,
       )!;
@@ -1045,7 +1153,17 @@ export function createTasksService(
      * is internal too (recurring tasks): its id, name and trigger go into the `task.created`
      * payload as `scheduleId` / `schedule` / `scheduleRun` (`auto` = the scheduler, `manual` = "run now").
      */
-    create(rawInput: CreateTaskInput, actor?: Actor, opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; skipReviewGate?: boolean } = {}): TaskDetail {
+    create(
+      rawInput: CreateTaskInput,
+      actor?: Actor,
+      opts: {
+        externalRef?: string;
+        schedule?: { id: string; name: string; run: 'auto' | 'manual' };
+        skipReviewGate?: boolean;
+        /** Skip the required custom fields check (schedule runs and GitHub imports skip it anyway). */
+        skipRequiredFields?: boolean;
+      } = {},
+    ): TaskDetail {
       // `parentId` may be a task key (`AWM-12`, CONTRACT "Task keys").
       const input = rawInput.parentId ? { ...rawInput, parentId: resolveRef(rawInput.parentId) } : rawInput;
       const actorId = actor?.agentId ?? input.agentId;
@@ -1054,7 +1172,14 @@ export function createTasksService(
         if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
         if (input.parentId !== undefined) assertParent({ id: null, projectId: project.id }, input.parentId);
-        const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { externalRef: opts.externalRef, schedule: opts.schedule, emit: true });
+        // Required custom fields bind people and agents; system creates (schedule runs, GitHub import) are exempt.
+        const requireFields = !(opts.schedule || opts.externalRef || opts.skipRequiredFields);
+        const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, {
+          externalRef: opts.externalRef,
+          schedule: opts.schedule,
+          emit: true,
+          requireFields,
+        });
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
         if (task.status === 'in_progress') assertReady(db, task, creator);
@@ -1087,13 +1212,13 @@ export function createTasksService(
         for (const item of input.tasks) assertReviewGate(project, item.status, actor);
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
-        const rows = input.tasks.map(({ key, blockedBy: _refs, parentId: _parent, ...item }) => {
+        const rows = input.tasks.map(({ key, blockedBy: _refs, parentId: _parent, ...item }, i) => {
           const row = insertTask(
             project,
             { ...item, projectId: project.id, agentId: input.agentId },
             actorId,
             ++position,
-            { emit: false },
+            { emit: false, requireFields: true, requiredPrefix: `tasks[${i}] "${item.title}": ` },
           );
           if (key !== undefined) keyToId.set(key, row.task.id);
           return { key, ...row };
@@ -1172,12 +1297,25 @@ export function createTasksService(
      * Labels (CONTRACT "Labels"): `labels` (names) or `labelIds` replace the set (`[]` clears); a change adds
      * `'labels'` to `task.updated` `changed` with `labels {added, removed}` (names); an unknown label is a
      * NotFoundError, another project's a ConflictError (nothing written).
+     * Custom fields (CONTRACT "Custom fields"): `fieldValues` (ids) / `fields` (names, option names) MERGE; a change
+     * adds `'fields'` to `changed` with `fields {<name>: {from, to}}` (display form) and `before.fields {<fieldId>:
+     * value | null}`; clearing a required field's value is a ConflictError.
      */
     update(id: string, input: UpdateTaskInput, actor?: Actor): TaskDetail {
       // Touch first: becoming done may remove the actor (CONTRACT "Agent cleanup"), which a later touch would undo.
       touch(actor);
       ctx.mutate(() => applyUpdate(id, input, actor));
       return mustGetDetail(id);
+    },
+
+    /**
+     * Sets (or with null / '' / [] clears) one custom field value on one task, by field name (any case) and option
+     * names (MCP `set_field`): exactly `update(taskId, {fields: {[fieldName]: value}})`, same rules, activity and errors.
+     */
+    setFieldValue(taskId: string, fieldName: string, value: unknown, actor?: Actor): TaskDetail {
+      touch(actor);
+      ctx.mutate(() => applyUpdate(taskId, { fields: { [fieldName]: value } }, actor));
+      return mustGetDetail(taskId);
     },
 
     /**
@@ -1428,7 +1566,8 @@ export function createTasksService(
      * each task goes through the same path as `update` (its own `task.status_changed` / `task.updated` / `task.archived`
      * rows, readiness, review gate, DoD snapshot, agent cleanup), so any failure (unknown or deleted id -> NotFoundError;
      * another project, archiving a task that is not done, label cap -> ConflictError) writes nothing. Labels are added /
-     * removed per task. Returns the ids of the tasks that changed.
+     * removed per task; custom field values MERGE into each task (clearing a required value -> ConflictError). Returns
+     * the ids of the tasks that changed.
      */
     bulkUpdate(projectId: string, input: BulkUpdateTasksInput, actor?: Actor): BulkTasksResult {
       touch(actor);
@@ -1449,6 +1588,25 @@ export function createTasksService(
         });
       });
       return { changed };
+    },
+
+    /**
+     * Moves the tasks in `ids` into sprint `sprintId` (`null` = the backlog) through the `update` path: one
+     * `task.updated {changed: ['sprintId'], sprintId: {from, to}, before.sprintId}` and one `task.changed` per moved
+     * task. Tasks already there are skipped. Only the target is guarded (another project's sprint / a completed one
+     * -> ConflictError, unknown -> NotFoundError); moving tasks OUT of a completed sprint is allowed. Runs in its own
+     * `ctx.mutate`, which nests (a savepoint) when called inside another service's `ctx.mutate`, e.g. by
+     * `sprints.complete`; events are then published when the outermost transaction commits. Unknown / deleted task id
+     * -> NotFoundError (nothing written). No agent heartbeat (the caller's). Returns the ids of the moved tasks.
+     */
+    moveTasks(ids: string[], sprintId: string | null, actor?: Actor): string[] {
+      return ctx.mutate(() =>
+        ids.flatMap((id) => {
+          const cur = mustGetTask(id);
+          if (cur.sprintId === sprintId) return [];
+          return applyUpdate(id, { sprintId }, actor) ? [id] : [];
+        }),
+      );
     },
 
     /**
@@ -1475,9 +1633,10 @@ export function createTasksService(
     /**
      * Copies the task as a new `todo` task at the end of the project (CONTRACT "Cloning"): title (`input.title`, default
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
-     * it; null = none), prerequisites, the parent (`parentId`: the copy is a sibling; children are not cloned) and the
+     * it; null = none), prerequisites, every custom field value (archived fields included; required fields are not
+     * checked), the parent (`parentId`: the copy is a sibling; children are not cloned) and the
      * live subtasks (title, estimate, model; all `todo`). Not copied: status,
-     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
+     * assignee, sprint (the copy starts in the backlog), notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
      * would usually be stale). Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
      */

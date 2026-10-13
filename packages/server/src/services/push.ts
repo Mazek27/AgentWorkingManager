@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { NotifyKind, PushSubscribeInput, PushSubscriptionInfo } from '@awm/shared';
 import { pushSubscriptions } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
@@ -77,13 +77,26 @@ export function createPushService(ctx: ServiceContext) {
       return row;
     },
 
-    /** Subscriptions that want `kind`. */
+    /**
+     * Anonymous subscriptions (no user) that want `kind`: the legacy board-wide path. A signed-in user's
+     * subscriptions get what the notification router sends them (`forUser`); their `kinds` are ignored.
+     */
     recipients(kind: NotifyKind): PushTarget[] {
       return db
         .select()
         .from(pushSubscriptions)
-        .where(sql`EXISTS (SELECT 1 FROM json_each(${pushSubscriptions.kinds}) WHERE json_each.value = ${kind})`)
+        .where(
+          and(
+            isNull(pushSubscriptions.userId),
+            sql`EXISTS (SELECT 1 FROM json_each(${pushSubscriptions.kinds}) WHERE json_each.value = ${kind})`,
+          ),
+        )
         .all();
+    },
+
+    /** The subscriptions of one user (the router's push channel). */
+    forUser(userId: string): PushTarget[] {
+      return db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).all();
     },
 
     recordSuccess(id: string): void {

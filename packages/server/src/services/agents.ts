@@ -21,6 +21,7 @@ import {
   type AgentRole,
   type RegisterAgentInput,
   type TaskWithCounts,
+  type FieldBrief,
 } from '@awm/shared';
 import { agents, projects, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
@@ -32,6 +33,7 @@ import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
 import {
   activeUserNames,
+  fieldBriefsOf,
   labelNamesOf,
   milestoneNamesOf,
   notesAndDecisionsShort,
@@ -69,6 +71,8 @@ export interface RegisterResult {
   milestones: string[];
   /** Names of the project's labels, sorted case-insensitively (pass them as create_task / update_task `labels`). */
   labels: string[];
+  /** The project's live custom fields in position order (CONTRACT "Custom fields"). */
+  fields: FieldBrief[];
   /** The project's Definition of Done ([] = none). */
   definitionOfDone: DodItem[];
   /** Names of the active users, sorted (pass one as ask_human `toUser`). */
@@ -318,6 +322,7 @@ export function createAgentsService(
         templates: templateNamesOf(db, project.id),
         milestones: milestoneNamesOf(db, project.id),
         labels: labelNamesOf(db, project.id),
+        fields: fieldBriefsOf(db, project.id),
         definitionOfDone: project.definitionOfDone,
         users: activeUserNames(db),
         protocolVersion: AWM_PROTOCOL_VERSION,
