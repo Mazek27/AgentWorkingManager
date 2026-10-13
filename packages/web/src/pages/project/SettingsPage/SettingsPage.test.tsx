@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import type { ProjectOutletContext } from '@/components/shell/ProjectLayout';
 import { SETTINGS_SECTIONS, activeSettingsSection } from '@/components/settings/SettingsNav';
 import { SettingsPage } from './SettingsPage';
@@ -23,6 +24,8 @@ const project: Project = {
   ],
   wipLimit: 0,
   reviewRequired: false,
+  gates: DEFAULT_PROJECT_GATES,
+  prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',

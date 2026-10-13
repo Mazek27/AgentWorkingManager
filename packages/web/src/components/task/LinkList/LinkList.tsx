@@ -1,4 +1,4 @@
-import type { Links, PrStatus } from '@awm/shared';
+import type { Links, PrSource, PrStatus } from '@awm/shared';
 import { Card } from '@/components/ui/Card';
 import { useEditorPrefs } from '@/hooks/useEditorPrefs';
 import { linkRows } from '@/lib/links/links';
@@ -13,6 +13,8 @@ export interface LinkListProps extends Links {
    * omitted = neither.
    */
   prs?: string[];
+  /** How each PR was linked (task only), shown as a tip on its chip. */
+  prSources?: PrSource[];
   /** Adds an unlink button per PR chip. */
   onRemovePr?: (url: string) => void;
   /** Status chip per PR (state + CI, `TaskDetail.prStatuses`); omitted = none (GitHub not configured). */
@@ -48,6 +50,7 @@ export function LinkList({
   files,
   commits,
   prs,
+  prSources,
   project,
   onRemove,
   onRemovePr,
@@ -70,6 +73,7 @@ export function LinkList({
       {prs && prs.length > 0 && (
         <PrChips
           prs={prs}
+          prSources={prSources}
           idPrefix={idPrefix}
           onRemove={onRemovePr}
           removing={removing}

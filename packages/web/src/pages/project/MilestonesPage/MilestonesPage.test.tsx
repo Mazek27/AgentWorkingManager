@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { MilestoneWithCounts, Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
@@ -21,6 +22,8 @@ const project: Project = {
   definitionOfDone: [],
   wipLimit: 0,
   reviewRequired: false,
+  gates: DEFAULT_PROJECT_GATES,
+  prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',
