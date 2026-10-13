@@ -21,16 +21,18 @@ const SCOPED: ReadonlyArray<readonly [RegExp, AccessKind]> = [
   [/^\/api\/webhooks\/([^/]+)/, 'webhook'],
   [/^\/api\/webhook-deliveries\/([^/]+)/, 'webhookDelivery'],
   [/^\/api\/agents\/([^/]+)/, 'agent'],
+  [/^\/api\/workers\/([^/]+)/, 'agent'],
+  [/^\/api\/worker-runs\/([^/]+)/, 'workerRun'],
 ];
 
-/** `/api/agents/register` is a name, not an agent id (the register route checks the project by name itself). */
-const NOT_AN_ID = new Set(['/api/agents/register']);
+/** The register routes are names, not agent ids (they check the project by name themselves). */
+const NOT_AN_ID = new Set(['/api/agents/register', '/api/workers/register']);
 
 /**
  * `/api` routes that are not id-addressed, each either global or filtering / checking projects itself:
- * `GET /projects`, `GET /agents`, `/overview`, `/search` list visible projects only; `POST /projects` creates one;
- * `POST /tasks` and `POST /messages` check the body's `projectId`; `POST /agents/register` answers 403 for a hidden
- * project by name; the rest has no project.
+ * `GET /projects`, `GET /agents`, `GET /workers`, `/overview`, `/search` list visible projects only; `POST /projects`
+ * creates one; `POST /tasks` and `POST /messages` check the body's `projectId`; `POST /agents/register` and
+ * `POST /workers/register` answer 403 for a hidden project by name; the rest has no project.
  */
 export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/auth/*',
@@ -48,6 +50,8 @@ export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'POST /api/messages',
   'GET /api/agents',
   'POST /api/agents/register',
+  'GET /api/workers',
+  'POST /api/workers/register',
 ];
 
 const decode = (s: string) => {

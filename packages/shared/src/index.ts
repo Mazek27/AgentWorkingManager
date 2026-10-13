@@ -2265,6 +2265,8 @@ export type WorkerPhase = z.infer<typeof WorkerPhaseSchema>;
 export const WORKER_OUTCOMES = ['in_review', 'failed', 'timeout', 'interrupted', 'stopped', 'usage_limit', 'abandoned'] as const;
 export const WorkerOutcomeSchema = z.enum(WORKER_OUTCOMES);
 export type WorkerOutcome = z.infer<typeof WorkerOutcomeSchema>;
+/** Outcomes that count as an attempt (CONTRACT "Workers": the attempt rule); the others never do. */
+export const WORKER_COUNTED_OUTCOMES = ['failed', 'timeout', 'abandoned'] as const satisfies readonly WorkerOutcome[];
 
 /** Defaults of `awm worker` (CLI flags and the `.claude/awm.json` key `worker` override them) and of the web phase chip. */
 export const WORKER_DEFAULTS = {
