@@ -9,7 +9,7 @@
  * Task relations (relates / duplicates) are drawn on top as extra edges; they never take part in the layers, the
  * ordering, the critical path or the connect checks.
  */
-import { MAX_DEPENDENCIES, type TaskRelationEdge, type TaskWithCounts } from '@awm/shared';
+import { MAX_DEPENDENCIES, type TaskRelationEdge, type TaskGraphNode } from '@awm/shared';
 
 /** Node card (px): the design's 200×84 HTML cards. */
 export const NODE_W = 200;
@@ -22,7 +22,7 @@ export const GRAPH_PAD = 12;
 
 export interface GraphNode {
   id: string;
-  task: TaskWithCounts;
+  task: TaskGraphNode;
   layer: number;
   order: number;
   x: number;
@@ -63,7 +63,7 @@ export interface GraphLayout {
   edges: GraphEdge[];
   relationEdges: GraphRelationEdge[];
   /** Visible tasks without any dependency at all (listed below the graph). */
-  unlinked: TaskWithCounts[];
+  unlinked: TaskGraphNode[];
   width: number;
   height: number;
 }
@@ -74,7 +74,7 @@ type Edge = readonly [from: string, to: string];
 export const edgeKey = (from: string, to: string) => `${from}->${to}`;
 
 /** Every edge of `tasks` (prerequisite -> dependent), in task order then `blockedBy` order. */
-function allEdges(tasks: readonly TaskWithCounts[]): Array<[string, string]> {
+function allEdges(tasks: readonly TaskGraphNode[]): Array<[string, string]> {
   return tasks.flatMap((t) => t.blockedBy.map((dep): [string, string] => [dep, t.id]));
 }
 
@@ -86,9 +86,9 @@ function allEdges(tasks: readonly TaskWithCounts[]): Array<[string, string]> {
  * another shown task is a node too; relations to a task that is not shown add nothing (not to `hidden`).
  */
 export function buildGraph(
-  tasks: readonly TaskWithCounts[],
+  tasks: readonly TaskGraphNode[],
   opts: { showDone: boolean; relations?: readonly TaskRelationEdge[] },
-): { nodes: TaskWithCounts[]; edges: Array<[from: string, to: string]>; hidden: Map<string, number>; unlinked: TaskWithCounts[] } {
+): { nodes: TaskGraphNode[]; edges: Array<[from: string, to: string]>; hidden: Map<string, number>; unlinked: TaskGraphNode[] } {
   const shown = tasks.filter((t) => opts.showDone || t.status !== 'done');
   const shownIds = new Set(shown.map((t) => t.id));
   const edges: Array<[string, string]> = [];
@@ -211,7 +211,7 @@ export function orderLayers(
  * the edges between them. Ties: the chain whose first node has the smaller board position. Nodes on a cycle are
  * never part of it. Returns its node ids and edge keys (`edgeKey`); both empty without any such chain.
  */
-export function criticalPath(tasks: readonly TaskWithCounts[], edges: ReadonlyArray<[string, string]>): { nodes: Set<string>; edges: Set<string> } {
+export function criticalPath(tasks: readonly TaskGraphNode[], edges: ReadonlyArray<[string, string]>): { nodes: Set<string>; edges: Set<string> } {
   const open = tasks.filter((t) => t.status !== 'done');
   const position = new Map(open.map((t) => [t.id, t.position]));
   const ids = open.map((t) => t.id);
@@ -250,7 +250,7 @@ export function criticalPath(tasks: readonly TaskWithCounts[], edges: ReadonlyAr
  * The tasks held up by a `blocked` one: every `blocked` task in `tasks` plus every task downstream of one over
  * `edges` (prerequisite -> dependent). Visits each node once, so it terminates on cycles.
  */
-export function blockedChainNodes(tasks: readonly TaskWithCounts[], edges: ReadonlyArray<Edge>): Set<string> {
+export function blockedChainNodes(tasks: readonly TaskGraphNode[], edges: ReadonlyArray<Edge>): Set<string> {
   const { succ } = adjacency(tasks.map((t) => t.id), edges);
   const stuck = new Set<string>();
   const stack = tasks.filter((t) => t.status === 'blocked').map((t) => t.id);
@@ -289,7 +289,7 @@ export function relationPath(a: { x: number; y: number }, b: { x: number; y: num
 }
 
 /** The whole graph: shown tasks and edges (`buildGraph`), layers, order, geometry and the critical path. */
-export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: boolean; relations?: readonly TaskRelationEdge[] }): GraphLayout {
+export function layoutGraph(tasks: readonly TaskGraphNode[], opts: { showDone: boolean; relations?: readonly TaskRelationEdge[] }): GraphLayout {
   const g = buildGraph(tasks, opts);
   const ids = g.nodes.map((t) => t.id);
   const { layer, cyclic } = assignLayers(ids, g.edges);
@@ -346,7 +346,7 @@ export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: 
 }
 
 /** Whether `target` waits on `start`, directly or through other tasks (walks `blockedBy`; safe on cycles). */
-function waitsOn(target: TaskWithCounts, start: string, byId: Map<string, TaskWithCounts>): boolean {
+function waitsOn(target: TaskGraphNode, start: string, byId: Map<string, TaskGraphNode>): boolean {
   const seen = new Set<string>();
   const stack = [...target.blockedBy];
   while (stack.length) {
@@ -364,7 +364,7 @@ function waitsOn(target: TaskWithCounts, start: string, byId: Map<string, TaskWi
  * task, an existing edge, `to` already at `MAX_DEPENDENCIES`, or `from` already waiting on `to` (the edge would
  * close a cycle). Null = OK to ask; the server stays the authority (it rejects cycles with 409).
  */
-export function connectProblem(from: string, to: string, tasks: readonly TaskWithCounts[]): string | null {
+export function connectProblem(from: string, to: string, tasks: readonly TaskGraphNode[]): string | null {
   if (from === to) return 'A task cannot wait for itself.';
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const a = byId.get(from);
@@ -384,7 +384,7 @@ export function connectProblem(from: string, to: string, tasks: readonly TaskWit
 export function connectPatch(
   from: string,
   to: string,
-  tasks: readonly TaskWithCounts[],
+  tasks: readonly TaskGraphNode[],
 ): { ok: true; id: string; blockedBy: string[] } | { ok: false; problem: string } {
   const problem = connectProblem(from, to, tasks);
   if (problem) return { ok: false, problem };

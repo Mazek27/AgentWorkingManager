@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateMilestoneInput, Milestone, MilestoneForecast, MilestonesPage, MilestoneWithCounts, TaskPage, UpdateMilestoneInput } from '@awm/shared';
+import type { CreateMilestoneInput, Milestone, MilestoneForecast, MilestonesPage, MilestoneWithCounts, TaskCardPage, UpdateMilestoneInput } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -34,8 +34,8 @@ export function useMilestoneTasks(projectId: string, milestoneId: string, enable
     enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      apiFetch<TaskPage>(
-        `/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(milestoneTaskPageParams(milestoneId, MILESTONE_TASKS_PAGE), pageParam)}`,
+      apiFetch<TaskCardPage>(
+        `/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(milestoneTaskPageParams(milestoneId, MILESTONE_TASKS_PAGE, 'card'), pageParam)}`,
       ),
     getNextPageParam: nextTaskPageParam,
   });

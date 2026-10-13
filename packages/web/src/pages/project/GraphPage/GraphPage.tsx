@@ -50,7 +50,7 @@ export function GraphPage() {
   const showDone = done === '1';
   const [rel, setRel] = useSearchParamState('rel', parseRel, { default: '' });
   const showRelations = rel !== '0';
-  const tasks = useTasks(project.id, milestone ? { milestone } : undefined);
+  const tasks = useTasks(project.id, { view: 'graph' as const, ...(milestone ? { milestone } : {}) });
   const milestones = useMilestones(project.id);
   const relations = useTaskRelations(project.id);
   // A failed query (an older server answers 404) means no relation edges.

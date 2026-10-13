@@ -1,4 +1,4 @@
-import type { TaskPageParams } from '@/lib/tasks/taskPages';
+import type { MaybeListView, TaskPageParams } from '@/lib/tasks/taskPages';
 
 export const keys = {
   projects: () => ['projects'] as const,
@@ -11,7 +11,7 @@ export const keys = {
   /** Task relations edges (`GET /api/projects/:id/relations`, the Graph tab): child of tasks(projectId). */
   taskRelations: (projectId: string) => ['tasks', projectId, 'relations'] as const,
   /** Paged task list (`GET /api/projects/:id/tasks/page`; `params` = filters + limit): child of tasks(projectId). */
-  taskPages: (projectId: string, params: TaskPageParams) => ['tasks', projectId, 'page', params] as const,
+  taskPages: (projectId: string, params: TaskPageParams<MaybeListView>) => ['tasks', projectId, 'page', params] as const,
   /** Task index with counts (`GET /api/projects/:id/tasks/index`): child of tasks(projectId). */
   taskIndex: (projectId: string, includeArchived: boolean) => ['tasks', projectId, 'index', includeArchived] as const,
   /**
