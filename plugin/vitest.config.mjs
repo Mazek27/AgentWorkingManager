@@ -4,8 +4,8 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // machine; the root `pnpm test` runs the package suites one after another) a single spawn can take seconds,
 // so the 5 s default flakes without any bug.
 // hooks/monitor/** holds the engine-run mod and its tests (`claude plugin test plugin`), never vitest's.
+// tsconfig.json extends a file the engine lays only under --plugin-dir; vite must not resolve it for the lib/*.ts tests.
 export default defineConfig({
-  // plugin/tsconfig.json extends a file the claude CLI generates (gitignored); keep esbuild off it.
   esbuild: { tsconfigRaw: '{}' },
   test: {
     testTimeout: 30_000,
