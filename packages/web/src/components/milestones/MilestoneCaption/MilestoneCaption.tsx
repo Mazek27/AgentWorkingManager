@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { MilestoneForecast, MilestoneWithCounts } from '@awm/shared';
+import type { MilestoneForecastSummary, MilestoneWithCounts } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
 import { localToday, shortDate } from '@/lib/tasks/dueDate';
 
@@ -15,7 +15,7 @@ export function MilestoneCaption({
   action,
 }: {
   milestone: MilestoneWithCounts;
-  forecast?: MilestoneForecast;
+  forecast?: MilestoneForecastSummary | null;
   action?: ReactNode;
 }) {
   const { total, done, blocked } = milestone.taskCounts;
@@ -24,7 +24,7 @@ export function MilestoneCaption({
   if (total === 0) return <span className="text-xs text-muted">no tasks</span>;
   const live = hasForecast && open > 0 && forecast;
   const eta = live && forecast.etaDate ? ` · ETA ${shortDate(forecast.etaDate, localToday())}` : '';
-  const days = live && forecast.uncertain ? ` · ${forecast.points.length} days of data` : '';
+  const days = live && forecast.uncertain ? ' · less than 3 days of data' : '';
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
       <span>

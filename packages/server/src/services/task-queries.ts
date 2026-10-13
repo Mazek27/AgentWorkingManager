@@ -27,6 +27,7 @@ import {
   type HandoffBrief,
   type Links,
   type PrChecks,
+  type ProjectCounts,
   type PrSource,
   type PrState,
   type PrStatus,
@@ -794,6 +795,29 @@ export function deletedSubtasksInProject(db: Db, projectId: string): DeletedSubt
     .orderBy(desc(subtasks.deletedAt), desc(sql`${subtasks}.rowid`))
     .all()
     .map(({ sub, taskTitle }) => ({ ...sub, taskTitle }));
+}
+
+/** Cheap COUNT(*) badges of a project (`GET /:id/counts`); see ProjectCounts. */
+export function projectCounts(db: Db, projectId: string): ProjectCounts {
+  const byStatus = { todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 };
+  const rows = db
+    .select({ status: tasks.status, n: count() })
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), liveTask, isNull(tasks.archivedAt)))
+    .groupBy(tasks.status)
+    .all();
+  for (const r of rows) byStatus[r.status as keyof typeof byStatus] = r.n;
+  const trashTasks = db.select({ n: count() }).from(tasks).where(and(eq(tasks.projectId, projectId), isNotNull(tasks.deletedAt))).get()?.n ?? 0;
+  const trashSubtasks =
+    db
+      .select({ n: count() })
+      .from(subtasks)
+      .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
+      .where(and(eq(tasks.projectId, projectId), liveTask, isNotNull(subtasks.deletedAt)))
+      .get()?.n ?? 0;
+  const archived =
+    db.select({ n: count() }).from(tasks).where(and(eq(tasks.projectId, projectId), isNotNull(tasks.archivedAt), liveTask)).get()?.n ?? 0;
+  return { trash: { tasks: trashTasks, subtasks: trashSubtasks }, archived, byStatus };
 }
 
 /** `%term%` for LIKE with `\`, `%` and `_` escaped (use with `ESCAPE '\'`). */

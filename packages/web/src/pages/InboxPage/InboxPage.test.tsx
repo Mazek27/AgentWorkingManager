@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Agent, Overview, ProjectWithCounts, Question, TaskDetail } from '@awm/shared';
+import type { Agent, OverviewSummary, ProjectWithCounts, Question, TaskDetail } from '@awm/shared';
+import { sortQuestions } from '@/lib/inbox/inbox';
 import { keys } from '@/api/keys';
 import { InboxPage } from './InboxPage';
 
@@ -77,9 +78,10 @@ const task = {
 function seeded(questions: Question[], answered: Question[] = []) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(keys.projects(), [project]);
-  qc.setQueryData([...keys.questions('p1'), 'open'], questions);
-  qc.setQueryData([...keys.questions('p1'), 'answered'], answered);
-  qc.setQueryData(keys.overview(), { agents: [], tasks: [{ ...task, openQuestions: questions.length }] } as unknown as Overview);
+  const withProject = (list: Question[]) => sortQuestions(list).map((q) => ({ ...q, projectName: project.name }));
+  qc.setQueryData(keys.questionsAcross('open'), withProject(questions));
+  qc.setQueryData(keys.questionsAcross('answered'), withProject(answered));
+  qc.setQueryData(keys.overviewSummary(), { agents: [], tasks: [{ ...task, openQuestions: questions.length }] } as unknown as OverviewSummary);
   qc.setQueryData(keys.agents(), [agent]);
   qc.setQueryData(keys.task('t1'), task);
   return qc;
@@ -204,7 +206,7 @@ describe('InboxPage', () => {
   it('adds the "To review" tab for tasks in review and shows the review pane', () => {
     const qc = seeded([]);
     const review = { ...task, id: 't9', title: 'Fix login', status: 'in_review', projectName: 'AgentWorkingManager', openQuestions: 0, updatedAt: iso(5 * 60_000), assignedAgent: agent, subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 } };
-    qc.setQueryData(keys.overview(), { agents: [], tasks: [review] } as unknown as Overview);
+    qc.setQueryData(keys.overviewSummary(), { agents: [], tasks: [review] } as unknown as OverviewSummary);
     qc.setQueryData(keys.task('t9'), { ...review, summary: null, dodCheck: null });
     const open = render(qc, '/inbox');
     expect(open).toContain('To review · 1');

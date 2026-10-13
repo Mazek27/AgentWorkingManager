@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import type { OverviewTask } from '@awm/shared';
+import type { OverviewSummaryTask } from '@awm/shared';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LiveDot } from '@/components/common/LiveDot';
@@ -20,7 +20,9 @@ export function ReviewTaskRow({
   now,
   agentState = null,
 }: {
-  task: OverviewTask;
+  task: Pick<OverviewSummaryTask, 'updatedAt' | 'title' | 'key' | 'subtaskCounts' | 'projectName'> & {
+    assignedAgent: { id: string; name: string } | null;
+  };
   href: string;
   selected: boolean;
   now: number;

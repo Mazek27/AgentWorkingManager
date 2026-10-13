@@ -3439,6 +3439,23 @@ export const TrashSchema = z.object({
 });
 export type Trash = z.infer<typeof TrashSchema>;
 
+/**
+ * `GET /api/projects/:id/counts`: cheap counts for badges. `trash` = what `/trash` lists, `archived` = `archivedCount`
+ * of `/api/projects`, `byStatus` = live, non-archived tasks per status.
+ */
+export const ProjectCountsSchema = z.object({
+  trash: z.object({ tasks: z.number().int(), subtasks: z.number().int() }),
+  archived: z.number().int(),
+  byStatus: z.object({
+    todo: z.number().int(),
+    in_progress: z.number().int(),
+    in_review: z.number().int(),
+    done: z.number().int(),
+    blocked: z.number().int(),
+  }),
+});
+export type ProjectCounts = z.infer<typeof ProjectCountsSchema>;
+
 /** Max (and default) `activity` entries on a TaskDetail. */
 export const TASK_DETAIL_ACTIVITY_LIMIT = 50;
 
@@ -4014,8 +4031,14 @@ export const MilestonesPageQuerySchema = z.object({
 export type MilestonesPageQuery = z.output<typeof MilestonesPageQuerySchema>;
 
 /** One page of milestones in `GET /milestones` order; `total` = all milestones of the project. */
+export const MilestonePageItemSchema = MilestoneWithCountsSchema.extend({
+  /** ETA / risk; null without a due date or open work. Optional for older servers. */
+  forecast: MilestoneForecastSummarySchema.nullable().optional(),
+});
+export type MilestonePageItem = z.infer<typeof MilestonePageItemSchema>;
+
 export const MilestonesPageSchema = z.object({
-  items: z.array(MilestoneWithCountsSchema),
+  items: z.array(MilestonePageItemSchema),
   total: z.number().int(),
 });
 export type MilestonesPage = z.infer<typeof MilestonesPageSchema>;
@@ -4454,6 +4477,24 @@ export const ListQuestionsQuery = z.object({
 });
 export type ListQuestionsQuery = z.infer<typeof ListQuestionsQuery>;
 
+/** `GET /api/questions` default / max `limit`. */
+export const ALL_QUESTIONS_LIMIT_DEFAULT = 200;
+export const ALL_QUESTIONS_LIMIT_MAX = 500;
+
+/** `GET /api/questions?status=&limit=`: the questions of every visible project (CONTRACT "Questions"). */
+export const AllQuestionsQuery = z.object({
+  status: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['open', 'answered']).default('open')),
+  limit: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.coerce.number().int().min(1).max(ALL_QUESTIONS_LIMIT_MAX).default(ALL_QUESTIONS_LIMIT_DEFAULT),
+  ),
+});
+export type AllQuestionsQuery = z.infer<typeof AllQuestionsQuery>;
+
+/** A question joined with the name of its project (Inbox, Overview "Needs input", Agents "Waiting on you"). */
+export const QuestionWithProjectSchema = QuestionSchema.extend({ projectName: z.string() });
+export type QuestionWithProject = z.infer<typeof QuestionWithProjectSchema>;
+
 /**
  * `post_message` / `POST /api/messages`. `toAgentId` omitted = everyone. `agentId` is the sender
  * (required over MCP; over REST the `x-awm-agent-id` header is the sender and the body field is ignored).
@@ -4559,6 +4600,50 @@ export const OverviewSchema = z.object({
   throughput: z.array(ThroughputWeekSchema),
 });
 export type Overview = z.infer<typeof OverviewSchema>;
+
+/** Query values of `GET /api/overview?view=`: `summary` = the slim payload for Inbox / Agents (CONTRACT "Global overview"). */
+export const OVERVIEW_VIEWS = ['summary'] as const;
+export type OverviewView = (typeof OVERVIEW_VIEWS)[number];
+
+/** `GET /api/overview` query. */
+export const OverviewQuerySchema = z.object({
+  view: z.preprocess((v) => (v === '' ? undefined : v), z.enum(OVERVIEW_VIEWS).optional()),
+});
+
+/**
+ * Overview task of `view=summary`: only what the Inbox (id -> title map, "To review" rows) and the Agents page
+ * (current task per agent, orphaned banner) read. No description, criteria / child counts, milestone, time or external ref.
+ */
+export const OverviewSummaryTaskSchema = z.object({
+  id: Id,
+  key: z.string().nullish(),
+  projectId: Id,
+  projectName: z.string(),
+  title: z.string(),
+  status: StatusSchema,
+  assignedAgentId: Id.nullable(),
+  assignedAgent: TaskAgentRefSchema.nullable(),
+  openQuestions: z.number().int().nonnegative(),
+  orphaned: z.boolean(),
+  updatedAt: Timestamp,
+  subtaskCounts: SubtaskCountsSchema,
+});
+export type OverviewSummaryTask = z.infer<typeof OverviewSummaryTaskSchema>;
+
+/** `GET /api/overview?view=summary`: agents and at-risk milestones as in `Overview`, slim tasks, group counts, no throughput. */
+export const OverviewSummarySchema = z.object({
+  atRiskMilestones: z.array(OverviewMilestoneSchema),
+  agents: z.array(OverviewAgentSchema),
+  /** Number of `tasks` per OVERVIEW_GROUPS group (every group present). */
+  counts: z.object({
+    needs_input: z.number().int().nonnegative(),
+    in_review: z.number().int().nonnegative(),
+    blocked: z.number().int().nonnegative(),
+    in_progress: z.number().int().nonnegative(),
+  }),
+  tasks: z.array(OverviewSummaryTaskSchema),
+});
+export type OverviewSummary = z.infer<typeof OverviewSummarySchema>;
 
 /** Section of an overview task: `needs_input` when it has open questions, else its status. */
 export function overviewGroupOf(task: Pick<TaskWithCounts, 'status' | 'openQuestions'>): OverviewGroup | null {

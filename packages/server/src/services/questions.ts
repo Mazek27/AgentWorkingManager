@@ -1,18 +1,20 @@
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, sql } from 'drizzle-orm';
 import {
   MAX_OPEN_QUESTIONS_PER_TASK,
   type AnswerQuestionInput,
   type AskHumanInput,
   type Question,
+  type QuestionWithProject,
   type QuestionStatus,
   type Task,
 } from '@awm/shared';
-import { questions, subtasks, tasks } from '../db/schema.js';
+import { projects, questions, subtasks, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import type { VisibleProjects } from './access.js';
 import type { ProjectsService } from './projects.js';
 import { currentUser } from './request-user.js';
 import type { UsersService } from './users.js';
@@ -251,6 +253,32 @@ export function createQuestionsService(
         ),
         PROJECT_QUESTIONS_LIMIT,
       );
+    },
+
+    /**
+     * The questions of every project in `visible` (default all) with `projectName`, one SQL query for the rows plus one
+     * for the names: `createdAt` desc, then id (the Inbox order), at most `limit`; questions of deleted tasks are left out.
+     */
+    listAcross(status: 'open' | 'answered', limit: number, visible: VisibleProjects = '*'): QuestionWithProject[] {
+      if (visible !== '*' && visible.size === 0) return [];
+      const rows = queryQuestions(
+        db,
+        and(
+          eq(questions.status, status),
+          visible === '*' ? undefined : inArray(questions.projectId, [...visible]),
+          sql`exists (select 1 from ${tasks} where ${tasks.id} = ${questions.taskId} and ${tasks.deletedAt} is null)`,
+        ),
+        limit,
+      );
+      const ids = [...new Set(rows.map((q) => q.projectId))];
+      const names = new Map(
+        ids.length
+          ? db.select({ id: projects.id, name: projects.name }).from(projects).where(inArray(projects.id, ids)).all().map((p) => [p.id, p.name] as const)
+          : [],
+      );
+      return rows
+        .map((q) => ({ ...q, projectName: names.get(q.projectId) ?? '' }))
+        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id.localeCompare(b.id)));
     },
 
     /**

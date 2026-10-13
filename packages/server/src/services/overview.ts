@@ -6,6 +6,8 @@ import {
   OVERVIEW_STATUSES,
   overviewGroupOf,
   type Overview,
+  type OverviewGroup,
+  type OverviewSummary,
   type OverviewTask,
 } from '@awm/shared';
 import { agents, projects, questions, tasks } from '../db/schema.js';
@@ -16,6 +18,39 @@ import type { MilestonesService } from './milestones.js';
 import { queryTasks } from './task-queries.js';
 
 export type OverviewService = ReturnType<typeof createOverviewService>;
+
+/** `view=summary`: project the full overview to the slim payload (CONTRACT "Global overview"); pure. */
+export function summarizeOverview(o: Overview): OverviewSummary {
+  const counts: Record<OverviewGroup, number> = { needs_input: 0, in_review: 0, blocked: 0, in_progress: 0 };
+  for (const t of o.tasks) {
+    const g = overviewGroupOf(t);
+    if (g) counts[g] += 1;
+  }
+  return {
+    atRiskMilestones: o.atRiskMilestones,
+    agents: o.agents,
+    counts,
+    tasks: o.tasks.map((t) => ({
+      id: t.id,
+      key: t.key,
+      projectId: t.projectId,
+      projectName: t.projectName,
+      title: t.title,
+      status: t.status,
+      assignedAgentId: t.assignedAgentId,
+      assignedAgent: t.assignedAgent && {
+        id: t.assignedAgent.id,
+        name: t.assignedAgent.name,
+        lastSeenAt: t.assignedAgent.lastSeenAt,
+        staleAt: t.assignedAgent.staleAt,
+      },
+      openQuestions: t.openQuestions,
+      orphaned: t.orphaned,
+      updatedAt: t.updatedAt,
+      subtaskCounts: t.subtaskCounts,
+    })),
+  };
+}
 
 const rank = (t: OverviewTask) => OVERVIEW_GROUPS.indexOf(overviewGroupOf(t) ?? 'in_progress');
 

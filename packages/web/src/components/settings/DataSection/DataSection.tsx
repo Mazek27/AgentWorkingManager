@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 import { EXPORT_SCOPES, EXPORT_TASK_FORMATS, type ExportScope, type ExportTaskFormat, type Project } from '@awm/shared';
-import { downloadTasksExport, useProjects, useTrash } from '@/api/queries';
+import { downloadTasksExport, useProjectCounts } from '@/api/queries';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { archivedTasksHref, trashHref } from '@/lib/nav/hrefs';
 import { DEFAULT_EXPORT_OPTIONS, type TasksExportOptions } from '@/lib/projects/importExport';
@@ -26,14 +26,13 @@ const SCOPE_OPTIONS = EXPORT_SCOPES.map((s) => ({ value: s, label: SCOPE_LABELS[
  * import dialog, the changelog export (`ExportModal`) and the archived / trash counts with links into the List tab.
  */
 export function DataSection({ project }: { project: Project }) {
-  const projects = useProjects();
-  const trash = useTrash(project.id);
+  const counts = useProjectCounts(project.id);
   const changelogDialog = useDisclosure();
   const importDialog = useDisclosure();
   const [opts, setOpts] = useState<TasksExportOptions>(DEFAULT_EXPORT_OPTIONS);
   const exportTasks = useMutation({ mutationFn: (o: TasksExportOptions) => downloadTasksExport(project.id, project.name, o) });
-  const archived = projects.data?.find((p) => p.id === project.id)?.archivedCount ?? 0;
-  const inTrash = { tasks: trash.data?.tasks.length ?? 0, subtasks: trash.data?.subtasks.length ?? 0 };
+  const archived = counts.data?.archived ?? 0;
+  const inTrash = counts.data?.trash ?? { tasks: 0, subtasks: 0 };
   const set = (patch: Partial<TasksExportOptions>) => setOpts((o) => ({ ...o, ...patch }));
 
   return (
@@ -85,7 +84,7 @@ export function DataSection({ project }: { project: Project }) {
           <Button onClick={changelogDialog.onOpen}>Export changelog</Button>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3">
-          <span className="text-fg-body" aria-busy={projects.isPending || trash.isPending}>
+          <span className="text-fg-body" aria-busy={counts.isPending}>
             {exportCountsText(archived, inTrash)}
           </span>
           <span className="flex flex-wrap gap-2">

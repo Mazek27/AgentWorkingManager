@@ -56,6 +56,8 @@ export const keys = {
   notificationSettings: () => ['notifications', 'settings'] as const,
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */
   trash: (projectId: string) => ['trash', projectId] as const,
+  /** Badge counts of the project (`GET /api/projects/:id/counts`): trash, archived, tasks per status. */
+  projectCounts: (projectId: string) => ['projectCounts', projectId] as const,
   activity: (projectId: string) => ['activity', projectId] as const,
   /** Prefix of both paged activity variants of a task (`activity.added` with the task invalidates it). */
   taskActivityOf: (id: string) => ['task-activity', id] as const,
@@ -94,6 +96,8 @@ export const keys = {
   /** Agents of one project (`GET /api/projects/:id/agents`): child of agentsForAll(). */
   agentsFor: (projectId: string) => ['project-agents', projectId] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
+  /** Questions of every visible project (`GET /api/questions?status=`); invalidated by question.changed / task.changed. */
+  questionsAcross: (status?: 'open' | 'answered') => (status ? (['questions-across', status] as const) : (['questions-across'] as const)),
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
   /** Recurring-task schedules of a project (`GET /api/projects/:id/schedules`). */
@@ -146,6 +150,8 @@ export const keys = {
   search: (q: string) => ['search', q] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
+  /** `GET /api/overview?view=summary` (child of `overview()`, so its invalidations cover it). */
+  overviewSummary: () => ['overview', 'summary'] as const,
   /** Prefix of every metrics query of a project (any window / subtask detail). */
   metrics: (projectId: string) => ['metrics', projectId] as const,
   /** One metrics query: child of metrics(projectId). */

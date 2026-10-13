@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS } from '@awm/shared';
 import { Toggle } from '@/components/ui/Toggle';
-import { useAgents, useOverview, useProjects, useQuestionsAcross, useUpdateTask } from '@/api/queries';
+import { useAgents, useOverviewSummary, useProjects, useQuestionsAcross, useUpdateTask } from '@/api/queries';
 import { AgentsTable } from '@/components/agents/AgentsTable';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { OrphanedBanner, type OrphanedTask } from '@/components/agents/OrphanedBanner';
@@ -35,7 +35,7 @@ export function AgentsPage() {
   const showRemoved = removedParam === '1';
   const agents = useAgents({ includeRemoved: showRemoved });
   const projects = useProjects();
-  const overview = useOverview();
+  const overview = useOverviewSummary();
   const open = useQuestionsAcross('open');
   const update = useUpdateTask();
   const now = useTick();

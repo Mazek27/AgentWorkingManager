@@ -54,6 +54,9 @@ describe('/api/me notifications', () => {
     expect(feed).toMatchObject({ unreadCount: 1, nextBefore: null, notifications: [{ kind: 'blocked', reason: 'watching', taskId: task.id }] });
     expect((await req(app, '/api/me/notifications?limit=0', { token: viewer.token })).status).toBe(400);
 
+    expect(await (await req(app, '/api/me/notifications/unread-count', { token: viewer.token })).json()).toEqual({ unreadCount: 1 });
+    expect((await req(app, '/api/me/notifications/unread-count')).status).toBe(409);
+
     const read = await req(app, '/api/me/notifications/read', { method: 'POST', body: { all: true }, token: viewer.token });
     expect(await read.json()).toEqual({ unreadCount: 0 });
     expect((await req(app, '/api/me/notifications/read', { method: 'POST', body: { ids: [] }, token: viewer.token })).status).toBe(400);

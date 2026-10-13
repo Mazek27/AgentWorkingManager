@@ -11,6 +11,7 @@ import {
   MetaSchema,
   MilestoneForecastSchema,
   OverviewSchema,
+  OverviewSummarySchema,
   ProjectChangelogSchema,
   ProjectMetricsSchema,
   SESSION_GAP_MS,
@@ -258,6 +259,27 @@ describe('REST', () => {
       expect(trash.subtasks.map((s) => [s.id, s.taskTitle])).toEqual([[other.subtasks[0]!.id, 'Other']]);
       expect((await app.request('/api/projects/nope/trash')).status).toBe(404);
       expect((await app.request(`/api/tasks/${task.id}?includeDeleted=maybe`)).status).toBe(400);
+    });
+
+    it('GET /api/projects/:id/counts matches trash, archivedCount and live tasks per status', async () => {
+      const { p, task } = await setup();
+      const other = (await (
+        await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'Other', subtasks: ['x'] }))
+      ).json()) as { id: string; subtasks: Array<{ id: string }> };
+      const zero = { trash: { tasks: 0, subtasks: 0 }, archived: 0 };
+      const counts = async () => (await (await app.request(`/api/projects/${p.id}/counts`)).json()) as typeof zero & { byStatus: Record<string, number> };
+      expect(await counts()).toEqual({ ...zero, byStatus: { todo: 2, in_progress: 0, in_review: 0, done: 0, blocked: 0 } });
+      await app.request(`/api/tasks/${other.id}`, json('PATCH', { status: 'done' }));
+      await app.request(`/api/projects/${p.id}/archive-done`, json('POST', { olderThanDays: 0 }));
+      await app.request(`/api/subtasks/${other.subtasks[0]!.id}`, { method: 'DELETE' });
+      await app.request(`/api/tasks/${task.id}`, { method: 'DELETE' });
+      const c = await counts();
+      expect(c).toEqual({ trash: { tasks: 1, subtasks: 1 }, archived: 1, byStatus: { todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 } });
+      const trash = (await (await app.request(`/api/projects/${p.id}/trash`)).json()) as { tasks: unknown[]; subtasks: unknown[] };
+      expect([trash.tasks.length, trash.subtasks.length]).toEqual([c.trash.tasks, c.trash.subtasks]);
+      const list = (await (await app.request('/api/projects')).json()) as Array<{ id: string; archivedCount: number }>;
+      expect(list.find((x) => x.id === p.id)?.archivedCount).toBe(c.archived);
+      expect((await app.request('/api/projects/nope/counts')).status).toBe(404);
     });
   });
 
@@ -2207,6 +2229,35 @@ describe('GET /api/overview', () => {
     expect(body.tasks[1]).not.toHaveProperty('description');
     expect(body.agents.map((x) => x.name).sort()).toEqual(['alice', 'bob']);
     expect(body.agents.find((x) => x.name === 'bob')?.projectName).toBe('beta');
+  });
+
+  it('?view=summary: slim tasks, group counts, no throughput; default response keeps its full shape; unknown view is 400', async () => {
+    const a = services.agents.register({ name: 'alice', project: 'alpha' });
+    services.tasks.create({ projectId: a.project.id, title: 'A', status: 'in_progress', agentId: a.agent.id, description: 'secret' });
+    services.tasks.create({ projectId: a.project.id, title: 'B', status: 'blocked' });
+    const fullRes = await app.request('/api/overview');
+    const fullText = await fullRes.text();
+    const full = OverviewSchema.parse(JSON.parse(fullText));
+    expect(Object.keys(full.tasks[0]!)).toContain('criteriaCounts');
+    expect(full.throughput.length).toBeGreaterThan(0);
+
+    const res = await app.request('/api/overview?view=summary');
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const sum = OverviewSummarySchema.parse(JSON.parse(text));
+    expect(sum).not.toHaveProperty('throughput');
+    expect(sum.counts).toEqual({ needs_input: 0, in_review: 0, blocked: 1, in_progress: 1 });
+    expect(sum.agents).toEqual(full.agents);
+    expect(sum.atRiskMilestones).toEqual(full.atRiskMilestones);
+    expect(sum.tasks.map((t) => t.id)).toEqual(full.tasks.map((t) => t.id));
+    expect(Object.keys(sum.tasks[0]!).sort()).toEqual(
+      ['assignedAgent', 'assignedAgentId', 'id', 'key', 'openQuestions', 'orphaned', 'projectId', 'projectName', 'status', 'subtaskCounts', 'title', 'updatedAt'].sort(),
+    );
+    expect(Object.keys(sum.tasks.find((t) => t.title === 'A')!.assignedAgent!).sort()).toEqual(['id', 'lastSeenAt', 'name', 'staleAt']);
+    expect(text.length).toBeLessThan(fullText.length);
+
+    expect((await app.request('/api/overview?view=bogus')).status).toBe(400);
+    expect(await (await app.request('/api/overview?view=')).text()).toBe(fullText);
   });
 
   it('is host-guarded like other /api routes', async () => {
