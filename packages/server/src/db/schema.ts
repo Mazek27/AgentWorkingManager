@@ -16,6 +16,7 @@ import {
   VIEW_TABS,
   SUBTASK_MODELS,
   SUBTASK_STATUSES,
+  SPRINT_STATES,
   TASK_RELATION_KINDS,
   WEBHOOK_FORMATS,
   type AgentCleanup,
@@ -24,6 +25,7 @@ import {
   type Effort,
   type Estimate,
   type NotifyKind,
+  type SprintCompletedStats,
   type Status,
   type ViewQuery,
   type WebhookDeliveryEvent,
@@ -128,6 +130,38 @@ export const milestones = sqliteTable(
 );
 
 /**
+ * Per-project sprints (CONTRACT "Sprints"): time boxes `planned` -> `active` -> `completed` holding tasks
+ * (`tasks.sprint_id`; null = backlog). `name` is COLLATE NOCASE in the DDL (unique per project case-insensitively);
+ * the partial unique index allows at most one active sprint per project.
+ */
+export const sprints = sqliteTable(
+  'sprints',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    goal: text('goal'),
+    /** `YYYY-MM-DD`. */
+    startDate: text('start_date').notNull(),
+    /** `YYYY-MM-DD`, >= startDate. */
+    endDate: text('end_date').notNull(),
+    state: text('state', { enum: SPRINT_STATES }).notNull().default('planned'),
+    startedAt: text('started_at'),
+    completedAt: text('completed_at'),
+    /** Stats snapshot taken at completion (JSON SprintCompletedStats); null until completed. */
+    completedStats: text('completed_stats', { mode: 'json' }).$type<SprintCompletedStats>(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('sprints_project_name_uq').on(t.projectId, t.name),
+    uniqueIndex('sprints_project_active_uq').on(t.projectId).where(sql`state = 'active'`),
+  ],
+);
+
+/**
  * Named per-project labels (CONTRACT "Labels"). `name` is COLLATE NOCASE in the DDL, so the unique index makes
  * names unique per project case-insensitively. `color` is one of LABEL_COLORS (a palette key, not a hex value).
  */
@@ -163,6 +197,14 @@ export const agents = sqliteTable(
     staleAt: text('stale_at'),
     /** ISO time the project's agent cleanup removed the agent from the lists; null = listed. */
     removedAt: text('removed_at'),
+    /** ISO time a human paused the agent (CONTRACT "Agent pause and stop"); null = not paused. */
+    pausedAt: text('paused_at'),
+    pauseReason: text('pause_reason'),
+    /** Name of the user who paused the agent (denormalised); null = unknown. */
+    pausedBy: text('paused_by'),
+    /** ISO time a human asked the agent to stop; null = no pending stop request (cleared on ack or re-register). */
+    stopRequestedAt: text('stop_requested_at'),
+    stopReason: text('stop_reason'),
   },
   (t) => [uniqueIndex('agents_project_name_uq').on(t.projectId, t.name)],
 );
@@ -185,6 +227,29 @@ export const users = sqliteTable(
     deactivatedAt: text('deactivated_at'),
   },
   (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
+);
+
+/**
+ * Invite links (CONTRACT "Invites"): single-use, expiring; only the sha256 hex of the token is stored (rotated by
+ * resend). The status (pending | accepted | revoked | expired) is derived at read. `projectIds` has no FK: a deleted
+ * project is skipped on accept. `createdBy` null = the anonymous local owner or the CLI.
+ */
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: text('id').primaryKey(),
+    tokenHash: text('token_hash').notNull(),
+    role: text('role', { enum: USER_ROLES }).notNull(),
+    projectIds: text('project_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    email: text('email'),
+    createdBy: text('created_by').references(() => users.id),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    usedAt: text('used_at'),
+    usedByUserId: text('used_by_user_id').references(() => users.id),
+    revokedAt: text('revoked_at'),
+  },
+  (t) => [uniqueIndex('invites_token_hash_uq').on(t.tokenHash)],
 );
 
 /** Members of a project (CONTRACT "Project access"): owner | member; who sees a restricted project. */
@@ -252,11 +317,14 @@ export const tasks = sqliteTable(
     parentId: text('parent_id').references((): AnySQLiteColumn => tasks.id, { onDelete: 'set null' }),
     /** Due date (CONTRACT "Due dates"): calendar date `YYYY-MM-DD`, no time zone; null = none. */
     dueDate: text('due_date'),
+    /** The sprint the task is planned into (CONTRACT "Sprints"); null = backlog. Cleared when the sprint is deleted. */
+    sprintId: text('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
     index('tasks_parent_idx').on(t.parentId),
     index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
+    index('tasks_project_sprint_idx').on(t.projectId, t.sprintId),
     index('tasks_project_position_idx').on(t.projectId, t.position),
     index('tasks_project_priority_idx').on(t.projectId, t.priority, t.position),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),

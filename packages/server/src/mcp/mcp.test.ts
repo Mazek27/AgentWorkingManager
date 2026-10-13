@@ -108,6 +108,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'get_document',
         'get_project_notes',
         'clone_task',
+        'complete_sprint',
         'link_tasks',
         'unlink_tasks',
         'get_task',
@@ -116,6 +117,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'list_labels',
         'list_projects',
         'list_milestones',
+        'list_sprints',
         'list_schedules',
         'propose_decision',
         'list_tasks',
@@ -127,6 +129,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'restore_task',
         'run_schedule',
         'set_label',
+        'set_sprint',
         'set_milestone',
         'set_project_notes',
         'set_schedule',
@@ -1080,6 +1083,48 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         ['milestone.created', 'm1'],
       ]);
       expect(events).toContainEqual({ type: 'milestone.changed', projectId });
+    });
+
+    it('set_sprint, list_sprints, complete_sprint and the task sprint fields', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'sp1', project: 'sp-a' });
+      const created = await call<{ name: string; state: string; created: boolean }>('set_sprint', {
+        projectId, agentId, name: 'S1', goal: 'Ship it', start: true, startDate: '2026-01-01', endDate: '2026-12-31',
+      });
+      expect(created).toMatchObject({ name: 'S1', state: 'active', goal: 'Ship it', created: true });
+      expect(await call('set_sprint', { projectId, agentId, name: 's2' })).toMatchObject({ name: 's2', state: 'planned', created: true });
+      const a = await call<TaskDetail & { sprint?: unknown }>('create_task', { projectId, agentId, title: 'A', sprint: 'active' });
+      const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', sprint: 'S1', status: 'done' });
+      const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'C' });
+      expect(a.sprintId).toBe(b.sprintId);
+      expect(a.sprintId).toBeTruthy();
+      expect('sprintId' in c).toBe(false);
+      const titles = async (args: Record<string, unknown>) =>
+        (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, ...args, includeDone: true })).tasks.map((t) => t.title);
+      expect(await titles({ sprint: 'active' })).toEqual(['A', 'B']);
+      expect(await titles({ sprint: 's1' })).toEqual(['A', 'B']);
+      expect(await titles({ sprint: 'none' })).toEqual(['C']);
+      const listed = await call<{
+        sprints: Array<{ name: string; state: string; daysLeft?: number; stats: { total: number; done: number } }>;
+        velocity: { completedSprints: number; averageDoneMinutes: number | null };
+      }>('list_sprints', { projectId, agentId });
+      expect(listed.sprints.map((s) => [s.name, s.state, s.stats.total, s.stats.done])).toEqual([
+        ['S1', 'active', 2, 1],
+        ['s2', 'planned', 0, 0],
+      ]);
+      expect(typeof listed.sprints[0]!.daysLeft).toBe('number');
+      expect(listed.sprints[1]!.daysLeft).toBeUndefined();
+      expect(listed.velocity.completedSprints).toBe(0);
+      const done = await call<{ name: string; stats: { total: number; done: number }; moved: number; toSprint: string | null }>(
+        'complete_sprint', { projectId, agentId, openTasks: 'backlog' },
+      );
+      expect(done).toMatchObject({ name: 'S1', moved: 1, toSprint: null, stats: { total: 2, done: 1 } });
+      expect(await titles({ sprint: 'none' })).toEqual(['A', 'C']);
+      expect((await call<{ velocity: { completedSprints: number } }>('list_sprints', { projectId })).velocity.completedSprints).toBe(1);
+      // update_task: plan into a planned sprint by name, back to the backlog with null.
+      expect((await call<TaskDetail>('update_task', { taskId: a.id, agentId, sprint: 's2' })).sprintId).toBeTruthy();
+      expect('sprintId' in (await call<TaskDetail>('update_task', { taskId: a.id, agentId, sprint: null }))).toBe(false);
+      // Errors come back as isError results.
+      expect(((await client.callTool({ name: 'complete_sprint', arguments: { projectId, agentId, openTasks: 'move' } })) as CallToolResult).isError).toBe(true);
     });
 
     it('register_agent returns milestones', async () => {
@@ -2486,5 +2531,66 @@ describe('MCP and project access', () => {
       await c.close();
       await server.close();
     }
+  });
+});
+
+describe('agent pause and stop over MCP', () => {
+  const raw = async (name: string, args: Record<string, unknown>) =>
+    (await client.callTool({ name, arguments: args })) as CallToolResult;
+  const firstText = (res: CallToolResult) => (res.content[0] as { text: string }).text;
+
+  it('results carry agentControl while paused; claim and create with agentId fail; release and notes work', async () => {
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'pausable', project: 'pause-mcp' });
+    expect(reg).toMatchObject({ paused: false, pauseReason: null, stopRequested: false, stopReason: null });
+    const { agentId, projectId } = reg;
+    const task = services.tasks.create({ projectId, title: 'Held' });
+    const held = await call<TaskDetail & { agentControl?: unknown }>('claim_task', { taskId: task.id, agentId });
+    expect(held.agentControl).toBeUndefined();
+
+    services.agents.setPaused(agentId, true, 'wrong branch', undefined);
+    const reread = await raw('get_task', { taskId: task.id, agentId });
+    expect(reread.isError).toBeFalsy();
+    expect((reread.structuredContent as { agentControl: unknown }).agentControl).toEqual({
+      paused: true,
+      pauseReason: 'wrong branch',
+      pausedBy: null,
+    });
+    expect(firstText(reread)).toMatch(/^AWM: you are PAUSED \(wrong branch\)/);
+    // The JSON mirror of structuredContent follows the notice.
+    expect(JSON.parse((reread.content[1] as { text: string }).text)).toEqual(reread.structuredContent);
+
+    const again = await call<RegisterAgentResult>('register_agent', { name: 'pausable', project: 'pause-mcp' });
+    expect(again).toMatchObject({ paused: true, pauseReason: 'wrong branch', stopRequested: false });
+
+    const other = services.tasks.create({ projectId, title: 'Other' });
+    const claim = await raw('claim_task', { taskId: other.id, agentId });
+    expect(claim.isError).toBe(true);
+    expect(JSON.stringify(claim.content)).toContain('is paused: wrong branch');
+    expect(firstText(claim)).toContain('AWM: you are PAUSED');
+    expect((await raw('create_task', { projectId, title: 'Mine', agentId })).isError).toBe(true);
+
+    expect((await raw('add_note', { taskId: task.id, agentId, text: 'pausing here' })).isError).toBeFalsy();
+    const released = await raw('release_task', { taskId: task.id, agentId, note: 'paused by the human' });
+    expect(released.isError).toBeFalsy();
+    expect(released.structuredContent).toMatchObject({ status: 'todo', agentControl: { paused: true } });
+
+    services.agents.setPaused(agentId, false, null, undefined);
+    const resumed = await raw('get_task', { taskId: task.id, agentId });
+    expect((resumed.structuredContent as { agentControl?: unknown }).agentControl).toBeUndefined();
+    expect(resumed.content).toHaveLength(1);
+  });
+
+  it('a stop request wins over a pause; register_agent reports it', async () => {
+    const { agentId } = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
+    services.agents.setPaused(agentId, true, null, undefined);
+    services.agents.requestStop(agentId, 'done for today', undefined);
+    const res = await raw('read_messages', { agentId });
+    expect((res.structuredContent as { agentControl: unknown }).agentControl).toEqual({
+      stopRequested: true,
+      stopReason: 'done for today',
+    });
+    expect(firstText(res)).toContain('asked you to STOP (done for today)');
+    const reg = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
+    expect(reg).toMatchObject({ paused: true, stopRequested: true, stopReason: 'done for today' });
   });
 });

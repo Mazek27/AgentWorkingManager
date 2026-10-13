@@ -4,6 +4,7 @@ import type { AccessKind } from '../services/index.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
+  type Agent,
   AWM_PROTOCOL_VERSION,
   AddLinksInput,
   AddNoteInput,
@@ -45,6 +46,11 @@ import {
   ScheduleName,
   SetLabelInput,
   SetMilestoneInput,
+  SetSprintInput,
+  SprintName,
+  SprintRef,
+  CompleteSprintInput,
+  SprintCarryOverSchema,
   SetScheduleInput,
   STATUSES,
   SetTemplateInput,
@@ -71,7 +77,7 @@ import {
   formatMinutes,
 } from '@awm/shared';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
-import { registerAgentResult, type Services } from '../services/index.js';
+import { daysLeftUtc, registerAgentResult, type Services } from '../services/index.js';
 import {
   MCP_LIST_DESCRIPTION_CHARS,
   MCP_TASK_ACTIVITY_LIMIT,
@@ -218,6 +224,13 @@ const scheduleResult = (s: Schedule) => ({
   lastError: s.lastError,
 });
 
+/** list_tasks input: the shared filters plus `sprint` (a name here; resolved to an id / `none` / `active` for the service). */
+const ListTasksToolInput = ListTasksInput.extend({
+  sprint: SprintRef.optional().describe(
+    'Only tasks of this sprint (by name, case-insensitive), "active" for the active sprint, or "none" for the backlog (tasks in no sprint).',
+  ),
+});
+
 /** Arg name -> the access kind of the id it carries. */
 const ARG_KINDS: Record<string, AccessKind> = {
   projectId: 'project',
@@ -239,11 +252,73 @@ function guardArgs(services: Services, args: unknown): void {
 
 const projectIdField = { projectId: Id.describe('Your projectId from register_agent.') };
 
+/** `agentControl` of an MCP result (CONTRACT "Agent pause and stop"): only for a paused or stopping agent. */
+export type McpAgentControl =
+  | { stopRequested: true; stopReason: string | null }
+  | { paused: true; pauseReason: string | null; pausedBy: string | null };
+
+/** The `agentControl` field for `agent`, or undefined when it is neither paused nor asked to stop (stop wins). */
+export function agentControlField(agent: Agent | null): McpAgentControl | undefined {
+  if (!agent) return undefined;
+  if (agent.stopRequestedAt) return { stopRequested: true, stopReason: agent.stopReason };
+  if (agent.pausedAt) return { paused: true, pauseReason: agent.pauseReason, pausedBy: agent.pausedBy };
+  return undefined;
+}
+
+/** The first text line of a result that carries `agentControl`. */
+export function agentControlLine(control: McpAgentControl): string {
+  if ('stopRequested' in control) {
+    return (
+      `AWM: a human asked you to STOP${control.stopReason ? ` (${control.stopReason})` : ''}. ` +
+      'Record your state (update_subtask / add_note), release_task with a note, start nothing new and end your turn.'
+    );
+  }
+  return (
+    `AWM: you are PAUSED${control.pausedBy ? ` by ${control.pausedBy}` : ''}${control.pauseReason ? ` (${control.pauseReason})` : ''}. ` +
+    'Finish this call, start no new work and claim nothing; tell the user and wait until a human resumes you.'
+  );
+}
+
+/**
+ * Adds `agentControl` to `result`: a first text block with the notice, and on a success the field in
+ * structuredContent (the JSON text block that mirrors it is rewritten to match).
+ */
+function withAgentControl(result: CallToolResult, control: McpAgentControl): CallToolResult {
+  const notice = { type: 'text' as const, text: agentControlLine(control) };
+  if (!result.structuredContent) return { ...result, content: [notice, ...result.content] };
+  const structuredContent = { ...result.structuredContent, agentControl: control };
+  return { ...result, content: [notice, { type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
+}
+
+/**
+ * `server` whose `registerTool` wraps every handler (CONTRACT "Agent pause and stop"): after the handler, a call
+ * whose `agentId` names a paused or stopping agent gets `agentControl` and a first text line; otherwise the result is
+ * unchanged. Tools without an input schema get `extra` as their first argument, which has no `agentId`.
+ */
+function controlAwareServer(server: McpServer, services: Services): Pick<McpServer, 'registerTool'> {
+  const decorate = (args: unknown, result: CallToolResult): CallToolResult => {
+    const agentId = args && typeof args === 'object' ? (args as { agentId?: unknown }).agentId : undefined;
+    if (typeof agentId !== 'string' || agentId === '') return result;
+    const control = agentControlField(services.agents.get(agentId));
+    return control ? withAgentControl(result, control) : result;
+  };
+  const wrap =
+    (cb: (...a: unknown[]) => CallToolResult | Promise<CallToolResult>) =>
+    (...a: unknown[]) => {
+      const out = cb(...a);
+      return out instanceof Promise ? out.then((r) => decorate(a[0], r)) : decorate(a[0], out);
+    };
+  const registerTool = (name: string, config: unknown, cb: (...a: unknown[]) => CallToolResult | Promise<CallToolResult>) =>
+    (server.registerTool as unknown as (n: string, c: unknown, f: unknown) => unknown).call(server, name, config, wrap(cb));
+  return { registerTool: registerTool as unknown as McpServer['registerTool'] };
+}
+
 /** Description of a `taskId` input without its own (CONTRACT "Task keys"). */
 const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
-export function registerTools(server: McpServer, services: Services, opts: McpServerOptions = {}): void {
-  const { access, agents, projects, tasks, subtasks, questions, messages, templates, milestones, labels, schedules, documents, decisions, relations } =
+export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
+  const server = controlAwareServer(mcpServer, services);
+  const { access, agents, projects, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations } =
     services;
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
@@ -307,7 +382,10 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
         'when setting done; [] = none), reviewRequired (true = the project has a review gate: finish with update_task status ' +
         '"in_review" instead of "done"; a human approves it or sends it back) ' +
-        'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once).',
+        'paused / pauseReason (true = a human paused you: start no work, claim nothing, tell the user and wait) and ' +
+        'stopRequested / stopReason (true = a human asked you to stop: release_task with a note and end your turn), ' +
+        'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once). ' +
+        'While you are paused or asked to stop, every result of a call with your agentId carries agentControl.',
       inputSchema: {
         ...RegisterAgentInput.shape,
         name: RegisterAgentInput.shape.name.describe('Short agent name, unique per concurrent session, e.g. "claude-code-3f2a9c".'),
@@ -349,15 +427,15 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         'the notes text is not included and description is cut to ' +
         `${MCP_LIST_DESCRIPTION_CHARS} characters (descriptionTruncated: true): read the full description, notes, noteEntries and documents with get_task. ` +
         'Only start tasks with isReady: true. Filters: status, priority, milestone: "<name>" ("none" = tasks without a ' +
-        'milestone), label: "<name>" ("none" = tasks without labels), role (the role of the assigned agent) and due (overdue | soon | none | any). Archived (old done) tasks are hidden unless ' +
+        'milestone), sprint: "<name>" | "active" | "none" (= backlog, tasks in no sprint), label: "<name>" ("none" = tasks without labels), role (the role of the assigned agent) and due (overdue | soon | none | any). Archived (old done) tasks are hidden unless ' +
         'includeArchived: true. parentId: "<taskId>" lists only the direct children of that parent task (an epic), "none" only top-level tasks; ' +
         'items carry parentId and childCounts {total, done} (epic progress; omitted while the task has no children). Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
         'restore_task brings one back. Returns { tasks }.',
-      inputSchema: { ...ListTasksInput.shape, ...agentIdField },
+      inputSchema: { ...ListTasksToolInput.shape, ...agentIdField },
     },
     ({ agentId, ...rest }) =>
       run(() => {
-        const input = ListTasksInput.parse(rest);
+        const input = ListTasksToolInput.parse(rest);
         touch(agentId);
         const milestone =
           input.milestone === undefined
@@ -365,6 +443,12 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
             : input.milestone.toLowerCase() === 'none'
               ? ('none' as const)
               : milestones.mustGetByName(input.projectId, input.milestone).id;
+        const sprint =
+          input.sprint === undefined
+            ? undefined
+            : ['none', 'active'].includes(input.sprint.toLowerCase())
+              ? (input.sprint.toLowerCase() as 'none' | 'active')
+              : sprints.mustGetByName(input.projectId, input.sprint).id;
         const label =
           input.label === undefined
             ? undefined
@@ -381,6 +465,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               includeArchived: input.includeArchived,
               deleted: input.deleted,
               milestone,
+              sprint,
               label,
               role: input.role,
               parent: input.parentId === undefined ? undefined : input.parentId.toLowerCase() === 'none' ? 'none' : input.parentId,
@@ -429,6 +514,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
+        sprint: CreateTaskInput.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into.'),
+        sprintId: CreateTaskInput.shape.sprintId.describe('Sprint id (UI use); prefer sprint by name.'),
         milestone: CreateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
         milestoneId: CreateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
         subtasks: CreateTaskInput.shape.subtasks.describe(SUBTASKS_TEXT),
@@ -439,7 +526,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
         labelIds: CreateTaskInput.shape.labelIds.describe(LABEL_IDS_TEXT),
         estimate: CreateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
-        parentId: CreateTaskInput.shape.parentId.describe('Id of the parent task (an epic); same project.'),
+        parentId: CreateTaskInput.shape.parentId.describe('Id or task key (AWM-12) of the parent task (an epic); same project.'),
         dueDate: CreateTaskInput.shape.dueDate.describe(DUE_DATE_TEXT),
       },
     },
@@ -459,8 +546,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
-        'milestone, priority, labels, estimate, parentId, dueDate) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
-        'batch (earlier or later) as well as existing task ids; "parentId" likewise is a key of another item (the epic) or an existing task id. Tasks are assigned to you (when agentId is given) and ' +
+        'milestone, sprint, priority, labels, estimate, parentId, dueDate) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'batch (earlier or later) as well as existing task ids; "parentId" likewise is a key of another item (the epic) or an existing task id or task key. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
       inputSchema: {
@@ -478,11 +565,13 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
               template: CreateTasksItem.shape.template.describe('Template name; its steps are appended after the subtasks.'),
               milestone: CreateTasksItem.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
               milestoneId: CreateTasksItem.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
+              sprint: CreateTasksItem.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into.'),
+              sprintId: CreateTasksItem.shape.sprintId.describe('Sprint id (UI use); prefer sprint by name.'),
               priority: CreateTasksItem.shape.priority.describe(PRIORITY_TEXT),
               labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
               labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
               estimate: CreateTasksItem.shape.estimate.describe(ESTIMATE_TEXT),
-              parentId: CreateTasksItem.shape.parentId.describe('Parent task: a key of another item in this batch or an existing task id.'),
+              parentId: CreateTasksItem.shape.parentId.describe('Parent task: a key of another item in this batch, or an existing task id or task key (AWM-12).'),
               dueDate: CreateTasksItem.shape.dueDate.describe(DUE_DATE_TEXT),
             }),
           )
@@ -505,7 +594,7 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     {
       title: 'Update task',
       description:
-        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, priority, labels, estimate, parentId, dueDate). "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
+        'Updates task fields (title, description, status, notes, summary, files, commits, assignedAgentId, position, milestone, sprint, priority, labels, estimate, parentId, dueDate). "sprint" (a name, or "active"; null = back to the backlog) plans the task into a sprint; a completed sprint is read-only. "labels" REPLACES the task\'s labels ([] clears). "notes" REPLACES the notes scratchpad (versioned; the previous text stays in the UI history); ' +
         'add_note records separate note entries. "files"/"commits" REPLACE the linked lists; use add_links to append. ' +
         'When finishing, set status "done" AND pass summary {changed, files, remaining}: the handoff the next agent reads (its files are also linked to the task). ' +
         'In a project with reviewRequired (register_agent) set status "in_review" instead: "done" from an agent is rejected there, ' +
@@ -540,11 +629,13 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
         ),
         milestone: UpdateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to move the task to; null removes it.'),
         milestoneId: UpdateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name. null removes it.'),
+        sprint: UpdateTaskInput.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into; null moves it back to the backlog.'),
+        sprintId: UpdateTaskInput.shape.sprintId.describe('Sprint id (UI use); prefer sprint by name. null = backlog.'),
         priority: UpdateTaskInput.shape.priority.describe("'p0' urgent | 'p1' high | 'p2' normal | 'p3' low."),
         labels: UpdateTaskInput.shape.labels.describe(`REPLACES the task's labels ([] clears). ${LABELS_TEXT}`),
         labelIds: UpdateTaskInput.shape.labelIds.describe(`REPLACES the task's labels by id ([] clears). ${LABEL_IDS_TEXT}`),
         estimate: UpdateTaskInput.shape.estimate.describe(`${ESTIMATE_TEXT} null clears it.`),
-        parentId: UpdateTaskInput.shape.parentId.describe('Moves the task under this parent task; null makes it top-level.'),
+        parentId: UpdateTaskInput.shape.parentId.describe('Moves the task under this parent task (id or task key AWM-12); null makes it top-level.'),
         dueDate: UpdateTaskInput.shape.dueDate.describe(`${DUE_DATE_TEXT} null clears it.`),
       },
     },
@@ -575,8 +666,8 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
       description:
         'Atomically take a task before working on it: assigns it to you and sets in_progress. ' +
         'Takes over orphaned tasks (held by a stale agent). ' +
-        'Fails if another live agent holds it (then pick another task), if it is done, blocked or in review, or if it is not ready ' +
-        '(a blockedBy task is not done). Returns the task (with summary = its previous handoff, if any) plus ' +
+        'Fails if another live agent holds it (then pick another task), if it is done, blocked or in review, if it is not ready ' +
+        '(a blockedBy task is not done), or while a human has paused you or asked you to stop. Returns the task (with summary = its previous handoff, if any) plus ' +
         'dependencyHandoffs: the handoffs of its blockedBy tasks (what they changed and left open). ' +
         "wipWarning is present when you now hold more in_progress tasks than the project's WIP limit (never blocks).",
       inputSchema: {
@@ -1217,6 +1308,110 @@ export function registerTools(server: McpServer, services: Services, opts: McpSe
     },
     ({ projectId, name, agentId }) =>
       run(() => ({ deleted: milestones.deleteByName(projectId, name, actorOf(agentId)).name })),
+  );
+
+  register(
+    'list_sprints',
+    {
+      title: 'List sprints',
+      description:
+        "Shows the project's sprints (time boxes: planned / active / completed) with progress (done vs total tasks, estimate minutes) " +
+        'and the velocity of completed sprints. Pass a name as list_tasks / create_task / update_task sprint. Returns ' +
+        '{ sprints: [{ name, state, goal, startDate, endDate, daysLeft (active only), stats }], velocity: { completedSprints, averageDoneMinutes } } ' +
+        '(completed: the newest 5).',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        const all = sprints.list(projectId);
+        const nowMs = Date.now();
+        const shown = [...all.filter((s) => s.state !== 'completed'), ...all.filter((s) => s.state === 'completed').slice(0, 5)];
+        const velocity = sprints.velocity(projectId);
+        return {
+          sprints: shown.map((s) => ({
+            name: s.name,
+            state: s.state,
+            goal: s.goal,
+            startDate: s.startDate,
+            endDate: s.endDate,
+            ...(s.state === 'active' ? { daysLeft: daysLeftUtc(s.endDate, nowMs) } : {}),
+            stats: s.stats,
+          })),
+          velocity: { completedSprints: velocity.sprints.length, averageDoneMinutes: velocity.averageDoneMinutes },
+        };
+      }),
+  );
+
+  register(
+    'set_sprint',
+    {
+      title: 'Set sprint',
+      description:
+        'Creates a sprint by name (case-insensitive), or updates the goal / dates of the existing planned or active one (omitted fields are kept); ' +
+        'dates are YYYY-MM-DD and default to a 14-day box from today. start: true starts it (one sprint per project is active; ' +
+        'starting another fails). Only when the user asks. Returns { name, state, goal, startDate, endDate, created }.',
+      inputSchema: {
+        ...projectIdField,
+        name: SprintName.describe('Sprint name, e.g. "Sprint 12" (unique per project, case-insensitive; not none / active / backlog).'),
+        goal: SetSprintInput.shape.goal.describe('What the sprint is for; null clears it, omitted keeps it.'),
+        startDate: SetSprintInput.shape.startDate.describe('YYYY-MM-DD; omitted keeps it (new sprint: today).'),
+        endDate: SetSprintInput.shape.endDate.describe('YYYY-MM-DD, not before startDate; omitted keeps it (new sprint: 14 days box).'),
+        start: SetSprintInput.shape.start.describe('true starts the sprint (planned -> active).'),
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetSprintInput.parse(rest);
+        const { sprint, created } = sprints.upsertByName(input, actorOf(agentId));
+        return {
+          name: sprint.name,
+          state: sprint.state,
+          goal: sprint.goal,
+          startDate: sprint.startDate,
+          endDate: sprint.endDate,
+          created,
+        };
+      }),
+  );
+
+  register(
+    'complete_sprint',
+    {
+      title: 'Complete sprint',
+      description:
+        'Completes a sprint (default: the active one) and decides what happens to its open tasks: openTasks "backlog" moves them to the ' +
+        'backlog, "keep" leaves them in the (now read-only) sprint, "move" moves them to the planned sprint toSprint. Only when the user asks. ' +
+        'Returns { name, stats, moved (count of tasks moved out), toSprint (name or null) }.',
+      inputSchema: {
+        ...projectIdField,
+        name: SprintName.optional().describe('Sprint to complete; omitted = the active sprint.'),
+        openTasks: SprintCarryOverSchema.describe('What to do with the open (not done) tasks: backlog | keep | move.'),
+        toSprint: SprintRef.optional().describe('Name of the planned sprint to move the open tasks to; required for openTasks "move".'),
+        ...agentIdField,
+      },
+    },
+    ({ projectId, name, openTasks, toSprint, agentId }) =>
+      run(() => {
+        touch(agentId);
+        const sprint = name === undefined ? sprints.active(projectId) : sprints.mustGetByName(projectId, name);
+        if (!sprint) {
+          const err = new NotFoundError('Sprint', 'active');
+          err.message = 'No active sprint in this project (pass name)';
+          throw err;
+        }
+        if (openTasks === 'move' && toSprint === undefined) throw new InvalidInputError('toSprint is required when openTasks is move');
+        const target = toSprint === undefined ? undefined : sprints.mustGetByName(projectId, toSprint);
+        const input = CompleteSprintInput.parse({ openTasks, ...(target ? { toSprintId: target.id } : {}) });
+        const result = sprints.complete(sprint.id, input, actorOf(agentId));
+        return {
+          name: result.sprint.name,
+          stats: result.sprint.completedStats ?? result.sprint.stats,
+          moved: result.moved.length,
+          toSprint: target?.name ?? null,
+        };
+      }),
   );
 
   register(
