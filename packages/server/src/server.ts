@@ -15,6 +15,9 @@ import { unknownMigrations } from './db/migrate.js';
 import { EventBus } from './events.js';
 import { type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
 import { startLeaderLease } from './leader.js';
+import { parseMailConfig, redactedSummary } from './mail/config.js';
+import { createMailDispatcher } from './mail/dispatcher.js';
+import { createMailTransport, type MailTransport } from './mail/transport.js';
 import { createLifecycle } from './lifecycle.js';
 import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
@@ -107,6 +110,11 @@ export interface StartServerOptions {
   tls?: { certFile: string; keyFile: string };
   /** Serve the WebSocket live-update endpoint `GET /api/ws` (default on; env `AWM_WS=off` turns it off; CONTRACT "WebSocket"). */
   ws?: boolean;
+  /**
+   * SMTP transport for the email channel (tests inject a fake). Mail is on only when env `AWM_SMTP_URL` is set
+   * (CONTRACT "Email"); the default transport is built from it.
+   */
+  mailTransport?: MailTransport;
   /** Leader lease timing (default TTL 15 s, renew every 5 s; CONTRACT "Leader lease"); injectable for tests. */
   leaderLease?: { ttlMs?: number; renewMs?: number };
 }
@@ -197,6 +205,8 @@ export interface RunningServer {
 
 export async function startServer(opts: StartServerOptions = {}): Promise<RunningServer> {
   const limits = opts.limits ?? loadLimits(process.env);
+  // An invalid AWM_SMTP_URL / AWM_MAIL_FROM stops the start before the database is opened (the error never echoes the URL).
+  const mailConfig = parseMailConfig(process.env);
   const drainDelayMs = opts.drainDelayMs ?? msFromEnv('AWM_DRAIN_DELAY_MS', process.env.AWM_DRAIN_DELAY_MS, DEFAULT_DRAIN_DELAY_MS);
   const drainTimeoutMs = opts.drainTimeoutMs ?? msFromEnv('AWM_DRAIN_TIMEOUT_MS', process.env.AWM_DRAIN_TIMEOUT_MS, DEFAULT_DRAIN_TIMEOUT_MS);
   const dbPath = opts.dbPath ?? defaultDbPath();
@@ -252,6 +262,15 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     }
   }
   const dispatcher = opts.webhooks === false ? undefined : createWebhookDispatcher(services.webhooks, bus, { policy });
+  // Email (CONTRACT "Email"): the outbox dispatcher runs only with SMTP configured, in every instance (rows are leased).
+  const mailTransport = mailConfig ? (opts.mailTransport ?? createMailTransport(mailConfig)) : undefined;
+  const mailDispatcher =
+    mailConfig && mailTransport
+      ? createMailDispatcher(services.mail, {
+          transport: mailTransport,
+          publicUrl: () => webhookConfig.publicUrl ?? configuredPublicUrl ?? `http://localhost:${requestedPort}`,
+        })
+      : undefined;
   const app = createApp({
     services,
     bus,
@@ -265,6 +284,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     lifecycle,
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
     ...(dispatcher ? { dispatcher } : {}),
+    ...(mailConfig && mailDispatcher ? { mail: { config: mailConfig, dispatcher: mailDispatcher } } : {}),
     ...(pushSender && pushPublicKey ? { push: { publicKey: pushPublicKey, sender: pushSender } } : {}),
   });
 
@@ -368,6 +388,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   if (!lease.isLeader() && !opts.quiet) console.log('[awm] another instance holds the leader lease: background loops wait for it');
   dispatcher?.start();
   pushSender?.start();
+  mailDispatcher?.start();
 
   /** Resolves true once no request is in flight, false after `ms`. */
   const requestsFinished = (ms: number) =>
@@ -409,6 +430,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       await mcp.close().catch((err) => console.error('[awm] mcp close failed', err));
       await dispatcher?.stop().catch((err) => console.error('[awm] webhook dispatcher stop failed', err));
       await pushSender?.stop().catch((err) => console.error('[awm] push sender stop failed', err));
+      await mailDispatcher?.stop().catch((err) => console.error('[awm] mail dispatcher stop failed', err));
       stopLoops();
       sqlite.close();
       if (!opts.quiet) {
@@ -438,6 +460,13 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? console.warn : console.log)(line);
     console.log(limitsLogLine(limits));
     console.log(pushSender ? 'push: Web Push on (VAPID keys loaded)' : 'push: Web Push off');
+    console.log(mailConfig ? `mail: SMTP on (${redactedSummary(mailConfig)}, from ${mailConfig.from})` : 'mail: off');
+  }
+  // Checks the SMTP connection and login in the background: a failure only warns (mail stays on, sends retry).
+  if (mailTransport && mailConfig && !opts.quiet) {
+    mailTransport.verify().catch((err: unknown) =>
+      console.warn(`[awm] mail: SMTP check of ${redactedSummary(mailConfig)} failed: ${err instanceof Error ? err.message : String(err)}`),
+    );
   }
   return { port, url, authSource: auth.source, close };
 }
