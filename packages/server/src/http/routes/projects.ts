@@ -18,6 +18,7 @@ import {
   DigestQuery,
   ExportQuery,
   ExportTasksQuery,
+  ImportRequest,
   ListAgentsQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
@@ -301,6 +302,16 @@ export function projectRoutes(s: Services) {
         await out.write(piece);
       }
     });
+  });
+
+  /**
+   * Task import (CONTRACT "Export and import"): `{source, content, dryRun, options}` -> 200 `ImportResult` for both
+   * modes. 400 unreadable file / row errors on a real run, 404 unknown project, 409 service rule (label cap, cycle),
+   * 413 over `AWM_IMPORT_MAX_BYTES` (the body limit of this path).
+   */
+  app.post('/:id/import', async (c) => {
+    const input = await parseBody(c, ImportRequest);
+    return c.json(s.projectImport.run(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Periodic digest report (CONTRACT "Project digest"); read-only. 400 bad query, 404 unknown project. */

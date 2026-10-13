@@ -1,18 +1,18 @@
 import type { Hono } from 'hono';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ExportEnvelopeSchema } from '@awm/shared';
+import { ExportEnvelopeSchema, ImportResultSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { parseCsv } from '../services/csv.js';
 import { createServices, type Services } from '../services/index.js';
-import { DEFAULT_LIMITS } from './limits.js';
+import { DEFAULT_LIMITS, type LimitsConfig } from './limits.js';
 
 let services: Services;
 let closers: Array<() => void> = [];
 
-function makeApp(): Hono {
+function makeApp(limits: Partial<LimitsConfig> = {}): Hono {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus);
@@ -22,7 +22,7 @@ function makeApp(): Hono {
     mcp: createMcpHandler(services),
     port: 4000,
     staticDir: '/nonexistent-awm-static-dir',
-    limits: DEFAULT_LIMITS,
+    limits: { ...DEFAULT_LIMITS, ...limits },
   });
   const raw = app.request.bind(app) as (input: string, init?: RequestInit) => Response | Promise<Response>;
   app.request = ((input: string, init: RequestInit = {}) => {
@@ -103,5 +103,79 @@ describe('GET /api/projects/:id/export/tasks', () => {
     const res = await app.request(`/api/projects/${project.id}/export?format=json`);
     expect(res.status).toBe(200);
     expect(await res.json()).toHaveProperty('entries');
+  });
+});
+
+describe('POST /api/projects/:id/import', () => {
+  const post = (app: Hono, projectId: string, body: unknown, headers: Record<string, string> = { 'content-type': 'application/json' }) =>
+    app.request(`/api/projects/${projectId}/import`, { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  const envelope = (tasks: unknown[]) => JSON.stringify({ format: 'awm-export', version: 1, tasks });
+
+  it('previews (dry run) and imports an export of another project', async () => {
+    const app = makeApp();
+    const { project } = seed();
+    const content = await (await app.request(`/api/projects/${project.id}/export/tasks`)).text();
+    const dest = services.projects.getOrCreateByName('dest');
+    const preview = await post(app, dest.id, { source: 'awm-json', content, dryRun: true });
+    expect(preview.status).toBe(200);
+    const p = ImportResultSchema.parse(await preview.json());
+    expect(p).toMatchObject({ ok: true, dryRun: true, counts: { tasks: 2, blockedByEdges: 1 } });
+    expect(services.tasks.list(dest.id)).toEqual([]);
+    const real = await post(app, dest.id, { source: 'awm-json', content, dryRun: false, options: { fileName: 'x.json' } });
+    expect(real.status).toBe(200);
+    const r = ImportResultSchema.parse(await real.json());
+    expect(r.created?.tasks).toBe(2);
+    expect(services.tasks.list(dest.id).map((t) => t.title)).toEqual(['A', 'B']);
+  });
+
+  it('400 for a bad body, an unreadable file or row errors on a real run; 404 unknown project', async () => {
+    const app = makeApp();
+    const { project } = seed();
+    expect((await post(app, project.id, { source: 'xml', content: '', dryRun: true })).status).toBe(400);
+    expect((await post(app, project.id, { source: 'awm-json', content: 'nope', dryRun: true })).status).toBe(400);
+    const bad = envelope([{ ref: 'a', title: 'A', status: 'todo', blockedBy: ['zzz'] }]);
+    const preview = await post(app, project.id, { source: 'awm-json', content: bad, dryRun: true });
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({ ok: false, errorCount: 1 });
+    const real = await post(app, project.id, { source: 'awm-json', content: bad, dryRun: false });
+    expect(real.status).toBe(400);
+    expect((await real.json()).error).toMatch(/^Import has 1 error \(first: row 1: Unknown blocked_by ref "zzz"\)/);
+    expect((await post(app, 'nope', { source: 'awm-json', content: envelope([]), dryRun: true })).status).toBe(404);
+  });
+
+  it('409 when a service rule fails on a real run (dependency cycle)', async () => {
+    const app = makeApp();
+    const { project } = seed();
+    const content = envelope([
+      { ref: 'a', title: 'X', status: 'todo', blockedBy: ['b'] },
+      { ref: 'b', title: 'Y', status: 'todo', blockedBy: ['a'] },
+    ]);
+    const res = await post(app, project.id, { source: 'awm-json', content, dryRun: false });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/cycle/i);
+  });
+
+  it('415 for a non-JSON body', async () => {
+    const app = makeApp();
+    const { project } = seed();
+    const res = await post(app, project.id, 'source=csv', { 'content-type': 'application/x-www-form-urlencoded' });
+    expect(res.status).toBe(415);
+  });
+
+  it('has its own body cap: max(maxBodyBytes, importMaxBytes); 413 above it', async () => {
+    const app = makeApp({ maxBodyBytes: 1000, importMaxBytes: 5000 });
+    const { project } = seed();
+    const body = (n: number) => ({ source: 'awm-json', content: envelope([{ ref: 'a', title: 'A', status: 'todo', description: 'd'.repeat(n) }]), dryRun: true });
+    expect((await post(app, project.id, body(3000))).status).toBe(200);
+    const big = await post(app, project.id, body(6000));
+    expect(big.status).toBe(413);
+    expect(await big.json()).toEqual({ error: 'Payload too large', details: { maxBytes: 5000 } });
+    // Other paths keep the general cap.
+    const other = await app.request(`/api/projects/${project.id}/tasks/bulk`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tasks: [{ title: 'x', description: 'd'.repeat(3000) }] }),
+    });
+    expect(other.status).toBe(413);
   });
 });

@@ -11,7 +11,7 @@ import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
 import { type LoopbackPeerCheck, authRoutes, createAuthGuard } from './http/auth.js';
 import { createOriginGuards } from './http/csrf.js';
-import { type ClientIp, DEFAULT_LIMITS, type LimitsConfig, createBodyLimit, createRateLimiter } from './http/limits.js';
+import { type ClientIp, DEFAULT_LIMITS, type LimitsConfig, createBodyLimit, createRateLimiter, importBodyMax } from './http/limits.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
 import { githubRoutes } from './http/routes/github.js';
@@ -148,7 +148,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     app.use('/mcp', createRateLimiter({ ...rate, group: 'mcp' }));
   }
   if (limits.maxBodyBytes > 0) {
-    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false }));
+    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false, importMaxBytes: importBodyMax(limits) }));
     app.use('/mcp', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: true }));
   }
   // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.

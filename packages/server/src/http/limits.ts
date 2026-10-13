@@ -1,6 +1,7 @@
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { IMPORT_MAX_BYTES_DEFAULT } from '@awm/shared';
 import { isLoopbackAddress } from '../net.js';
 import { isHealthRequest } from './routes/meta.js';
 
@@ -8,6 +9,11 @@ import { isHealthRequest } from './routes/meta.js';
 export interface LimitsConfig {
   /** Max request body in bytes for POST / PUT / PATCH / DELETE (`AWM_MAX_BODY_BYTES`). */
   maxBodyBytes: number;
+  /**
+   * Body cap of `POST /api/projects/:id/import` (`AWM_IMPORT_MAX_BYTES`, default 10 MiB): that path gets
+   * `max(maxBodyBytes, importMaxBytes)`; `0` = no cap on it.
+   */
+  importMaxBytes: number;
   /** Max requests per client IP per window, per group (`/api`, `/mcp`) (`AWM_RATE_LIMIT`). */
   rateLimit: number;
   /** Window length in ms (`AWM_RATE_WINDOW_MS`, >= 1000). */
@@ -18,13 +24,14 @@ export interface LimitsConfig {
 
 export const DEFAULT_LIMITS: LimitsConfig = {
   maxBodyBytes: 1_048_576,
+  importMaxBytes: IMPORT_MAX_BYTES_DEFAULT,
   rateLimit: 600,
   rateWindowMs: 60_000,
   rateLimitLoopback: false,
 };
 
 /** No limits at all (tests, embedding). */
-export const NO_LIMITS: LimitsConfig = { maxBodyBytes: 0, rateLimit: 0, rateWindowMs: 60_000, rateLimitLoopback: false };
+export const NO_LIMITS: LimitsConfig = { maxBodyBytes: 0, importMaxBytes: 0, rateLimit: 0, rateWindowMs: 60_000, rateLimitLoopback: false };
 
 export class LimitsConfigError extends Error {
   constructor(message: string) {
@@ -45,6 +52,7 @@ function intVar(env: NodeJS.ProcessEnv, name: string, fallback: number, min: num
 export function loadLimits(env: NodeJS.ProcessEnv): LimitsConfig {
   return {
     maxBodyBytes: intVar(env, 'AWM_MAX_BODY_BYTES', DEFAULT_LIMITS.maxBodyBytes, 0, 'an integer >= 0 (bytes; 0 disables)'),
+    importMaxBytes: intVar(env, 'AWM_IMPORT_MAX_BYTES', DEFAULT_LIMITS.importMaxBytes, 0, 'an integer >= 0 (bytes; 0 disables)'),
     rateLimit: intVar(env, 'AWM_RATE_LIMIT', DEFAULT_LIMITS.rateLimit, 0, 'an integer >= 0 (requests per window; 0 disables)'),
     rateWindowMs: intVar(env, 'AWM_RATE_WINDOW_MS', DEFAULT_LIMITS.rateWindowMs, 1000, 'an integer >= 1000 (ms)'),
     rateLimitLoopback: env.AWM_RATE_LIMIT_LOOPBACK === '1',
@@ -53,7 +61,10 @@ export function loadLimits(env: NodeJS.ProcessEnv): LimitsConfig {
 
 /** One startup log line describing the limits. */
 export function limitsLogLine(l: LimitsConfig): string {
-  const body = l.maxBodyBytes > 0 ? `body <= ${l.maxBodyBytes} bytes` : 'body unlimited';
+  const importMax = importBodyMax(l);
+  const body =
+    (l.maxBodyBytes > 0 ? `body <= ${l.maxBodyBytes} bytes` : 'body unlimited') +
+    (importMax !== l.maxBodyBytes ? ` (import ${importMax > 0 ? `<= ${importMax} bytes` : 'unlimited'})` : '');
   const rate =
     l.rateLimit > 0
       ? `${l.rateLimit} requests / ${l.rateWindowMs / 1000} s per IP for /api and /mcp each${l.rateLimitLoopback ? '' : ' (loopback exempt)'}`
@@ -175,19 +186,36 @@ export function createRateLimiter(opts: RateLimiterOptions): RateLimiter {
 
 const BODYLESS_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/** `POST /api/projects/:id/import`: the one path with its own body cap (`importMaxBytes`). */
+export const isImportRequest = (method: string, path: string): boolean =>
+  method === 'POST' && /^\/api\/projects\/[^/]+\/import\/?$/.test(path);
+
+/** Effective body cap of the import path: `max(maxBodyBytes, importMaxBytes)`, `0` (either) = unlimited. */
+export const importBodyMax = (l: Pick<LimitsConfig, 'maxBodyBytes' | 'importMaxBytes'>): number =>
+  l.maxBodyBytes === 0 || l.importMaxBytes === 0 ? 0 : Math.max(l.maxBodyBytes, l.importMaxBytes);
+
 /**
  * Body size cap for `POST` / `PUT` / `PATCH` / `DELETE` (Hono `bodyLimit`): an oversized `Content-Length` is
  * rejected unread; a body without one (chunked) is read up to the cap and rejected as soon as it is crossed, so no
  * handler ever sees a truncated body. 413: REST `{error, details: {maxBytes}}`, `/mcp` JSON-RPC shaped.
  */
-export function createBodyLimit(opts: { maxBytes: number; mcp: boolean }): MiddlewareHandler {
-  const { maxBytes } = opts;
-  const limit = bodyLimit({
-    maxSize: maxBytes,
-    onError: (c) =>
-      opts.mcp
-        ? jsonRpcError(`Payload too large (max ${maxBytes} bytes).`, 413)
-        : c.json({ error: 'Payload too large', details: { maxBytes } }, 413),
-  });
-  return async (c, next) => (BODYLESS_METHODS.has(c.req.method) ? next() : limit(c, next));
+export function createBodyLimit(opts: { maxBytes: number; mcp: boolean; importMaxBytes?: number }): MiddlewareHandler {
+  const capped = (maxBytes: number): MiddlewareHandler | null =>
+    maxBytes > 0
+      ? bodyLimit({
+          maxSize: maxBytes,
+          onError: (c) =>
+            opts.mcp
+              ? jsonRpcError(`Payload too large (max ${maxBytes} bytes).`, 413)
+              : c.json({ error: 'Payload too large', details: { maxBytes } }, 413),
+        })
+      : null;
+  const limit = capped(opts.maxBytes);
+  // `POST /api/projects/:id/import` (REST only): its own cap (`importBodyMax`); undefined = the general one.
+  const importLimit = opts.importMaxBytes === undefined ? limit : capped(opts.importMaxBytes);
+  return async (c, next) => {
+    if (BODYLESS_METHODS.has(c.req.method)) return next();
+    const l = !opts.mcp && isImportRequest(c.req.method, c.req.path) ? importLimit : limit;
+    return l ? l(c, next) : next();
+  };
 }
