@@ -7,7 +7,7 @@ import { NotificationsSection } from './NotificationsSection';
 
 const user = { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: '', lastSeenAt: null, deactivatedAt: null };
 const signedIn = { user, authRequired: true, canManageUsers: false } as unknown as AuthMe;
-const anonymous: AuthMe = { user: null, authRequired: false, canManageUsers: true };
+const anonymous: AuthMe = { user: null, authRequired: false, canManageUsers: true, canInvite: false };
 const defaults = defaultNotificationSettings();
 const settings = (muted: boolean): MyNotificationSettings => ({
   global: { kinds: {} },

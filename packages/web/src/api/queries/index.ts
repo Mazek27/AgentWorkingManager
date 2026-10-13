@@ -29,3 +29,4 @@ export * from './access';
 export * from './push';
 export * from './watchers';
 export * from './notifications';
+export * from './invites';

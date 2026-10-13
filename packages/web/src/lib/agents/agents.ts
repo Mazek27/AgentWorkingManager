@@ -29,7 +29,12 @@ export function agentStateTitle(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, no
   return state === 'live' ? 'Live' : 'Idle';
 }
 
-type AgentLike = Pick<Agent, 'lastSeenAt' | 'staleAt'>;
+type AgentLike = Pick<Agent, 'lastSeenAt' | 'staleAt'> & Partial<Pick<Agent, 'pausedAt' | 'stopRequestedAt'>>;
+
+/** A human paused the agent or asked it to stop (CONTRACT "Agent pause and stop"). */
+export function isPausedOrStopping(agent: Partial<Pick<Agent, 'pausedAt' | 'stopRequestedAt'>>): boolean {
+  return !!agent.pausedAt || !!agent.stopRequestedAt;
+}
 
 /** Row state on the Agents page: `waiting` = has an open question (beats live and idle, never stale). */
 export type AgentRowState = AgentState | 'waiting';
@@ -50,25 +55,34 @@ export function agentRowState(
   return isWaiting ? 'waiting' : base;
 }
 
-/** The Agents page segmented filter; `waiting` rows count under their underlying live / idle state. */
-export type AgentFilter = 'all' | AgentState;
+/**
+ * The Agents page segmented filter; `waiting` rows count under their underlying live / idle state. `paused` is an
+ * overlay: paused or stopping agents (`isPausedOrStopping`), whatever their live / idle / stale state.
+ */
+export type AgentFilter = 'all' | AgentState | 'paused';
 export const AGENT_FILTERS: ReadonlyArray<{ id: AgentFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'live', label: 'Live' },
   { id: 'idle', label: 'Idle' },
   { id: 'stale', label: 'Stale' },
+  { id: 'paused', label: 'Paused' },
 ];
 
-/** Agents per filter (`all` = every agent; `live` + `idle` + `stale` = `all`). */
+/** Agents per filter (`all` = every agent; `live` + `idle` + `stale` = `all`; `paused` counts across them). */
 export function filterCounts(agents: ReadonlyArray<AgentLike>, now: number = Date.now()): Record<AgentFilter, number> {
-  const counts: Record<AgentFilter, number> = { all: agents.length, live: 0, idle: 0, stale: 0 };
-  for (const a of agents) counts[agentState(a, now)] += 1;
+  const counts: Record<AgentFilter, number> = { all: agents.length, live: 0, idle: 0, stale: 0, paused: 0 };
+  for (const a of agents) {
+    counts[agentState(a, now)] += 1;
+    if (isPausedOrStopping(a)) counts.paused += 1;
+  }
   return counts;
 }
 
 /** The agents a filter shows (same rule as `filterCounts`). */
 export function filterAgents<T extends AgentLike>(agents: readonly T[], filter: AgentFilter, now: number = Date.now()): T[] {
-  return filter === 'all' ? [...agents] : agents.filter((a) => agentState(a, now) === filter);
+  if (filter === 'all') return [...agents];
+  if (filter === 'paused') return agents.filter(isPausedOrStopping);
+  return agents.filter((a) => agentState(a, now) === filter);
 }
 
 /**

@@ -46,7 +46,7 @@ import {
   formatTaskKey,
   parseTaskKey,
 } from '@awm/shared';
-import { decisions, labels, projects, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
+import { decisions, labels, projects, sprints, subtasks, taskDependencies, taskLabels, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -89,6 +89,7 @@ import {
   questionsOf,
   rawSummaryOf,
   recentHandoffs,
+  relationRefs,
   subtasksOf,
   summaryOf,
   taskFilterWhere,
@@ -217,9 +218,12 @@ export interface GetTaskOptions {
 }
 
 type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'priority' | 'estimate' | 'parentId' | 'dueDate'>
+  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'sprintId' | 'priority' | 'estimate' | 'parentId' | 'dueDate'>
 >;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'priority', 'estimate', 'parentId', 'dueDate'] as const;
+const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'sprintId', 'priority', 'estimate', 'parentId', 'dueDate'] as const;
+
+/** ConflictError message for planning a task into a completed sprint (CONTRACT "Sprints": completed = read-only). */
+export const sprintReadOnlyMessage = (name: string) => `Sprint ${name} is completed (read-only)`;
 
 export type TasksService = ReturnType<typeof createTasksService>;
 
@@ -257,6 +261,55 @@ export function createTasksService(
     const m = deps.milestones.mustGet(input.milestoneId);
     if (m.projectId !== projectId) throw new ConflictError(`Milestone ${m.name} belongs to another project`);
     return m.id;
+  };
+
+  /**
+   * The sprint id an input asks for (CONTRACT "Sprints"): `sprint` (a name, case-insensitive, or `active` for the
+   * project's active sprint) wins over `sprintId`; `null` = backlog; undefined = not mentioned. Reads the `sprints`
+   * table directly. Unknown name / id or no active sprint -> NotFoundError; another project's sprint -> ConflictError;
+   * a completed sprint -> ConflictError (read-only), unless it is `current` (the task is already there: a no-op).
+   * Only the target is checked: moving a task OUT of a completed sprint is allowed.
+   */
+  const resolveSprintId = (
+    projectId: string,
+    input: { sprint?: string | null; sprintId?: string | null },
+    current: string | null = null,
+  ): string | null | undefined => {
+    let row: typeof sprints.$inferSelect | undefined;
+    if (input.sprint !== undefined) {
+      if (input.sprint === null) return null;
+      const ref = input.sprint.trim();
+      if (ref.toLowerCase() === 'active') {
+        row = db.select().from(sprints).where(and(eq(sprints.projectId, projectId), eq(sprints.state, 'active'))).get();
+        if (!row) {
+          const err = new NotFoundError('Sprint', 'active');
+          err.message = 'No active sprint in this project';
+          throw err;
+        }
+      } else {
+        // `name` is COLLATE NOCASE in the DDL, so `=` matches case-insensitively.
+        row = db.select().from(sprints).where(and(eq(sprints.projectId, projectId), eq(sprints.name, ref))).get();
+        if (!row) {
+          const open = db
+            .select({ name: sprints.name })
+            .from(sprints)
+            .where(and(eq(sprints.projectId, projectId), inArray(sprints.state, ['planned', 'active'])))
+            .orderBy(asc(sprints.startDate), asc(sprints.name))
+            .all()
+            .map((x) => x.name);
+          const err = new NotFoundError('Sprint', ref);
+          err.message = `Sprint not found: ${ref} (${open.length ? `available: ${open.join(', ')}` : 'no planned or active sprint'})`;
+          throw err;
+        }
+      }
+    } else {
+      if (input.sprintId === undefined || input.sprintId === null) return input.sprintId;
+      row = db.select().from(sprints).where(eq(sprints.id, input.sprintId)).get();
+      if (!row) throw new NotFoundError('Sprint', input.sprintId);
+      if (row.projectId !== projectId) throw new ConflictError(`Sprint ${row.name} belongs to another project`);
+    }
+    if (row.state === 'completed' && row.id !== current) throw new ConflictError(sprintReadOnlyMessage(row.name));
+    return row.id;
   };
 
   /**
@@ -316,6 +369,10 @@ export function createTasksService(
     return row?.id ?? ref;
   };
 
+  /** `filter` with its `parent` filter resolved when it is a task key (`AWM-12`, CONTRACT "Task keys"). */
+  const withParentRef = <F extends { parent?: string }>(filter: F): F =>
+    filter.parent && filter.parent !== 'none' ? { ...filter, parent: resolveRef(filter.parent) } : filter;
+
   /** The live task row; a deleted task is NotFound with the restore hint (CONTRACT "Soft delete"). */
   const mustGetTask = (id: string): TaskRow => {
     const t = db.select().from(tasks).where(eq(tasks.id, id)).get();
@@ -342,6 +399,7 @@ export function createTasksService(
       subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
+      relations: relationRefs(db, id),
       questions: questionsOf(db, id),
       ...deps.noteEntries.forDetail(id),
       documents: deps.documents.forDetail(id),
@@ -537,18 +595,22 @@ export function createTasksService(
    * `task.status_changed` payload (`move` folds its `position {from, to}` in there). Returns false when nothing
    * changed (no writes).
    */
-  const applyUpdate = (id: string, input: UpdateTaskInput, actor: Actor, statusExtra: Record<string, unknown> = {}): boolean => {
+  const applyUpdate = (id: string, rawInput: UpdateTaskInput, actor: Actor, statusExtra: Record<string, unknown> = {}): boolean => {
     const cur = mustGetTask(id);
+    // `parentId` may be a task key (`AWM-12`, CONTRACT "Task keys").
+    const input = rawInput.parentId ? { ...rawInput, parentId: resolveRef(rawInput.parentId) } : rawInput;
     // Parent rules before any write (null = top-level, no checks).
     if (input.parentId !== undefined && input.parentId !== null) assertParent(cur, input.parentId);
     if (input.blockedBy !== undefined) setDependencies(cur, input.blockedBy, actor);
     const patch: TaskPatch = {};
     const milestoneId = resolveMilestoneId(cur.projectId, input);
+    const sprintId = resolveSprintId(cur.projectId, input, cur.sprintId);
     for (const key of PATCHABLE) {
-      const value = key === 'milestoneId' ? milestoneId : input[key];
+      const value = key === 'milestoneId' ? milestoneId : key === 'sprintId' ? sprintId : input[key];
       if (value !== undefined && value !== cur[key]) Object.assign(patch, { [key]: value });
     }
-    if (patch.assignedAgentId) deps.agents.mustGet(patch.assignedAgentId);
+    // A paused agent or one with a stop request gets no new work (CONTRACT "Agent pause and stop").
+    if (patch.assignedAgentId) deps.agents.assertAgentActive(patch.assignedAgentId);
     if (actor?.agentId && patch.assignedAgentId !== undefined) {
       // Agents must not take a task from a live other agent this way (CONTRACT "Claiming"); the UI may.
       const holder = liveOtherHolder(cur, actor.agentId, Date.now());
@@ -717,12 +779,14 @@ export function createTasksService(
       if (labelDiff) undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: labelDiff.before };
       // A milestone move also records the old and new id (`milestoneId {from, to}`), which the forecast reads.
       const milestonePayload = patch.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: patch.milestoneId } } : {};
+      // Same for a sprint move (`sprintId {from, to}`; null = backlog). Time travel does not track it (CONTRACT "Time travel").
+      const sprintPayload = patch.sprintId !== undefined ? { sprintId: { from: cur.sprintId, to: patch.sprintId } } : {};
       // A parent change records the old and new parent (`parentId {from, to}`); time travel ignores it.
       const parentPayload = patch.parentId !== undefined ? { parentId: { from: cur.parentId, to: patch.parentId } } : {};
       deps.activity.record({
         ...base,
         type: 'task.updated',
-        payload: { changed, ...labelsPayload, ...milestonePayload, ...parentPayload, ...undo },
+        payload: { changed, ...labelsPayload, ...milestonePayload, ...sprintPayload, ...parentPayload, ...undo },
       });
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
@@ -859,6 +923,7 @@ export function createTasksService(
     const fromTemplate = input.template ? deps.templates.forTask(project.id, input.template) : null;
     const template = fromTemplate?.template ?? null;
     const milestoneId = resolveMilestoneId(project.id, input) ?? null;
+    const sprintId = resolveSprintId(project.id, input) ?? null;
     // Explicit labels, then the template's (union, deduplicated; labels deleted since were already skipped).
     const explicitLabels = resolveLabels(project.id, input) ?? [];
     const templateLabels = fromTemplate ? deps.labels.resolveIds(project.id, fromTemplate.labelIds) : [];
@@ -884,6 +949,7 @@ export function createTasksService(
         dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
         externalRef: opts.externalRef ?? null,
         milestoneId,
+        sprintId,
         priority: input.priority ?? DEFAULT_PRIORITY,
         estimate: input.estimate ?? null,
         number,
@@ -911,6 +977,7 @@ export function createTasksService(
           ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
+          ...(sprintId ? { sprint: db.select({ name: sprints.name }).from(sprints).where(eq(sprints.id, sprintId)).get()!.name } : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
           ...(opts.clonedFrom ? { clonedFrom: opts.clonedFrom } : {}),
@@ -941,7 +1008,7 @@ export function createTasksService(
      */
     list(projectId: string, filter: TaskFilter = {}): TaskWithCounts[] {
       deps.projects.mustGet(projectId);
-      return queryTasks(db, taskFilterWhere(projectId, filter), filter.deleted ? 'deleted' : 'board');
+      return queryTasks(db, taskFilterWhere(projectId, withParentRef(filter)), filter.deleted ? 'deleted' : 'board');
     },
 
     /**
@@ -954,7 +1021,7 @@ export function createTasksService(
       const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
       const order = filter.deleted ? 'deleted' : sort === 'priority' ? 'priority' : sort === 'due' ? 'due' : 'board';
       const where = and(
-        taskFilterWhere(projectId, filter),
+        taskFilterWhere(projectId, withParentRef(filter)),
         orphaned ? orphanedTask : undefined,
         needsInput ? needsInputTask : undefined,
       )!;
@@ -1033,11 +1100,13 @@ export function createTasksService(
      * is internal too (recurring tasks): its id, name and trigger go into the `task.created`
      * payload as `scheduleId` / `schedule` / `scheduleRun` (`auto` = the scheduler, `manual` = "run now").
      */
-    create(input: CreateTaskInput, actor?: Actor, opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; skipReviewGate?: boolean } = {}): TaskDetail {
+    create(rawInput: CreateTaskInput, actor?: Actor, opts: { externalRef?: string; schedule?: { id: string; name: string; run: 'auto' | 'manual' }; skipReviewGate?: boolean } = {}): TaskDetail {
+      // `parentId` may be a task key (`AWM-12`, CONTRACT "Task keys").
+      const input = rawInput.parentId ? { ...rawInput, parentId: resolveRef(rawInput.parentId) } : rawInput;
       const actorId = actor?.agentId ?? input.agentId;
       const id = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
-        if (input.agentId) deps.agents.mustGet(input.agentId);
+        if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         if (!opts.skipReviewGate) assertReviewGate(project, input.status, actor);
         if (input.parentId !== undefined) assertParent({ id: null, projectId: project.id }, input.parentId);
         const { task } = insertTask(project, input, actorId, maxPosition(project.id) + 1, { externalRef: opts.externalRef, schedule: opts.schedule, emit: true });
@@ -1058,7 +1127,7 @@ export function createTasksService(
      * the project's last task, in input order, each like `create` (template, milestone, status, subtasks, agentId).
      * `blockedBy` entries are item `key`s (of earlier or later items) or existing task ids; they are set once every
      * task of the batch exists, with the usual dependency rules (unknown -> NotFoundError; self, other project, cycle
-     * -> ConflictError). `parentId` (a key or an existing task id) is set the same way after every insert, with the
+     * -> ConflictError). `parentId` (a key, an existing task id or task key) is set the same way after every insert, with the
      * parent rules of `create` (a cyclic batch -> ConflictError); these items' `task.created` rows carry no `parentId`.
      * Records the same activity rows as `create` but emits only one `task.changed {projectId}` + one
      * `activity.added {projectId}`. Returns lean refs in input order.
@@ -1069,7 +1138,7 @@ export function createTasksService(
       if (new Set(keys).size !== keys.length) throw new ConflictError('Task keys must be unique within the batch');
       const created = ctx.mutate(() => {
         const project = deps.projects.mustGet(input.projectId);
-        if (input.agentId) deps.agents.mustGet(input.agentId);
+        if (input.agentId) deps.agents.assertAgentActive(input.agentId);
         for (const item of input.tasks) assertReviewGate(project, item.status, actor);
         let position = maxPosition(project.id);
         const keyToId = new Map<string, string>();
@@ -1096,7 +1165,7 @@ export function createTasksService(
         rows.forEach(({ task }, i) => {
           const ref = input.tasks[i].parentId;
           if (ref === undefined) return;
-          const parentId = keyToId.get(ref) ?? ref;
+          const parentId = keyToId.get(ref) ?? resolveRef(ref);
           assertParent(task, parentId);
           db.update(tasks).set({ parentId }).where(eq(tasks.id, task.id)).run();
         });
@@ -1234,6 +1303,7 @@ export function createTasksService(
         const agent = deps.agents.mustGet(agentId);
         if (agent.projectId !== cur.projectId) throw new ConflictError('Agent belongs to another project');
         if (cur.status === 'done') throw new ConflictError('Task is done');
+        deps.agents.assertAgentActive(agentId); // CONTRACT "Agent pause and stop"
         if (cur.status === 'blocked') throw new ConflictError('Task is blocked; set it to todo or in_progress first');
         if (cur.status === 'in_review') {
           throw new ConflictError('Task is in review: it waits for a human to approve it or send it back');
@@ -1437,6 +1507,25 @@ export function createTasksService(
     },
 
     /**
+     * Moves the tasks in `ids` into sprint `sprintId` (`null` = the backlog) through the `update` path: one
+     * `task.updated {changed: ['sprintId'], sprintId: {from, to}, before.sprintId}` and one `task.changed` per moved
+     * task. Tasks already there are skipped. Only the target is guarded (another project's sprint / a completed one
+     * -> ConflictError, unknown -> NotFoundError); moving tasks OUT of a completed sprint is allowed. Runs in its own
+     * `ctx.mutate`, which nests (a savepoint) when called inside another service's `ctx.mutate`, e.g. by
+     * `sprints.complete`; events are then published when the outermost transaction commits. Unknown / deleted task id
+     * -> NotFoundError (nothing written). No agent heartbeat (the caller's). Returns the ids of the moved tasks.
+     */
+    moveTasks(ids: string[], sprintId: string | null, actor?: Actor): string[] {
+      return ctx.mutate(() =>
+        ids.flatMap((id) => {
+          const cur = mustGetTask(id);
+          if (cur.sprintId === sprintId) return [];
+          return applyUpdate(id, { sprintId }, actor) ? [id] : [];
+        }),
+      );
+    },
+
+    /**
      * Moves every task in `ids` of the project to the trash in ONE transaction (CONTRACT "Bulk update"), each like
      * `delete` (`task.deleted`, descendants cascade); an unknown / already deleted id -> NotFoundError, another
      * project's -> ConflictError (nothing written). A target already trashed by an earlier target's cascade (a
@@ -1462,7 +1551,7 @@ export function createTasksService(
      * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
      * it; null = none), prerequisites, the parent (`parentId`: the copy is a sibling; children are not cloned) and the
      * live subtasks (title, estimate, model; all `todo`). Not copied: status,
-     * assignee, notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
+     * assignee, sprint (the copy starts in the backlog), notes, note entries, documents, links, PRs, questions, handoff, DoD check, due date (a copied date
      * would usually be stale). Records `task.created`
      * with `clonedFrom` plus the usual `subtask.created` rows. Unknown / deleted task -> NotFoundError.
      */

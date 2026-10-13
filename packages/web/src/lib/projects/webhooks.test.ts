@@ -54,6 +54,7 @@ describe('event picker', () => {
     expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('document.attached');
     expect(groups.find((g) => g.label === 'Project')?.types).toEqual(expect.arrayContaining(['view.created', 'view.updated', 'view.deleted']));
     expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('view.created');
+    expect(groups.find((g) => g.label === 'Users')?.types).toEqual(['user.invited', 'invite.accepted']);
   });
 
   it('labels and presets', () => {

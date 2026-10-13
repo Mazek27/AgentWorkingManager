@@ -11,6 +11,7 @@ import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
 import { createGitHubClient, type GitHubClient } from '../github/client.js';
 import { createGithubService } from './github.js';
+import { createInvitesService } from './invites.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
 import { createNoteEntriesService } from './note-entries.js';
@@ -19,8 +20,10 @@ import { createOverviewService } from './overview.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
+import { createRelationsService } from './relations.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
+import { createSprintsService, type SprintsConfig } from './sprints.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
 import { createLabelsService } from './labels.js';
@@ -45,6 +48,7 @@ export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
+export type { InvitesService, IssuedInvite } from './invites.js';
 export { protocolNotice, registerAgentResult } from './protocol.js';
 export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
 export type { PushService, PushTarget } from './push.js';
@@ -55,7 +59,10 @@ export type { OverviewService } from './overview.js';
 export type { MetricsOptions, MetricsService } from './metrics.js';
 export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
 export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
+export type { RelationsService } from './relations.js';
 export type { SearchService } from './search.js';
+export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint } from './sprints.js';
+export { daysLeftUtc } from './sprints.js';
 export type { SubtasksService } from './subtasks.js';
 export type { TasksService } from './tasks.js';
 export type { LabelsService } from './labels.js';
@@ -89,6 +96,10 @@ export type ServicesConfig = AgentsConfig & {
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
   digest?: DigestConfig;
+  /** Sprints (clock injectable for tests). */
+  sprints?: SprintsConfig;
+  /** Invite links (clock injectable for tests). */
+  invites?: { now?: () => number };
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -98,6 +109,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const activity = createActivityService(ctx);
   const users = createUsersService(ctx);
   const access = createAccessService(ctx, { activity });
+  const invites = createInvitesService(ctx, { users, access, activity }, config.invites);
   const projects = createProjectsService(ctx, { activity, access });
   const views = createViewsService(ctx, { activity, projects });
   const agents = createAgentsService(ctx, { activity, projects }, config);
@@ -123,6 +135,13 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     messages,
   });
+  // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
+  const sprints = createSprintsService(
+    ctx,
+    { activity, agents, projects, moveTasks: (ids, sprintId, actor) => tasks.moveTasks(ids, sprintId, actor) },
+    config.sprints,
+  );
+  const relations = createRelationsService(ctx, { activity, agents, tasks, projects });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
@@ -140,7 +159,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   // Personal webhooks are the router's `webhook` channel.
   notifications.registerChannel(webhookChannelAdapter(webhooks));
-  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
+  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints }, config.digest);
   const push = createPushService(ctx);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
   return {
@@ -148,10 +167,12 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     agents,
     tasks,
     subtasks,
+    relations,
     questions,
     messages,
     templates,
     milestones,
+    sprints,
     schedules,
     decisions,
     labels,
@@ -172,6 +193,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     github,
     users,
     access,
+    invites,
     push,
     watchers,
     notifications,
