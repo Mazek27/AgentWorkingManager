@@ -19,6 +19,7 @@ import { createInvitesService } from './invites.js';
 import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
+import { createGatesService } from './gates.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
@@ -166,6 +167,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     messages,
   });
+  const gates = createGatesService(ctx, { activity, agents, noteEntries });
   // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
   const sprints = createSprintsService(
     ctx,
@@ -227,6 +229,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     embeddings,
     noteVersions,
     noteEntries,
+    gates,
     documents,
     metrics,
     timeline,

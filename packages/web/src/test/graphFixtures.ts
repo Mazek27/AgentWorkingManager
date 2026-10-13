@@ -15,6 +15,7 @@ export function graphTask(id: string, extra: Partial<TaskWithCounts> = {}): Task
     createdAt: '2026-10-09T00:00:00.000Z',
     updatedAt: '2026-10-09T00:00:00.000Z',
     dodCheck: null,
+    gateCheck: null,
     archivedAt: null,
     externalRef: null,
     deletedAt: null,
