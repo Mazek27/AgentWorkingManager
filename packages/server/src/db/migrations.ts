@@ -1067,16 +1067,17 @@ ALTER TABLE webhooks ADD COLUMN user_id TEXT REFERENCES users(id);
   },
   {
     // Email channel (CONTRACT "Email"): a nullable `users.email` and the `mail_deliveries` outbox (notification mails,
-    // digest mails, test mails; rendered at send time from `payload`). Additive (expand-safe): one nullable column + a
-    // new table; the old colour ignores both. No backfill. The column is added in `run` only when missing, so a rerun on
-    // a DB that already has it is a no-op.
+    // digest mails, test mails, pre-rendered `message` mails to any address; rendered at send time from `payload`).
+    // `user_id` is null for a message to a non-user (invite); `kind` has no CHECK (the app validates, so a new kind
+    // needs no table rebuild). Additive (expand-safe): one nullable column + a new table; the old colour ignores both.
+    // No backfill. The column is added in `run` only when missing, so a rerun on a DB that already has it is a no-op.
     id: '0051_user_email_mail',
     sql: `
 CREATE TABLE IF NOT EXISTS mail_deliveries (
   id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES users(id),
+  user_id TEXT REFERENCES users(id),
   to_email TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('notification','digest','test')),
+  kind TEXT NOT NULL,
   project_id TEXT,
   payload TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('pending','sent','failed')),

@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
-import { MAIL_LIMITS, MAIL_RETRY_DELAYS_MS } from '@awm/shared';
+import { EmailSchema, MAIL_LIMITS, MAIL_RETRY_DELAYS_MS } from '@awm/shared';
 import type {
   MailDeliveriesPage,
   MailDeliveriesQuery,
@@ -12,7 +12,7 @@ import type {
 import { mailDeliveries, users } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError, RateLimitedError } from '../errors.js';
 import type { MailConfig } from '../mail/config.js';
-import { renderDigestMail, renderNotificationMail, renderTestMail } from '../mail/templates.js';
+import { renderDigestMail, renderMessageMail, renderNotificationMail, renderTestMail, subjectLine, type MessageMail } from '../mail/templates.js';
 import { newId } from '../util.js';
 import type { ServiceContext } from './context.js';
 
@@ -31,12 +31,13 @@ export interface MailJobRow {
 }
 
 /**
- * A claimed mail: the rows it sends (one `digest` / `test` row, or 1..MAIL_LIMITS.maxItemsPerMail `notification`
- * rows of one user and address), leased under `batchId` until `recordAttempt`.
+ * A claimed mail: the rows it sends (one `digest` / `test` / `message` row, or 1..MAIL_LIMITS.maxItemsPerMail
+ * `notification` rows of one user and address), leased under `batchId` until `recordAttempt`.
  */
 export interface MailJob {
   batchId: string;
-  userId: string;
+  /** Null for a `message` to an address that is not a user. */
+  userId: string | null;
   toEmail: string;
   kind: MailKind;
   rows: MailJobRow[];
@@ -49,6 +50,14 @@ export interface MailAttemptResult {
   error?: string | null;
   /** A permanent SMTP error (5xx) or an unrenderable payload: fail at once, no retry. */
   permanent?: boolean;
+}
+
+/** `enqueueMessage` input: a mail the caller rendered, to any address (user or not). */
+export interface EnqueueMessageInput extends MessageMail {
+  to: string;
+  /** The user the mail is for, when it is one (shown in the log; a deactivated user's row fails). Default null. */
+  userId?: string | null;
+  projectId?: string | null;
 }
 
 export type MailService = ReturnType<typeof createMailService>;
@@ -72,6 +81,7 @@ export function mailSubject(kind: MailKind, payload: unknown, toEmail: string): 
   try {
     if (kind === 'notification') return renderNotificationMail([payload as MailNotificationItem], SUBJECT_CTX).subject;
     if (kind === 'digest') return renderDigestMail(payload as ProjectDigest, SUBJECT_CTX).subject;
+    if (kind === 'message') return renderMessageMail(payload).subject;
     return renderTestMail(SUBJECT_CTX, toEmail).subject;
   } catch {
     return `AWM: ${kind}`;
@@ -108,13 +118,15 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
       .where(eq(users.id, id))
       .get() ?? null;
 
-  const userNames = (ids: string[]): Map<string, string> => {
-    if (ids.length === 0) return new Map();
-    const rows = db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [...new Set(ids)])).all();
+  const userNames = (ids: (string | null)[]): Map<string, string> => {
+    const wanted = [...new Set(ids.filter((id): id is string => id !== null))];
+    if (wanted.length === 0) return new Map();
+    const rows = db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, wanted)).all();
     return new Map(rows.map((r) => [r.id, r.name]));
   };
 
-  const toDelivery = (row: Row, userName: string): MailDelivery => ({
+  /** `userName` is null exactly when the row has no user. */
+  const toDelivery = (row: Row, userName: string | null): MailDelivery => ({
     id: row.id,
     userId: row.userId,
     userName,
@@ -128,7 +140,7 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     createdAt: row.createdAt,
     sentAt: row.sentAt,
   });
-  const deliveryOf = (row: Row): MailDelivery => toDelivery(row, getUser(row.userId)?.name ?? '');
+  const deliveryOf = (row: Row): MailDelivery => toDelivery(row, row.userId === null ? null : (getUser(row.userId)?.name ?? ''));
 
   /** Active user with an address, else null. */
   const recipientOf = (userId: string) => {
@@ -136,7 +148,7 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     return u && u.deactivatedAt === null && u.email ? { ...u, email: u.email } : null;
   };
 
-  function insert(userId: string, toEmail: string, kind: MailKind, projectId: string | null, payload: unknown, sendAfterMs: number): Row {
+  function insert(userId: string | null, toEmail: string, kind: MailKind, projectId: string | null, payload: unknown, sendAfterMs: number): Row {
     const ts = iso(clock());
     const due = iso(sendAfterMs);
     const row = db
@@ -244,10 +256,32 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     },
 
     /**
+     * Queues a mail the caller rendered (kind `message`) to any address, also one that is not a user (invites). The
+     * address is normalised like a user's (EmailSchema), the subject made one line and capped like the templates do;
+     * `text` and `html` are sent as given. Due at once and always a mail of its own; retried, logged and leased like
+     * every row. InvalidInputError for a bad address or an empty subject, NotFoundError for an unknown `userId`. Only
+     * an insert (the dispatcher wakes after the commit): safe inside the producer's transaction.
+     */
+    enqueueMessage(input: EnqueueMessageInput): MailDelivery {
+      const to = EmailSchema.safeParse(input.to);
+      if (!to.success) throw new InvalidInputError(`Invalid email address: ${String(input.to).slice(0, 100)}`);
+      const subject = subjectLine(input.subject);
+      if (!subject) throw new InvalidInputError('A mail needs a subject');
+      return ctx.mutate(() => {
+        const userId = input.userId ?? null;
+        const u = userId === null ? null : getUser(userId);
+        if (userId !== null && !u) throw new NotFoundError('User', userId);
+        const payload: MessageMail = { subject, text: input.text, html: input.html };
+        const row = insert(userId, to.data, 'message', input.projectId ?? null, payload, clock());
+        return toDelivery(row, u?.name ?? null);
+      });
+    },
+
+    /**
      * Dispatcher: leases up to `limit` mails of due rows. Notification rows of one user and address merge into one
-     * mail (at most MAIL_LIMITS.maxItemsPerMail, oldest first); digest and test rows are always a mail of their own.
-     * Due rows of a deactivated user fail ("user deactivated"). Atomic (IMMEDIATE transaction), so concurrent
-     * claimers (blue/green) never get the same row.
+     * mail (at most MAIL_LIMITS.maxItemsPerMail, oldest first); digest, test and message rows are always a mail of
+     * their own. Due rows of a deactivated user fail ("user deactivated"; rows without a user never do). Atomic
+     * (IMMEDIATE transaction), so concurrent claimers (blue/green) never get the same row.
      */
     claimDue(nowMs: number, limit: number, leaseMs: number): MailJob[] {
       if (limit <= 0) return [];
@@ -256,7 +290,7 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
         const rows = db
           .select({ row: mailDeliveries, deactivatedAt: users.deactivatedAt })
           .from(mailDeliveries)
-          .innerJoin(users, eq(users.id, mailDeliveries.userId))
+          .leftJoin(users, eq(users.id, mailDeliveries.userId))
           .where(claimable(nowIso))
           .orderBy(mailDeliveries.nextAttemptAt, sql`${mailDeliveries}.rowid`)
           .limit(CLAIM_SCAN)
@@ -421,7 +455,7 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
       const page = rows.slice(0, q.limit);
       const names = userNames(page.map((r) => r.userId));
       return {
-        deliveries: page.map((r) => toDelivery(r, names.get(r.userId) ?? '')),
+        deliveries: page.map((r) => toDelivery(r, r.userId === null ? null : (names.get(r.userId) ?? ''))),
         nextBefore: rows.length > q.limit ? page[page.length - 1]!.id : null,
       };
     },
@@ -430,22 +464,31 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     get: (id: string): MailDelivery => deliveryOf(mustGetRow(id)),
 
     /**
-     * `failed` -> `pending` now with a fresh attempt budget, to the user's current address. NotFoundError when
-     * unknown; ConflictError unless failed, or when the user is deactivated or has no address any more.
+     * `failed` -> `pending` now with a fresh attempt budget. A user's notification / digest / test mail goes to the
+     * user's current address; a `message` keeps its address (it was addressed explicitly). NotFoundError when unknown;
+     * ConflictError unless failed, or when the row's user is deactivated or (not a message) has no address any more.
      */
     retry(id: string): MailDelivery {
       return ctx.mutate(() => {
         const row = mustGetRow(id);
         if (row.status !== 'failed') throw new ConflictError(`Only failed mails can be retried (status: ${row.status})`);
-        const u = getUser(row.userId);
-        if (!u || u.deactivatedAt !== null) throw new ConflictError('User is deactivated');
-        if (!u.email) throw new ConflictError('User has no email address');
+        let toEmail = row.toEmail;
+        let userName: string | null = null;
+        if (row.userId !== null) {
+          const u = getUser(row.userId);
+          if (!u || u.deactivatedAt !== null) throw new ConflictError('User is deactivated');
+          userName = u.name;
+          if (row.kind !== 'message') {
+            if (!u.email) throw new ConflictError('User has no email address');
+            toEmail = u.email;
+          }
+        }
         const ts = iso(clock());
         const updated = db
           .update(mailDeliveries)
           .set({
             status: 'pending',
-            toEmail: u.email,
+            toEmail,
             attempts: 0,
             nextAttemptAt: ts,
             leaseUntil: null,
@@ -457,7 +500,7 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
           .returning()
           .get();
         wake();
-        return toDelivery(updated, u.name);
+        return toDelivery(updated, userName);
       });
     },
   };

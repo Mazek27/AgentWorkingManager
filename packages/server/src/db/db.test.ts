@@ -311,7 +311,8 @@ describe('migration <n>_user_email_mail', () => {
       project_id: null,
       sent_at: null,
     });
-    expect(() => add.run('m2', 'u', 'k@example.com', 'sms', '{}', 'pending', ts, ts)).toThrow(/CHECK/);
+    // `kind` has no CHECK (the app validates MAIL_KINDS) and `user_id` is nullable (a `message` to a non-user).
+    expect(() => add.run('m2', null, 'guest@example.com', 'message', '{}', 'pending', ts, ts)).not.toThrow();
     expect(() => add.run('m3', 'u', 'k@example.com', 'test', '{}', 'sending', ts, ts)).toThrow(/CHECK/);
     expect(() => add.run('m4', 'nope', 'k@example.com', 'test', '{}', 'pending', ts, ts)).toThrow(/FOREIGN KEY/);
     sqlite.close();

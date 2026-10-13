@@ -262,3 +262,94 @@ describe('mail service: status, list, retry', () => {
     expect(() => svc.mail.get('nope')).toThrow(NotFoundError);
   });
 });
+
+describe('mail service: enqueueMessage (pre-rendered mail to any address)', () => {
+  const msg = (over: Partial<Parameters<Services['mail']['enqueueMessage']>[0]> = {}) => ({
+    to: 'guest@example.com',
+    subject: 'You are invited',
+    text: 'Join: https://awm.example.com/invite/x',
+    html: '<p>Join</p>',
+    ...over,
+  });
+
+  it('queues a message to a non-user due at once, normalising address and subject; payload as given', () => {
+    const d = svc.mail.enqueueMessage(msg({ to: '  Guest@Example.COM ', subject: '  You are\n invited  ', projectId: 'p1' }));
+    expect(MailDeliverySchema.parse(d)).toMatchObject({
+      userId: null,
+      userName: null,
+      toEmail: 'guest@example.com',
+      kind: 'message',
+      projectId: 'p1',
+      subject: 'You are invited',
+      status: 'pending',
+      attempts: 0,
+    });
+    expect(row(d.id)).toMatchObject({ user_id: null, send_after: new Date(T0).toISOString(), next_attempt_at: new Date(T0).toISOString() });
+    expect(JSON.parse(row(d.id).payload as string)).toEqual({ subject: 'You are invited', text: 'Join: https://awm.example.com/invite/x', html: '<p>Join</p>' });
+    expect(svc.mail.enqueueMessage(msg({ subject: 'x'.repeat(300) })).subject).toHaveLength(200);
+    expect(svc.mail.get(d.id)).toMatchObject({ userId: null, userName: null });
+    expect(svc.mail.list({ limit: 50 }).deliveries.map((x) => x.userName)).toEqual([null, null]);
+  });
+
+  it('InvalidInputError for a bad address or an empty subject, NotFoundError for an unknown user; a known user is named', () => {
+    expect(() => svc.mail.enqueueMessage(msg({ to: 'not-an-address' }))).toThrow(InvalidInputError);
+    expect(() => svc.mail.enqueueMessage(msg({ to: '' }))).toThrow(InvalidInputError);
+    expect(() => svc.mail.enqueueMessage(msg({ subject: ' \n ' }))).toThrow(InvalidInputError);
+    expect(() => svc.mail.enqueueMessage(msg({ userId: 'nope' }))).toThrow(NotFoundError);
+    expect(svc.mail.list({ limit: 50 }).deliveries).toHaveLength(0);
+    const ann = user('Ann');
+    expect(svc.mail.enqueueMessage(msg({ userId: ann.id, to: 'other@example.com' }))).toMatchObject({
+      userId: ann.id,
+      userName: 'Ann',
+      toEmail: 'other@example.com',
+    });
+  });
+
+  it('is only an insert inside a producer transaction (rolled back with it); wakes the dispatcher once queued', () => {
+    const kicks: number[] = [];
+    svc.mail.onEnqueued(() => kicks.push(1));
+    expect(() =>
+      sqlite.transaction(() => {
+        svc.mail.enqueueMessage(msg());
+        throw new Error('rollback');
+      })(),
+    ).toThrow('rollback');
+    expect(svc.mail.list({ limit: 50 }).deliveries).toHaveLength(0);
+    // A raw outer transaction is invisible to the service context (a producer service uses ctx.mutate, whose
+    // afterCommit drops the wake on rollback), so only count the wake of a committed enqueue.
+    kicks.length = 0;
+    svc.mail.enqueueMessage(msg());
+    expect(kicks).toHaveLength(1);
+  });
+
+  it('is always a mail of its own (never merged), claimed without a user; a deactivated user only fails rows that name it', () => {
+    const m1 = svc.mail.enqueueMessage(msg());
+    const m2 = svc.mail.enqueueMessage(msg());
+    const ann = user('Ann');
+    const m3 = svc.mail.enqueueMessage(msg({ userId: ann.id }));
+    svc.users.update(ann.id, { active: false });
+    const jobs = svc.mail.claimDue(t, 10, 60_000);
+    expect(jobs.map((j) => [j.userId, j.kind, j.toEmail, j.rows.map((r) => r.id)])).toEqual([
+      [null, 'message', 'guest@example.com', [m1.id]],
+      [null, 'message', 'guest@example.com', [m2.id]],
+    ]);
+    expect(row(m3.id)).toMatchObject({ status: 'failed', error: USER_DEACTIVATED_ERROR });
+    svc.mail.recordAttempt(jobs[0]!.batchId, { ok: true, messageId: '<x@test>' }, t);
+    expect(svc.mail.get(m1.id)).toMatchObject({ status: 'sent', userName: null });
+    // Retried like every row (not tried once like a test mail).
+    svc.mail.recordAttempt(jobs[1]!.batchId, { ok: false, error: 'timeout' }, t);
+    expect(row(m2.id)).toMatchObject({ status: 'pending', attempts: 1 });
+  });
+
+  it('retry keeps the address (also when the message names a user); 409 for a deactivated user', () => {
+    const m = svc.mail.enqueueMessage(msg());
+    const ann = user('Ann');
+    const mine = svc.mail.enqueueMessage(msg({ userId: ann.id, to: 'invitee@example.com' }));
+    for (const job of svc.mail.claimDue(t, 5, 60_000)) svc.mail.recordAttempt(job.batchId, { ok: false, permanent: true, error: '550' }, t);
+    expect(svc.mail.retry(m.id)).toMatchObject({ status: 'pending', attempts: 0, error: null, toEmail: 'guest@example.com', userName: null });
+    expect(svc.mail.retry(mine.id)).toMatchObject({ status: 'pending', toEmail: 'invitee@example.com', userName: 'Ann' });
+    for (const job of svc.mail.claimDue(t, 5, 60_000)) svc.mail.recordAttempt(job.batchId, { ok: false, permanent: true, error: '550' }, t);
+    svc.users.update(ann.id, { active: false });
+    expect(() => svc.mail.retry(mine.id)).toThrow(ConflictError);
+  });
+});
