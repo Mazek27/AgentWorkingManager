@@ -8,8 +8,8 @@ import { AgentPresence } from './AgentPresence';
 
 /**
  * Project header (spec 2.2): h1 + mono `root · repo` line (the root of this browser's OS, `+N` with several roots; the
- * tooltip lists them all); on the right the agent presence group and the
- * "New task" button (`showActions`: Board and List only).
+ * tooltip lists them all); on the right the one-line agent presence pill (two names + "+N") and the compact
+ * "New task" button (`showActions`: Board and List only). On md+ both sides share one row; the subline truncates.
  */
 export function ProjectHeader({
   project,
@@ -24,8 +24,8 @@ export function ProjectHeader({
 }) {
   const subline = projectSubline(project);
   return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
+    <header className="flex flex-wrap items-start justify-between gap-4 md:flex-nowrap">
+      <div className="flex min-w-0 flex-col gap-1 md:flex-1">
         <h1 className={cn(pageTitleClass, 'max-md:text-xl')}>{project.name}</h1>
         {subline && (
           <Tip content={projectSublineTip(project)}>
@@ -34,10 +34,10 @@ export function ProjectHeader({
         )}
       </div>
       {showActions && (
-        <div className="flex max-w-full flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full items-center gap-2.5 md:max-w-[60%] md:shrink-0">
           <AgentPresence agents={agents} className="max-md:hidden" />
           {onNewTask && (
-            <Button variant="primary" onClick={onNewTask}>
+            <Button variant="primary" size="sm" className="shrink-0" onClick={onNewTask}>
               New task
             </Button>
           )}

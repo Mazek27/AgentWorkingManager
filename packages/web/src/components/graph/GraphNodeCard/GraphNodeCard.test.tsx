@@ -18,8 +18,8 @@ const node = (task: Partial<TaskWithCounts> = {}, extra: Partial<GraphNodeData> 
   ...extra,
 });
 
-const render = (n: GraphNodeData, opts: { pickFrom?: string | null; dropTarget?: boolean } = {}) =>
-  renderStatic(<GraphNodeCard node={n} pickFrom={opts.pickFrom ?? null} dropTarget={opts.dropTarget} />);
+const render = (n: GraphNodeData, opts: { pickFrom?: string | null; pickFromKey?: string | null; dropTarget?: boolean } = {}) =>
+  renderStatic(<GraphNodeCard node={n} pickFrom={opts.pickFrom ?? null} pickFromKey={opts.pickFromKey} dropTarget={opts.dropTarget} />);
 
 describe('GraphNodeCard', () => {
   it('is an HTML box with data-node-id, absolutely placed at its position and sized to the node', () => {
@@ -91,6 +91,13 @@ describe('GraphNodeCard', () => {
     expect(html).toMatch(/<span data-handle="a1"[^>]*aria-pressed="true" aria-label="#a1 is picked as the prerequisite: press Enter to cancel"/);
     expect(html).toMatch(/<a [^>]*class="[^"]*border-accent ring-1 ring-accent"/);
     expect(html).toContain('aria-label="#a1 Task a1 (To do)"');
+  });
+
+  it('reads out task keys, not ids, in the handle and the pick labels when the tasks have one', () => {
+    const keyed = node({ id: 'a1', key: 'AWM-7' });
+    const html = render(keyed, { pickFrom: 'a1', pickFromKey: 'AWM-7' });
+    expect(html).toContain('aria-label="AWM-7 is picked as the prerequisite: press Enter to cancel"');
+    expect(render(keyed, { pickFrom: 'zz', pickFromKey: 'AWM-9' })).toContain('press Enter to make it wait for AWM-9"');
   });
 
   it('highlights the drop target of a drag in progress', () => {

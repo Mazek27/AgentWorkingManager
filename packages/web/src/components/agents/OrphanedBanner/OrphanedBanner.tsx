@@ -40,7 +40,7 @@ export function OrphanedBanner({
         <Badge tone="red" semantic icon={<DashedCircleIcon />}>
           orphaned
         </Badge>
-        <span className="min-w-0 flex-1">{n === 1 ? '1 task lost its agent · claim it or reassign' : `${n} tasks lost their agent · claim or reassign`}</span>
+        <span className="min-w-0 flex-1 text-fg">{n === 1 ? '1 task lost its agent · claim it or reassign' : `${n} tasks lost their agent · claim or reassign`}</span>
         <Button variant="link" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {open ? 'Hide tasks' : 'Show tasks'}
         </Button>
