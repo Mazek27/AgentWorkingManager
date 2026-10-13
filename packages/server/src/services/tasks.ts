@@ -294,6 +294,24 @@ export function createTasksService(
     return new NotFoundError('Task', id, row?.deletedAt ? DELETED_TASK_HINT : undefined);
   };
 
+  /**
+   * The task id a reference names (CONTRACT "Task keys"): `ref` itself when it is a task id (deleted tasks too),
+   * else the task whose key it is (`AWM-12`, any case; deleted tasks too, so the restore hint still shows), else
+   * `ref` unchanged (the caller's lookup then fails with NotFound for it, as before keys).
+   */
+  const resolveRef = (ref: string): string => {
+    if (db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, ref)).get()) return ref;
+    const key = parseTaskKey(ref);
+    if (!key) return ref;
+    const row = db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .innerJoin(projects, eq(projects.id, tasks.projectId))
+      .where(and(sql`${projects.key} = ${key.projectKey} COLLATE NOCASE`, eq(tasks.number, key.number)))
+      .get();
+    return row?.id ?? ref;
+  };
+
   /** The live task row; a deleted task is NotFound with the restore hint (CONTRACT "Soft delete"). */
   const mustGetTask = (id: string): TaskRow => {
     const t = db.select().from(tasks).where(eq(tasks.id, id)).get();
@@ -397,7 +415,8 @@ export function createTasksService(
    * writes the row without its `activity.added` / `task.changed` events.
    */
   const setDependencies = (task: Task, ids: string[], actor: Actor, opts: { emit?: boolean } = {}): void => {
-    const wanted = [...new Set(ids)];
+    // Entries may be task keys (`AWM-12`, CONTRACT "Task keys").
+    const wanted = [...new Set(ids.map(resolveRef))];
     if (wanted.includes(task.id)) throw new ConflictError(`Task #${task.id} cannot depend on itself`);
     if (wanted.length > MAX_DEPENDENCIES) {
       throw new ConflictError(`A task can have at most ${MAX_DEPENDENCIES} dependencies`);
@@ -851,23 +870,7 @@ export function createTasksService(
 
     get,
 
-    /**
-     * The task id a reference names (CONTRACT "Task keys"): `ref` itself when it is a task id (deleted tasks too),
-     * else the task whose key it is (`AWM-12`, any case; deleted tasks too, so the restore hint still shows), else
-     * `ref` unchanged (the caller's lookup then fails with NotFound for it, as before keys).
-     */
-    resolveRef(ref: string): string {
-      if (db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, ref)).get()) return ref;
-      const key = parseTaskKey(ref);
-      if (!key) return ref;
-      const row = db
-        .select({ id: tasks.id })
-        .from(tasks)
-        .innerJoin(projects, eq(projects.id, tasks.projectId))
-        .where(and(sql`${projects.key} = ${key.projectKey} COLLATE NOCASE`, eq(tasks.number, key.number)))
-        .get();
-      return row?.id ?? ref;
-    },
+    resolveRef,
 
     /** Like `get`, but a missing task is a NotFoundError (with the restore hint when it is deleted). */
     mustGet: mustGetDetail,
