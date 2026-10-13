@@ -4300,17 +4300,8 @@ export const WEBHOOK_ACTIVITY_TYPES = [
 ] as const satisfies readonly ActivityType[];
 export type WebhookActivityType = (typeof WEBHOOK_ACTIVITY_TYPES)[number];
 
-/** Activity types that are not subscribable (CONTRACT "Gates": `task.gate_checked` repeats on every push attempt). */
-export const UNSUBSCRIBABLE_ACTIVITY_TYPES = ['task.gate_checked'] as const satisfies readonly ActivityType[];
-
-/**
- * Subscribable webhook events: every activity type except `webhook.*` and UNSUBSCRIBABLE_ACTIVITY_TYPES (one taxonomy
- * with the activity log).
- */
-export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter(
-  (t): t is Exclude<ActivityType, WebhookActivityType | (typeof UNSUBSCRIBABLE_ACTIVITY_TYPES)[number]> =>
-    !t.startsWith('webhook.') && !(UNSUBSCRIBABLE_ACTIVITY_TYPES as readonly string[]).includes(t),
-);
+/** Subscribable webhook events: every activity type except `webhook.*` (one taxonomy with the activity log). */
+export const WEBHOOK_EVENT_TYPES = ACTIVITY_TYPES.filter((t): t is Exclude<ActivityType, WebhookActivityType> => !t.startsWith('webhook.'));
 export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
 export type WebhookEventType = z.infer<typeof WebhookEventTypeSchema>;
 

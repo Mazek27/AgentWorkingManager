@@ -2,6 +2,7 @@
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  CreateWebhookInput,
   DEFAULT_PROJECT_GATES,
   GateCheckSchema,
   ProjectGatesSchema,
@@ -137,8 +138,8 @@ describe('gate schemas and helpers', () => {
     expect(tails.reduce((n, l) => n + l.length, 0)).toBe(6000);
   });
 
-  it('task.gate_checked is an activity type but not a webhook event', () => {
-    expect((WEBHOOK_EVENT_TYPES as readonly string[]).includes('task.gate_checked')).toBe(false);
+  it('task.gate_checked is a webhook event', () => {
+    expect((WEBHOOK_EVENT_TYPES as readonly string[]).includes('task.gate_checked')).toBe(true);
     expect((WEBHOOK_EVENT_TYPES as readonly string[]).includes('task.returned')).toBe(true);
   });
 });
@@ -366,6 +367,17 @@ describe('gate check recording', () => {
       expect(r.noteEntryId).not.toBe(first.noteEntryId);
     }
     expect(svc.tasks.mustGet(taskId).gateCheck!.commands).toEqual({ build: null, test: 'pnpm test:all' });
+  });
+
+  it('delivers task.gate_checked to a subscribed webhook once per recorded check (not for a no-op repeat)', async () => {
+    const hook = svc.webhooks.create(
+      projectId,
+      CreateWebhookInput.parse({ name: 'gates', url: 'https://hooks.example.com/services/T000/B000/secretTokenXYZ1', events: ['task.gate_checked'] }),
+    );
+    await post(taskId, input());
+    await post(taskId, input());
+    const deliveries = svc.webhooks.listDeliveries(hook.id, { limit: 10 });
+    expect(deliveries.map((d) => d.event)).toEqual(['task.gate_checked']);
   });
 
   it('puts the note on a subtask; 404 for an unknown subtask, an unknown or a deleted task; 400 for a bad body', async () => {
