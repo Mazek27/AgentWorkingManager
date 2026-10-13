@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { Fragment, useContext, type ReactNode } from 'react';
 import type { TaskRef, TaskWithCounts } from '@awm/shared';
 import { useTick } from '@/hooks/useTick';
 import { externalRefChip, externalRefLabel } from '@/lib/links/github';
@@ -6,10 +6,12 @@ import { FieldChips } from '@/components/fields/FieldValue';
 import { LabelChips } from '@/components/labels/LabelChips';
 import { CriteriaChip } from '@/components/tasks/CriteriaChip';
 import { DodChip } from '@/components/tasks/DodChip';
-import { DueChip } from '@/components/tasks/DueChip';
+import { AgentIdleBadge } from '@/components/tasks/AgentIdleBadge';
+import { DueChip, isOverdue } from '@/components/tasks/DueChip';
 import { epicProgressText } from '@/components/tasks/EpicProgress';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { GateChip } from '@/components/tasks/GateChip';
+import { MilestoneChip } from '@/components/tasks/MilestoneChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
@@ -19,6 +21,7 @@ import { Icon } from '@/components/ui/Icon';
 import { agentState } from '@/lib/agents/agents';
 import { fieldsFor, type FieldSurface } from '@/lib/fields/fields';
 import { countLabel, timeAgo } from '@/lib/format';
+import { localToday } from '@/lib/tasks/dueDate';
 import { FieldDefsContext } from './FieldDefsContext';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
 import { ProjectGatesContext } from './ProjectGatesContext';
@@ -39,19 +42,35 @@ const parentChipText = (title: string) =>
 /** `1 linked PR` / `3 linked PRs`. */
 const prCountText = (n: number) => countLabel(n, 'linked PR');
 
+/** At most this many Alert chips per row (design "at most two per card"); the rest go into a `+N` Meta chip. */
+export const ALERT_CHIPS_SHOWN = 2;
+
+/** One applicable Alert chip: `name` is what the `+N` overflow tip calls it. */
+interface AlertChip {
+  name: string;
+  node: ReactNode;
+}
+
 /**
- * The chip row of a task card / row (spec 3.1): priority (`P0` red / `P1` amber / `P3` neutral; none for `p2`), `est S · 2h12`
- * (estimate · actual time, amber when overrun; only with an estimate), the due date (`3d overdue` red, `Due today` amber
- * while due soon, `Due Oct 20` neutral; open tasks with a due date only),
- * `2/3` acceptance-criteria progress (only with criteria),
- * `waiting on N: ...` (neutral), `#142` (mono id of the linked GitHub issue), a pull-request icon with the number of
- * linked PRs and their rollup state (`open` / `draft` / `merged` / `closed` with a CI dot, see PrRollupChip), a notes icon (`hasNotes`), `needs input` (purple, 600), `agent idle` (amber, with `idleHint`), `DoD checked` / `DoD c/t` (done tasks),
- * `gates ok` / `gates N failed` / `gates stale` / `gates skipped` (the latest recorded gate check; stale against
- * `ProjectGatesContext`),
- * plus `Epic d/t` (a task with child tasks, CONTRACT "Parent tasks (epics)"), `↑ <parent title>` (a child task whose parent
- * is in `taskIndex`), milestone, labels (at most LABEL_CHIPS_SHOWN, then `+N`), custom field values (`FieldDefsContext`; at most
- * FIELD_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived` and `orphaned`. Renders the chips only (the caller
- * wraps them); nothing when no chip applies.
+ * The chip row of a task card / list row (spec 3.1), in the five-family order of `packages/web/CLAUDE.md` "Badges: five
+ * families" (most urgent left, so Meta falls off first when the row truncates):
+ *
+ * 1. **Alert**: `needs input` (open questions), `3d overdue` (DueChip `only="alert"`), `orphaned`, `agent idle` (only
+ *    with `idleHint`: an in-progress task whose assignee is idle, not live and not yet stale). At most
+ *    ALERT_CHIPS_SHOWN; the rest collapse into a neutral `+N` chip right after them whose tip names the hidden ones
+ *    (`Also: orphaned`).
+ * 2. **Priority**: `P0` / `P1` / `P3` square (none for `p2`).
+ * 3. **State**: the PR rollup (`open` / `draft` / `merged` / `closed` with the CI dot, see PrRollupChip), the latest gate
+ *    check (`gates ok` / `gates N failed` / `gates stale` / `gates skipped`; stale against `ProjectGatesContext`).
+ * 4. **Data**: `est S · 2h12` (estimate · actual time, amber when overrun; only with an estimate), the due date while
+ *    not overdue (`Due today` amber while due soon, `Due Oct 20` ring), `2/3` acceptance-criteria progress (only with
+ *    criteria), `waiting on N: ...`, `#142` (the linked GitHub issue), a pull-request icon with the number of linked PRs,
+ *    a notes icon (`hasNotes`), `DoD checked` / `DoD c/t` (done tasks).
+ * 5. **Meta**: `Epic d/t` (a task with child tasks, CONTRACT "Parent tasks (epics)"), `↑ <parent title>` (a child task
+ *    whose parent is in `taskIndex`), the milestone (flag), labels (at most LABEL_CHIPS_SHOWN, then `+N`), custom field
+ *    values (`FieldDefsContext`; at most FIELD_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived`.
+ *
+ * Renders the chips only (the caller wraps them); nothing when no chip applies.
  */
 export function TaskChips({
   task,
@@ -78,47 +97,72 @@ export function TaskChips({
   const milestoneName = task.milestoneId ? milestoneNames.get(task.milestoneId) : undefined;
   const children = task.childCounts;
   const parent = task.parentId ? taskIndex?.get(task.parentId) : undefined;
+
+  const alerts: AlertChip[] = [];
+  if (task.openQuestions > 0) alerts.push({ name: 'needs input', node: <NeedsInputBadge count={task.openQuestions} /> });
+  if (isOverdue(task, localToday(now))) alerts.push({ name: 'overdue', node: <DueChip task={task} only="alert" /> });
+  if (task.orphaned) alerts.push({ name: 'orphaned', node: <OrphanedPill task={task} /> });
+  if (idleHint && task.status === 'in_progress' && agent && agentState(agent, now) === 'idle') {
+    alerts.push({ name: 'agent idle', node: <AgentIdleBadge agent={agent} now={now} /> });
+  }
+  const hiddenAlerts = alerts.slice(ALERT_CHIPS_SHOWN);
+
   return (
     <>
+      {/* Alert */}
+      {alerts.slice(0, ALERT_CHIPS_SHOWN).map((a) => (
+        <Fragment key={a.name}>{a.node}</Fragment>
+      ))}
+      {hiddenAlerts.length > 0 && (
+        <Badge
+          tone="neutral"
+          aria-label={countLabel(hiddenAlerts.length, 'more alert')}
+          tip={`Also: ${hiddenAlerts.map((a) => a.name).join(', ')}`}
+        >
+          +{hiddenAlerts.length}
+        </Badge>
+      )}
+      {/* Priority */}
       <PriorityBadge priority={task.priority} />
+      {/* State */}
+      {task.prCount > 0 && <PrRollupChip state={task.prState} checks={task.prChecks} />}
+      <GateChip check={task.gateCheck} gates={projectGates} />
+      {/* Data */}
       <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />
-      <DueChip task={task} />
+      <DueChip task={task} only="data" />
       <CriteriaChip counts={task.criteriaCounts} status={task.status} />
       {waiting && (
-        <Badge tone="neutral" className="max-w-[16rem] truncate" tip={waiting.title}>
+        <Badge tone="neutral" mono ring className="max-w-[16rem] truncate" tip={waiting.title}>
           {waiting.text}
         </Badge>
       )}
       {refChip && (
-        <Badge mono tip={`Linked to GitHub issue ${externalRefLabel(task.externalRef)}`}>
+        <Badge tone="neutral" mono ring tip={`Linked to GitHub issue ${externalRefLabel(task.externalRef)}`}>
           {refChip}
         </Badge>
       )}
       {task.prCount > 0 && (
-        <Badge tone="neutral" className="gap-1" aria-label={prCountText(task.prCount)} tip={prCountText(task.prCount)}>
+        <Badge
+          tone="neutral"
+          mono
+          ring
+          className="gap-1"
+          aria-label={prCountText(task.prCount)}
+          tip={prCountText(task.prCount)}
+        >
           <Icon name="git-pull-request" className="size-3" />
           {task.prCount}
         </Badge>
       )}
-      {task.prCount > 0 && <PrRollupChip state={task.prState} checks={task.prChecks} />}
       {task.hasNotes && (
-        <Badge tone="neutral" aria-label="Has notes" tip="Has notes">
+        <Badge tone="neutral" mono ring aria-label="Has notes" tip="Has notes">
           <Icon name="notes" className="size-3" />
         </Badge>
       )}
-      <NeedsInputBadge count={task.openQuestions} />
-      {idleHint && task.status === 'in_progress' && agent && agentState(agent, now) === 'idle' && (
-        <Badge
-          tone="amber"
-          tip={`${agent.name} has not called the server for ${timeAgo(agent.lastSeenAt, now).replace(' ago', '')}`}
-        >
-          agent idle
-        </Badge>
-      )}
       {task.status === 'done' && <DodChip check={task.dodCheck} />}
-      <GateChip check={task.gateCheck} gates={projectGates} />
+      {/* Meta */}
       {children && children.total > 0 && (
-        <Badge tone="accent" className="tabular-nums" tip={epicProgressText(children)}>
+        <Badge tone="neutral" className="tabular-nums" tip={epicProgressText(children)}>
           Epic {children.done}/{children.total}
         </Badge>
       )}
@@ -127,11 +171,7 @@ export function TaskChips({
           {parentChipText(parent.title)}
         </Badge>
       )}
-      {milestoneName && (
-        <Badge tone="accent" className="max-w-[10rem] truncate" tip={`Milestone: ${milestoneName}`}>
-          {milestoneName}
-        </Badge>
-      )}
+      {milestoneName && <MilestoneChip name={milestoneName} />}
       <LabelChips labels={task.labels} />
       <FieldChips items={fieldItems} />
       {waiting && task.status === 'in_progress' && (
@@ -145,7 +185,6 @@ export function TaskChips({
           archived
         </Badge>
       )}
-      <OrphanedPill task={task} />
     </>
   );
 }
