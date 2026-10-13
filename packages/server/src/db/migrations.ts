@@ -1156,11 +1156,26 @@ ALTER TABLE projects ADD COLUMN pr_merge_action TEXT NOT NULL DEFAULT 'none';
 `,
   },
   {
+    // Due notifications (CONTRACT "Due dates", Notifications): one row per (task, state, due date) already notified, so the
+    // scanner never repeats a notification (a changed due date re-arms it). Additive (expand-safe): a new table only;
+    // old servers ignore it. No backfill.
+    id: '0053_task_due_notifications',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_due_notifications (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  state TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  notified_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, state, due_date)
+);
+`,
+  },
+  {
     // Workers (CONTRACT "Workers"): `awm worker` slots (each one a normal agent, plus host / slot / config) and their
     // runs on tasks (one attempt each). phase / outcome are validated by zod only (no CHECK: a new phase needs no table
     // rebuild); label_id has no FK (the label may be deleted, the name is resolved on read). Additive (expand-safe): two
     // new tables plus indexes, no backfill; old servers ignore them.
-    id: '0053_workers',
+    id: '0054_workers',
     sql: `
 CREATE TABLE IF NOT EXISTS workers (
   agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
