@@ -17,7 +17,7 @@ import { projectTabHref } from '@/lib/nav/nav';
 /** The global grid: edits a draft, Save writes it, Reset puts the built-in defaults into the draft. */
 function GlobalGrid({ settings }: { settings: MyNotificationSettings }) {
   const save = useSaveNotificationSettings();
-  const channels = useChannelAvailability();
+  const channels = useChannelAvailability(settings);
   const [draft, setDraft] = useState<NotificationSettings>(settings.global);
   const dirty = !sameSettings(draft, settings.global);
   return (

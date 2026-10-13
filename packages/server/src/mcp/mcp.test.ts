@@ -11,6 +11,9 @@ import {
   DOCUMENT_GET_MAX_CHARS,
   DOCUMENT_MCP_MAX_CHARS,
   RegisterAgentResultSchema,
+  ReviewReportSchema,
+  SetReviewSettingsInput,
+  type ReviewReport,
   type AttachDocumentResult,
   type CreateTasksResult,
   type DocumentMeta,
@@ -73,7 +76,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 39 tools', async () => {
+  it('exposes the server instructions and 40 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
@@ -106,6 +109,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'delete_schedule',
         'define_field',
         'delete_template',
+        'get_board_review',
         'get_document',
         'get_project_notes',
         'clone_task',
@@ -147,7 +151,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       ].sort(),
     );
     // Saved views are for humans (REST / UI only): no MCP tool.
-    expect(tools.filter((t) => /view/.test(t.name))).toEqual([]);
+    expect(tools.filter((t) => /(^|_)views?(_|$)/.test(t.name))).toEqual([]);
     const update = tools.find((t) => t.name === 'update_task');
     expect(Object.keys(update?.inputSchema.properties ?? {})).toEqual(
       expect.arrayContaining(['taskId', 'agentId', 'status', 'notes', 'blockedBy', 'summary', 'files', 'commits', 'prs']),
@@ -1387,6 +1391,28 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       for (const t of items) expect(t).not.toHaveProperty('fields');
     });
 
+    it('list_tasks fields filters by field and option names (ANDed), errors name the problem', async () => {
+      const { projectId, agentId } = await call<RegisterAgentResult>('register_agent', { name: 'f3', project: 'fld-c' });
+      await call('define_field', { projectId, agentId, name: 'Area', type: 'choice', options: ['web', 'api', 'cli'] });
+      await call('define_field', { projectId, agentId, name: 'Points', type: 'number' });
+      await call('define_field', { projectId, agentId, name: 'Note', type: 'text' });
+      const mk = (title: string, fields?: Record<string, unknown>) => call<Named>('create_task', { projectId, agentId, title, fields });
+      await mk('A', { Area: 'web', Points: 3 });
+      await mk('B', { Area: 'api', Points: 8 });
+      await mk('C');
+      const titles = async (fields: Record<string, unknown>) =>
+        (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, fields })).tasks.map((t) => t.title).sort();
+      expect(await titles({ area: ['WEB', 'cli'] })).toEqual(['A']);
+      expect(await titles({ Area: 'any' })).toEqual(['A', 'B']);
+      expect(await titles({ Area: 'none' })).toEqual(['C']);
+      expect(await titles({ Points: '5..' })).toEqual(['B']);
+      expect(await titles({ Points: 3 })).toEqual(['A']);
+      expect(await titles({ Area: 'api', Points: '..5' })).toEqual([]);
+      expect(await errorText('list_tasks', { projectId, fields: { Nope: 'any' } })).toMatch(/Field not found: Nope/);
+      expect(await errorText('list_tasks', { projectId, fields: { Area: 'zzz' } })).toMatch(/Field Area: unknown option "zzz" \(options: web, api, cli\)/);
+      expect(await errorText('list_tasks', { projectId, fields: { Note: 'x' } })).toMatch(/Note \(text\)/);
+    });
+
     it('a required field missing on create_task is an error listing it', async () => {
       const { projectId, agentId } = await call<RegisterAgentResult>('register_agent', { name: 'f2', project: 'fld-b' });
       await call('define_field', { projectId, agentId, name: 'Team', type: 'choice', options: ['x', 'y'], required: true });
@@ -1547,6 +1573,24 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(await isErrorText('set_project_notes', { projectId, agentId, text: 'c'.repeat(10001) })).toMatch(/Invalid input|validation/);
       expect(await isErrorText('set_project_notes', { projectId, agentId, text: 'c', mode: 'merge' })).toMatch(/Invalid input|validation/);
       expect((await call<{ version: number }>('get_project_notes', { projectId })).version).toBe(1);
+    });
+
+    it('get_board_review: report of the agent project (or projectId), kinds filter, allowProposals; read-only', async () => {
+      type Review = { report: ReviewReport; settings: { allowProposals: boolean } };
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'r1', project: 'review-a' });
+      services.tasks.create({ projectId, title: 'Thin todo' });
+      const before = services.activity.listForProject(projectId, 100).length;
+      const r = await call<Review>('get_board_review', { agentId });
+      expect(ReviewReportSchema.parse(r.report)).toMatchObject({ project: { id: projectId }, total: 1, counts: { thin_todo: 1 } });
+      expect(r.settings).toEqual({ allowProposals: false });
+      const none = await call<Review>('get_board_review', { projectId, agentId, kinds: ['duplicate_title'] });
+      expect(none.report.findings).toEqual({ total: 0, items: [] });
+      expect(none.report.total).toBe(1);
+      services.review.setSettings(projectId, SetReviewSettingsInput.parse({ enabled: false, allowProposals: true }));
+      expect((await call<Review>('get_board_review', { projectId })).settings.allowProposals).toBe(true);
+      expect(services.activity.listForProject(projectId, 100).length).toBe(before + 1); // only the settings write
+      expect(await isErrorText('get_board_review', { projectId: 'nope' })).toBe('Project not found: nope');
+      expect(await isErrorText('get_board_review', {})).toBe('Pass projectId or agentId');
     });
   });
 
