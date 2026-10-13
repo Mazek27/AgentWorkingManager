@@ -3,6 +3,7 @@ import {
   ESTIMATE_RATIO_BUCKETS,
   METRICS_EFFORT_STEPS_MAX,
   METRICS_TASKS_MAX,
+  METRICS_THROUGHPUT_WEEKS_DEFAULT,
   METRICS_UI_AGENT_NAME,
   SESSION_GAP_MS,
   StatusSchema,
@@ -10,6 +11,7 @@ import {
   estimateRatioBucket,
   type ActivityType,
   type AgentEffort,
+  type AgentOpenDone,
   type AgentMetrics,
   type Effort,
   type ModelEffort,
@@ -26,6 +28,7 @@ import { activity, agents, subtasks, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
 import { actorKey, buildSessions } from './sessions.js';
+import { computeThroughput, throughputSpanStart } from './throughput.js';
 
 /** One activity row as `computeMetrics` needs it (rows must be ordered by `createdAt`, then insertion). */
 export interface MetricsRow {
@@ -42,7 +45,16 @@ export interface MetricsInput {
   projectId: string;
   rows: MetricsRow[];
   /** Current rows of the project's tasks / subtasks / agents. */
-  tasks: Array<{ id: string; title: string; status: Status; createdAt: string; archivedAt: string | null; estimate?: Estimate | null }>;
+  tasks: Array<{
+    id: string;
+    title: string;
+    status: Status;
+    createdAt: string;
+    archivedAt: string | null;
+    estimate?: Estimate | null;
+    /** Assignee, for `byAgent.open` (absent = unassigned). */
+    assignedAgentId?: string | null;
+  }>;
   subtasks: Array<{ id: string; taskId: string; title: string; status: Status; position: number; createdAt: string; effort?: Effort | null }>;
   agents: Array<{ id: string; name: string; lastSeenAt: string }>;
   /** Window (ISO); `now` (ms) caps open intervals and is reported as `generatedAt`. */
@@ -51,6 +63,8 @@ export interface MetricsInput {
   now: number;
   includeSubtasks?: boolean;
   includeArchived?: boolean;
+  /** Weekly throughput buckets ending with the week of `now` (default METRICS_THROUGHPUT_WEEKS_DEFAULT). */
+  weeks?: number;
 }
 
 interface Actor {
@@ -505,7 +519,53 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
     agents: agentList,
     effort: computeEffort(input.subtasks, input.agents, fromMs, toMs),
     estimates: computeEstimates(input, [...taskTracks.values()].filter(completedInWindow)),
+    ...computeThroughputAndAgents(input, taskTracks),
   };
+}
+
+/**
+ * `ProjectMetrics.throughput` and `.byAgent` (CONTRACT "Metrics"), independent of the window: created = live tasks'
+ * `createdAt` (archived included); completed = the latest transition to `done` of tasks that are `done` now and not
+ * deleted (the `taskCompletions` rule, read from the already computed replay), credited like the tiles.
+ */
+function computeThroughputAndAgents(
+  input: MetricsInput,
+  taskTracks: Map<string, Track>,
+): Pick<ProjectMetrics, 'throughput' | 'byAgent'> {
+  const weeks = input.weeks ?? METRICS_THROUGHPUT_WEEKS_DEFAULT;
+  const spanStart = throughputSpanStart(weeks, input.now);
+  const completions = [...taskTracks.values()].filter((tr) => !tr.deleted && tr.status === 'done' && tr.doneAt !== null);
+  const buckets = computeThroughput(
+    input.tasks.map((t) => t.createdAt),
+    completions.map((tr) => new Date(tr.doneAt!).toISOString()),
+    weeks,
+    input.now,
+  );
+
+  const names = new Map(input.agents.map((a) => [a.id, a.name]));
+  const rows = new Map<string, AgentOpenDone>();
+  const rowFor = (agentId: string | null, fallbackName: string | null) => {
+    const key = actorKey(agentId);
+    let r = rows.get(key);
+    if (!r) {
+      const name = agentId ? (names.get(agentId) ?? fallbackName ?? agentId) : METRICS_UI_AGENT_NAME;
+      rows.set(key, (r = { agentId, name, open: 0, done: 0 }));
+    }
+    return r;
+  };
+  for (const tr of completions) {
+    if (tr.doneAt! < spanStart || tr.doneAt! > input.now) continue;
+    rowFor(tr.doneBy?.agentId ?? null, tr.doneBy?.agentName ?? null).done++;
+  }
+  // Unassigned open tasks have no row.
+  for (const t of input.tasks) {
+    if (t.status === 'done' || t.archivedAt || !t.assignedAgentId) continue;
+    rowFor(t.assignedAgentId, null).open++;
+  }
+  const byAgent = [...rows.values()]
+    .filter((r) => r.open > 0 || r.done > 0)
+    .sort((a, b) => b.done - a.done || b.open - a.open || a.name.localeCompare(b.name));
+  return { throughput: { weeks, buckets }, byAgent };
 }
 
 /**
@@ -679,6 +739,8 @@ export interface MetricsOptions {
   to: string;
   includeSubtasks?: boolean;
   includeArchived?: boolean;
+  /** Weekly throughput buckets (default METRICS_THROUGHPUT_WEEKS_DEFAULT). */
+  weeks?: number;
 }
 
 export type MetricsService = ReturnType<typeof createMetricsService>;
@@ -715,6 +777,7 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
           createdAt: tasks.createdAt,
           archivedAt: tasks.archivedAt,
           estimate: tasks.estimate,
+          assignedAgentId: tasks.assignedAgentId,
         })
         .from(tasks)
         .where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt)))
@@ -735,7 +798,6 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
         .where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), isNull(subtasks.deletedAt)))
         .all();
       const agentRows = db
-
         .select({ id: agents.id, name: agents.name, lastSeenAt: agents.lastSeenAt })
         .from(agents)
         .where(eq(agents.projectId, projectId))
@@ -754,6 +816,7 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
       now: nowMs,
       includeSubtasks: opts.includeSubtasks,
       includeArchived: opts.includeArchived,
+      weeks: opts.weeks,
     });
   }
 
