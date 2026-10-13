@@ -191,4 +191,64 @@ describe('GitHub client', () => {
     expect(f.calls).toHaveLength(0);
     expect(ghToken).not.toHaveBeenCalled();
   });
+
+  describe('listPullRequests', () => {
+    const pr = (n: number, over: Record<string, unknown> = {}) => ({
+      number: n,
+      title: `PR ${n}`,
+      html_url: `https://github.com/Octo/Demo/pull/${n}`,
+      head: { ref: `feat/branch-${n}` },
+      state: 'open',
+      merged_at: null,
+      draft: false,
+      ...over,
+    });
+
+    it('maps open, draft, closed and merged PRs and returns the ETag', async () => {
+      const f = fakeFetch(() =>
+        jsonRes(
+          [pr(1), pr(2, { draft: true }), pr(3, { state: 'closed' }), pr(4, { state: 'closed', merged_at: '2026-10-01T00:00:00Z' })],
+          200,
+          { etag: 'W/"abc"' },
+        ),
+      );
+      const res = await client({ fetch: f.fetch }).listPullRequests('octo/demo', { limit: 500 });
+      const q = new URL(f.calls[0]!.url).searchParams;
+      expect(new URL(f.calls[0]!.url).pathname).toBe('/repos/octo/demo/pulls');
+      expect(q.get('state')).toBe('all');
+      expect(q.get('sort')).toBe('updated');
+      expect(q.get('direction')).toBe('desc');
+      expect(q.get('per_page')).toBe('100');
+      expect(header(f.calls[0]!.init, 'if-none-match')).toBeNull();
+      expect(res).toEqual({
+        notModified: false,
+        etag: 'W/"abc"',
+        prs: [
+          { number: 1, title: 'PR 1', url: 'https://github.com/Octo/Demo/pull/1', headRef: 'feat/branch-1', state: 'open', draft: false },
+          { number: 2, title: 'PR 2', url: 'https://github.com/Octo/Demo/pull/2', headRef: 'feat/branch-2', state: 'open', draft: true },
+          { number: 3, title: 'PR 3', url: 'https://github.com/Octo/Demo/pull/3', headRef: 'feat/branch-3', state: 'closed', draft: false },
+          { number: 4, title: 'PR 4', url: 'https://github.com/Octo/Demo/pull/4', headRef: 'feat/branch-4', state: 'merged', draft: false },
+        ],
+      });
+    });
+
+    it('sends If-None-Match and returns notModified on 304', async () => {
+      const f = fakeFetch(() => new Response(null, { status: 304 }));
+      const res = await client({ fetch: f.fetch }).listPullRequests('octo/demo', { etag: 'W/"abc"', limit: 0 });
+      expect(header(f.calls[0]!.init, 'if-none-match')).toBe('W/"abc"');
+      expect(new URL(f.calls[0]!.url).searchParams.get('per_page')).toBe('1');
+      expect(res).toEqual({ notModified: true });
+    });
+
+    it('maps rate limit and 404 without leaking the token', async () => {
+      const limited = fakeFetch(() => jsonRes({ message: `rate ${TOKEN}` }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }));
+      const e1 = (await client({ fetch: limited.fetch }).listPullRequests('octo/demo', { limit: 10 }).catch((e: unknown) => e)) as GitHubError;
+      expect(e1.code).toBe('rate_limit');
+      expect(e1.message).not.toContain(TOKEN);
+      const missing = fakeFetch(() => jsonRes({ message: 'Not Found' }, 404));
+      const e2 = (await client({ fetch: missing.fetch }).listPullRequests('octo/demo', { limit: 10 }).catch((e: unknown) => e)) as GitHubError;
+      expect(e2.code).toBe('not_found');
+      expect(e2.message).not.toContain(TOKEN);
+    });
+  });
 });

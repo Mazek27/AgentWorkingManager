@@ -56,11 +56,36 @@ export interface ListIssuesOptions {
   limit: number;
 }
 
+/** A pull request as AWM uses it for key-based linking. */
+export interface GhPullRequest {
+  number: number;
+  title: string;
+  /** PR page (`html_url`). */
+  url: string;
+  /** Head branch name (`head.ref`). */
+  headRef: string;
+  state: 'open' | 'closed' | 'merged';
+  draft: boolean;
+}
+
+export interface ListPullRequestsOptions {
+  /** ETag of a previous response; sent as `If-None-Match`. */
+  etag?: string;
+  /** Clamped to 1..100. */
+  limit: number;
+}
+
+export type ListPullRequestsResult =
+  | { notModified: true }
+  | { notModified: false; etag: string | null; prs: GhPullRequest[] };
+
 export interface GitHubClient {
   /** Token source and availability; makes no GitHub request. */
   status(): Promise<GithubStatus>;
   listIssues(repo: string, opts: ListIssuesOptions): Promise<GhIssue[]>;
   getIssue(repo: string, number: number): Promise<GhIssue>;
+  /** Newest-updated PRs (all states). With `etag` a 304 answers `{ notModified: true }`. */
+  listPullRequests(repo: string, opts: ListPullRequestsOptions): Promise<ListPullRequestsResult>;
   createIssue(repo: string, input: { title: string; body: string }): Promise<GhIssue>;
 }
 
@@ -153,6 +178,21 @@ function toIssue(raw: RawIssue, repo: string): GhIssue {
   };
 }
 
+function toPullRequest(data: unknown): GhPullRequest {
+  const raw = data as { number?: unknown; title?: unknown; html_url?: unknown; head?: { ref?: unknown } | null; state?: unknown; merged_at?: unknown; draft?: unknown } | null;
+  if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.number)) throw invalidResponse();
+  return {
+    number: raw.number as number,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    url: typeof raw.html_url === 'string' ? raw.html_url : '',
+    headRef: raw.head && typeof raw.head.ref === 'string' ? raw.head.ref : '',
+    state: typeof raw.merged_at === 'string' && raw.merged_at ? 'merged' : raw.state === 'closed' ? 'closed' : 'open',
+    draft: raw.draft === true,
+  };
+}
+
+const NOT_MODIFIED = Symbol('not-modified');
+
 const isPullRequest = (raw: RawIssue) => raw.pull_request !== undefined && raw.pull_request !== null;
 
 const invalidResponse = () => new GitHubError('GitHub returned an invalid response', 'upstream');
@@ -225,7 +265,7 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
     }
   }
 
-  async function send(method: string, path: string, tok: string, body?: unknown): Promise<Response> {
+  async function send(method: string, path: string, tok: string, body?: unknown, extra?: Record<string, string>): Promise<Response> {
     try {
       return await doFetch(`${GITHUB_API_URL}${path}`, {
         method,
@@ -234,6 +274,7 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
           Accept: 'application/vnd.github+json',
           'X-GitHub-Api-Version': '2022-11-28',
           'User-Agent': 'awm',
+          ...extra,
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -247,25 +288,36 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
   }
 
   /** One authenticated request; on 401 the token is resolved once more and, if it changed, the request retried. */
-  async function request(method: string, path: string, repo: string, body?: unknown): Promise<unknown> {
+  async function requestRaw(
+    method: string,
+    path: string,
+    repo: string,
+    body?: unknown,
+    headers?: Record<string, string>,
+  ): Promise<{ data: unknown | typeof NOT_MODIFIED; etag: string | null }> {
     if (!enabled) throw new GitHubError(disabledReason, 'disabled', 503);
     let tok = await token();
     if (!tok) throw new GitHubError(NOT_CONFIGURED_REASON, 'not_configured', 503);
-    let res = await send(method, path, tok.token, body);
+    let res = await send(method, path, tok.token, body, headers);
     if (res.status === 401) {
       cached = undefined;
       const again = await token();
       if (again && again.token !== tok.token) {
         tok = again;
-        res = await send(method, path, tok.token, body);
+        res = await send(method, path, tok.token, body, headers);
       }
     }
+    if (res.status === 304) return { data: NOT_MODIFIED, etag: res.headers.get('etag') };
     if (!res.ok) throw await errorFor(res, repo, tok.token);
     try {
-      return await res.json();
+      return { data: await res.json(), etag: res.headers.get('etag') };
     } catch {
       throw invalidResponse();
     }
+  }
+
+  async function request(method: string, path: string, repo: string, body?: unknown): Promise<unknown> {
+    return (await requestRaw(method, path, repo, body)).data;
   }
 
   const asIssue = (data: unknown): RawIssue => {
@@ -294,6 +346,21 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
       const raw = asIssue(await request('GET', `/repos/${repoPath(repo)}/issues/${number}`, repo));
       if (isPullRequest(raw)) throw new GitHubError(`#${number} is a pull request`, 'pull_request');
       return toIssue(raw, repo);
+    },
+
+    async listPullRequests(repo, { etag, limit }) {
+      const perPage = Math.min(100, Math.max(1, Math.trunc(limit) || 1));
+      const q = new URLSearchParams({ state: 'all', sort: 'updated', direction: 'desc', per_page: String(perPage) });
+      const { data, etag: newEtag } = await requestRaw(
+        'GET',
+        `/repos/${repoPath(repo)}/pulls?${q}`,
+        repo,
+        undefined,
+        etag ? { 'If-None-Match': etag } : undefined,
+      );
+      if (data === NOT_MODIFIED) return { notModified: true };
+      if (!Array.isArray(data)) throw invalidResponse();
+      return { notModified: false, etag: newEtag, prs: data.map(toPullRequest) };
     },
 
     async createIssue(repo, input) {
