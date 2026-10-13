@@ -21,9 +21,9 @@ function OverrideForm({ projectId, settings }: { projectId: string; settings: My
   const pending = save.isPending || remove.isPending;
   return (
     <>
-      <div className="flex items-center justify-between gap-4 border-b border-line py-2.5">
+      <div className="flex items-center justify-between gap-4 border-b border-divider py-2.5">
         <div className="min-w-0">
-          <div id="mute-project-label" className="text-sm font-semibold">
+          <div id="mute-project-label" className="text-[13px] font-semibold">
             Mute this project
           </div>
           <p id="mute-project-caption" className="text-xs text-muted">
