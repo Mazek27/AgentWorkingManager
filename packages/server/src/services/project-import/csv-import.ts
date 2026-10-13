@@ -9,7 +9,7 @@
 import type { ImportOptions, ImportPreset, ImportResult, Priority, Status, SubtaskStatus } from '@awm/shared';
 import { InvalidInputError } from '../../errors.js';
 import { parseCsv, splitList, unguardCell } from '../csv.js';
-import { draftSubtask, draftTask, emptyDraft, fail, ignoreField, warn, type DraftSubtask, type DraftTask, type ImportDraft } from './draft.js';
+import { draftSubtask, draftTask, emptyDraft, fail, warn, type DraftSubtask, type DraftTask, type ImportDraft } from './draft.js';
 import { detectPreset, presetSpec, type ColumnSpec } from './presets.js';
 import { mapPriority, mapStatus, normaliseValue, parseBool, parseDateOnly, parseEstimate, parseTimestamp } from './value-maps.js';
 
@@ -26,9 +26,7 @@ const MAX_COLUMNS = 500;
 const SAMPLE_VALUES = 3;
 const SAMPLE_CHARS = 100;
 /** Fields several columns may feed (merged in column order). */
-const MULTI_FIELDS = new Set<string>(['labels', 'blocked_by', 'subtasks', 'files', 'commits', 'prs']);
-/** Recognised, but stored by a later ticket: counted in `ignoredFields`. */
-const isLaterField = (f: string): boolean => f === 'criteria';
+const MULTI_FIELDS = new Set<string>(['labels', 'blocked_by', 'subtasks', 'files', 'commits', 'prs', 'criteria']);
 const FIELD_PREFIX = 'field:';
 
 const SUBTASK_MARKS: Record<string, SubtaskStatus> = { ' ': 'todo', '~': 'in_progress', x: 'done', X: 'done', '!': 'blocked' };
@@ -43,6 +41,19 @@ function parseSubtaskLines(cell: string): DraftSubtask[] {
     out.push(draftSubtask(title, { status: m ? SUBTASK_MARKS[m[1]!]! : 'todo' }));
   }
   return out;
+}
+
+/**
+ * `criteria` cell: items `[x] text` / `[ ] text`. An AWM export joins them with `; ` (`splitList`, guarded cell);
+ * other files split on `;` / newlines. An item without a mark is an unticked criterion (the whole item is the text).
+ */
+function parseCriteriaCell(cell: string, isAwm: boolean): { text: string; done: boolean }[] {
+  const items = isAwm ? splitList(unguardCell(cell)) : cell.split(/[;\r\n]/);
+  return items.flatMap((item) => {
+    const m = /^\s*\[( |x|X)\] ?(.*)$/s.exec(item);
+    const text = (m ? m[2]! : item).trim();
+    return text === '' ? [] : [{ text, done: m ? m[1] !== ' ' : false }];
+  });
 }
 
 const uniq = (items: string[]): string[] => [...new Set(items)];
@@ -111,7 +122,6 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     const row = rowBase + r;
     const single = new Map<string, string>();
     const multi = new Map<string, string[]>();
-    const laterSeen = new Set<string>();
     const fieldCells = new Map<string, string>();
     let seconds = false;
 
@@ -126,10 +136,6 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
         // Custom field column: the first non-empty cell per field name wins; the service resolves it by type.
         const name = field.slice(FIELD_PREFIX.length).trim();
         if (name !== '' && !fieldCells.has(name)) fieldCells.set(name, text(raw));
-        return;
-      }
-      if (isLaterField(field)) {
-        laterSeen.add(field);
         return;
       }
       if (MULTI_FIELDS.has(field)) {
@@ -152,7 +158,6 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
       draft.skipped++;
       return;
     }
-    for (const f of laterSeen) ignoreField(draft, f);
 
     const task: DraftTask = draftTask(row, title);
     task.fields = Object.fromEntries(fieldCells);
@@ -234,6 +239,7 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     task.labels = uniq((multi.get('labels') ?? []).flatMap((c) => splitCell(text(c))));
     task.blockedBy = uniq((multi.get('blocked_by') ?? []).flatMap((c) => splitCell(text(c))));
     task.subtasks = (multi.get('subtasks') ?? []).flatMap((c) => parseSubtaskLines(text(c)));
+    task.criteria = (multi.get('criteria') ?? []).flatMap((c) => parseCriteriaCell(c, isAwm));
     draft.tasks.push(task);
   });
 
