@@ -8,6 +8,8 @@ import { AgentDot } from '@/components/common/AgentDot';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { CheckIcon, QuestionIcon } from '@/components/common/BadgeIcons';
+import { Badge } from '@/components/ui/Badge';
 import { Button, buttonVariants } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
@@ -77,10 +79,40 @@ export function QuestionDetail({
             {title}
           </Link>
           {status && <StatusBadge status={status} />}
+          {task.data?.key && (
+            <Badge tone="neutral" mono ring>
+              {task.data.key}
+            </Badge>
+          )}
         </div>
         <Link to={taskHref} className={buttonVariants({ variant: 'link' })}>
           Open task
         </Link>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2" data-testid="question-header-chips">
+        {question.status === 'open' && (
+          <>
+            <Badge tone="purple" semantic icon={<QuestionIcon />}>
+              question
+            </Badge>
+            <span className="ml-auto text-xs text-muted">
+              waiting <RelativeTime iso={question.createdAt} now={now} format="compact" tooltip={false} />
+            </span>
+          </>
+        )}
+        {question.status === 'answered' && (
+          <>
+            <Badge tone="green" semantic icon={<CheckIcon />}>
+              answered
+            </Badge>
+            <span className="text-xs text-muted">
+              by {question.answeredByAgentId ? 'an agent' : (question.answeredByUserName ?? 'you')} ·{' '}
+              <RelativeTime iso={question.answeredAt ?? question.updatedAt} now={now} />
+            </span>
+          </>
+        )}
+        {question.status === 'cancelled' && <Badge>cancelled by agent</Badge>}
       </div>
 
       <div className="flex flex-col gap-2">
