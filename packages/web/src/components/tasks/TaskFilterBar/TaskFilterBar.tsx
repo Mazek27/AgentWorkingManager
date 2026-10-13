@@ -1,4 +1,4 @@
-import type { Agent, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
+import type { Agent, CustomField, Label as ProjectLabel, Milestone, Priority, Status, TaskSort } from '@awm/shared';
 import { roleFilterOptions } from '@/lib/agents/agentRoles';
 import type { EpicOption } from '@/lib/tasks/projectTasks';
 import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/tasks/labels';
@@ -14,6 +14,7 @@ import {
   type UiFilters,
 } from '@/lib/tasks/taskFilters';
 import { showTrashToggle } from '@/lib/tasks/trash';
+import { FieldFilters } from '@/components/tasks/FieldFilters';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -58,7 +59,7 @@ const DUE_OPTIONS: { value: UiDueFilter; label: string }[] = [
  * has epics, CONTRACT "Parent tasks (epics)"), priority (multi-select), labels (multi-select with "No labels"; when the project has labels or the URL
  * names one), the assignee's role (when an agent has a role or the URL names one), the due date (any / overdue / due
  * soon / none), the sort (board order / priority / due date), last-updated date range and "Clear filters"
- * (which keeps "Show archived" and the sort).
+ * (which keeps "Show archived" and the sort). Each live filterable custom field adds a control after the due date (`FieldFilters`).
  * State lives in the URL (see lib/taskFilters). `hideStatus` drops the segmented control (the board's columns are
  * the status filter); `hideSearch` / `hideAgent` drop the search box / agent select (the board shows them in the
  * tab bar); `hideSort` drops the sort (board columns keep board order). The "In review" tab shows with `showReview`
@@ -70,6 +71,7 @@ export function TaskFilterBar({
   agents,
   milestones = [],
   labels = [],
+  fields,
   epics = [],
   onChange,
   hideStatus = false,
@@ -86,6 +88,8 @@ export function TaskFilterBar({
   milestones?: Milestone[];
   /** The project's labels; the multi-select is shown only when there are any (or the URL names one). */
   labels?: ProjectLabel[];
+  /** The project's custom fields (`undefined` while loading); each live filterable one gets a control. */
+  fields?: readonly CustomField[];
   /** The project's epics; the "Epic" select and "Epics only" are shown only when there are any (or the URL names one). */
   epics?: EpicOption[];
   onChange: FilterChange;
@@ -247,6 +251,7 @@ export function TaskFilterBar({
           onValueChange={(due) => onChange({ due })}
           options={DUE_OPTIONS}
         />
+        <FieldFilters fields={fields} clauses={filters.fields} onChange={onChange} />
         {!hideSort && (
           <Select
             aria-label="Sort"

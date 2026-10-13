@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { formatMinutes, type Estimate, type Label, type Milestone, type Priority, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
+import { formatMinutes, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
+import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LabelChip } from '@/components/labels/LabelChip';
 import { taskStatusOptions } from '@/components/task/statusOptions';
@@ -12,6 +13,7 @@ import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
+import { liveFields, valueOf } from '@/lib/fields/fields';
 import { labelOptions } from '@/lib/tasks/labels';
 import { STATUS_STYLE } from '@/lib/tasks/status';
 import { AssigneeValue } from './AssigneeValue';
@@ -54,6 +56,10 @@ export interface PropertyCardProps {
   onAddRelation?: (kind: TaskRelationKind, id: string) => void;
   onRemoveRelation?: (id: string) => void;
   onMilestoneChange: (id: string | null) => void;
+  /** The project's custom field definitions (live ones get a row each, after Labels). */
+  fields?: readonly CustomField[];
+  /** A custom field's new value (option ids for choice types; null clears it). */
+  onFieldChange?: (fieldId: string, value: FieldValue | null) => void;
   /** Content of the "GitHub issue" row (link + Unlink, or "Create GitHub issue"). */
   github?: ReactNode;
   error?: Error | null;
@@ -100,6 +106,8 @@ export function PropertyCard({
   onRemoveRelation,
   onMilestoneChange,
   onLabelsChange,
+  fields = [],
+  onFieldChange,
   github,
   error,
 }: PropertyCardProps) {
@@ -240,6 +248,31 @@ export function PropertyCard({
           </div>
         </PropertyRow>
       )}
+
+      {liveFields(fields).map((f) => (
+        <PropertyRow
+          key={f.id}
+          align="start"
+          label={
+            <label htmlFor={`task-field-${f.id}`} className="text-muted">
+              {f.name}
+              {f.required && (
+                <span aria-label="required" className="ml-0.5 text-red-text">
+                  *
+                </span>
+              )}
+            </label>
+          }
+        >
+          <FieldValueEditor
+            id={`task-field-${f.id}`}
+            field={f}
+            value={valueOf(task.fields, f)}
+            disabled={pending || !onFieldChange}
+            onChange={(v) => onFieldChange?.(f.id, v)}
+          />
+        </PropertyRow>
+      ))}
 
       {github !== undefined && <PropertyRow label={label('GitHub issue')}>{github}</PropertyRow>}
 

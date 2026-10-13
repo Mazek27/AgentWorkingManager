@@ -31,11 +31,13 @@ import { healthRoutes, metaRoutes } from './http/routes/meta.js';
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
 import { pushRoutes, type PushRuntime } from './http/routes/push.js';
+import { meRoutes } from './http/routes/me.js';
 import { questionRoutes } from './http/routes/questions.js';
 import { documentRoutes } from './http/routes/documents.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
 import { userRoutes } from './http/routes/users.js';
+import { fieldRoutes } from './http/routes/fields.js';
 import { labelRoutes } from './http/routes/labels.js';
 import { milestoneRoutes } from './http/routes/milestones.js';
 import { sprintRoutes } from './http/routes/sprints.js';
@@ -194,10 +196,12 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/schedules', scheduleRoutes(services));
   api.route('/decisions', decisionRoutes(services));
   api.route('/labels', labelRoutes(services));
+  api.route('/fields', fieldRoutes(services));
   api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
   api.route('/push', pushRoutes(services, opts.push));
+  api.route('/me', meRoutes(services));
   api.route('/', githubRoutes(services));
   if (wsEnabled) {
     // `req` reads over the socket run through this very app (`app` is complete by the time a socket sends one).

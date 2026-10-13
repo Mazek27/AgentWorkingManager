@@ -17,6 +17,7 @@ const project: Project = {
   wipLimit: 0,
   reviewRequired: false,
   visibility: 'open',
+  prMergeAction: 'none',
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
@@ -36,6 +37,8 @@ const hook = (over: Partial<Webhook> = {}): Webhook => ({
   consecutiveFailures: 0,
   disabledReason: null,
   lastDelivery: null,
+  userId: null,
+  userName: null,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
   ...over,
