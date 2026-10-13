@@ -36,6 +36,14 @@ describe('ProjectKeyForm', () => {
     expect(save(html)).toContain('disabled');
   });
 
+  it('renders as a plain block (no section card) when embedded in another card', () => {
+    const html = renderStatic(<ProjectKeyForm project={project} embedded />);
+    expect(html).toContain('id="project-key"');
+    expect(html).not.toContain('<section');
+    expect(html).toContain('>Project key</h3>');
+    expect(save(html)).toContain('disabled');
+  });
+
   it('starts empty with a hint on an older server (key null) and Save stays disabled until typed', () => {
     const html = renderStatic(<ProjectKeyForm project={{ ...project, key: null }} />);
     expect(html).toContain('value=""');
