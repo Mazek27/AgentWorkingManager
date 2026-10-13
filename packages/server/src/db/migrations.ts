@@ -912,10 +912,38 @@ CREATE UNIQUE INDEX IF NOT EXISTS tasks_project_number_uq ON tasks(project_id, n
     },
   },
   {
+    // Task due dates (CONTRACT "Due dates"): a calendar date `YYYY-MM-DD`, null = none. Additive (expand-safe): a
+    // nullable column plus a partial index; old servers ignore them (explicit selects). No backfill.
+    id: '0044_task_due_date',
+    sql: `
+ALTER TABLE tasks ADD COLUMN due_date TEXT;
+CREATE INDEX IF NOT EXISTS tasks_project_due_idx ON tasks(project_id, due_date) WHERE due_date IS NOT NULL;
+`,
+  },
+  {
+    // Project access (CONTRACT "Project access"): per-project visibility (`open` = every user, today's behaviour;
+    // `restricted` = only members and admins) and the members table (owner | member). Additive (expand-safe): a
+    // defaulted column and a new table, no backfill. During a deploy the old colour ignores both and serves every
+    // project, which is harmless until a project is restricted.
+    id: '0045_project_access',
+    sql: `
+ALTER TABLE projects ADD COLUMN visibility TEXT NOT NULL DEFAULT 'open' CHECK (visibility IN ('open', 'restricted'));
+CREATE TABLE IF NOT EXISTS project_members (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS project_members_user_idx ON project_members(user_id);
+`,
+  },
+  {
     // PR status (CONTRACT "PR status"): cached state + CI result per linked pull request, keyed by the normalised URL
     // stored in `tasks.prs` (two tasks may link one PR), and the project's merge action. Additive (expand-safe): a new
     // table and a defaulted column; old servers ignore both. No backfill: the poller fills the table.
-    id: '0044_pr_statuses',
+    id: '0046_pr_statuses',
     sql: `
 CREATE TABLE IF NOT EXISTS pr_statuses (
   url TEXT PRIMARY KEY,

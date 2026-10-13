@@ -31,6 +31,7 @@ export function graphTask(id: string, extra: Partial<TaskWithCounts> = {}): Task
     prState: null,
     prChecks: null,
     estimate: null,
+    dueDate: null,
     actualMinutes: null,
     labels: [],
     parentId: null,

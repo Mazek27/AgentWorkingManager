@@ -43,6 +43,23 @@ describe('UsersPage', () => {
     expect(html).toContain('Member');
   });
 
+  it('lists each user\'s projects in the row, linked to the Access section', () => {
+    const html = renderStatic(<UsersPage />, {
+      data: [
+        [keys.users(), [admin, ola]],
+        [keys.me(), { user: admin, authRequired: true, canManageUsers: true }],
+        [
+          keys.memberships(),
+          [{ userId: 'u2', projectId: 'p9', projectName: 'Beta', role: 'owner' }],
+        ],
+      ],
+    });
+    expect(html).toContain('All projects');
+    expect(html).toContain('href="/projects/p9/settings#access"');
+    expect(html).toContain('>Beta<span');
+    expect(html).toContain('owner</span>');
+  });
+
   it('shows the empty state without users', () => {
     const html = render({ user: null, authRequired: false, canManageUsers: true }, []);
     expect(html).toContain('No named users yet');

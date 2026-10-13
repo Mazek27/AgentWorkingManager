@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Agent } from '@awm/shared';
+import { addDays, type Agent } from '@awm/shared';
+import { localToday } from '@/lib/tasks/dueDate';
 import type { ChipTask } from '@/components/tasks/TaskChips';
 import { TaskListRow } from './TaskListRow';
 
@@ -46,6 +47,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   prState: null,
   prChecks: null,
   estimate: null,
+  dueDate: null,
   actualMinutes: null,
   labels: [],
   parentId: null,
@@ -84,6 +86,12 @@ describe('TaskListRow', () => {
     expect(html).toContain('bg-accent-row');
     // A sibling before the link, so a click on it never navigates; not part of the drag handle.
     expect(html.indexOf('role="checkbox"')).toBeLessThan(html.indexOf('<a '));
+  });
+
+  it('shows an overdue chip for an open task past its due date, none when done', () => {
+    const past = addDays(localToday(), -4);
+    expect(render(task({ dueDate: past }))).toContain('4d overdue');
+    expect(render(task({ dueDate: past, status: 'done' }))).not.toContain('overdue');
   });
 
   it('shows "Unassigned" (muted) without an agent, and the dot + name with one', () => {

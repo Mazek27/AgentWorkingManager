@@ -40,7 +40,8 @@ function indentSummary(summary: string): string[] {
 }
 
 function entryLines(e: ChangelogEntry): string[] {
-  const lines = [`- **${escapeTitle(e.title)}**${e.completedBy ? ` (${e.completedBy})` : ''}`];
+  const due = e.dueDate ? ` _(due ${e.dueDate})_` : '';
+  const lines = [`- **${escapeTitle(e.title)}**${due}${e.completedBy ? ` (${e.completedBy})` : ''}`];
   if (e.summary) lines.push(...indentSummary(e.summary));
   if (e.commits.length > 0) {
     lines.push(`  Commits: ${e.commits.map((sha) => `\`${sha.slice(0, SHORT_SHA_LENGTH)}\``).join(', ')}`);

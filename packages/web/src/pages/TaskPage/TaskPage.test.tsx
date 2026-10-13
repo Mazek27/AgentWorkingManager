@@ -49,6 +49,7 @@ const task = {
   milestoneId: null,
   priority: 'p2',
   estimate: null,
+  dueDate: null,
   actualMinutes: null,
   actualSource: null,
   subtaskActualMinutes: {},

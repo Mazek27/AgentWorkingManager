@@ -8,6 +8,8 @@ import {
   DELIVERY_STATUSES,
   LABEL_COLORS,
   PRIORITIES,
+  PROJECT_MEMBER_ROLES,
+  PROJECT_VISIBILITIES,
   PR_CHECKS,
   PR_MERGE_ACTIONS,
   PR_STATES,
@@ -63,6 +65,8 @@ export const projects = sqliteTable('projects', {
   wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
+  /** Project access (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
+  visibility: text('visibility', { enum: PROJECT_VISIBILITIES }).notNull().default('open'),
   /** What a merge of a linked PR does to the task (CONTRACT "PR status"): none | in_review | done. */
   prMergeAction: text('pr_merge_action', { enum: PR_MERGE_ACTIONS }).notNull().default('none'),
   createdAt: text('created_at').notNull(),
@@ -187,6 +191,23 @@ export const users = sqliteTable(
   (t) => [uniqueIndex('users_name_uq').on(t.name), uniqueIndex('users_token_hash_uq').on(t.tokenHash)],
 );
 
+/** Members of a project (CONTRACT "Project access"): owner | member; who sees a restricted project. */
+export const projectMembers = sqliteTable(
+  'project_members',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    role: text('role', { enum: PROJECT_MEMBER_ROLES }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] }), index('project_members_user_idx').on(t.userId)],
+);
+
 export const tasks = sqliteTable(
   'tasks',
   {
@@ -233,6 +254,8 @@ export const tasks = sqliteTable(
      * MAX_TASK_DEPTH levels (enforced by the services). Cleared when the parent is purged.
      */
     parentId: text('parent_id').references((): AnySQLiteColumn => tasks.id, { onDelete: 'set null' }),
+    /** Due date (CONTRACT "Due dates"): calendar date `YYYY-MM-DD`, no time zone; null = none. */
+    dueDate: text('due_date'),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
@@ -244,6 +267,7 @@ export const tasks = sqliteTable(
     index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
     uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
     uniqueIndex('tasks_project_number_uq').on(t.projectId, t.number).where(sql`${t.number} IS NOT NULL`),
+    index('tasks_project_due_idx').on(t.projectId, t.dueDate).where(sql`${t.dueDate} IS NOT NULL`),
   ],
 );
 
