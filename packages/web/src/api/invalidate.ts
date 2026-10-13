@@ -59,8 +59,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
         inv(keys.noteEntries(ev.taskId));
         inv(keys.documents(ev.taskId));
       }
-      // A deleted or finished task removes its open questions.
-      inv(keys.questions(ev.projectId));
+      // Not the question lists: they carry no task fields, and closing / trashing / restoring a task with open
+      // questions emits question.changed for each of them (cancelOpenForTask / emitOpenForTask on the server).
       inv(keys.overview());
       // Completions, summaries and links feed an open Export preview.
       inv(keys.changelog(ev.projectId));
