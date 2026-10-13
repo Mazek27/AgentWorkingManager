@@ -1,0 +1,7 @@
+ref,title,description,status,priority,estimate,labels,milestone,blocked_by,archived,assignee,created_at,updated_at,completed_at,subtasks,notes,summary_changed,summary_remaining,files,commits,prs,external_ref,key,parent,due_date
+aaa111,Set up the build,"Wire the CI, then ship",done,p1,M,backend; ci,v1.0,,true,Ann,2026-09-01T08:00:00.000Z,2026-09-02T08:00:00.000Z,2026-09-02T08:00:00.000Z,"[x] Add workflow
+[ ] Cache dependencies",Done on Monday,Added CI,Nothing,src/ci.ts,abc123,#12,GH-12,AWM-1,,2026-10-01
+bbb222,'=Fix the login bug,Users get a 500,in_progress,p0,2h,backend\; auth; urgent,v1.0,aaa111,false,,2026-09-03T08:00:00.000Z,,,"[~] Reproduce
+[!] Waiting for logs
+[x] Write test",,,,,,,,AWM-2,aaa111,2026-10-15
+ccc333,Write the docs,,todo,p3,,docs,,"aaa111; bbb222",false,,,,,,'-draft only,,,,,,,AWM-3,,

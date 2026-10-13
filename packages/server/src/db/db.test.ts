@@ -16,9 +16,9 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
 
-  it('0052_task_criteria creates task_criteria with a cascading FK and projects.require_criteria (default 0)', () => {
+  it('0053_task_criteria creates task_criteria with a cascading FK and projects.require_criteria (default 0)', () => {
     const { sqlite } = openDb(':memory:');
-    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0052_task_criteria')).toBeTruthy();
+    expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0053_task_criteria')).toBeTruthy();
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite
       .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
@@ -112,6 +112,7 @@ describe('openDb / migrations', () => {
         'project_digests',
         'project_notes',
         'projects',
+        'pr_statuses',
         'questions',
         'schedules',
         'sprints',
@@ -1751,6 +1752,68 @@ describe('migration 0051_custom_fields', () => {
     expect(sqlite.prepare('SELECT count(*) FROM custom_fields').pluck().get()).toBe(0);
     expect(values.all()).toEqual([]);
     expect(fieldDocs()).toEqual([]);
+    sqlite.close();
+  });
+});
+
+describe('migration 0052_pr_statuses', () => {
+  it('adds pr_statuses and projects.pr_merge_action (existing projects read as none) to a DB at 0051; additive and idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0052'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite
+      .prepare('INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('p', 'demo', null, ts, ts);
+
+    const upTo0052 = MIGRATIONS.filter((m) => m.id < '0053');
+    expect(runMigrations(sqlite, upTo0052)).toEqual(['0052_pr_statuses']);
+    expect(runMigrations(sqlite, upTo0052)).toEqual([]);
+    // Re-running the SQL itself is harmless for the table (CREATE TABLE IF NOT EXISTS).
+    expect(() => sqlite.exec('CREATE TABLE IF NOT EXISTS pr_statuses (url TEXT PRIMARY KEY)')).not.toThrow();
+
+    expect(sqlite.prepare('SELECT pr_merge_action FROM projects WHERE id = ?').pluck().get('p')).toBe('none');
+    const col = (sqlite.pragma('table_info(projects)') as { name: string; notnull: number; dflt_value: string }[]).find(
+      (c) => c.name === 'pr_merge_action',
+    );
+    expect(col).toMatchObject({ notnull: 1, dflt_value: "'none'" });
+    const cols = (sqlite.pragma('table_info(pr_statuses)') as { name: string; notnull: number; pk: number }[]).map((c) => [
+      c.name,
+      c.notnull,
+      c.pk,
+    ]);
+    expect(cols).toEqual([
+      ['url', 0, 1],
+      ['repo', 1, 0],
+      ['number', 1, 0],
+      ['title', 0, 0],
+      ['state', 1, 0],
+      ['checks', 1, 0],
+      ['head_sha', 0, 0],
+      ['merged_at', 0, 0],
+      ['etag', 0, 0],
+      ['error', 0, 0],
+      ['fetched_at', 1, 0],
+      ['checked_at', 0, 0],
+    ]);
+    // checks defaults to none; one row per URL.
+    sqlite
+      .prepare('INSERT INTO pr_statuses (url, repo, number, state, fetched_at) VALUES (?, ?, ?, ?, ?)')
+      .run('https://github.com/o/r/pull/1', 'o/r', 1, 'open', ts);
+    expect(sqlite.prepare('SELECT checks FROM pr_statuses').pluck().get()).toBe('none');
+    expect(() =>
+      sqlite
+        .prepare('INSERT INTO pr_statuses (url, repo, number, state, fetched_at) VALUES (?, ?, ?, ?, ?)')
+        .run('https://github.com/o/r/pull/1', 'o/r', 1, 'open', ts),
+    ).toThrow(/UNIQUE|PRIMARY KEY/);
+    // The old server's INSERT (no pr_merge_action column) still works during a blue/green overlap.
+    sqlite
+      .prepare('INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('q', 'older-code', null, ts, ts);
+
+    runMigrations(sqlite);
+    const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
+    expect(services.projects.get('q')).toMatchObject({ prMergeAction: 'none' });
     sqlite.close();
   });
 });

@@ -20,6 +20,7 @@ import {
   type LimitsConfig,
   createBodyLimit,
   createRateLimiter,
+  importBodyMax,
 } from './http/limits.js';
 import { apiNotFound, onError } from './http/errors.js';
 import { agentRoutes } from './http/routes/agents.js';
@@ -166,7 +167,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     app.use('/mcp', createRateLimiter({ ...rate, group: 'mcp' }));
   }
   if (limits.maxBodyBytes > 0) {
-    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false }));
+    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false, importMaxBytes: importBodyMax(limits) }));
     app.use('/mcp', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: true }));
   }
   // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.
