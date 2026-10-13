@@ -11,6 +11,8 @@ import {
   agentLiveness,
   agentName,
   api,
+  controlLine,
+  heartbeatControl,
   isStale,
   baseUrl,
   DOC_SCRIPT_PATH,
@@ -26,6 +28,7 @@ import {
   messagePreview,
   main,
   metaFromSettled,
+  normalizeControl,
   pluginVersion,
   priorityRank,
   projectIdentity,
@@ -33,6 +36,7 @@ import {
   protocolMismatchLine,
   pruneLocks,
   pruneSubagentFiles,
+  rememberControl,
   reviewGateLine,
   saveState,
   shortenNotes,
@@ -179,6 +183,10 @@ await main(async (input) => {
 
   const lines = [`AWM task board (${url})`];
   if (onBoard) lines.push(registeredLine(reg));
+  // A paused / stopping agent (CONTRACT "Agent pause and stop"): the register result's flags, else the heartbeat's.
+  const control = result ? normalizeControl(result) : heartbeatControl(agentId);
+  if (agentId && control !== undefined) rememberControl(input.session_id, agentId, control);
+  if (control) lines.push(controlLine(control));
   if (result && result.protocolNotice) lines.push(`Protocol notice (relay it to the user once): ${result.protocolNotice}`);
   let templates = '';
   let labels = '';
