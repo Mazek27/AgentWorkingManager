@@ -57,6 +57,8 @@ const task = {
   notes: 'First paragraph.\n\nLabel fetch works with pagination.',
   noteEntries: [],
   noteEntriesTotal: 0,
+  comments: [],
+  commentsTotal: 0,
   documents: [],
   subtasks: [
     { id: 's1', title: 'Read label list', status: 'done', deletedAt: null },

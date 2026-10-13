@@ -12,6 +12,7 @@ import { DocumentsCard } from '@/components/task/DocumentsCard';
 import { LinksSection } from '@/components/task/LinksSection';
 import { FooterActions } from '@/components/task/FooterActions';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
+import { CommentsSection } from '@/components/task/CommentsSection';
 import { NotesSection } from '@/components/task/NotesSection';
 import { PropertyCard } from '@/components/task/PropertyCard';
 import { parentCandidates } from '@/components/task/PropertyCard/ParentValue';
@@ -124,6 +125,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             <LinksSection task={task} project={project.data} kind="commits" />
             <DocumentsCard task={task} readOnly={readOnly} now={now} />
             <NotesSection task={task} readOnly={readOnly} />
+            <CommentsSection task={task} readOnly={readOnly} />
             <TaskDecisions task={task} readOnly={readOnly} now={now} />
             <HandoffDodSection task={task} project={project.data} />
             <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
