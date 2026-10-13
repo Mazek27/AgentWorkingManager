@@ -41,6 +41,17 @@ describe('REST bulk update / delete and clone', () => {
     expect((await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: ['nope'], patch: { priority: 'p0' } })).status).toBe(404);
   });
 
+  it('PATCH bulk sets / clears dueDate; an invalid date is 400', async () => {
+    const p = services.projects.create({ name: 'demo' });
+    const a = services.tasks.create({ projectId: p.id, title: 'A' });
+    const url = `/api/projects/${p.id}/tasks/bulk`;
+    expect((await req(url, 'PATCH', { ids: [a.id], patch: { dueDate: '2026-10-20' } })).status).toBe(200);
+    expect(services.tasks.mustGet(a.id).dueDate).toBe('2026-10-20');
+    expect((await req(url, 'PATCH', { ids: [a.id], patch: { dueDate: null } })).status).toBe(200);
+    expect(services.tasks.mustGet(a.id).dueDate).toBeNull();
+    expect((await req(url, 'PATCH', { ids: [a.id], patch: { dueDate: '2026-13-40' } })).status).toBe(400);
+  });
+
   it('POST /api/projects/:id/tasks/bulk-delete trashes the tasks', async () => {
     const p = services.projects.create({ name: 'demo' });
     const a = services.tasks.create({ projectId: p.id, title: 'A' });

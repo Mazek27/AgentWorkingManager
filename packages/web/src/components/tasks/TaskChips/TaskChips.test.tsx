@@ -20,6 +20,11 @@ const agent = (lastSeenMsAgo: number, staleAt: string | null = null): Agent => (
   lastSeenAt: iso(lastSeenMsAgo),
   staleAt,
   removedAt: null,
+  pausedAt: null,
+  pauseReason: null,
+  pausedBy: null,
+  stopRequestedAt: null,
+  stopReason: null,
 });
 
 const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
@@ -36,6 +41,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   externalRef: null,
   deletedAt: null,
   milestoneId: null,
+  sprintId: null,
   priority: 'p2',
   subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 },
   assignedAgent: null,

@@ -22,6 +22,59 @@ export function useProjectAgents(projectId: string) {
   });
 }
 
+/**
+ * After a pause / stop change: the agent lists, the overview and open task pages (their assignee chip and banner);
+ * the server's `agent.changed` / `task.changed` events refresh them too.
+ */
+function useInvalidateAgentControl() {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: keys.agents() }),
+      qc.invalidateQueries({ queryKey: keys.overview() }),
+      qc.invalidateQueries({ queryKey: ['task'] }),
+    ]);
+}
+
+/**
+ * Pauses (`paused: true`, optional `reason`) or resumes (`paused: false`) an agent (`PATCH /api/agents/:id`,
+ * CONTRACT "Agent pause and stop"; humans only).
+ */
+export function usePauseAgent() {
+  const invalidate = useInvalidateAgentControl();
+  return useMutation({
+    mutationFn: ({ id, paused, reason }: { id: string; paused: boolean; reason?: string | null }) =>
+      apiFetch<Agent>('/api/agents/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        ...jsonBody(paused ? { paused, reason: reason?.trim() || null } : { paused }),
+      }),
+    onSettled: invalidate,
+  });
+}
+
+/** Asks an agent to stop (`POST /api/agents/:id/stop`): it releases its task with a note and ends its turn. */
+export function useStopAgent() {
+  const invalidate = useInvalidateAgentControl();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason?: string | null }) =>
+      apiFetch<Agent>(`/api/agents/${encodeURIComponent(id)}/stop`, {
+        method: 'POST',
+        ...jsonBody(reason?.trim() ? { reason: reason.trim() } : {}),
+      }),
+    onSettled: invalidate,
+  });
+}
+
+/** Cancels a pending stop request (`DELETE /api/agents/:id/stop`). */
+export function useCancelStop() {
+  const invalidate = useInvalidateAgentControl();
+  return useMutation({
+    mutationFn: ({ id }: { id: string }) =>
+      apiFetch<Agent>(`/api/agents/${encodeURIComponent(id)}/stop`, { method: 'DELETE' }),
+    onSettled: invalidate,
+  });
+}
+
 /** Sets or clears (`role: null`) an agent's role (`PATCH /api/agents/:id`, CONTRACT "Agent roles"). */
 export function useUpdateAgentRole() {
   const qc = useQueryClient();
