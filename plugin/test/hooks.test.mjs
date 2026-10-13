@@ -3433,7 +3433,7 @@ describe('posttool-links task key fallback', () => {
     routes['POST /api/tasks/ORB-7/links'] = () => [200, task()];
     const res = await runHook('posttool-links.mjs', prPayload('k3', 'gh pr create --title "AWM-12: x" --body y'));
     expect(requests.map((r) => r.url)).toEqual(['/api/tasks/AWM-12/links']);
-    expect(requests[0].body).toEqual({ prs: [PR] });
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: { source: 'plugin', matchedKey: 'AWM-12', matchedIn: 'title' } });
     expect(res.json.hookSpecificOutput.additionalContext).toBe('AWM: linked PR #12 to task AWM-12.');
     requests.length = 0;
     await runHook('posttool-links.mjs', prPayload('k3', 'gh pr create --fill --head feat/orb-7-y'));
@@ -3469,6 +3469,59 @@ describe('posttool-links task key fallback', () => {
     routes['POST /api/tasks/t1/links'] = () => [200, task()];
     await runHook('posttool-links.mjs', commitPayload('k6'));
     expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/links']);
+  });
+
+  const SRC = (matchedIn, matchedKey = 'AWM-12') => ({ source: 'plugin', matchedKey, matchedIn });
+
+  it('prSource: branch key, --title, --head and [AWM-12] marker on gh pr create', async () => {
+    makeRepo('feat/awm-12-x');
+    writeState('s1', { agentId: 'a1' });
+    routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
+    routes['POST /api/tasks/ORB-7/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', prPayload('s1', 'gh pr create --fill'));
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: SRC('branch') });
+    requests.length = 0;
+    makeRepo('main');
+    await runHook('posttool-links.mjs', prPayload('s1', 'gh pr create --title "awm-12: x" --body y'));
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: SRC('title') });
+    requests.length = 0;
+    await runHook('posttool-links.mjs', prPayload('s1', 'gh pr create --fill --head feat/orb-7-y'));
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: SRC('branch', 'ORB-7') });
+    requests.length = 0;
+    await runHook('posttool-links.mjs', prPayload('s1', 'gh pr create --title "x [AWM-12]"'));
+    expect(requests[0].body).toEqual({ prs: [PR], prSource: SRC('marker') });
+  });
+
+  it('no prSource for an [awm:<id>] marker, the session task or a commit link', async () => {
+    makeRepo('feat/awm-12-x');
+    writeState('s2', { agentId: 'a1' });
+    routes['POST /api/tasks/otherTask12/links'] = () => [200, task()];
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', prPayload('s2', 'gh pr create -t "Fix [awm:otherTask12]"'));
+    expect(requests[0].body).toEqual({ prs: [PR] });
+    requests.length = 0;
+    writeState('s3', { agentId: 'a1', taskId: 't1' });
+    await runHook('posttool-links.mjs', prPayload('s3', 'gh pr create --fill'));
+    expect(requests[0].body).toEqual({ prs: [PR] });
+    requests.length = 0;
+    await runHook('posttool-links.mjs', commitPayload('s2'));
+    expect(requests[0].body).toEqual({ commits: [sha], files: ['a.txt'] });
+  });
+
+  it('gh pr merge on a key branch sends prSource with prs and commits', async () => {
+    makeRepo('feat/awm-12-x');
+    writeState('s4', { agentId: 'a1' });
+    routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
+    routes['POST /api/tasks/AWM-12/notes'] = () => [200, task()];
+    const oid = 'abcdef0123456789abcdef0123456789abcdef01';
+    const ghFile = join(awmHome, 'gh-key.mjs');
+    writeFileSync(ghFile, `process.stdout.write(${JSON.stringify(JSON.stringify({ number: 12, url: PR, state: 'MERGED', mergeCommit: { oid } }))});\n`);
+    await runHook('posttool-links.mjs', prPayload('s4', 'gh pr merge 12 --merge', { tool_response: { stdout: '', stderr: '' } }), {
+      env: { AWM_GH_BIN: ghFile },
+    });
+    expect(requests[0].url).toBe('/api/tasks/AWM-12/links');
+    expect(requests[0].body).toEqual({ prs: [PR], commits: [oid], prSource: SRC('branch') });
   });
 
   it('hooks.keyLinks false turns the fallback off', async () => {
