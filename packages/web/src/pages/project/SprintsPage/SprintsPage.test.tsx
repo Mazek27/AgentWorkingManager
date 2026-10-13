@@ -109,11 +109,12 @@ describe('SprintsPage', () => {
     expect(html).toContain('No active sprint');
     expect(html).toContain('No planned sprints.');
     expect(html).toContain('No completed sprints yet.');
+    expect(html).toContain('Velocity appears after 2 completed sprints');
   });
 
-  it('renders the planning placeholder in planning mode', () => {
+  it('renders the planning view (backlog and sprint panels) in planning mode', () => {
     const html = page(seeded([]), '/projects/p1/sprints?mode=planning');
-    expect(html).toContain('Planning view');
+    expect(html).toContain('Backlog');
     expect(html).not.toContain('No active sprint');
   });
 });

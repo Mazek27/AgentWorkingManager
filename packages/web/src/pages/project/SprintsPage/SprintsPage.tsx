@@ -5,6 +5,8 @@ import { CompleteSprintDialog } from '@/components/sprints/CompleteSprintDialog'
 import { SprintForm } from '@/components/sprints/SprintForm';
 import { SprintHeader } from '@/components/sprints/SprintHeader';
 import { SprintList } from '@/components/sprints/SprintList';
+import { SprintPlanning } from '@/components/sprints/SprintPlanning';
+import { SprintVelocityChart } from '@/components/sprints/SprintVelocityChart';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
@@ -54,12 +56,7 @@ export function SprintsPage() {
       {sprints.isPending && <Loading />}
       <MutationError error={sprints.error} prefix="Could not load sprints: " />
 
-      {sprints.data && mode === 'planning' && (
-        // The planning view (backlog left, sprint right) replaces this placeholder in the next step.
-        <SectionCard title="Planning view">
-          <p className="text-sm text-muted">Plan the backlog into a sprint here.</p>
-        </SectionCard>
-      )}
+      {sprints.data && mode === 'planning' && <SprintPlanning projectId={project.id} sprints={all} />}
 
       {sprints.data && mode === 'overview' && (
         <>
@@ -89,7 +86,9 @@ export function SprintsPage() {
             )}
           </SectionCard>
 
-          {/* Velocity SectionCard (SprintVelocityChart) goes here, below the completed list (velocity step). */}
+          <SectionCard title="Velocity" intro="Estimated hours of done tasks per completed sprint.">
+            <SprintVelocityChart sprints={completed} />
+          </SectionCard>
         </>
       )}
 
