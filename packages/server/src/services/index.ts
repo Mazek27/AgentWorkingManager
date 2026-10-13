@@ -121,7 +121,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   // Registers the outbox writer with activity.onRecorded.
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   const review = createReviewService(ctx, { activity, projects, messages }, config.review);
-  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks }, config.digest);
+  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, review }, config.digest);
   const push = createPushService(ctx);
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, config.github ?? createGitHubClient());
   return {
