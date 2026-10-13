@@ -13,5 +13,6 @@ describe('ProgressBar', () => {
     expect(html).toContain('bg-amber"');
     expect(html).toContain('data-tip="2 todo, 1 in progress, 1 blocked, 2 done"');
     expect(html).toContain('>2 / 6</span>');
+    expect(html).toContain('font-mono text-[11px]');
   });
 });

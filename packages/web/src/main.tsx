@@ -6,6 +6,8 @@ import { registerServiceWorker } from '@/lib/browser/serviceWorker';
 import '@fontsource-variable/hanken-grotesk';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
+import '@fontsource/jetbrains-mono/600.css';
+import '@fontsource/jetbrains-mono/700.css';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(

@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-export type IconName = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy' | 'notes' | 'search' | 'eye' | 'eye-off' | 'lock' | 'refresh';
+type Icon24Name = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy' | 'notes' | 'search' | 'eye' | 'eye-off' | 'lock' | 'refresh';
+/** Nav glyphs on a 14px grid (sidebar of the refactorUI mockup). */
+type Icon14Name = 'inbox' | 'overview' | 'agents' | 'users' | 'board' | 'list' | 'flag' | 'clock' | 'chart';
+export type IconName = Icon24Name | Icon14Name;
 
 /** 24x24 stroke paths (bell / menu / close copied from NotificationSettings and MobileTopBar; git-pull-request, copy and notes after Lucide). */
-const PATHS: Record<IconName, ReactNode> = {
+const PATHS: Record<Icon24Name, ReactNode> = {
   'chevron-down': <path d="M6 9l6 6 6-6" />,
   check: <path d="M5 12l5 5L20 7" />,
   bell: (
@@ -74,11 +77,63 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
 };
 
-/** Inline SVG glyph (D-4: no icon library). Decorative (`aria-hidden`); size and colour via `className` (default `size-4`). */
+/** 14x14 stroke paths (stroke-width 1.3), copied from the sidebar nav of the mockup (Shell.dc.html; `users` from V15-Users.dc.html). */
+const PATHS_14: Record<Icon14Name, ReactNode> = {
+  overview: (
+    <>
+      <rect x="1.5" y="1.5" width="11" height="11" rx="2" />
+      <path d="M1.5 5.5h11" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M1.5 7l2-4.5h7l2 4.5v4.5h-11z" strokeLinejoin="round" />
+      <path d="M1.5 7h3.5l1 1.5h2l1-1.5h3.5" />
+    </>
+  ),
+  agents: (
+    <>
+      <circle cx="7" cy="4.5" r="2.5" />
+      <path d="M2 12.5c.6-2.6 2.5-4 5-4s4.4 1.4 5 4" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="5" cy="4.5" r="2.2" />
+      <circle cx="10" cy="5.5" r="1.8" />
+      <path d="M1.5 12c.5-2.3 1.9-3.5 3.5-3.5s3 1.2 3.5 3.5M8.5 11.5c.3-1.5 1-2.3 1.8-2.3s1.6.8 2 2.3" />
+    </>
+  ),
+  board: (
+    <>
+      <rect x="1.5" y="1.5" width="3" height="11" rx="1" />
+      <rect x="5.5" y="1.5" width="3" height="7" rx="1" />
+      <rect x="9.5" y="1.5" width="3" height="9" rx="1" />
+    </>
+  ),
+  list: <path d="M2 3.5h10M2 7h10M2 10.5h10" strokeLinecap="round" />,
+  flag: <path d="M2.5 12V2h6l-1.5 2.5L8.5 7h-6" strokeLinejoin="round" />,
+  clock: (
+    <>
+      <circle cx="7" cy="7" r="5.5" />
+      <path d="M7 4v3l2 1.5" strokeLinecap="round" />
+    </>
+  ),
+  chart: <path d="M2 11l3-4 3 2 4-6" strokeLinecap="round" strokeLinejoin="round" />,
+};
+
+/** Inline SVG glyph (D-4: no icon library). Decorative (`aria-hidden`); size and colour via `className` (default `size-4`, 14px nav glyphs `size-3.5`). */
 export function Icon({ name, className }: { name: IconName; className?: string }) {
+  if (name in PATHS_14) {
+    return (
+      <svg viewBox="0 0 14 14" className={cn('size-3.5', className)} fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true">
+        {PATHS_14[name as Icon14Name]}
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 24 24" className={cn('size-4', className)} fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-      {PATHS[name]}
+      {PATHS[name as Icon24Name]}
     </svg>
   );
 }
