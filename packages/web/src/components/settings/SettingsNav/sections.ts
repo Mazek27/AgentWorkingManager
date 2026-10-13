@@ -6,6 +6,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'agents', label: 'Agents' },
   { id: 'templates', label: 'Templates' },
   { id: 'labels', label: 'Labels' },
+  { id: 'fields', label: 'Custom fields' },
   { id: 'schedules', label: 'Recurring tasks' },
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'digest', label: 'Project digest' },

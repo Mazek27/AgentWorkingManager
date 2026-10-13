@@ -175,6 +175,12 @@ function describe(a: Activity): string {
       return `${adr(p)} superseded by ADR-${Number(p.byNumber) || '?'}`;
     case 'decision.updated':
       return `updated ${adr(p)} (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'field.created':
+      return `created field "${str(p.name)}"`;
+    case 'field.updated':
+      return `updated field "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'field.deleted':
+      return `deleted field "${str(p.name)}"`;
     case 'label.created':
       return `created label "${str(p.name)}"`;
     case 'label.updated':
