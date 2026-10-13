@@ -58,6 +58,12 @@ describe('buildSessions (shared by metrics and timeline)', () => {
       [0, 3, 1],
       [10, 10, 1],
     ]);
+    // Due notifications are system rows without an actor: no UI session, not counted for the agent either.
+    const due = [row(0, 'note.added', A), row(1, 'task.due_soon', UI, { taskId: 't1' }), row(2, 'task.overdue', UI, { taskId: 't1' })];
+    expect(spans(due)).toEqual([[0, 0, 1]]);
+    expect(spans(due, opts, '')).toBeUndefined();
+    expect(isActorActivity(due[1]!)).toBe(false);
+    expect(isActorActivity(due[2]!)).toBe(false);
     expect(buildSessions(rows, opts).has(actorKey(null))).toBe(false);
     expect(buildSessions(rows, opts).get('a1')!.lastRowAt).toBe(T0 + 10 * MIN);
     expect(isActorActivity(rows[1]!)).toBe(false);
