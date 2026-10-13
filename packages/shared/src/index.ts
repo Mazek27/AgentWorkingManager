@@ -3804,6 +3804,11 @@ export const TIME_TRAVEL_TASK_FIELDS = [
   'priority',
   /** The task's label ids, sorted. */
   'labels',
+  /**
+   * The task's stored custom field values (`FieldValue`, option ids) of the project's live (not archived) fields, by
+   * field id (unset = absent). One tracked unit: unknown / unrecoverable as a whole.
+   */
+  'fields',
 ] as const;
 export type TimeTravelTaskField = (typeof TIME_TRAVEL_TASK_FIELDS)[number];
 
@@ -3852,7 +3857,11 @@ export type TimeTravelTask = z.infer<typeof TimeTravelTaskSchema>;
 export const TimeTravelAddedTaskSchema = z.object({ id: Id, title: z.string(), status: z.string() });
 export type TimeTravelAddedTask = z.infer<typeof TimeTravelAddedTaskSchema>;
 
-/** A task / subtask whose `fields` a restore cannot set back (left as they are now; `labels`: only the surviving labels come back). */
+/**
+ * A task / subtask whose `fields` a restore cannot set back (left as they are now; `labels`: only the surviving labels
+ * come back; `fields`: custom field values naming an option deleted since keep the surviving options (multi_choice) or
+ * the current value (choice)).
+ */
 export const TimeTravelUnrecoverableSchema = z.object({
   taskId: Id,
   subtaskId: Id.nullable(),

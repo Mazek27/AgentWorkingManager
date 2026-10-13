@@ -60,7 +60,7 @@ describe('fields service', () => {
     expect(types().filter((t) => t === 'field.changed')).toHaveLength(2);
     const act = fieldActivity(project.id);
     expect(act.map((x) => x[0])).toEqual(['field.created', 'field.created']);
-    expect(act.find((x) => (x[1] as { name: string }).name === 'Severity')![1]).toEqual({ name: 'Severity', type: 'choice' });
+    expect(act.find((x) => (x[1] as { name: string }).name === 'Severity')![1]).toEqual({ fieldId: b.id, name: 'Severity', type: 'choice' });
   });
 
   it('create: duplicate name (any case) and the cap are conflicts', () => {
@@ -89,7 +89,7 @@ describe('fields service', () => {
     expect(fieldActivity(project.id)).toHaveLength(before);
     const u = svc.fields.update(f.id, { name: 'Zone', inList: true }, actor);
     expect(u).toMatchObject({ name: 'Zone', inList: true });
-    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { name: 'Zone', changed: ['name', 'inList'] }]);
+    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { fieldId: f.id, name: 'Zone', changed: ['name', 'inList'] }]);
     expect(types()).toContain('field.changed');
     expect(types()).not.toContain('task.changed');
     svc.fields.create(project.id, { name: 'Other', type: 'text' });
@@ -121,11 +121,13 @@ describe('fields service', () => {
     expect(valueRows(single.id).map((r) => r.task_id)).toEqual([t2.id]);
     expect(fieldActivity(project.id)[0]).toEqual([
       'field.updated',
-      { name: 'Sev', changed: ['options'], removedOptions: ['mid', 'high'], detachedTasks: 1 },
+      // Undo data for time travel: the replaced stored value of every task that lost one.
+      { fieldId: single.id, name: 'Sev', changed: ['options'], removedOptions: ['mid', 'high'], detachedTasks: 1, before: { values: { [t1.id]: high.id } } },
     ]);
     expect(types()).toEqual(expect.arrayContaining(['field.changed', 'task.changed']));
 
     svc.fields.update(multi.id, { options: [{ id: a.id, name: 'a' }] }, actor);
+    expect(fieldActivity(project.id)[0]![1]).toMatchObject({ fieldId: multi.id, before: { values: { [t1.id]: [a.id, b.id], [t2.id]: [b.id] } } });
     const rows = valueRows(multi.id);
     expect(rows).toHaveLength(2);
     for (const r of rows) expect(JSON.parse(r.value_json!)).toEqual([a.id]);
@@ -169,7 +171,7 @@ describe('fields service', () => {
     const a = svc.fields.update(f.id, { archived: true }, actor);
     expect(a.archivedAt).not.toBeNull();
     expect(types()).toEqual(expect.arrayContaining(['field.changed', 'task.changed']));
-    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { name: 'Txt', changed: ['archived'], archived: true }]);
+    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { fieldId: f.id, name: 'Txt', changed: ['archived'], archived: true }]);
     expect(valueRows(f.id)).toHaveLength(1);
     expect(svc.fields.update(f.id, { archived: false }, actor).archivedAt).toBeNull();
     expect(fieldActivity(project.id)[0]![1]).toMatchObject({ archived: false });
@@ -211,7 +213,7 @@ describe('fields service', () => {
     expect(valueRows(f.id)).toEqual([]);
     expect(svc.fields.get(g.id)!.position).toBe(1);
     expect(types()).toEqual(expect.arrayContaining(['field.changed', 'task.changed']));
-    expect(fieldActivity(project.id)[0]).toEqual(['field.deleted', { name: 'Txt', type: 'text', valueCount: 1 }]);
+    expect(fieldActivity(project.id)[0]).toEqual(['field.deleted', { fieldId: f.id, name: 'Txt', type: 'text', valueCount: 1 }]);
     expect(() => svc.fields.delete(f.id)).toThrow(NotFoundError);
   });
 
