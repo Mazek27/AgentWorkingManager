@@ -29,12 +29,16 @@ export interface GraphNode {
   critical: boolean;
   /** Prerequisites outside this view (hidden done, other milestone, archived); dependents outside the list are unknown. */
   hiddenEdges: number;
+  /** Shown tasks that wait for this one (the `N blocks` chip). */
+  blocks: number;
 }
 
 export interface GraphEdge {
   from: string;
   to: string;
   critical: boolean;
+  /** The prerequisite is `blocked`: the chain behind it is stuck (drawn red). */
+  blocked: boolean;
   /** SVG path (`M ... C ...`): from the right side of `from` to the left side of `to`. */
   path: string;
   /** An end of the edge sits on a cycle (or behind one): the layout could not place it (drawn dashed). */
@@ -285,6 +289,7 @@ export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: 
       y: GRAPH_PAD + order * (NODE_H + ROW_GAP),
       critical: crit.nodes.has(id),
       hiddenEdges: g.hidden.get(id) ?? 0,
+      blocks: g.edges.filter(([from]) => from === id).length,
     })),
   );
   const at = new Map(nodes.map((n) => [n.id, n]));
@@ -292,6 +297,7 @@ export function layoutGraph(tasks: readonly TaskWithCounts[], opts: { showDone: 
     from,
     to,
     critical: crit.edges.has(edgeKey(from, to)),
+    blocked: byId.get(from)?.status === 'blocked',
     path: edgePath(at.get(from)!, at.get(to)!),
     broken: cyclic.has(from) || cyclic.has(to),
   }));
