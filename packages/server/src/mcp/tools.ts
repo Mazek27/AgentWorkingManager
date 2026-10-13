@@ -6,8 +6,14 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   type Agent,
   AWM_PROTOCOL_VERSION,
+  AddCriteriaInput,
   AddLinksInput,
+  AddCommentInput,
+  UpdateCriterionInput,
+  CriterionText,
   AddNoteInput,
+  EditCommentInput,
+  ListCommentsQuery,
   AskHumanInput,
   AttachDocumentMcpInput,
   AddSubtasksInput,
@@ -81,6 +87,7 @@ import {
   SUBTASK_MODELS,
   subtaskSpecOf,
   type SubtaskSpec,
+  type Criterion,
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
   ReviewFindingKindSchema,
@@ -93,6 +100,7 @@ import {
   MCP_TASK_NOTE_ENTRIES_LIMIT,
   MCP_TASK_QUESTIONS_LIMIT,
   lean,
+  leanCriterion,
   listItem,
   taskResult,
   trim,
@@ -115,6 +123,24 @@ export function dodWarning(check: DodCheck | null): string | undefined {
   return (
     `${s.missing.length}/${s.total} DoD items unconfirmed: ${s.missing.join('; ')}. ` +
     'Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.'
+  );
+}
+
+/** Clip a criterion text for the criteriaWarning. */
+const clipCriterion = (t: string): string => (t.length > 80 ? `${t.slice(0, 79)}…` : t);
+/**
+ * Added to the update_task result when a task is set done / in_review with unticked acceptance criteria (never
+ * blocks), e.g. `2/5 acceptance criteria not ticked: A; B. Verify them and tick them with update_criterion, or explain in add_note.`
+ * Texts are clipped to 80 chars, at most 5 listed (`; +N more`).
+ */
+export function criteriaWarning(criteria: Pick<Criterion, 'text' | 'done'>[]): string | undefined {
+  const open = criteria.filter((c) => !c.done);
+  if (open.length === 0) return undefined;
+  const listed = open.slice(0, 5).map((c) => clipCriterion(c.text)).join('; ');
+  const more = open.length > 5 ? `; +${open.length - 5} more` : '';
+  return (
+    `${open.length}/${criteria.length} acceptance criteria not ticked: ${listed}${more}. ` +
+    'Verify them and tick them with update_criterion, or explain in add_note.'
   );
 }
 
@@ -171,6 +197,8 @@ const MODEL_TEXT =
 const SUBTASKS_TEXT =
   'Planned steps, in order: titles, or {title, estimate, model}. ' +
   `${MODEL_TEXT} Steps without a model get a modelWarning in the result.`;
+/** create_task / create_tasks `criteria` (CONTRACT "Acceptance criteria"). */
+const CRITERIA_TEXT = 'Acceptance criteria: observable conditions for done, created unticked (max 50, 500 chars each).';
 const agentIdField = {
   agentId: Id.optional().describe('Your agentId from register_agent. Always pass it.'),
 };
@@ -252,8 +280,10 @@ const ARG_KINDS: Record<string, AccessKind> = {
   projectId: 'project',
   taskId: 'task',
   subtaskId: 'subtask',
+  criterionId: 'criterion',
   questionId: 'question',
   documentId: 'document',
+  commentId: 'comment',
   agentId: 'agent',
 };
 
@@ -334,7 +364,7 @@ const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
 export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const server = controlAwareServer(mcpServer, services);
-  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations } =
+  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations, criteria, comments } =
     services;
   /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
   const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
@@ -399,7 +429,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         "labels (names of the project's labels; pass them as create_task / update_task labels or one as list_tasks label), " +
         "definitionOfDone ([{id, text}]: the project's completion criteria; pass the ids you verified as update_task dodConfirmed " +
         'when setting done; [] = none), reviewRequired (true = the project has a review gate: finish with update_task status ' +
-        '"in_review" instead of "done"; a human approves it or sends it back), ' +
+        '"in_review" instead of "done"; a human approves it or sends it back), requireCriteria (true = done / in_review ' +
+        'from an agent is rejected while the task has unticked acceptance criteria: tick the verified ones with update_criterion), ' +
         'gates (the project\'s gate settings: what the plugin checks before git push / gh pr create / gh pr merge; ' +
         'enabled false = off), ' +
         'paused / pauseReason (true = a human paused you: start no work, claim nothing, tell the user and wait) and ' +
@@ -532,7 +563,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
         '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
         'p3 low. "labels" tags the task with project labels by name (names: register_agent labels / list_labels; a ' +
-        "template's labels are added). \"estimate\" is S | M | L | XL or minutes. \"dueDate\" is a calendar date YYYY-MM-DD. " +
+        "template's labels are added). \"criteria\" are acceptance criteria (observable conditions for done, created unticked). \"estimate\" is S | M | L | XL or minutes. \"dueDate\" is a calendar date YYYY-MM-DD. " +
         '"parentId" files the task under a parent task (an epic: a task whose children are full tasks, unlike subtasks, which are steps). ' +
         '"fields" sets custom field values by name (list_fields; required fields must be given). Returns the task with subtask ids.',
       inputSchema: {
@@ -550,6 +581,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
         labelIds: CreateTaskInput.shape.labelIds.describe(LABEL_IDS_TEXT),
         estimate: CreateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
+        criteria: CreateTaskInput.shape.criteria.describe(CRITERIA_TEXT),
         parentId: CreateTaskInput.shape.parentId.describe('Id or task key (AWM-12) of the parent task (an epic); same project.'),
         dueDate: CreateTaskInput.shape.dueDate.describe(DUE_DATE_TEXT),
         fields: CreateTaskInput.shape.fields.describe(FIELDS_TEXT),
@@ -571,7 +603,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       description:
         'Creates several tasks in one call and one transaction (all or nothing); prefer it over repeated create_task when ' +
         'creating 2+ tasks. Each item takes the create_task fields (title, description, status, subtasks, template, ' +
-        'milestone, sprint, priority, labels, estimate, parentId, dueDate, fields) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
+        'milestone, sprint, priority, labels, estimate, criteria, parentId, dueDate, fields) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
         'batch (earlier or later) as well as existing task ids; "parentId" likewise is a key of another item (the epic) or an existing task id or task key. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
         'blockedBy, isReady, subtaskIds}] } in input order (get_task for details).',
@@ -596,6 +628,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
               labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
               estimate: CreateTasksItem.shape.estimate.describe(ESTIMATE_TEXT),
+              criteria: CreateTasksItem.shape.criteria.describe(CRITERIA_TEXT),
               parentId: CreateTasksItem.shape.parentId.describe('Parent task: a key of another item in this batch, or an existing task id or task key (AWM-12).'),
               dueDate: CreateTasksItem.shape.dueDate.describe(DUE_DATE_TEXT),
               fields: CreateTasksItem.shape.fields.describe(FIELDS_TEXT),
@@ -676,12 +709,15 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         // Definition of done never blocks: unconfirmed items on a done / in-review task only add a warning.
         const warning =
           isDodStatus(detail.status) && (finishing || input.dodConfirmed !== undefined) ? dodWarning(detail.dodCheck) : undefined;
+        // Acceptance criteria never block here either (the requireCriteria gate rejects in the service).
+        const cWarning = finishing && isDodStatus(detail.status) ? criteriaWarning(detail.criteria) : undefined;
         const open = isDodStatus(detail.status) && finishing ? childrenWarning(tasks.openChildren(taskId)) : undefined;
         return {
           ...detail,
           ...(open ? { childrenWarning: open } : {}),
           ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
           ...(warning ? { dodWarning: warning } : {}),
+          ...(cWarning ? { criteriaWarning: cWarning } : {}),
         };
       }),
   );
@@ -940,6 +976,58 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
   );
 
   register(
+    'add_criteria',
+    {
+      title: 'Add acceptance criteria',
+      description:
+        'Appends acceptance criteria to a task: short, observable conditions that must hold for the task to be done (unticked). ' +
+        'Returns { criteria } (the created ones: {id, text, done}).',
+      inputSchema: {
+        taskId: Id,
+        texts: AddCriteriaInput.shape.texts.describe('Criteria texts (observable conditions, max 500 chars each).'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const input = AddCriteriaInput.parse(rest);
+        return { criteria: criteria.add(taskId, input, actorOf(agentId)).map(leanCriterion) };
+      }),
+  );
+
+  register(
+    'update_criterion',
+    {
+      title: 'Update acceptance criterion',
+      description:
+        'Ticks (done: true) or unticks an acceptance criterion, or edits its text. Tick only criteria you verified. ' +
+        'Returns the criterion {id, text, done}.',
+      inputSchema: {
+        criterionId: Id,
+        text: CriterionText.optional().describe('New text (max 500 chars).'),
+        done: z.boolean().optional().describe('true ticks, false unticks.'),
+        ...agentIdField,
+      },
+    },
+    ({ criterionId, agentId, ...rest }) =>
+      run(() => ({ ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actorOf(agentId))) })),
+  );
+
+  register(
+    'remove_criterion',
+    {
+      title: 'Remove acceptance criterion',
+      description: 'Removes an acceptance criterion. Returns { removed: criterionId }.',
+      inputSchema: { criterionId: Id, ...agentIdField },
+    },
+    ({ criterionId, agentId }) =>
+      run(() => {
+        criteria.remove(criterionId, actorOf(agentId));
+        return { removed: criterionId };
+      }),
+  );
+
+  register(
     'add_note',
     {
       title: 'Add note',
@@ -955,6 +1043,77 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => trimTask(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+  );
+
+  register(
+    'add_comment',
+    {
+      title: 'Add comment',
+      description:
+        "Adds a comment (Markdown, max 20000 chars) to a task's discussion thread. Mention a user or agent with @name: users get a notification, agents a direct message. " +
+        'Use comments to talk to people (questions, answers, review remarks); add_note stays the progress log. ' +
+        'Returns the comment plus unresolvedMentions: the @names that matched nobody.',
+      inputSchema: {
+        taskId: Id,
+        body: AddCommentInput.shape.body.describe(`The comment. ${MARKDOWN_TEXT}`),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const { comment, unresolved } = comments.add(taskId, AddCommentInput.parse(rest), actorOf(agentId));
+        return { ...comment, unresolvedMentions: unresolved };
+      }),
+  );
+
+  register(
+    'list_comments',
+    {
+      title: 'List comments',
+      description:
+        "Lists a task's comments, newest first: { comments, total } (total counts the not-deleted ones). Deleted comments come back as placeholders " +
+        '(deletedAt set, empty body). Page back with beforeId = the id of the oldest comment you have.',
+      inputSchema: {
+        taskId: Id,
+        limit: ListCommentsQuery.shape.limit.optional().describe('Max comments to return.'),
+        beforeId: ListCommentsQuery.shape.beforeId.describe('Return only comments older than this comment id (exclusive).'),
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, limit, beforeId }) => {
+      touch(agentId);
+      return run(() => ({ ...comments.list(taskId, { limit, beforeId }) }));
+    },
+  );
+
+  register(
+    'edit_comment',
+    {
+      title: 'Edit comment',
+      description:
+        "Replaces the body of your own comment (Markdown, max 20000 chars); editing someone else's comment fails. Newly added @mentions are notified. Returns the comment.",
+      inputSchema: {
+        commentId: Id.describe('Comment id (from add_comment / list_comments).'),
+        body: EditCommentInput.shape.body.describe(`The new comment text. ${MARKDOWN_TEXT}`),
+        ...agentIdField,
+      },
+    },
+    ({ commentId, agentId, ...rest }) =>
+      run(() => ({ ...comments.edit(commentId, EditCommentInput.parse(rest), actorOf(agentId)) })),
+  );
+
+  register(
+    'delete_comment',
+    {
+      title: 'Delete comment',
+      description: 'Deletes your own comment (it stays in the thread as a "deleted" placeholder). Returns { commentId, deleted: true }.',
+      inputSchema: { commentId: Id.describe('Comment id (from add_comment / list_comments).'), ...agentIdField },
+    },
+    ({ commentId, agentId }) =>
+      run(() => {
+        comments.remove(commentId, actorOf(agentId));
+        return { commentId, deleted: true };
+      }),
   );
 
   register(

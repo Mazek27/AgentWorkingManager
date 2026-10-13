@@ -30,6 +30,7 @@ export type AccessKind =
   | 'project'
   | 'task'
   | 'subtask'
+  | 'criterion'
   | 'question'
   | 'document'
   | 'decision'
@@ -43,7 +44,8 @@ export type AccessKind =
   | 'webhookDelivery'
   | 'agent'
   | 'workerRun'
-  | 'view';
+  | 'view'
+  | 'comment';
 
 /** Per kind: the `SELECT project_id` by id and the entity word of the handler's own NotFoundError (same 404 text). */
 const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
@@ -53,6 +55,10 @@ const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
   subtask: {
     sql: 'SELECT t.project_id FROM subtasks s JOIN tasks t ON t.id = s.task_id WHERE s.id = ?',
     entity: 'Subtask',
+  },
+  criterion: {
+    sql: 'SELECT t.project_id FROM task_criteria c JOIN tasks t ON t.id = c.task_id WHERE c.id = ?',
+    entity: 'Criterion',
   },
   question: { sql: 'SELECT project_id FROM questions WHERE id = ?', entity: 'Question' },
   document: { sql: 'SELECT project_id FROM task_documents WHERE id = ?', entity: 'Document' },
@@ -68,6 +74,10 @@ const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
   agent: { sql: 'SELECT project_id FROM agents WHERE id = ?', entity: 'Agent' },
   workerRun: { sql: 'SELECT project_id FROM worker_runs WHERE id = ?', entity: 'Worker run' },
   view: { sql: 'SELECT project_id FROM views WHERE id = ?', entity: 'View' },
+  comment: {
+    sql: 'SELECT t.project_id FROM task_comments c JOIN tasks t ON t.id = c.task_id WHERE c.id = ?',
+    entity: 'Comment',
+  },
 };
 
 export const ACCESS_KINDS = Object.keys(SOURCES) as AccessKind[];

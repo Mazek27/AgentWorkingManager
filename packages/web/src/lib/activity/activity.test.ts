@@ -210,6 +210,18 @@ describe('activityTone', () => {
   });
 });
 
+describe('describeActivity (comments)', () => {
+  it('labels added / edited / deleted / mentioned', () => {
+    expect(describeActivity(row('comment.added', { commentId: 'c1', excerpt: 'Looks good', mentions: [] }))).toBe('commented: "Looks good"');
+    expect(describeActivity(row('comment.edited', { commentId: 'c1', excerpt: 'Fixed', addedMentions: [] }))).toBe('edited a comment: "Fixed"');
+    expect(describeActivity(row('comment.deleted', { commentId: 'c1', byAdmin: false }))).toBe('deleted a comment');
+    expect(describeActivity(row('comment.deleted', { commentId: 'c1', byAdmin: true }))).toBe('deleted a comment (as admin)');
+    expect(
+      describeActivity(row('comment.mentioned', { commentId: 'c1', excerpt: 'hi', mentions: [{ kind: 'user', id: 'u1', name: 'ola' }, { kind: 'agent', id: 'a1', name: 'bot' }] })),
+    ).toBe('mentioned @ola, @bot');
+  });
+});
+
 describe('describeActivity (documents)', () => {
   it('names the attached / deleted document', () => {
     expect(describeActivity(row('document.attached', { name: 'spec.md', version: 1, subtaskId: null }))).toBe('attached document "spec.md"');
@@ -271,6 +283,16 @@ describe('describeActivity (time travel)', () => {
     expect(actorLabel(row('project.restored', { at, changes: 1 }))).toBe('You');
     expect(describeActivity(row('task.restored', { title: 'A', via: 'restore' }))).toBe('restored task "A" (board restore)');
     expect(describeActivity(row('task.linked', { externalRef: 'github:octo/demo#4', via: 'export' }))).not.toContain('board restore');
+  });
+});
+
+describe('describeActivity (criteria)', () => {
+  it('describes added, ticked, unticked, edited and removed criteria', () => {
+    expect(describeActivity(row('criterion.added', { text: 'Works' }))).toBe('added criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['done'], done: true }))).toBe('ticked criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['done'], done: false }))).toBe('unticked criterion "Works"');
+    expect(describeActivity(row('criterion.updated', { text: 'Works', changed: ['text'] }))).toBe('edited criterion "Works"');
+    expect(describeActivity(row('criterion.removed', { text: 'Works' }))).toBe('removed criterion "Works"');
   });
 });
 
