@@ -1,5 +1,6 @@
 import { IMPORT_FIELDS, type ImportField, type ImportOptions, type ImportResult, type Status } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
+import { WarningIcon } from '@/components/common/BadgeIcons';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { Label } from '@/components/ui/Label';
@@ -73,6 +74,31 @@ export function StatusValueTable({
   );
 }
 
+/** Status values of the file that neither the detection nor the user's choice maps to a status. */
+export function unknownStatusValues(result: ImportResult, mapping: Record<string, Status> | undefined): number {
+  return (result.statusValues ?? []).filter((v) => !v.mapsTo && !mapping?.[v.value]).length;
+}
+
+/** Per-column mapping state: `mapped` (State green), `skip` (Meta neutral), `N unknown values` (Alert amber). */
+export function MappingChips({ field, unknown }: { field: ImportField | null; unknown: number }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {field ? (
+        <Badge tone="green" semantic dot="green">
+          mapped
+        </Badge>
+      ) : (
+        <Badge tone="neutral">skip</Badge>
+      )}
+      {unknown > 0 && (
+        <Badge tone="amber" semantic icon={<WarningIcon />}>
+          {`${unknown} unknown ${unknown === 1 ? 'value' : 'values'}`}
+        </Badge>
+      )}
+    </span>
+  );
+}
+
 /** CSV step: detected preset badge, a column table (header, 3 samples, target Select) and the status values. */
 export function ColumnMapping({
   result,
@@ -92,7 +118,7 @@ export function ColumnMapping({
       <div className="flex flex-wrap items-center gap-2">
         <Eyebrow as="span">Columns</Eyebrow>
         {preset && (
-          <Badge tone="accent" semantic>
+          <Badge tone="accent" semantic dot="accent">
             Detected: {IMPORT_PRESET_LABELS[preset]}
           </Badge>
         )}
@@ -104,6 +130,7 @@ export function ColumnMapping({
               <th className="px-3 py-1.5 font-medium">Column</th>
               <th className="px-3 py-1.5 font-medium">Samples</th>
               <th className="px-3 py-1.5 font-medium">Import as</th>
+              <th className="px-3 py-1.5 font-medium">Mapping</th>
             </tr>
           </thead>
           <tbody>
@@ -126,6 +153,9 @@ export function ColumnMapping({
                     options={fieldOptions(c.field)}
                     onValueChange={(f) => onColumn(c.index, f === IGNORE ? null : (f as ImportField))}
                   />
+                </td>
+                <td className="px-3 py-1.5">
+                  <MappingChips field={c.field} unknown={c.field === 'status' ? unknownStatusValues(result, options.statusMap) : 0} />
                 </td>
               </tr>
             ))}
