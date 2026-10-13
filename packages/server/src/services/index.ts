@@ -5,6 +5,7 @@ import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
+import { createCommentsService } from './comments.js';
 import { createDigestService, type DigestConfig } from './digest.js';
 import { createReviewService, type ReviewConfig } from './review.js';
 import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
@@ -23,6 +24,7 @@ import { createGatesService } from './gates.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createOverviewService } from './overview.js';
+import { createRateLimitPause, type RateLimitPause } from '../github/rate-limit.js';
 import { createPrKeySyncService } from './pr-key-sync.js';
 import { createProjectExportService } from './project-export.js';
 import { createProjectImportService } from './project-import.js';
@@ -34,6 +36,7 @@ import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
 import { createSprintsService, type SprintsConfig } from './sprints.js';
 import { createSubtasksService } from './subtasks.js';
+import { createCriteriaService } from './criteria.js';
 import { createTasksService } from './tasks.js';
 import { createFieldsService } from './fields.js';
 import { createLabelsService } from './labels.js';
@@ -55,6 +58,7 @@ export type { AccessKind, AccessService, Principal, VisibleProjects } from './ac
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentsConfig, AgentsService, AgentStaleHook, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
+export type { CommentsService } from './comments.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
@@ -81,6 +85,7 @@ export type { EmbedQuery, SearchService, SearchServiceDeps } from './search.js';
 export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint } from './sprints.js';
 export { daysLeftUtc } from './sprints.js';
 export type { SubtasksService } from './subtasks.js';
+export type { CriteriaService } from './criteria.js';
 export type { TasksService } from './tasks.js';
 export type { FieldsService } from './fields.js';
 export type { LabelsService } from './labels.js';
@@ -112,6 +117,8 @@ export type ServicesConfig = AgentsConfig & {
   webhooks?: WebhooksConfig;
   /** GitHub REST client (default: `createGitHubClient()`, token from env / `gh auth token`, resolved lazily). */
   github?: GitHubClient;
+  /** Shared GitHub rate-limit pause (default: a new one; tests inject or clear it). */
+  githubRateLimit?: RateLimitPause;
   /** Recurring tasks (clock injectable for tests). */
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
@@ -153,6 +160,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const noteEntries = createNoteEntriesService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
   const messages = createMessagesService(ctx, { activity, agents, projects });
+  const comments = createCommentsService(ctx, { activity, agents, messages, access });
   const tasks = createTasksService(ctx, {
     activity,
     agents,
@@ -164,6 +172,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     fields,
     noteVersions,
     noteEntries,
+    comments,
     documents,
     messages,
   });
@@ -176,6 +185,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   );
   const relations = createRelationsService(ctx, { activity, agents, tasks, projects });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
+  const criteria = createCriteriaService(ctx, { activity, agents });
   const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
   const overview = createOverviewService(ctx, { milestones });
   const { config: embedConfig, ...embedDeps } = config.embeddings ?? {};
@@ -203,14 +213,16 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const dueNotifications = createDueNotificationsService(ctx, { activity }, config.dueNotifications);
   const push = createPushService(ctx);
   const githubClient = config.github ?? createGitHubClient();
+  const githubRateLimit = config.githubRateLimit ?? createRateLimitPause();
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
-  const prKeySync = createPrKeySyncService(ctx, { agents, projects, tasks }, githubClient);
-  const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, config.prStatus);
+  const prKeySync = createPrKeySyncService(ctx, { agents, projects, tasks }, githubClient, githubRateLimit);
+  const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, githubRateLimit, config.prStatus);
   return {
     projects,
     agents,
     tasks,
     subtasks,
+    criteria,
     relations,
     questions,
     messages,
@@ -229,6 +241,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     embeddings,
     noteVersions,
     noteEntries,
+    comments,
     gates,
     documents,
     metrics,
@@ -243,6 +256,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     timeTravel,
     webhooks,
     github,
+    githubRateLimit,
     prKeySync,
     prStatus,
     users,

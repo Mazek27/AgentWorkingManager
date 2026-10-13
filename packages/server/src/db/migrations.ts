@@ -143,6 +143,46 @@ INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
   ON CONFLICT (kind, ref_id) DO NOTHING;
 `;
 
+/**
+ * 0060: task comments and their mentions (CONTRACT "Comments"), and the `comment` search kind. A deleted comment
+ * (`deleted_at` set, body blanked) leaves the index. Exported for the migration test.
+ */
+export const TASK_COMMENTS_SQL = `
+CREATE TABLE IF NOT EXISTS task_comments (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  agent_id TEXT,
+  agent_name TEXT,
+  user_id TEXT,
+  user_name TEXT,
+  created_at TEXT NOT NULL,
+  edited_at TEXT,
+  deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS task_comments_task_idx ON task_comments(task_id, created_at);
+
+CREATE TABLE IF NOT EXISTS comment_mentions (
+  comment_id TEXT NOT NULL REFERENCES task_comments(id) ON DELETE CASCADE,
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('user', 'agent')),
+  target_id TEXT NOT NULL,
+  target_name TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (comment_id, target_kind, target_id)
+);
+CREATE INDEX IF NOT EXISTS comment_mentions_target_idx ON comment_mentions(target_kind, target_id, created_at);
+
+CREATE TRIGGER IF NOT EXISTS search_task_comments_ai AFTER INSERT ON task_comments BEGIN${searchUpsert('comment', 'new.id', projectOfTask('new.task_id'), 'new.task_id', "''", 'new.body', 'new.deleted_at IS NULL')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_task_comments_au AFTER UPDATE OF body, deleted_at ON task_comments BEGIN
+  DELETE FROM search_docs WHERE kind = 'comment' AND ref_id = new.id AND new.deleted_at IS NOT NULL;${searchUpsert('comment', 'new.id', projectOfTask('new.task_id'), 'new.task_id', "''", 'new.body', 'new.deleted_at IS NULL')}
+END;
+CREATE TRIGGER IF NOT EXISTS search_task_comments_ad AFTER DELETE ON task_comments BEGIN
+  DELETE FROM search_docs WHERE kind = 'comment' AND ref_id = old.id;
+END;
+`;
+
 /** Search ref of one task's value of one field: `<fieldId>:<taskId>`. */
 const fieldValueRef = (row: string) => `${row}.field_id || ':' || ${row}.task_id`;
 /** True when the field is a live (not archived) `text` field: only those values are indexed. */
@@ -1290,5 +1330,29 @@ END;
 ALTER TABLE projects ADD COLUMN gates TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_PROJECT_GATES).replaceAll("'", "''")}';
 ALTER TABLE tasks ADD COLUMN gate_check TEXT;
 `,
+  },
+  {
+    // Acceptance criteria (CONTRACT "Acceptance criteria"). Additive (expand-safe): a new table only; old servers never
+    // read it. Plus the per-project gate `require_criteria` (existing projects: off), a column old servers ignore.
+    id: '0059_task_criteria',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_criteria (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS task_criteria_task_idx ON task_criteria(task_id, position);
+ALTER TABLE projects ADD COLUMN require_criteria INTEGER NOT NULL DEFAULT 0;
+`,
+  },
+  {
+    // Task comments with @mentions (CONTRACT "Comments"): `task_comments`, `comment_mentions` and the search triggers
+    // for kind `comment`. Additive (expand-safe): new tables and triggers; an older server ignores them. No backfill.
+    id: '0060_task_comments',
+    sql: TASK_COMMENTS_SQL,
   },
 ];

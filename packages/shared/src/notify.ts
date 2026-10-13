@@ -16,6 +16,7 @@ export const NOTIFY_KINDS = [
   'orphaned',
   'agentStale',
   'statusChanged',
+  'mentioned',
   'due',
 ] as const;
 export const NotifyKindSchema = z.enum(NOTIFY_KINDS);
@@ -30,6 +31,7 @@ export const NOTIFY_KIND_LABELS: Record<NotifyKind, string> = {
   orphaned: 'Task orphaned (its agent went stale)',
   agentStale: 'Agent went stale',
   statusChanged: 'Task moved to To do or In progress',
+  mentioned: 'Mentioned in a comment',
   due: 'Task due soon or overdue',
 };
 
@@ -126,6 +128,14 @@ export const NOTIFY_RULES: readonly Rule[] = [
     routerOnly: true,
   },
   {
+    type: 'comment.mentioned',
+    kind: 'mentioned',
+    title: 'Mentioned',
+    plural: (n) => `${n} mentions`,
+    item: (h) => h.comment ?? taskLine(h),
+    routerOnly: true,
+  },
+  {
     type: 'task.due_soon',
     kind: 'due',
     title: 'Task due soon',
@@ -207,6 +217,10 @@ function specFor(
       main = h.question ? `${taskLine(h)}: ${h.question}` : taskLine(h);
       by = actor ? `asked by ${actor}` : '';
       break;
+    case 'comment.mentioned':
+      main = `${actor ? `${actor}: ` : ''}${h.comment ?? ''}\n${taskLine(h)}`.trim();
+      by = '';
+      break;
     case 'agent.registered':
       main = `${actor ?? 'An agent'} joined`;
       by = '';
@@ -273,6 +287,8 @@ export interface NotifyKindMeta {
   taskScoped: boolean;
   defaultScope: NotificationScope;
   defaultChannels: readonly NotificationChannel[];
+  /** Only the event's `directUserIds` receive it (reason `direct`): never watchers, never scope `all`. */
+  directOnly?: boolean;
 }
 
 /** Label and router defaults per kind (what a user without settings gets). */
@@ -286,6 +302,7 @@ export const NOTIFY_KIND_META: Record<NotifyKind, NotifyKindMeta> = {
   orphaned: { label: NOTIFY_KIND_LABELS.orphaned, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
   agentRegistered: { label: NOTIFY_KIND_LABELS.agentRegistered, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
   agentStale: { label: NOTIFY_KIND_LABELS.agentStale, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
+  mentioned: { label: NOTIFY_KIND_LABELS.mentioned, taskScoped: false, defaultScope: 'all', defaultChannels: ['inApp', 'push'], directOnly: true },
 };
 
 const uniq = <T>(list: T[]): T[] => [...new Set(list)];
@@ -428,11 +445,13 @@ export const NOTIFICATION_FEED_LIMIT_MAX = 100;
 
 const blankAsAbsent = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
 
-/** `GET /api/me/notifications?unread=1&limit=50&before=<id>`. */
+/** `GET /api/me/notifications?unread=1&limit=50&before=<id>&kind=mentioned`. */
 export const NotificationFeedQuery = z.object({
   unread: z.preprocess(blankAsAbsent, z.stringbool().optional()),
   limit: z.preprocess(blankAsAbsent, z.coerce.number().int().min(1).max(NOTIFICATION_FEED_LIMIT_MAX).default(50)),
   before: z.preprocess(blankAsAbsent, z.string().min(1).optional()),
+  /** Only notifications of this kind (`unreadCount` stays global). */
+  kind: z.preprocess(blankAsAbsent, NotifyKindSchema.optional()),
 });
 export type NotificationFeedQuery = z.infer<typeof NotificationFeedQuery>;
 
@@ -528,6 +547,7 @@ export function notificationFromActivity(
   if (lookup.taskTitle !== undefined) h.title = lookup.taskTitle;
   if (lookup.subtaskTitle !== undefined) h.subtaskTitle = lookup.subtaskTitle;
   if (row.type === 'question.asked' && typeof row.payload.question === 'string') h.question = row.payload.question;
+  if (row.type === 'comment.mentioned' && typeof row.payload.excerpt === 'string') h.comment = row.payload.excerpt;
   if (row.type === 'agent.registered' && lookup.isNew !== undefined) h.isNew = lookup.isNew;
   const rule = findRule(h, true);
   if (!rule) return null;
@@ -536,6 +556,15 @@ export function notificationFromActivity(
   if (to) draft.status = to;
   const toUserId = row.payload.toUserId;
   if (row.type === 'question.asked' && typeof toUserId === 'string' && toUserId) draft.directUserIds = [toUserId];
+  if (row.type === 'comment.mentioned') {
+    const mentions = Array.isArray(row.payload.mentions) ? row.payload.mentions : [];
+    const ids = mentions.flatMap((m: unknown) => {
+      const r = m as { kind?: unknown; id?: unknown } | null;
+      return r && r.kind === 'user' && typeof r.id === 'string' && r.id ? [r.id] : [];
+    });
+    if (ids.length) draft.directUserIds = [...new Set(ids)];
+    if (typeof row.payload.commentId === 'string') draft.url = `${draft.url}#comment-${row.payload.commentId}`;
+  }
   return draft;
 }
 

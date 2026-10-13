@@ -14,7 +14,7 @@ export * from './notify.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 33 as const;
+export const AWM_PROTOCOL_VERSION = 35 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -721,6 +721,11 @@ export const ProjectSchema = z.object({
    * Edited over REST / UI only; false = no `in_review` status.
    */
   reviewRequired: z.boolean(),
+  /**
+   * Acceptance criteria gate (CONTRACT "Acceptance criteria"): true = an agent's update_task done / in_review is
+   * rejected while the task has unticked criteria; false = only criteriaWarning. Edited over REST / UI only; absent (older payloads) = false.
+   */
+  requireCriteria: z.boolean().default(false),
   /** Gates before push / PR / merge (CONTRACT "Gates"); edited over REST / UI only, commands by an admin only. */
   gates: ProjectGatesSchema,
   /** Who sees the project (CONTRACT "Project access"): `open` = every user, `restricted` = members and admins. */
@@ -894,6 +899,48 @@ export const SubtaskSchema = z.object({
   model: SubtaskModel.nullable(),
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
+
+// ---------------------------------------------------------------------------
+// Acceptance criteria (CONTRACT "Acceptance criteria")
+
+/** Max length of an acceptance criterion's text. */
+export const CRITERION_TEXT_MAX = 500;
+/** Max acceptance criteria per task. */
+export const MAX_CRITERIA_PER_TASK = 50;
+/** The text of one acceptance criterion (trimmed). */
+export const CriterionText = z.string().trim().min(1).max(CRITERION_TEXT_MAX);
+/** Acceptance criteria texts of a create input (also reused by template criteria). */
+export const CriteriaTexts = z.array(CriterionText).max(MAX_CRITERIA_PER_TASK);
+
+/** One acceptance criterion of a task: an observable condition that must hold for the task to be done. */
+export const CriterionSchema = z.object({
+  id: Id,
+  taskId: Id,
+  text: z.string().min(1),
+  /** Ticked: verified to hold. */
+  done: z.boolean(),
+  position: z.number().int(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Criterion = z.infer<typeof CriterionSchema>;
+
+/** Acceptance criteria ticked / total of a task; `{total: 0, done: 0}` when it has none. */
+export const CriteriaCountsSchema = z.object({
+  total: z.number().int(),
+  done: z.number().int(),
+});
+export type CriteriaCounts = z.infer<typeof CriteriaCountsSchema>;
+
+/** `POST /api/tasks/:id/criteria`: appends unticked criteria after the existing ones. */
+export const AddCriteriaInput = z.object({ texts: CriteriaTexts.min(1) });
+export type AddCriteriaInput = z.infer<typeof AddCriteriaInput>;
+
+/** `PATCH /api/criteria/:id`: edits the text and / or ticks / unticks (at least one field). */
+export const UpdateCriterionInput = z
+  .object({ text: CriterionText.optional(), done: z.boolean().optional() })
+  .refine((v) => v.text !== undefined || v.done !== undefined, { message: 'Nothing to update: pass text and / or done' });
+export type UpdateCriterionInput = z.infer<typeof UpdateCriterionInput>;
 
 export const SubtaskCountsSchema = z.object({
   total: z.number().int(),
@@ -1471,6 +1518,8 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
    * of its subtasks; null when neither exists. MCP results omit it while null.
    */
   actualMinutes: z.number().int().nonnegative().nullable(),
+  /** Acceptance criteria ticked / total; {0,0} when none (CONTRACT "Acceptance criteria"). */
+  criteriaCounts: CriteriaCountsSchema,
   /**
    * Epic progress (CONTRACT "Parent tasks (epics)"): live direct children, archived ones counted as done; `{0, 0}` for
    * a task without children. MCP results omit it while `total` is 0.
@@ -1552,6 +1601,9 @@ export const ACTIVITY_TYPES = [
   'view.updated',
   'view.deleted',
   'task.returned',
+  'criterion.added',
+  'criterion.updated',
+  'criterion.removed',
   'field.created',
   'field.updated',
   'field.deleted',
@@ -1567,6 +1619,10 @@ export const ACTIVITY_TYPES = [
   'sprint.deleted',
   'user.invited',
   'invite.accepted',
+  'comment.added',
+  'comment.edited',
+  'comment.deleted',
+  'comment.mentioned',
   'pr.merged',
   /**
    * `project.imported {source, fileName?, tasks, subtasks, labelsCreated, milestonesCreated, skipped, warnings}`
@@ -2400,6 +2456,167 @@ export const NoteEntrySchema = z.object({
 });
 export type NoteEntry = z.infer<typeof NoteEntrySchema>;
 
+// ---------------------------------------------------------------------------
+// Comments (CONTRACT "Comments")
+// ---------------------------------------------------------------------------
+
+/** Max chars of a comment body (Markdown). */
+export const COMMENT_BODY_MAX = 20_000;
+/** Max mentions resolved per comment (`parseMentions` keeps the first ones). */
+export const COMMENT_MENTIONS_MAX = 20;
+/** Max `@tokens` that matched nobody reported per comment (`parseMentions().unresolved`). */
+export const COMMENT_UNRESOLVED_MAX = 10;
+/** Newest not-deleted comments embedded in TaskDetail (`commentsTotal` counts all not-deleted ones). */
+export const COMMENTS_IN_DETAIL = 10;
+/** `GET /api/tasks/:id/comments` default / max `limit`. */
+export const COMMENTS_PAGE_DEFAULT = 50;
+export const COMMENTS_PAGE_MAX = 200;
+/** Max chars of the comment excerpt in activity payloads, hints and notifications (longer ones end with `…`). */
+export const COMMENT_EXCERPT_MAX = 200;
+
+/** What an `@mention` points at: a named user or an agent. */
+export const MENTION_KINDS = ['user', 'agent'] as const;
+export const MentionKindSchema = z.enum(MENTION_KINDS);
+export type MentionKind = z.infer<typeof MentionKindSchema>;
+
+/** One resolved `@mention` (the name as it was when the comment was written). */
+export const MentionRefSchema = z.object({
+  kind: MentionKindSchema,
+  id: Id,
+  name: z.string(),
+});
+export type MentionRef = z.infer<typeof MentionRefSchema>;
+
+/** One comment of a task's discussion thread. A deleted comment stays as a placeholder (`body` '', `deletedAt` set). */
+export const CommentSchema = z.object({
+  id: Id,
+  taskId: Id,
+  /** Markdown; '' once deleted. */
+  body: z.string(),
+  /** Agent author; null = a human. */
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  /** The named user who wrote it (CONTRACT "Users"); all three author ids null = the anonymous local owner. */
+  userId: Id.nullable(),
+  userName: z.string().nullable(),
+  createdAt: Timestamp,
+  /** Last edit by the author; null = never edited. */
+  editedAt: Timestamp.nullable(),
+  /** Soft delete by the author or an admin; null = live. */
+  deletedAt: Timestamp.nullable(),
+  /** Users and agents mentioned in the body (empty once deleted). */
+  mentions: z.array(MentionRefSchema),
+});
+export type Comment = z.infer<typeof CommentSchema>;
+
+/** `GET /api/tasks/:id/comments` response: newest first; `total` counts the not-deleted comments of the task. */
+export const CommentsPageSchema = z.object({ comments: z.array(CommentSchema), total: z.number().int() });
+export type CommentsPage = z.infer<typeof CommentsPageSchema>;
+
+const CommentBody = z.string().trim().min(1).max(COMMENT_BODY_MAX);
+
+/** `POST /api/tasks/:id/comments` / add_comment. */
+export const AddCommentInput = z.object({ body: CommentBody });
+export type AddCommentInput = z.infer<typeof AddCommentInput>;
+
+/** `PATCH /api/comments/:id` / edit_comment (the author only). */
+export const EditCommentInput = z.object({ body: CommentBody });
+export type EditCommentInput = z.infer<typeof EditCommentInput>;
+
+/**
+ * `GET /api/tasks/:id/comments`: newest first. Paging: `beforeId` = the oldest comment loaded so far (exclusive; exact
+ * also for comments of the same millisecond).
+ */
+export const ListCommentsQuery = z.object({
+  beforeId: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(COMMENTS_PAGE_MAX).default(COMMENTS_PAGE_DEFAULT),
+});
+export type ListCommentsQuery = z.output<typeof ListCommentsQuery>;
+
+/** `GET /api/projects/:id/mentionables`: who can be `@mentioned` (composer suggestions). */
+export const MentionableSchema = MentionRefSchema.extend({
+  /** A short hint next to the name: the user's role, or the agent's role / "stale". */
+  detail: z.string().nullable(),
+});
+export type Mentionable = z.infer<typeof MentionableSchema>;
+
+/** add_comment result (MCP): the comment plus the `@tokens` that matched nobody. */
+export const AddCommentResultSchema = CommentSchema.extend({ unresolvedMentions: z.array(z.string()) });
+export type AddCommentResult = z.infer<typeof AddCommentResultSchema>;
+
+/** `parseMentions` result: resolved mentions in order of appearance, and the `@tokens` that matched no candidate. */
+export interface ParsedMentions {
+  mentions: MentionRef[];
+  unresolved: string[];
+}
+
+/**
+ * Fenced code blocks (``` or ~~~ up to the closing fence, else to the end of the text; a backtick fence line has no
+ * other backticks, as in CommonMark) and inline code spans (a backtick run closed by a run of the same length).
+ */
+const FENCED_CODE_RE = /^ {0,3}(`{3,}(?=[^`\n]*$)|~{3,})[^\n]*(?:(?:\n[\s\S]*?)?\n {0,3}\1[`~]*[ \t]*(?=\n|$)|[\s\S]*$)/gm;
+const INLINE_CODE_RE = /(`+)[\s\S]*?(?<!`)\1(?!`)/g;
+/** A char that glues an `@` to the word before it (so `a@b.com` is no mention). */
+const MENTION_GLUE_BEFORE_RE = /[\p{L}\p{N}._-]/u;
+/** A char that continues a name after the match (so `@bob` matches neither `@bobby` nor `@bob/sub-1`). */
+const MENTION_GLUE_AFTER_RE = /[\p{L}\p{N}_/-]/u;
+const TRAILING_PUNCT_RE = /[.,;:!?)\]}"'”’»]+$/u;
+
+/**
+ * Finds the `@mentions` of `body` among `candidates` (pure; CONTRACT "Comments"). Code (fenced blocks, inline spans)
+ * is ignored. An `@` counts at the start or after a char outside `[\p{L}\p{N}._-]`; the mention is the longest
+ * candidate name (case-insensitive) the text after it starts with, followed by the end or a char outside
+ * `[\p{L}\p{N}_/-]`, so names with spaces or `/` work without markup. A user and an agent with the same name are both
+ * mentioned. Mentions are deduped in order and capped at COMMENT_MENTIONS_MAX; `unresolved` holds up to
+ * COMMENT_UNRESOLVED_MAX distinct `@tokens` (trailing punctuation dropped) that matched nobody.
+ */
+export function parseMentions(body: string, candidates: readonly MentionRef[]): ParsedMentions {
+  const text = body.replace(FENCED_CODE_RE, ' ').replace(INLINE_CODE_RE, ' ');
+  const named = candidates
+    .map((ref) => {
+      const name = ref.name.trim();
+      return { ref, len: name.length, lower: name.toLowerCase() };
+    })
+    .filter((c) => c.len > 0)
+    .sort((a, b) => b.len - a.len);
+  const mentions: MentionRef[] = [];
+  const seen = new Set<string>();
+  const unresolved: string[] = [];
+  const seenUnresolved = new Set<string>();
+  let at = text.indexOf('@');
+  while (at !== -1) {
+    let next = at + 1;
+    const before = at > 0 ? text[at - 1]! : '';
+    if (!before || !MENTION_GLUE_BEFORE_RE.test(before)) {
+      const rest = text.slice(at + 1);
+      let matchLen = 0;
+      for (const c of named) {
+        if (matchLen && c.len < matchLen) break;
+        if (rest.slice(0, c.len).toLowerCase() !== c.lower) continue;
+        const after = rest[c.len];
+        if (after !== undefined && MENTION_GLUE_AFTER_RE.test(after)) continue;
+        matchLen = c.len;
+        const key = `${c.ref.kind}:${c.ref.id}`;
+        if (!seen.has(key) && mentions.length < COMMENT_MENTIONS_MAX) {
+          seen.add(key);
+          mentions.push(c.ref);
+        }
+      }
+      if (matchLen) next = at + 1 + matchLen;
+      else {
+        const token = (/^[^\s@]+/.exec(rest)?.[0] ?? '').replace(TRAILING_PUNCT_RE, '');
+        const lower = token.toLowerCase();
+        if (token && !seenUnresolved.has(lower) && unresolved.length < COMMENT_UNRESOLVED_MAX) {
+          seenUnresolved.add(lower);
+          unresolved.push(`@${token}`);
+        }
+      }
+    }
+    at = text.indexOf('@', next);
+  }
+  return { mentions, unresolved };
+}
+
 /** A document's metadata (lists, TaskDetail, attach results). Never carries the content. */
 export const DocumentMetaSchema = z.object({
   id: Id,
@@ -2598,6 +2815,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
   prStatuses: z.array(PrStatusSchema).default([]),
   subtasks: z.array(SubtaskSchema),
+  /** Acceptance criteria (CONTRACT "Acceptance criteria"), in position order; only on the detail. */
+  criteria: z.array(CriterionSchema),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
   blockedByTasks: z.array(TaskRefSchema),
@@ -2617,6 +2836,10 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   noteEntries: z.array(NoteEntrySchema),
   /** Count of all visible note entries of the task. */
   noteEntriesTotal: z.number().int(),
+  /** Newest COMMENTS_IN_DETAIL not-deleted comments, oldest first (CONTRACT "Comments"). */
+  comments: z.array(CommentSchema),
+  /** Count of the task's not-deleted comments. */
+  commentsTotal: z.number().int(),
   /** Metadata of the task's and its live subtasks' documents (never the content; CONTRACT "Documents"). */
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
@@ -2745,6 +2968,8 @@ export const UpdateProjectInput = z.object({
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
   reviewRequired: z.boolean().optional(),
+  /** Turns the acceptance criteria gate on / off (CONTRACT "Acceptance criteria"). */
+  requireCriteria: z.boolean().optional(),
   /**
    * Merged into the project's gate settings (CONTRACT "Gates"; arrays replace). Changing `buildCommand` /
    * `testCommand` needs an admin (or the local owner) and no agent: 403 otherwise.
@@ -2833,6 +3058,11 @@ export const RegisterAgentResultSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** The project's review gate: true = finish with update_task status "in_review" (a human approves), never "done". */
   reviewRequired: z.boolean(),
+  /**
+   * The project's acceptance criteria gate: true = update_task done / in_review is rejected while the task has
+   * unticked criteria (tick verified ones with update_criterion first).
+   */
+  requireCriteria: z.boolean().default(false),
   /** The project's gate settings (CONTRACT "Gates"): what the plugin checks before git push / gh pr create / gh pr merge. */
   gates: ProjectGatesSchema,
   /** Names of the active users (CONTRACT "Users", sorted); pass one as ask_human `toUser`. [] = no named users. */
@@ -3503,6 +3733,8 @@ export const CreateTaskInput = z.object({
   status: StatusSchema.optional(),
   /** Step titles, or `{title, estimate, model}` for a step with an estimate and / or a model. */
   subtasks: z.array(SubtaskSpecSchema).max(100).optional(),
+  /** Acceptance criteria texts, created unticked, before a template's. */
+  criteria: CriteriaTexts.optional(),
   agentId: Id.optional(),
   /** Ids of tasks (same project) that must be done before this task can start. */
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
@@ -4874,6 +5106,7 @@ export const HINTED_ACTIVITY_TYPES = [
   'question.asked',
   'task.orphaned',
   'agent.stale',
+  'comment.mentioned',
 ] as const satisfies readonly ActivityType[];
 export type HintedActivityType = (typeof HINTED_ACTIVITY_TYPES)[number];
 
@@ -4901,6 +5134,10 @@ export const ActivityHintSchema = z.object({
   agentName: z.string().nullable(),
   /** `agent.registered` only: true when this call created the agent (first registration of the name). */
   isNew: z.boolean().optional(),
+  /** `comment.mentioned` only: excerpt of the comment (COMMENT_EXCERPT_MAX). */
+  comment: z.string().max(COMMENT_EXCERPT_MAX).optional(),
+  /** `comment.mentioned` only: the users mentioned by this comment (or added by its edit). */
+  mentionedUserIds: z.array(Id).optional(),
 });
 export type ActivityHint = z.infer<typeof ActivityHintSchema>;
 
@@ -4925,6 +5162,7 @@ export const ServerEventSchema = z.object({
     'field.changed',
     'notification.changed',
     'watchers.changed',
+    'comment.changed',
     'worker.changed',
   ]),
   projectId: Id,
@@ -5773,9 +6011,10 @@ export type UserMembership = z.infer<typeof UserMembershipSchema>;
 
 /**
  * What a search hit is: a task (title, description, notes), its handoff, a subtask, a note entry, a message, project
- * notes, a decision (ADR), a task document or a text custom field value (`field`: id `<fieldId>:<taskId>`, live fields only).
+ * notes, a decision (ADR), a task document, a text custom field value (`field`: id `<fieldId>:<taskId>`, live fields
+ * only) or a task comment.
  */
-export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes', 'decision', 'document', 'field'] as const;
+export const SEARCH_KINDS = ['task', 'handoff', 'subtask', 'note', 'message', 'project_notes', 'decision', 'document', 'field', 'comment'] as const;
 export const SearchKindSchema = z.enum(SEARCH_KINDS);
 export type SearchKind = z.infer<typeof SearchKindSchema>;
 

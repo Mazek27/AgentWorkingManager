@@ -9,6 +9,7 @@ import {
   DELIVERY_STATUSES,
   FIELD_TYPES,
   LABEL_COLORS,
+  MENTION_KINDS,
   PRIORITIES,
   PROJECT_MEMBER_ROLES,
   PROJECT_VISIBILITIES,
@@ -80,6 +81,8 @@ export const projects = sqliteTable('projects', {
   wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
   reviewRequired: integer('review_required', { mode: 'boolean' }).notNull().default(false),
+  /** Acceptance criteria gate (CONTRACT "Acceptance criteria"): agents cannot finish while criteria are unticked; false = warn only. */
+  requireCriteria: integer('require_criteria', { mode: 'boolean' }).notNull().default(false),
   /** Gate settings: JSON ProjectGates (CONTRACT "Gates"); the DDL default is DEFAULT_PROJECT_GATES (off). */
   gates: text('gates', { mode: 'json' })
     .$type<ProjectGates>()
@@ -473,6 +476,26 @@ export const subtasks = sqliteTable(
 );
 
 /**
+ * Acceptance criteria of a task (CONTRACT "Acceptance criteria"): a checklist of observable conditions for done, in
+ * `position` order. Removed with their task (CASCADE); hard-deleted on their own (no trash).
+ */
+export const taskCriteria = sqliteTable(
+  'task_criteria',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    done: integer('done', { mode: 'boolean' }).notNull().default(false),
+    position: integer('position').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('task_criteria_task_idx').on(t.taskId, t.position)],
+);
+
+/**
  * Previous texts of task / subtask notes (CONTRACT "Notes history"), saved when notes are replaced or cleared.
  * `subtaskId` null = the task's own notes. Removed with their task / subtask (CASCADE); no FK on the agent
  * (name denormalised, like activity). At most NOTE_VERSIONS_PER_TARGET rows per target (pruned by the service).
@@ -518,6 +541,52 @@ export const noteEntries = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (t) => [index('note_entries_target_idx').on(t.taskId, t.subtaskId, t.createdAt)],
+);
+
+/**
+ * Task comments (CONTRACT "Comments"): a flat discussion thread per task, editable by the author, soft-deleted
+ * (`deletedAt` set, `body` blanked). Removed with their task (CASCADE). Author names denormalised like note entries.
+ */
+export const taskComments = sqliteTable(
+  'task_comments',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    userId: text('user_id'),
+    userName: text('user_name'),
+    createdAt: text('created_at').notNull(),
+    editedAt: text('edited_at'),
+    deletedAt: text('deleted_at'),
+  },
+  (t) => [index('task_comments_task_idx').on(t.taskId, t.createdAt)],
+);
+
+/**
+ * `@mentions` of a comment (CONTRACT "Comments"): one row per mentioned user or agent; removed with the comment
+ * (CASCADE). `taskId` is denormalised for lookups by target; the project comes from `tasks`.
+ */
+export const commentMentions = sqliteTable(
+  'comment_mentions',
+  {
+    commentId: text('comment_id')
+      .notNull()
+      .references(() => taskComments.id, { onDelete: 'cascade' }),
+    targetKind: text('target_kind', { enum: MENTION_KINDS }).notNull(),
+    targetId: text('target_id').notNull(),
+    targetName: text('target_name').notNull(),
+    taskId: text('task_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.commentId, t.targetKind, t.targetId] }),
+    index('comment_mentions_target_idx').on(t.targetKind, t.targetId, t.createdAt),
+    check('comment_mentions_target_kind', sql`${t.targetKind} IN ('user', 'agent')`),
+  ],
 );
 
 /**

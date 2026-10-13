@@ -57,6 +57,8 @@ const task = {
   notes: 'First paragraph.\n\nLabel fetch works with pagination.',
   noteEntries: [],
   noteEntriesTotal: 0,
+  comments: [],
+  commentsTotal: 0,
   documents: [],
   subtasks: [
     { id: 's1', title: 'Read label list', status: 'done', deletedAt: null },
@@ -209,6 +211,15 @@ describe('InboxPage', () => {
     expect(html).toContain('Task blocked');
     expect(html).toContain('Mark all read');
     expect(html).not.toContain('Question q?');
+  });
+
+  it('?tab=notifications&kind=mentioned shows the Mentions view', () => {
+    const qc = seeded([question('q', iso(1000))]);
+    signIn(qc);
+    qc.setQueryData(keys.notificationFeed(false, 'mentioned'), { pages: [{ notifications: [], unreadCount: 0, nextBefore: null }], pageParams: [undefined] });
+    const html = render(qc, '/inbox?tab=notifications&kind=mentioned');
+    expect(html).toContain('No mentions yet');
+    expect(html).toMatch(/<button[^>]*aria-selected="true"[^>]*>Mentions<\/button>/);
   });
 
   it('has no "To review" tab without the review gate or tasks in review', () => {

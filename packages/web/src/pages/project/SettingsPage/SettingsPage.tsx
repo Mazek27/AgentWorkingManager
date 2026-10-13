@@ -18,6 +18,7 @@ import { NotificationsSection } from '@/components/settings/NotificationsSection
 import { PrMergeSection } from '@/components/settings/PrMergeSection';
 import { SchedulesSection } from '@/components/settings/SchedulesSection';
 import { ReviewSection } from '@/components/settings/ReviewSection';
+import { CriteriaGateSection } from '@/components/settings/CriteriaGateSection';
 import { SettingsNav, activeSettingsSection } from '@/components/settings/SettingsNav';
 import { TemplatesSection } from '@/components/settings/TemplatesSection';
 import { WebhooksSection } from '@/components/settings/WebhooksSection';
@@ -53,6 +54,7 @@ export function SettingsPage() {
         <EditorSection project={project} />
         <DodSection project={project} />
         <ReviewSection project={project} />
+        <CriteriaGateSection project={project} />
         <GatesSection key={project.id} project={project} />
         <AgentCleanupSection key={project.id} project={project} />
         <TemplatesSection projectId={project.id} />

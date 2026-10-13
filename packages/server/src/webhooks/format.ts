@@ -30,6 +30,14 @@ export function clipEscaped(raw: string, escape: (text: string) => string, max: 
 
 const str = (data: Record<string, unknown>, key: string): string | null => (typeof data[key] === 'string' ? (data[key] as string) : null);
 
+/** Names of the mentions of a `comment.mentioned` payload (`@a, @b`). */
+function mentionNames(d: Record<string, unknown>): string {
+  const names = Array.isArray(d.mentions)
+    ? d.mentions.flatMap((m: unknown) => (m && typeof (m as { name?: unknown }).name === 'string' ? [`@${(m as { name: string }).name}`] : []))
+    : [];
+  return names.length ? names.join(', ') : 'someone';
+}
+
 /** One-line summary, e.g. `awm: claude-code task "Fix login" in_progress → done`. */
 export function summaryLine(env: WebhookEnvelope): string {
   if (env.event === 'ping') return `${env.project.name}: AWM test message`;
@@ -73,6 +81,18 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'document.deleted':
       what = `deleted document "${str(d, 'name') ?? '?'}" from${on}`;
       break;
+    case 'criterion.added':
+      what = `added criterion "${str(d, 'text') ?? '?'}" to${on}`;
+      break;
+    case 'criterion.updated': {
+      const changed = Array.isArray(d.changed) ? d.changed : [];
+      const verb = changed.includes('done') ? (d.done === true ? 'ticked' : 'unticked') : 'edited';
+      what = `${verb} criterion "${str(d, 'text') ?? '?'}" on${on}`;
+      break;
+    }
+    case 'criterion.removed':
+      what = `removed criterion "${str(d, 'text') ?? '?'}" from${on}`;
+      break;
     case 'question.asked':
       what = `asked a question on${on}`;
       break;
@@ -90,6 +110,18 @@ export function summaryLine(env: WebhookEnvelope): string {
       break;
     case 'task.handoff':
       what = `handed off${on}`;
+      break;
+    case 'comment.added':
+      what = `commented on${on}`;
+      break;
+    case 'comment.edited':
+      what = `edited a comment on${on}`;
+      break;
+    case 'comment.deleted':
+      what = `deleted a comment on${on}`;
+      break;
+    case 'comment.mentioned':
+      what = `mentioned ${mentionNames(d)} in${on}`;
       break;
     case 'task.returned':
       what = `sent${on} back from review`;
@@ -248,6 +280,10 @@ export function detailText(env: WebhookEnvelope): string | null {
       return str(d, 'changed');
     case 'task.returned':
       return str(d, 'comment');
+    case 'comment.added':
+    case 'comment.edited':
+    case 'comment.mentioned':
+      return str(d, 'excerpt');
     case 'project.restored':
       return restoredDetail(d);
     default:
@@ -298,6 +334,7 @@ function ntfyTags(env: WebhookEnvelope): string | null {
   }
   if (env.event === 'task.due_soon' || env.event === 'task.overdue') return 'alarm_clock';
   if (env.event === 'task.returned') return 'leftwards_arrow_with_hook';
+  if (env.event.startsWith('comment.')) return 'speech_balloon';
   if (env.event === 'task.gate_checked') return env.data.ok === false ? 'no_entry' : 'white_check_mark';
   if (env.event === 'note.added' || env.event === 'task.handoff') return 'memo';
   if (env.event.startsWith('question.')) return 'question';
