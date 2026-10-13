@@ -6,6 +6,8 @@ import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
 import { createChangelogService } from './changelog.js';
 import { createDigestService, type DigestConfig } from './digest.js';
+import { createReviewService, type ReviewConfig } from './review.js';
+import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
 import { createContext } from './context.js';
 import { createDecisionsService } from './decisions.js';
 import { createDocumentsService } from './documents.js';
@@ -42,15 +44,18 @@ import { createUsersService } from './users.js';
 import { createWatchersService } from './watchers.js';
 import { createNotificationsService } from './notifications.js';
 import { createWebhooksService, webhookChannelAdapter, type WebhooksConfig } from './webhooks.js';
+import { createWorkersService } from './workers.js';
 
 export type { Actor } from './context.js';
 export { isAgentActor } from './context.js';
 export type { AccessKind, AccessService, Principal, VisibleProjects } from './access.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
-export type { AgentsConfig, AgentsService, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
+export type { AgentsConfig, AgentsService, AgentStaleHook, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
+export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
+export type { DueNotificationsConfig, DueNotificationsService } from './due-notifications.js';
 export type { DocumentsService } from './documents.js';
 export type { GithubService } from './github.js';
 export type { InvitesService, IssuedInvite } from './invites.js';
@@ -96,6 +101,7 @@ export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
 export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
+export type { WorkersService } from './workers.js';
 
 export type ServicesConfig = AgentsConfig & {
   /** Outgoing webhooks (policy, links); the object is read on every call, so `startServer` can fill it later. */
@@ -106,12 +112,16 @@ export type ServicesConfig = AgentsConfig & {
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
   digest?: DigestConfig;
+  /** Board review (clock injectable for tests). */
+  review?: ReviewConfig;
   /** Sprints (clock injectable for tests). */
   sprints?: SprintsConfig;
   /** Invite links (clock injectable for tests). */
   invites?: { now?: () => number };
   /** Linked PR status poller (clock, log sink). */
   prStatus?: PrStatusConfig;
+  /** Due-soon / overdue scanner (clock injectable for tests). */
+  dueNotifications?: DueNotificationsConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -128,6 +138,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const questions = createQuestionsService(ctx, { activity, agents, projects, users });
   const labels = createLabelsService(ctx, { activity, agents, projects });
   const fields = createFieldsService(ctx, { activity, agents, projects });
+  // Registers the lease hook with agents.onStale (the stale sweep abandons a stale worker's open runs).
+  const workers = createWorkersService(ctx, { activity, agents, projects, labels });
   const templates = createTemplatesService(ctx, { activity, agents, projects, labels });
   const milestones = createMilestonesService(ctx, { activity, agents, projects });
   const decisions = createDecisionsService(ctx, { activity, agents, projects });
@@ -164,9 +176,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
   const projectExport = createProjectExportService(ctx, { projects });
-  const projectImport = createProjectImportService(ctx, { activity, labels, milestones, projects, relations, tasks });
+  const projectImport = createProjectImportService(ctx, { activity, fields, labels, milestones, projects, relations, sprints, tasks });
   const trash = createTrashService(ctx, { activity, projects });
-  const timeTravel = createTimeTravelService(ctx, { activity, agents, messages, projects, noteVersions, questions });
+  const timeTravel = createTimeTravelService(ctx, { activity, agents, fields, messages, projects, noteVersions, questions });
   // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
   const watchers = createWatchersService(ctx, { activity });
   // The notification router; its activity producer runs after auto-watch. Channel adapters register with it.
@@ -175,7 +187,10 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const webhooks = createWebhooksService(ctx, { activity, agents, projects }, config.webhooks ?? {});
   // Personal webhooks are the router's `webhook` channel.
   notifications.registerChannel(webhookChannelAdapter(webhooks));
-  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints }, config.digest);
+  const review = createReviewService(ctx, { activity, projects, messages }, config.review);
+  const digest = createDigestService(ctx, { activity, projects, changelog, webhooks, sprints, review }, config.digest);
+  // Its rows reach the notification router and the webhook outbox through activity.onRecorded.
+  const dueNotifications = createDueNotificationsService(ctx, { activity }, config.dueNotifications);
   const push = createPushService(ctx);
   const githubClient = config.github ?? createGitHubClient();
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
@@ -196,6 +211,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     decisions,
     labels,
     fields,
+    workers,
     views,
     activity,
     overview,
@@ -209,6 +225,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     projectExport,
     projectImport,
     digest,
+    review,
+    dueNotifications,
     trash,
     timeTravel,
     webhooks,

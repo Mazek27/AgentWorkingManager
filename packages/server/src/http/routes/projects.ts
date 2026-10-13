@@ -30,7 +30,9 @@ import {
   MilestonesPageQuerySchema,
   ProjectActivityQuerySchema,
   RestoreBoardInput,
+  ReviewQuery,
   SESSION_GAP_MS,
+  SetReviewSettingsInput,
   SendDigestInput,
   SetProjectDigestInput,
   SetProjectMemberInput,
@@ -47,6 +49,7 @@ import {
 } from '@awm/shared';
 import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import { renderDigestMarkdown } from '../../services/digest-markdown.js';
+import { renderReviewMarkdown } from '../../services/review-markdown.js';
 import type { Actor, Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { contentDisposition } from './documents.js';
@@ -394,6 +397,31 @@ export function projectRoutes(s: Services) {
     const input = await parseBody(c, SendDigestInput);
     return c.json(s.digest.sendNow(c.req.param('id'), input), 202);
   });
+
+  /** Board review report (CONTRACT "Board review"); read-only, query thresholds override the stored ones. 400 / 404. */
+  app.get('/:id/review', (c) => {
+    const { format, ...overrides } = parseQuery(c, ReviewQuery);
+    const report = s.review.build(c.req.param('id'), overrides);
+    c.header('Cache-Control', 'no-store');
+    if (format === 'md') return c.body(renderReviewMarkdown(report), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+    return c.json(report);
+  });
+
+  /** The project's review settings (defaults with `enabled: false` when none are stored). */
+  app.get('/:id/review-settings', (c) => c.json(s.review.getSettings(c.req.param('id'))));
+
+  app.put('/:id/review-settings', async (c) => {
+    const input = await parseBody(c, SetReviewSettingsInput);
+    return c.json(s.review.setSettings(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  app.delete('/:id/review-settings', (c) => {
+    s.review.clearSettings(c.req.param('id'), actorFrom(c, s));
+    return c.body(null, 204);
+  });
+
+  /** "Run now": `{report, messageId}`; stores the result and posts the project message when there are findings. */
+  app.post('/:id/review/run', (c) => c.json(s.review.runNow(c.req.param('id'), actorFrom(c, s))));
 
   /** Newest first; `before` = an activity id of the project (400 when it is not one): only older entries. */
   app.get('/:id/activity', (c) => {

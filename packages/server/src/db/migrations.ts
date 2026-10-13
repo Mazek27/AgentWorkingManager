@@ -1156,11 +1156,96 @@ ALTER TABLE projects ADD COLUMN pr_merge_action TEXT NOT NULL DEFAULT 'none';
 `,
   },
   {
+    // Due notifications (CONTRACT "Due dates", Notifications): one row per (task, state, due date) already notified, so the
+    // scanner never repeats a notification (a changed due date re-arms it). Additive (expand-safe): a new table only;
+    // old servers ignore it. No backfill.
+    id: '0053_task_due_notifications',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_due_notifications (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  state TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  notified_at TEXT NOT NULL,
+  PRIMARY KEY (task_id, state, due_date)
+);
+`,
+  },
+  {
+    // Board review (CONTRACT "Board review"): per-project thresholds, the review's own schedule and its last result
+    // (JSON ReviewReport). No row = defaults, schedule off. Additive (expand-safe): a new table; old servers ignore it.
+    id: '0054_project_reviews',
+    sql: `
+CREATE TABLE IF NOT EXISTS project_reviews (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  cron TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'UTC',
+  stale_days INTEGER NOT NULL DEFAULT 3,
+  question_days INTEGER NOT NULL DEFAULT 2,
+  min_steps INTEGER NOT NULL DEFAULT 2,
+  duplicate_threshold REAL NOT NULL DEFAULT 0.8,
+  allow_proposals INTEGER NOT NULL DEFAULT 0,
+  post_message INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  next_run_at TEXT,
+  last_result TEXT,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  last_failed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_reviews_due_idx ON project_reviews(next_run_at);
+`,
+  },
+  {
+    // Workers (CONTRACT "Workers"): `awm worker` slots (each one a normal agent, plus host / slot / config) and their
+    // runs on tasks (one attempt each). phase / outcome are validated by zod only (no CHECK: a new phase needs no table
+    // rebuild); label_id has no FK (the label may be deleted, the name is resolved on read). Additive (expand-safe): two
+    // new tables plus indexes, no backfill; old servers ignore them.
+    id: '0055_workers',
+    sql: `
+CREATE TABLE IF NOT EXISTS workers (
+  agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  host TEXT NOT NULL,
+  slot INTEGER NOT NULL,
+  pid INTEGER,
+  version TEXT NOT NULL,
+  label_id TEXT,
+  config TEXT NOT NULL DEFAULT '{}',
+  started_at TEXT NOT NULL,
+  stopped_at TEXT
+);
+CREATE TABLE IF NOT EXISTS worker_runs (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  attempt INTEGER NOT NULL,
+  phase TEXT NOT NULL,
+  phase_at TEXT NOT NULL,
+  last_output_at TEXT,
+  branch TEXT,
+  worktree TEXT,
+  session_id TEXT,
+  pr_url TEXT,
+  outcome TEXT,
+  error TEXT,
+  escalated INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_worker_runs_task ON worker_runs(task_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_worker_runs_open ON worker_runs(agent_id) WHERE outcome IS NULL;
+`,
+  },
+  {
     // PR linking by task key (CONTRACT "Links"): how each PR got onto a task (manual | key-match | plugin), with the
     // key and where it matched; `removed_at` marks a PR a human unlinked so key matching never relinks it. Plus the
     // per-project toggle and the ETag of the last PR list request. Additive (expand-safe): a new table and defaulted /
     // nullable columns; old servers ignore them. No backfill: a PR without a row counts as manual.
-    id: '0053_pr_link_sources',
+    id: '0056_pr_link_sources',
     sql: `
 CREATE TABLE IF NOT EXISTS task_pr_sources (
   task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
