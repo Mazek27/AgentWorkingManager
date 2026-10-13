@@ -1727,6 +1727,36 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('due dates', () => {
+    it('create_task / create_tasks / update_task take dueDate (null clears), list_tasks filters by due; null dueDate omitted', async () => {
+      const { tools } = await client.listTools();
+      type Schema = { description?: string; properties?: Record<string, Schema> };
+      const update = tools.find((t) => t.name === 'update_task')?.inputSchema as Schema;
+      expect(update.properties?.dueDate?.description).toContain('YYYY-MM-DD. null clears it');
+      const list = tools.find((t) => t.name === 'list_tasks')?.inputSchema as Schema;
+      expect(list.properties?.due?.description).toContain('overdue');
+
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'due', project: 'due-p' });
+      const late = await call<TaskDetail>('create_task', { projectId, title: 'Late', dueDate: '2020-01-01', agentId });
+      expect(late.dueDate).toBe('2020-01-01');
+      const plain = await call<TaskDetail>('create_task', { projectId, title: 'Plain', agentId });
+      expect(Object.keys(plain)).not.toContain('dueDate');
+      await call('create_tasks', { projectId, agentId, tasks: [{ title: 'Far', dueDate: '2099-01-01' }] });
+
+      const overdue = await call<{ tasks: Array<{ title: string; dueDate?: string }> }>('list_tasks', { projectId, agentId, due: 'overdue' });
+      expect(overdue.tasks.map((t) => [t.title, t.dueDate])).toEqual([['Late', '2020-01-01']]);
+      const none = await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, agentId, due: 'none' });
+      expect(none.tasks.map((t) => t.title)).toEqual(['Plain']);
+
+      const moved = await call<TaskDetail>('update_task', { taskId: late.id, agentId, dueDate: '2099-02-01' });
+      expect(moved.dueDate).toBe('2099-02-01');
+      const cleared = await call<TaskDetail>('update_task', { taskId: late.id, agentId, dueDate: null });
+      expect(Object.keys(cleared)).not.toContain('dueDate');
+      const bad = (await client.callTool({ name: 'update_task', arguments: { taskId: late.id, agentId, dueDate: '2026-02-30' } })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+    });
+  });
+
   describe('subtask model', () => {
     it('create / add / sync warn about steps without a model, update_subtask sets and clears it', async () => {
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'mdl', project: 'mdl-p' });
