@@ -3683,6 +3683,19 @@ export const ProjectDigestSchema = z.object({
   ),
   /** Open tasks held by a stale agent now. */
   orphaned: DigestSection(z.object({ taskId: Id, title: z.string(), agentName: z.string(), staleSince: Timestamp })),
+  /**
+   * Open (not done), live, non-archived tasks past their due date (CONTRACT "Due dates"; today = the UTC date of
+   * `generatedAt`), most overdue first; `agentName` = the assignee.
+   */
+  overdue: DigestSection(
+    z.object({
+      taskId: Id,
+      title: z.string(),
+      dueDate: DueDate,
+      daysOverdue: z.number().int().positive(),
+      agentName: z.string().nullable(),
+    }),
+  ),
   /** Agents active in the window: changes recorded in the activity log, tasks closed, commits linked. */
   agents: DigestSection(
     z.object({
