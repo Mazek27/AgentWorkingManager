@@ -102,7 +102,10 @@ export function InboxPage() {
         questions={list}
         selectedId={selected?.id ?? null}
         hrefOf={hrefOf}
-        taskTitleOf={(q) => taskById.get(q.taskId)?.title ?? null}
+        taskOf={(q) => {
+          const t = taskById.get(q.taskId);
+          return t ? { key: t.key, title: t.title } : null;
+        }}
         askerStateOf={(q) => {
           const a = askerOf(q);
           return a ? agentState(a, now) : null;
@@ -127,7 +130,13 @@ export function InboxPage() {
                   ) : (
                     <div>
                       {reviewTasks.map((t) => (
-                        <ReviewTaskRow key={t.id} task={t} href={reviewHrefOf(t.id)} selected={t.id === selectedReview?.id} now={now} />
+                        <ReviewTaskRow key={t.id} task={t} href={reviewHrefOf(t.id)} selected={t.id === selectedReview?.id}
+                          now={now}
+                          agentState={(() => {
+                            const a = t.assignedAgent ? agentById.get(t.assignedAgent.id) : undefined;
+                            return a ? agentState(a, now) : null;
+                          })()}
+                        />
                       ))}
                     </div>
                   ),
