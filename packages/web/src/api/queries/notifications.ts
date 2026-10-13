@@ -6,6 +6,7 @@ import type {
   NotificationSettings,
   NotifyKind,
   ProjectNotificationOverrideInput,
+  UnreadCount,
 } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
@@ -14,6 +15,16 @@ import { useMe } from '@/api/queries/users';
 const FEED_PAGE = 50;
 const SETTINGS_PATH = '/api/me/notification-settings';
 const projectOverridePath = (projectId: string) => `${SETTINGS_PATH}/projects/${encodeURIComponent(projectId)}`;
+
+/** The unread notification count without the feed (`GET /api/me/notifications/unread-count`); 0 until loaded. */
+export function useUnreadCount() {
+  const me = useMe();
+  return useQuery({
+    queryKey: keys.unreadCount(),
+    enabled: !!me.data?.user,
+    queryFn: () => apiFetch<UnreadCount>('/api/me/notifications/unread-count'),
+  });
+}
 
 /**
  * The signed-in user's in-app notification feed, newest first, paged by `nextBefore`

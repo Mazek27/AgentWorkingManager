@@ -53,6 +53,7 @@ import {
   type TaskDetail,
   type TaskWithCounts,
   type Trash,
+  type ProjectCounts,
   type UpdateTaskInput,
   formatTaskKey,
   parsePrUrl,
@@ -107,6 +108,7 @@ import {
   authorOf,
   deletedSubtasksInProject,
   deletedTasksInProject,
+  projectCounts,
   dependencyHandoffs,
   dependencyRefs,
   decodeTaskCursor,
@@ -1543,6 +1545,12 @@ export function createTasksService(
     trash(projectId: string): Trash {
       deps.projects.mustGet(projectId);
       return { tasks: deletedTasksInProject(db, projectId), subtasks: deletedSubtasksInProject(db, projectId) };
+    },
+
+    /** Badge counts of the project (trash, archived, live tasks per status) without loading the rows. */
+    counts(projectId: string): ProjectCounts {
+      deps.projects.mustGet(projectId);
+      return projectCounts(db, projectId);
     },
 
     /**

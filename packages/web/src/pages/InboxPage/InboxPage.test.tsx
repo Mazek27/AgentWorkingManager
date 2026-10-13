@@ -222,7 +222,7 @@ describe('InboxPage', () => {
     expect(anon).not.toContain('Notifications');
     expect(anon).toContain('Question q?');
     signIn(qc);
-    qc.setQueryData(keys.notificationFeed(true), { pages: [{ notifications: [], unreadCount: 3, nextBefore: null }], pageParams: [undefined] });
+    qc.setQueryData(keys.unreadCount(), { unreadCount: 3 });
     const html = render(qc, '/inbox');
     expect(html).toMatch(/<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>Questions<\/button>/);
     expect(html).toMatch(/>Notifications <span[^>]*>3<\/span><\/button>/);
@@ -239,6 +239,7 @@ describe('InboxPage', () => {
     const page = { pages: [{ notifications: [notification], unreadCount: 1, nextBefore: null }], pageParams: [undefined] };
     qc.setQueryData(keys.notificationFeed(false), page);
     qc.setQueryData(keys.notificationFeed(true), page);
+    qc.setQueryData(keys.unreadCount(), { unreadCount: 1 });
     const html = render(qc, '/inbox?tab=notifications');
     expect(html).toContain('Task blocked');
     expect(html).toContain('Mark all read');

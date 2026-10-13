@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAgents, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
-import { useNotificationFeed } from '@/api/queries/notifications';
+import { useUnreadCount } from '@/api/queries/notifications';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
@@ -42,7 +42,7 @@ export function AppShell() {
   useEffect(() => setNavOpen(false), [pathname, search, setNavOpen]);
 
   // Open questions plus (signed in) unread notifications; the feed query is disabled for anonymous viewers.
-  const unreadNotifications = useNotificationFeed({ unread: true }).data?.pages[0]?.unreadCount ?? 0;
+  const unreadNotifications = useUnreadCount().data?.unreadCount ?? 0;
   const inbox = inboxCount(projects.data ?? []) + unreadNotifications;
   const live = liveCount(agents.data ?? [], now);
   const idle = idleCount(agents.data ?? [], now);
