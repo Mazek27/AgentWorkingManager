@@ -1,6 +1,6 @@
 import type { SprintWithStats } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { daysLeft, daysLeftLabel, formatHours, formatSprintRange, parseSprintMode, sprintOptions, sprintProgress, todayLocal } from './sprints';
+import { daysLeft, isSprintBehind, daysLeftLabel, formatHours, formatSprintRange, parseSprintMode, sprintOptions, sprintProgress, todayLocal } from './sprints';
 
 const stats = { total: 0, done: 0, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 };
 const sprint = (id: string, name: string, state: SprintWithStats['state'], startDate: string): SprintWithStats => ({
@@ -80,5 +80,32 @@ describe('sprintOptions', () => {
   it('adds the current completed sprint as a disabled option', () => {
     expect(sprintOptions(list, 'c').at(-1)).toEqual({ value: 'c', label: 'S0 (completed)', disabled: true });
     expect(sprintOptions(list, 'a')).toHaveLength(3);
+  });
+});
+
+describe('isSprintBehind', () => {
+  const s = (over: Partial<Pick<SprintWithStats, 'state' | 'endDate'>> = {}, done = 2, total = 8) => ({
+    state: 'active' as const,
+    endDate: '2026-10-14',
+    stats: { total, done, open: total - done, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 },
+    ...over,
+  });
+
+  it('is behind with fewer than a third done and one day or less left', () => {
+    expect(isSprintBehind(s(), '2026-10-13')).toBe(true); // 1 day left
+    expect(isSprintBehind(s(), '2026-10-14')).toBe(true); // ends today
+    expect(isSprintBehind(s(), '2026-10-16')).toBe(true); // overdue
+  });
+
+  it('is not behind with more than one day left or a third or more done', () => {
+    expect(isSprintBehind(s(), '2026-10-12')).toBe(false); // 2 days left
+    expect(isSprintBehind(s({}, 3, 9), '2026-10-14')).toBe(false); // exactly a third
+    expect(isSprintBehind(s({}, 8, 8), '2026-10-14')).toBe(false);
+  });
+
+  it('never flags a planned / completed sprint or one without tasks', () => {
+    expect(isSprintBehind(s({ state: 'completed' }), '2026-10-14')).toBe(false);
+    expect(isSprintBehind(s({ state: 'planned' as never }), '2026-10-14')).toBe(false);
+    expect(isSprintBehind(s({}, 0, 0), '2026-10-14')).toBe(false);
   });
 });

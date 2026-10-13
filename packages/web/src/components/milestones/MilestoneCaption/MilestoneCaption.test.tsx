@@ -23,6 +23,7 @@ describe('MilestoneCaption', () => {
     const html = renderStatic(<MilestoneCaption projectId="p1" milestone={milestone()} />, { data });
     expect(html).toContain('42 of 50 done');
     expect(html).toContain('ETA Oct 24');
+    expect(html).toContain('due 2026-10-30');
     expect(html).toContain('>8 open<');
     expect(html).toContain('>3 blocked<');
     expect(html).toContain('font-mono');
