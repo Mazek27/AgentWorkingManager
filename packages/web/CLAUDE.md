@@ -18,4 +18,3 @@ Spec: `docs/plans/web-components-refactor.md`.
 - **Meta**: plain tint, weight 400, no ring (labels, milestone with FlagIcon, parent `↑`, epic, `+N`). Quietest.
 - Chip row order on card, list and subtask row: Alert, Priority, State, Data, Meta. Meta falls off first.
 - Tokens: model tones `--awm-{opus,sonnet,haiku}-{chip,text,ring}`, `--awm-amber-ring`. Ring classes come from `BADGE_RING_CLASSES`, solid fills from `BADGE_SOLID_CLASSES` (`lib/common/tones.ts`). Need a new variant? Add it to Badge minimally rather than styling a chip by hand. `modelTier()` in `lib/tasks/models.ts` maps a full model id to opus/sonnet/haiku.
-- `purple-solid` tone is legacy (to be retired).

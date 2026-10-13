@@ -50,6 +50,32 @@ const WINDOW_CONFIRM = /\bwindow\.confirm\(|(^|[^\w.])confirm\(/;
 /** A DOM element (lowercase JSX tag) with a `title=` attribute: tooltips are `Tip`, names are `aria-label`. */
 const DOM_TITLE = /<[a-z][\w-]*\s[^>]*?\btitle=/;
 const NATIVE_DIALOG = /<dialog[\s>]|dialog\[open\]/;
+/** A string literal / template (quotes `'` `"` stay on one line; a template may span lines). */
+const STRING_LITERAL = /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g;
+const ROUNDED_FULL = /(?<![\w:-])rounded-full(?![\w-])/;
+/** Chip background (`bg-chip`, `bg-<name>-chip`) without a variant prefix such as `hover:`. */
+const CHIP_BG = /(?<![\w:-])bg-(?:[a-z]+-)?chip(?![\w-])/;
+/** Hand-written pill: `rounded-full` + a chip background inside one string, in either order. */
+const isRawPill = (str: string) => ROUNDED_FULL.test(str) && CHIP_BG.test(str);
+/**
+ * Genuine non-chip uses of `rounded-full bg-chip`, with the reason (path relative to src/).
+ * Never for pills: an allow-listed chip would defeat the guard.
+ */
+const RAW_PILL_ALLOWED: Record<string, string> = {
+  'components/metrics/EstimateAccuracyCard/RatioBar.tsx': 'progress bar track (rounded-full overflow-hidden), not a label chip',
+};
+
+/** Strings of `files` (outside `ui/Badge/` and the allow-list) that are a raw pill, as `file:line: string`. */
+function rawPills(files: string[]): string[] {
+  return files
+    .filter((f) => f.endsWith('.tsx') && !rel(f).startsWith('components/ui/Badge/') && !(rel(f) in RAW_PILL_ALLOWED))
+    .flatMap((f) => {
+      const text = fs.readFileSync(f, 'utf8');
+      return [...text.matchAll(STRING_LITERAL)]
+        .filter((m) => isRawPill(m[0]))
+        .map((m) => `${rel(f)}:${text.slice(0, m.index).split('\n').length}: ${m[0].split('\n')[0]!.trim()}`);
+    });
+}
 
 // Each rule re-reads the whole source tree synchronously; under pnpm -r (server + plugin suites in parallel) one
 // rule can take over 5 s without any offender, so the default timeout flakes.
@@ -110,7 +136,22 @@ describe('no legacy UI (spec 10.4)', { timeout: 30_000 }, () => {
     expect(multilineOffenders(tsx, DOM_TITLE)).toEqual([]);
   });
 
+  // Badge redesign: every chip goes through `ui/Badge` (tone / solid / ring / shape), never `rounded-full` + a chip
+  // background written by hand. Dots, avatars and bars use other backgrounds; a real exception goes in RAW_PILL_ALLOWED.
+  it('no hand-written pill (rounded-full + chip background) outside ui/Badge', () => {
+    expect(rawPills(code)).toEqual([]);
+    for (const [file, why] of Object.entries(RAW_PILL_ALLOWED)) {
+      expect(why).not.toBe('');
+      expect(fs.existsSync(path.join(src, file))).toBe(true);
+    }
+  });
+
   it('the patterns catch what they guard against', () => {
+    expect(isRawPill('inline-flex rounded-full bg-chip px-2')).toBe(true);
+    expect(isRawPill('bg-purple-chip px-2 text-xs rounded-full')).toBe(true);
+    expect(isRawPill('rounded-full hover:bg-chip')).toBe(false);
+    expect(isRawPill('rounded-full bg-accent text-white')).toBe(false);
+    expect(isRawPill('rounded bg-chip')).toBe(false);
     expect(LEGACY_IMPORT.test("import { btn } from '@/lib/ui';")).toBe(true);
     expect(LEGACY_IMPORT.test("import { Modal } from '@/components/ui/Modal';")).toBe(true);
     expect(LEGACY_IMPORT.test("import { Badge } from '@/components/ui/Badge';")).toBe(false);
