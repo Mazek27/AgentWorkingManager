@@ -56,6 +56,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   prState: null,
   prChecks: null,
   estimate: null,
+  subtaskModels: { opus: 0, sonnet: 0, haiku: 0, none: 0 },
   dueDate: null,
   actualMinutes: null,
   labels: [],
@@ -305,6 +306,19 @@ describe('TaskChips row order', () => {
       '>archived<',
     ]);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('puts the model mix chip after the estimate and before the due / criteria chips, hidden for a done task', () => {
+    const base = {
+      estimate: 'M' as const,
+      subtaskModels: { opus: 2, sonnet: 1, haiku: 0, none: 0 },
+      dueDate: addDays(localToday(), 5),
+      criteriaCounts: { total: 2, done: 1 },
+    };
+    const html = renderToStaticMarkup(<TaskChips task={task(base)} />);
+    const order = positions(html, ['est M', '2 opus · 1 sonnet', 'Due ', '1/2']);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(renderToStaticMarkup(<TaskChips task={task({ ...base, status: 'done' })} />)).not.toContain('2 opus');
   });
 
   it('shows at most two alerts, the rest as a "+N" chip right after them naming the hidden ones', () => {

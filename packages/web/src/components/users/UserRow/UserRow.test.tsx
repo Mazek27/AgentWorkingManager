@@ -49,6 +49,15 @@ describe('UserRow', () => {
     expect(active).not.toContain('deactivated');
   });
 
+  it('a manager gets the Login link button and the overflow trigger, a viewer of the list neither', () => {
+    const html = render(user(), false, true);
+    expect(html).toContain('Login link');
+    expect(html).toContain('aria-label="More actions for Ola"');
+    const plain = render(user());
+    expect(plain).not.toContain('Login link');
+    expect(plain).not.toContain('More actions');
+  });
+
   it('role is a neutral Meta chip when the viewer cannot edit it', () => {
     const html = render(user({ role: 'viewer' }));
     expect(html).toContain('Viewer');
