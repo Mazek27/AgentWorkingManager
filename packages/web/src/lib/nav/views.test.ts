@@ -71,6 +71,15 @@ describe('sameView / matchingView', () => {
     expect(viewHref('p1', lanes)).toBe('/projects/p1?group=priority');
   });
 
+  it('a field grouping (group=field:<id>) is part of a view and round-trips', () => {
+    const lanes = view('v4', 'By severity', 'board', { group: 'field:fSev' });
+    expect(sameView(lanes, 'board', params('group=field:fSev'))).toBe(true);
+    expect(sameView(lanes, 'board', params('group=field%3AfSev'))).toBe(true);
+    expect(sameView(lanes, 'board', params('group=field:other'))).toBe(false);
+    expect(matchingView([all, lanes], 'board', params('group=field:fSev'))).toBe(lanes);
+    expect(new URL(viewHref('p1', lanes), 'http://x').searchParams.get('group')).toBe('field:fSev');
+  });
+
   it('finds the matching view or undefined', () => {
     const views = [urgent, all];
     expect(matchingView(views, 'board', params(''))).toBe(all);

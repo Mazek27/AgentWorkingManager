@@ -1,6 +1,6 @@
 import {
   AGENT_ROLES,
-  BoardGroupSchema,
+  BoardGroupingSchema,
   MAX_LABELS_PER_TASK,
   PRIORITIES,
   STATUSES,
@@ -8,10 +8,11 @@ import {
   encodeFieldFilters,
   fieldRefId,
   isFieldRef,
+  isGroupableFieldType,
   isSortableFieldType,
   parseFieldFilters,
 } from '@awm/shared';
-import type { AgentRole, BoardGroup, CustomField, FieldFilterClause, Priority, Status, TaskFilter, TaskPageSort } from '@awm/shared';
+import type { AgentRole, BoardGrouping, CustomField, FieldFilterClause, Priority, Status, TaskFilter, TaskPageSort } from '@awm/shared';
 import { localToday } from './dueDate';
 import type { TaskPageFilter } from './taskPages';
 
@@ -27,7 +28,7 @@ export const TASK_SEARCH_ID = 'task-search';
  * against the viewer's local day, sent as `today`; CONTRACT "Due dates"), `orphaned=1` and `needsInput=1` all go to the server (the last two only to the paged
  * list, CONTRACT "Pagination"); `fields` (`<fieldId>:<expr>;...`, CONTRACT "Custom fields") filters by custom field values;
  * `archived=1` also lists archived tasks (`includeArchived`, CONTRACT "Archiving") and
- * `sort=priority` / `sort=due` order the List by priority / due date first (paged list only). `group=agent|priority|label|milestone`
+ * `sort=priority` / `sort=due` order the List by priority / due date first (paged list only). `group=agent|priority|label|milestone|field:<fieldId>`
  * groups the Board into swimlanes (client-side only, never sent to the API). All three are view options, not filters.
  */
 export interface UiFilters {
@@ -58,8 +59,8 @@ export interface UiFilters {
   archived: boolean;
   /** List order: board order (`position`, the default), `priority` first, `due` date first or `field:<fieldId>` (a custom field). */
   sort: TaskPageSort;
-  /** Board swimlane grouping; `none` = no lanes. A view option: the List ignores it. */
-  group: BoardGroup;
+  /** Board swimlane grouping (a built-in group or `field:<fieldId>`); `none` = no lanes. A view option: the List ignores it. */
+  group: BoardGrouping;
 }
 
 /** The List / Board due-date filter values (the server also knows `any`, unused by the UI). */
@@ -140,6 +141,18 @@ export function effectiveSort(sort: TaskPageSort, fields: readonly CustomField[]
   const field = fields.find((f) => f.id === id);
   return field && !field.archivedAt && isSortableFieldType(field.type) ? sort : 'position';
 }
+
+/**
+ * The Board grouping that is actually applied: a `field:<id>` grouping whose field is unknown, archived or not a
+ * choice / boolean field (`GROUPABLE_FIELD_TYPES`) falls back to `none` (CONTRACT "Custom fields", "Sort and group by
+ * a field"). `fields` undefined = still loading: the field grouping is kept (the Board waits for the definitions).
+ */
+export function effectiveGroup(group: BoardGrouping, fields: readonly CustomField[] | undefined): BoardGrouping {
+  const id = fieldRefId(group);
+  if (id === null || fields === undefined) return group;
+  const field = fields.find((f) => f.id === id);
+  return field && !field.archivedAt && isGroupableFieldType(field.type) ? group : 'none';
+}
 const isPriority = (v: string): v is Priority => (PRIORITIES as readonly string[]).includes(v);
 const roleOrEmpty = (v: string | null): AgentRole | '' =>
   v !== null && (AGENT_ROLES as readonly string[]).includes(v.trim()) ? (v.trim() as AgentRole) : '';
@@ -200,7 +213,7 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     needsInput: params.get('needsInput') === '1',
     archived: params.get('archived') === '1',
     sort: sortOf(params.get('sort')),
-    group: BoardGroupSchema.safeParse(params.get('group')).data ?? 'none',
+    group: BoardGroupingSchema.safeParse(params.get('group')).data ?? 'none',
   };
 }
 

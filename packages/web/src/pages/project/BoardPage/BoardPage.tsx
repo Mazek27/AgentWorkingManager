@@ -107,7 +107,7 @@ function LiveBoard() {
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {feed.isPending && <Loading />}
+            {(feed.isPending || (feed.loaded && pt.fieldGroupPending)) && <Loading />}
             {feed.error && <EmptyState title="Could not load tasks" description={feed.error.message} />}
             {feed.loaded && (
               <FilteredSummary active={filtersActive} shown={feed.total} total={counts.all} onClear={pt.clearFilters} />
@@ -117,7 +117,7 @@ function LiveBoard() {
                 Clear the filters{pt.filters.archived ? ' and hide archived tasks' : ''} to move cards.
               </p>
             )}
-            {feed.loaded && (feed.total > 0 || !filtersActive) && (
+            {feed.loaded && !pt.fieldGroupPending && (feed.total > 0 || !filtersActive) && (
               <div className={feed.isPlaceholderData ? 'opacity-60' : undefined}>
                 <KanbanBoard
                   projectId={projectId}
@@ -139,6 +139,7 @@ function LiveBoard() {
                   agents={agents}
                   labels={pt.labels.data}
                   milestones={pt.milestones.data}
+                  fields={pt.fields.data}
                   columnEnd={(status) => (
                     <LoadMore
                       hasNextPage={columns[status].hasNextPage}

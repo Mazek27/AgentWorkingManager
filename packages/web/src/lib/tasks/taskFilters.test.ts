@@ -3,6 +3,7 @@ import {
   EMPTY_FILTERS,
   applyFilterPatch,
   clearFiltersPatch,
+  effectiveGroup,
   effectiveSort,
   hasActiveFilters,
   parseFilters,
@@ -227,5 +228,21 @@ describe('taskFilters: sort by a custom field', () => {
     expect(effectiveSort('field:zzz', fields)).toBe('position');
     expect(effectiveSort('field:a', undefined)).toBe('field:a');
     expect(effectiveSort('priority', fields)).toBe('priority');
+  });
+
+  it('group=field:<id> parses and round-trips; effectiveGroup keeps only live choice / boolean fields', () => {
+    const f = parseFilters(new URLSearchParams('group=field:abc_-1'));
+    expect(f.group).toBe('field:abc_-1');
+    expect(toSearchParams(f).toString()).toBe('group=field%3Aabc_-1');
+    expect(parseFilters(toSearchParams(f)).group).toBe('field:abc_-1');
+    expect(hasActiveFilters(f)).toBe(false);
+    expect(parseFilters(new URLSearchParams('group=field:')).group).toBe('none');
+    const def = (id: string, type: string, archivedAt: string | null = null) => ({ id, type, archivedAt }) as never;
+    const fields = [def('c', 'choice'), def('b', 'boolean'), def('t', 'text'), def('m', 'multi_choice'), def('x', 'choice', '2026-01-01T00:00:00.000Z')];
+    expect(effectiveGroup('field:c', fields)).toBe('field:c');
+    expect(effectiveGroup('field:b', fields)).toBe('field:b');
+    for (const g of ['field:t', 'field:m', 'field:x', 'field:zzz'] as const) expect(effectiveGroup(g, fields)).toBe('none');
+    expect(effectiveGroup('field:zzz', undefined)).toBe('field:zzz');
+    expect(effectiveGroup('label', fields)).toBe('label');
   });
 });
