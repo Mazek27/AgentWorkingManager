@@ -95,6 +95,8 @@ export interface BadgeProps extends Omit<ComponentProps<'span'>, 'title'> {
   dot?: DotTone;
   /** Rings the dot in its own colour with a 1.5px gap (CI pending). Only with `dot`. */
   dotPending?: boolean;
+  /** Pulses the dot only (`animate-pulse`), never the text: a live run. Only with `dot`. */
+  dotPulse?: boolean;
   /** Tooltip (replaces `title`). */
   tip?: ReactNode;
 }
@@ -110,6 +112,7 @@ export function Badge({
   icon,
   dot,
   dotPending = false,
+  dotPulse = false,
   tip,
   className,
   children,
@@ -125,6 +128,7 @@ export function Badge({
           className={cn(
             'size-1.5 shrink-0 rounded-full',
             DOT_TONE_CLASSES[dot],
+            dotPulse && 'animate-pulse',
             dotPending && ['outline-1 outline-offset-[1.5px]', DOT_OUTLINE_CLASSES[dot]],
           )}
         />

@@ -6,8 +6,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
 import { WorkerPhaseChip } from '@/components/workers/WorkerPhaseChip';
-import { countLabel, truncate } from '@/lib/format';
-import { OUTCOME_LABEL, OUTCOME_TONE } from '@/lib/workers/workers';
+import { WorkerOutcomeChip } from '@/components/workers/WorkerOutcomeChip';
+import { countLabel, formatDuration, truncate } from '@/lib/format';
 
 const ERROR_EXCERPT = 160;
 
@@ -39,13 +39,12 @@ function WorkerRunRow({ run, now }: { run: WorkerRun; now: number }) {
   return (
     <li data-run={run.id} className="flex flex-col gap-1.5 px-4 py-3 text-[13px]">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold">Attempt {run.attempt}</span>
-        {run.outcome ? (
-          <Badge tone={OUTCOME_TONE[run.outcome]} semantic>
-            {OUTCOME_LABEL[run.outcome]}
-          </Badge>
-        ) : (
-          <WorkerPhaseChip run={run} now={now} />
+        <Badge tone="neutral" mono ring tip="Attempt of the worker on this task">
+          attempt {run.attempt}
+        </Badge>
+        {run.outcome ? <WorkerOutcomeChip outcome={run.outcome} /> : <WorkerPhaseChip run={run} now={now} />}
+        {run.outcome && run.finishedAt && (
+          <span className="text-xs text-muted">{formatDuration(Date.parse(run.finishedAt) - Date.parse(run.startedAt))}</span>
         )}
         {run.escalated && (
           <Badge tone="red" semantic tip="Last allowed attempt failed: the task was set to blocked">

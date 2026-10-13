@@ -1,12 +1,14 @@
 import { Link } from 'react-router';
 import type { Agent, OverviewTask, Question } from '@awm/shared';
-import { agentStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents/agents';
+import { agentRowStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents/agents';
 import { AgentControls } from '@/components/agents/AgentControls';
 import { AgentPauseBadge } from '@/components/agents/AgentPauseBadge';
 import { AgentRoleSelect } from '@/components/agents/AgentRoleSelect';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
+import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
+import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { timeAgo } from '@/lib/format';
 import { inboxQuestionHref, taskPath } from '@/lib/nav/hrefs';
@@ -78,7 +80,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
       <span className={`truncate ${stale ? '' : 'text-fg-body'}`}>{projectName}</span>
       <span className="flex min-w-0 flex-col items-start gap-1.5">
         <span className={`flex items-center gap-2 font-semibold ${ui.className}`}>
-          <LiveDot state={state} label={agentStateTitle(agent, now)} emphasis />
+          <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis />
           {ui.label}
         </span>
         <AgentControls agent={agent} compact className="relative z-10" />
@@ -88,8 +90,13 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
           <>
             <span className="flex flex-wrap items-center gap-2">
               <span className="truncate">{task.title}</span>
-              {task.orphaned && <Badge tone="red">orphaned</Badge>}
-              {task.status === 'blocked' && !task.orphaned && <Badge tone="amber">blocked</Badge>}
+              <OrphanedPill task={task} />
+              {task.status === 'blocked' && !task.orphaned && (
+                <Badge tone="amber" semantic dot="amber" tip="Blocked: waiting on a dependency or a decision">
+                  blocked
+                </Badge>
+              )}
+              <NeedsInputBadge count={task.openQuestions} />
             </span>
             {asked ??
               (task.status === 'in_progress' && task.subtaskCounts.total > 0 ? (
