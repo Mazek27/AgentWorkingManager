@@ -19,6 +19,11 @@ const agent = (id: string, name: string, lastSeenMsAgo: number, staleAt: string 
   lastSeenAt: iso(lastSeenMsAgo),
   staleAt,
   removedAt: null,
+  pausedAt: null,
+  pauseReason: null,
+  pausedBy: null,
+  stopRequestedAt: null,
+  stopReason: null,
 });
 
 const live = agent('a1', 'main', 5_000);

@@ -15,7 +15,8 @@ import {
   type UpdateProjectInput,
 } from '@awm/shared';
 import { agents, projectNotes, projects, questions, tasks } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
+import type { AccessService } from './access.js';
 import { emptyTaskCounts, newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
@@ -65,7 +66,7 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
 const sameDod = (a: DodItem[], b: DodItem[]) =>
   a.length === b.length && a.every((item, i) => item.id === b[i].id && item.text === b[i].text);
 
-export function createProjectsService(ctx: ServiceContext, deps: { activity: ActivityService }) {
+export function createProjectsService(ctx: ServiceContext, deps: { activity: ActivityService; access: AccessService }) {
   const { db } = ctx;
 
   // Project names are COLLATE NOCASE, so this lookup is case-insensitive.
@@ -117,6 +118,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         type: 'project.created',
         payload: { name: project.name },
       });
+      // A named creator becomes the owner (CONTRACT "Project access"); anonymous creation adds no member.
+      deps.access.addCreator(project.id, actor);
       ctx.emit({ type: 'project.changed', projectId: project.id });
       return project;
     });
@@ -326,6 +329,9 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       return ctx.mutate(() => {
         const existing = getByName(name);
         if (!existing) return create({ name, ...(rootPath ? { rootPath } : {}) });
+        if (!deps.access.canSeeProject(existing.id)) {
+          throw new ForbiddenError(`No access to project "${name}"; ask a project owner or an admin to add you`);
+        }
         if (rootPath && !existing.rootPath) return update(existing.id, { rootPath });
         if (rootPath && isAbsolutePath(rootPath) && !isAbsolutePath(existing.rootPath)) {
           return update(existing.id, { rootPath });
