@@ -318,6 +318,8 @@ export function createTasksService(
       subtasks: subs,
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
+      // TODO(task relations step 2): relationRefs(db, id) once the relations service lands.
+      relations: [],
       questions: questionsOf(db, id),
       ...deps.noteEntries.forDetail(id),
       documents: deps.documents.forDetail(id),
