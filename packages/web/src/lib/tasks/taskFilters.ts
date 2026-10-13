@@ -8,7 +8,7 @@ export const TASK_SEARCH_ID = 'task-search';
 
 /**
  * Project page filter state, kept in the URL query string (CONTRACT "Task list filters"):
- * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `priority` (comma list, `p0,p1`), `label`
+ * `status`, `q`, `agent` (id or `none`), `milestone` (id or `none`), `sprint` (id, `active` = the active sprint, or `none` = backlog; CONTRACT "Sprints"), `priority` (comma list, `p0,p1`), `label`
  * (comma list of label ids, or `none`), `role` (the assigned agent's role, CONTRACT "Agent roles"), `from` / `to`
  * (local `YYYY-MM-DD`, inclusive), `parent` (an epic's id: its direct child tasks, or `none`: top-level tasks),
  * `epic=1` (only tasks with child tasks, CONTRACT "Parent tasks (epics)"), `due` (`overdue` / `soon` / `none`, judged
@@ -23,6 +23,8 @@ export interface UiFilters {
   agent: string;
   /** A milestone id, `none` (tasks without one) or '' (all). */
   milestone: string;
+  /** A sprint id, `active` (the active sprint, whichever it is), `none` (backlog) or '' (all). */
+  sprint: string;
   /** Priorities to show (OR within the list); [] = all. */
   priority: Priority[];
   /** Label ids (tasks carrying any of them), `none` (tasks without labels) or [] (all). */
@@ -68,6 +70,7 @@ export const EMPTY_FILTERS: UiFilters = {
   q: '',
   agent: '',
   milestone: '',
+  sprint: '',
   priority: [],
   label: [],
   role: '',
@@ -89,6 +92,7 @@ export const FILTER_PARAMS = [
   'q',
   'agent',
   'milestone',
+  'sprint',
   'priority',
   'label',
   'role',
@@ -151,6 +155,7 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     q: (params.get('q') ?? '').slice(0, TASK_FILTER_Q_MAX),
     agent: (params.get('agent') ?? '').trim(),
     milestone: (params.get('milestone') ?? '').trim(),
+    sprint: (params.get('sprint') ?? '').trim(),
     priority: priorityList(params.get('priority')),
     label: labelFilter(params.get('label')),
     role: roleOrEmpty(params.get('role')),
@@ -190,6 +195,7 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.q.trim()) out.set('q', filters.q.trim());
   if (filters.agent) out.set('agent', filters.agent);
   if (filters.milestone) out.set('milestone', filters.milestone);
+  if (filters.sprint) out.set('sprint', filters.sprint);
   if (filters.priority.length > 0) out.set('priority', filters.priority.join(','));
   if (hasLabelFilter(filters.label)) out.set('label', filters.label === 'none' ? 'none' : filters.label.join(','));
   if (filters.role) out.set('role', filters.role);
@@ -213,6 +219,7 @@ export function hasActiveFilters(f: UiFilters): boolean {
     f.q.trim() ||
     f.agent ||
     f.milestone ||
+    f.sprint ||
     f.priority.length > 0 ||
     hasLabelFilter(f.label) ||
     f.role ||
@@ -241,6 +248,7 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.q.trim() ? { q: f.q.trim() } : {}),
     ...(f.agent ? { agent: f.agent } : {}),
     ...(f.milestone ? { milestone: f.milestone } : {}),
+    ...(f.sprint ? { sprint: f.sprint } : {}),
     ...(f.priority.length > 0 ? { priority: f.priority } : {}),
     ...(hasLabelFilter(f.label) ? { label: f.label } : {}),
     ...(f.role ? { role: f.role } : {}),
@@ -272,6 +280,7 @@ export function taskFilterParams(filter: TaskFilter | undefined): URLSearchParam
   if (filter.q) p.set('q', filter.q);
   if (filter.agent) p.set('agent', filter.agent);
   if (filter.milestone) p.set('milestone', filter.milestone);
+  if (filter.sprint) p.set('sprint', filter.sprint);
   if (filter.priority?.length) p.set('priority', filter.priority.join(','));
   if (filter.label) p.set('label', filter.label === 'none' ? 'none' : filter.label.join(','));
   if (filter.role) p.set('role', filter.role);
