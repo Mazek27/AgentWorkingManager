@@ -23,6 +23,7 @@ import {
   milestones,
   noteEntries,
   subtasks,
+  taskComments,
   taskDependencies,
   taskDocuments,
   taskFieldValues,
@@ -77,6 +78,7 @@ export interface ExportTaskSource {
   assignee: string | null;
   notes: string | null;
   noteEntries: Array<{ body: string; author: string | null; createdAt: string; subtaskIndex?: number }>;
+  comments: Array<{ body: string; author: string | null; createdAt: string }>;
   /** Raw handoff JSON text of the `summary` column. */
   summary: string | null;
   files: string[];
@@ -132,6 +134,7 @@ export function buildExportTask(src: ExportTaskSource): ExportTask {
       createdAt: e.createdAt,
       ...(e.subtaskIndex !== undefined ? { subtaskIndex: e.subtaskIndex } : {}),
     })),
+    comments: src.comments.map((c) => ({ body: c.body, author: c.author, createdAt: c.createdAt })),
     summary: handoff ? { changed: handoff.changed, remaining: handoff.remaining } : null,
     links: { files: src.files, commits: src.commits, prs: src.prs },
     externalRef: src.externalRef,
@@ -390,6 +393,24 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
       l.push(s);
     }
 
+    const commentMap = new Map<string, ExportTaskSource['comments']>();
+    for (const c of db
+      .select({
+        taskId: taskComments.taskId,
+        body: taskComments.body,
+        agentName: taskComments.agentName,
+        userName: taskComments.userName,
+        createdAt: taskComments.createdAt,
+      })
+      .from(taskComments)
+      .where(and(inArray(taskComments.taskId, ids), isNull(taskComments.deletedAt)))
+      .orderBy(asc(taskComments.createdAt), asc(sql`${taskComments}.rowid`))
+      .all()) {
+      const l = commentMap.get(c.taskId) ?? [];
+      l.push({ body: c.body, author: c.agentName ?? c.userName ?? null, createdAt: c.createdAt });
+      commentMap.set(c.taskId, l);
+    }
+
     const entryMap = new Map<string, ExportTaskSource['noteEntries']>();
     for (const e of db
       .select({
@@ -497,6 +518,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
         blockedBy: depMap.get(r.id) ?? [],
         completedAt: r.status === 'done' ? (completions.get(r.id)?.at ?? r.createdAt) : null,
         noteEntries: entryMap.get(r.id) ?? [],
+        comments: commentMap.get(r.id) ?? [],
         subtasks: subMap.get(r.id) ?? [],
         ...(defs.length > 0 ? { fields: namedFieldValues(defs, valueMap.get(r.id)) } : {}),
         ...(sprintNames ? { sprint: (r.sprintId && sprintNames.get(r.sprintId)) || null } : {}),

@@ -115,6 +115,20 @@ describe('projectExport', () => {
     expect(t.noteEntries?.some((e) => e.body === 'gone entry')).toBe(false);
   });
 
+  it('exports comments oldest first, without deleted ones; [] when none', () => {
+    const { agent, project, a, b } = seedBoard();
+    const actor = { agentId: agent.id };
+    const c1 = svc.comments.add(a.id, { body: 'first' }, actor).comment;
+    const gone = svc.comments.add(a.id, { body: 'gone' }, actor).comment;
+    svc.comments.add(a.id, { body: 'last' }, actor);
+    svc.comments.remove(gone.id, actor);
+    const env = json(project.id);
+    const t = env.tasks.find((x) => x.ref === a.id)!;
+    expect(t.comments?.map((c) => c.body)).toEqual(['first', 'last']);
+    expect(t.comments?.[0]).toEqual({ body: 'first', author: 'alice', createdAt: c1.createdAt });
+    expect(env.tasks.find((x) => x.ref === b.id)?.comments).toEqual([]);
+  });
+
   it('documents only with the flag', () => {
     const { project, a } = seedBoard();
     svc.documents.attach(a.id, { name: 'spec.md', content: 'v1' });
@@ -134,7 +148,7 @@ describe('projectExport', () => {
     ]);
     expect(Object.keys(parsed.tasks[0]!)).toEqual([
       'ref', 'key', 'title', 'description', 'status', 'priority', 'estimate', 'archived', 'labels', 'milestone', 'blockedBy', 'parentRef', 'dueDate', 'position',
-      'createdAt', 'updatedAt', 'completedAt', 'assignee', 'notes', 'noteEntries', 'summary', 'links', 'externalRef', 'subtasks',
+      'createdAt', 'updatedAt', 'completedAt', 'assignee', 'notes', 'noteEntries', 'comments', 'summary', 'links', 'externalRef', 'subtasks',
     ]);
     const norm = (s: string) => s.replace(/"exportedAt": "[^"]+"/, '');
     expect(norm(svc.projectExport.render(project.id, 'json'))).toBe(norm(text));
@@ -349,7 +363,7 @@ describe('projectExport', () => {
     const t = buildExportTask({
       id: 'r1', title: 'x', description: null, status: 'todo', priority: 'p1', estimate: 45, archivedAt: null, labels: [], milestone: null,
       blockedBy: [], position: 0, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', completedAt: null,
-      assignee: null, notes: null, noteEntries: [], summary: null, files: [], commits: [], prs: [], externalRef: null, subtasks: [],
+      assignee: null, notes: null, noteEntries: [], comments: [], summary: null, files: [], commits: [], prs: [], externalRef: null, subtasks: [],
     });
     expect(t.ref).toBe('r1');
     expect(exportCsvRow(t)).toHaveLength(EXPORT_CSV_COLUMNS.length);
