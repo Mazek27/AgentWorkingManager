@@ -171,7 +171,7 @@ describe('review gate on: the human', () => {
     expect(svc.tasks.create({ projectId: project.id, title: 'x', status: 'done' }).status).toBe('done');
   });
 
-  it('sends a task back: in_progress, note entry, direct message to the assignee, task.returned', () => {
+  it('sends a task back: in_progress, note entry, task comment, direct message to the assignee, task.returned', () => {
     const { project, agent, agentId, task, dod } = setup();
     svc.tasks.update(task.id, { status: 'in_review', dodConfirmed: [dod[0]!.id] }, agent);
     events.length = 0;
@@ -183,21 +183,29 @@ describe('review gate on: the human', () => {
       agentId: null,
       body: '**Sent back from review:** Tests are missing for the `logout` path.',
     });
+    expect(r.commentsTotal).toBe(1);
+    expect(r.comments.at(-1)).toMatchObject({
+      agentId: null,
+      body: '**Sent back from review:** Tests are missing for the `logout` path.',
+    });
     const msgs = svc.messages.listForProject(project.id);
     expect(msgs[0]).toMatchObject({ fromAgentId: null, toAgentId: agentId });
     expect(msgs[0]!.text).toBe(`Task #${task.id} "Fix login" was sent back from review: Tests are missing for the \`logout\` path.`);
     expect(svc.messages.unreadCount(agentId)).toBe(1);
-    // message.posted rows have no taskId, so the task's activity ends with these three.
-    expect(types(task.id).slice(-3)).toEqual(['task.status_changed', 'note.added', 'task.returned']);
+    // message.posted rows have no taskId, so the task's activity ends with these four.
+    expect(types(task.id).slice(-4)).toEqual(['task.status_changed', 'note.added', 'comment.added', 'task.returned']);
     const returned = svc.tasks.activity(task.id, { limit: 10 }).find((a) => a.type === 'task.returned');
     expect(returned).toMatchObject({ agentId: null });
     expect(returned?.payload).toEqual({
       comment: 'Tests are missing for the `logout` path.',
       toAgentId: agentId,
       entryId: r.noteEntries.at(-1)!.id,
+      commentId: r.comments.at(-1)!.id,
       messageId: msgs[0]!.id,
     });
-    expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['task.changed', 'message.changed', 'activity.added']));
+    expect(events.map((e) => e.type)).toEqual(
+      expect.arrayContaining(['task.changed', 'comment.changed', 'message.changed', 'activity.added']),
+    );
   });
 
   it('send back: only a human, only a task in review; an unassigned task gets no message', () => {
