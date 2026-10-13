@@ -293,3 +293,41 @@ describe('describeActivity (project access)', () => {
     expect(describeActivity(row('project.visibility_changed', { from: 'restricted', to: 'open' }))).toBe('made the project open');
   });
 });
+
+describe('describeActivity (invites)', () => {
+  it('describes invites and accepted invites', () => {
+    expect(describeActivity(row('user.invited', { inviteId: 'i', role: 'viewer', email: 'ola@example.com' }))).toBe(
+      'invited ola@example.com as viewer',
+    );
+    expect(describeActivity(row('user.invited', { inviteId: 'i', role: 'member', email: null }))).toBe('invited someone as member');
+    expect(describeActivity(row('invite.accepted', { inviteId: 'i', userId: 'u', userName: 'Ola' }))).toBe('Ola accepted the invite');
+  });
+});
+
+describe('describeActivity (custom fields)', () => {
+  it('describes field create, update, archive and delete', () => {
+    expect(describeActivity(row('field.created', { name: 'Severity', type: 'multi_choice' }))).toBe('created multi-choice field "Severity"');
+    expect(describeActivity(row('field.updated', { name: 'Severity', changed: ['name', 'onCard'] }))).toBe(
+      'updated field "Severity" (name, onCard)',
+    );
+    expect(describeActivity(row('field.updated', { name: 'Severity', changed: ['archived'], archived: true }))).toBe('archived field "Severity"');
+    expect(describeActivity(row('field.updated', { name: 'Severity', changed: ['archived'], archived: false }))).toBe('unarchived field "Severity"');
+    expect(describeActivity(row('field.updated', { name: 'Severity', changed: ['options'], removedOptions: 2, detachedTasks: 3 }))).toBe(
+      'updated field "Severity" (options); removed 2 options, cleared 3 tasks',
+    );
+    expect(describeActivity(row('field.deleted', { name: 'Severity', type: 'choice', valueCount: 4 }))).toBe('deleted field "Severity" and 4 values');
+    expect(describeActivity(row('field.deleted', { name: 'Severity', type: 'choice', valueCount: 0 }))).toBe('deleted field "Severity"');
+  });
+
+  it('describes a task.updated fields diff', () => {
+    expect(
+      describeActivity(row('task.updated', { changed: ['fields'], fields: { Severity: { from: null, to: 'high' }, Due: { from: '2026-10-01', to: null } } })),
+    ).toBe('set Severity to high, cleared Due');
+    expect(describeActivity(row('task.updated', { changed: ['title', 'fields'], fields: { Areas: { from: [], to: ['api', 'ui'] } } }))).toBe(
+      'updated task (title); set Areas to api, ui',
+    );
+    expect(describeActivity(row('task.updated', { changed: ['labels', 'fields'], labels: { added: ['a'], removed: [] }, fields: { Done: { from: null, to: true } } }))).toBe(
+      'added label "a"; set Done to Yes',
+    );
+  });
+});

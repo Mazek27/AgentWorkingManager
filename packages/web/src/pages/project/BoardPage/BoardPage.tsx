@@ -10,7 +10,7 @@ import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
 import { FilteredSummary } from '@/components/tasks/FilteredSummary';
-import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
+import { FieldDefsContext, MilestoneNamesContext, NO_FIELDS } from '@/components/tasks/TaskChips';
 import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
 import { ViewBar } from '@/components/views/ViewBar';
@@ -84,6 +84,7 @@ function LiveBoard() {
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
+      <FieldDefsContext.Provider value={pt.fields.data ?? NO_FIELDS}>
       <div className="flex flex-col gap-[18px]">
         <ViewBar projectId={projectId} tab="board" />
         <BoardFilters
@@ -92,6 +93,7 @@ function LiveBoard() {
           agents={agents}
           milestones={pt.milestones.data ?? []}
           labels={pt.labels.data ?? []}
+          fields={pt.fields.data}
           epics={pt.epics}
           onChange={changeFilters}
           trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
@@ -154,6 +156,7 @@ function LiveBoard() {
 
         <ArchiveDoneDialog projectId={projectId} count={pt.archivableCount} {...archive.dialogProps} />
       </div>
+      </FieldDefsContext.Provider>
     </MilestoneNamesContext.Provider>
   );
 }
