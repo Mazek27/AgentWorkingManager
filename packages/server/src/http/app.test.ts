@@ -1622,6 +1622,24 @@ describe('project notes over REST', () => {
 describe('task templates over REST', () => {
   type Tpl = { id: string; projectId: string; name: string; description: string | null; subtasks: string[] };
 
+  it('templates accept object steps on POST and PATCH and return steps', async () => {
+    const p = await createProject();
+    const res = await app.request(
+      `/api/projects/${p.id}/templates`,
+      json('POST', { name: 'rich', subtasks: ['Plain', { title: 'Build', estimate: 'M', model: 'sonnet' }] }),
+    );
+    expect(res.status).toBe(201);
+    const t = (await res.json()) as Tpl & { steps: unknown[] };
+    expect(t.subtasks).toEqual(['Plain', 'Build']);
+    expect(t.steps).toEqual([
+      { title: 'Plain', estimate: null, model: null },
+      { title: 'Build', estimate: 'M', model: 'sonnet' },
+    ]);
+    const patched = await app.request(`/api/templates/${t.id}`, json('PATCH', { subtasks: [{ title: 'Build', model: 'haiku' }] }));
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({ subtasks: ['Build'], steps: [{ title: 'Build', estimate: null, model: 'haiku' }] });
+  });
+
   it('templates CRUD: 201, 409 duplicate, PATCH rename conflict 409, DELETE 204, 404 unknown', async () => {
     const p = await createProject();
     expect(await (await app.request(`/api/projects/${p.id}/templates`)).json()).toEqual([]);

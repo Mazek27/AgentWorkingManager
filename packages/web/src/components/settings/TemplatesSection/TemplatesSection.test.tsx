@@ -10,6 +10,7 @@ const template = (id: string, name: string, subtasks: string[], extra: Partial<T
   name,
   description: null,
   subtasks,
+  steps: subtasks.map((title) => ({ title, estimate: null, model: null })),
   labels: [],
   taskDescription: null,
   criteria: [],
@@ -21,6 +22,14 @@ const template = (id: string, name: string, subtasks: string[], extra: Partial<T
 });
 
 describe('TemplatesSection', () => {
+  it('lists steps with model and estimate chips when set', () => {
+    const t = template('t1', 'feature', ['Run tests'], { steps: [{ title: 'Run tests', estimate: 'M', model: 'opus' }] });
+    const html = renderStatic(<TemplatesSection projectId="p1" />, { data: [[keys.templates('p1'), [t]]] });
+    expect(html).toContain('Run tests');
+    expect(html).toContain('opus');
+    expect(html).toContain('est M');
+  });
+
   it('is the #templates card with the New template action and a loading state', () => {
     const html = renderStatic(<TemplatesSection projectId="p1" />);
     expect(html).toContain('<section id="templates"');
