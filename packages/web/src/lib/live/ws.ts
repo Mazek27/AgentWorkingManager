@@ -191,16 +191,16 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
           backoff.reset();
           helloSeq = msg.seq;
           const sameInstance = resumed && msg.instanceId === instanceId;
-          if (!sameInstance) {
-            seq = msg.seq;
-            // A new server process (the other blue/green colour) or a reconnect without a cursor: replay impossible.
-            if (hasConnectedBefore) resync();
-          }
+          const reconnected = hasConnectedBefore;
+          if (!sameInstance) seq = msg.seq;
           instanceId = msg.instanceId;
           hasConnectedBefore = true;
+          // Ready before the resync: its refetch runs synchronously and must find this socket for its reads.
           readySocket = ws;
           options.onHello?.(msg);
           handlers.onStatus('open');
+          // A new server process (the other blue/green colour) or a reconnect without a cursor: replay impossible.
+          if (!sameInstance && reconnected) resync();
           break;
         }
         case 'event':
@@ -280,6 +280,23 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
       response.catch(() => {});
       send(ws, { type: 'req', id, method: 'GET', path, ...(headers ? { headers } : {}) });
       return { response, cancel: () => void pending.delete(id) };
+    },
+    reconnect() {
+      if (stopped) return;
+      unauthorized = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      stopTimers();
+      const ws = socket;
+      socket = null;
+      try {
+        ws?.close(1000);
+      } catch {
+        // already closed
+      }
+      backoff.reset();
+      // The resume cursor (instanceId / seq) is kept: the new socket sends `resume` and loses no event.
+      open();
     },
     retryNow() {
       if (stopped || socket) return;
