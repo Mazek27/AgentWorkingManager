@@ -99,7 +99,7 @@ describe('Sidebar', () => {
     expect(linkOf(inbox, '/overview')).not.toContain('bg-accent-bg');
   });
 
-  it('shows "N live" on Agents, "+ New project" and the live-updates footer per SSE status', () => {
+  it('shows "N live" on Agents, "+ New project" and the live-updates footer per live status', () => {
     const html = render('/overview', { liveCount: 2 });
     expect(linkOf(html, '/agents')).toContain('2 live');
     expect(linkOf(html, '/?new=1')).toContain('+ New project');

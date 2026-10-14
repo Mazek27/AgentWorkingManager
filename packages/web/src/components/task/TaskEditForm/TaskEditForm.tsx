@@ -12,7 +12,7 @@ import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, buildTaskEditPatch, canSaveDr
 
 /**
  * Edit mode of the task page header: title input + description textarea with Save / Cancel. The draft and the base
- * it is compared against are captured when the form mounts, so an SSE refresh of the task never clobbers the draft.
+ * it is compared against are captured when the form mounts, so a live refresh of the task never clobbers the draft.
  * Esc cancels, Enter in the title saves; an error keeps the form open.
  */
 export function TaskEditForm({ task, onClose }: { task: TaskDetail; onClose: () => void }) {
