@@ -43,7 +43,7 @@ export function OverviewPage() {
     <div className="flex flex-col gap-5">
       <PageHeader title="Overview" subtitle="Agents and open work across all projects." />
       <StatTiles counts={counts} />
-      <ThroughputCard buckets={data.throughput} />
+      <ThroughputCard days={data.throughputDaily} />
 
       <div className="flex flex-wrap items-start gap-5">
         <div className="flex min-w-0 flex-[3_1_520px] flex-col gap-4">
