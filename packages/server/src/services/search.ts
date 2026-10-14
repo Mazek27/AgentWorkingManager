@@ -78,11 +78,25 @@ export const KIND_WEIGHTS: Readonly<Record<SearchKind, number>> = {
  * query to query. Calibrated on live bge-m3 cosines (AWM-397): the top-50 candidates sit at 0.39-0.69, mostly
  * 0.8-0.95 x best; relevant long handoffs go down to ~0.86 x best, while one-word noise (short titles, length bias)
  * sits at 0.85-1.0, so cosine cannot separate them. 0.8-0.88 ranks the same; at 0.9 real answers drop (a rank 1 fell
- * to 27). The gate therefore only demotes the far tail.
+ * to 27). The gate therefore only demotes the far tail; the length bias is handled by {@link SHORT_KNN_ONLY_CHARS}.
  */
 export const SEMANTIC_NEAR_RATIO = 0.8;
 /** Fused-score factor of a far candidate (it stays in the results, below the near ones of a similar score). */
 export const SEMANTIC_FAR_WEIGHT = 0.25;
+/**
+ * Length cut of the short KNN-only factor: a hybrid hit that is not a bm25 candidate (it shares no query word) and
+ * whose indexed text (trimmed title + trimmed body) is shorter than this many characters gets its fused score
+ * multiplied by {@link SHORT_KNN_ONLY_WEIGHT}. Why: bge-m3 has a length bias, a short text gets a high cosine from its
+ * shortness alone (short subtask titles sit at 0.85-1.0 x the best cosine, often the best itself), while a long
+ * relevant handoff is diluted down to ~0.86 x, so the cosine gate cannot tell them apart (AWM-397). A short doc
+ * sharing none of the query words is the noise case; long KNN-only docs are the real semantic answers and stay
+ * untouched, and bm25 candidates are exempt (their words back them up). Live eval on the 10 AWM-397 paraphrase queries
+ * (AWM-411): no query regressed, MAP@20 .390 -> .450 (MRR .771 -> .773), flat over weights 0.4-0.6 and cuts 100-200;
+ * halving KNN-only docs of any length instead makes the cross-lingual query worse.
+ */
+export const SHORT_KNN_ONLY_CHARS = 150;
+/** Fused-score factor of a short KNN-only hit (see {@link SHORT_KNN_ONLY_CHARS}); stacks with the far factor. */
+export const SHORT_KNN_ONLY_WEIGHT = 0.5;
 /** Characters of the body shown as the snippet of a hit found only by the vector search (no match to highlight). */
 export const PLAIN_SNIPPET_CHARS = 200;
 
@@ -321,7 +335,11 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
    * Semantic gate: a candidate whose query cosine is below {@link SEMANTIC_NEAR_RATIO} times the best candidate's is
    * "far" and its score is multiplied by {@link SEMANTIC_FAR_WEIGHT}, so a doc that only shares a common word with the
    * query no longer outranks the docs that mean the same (only the far tail: near-ratio noise is not separable by
-   * cosine); a doc that holds every word of the query (any doc for a one-word query) or has no vector yet is never far. Each hit with a vector carries its query `cosine`. A hit found only by the vectors gets its plain title and the start of its body as the snippet.
+   * cosine); a doc that holds every word of the query (any doc for a one-word query) or has no vector yet is never far.
+   * Length bias: a hit found only by the vectors whose title + body is shorter than {@link SHORT_KNN_ONLY_CHARS} is
+   * multiplied by {@link SHORT_KNN_ONLY_WEIGHT} (bge-m3 rates short texts close to anything), on top of the far factor.
+   * Each hit with a vector carries its query `cosine`. A hit found only by the vectors gets its plain title and the
+   * start of its body as the snippet.
    * Falls back to {@link search} (`mode: 'fts'`) when there is no query vector or the vector query fails; never throws
    * because of sqlite-vec or the embedder. `opts.anyWordFallback`: that fallback ORs the words (`search` with
    * `anyWord`) instead of ANDing them, for long free-text queries such as `related`.
@@ -382,10 +400,17 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
           });
         add(fts, false); // FTS first: a doc found by both keeps its highlighted title and snippet
         add(knnRows, true);
+        // KNN-only (`plain`: not a bm25 candidate) rows still hold the raw title and the full body here.
+        const shortKnnOnly = (e: { row: HitRow; plain: boolean }) =>
+          e.plain && e.row.title.trim().length + e.row.snippet.trim().length < SHORT_KNN_ONLY_CHARS;
         const hits = [...scored.values()]
           .map((e) => ({
             ...e,
-            score: e.rrf * (KIND_WEIGHTS[e.row.kind] ?? 0.5) * (isFar(docKey(e.row)) ? SEMANTIC_FAR_WEIGHT : 1),
+            score:
+              e.rrf *
+              (KIND_WEIGHTS[e.row.kind] ?? 0.5) *
+              (isFar(docKey(e.row)) ? SEMANTIC_FAR_WEIGHT : 1) *
+              (shortKnnOnly(e) ? SHORT_KNN_ONLY_WEIGHT : 1),
           }))
           .sort((a, b) => b.score - a.score || a.order - b.order)
           .map(({ row, plain, score }): SearchHit => {
