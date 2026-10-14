@@ -281,6 +281,23 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
       send(ws, { type: 'req', id, method: 'GET', path, ...(headers ? { headers } : {}) });
       return { response, cancel: () => void pending.delete(id) };
     },
+    reconnect() {
+      if (stopped) return;
+      unauthorized = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      stopTimers();
+      const ws = socket;
+      socket = null;
+      try {
+        ws?.close(1000);
+      } catch {
+        // already closed
+      }
+      backoff.reset();
+      // The resume cursor (instanceId / seq) is kept: the new socket sends `resume` and loses no event.
+      open();
+    },
     retryNow() {
       if (stopped || socket) return;
       unauthorized = false;
