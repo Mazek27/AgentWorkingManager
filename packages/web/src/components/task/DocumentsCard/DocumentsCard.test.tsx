@@ -3,7 +3,7 @@ import type { DocumentMeta, DocumentVersionMeta, TaskDetail, TaskDocument } from
 import { keys } from '@/api/keys';
 import { documentUrl } from '@/api/queries';
 import { renderStatic } from '@/test/renderStatic';
-import { documentType } from './DocumentRow';
+import { documentType, supersededDocumentIds } from './DocumentRow';
 import { DocumentPreview, versionOptions } from './DocumentPreview';
 import { documentMetaText } from './DocumentRow';
 import { DocumentsCard, deleteDocumentText } from './DocumentsCard';
@@ -67,6 +67,16 @@ describe('DocumentsCard', () => {
     expect(renderStatic(<DocumentsCard task={task([])} now={NOW} />)).toBe('');
   });
 
+  it('greys out an older upload of the same name on another target with a muted Meta superseded chip', () => {
+    const older = doc({ id: 'd2', subtaskId: 's1', version: 1, updatedAt: '2026-10-08T09:00:00.000Z' });
+    const html = renderStatic(<DocumentsCard task={task([doc(), older, doc({ id: 'd3', name: 'plan.md' })])} now={NOW} />);
+    expect(html.match(/>superseded<\/span>/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-controls="doc-d2-preview"[^>]*>spec\.md<\/button>[\s\S]*?superseded<\/span>/);
+    expect(html).toContain('opacity-70');
+    expect(html).toMatch(/bg-chip text-muted"[^>]*data-tip="A newer upload of spec\.md is attached to this task">superseded</);
+    expect(renderStatic(<DocumentsCard task={task([doc(), doc({ id: 'd3', name: 'plan.md' })])} now={NOW} />)).not.toContain('superseded');
+  });
+
   it('formats the meta line, the delete text and the document URLs', () => {
     expect(documentMetaText(doc())).toBe('v3 · 1.5 KB · alice');
     expect(documentMetaText(doc({ agentId: null, agentName: null, userId: 'u1', userName: 'Karol' }))).toBe('v3 · 1.5 KB · Karol');
@@ -74,6 +84,19 @@ describe('DocumentsCard', () => {
     expect(documentUrl('d 1')).toBe('/api/documents/d%201');
     expect(documentUrl('d1', 2)).toBe('/api/documents/d1?version=2');
     expect(documentUrl('d1', 2, true)).toBe('/api/documents/d1?version=2&raw=1');
+  });
+});
+
+describe('supersededDocumentIds', () => {
+  it('keeps the newest upload per name (updatedAt, then version) and marks the rest', () => {
+    const a = doc({ id: 'a', updatedAt: '2026-10-08T10:00:00.000Z' });
+    const b = doc({ id: 'b', subtaskId: 's1', updatedAt: '2026-10-08T11:00:00.000Z' });
+    const c = doc({ id: 'c', name: 'plan.md' });
+    expect([...supersededDocumentIds([a, b, c])]).toEqual(['a']);
+    const tieOld = doc({ id: 'x', version: 1 });
+    const tieNew = doc({ id: 'y', subtaskId: 's1', version: 2 });
+    expect([...supersededDocumentIds([tieNew, tieOld])]).toEqual(['x']);
+    expect(supersededDocumentIds([c]).size).toBe(0);
   });
 });
 
@@ -102,6 +125,15 @@ describe('DocumentPreview', () => {
     expect(html).toContain('v3 · current');
     expect(html).toContain('Rendered');
     expect(html).toContain('Spec body');
+    expect(html).not.toContain('superseded');
+  });
+
+  it('marks an older picked version superseded', () => {
+    const html = renderStatic(<DocumentPreview id="p" doc={doc()} version={2} now={NOW} onPickVersion={() => {}} />, {
+      data: [[keys.documentVersions('t1', 'd1'), versions]],
+    });
+    expect(html).toContain('data-tip="v3 is the current version"');
+    expect(html).toContain('>superseded</span>');
   });
 
   it('shows no version picker for a first version and a loading line before the content arrives', () => {
