@@ -65,10 +65,10 @@ export function TaskListRow({
         />
       )}
       {reorderable ? (
-        <DragHandle className="-ml-1 py-0.5 text-dot-idle" />
+        <DragHandle className="-ml-1 py-0.5" />
       ) : (
         <Tip content={reorderHint}>
-          <span aria-hidden="true" className="-ml-1 select-none px-1 py-0.5 text-dot-idle opacity-50">
+          <span aria-hidden="true" className="-ml-1 select-none px-1 py-0.5 text-muted opacity-40">
             {'⠿'}
           </span>
         </Tip>
