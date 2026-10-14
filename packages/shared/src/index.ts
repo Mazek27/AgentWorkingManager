@@ -4948,6 +4948,8 @@ export const TIMELINE_MAX_ROWS = 20_000;
 export const TIMELINE_GAP_MIN_MAX = 120;
 /** At most this many task ids per timeline session (most recent first). */
 export const TIMELINE_SESSION_TASKS_MAX = 10;
+/** At most this many segments per timeline session; older ones are folded into one leading `taskId: null` segment. */
+export const TIMELINE_SESSION_SEGMENTS_MAX = 50;
 
 /** `GET /api/projects/:id/timeline` query; see `resolveTimelineWindow` for the defaults and limits. */
 export const TimelineQuery = z.object({
@@ -4975,6 +4977,33 @@ export function resolveTimelineWindow(
   return { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
 }
 
+/**
+ * A part of a session spent on one task: starts at the first row naming a task other than the previous segment's (rows
+ * without a task join the current segment, leading ones the first task segment) and ends where the next one starts.
+ */
+export const TimelineSegmentSchema = z.object({
+  /** null: a session without task rows, or the older segments folded together over TIMELINE_SESSION_SEGMENTS_MAX. */
+  taskId: Id.nullable(),
+  start: Timestamp,
+  end: Timestamp,
+  eventCount: z.number().int().nonnegative(),
+});
+export type TimelineSegment = z.infer<typeof TimelineSegmentSchema>;
+
+/** Measured subtask effort attributed to a session (CONTRACT "Session timeline", Effort). */
+export const TimelineSessionEffortSchema = z.object({
+  /** Measured subtasks. */
+  steps: z.number().int().positive(),
+  seconds: z.number().int().nonnegative(),
+  /** Token sums over the measurements that have the count. */
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  cacheReadTokens: z.number().int().nonnegative(),
+  /** The model with the most output tokens; null when no measurement names one. */
+  model: z.string().nullable(),
+});
+export type TimelineSessionEffort = z.infer<typeof TimelineSessionEffortSchema>;
+
 /** One bar: consecutive activity rows of one actor with no gap over `gapMs`, clipped to the window. */
 export const TimelineSessionSchema = z.object({
   start: Timestamp,
@@ -4985,6 +5014,10 @@ export const TimelineSessionSchema = z.object({
   eventCount: z.number().int().positive(),
   /** Distinct tasks touched, most recent first, at most TIMELINE_SESSION_TASKS_MAX. */
   taskIds: z.array(Id),
+  /** Per-task segments tiling the session, oldest first, at most TIMELINE_SESSION_SEGMENTS_MAX (absent from older servers). */
+  segments: z.array(TimelineSegmentSchema).optional(),
+  /** Measured subtask effort of the session; null when nothing was measured in it (absent from older servers). */
+  effort: TimelineSessionEffortSchema.nullable().optional(),
 });
 export type TimelineSession = z.infer<typeof TimelineSessionSchema>;
 
@@ -5001,6 +5034,17 @@ export const TimelineMarkerSchema = z.object({
 });
 export type TimelineMarker = z.infer<typeof TimelineMarkerSchema>;
 
+/** A question the lane's agent asked, from asked until answered / cancelled, clipped to the window. */
+export const TimelineWaitingSchema = z.object({
+  questionId: Id,
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  start: Timestamp,
+  /** null while the question is still open and the window reaches now (the UI runs it to now). */
+  end: Timestamp.nullable(),
+});
+export type TimelineWaiting = z.infer<typeof TimelineWaitingSchema>;
+
 /** One row of the chart: an agent, or the UI pseudo agent (`agentId: null`, METRICS_UI_AGENT_NAME). */
 export const TimelineLaneSchema = z.object({
   agentId: Id.nullable(),
@@ -5015,6 +5059,10 @@ export const TimelineLaneSchema = z.object({
   sessions: z.array(TimelineSessionSchema),
   /** Oldest first. */
   markers: z.array(TimelineMarkerSchema),
+  /** Waiting-on-human spans (questions the agent asked), oldest first (absent from older servers). */
+  waiting: z.array(TimelineWaitingSchema).optional(),
+  /** The agent has at least one open question now (absent from older servers). */
+  waitingOnHuman: z.boolean().optional(),
 });
 export type TimelineLane = z.infer<typeof TimelineLaneSchema>;
 
