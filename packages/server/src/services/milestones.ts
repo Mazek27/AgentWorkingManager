@@ -253,23 +253,18 @@ export function createMilestonesService(
     /** Milestones of the project ordered by name, with live task counts; NotFoundError for an unknown project. */
     list,
 
-    /** One page of `list` (same order) and the project's milestone `total` (CONTRACT "Pagination"). */
+    /**
+     * One page of `list` with the completed milestones (tasks, all done) moved last, name order kept within each
+     * group, and the project's milestone `total` (CONTRACT "Pagination").
+     */
     page(projectId: string, query: MilestonesPageQuery): MilestonesPage {
-      deps.projects.mustGet(projectId);
-      const total = db.select({ n: count() }).from(milestones).where(eq(milestones.projectId, projectId)).get()?.n ?? 0;
-      const rows = db
-        .select()
-        .from(milestones)
-        .where(eq(milestones.projectId, projectId))
-        .orderBy(asc(milestones.name), asc(milestones.id))
-        .limit(query.limit)
-        .offset(query.offset)
-        .all();
-      const counts = rows.length > 0 ? countsOf(projectId) : new Map<string, MilestoneTaskCounts>();
+      const all = list(projectId);
+      const completed = (m: MilestoneWithCounts) => m.taskCounts.total > 0 && m.taskCounts.done === m.taskCounts.total;
+      const ordered = [...all.filter((m) => !completed(m)), ...all.filter(completed)];
+      const rows = ordered.slice(query.offset, query.offset + query.limit);
       const nowMs = Date.now();
       return {
-        items: rows.map((m) => {
-          const taskCounts = counts.get(m.id) ?? emptyCounts();
+        items: rows.map(({ taskCounts, ...m }) => {
           // Forecast only for milestones that show a risk chip: due date and open work.
           let forecast: MilestoneForecastSummary | null = null;
           if (m.dueDate !== null && taskCounts.done < taskCounts.total) {
@@ -278,7 +273,7 @@ export function createMilestonesService(
           }
           return { ...m, taskCounts, forecast };
         }),
-        total,
+        total: all.length,
       };
     },
     /** Burn-down + ETA + risk of one milestone; NotFoundError for an unknown id. */
