@@ -91,7 +91,7 @@ function Row({
         <div className="min-w-0 flex-1 truncate text-sm font-medium">{item.project.name}</div>
       ) : item.type === 'agent' ? (
         <>
-          <Icon name="agents" className="mt-0.5 size-3 shrink-0 text-muted" />
+          <Icon name="person" className="mt-0.5 shrink-0 text-muted" />
           <div className="min-w-0 flex-1 truncate text-sm font-medium">{item.agent.name}</div>
           <div className="flex shrink-0 items-center gap-1.5 text-xs font-semibold">
             <AgentDot agent={item.agent} now={now} />

@@ -34,7 +34,7 @@ describe('AgentsCard', () => {
     expect(html).toContain('1d 17h');
     expect(html).toContain('You (UI)');
     expect(html).toContain('font-semibold');
-    expect(html.split('<details')[0]).not.toContain('<table');
+    expect(html.split('data-slot="collapsible"')[0]).not.toContain('<table');
   });
 
   it('shows gone for a removed agent, whatever its stale state, and nothing for the UI row', () => {
@@ -58,8 +58,8 @@ describe('AgentsCard', () => {
         now={NOW}
       />,
     );
-    const details = html.slice(html.indexOf('<details'));
-    expect(details).toContain('<summary');
+    const details = html.slice(html.indexOf('data-slot="collapsible"'));
+    expect(details).toContain('data-slot="collapsible-trigger"');
     for (const h of ['Sessions', 'Longest', 'Open', 'Done', 'Completed']) expect(details).toContain(`>${h}<`);
     expect(details).toContain('9 / 40');
     expect(details).toContain('3h 00m');
@@ -68,7 +68,7 @@ describe('AgentsCard', () => {
 
   it('leaves the state empty for an unknown agent', () => {
     const html = renderStatic(<AgentsCard agents={[agent({ agentId: 'zz' })]} projectAgents={[live]} now={NOW} />);
-    expect(html.split('<details')[0]).not.toContain('data-state="live"');
+    expect(html.split('data-slot="collapsible"')[0]).not.toContain('data-state="live"');
     expect(html).toContain('w-[62px]');
   });
 
