@@ -4643,6 +4643,19 @@ export const ThroughputWeekSchema = z.object({
 });
 export type ThroughputWeek = z.infer<typeof ThroughputWeekSchema>;
 
+/** Number of daily buckets of the Overview throughput card (`Overview.throughputDaily`). */
+export const OVERVIEW_THROUGHPUT_DAYS = 7;
+
+/** One UTC day of completed tasks (`Overview.throughputDaily`). */
+export const ThroughputDaySchema = z.object({
+  /** The UTC day, `YYYY-MM-DD`. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  completed: z.number().int().nonnegative(),
+  /** True for today (unfinished day). */
+  partial: z.boolean(),
+});
+export type ThroughputDay = z.infer<typeof ThroughputDaySchema>;
+
 /** Weekly created/completed buckets of a project, oldest first (CONTRACT "Metrics"). */
 export const ProjectThroughputSchema = z.object({
   weeks: z.number().int().positive(),
@@ -4673,6 +4686,11 @@ export const OverviewSchema = z.object({
   tasks: z.array(OverviewTaskSchema),
   /** Created vs completed tasks per week over all projects, oldest first (METRICS_THROUGHPUT_WEEKS_DEFAULT weeks). */
   throughput: z.array(ThroughputWeekSchema),
+  /**
+   * Completed tasks per UTC day, same rule as `throughput.completed`: exactly OVERVIEW_THROUGHPUT_DAYS zero-filled days,
+   * oldest first, today last with `partial: true`. Optional so older payloads still parse; absent in `view=summary`.
+   */
+  throughputDaily: z.array(ThroughputDaySchema).optional(),
 });
 export type Overview = z.infer<typeof OverviewSchema>;
 
