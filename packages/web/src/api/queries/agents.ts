@@ -15,11 +15,16 @@ export function useAgents(opts: { includeRemoved?: boolean } = {}) {
   });
 }
 
-/** The project's agents; `enabled` false skips the request (tabs that do not use them). */
-export function useProjectAgents(projectId: string, enabled = true) {
+/**
+ * The project's agents; `enabled` false skips the request (tabs that do not use them). `includeRemoved` also returns
+ * the agents removed by the project's cleanup (Metrics: actors in the history still need a state).
+ */
+export function useProjectAgents(projectId: string, enabled = true, opts: { includeRemoved?: boolean } = {}) {
+  const includeRemoved = opts.includeRemoved === true;
+  const url = `/api/projects/${encodeURIComponent(projectId)}/agents`;
   return useQuery({
-    queryKey: keys.agentsFor(projectId),
-    queryFn: () => apiFetch<Agent[]>(`/api/projects/${encodeURIComponent(projectId)}/agents`),
+    queryKey: includeRemoved ? keys.agentsForWithRemoved(projectId) : keys.agentsFor(projectId),
+    queryFn: () => apiFetch<Agent[]>(includeRemoved ? `${url}?includeRemoved=true` : url),
     enabled,
   });
 }

@@ -337,7 +337,7 @@ function backfillTemplateSteps(sqlite: BetterSqlite3.Database): void {
   }
 }
 
-/** The columns of `task_templates` kept by migration 0066, in table order (every column but `subtasks`). */
+/** The columns of `task_templates` kept by migration 0070, in table order (every column but `subtasks`). */
 const TEMPLATE_COLUMNS_V2 = [
   'id',
   'project_id',
@@ -354,7 +354,7 @@ const TEMPLATE_COLUMNS_V2 = [
 ] as const;
 
 /**
- * Migration 0066: rebuilds `task_templates` without `subtasks` and with `steps TEXT NOT NULL DEFAULT '[]'`. First runs
+ * Migration 0070: rebuilds `task_templates` without `subtasks` and with `steps TEXT NOT NULL DEFAULT '[]'`. First runs
  * the 0064 backfill again (a DB that skipped it, or a row an old colour wrote since), then writes `'[]'` to any row
  * whose `steps` is still not a JSON array (its `subtasks` were unusable too), so the NOT NULL copy cannot fail. The new
  * table is written out explicitly (constraints, defaults and the projects FK as before, minus `subtasks`); rows are
@@ -1544,6 +1544,65 @@ ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
 `,
   },
   {
+    // Worker run exit code (CONTRACT "Workers"): the Claude session's process exit code, stored with the outcome; NULL =
+    // unknown (open, killed, no session, older row). Additive (expand-safe): a nullable column an old server ignores.
+    id: '0066_worker_run_exit_code',
+    sql: `
+ALTER TABLE worker_runs ADD COLUMN exit_code INTEGER;
+`,
+  },
+  {
+    // Decision votes (CONTRACT "Decision log", Votes): one changeable for/against vote per voter on a proposed
+    // decision. Voter = an agent (`agent` + agentId) or a user (`user` + user id; the anonymous UI owner is `ui`); the
+    // name is denormalised like activity. Removed with its decision or project (cascade). Additive (expand-safe): a new
+    // table only, no backfill; the previous colour ignores it during a blue/green deploy.
+    id: '0067_decision_votes',
+    sql: `
+CREATE TABLE IF NOT EXISTS decision_votes (
+  id TEXT PRIMARY KEY,
+  decision_id TEXT NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  voter_kind TEXT NOT NULL CHECK (voter_kind IN ('agent', 'user')),
+  voter_id TEXT NOT NULL,
+  voter_name TEXT,
+  vote TEXT NOT NULL CHECK (vote IN ('for', 'against')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS decision_votes_voter_uq ON decision_votes(decision_id, voter_kind, voter_id);
+CREATE INDEX IF NOT EXISTS decision_votes_decision_idx ON decision_votes(decision_id);
+`,
+  },
+  {
+    // Question kind (CONTRACT "Questions"): what the agent needs from the human (decision | approval | info | blocker).
+    // Nullable, no CHECK (the app validates against QUESTION_KINDS), no backfill. Additive (expand-safe): an old
+    // server ignores the column and its inserts leave it NULL.
+    id: '0068_question_kind',
+    sql: `
+ALTER TABLE questions ADD COLUMN kind TEXT;
+`,
+  },
+  {
+    // Commit metadata (CONTRACT "Commit metadata"): subject / author / time per linked commit, keyed by project and the
+    // stored lowercase SHA (no FK, like pr_statuses). Additive (expand-safe): a new table only; an older server ignores
+    // it. No backfill: add_links (plugin) and the `commit-meta` GitHub job fill it.
+    id: '0069_commit_meta',
+    sql: `
+CREATE TABLE IF NOT EXISTS commit_meta (
+  project_id TEXT NOT NULL,
+  sha TEXT NOT NULL,
+  subject TEXT,
+  author TEXT,
+  author_login TEXT,
+  committed_at TEXT,
+  source TEXT NOT NULL,
+  fetched_at TEXT NOT NULL,
+  error TEXT,
+  PRIMARY KEY (project_id, sha)
+);
+`,
+  },
+  {
     // Drop template subtasks (CONTRACT "Task templates"): the final contract step of 0063 / 0064. `task_templates` is
     // rebuilt without `subtasks` and with `steps TEXT NOT NULL DEFAULT '[]'` (SQLite cannot drop a NOT NULL column in
     // place); rows, the other columns byte for byte, the unique (project_id, name) index and `schedules.template_id`
@@ -1552,7 +1611,7 @@ ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
     // this migration still writes `subtasks`, so its inserts fail on the new table. Needs a planned stop/start deploy
     // (the old colour must not run on the migrated DB, and a rollback to an older image is not possible without a
     // backup restore). Idempotent: a DB without `subtasks` is left as it is.
-    id: '0066_template_drop_subtasks',
+    id: '0070_template_drop_subtasks',
     sql: '',
     run: dropTemplateSubtasks,
     foreignKeysOff: true,

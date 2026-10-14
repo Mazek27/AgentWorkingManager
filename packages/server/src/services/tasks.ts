@@ -58,6 +58,8 @@ import {
   formatTaskKey,
   parsePrUrl,
   parseTaskKey,
+  shaMatches,
+  type CommitMetaSource,
 } from '@awm/shared';
 import {
   decisions,
@@ -138,6 +140,8 @@ import {
   taskIndexOf,
   taskLinksOf,
   prStatusesOf,
+  commitMetaOf,
+  upsertCommitMeta,
 } from './task-queries.js';
 
 /**
@@ -160,7 +164,16 @@ export interface ImportExtras {
   documents?: Array<{ name: string; content: string }>;
   /** Acceptance criteria with their tick state, in order (already validated by the importer); no `criterion.added` rows. */
   criteria?: Array<{ text: string; done: boolean }>;
-  /** `task.created` payload `imported` (the timestamps are not preserved; the originals go here). */
+  /**
+   * `preserveTimestamps` (ISO, validated by the importer): the task's and its subtasks' `createdAt`; `completedAt`
+   * (done tasks only) records `task.created` as `todo` at `createdAt` and a `task.status_changed` todo -> done row at
+   * `completedAt`, so the status replay (Metrics, changelog) sees the real completion. Absent: the import time.
+   */
+  createdAt?: string;
+  completedAt?: string;
+  /** `mapAssignees`: a live agent of the project to assign the task to (open tasks only). */
+  agentId?: string;
+  /** `task.created` payload `imported` (the originals of what is not stored as is; see `createdAt` / `completedAt`). */
   imported: { source: string; originalCreatedAt?: string; originalCompletedAt?: string; externalRef?: string; assignee?: string };
 }
 
@@ -356,6 +369,8 @@ export interface AddLinksOptions {
   at?: string;
   /** Link source of the single PR in `input.prs` (the PR key sync); without it a new PR link is `manual`. */
   prSource?: PrSourceInput;
+  /** Source of `input.commitMeta` rows: `plugin` for REST (the plugin's hook / outbox), `manual` (default) for MCP. */
+  commitMetaSource?: Exclude<CommitMetaSource, 'github'>;
 }
 
 export interface GetTaskOptions {
@@ -638,9 +653,18 @@ export function createTasksService(
       prs: prs.next,
       added,
     };
-    if (isEmptyLinks(added) && prs.added.length === 0) return out;
-
     const ts = now();
+    // Commit metadata is not a link: stored even when every commit was already linked (keyed by the stored, longer SHA).
+    const metaRows = (input.commitMeta ?? []).flatMap((m) => {
+      const stored = commits.next.filter((c) => shaMatches(c, m.sha)).sort((a, b) => b.length - a.length)[0];
+      return stored ? [{ sha: stored, subject: m.subject, author: m.author, committedAt: m.committedAt }] : [];
+    });
+    const metaChanged = upsertCommitMeta(db, task.projectId, metaRows, opts.commitMetaSource ?? 'manual', ts).length > 0;
+    if (isEmptyLinks(added) && prs.added.length === 0) {
+      if (metaChanged) ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
+      return out;
+    }
+
     if (sub) {
       db.update(subtasks)
         .set({ files: files.next, commits: commits.next, updatedAt: subtaskStamp(sub.updatedAt, opts.at, ts) })
@@ -719,6 +743,7 @@ export function createTasksService(
       ...links,
       prSources: prSourcesOf(db, id, links.prs),
       prStatuses: prStatusesOf(db, links.prs),
+      commitMeta: commitMetaOf(db, task.projectId, [...new Set([...links.commits, ...subs.flatMap((x) => x.commits)])]),
       subtasks: subs,
       criteria: criteriaOf(db, id),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
@@ -1309,6 +1334,9 @@ export function createTasksService(
     const author = extras ? authorOf(db, actorId ? { agentId: actorId } : undefined) : null;
     const status = input.status ?? 'todo';
     const number = nextTaskNumber(project.id);
+    // Preserved history of an imported task (`ImportExtras.createdAt` / `completedAt`); otherwise the insert time.
+    const createdAt = extras?.createdAt ?? ts;
+    const completedAt = extras?.completedAt !== undefined && status === 'done' ? extras.completedAt : null;
     const task = db
       .insert(tasks)
       .values({
@@ -1318,11 +1346,11 @@ export function createTasksService(
         // The task's own description wins (an empty string counts as given); the template's only fills a gap.
         description: input.description ?? template?.taskDescription ?? null,
         status,
-        assignedAgentId: input.agentId ?? null,
+        assignedAgentId: input.agentId ?? extras?.agentId ?? null,
         notes: extras?.notes || null,
         position,
-        createdAt: ts,
-        updatedAt: ts,
+        createdAt,
+        updatedAt: completedAt ?? createdAt,
         dodCheck: dod.length > 0 ? dodCheckOf(dod, [], ts) : null,
         externalRef: opts.externalRef ?? null,
         milestoneId,
@@ -1360,12 +1388,14 @@ export function createTasksService(
       {
         ...base,
         type: 'task.created',
+        ...(extras?.createdAt !== undefined ? { createdAt } : {}),
         payload: {
           title: task.title,
           ...(project.key ? { key: formatTaskKey(project.key, number) } : {}),
           subtaskCount: steps.length,
           ...(criteriaItems.length > 0 ? { criteriaCount: criteriaItems.length } : {}),
-          status: task.status,
+          // A preserved completion: created as todo, done at `completedAt` (the row below).
+          status: completedAt !== null ? 'todo' : task.status,
           priority: task.priority,
           ...(task.estimate !== null ? { estimate: task.estimate } : {}),
           ...(task.parentId !== null ? { parentId: task.parentId } : {}),
@@ -1383,6 +1413,12 @@ export function createTasksService(
       },
       { emit: opts.emit },
     );
+    if (completedAt !== null) {
+      deps.activity.record(
+        { ...base, type: 'task.status_changed', createdAt: completedAt, payload: { from: 'todo', to: 'done', imported: true } },
+        { emit: opts.emit },
+      );
+    }
     const subtaskIds = steps.map(({ title, estimate, model }, i) => {
       const x = extras?.subtasks?.[i];
       const sub = db
@@ -1394,8 +1430,8 @@ export function createTasksService(
           status: x?.status ?? 'todo',
           notes: x?.notes || null,
           position: i + 1,
-          createdAt: ts,
-          updatedAt: ts,
+          createdAt,
+          updatedAt: createdAt,
           estimate,
           model,
           ...(x?.files?.length ? { files: mergeFiles([], x.files, root).next.slice(0, LINK_LIMITS.filesPerEntity) } : {}),
@@ -1404,7 +1440,13 @@ export function createTasksService(
         .returning()
         .get();
       deps.activity.record(
-        { ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status, ...(estimate !== null ? { estimate } : {}), ...(model !== null ? { model } : {}) } },
+        {
+          ...base,
+          subtaskId: sub.id,
+          type: 'subtask.created',
+          ...(extras?.createdAt !== undefined ? { createdAt } : {}),
+          payload: { title, status: sub.status, ...(estimate !== null ? { estimate } : {}), ...(model !== null ? { model } : {}) },
+        },
         { emit: false },
       );
       return sub.id;

@@ -462,6 +462,24 @@ describe('tasks', () => {
     expect(trashed).not.toHaveProperty('notes');
   });
 
+  it('list items carry hasHandoff: true once the task has a handoff summary', () => {
+    const { agent, project } = register();
+    const done = svc.tasks.create({ projectId: project.id, title: 'Done', agentId: agent.id }, { agentId: agent.id });
+    svc.tasks.update(
+      done.id,
+      { status: 'done', summary: { changed: 'x', files: [], remaining: '' } },
+      { agentId: agent.id },
+    );
+    svc.tasks.create({ projectId: project.id, title: 'Open' });
+
+    const list = svc.tasks.list(project.id);
+    expect(Object.fromEntries(list.map((t) => [t.title, t.hasHandoff]))).toEqual({ Done: true, Open: false });
+    expect(svc.tasks.page(project.id, { limit: 10 }).items.map((t) => t.hasHandoff)).toEqual([true, false]);
+
+    svc.tasks.delete(done.id, {});
+    expect(svc.tasks.trash(project.id).tasks[0]).toMatchObject({ id: done.id, hasHandoff: true });
+  });
+
   it('emits events only after the transaction commits', () => {
     const { project } = register();
     const inTx: boolean[] = [];
@@ -1629,6 +1647,20 @@ describe('questions', () => {
       subtaskId,
       payload: { questionId: q.id, question: 'Which DB?', options: ['sqlite', 'pg'] },
     });
+  });
+
+  it('ask stores the optional kind (null when omitted) and puts it in the question.asked payload', () => {
+    const { task, actor } = setup();
+    const withKind = svc.questions.ask(task.id, { question: 'Ship it?', kind: 'approval' }, actor);
+    expect(withKind.kind).toBe('approval');
+    const plain = svc.questions.ask(task.id, { question: 'Plain?' }, actor);
+    expect(plain.kind).toBeNull();
+    const detail = svc.tasks.get(task.id)!;
+    expect(detail.questions.find((q) => q.id === withKind.id)?.kind).toBe('approval');
+    expect(detail.questions.find((q) => q.id === plain.id)?.kind).toBeNull();
+    const asked = detail.activity.filter((a) => a.type === 'question.asked');
+    expect(asked.find((a) => a.payload.questionId === withKind.id)?.payload.kind).toBe('approval');
+    expect(asked.find((a) => a.payload.questionId === plain.id)?.payload).not.toHaveProperty('kind');
   });
 
   it('ask validates task, subtask ownership, done task (409) and the open-question cap', () => {

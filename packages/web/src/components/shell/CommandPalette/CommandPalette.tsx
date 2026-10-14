@@ -56,7 +56,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const overview = useOverview();
   const agents = useAgents();
   const hits = q.trim() ? (search.data?.results ?? []) : [];
-  // Alerts and agents come from data the app already has (the search hits carry neither).
+  // Agents come from data the app already has; hits carry their own alert, the overview map is only the fallback for older servers.
   const alertTasks = useMemo(() => new Map((overview.data?.tasks ?? []).map((t) => [t.id, t])), [overview.data]);
   const groups = useMemo(
     () => paletteGroups(matchProjects(projects.data ?? [], q), hits, matchAgents(agents.data ?? [], q)),

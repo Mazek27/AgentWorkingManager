@@ -8,14 +8,16 @@ import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { agentState } from '@/lib/agents/agents';
 import { QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
+import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from '@/lib/questions/kind';
 
 /**
- * An open question to the human, as the task-page question card (spec 3.6): 3px purple stripe, meta line (agent, "asked ..."),
+ * An open question to the human, as the task-page question card (spec 3.6): 3px purple stripe, meta line (agent, "asked ...", kind chip),
  * option buttons, a single-line input + purple Send, Dismiss as a text link.
  */
 export function QuestionCard({
@@ -41,6 +43,7 @@ export function QuestionCard({
     send(text);
   };
   const offline = askerState && askerState !== 'live';
+  const kind = questionKind(question);
   const askerName = asker?.name ?? question.askedByName ?? 'An agent';
   return (
     <section
@@ -54,6 +57,7 @@ export function QuestionCard({
         <span>
           asked <RelativeTime iso={question.createdAt} now={now} />
         </span>
+        {kind && <Badge tone={QUESTION_KIND_TONES[kind]}>{QUESTION_KIND_LABELS[kind]}</Badge>}
       </div>
       {subtaskTitle && <p className="text-[13px] text-muted">on subtask &ldquo;{subtaskTitle}&rdquo;</p>}
       <p className="whitespace-pre-wrap break-words text-sm font-semibold leading-5">{question.question}</p>

@@ -1,4 +1,4 @@
-import { parsePrUrl, type Project, type TaskDetail } from '@awm/shared';
+import { parsePrUrl, shaMatches, type CommitMeta, type Project, type TaskDetail } from '@awm/shared';
 import { useAddLinks, useGithubStatus, useRefreshTaskPrs, useUpdateTask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
@@ -14,7 +14,12 @@ import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
 import { commitLink, removeLinkPatch, removePrPatch, shortSha } from '@/lib/links/links';
+import { shortAgo } from '@/lib/format/time';
 import { prLabel } from '@/lib/links/prs';
+
+function findMeta(metas: CommitMeta[], sha: string): CommitMeta | undefined {
+  return metas.find((m) => m.sha === sha) ?? metas.find((m) => shaMatches(m.sha, sha));
+}
 
 /**
  * "Commits / PRs" of the task itself: one card with a row per commit (short SHA as a mono ring chip, linked to the
@@ -34,6 +39,7 @@ export function CommitsPrsSection({ task, project }: { task: TaskDetail; project
   const canRefresh = statusOn && task.prs.some((u) => parsePrUrl(u) !== null);
   const statuses = new Map((statusOn ? (task.prStatuses ?? []) : []).map((s) => [s.url, s]));
   const sources = new Map((task.prSources ?? []).map((s) => [s.url, s]));
+  const metas = task.commitMeta ?? [];
   const removing = update.isPending || unlinkPr.isPending;
   const empty = task.commits.length === 0 && task.prs.length === 0;
   return (
@@ -62,6 +68,11 @@ export function CommitsPrsSection({ task, project }: { task: TaskDetail; project
         <Card as="ul" className="flex flex-col gap-2.5 px-4 py-3">
           {task.commits.map((sha) => {
             const { href, reason } = commitLink(sha, project);
+            const meta = findMeta(metas, sha);
+            const subject = meta?.subject ?? null;
+            const who = meta?.authorLogin ?? meta?.author ?? null;
+            const when = meta?.committedAt ? shortAgo(meta.committedAt) : null;
+            const byline = [who, when].filter(Boolean).join(' · ');
             return (
               <li key={sha} className="flex items-center gap-2.5 text-[13px]">
                 <Badge mono ring>
@@ -69,10 +80,18 @@ export function CommitsPrsSection({ task, project }: { task: TaskDetail; project
                     {shortSha(sha)}
                   </LinkAnchor>
                 </Badge>
+                {subject !== null && (
+                  <>
+                    <Tip content={subject}>
+                      <span className="min-w-0 flex-1 truncate">{subject}</span>
+                    </Tip>
+                    {byline && <span className="shrink-0 text-xs text-muted">{byline}</span>}
+                  </>
+                )}
                 <RemoveButton
                   label={`Unlink ${sha}`}
                   tip="Unlink"
-                  className="ml-auto text-xs"
+                  className={subject !== null ? 'text-xs' : 'ml-auto text-xs'}
                   disabled={removing}
                   onClick={() => update.mutate({ id: task.id, projectId: task.projectId, patch: removeLinkPatch(task, 'commits', sha) })}
                 />

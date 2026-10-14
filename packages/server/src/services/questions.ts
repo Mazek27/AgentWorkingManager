@@ -154,6 +154,7 @@ export function createQuestionsService(
             askedByAgentId: askedBy,
             question: input.question,
             options: input.options ?? null,
+            kind: input.kind ?? null,
             status: 'open',
             answer: null,
             answeredByAgentId: null,
@@ -176,6 +177,7 @@ export function createQuestionsService(
             questionId: row.id,
             question: row.question,
             options: row.options,
+            ...(row.kind ? { kind: row.kind } : {}),
             ...(toUser ? { toUserId: toUser.id, toUserName: toUser.name } : {}),
           },
         });

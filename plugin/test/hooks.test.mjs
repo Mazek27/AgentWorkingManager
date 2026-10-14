@@ -14,6 +14,7 @@ import {
   agentName,
   api,
   authToken,
+  baseUrl,
   commitMarker,
   commitShaFrom,
   compareVersions,
@@ -361,6 +362,38 @@ describe('api', () => {
       if (prev === undefined) delete process.env.AWM_URL;
       else process.env.AWM_URL = prev;
     }
+  });
+});
+
+describe('baseUrl', () => {
+  /** Runs `fn` with the given AWM_URL / AWM_MCP_URL (unset when undefined), restored after. */
+  function withUrls({ AWM_URL, AWM_MCP_URL }, fn) {
+    const prev = { AWM_URL: process.env.AWM_URL, AWM_MCP_URL: process.env.AWM_MCP_URL };
+    for (const [k, v] of Object.entries({ AWM_URL, AWM_MCP_URL })) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    try {
+      return fn();
+    } finally {
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  }
+
+  it('defaults to 127.0.0.1:4000 when neither variable is set', () => {
+    withUrls({}, () => expect(baseUrl()).toBe('http://127.0.0.1:4000'));
+  });
+
+  it('falls back to AWM_MCP_URL (the .mcp.json endpoint) with its /mcp suffix and trailing slash stripped', () => {
+    withUrls({ AWM_MCP_URL: 'http://192.168.1.20:4000/mcp' }, () => expect(baseUrl()).toBe('http://192.168.1.20:4000'));
+    withUrls({ AWM_MCP_URL: 'http://192.168.1.20:4000/mcp/' }, () => expect(baseUrl()).toBe('http://192.168.1.20:4000'));
+  });
+
+  it('prefers AWM_URL over AWM_MCP_URL', () => {
+    withUrls({ AWM_URL: 'http://hooks:4100/', AWM_MCP_URL: 'http://mcp:4000/mcp' }, () => expect(baseUrl()).toBe('http://hooks:4100'));
   });
 });
 
@@ -2861,6 +2894,12 @@ const GIT_ENV = {
   GIT_CONFIG_GLOBAL: '/dev/null',
 };
 
+/** Expected `commitMeta` entry of a commit in `repo`. */
+function metaOf(repo, sha) {
+  const [subject, author, committedAt] = execFileSync('git', ['-C', repo, 'show', '-s', '--format=%s%n%an%n%aI', sha], { encoding: 'utf8' }).trim().split('\n');
+  return { sha, subject, author, committedAt };
+}
+
 /** A temp repository at `dir`: one commit on `main`, then branch `feature` checked out. Returns git(...args). */
 function gateRepo(dir, { objectFormat } = {}) {
   mkdirSync(dir, { recursive: true });
@@ -3269,10 +3308,24 @@ describe('posttool-links', () => {
     const res = await runHook('posttool-links.mjs', payload('l1'));
     expect(requests).toHaveLength(1);
     expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
-    expect(requests[0].body).toEqual({ commits: [sha], files: ['a.txt', 'src/b.ts'] });
+    expect(requests[0].body).toEqual({ commits: [sha], commitMeta: [metaOf(repo, sha)], files: ['a.txt', 'src/b.ts'] });
     expect(res.json.hookSpecificOutput).toEqual({
       hookEventName: 'PostToolUse',
       additionalContext: `AWM: linked commit ${sha.slice(0, 7)} and 2 file(s) to task #t1 (no add_links needed for it).`,
+    });
+  });
+
+  it('sends subject, author and author date as commitMeta (ISO with offset)', async () => {
+    makeRepo('feat: subject line\n\nbody paragraph\nmore body');
+    writeState('lm1', { agentId: 'a1', taskId: 't1' });
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    await runHook('posttool-links.mjs', payload('lm1'));
+    const [meta] = requests[0].body.commitMeta;
+    expect(meta).toEqual({
+      sha,
+      subject: 'feat: subject line',
+      author: 'Test',
+      committedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d([+-]\d\d:\d\d|Z)$/),
     });
   });
 
@@ -3309,12 +3362,12 @@ describe('posttool-links', () => {
     expect(requests[0].headers['x-awm-agent-id']).toBeUndefined();
   });
 
-  it('a 400 for the files retries with the SHA only; a 404 stays silent; a down server queues the link', async () => {
+  it('a 400 for the files or metadata retries with the SHA only; a 404 stays silent; a down server queues the link', async () => {
     makeRepo();
     writeState('l6', { agentId: 'a1', taskId: 't1' });
-    routes['POST /api/tasks/t1/links'] = (body) => (body.files ? [400, { error: 'bad path' }] : [200, task()]);
+    routes['POST /api/tasks/t1/links'] = (body) => (body.files || body.commitMeta ? [400, { error: 'bad path' }] : [200, task()]);
     const res = await runHook('posttool-links.mjs', payload('l6'));
-    expect(requests.map((r) => Object.keys(r.body).sort().join(','))).toEqual(['commits,files', 'commits']);
+    expect(requests.map((r) => Object.keys(r.body).sort().join(','))).toEqual(['commitMeta,commits,files', 'commits']);
     expect(res.json.hookSpecificOutput.additionalContext).toBe(
       `AWM: linked commit ${sha.slice(0, 7)} to task #t1 (no add_links needed for it).`,
     );
@@ -3336,7 +3389,7 @@ describe('posttool-links', () => {
     const res = await runHook('posttool-links.mjs', payload('l7', { agent_id: 'agent-1', agent_type: 'general-purpose' }));
     expect(requests).toHaveLength(1);
     expect(requests[0].headers['x-awm-agent-id']).toBe('sub1');
-    expect(requests[0].body).toEqual({ subtaskId: 'st1', commits: [sha], files: ['a.txt', 'src/b.ts'] });
+    expect(requests[0].body).toEqual({ subtaskId: 'st1', commits: [sha], commitMeta: [metaOf(repo, sha)], files: ['a.txt', 'src/b.ts'] });
     expect(res.json.hookSpecificOutput.additionalContext).toBe(
       `AWM: linked commit ${sha.slice(0, 7)} and 2 file(s) to subtask #st1 of task #t1 (no add_links needed for it).`,
     );
@@ -3363,7 +3416,7 @@ describe('posttool-links', () => {
       payload('lf1', { hook_event_name: 'PostToolUseFailure', tool_input: { command: 'git commit -am "feat: add files" && git push' }, tool_response: undefined, error, is_interrupt: false }),
     );
     expect(requests).toHaveLength(1);
-    expect(requests[0].body).toEqual({ commits: [sha], files: ['a.txt', 'src/b.ts'] });
+    expect(requests[0].body).toEqual({ commits: [sha], commitMeta: [metaOf(repo, sha)], files: ['a.txt', 'src/b.ts'] });
     expect(res.json.hookSpecificOutput).toEqual({
       hookEventName: 'PostToolUseFailure',
       additionalContext: `AWM: linked commit ${sha.slice(0, 7)} and 2 file(s) to task #t1 (no add_links needed for it).`,
@@ -3710,7 +3763,7 @@ describe('posttool-links task key fallback', () => {
     routes['POST /api/tasks/AWM-12/links'] = () => [200, task()];
     const res = await runHook('posttool-links.mjs', commitPayload('k1'));
     expect(requests.map((r) => r.url)).toEqual(['/api/tasks/AWM-12/links']);
-    expect(requests[0].body).toEqual({ commits: [sha], files: ['a.txt'] });
+    expect(requests[0].body).toEqual({ commits: [sha], commitMeta: [metaOf(repo, sha)], files: ['a.txt'] });
     expect(res.json.hookSpecificOutput.additionalContext).toBe(
       `AWM: linked commit ${sha.slice(0, 7)} and 1 file(s) to task AWM-12 (no add_links needed for it).`,
     );
@@ -3804,7 +3857,7 @@ describe('posttool-links task key fallback', () => {
     expect(requests[0].body).toEqual({ prs: [PR] });
     requests.length = 0;
     await runHook('posttool-links.mjs', commitPayload('s2'));
-    expect(requests[0].body).toEqual({ commits: [sha], files: ['a.txt'] });
+    expect(requests[0].body).toEqual({ commits: [sha], commitMeta: [metaOf(repo, sha)], files: ['a.txt'] });
   });
 
   it('gh pr merge on a key branch sends prSource with prs and commits', async () => {

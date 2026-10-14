@@ -14,7 +14,7 @@ import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { unknownMigrations } from './db/migrate.js';
 import { EventBus } from './events.js';
-import { type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
+import { importBodyMax, type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
 import { startLeaderLease } from './leader.js';
 import { parseMailConfig, redactedSummary } from './mail/config.js';
 import { createMailDispatcher } from './mail/dispatcher.js';
@@ -26,7 +26,7 @@ import { createPushSender, pushChannelAdapter, webPushSend, type PushSender } fr
 import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
-import { dueNotificationsJob, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler } from './scheduler.js';
+import { commitMetaJob, dueNotificationsJob, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler } from './scheduler.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
 import type { WebhookPolicy } from './webhooks/ssrf.js';
@@ -244,6 +244,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     mail: { enabled: mailConfig !== null },
     // Invite mails link to the board's public URL (set once the server listens).
     invites: { publicUrl: () => webhookConfig.publicUrl },
+    // A pulled export is bounded like an uploaded one (CONTRACT "Export and import" -> "Remote import").
+    remoteImport: { maxBytes: importBodyMax(limits) },
   });
   // The server token becomes the bootstrap admin (CONTRACT "Users"); idempotent, so both blue/green colours run it.
   if (auth.token !== null) services.users.ensureBootstrap(auth.token);
@@ -364,6 +366,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
           dueNotificationsJob(services.dueNotifications, opts.quiet ? { log: () => {} } : {}),
           prKeySyncJob(services.prKeySync, opts.quiet ? { log: () => {} } : {}),
           prStatusJob(services.prStatus, opts.quiet ? { log: () => {} } : {}),
+          commitMetaJob(services.commitMeta, opts.quiet ? { log: () => {} } : {}),
         ],
         { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
       ),

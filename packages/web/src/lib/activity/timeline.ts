@@ -202,18 +202,86 @@ export function sessionTaskNotes(
   return new Map([...out].map(([id, { text, tone }]) => [id, { text, tone }]));
 }
 
-export type LaneState = 'live' | 'idle' | 'stale' | 'ui';
+export type LaneState = 'live' | 'idle' | 'stale' | 'ui' | 'waiting';
 
-/** Lane dot state: `ui` for the UI pseudo agent, else the agent's live / idle / stale state (no `lastSeenAt`: idle). */
-export function laneState(lane: Pick<TimelineLane, 'agentId' | 'lastSeenAt' | 'staleAt'>, nowMs: number): LaneState {
+/**
+ * Lane dot state: `ui` for the UI pseudo agent, else `stale`, `waiting` (an open question blocks the lane's agent,
+ * `waitingOnHuman`) or the agent's live / idle state (no `lastSeenAt`: idle). Precedence: ui > stale > waiting > live / idle.
+ */
+export function laneState(
+  lane: Pick<TimelineLane, 'agentId' | 'lastSeenAt' | 'staleAt'> & { waitingOnHuman?: boolean },
+  nowMs: number,
+): LaneState {
   if (lane.agentId === null) return 'ui';
   if (lane.staleAt) return 'stale';
+  if (lane.waitingOnHuman) return 'waiting';
   if (!lane.lastSeenAt) return 'idle';
   return agentState({ lastSeenAt: lane.lastSeenAt, staleAt: lane.staleAt }, nowMs);
 }
 
-/** Word next to the lane dot. The server has no waiting-on-human flag per lane, so there is no "Waiting on you". */
-export const LANE_STATE_WORD: Record<LaneState, string> = { live: 'Live', idle: 'Idle', stale: 'Stale', ui: 'UI edits' };
+/** Word next to the lane dot. */
+export const LANE_STATE_WORD: Record<LaneState, string> = {
+  live: 'Live',
+  idle: 'Idle',
+  stale: 'Stale',
+  ui: 'UI edits',
+  waiting: 'Waiting on you',
+};
+
+/** A time span in epoch ms. */
+export type Span = { from: number; to: number };
+
+/** `base` minus the `cuts` (any order, may overlap): the remaining pieces, oldest first, empty pieces dropped. */
+export function subtractSpans(base: Span, cuts: readonly Span[]): Span[] {
+  const out: Span[] = [];
+  let at = base.from;
+  for (const c of [...cuts].sort((a, b) => a.from - b.from)) {
+    if (c.to <= at) continue;
+    if (c.from >= base.to) break;
+    if (c.from > at) out.push({ from: at, to: c.from });
+    at = Math.max(at, c.to);
+  }
+  if (at < base.to) out.push({ from: at, to: base.to });
+  return out;
+}
+
+/** Waiting spans of a lane as epoch ms (an open one runs to `nowMs`). */
+export function waitingSpans(lane: Pick<TimelineLane, 'waiting'>, nowMs: number): Span[] {
+  return (lane.waiting ?? [])
+    .map((w) => ({ from: Date.parse(w.start), to: w.end ? Date.parse(w.end) : Math.max(Date.parse(w.start), nowMs) }))
+    .filter((w) => w.to > w.from);
+}
+
+/** The parts of the lane's waiting spans no session bar covers (those get a purple bar; sessions keep their own). */
+export function uncoveredWaiting(lane: Pick<TimelineLane, 'waiting' | 'sessions'>, nowMs: number): Span[] {
+  const covered = lane.sessions.map((s) => ({ from: Date.parse(s.start), to: sessionEnd(s, nowMs) }));
+  return waitingSpans(lane, nowMs).flatMap((w) => subtractSpans(w, covered));
+}
+
+/** Text inside a waiting bar: `waiting on human · 2h45`. */
+export function waitingLabel(span: Span): string {
+  return `waiting on human · ${formatCompactDuration(span.to - span.from)}`;
+}
+
+/** A bar part of a session: one of its per-task segments (the last grows with an open session). */
+export type BarPart = Pick<TimelineSession, 'start' | 'end' | 'open' | 'eventCount'> & { taskId: string | null };
+
+/**
+ * Per-task parts of a session to draw as separate bars: its `segments` when there are 2 or more (the last one is
+ * `open` with the session), else an empty list (draw the single session bar).
+ */
+export function sessionParts(session: Pick<TimelineSession, 'open' | 'segments'>): BarPart[] {
+  const segs = session.segments ?? [];
+  if (segs.length < 2) return [];
+  return segs.map((g, i) => ({ ...g, open: session.open && i === segs.length - 1 }));
+}
+
+/** Text inside a segment bar: `AWM-277 · 2h14`, only the duration for `taskId: null` or an unknown key. */
+export function partLabel(part: BarPart, keys: ReadonlyMap<string, string>, nowMs: number): string {
+  const duration = formatCompactDuration(sessionDurationMs(part, nowMs));
+  const key = part.taskId ? keys.get(part.taskId) : undefined;
+  return key ? `${key} · ${duration}` : duration;
+}
 
 /**
  * Text inside a bar: `AWM-277 · 2h14` (key of the most recent task touched + compact duration), only the duration
@@ -244,7 +312,7 @@ const TONE_OF_MARKER: Record<TimelineMarkerKind, BarTone> = {
  * lane inside it (NOTE_RANK: done > in review > blocked > question), else `blocked` on a stale lane, else `progress`.
  */
 export function barTone(
-  lane: Pick<TimelineLane, 'agentId' | 'lastSeenAt' | 'staleAt' | 'markers'>,
+  lane: Pick<TimelineLane, 'agentId' | 'lastSeenAt' | 'staleAt' | 'markers'> & { waitingOnHuman?: boolean },
   session: Pick<TimelineSession, 'start' | 'end' | 'open'>,
   nowMs: number,
 ): BarTone {
@@ -259,6 +327,7 @@ export function barTone(
     if (best === null || NOTE_RANK[m.kind] > NOTE_RANK[best]) best = m.kind;
   }
   if (best) return TONE_OF_MARKER[best];
+  // Waiting spans never recolour a session bar (they get their own purple bars); the `question` marker rule covers it.
   return laneState(lane, nowMs) === 'stale' ? 'blocked' : 'progress';
 }
 
