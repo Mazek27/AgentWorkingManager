@@ -16,15 +16,23 @@ const gateCheck = (results: GateCheck['results'], extra: Partial<GateCheck> = {}
 });
 
 describe('GateChip', () => {
-  it('is a neutral ring "gates ok" when nothing failed', () => {
+  /** State family (packages/web/CLAUDE.md "Badges: five families"): tint + 600 + a leading dot in the result colour, no mono ring. */
+  const expectState = (html: string, chip: string, dot: string) => {
+    expect(html).toContain(chip);
+    expect(html).toContain('font-semibold');
+    expect(html).toContain(`aria-hidden="true" class="size-1.5 shrink-0 rounded-full ${dot}"`);
+    expect(html).not.toContain('font-mono');
+    expect(html).not.toContain('inset_0_0_0_1px');
+  };
+
+  it('is a green State chip "gates ok" when nothing failed', () => {
     const html = renderToStaticMarkup(<GateChip check={gateCheck([{ gate: 'size', status: 'pass', detail: '10 lines, 1 file' }])} />);
     expect(html).toContain('gates ok');
-    expect(html).toContain('--color-line-input');
-    expect(html).toContain('font-mono');
+    expectState(html, 'bg-green-chip', 'bg-green');
     expect(html).toContain('abcdef1 vs origin/main');
   });
 
-  it('is red with the failed count and their details in the tooltip', () => {
+  it('is a red State chip with the failed count and their details in the tooltip', () => {
     const html = renderToStaticMarkup(
       <GateChip
         check={gateCheck([
@@ -35,14 +43,14 @@ describe('GateChip', () => {
       />,
     );
     expect(html).toContain('gates 2 failed');
-    expect(html).toContain('--color-red-border');
+    expectState(html, 'bg-red-bg', 'bg-red');
     expect(html).toContain('size: 812 changed lines; build: exit 2 in 12 s');
   });
 
-  it('is neutral when every gate was skipped, nothing without a check', () => {
+  it('is a neutral State chip when every gate was skipped, nothing without a check', () => {
     const html = renderToStaticMarkup(<GateChip check={gateCheck([{ gate: 'build', status: 'skip', detail: 'disabled' }])} />);
     expect(html).toContain('gates skipped');
-    expect(html).toContain('--color-line-input');
+    expectState(html, 'bg-chip', 'bg-col-todo');
     expect(renderToStaticMarkup(<GateChip check={null} />)).toBe('');
     expect(renderToStaticMarkup(<GateChip check={gateCheck([], { step: 'manual' })} />)).toBe('');
   });
@@ -53,6 +61,7 @@ describe('GateChip', () => {
     const gates = { buildCommand: 'pnpm build --prod', testCommand: 'pnpm test' };
     const html = renderToStaticMarkup(<GateChip check={passed} gates={gates} />);
     expect(html).toContain('gates stale');
+    expectState(html, 'bg-amber-chip', 'bg-amber');
     expect(html).toContain('The build command changed since the gate check at abcdef1');
     expect(renderToStaticMarkup(<GateChip check={passed} gates={{ buildCommand: 'pnpm build', testCommand: 'pnpm test' }} />)).toContain('gates ok');
     expect(renderToStaticMarkup(<GateChip check={passed} />)).toContain('gates ok');
