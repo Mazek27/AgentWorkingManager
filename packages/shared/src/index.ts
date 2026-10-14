@@ -6629,6 +6629,11 @@ export const SearchHitSchema = z.object({
   date: z.string().nullish(),
   /** Fused relevance score (higher = better) of a `hybrid` hit; absent in `fts` mode and on exact key / id hits. */
   score: z.number().nullish(),
+  /**
+   * Query cosine similarity (1 - cosine distance of the query embedding) of a `hybrid` hit; absent in `fts` mode, on
+   * exact key / id hits and on docs without a vector yet.
+   */
+  cosine: z.number().nullish(),
 });
 export type SearchHit = z.infer<typeof SearchHitSchema>;
 
