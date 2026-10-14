@@ -89,19 +89,19 @@ describe('openDb / migrations', () => {
     expect(read.get('new')).toEqual({ subtasks: '["Build"]', steps: null });
   });
 
-  it('0065_decision_votes adds decision_votes (one vote per voter, CHECKs, cascade with the decision) to a DB with data; idempotent', () => {
+  it('0066_decision_votes adds decision_votes (one vote per voter, CHECKs, cascade with the decision) to a DB with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0065'));
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0066'));
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO decisions (id, project_id, number, title, decision, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run('d1', 'p', 1, 'One', 'do one', 'proposed', ts, ts);
 
-    const upTo0065 = MIGRATIONS.filter((m) => m.id < '0066');
-    expect(runMigrations(sqlite, upTo0065)).toEqual(['0065_decision_votes']);
-    expect(runMigrations(sqlite, upTo0065)).toEqual([]);
+    const upTo0066 = MIGRATIONS.filter((m) => m.id < '0067');
+    expect(runMigrations(sqlite, upTo0066)).toEqual(['0066_decision_votes']);
+    expect(runMigrations(sqlite, upTo0066)).toEqual([]);
 
     const vote = sqlite.prepare(
       'INSERT INTO decision_votes (id, decision_id, project_id, voter_kind, voter_id, voter_name, vote, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',

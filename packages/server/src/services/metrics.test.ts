@@ -484,6 +484,19 @@ describe('resolveMetricsWindow', () => {
   });
 });
 
+describe('computeMetrics: lead time and wip', () => {
+  it('leadMs = createdAt -> latest done of tasks completed in the window; wip = current non-archived in_progress', () => {
+    const rows: MetricsRow[] = [created(0, 'a'), moved(10, 'a', 'todo', 'in_progress'), moved(50, 'a', 'in_progress', 'done')];
+    rows.push(created(5, 'b'), moved(20, 'b', 'todo', 'done'));
+    const tasks = [task('a', 'done', 0), task('b', 'done', 5), task('c', 'in_progress', 0), task('d', 'in_progress', 0, at(30)), task('e', 'todo', 0)];
+    const m = computeMetrics(input({ rows, tasks }));
+    expect(m.totals.leadMs).toEqual({ count: 2, medianMs: 32.5 * MIN, avgMs: 32.5 * MIN });
+    expect(m.totals.wip).toBe(1);
+    expect(computeMetrics(input({})).totals.leadMs).toEqual({ count: 0, medianMs: null, avgMs: null });
+    expect(computeMetrics(input({})).totals.wip).toBe(0);
+  });
+});
+
 describe('computeEffort', () => {
   const sub = (id: string, title: string, effort: MetricsInput['subtasks'][number]['effort']) => ({
     id,
@@ -521,16 +534,36 @@ describe('computeEffort', () => {
       T0 + 24 * HOUR,
     );
     expect(m.steps).toEqual([
-      { title: 'Review', count: 1, totalSeconds: 600, avgSeconds: 600, avgInputTokens: 50, avgOutputTokens: null },
+      { title: 'Review', count: 1, totalSeconds: 600, avgSeconds: 600, avgInputTokens: 50, avgOutputTokens: null, model: null },
       // Token averages cover only the entries with tokens.
-      { title: 'write TESTS', count: 2, totalSeconds: 180, avgSeconds: 90, avgInputTokens: 100, avgOutputTokens: 10 },
-      { title: 'Ghost', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null },
+      { title: 'write TESTS', count: 2, totalSeconds: 180, avgSeconds: 90, avgInputTokens: 100, avgOutputTokens: 10, model: null },
+      { title: 'Ghost', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null, model: null },
     ]);
     expect(m.agents).toEqual([
       { agentId: null, name: METRICS_UI_AGENT_NAME, count: 1, totalSeconds: 600, avgSeconds: 600, avgInputTokens: 50, avgOutputTokens: null },
       { agentId: 'a1', name: 'alice', count: 2, totalSeconds: 180, avgSeconds: 90, avgInputTokens: 100, avgOutputTokens: 10 },
       { agentId: 'gone', name: 'gone', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null },
     ]);
+  });
+
+  it('step model: most used model of the group, ties go to the most recently measured, null without any', () => {
+    const m = computeEffort(
+      [
+        sub('s1', 'Build', eff(10, 10, 'a1', { model: 'haiku' })),
+        sub('s2', 'build', eff(11, 10, 'a1', { model: 'opus' })),
+        sub('s3', 'BUILD', eff(12, 10, 'a1', { model: 'opus' })),
+        sub('s4', 'Tie', eff(10, 10, 'a1', { model: 'haiku' })),
+        sub('s5', 'tie', eff(20, 10, 'a1', { model: 'opus' })),
+        sub('s6', 'Plain', eff(10, 10, 'a1')),
+      ],
+      agents,
+      T0,
+      T0 + HOUR,
+    );
+    const model = (t: string) => m.steps.find((x) => x.title.toLowerCase() === t)?.model;
+    expect(model('build')).toBe('opus');
+    expect(model('tie')).toBe('opus');
+    expect(model('plain')).toBeNull();
   });
 
   it('groups models (token sums, most output first, unknown last)', () => {

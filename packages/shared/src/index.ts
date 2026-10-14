@@ -1695,6 +1695,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   key: z.string().nullish(),
   /** True when the task has non-empty notes (the text itself is only on the detail). */
   hasNotes: z.boolean(),
+  /**
+   * True when the task has a handoff summary (`summary` set, CONTRACT "Task list items"); the web board marks done
+   * cards without one. Defaults to false so payloads of older servers still parse.
+   */
+  hasHandoff: z.boolean().default(false),
   subtaskCounts: SubtaskCountsSchema,
   /**
    * Live subtasks (every status) per model, `none` = without a model (CONTRACT "Task list items"); every server
@@ -2389,6 +2394,8 @@ export const SprintSchema = z.object({
   state: SprintStateSchema,
   startedAt: Timestamp.nullable(),
   completedAt: Timestamp.nullable(),
+  /** Planned capacity in hours; null = unset. Optional for old payloads, the server always sends it. */
+  capacityHours: z.number().positive().max(10000).nullable().optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -2411,6 +2418,7 @@ export const CreateSprintInput = z
     goal: z.string().max(2000).optional(),
     startDate: SprintDate.optional(),
     endDate: SprintDate.optional(),
+    capacityHours: z.number().positive().max(10000).optional(),
   })
   .refine((s) => s.startDate === undefined || s.endDate === undefined || s.endDate >= s.startDate, {
     message: 'endDate must not be before startDate',
@@ -2424,6 +2432,8 @@ export const UpdateSprintInput = z.object({
   goal: z.string().max(2000).nullable().optional(),
   startDate: SprintDate.optional(),
   endDate: SprintDate.optional(),
+  /** `null` clears the capacity. */
+  capacityHours: z.number().positive().max(10000).nullable().optional(),
 });
 export type UpdateSprintInput = z.infer<typeof UpdateSprintInput>;
 
@@ -3603,6 +3613,8 @@ export const ProjectWithCountsSchema = ProjectSchema.extend({
   archivedCount: z.number().int(),
   /** Open questions to the human across the project's tasks. */
   openQuestions: z.number().int(),
+  /** Project members whose user is active. Optional for old payloads, the server always sends it. */
+  memberCount: z.number().int().nonnegative().optional(),
 });
 export type ProjectWithCounts = z.infer<typeof ProjectWithCountsSchema>;
 
@@ -4905,6 +4917,8 @@ export const StepEffortSchema = z.object({
   avgSeconds: z.number().nonnegative(),
   avgInputTokens: z.number().nonnegative().nullable(),
   avgOutputTokens: z.number().nonnegative().nullable(),
+  /** Model most used by the measured entries (ties: the most recently measured); null when none has a model. */
+  model: z.string().nullable().optional(),
 });
 export type StepEffort = z.infer<typeof StepEffortSchema>;
 
@@ -4971,6 +4985,16 @@ export const ProjectMetricsSchema = z.object({
       medianMs: Ms.nullable(),
       avgMs: Ms.nullable(),
     }),
+    /** Lead time of the tasks completed in the window: task `createdAt` -> latest `done`. */
+    leadMs: z
+      .object({
+        count: z.number().int().nonnegative(),
+        medianMs: Ms.nullable(),
+        avgMs: Ms.nullable(),
+      })
+      .optional(),
+    /** Live, non-archived tasks in `in_progress` now (not replayed to `to`). */
+    wip: z.number().int().nonnegative().optional(),
     /** Tasks with time in the window (before the archive filter and the cap). */
     taskCount: z.number().int().nonnegative(),
   }),
@@ -5015,6 +5039,8 @@ export const TIMELINE_MAX_ROWS = 20_000;
 export const TIMELINE_GAP_MIN_MAX = 120;
 /** At most this many task ids per timeline session (most recent first). */
 export const TIMELINE_SESSION_TASKS_MAX = 10;
+/** At most this many segments per timeline session; older ones are folded into one leading `taskId: null` segment. */
+export const TIMELINE_SESSION_SEGMENTS_MAX = 50;
 
 /** `GET /api/projects/:id/timeline` query; see `resolveTimelineWindow` for the defaults and limits. */
 export const TimelineQuery = z.object({
@@ -5042,6 +5068,33 @@ export function resolveTimelineWindow(
   return { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
 }
 
+/**
+ * A part of a session spent on one task: starts at the first row naming a task other than the previous segment's (rows
+ * without a task join the current segment, leading ones the first task segment) and ends where the next one starts.
+ */
+export const TimelineSegmentSchema = z.object({
+  /** null: a session without task rows, or the older segments folded together over TIMELINE_SESSION_SEGMENTS_MAX. */
+  taskId: Id.nullable(),
+  start: Timestamp,
+  end: Timestamp,
+  eventCount: z.number().int().nonnegative(),
+});
+export type TimelineSegment = z.infer<typeof TimelineSegmentSchema>;
+
+/** Measured subtask effort attributed to a session (CONTRACT "Session timeline", Effort). */
+export const TimelineSessionEffortSchema = z.object({
+  /** Measured subtasks. */
+  steps: z.number().int().positive(),
+  seconds: z.number().int().nonnegative(),
+  /** Token sums over the measurements that have the count. */
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  cacheReadTokens: z.number().int().nonnegative(),
+  /** The model with the most output tokens; null when no measurement names one. */
+  model: z.string().nullable(),
+});
+export type TimelineSessionEffort = z.infer<typeof TimelineSessionEffortSchema>;
+
 /** One bar: consecutive activity rows of one actor with no gap over `gapMs`, clipped to the window. */
 export const TimelineSessionSchema = z.object({
   start: Timestamp,
@@ -5052,6 +5105,10 @@ export const TimelineSessionSchema = z.object({
   eventCount: z.number().int().positive(),
   /** Distinct tasks touched, most recent first, at most TIMELINE_SESSION_TASKS_MAX. */
   taskIds: z.array(Id),
+  /** Per-task segments tiling the session, oldest first, at most TIMELINE_SESSION_SEGMENTS_MAX (absent from older servers). */
+  segments: z.array(TimelineSegmentSchema).optional(),
+  /** Measured subtask effort of the session; null when nothing was measured in it (absent from older servers). */
+  effort: TimelineSessionEffortSchema.nullable().optional(),
 });
 export type TimelineSession = z.infer<typeof TimelineSessionSchema>;
 
@@ -5068,6 +5125,17 @@ export const TimelineMarkerSchema = z.object({
 });
 export type TimelineMarker = z.infer<typeof TimelineMarkerSchema>;
 
+/** A question the lane's agent asked, from asked until answered / cancelled, clipped to the window. */
+export const TimelineWaitingSchema = z.object({
+  questionId: Id,
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  start: Timestamp,
+  /** null while the question is still open and the window reaches now (the UI runs it to now). */
+  end: Timestamp.nullable(),
+});
+export type TimelineWaiting = z.infer<typeof TimelineWaitingSchema>;
+
 /** One row of the chart: an agent, or the UI pseudo agent (`agentId: null`, METRICS_UI_AGENT_NAME). */
 export const TimelineLaneSchema = z.object({
   agentId: Id.nullable(),
@@ -5082,6 +5150,10 @@ export const TimelineLaneSchema = z.object({
   sessions: z.array(TimelineSessionSchema),
   /** Oldest first. */
   markers: z.array(TimelineMarkerSchema),
+  /** Waiting-on-human spans (questions the agent asked), oldest first (absent from older servers). */
+  waiting: z.array(TimelineWaitingSchema).optional(),
+  /** The agent has at least one open question now (absent from older servers). */
+  waitingOnHuman: z.boolean().optional(),
 });
 export type TimelineLane = z.infer<typeof TimelineLaneSchema>;
 
@@ -6077,6 +6149,8 @@ export type ReviewThresholds = z.infer<typeof ReviewThresholdsSchema>;
 export const ReviewFindingSchema = z.object({
   kind: ReviewFindingKindSchema,
   taskId: Id.nullable(),
+  /** The task's key (`formatTaskKey(project.key, number)`); absent for milestone findings, for projects without a key and in results stored before it existed. */
+  taskKey: z.string().optional(),
   milestoneId: Id.optional(),
   /** Task (or milestone) title, cut to REVIEW_LIMITS.textMax. */
   title: z.string(),
