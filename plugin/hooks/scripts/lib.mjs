@@ -1168,7 +1168,7 @@ function canonicalRepoPath(rawPath) {
  * Canonical form of a git remote URL: `https://<host>/<path>` (host lower-cased, userinfo/port/query/.git/trailing
  * slash dropped), null for empty, unparseable or local remotes. Never throws.
  * KEEP IN SYNC with packages/shared/src/repoUrl.ts (the plugin is dependency-free and cannot import @awm/shared);
- * test/hooks.test.mjs mirrors the cases of packages/shared/src/repoUrl.test.ts.
+ * test/hooks.test.mjs runs the shared case table (packages/shared/src/repoUrl.cases.json) and compares both implementations.
  */
 export function canonicalRepoUrl(raw) {
   if (typeof raw !== 'string') return null;
