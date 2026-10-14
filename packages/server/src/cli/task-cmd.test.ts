@@ -10,7 +10,7 @@ import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { createServices, type Services } from '../services/index.js';
 import { type CliContext, CliError, createApi, resolveBaseUrl, resolveToken } from './client.js';
-import { pickProject, resolveTask } from './resolve.js';
+import { pickProject, resolveProject, resolveTask } from './resolve.js';
 import { runStatus } from './status-cmd.js';
 import { inferImportSource, runCliCommand, taskClaim, taskDone, taskImport, taskList, taskNote, taskRelease, taskShow } from './task-cmd.js';
 
@@ -136,6 +136,33 @@ describe('project resolution', () => {
     expect(pickProject([a, b], { cwd: '/work/repo', env: {} }, 'INNER')?.id).toBe('b');
     expect(pickProject([a, b], { cwd: '/work/repo', env: { AWM_PROJECT: 'b' } })?.id).toBe('b');
     expect(pickProject([a, b], { cwd: '/work/repo', env: { AWM_PROJECT: 'nope' } })).toBeUndefined();
+  });
+
+  it('pickProject matches the origin remote after the root path and before the folder name', () => {
+    const env = {};
+    const gh = proj({ id: 'g', name: 'other-name', rootPath: '/elsewhere', repoUrl: 'https://github.com/Acme/Widget' });
+    const folder = proj({ id: 'f', name: 'widget', rootPath: null });
+    const origin = 'git@github.com:acme/widget.git';
+    expect(pickProject([folder, gh], { cwd: '/x/widget', env, originUrl: origin })?.id).toBe('g');
+    expect(pickProject([folder, gh], { cwd: '/x/widget', env, originUrl: 'https://github.com/acme/widget.git' })?.id).toBe('g');
+    // root-path match beats origin
+    const rooted = proj({ id: 'r', name: 'rooted', rootPath: '/x/widget' });
+    expect(pickProject([gh, rooted], { cwd: '/x/widget/src', env, originUrl: origin })?.id).toBe('r');
+    // no origin or a different repo: folder name as before
+    expect(pickProject([folder, gh], { cwd: '/x/widget', env })?.id).toBe('f');
+    expect(pickProject([folder, gh], { cwd: '/x/widget', env, originUrl: 'git@github.com:acme/else.git' })?.id).toBe('f');
+  });
+
+  it('resolveProject asks git for the origin only when no root matched', async () => {
+    const gh = proj({ id: 'g', name: 'other-name', rootPath: '/elsewhere', repoUrl: 'https://github.com/acme/widget' });
+    const api = { call: async () => [gh] } as never;
+    const calls: string[] = [];
+    const base = { cwd: '/x/widget', env: {}, gitOriginUrl: async (c: string) => (calls.push(c), 'git@github.com:acme/widget.git') } as never;
+    expect((await resolveProject(base, api))?.id).toBe('g');
+    expect(calls).toEqual(['/x/widget']);
+    const rooted = { ...(base as object), cwd: '/elsewhere/sub' } as never;
+    await resolveProject(rooted, api);
+    expect(calls).toEqual(['/x/widget']);
   });
 
   it('resolveProject errors with known project names when nothing matches', async () => {
