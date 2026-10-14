@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { decisionLabel, type Decision } from '@awm/shared';
-import { CheckIcon } from '@/components/common/BadgeIcons';
+import { decisionLabel, type Decision, type DecisionVote } from '@awm/shared';
+import { CheckIcon, QuestionIcon } from '@/components/common/BadgeIcons';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
-import { DECISION_STATUS_TONE, decisionAnchor, supersessionText } from '@/lib/projects/decisions';
+import { DECISION_STATUS_TONE, decisionAnchor, showVoteChip, supersessionText, voteChipText, voteNeeded, voteTip, voteTone } from '@/lib/projects/decisions';
 import { taskPath } from '@/lib/nav/hrefs';
 import type { DotTone } from '@/lib/common/tones';
 
@@ -16,6 +16,8 @@ export interface DecisionRowActions {
   onReject: () => void;
   onEdit: () => void;
   onSupersede: () => void;
+  /** Cast / change the viewer's vote, or `null` to withdraw it. */
+  onVote: (vote: DecisionVote | null) => void;
 }
 
 const DECISION_STATUS_DOT: Record<Decision['status'], DotTone> = { proposed: 'amber', accepted: 'green', rejected: 'red', superseded: 'neutral' };
@@ -85,6 +87,11 @@ export function DecisionRow({
             )}
           </p>
         </div>
+        {voteNeeded(d) && !readOnly && (
+          <Badge tone="amber" semantic icon={<QuestionIcon />}>
+            vote needed
+          </Badge>
+        )}
         <Badge
           tone={DECISION_STATUS_TONE[d.status]}
           semantic
@@ -94,10 +101,20 @@ export function DecisionRow({
         >
           {d.status}
         </Badge>
+        {showVoteChip(d) && (
+          <Badge tone={voteTone(d)} mono ring tip={voteTip(d)}>
+            {voteChipText(d)}
+          </Badge>
+        )}
         {!readOnly && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {d.status === 'proposed' && (
               <>
+                {(['for', 'against'] as const).map((v) => (
+                  <Button key={v} size="xs" className="aria-pressed:bg-bg aria-pressed:font-semibold" aria-pressed={d.votes.mine === v} onClick={() => actions.onVote(d.votes.mine === v ? null : v)}>
+                    {v === 'for' ? 'For' : 'Against'}
+                  </Button>
+                ))}
                 <Tip content={d.supersedesNumber !== null ? `Accept; ${decisionLabel(d.supersedesNumber)} becomes superseded` : 'Accept: agents follow it from now on'}>
                   <Button size="xs" onClick={actions.onAccept}>
                     Accept
