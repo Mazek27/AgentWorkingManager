@@ -18,7 +18,10 @@ import {
   commitShaFrom,
   compareVersions,
   dodLines,
+  canonicalRepoUrl,
   findProject,
+  gitOriginUrl,
+  sameRepoUrl,
   gatesLine,
   identityFromGit,
   inReviewLine,
@@ -734,7 +737,7 @@ describe('session-start', () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: '3f2a9c1e-7b4d-4e2a-9f00-123456789abc', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('register_agent (name "claude-code-3f2a9c", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion');
+    expect(ctx).toContain('register_agent (name "claude-code-3f2a9c", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion');
     expect(ctx).toContain('1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent.');
   });
 
@@ -994,6 +997,112 @@ describe('projectIdentity', () => {
       expect(fromWorktree.name).toBe('MainRepo');
       expect(normalizePath(fromWorktree.rootPath)).toBe(normalizePath(repo));
       expect(projectIdentity(join(repo, '.claude'))).toEqual(fromWorktree);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+// Mirrors packages/shared/src/repoUrl.test.ts: the plugin copy of the canonicaliser must keep the same rules.
+describe('canonicalRepoUrl (plugin copy of @awm/shared)', () => {
+  it.each([
+    ['git@github.com:Owner/Repo.git', 'https://github.com/Owner/Repo'],
+    ['github.com:Owner/Repo.git', 'https://github.com/Owner/Repo'],
+    ['ssh://git@github.com:22/Owner/Repo.git', 'https://github.com/Owner/Repo'],
+    ['git+ssh://git@github.com/Owner/Repo.git', 'https://github.com/Owner/Repo'],
+    ['git://host.example/o/r', 'https://host.example/o/r'],
+    ['https://user:token@github.com/Owner/Repo.git/', 'https://github.com/Owner/Repo'],
+    ['https://github.com/Owner/Repo.GIT', 'https://github.com/Owner/Repo'],
+    ['HTTPS://www.GitHub.com/o/r', 'https://github.com/o/r'],
+    ['https://github.com:443/o/r?x=1#frag', 'https://github.com/o/r'],
+    ['  git@github.com:Mazek27/AgentWorkingManager.git\n', 'https://github.com/Mazek27/AgentWorkingManager'],
+    ['git@gitlab.com:group/sub/repo.git', 'https://gitlab.com/group/sub/repo'],
+    ['git@localhost:o/r.git', 'https://localhost/o/r'],
+    ['git@host.example:/srv/repo.git', 'https://host.example/srv/repo'],
+    ['https://github.com//o//r.git', 'https://github.com/o/r'],
+  ])('%s -> %s', (raw, expected) => {
+    expect(canonicalRepoUrl(raw)).toBe(expected);
+  });
+
+  it.each([
+    [null], [undefined], [''], ['   '], ['/srv/repo.git'], ['file:///srv/repo.git'], ['../x'], ['repo'], ['C:\\repos\\x'], ['C:/repos/x'],
+    ['alias:owner/repo'], ['github.com/o/r'], ['https://github.com'], ['https://github.com/.git'], ['https://github.com/o/../r'],
+    ['ftp://host.example/o/r'], ['ssh://git@github.com:Owner/Repo.git'], ['https://bad_host!/o/r'], ['https://github.com/o/r with space'],
+  ])('%s -> null', (raw) => {
+    expect(canonicalRepoUrl(raw)).toBeNull();
+  });
+
+  it('sameRepoUrl: ssh vs https, case-insensitive, never for unparseable', () => {
+    expect(sameRepoUrl('git@github.com:Mazek27/AgentWorkingManager.git', 'https://github.com/Mazek27/AgentWorkingManager')).toBe(true);
+    expect(sameRepoUrl('https://github.com/mazek27/agentworkingmanager', 'git@github.com:Mazek27/AgentWorkingManager.git')).toBe(true);
+    expect(sameRepoUrl('https://github.com/o/a', 'https://github.com/o/b')).toBe(false);
+    expect(sameRepoUrl('https://github.com/o/r', 'https://gitlab.com/o/r')).toBe(false);
+    expect(sameRepoUrl('/srv/repo.git', '/srv/repo.git')).toBe(false);
+    expect(sameRepoUrl(null, null)).toBe(false);
+  });
+});
+
+describe('projectIdentity with the origin remote', () => {
+  it('adds the canonical repoUrl; omits it without an origin or with a local one', () => {
+    const run = () => '/w/foo/.git\n/w/foo\n';
+    expect(projectIdentity('/w/foo', run, () => 'git@github.com:Mazek27/AgentWorkingManager.git\n')).toEqual({
+      name: 'foo',
+      rootPath: '/w/foo',
+      repoUrl: 'https://github.com/Mazek27/AgentWorkingManager',
+    });
+    expect(projectIdentity('/w/foo', run, () => '')).toEqual({ name: 'foo', rootPath: '/w/foo' });
+    expect(projectIdentity('/w/foo', run, () => '/srv/repo.git')).toEqual({ name: 'foo', rootPath: '/w/foo' });
+  });
+
+  it('findProject: repoUrl match wins over a name match; falls back to name', () => {
+    const list = [
+      { id: 'byName', name: 'foo', rootPath: null },
+      { id: 'byUrl', name: 'AgentWorkingManager', rootPath: null, repoUrl: 'https://github.com/mazek27/agentworkingmanager' },
+    ];
+    const identity = { name: 'foo', rootPath: '/w/foo', repoUrl: 'https://github.com/Mazek27/AgentWorkingManager' };
+    expect(findProject(list, identity, '/w/foo').id).toBe('byUrl');
+    expect(findProject(list, { ...identity, repoUrl: 'https://github.com/o/other' }, '/w/foo').id).toBe('byName');
+    expect(findProject(list, { name: 'foo', rootPath: '/w/foo' }, '/w/foo').id).toBe('byName');
+  });
+
+  it('findProject: a .claude/awm.json override matches by name only, ignoring repoUrl', () => {
+    const list = [{ id: 'byUrl', name: 'AgentWorkingManager', rootPath: null, repoUrl: 'https://github.com/o/r' }];
+    const override = { name: 'custom', rootPath: '/w/foo', repoUrl: 'https://github.com/o/r', fromSettings: true };
+    expect(findProject(list, override, '/w/foo')).toBeUndefined();
+  });
+
+  it.skipIf(!HAS_GIT)('gitOriginUrl reads the origin remote of a real repo; "" without one', () => {
+    const { base, repo } = repoWithWorktree();
+    try {
+      expect(gitOriginUrl(repo)).toBe('');
+      execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'git@github.com:o/r.git'], { stdio: 'pipe' });
+      expect(gitOriginUrl(repo)).toBe('git@github.com:o/r.git');
+      expect(projectIdentity(repo).repoUrl).toBe('https://github.com/o/r');
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!HAS_GIT)('session-start: a checkout under another folder name registers to the project with the same origin', async () => {
+    const { base, repo } = repoWithWorktree();
+    try {
+      execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/Mazek27/AgentWorkingManager.git'], { stdio: 'pipe' });
+      routes['GET /api/projects'] = () => [
+        200,
+        [
+          { id: 'pMain', name: 'AgentWorkingManager', rootPath: null, repoUrl: 'https://github.com/Mazek27/AgentWorkingManager' },
+          { id: 'pFolder', name: 'MainRepo', rootPath: null },
+        ],
+      ];
+      routes['POST /api/agents/register'] = () => [200, regResult({ projectId: 'pMain', projectName: 'AgentWorkingManager' })];
+      routes['GET /api/projects/pMain/tasks'] = () => [200, []];
+      const { json } = await runHook('session-start.mjs', { session_id: 'sorig1', cwd: repo });
+      const reg = requests.find((r) => r.url === '/api/agents/register');
+      expect(reg.body.project).toBe('AgentWorkingManager');
+      expect(reg.body.repoUrl).toBe('https://github.com/Mazek27/AgentWorkingManager');
+      expect(json.hookSpecificOutput.additionalContext.split('\n')[0]).toBe(
+        `AWM task board (${fakeUrl}) — project "AgentWorkingManager" (projectId pMain) (matched by origin remote; folder "MainRepo")`,
+      );
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

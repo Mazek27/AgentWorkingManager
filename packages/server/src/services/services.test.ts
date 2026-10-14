@@ -279,6 +279,92 @@ describe('agents', () => {
     expect(svc.projects.get(p.id)!.rootPaths).toEqual(['/home/me/repo']);
   });
 
+  describe('project identity by repoUrl (register)', () => {
+    const SSH = 'git@github.com:Mazek27/AgentWorkingManager.git';
+    const HTTPS = 'https://github.com/Mazek27/AgentWorkingManager';
+    const updates = (projectId: string) =>
+      svc.activity.listForProject(projectId, 50).filter((a) => a.type === 'project.updated');
+
+    it('a different folder name with the same origin resolves to the same project and appends the new rootPath', () => {
+      const p = svc.projects.create({ name: 'AgentWorkingManager', rootPath: '/home/me/AgentWorkingManager', repoUrl: HTTPS });
+      events.length = 0;
+      const r = svc.agents.register({ name: 'alice', project: 'awm-copy', rootPath: '/srv/awm-copy', repoUrl: SSH });
+      expect(r.project.id).toBe(p.id);
+      expect(r.project).toMatchObject({ name: 'AgentWorkingManager', repoUrl: HTTPS, rootPaths: ['/srv/awm-copy'] });
+      expect(svc.projects.list()).toHaveLength(1);
+      expect(updates(p.id)[0]).toMatchObject({ payload: { changed: ['rootPaths'] } });
+      expect(events).toContainEqual({ type: 'project.changed', projectId: p.id });
+    });
+
+    it('ssh, ssh:// and https forms of one remote match, case-insensitively, and win over a name match', () => {
+      const p = svc.projects.create({ name: 'repo', repoUrl: 'http://GitHub.com/me/Repo.git/' });
+      const other = svc.projects.create({ name: 'by-name' });
+      for (const repoUrl of ['git@github.com:me/repo.git', 'ssh://git@github.com:22/me/REPO', 'https://www.github.com/me/repo/']) {
+        expect(svc.projects.resolveProject({ name: 'by-name', repoUrl }).id).toBe(p.id);
+      }
+      expect(svc.projects.get(other.id)!.repoUrl).toBeNull();
+    });
+
+    it('without repoUrl, or with an unparseable one, resolves by name as before', () => {
+      const p = svc.projects.create({ name: 'plain', rootPath: '/a', repoUrl: HTTPS });
+      expect(svc.agents.register({ name: 'alice', project: 'plain', rootPath: '/a' }).project.id).toBe(p.id);
+      const q = svc.projects.create({ name: 'local' });
+      for (const repoUrl of ['', '/srv/repo.git', 'file:///srv/repo', 'not a url']) {
+        expect(svc.projects.resolveProject({ name: 'local', repoUrl }).id).toBe(q.id);
+      }
+      expect(svc.projects.get(q.id)!.repoUrl).toBeNull();
+      expect(updates(q.id)).toEqual([]);
+      // A new project from an unparseable remote gets no repoUrl.
+      expect(svc.projects.resolveProject({ name: 'fresh', repoUrl: 'C:\\repo' }).repoUrl).toBeNull();
+    });
+
+    it('a name match without repoUrl gets the canonical one stored, in one update with the rootPaths change', () => {
+      const p = svc.projects.create({ name: 'named', rootPath: '/home/me/named' });
+      events.length = 0;
+      const r = svc.agents.register({ name: 'alice', project: 'named', rootPath: 'D:\\named', repoUrl: SSH });
+      expect(r.project).toMatchObject({ id: p.id, repoUrl: HTTPS, rootPaths: ['D:\\named'] });
+      expect(updates(p.id)).toHaveLength(1);
+      expect(updates(p.id)[0]!.payload).toEqual({ changed: ['rootPaths', 'repoUrl'] });
+      expect(events).toContainEqual({ type: 'project.changed', projectId: p.id });
+      // Now found by repository from any folder name.
+      expect(svc.projects.resolveProject({ name: 'elsewhere', repoUrl: HTTPS }).id).toBe(p.id);
+    });
+
+    it('a name match with a different repoUrl keeps it and still resolves by name', () => {
+      const p = svc.projects.create({ name: 'mine', repoUrl: 'https://gitlab.com/me/mine' });
+      expect(svc.projects.resolveProject({ name: 'mine', repoUrl: SSH }).id).toBe(p.id);
+      expect(svc.projects.get(p.id)!.repoUrl).toBe('https://gitlab.com/me/mine');
+      expect(updates(p.id)).toEqual([]);
+    });
+
+    it('no match creates the project with the canonical repoUrl and rootPath', () => {
+      const r = svc.agents.register({ name: 'alice', project: 'newproj', rootPath: '/x/newproj', repoUrl: SSH });
+      expect(r.project).toMatchObject({ name: 'newproj', rootPath: '/x/newproj', repoUrl: HTTPS });
+      expect(svc.projects.list()).toHaveLength(1);
+    });
+
+    it('create and update reject a repository already linked to another project (409); own value and null pass', () => {
+      const a = svc.projects.create({ name: 'a', repoUrl: HTTPS });
+      expect(() => svc.projects.create({ name: 'b', repoUrl: 'https://github.com/mazek27/agentworkingmanager.git' })).toThrow(
+        `Repository already linked to project "a": https://github.com/mazek27/agentworkingmanager`,
+      );
+      const b = svc.projects.create({ name: 'b' });
+      expect(() => svc.projects.update(b.id, { repoUrl: `${HTTPS}/` })).toThrow(ConflictError);
+      expect(svc.projects.get(b.id)!.repoUrl).toBeNull();
+      expect(svc.projects.update(a.id, { repoUrl: 'https://github.com/MAZEK27/AgentWorkingManager' }).repoUrl).toBe(
+        'https://github.com/MAZEK27/AgentWorkingManager',
+      );
+      expect(svc.projects.update(a.id, { repoUrl: null }).repoUrl).toBeNull();
+      expect(svc.projects.update(b.id, { repoUrl: HTTPS }).repoUrl).toBe(HTTPS);
+    });
+
+    it('a hidden project matched by repoUrl answers Forbidden like a name match', () => {
+      svc.projects.create({ name: 'a', repoUrl: HTTPS });
+      vi.spyOn(svc.access, 'canSeeProject').mockReturnValue(false);
+      expect(() => svc.projects.resolveProject({ name: 'other', repoUrl: SSH })).toThrow('No access to project "a"');
+    });
+  });
+
   it('update replaces rootPaths, dropping blanks, duplicates and the primary rootPath', () => {
     const p = svc.projects.create({ name: 'roots', rootPath: '/a' });
     const u = svc.projects.update(p.id, { rootPaths: [' D:\\x ', '', '/a/', 'd:/x', '/b'] });
