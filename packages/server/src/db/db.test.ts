@@ -148,6 +148,120 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT id, subtasks, steps FROM task_templates ORDER BY id').all()).toEqual(before);
   });
 
+  describe('0065_template_drop_subtasks', () => {
+    const ts = '2026-01-01T00:00:00.000Z';
+    const KEPT = 'id, project_id, name, description, created_at, updated_at, label_ids, task_description, criteria, priority, estimate';
+    const upTo0065 = MIGRATIONS.filter((m) => m.id < '0066');
+    const drop = MIGRATIONS.find((m) => m.id === '0065_template_drop_subtasks')!;
+
+    /** A DB at 0063 with a project, template rows of every shape (steps NULL for the ones an old server wrote) and a schedule. */
+    function seedAt0063() {
+      const sqlite = new Database(':memory:');
+      sqlite.pragma('foreign_keys = ON');
+      runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0064'));
+      sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+      const insert = sqlite.prepare(
+        `INSERT INTO task_templates (id, project_id, name, description, subtasks, steps, created_at, updated_at, label_ids,
+           task_description, criteria, priority, estimate) VALUES (?, 'p', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      // An old server's insert: steps NULL.
+      insert.run('null', 'Bug', null, '["Fix","Test"]', null, ts, ts, '[]', null, '[]', null, null);
+      // Every column set, steps consistent with subtasks (kept byte for byte).
+      const rich = '[{"model":"haiku","title":"A","estimate":null},{"title":"B","estimate":"M","model":null}]';
+      insert.run('rich', 'Feature', 'desc', '["A","B"]', rich, ts, '2026-02-02T00:00:00.000Z', '["l1"]', '## Do', '["c1"]', 'p1', '"M"');
+      // subtasks unusable and steps NULL: nothing to derive from.
+      insert.run('broken', 'Broken', null, '{not json', null, ts, ts, '[]', null, '[]', null, null);
+      // A template a schedule points at (ON DELETE SET NULL must not fire on the rebuild).
+      insert.run('sched', 'Weekly', null, '["Run"]', '[{"title":"Run","estimate":5,"model":"sonnet"}]', ts, ts, '[]', null, '[]', null, null);
+      sqlite
+        .prepare(
+          "INSERT INTO schedules (id, project_id, name, cron, title, template_id, created_at, updated_at) VALUES ('s', 'p', 'weekly', '0 9 * * 1', 'Weekly', 'sched', ?, ?)",
+        )
+        .run(ts, ts);
+      return sqlite;
+    }
+
+    const steps = (sqlite: Database.Database, id: string) =>
+      JSON.parse(sqlite.prepare('SELECT steps FROM task_templates WHERE id = ?').pluck().get(id) as string);
+
+    it('rebuilds task_templates without subtasks and with steps NOT NULL; keeps rows, the unique index and schedule FKs; idempotent', () => {
+      const sqlite = seedAt0063();
+      expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0065'))).toEqual(['0064_template_steps_backfill']);
+      // An old colour's insert after 0064 (steps NULL again): 0065 derives it too.
+      sqlite
+        .prepare(
+          "INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES ('late', 'p', 'Late', '[\"Ship\"]', ?, ?)",
+        )
+        .run(ts, ts);
+      const before = sqlite.prepare(`SELECT ${KEPT} FROM task_templates ORDER BY id`).all();
+      const richSteps = sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'rich'").pluck().get();
+      const schedSteps = sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'sched'").pluck().get();
+
+      expect(runMigrations(sqlite, upTo0065)).toEqual(['0065_template_drop_subtasks']);
+
+      const cols = sqlite.pragma('table_info(task_templates)') as { name: string; notnull: number; dflt_value: unknown }[];
+      expect(cols.map((c) => c.name)).toEqual([...KEPT.split(', '), 'steps']);
+      expect(cols.find((c) => c.name === 'steps')).toMatchObject({ notnull: 1, dflt_value: "'[]'" });
+      expect(sqlite.pragma('foreign_key_list(task_templates)')).toMatchObject([
+        { table: 'projects', from: 'project_id', to: 'id', on_delete: 'CASCADE' },
+      ]);
+      // Every other column byte for byte; consistent steps untouched; missing ones derived; unusable ones '[]'.
+      expect(sqlite.prepare(`SELECT ${KEPT} FROM task_templates ORDER BY id`).all()).toEqual(before);
+      expect(sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'rich'").pluck().get()).toBe(richSteps);
+      expect(sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'sched'").pluck().get()).toBe(schedSteps);
+      expect(steps(sqlite, 'null')).toEqual([
+        { title: 'Fix', estimate: null, model: null },
+        { title: 'Test', estimate: null, model: null },
+      ]);
+      expect(steps(sqlite, 'late')).toEqual([{ title: 'Ship', estimate: null, model: null }]);
+      expect(steps(sqlite, 'broken')).toEqual([]);
+
+      // The schedule still points at its template, and no FK is broken.
+      expect(sqlite.prepare("SELECT template_id FROM schedules WHERE id = 's'").pluck().get()).toBe('sched');
+      expect(sqlite.pragma('foreign_key_check')).toEqual([]);
+      expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
+
+      // The unique index is back and still case-insensitive (column collation).
+      const idx = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_templates' AND sql IS NOT NULL").pluck().all();
+      expect(idx).toEqual(['task_templates_project_name_uq']);
+      const insertNew = sqlite.prepare(
+        "INSERT INTO task_templates (id, project_id, name, created_at, updated_at) VALUES (?, 'p', ?, ?, ?)",
+      );
+      expect(() => insertNew.run('dup', 'bug', ts, ts)).toThrow(/UNIQUE/);
+      // An insert that leaves steps out reads as no steps.
+      insertNew.run('fresh', 'Fresh', ts, ts);
+      expect(steps(sqlite, 'fresh')).toEqual([]);
+      // The FKs are live: deleting the template clears the schedule's link, deleting the project cascades.
+      sqlite.prepare("DELETE FROM task_templates WHERE id = 'sched'").run();
+      expect(sqlite.prepare("SELECT template_id FROM schedules WHERE id = 's'").pluck().get()).toBeNull();
+
+      // Rerun: the runner skips it, and the step itself leaves the schema and rows as they are.
+      const schemaSql = sqlite.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name").pluck().all();
+      const rows = sqlite.prepare('SELECT * FROM task_templates ORDER BY id').all();
+      expect(runMigrations(sqlite, upTo0065)).toEqual([]);
+      drop.run!(sqlite);
+      expect(sqlite.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name").pluck().all()).toEqual(schemaSql);
+      expect(sqlite.prepare('SELECT * FROM task_templates ORDER BY id').all()).toEqual(rows);
+      sqlite.prepare("DELETE FROM projects WHERE id = 'p'").run();
+      expect(sqlite.prepare('SELECT COUNT(*) FROM task_templates').pluck().get()).toBe(0);
+    });
+
+    it('is safe on a DB that never ran 0064: derives the missing steps itself', () => {
+      const sqlite = seedAt0063();
+      const without0064 = upTo0065.filter((m) => m.id !== '0064_template_steps_backfill');
+      expect(runMigrations(sqlite, without0064)).toEqual(['0065_template_drop_subtasks']);
+      expect((sqlite.pragma('table_info(task_templates)') as { name: string }[]).some((c) => c.name === 'subtasks')).toBe(false);
+      expect(steps(sqlite, 'null')).toEqual([
+        { title: 'Fix', estimate: null, model: null },
+        { title: 'Test', estimate: null, model: null },
+      ]);
+      expect(steps(sqlite, 'broken')).toEqual([]);
+      expect(steps(sqlite, 'sched')).toEqual([{ title: 'Run', estimate: 5, model: 'sonnet' }]);
+      expect(sqlite.prepare("SELECT template_id FROM schedules WHERE id = 's'").pluck().get()).toBe('sched');
+      expect(sqlite.pragma('foreign_key_check')).toEqual([]);
+    });
+  });
+
   it('task_templates rich fields round-trip through drizzle', () => {
     const { db } = openDb(':memory:');
     const ts = '2026-01-01T00:00:00.000Z';
