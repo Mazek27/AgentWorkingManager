@@ -91,6 +91,10 @@ describe('review.build', () => {
     const flagged = r.findings.items.map((f) => f.taskId);
     for (const ignored of [doneOld.id, reviewed.id, archived.id, deleted.id]) expect(flagged).not.toContain(ignored);
     expect(renderReviewMarkdown(r)).toContain('## Stale in progress (1)');
+    const key = svc.projects.get(project.id)!.key!;
+    const staleFinding = r.findings.items.find((f) => f.kind === 'stale_in_progress')!;
+    expect(staleFinding.taskKey).toBe(`${key}-${stale.number}`);
+    expect(overdue[0]!.taskKey).toBeUndefined();
   });
 
   it('applies overrides and stored thresholds; caps each kind at listMax but counts all', () => {

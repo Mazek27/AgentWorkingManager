@@ -462,6 +462,24 @@ describe('tasks', () => {
     expect(trashed).not.toHaveProperty('notes');
   });
 
+  it('list items carry hasHandoff: true once the task has a handoff summary', () => {
+    const { agent, project } = register();
+    const done = svc.tasks.create({ projectId: project.id, title: 'Done', agentId: agent.id }, { agentId: agent.id });
+    svc.tasks.update(
+      done.id,
+      { status: 'done', summary: { changed: 'x', files: [], remaining: '' } },
+      { agentId: agent.id },
+    );
+    svc.tasks.create({ projectId: project.id, title: 'Open' });
+
+    const list = svc.tasks.list(project.id);
+    expect(Object.fromEntries(list.map((t) => [t.title, t.hasHandoff]))).toEqual({ Done: true, Open: false });
+    expect(svc.tasks.page(project.id, { limit: 10 }).items.map((t) => t.hasHandoff)).toEqual([true, false]);
+
+    svc.tasks.delete(done.id, {});
+    expect(svc.tasks.trash(project.id).tasks[0]).toMatchObject({ id: done.id, hasHandoff: true });
+  });
+
   it('emits events only after the transaction commits', () => {
     const { project } = register();
     const inTx: boolean[] = [];

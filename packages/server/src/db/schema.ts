@@ -201,6 +201,8 @@ export const sprints = sqliteTable(
     completedAt: text('completed_at'),
     /** Stats snapshot taken at completion (JSON SprintCompletedStats); null until completed. */
     completedStats: text('completed_stats', { mode: 'json' }).$type<SprintCompletedStats>(),
+    /** Planned capacity in hours; null = unset. */
+    capacityHours: real('capacity_hours'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

@@ -5,8 +5,8 @@ import { donePerWeek, estimateAccuracyPct, formatDays } from '@/lib/projects/met
 const DASH = '–';
 
 /**
- * The five KPI tiles of the Metrics tab: done per week, median cycle time, lead time and WIP (not provided by the
- * server yet, so an en dash) and estimate accuracy. Five columns from `lg`, wrapping on narrower widths.
+ * The five KPI tiles of the Metrics tab: done per week, median cycle time, median lead time (`totals.leadMs`), WIP (`totals.wip`, tasks in progress now) and
+ * estimate accuracy; an en dash where the server omits a value. Five columns from `lg`, wrapping on narrower widths.
  */
 export function MetricsTiles({
   totals,
@@ -23,8 +23,8 @@ export function MetricsTiles({
     <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
       <StatTile value={perWeek ?? DASH} label="done / week" />
       <StatTile value={formatDays(totals.cycleMs.medianMs)} label="cycle time" />
-      <StatTile value={DASH} label="lead time" />
-      <StatTile value={DASH} label="WIP" />
+      <StatTile value={formatDays(totals.leadMs?.medianMs)} label="lead time" />
+      <StatTile value={totals.wip ?? DASH} label="WIP" />
       <StatTile value={accuracy === null ? DASH : `${accuracy}%`} label="estimate accuracy" />
     </div>
   );
