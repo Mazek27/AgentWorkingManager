@@ -1695,6 +1695,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   key: z.string().nullish(),
   /** True when the task has non-empty notes (the text itself is only on the detail). */
   hasNotes: z.boolean(),
+  /**
+   * True when the task has a handoff summary (`summary` set, CONTRACT "Task list items"); the web board marks done
+   * cards without one. Defaults to false so payloads of older servers still parse.
+   */
+  hasHandoff: z.boolean().default(false),
   subtaskCounts: SubtaskCountsSchema,
   /**
    * Live subtasks (every status) per model, `none` = without a model (CONTRACT "Task list items"); every server
