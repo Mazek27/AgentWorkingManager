@@ -190,6 +190,21 @@ describe('createWsTransport', () => {
     expect(last().sent[0]).toEqual({ type: 'resume', instanceId: 'green', seq: 3 });
   });
 
+  it('the resync after a hello from another instance can already read over the new socket', () => {
+    const r = recorder();
+    let handle: ReturnType<ReturnType<typeof createWsTransport>['request']> | undefined;
+    const { t } = wsTransport({ ...r.handlers, onResync: () => void (handle = t.request('/api/projects')) });
+    t.connect();
+    last().open();
+    last().hello('blue', 50);
+    last().serverClose(1012);
+    vi.advanceTimersByTime(0);
+    last().open();
+    last().hello('green', 3);
+    expect(handle).not.toBeNull();
+    expect(last().sent).toContainEqual(expect.objectContaining({ type: 'req', method: 'GET', path: '/api/projects' }));
+  });
+
   it('pings every heartbeat and reconnects after 60 s of silence', () => {
     const r = recorder();
     const { t } = wsTransport(r.handlers);
