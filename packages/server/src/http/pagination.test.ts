@@ -467,7 +467,7 @@ describe('GET /api/projects/:id/milestones/page', () => {
 });
 
 describe('task list views (view=card | graph)', () => {
-  const GRAPH_KEYS = ['blockedBy', 'id', 'key', 'milestoneId', 'openQuestions', 'orphaned', 'parentId', 'position', 'priority', 'projectId', 'status', 'title'];
+  const GRAPH_KEYS = ['blockedBy', 'hasHandoff', 'id', 'key', 'milestoneId', 'openQuestions', 'orphaned', 'parentId', 'position', 'priority', 'projectId', 'status', 'title'];
   const AGENT_KEYS = ['id', 'lastSeenAt', 'name', 'staleAt'];
 
   function seed() {
@@ -532,6 +532,7 @@ describe('task list views (view=card | graph)', () => {
     const pick = (t: TaskWithCounts) => ({
       id: t.id, projectId: t.projectId, key: t.key, title: t.title, status: t.status, priority: t.priority, position: t.position,
       blockedBy: t.blockedBy, milestoneId: t.milestoneId, parentId: t.parentId, openQuestions: t.openQuestions, orphaned: t.orphaned,
+      hasHandoff: t.hasHandoff,
     });
     const graph = await getJson<unknown[]>(`/api/projects/${p.id}/tasks?view=graph`);
     expect(graph).toEqual(full.map(pick));
@@ -552,6 +553,19 @@ describe('task list views (view=card | graph)', () => {
     expect(trash).toEqual([expect.objectContaining({ id: gone.id, title: 'X' })]);
     const trashPage = await getJson<TaskPage>(`/api/projects/${p.id}/tasks/page?deleted=true&view=card`);
     expect(trashPage.items.map((t) => t.id)).toEqual([gone.id]);
+  });
+
+  it('view=graph carries hasHandoff (true once the task has a handoff summary)', async () => {
+    const p = seed();
+    const first = (await getJson<TaskPage>(`/api/projects/${p.id}/tasks/page`)).items[0]!;
+    services.tasks.update(first.id, { status: 'done', summary: { changed: 'x', files: [], remaining: '' } }, {});
+    const page = await getJson<TaskPage>(`/api/projects/${p.id}/tasks/page?view=graph`);
+    expect(page.items.map((t) => [t.title, t.hasHandoff])).toEqual([
+      ['A', true],
+      ['B', false],
+      ['C', false],
+      ['D', false],
+    ]);
   });
 
   it('rejects an unknown view with 400', async () => {

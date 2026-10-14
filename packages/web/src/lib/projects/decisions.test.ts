@@ -13,6 +13,7 @@ import {
   voteNeeded,
   voteTip,
   voteTone,
+  voterLabel,
   visibleDecisions,
 } from './decisions';
 
@@ -79,5 +80,10 @@ describe('vote helpers', () => {
     expect(showVoteChip(dec(1, 'proposed'))).toBe(true);
     expect(showVoteChip(dec(1, 'accepted'))).toBe(false);
     expect(showVoteChip(dec(1, 'accepted', votes(2, 0)))).toBe(true);
+  });
+  it('names a voter, the anonymous UI owner as You', () => {
+    expect(voterLabel({ voterKind: 'agent', voterId: 'a1', voterName: 'alice' })).toBe('alice');
+    expect(voterLabel({ voterKind: 'user', voterId: 'ui', voterName: null })).toBe('You');
+    expect(voterLabel({ voterKind: 'agent', voterId: 'a1', voterName: null })).toBe('a1');
   });
 });
