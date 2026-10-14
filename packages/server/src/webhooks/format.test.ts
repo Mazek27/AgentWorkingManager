@@ -167,6 +167,9 @@ describe('summaryLine (decisions)', () => {
     expect(d('decision.accepted', {})).toBe('awm: claude-code accepted decision ADR-3 "Use SQLite"');
     expect(d('decision.rejected', {})).toBe('awm: claude-code rejected decision ADR-3 "Use SQLite"');
     expect(d('decision.updated', {})).toBe('awm: claude-code updated decision ADR-3 "Use SQLite"');
+    expect(d('decision.voted', { vote: 'for' })).toBe('awm: claude-code voted for decision ADR-3 "Use SQLite"');
+    expect(d('decision.voted', { vote: 'against' })).toBe('awm: claude-code voted against decision ADR-3 "Use SQLite"');
+    expect(d('decision.voted', { vote: null })).toBe('awm: claude-code withdrew the vote on decision ADR-3 "Use SQLite"');
     expect(d('decision.superseded', { byNumber: 5 })).toBe('awm: claude-code superseded decision ADR-3 "Use SQLite" by ADR-5');
   });
 

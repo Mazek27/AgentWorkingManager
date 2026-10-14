@@ -21,6 +21,7 @@ const run = (over: Partial<WorkerRun>): WorkerRun => ({
   sessionId: null,
   prUrl: null,
   outcome: null,
+  exitCode: null,
   error: null,
   escalated: false,
   startedAt: ago(10),

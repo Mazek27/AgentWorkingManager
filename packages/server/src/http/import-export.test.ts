@@ -1,6 +1,6 @@
 import type { Hono } from 'hono';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ExportEnvelopeSchema, ImportResultSchema } from '@awm/shared';
+import { ExportEnvelopeSchema, ImportResultSchema, RemoteImportResultSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -12,10 +12,10 @@ import { DEFAULT_LIMITS, type LimitsConfig } from './limits.js';
 let services: Services;
 let closers: Array<() => void> = [];
 
-function makeApp(limits: Partial<LimitsConfig> = {}): Hono {
+function makeApp(limits: Partial<LimitsConfig> = {}, remoteFetch?: typeof fetch): Hono {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
-  services = createServices(db, bus);
+  services = createServices(db, bus, remoteFetch ? { remoteImport: { fetch: remoteFetch, maxBytes: 4096 } } : {});
   const app = createApp({
     services,
     bus,
@@ -177,5 +177,65 @@ describe('POST /api/projects/:id/import', () => {
       body: JSON.stringify({ tasks: [{ title: 'x', description: 'd'.repeat(3000) }] }),
     });
     expect(other.status).toBe(413);
+  });
+});
+
+describe('POST /api/projects/:id/import/remote', () => {
+  const post = (app: Hono, projectId: string, body: unknown) =>
+    app.request(`/api/projects/${projectId}/import/remote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  /** The remote AWM is this very app (served through the injected fetch), so the pulled export is a real one. */
+  function makeRemoteApp() {
+    const self: { app?: Hono } = {};
+    const remoteFetch: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      return self.app!.request(url.pathname + url.search, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), host: 'localhost:4000' } });
+    };
+    self.app = makeApp({}, remoteFetch);
+    return self.app;
+  }
+
+  it('pulls a project of another AWM by name and imports it (dry run, then real)', async () => {
+    const app = makeRemoteApp();
+    const { project } = seed();
+    const dest = services.projects.getOrCreateByName('dest');
+    const preview = await post(app, dest.id, { url: 'http://10.0.0.9:4000', project: 'my project', dryRun: true });
+    expect(preview.status).toBe(200);
+    const p = RemoteImportResultSchema.parse(await preview.json());
+    expect(p).toMatchObject({ ok: true, dryRun: true, counts: { tasks: 2, blockedByEdges: 1 }, remote: { url: 'http://10.0.0.9:4000', project: { id: project.id, name: 'My Project' } } });
+    expect(services.tasks.list(dest.id)).toEqual([]);
+    const real = await post(app, dest.id, { url: 'http://10.0.0.9:4000', project: project.id, dryRun: false, options: { preserveTimestamps: true, mapAssignees: true } });
+    expect(real.status).toBe(200);
+    const r = RemoteImportResultSchema.parse(await real.json());
+    expect(r.created?.tasks).toBe(2);
+    expect(services.tasks.list(dest.id, { includeDone: true }).map((t) => t.title).sort()).toEqual(['A', 'B']);
+  });
+
+  it('400 bad body / blocked URL / unknown remote project / over the cap, 404 unknown project, 502 remote down or wrong token', async () => {
+    const app = makeRemoteApp();
+    const { project } = seed();
+    const dest = services.projects.getOrCreateByName('dest');
+    expect((await post(app, dest.id, { url: 'http://10.0.0.9:4000', dryRun: true })).status).toBe(400);
+    expect((await post(app, dest.id, { url: 'http://169.254.169.254', project: 'x', dryRun: true })).status).toBe(400);
+    const unknown = await post(app, dest.id, { url: 'http://10.0.0.9:4000', project: 'nope', dryRun: true });
+    expect(unknown.status).toBe(400);
+    expect((await unknown.json()).error).toBe('Remote project not found: "nope" (available: dest, My Project)');
+    expect((await post(app, 'nope', { url: 'http://10.0.0.9:4000', project: 'x', dryRun: true })).status).toBe(404);
+    // Over the injected 4096-byte cap once the project has a long description.
+    services.tasks.create({ projectId: project.id, title: 'big', description: 'x'.repeat(5000) });
+    const big = await post(app, dest.id, { url: 'http://10.0.0.9:4000', project: project.id, dryRun: true });
+    expect(big.status).toBe(400);
+    expect((await big.json()).error).toMatch(/larger than the import cap \(4096 bytes/);
+
+    const down = makeApp({}, async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    });
+    const d = services.projects.getOrCreateByName('dest');
+    const res = await post(down, d.id, { url: 'http://10.0.0.9:4000', project: 'x', dryRun: true });
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toMatch(/Remote AWM unreachable/);
+    const locked = makeApp({}, async () => new Response('{"error":"Unauthorized"}', { status: 401 }));
+    const l = services.projects.getOrCreateByName('dest');
+    expect((await post(locked, l.id, { url: 'http://10.0.0.9:4000', token: 'bad', project: 'x', dryRun: true })).status).toBe(502);
   });
 });
