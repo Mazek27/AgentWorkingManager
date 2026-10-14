@@ -411,7 +411,7 @@ describe('TaskChips row order', () => {
       task({ blockedBy: ['x'], isReady: false, parentId: 'e1', childCounts: { total: 2, done: 0 }, archivedAt: iso(1_000) }),
       { taskIndex: index },
     );
-    expect(html).toMatch(/<span class="[^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*>waiting on 1: #x</);
+    expect(html).toMatch(/<span class="[^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*><span class="min-w-0 truncate">waiting on 1: #x</);
     for (const text of ['Epic 0/2', '↑ Parent epic', 'archived']) {
       const chip = html.match(new RegExp(`<span class="([^"]*)"[^>]*>${text}<`));
       expect(chip, text).not.toBeNull();
