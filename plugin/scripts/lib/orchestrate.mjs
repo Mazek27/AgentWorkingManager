@@ -3,6 +3,7 @@
 // awm-delegate header plus the pointer to the shared brief) and the shared-brief skeleton. No I/O here.
 import { priorityRank } from '../../hooks/scripts/lib.mjs';
 import { buildBrief } from './delegate.mjs';
+import { DEFAULT_TTL_SEC, DEFAULT_WAIT_SEC } from './lock.mjs';
 
 /** Live orchestrators of one session (the user can lower or raise it with --max). */
 export const DEFAULT_MAX = 15;
@@ -10,7 +11,7 @@ export const DEFAULT_MAX = 15;
 export const DEFAULT_BATCH = 8;
 /** The harness's cap on concurrent subagents, nested implementers included. */
 export const HARNESS_SUBAGENT_CAP = 20;
-/** The lock file that serialises merge + deploy across the orchestrators. */
+/** The lock file that serialises merge + deploy across the orchestrators (flock only, never removed; see lock.mjs). */
 export const DEFAULT_LOCK = '/tmp/awm-merge-deploy.lock';
 
 /** The launch groups, in display order, with their headings. */
@@ -185,11 +186,12 @@ export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAU
     `- TODO: numbers taken at merge time (migrations, protocol / plugin versions): the next free one on the freshly pulled main branch; other tickets merge in parallel, so renumber when you merge.`,
     `- TODO: other rules every ticket must know (contract docs to update, generated files, ...).`,
     '',
-    `**Finishing: merge + deploy are serialised across the parallel orchestrators.** Do the whole block below inside one lock so nobody merges or deploys at the same time:`,
+    `**Finishing: merge + deploy are serialised across the parallel orchestrators by one lock.** The only lock protocol is \`flock\` on \`${l}\`. The file is never removed and its existence means nothing (an empty file stays behind after every release): never delete it, never test whether it exists, never use a noclobber / mkdir / create-if-absent scheme. Hold it with the plugin helper, which keeps a \`flock\` holder alive across tool calls, so git runs as plain Bash calls in your worktree (the worktree guard refuses git inside \`flock ... bash -c\`) and \`post_message\` fits inside the lock:`,
     '```',
-    `flock ${l} bash -c '<steps>'`,
+    `node "<scripts dir>/awm-lock.mjs" acquire --lock ${l} --owner "<ticket>"   # prints the token; exit 3 = still held after ${DEFAULT_WAIT_SEC} s, run it again`,
+    `node "<scripts dir>/awm-lock.mjs" release --lock ${l} --token <token>     # always, also when a step failed`,
     '```',
-    `or hold the lock with \`exec 9>${l}; flock 9\` in a single Bash call that runs all steps. Steps under the lock:`,
+    `\`add_note\` right before \`acquire\` and right after it returns (your heartbeat while you wait). \`awm-lock.mjs status --lock ${l}\` shows who holds it. The holder frees the lock by itself after ${DEFAULT_TTL_SEC / 60} minutes (\`--ttl <sec>\`); release it as soon as the health check passed. A plain \`flock ${l} <cmd>\` waits on the same lock. Steps while you hold it:`,
     `1. \`git fetch origin && git merge origin/main\` into your branch (resolve conflicts; renumber your migration / version if someone took it), re-run the related tests, push.`,
     `2. \`gh pr create\` (if not yet), then \`gh pr merge --merge --delete-branch=false\`.`,
     `3. The worktree guard forbids git commands on the main checkout, so deploy from your own worktree: \`git fetch origin && git checkout --detach origin/main\` (the merged main, in your worktree).`,

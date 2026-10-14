@@ -157,3 +157,11 @@ by other branches that merged first).
   (the SubagentStart hook can mis-bind task ids beyond that; prompts say the `AWM-Delegate:` line wins), deploy from the
   worktree at `origin/main` (the worktree guard blocks git on the main checkout), a 10-minute heartbeat.
 - No protocol bump: a workflow over existing tools (like the plugin 0.29.0 skills). Plugin 0.47.0.
+- One lock protocol (AWM-431, `pkECC47-nP1h`): orchestrators of different sessions had used the lock two ways, `flock`
+  (leaves an empty file) and a noclobber create-if-absent loop (waits for the file to vanish): a noclobber waiter hung on
+  the stale empty file and once merged while a flock holder held the lock. The worktree guard also refuses git inside
+  `flock ... bash -c`, so orchestrators improvised background holders. Now `flock` only, on a file that is never
+  removed, held with `scripts/awm-lock.mjs` (`acquire` / `release --token` / `status`, logic in `scripts/lib/lock.mjs`):
+  a detached `flock -w <wait> <lock> sh -c ...` holder that waits for a release file or its ttl (30 min), so the merge,
+  deploy and `post_message` run as separate tool calls under one lock and plain `flock` users stay compatible. The
+  skill and the `brief` skeleton say so. No protocol bump (skill + brief only, not fingerprinted protocol text).
