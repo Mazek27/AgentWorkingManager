@@ -4178,6 +4178,11 @@ export type TaskIndexQuery = z.output<typeof TaskIndexQuerySchema>;
 
 export const TaskIndexEntrySchema = z.object({
   id: Id,
+  /**
+   * The task key (`AWM-12`, CONTRACT "Task keys"), null while the project or task has none yet. Absent on servers older
+   * than keys in the index.
+   */
+  key: z.string().nullable().optional(),
   title: z.string(),
   status: StatusSchema,
   archivedAt: Timestamp.nullable(),
@@ -4722,7 +4727,8 @@ export const AllQuestionsQuery = z.object({
 export type AllQuestionsQuery = z.infer<typeof AllQuestionsQuery>;
 
 /** A question joined with the name of its project (Inbox, Overview "Needs input", Agents "Waiting on you"). */
-export const QuestionWithProjectSchema = QuestionSchema.extend({ projectName: z.string() });
+/** A row of `GET /api/questions`: the question plus its project name and its task's key / title (the Inbox's title index). */
+export const QuestionWithProjectSchema = QuestionSchema.extend({ projectName: z.string(), taskKey: z.string().nullable(), taskTitle: z.string() });
 export type QuestionWithProject = z.infer<typeof QuestionWithProjectSchema>;
 
 /**
@@ -4868,7 +4874,7 @@ export const OverviewQuerySchema = z.object({
 });
 
 /**
- * Overview task of `view=summary`: only what the Inbox (id -> title map, "To review" rows) and the Agents page
+ * Overview task of `view=summary`: only what the Inbox ("To review" rows, question task hints) and the Agents page
  * (current task per agent, orphaned banner) read. No description, criteria / child counts, milestone, time or external ref.
  */
 export const OverviewSummaryTaskSchema = z.object({
@@ -4887,11 +4893,14 @@ export const OverviewSummaryTaskSchema = z.object({
 });
 export type OverviewSummaryTask = z.infer<typeof OverviewSummaryTaskSchema>;
 
-/** `GET /api/overview?view=summary`: agents and at-risk milestones as in `Overview`, slim tasks, group counts, no throughput. */
+/**
+ * `GET /api/overview?view=summary`: agents and at-risk milestones as in `Overview`, slim tasks, group counts, no throughput.
+ * `tasks` leave out unassigned `blocked` tasks without an open question; `counts` count every overview task.
+ */
 export const OverviewSummarySchema = z.object({
   atRiskMilestones: z.array(OverviewMilestoneSchema),
   agents: z.array(OverviewAgentSchema),
-  /** Number of `tasks` per OVERVIEW_GROUPS group (every group present). */
+  /** Number of overview tasks per OVERVIEW_GROUPS group (every group present), including the ones `tasks` leaves out. */
   counts: z.object({
     needs_input: z.number().int().nonnegative(),
     in_review: z.number().int().nonnegative(),
@@ -5881,8 +5890,8 @@ export const ServerEventSchema = z.object({
   taskId: Id.optional(),
   subtaskId: Id.optional(),
   /**
-   * `task.changed` from the task service (CONTRACT "Events"): the task's status after the change, so the web refetches
-   * only that Board column. Absent = unknown (project-wide or other services): the client refetches every column.
+   * Task-scoped `task.changed` (CONTRACT "Events"): the task's status after the change, so the web refetches only that
+   * Board column. Absent = unknown (project-wide events, or a task row that is gone): the client refetches every column.
    */
   status: StatusSchema.optional(),
   /** `task.changed` only, with `status`: the status before, when this change moved the task to another status. */

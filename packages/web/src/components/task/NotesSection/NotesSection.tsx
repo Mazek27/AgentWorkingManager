@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useNoteVersions, useUpdateTask } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';

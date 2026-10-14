@@ -1,4 +1,5 @@
-import { CRITERION_TEXT_MAX, type TaskDetail } from '@awm/shared';
+import { CRITERION_TEXT_MAX } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useAddCriteria, useRemoveCriterion, useUpdateCriterion } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { CriterionRow } from '@/components/task/CriteriaSection/CriterionRow';

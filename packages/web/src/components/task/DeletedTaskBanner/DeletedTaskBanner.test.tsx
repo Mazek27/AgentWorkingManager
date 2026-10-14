@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
 import { DeletedTaskBanner } from './DeletedTaskBanner';
 

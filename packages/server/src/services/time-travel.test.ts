@@ -700,13 +700,13 @@ describe('restore', () => {
     await svc.timeTravel.restore(projectId, at, preview.restore.token);
 
     expect(events).toContainEqual({ type: 'question.changed', projectId, taskId: fresh.id, questionId: question.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: fresh.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: fresh.id, status: 'todo' });
     // waiter was created after `at` too (trashed), but it is also fresh's dependent; kept crosses done.
-    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: waiter.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: kept.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: waiter.id, status: 'todo' });
+    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: kept.id, status: 'done', from: 'todo' });
     // Not written by the restore itself: refreshed because kept (its prerequisite) is done again.
     expect(preview.tasks.find((t) => t.id === dependent.id)!.change).toBeNull();
-    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: dependent.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: dependent.id, status: 'todo' });
     const log = svc.activity.listForTask(kept.id, 10);
     expect(log.find((a) => a.type === 'task.status_changed')!.payload).toMatchObject({ from: 'todo', to: 'done', dod: { confirmed: 0, total: 1 }, via: 'restore' });
     expect(log.find((a) => a.type === 'task.archived')!.payload).toMatchObject({ via: 'restore' });

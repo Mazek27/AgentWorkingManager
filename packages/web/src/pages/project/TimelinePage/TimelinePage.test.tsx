@@ -33,7 +33,7 @@ const withLane: Timeline = {
   ],
 };
 
-const tasks = [{ id: 't1', key: 'AWM-12', title: 'Timeline chart' }];
+const index = { tasks: [{ id: 't1', key: 'AWM-12', title: 'Timeline chart' }], counts: {} };
 
 const render = (timeline: Timeline) =>
   renderStatic(<TimelinePage />, {
@@ -41,7 +41,7 @@ const render = (timeline: Timeline) =>
     route: '/projects/p1/timeline',
     data: [
       [keys.timelineFor('p1', 'today'), timeline],
-      [[...keys.tasks('p1'), { includeArchived: true, view: 'graph' }], tasks],
+      [keys.taskIndex('p1', true), index],
     ],
   });
 

@@ -1,5 +1,6 @@
 import type { ProjectMetrics } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
+import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { TimeInStatusCard } from './TimeInStatusCard';
 
@@ -24,6 +25,12 @@ describe('TimeInStatusCard', () => {
     expect(html).toContain('Show all');
     expect(html).not.toContain('All tasks');
     expect(html).not.toContain('Archived tasks are hidden');
+  });
+
+  it('shows task keys from the task index (archived tasks included)', () => {
+    const index = { tasks: [{ id: 't7', key: 'AWM-7', title: 'Task 7' }], counts: {} };
+    const html = renderStatic(<TimeInStatusCard projectId="p1" range="30d" data={data} />, { data: [[keys.taskIndex('p1', true), index]] });
+    expect(html).toContain('AWM-7');
   });
 
   it('has an empty state', () => {

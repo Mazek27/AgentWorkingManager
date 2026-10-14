@@ -12,6 +12,7 @@ import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import type { NoteEntriesService } from './note-entries.js';
 import { mustGetLiveTaskRef } from './task-queries.js';
 
@@ -105,7 +106,7 @@ export function createGatesService(
             failed: check.results.filter((r) => r.status === 'fail').map((r) => r.gate),
           },
         });
-        ctx.emit({ type: 'task.changed', projectId: ref.projectId, taskId });
+        emitTaskChanged(ctx, ref.projectId, taskId);
         return { gateCheck: check, unchanged: false, noteEntryId: entry.id };
       });
       // A replayed hook write must not make its agent look live.
@@ -169,7 +170,7 @@ export function createGatesService(
             filed: review.counts.filed,
           },
         });
-        ctx.emit({ type: 'task.changed', projectId: ref.projectId, taskId });
+        emitTaskChanged(ctx, ref.projectId, taskId);
         return { gateCheck: check, unchanged: false, noteEntryId: entry.id };
       });
       if (actor?.agentId && !actor.replayed) deps.agents.touch(actor.agentId);

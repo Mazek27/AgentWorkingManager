@@ -119,6 +119,10 @@ describe('helpers', () => {
     expect(text).toContain('A plain `flock /tmp/l.lock <cmd>` waits on the same lock');
     expect(text).toContain('the worktree guard refuses git inside `flock ... bash -c`');
     expect(text).toContain('`add_note` right before `acquire`');
+    expect(text).toContain('`timeout: 600000`');
+    expect(text).toContain('"still queued on the merge lock" (one heartbeat per retry');
+    expect(text).toContain('re-checked AFTER you acquire the lock, never before');
+    expect(text).toContain('then re-check the numbers on that freshly merged main');
     expect(text).not.toContain("bash -c '<steps>'");
     expect(text).toContain('git fetch origin && git merge origin/main');
     expect(text).toContain('gh pr merge --merge');
@@ -308,6 +312,9 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('origin/main');
     expect(text).toContain('first line');
     expect(text).toContain('10 minutes');
+    expect(text).toContain('`timeout: 600000`');
+    expect(text).toContain('one heartbeat per retry');
+    expect(text).toContain('re-checked AFTER the lock is acquired, never before');
     expect(text).toContain('create_tasks');
     expect(text).toContain('/api/health');
     expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);

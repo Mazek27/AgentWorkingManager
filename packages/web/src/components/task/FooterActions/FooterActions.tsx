@@ -1,4 +1,4 @@
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { ConfirmDialog, type MutationLike } from '@/components/common/ConfirmDialog';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';

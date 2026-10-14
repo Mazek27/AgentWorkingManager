@@ -1,4 +1,5 @@
-import { parsePrUrl, shaMatches, type CommitMeta, type Project, type TaskDetail } from '@awm/shared';
+import { parsePrUrl, shaMatches, type CommitMeta, type Project } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useAddLinks, useGithubStatus, useRefreshTaskPrs, useUpdateTask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';

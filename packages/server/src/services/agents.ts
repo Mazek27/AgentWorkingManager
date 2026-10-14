@@ -17,6 +17,7 @@ import {
   type ProjectDecisionsShort,
   type ProjectNotesShort,
   type ProtocolStatus,
+  type Status,
   type AgentControl,
   type AgentRole,
   type RegisterAgentInput,
@@ -28,6 +29,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import { isAgentActor, type Actor, type ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import { currentUser } from './request-user.js';
 import type { ProjectsService } from './projects.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
@@ -139,17 +141,17 @@ export function createAgentsService(
    * agent's "open work" for the agent cleanup; CONTRACT "Review gate"); read directly to avoid a dependency on the
    * tasks service.
    */
-  const openTaskIds = (agentId: string): string[] =>
+  const openTasks = (agentId: string): { id: string; status: Status }[] =>
     db
-      .select({ id: tasks.id })
+      .select({ id: tasks.id, status: tasks.status })
       .from(tasks)
       .where(and(eq(tasks.assignedAgentId, agentId), notInArray(tasks.status, [...NOT_ORPHANABLE_STATUSES]), isNull(tasks.deletedAt)))
-      .all()
-      .map((r) => r.id);
+      .all();
+  const openTaskIds = (agentId: string): string[] => openTasks(agentId).map((r) => r.id);
 
-  /** Queues `task.changed` for each open task of the agent (their `orphaned` flag flipped). */
+  /** Queues `task.changed` (with the task's status) for each open task of the agent (their `orphaned` flag flipped). */
   const emitOpenTasks = (agent: Agent) => {
-    for (const taskId of openTaskIds(agent.id)) ctx.emit({ type: 'task.changed', projectId: agent.projectId, taskId });
+    for (const t of openTasks(agent.id)) emitTaskChanged(ctx, agent.projectId, t.id, t.status);
   };
 
   /** Queues `agent.changed` at most once per AGENT_EVENT_THROTTLE_MS per agent. */
@@ -538,7 +540,8 @@ export function createAgentsService(
           .returning()
           .all();
         for (const agent of marked) {
-          const taskIds = openTaskIds(agent.id);
+          const open = openTasks(agent.id);
+          const taskIds = open.map((t) => t.id);
           deps.activity.record({
             projectId: agent.projectId,
             agentId: agent.id,
@@ -546,7 +549,7 @@ export function createAgentsService(
             payload: { name: agent.name, lastSeenAt: agent.lastSeenAt, orphanedTaskCount: taskIds.length },
           });
           for (const hook of staleHooks) hook(agent, staleAt);
-          for (const taskId of taskIds) {
+          for (const { id: taskId, status } of open) {
             deps.activity.record({
               projectId: agent.projectId,
               taskId,
@@ -554,7 +557,7 @@ export function createAgentsService(
               type: 'task.orphaned',
               payload: { agentName: agent.name, lastSeenAt: agent.lastSeenAt },
             });
-            ctx.emit({ type: 'task.changed', projectId: agent.projectId, taskId });
+            emitTaskChanged(ctx, agent.projectId, taskId, status);
           }
           ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
           result.agentIds.push(agent.id);

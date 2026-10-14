@@ -316,6 +316,56 @@ describe('TaskChips row order', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it('puts the gate and review chips in the State slot as State chips (dot, no Data ring), before the Data chips', () => {
+    const sha = 'abcdef1234567890abcdef1234567890abcdef12';
+    const html = renderToStaticMarkup(
+      <TaskChips
+        task={task({
+          prCount: 1,
+          prState: 'open',
+          prChecks: 'success',
+          estimate: 'M',
+          gateCheck: {
+            checkedAt: '2026-10-13T00:00:00.000Z',
+            step: 'push',
+            sha,
+            base: 'origin/main',
+            dirty: false,
+            mode: 'warn',
+            ok: false,
+            results: [{ gate: 'build', status: 'fail', detail: 'exit 1' }],
+            review: {
+              reviewedAt: '2026-10-13T00:00:00.000Z',
+              sha,
+              dirty: false,
+              verdict: 'pass',
+              focus: 'security',
+              model: 'opus',
+              level: 'medium',
+              counts: { confirmed: 0, uncertain: 0, rejected: 0, filed: 0 },
+              maxSeverity: 'none',
+              agentId: null,
+            },
+          },
+        })}
+      />,
+    );
+    const order = positions(html, ['Pull requests: open', 'gates 1 failed', 'review ok', 'est M']);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // Both chips are State: tint + 600 + a leading dot in the result colour, no mono ring.
+    const chip = (label: string) => html.slice(html.lastIndexOf('<span class=', html.lastIndexOf('<span aria-hidden', html.indexOf(label))), html.indexOf(label));
+    for (const [label, dot] of [
+      ['gates 1 failed', 'bg-red'],
+      ['review ok', 'bg-green'],
+    ] as const) {
+      const c = chip(label);
+      expect(c, label).toContain('font-semibold');
+      expect(c, label).toContain(`rounded-full ${dot}"`);
+      expect(c, label).not.toContain('font-mono');
+      expect(c, label).not.toContain('inset_0_0_0_1px');
+    }
+  });
+
   it('puts the model mix chip after the estimate and before the due / criteria chips, hidden for a done task', () => {
     const base = {
       estimate: 'M' as const,

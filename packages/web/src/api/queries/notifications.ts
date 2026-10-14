@@ -12,6 +12,8 @@ import { keys } from '@/api/keys';
 import { useMe } from '@/api/queries/users';
 
 const FEED_PAGE = 50;
+/** Rows the desktop notifier reads per fetch: one `notification.changed` brings at most a few new rows. */
+export const TOAST_PAGE = 10;
 const SETTINGS_PATH = '/api/me/notification-settings';
 const projectOverridePath = (projectId: string) => `${SETTINGS_PATH}/projects/${encodeURIComponent(projectId)}`;
 
@@ -33,6 +35,34 @@ export function useNotificationFeed({ unread = false, kind }: { unread?: boolean
       return apiFetch<NotificationFeed>(`/api/me/notifications?${q.toString()}`);
     },
     getNextPageParam: (last) => last.nextBefore ?? undefined,
+  });
+}
+
+/**
+ * The signed-in user's unread notification count for badges (`GET /api/me/notifications/unread-count`), without
+ * the feed rows. Disabled (0) for anonymous viewers.
+ */
+export function useUnreadNotificationCount(): number {
+  const me = useMe();
+  return (
+    useQuery({
+      queryKey: keys.notificationUnreadCount(),
+      enabled: !!me.data?.user,
+      queryFn: () => apiFetch<{ unreadCount: number }>('/api/me/notifications/unread-count'),
+    }).data?.unreadCount ?? 0
+  );
+}
+
+/**
+ * The newest `TOAST_PAGE` unread notifications, the source of the desktop notifier's toasts (one small page, no
+ * paging). Disabled for anonymous viewers.
+ */
+export function useNotificationToastFeed() {
+  const me = useMe();
+  return useQuery({
+    queryKey: keys.notificationToasts(),
+    enabled: !!me.data?.user,
+    queryFn: () => apiFetch<NotificationFeed>(`/api/me/notifications?unread=1&limit=${TOAST_PAGE}`),
   });
 }
 
