@@ -351,6 +351,7 @@ const listColumns = {
   ...taskColumns,
   key: taskKeySql,
   hasNotes: sql<boolean>`(${tasks.notes} IS NOT NULL AND trim(${tasks.notes}) <> '')`.mapWith(Boolean),
+  hasHandoff: sql<boolean>`(${tasks.summary} IS NOT NULL)`.mapWith(Boolean),
 };
 
 /** The task's notes scratchpad (TaskDetail only; list items carry `hasNotes`); null for an unknown task. */

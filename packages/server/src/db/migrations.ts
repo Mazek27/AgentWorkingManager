@@ -1468,11 +1468,19 @@ ALTER TABLE task_templates ADD COLUMN steps TEXT;
     },
   },
   {
+    // Sprint capacity (CONTRACT "Sprints"): planned capacity in hours; NULL = unset. Additive (expand-safe): a nullable
+    // column that an old server ignores (its inserts leave it NULL).
+    id: '0065_sprint_capacity',
+    sql: `
+ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
+`,
+  },
+  {
     // Decision votes (CONTRACT "Decision log", Votes): one changeable for/against vote per voter on a proposed
     // decision. Voter = an agent (`agent` + agentId) or a user (`user` + user id; the anonymous UI owner is `ui`); the
     // name is denormalised like activity. Removed with its decision or project (cascade). Additive (expand-safe): a new
     // table only, no backfill; the previous colour ignores it during a blue/green deploy.
-    id: '0065_decision_votes',
+    id: '0066_decision_votes',
     sql: `
 CREATE TABLE IF NOT EXISTS decision_votes (
   id TEXT PRIMARY KEY,
