@@ -16,14 +16,15 @@ import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
 import { ExportModal } from '@/components/settings/ExportModal';
 import { ImportDialog } from '@/components/settings/ImportDialog';
+import { RemoteImportCard } from '@/components/settings/RemoteImportCard';
 
 const FORMAT_OPTIONS = EXPORT_TASK_FORMATS.map((f) => ({ value: f, label: f === 'json' ? 'JSON' : 'CSV' }));
 const SCOPE_LABELS: Record<ExportScope, string> = { all: 'All tasks', open: 'Open tasks', done: 'Done tasks' };
 const SCOPE_OPTIONS = EXPORT_SCOPES.map((s) => ({ value: s, label: SCOPE_LABELS[s] }));
 
 /**
- * "Data" section of the Settings tab (anchors `#data`, `#export`): the full task export (JSON / CSV), the task
- * import dialog, the changelog export (`ExportModal`) and the archived / trash counts with links into the List tab.
+ * "Data" section of the Settings tab (anchors `#data`, `#export`, `#import-remote`): the full task export (JSON / CSV),
+ * the task import dialog, the "Import from another AWM" card, the changelog export (`ExportModal`) and the archived / trash counts with links into the List tab.
  */
 export function DataSection({ project }: { project: Project }) {
   const counts = useProjectCounts(project.id);
@@ -36,7 +37,7 @@ export function DataSection({ project }: { project: Project }) {
   const set = (patch: Partial<TasksExportOptions>) => setOpts((o) => ({ ...o, ...patch }));
 
   return (
-    <div id="data" className="scroll-mt-5">
+    <div id="data" className="flex scroll-mt-5 flex-col gap-4">
       <SectionCard id="export" title="Data">
         <div className="flex flex-col gap-2">
           <span className="font-medium">Export all tasks</span>
@@ -103,6 +104,7 @@ export function DataSection({ project }: { project: Project }) {
         <ExportModal projectId={project.id} projectName={project.name} {...changelogDialog.dialogProps} />
         <ImportDialog projectId={project.id} {...importDialog.dialogProps} />
       </SectionCard>
+      <RemoteImportCard projectId={project.id} />
     </div>
   );
 }
