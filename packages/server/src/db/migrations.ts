@@ -337,6 +337,74 @@ function backfillTemplateSteps(sqlite: BetterSqlite3.Database): void {
   }
 }
 
+/** The columns of `task_templates` kept by migration 0070, in table order (every column but `subtasks`). */
+const TEMPLATE_COLUMNS_V2 = [
+  'id',
+  'project_id',
+  'name',
+  'description',
+  'created_at',
+  'updated_at',
+  'label_ids',
+  'task_description',
+  'criteria',
+  'priority',
+  'estimate',
+  'steps',
+] as const;
+
+/**
+ * Migration 0070: rebuilds `task_templates` without `subtasks` and with `steps TEXT NOT NULL DEFAULT '[]'`. First runs
+ * the 0064 backfill again (a DB that skipped it, or a row an old colour wrote since), then writes `'[]'` to any row
+ * whose `steps` is still not a JSON array (its `subtasks` were unusable too), so the NOT NULL copy cannot fail. The new
+ * table is written out explicitly (constraints, defaults and the projects FK as before, minus `subtasks`); rows are
+ * copied by column name and the table's indexes and triggers are recreated from their stored SQL (the unique
+ * `(project_id, name)` index keeps its NOCASE through the column collation). Needs foreign_keys OFF: dropping the old
+ * table must not SET NULL `schedules.template_id`. Throws on an unexpected column set, so no column is lost silently.
+ */
+export function dropTemplateSubtasks(sqlite: BetterSqlite3.Database): void {
+  const cols = (sqlite.pragma('table_info(task_templates)') as { name: string }[]).map((c) => c.name);
+  if (!cols.includes('subtasks')) return; // already rebuilt
+  const expected = [...TEMPLATE_COLUMNS_V2, 'subtasks'].sort();
+  if (JSON.stringify([...cols].sort()) !== JSON.stringify(expected)) {
+    throw new Error(`dropTemplateSubtasks: unexpected task_templates columns ${cols.join(', ')}`);
+  }
+  backfillTemplateSteps(sqlite);
+  const rows = sqlite.prepare('SELECT id, steps FROM task_templates').all() as { id: string; steps: string | null }[];
+  const clear = sqlite.prepare("UPDATE task_templates SET steps = '[]' WHERE id = ?");
+  for (const row of rows) if (!Array.isArray(parseJson(row.steps))) clear.run(row.id);
+
+  const dependents = sqlite
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = 'task_templates' AND sql IS NOT NULL",
+    )
+    .pluck()
+    .all() as string[];
+  if (dependents.some((sql) => /\bsubtasks\b/.test(sql))) {
+    throw new Error('dropTemplateSubtasks: an index or trigger on task_templates uses subtasks');
+  }
+  sqlite.exec(`
+CREATE TABLE task_templates_rebuild (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  description TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  label_ids TEXT NOT NULL DEFAULT '[]',
+  task_description TEXT,
+  criteria TEXT NOT NULL DEFAULT '[]',
+  priority TEXT,
+  estimate TEXT,
+  steps TEXT NOT NULL DEFAULT '[]'
+)`);
+  const list = TEMPLATE_COLUMNS_V2.join(', ');
+  sqlite.exec(`INSERT INTO task_templates_rebuild (${list}) SELECT ${list} FROM task_templates`);
+  sqlite.exec('DROP TABLE task_templates');
+  sqlite.exec('ALTER TABLE task_templates_rebuild RENAME TO task_templates');
+  for (const sql of dependents) sqlite.exec(sql);
+}
+
 // Embedded so the build needs no asset copying. Append new entries; never edit applied ones.
 export const MIGRATIONS: Migration[] = [
   {
@@ -1533,5 +1601,19 @@ CREATE TABLE IF NOT EXISTS commit_meta (
   PRIMARY KEY (project_id, sha)
 );
 `,
+  },
+  {
+    // Drop template subtasks (CONTRACT "Task templates"): the final contract step of 0063 / 0064. `task_templates` is
+    // rebuilt without `subtasks` and with `steps TEXT NOT NULL DEFAULT '[]'` (SQLite cannot drop a NOT NULL column in
+    // place); rows, the other columns byte for byte, the unique (project_id, name) index and `schedules.template_id`
+    // (foreign keys off while the old table is dropped) are kept. `steps` is first re-derived from `subtasks` as in
+    // 0064 wherever it is still missing / invalid / diverging, else set to '[]'. NOT expand-safe: a server from before
+    // this migration still writes `subtasks`, so its inserts fail on the new table. Needs a planned stop/start deploy
+    // (the old colour must not run on the migrated DB, and a rollback to an older image is not possible without a
+    // backup restore). Idempotent: a DB without `subtasks` is left as it is.
+    id: '0070_template_drop_subtasks',
+    sql: '',
+    run: dropTemplateSubtasks,
+    foreignKeysOff: true,
   },
 ];
