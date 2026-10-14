@@ -47,6 +47,12 @@ const setup = async () => {
 };
 
 describe('REST /api/workers', () => {
+  it('POST /register passes repoUrl to the project resolution', async () => {
+    const proj = services.projects.create({ name: 'canonical', repoUrl: 'https://github.com/o/r' });
+    const w = await register({ project: 'other-name', repoUrl: 'git@github.com:o/r.git' });
+    expect(w.projectId).toBe(proj.id);
+  });
+
   it('POST /register: 200 result, 400 invalid body, 404 unknown label', async () => {
     const w = await register({ config: { model: 'opus' } });
     expect(w).toMatchObject({ agentName: 'worker-box-1', reviewRequired: false, labelId: null });

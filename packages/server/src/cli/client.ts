@@ -17,6 +17,8 @@ export interface CliContext {
   columns?: number;
   /** Platform for path comparison (default `process.platform`). */
   platform?: NodeJS.Platform;
+  /** Reads cwd's `git remote get-url origin` ('' when unavailable); default runs git. Injectable for tests. */
+  gitOriginUrl?: (cwd: string) => Promise<string>;
 }
 
 /** Options shared by every REST-based command. */
