@@ -208,8 +208,8 @@ describe('projectExport', () => {
     const rows = parseCsv(svc.projectExport.render(project.id, 'csv'));
     const ci = EXPORT_CSV_COLUMNS.indexOf('criteria');
     expect(rows[0]![ci]).toBe('criteria');
-    expect(rows.find((r) => r[0] === a.id)![ci]).toBe('[x] first; [ ] has \\; semi; [x] third');
-    expect(rows.find((r) => r[0] === b.id)![ci]).toBe('');
+    expect(col(rows.find((r) => col(r, 'ref') === a.id)!, 'criteria')).toBe('[x] first; [ ] has \\; semi; [x] third');
+    expect(col(rows.find((r) => col(r, 'ref') === b.id)!, 'criteria')).toBe('');
     // old files without the key still parse
     expect(ExportEnvelopeSchema.parse({ format: 'awm-export', version: 1, tasks: [{ ref: 'x', title: 't', status: 'todo' }] }).tasks[0]!.criteria).toBeUndefined();
   });
