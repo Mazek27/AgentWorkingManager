@@ -1296,6 +1296,7 @@ export function toTaskGraphNode(t: TaskWithCounts): TaskGraphNode {
     parentId: t.parentId,
     openQuestions: t.openQuestions,
     orphaned: t.orphaned,
+    hasHandoff: t.hasHandoff,
   };
 }
 
