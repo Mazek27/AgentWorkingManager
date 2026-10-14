@@ -223,6 +223,56 @@ export const LinksSchema = z.object({
 });
 export type Links = z.infer<typeof LinksSchema>;
 
+/** Where a commit's metadata came from (CONTRACT "Commit metadata"); precedence `plugin` > `github` > `manual`. */
+export const COMMIT_META_SOURCES = ['plugin', 'github', 'manual'] as const;
+export const CommitMetaSourceSchema = z.enum(COMMIT_META_SOURCES);
+export type CommitMetaSource = z.infer<typeof CommitMetaSourceSchema>;
+
+/** Limits of commit metadata: subject (first line of the message) and author name length. */
+export const COMMIT_META_LIMITS = { subjectMax: 300, authorMax: 200 } as const;
+
+/**
+ * `TaskDetail.commitMeta[]`: stored metadata of one commit linked to the task or one of its subtasks (CONTRACT "Commit
+ * metadata"), keyed per project by the stored (lowercase) SHA. The linked SHA in `commits` may be a prefix of `sha`.
+ */
+export const CommitMetaSchema = z.object({
+  /** The stored SHA (lowercase; full when known, else as linked). */
+  sha: z.string(),
+  /** First line of the commit message; null when unknown. */
+  subject: z.string().max(COMMIT_META_LIMITS.subjectMax).nullable(),
+  /** Author name (`%an`); null when unknown. */
+  author: z.string().max(COMMIT_META_LIMITS.authorMax).nullable(),
+  /** GitHub login of the author (source `github` only); null otherwise. */
+  authorLogin: z.string().nullable(),
+  /** Author date of the commit; null when unknown. */
+  committedAt: Timestamp.nullable(),
+  source: CommitMetaSourceSchema,
+  /** When the row was last written (or the last GitHub fetch attempt). */
+  fetchedAt: Timestamp,
+  /** Last GitHub fetch error (e.g. not found); null when the last write / fetch was ok. */
+  error: z.string().nullable(),
+});
+export type CommitMeta = z.infer<typeof CommitMetaSchema>;
+
+/**
+ * `add_links` / `POST /api/tasks/:id/links` `commitMeta[]` item: caller-supplied metadata for one SHA of the same
+ * call's `commits` (equal, or a prefix either way). `committedAt` is ISO 8601 with an offset (`%aI`).
+ */
+export const CommitMetaInputSchema = z.object({
+  sha: CommitShaSchema,
+  subject: z.string().trim().max(COMMIT_META_LIMITS.subjectMax).optional(),
+  author: z.string().trim().max(COMMIT_META_LIMITS.authorMax).optional(),
+  committedAt: z.iso.datetime({ offset: true }).optional(),
+});
+export type CommitMetaInput = z.infer<typeof CommitMetaInputSchema>;
+
+/** True when SHAs `a` and `b` name the same commit: equal, or one is a prefix of the other (case-insensitive). */
+export function shaMatches(a: string, b: string): boolean {
+  const x = a.trim().toLowerCase();
+  const y = b.trim().toLowerCase();
+  return x.startsWith(y) || y.startsWith(x);
+}
+
 /** http(s) only, so it is safe as an `href`. Trailing `/` and `.git` are stripped server-side. */
 const RepoUrl = z.url({ protocol: /^https?$/ }).max(500);
 
@@ -3144,6 +3194,11 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   prSources: z.array(PrSourceSchema).default([]),
   /** Cached statuses of the linked github.com PRs, in `prs` order (PRs without a status are absent); detail only. */
   prStatuses: z.array(PrStatusSchema).default([]),
+  /**
+   * Stored metadata of the commits linked to the task and its live subtasks (CONTRACT "Commit metadata"); commits
+   * without metadata are absent. Default `[]` (absent from an older server).
+   */
+  commitMeta: z.array(CommitMetaSchema).default([]),
   subtasks: z.array(SubtaskSchema),
   /** Acceptance criteria (CONTRACT "Acceptance criteria"), in position order; only on the detail. */
   criteria: z.array(CriterionSchema),
@@ -4419,6 +4474,11 @@ export const AddLinksInput = z
     prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerCall).optional(),
     /** REST only: records the link source `plugin` for the one PR. */
     prSource: AddLinksPrSourceSchema.optional(),
+    /**
+     * Optional metadata for SHAs in this call's `commits` (CONTRACT "Commit metadata"): each `sha` equals, is a prefix
+     * of, or has as prefix one of `commits` (case-insensitive).
+     */
+    commitMeta: z.array(CommitMetaInputSchema).max(LINK_LIMITS.commitsPerCall).optional(),
   })
   .refine((v) => (v.files?.length ?? 0) + (v.commits?.length ?? 0) + (v.prs?.length ?? 0) > 0, {
     message: 'provide files, commits or prs',
@@ -4430,6 +4490,10 @@ export const AddLinksInput = z
   .refine((v) => !v.prSource || v.prs?.length === 1, {
     message: 'prSource needs exactly one PR',
     path: ['prSource'],
+  })
+  .refine((v) => (v.commitMeta ?? []).every((m) => (v.commits ?? []).some((c) => shaMatches(m.sha, c))), {
+    message: 'every commitMeta sha must match one of commits',
+    path: ['commitMeta'],
   });
 export type AddLinksInput = z.infer<typeof AddLinksInput>;
 
