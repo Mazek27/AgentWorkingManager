@@ -54,7 +54,7 @@ export const VELOCITY_AVERAGE_OF = 3;
 
 type SprintRow = typeof sprints.$inferSelect;
 
-const UPDATABLE = ['name', 'goal', 'startDate', 'endDate'] as const;
+const UPDATABLE = ['name', 'goal', 'startDate', 'endDate', 'capacityHours'] as const;
 const DAY_MS = 86_400_000;
 
 const emptyStats = (): SprintStats => ({ total: 0, done: 0, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 });
@@ -268,6 +268,7 @@ export function createSprintsService(
             goal: input.goal ?? null,
             startDate,
             endDate,
+            capacityHours: input.capacityHours ?? null,
             state: 'planned',
             createdAt: ts,
             updatedAt: ts,
@@ -306,6 +307,7 @@ export function createSprintsService(
       if (input.goal !== undefined && input.goal !== cur.goal) patch.goal = input.goal;
       if (input.startDate !== undefined && input.startDate !== cur.startDate) patch.startDate = input.startDate;
       if (input.endDate !== undefined && input.endDate !== cur.endDate) patch.endDate = input.endDate;
+      if (input.capacityHours !== undefined && input.capacityHours !== cur.capacityHours) patch.capacityHours = input.capacityHours;
       checkDates(patch.startDate ?? cur.startDate, patch.endDate ?? cur.endDate);
       const changed = UPDATABLE.filter((k) => k in patch);
       if (changed.length === 0) return toSprint(cur);
