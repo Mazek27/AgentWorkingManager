@@ -1222,7 +1222,12 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         projectId, agentId, name: 'S1', goal: 'Ship it', start: true, startDate: '2026-01-01', endDate: '2026-12-31',
       });
       expect(created).toMatchObject({ name: 'S1', state: 'active', goal: 'Ship it', created: true });
-      expect(await call('set_sprint', { projectId, agentId, name: 's2' })).toMatchObject({ name: 's2', state: 'planned', created: true });
+      expect(await call('set_sprint', { projectId, agentId, name: 's2' })).toMatchObject({ name: 's2', state: 'planned', capacityHours: null, created: true });
+      // capacityHours: set, kept when omitted, cleared with null; invalid values are isError.
+      expect(await call('set_sprint', { projectId, agentId, name: 's2', capacityHours: 40 })).toMatchObject({ capacityHours: 40, created: false });
+      expect(await call('set_sprint', { projectId, agentId, name: 's2', goal: 'g' })).toMatchObject({ capacityHours: 40 });
+      expect(await call('set_sprint', { projectId, agentId, name: 's2', capacityHours: null })).toMatchObject({ capacityHours: null });
+      expect(((await client.callTool({ name: 'set_sprint', arguments: { projectId, agentId, name: 's2', capacityHours: 0 } })) as CallToolResult).isError).toBe(true);
       const a = await call<TaskDetail & { sprint?: unknown }>('create_task', { projectId, agentId, title: 'A', sprint: 'active' });
       const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'B', sprint: 'S1', status: 'done' });
       const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'C' });
