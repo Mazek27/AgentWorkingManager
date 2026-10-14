@@ -7,6 +7,7 @@ import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { MutationError } from '@/components/common/MutationError';
 import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
+import { TemplateStepItems } from './TemplateStepItems';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
@@ -170,9 +171,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
           <div className="mt-1 text-xs text-muted">
             <p>+ {countLabel(template.subtasks.length, 'template step')} after these:</p>
             <ol className="ml-4 list-decimal">
-              {template.subtasks.map((step, i) => (
-                <li key={i}>{step}</li>
-              ))}
+              <TemplateStepItems template={template} />
             </ol>
           </div>
         )}
