@@ -22,22 +22,12 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 /** A task_templates row: label ids internally (rename-safe), names on the wire. */
 type TemplateRow = typeof taskTemplates.$inferSelect;
 
-/**
- * The steps of a row: `steps` is the source of truth since migration 0064 (which backfilled it from `subtasks` before
- * this server serves). A NULL `steps` (cannot happen after 0064) reads as no steps; `subtasks` is never read.
- */
+/** The steps of a row: `steps` is the only step storage since migration 0065 (NOT NULL; defensive against bad JSON). */
 const rowSteps = (row: Pick<TemplateRow, 'steps'>): TemplateStep[] =>
   Array.isArray(row.steps) ? row.steps.map(templateStepOf) : [];
 
-/**
- * The columns written for input steps: the full `steps` (read) and their titles in `subtasks`, written only because
- * that column is NOT NULL and the previous colour (a 0063 server) still reads it during a blue/green deploy, until the
- * planned column drop.
- */
-const stepColumns = (specs: TemplateStepSpec[]): { subtasks: string[]; steps: TemplateStep[] } => {
-  const steps = specs.map(templateStepOf);
-  return { subtasks: steps.map((s) => s.title), steps };
-};
+/** The `steps` column value for input steps. */
+const stepColumns = (specs: TemplateStepSpec[]): { steps: TemplateStep[] } => ({ steps: specs.map(templateStepOf) });
 
 /** A UNIQUE violation (e.g. another process inserted the same name first) becomes a ConflictError. */
 function mapUnique<T>(name: string, fn: () => T): T {
@@ -179,7 +169,7 @@ export function createTemplatesService(
     return ctx.mutate(() => {
       const cur = mustGetRow(id);
       const patch: Partial<
-        Pick<TemplateRow, 'name' | 'description' | 'subtasks' | 'steps' | 'labelIds' | 'taskDescription' | 'criteria' | 'priority' | 'estimate'>
+        Pick<TemplateRow, 'name' | 'description' | 'steps' | 'labelIds' | 'taskDescription' | 'criteria' | 'priority' | 'estimate'>
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getRowByName(cur.projectId, input.name);
@@ -202,7 +192,7 @@ export function createTemplatesService(
       if (input.criteria !== undefined && !sameSteps(input.criteria, cur.criteria)) patch.criteria = input.criteria;
       if (input.priority !== undefined && input.priority !== cur.priority) patch.priority = input.priority;
       if (input.estimate !== undefined && input.estimate !== cur.estimate) patch.estimate = input.estimate;
-      const changed = UPDATABLE.filter((k) => (k === 'labels' ? 'labelIds' in patch : k in patch));
+      const changed = UPDATABLE.filter((k) => (k === 'labels' ? 'labelIds' in patch : k === 'subtasks' ? 'steps' in patch : k in patch));
       if (changed.length === 0) return toTemplate(cur);
       const row = mapUnique(patch.name ?? cur.name, () =>
         db
