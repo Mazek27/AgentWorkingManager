@@ -108,4 +108,10 @@ describe('SessionCard', () => {
     expect(full).toContain('>41k tok<');
     expect(full).toContain('>sonnet<');
   });
+
+  it('shows the waiting state in purple', () => {
+    const html = render({ lane: { ...lane, waitingOnHuman: true } });
+    expect(html).toContain('Waiting on you');
+    expect(html).toContain('text-purple-text');
+  });
 });

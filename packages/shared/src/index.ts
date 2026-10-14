@@ -1695,6 +1695,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   key: z.string().nullish(),
   /** True when the task has non-empty notes (the text itself is only on the detail). */
   hasNotes: z.boolean(),
+  /**
+   * True when the task has a handoff summary (`summary` set, CONTRACT "Task list items"); the web board marks done
+   * cards without one. Defaults to false so payloads of older servers still parse.
+   */
+  hasHandoff: z.boolean().default(false),
   subtaskCounts: SubtaskCountsSchema,
   /**
    * Live subtasks (every status) per model, `none` = without a model (CONTRACT "Task list items"); every server
@@ -5000,6 +5005,8 @@ export const TIMELINE_MAX_ROWS = 20_000;
 export const TIMELINE_GAP_MIN_MAX = 120;
 /** At most this many task ids per timeline session (most recent first). */
 export const TIMELINE_SESSION_TASKS_MAX = 10;
+/** At most this many segments per timeline session; older ones are folded into one leading `taskId: null` segment. */
+export const TIMELINE_SESSION_SEGMENTS_MAX = 50;
 
 /** `GET /api/projects/:id/timeline` query; see `resolveTimelineWindow` for the defaults and limits. */
 export const TimelineQuery = z.object({
@@ -5027,6 +5034,33 @@ export function resolveTimelineWindow(
   return { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
 }
 
+/**
+ * A part of a session spent on one task: starts at the first row naming a task other than the previous segment's (rows
+ * without a task join the current segment, leading ones the first task segment) and ends where the next one starts.
+ */
+export const TimelineSegmentSchema = z.object({
+  /** null: a session without task rows, or the older segments folded together over TIMELINE_SESSION_SEGMENTS_MAX. */
+  taskId: Id.nullable(),
+  start: Timestamp,
+  end: Timestamp,
+  eventCount: z.number().int().nonnegative(),
+});
+export type TimelineSegment = z.infer<typeof TimelineSegmentSchema>;
+
+/** Measured subtask effort attributed to a session (CONTRACT "Session timeline", Effort). */
+export const TimelineSessionEffortSchema = z.object({
+  /** Measured subtasks. */
+  steps: z.number().int().positive(),
+  seconds: z.number().int().nonnegative(),
+  /** Token sums over the measurements that have the count. */
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  cacheReadTokens: z.number().int().nonnegative(),
+  /** The model with the most output tokens; null when no measurement names one. */
+  model: z.string().nullable(),
+});
+export type TimelineSessionEffort = z.infer<typeof TimelineSessionEffortSchema>;
+
 /** One bar: consecutive activity rows of one actor with no gap over `gapMs`, clipped to the window. */
 export const TimelineSessionSchema = z.object({
   start: Timestamp,
@@ -5037,6 +5071,10 @@ export const TimelineSessionSchema = z.object({
   eventCount: z.number().int().positive(),
   /** Distinct tasks touched, most recent first, at most TIMELINE_SESSION_TASKS_MAX. */
   taskIds: z.array(Id),
+  /** Per-task segments tiling the session, oldest first, at most TIMELINE_SESSION_SEGMENTS_MAX (absent from older servers). */
+  segments: z.array(TimelineSegmentSchema).optional(),
+  /** Measured subtask effort of the session; null when nothing was measured in it (absent from older servers). */
+  effort: TimelineSessionEffortSchema.nullable().optional(),
 });
 export type TimelineSession = z.infer<typeof TimelineSessionSchema>;
 
@@ -5053,6 +5091,17 @@ export const TimelineMarkerSchema = z.object({
 });
 export type TimelineMarker = z.infer<typeof TimelineMarkerSchema>;
 
+/** A question the lane's agent asked, from asked until answered / cancelled, clipped to the window. */
+export const TimelineWaitingSchema = z.object({
+  questionId: Id,
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  start: Timestamp,
+  /** null while the question is still open and the window reaches now (the UI runs it to now). */
+  end: Timestamp.nullable(),
+});
+export type TimelineWaiting = z.infer<typeof TimelineWaitingSchema>;
+
 /** One row of the chart: an agent, or the UI pseudo agent (`agentId: null`, METRICS_UI_AGENT_NAME). */
 export const TimelineLaneSchema = z.object({
   agentId: Id.nullable(),
@@ -5067,6 +5116,10 @@ export const TimelineLaneSchema = z.object({
   sessions: z.array(TimelineSessionSchema),
   /** Oldest first. */
   markers: z.array(TimelineMarkerSchema),
+  /** Waiting-on-human spans (questions the agent asked), oldest first (absent from older servers). */
+  waiting: z.array(TimelineWaitingSchema).optional(),
+  /** The agent has at least one open question now (absent from older servers). */
+  waitingOnHuman: z.boolean().optional(),
 });
 export type TimelineLane = z.infer<typeof TimelineLaneSchema>;
 
@@ -6062,6 +6115,8 @@ export type ReviewThresholds = z.infer<typeof ReviewThresholdsSchema>;
 export const ReviewFindingSchema = z.object({
   kind: ReviewFindingKindSchema,
   taskId: Id.nullable(),
+  /** The task's key (`formatTaskKey(project.key, number)`); absent for milestone findings, for projects without a key and in results stored before it existed. */
+  taskKey: z.string().optional(),
   milestoneId: Id.optional(),
   /** Task (or milestone) title, cut to REVIEW_LIMITS.textMax. */
   title: z.string(),
@@ -6699,6 +6754,16 @@ export const SearchQuery = z.object({
 });
 export type SearchQuery = z.infer<typeof SearchQuery>;
 
+/** Assignee of a search hit's task: what the web needs for the orphaned / idle chip (`agentState`). */
+export const SearchHitAgentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  lastSeenAt: z.string(),
+  /** Set when the server marked the agent stale (no call for a while). */
+  staleAt: z.string().nullable(),
+});
+export type SearchHitAgent = z.infer<typeof SearchHitAgentSchema>;
+
 export const SearchHitSchema = z.object({
   kind: SearchKindSchema,
   /** Id of the hit: task / subtask / note entry / message id; the project id for `project_notes`. */
@@ -6731,6 +6796,14 @@ export const SearchHitSchema = z.object({
    * exact key / id hits and on docs without a vector yet.
    */
   cosine: z.number().nullish(),
+  /** Open questions of the hit's task ("needs input"); absent from older servers and on hits without a task. */
+  openQuestions: z.number().int().nonnegative().nullish(),
+  /** The hit's task is orphaned (same rule as `TaskWithCounts.orphaned`); absent from older servers and without a task. */
+  orphaned: z.boolean().nullish(),
+  /** The hit's task due date (`YYYY-MM-DD`); null/absent when it has none, without a task, or from older servers. */
+  dueDate: z.string().nullish(),
+  /** The hit's task assignee; null when unassigned, absent without a task or from older servers. */
+  assignedAgent: SearchHitAgentSchema.nullish(),
 });
 export type SearchHit = z.infer<typeof SearchHitSchema>;
 

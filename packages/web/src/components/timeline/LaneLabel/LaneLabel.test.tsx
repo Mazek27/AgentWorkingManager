@@ -46,4 +46,10 @@ describe('LaneLabel', () => {
     expect(html).toContain('You (UI)');
     expect(html).toContain('UI edits');
   });
+
+  it('shows a purple Waiting on you state when the lane waits on a human', () => {
+    const html = renderStatic(<LaneLabel lane={{ ...lane, waitingOnHuman: true }} nowMs={now} />);
+    expect(html).toMatch(/data-lane-state="waiting"[^>]*text-purple-text/);
+    expect(html).toContain('Waiting on you');
+  });
 });
