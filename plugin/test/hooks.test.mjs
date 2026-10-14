@@ -4037,6 +4037,93 @@ describe('subagent-lifecycle', () => {
     });
   });
 
+  describe('delegate agent types and separate sessions', () => {
+    const PHRASE = 'named on the "AWM-Delegate:" line at the top of your prompt';
+    const registerBodies = () => requests.filter((r) => r.url === '/api/agents/register').map((r) => r.body);
+    const mapping = (sid, id) => JSON.parse(readFileSync(join(awmHome, 'sessions', `${sid}.subagents`, `${id}.json`), 'utf8'));
+    const regOk = () => {
+      routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
+    };
+
+    it('an awm:implementer start with no pending call creates no stray subtask and reads its task from the marker line', async () => {
+      writeState('dg1', parentState);
+      startRoutes();
+      regOk();
+      const res = await start('dg1', SUB, 'awm:implementer');
+      expect(requests.some((r) => r.url === '/api/tasks/t1/subtasks')).toBe(false);
+      const bodies = registerBodies();
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0].role).toBe('implementer');
+      const ctx = res.json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain('registered on the AWM board');
+      expect(ctx).toContain(PHRASE);
+      expect(ctx).not.toContain('Your step is subtask');
+      const m = mapping('dg1', SUB);
+      expect(m.unbound).toBe(true);
+      expect(m.taskId).toBeNull();
+      expect(m.subtaskId).toBeNull();
+      expect('verified' in m).toBe(false);
+    });
+
+    it('an awm:orchestrator start in a session without current task / agent still registers and gets the context', async () => {
+      writeState('dg2', {});
+      regOk();
+      const res = await start('dg2', SUB, 'awm:orchestrator');
+      expect(requests.some((r) => r.url.endsWith('/subtasks'))).toBe(false);
+      expect(registerBodies()).toHaveLength(1);
+      expect(res.json.hookSpecificOutput.additionalContext).toContain(PHRASE);
+      expect(mapping('dg2', SUB).unbound).toBe(true);
+    });
+
+    it('an awm:implementer start never claims an unmarked Explore call; the Explore start keeps its own title', async () => {
+      writeState('dg3', parentState);
+      startRoutes();
+      regOk();
+      await preTool('dg3', 'toolu_x', { prompt: 'Look around', description: 'Find the code', subagent_type: 'Explore' });
+      const res = await start('dg3', 'agent-impl1', 'awm:implementer');
+      expect(res.json.hookSpecificOutput.additionalContext).toContain(PHRASE);
+      expect(existsSync(pendingPath('dg3', 'toolu_x'))).toBe(true);
+      expect(requests.some((r) => r.url === '/api/tasks/t1/subtasks')).toBe(false);
+      await start('dg3', 'agent-exp1', 'Explore');
+      const post = requests.find((r) => r.url === '/api/tasks/t1/subtasks');
+      expect(post.body.titles[0]).toContain('Look around');
+      expect(existsSync(pendingPath('dg3', 'toolu_x'))).toBe(false);
+    });
+
+    it('an Explore start with no pending call still creates a Subagent (Explore) subtask', async () => {
+      writeState('dg4', parentState);
+      startRoutes();
+      regOk();
+      await start('dg4', SUB, 'Explore');
+      const post = requests.find((r) => r.url === '/api/tasks/t1/subtasks');
+      expect(post.body.titles).toEqual(['Subagent (Explore)']);
+      expect(mapping('dg4', SUB).unbound).toBeUndefined();
+    });
+
+    it('two sessions starting at once each get their own delegated task', async () => {
+      writeState('sa', { ...parentState, agentName: 'claude-code-sa0001' });
+      writeState('sb', { ...parentState, agentName: 'claude-code-sb0001' });
+      startRoutes();
+      regOk();
+      await preTool('sa', 'toolu_a', { prompt: 'AWM-Delegate: task=tA role=implementer\nA', description: 'a', subagent_type: 'awm:implementer' });
+      await preTool('sb', 'toolu_b', { prompt: 'AWM-Delegate: task=tB role=implementer\nB', description: 'b', subagent_type: 'awm:implementer' });
+      const [ra, rb] = await Promise.all([start('sa', 'agent-sa1', 'awm:implementer'), start('sb', 'agent-sb1', 'awm:implementer')]);
+      const ca = ra.json.hookSpecificOutput.additionalContext;
+      const cb = rb.json.hookSpecificOutput.additionalContext;
+      expect(ca).toContain('Your AWM task is #tA');
+      expect(ca).not.toContain('#tB');
+      expect(cb).toContain('Your AWM task is #tB');
+      expect(cb).not.toContain('#tA');
+      expect(mapping('sa', 'agent-sa1').taskId).toBe('tA');
+      expect(mapping('sb', 'agent-sb1').taskId).toBe('tB');
+      for (const sid of ['sa', 'sb']) {
+        expect(readdirSync(join(awmHome, 'sessions', `${sid}.pending`)).filter((f) => f.endsWith('.json'))).toEqual([]);
+      }
+      expect(existsSync(pendingPath('sa', 'toolu_b'))).toBe(false);
+      expect(existsSync(pendingPath('sb', 'toolu_a'))).toBe(false);
+    });
+  });
+
   it('a tool-less agent type (claude-code-guide) gets its subtask but no registration and no AWM context', async () => {
     writeState('tl1', parentState);
     startRoutes();

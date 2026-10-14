@@ -12,6 +12,10 @@
 //   mapping bound by a guess is checked again on the subagent's first hook (verifySubagent in lib.mjs). Then it
 //   creates a subtask titled after it, registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the
 //   mapping, sets the subtask in_progress and tells the subagent its agentId and subtask.
+//   A delegate-type start (DELEGATE_AGENT_TYPES: awm:implementer / awm:orchestrator) never claims an unmarked call of
+//   another type, and when nothing tells its task (no claimed call, transcript not written yet) it gets no subtask on
+//   the session's task: it is registered, its mapping is saved `unbound` (verifySubagent binds it from its prompt's
+//   marker on its first hook) and it is told to read its task from its `AWM-Delegate:` line.
 //   Tool-less built-in types (TOOLLESS_AGENT_TYPES, e.g. claude-code-guide) are not registered and get no AWM
 //   instruction line; the hook still records their subtask and report. Light plugin agents (LIGHT_AGENT_TYPES:
 //   awm:inbox-digest, awm:test-runner) get no subtask and no agentId; inbox-digest is told the parent's agentId.
@@ -62,7 +66,13 @@ import {
   subagentPrompt,
   transcriptUsage,
 } from './lib.mjs';
-import { BOARD_REVIEW_AGENT_TYPE, INBOX_DIGEST_AGENT_TYPE, isToollessAgentType, lightAgentType } from './agent-types.mjs';
+import {
+  BOARD_REVIEW_AGENT_TYPE,
+  INBOX_DIGEST_AGENT_TYPE,
+  isDelegateAgentType,
+  isToollessAgentType,
+  lightAgentType,
+} from './agent-types.mjs';
 import { isDelegateMarkerLine, parseDelegateMarker } from './delegate-marker.mjs';
 import { hookEnabled } from './settings.mjs';
 
@@ -206,7 +216,10 @@ function guessPending(sessionId, agentType, description) {
   entries.sort((a, b) => time(a) - time(b) || a.file.localeCompare(b.file));
   const matching = ofType(entries, agentType);
   const described = description ? matching.filter((e) => e.description === description) : [];
-  const rest = entries.filter((e) => !matching.includes(e));
+  // A delegate-type start (awm:implementer / awm:orchestrator) never takes an unmarked call of another type.
+  const rest = entries.filter(
+    (e) => !matching.includes(e) && (!isDelegateAgentType(agentType) || parseDelegateMarker(e.prompt)),
+  );
   for (const e of [...described, ...matching.filter((m) => !described.includes(m)), ...rest]) {
     if (!claimFile(e.file)) continue;
     const { file: _file, ...entry } = e;
@@ -386,20 +399,24 @@ async function subagentStart(input) {
   const verified = Boolean((claimed && claimed.exact) || prompt !== null);
   const toolless = isToollessAgentType(agentType);
   const delegated = parseDelegateMarker(pending && pending.prompt);
+  // A delegate-type agent whose task nothing tells: never a step of the session's task (it may belong to another
+  // orchestrator of the same session); it reads its task from its own prompt.
+  const unbound =
+    !delegated && !verified && (isDelegateAgentType(agentType) || isDelegateAgentType(pending && pending.subagentType));
   // Without a delegation marker the subagent becomes a step of the session's current task.
-  if (!delegated && (!state.taskId || !state.agentId)) return;
-  const taskId = delegated ? delegated.taskId : state.taskId;
+  if (!delegated && !unbound && (!state.taskId || !state.agentId)) return;
+  const taskId = delegated ? delegated.taskId : unbound ? null : state.taskId;
   const title = subtaskTitle(pending, agentType);
   // A guessed delegated binding is ambiguous when the burst's calls of this type name more than one target: the
   // subagent then reads its task from its own prompt, and the role is used only when all delegated calls share it.
   const candidates = delegated && !verified ? burstCandidates(sessionId, agentType) : [];
   const ambiguous = new Set(candidates.map(targetOf)).size > 1;
-  const role = delegated ? (ambiguous ? sharedRole(candidates) : delegated.role) : null;
+  const role = delegated ? (ambiguous ? sharedRole(candidates) : delegated.role) : unbound ? 'implementer' : null;
   if (ambiguous) debug(`subagent ${subagentId}: ambiguous binding (${candidates.length} parallel calls), guessed task ${taskId}`);
 
   // Delegated: its own task (no subtask) or the named subtask; otherwise a new subtask of the current task.
   let subtaskId = delegated ? delegated.subtaskId : null;
-  if (!delegated) {
+  if (!delegated && !unbound) {
     try {
       const created = await api(`/api/tasks/${encodeURIComponent(taskId)}/subtasks`, {
         method: 'POST',
@@ -451,6 +468,8 @@ async function subagentStart(input) {
     ...(verified ? { verified: true } : {}),
     // A guess among several targets: verifySubagent rebinds it from the subagent's prompt on its first hook.
     ...(ambiguous ? { ambiguous: true } : {}),
+    // A delegate-type start the plugin could not match to its call: bound from its prompt on its first hook.
+    ...(unbound ? { unbound: true } : {}),
   });
 
   if (subtaskId) {
@@ -475,10 +494,13 @@ async function subagentStart(input) {
       `You are registered on the AWM board as agent "${name}" (agentId ${registered.agentId}, projectId ${registered.projectId})${withRole} by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent.`,
     );
   }
-  if (ambiguous) {
+  if (ambiguous || unbound) {
     // No task id: the guess may be another delegate's task.
+    const why = unbound
+      ? 'the plugin could not match you to its Agent call'
+      : 'several delegated subagents started at once, so the plugin cannot tell which one is yours';
     lines.push(
-      'Your AWM task (and subtask, if the line names one) is named on the "AWM-Delegate:" line at the top of your prompt; several delegated subagents started at once, so the plugin cannot tell which one is yours. With a subtask: use its subtaskId for add_note / add_links and leave the task status to the orchestrator; your final message is recorded as the step\'s report. With only a task: claim_task it, work through its subtasks, and finish with update_task status "done" (or "in_review" when the project requires review) and a summary {changed, files, remaining}; the orchestrator reads that handoff. The plugin links your commits to that task.',
+      `Your AWM task (and subtask, if the line names one) is named on the "AWM-Delegate:" line at the top of your prompt; ${why}. With a subtask: use its subtaskId for add_note / add_links and leave the task status to the orchestrator; your final message is recorded as the step\'s report. With only a task: claim_task it, work through its subtasks, and finish with update_task status "done" (or "in_review" when the project requires review) and a summary {changed, files, remaining}; the orchestrator reads that handoff. The plugin links your commits to that task.`,
     );
   } else if (delegated && !subtaskId) {
     lines.push(
