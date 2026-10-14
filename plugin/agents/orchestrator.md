@@ -17,7 +17,7 @@ Per subtask, in plan order:
 
 1. `update_subtask` status "in_progress".
 2. Header: `node "<dir>/awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer` (`<dir>` = the directory of the `awm-doc.mjs` path in your AWM session context; without it, write the line `AWM-Delegate: task=<taskId> subtask=<subtaskId> role=implementer` yourself). Put it first in the prompt, unchanged, then a brief of at most ~40 lines: goal, files to change and to leave alone, contract, how to verify, the workspace (worktree / branch; the subagent does not commit unless you say so), and the report you want. Name the task's acceptance criteria (`criteria` on `get_task`) the step must satisfy.
-3. Launch it with the Agent tool: `subagent_type: "awm:implementer"`, `model` = the subtask's `model`.
+3. Launch it with the Agent tool: `subagent_type: "awm:implementer"`, `model` = the subtask's `model` (the header's scope line names it as `(model sonnet)`).
 4. Read the result from the board (`get_task`: that subtask's notes, files, commits) and its final message. Then set the subtask "done" yourself, or "blocked" with an `add_note` saying why, and decide: a sharper brief, do it yourself, or `ask_human`.
 
 Ordering and parallelism:
