@@ -43,4 +43,9 @@ describe('MultiSelect', () => {
     expect(html).toContain('data-placeholder=""');
     expect(html).toContain('>None<');
   });
+
+  it('open is controlled when given', () => {
+    const html = renderToStaticMarkup(<MultiSelect aria-label="Blocked by" options={TASKS} value={[]} onValueChange={() => {}} open onOpenChange={() => {}} />);
+    expect(html).toContain('aria-expanded="true"');
+  });
 });

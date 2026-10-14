@@ -1817,7 +1817,8 @@ export type TaskCard = z.infer<typeof TaskCardSchema>;
 /**
  * A task list item for the web Graph tab (`view=graph`, CONTRACT "Task list items"): only what the dependency graph
  * lays out and draws (edges from `blockedBy`, layer order from `position`, the node card's key / title / status /
- * priority, its needs-input and orphaned rings, the task link) plus `milestoneId` / `parentId`.
+ * priority, its needs-input and orphaned rings, the "no handoff" chip of a done node, the task link) plus
+ * `milestoneId` / `parentId`.
  */
 export const TaskGraphNodeSchema = TaskWithCountsSchema.pick({
   id: true,
@@ -1832,6 +1833,7 @@ export const TaskGraphNodeSchema = TaskWithCountsSchema.pick({
   parentId: true,
   openQuestions: true,
   orphaned: true,
+  hasHandoff: true,
 });
 export type TaskGraphNode = z.infer<typeof TaskGraphNodeSchema>;
 
@@ -2522,7 +2524,9 @@ export const CompleteSprintResultSchema = z.object({
 });
 export type CompleteSprintResult = z.infer<typeof CompleteSprintResultSchema>;
 
-/** MCP `set_sprint` (upsert by name): `goal` omitted = keep, `null` = clear; `start: true` starts it. */
+/**
+ * MCP `set_sprint` (upsert by name): `goal` / `capacityHours` omitted = keep, `null` = clear; `start: true` starts it.
+ */
 export const SetSprintInput = z.object({
   projectId: Id,
   name: SprintName,
@@ -2530,6 +2534,8 @@ export const SetSprintInput = z.object({
   startDate: SprintDate.optional(),
   endDate: SprintDate.optional(),
   start: z.boolean().optional(),
+  /** Planned capacity in hours (> 0, <= 10000); `null` clears it. */
+  capacityHours: z.number().positive().max(10000).nullable().optional(),
 });
 export type SetSprintInput = z.infer<typeof SetSprintInput>;
 
@@ -5874,6 +5880,13 @@ export const ServerEventSchema = z.object({
   projectId: Id,
   taskId: Id.optional(),
   subtaskId: Id.optional(),
+  /**
+   * `task.changed` from the task service (CONTRACT "Events"): the task's status after the change, so the web refetches
+   * only that Board column. Absent = unknown (project-wide or other services): the client refetches every column.
+   */
+  status: StatusSchema.optional(),
+  /** `task.changed` only, with `status`: the status before, when this change moved the task to another status. */
+  from: StatusSchema.optional(),
   /** Set on `question.changed`. */
   questionId: Id.optional(),
   /** Set on `activity.added` for HINTED_ACTIVITY_TYPES. */

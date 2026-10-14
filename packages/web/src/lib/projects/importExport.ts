@@ -115,6 +115,12 @@ export function describeCounts(result: Pick<ImportResult, 'counts' | 'created'>)
   return parts.join(', ');
 }
 
+/** `counts.assigneesMapped` of a preview ("will be") or a real run ("was" / "were"). */
+export function assigneesText(n: number, dryRun: boolean): string {
+  const verb = dryRun ? 'will be' : n === 1 ? 'was' : 'were';
+  return `${countLabel(n, 'open task')} ${verb} assigned to the agent with the same name.`;
+}
+
 /** The first `cap` issues and how many more there are in `total` ("and N more"). */
 export function capIssues<T>(items: readonly T[], total: number, cap = 10): { shown: T[]; more: number } {
   const shown = items.slice(0, cap);

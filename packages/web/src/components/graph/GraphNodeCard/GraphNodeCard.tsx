@@ -15,6 +15,10 @@ export function hiddenEdgesTip(n: number): string {
   return `${n} ${n === 1 ? 'prerequisite' : 'prerequisites'} outside this view`;
 }
 
+/** Chip text and tooltip of a done node without a handoff summary (as on the board's cards). */
+const NO_HANDOFF = 'no handoff';
+const NO_HANDOFF_TIP = 'Done without a handoff summary';
+
 /** The outline rings around a node: needs input (purple, inside) and orphaned (red dashed, outside). */
 export type NodeOutline = 'needs-input' | 'orphaned';
 
@@ -46,8 +50,8 @@ export interface GraphNodeCardProps {
  * One task of the dependency graph: an HTML card placed absolutely at `node.x / node.y` (NODE_W x NODE_H) over the
  * graph's SVG edge layer. The card is a link to the task page (client-side navigation; Enter works too) with the key,
  * the title (one line, truncated by CSS) and the chip row (Priority square for P0 / P1, State chip, Data ring
- * `N blocks`). Around it the outline rings for needs input (purple) and orphaned (red dashed; both = purple inside, red
- * dashed outside), each with a tooltip and named in the link's label; the "+N" marker for dependencies outside the
+ * `N blocks`, the amber "no handoff" chip of a done task without a handoff summary, as on the board's cards). Around
+ * it the outline rings for needs input (purple) and orphaned (red dashed; both = purple inside, red dashed outside), each with a tooltip and named in the link's label; the "+N" marker for dependencies outside the
  * view, and the drag handle on the right edge that makes another task wait for this one (a button too: Enter picks
  * this task as the prerequisite, then Enter on another node picks the dependent). `data-node-id` on the outer box is
  * what a drag's drop lookup finds (`nodeIdAt`); `data-critical` marks the critical path.
@@ -80,7 +84,13 @@ function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pick
   const rings: Array<{ kind: NodeOutline; box: string }> = [];
   if (task.orphaned) rings.push({ kind: 'orphaned', box: needsInput ? '-inset-2 rounded-[18px]' : '-inset-1 rounded-[14px]' });
   if (needsInput) rings.push({ kind: 'needs-input', box: '-inset-1 rounded-[14px]' });
-  const label = [`${keyText} ${task.title} (${statusLabel(task.status)})`, ...rings.map((r) => OUTLINE[r.kind].label).reverse()].join(', ');
+  // A done task without a handoff summary: the board's amber "no handoff" chip (TaskChips), named in the link's label.
+  const noHandoff = task.status === 'done' && !task.hasHandoff;
+  const label = [
+    `${keyText} ${task.title} (${statusLabel(task.status)})`,
+    ...(noHandoff ? [NO_HANDOFF] : []),
+    ...rings.map((r) => OUTLINE[r.kind].label).reverse(),
+  ].join(', ');
 
   return (
     <div
@@ -119,6 +129,11 @@ function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pick
           {node.blocks > 0 && (
             <Badge mono ring>
               {node.blocks} {node.blocks === 1 ? 'block' : 'blocks'}
+            </Badge>
+          )}
+          {noHandoff && (
+            <Badge tone="amber" tip={NO_HANDOFF_TIP}>
+              {NO_HANDOFF}
             </Badge>
           )}
         </span>

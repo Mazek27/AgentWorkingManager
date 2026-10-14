@@ -25,6 +25,7 @@ import {
   waitingSpans,
   sessionSubline,
   sessionTaskNotes,
+  settleOpenSessions,
   sessionTitle,
   tickStep,
   timelineSearch,
@@ -97,6 +98,52 @@ describe('chartWindow', () => {
   });
   it('keeps a past window fixed', () => {
     expect(chartWindow({ ...t, now: iso(2 * HOUR) }, 3 * HOUR)).toEqual({ fromMs: 0, toMs: HOUR, nowMs: 2 * HOUR });
+  });
+});
+
+describe('settleOpenSessions', () => {
+  const NOW = 10 * HOUR;
+  const open = {
+    start: iso(NOW - HOUR),
+    end: iso(NOW - 5 * MIN),
+    open: true,
+    eventCount: 4,
+    taskIds: ['b', 'a'],
+    segments: [
+      { taskId: 'a', start: iso(NOW - HOUR), end: iso(NOW - 30 * MIN), eventCount: 2 },
+      { taskId: 'b', start: iso(NOW - 30 * MIN), end: iso(NOW - 5 * MIN), eventCount: 2 },
+    ],
+  };
+  const lane = (lastSeenAt: string | null, staleAt: string | null = null) => ({
+    agentId: 'ag',
+    name: 'alice',
+    live: true,
+    lastSeenAt,
+    staleAt,
+    eventCount: 4,
+    sessions: [open],
+    markers: [],
+  });
+
+  it('keeps a live agent open (it grows with nowMs) and returns the same object', () => {
+    const tl = { lanes: [lane(iso(NOW - MIN))] };
+    expect(settleOpenSessions(tl, NOW)).toBe(tl);
+    expect(barLayout(open, { fromMs: 0, toMs: 20 * HOUR, nowMs: NOW + 10 * MIN }).width).toBeCloseTo((70 / (20 * 60)) * 100);
+  });
+
+  it('closes the open session at lastSeenAt once the agent is no longer live, last segment with it', () => {
+    const seen = iso(NOW - 3 * MIN);
+    const out = settleOpenSessions({ lanes: [lane(seen)] }, NOW);
+    expect(out.lanes[0]!.sessions[0]).toMatchObject({ open: false, end: seen });
+    expect(out.lanes[0]!.sessions[0]!.segments!.map((g) => g.end)).toEqual([iso(NOW - 30 * MIN), seen]);
+  });
+
+  it('closes on a stale lane and drops segments starting after the close; never ends before the start', () => {
+    const out = settleOpenSessions({ lanes: [lane(iso(NOW - 40 * MIN), iso(NOW - MIN))] }, NOW);
+    expect(out.lanes[0]!.sessions[0]).toMatchObject({ open: false, end: iso(NOW - 40 * MIN) });
+    expect(out.lanes[0]!.sessions[0]!.segments).toHaveLength(1);
+    const early = settleOpenSessions({ lanes: [lane(iso(NOW - 2 * HOUR), iso(NOW))] }, NOW);
+    expect(early.lanes[0]!.sessions[0]!.end).toBe(open.start);
   });
 });
 

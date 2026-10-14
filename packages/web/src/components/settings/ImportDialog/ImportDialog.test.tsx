@@ -100,6 +100,15 @@ describe('ImportPreview', () => {
     expect(html).toContain('First task');
   });
 
+  it('shows how many open tasks the preview assigns by agent name', () => {
+    expect(renderStatic(<ImportPreview result={result} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />)).not.toContain(
+      'assigned to the agent',
+    );
+    const mapped: ImportResult = { ...result, counts: { ...result.counts, assigneesMapped: 2 } };
+    const html = renderStatic(<ImportPreview result={mapped} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />);
+    expect(html).toContain('2 open tasks will be assigned to the agent with the same name.');
+  });
+
   it('says nothing is imported while there are errors', () => {
     const bad: ImportResult = { ...result, ok: false, errors: [{ row: 4, message: 'no title' }], errorCount: 1 };
     const html = renderStatic(<ImportPreview result={bad} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />);

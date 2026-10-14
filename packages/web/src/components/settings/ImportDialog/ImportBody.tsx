@@ -11,6 +11,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { formatBytes } from '@/lib/format';
 import { projectHref } from '@/lib/nav/hrefs';
 import { IMPORT_SOURCE_LABELS, describeCounts, detectSource } from '@/lib/projects/importExport';
+import { MigrationOptions, migrationOptions } from '@/components/settings/MigrationOptions';
 import { ColumnMapping, TrelloOptions } from './ColumnMapping';
 import { ImportPreview } from './ImportPreview';
 
@@ -61,7 +62,7 @@ export function ImportBody({ projectId, onClose }: { projectId: string; onClose:
       const content = await f.text();
       setFile({ name: f.name, content, size: f.size });
       setSource(detectSource(f.name, content));
-      setOptions({});
+      setOptions(migrationOptions);
       preview.reset();
     } catch {
       setFileError('Could not read the file.');
@@ -140,7 +141,7 @@ export function ImportBody({ projectId, onClose }: { projectId: string; onClose:
                 options={sourceOptions}
                 onValueChange={(s) => {
                   setSource(s);
-                  setOptions({});
+                  setOptions(migrationOptions);
                   preview.reset();
                 }}
               />
@@ -167,6 +168,7 @@ export function ImportBody({ projectId, onClose }: { projectId: string; onClose:
         </p>
       )}
 
+      {step === 'preview' && <MigrationOptions value={options} onChange={patch} />}
       {step === 'preview' && result && (
         <ImportPreview
           result={result}

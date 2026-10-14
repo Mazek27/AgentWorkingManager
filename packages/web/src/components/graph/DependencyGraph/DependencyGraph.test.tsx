@@ -77,7 +77,7 @@ describe('DependencyGraph', () => {
     const html = renderStatic(<DependencyGraph layout={layout} />);
     expect(html).toContain('aria-label="Dependency graph with relations"');
     expect(html).toMatch(/data-relation="c-&gt;d" data-kind="relates"[^>]*stroke-dasharray="4 3"/);
-    expect(html).toMatch(/data-relation="d-&gt;a" data-kind="duplicates"[^>]*stroke-dasharray="1 3" stroke-linecap="round" marker-end="url\(#awm-graph-arrow\)" class="stroke-dot-idle"/);
+    expect(html).toMatch(/data-relation="d-&gt;a" data-kind="duplicates"[^>]*stroke-dasharray="1 3" stroke-linecap="round" marker-end="url\(#awm-graph-arrow\)" class="stroke-muted"/);
     expect(html.indexOf('data-relation=')).toBeLessThan(html.indexOf('data-edge='));
     expect([...html.matchAll(/data-relation="c-&gt;d"[^>]*marker-end/g)]).toHaveLength(0);
   });

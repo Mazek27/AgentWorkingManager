@@ -1,5 +1,5 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query';
-import type { ServerEvent } from '@awm/shared';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
+import type { ServerEvent, Status } from '@awm/shared';
 import { keys, taskListPrefixes, taskRowPrefixes } from './keys';
 
 /**
@@ -13,6 +13,42 @@ const fullRowPrefixes = (projectId: string) => [
   keys.sprintPlansOf(projectId),
   keys.milestoneTasksOf(projectId),
 ];
+
+const TASK_PAGES_ROOT = keys.taskPagesOf('')[0];
+
+/** The status of a keys.taskPagesWithStatus target; null for a real query key. */
+function targetStatus(key: QueryKey): Status | null {
+  const target = key[0] === TASK_PAGES_ROOT && key.length === 3 ? key[2] : null;
+  return target && typeof target === 'object' && 'withStatus' in target ? (target as { withStatus: Status }).withStatus : null;
+}
+
+/** A paged list whose status filter lets in a task of one of `statuses` (no status filter = every status). */
+const holdsAnyOf = (statuses: ReadonlySet<Status>) => (query: Query) => {
+  const params = query.queryKey[2] as { status?: readonly Status[] } | undefined;
+  return !params?.status?.length || params.status.some((s) => statuses.has(s));
+};
+
+/**
+ * Invalidates keys (keysForEvent output): real keys as they are; the taskPagesWithStatus targets of one project as one
+ * predicate over its paged lists, so a list that holds several of the statuses (the List tab) refetches once.
+ */
+function invalidateKeys(qc: QueryClient, queryKeys: readonly QueryKey[]): void {
+  const columns = new Map<string, Set<Status>>();
+  for (const queryKey of queryKeys) {
+    const status = targetStatus(queryKey);
+    if (!status) {
+      void qc.invalidateQueries({ queryKey });
+      continue;
+    }
+    const projectId = String(queryKey[1]);
+    const statuses = columns.get(projectId) ?? new Set<Status>();
+    statuses.add(status);
+    columns.set(projectId, statuses);
+  }
+  for (const [projectId, statuses] of columns) {
+    void qc.invalidateQueries({ queryKey: keys.taskPagesOf(projectId), predicate: holdsAnyOf(statuses) });
+  }
+}
 
 /**
  * Maps a server event to the query keys it invalidates (see docs/CONTRACT.md). Each event names only the families it
@@ -37,11 +73,17 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.projectCounts(ev.projectId));
       inv(keys.memberships());
       break;
-    case 'task.changed':
+    case 'task.changed': {
       inv(keys.projects());
       // Every list shape: rows, index (status / counts / orphaned), relations (link / unlink emit task.changed),
-      // time travel (difference to now), sprint-planning panels and milestone rows.
-      for (const prefix of taskListPrefixes(ev.projectId)) inv(prefix);
+      // time travel (difference to now), sprint-planning panels and milestone rows. A task-service event names the
+      // task's status (and the one it left, `from`): of the paged lists only those that can hold these statuses refetch
+      // (one Board column, two on a move), not every column; without a status, every paged list.
+      const statuses = ev.status ? [ev.status, ...(ev.from && ev.from !== ev.status ? [ev.from] : [])] : null;
+      for (const prefix of taskListPrefixes(ev.projectId)) {
+        if (statuses && prefix[0] === TASK_PAGES_ROOT) for (const s of statuses) inv(keys.taskPagesWithStatus(ev.projectId, s));
+        else inv(prefix);
+      }
       if (ev.taskId) inv(keys.task(ev.taskId));
       // Status / milestone changes move the milestones' task counts (list + page) and their forecasts.
       inv(keys.milestones(ev.projectId));
@@ -69,6 +111,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.trash(ev.projectId));
       inv(keys.projectCounts(ev.projectId));
       break;
+    }
     case 'question.changed':
       inv(keys.projects());
       // Rows show openQuestions, the index counts needsInput; relations and time travel do not change. (The server
@@ -180,7 +223,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Only the small agent lists. A heartbeat (throttled, one per agent) must not refetch the board, overview,
       // workers, metrics or timeline: each fresh list is copied into the agents embedded in task rows, task details,
       // overview and workers (api/patchAgents.ts); stale / resume / pause / stop also send task.changed for the
-      // agent's open tasks (`orphaned`); metrics and timeline poll every 60 s (lastSeenAt only extends an open bar).
+      // agent's open tasks (`orphaned`). Timeline lanes get the fresh lastSeenAt / staleAt patched in too, so an open bar
+      // keeps growing with the page's clock tick while its agent is live (lib/activity/timeline settleOpenSessions).
       inv(keys.agents());
       inv(keys.agentsWithRemoved());
       inv(keys.agentsFor(ev.projectId));
@@ -196,7 +240,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
 
 /** Invalidates the keys of one event at once (mutation `onSuccess` handlers; the live feed uses the batcher). */
 export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
-  for (const queryKey of keysForEvent(ev)) void qc.invalidateQueries({ queryKey });
+  invalidateKeys(qc, keysForEvent(ev));
 }
 
 export interface InvalidationBatcherOptions {
@@ -247,11 +291,12 @@ export function createInvalidationBatcher(qc: QueryClient, options: Invalidation
     if (pending.size === 0) return;
     const queued = [...pending.values()];
     pending.clear();
-    for (const key of queued) {
-      // A prefix key (e.g. ['task']) already refetches its children (['task', taskId]).
-      if (queued.some((other) => other !== key && other.length < key.length && isPrefix(other, key))) continue;
-      void qc.invalidateQueries({ queryKey: key });
-    }
+    // A prefix key (e.g. ['task']) already refetches its children (['task', taskId]); likewise taskPagesOf(projectId)
+    // covers that project's taskPagesWithStatus targets.
+    invalidateKeys(
+      qc,
+      queued.filter((key) => !queued.some((other) => other !== key && other.length < key.length && isPrefix(other, key))),
+    );
   };
 
   return {

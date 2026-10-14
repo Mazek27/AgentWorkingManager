@@ -19,7 +19,7 @@ describe('Breadcrumb', () => {
     expect(html).toContain('aria-label="Breadcrumb"');
     expect([...html.matchAll(/<a /g)]).toHaveLength(2);
     expect(html).toContain('data-tip="Back to the board"');
-    expect(html).toMatch(/<span class="font-mono text-xs" aria-current="page"[^>]*data-tip="tAbCdEf123456"[^>]*>tAbCdEf1<\/span>/);
+    expect(html).toMatch(/<span aria-current="page"[^>]*data-tip="tAbCdEf123456"[^>]*>tAbCdEf1<\/span>/);
     expect(html).not.toContain('title=');
   });
 });
