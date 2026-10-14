@@ -54,6 +54,7 @@ describe('ActivityTimeline', () => {
     expect(html).toContain('<strong class="font-medium">main</strong>');
     expect(html).toContain('>5m<');
     expect(html).not.toContain('5m ago');
+    expect(html).toMatch(/data-tip="main [^"]+"/);
   });
 
   it('renders dense rows (12px / 17px, 6px dot) only with dense', () => {

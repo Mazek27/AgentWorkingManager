@@ -44,7 +44,8 @@ describe('Select', () => {
   it('trigger variants: input (field + chevron), button (BoardFilters), link (btnLink, no chevron)', () => {
     const input = renderToStaticMarkup(<Select aria-label="S" value="a1" onValueChange={() => {}} options={AGENTS} size="sm" />);
     expect(input).toContain('border-line-input');
-    expect(input).toContain('py-[7px] text-[13px]');
+    expect(input).toContain('py-[5.5px]');
+    expect(input).toContain('text-[13px]');
     expect(input).toContain('<svg');
     expect(selectTriggerVariants({ variant: 'button' })).toContain('px-3 py-[7px] text-[13px] font-medium');
     const link = renderToStaticMarkup(
@@ -78,5 +79,14 @@ describe('Select', () => {
     expect(selectTriggerVariants({ variant: 'button' })).toContain('leading-[19px]');
     expect(selectTriggerVariants()).not.toContain('leading-');
     expect(inputVariants({ size: 'sm' })).toContain('text-[13px] leading-[calc(1.25/0.875)]');
+  });
+
+  it('triggerPrefix precedes the value in the trigger only; open makes the trigger expanded', () => {
+    const html = renderToStaticMarkup(
+      <Select aria-label="Agent" triggerPrefix="Agent: " value="a1" onValueChange={() => {}} options={AGENTS} variant="button" fit="content" />,
+    );
+    expect(html).toMatch(/min-w-0 truncate">Agent: <span[^>]*>worker-1</);
+    const open = renderToStaticMarkup(<Select aria-label="Agent" value="a1" onValueChange={() => {}} options={AGENTS} open onOpenChange={() => {}} />);
+    expect(open).toContain('aria-expanded="true"');
   });
 });
