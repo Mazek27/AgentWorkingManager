@@ -73,7 +73,8 @@ describe('DocumentsCard', () => {
     const html = renderStatic(<DocumentsCard task={task([doc(), older, doc({ id: 'd3', name: 'plan.md' })])} now={NOW} />);
     expect(html.match(/>superseded<\/span>/g)).toHaveLength(1);
     expect(html).toMatch(/aria-controls="doc-d2-preview"[^>]*>spec\.md<\/button>[\s\S]*?superseded<\/span>/);
-    expect(html).toContain('opacity-70');
+    // No row opacity: the chip text stays readable (AWM-453).
+    expect(html).not.toContain('opacity-70');
     expect(html).toMatch(/bg-chip text-muted"[^>]*data-tip="A newer upload of spec\.md is attached to this task">superseded</);
     expect(renderStatic(<DocumentsCard task={task([doc(), doc({ id: 'd3', name: 'plan.md' })])} now={NOW} />)).not.toContain('superseded');
   });
