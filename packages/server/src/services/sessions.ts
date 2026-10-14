@@ -10,6 +10,15 @@ export interface SessionRow {
   createdAt: string;
 }
 
+/** Start (ms) of a part of a session spent on one task; it ends where the next one (or the session) ends. */
+export interface SessionSegment {
+  /** null only for a session without task rows. */
+  taskId: string | null;
+  start: number;
+  /** Activity rows in the segment. */
+  eventCount: number;
+}
+
 /** `[start, end]` (ms) of one actor session plus what happened in it. */
 export interface ActorSession {
   start: number;
@@ -18,6 +27,12 @@ export interface ActorSession {
   eventCount: number;
   /** Distinct tasks of those rows, most recent first, at most TIMELINE_SESSION_TASKS_MAX. */
   taskIds: string[];
+  /**
+   * Per-task segments, oldest first, tiling the session: a row naming a task other than the current segment's starts a
+   * new one at its time; rows without a task join the current segment (leading ones the first task segment, which then
+   * starts at the session start); a session without task rows has one `taskId: null` segment. Not capped.
+   */
+  segments: SessionSegment[];
 }
 
 export interface ActorSessions {
@@ -86,6 +101,7 @@ export function buildSessions(rows: readonly SessionRow[], opts: SessionOptions)
   };
   const endSession = (s: State, end?: number) => {
     if (!s.cur) return;
+    if (s.cur.segments.length === 0) s.cur.segments.push({ taskId: null, start: s.cur.start, eventCount: s.cur.eventCount });
     if (end !== undefined && end > s.cur.end && end - s.cur.end <= gapMs) s.cur.end = Math.max(s.cur.end, Math.min(end, now));
     s.sessions.push(s.cur);
     s.cur = null;
@@ -104,11 +120,18 @@ export function buildSessions(rows: readonly SessionRow[], opts: SessionOptions)
     if (!isActorActivity(row)) continue;
     if (row.type === 'agent.registered' || !s.cur || t - s.cur.end > gapMs) {
       endSession(s);
-      s.cur = { start: t, end: t, eventCount: 0, taskIds: [] };
+      s.cur = { start: t, end: t, eventCount: 0, taskIds: [], segments: [] };
     }
     const cur = s.cur;
     cur.end = Math.max(cur.end, t);
     cur.eventCount++;
+    const seg = cur.segments.at(-1);
+    if (!seg) {
+      // Leading rows without a task wait for the first task segment, which starts at the session start.
+      if (row.taskId) cur.segments.push({ taskId: row.taskId, start: cur.start, eventCount: cur.eventCount });
+    } else if (row.taskId && row.taskId !== seg.taskId) {
+      cur.segments.push({ taskId: row.taskId, start: Math.max(t, seg.start), eventCount: 1 });
+    } else seg.eventCount++;
     if (row.taskId) {
       const i = cur.taskIds.indexOf(row.taskId);
       if (i !== 0) {
