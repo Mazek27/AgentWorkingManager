@@ -7011,3 +7011,39 @@ export const ImportResultSchema = z.object({
     .optional(),
 });
 export type ImportResult = z.infer<typeof ImportResultSchema>;
+
+/** Max length of the `url` and `token` of a remote import. */
+export const REMOTE_IMPORT_URL_MAX = 500;
+
+/**
+ * `POST /api/projects/:id/import/remote` body: the server pulls a project's export from another AWM
+ * (`GET <url>/api/projects`, then `GET <url>/api/projects/<id>/export/tasks?format=json`) and runs the `awm-json`
+ * import with it (CONTRACT "Export and import" -> "Remote import"). A migration between two boards in one call.
+ */
+export const RemoteImportRequest = z.object({
+  /** Base URL of the other AWM (`http://192.168.1.20:4000`; http(s), no credentials; a path prefix is kept). */
+  url: z.string().min(1).max(REMOTE_IMPORT_URL_MAX),
+  /** Its API token (sent as `Authorization: Bearer`); omit when it runs without one. Never stored or echoed. */
+  token: z.string().max(REMOTE_IMPORT_URL_MAX).optional(),
+  /** The remote project: its id, or its name (case-insensitive). */
+  project: z.string().min(1).max(200),
+  dryRun: z.boolean(),
+  options: ImportOptionsSchema.optional(),
+  /** Remote export query (`ExportTasksQuery`): default scope `all`, archived tasks and documents included. */
+  scope: ExportScopeSchema.optional(),
+  includeArchived: z.boolean().optional(),
+  documents: z.boolean().optional(),
+});
+export type RemoteImportRequest = z.infer<typeof RemoteImportRequest>;
+
+/** `ImportResult` plus what was pulled. */
+export const RemoteImportResultSchema = ImportResultSchema.extend({
+  remote: z.object({
+    /** The base URL as used (trailing slashes removed). */
+    url: z.string(),
+    project: z.object({ id: z.string(), name: z.string() }),
+    /** The envelope's `exportedAt`; null when the remote did not send one. */
+    exportedAt: z.string().nullable(),
+  }),
+});
+export type RemoteImportResult = z.infer<typeof RemoteImportResultSchema>;
