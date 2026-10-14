@@ -64,7 +64,7 @@ function ReviewRow({ review, project, now }: { review: ReviewRecord; project?: L
       <span className={cn('min-w-0 break-words', pass ? 'text-muted' : 'text-red-text')}>
         {review.counts.confirmed} confirmed, {review.counts.uncertain} uncertain
       </span>
-      <LinkAnchor href={commitHref(review.sha, project)} tip={review.sha} className="font-mono text-xs text-muted" linkClassName="text-accent-text hover:underline">
+      <LinkAnchor href={commitHref(review.sha, project)} tip={review.sha} className="font-mono text-xs leading-5 text-muted" linkClassName="text-accent-text hover:underline">
         {review.sha.slice(0, 7)}
       </LinkAnchor>
       <RelativeTime iso={review.reviewedAt} now={now} />
@@ -139,10 +139,10 @@ export function GateCheckSection({
   }
   const href = commitHref(check.sha, project);
   const actions = (
-    <>
+    <div className="flex flex-wrap items-center gap-2">
       <GateChip check={check} gates={gates} />
       {reviewChip}
-    </>
+    </div>
   );
   return (
     <TaskSection headingId="gates-heading" title="Gates" actions={actions}>
