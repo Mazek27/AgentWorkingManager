@@ -32,6 +32,8 @@ While you work:
 - Questions you cannot decide: `ask_human` on the task (with `subtaskId` when it is about one step), then `wait_for_answer`. Do not guess on decisions the brief leaves open.
 - Tests: run only the tests related to the files changed, as the project CLAUDE.md says; never the full suite.
 - Plan changes: `add_subtasks` (as `{title, estimate, model}`), rename with `update_subtask` `title`.
+- Heartbeat: pass your agentId to an AWM call at least every 10 minutes, or the board marks you stale and your task orphaned.
+- Waiting on a lock (e.g. the merge + deploy lock of the brief): run each wait as its own Bash call with `timeout: 600000` (the default 120 s tool timeout kills it), `add_note` right before it and right after it returns, and when it gives up still queued, `add_note` again and wait again (one heartbeat per retry). Take version, protocol and migration numbers only AFTER you hold the lock, from the freshly pulled main branch, never before; renumber yours if one was taken while you waited.
 
 Finish:
 
