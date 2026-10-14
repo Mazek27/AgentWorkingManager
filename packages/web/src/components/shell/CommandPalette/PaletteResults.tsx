@@ -73,6 +73,7 @@ function Row({
 }) {
   const ref = useScrollIntoViewWhen<HTMLDivElement>(active);
   const hit = item.type === 'hit' ? item.hit : null;
+  const context = hit ? hitContext(hit) : '';
   return (
     <div
       ref={ref}
@@ -115,19 +116,20 @@ function Row({
                 <MarkedText text={hit!.snippet} />
               </div>
             )}
-            <div className="truncate text-[11px] text-muted">
-              {hitContext(hit!)}
+            {/* The context truncates, the date keeps its own slot so a long project / task name cannot hide it. */}
+            <div className="flex min-w-0 text-[11px] text-muted">
+              {context && <span className="min-w-0 truncate">{context}</span>}
               {hit!.date && (
-                <>
-                  {hitContext(hit!) && ' · '}
+                <span data-hit-date className="shrink-0 whitespace-pre">
+                  {context && ' · '}
                   <RelativeTime iso={hit!.date} now={now} format="compact" />
-                </>
+                </span>
               )}
             </div>
           </div>
-          {/* Right edge: the one Alert chip, Meta `archived` (task rows), then the State chip. */}
+          {/* Right edge: the one Alert chip, Meta `archived` (task rows), then the State chip; stacked at phone width so the title keeps room. */}
           {(hit!.kind === 'task' && hit!.archived) || hit!.taskStatus || alertTask || typeof hit!.score === 'number' ? (
-            <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+            <div className="mt-0.5 flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
               {alertTask && <RowAlert task={alertTask} now={now} />}
               {hit!.kind === 'task' && hit!.archived && <Badge tone="neutral">archived</Badge>}
               {hit!.taskStatus && <StatusBadge status={hit!.taskStatus} />}
