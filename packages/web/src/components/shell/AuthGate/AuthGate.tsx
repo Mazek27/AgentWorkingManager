@@ -10,7 +10,7 @@ import { fetchMe, login, resolveLinkFailure } from './login';
  * Shows the token form instead of the app while the server answers 401 (`awm:unauthorized` from `apiFetch`).
  * A `#token=<t>` link logs in on load and is scrubbed from the address bar; the app renders only once that login
  * settled, so no query runs without the new cookie (an early 401 would show the token form, an early anonymous
- * `/api/auth/me` would hide the signed-in user). After a login every query is refetched and the SSE stream
+ * `/api/auth/me` would hide the signed-in user). After a login every query is refetched and the WebSocket
  * reconnects (`awm:authorized`). A failed link login shows the token form only when the server refuses anonymous
  * requests; on a board without a token (a stale / rotated user link) the app opens anonymously with a notice.
  */
