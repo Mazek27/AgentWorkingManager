@@ -19,7 +19,7 @@ Arguments: `[--role planner|implementer|reviewer|other] [--subtask] [--orchestra
 | `other` | anything else (docs, data fixes, investigations) | `general-purpose` | `sonnet`, `haiku` for mechanical work |
 | task orchestrator (role `implementer`) | running a whole planned task: one subagent per subtask, then the handoff | `awm:orchestrator` | `opus` (the agent's default); `sonnet` for a plan of routine steps |
 
-**Model from the subtask.** When the work is a subtask (or an own task whose step you hand over) and that subtask has a `model` (`opus | sonnet | haiku`, in `get_task` `subtasks[].model`), launch the subagent with exactly that `model`, also for `awm:implementer`. Fall back to the table only when `model` is null; then set it on the subtask (`update_subtask` `model`) so the board shows what ran.
+**Model from the subtask.** When the work is a subtask (or an own task whose step you hand over) and that subtask has a `model` (`opus | sonnet | haiku`, in `get_task` `subtasks[].model`; the `brief` header names it in its scope line as `(model sonnet)`), launch the subagent with exactly that `model`, also for `awm:implementer`. Fall back to the table only when `model` is null; then set it on the subtask (`update_subtask` `model`) so the board shows what ran.
 
 The board's roles are a closed list (`planner | implementer | reviewer | other`): a task orchestrator is registered with role `implementer`; the `awm:orchestrator` agent type is what makes it an orchestrator.
 

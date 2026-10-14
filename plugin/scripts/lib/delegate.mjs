@@ -12,22 +12,27 @@ export const ROLE_DUTY = {
   other: 'do what the brief asks',
 };
 
+/** The subtask models the board knows (SUBTASK_MODELS in @awm/shared). */
+export const SUBTASK_MODELS = ['opus', 'sonnet', 'haiku'];
+
 const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 const quoted = (text) => `"${clean(text).replace(/"/g, "'")}"`;
 
 /**
  * The AWM header of a delegated subagent's prompt (Markdown-ish plain text, LF line ends): the marker line, who the
  * subagent is, and how it reports on the board. `task` = `{id, title}`; `subtask` = `{id, title}` or null (the
- * subagent then works on the whole task as its own); `role` must be one of AGENT_ROLES; `project` = the AWM project
- * name (for the register_agent fallback). The implementer role gets only the marker and the scope line (the
+ * subagent then works on the whole task as its own; with `model` set, the scope line names it as `(model sonnet)` so the
+ * caller launches the subagent on that model); `role` must be one of AGENT_ROLES; `project` = the AWM project name (for
+ * the register_agent fallback). The implementer role gets only the marker and the scope line (the
  * awm:implementer agent carries the rules) unless `full` is set (a general-purpose subagent). Throws Error on an invalid id or role.
  */
 export function buildBrief({ task, subtask = null, role, project = '', full = false }) {
   const r = normalizeRole(role);
   if (!r) throw new Error(`invalid role: ${role} (one of ${AGENT_ROLES.join(', ')})`);
   const marker = delegateMarker({ taskId: task.id, subtaskId: subtask ? subtask.id : null, role: r });
+  const model = subtask && SUBTASK_MODELS.includes(subtask.model) ? ` (model ${subtask.model})` : '';
   const scope = subtask
-    ? `step subtask #${subtask.id} ${quoted(subtask.title)} of AWM task #${task.id} ${quoted(task.title)}`
+    ? `step subtask #${subtask.id} ${quoted(subtask.title)}${model} of AWM task #${task.id} ${quoted(task.title)}`
     : `AWM task #${task.id} ${quoted(task.title)}`;
   if (r === 'implementer' && !full) {
     // The general rules live in the awm:implementer agent (plugin/agents/implementer.md): only the task part here.
@@ -59,10 +64,13 @@ export function buildBrief({ task, subtask = null, role, project = '', full = fa
   return lines.join('\n');
 }
 
-/** The subtask `id` of `task` (`{id, title}`), or null; throws Error when the task has no such live subtask. */
+/**
+ * The subtask `id` of `task` (`{id, title, model}`; `model` is null when unset or unknown), or null; throws Error when
+ * the task has no such live subtask.
+ */
 export function pickSubtask(task, id) {
   if (!id) return null;
   const sub = (Array.isArray(task.subtasks) ? task.subtasks : []).find((s) => s && s.id === id);
   if (!sub) throw new Error(`subtask ${id} is not a subtask of task ${task.id}`);
-  return { id: sub.id, title: sub.title };
+  return { id: sub.id, title: sub.title, model: SUBTASK_MODELS.includes(sub.model) ? sub.model : null };
 }
