@@ -55,6 +55,9 @@ describe('relations service: link', () => {
       [b.id, 'B', 'relates'],
       [c.id, 'C', 'relates'],
     ]);
+    // The task key comes along (the task page's Related row shows it instead of the title).
+    expect(res.relations.map((r) => r.key)).toEqual([svc.tasks.mustGet(b.id).key, svc.tasks.mustGet(c.id).key]);
+    expect(res.relations[0]!.key).toMatch(/^[A-Z0-9]+-\d+$/);
     link(d.id, { kind: 'duplicates', targets: [a.id] });
     link(a.id, { kind: 'duplicates', targets: [mk('E').id] });
     const detail = svc.tasks.mustGet(a.id);
