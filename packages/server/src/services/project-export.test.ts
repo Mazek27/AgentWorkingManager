@@ -3,7 +3,7 @@ import { ExportEnvelopeSchema, type ExportEnvelope } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { parseCsv } from './csv.js';
+import { parseCsv, unguardCell } from './csv.js';
 import { EXPORT_CSV_COLUMNS, EXPORT_PAGE_SIZE, buildExportTask, exportCsvRow } from './project-export.js';
 import { createServices, type Services } from './index.js';
 
@@ -16,6 +16,12 @@ beforeEach(() => {
   svc = createServices(opened.db, new EventBus());
 });
 afterEach(() => sqlite.close());
+
+/**
+ * A CSV cell read the way the importer reads it: nanoid ids may start with `-`, which the formula guard prefixes
+ * with `'`, so comparing raw cells to ids failed whenever a random id started with `-` (AWM-341).
+ */
+const col = (row: string[], name: (typeof EXPORT_CSV_COLUMNS)[number]) => unguardCell(row[EXPORT_CSV_COLUMNS.indexOf(name)] ?? '');
 
 const json = (projectId: string, opts: Parameters<Services['projectExport']['render']>[2] = {}): ExportEnvelope =>
   ExportEnvelopeSchema.parse(JSON.parse(svc.projectExport.render(projectId, 'json', opts)));
@@ -176,7 +182,6 @@ describe('projectExport', () => {
     expect(open.tasks.find((t) => t.ref === kid.id)!.parentRef).toBeNull();
     expect(open.relations).toEqual([{ from: dup.id, to: kid.id, kind: 'duplicates' }]);
     const rows = parseCsv(svc.projectExport.render(project.id, 'csv'));
-    const col = (row: string[], name: (typeof EXPORT_CSV_COLUMNS)[number]) => row[EXPORT_CSV_COLUMNS.indexOf(name)];
     const rk = rows.find((r) => col(r, 'ref') === kid.id)!;
     expect(col(rk, 'parent')).toBe(epic.id);
     expect(col(rk, 'due_date')).toBe('2026-11-05');
@@ -234,7 +239,6 @@ describe('projectExport', () => {
     const rows = parseCsv(svc.projectExport.render(project.id, 'csv'));
     expect(rows[0]).toEqual([...EXPORT_CSV_COLUMNS]);
     expect(rows).toHaveLength(4);
-    const col = (row: string[], name: (typeof EXPORT_CSV_COLUMNS)[number]) => row[EXPORT_CSV_COLUMNS.indexOf(name)];
     const ra = rows.find((r) => col(r, 'ref') === a.id)!;
     expect(col(ra, 'title')).toBe('A open');
     expect(col(ra, 'description')).toBe('line1\nline2, "quoted"');
@@ -389,5 +393,17 @@ describe('projectExport', () => {
     expect(t.ref).toBe('r1');
     expect(exportCsvRow(t)).toHaveLength(EXPORT_CSV_COLUMNS.length);
     expect(exportCsvRow(t)[EXPORT_CSV_COLUMNS.indexOf('estimate')]).toBe('45');
+  });
+
+  it('guards id cells starting with - and the importer reads them back', () => {
+    const t = buildExportTask({
+      id: '-r1', title: 'x', description: null, status: 'todo', priority: 'p2', estimate: null, archivedAt: null, labels: [], milestone: null,
+      blockedBy: ['-r0'], position: 0, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', completedAt: null,
+      assignee: null, notes: null, noteEntries: [], comments: [], summary: null, files: [], commits: [], prs: [], externalRef: null, subtasks: [],
+    });
+    const row = exportCsvRow(t);
+    expect(row[EXPORT_CSV_COLUMNS.indexOf('ref')]).toBe("'-r1");
+    expect(col(row, 'ref')).toBe('-r1');
+    expect(col(row, 'blocked_by')).toBe('-r0');
   });
 });
