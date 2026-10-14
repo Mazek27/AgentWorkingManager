@@ -39,6 +39,7 @@ const task = (i: number): TaskWithCounts =>
     dueDate: null,
     orphaned: false,
     hasNotes: false,
+    hasHandoff: true,
     assignedAgent: null,
     externalRef: null,
     milestoneId: 'm1',

@@ -34,6 +34,7 @@ const task = (id: string, extra: Partial<TaskWithCounts> = {}): TaskWithCounts =
     estimate: null,
     actualMinutes: null,
     hasNotes: false,
+    hasHandoff: true,
     labels: [],
     ...extra,
   }) as TaskWithCounts;
