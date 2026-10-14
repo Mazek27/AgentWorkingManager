@@ -55,6 +55,13 @@ describe('StepEffortCard', () => {
     expect(html).toMatch(/text-muted">Unknown<\/td><td[^>]*>1<\/td><td[^>]*>45s<\/td><td[^>]*>-<\/td><td[^>]*>-<\/td><td[^>]*>-<\/td>/);
   });
 
+  it('shows a model chip on a step row only when the step has a model', () => {
+    const html = renderStatic(
+      <StepEffortCard effort={{ steps: [step({ model: 'sonnet' }), step({ title: 'Review', model: null }), step({ title: 'Deploy' })], agents: [], models: [] }} />,
+    );
+    expect(html.match(/>sonnet</g)).toHaveLength(1);
+  });
+
   it('hides the model table without models', () => {
     const html = renderStatic(<StepEffortCard effort={{ steps: [step({})], agents: [agent({})], models: [] }} />);
     expect(html).not.toContain('Per model');
