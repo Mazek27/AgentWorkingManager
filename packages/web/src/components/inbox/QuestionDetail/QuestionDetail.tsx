@@ -46,7 +46,7 @@ export function QuestionDetail({
   question: QuestionWithProject;
   asker: Agent | undefined;
   /** Title / status from the overview while the task detail loads (or when it is not an overview task). */
-  taskHint: { title: string; status: Status } | undefined;
+  taskHint: { title: string; status?: Status } | undefined;
   now: number;
   /** After a successful answer or dismiss: the page selects the next question. */
   onResolved: () => void;

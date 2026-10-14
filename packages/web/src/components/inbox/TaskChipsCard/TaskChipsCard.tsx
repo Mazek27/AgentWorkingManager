@@ -1,4 +1,4 @@
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { cardVariants } from '@/components/ui/Card';
 import { TaskChips } from '@/components/tasks/TaskChips';
 import { TaskKey } from '@/components/tasks/TaskKey';

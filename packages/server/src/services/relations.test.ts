@@ -79,8 +79,8 @@ describe('relations service: link', () => {
     expect(rows[0]!.agentId).toBe(actor.agentId);
     expect(svc.tasks.mustGet(a.id).updatedAt > '2001').toBe(true);
     expect(svc.tasks.mustGet(b.id).updatedAt > '2001').toBe(true);
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: a.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: b.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: a.id, status: 'todo' });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: b.id, status: 'todo' });
     expect(events.filter((e) => e.type === 'activity.added')).toHaveLength(2);
   });
 

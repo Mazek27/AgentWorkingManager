@@ -1,4 +1,5 @@
-import type { Project, TaskDetail } from '@awm/shared';
+import type { Project } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ReviewPanel, reviewDodItems } from './ReviewPanel';

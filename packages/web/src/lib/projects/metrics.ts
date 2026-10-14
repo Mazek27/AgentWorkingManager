@@ -131,7 +131,14 @@ export function estimateAccuracyPct(total: Pick<EstimateErrorGroup, 'count' | 'b
   return Math.round(((total.buckets[ON_TARGET_BUCKET] ?? 0) / total.count) * 100);
 }
 
-/** `2.1d` (one decimal of days); an en dash for null. */
+/**
+ * A median duration for the KPI tiles: `2.1d` (one decimal of days) from a day up, `5.4h` from an hour, else whole
+ * minutes (`25m`, agent tasks often close within the hour, where `0.0d` read as "no data"); an en dash for null.
+ */
 export function formatDays(ms: number | null | undefined): string {
-  return ms == null ? '–' : `${(Math.max(0, ms) / (24 * HOUR)).toFixed(1)}d`;
+  if (ms == null) return '–';
+  const v = Math.max(0, ms);
+  if (v >= 24 * HOUR) return `${(v / (24 * HOUR)).toFixed(1)}d`;
+  if (v >= HOUR) return `${(v / HOUR).toFixed(1)}h`;
+  return `${Math.round(v / 60_000)}m`;
 }

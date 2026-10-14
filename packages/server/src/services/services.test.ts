@@ -137,7 +137,7 @@ describe('agents', () => {
     const paused = svc.agents.setPaused(agent.id, true, '  hold on ', undefined);
     expect(paused).toMatchObject({ pausedAt: expect.any(String), pauseReason: 'hold on', pausedBy: null });
     expect(events).toContainEqual({ type: 'agent.changed', projectId: project.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'todo' });
     expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
       type: 'agent.paused',
       agentId: null,
@@ -1486,8 +1486,8 @@ describe('stale agents', () => {
     expect(events).toEqual(
       expect.arrayContaining([
         { type: 'agent.changed', projectId: project.id },
-        { type: 'task.changed', projectId: project.id, taskId: t1.id },
-        { type: 'task.changed', projectId: project.id, taskId: t2.id },
+        { type: 'task.changed', projectId: project.id, taskId: t1.id, status: 'in_progress' },
+        { type: 'task.changed', projectId: project.id, taskId: t2.id, status: 'blocked' },
       ]),
     );
     expect(svc.tasks.get(t1.id)).toMatchObject({ status: 'in_progress', assignedAgentId: a.id, updatedAt });
@@ -1525,8 +1525,8 @@ describe('stale agents', () => {
     expect(events).toEqual(
       expect.arrayContaining([
         { type: 'agent.changed', projectId: project.id },
-        { type: 'task.changed', projectId: project.id, taskId: t1.id },
-        { type: 'task.changed', projectId: project.id, taskId: t2.id },
+        { type: 'task.changed', projectId: project.id, taskId: t1.id, status: 'in_progress' },
+        { type: 'task.changed', projectId: project.id, taskId: t2.id, status: 'blocked' },
       ]),
     );
     expect(svc.tasks.get(t1.id)?.orphaned).toBe(false);
@@ -1558,7 +1558,7 @@ describe('stale agents', () => {
     const r = register('alice');
     expect(r.agent.staleAt).toBeNull();
     expect(r.claimableTasks.find((t) => t.id === t1.id)?.orphaned).toBe(false);
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t1.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t1.id, status: 'in_progress' });
     expect(projectTypes(project.id)[0]).toBe('agent.registered');
   });
 
@@ -1641,7 +1641,7 @@ describe('questions', () => {
       answeredAt: null,
     });
     expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'in_progress' });
     const detail = svc.tasks.get(task.id)!;
     expect(detail.status).toBe('in_progress');
     expect(detail.activity[0]).toMatchObject({
@@ -2460,7 +2460,7 @@ describe('links', () => {
       before: { files: [], commits: ['abc1234', 'def5678'] },
     });
     expect(events).toContainEqual({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: sub.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id, status: 'todo' });
   });
 
   it('list results (tasks.list, register claimableTasks) omit files and commits', () => {
@@ -4401,7 +4401,7 @@ describe('soft delete', () => {
     expect(d.subtaskCounts.total).toBe(1);
     expect(svc.tasks.list(project.id).find((x) => x.id === t.id)?.subtaskCounts.total).toBe(1);
     expect(events).toContainEqual({ type: 'subtask.changed', projectId: project.id, taskId: t.id, subtaskId: a!.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id, status: 'todo' });
     expect(() => svc.subtasks.update(a!.id, { title: 'x' })).toThrow(/Subtask not found: .* \(deleted/);
     expect(() => svc.tasks.addNote(t.id, { text: 'x', subtaskId: a!.id })).toThrow(/Subtask not found/);
   });
@@ -4418,7 +4418,7 @@ describe('soft delete', () => {
     expect(d.subtasks.map((s) => s.title)).toEqual(['a', 'b']);
     expect(d.activity[0]).toMatchObject({ type: 'subtask.restored', subtaskId: a!.id, payload: { title: 'a' } });
     expect(events).toContainEqual({ type: 'subtask.changed', projectId: project.id, taskId: t.id, subtaskId: a!.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id, status: 'todo' });
   });
 
   it('subtasks.restore throws ConflictError when the parent is deleted or the subtask is not deleted', () => {

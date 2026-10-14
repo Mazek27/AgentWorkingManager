@@ -1,4 +1,5 @@
-import type { Agent, TaskDetail } from '@awm/shared';
+import type { Agent } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { TaskEditForm } from './TaskEditForm';

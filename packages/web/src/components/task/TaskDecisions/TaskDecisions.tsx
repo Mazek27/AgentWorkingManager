@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useDecisions } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { DecisionDialogs, useDecisionDialogs } from '@/components/decisions/DecisionDialogs';
@@ -32,7 +32,7 @@ export function TaskDecisions({ task, readOnly = false, now = Date.now() }: { ta
       }
     >
       <Card className="overflow-hidden">
-        <ul aria-label="Decisions from this task" className="divide-y divide-divider">
+        <ul aria-label="Decisions from this task" className="divide-y divide-divider px-4">
           {shown.map((d) => (
             <DecisionRow key={d.id} decision={d} now={now} showTask={false} readOnly={readOnly} actions={dialogs.actionsFor(d)} />
           ))}

@@ -16,6 +16,7 @@ import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import type { ProjectsService } from './projects.js';
 import { projectRelations, relationRefs } from './task-queries.js';
 import type { TasksService } from './tasks.js';
@@ -145,7 +146,7 @@ export function createRelationsService(
       const seen: RelationChange = { taskId: task.id, title: task.title, relation: mirrorSide(c.side) };
       deps.activity.record({ ...base, taskId: c.other.id, type: 'task.relations_changed', payload: payload([seen], true) });
     }
-    for (const id of ids) ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
+    for (const id of ids) emitTaskChanged(ctx, task.projectId, id);
   };
 
   /** Live relations of a task (both directions; hidden ones do not count toward the limit). */
