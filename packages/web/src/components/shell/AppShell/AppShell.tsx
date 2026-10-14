@@ -21,7 +21,7 @@ import { AccountFooter } from '@/components/shell/AccountFooter';
 /**
  * The app frame (replaces the old top header): sidebar on `md+`, a top bar with a navigation sheet below it,
  * and the routed page in `<main>`. Wires the sidebar counts (`useProjects`, `useAgents` on the 15 s tick) and
- * the SSE status; desktop notifications, the Web Push subscription and the offline banner are driven from here.
+ * the live (WebSocket) status; desktop notifications, the Web Push subscription and the offline banner are driven from here.
  */
 export function AppShell() {
   useNotifier();

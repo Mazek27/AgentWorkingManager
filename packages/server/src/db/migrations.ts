@@ -1402,4 +1402,15 @@ ALTER TABLE task_templates ADD COLUMN priority TEXT;
 ALTER TABLE task_templates ADD COLUMN estimate TEXT;
 `,
   },
+  {
+    // Template steps with estimate and model (CONTRACT "Task templates"): `steps` is the JSON TemplateStep[]
+    // ({title, estimate, model}); NULL = not written (a row from an old server). Expand step of expand/contract: the
+    // server keeps writing `subtasks` (the titles) next to it, and reads `steps` only while its titles equal `subtasks`,
+    // so an old server's insert / update (which writes `subtasks` only) still reads right. Dropping `subtasks` is a
+    // later contract step. Additive (expand-safe): an old server ignores the column.
+    id: '0063_template_steps',
+    sql: `
+ALTER TABLE task_templates ADD COLUMN steps TEXT;
+`,
+  },
 ];

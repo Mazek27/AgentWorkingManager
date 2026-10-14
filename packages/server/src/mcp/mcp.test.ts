@@ -1022,18 +1022,61 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     };
     type Listed = { templates: Array<{ name: string; description: string | null; subtasks: string[] }> };
 
+    it('set_template takes object steps; list_templates shows steps only when rich; create_task copies estimate and model', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 't2', project: 'tpl-rich' });
+      const set = await call<{ subtasks: string[]; steps: Array<{ estimate: string | number | null }> }>('set_template', {
+        projectId,
+        agentId,
+        name: 'rich',
+        subtasks: ['Plain', { title: 'Build', estimate: 'M', model: 'sonnet' }, { title: 'Review', model: 'opus' }],
+      });
+      expect(set.subtasks).toEqual(['Plain', 'Build', 'Review']);
+      expect(set.steps).toEqual([
+        { title: 'Plain', estimate: null, model: null },
+        { title: 'Build', estimate: 'M', model: 'sonnet' },
+        { title: 'Review', estimate: null, model: 'opus' },
+      ]);
+      await call('set_template', { projectId, agentId, name: 'plain', subtasks: ['a'] });
+      const listed = await call<{ templates: Array<{ name: string; subtasks: string[]; steps?: unknown[] }> }>('list_templates', { projectId, agentId });
+      const byName = Object.fromEntries(listed.templates.map((t) => [t.name, t]));
+      expect(byName.rich.subtasks).toEqual(['Plain', 'Build', 'Review']);
+      expect(byName.rich.steps).toEqual(set.steps);
+      expect(byName.plain).not.toHaveProperty('steps');
+      const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'T', subtasks: ['Own'], template: 'rich' });
+      expect(task.subtasks.map((s) => [s.title, s.model ?? null])).toEqual([
+        ['Own', null],
+        ['Plain', null],
+        ['Build', 'sonnet'],
+        ['Review', 'opus'],
+      ]);
+      expect(task.subtasks.find((s) => s.title === 'Build')?.estimate).toBe(set.steps[1].estimate);
+    });
+
     it('set_template upserts, list_templates shows steps, create_task expands, delete_template removes', async () => {
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 't1', project: 'tpl-a' });
       expect(await call('set_template', { projectId, agentId, name: 'Feature', subtasks: ['Run tests', 'Update docs'] })).toEqual({
         name: 'Feature',
         subtasks: ['Run tests', 'Update docs'],
+        steps: [
+          { title: 'Run tests', estimate: null, model: null },
+          { title: 'Update docs', estimate: null, model: null },
+        ],
         labels: [],
         taskDescription: null, criteria: [], priority: null, estimate: null,
         created: true,
       });
       expect(
         await call('set_template', { projectId, agentId, name: 'feature', description: 'Std', subtasks: ['Run tests', 'Typecheck'] }),
-      ).toEqual({ name: 'Feature', subtasks: ['Run tests', 'Typecheck'], labels: [], taskDescription: null, criteria: [], priority: null, estimate: null, created: false });
+      ).toEqual({
+        name: 'Feature',
+        subtasks: ['Run tests', 'Typecheck'],
+        steps: [
+          { title: 'Run tests', estimate: null, model: null },
+          { title: 'Typecheck', estimate: null, model: null },
+        ],
+        labels: [],
+        taskDescription: null, criteria: [], priority: null, estimate: null, created: false,
+      });
       await call('set_template', { projectId, agentId, name: 'bugfix', subtasks: ['Add a failing test'] });
       expect(await call<Listed>('list_templates', { projectId, agentId })).toEqual({
         templates: [
@@ -1578,6 +1621,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(await call('set_template', { projectId, agentId, name: 'bugfix', subtasks: ['Fix'], labels: ['ZETA'] })).toEqual({
         name: 'bugfix',
         subtasks: ['Fix'],
+        steps: [{ title: 'Fix', estimate: null, model: null }],
         labels: ['zeta'],
         taskDescription: null, criteria: [], priority: null, estimate: null,
         created: true,

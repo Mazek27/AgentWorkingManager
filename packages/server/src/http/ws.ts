@@ -26,7 +26,7 @@ import { z } from 'zod';
 import type { EventBus } from '../events.js';
 import { currentUser, type RequestUser } from '../services/request-user.js';
 import { serverVersion } from '../util.js';
-import { isUnauthorizedUpgrade } from './auth.js';
+import { isAnonymousFallbackUpgrade, isUnauthorizedUpgrade, presentedCredential } from './auth.js';
 import { type ClientIp, clientIp as defaultClientIp } from './limits.js';
 
 /** Default max open sockets per user (or per IP for anonymous clients). */
@@ -48,7 +48,15 @@ export interface WsHubOptions {
   visibility?: (user: RequestUser | null) => '*' | Set<string>;
   /** How long a socket caches its visible set (default WS_ACCESS_TTL_MS); any `project.changed` clears it. */
   accessTtlMs?: number;
+  /**
+   * Re-identifies a socket's credential (the active user holding it, else null) for `recheckAuth`; should not write
+   * (e.g. `users.identify`). Absent = open sockets are never re-checked.
+   */
+  authenticate?: (credential: string) => RequestUser | null;
 }
+
+/** Close reason of a socket whose user credential stopped working (deactivated user, re-issued token). */
+export const WS_CREDENTIALS_REVOKED = 'Credentials revoked';
 
 /**
  * Runs one read over the socket as an HTTP request through the app (every guard, the rate limiter, the auth guard and
@@ -78,6 +86,10 @@ interface Client {
   inflight: number;
   /** The socket's user (null = anonymous / auth off). */
   user: RequestUser | null;
+  /** The credential `user` was identified from at the upgrade (re-checked by `recheckAuth`); never sent or logged. */
+  credential: string | undefined;
+  /** The upgrade would also have passed anonymously: a revoked credential makes the socket anonymous instead of 4401. */
+  anonymousFallback: boolean;
   /** Cached visible project ids. */
   access: { visible: '*' | Set<string>; at: number } | undefined;
 }
@@ -103,6 +115,7 @@ export class WsHub {
   private readonly maxInflight: number;
   private readonly visibility: ((user: RequestUser | null) => '*' | Set<string>) | undefined;
   private readonly accessTtlMs: number;
+  private readonly authenticate: ((credential: string) => RequestUser | null) | undefined;
 
   constructor(
     private readonly bus: EventBus,
@@ -116,6 +129,7 @@ export class WsHub {
     this.maxInflight = opts.maxInflight ?? WS_RPC_MAX_INFLIGHT;
     this.visibility = opts.visibility;
     this.accessTtlMs = opts.accessTtlMs ?? WS_ACCESS_TTL_MS;
+    this.authenticate = opts.authenticate;
   }
 
   /** Open sockets. */
@@ -142,8 +156,18 @@ export class WsHub {
     this.unsubscribe = undefined;
   }
 
-  /** Registers a just-opened socket (checks the cap, sends `hello`); returns the client or null when it was closed. */
-  open(ws: WebSocket, key: string, dispatch?: WsDispatch, user: RequestUser | null = null): Client | null {
+  /**
+   * Registers a just-opened socket (checks the cap, sends `hello`); returns the client or null when it was closed.
+   * `auth.credential`: what `user` was identified from at the upgrade, re-checked by `recheckAuth`;
+   * `auth.anonymousFallback`: the upgrade would also pass without it (see `isAnonymousFallbackUpgrade`).
+   */
+  open(
+    ws: WebSocket,
+    key: string,
+    dispatch?: WsDispatch,
+    user: RequestUser | null = null,
+    auth: { credential?: string; anonymousFallback?: boolean } = {},
+  ): Client | null {
     let count = 0;
     for (const c of this.clients) if (c.key === key) count++;
     if (count >= this.maxSockets) {
@@ -151,14 +175,64 @@ export class WsHub {
       return null;
     }
     this.unsubscribe ??= this.bus.subscribe((event) => this.publish(event));
-    const client: Client = { ws, key, filter: null, cursor: this.seq, missedPongs: 0, dispatch, inflight: 0, user, access: undefined };
+    const client: Client = {
+      ws,
+      key,
+      filter: null,
+      cursor: this.seq,
+      missedPongs: 0,
+      dispatch,
+      inflight: 0,
+      user,
+      credential: auth.credential,
+      anonymousFallback: auth.anonymousFallback ?? false,
+      access: undefined,
+    };
     this.clients.add(client);
     ws.on('pong', () => {
       client.missedPongs = 0;
     });
     this.startHeartbeat();
-    send(ws, { type: 'hello', v: AWM_WS_VERSION, instanceId: this.instanceId, seq: this.seq, serverVersion: serverVersion() });
+    send(ws, { type: 'hello', v: AWM_WS_VERSION, instanceId: this.instanceId, seq: this.seq, serverVersion: serverVersion(), features: { reads: dispatch !== undefined } });
     return client;
+  }
+
+  /**
+   * Re-identifies the credential of every socket that has a user (CONTRACT "WebSocket"): no longer an active user's,
+   * or now another user's -> close WS_CLOSE_UNAUTHORIZED (4401) "Credentials revoked" (a socket whose upgrade would
+   * also pass anonymously, `anonymousFallback`, instead becomes anonymous when the credential matches nobody, as REST
+   * treats it); the same user with another name / role -> the socket's user is updated (and its cached visible
+   * projects dropped). Anonymous sockets (no
+   * user: loopback, auth off without a user token) are left alone. Runs on every heartbeat (catches changes made by
+   * another process on the same DB) and from the users service's `onChange` (at once). One indexed read per socket.
+   */
+  recheckAuth(): void {
+    if (!this.authenticate) return;
+    for (const client of [...this.clients]) {
+      const { user, credential } = client;
+      if (user === null || credential === undefined) continue;
+      let fresh: RequestUser | null;
+      try {
+        fresh = this.authenticate(credential);
+      } catch {
+        continue; // DB unavailable (e.g. shutting down): keep the socket, the next tick retries
+      }
+      if (fresh === null && client.anonymousFallback) {
+        client.user = null;
+        client.credential = undefined;
+        client.access = undefined;
+        continue;
+      }
+      if (fresh === null || fresh.id !== user.id) {
+        this.close(client);
+        client.ws.close(WS_CLOSE_UNAUTHORIZED, WS_CREDENTIALS_REVOKED);
+        continue;
+      }
+      if (fresh.name !== user.name || fresh.role !== user.role) {
+        client.user = { ...user, name: fresh.name, role: fresh.role };
+        client.access = undefined;
+      }
+    }
   }
 
   close(client: Client): void {
@@ -288,6 +362,7 @@ export class WsHub {
   private startHeartbeat(): void {
     if (this.heartbeat) return;
     this.heartbeat = setInterval(() => {
+      this.recheckAuth();
       for (const client of this.clients) {
         if (client.missedPongs >= 2) {
           client.ws.terminate();
@@ -412,6 +487,8 @@ export function wsRoutes(
     upgradeWebSocket((c: Context) => {
       const unauthorized = isUnauthorizedUpgrade(c);
       const user = currentUser();
+      // The guard identified `user` from this credential; kept on the socket for `recheckAuth`.
+      const auth = user ? { credential: presentedCredential(c), anonymousFallback: isAnonymousFallbackUpgrade(c) } : {};
       const key = user ? `user:${user.id}` : `ip:${ipOf(c)}`;
       let client: Client | null = null;
       const dispatch = appFetch ? createDispatch(c, appFetch) : undefined;
@@ -420,7 +497,7 @@ export function wsRoutes(
           const ws = ctx.raw!;
           if (unauthorized) return ws.close(WS_CLOSE_UNAUTHORIZED, 'Unauthorized');
           if (ws.protocol !== AWM_WS_PROTOCOL) return ws.close(WS_CLOSE_PROTOCOL_ERROR, `Subprotocol ${AWM_WS_PROTOCOL} required`);
-          client = hub.open(ws, key, dispatch, user);
+          client = hub.open(ws, key, dispatch, user, auth);
         },
         onMessage(evt) {
           if (client) hub.message(client, evt.data);
