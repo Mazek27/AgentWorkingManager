@@ -1845,6 +1845,7 @@ export const ACTIVITY_TYPES = [
   'decision.rejected',
   'decision.superseded',
   'decision.updated',
+  'decision.voted',
   'project.restored',
   'label.created',
   'label.updated',
@@ -2590,6 +2591,27 @@ export const DECISION_LINE_MAX = 240;
  */
 export const DECISIONS_SHORT_MIN = 500;
 
+/** A vote on a proposed decision (CONTRACT "Decision log", Votes); advisory, the human still accepts or rejects. */
+export const DECISION_VOTES = ['for', 'against'] as const;
+export const DecisionVoteSchema = z.enum(DECISION_VOTES);
+export type DecisionVote = z.infer<typeof DecisionVoteSchema>;
+
+/** Who cast a vote: an agent (agentId) or a user (user id; the anonymous UI owner votes as `ui`). */
+export const DECISION_VOTER_KINDS = ['agent', 'user'] as const;
+export const DecisionVoterKindSchema = z.enum(DECISION_VOTER_KINDS);
+export type DecisionVoterKind = z.infer<typeof DecisionVoterKindSchema>;
+
+/**
+ * `Decision.votes`: the tally and the caller's own vote. `mine` = the vote of the agent of `x-awm-agent-id` / the MCP
+ * `agentId`, else of the request user, else of the anonymous UI owner; null = the caller has not voted.
+ */
+export const DecisionVoteCountsSchema = z.object({
+  for: z.number().int().min(0),
+  against: z.number().int().min(0),
+  mine: DecisionVoteSchema.nullable(),
+});
+export type DecisionVoteCounts = z.infer<typeof DecisionVoteCountsSchema>;
+
 export const DecisionSchema = z.object({
   id: Id,
   projectId: Id,
@@ -2622,8 +2644,35 @@ export const DecisionSchema = z.object({
   updatedAt: Timestamp,
   /** When it was accepted or rejected; null while proposed. */
   decidedAt: Timestamp.nullable(),
+  /** Vote tally (for / against) and the caller's own vote; always filled by the server. */
+  votes: DecisionVoteCountsSchema,
 });
 export type Decision = z.infer<typeof DecisionSchema>;
+
+/** One voter of a decision (`GET /api/decisions/:id/votes`), oldest vote first. */
+export const DecisionVoterSchema = z.object({
+  voterKind: DecisionVoterKindSchema,
+  /** The agentId, the user id, or `ui` for the anonymous UI owner. */
+  voterId: Id,
+  /** Agent or user name at vote time; null for the anonymous UI owner. */
+  voterName: z.string().nullable(),
+  vote: DecisionVoteSchema,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type DecisionVoter = z.infer<typeof DecisionVoterSchema>;
+
+/** `PUT /api/decisions/:id/vote`: cast or change the caller's vote (only while the decision is `proposed`). */
+export const DecisionVoteInput = z.object({ vote: DecisionVoteSchema });
+export type DecisionVoteInput = z.infer<typeof DecisionVoteInput>;
+
+/** MCP `vote_decision`: vote on ADR-<number> of a project; `none` withdraws the agent's vote. */
+export const VoteDecisionInput = z.object({
+  projectId: Id,
+  number: z.number().int().min(1),
+  vote: z.enum(['for', 'against', 'none']),
+});
+export type VoteDecisionInput = z.infer<typeof VoteDecisionInput>;
 
 const DecisionTitle = z.string().trim().min(1).max(DECISION_TITLE_MAX);
 const DecisionText = z.string().trim().min(1).max(DECISION_TEXT_MAX);
