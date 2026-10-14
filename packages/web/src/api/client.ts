@@ -1,4 +1,4 @@
-import { UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
+import { CREDENTIALS_CHANGED_EVENT, UNAUTHORIZED_EVENT, isCredentialChange } from '@/lib/agents/auth';
 import { OFFLINE_HEADER, offlineStore } from '@/lib/browser/offline';
 import { wsRead } from '@/lib/live/rpc';
 import type { WsResponse } from '@/lib/live/ws';
@@ -47,6 +47,10 @@ async function request(path: string, init: RequestInit | undefined, accept: stri
     // The server wants its API token: the TokenGate (App) takes over.
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     throw new ApiError(res.status, message, details);
+  }
+  // Login / logout changed the cookie: the live socket must reconnect before it serves another read.
+  if (typeof window !== 'undefined' && isCredentialChange(path, init?.method)) {
+    window.dispatchEvent(new Event(CREDENTIALS_CHANGED_EVENT));
   }
   return res;
 }
