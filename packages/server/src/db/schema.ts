@@ -22,6 +22,7 @@ import {
   PR_MATCHED_IN,
   PR_MERGE_ACTIONS,
   PR_STATES,
+  QUESTION_KINDS,
   QUESTION_STATUSES,
   STATUSES,
   USER_ROLES,
@@ -828,6 +829,8 @@ export const questions = sqliteTable(
     askedByAgentId: text('asked_by_agent_id').references(() => agents.id, { onDelete: 'set null' }),
     question: text('question').notNull(),
     options: text('options', { mode: 'json' }).$type<string[]>(),
+    /** What the asker needs (QUESTION_KINDS); null = unspecified. */
+    kind: text('kind', { enum: QUESTION_KINDS }),
     status: text('status', { enum: QUESTION_STATUSES }).notNull().default('open'),
     answer: text('answer'),
     answeredByAgentId: text('answered_by_agent_id').references(() => agents.id, { onDelete: 'set null' }),
