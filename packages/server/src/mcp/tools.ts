@@ -1249,6 +1249,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         question: AskHumanInput.shape.question.describe('One clear question.'),
         subtaskId: AskHumanInput.shape.subtaskId.describe('The subtask the question is about (optional).'),
         options: AskHumanInput.shape.options.describe('Up to 6 short choices the human can pick with one click (optional).'),
+        kind: AskHumanInput.shape.kind.describe(
+          'What you need (optional): decision = pick one of the options, approval = yes/no before acting, info = a fact or pointer only the human has, blocker = the human must act outside the board. Shown as a chip on the board.',
+        ),
         toUser: AskHumanInput.shape.toUser.describe(
           'Ask one person: a user name from register_agent users (case-insensitive; optional, omitted = anyone). An unknown name fails listing the valid ones.',
         ),

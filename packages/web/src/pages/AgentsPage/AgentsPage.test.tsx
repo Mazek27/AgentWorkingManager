@@ -54,6 +54,7 @@ const question: Question = {
   askedByName: 'worktree-ui',
   question: 'Skip unmapped labels?',
   options: null,
+  kind: null,
   status: 'open',
   answer: null,
   answeredByAgentId: null,
