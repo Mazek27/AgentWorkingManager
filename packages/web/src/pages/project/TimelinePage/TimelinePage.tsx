@@ -15,6 +15,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
 import { formatDuration } from '@/lib/format';
+import { modelTier } from '@/lib/tasks/models';
 import { projectHref } from '@/lib/nav/hrefs';
 import { DEFAULT_TIMELINE_RANGE, TIMELINE_RANGES, chartWindow, laneKey, parseTimelineRange, type ActiveSession } from '@/lib/activity/timeline';
 
@@ -41,6 +42,9 @@ export function TimelinePage() {
   const win = data ? chartWindow(data, tick) : null;
   const activeLane = active && data ? data.lanes.find((l) => laneKey(l) === active.lane) : undefined;
   const activeSession = active ? activeLane?.sessions.find((s) => s.start === active.session) : undefined;
+
+  const effort = activeSession?.effort;
+  const effortTokens = effort && effort.inputTokens + effort.outputTokens > 0 ? effort.inputTokens + effort.outputTokens : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -93,6 +97,8 @@ export function TimelinePage() {
               titles={titles}
               pinned={!!active?.pinned}
               onClose={() => setActive(null)}
+              tokens={effortTokens}
+              model={modelTier(effort?.model)}
             />
           )}
           <TimeTravelScrubber projectId={projectId} fromMs={win.fromMs} toMs={win.toMs} />
