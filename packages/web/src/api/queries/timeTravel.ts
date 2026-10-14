@@ -22,7 +22,7 @@ export function useTimeTravel(projectId: string, at: string | null) {
 
 /**
  * Restores the project's tasks and subtasks to `at` with the preview's `token` (a board changed since is a 409:
- * review again). The server backs the database up first; its SSE events refresh the board.
+ * review again). The server backs the database up first; its live events refresh the board.
  */
 export function useRestoreBoard(projectId: string) {
   const qc = useQueryClient();
@@ -33,7 +33,7 @@ export function useRestoreBoard(projectId: string) {
       invalidateForEvent(qc, { type: 'task.changed', projectId });
       invalidateForEvent(qc, { type: 'activity.added', projectId });
       // A restore may rewrite any task of the project (title, notes, status, ...): refresh open task pages and their
-      // notes history too (the per-task SSE events do the same for other tabs).
+      // notes history too (the per-task live events do the same for other tabs).
       void qc.invalidateQueries({ queryKey: keys.taskDetails() });
       void qc.invalidateQueries({ queryKey: ['note-versions'] });
     },

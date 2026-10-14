@@ -70,6 +70,10 @@ const releaseTpl: TaskTemplate = {
   name: 'Release',
   description: 'Cut a release',
   subtasks: ['a', 'b'],
+  steps: [
+    { title: 'a', estimate: null, model: null },
+    { title: 'b', estimate: null, model: null },
+  ],
   labels: ['ops'],
   taskDescription: 'Do the release',
   criteria: ['Tests green'],

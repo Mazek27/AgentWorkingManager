@@ -2,12 +2,10 @@ import { createContext, createElement, useContext, useEffect, useMemo, useRef, u
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import type { QueryClient } from '@tanstack/react-query';
 import type { ServerEvent } from '@awm/shared';
 import { createInvalidationBatcher } from '@/api/invalidate';
 import { installAgentPatching } from '@/api/patchAgents';
-import { fetchServerFeatures } from '@/api/queries/meta';
-import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
+import { AUTHORIZED_EVENT, CREDENTIALS_CHANGED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import { createLiveConnection, subscriptionFor } from '@/lib/live/connection';
 import type { LiveConnection } from '@/lib/live/connection';
 import { setReadChannel, setWsReadsFeature } from '@/lib/live/rpc';
@@ -33,14 +31,6 @@ export function subscribeLiveEvents(listener: LiveEventListener): () => void {
   return () => {
     liveListeners.delete(listener);
   };
-}
-
-/** Reads `/api/meta` `features.wsReads` (through the shared meta query): whether GET reads may ride the socket (CONTRACT "Reads over WebSocket"). */
-function loadReadsFeature(qc: QueryClient, fresh: boolean): void {
-  void fetchServerFeatures(qc, { fresh }).then((features) => {
-    // unknown (null): reads stay on REST until the next login retries
-    if (features) setWsReadsFeature(features.wsReads);
-  });
 }
 
 /**
@@ -83,6 +73,8 @@ function useLiveUpdates(projectId: string | null): LiveValue {
         const ws = createWsTransport(h, {
           url: wsUrlFor(window.location),
           onUnauthorized: () => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)),
+          // The server says per socket whether it serves GET reads (CONTRACT "Reads over WebSocket").
+          onHello: (hello) => setWsReadsFeature(hello.features?.reads === true),
         });
         // GET reads ride the same socket while it is open (CONTRACT "Reads over WebSocket").
         setReadChannel(ws);
@@ -92,17 +84,18 @@ function useLiveUpdates(projectId: string | null): LiveValue {
     connection.current = conn;
     conn.setSubscription(subscriptionFor(projectRef.current));
     void conn.start();
-    loadReadsFeature(qc, false);
 
     // After a login (TokenGate / #token= link) reconnect at once instead of waiting for the backoff.
-    const onAuthorized = () => {
-      conn.retryNow();
-      loadReadsFeature(qc, true);
-    };
+    const onAuthorized = () => conn.retryNow();
     window.addEventListener(AUTHORIZED_EVENT, onAuthorized);
+    // Login or logout changed the cookie the open socket carries: replace it synchronously, so no read rides the old one.
+    // (A login fires this first; `onAuthorized` -> retryNow() then finds the new socket and does nothing: no double.)
+    const onCredentialsChanged = () => conn.reconnect();
+    window.addEventListener(CREDENTIALS_CHANGED_EVENT, onCredentialsChanged);
 
     return () => {
       window.removeEventListener(AUTHORIZED_EVENT, onAuthorized);
+      window.removeEventListener(CREDENTIALS_CHANGED_EVENT, onCredentialsChanged);
       conn.close();
       setReadChannel(null);
       connection.current = null;
