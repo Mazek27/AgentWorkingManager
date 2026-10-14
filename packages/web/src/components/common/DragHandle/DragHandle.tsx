@@ -32,7 +32,7 @@ export function DragHandle({
         aria-label="Reorder"
         style={{ touchAction: 'none' }}
         className={cn(
-          'shrink-0 cursor-grab select-none rounded px-1 text-dot-idle hover:bg-surface-muted hover:text-fg active:cursor-grabbing',
+          'shrink-0 cursor-grab select-none rounded px-1 text-muted hover:bg-surface-muted hover:text-fg active:cursor-grabbing',
           className,
         )}
       >
