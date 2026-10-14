@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dueNotificationsJob, PR_KEY_SYNC_INTERVAL_MS, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import { commitMetaJob, dueNotificationsJob, PR_KEY_SYNC_INTERVAL_MS, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
 import type { DigestRunResult, ReviewRunResult, RunDueResult } from './services/index.js';
 
 afterEach(() => {
@@ -248,5 +248,29 @@ describe('prStatusJob', () => {
     expect(signals[0]!.aborted).toBe(false);
     scheduler.stop();
     expect(signals[0]!.aborted).toBe(true);
+  });
+});
+
+describe('commitMetaJob', () => {
+  it('starts one round per tick, skips ticks while one is in flight, logs and reports failures', async () => {
+    const at = new Date('2026-10-14T12:00:00.000Z');
+    let release: (v: { fetched: number; stopped: null }) => void = () => {};
+    const refreshDue = vi.fn(() => new Promise<{ fetched: number; stopped: null }>((r) => (release = r)));
+    const log = vi.fn();
+    const onError = vi.fn();
+    const job = commitMetaJob({ refreshDue }, { log, onError });
+    expect(job.name).toBe('commit-meta');
+    job.run(at);
+    job.run(at);
+    expect(refreshDue).toHaveBeenCalledTimes(1);
+    expect(refreshDue).toHaveBeenCalledWith(at, { signal: expect.any(AbortSignal) });
+    release({ fetched: 3, stopped: null });
+    await job.idle();
+    expect(log).toHaveBeenCalledWith('[awm] fetched metadata of 3 linked commit(s)');
+    const err = new Error('boom');
+    refreshDue.mockImplementationOnce(() => Promise.reject(err));
+    job.run(at);
+    await job.idle();
+    expect(onError).toHaveBeenCalledWith('[awm] commit metadata fetch failed', err);
   });
 });

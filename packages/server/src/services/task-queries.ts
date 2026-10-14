@@ -17,7 +17,10 @@ import {
   isTaskOrphaned,
   type ActivityType,
   type ActualSource,
+  type CommitMeta,
+  type CommitMetaSource,
   type Criterion,
+  shaMatches,
   type CriteriaCounts,
   type CustomField,
   type DueFilter,
@@ -56,6 +59,7 @@ import type { Db } from '../db/index.js';
 import {
   activity,
   agents,
+  commitMeta,
   customFields,
   decisions,
   labels,
@@ -1298,4 +1302,101 @@ export function toTaskGraphNode(t: TaskWithCounts): TaskGraphNode {
 /** Projects a task list item to the requested view; no view = the full item (unchanged). */
 export function projectTaskView(t: TaskWithCounts, view?: TaskListView): TaskWithCounts | TaskCard | TaskGraphNode {
   return view === 'card' ? toTaskCard(t) : view === 'graph' ? toTaskGraphNode(t) : t;
+}
+
+/** A commit-metadata row to store: `sha` is the stored (lowercase) SHA, missing fields become null. */
+export interface CommitMetaRow {
+  sha: string;
+  subject?: string | null;
+  author?: string | null;
+  authorLogin?: string | null;
+  committedAt?: string | null;
+  error?: string | null;
+}
+
+const COMMIT_META_RANK: Record<CommitMetaSource, number> = { manual: 1, github: 2, plugin: 3 };
+
+/**
+ * Upserts `commit_meta` rows (CONTRACT "Commit metadata"); run inside a write transaction. Precedence plugin > github >
+ * manual: a row is written when none exists, or when `source` is not `manual` and ranks at least as high as the stored
+ * one (plugin overwrites anything, github overwrites github and manual, manual never overwrites). A row identical to the
+ * stored one is left alone. Returns the SHAs whose row was inserted or changed.
+ */
+export function upsertCommitMeta(
+  db: Db,
+  projectId: string,
+  rows: readonly CommitMetaRow[],
+  source: CommitMetaSource,
+  now: string,
+): string[] {
+  const changed: string[] = [];
+  for (const r of rows) {
+    const sha = r.sha.trim().toLowerCase();
+    const next = {
+      subject: r.subject ?? null,
+      author: r.author ?? null,
+      authorLogin: r.authorLogin ?? null,
+      committedAt: r.committedAt ? new Date(r.committedAt).toISOString() : null,
+      error: r.error ?? null,
+    };
+    const old = db
+      .select()
+      .from(commitMeta)
+      .where(and(eq(commitMeta.projectId, projectId), eq(commitMeta.sha, sha)))
+      .get();
+    if (old) {
+      if (source === 'manual' || COMMIT_META_RANK[source] < COMMIT_META_RANK[old.source]) continue;
+      if (
+        old.source === source &&
+        old.subject === next.subject &&
+        old.author === next.author &&
+        old.authorLogin === next.authorLogin &&
+        old.committedAt === next.committedAt &&
+        old.error === next.error
+      ) {
+        continue;
+      }
+      db.update(commitMeta)
+        .set({ ...next, source, fetchedAt: now })
+        .where(and(eq(commitMeta.projectId, projectId), eq(commitMeta.sha, sha)))
+        .run();
+    } else {
+      db.insert(commitMeta).values({ projectId, sha, ...next, source, fetchedAt: now }).run();
+    }
+    changed.push(sha);
+  }
+  return changed;
+}
+
+/**
+ * Stored metadata of the given linked SHAs (TaskDetail.commitMeta): rows of the project whose SHA equals a linked one or
+ * is a prefix of it / has it as prefix. One query on the first 7 chars, matched with `shaMatches`; order of `shas`.
+ */
+export function commitMetaOf(db: Db, projectId: string, shas: readonly string[]): CommitMeta[] {
+  if (shas.length === 0) return [];
+  const heads = [...new Set(shas.map((s) => s.slice(0, 7).toLowerCase()))];
+  const rows = db
+    .select()
+    .from(commitMeta)
+    .where(and(eq(commitMeta.projectId, projectId), inArray(sql<string>`substr(${commitMeta.sha}, 1, 7)`, heads)))
+    .all();
+  const seen = new Set<string>();
+  const out: CommitMeta[] = [];
+  for (const linked of shas) {
+    for (const r of rows) {
+      if (seen.has(r.sha) || !shaMatches(r.sha, linked)) continue;
+      seen.add(r.sha);
+      out.push({
+        sha: r.sha,
+        subject: r.subject,
+        author: r.author,
+        authorLogin: r.authorLogin,
+        committedAt: r.committedAt,
+        source: r.source,
+        fetchedAt: r.fetchedAt,
+        error: r.error,
+      });
+    }
+  }
+  return out;
 }

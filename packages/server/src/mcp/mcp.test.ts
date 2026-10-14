@@ -164,7 +164,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     );
     const addLinks = tools.find((t) => t.name === 'add_links');
     expect(Object.keys(addLinks?.inputSchema.properties ?? {}).sort()).toEqual(
-      ['agentId', 'commits', 'files', 'prs', 'subtaskId', 'taskId'].sort(),
+      ['agentId', 'commitMeta', 'commits', 'files', 'prs', 'subtaskId', 'taskId'].sort(),
     );
   });
 
@@ -953,6 +953,16 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       prs: string[];
       added: { files: string[]; commits: string[]; prs?: string[] };
     };
+
+    it('add_links stores commitMeta (source manual) and get_task returns it; a non-matching sha is an error', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'l2', project: 'links-meta', rootPath: '/repo' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'M' });
+      await call<LinksRes>('add_links', { taskId: t.id, agentId, commits: ['abc1234'], commitMeta: [{ sha: 'abc1234', subject: 'Hi', author: 'Bo' }] });
+      const d = await call<TaskDetail>('get_task', { taskId: t.id });
+      expect(d.commitMeta).toEqual([expect.objectContaining({ sha: 'abc1234', subject: 'Hi', author: 'Bo', source: 'manual' })]);
+      const bad = (await client.callTool({ name: 'add_links', arguments: { taskId: t.id, agentId, commits: ['abc1234'], commitMeta: [{ sha: 'fffffff' }] } })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+    });
 
     it('add_links links files and commits to a task and a subtask and returns a small result', async () => {
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'l1', project: 'links-a', rootPath: '/repo' });
