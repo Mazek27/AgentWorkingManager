@@ -19,7 +19,7 @@ const SUMMARY_TONE: Record<'live' | 'idle', DotTone> = { live: 'live', idle: 'id
 
 /**
  * Project card (spec 3.2, mockup V07): title + visibility chip + right-aligned "N waiting" / "N orphaned" alert chips (hidden at 0), mono root path, description (2 lines),
- * 8px stacked status bar, counts row + archived count, an `N open` Data ring at the end of the counts row, and a footer with the agents line and "active N ago".
+ * 8px stacked status bar, counts row + archived count, an `N open` Data ring at the end of the counts row, an `N members` Data ring (active members, `memberCount`; hidden when the server omits it) beside it, and a footer with the agents line and "active N ago".
  * `agents` are the project's agents (`groupByProject(useAgents())`), `now` the shared tick.
  */
 export function ProjectCard({
@@ -102,8 +102,13 @@ export function ProjectCard({
             </>
           )}
         </span>
+        {project.memberCount !== undefined && (
+          <Badge mono ring className="ml-auto shrink-0" tip="Active members of this project">
+            {countLabel(project.memberCount, 'member')}
+          </Badge>
+        )}
         {open > 0 && (
-          <Badge mono ring className="ml-auto shrink-0" tip="Tasks that are not done yet">
+          <Badge mono ring className={`shrink-0 ${project.memberCount === undefined ? 'ml-auto' : ''}`} tip="Tasks that are not done yet">
             {open} open
           </Badge>
         )}

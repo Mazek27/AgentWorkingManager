@@ -81,7 +81,7 @@ interface AlertChip {
  *    a notes icon (`hasNotes`), `DoD checked` / `DoD c/t` (done tasks).
  * 5. **Meta**: `Epic d/t` (a task with child tasks, CONTRACT "Parent tasks (epics)"), `↑ <parent title>` (a child task
  *    whose parent is in `taskIndex`), the milestone (flag), labels (at most LABEL_CHIPS_SHOWN, then `+N`), custom field
- *    values (`FieldDefsContext`; at most FIELD_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `archived`.
+ *    values (`FieldDefsContext`; at most FIELD_CHIPS_SHOWN, then `+N`), `started early`, `open subtasks`, `no handoff` (done without a handoff summary), `archived`.
  *
  * Renders the chips only (the caller wraps them); nothing when no chip applies.
  */
@@ -229,6 +229,11 @@ export function TaskChips({
         </Badge>
       )}
       {task.status === 'done' && openSubtasks > 0 && <Badge tone="amber">open subtasks</Badge>}
+      {task.status === 'done' && !task.hasHandoff && (
+        <Badge tone="amber" tip="Done without a handoff summary">
+          no handoff
+        </Badge>
+      )}
       {task.archivedAt && (
         <Badge tone="neutral" tip={`Archived ${timeAgo(task.archivedAt, now)}`}>
           archived
