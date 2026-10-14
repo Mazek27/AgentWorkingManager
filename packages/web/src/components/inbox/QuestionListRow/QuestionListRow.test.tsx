@@ -15,6 +15,7 @@ const q = {
   askedByName: 'worktree-ui',
   question: 'Skip unmapped labels?',
   options: null,
+  kind: null,
   status: 'open',
   answer: null,
   toUserId: null,
@@ -62,5 +63,14 @@ describe('QuestionListRow', () => {
     const html = render(null);
     expect(html).not.toContain('role="img"');
     expect(html).not.toContain('agent ');
+  });
+
+  it('kind chip on line 1 after the age; none for a question without kind and options', () => {
+    const html = renderStatic(
+      <QuestionListRow question={{ ...q, kind: 'approval' }} href="/inbox?question=q1" selected={false} task={null} askerState="live" now={NOW} />,
+    );
+    expect(html).toContain('Approval');
+    expect(html.indexOf('asked')).toBeLessThan(html.indexOf('Approval'));
+    expect(render('live')).not.toMatch(/Decision|Approval|Blocker|Info/);
   });
 });

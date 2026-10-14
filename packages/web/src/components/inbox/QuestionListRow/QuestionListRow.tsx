@@ -8,13 +8,14 @@ import { Badge } from '@/components/ui/Badge';
 import { selectedRowClass } from '@/components/ui/Card';
 import type { AgentState } from '@/lib/agents/agents';
 import { answerMayBeMoot } from '@/lib/inbox/inbox';
+import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from '@/lib/questions/kind';
 import { cn } from '@/lib/utils';
 
 /**
  * One Inbox row (a `Link` to its `?question=` deep link). Line 1: asker state dot, bold agent name (`→ user` when
- * addressed), "asked <age>" (answered tab: "answered <age>") and the `agent idle` / `agent stale` Alert chip. Line 2:
+ * addressed), "asked <age>" (answered tab: "answered <age>"), the question kind chip and the `agent idle` / `agent stale` Alert chip. Line 2:
  * the question (13.5px, 600). Line 3, one line: mono task key, task title (truncated), project name (muted) and the Meta `answer may be moot`
- * for a stale asker. The schema has no question `kind`, so no kind chip. The selected row is white with the inset
+ * for a stale asker. The selected row is white with the inset
  * accent bar and `aria-current`.
  */
 export function QuestionListRow({
@@ -35,6 +36,7 @@ export function QuestionListRow({
 }) {
   const ref = useScrollIntoViewWhen<HTMLAnchorElement>(selected);
   const open = question.status === 'open';
+  const kind = questionKind(question);
   const at = open ? question.createdAt : (question.answeredAt ?? question.updatedAt);
   return (
     <Link
@@ -53,6 +55,11 @@ export function QuestionListRow({
         <span className="shrink-0">
           {open ? 'asked' : 'answered'} <RelativeTime iso={at} now={now} format="compact" />
         </span>
+        {kind && (
+          <Badge tone={QUESTION_KIND_TONES[kind]} className="shrink-0">
+            {QUESTION_KIND_LABELS[kind]}
+          </Badge>
+        )}
         {askerState === 'idle' && (
           <Badge tone="amber" semantic icon={<PauseIcon />}>
             agent idle
