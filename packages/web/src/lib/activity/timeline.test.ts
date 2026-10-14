@@ -14,6 +14,7 @@ import {
   laneKey,
   laneState,
   laneSummary,
+  mergeShortParts,
   parseTimelineRange,
   partLabel,
   rangeFromMs,
@@ -25,6 +26,7 @@ import {
   waitingSpans,
   sessionSubline,
   sessionTaskNotes,
+  settleOpenSessions,
   sessionTitle,
   tickStep,
   timelineSearch,
@@ -97,6 +99,52 @@ describe('chartWindow', () => {
   });
   it('keeps a past window fixed', () => {
     expect(chartWindow({ ...t, now: iso(2 * HOUR) }, 3 * HOUR)).toEqual({ fromMs: 0, toMs: HOUR, nowMs: 2 * HOUR });
+  });
+});
+
+describe('settleOpenSessions', () => {
+  const NOW = 10 * HOUR;
+  const open = {
+    start: iso(NOW - HOUR),
+    end: iso(NOW - 5 * MIN),
+    open: true,
+    eventCount: 4,
+    taskIds: ['b', 'a'],
+    segments: [
+      { taskId: 'a', start: iso(NOW - HOUR), end: iso(NOW - 30 * MIN), eventCount: 2 },
+      { taskId: 'b', start: iso(NOW - 30 * MIN), end: iso(NOW - 5 * MIN), eventCount: 2 },
+    ],
+  };
+  const lane = (lastSeenAt: string | null, staleAt: string | null = null) => ({
+    agentId: 'ag',
+    name: 'alice',
+    live: true,
+    lastSeenAt,
+    staleAt,
+    eventCount: 4,
+    sessions: [open],
+    markers: [],
+  });
+
+  it('keeps a live agent open (it grows with nowMs) and returns the same object', () => {
+    const tl = { lanes: [lane(iso(NOW - MIN))] };
+    expect(settleOpenSessions(tl, NOW)).toBe(tl);
+    expect(barLayout(open, { fromMs: 0, toMs: 20 * HOUR, nowMs: NOW + 10 * MIN }).width).toBeCloseTo((70 / (20 * 60)) * 100);
+  });
+
+  it('closes the open session at lastSeenAt once the agent is no longer live, last segment with it', () => {
+    const seen = iso(NOW - 3 * MIN);
+    const out = settleOpenSessions({ lanes: [lane(seen)] }, NOW);
+    expect(out.lanes[0]!.sessions[0]).toMatchObject({ open: false, end: seen });
+    expect(out.lanes[0]!.sessions[0]!.segments!.map((g) => g.end)).toEqual([iso(NOW - 30 * MIN), seen]);
+  });
+
+  it('closes on a stale lane and drops segments starting after the close; never ends before the start', () => {
+    const out = settleOpenSessions({ lanes: [lane(iso(NOW - 40 * MIN), iso(NOW - MIN))] }, NOW);
+    expect(out.lanes[0]!.sessions[0]).toMatchObject({ open: false, end: iso(NOW - 40 * MIN) });
+    expect(out.lanes[0]!.sessions[0]!.segments).toHaveLength(1);
+    const early = settleOpenSessions({ lanes: [lane(iso(NOW - 2 * HOUR), iso(NOW))] }, NOW);
+    expect(early.lanes[0]!.sessions[0]!.end).toBe(open.start);
   });
 });
 
@@ -255,8 +303,64 @@ describe('sessionParts / partLabel', () => {
     expect(sessionParts({ open: true, segments: [seg('t1', local(12), local(13))] })).toEqual([]);
     const parts = sessionParts({ open: true, segments: [seg('t1', local(12), local(13)), seg(null, local(13), local(14))] });
     expect(parts.map((p) => p.open)).toEqual([false, true]);
-    expect(sessionParts({ open: false, segments: [seg('t1', 1, 2), seg('t1', 2, 3)] }).map((p) => p.open)).toEqual([false, false]);
+    expect(sessionParts({ open: false, segments: [seg('t1', 0, HOUR), seg('t2', HOUR, 2 * HOUR)] }).map((p) => p.open)).toEqual([false, false]);
   });
+
+  it('folds sub-minute segments into a neighbour and falls back to one bar when only one part is left', () => {
+    // 20s blip on t2 between two t1 stretches: folded, the t1 stretches join into one part, so one bar.
+    const blip = [seg('t1', local(12), local(12, 30)), seg('t2', local(12, 30), local(12, 30) + 20_000), seg('t1', local(12, 30) + 20_000, local(13))];
+    expect(sessionParts({ open: false, segments: blip })).toEqual([]);
+    // every segment under a minute: nothing to split
+    expect(sessionParts({ open: false, segments: [seg('t1', 0, 10_000), seg('t2', 10_000, 30_000)] })).toEqual([]);
+    // short segments in between long ones keep the long parts, with the events summed
+    const parts = sessionParts({
+      open: false,
+      segments: [seg('t1', local(12), local(13)), seg('t2', local(13), local(13) + 30_000), seg('t3', local(13) + 30_000, local(14))],
+    });
+    expect(parts.map((p) => [p.taskId, p.eventCount])).toEqual([
+      ['t1', 6],
+      ['t3', 3],
+    ]);
+    expect(parts[0]!.end).toBe(iso(local(13) + 30_000));
+    expect(parts[1]!.start).toBe(iso(local(13) + 30_000));
+  });
+
+  it('keeps the growing last segment of an open session even when it just started', () => {
+    const parts = sessionParts({ open: true, segments: [seg('t1', local(12), local(13)), seg('t2', local(13), local(13))] });
+    expect(parts.map((p) => [p.taskId, p.open])).toEqual([
+      ['t1', false],
+      ['t2', true],
+    ]);
+  });
+});
+
+describe('mergeShortParts', () => {
+  const part = (taskId: string | null, a: number, b: number, open = false) => ({ taskId, start: iso(a), end: iso(b), eventCount: 1, open });
+  it('folds into the longer neighbour (the earlier one on a tie), shortest first', () => {
+    const merged = mergeShortParts([part('a', 0, 5 * MIN), part('b', 5 * MIN, 5 * MIN + 1_000), part('c', 5 * MIN + 1_000, 15 * MIN)]);
+    expect(merged.map((p) => [p.taskId, p.start, p.end, p.eventCount])).toEqual([
+      ['a', iso(0), iso(5 * MIN), 1],
+      ['c', iso(5 * MIN), iso(15 * MIN), 2],
+    ]);
+    const tie = mergeShortParts([part('a', 0, 2 * MIN), part('b', 2 * MIN, 2 * MIN + 1_000), part('c', 2 * MIN + 1_000, 4 * MIN + 1_000)]);
+    expect(tie.map((p) => p.taskId)).toEqual(['a', 'c']);
+    expect(tie[0]!.end).toBe(iso(2 * MIN + 1_000));
+  });
+
+  it('folds a run of blips at the edges and leaves long parts and a lone part alone', () => {
+    const merged = mergeShortParts([part('x', 0, 5_000), part('y', 5_000, 10_000), part('a', 10_000, 10 * MIN), part('b', 10 * MIN, 20 * MIN)]);
+    expect(merged.map((p) => [p.taskId, p.start, p.eventCount])).toEqual([
+      ['a', iso(0), 3],
+      ['b', iso(10 * MIN), 1],
+    ]);
+    expect(mergeShortParts([part('a', 0, 1_000)])).toHaveLength(1);
+    expect(mergeShortParts([part('a', 0, MIN), part('b', MIN, 2 * MIN)])).toHaveLength(2);
+  });
+});
+
+describe('sessionParts labels', () => {
+  const seg = (taskId: string | null, a: number, b: number) => ({ taskId, start: iso(a), end: iso(b), eventCount: 3 });
+  const keys = new Map([['t1', 'AWM-277']]);
 
   it('labels with the segment key and duration, the duration alone for null / unknown tasks', () => {
     const now = local(15);

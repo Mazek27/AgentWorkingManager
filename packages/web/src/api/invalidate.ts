@@ -223,7 +223,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Only the small agent lists. A heartbeat (throttled, one per agent) must not refetch the board, overview,
       // workers, metrics or timeline: each fresh list is copied into the agents embedded in task rows, task details,
       // overview and workers (api/patchAgents.ts); stale / resume / pause / stop also send task.changed for the
-      // agent's open tasks (`orphaned`); metrics and timeline poll every 60 s (lastSeenAt only extends an open bar).
+      // agent's open tasks (`orphaned`). Timeline lanes get the fresh lastSeenAt / staleAt patched in too, so an open bar
+      // keeps growing with the page's clock tick while its agent is live (lib/activity/timeline settleOpenSessions).
       inv(keys.agents());
       inv(keys.agentsWithRemoved());
       inv(keys.agentsFor(ev.projectId));
