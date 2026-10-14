@@ -72,7 +72,7 @@ interface AlertChip {
  *    ALERT_CHIPS_SHOWN; the rest collapse into a neutral `+N` chip right after them whose tip names the hidden ones
  *    (`Also: orphaned`).
  * 2. **Priority**: `P0` / `P1` / `P3` square (none for `p2`).
- * 3. **State**: the PR rollup (`open` / `draft` / `merged` / `closed` with the CI dot, see PrRollupChip), the latest gate
+ * 3. **State**: the caller's `state` node first (e.g. the sprint row's StatusBadge), then the PR rollup (`open` / `draft` / `merged` / `closed` with the CI dot, see PrRollupChip), the latest gate
  *    check (`gates ok` / `gates N failed` / `gates stale` / `gates skipped`; stale against `ProjectGatesContext`).
  * 4. **Data**: `est S · 2h12` (estimate · actual time, amber when overrun; only with an estimate), the subtask model
  *    mix (ModelMixChip: a meter + count per model used by the subtasks; not for done tasks), the due date while
@@ -91,6 +91,7 @@ export function TaskChips({
   idleHint = false,
   fieldSurface = 'card',
   narrow = false,
+  state,
 }: {
   task: ChipTask;
   taskIndex?: ReadonlyMap<string, TaskRef>;
@@ -103,6 +104,8 @@ export function TaskChips({
    * one Meta `+N` chip whose tip lists them.
    */
   narrow?: boolean;
+  /** A State-family chip from the caller (e.g. the task's StatusBadge), rendered first in the State slot after Priority. */
+  state?: ReactNode;
 }) {
   const now = useTick();
   const [expanded, setExpanded] = useState(false);
@@ -150,6 +153,7 @@ export function TaskChips({
       {/* Priority */}
       <PriorityBadge priority={task.priority} />
       {/* State */}
+      {state}
       {task.prCount > 0 && <PrRollupChip state={task.prState} checks={task.prChecks} />}
       <GateChip check={task.gateCheck} gates={projectGates} />
       <ReviewVerdictChip check={task.gateCheck} />
@@ -159,8 +163,8 @@ export function TaskChips({
       <DueChip task={task} only="data" />
       <CriteriaChip counts={task.criteriaCounts} status={task.status} />
       {waiting && (
-        <Badge tone="neutral" mono ring className="max-w-[16rem] truncate" tip={waiting.title}>
-          {waiting.text}
+        <Badge tone="neutral" mono ring className="min-w-0 max-w-full overflow-hidden sm:max-w-[16rem]" tip={waiting.title}>
+          <span className="min-w-0 truncate">{waiting.text}</span>
         </Badge>
       )}
       {refChip && (
