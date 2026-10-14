@@ -50,14 +50,14 @@ export function SettingsPage() {
     <div className="flex flex-wrap items-start gap-7">
       <SettingsNav active={activeSettingsSection(hash)} disabledWebhooks={disabledCount(webhooks.data)} />
       <div className="flex min-w-0 max-w-[860px] flex-1 flex-col gap-4 max-lg:basis-full">
-        <GeneralSection key={project.id} project={project} />
+        <GeneralSection key={`general-${project.id}`} project={project} />
         <AccessSection project={project} />
         <EditorSection project={project} />
         <DodSection project={project} />
         <ReviewSection project={project} />
         <CriteriaGateSection project={project} />
-        <GatesSection key={project.id} project={project} />
-        <AgentCleanupSection key={project.id} project={project} />
+        <GatesSection key={`gates-${project.id}`} project={project} />
+        <AgentCleanupSection key={`cleanup-${project.id}`} project={project} />
         <LazyMount id="templates" force={target === 'templates'}><TemplatesSection projectId={project.id} /></LazyMount>
         <LazyMount id="labels" force={target === 'labels'}><LabelsSection projectId={project.id} /></LazyMount>
         <LazyMount id="fields" force={target === 'fields'}><FieldsSection projectId={project.id} /></LazyMount>
