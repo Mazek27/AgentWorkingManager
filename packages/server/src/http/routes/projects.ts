@@ -49,7 +49,6 @@ import {
   resolveTimelineWindow,
 } from '@awm/shared';
 import { unmodelled, withModelWarning } from '../../services/model-warning.js';
-import { projectTaskView } from '../../services/task-queries.js';
 import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import { renderDigestMarkdown } from '../../services/digest-markdown.js';
 import { renderReviewMarkdown } from '../../services/review-markdown.js';
@@ -215,15 +214,12 @@ export function projectRoutes(s: Services) {
 
   app.get('/:id/tasks', (c) => {
     const { view, ...filter } = parseQuery(c, TaskListQuerySchema);
-    const items = s.tasks.list(c.req.param('id'), filter);
-    return c.json(view ? items.map((t) => projectTaskView(t, view)) : items);
+    return c.json(s.tasks.list(c.req.param('id'), filter, view));
   });
 
   /** One page of the filtered list (TaskPage, CONTRACT "Pagination"); 400 bad query / cursor, 404 unknown project. */
   app.get('/:id/tasks/page', (c) => {
-    const { view, ...query } = parseQuery(c, TaskPageQuerySchema);
-    const page = s.tasks.page(c.req.param('id'), query);
-    return c.json(view ? { ...page, items: page.items.map((t) => projectTaskView(t, view)) } : page);
+    return c.json(s.tasks.page(c.req.param('id'), parseQuery(c, TaskPageQuerySchema)));
   });
 
   /** Ids / titles / statuses and counts of the project's tasks (TaskIndex, CONTRACT "Pagination"). */

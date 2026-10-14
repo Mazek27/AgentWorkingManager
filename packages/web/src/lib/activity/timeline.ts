@@ -60,6 +60,31 @@ export function chartWindow(timeline: Pick<Timeline, 'from' | 'to' | 'now'>, tic
   return { fromMs: fromMs + shift, toMs: toMs + shift, nowMs: serverNow + shift };
 }
 
+/**
+ * The timeline as the client clock sees it at `nowMs`, between refetches (heartbeats do not refetch it): an open
+ * session grows with the page's tick while its agent stays live (`lastSeenAt` is kept fresh from the agent lists,
+ * `api/patchAgents.ts`). Once the agent is no longer live (stale, or not seen within AGENT_LIVE_WINDOW_MS) the
+ * session closes at the agent's `lastSeenAt` (never before its start), its last segment with it, as a refetch would
+ * return it. Unchanged lanes and the timeline itself keep their reference.
+ */
+export function settleOpenSessions<T extends Pick<Timeline, 'lanes'>>(timeline: T, nowMs: number): T {
+  let lanes: TimelineLane[] | null = null;
+  timeline.lanes.forEach((lane, i) => {
+    const last = lane.sessions.at(-1);
+    if (!last?.open || lane.agentId === null) return;
+    if (lane.lastSeenAt && agentState({ lastSeenAt: lane.lastSeenAt, staleAt: lane.staleAt }, nowMs) === 'live') return;
+    const startMs = Date.parse(last.start);
+    const endMs = Math.max(startMs, lane.lastSeenAt ? Date.parse(lane.lastSeenAt) : startMs);
+    const end = new Date(endMs).toISOString();
+    const segments = last.segments
+      ?.filter((g, j) => j === 0 || Date.parse(g.start) <= endMs)
+      .map((g, j, kept) => (j === kept.length - 1 ? { ...g, end } : g));
+    const closed: TimelineSession = { ...last, end, open: false, ...(segments ? { segments } : {}) };
+    (lanes ??= [...timeline.lanes])[i] = { ...lane, sessions: [...lane.sessions.slice(0, -1), closed] };
+  });
+  return lanes ? { ...timeline, lanes } : timeline;
+}
+
 /** Position of `t` in `[fromMs, toMs]` as a percentage, clamped to 0-100. */
 export function toPercent(t: number, fromMs: number, toMs: number): number {
   if (!(toMs > fromMs)) return 0;
@@ -266,14 +291,62 @@ export function waitingLabel(span: Span): string {
 /** A bar part of a session: one of its per-task segments (the last grows with an open session). */
 export type BarPart = Pick<TimelineSession, 'start' | 'end' | 'open' | 'eventCount'> & { taskId: string | null };
 
+/** Segments shorter than this are folded into a neighbour (`mergeShortParts`): they would draw as untexted slivers. */
+export const MIN_SEGMENT_MS = MIN;
+
+/** Joins two adjacent parts into one that keeps `into`'s task (span over both, events summed, open if either is). */
+function joinParts(into: BarPart, other: BarPart): BarPart {
+  const a = Date.parse(into.start) <= Date.parse(other.start) ? into : other;
+  const b = a === into ? other : into;
+  return { taskId: into.taskId, start: a.start, end: b.end, open: a.open || b.open, eventCount: a.eventCount + b.eventCount };
+}
+
+/** Joins neighbours on the same task (left after a merge removed what stood between them). */
+function coalesceSameTask(parts: BarPart[]): BarPart[] {
+  const out: BarPart[] = [];
+  for (const p of parts) {
+    const prev = out[out.length - 1];
+    if (prev && prev.taskId === p.taskId) out[out.length - 1] = joinParts(prev, p);
+    else out.push(p);
+  }
+  return out;
+}
+
 /**
- * Per-task parts of a session to draw as separate bars: its `segments` when there are 2 or more (the last one is
- * `open` with the session), else an empty list (draw the single session bar).
+ * Folds parts shorter than `minMs` into a neighbour, shortest first: each goes into the longer of its two neighbours
+ * (the earlier one on a tie) and takes its task, then neighbours on the same task are joined. The growing last part
+ * of an open session is never folded (it is the task being worked on now). Parts are in order and tile the session.
+ */
+export function mergeShortParts(parts: readonly BarPart[], minMs: number = MIN_SEGMENT_MS): BarPart[] {
+  const length = (p: BarPart) => (p.open ? Infinity : Date.parse(p.end) - Date.parse(p.start));
+  let out = coalesceSameTask([...parts]);
+  while (out.length > 1) {
+    let shortest = -1;
+    for (let i = 0; i < out.length; i++) {
+      const len = length(out[i]!);
+      if (len < minMs && (shortest < 0 || len < length(out[shortest]!))) shortest = i;
+    }
+    if (shortest < 0) break;
+    const prev = out[shortest - 1];
+    const next = out[shortest + 1];
+    const intoPrev = prev !== undefined && (next === undefined || length(prev) >= length(next));
+    const at = intoPrev ? shortest - 1 : shortest + 1;
+    const joined = joinParts(out[at]!, out[shortest]!);
+    out = coalesceSameTask(out.map((p, i) => (i === at ? joined : p)).filter((_, i) => i !== shortest));
+  }
+  return out;
+}
+
+/**
+ * Per-task parts of a session to draw as separate bars: its `segments` (the last one is `open` with the session)
+ * with the ones under `MIN_SEGMENT_MS` folded into a neighbour (`mergeShortParts`), when 2 or more remain; else an
+ * empty list (draw the single session bar).
  */
 export function sessionParts(session: Pick<TimelineSession, 'open' | 'segments'>): BarPart[] {
   const segs = session.segments ?? [];
   if (segs.length < 2) return [];
-  return segs.map((g, i) => ({ ...g, open: session.open && i === segs.length - 1 }));
+  const parts = mergeShortParts(segs.map((g, i) => ({ ...g, open: session.open && i === segs.length - 1 })));
+  return parts.length < 2 ? [] : parts;
 }
 
 /** Text inside a segment bar: `AWM-277 · 2h14`, only the duration for `taskId: null` or an unknown key. */
