@@ -17,7 +17,8 @@ describe('overview ThroughputCard', () => {
     expect(html).toContain('>Wed<');
     expect(html).toContain('Sun 2026-10-11: 3 done');
     expect(html).toContain('tabular-nums">7</b>');
-    expect(html).toContain('done this week');
+    expect(html).toContain('done in the last 7 days');
+    expect(html).not.toContain('this week');
   });
 
   it('has an empty state when absent or all zero', () => {
@@ -25,7 +26,7 @@ describe('overview ThroughputCard', () => {
       const html = renderToStaticMarkup(<ThroughputCard days={d} />);
       expect(html).toContain('No tasks done in the last 7 days');
       expect(html).not.toContain('<li ');
-      expect(html).not.toContain('done this week');
+      expect(html).not.toContain('tabular-nums">');
     }
   });
 });
