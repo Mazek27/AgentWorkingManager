@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useWorkers } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { cardVariants } from '@/components/ui/Card';
@@ -6,9 +6,10 @@ import { Toggle } from '@/components/ui/Toggle';
 import { WorkerRunRow } from '@/components/workers/WorkerRunRow';
 
 /**
- * Workers of `awm worker` (CONTRACT "Workers") as one card (design V06-Agents): header "Workers" + "N running"
- * with the "Show stopped" toggle, then one `WorkerRunRow` per slot. "Show stopped" lists workers whose process
- * exited. Nothing is rendered while no worker ever registered.
+ * Workers of `awm worker` (CONTRACT "Workers") as one card (design V06-Agents): header "Workers" + "N running
+ * · M runs" with the "Show stopped" toggle, then one `WorkerRunRow` per slot, each followed by its recent finished
+ * runs (`worker.recentRuns`) as muted sub-rows; M counts the open and finished run rows shown. "Show stopped" lists
+ * workers whose process exited. Nothing is rendered while no worker ever registered.
  */
 export function WorkersSection({ now }: { now: number }) {
   const [showStopped, setShowStopped] = useState(false);
@@ -18,13 +19,14 @@ export function WorkersSection({ now }: { now: number }) {
   if (all.length === 0) return null;
   const stopped = all.filter((w) => w.stoppedAt !== null).length;
   const shown = showStopped ? all : all.filter((w) => w.stoppedAt === null);
+  const runs = shown.reduce((n, w) => n + (w.currentRun ? 1 : 0) + (w.recentRuns?.length ?? 0), 0);
 
   return (
     <section aria-labelledby="workers-heading" className={cardVariants({ className: 'overflow-hidden' })}>
       <div className="flex flex-wrap items-center gap-2 border-b border-divider px-4 py-3">
         <h2 id="workers-heading" className="flex items-center gap-2 text-[13px] font-bold">
           Workers
-          <span className="font-mono text-[11px] font-normal text-muted">{all.length - stopped} running</span>
+          <span className="font-mono text-[11px] font-normal text-muted">{all.length - stopped} running · {runs} runs</span>
         </h2>
         {stopped > 0 && (
           <span className="ml-auto">
@@ -37,7 +39,14 @@ export function WorkersSection({ now }: { now: number }) {
       {shown.length === 0 ? (
         <p className="px-4 py-6 text-sm text-muted">No running workers.</p>
       ) : (
-        shown.map((w) => <WorkerRunRow key={w.agent.id} worker={w} now={now} />)
+        shown.map((w) => (
+          <Fragment key={w.agent.id}>
+            <WorkerRunRow worker={w} now={now} />
+            {(w.recentRuns ?? []).map((r) => (
+              <WorkerRunRow key={r.id} worker={w} now={now} run={r} />
+            ))}
+          </Fragment>
+        ))
       )}
     </section>
   );
