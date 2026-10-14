@@ -3945,7 +3945,96 @@ describe('subagent-lifecycle', () => {
     await Promise.all(['agent-p1', 'agent-p2', 'agent-p3', 'agent-p4'].map((id) => start('sa2d', id, 'Explore')));
     const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
     expect(titles.sort()).toEqual(['Step 1', 'Step 2', 'Step 3', 'Subagent (Explore)']);
-    expect(readdirSync(join(awmHome, 'sessions', 'sa2d.pending'))).toEqual([]);
+    // Each call claimed once: renamed to `.claimed`, no `.json` left.
+    const left = readdirSync(join(awmHome, 'sessions', 'sa2d.pending'));
+    expect(left.filter((f) => f.endsWith('.json'))).toEqual([]);
+    expect(left.sort()).toEqual(['toolu_1.claimed', 'toolu_2.claimed', 'toolu_3.claimed']);
+  });
+
+  describe('parallel delegates (ambiguous burst)', () => {
+    const PHRASE = 'named on the "AWM-Delegate:" line at the top of your prompt';
+    const noTask = { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-xx0001' };
+    const registerBodies = () => requests.filter((r) => r.url === '/api/agents/register').map((r) => r.body);
+    const mapping = (sid, id) => JSON.parse(readFileSync(join(awmHome, 'sessions', `${sid}.subagents`, `${id}.json`), 'utf8'));
+
+    it('12 parallel delegated calls: no start is told a task id, all register with the shared role, each call claimed once', async () => {
+      writeState('pb1', noTask);
+      routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
+      const ns = Array.from({ length: 12 }, (_, i) => i + 1);
+      for (const n of ns) {
+        await preTool('pb1', `toolu_${n}`, { prompt: `AWM-Delegate: task=task${n} role=planner\nPlan ${n}`, description: 'd', subagent_type: 'general-purpose' });
+      }
+      const ids = ns.map((n) => `agent-b${n}`);
+      const results = await Promise.all(ids.map((id) => start('pb1', id, 'general-purpose')));
+      for (const res of results) {
+        const ctx = res.json.hookSpecificOutput.additionalContext;
+        expect(ctx).not.toContain('Your AWM task is #');
+        expect(ctx).toContain(PHRASE);
+      }
+      const bodies = registerBodies();
+      expect(bodies).toHaveLength(12);
+      for (const b of bodies) expect(b.role).toBe('planner');
+      for (const id of ids) {
+        const m = mapping('pb1', id);
+        expect(m.delegated).toBe(true);
+        expect(m.verified).not.toBe(true);
+      }
+      const left = readdirSync(join(awmHome, 'sessions', 'pb1.pending')).filter((f) => f.endsWith('.json'));
+      expect(left).toEqual([]);
+    });
+
+    it('mixed roles in the burst: register sends no role', async () => {
+      writeState('pb2', noTask);
+      routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
+      await preTool('pb2', 'toolu_1', { prompt: 'AWM-Delegate: task=t1 role=planner\nA', description: 'd', subagent_type: 'general-purpose' });
+      await preTool('pb2', 'toolu_2', { prompt: 'AWM-Delegate: task=t2 role=reviewer\nB', description: 'd', subagent_type: 'general-purpose' });
+      const results = await Promise.all(['agent-m1', 'agent-m2'].map((id) => start('pb2', id, 'general-purpose')));
+      for (const res of results) {
+        const ctx = res.json.hookSpecificOutput.additionalContext;
+        expect(ctx).not.toContain('Your AWM task is #');
+        expect(ctx).toContain(PHRASE);
+      }
+      const bodies = registerBodies();
+      expect(bodies).toHaveLength(2);
+      for (const b of bodies) expect('role' in b).toBe(false);
+    });
+
+    it('a single pending delegated call is still told its own task id', async () => {
+      writeState('pb3', noTask);
+      routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
+      await preTool('pb3', 'toolu_1', { prompt: 'AWM-Delegate: task=t77 role=planner\nSolo', description: 'd', subagent_type: 'general-purpose' });
+      const res = await start('pb3', SUB, 'general-purpose');
+      const ctx = res.json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain('Your AWM task is #t77 (delegated to you)');
+      expect(ctx).not.toContain(PHRASE);
+    });
+
+    it('another call of a different agent type does not make a delegated start ambiguous', async () => {
+      writeState('pb4', parentState);
+      startRoutes();
+      routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
+      await preTool('pb4', 'toolu_1', { prompt: 'AWM-Delegate: task=t9 role=implementer\nImplement', description: 'd', subagent_type: 'awm:implementer' });
+      await preTool('pb4', 'toolu_2', { prompt: 'Look around', description: 'd', subagent_type: 'Explore' });
+      const [impl] = await Promise.all([start('pb4', 'agent-i1', 'awm:implementer'), start('pb4', 'agent-e1', 'Explore')]);
+      const ctx = impl.json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain('Your AWM task is #t9 (delegated to you)');
+      expect(ctx).not.toContain(PHRASE);
+    });
+
+    it('a call claimed more than 15 s ago does not make a later single start ambiguous', async () => {
+      writeState('pb5', noTask);
+      routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
+      await preTool('pb5', 'toolu_1', { prompt: 'AWM-Delegate: task=t1 role=planner\nFirst', description: 'd', subagent_type: 'general-purpose' });
+      await start('pb5', 'agent-o1', 'general-purpose');
+      const dir = join(awmHome, 'sessions', 'pb5.pending');
+      const old = new Date(Date.now() - 60000);
+      for (const f of readdirSync(dir).filter((f) => f.endsWith('.claimed'))) utimesSync(join(dir, f), old, old);
+      await preTool('pb5', 'toolu_2', { prompt: 'AWM-Delegate: task=t2 role=planner\nSecond', description: 'd', subagent_type: 'general-purpose' });
+      const res = await start('pb5', 'agent-o2', 'general-purpose');
+      const ctx = res.json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain('Your AWM task is #t2 (delegated to you)');
+      expect(ctx).not.toContain(PHRASE);
+    });
   });
 
   it('a tool-less agent type (claude-code-guide) gets its subtask but no registration and no AWM context', async () => {

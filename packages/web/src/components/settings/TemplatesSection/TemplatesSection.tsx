@@ -3,6 +3,8 @@ import { useTemplates } from '@/api/queries';
 import { countLabel } from '@/lib/format';
 import { PRIORITY_STYLE } from '@/lib/tasks/priority';
 import { EntityListSection } from '@/components/common/EntityListSection';
+import { EstimateChip } from '@/components/tasks/EstimateChip';
+import { ModelChip } from '@/components/common/ModelChip';
 import { Tip } from '@/components/ui/Tooltip';
 import { TemplateForm } from '@/components/settings/TemplateForm';
 
@@ -45,6 +47,17 @@ export function TemplatesSection({ projectId }: { projectId: string }) {
                   <span className="min-w-0">
                     <span className="font-semibold">{t.name}</span>
                     {t.description && <span className="block truncate text-xs text-muted">{t.description}</span>}
+                    {(t.steps ?? []).some((s) => s.estimate != null || s.model != null) && (
+                      <span className="mt-1 flex flex-col gap-0.5 text-xs text-muted">
+                        {t.steps.map((s, i) => (
+                          <span key={i} className="flex items-center gap-1.5">
+                            <span className="truncate">{s.title}</span>
+                            {s.model != null && <ModelChip model={s.model} />}
+                            <EstimateChip estimate={s.estimate} actualMinutes={null} />
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </span>
                   <span className="shrink-0 text-muted">{templateSummary(t)}</span>
                 </button>
