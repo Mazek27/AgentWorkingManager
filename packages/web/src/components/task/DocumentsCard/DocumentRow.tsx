@@ -53,7 +53,7 @@ export function DocumentRow({
   on?: string;
   now: number;
   readOnly: boolean;
-  /** A newer upload of the same name is attached elsewhere on the task: greyed out with a muted Meta chip. */
+  /** A newer upload of the same name is attached elsewhere on the task: muted name with a muted Meta chip. */
   superseded?: boolean;
   onDelete: () => void;
 }) {
@@ -66,7 +66,8 @@ export function DocumentRow({
   return (
     <li>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-[11px]">
-        <div className={cn('min-w-0 flex-1', superseded && 'opacity-70')}>
+        {/* No opacity on a superseded row: the muted name and chip stay >= 4.5:1 (opacity-70 dropped them to ~3:1). */}
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
