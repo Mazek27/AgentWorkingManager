@@ -14,6 +14,7 @@ import {
   agentName,
   api,
   authToken,
+  baseUrl,
   commitMarker,
   commitShaFrom,
   compareVersions,
@@ -361,6 +362,38 @@ describe('api', () => {
       if (prev === undefined) delete process.env.AWM_URL;
       else process.env.AWM_URL = prev;
     }
+  });
+});
+
+describe('baseUrl', () => {
+  /** Runs `fn` with the given AWM_URL / AWM_MCP_URL (unset when undefined), restored after. */
+  function withUrls({ AWM_URL, AWM_MCP_URL }, fn) {
+    const prev = { AWM_URL: process.env.AWM_URL, AWM_MCP_URL: process.env.AWM_MCP_URL };
+    for (const [k, v] of Object.entries({ AWM_URL, AWM_MCP_URL })) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    try {
+      return fn();
+    } finally {
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  }
+
+  it('defaults to 127.0.0.1:4000 when neither variable is set', () => {
+    withUrls({}, () => expect(baseUrl()).toBe('http://127.0.0.1:4000'));
+  });
+
+  it('falls back to AWM_MCP_URL (the .mcp.json endpoint) with its /mcp suffix and trailing slash stripped', () => {
+    withUrls({ AWM_MCP_URL: 'http://192.168.1.14:4000/mcp' }, () => expect(baseUrl()).toBe('http://192.168.1.14:4000'));
+    withUrls({ AWM_MCP_URL: 'http://192.168.1.14:4000/mcp/' }, () => expect(baseUrl()).toBe('http://192.168.1.14:4000'));
+  });
+
+  it('prefers AWM_URL over AWM_MCP_URL', () => {
+    withUrls({ AWM_URL: 'http://hooks:4100/', AWM_MCP_URL: 'http://mcp:4000/mcp' }, () => expect(baseUrl()).toBe('http://hooks:4100'));
   });
 });
 
