@@ -165,3 +165,9 @@ by other branches that merged first).
   a detached `flock -w <wait> <lock> sh -c ...` holder that waits for a release file or its ttl (30 min), so the merge,
   deploy and `post_message` run as separate tool calls under one lock and plain `flock` users stay compatible. The
   skill and the `brief` skeleton say so. No protocol bump (skill + brief only, not fingerprinted protocol text).
+- Waiting on the lock (AWM-422, `IWmKBKLxHcHQ`): an orchestrator went silent ~20 min queued on the lock (the Bash call
+  outlived the default 120 s tool timeout, no AWM call while queued), and two tickets took the same plugin version by
+  checking it before they held the lock. The `brief` skeleton, the skill and `agents/orchestrator.md` now say: each
+  `acquire` is its own Bash call with `timeout: 600000`, `add_note` before and after it, on exit 3 another `add_note`
+  and `acquire` again (one heartbeat per retry), and the plugin / protocol / migration numbers are re-checked only after
+  the lock is acquired. Lock semantics unchanged. No protocol bump.
