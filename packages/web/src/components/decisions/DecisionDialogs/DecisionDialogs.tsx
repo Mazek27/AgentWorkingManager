@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Decision } from '@awm/shared';
-import { useUpdateDecision } from '@/api/queries';
+import { useClearDecisionVote, useUpdateDecision, useVoteDecision } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { DecisionForm, decisionFormTitle, type DecisionFormTarget } from '@/components/decisions/DecisionForm';
 import type { DecisionRowActions } from '@/components/decisions/DecisionRow';
@@ -30,6 +30,8 @@ export function useDecisionDialogs(): DecisionDialogsState {
   const [form, setForm] = useState<DecisionFormTarget | null>(null);
   const verdict = useConfirm<Verdict>();
   const update = useUpdateDecision();
+  const vote = useVoteDecision();
+  const clearVote = useClearDecisionVote();
   return {
     form,
     openForm: setForm,
@@ -41,6 +43,10 @@ export function useDecisionDialogs(): DecisionDialogsState {
       onReject: () => verdict.ask({ decision, status: 'rejected' }),
       onEdit: () => setForm({ mode: 'edit', decision }),
       onSupersede: () => setForm({ mode: 'supersede', decision }),
+      onVote: (v) =>
+        v === null
+          ? clearVote.mutate({ id: decision.id, projectId: decision.projectId })
+          : vote.mutate({ id: decision.id, projectId: decision.projectId, vote: v }),
     }),
   };
 }

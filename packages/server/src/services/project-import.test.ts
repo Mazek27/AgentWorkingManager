@@ -680,3 +680,280 @@ describe('projectImport awm-json', () => {
     });
   });
 });
+
+describe('project import: migration options', () => {
+  it('preserveTimestamps keeps createdAt and records the completion at completedAt (status replay, export)', () => {
+    const { project } = seedSource();
+    const exported = exportOf(project.id);
+    const dest = target();
+    const result = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false, { preserveTimestamps: true }));
+    expect(result.ok).toBe(true);
+    expect(result.warnings).toEqual([]);
+    const byTitle = new Map(svc.tasks.list(dest.id, { includeDone: true }).map((t) => [t.title, t]));
+    const srcA = exported.tasks.find((t) => t.title === 'A open')!;
+    const srcB = exported.tasks.find((t) => t.title === 'B done')!;
+    const a = svc.tasks.mustGet(byTitle.get('A open')!.id);
+    const b = svc.tasks.mustGet(byTitle.get('B done')!.id);
+    expect(a.createdAt).toBe(srcA.createdAt);
+    expect(a.updatedAt).toBe(srcA.createdAt);
+    expect(a.subtasks.every((s) => s.createdAt === srcA.createdAt)).toBe(true);
+    expect(b.createdAt).toBe(srcB.createdAt);
+    // B's blockedBy edge is written after the insert and bumps updatedAt (only the creation / completion are kept).
+    expect(b.updatedAt >= srcB.completedAt!).toBe(true);
+    // History: created as todo at createdAt, done at completedAt (the replay sees the real completion).
+    const rowsA = svc.activity.listForTask(a.id, 50);
+    const createdA = rowsA.find((e) => e.type === 'task.created')!;
+    expect(createdA.createdAt).toBe(srcA.createdAt);
+    expect(createdA.payload).toMatchObject({ status: srcA.status, imported: { originalCreatedAt: srcA.createdAt } });
+    expect(rowsA.some((e) => e.type === 'task.status_changed')).toBe(false);
+    const rowsB = svc.activity.listForTask(b.id, 50);
+    expect(rowsB.find((e) => e.type === 'task.created')).toMatchObject({ createdAt: srcB.createdAt, payload: { status: 'todo' } });
+    expect(rowsB.find((e) => e.type === 'task.status_changed')).toMatchObject({
+      createdAt: srcB.completedAt,
+      payload: { from: 'todo', to: 'done', imported: true },
+    });
+    const reExported = exportOf(dest.id);
+    expect(reExported.tasks.find((t) => t.title === 'B done')).toMatchObject({ createdAt: srcB.createdAt, completedAt: srcB.completedAt });
+    expect(reExported.tasks.find((t) => t.title === 'A open')).toMatchObject({ createdAt: srcA.createdAt, completedAt: null });
+    // The archived done task keeps its completion too.
+    const srcC = exported.tasks.find((t) => t.title === 'C archived')!;
+    expect(reExported.tasks.find((t) => t.title === 'C archived')).toMatchObject({ completedAt: srcC.completedAt, archived: true });
+  });
+
+  it('preserveTimestamps drops invalid or inconsistent times with a row warning; off by default', () => {
+    const dest = target();
+    const content = envelope([
+      { ref: 'a', title: 'bad created', status: 'todo', createdAt: 'yesterday' },
+      { ref: 'b', title: 'bad completed', status: 'done', createdAt: '2026-01-02T00:00:00.000Z', completedAt: 'soon' },
+      { ref: 'c', title: 'completed before created', status: 'done', createdAt: '2026-01-02T00:00:00.000Z', completedAt: '2026-01-01T00:00:00.000Z' },
+      { ref: 'd', title: 'completed without created', status: 'done', completedAt: '2026-01-01T00:00:00.000Z' },
+      { ref: 'e', title: 'open with completed', status: 'todo', createdAt: '2026-01-02T00:00:00+02:00', completedAt: '2026-01-03T00:00:00.000Z' },
+    ]);
+    const preview = svc.projectImport.run(dest.id, req(content, true, { preserveTimestamps: true }));
+    expect(preview.ok).toBe(true);
+    expect(preview.warnings.map((w) => `${w.row}: ${w.message}`)).toEqual([
+      '1: created_at "yesterday" is not a date: import time used',
+      '2: completed_at "soon" is not a date: import time used',
+      '3: completed_at "2026-01-01T00:00:00.000Z" is before created_at: import time used',
+      '4: completed_at without a created_at: import time used',
+    ]);
+    svc.projectImport.run(dest.id, req(content, false, { preserveTimestamps: true }));
+    const byTitle = new Map(svc.tasks.list(dest.id, { includeDone: true }).map((t) => [t.title, t]));
+    const nowish = Date.now();
+    expect(Math.abs(Date.parse(byTitle.get('bad created')!.createdAt) - nowish)).toBeLessThan(60_000);
+    // Offsets are normalised to UTC ISO; an open task's completedAt is ignored (no status row).
+    const e = byTitle.get('open with completed')!;
+    expect(e.createdAt).toBe('2026-01-01T22:00:00.000Z');
+    expect(svc.activity.listForTask(e.id, 50).some((r) => r.type === 'task.status_changed')).toBe(false);
+    const b = byTitle.get('bad completed')!;
+    expect(b.createdAt).toBe('2026-01-02T00:00:00.000Z');
+    expect(svc.activity.listForTask(b.id, 50).find((r) => r.type === 'task.created')!.payload).toMatchObject({ status: 'done' });
+    // Default: the import time, as before.
+    const other = svc.projects.getOrCreateByName('other');
+    svc.projectImport.run(other.id, req(envelope([{ ref: 'x', title: 'X', status: 'todo', createdAt: '2026-01-02T00:00:00.000Z' }]), false));
+    expect(svc.tasks.list(other.id)[0]!.createdAt).not.toBe('2026-01-02T00:00:00.000Z');
+  });
+
+  it('mapAssignees assigns open tasks to the project agent with the same name; done tasks and unknown names stay unassigned', () => {
+    const { project, agent } = seedSource();
+    const tasks = svc.tasks.list(project.id, { includeDone: true });
+    svc.tasks.claim(tasks.find((t) => t.title === 'A open')!.id, agent.id);
+    const exported = exportOf(project.id);
+    // The done task carries an assignee too (informational), the blocked one an unknown name.
+    exported.tasks.find((t) => t.title === 'B done')!.assignee = 'alice';
+    exported.tasks.find((t) => t.title === 'D blocked')!.assignee = 'Bob';
+    const { agent: targetAlice, project: dest } = svc.agents.register({ name: 'Alice', project: 'target' });
+    const preview = svc.projectImport.run(dest.id, req(JSON.stringify(exported), true, { mapAssignees: true }));
+    expect(preview.counts.assigneesMapped).toBe(1);
+    expect(preview.warnings).toEqual([{ message: '1 assignee not found in the project: "Bob" (tasks imported unassigned)' }]);
+    const result = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false, { mapAssignees: true }));
+    expect(result.counts.assigneesMapped).toBe(1);
+    const byTitle = new Map(svc.tasks.list(dest.id, { includeDone: true }).map((t) => [t.title, t]));
+    expect(byTitle.get('A open')!.assignedAgentId).toBe(targetAlice.id);
+    expect(byTitle.get('B done')!.assignedAgentId).toBeNull();
+    expect(byTitle.get('D blocked')!.assignedAgentId).toBeNull();
+    // Off by default: nothing assigned, no warning, no count.
+    const other = svc.projects.getOrCreateByName('other');
+    const plain = svc.projectImport.run(other.id, req(JSON.stringify(exported), false));
+    expect(plain.counts.assigneesMapped).toBeUndefined();
+    expect(svc.tasks.list(other.id).every((t) => t.assignedAgentId === null)).toBe(true);
+  });
+});
+
+describe('project import: runRemote (pull from another AWM)', () => {
+  type Route = (url: URL, init: RequestInit) => Response | Promise<Response>;
+  /** An in-memory remote AWM: `GET /api/projects` and the export route, served by this test's own services. */
+  function remoteOf(opts: { token?: string; projects?: { id: string; name: string }[]; exportOf?: (id: string, url: URL) => string; extra?: Route } = {}) {
+    const calls: { url: string; auth: string | null }[] = [];
+    const fetchImpl: typeof fetch = async (input, init = {}) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      const headers = new Headers(init.headers);
+      calls.push({ url: url.href, auth: headers.get('authorization') });
+      // A reverse-proxy prefix (`/awm`) in front of the API.
+      url.pathname = url.pathname.replace(/^\/awm(?=\/)/, '');
+      if (opts.token !== undefined && headers.get('authorization') !== `Bearer ${opts.token}`) return new Response('{"error":"Unauthorized"}', { status: 401 });
+      if (opts.extra) {
+        const r = await opts.extra(url, init);
+        if (r.status !== 404) return r;
+      }
+      if (url.pathname === '/api/projects') return Response.json(opts.projects ?? []);
+      const m = /^\/api\/projects\/([^/]+)\/export\/tasks$/.exec(url.pathname);
+      if (m && opts.exportOf) return new Response(opts.exportOf(decodeURIComponent(m[1]!), url), { headers: { 'content-type': 'application/json' } });
+      return new Response('{"error":"Not found"}', { status: 404 });
+    };
+    return { fetchImpl, calls };
+  }
+  const withRemote = (fetchImpl: typeof fetch, more: Partial<Parameters<typeof createServices>[2]['remoteImport'] & {}> = {}) => {
+    const opened = openDb(':memory:');
+    const s = createServices(opened.db, new EventBus(), { remoteImport: { fetch: fetchImpl, ...more } });
+    return { s, close: () => opened.sqlite.close() };
+  };
+
+  it('resolves the remote project by name or id, pulls the export with the token and imports it (dry run and real)', async () => {
+    const { project } = seedSource();
+    const remote = remoteOf({
+      token: 'secret-token-123456',
+      projects: [{ id: 'rp1', name: 'Source Board' }, { id: 'rp2', name: 'Other' }],
+      exportOf: (id, url) => {
+        expect(id).toBe('rp1');
+        expect(Object.fromEntries(url.searchParams)).toEqual({ format: 'json', scope: 'open', includeArchived: 'false', documents: 'true' });
+        return svc.projectExport.render(project.id, 'json', { scope: 'open', includeArchived: false, documents: true });
+      },
+    });
+    const { s, close } = withRemote(remote.fetchImpl);
+    try {
+      const dest = s.projects.getOrCreateByName('dest');
+      const base = { url: 'http://192.168.1.20:4000/', token: 'secret-token-123456', project: 'source board', scope: 'open' as const, includeArchived: false };
+      const preview = await s.projectImport.runRemote(dest.id, { ...base, dryRun: true });
+      expect(preview).toMatchObject({ ok: true, dryRun: true, source: 'awm-json', remote: { url: 'http://192.168.1.20:4000', project: { id: 'rp1', name: 'Source Board' } } });
+      expect(typeof preview.remote.exportedAt).toBe('string');
+      expect(preview.counts.tasks).toBe(2); // A open, D blocked
+      expect(s.tasks.list(dest.id)).toEqual([]);
+      expect(remote.calls.map((c) => c.url)).toEqual([
+        'http://192.168.1.20:4000/api/projects',
+        'http://192.168.1.20:4000/api/projects/rp1/export/tasks?format=json&scope=open&includeArchived=false&documents=true',
+      ]);
+      expect(remote.calls.every((c) => c.auth === 'Bearer secret-token-123456')).toBe(true);
+      const real = await s.projectImport.runRemote(dest.id, { ...base, project: 'rp1', dryRun: false, options: { preserveTimestamps: true } });
+      expect(real.created?.tasks).toBe(2);
+      expect(s.tasks.list(dest.id).map((t) => t.title).sort()).toEqual(['A open', 'D blocked']);
+      const imported = s.activity.listForProject(dest.id, 100).find((e) => e.type === 'project.imported')!;
+      expect(imported.payload).toMatchObject({ source: 'awm-json', fileName: 'Source Board @ 192.168.1.20:4000', tasks: 2 });
+      expect(JSON.stringify(real)).not.toContain('secret-token');
+    } finally {
+      close();
+    }
+  });
+
+  it('404 unknown local project; 400 for a blocked, invalid or credentialed URL (nothing fetched)', async () => {
+    const remote = remoteOf({ projects: [] });
+    const { s, close } = withRemote(remote.fetchImpl);
+    try {
+      const dest = s.projects.getOrCreateByName('dest');
+      const base = { project: 'x', dryRun: true };
+      await expect(s.projectImport.runRemote('nope', { ...base, url: 'http://10.0.0.5:4000' })).rejects.toThrow(NotFoundError);
+      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'ftp://10.0.0.5' })).rejects.toThrow(/Remote URL: Only http and https/);
+      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'http://user:pw@10.0.0.5' })).rejects.toThrow(/Remote URL: URL must not contain credentials/);
+      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'http://169.254.169.254/latest' })).rejects.toThrow(/Remote URL: blocked address 169.254.169.254/);
+      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'not a url' })).rejects.toThrow(InvalidInputError);
+      expect(remote.calls).toEqual([]);
+    } finally {
+      close();
+    }
+  });
+
+  it('resolves host names before fetching: a name on a metadata address is 400, an unresolvable one 502, a LAN one is used', async () => {
+    const remote = remoteOf({ projects: [{ id: 'p', name: 'P' }], exportOf: () => envelope([]) });
+    const resolve: Parameters<typeof withRemote>[1]['resolve'] = (host, _o, cb) => {
+      if (host === 'meta.example') cb(null, [{ address: '10.1.1.1', family: 4 }, { address: '169.254.169.254', family: 4 }]);
+      else if (host === 'nas.local') cb(null, [{ address: '192.168.1.7', family: 4 }]);
+      else cb(Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }), []);
+    };
+    const { s, close } = withRemote(remote.fetchImpl, { resolve });
+    try {
+      const dest = s.projects.getOrCreateByName('dest');
+      await expect(s.projectImport.runRemote(dest.id, { url: 'http://meta.example:4000', project: 'P', dryRun: true })).rejects.toThrow(/blocked address 169.254.169.254 \(resolved from meta.example\)/);
+      await expect(s.projectImport.runRemote(dest.id, { url: 'http://gone.example', project: 'P', dryRun: true })).rejects.toThrow(/Remote AWM unreachable: cannot resolve gone.example \(ENOTFOUND\)/);
+      expect(remote.calls).toEqual([]);
+      // `/mcp`, trailing slashes, query and hash are dropped from the base; a path prefix (reverse proxy) is kept.
+      const r = await s.projectImport.runRemote(dest.id, { url: 'https://nas.local/awm/mcp/?x=1#y', project: 'P', dryRun: true });
+      expect(r.remote.url).toBe('https://nas.local/awm');
+      expect(remote.calls[0]!.url).toBe('https://nas.local/awm/api/projects');
+    } finally {
+      close();
+    }
+  });
+
+  it('502 when the remote is unreachable, rejects the token, redirects, or is not an AWM; 400 for an unknown or ambiguous project', async () => {
+    const dest = (s: Services) => s.projects.getOrCreateByName('dest').id;
+    const run = (s: Services, req: Partial<Parameters<Services['projectImport']['runRemote']>[1]> = {}) =>
+      s.projectImport.runRemote(dest(s), { url: 'http://10.0.0.5:4000', project: 'P', dryRun: true, ...req });
+
+    const down = withRemote(async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+    });
+    await expect(run(down.s)).rejects.toThrow(/Remote AWM unreachable: http:\/\/10.0.0.5:4000\/api\/projects \(ECONNREFUSED\)/);
+    down.close();
+
+    const locked = withRemote(remoteOf({ token: 't0ken-t0ken-t0ken' }).fetchImpl);
+    await expect(run(locked.s, { token: 'wrong' })).rejects.toThrow(/rejected the token \(401\)/);
+    await expect(run(locked.s)).rejects.toMatchObject({ name: 'UpstreamError', status: 502 });
+    locked.close();
+
+    const redirecting = withRemote(async () => new Response(null, { status: 302, headers: { location: 'https://10.0.0.5/api/projects' } }));
+    await expect(run(redirecting.s)).rejects.toThrow(/redirected http:\/\/10.0.0.5:4000\/api\/projects to https:\/\/10.0.0.5\/api\/projects: use the final URL/);
+    redirecting.close();
+
+    const notAwm = withRemote(async () => new Response('<html>hello</html>', { status: 200 }));
+    await expect(run(notAwm.s)).rejects.toThrow(/did not answer with a project list: is http:\/\/10.0.0.5:4000 an AWM board\?/);
+    notAwm.close();
+
+    const missing = withRemote(async () => new Response('nope', { status: 404 }));
+    await expect(run(missing.s)).rejects.toThrow(/answered 404 for http:\/\/10.0.0.5:4000\/api\/projects: is http:\/\/10.0.0.5:4000 an AWM board\?/);
+    missing.close();
+
+    const failing = withRemote(async () => new Response('boom', { status: 500 }));
+    await expect(run(failing.s)).rejects.toThrow(/answered 500 for/);
+    failing.close();
+
+    const projects = withRemote(remoteOf({ projects: [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }, { id: 'c', name: 'beta' }] }).fetchImpl);
+    await expect(run(projects.s, { project: 'gamma' })).rejects.toThrow('Remote project not found: "gamma" (available: Alpha, Beta, beta)');
+    await expect(run(projects.s, { project: 'BETA' })).rejects.toThrow('Remote project "BETA" is ambiguous (2 projects with that name): pass its id');
+    projects.close();
+
+    const empty = withRemote(remoteOf({ projects: [] }).fetchImpl);
+    await expect(run(empty.s)).rejects.toThrow('Remote project not found: "P" (the remote has no projects)');
+    empty.close();
+  });
+
+  it('caps the pulled export at maxBytes (400) and reports an unreadable file like an upload', async () => {
+    const big = envelope([{ ref: 'a', title: 'A'.repeat(2000), status: 'todo' }]);
+    const remote = remoteOf({ projects: [{ id: 'p', name: 'P' }], exportOf: () => big });
+    const capped = withRemote(remote.fetchImpl, { maxBytes: 1024 });
+    try {
+      const dest = capped.s.projects.getOrCreateByName('dest');
+      await expect(capped.s.projectImport.runRemote(dest.id, { url: 'http://10.0.0.5:4000', project: 'p', dryRun: true })).rejects.toThrow(
+        /Remote export http:\/\/10.0.0.5:4000\/api\/projects\/p\/export\/tasks is larger than the import cap \(1024 bytes; raise AWM_IMPORT_MAX_BYTES\)/,
+      );
+    } finally {
+      capped.close();
+    }
+    const bad = withRemote(remoteOf({ projects: [{ id: 'p', name: 'P' }], exportOf: () => '{"format":"trello"}' }).fetchImpl, { maxBytes: 1024 });
+    try {
+      const dest = bad.s.projects.getOrCreateByName('dest');
+      await expect(bad.s.projectImport.runRemote(dest.id, { url: 'http://10.0.0.5:4000', project: 'p', dryRun: true })).rejects.toThrow(/Not an AWM export/);
+    } finally {
+      bad.close();
+    }
+  });
+
+  it('times out a slow remote with a 502', async () => {
+    const slow = withRemote((_url, init) => new Promise((_ok, fail) => init?.signal?.addEventListener('abort', () => fail(init.signal!.reason))), { timeoutMs: 20 });
+    try {
+      const dest = slow.s.projects.getOrCreateByName('dest');
+      await expect(slow.s.projectImport.runRemote(dest.id, { url: 'http://10.0.0.5:4000', project: 'p', dryRun: true })).rejects.toThrow(/Remote AWM unreachable: .*\(timeout after 20 ms\)/);
+    } finally {
+      slow.close();
+    }
+  });
+});

@@ -1900,6 +1900,7 @@ export const ACTIVITY_TYPES = [
   'decision.rejected',
   'decision.superseded',
   'decision.updated',
+  'decision.voted',
   'project.restored',
   'label.created',
   'label.updated',
@@ -2650,6 +2651,27 @@ export const DECISION_LINE_MAX = 240;
  */
 export const DECISIONS_SHORT_MIN = 500;
 
+/** A vote on a proposed decision (CONTRACT "Decision log", Votes); advisory, the human still accepts or rejects. */
+export const DECISION_VOTES = ['for', 'against'] as const;
+export const DecisionVoteSchema = z.enum(DECISION_VOTES);
+export type DecisionVote = z.infer<typeof DecisionVoteSchema>;
+
+/** Who cast a vote: an agent (agentId) or a user (user id; the anonymous UI owner votes as `ui`). */
+export const DECISION_VOTER_KINDS = ['agent', 'user'] as const;
+export const DecisionVoterKindSchema = z.enum(DECISION_VOTER_KINDS);
+export type DecisionVoterKind = z.infer<typeof DecisionVoterKindSchema>;
+
+/**
+ * `Decision.votes`: the tally and the caller's own vote. `mine` = the vote of the agent of `x-awm-agent-id` / the MCP
+ * `agentId`, else of the request user, else of the anonymous UI owner; null = the caller has not voted.
+ */
+export const DecisionVoteCountsSchema = z.object({
+  for: z.number().int().min(0),
+  against: z.number().int().min(0),
+  mine: DecisionVoteSchema.nullable(),
+});
+export type DecisionVoteCounts = z.infer<typeof DecisionVoteCountsSchema>;
+
 export const DecisionSchema = z.object({
   id: Id,
   projectId: Id,
@@ -2682,8 +2704,35 @@ export const DecisionSchema = z.object({
   updatedAt: Timestamp,
   /** When it was accepted or rejected; null while proposed. */
   decidedAt: Timestamp.nullable(),
+  /** Vote tally (for / against) and the caller's own vote; always filled by the server. */
+  votes: DecisionVoteCountsSchema,
 });
 export type Decision = z.infer<typeof DecisionSchema>;
+
+/** One voter of a decision (`GET /api/decisions/:id/votes`), oldest vote first. */
+export const DecisionVoterSchema = z.object({
+  voterKind: DecisionVoterKindSchema,
+  /** The agentId, the user id, or `ui` for the anonymous UI owner. */
+  voterId: Id,
+  /** Agent or user name at vote time; null for the anonymous UI owner. */
+  voterName: z.string().nullable(),
+  vote: DecisionVoteSchema,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type DecisionVoter = z.infer<typeof DecisionVoterSchema>;
+
+/** `PUT /api/decisions/:id/vote`: cast or change the caller's vote (only while the decision is `proposed`). */
+export const DecisionVoteInput = z.object({ vote: DecisionVoteSchema });
+export type DecisionVoteInput = z.infer<typeof DecisionVoteInput>;
+
+/** MCP `vote_decision`: vote on ADR-<number> of a project; `none` withdraws the agent's vote. */
+export const VoteDecisionInput = z.object({
+  projectId: Id,
+  number: z.number().int().min(1),
+  vote: z.enum(['for', 'against', 'none']),
+});
+export type VoteDecisionInput = z.infer<typeof VoteDecisionInput>;
 
 const DecisionTitle = z.string().trim().min(1).max(DECISION_TITLE_MAX);
 const DecisionText = z.string().trim().min(1).max(DECISION_TEXT_MAX);
@@ -3962,6 +4011,8 @@ export const WORKER_DEFAULTS = {
 export const WORKER_MAX_CONCURRENCY = 8;
 /** Max length of `WorkerRun.error`. */
 export const WORKER_ERROR_MAX = 2000;
+/** Max finished runs per worker slot in `Worker.recentRuns`. */
+export const WORKER_RECENT_RUNS = 5;
 
 /** One attempt of a worker on a task (a `worker_runs` row). */
 export const WorkerRunSchema = z.object({
@@ -3984,6 +4035,11 @@ export const WorkerRunSchema = z.object({
   /** Null while the run is open. */
   outcome: WorkerOutcomeSchema.nullable(),
   error: z.string().nullable(),
+  /**
+   * Process exit code of the Claude session, sent by the runner with the `outcome`. Null = no exit known: the run is
+   * open, the session was killed, no session ran (failure before it), or the row predates the field.
+   */
+  exitCode: z.number().int().nullable(),
   /** The task was escalated (set to blocked) after this run, the last allowed attempt. */
   escalated: z.boolean(),
   startedAt: Timestamp,
@@ -3991,8 +4047,12 @@ export const WorkerRunSchema = z.object({
 });
 export type WorkerRun = z.infer<typeof WorkerRunSchema>;
 
-/** A worker's open run with its task title (`Worker.currentRun`). */
-export const WorkerCurrentRunSchema = WorkerRunSchema.extend({ taskTitle: z.string() });
+/** A worker's run with its task title and key (`Worker.currentRun`, `Worker.recentRuns`). */
+export const WorkerCurrentRunSchema = WorkerRunSchema.extend({
+  taskTitle: z.string(),
+  /** Task key (`AWM-12`); null while the project or the task has no key. */
+  taskKey: z.string().nullable(),
+});
 export type WorkerCurrentRun = z.infer<typeof WorkerCurrentRunSchema>;
 
 /** A worker slot as listed by `GET /api/workers`: a normal agent plus its `workers` row. */
@@ -4014,6 +4074,8 @@ export const WorkerSchema = z.object({
   stoppedAt: Timestamp.nullable(),
   /** The open run; null when idle. */
   currentRun: WorkerCurrentRunSchema.nullable(),
+  /** Finished runs of the slot agent, newest `finishedAt` first, at most `WORKER_RECENT_RUNS`. */
+  recentRuns: z.array(WorkerCurrentRunSchema).default([]),
 });
 export type Worker = z.infer<typeof WorkerSchema>;
 
@@ -4069,6 +4131,8 @@ export const UpdateWorkerRunInput = z
     outcome: WorkerOutcomeSchema.optional(),
     error: z.string().max(WORKER_ERROR_MAX).optional(),
     escalated: z.boolean().optional(),
+    /** Exit code of the Claude session (null = killed); only together with `outcome` (the service answers 409 otherwise). */
+    exitCode: z.number().int().nullable().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'At least one field is required' });
 export type UpdateWorkerRunInput = z.infer<typeof UpdateWorkerRunInput>;
@@ -6392,6 +6456,13 @@ export const SetProjectDigestInput = z.object({
 });
 export type SetProjectDigestInput = z.infer<typeof SetProjectDigestInput>;
 
+/** Who receives the project digest: its webhook, or a user by email. */
+export const DigestRecipientSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('webhook'), id: Id, name: z.string() }),
+  z.object({ kind: z.literal('user'), id: Id, name: z.string() }),
+]);
+export type DigestRecipient = z.infer<typeof DigestRecipientSchema>;
+
 /** The project's digest schedule (`null` from the API = disabled). */
 export const ProjectDigestSettingsSchema = z.object({
   projectId: Id,
@@ -6407,6 +6478,11 @@ export const ProjectDigestSettingsSchema = z.object({
   consecutiveFailures: z.number().int().nonnegative(),
   lastError: z.string().nullable(),
   lastFailedAt: Timestamp.nullable(),
+  /**
+   * Who gets the digest: the webhook first, then the users who get it by email (none while SMTP is off). Optional so
+   * older servers / clients keep working.
+   */
+  recipients: z.array(DigestRecipientSchema).optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -6803,6 +6879,16 @@ export const SearchQuery = z.object({
 });
 export type SearchQuery = z.infer<typeof SearchQuery>;
 
+/** Assignee of a search hit's task: what the web needs for the orphaned / idle chip (`agentState`). */
+export const SearchHitAgentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  lastSeenAt: z.string(),
+  /** Set when the server marked the agent stale (no call for a while). */
+  staleAt: z.string().nullable(),
+});
+export type SearchHitAgent = z.infer<typeof SearchHitAgentSchema>;
+
 export const SearchHitSchema = z.object({
   kind: SearchKindSchema,
   /** Id of the hit: task / subtask / note entry / message id; the project id for `project_notes`. */
@@ -6835,6 +6921,14 @@ export const SearchHitSchema = z.object({
    * exact key / id hits and on docs without a vector yet.
    */
   cosine: z.number().nullish(),
+  /** Open questions of the hit's task ("needs input"); absent from older servers and on hits without a task. */
+  openQuestions: z.number().int().nonnegative().nullish(),
+  /** The hit's task is orphaned (same rule as `TaskWithCounts.orphaned`); absent from older servers and without a task. */
+  orphaned: z.boolean().nullish(),
+  /** The hit's task due date (`YYYY-MM-DD`); null/absent when it has none, without a task, or from older servers. */
+  dueDate: z.string().nullish(),
+  /** The hit's task assignee; null when unassigned, absent without a task or from older servers. */
+  assignedAgent: SearchHitAgentSchema.nullish(),
 });
 export type SearchHit = z.infer<typeof SearchHitSchema>;
 
@@ -7074,6 +7168,13 @@ export const ImportOptionsSchema = z.object({
   /** Default true. */
   createLabels: z.boolean().optional(),
   createMilestones: z.boolean().optional(),
+  /**
+   * Keep the file's `createdAt` / `completedAt` (awm-json; CSV `created_at` / `completed_at`) instead of the import
+   * time, so Metrics / changelog / digest see the real history (default false; a migration between boards).
+   */
+  preserveTimestamps: z.boolean().optional(),
+  /** Assign open tasks to the live agent of the target project with the file's `assignee` name (default false). */
+  mapAssignees: z.boolean().optional(),
 });
 export type ImportOptions = z.infer<typeof ImportOptionsSchema>;
 
@@ -7128,6 +7229,8 @@ export const ImportResultSchema = z.object({
     sprintsNew: z.array(z.string()).optional(),
     duplicateTitles: z.number().int(),
     skipped: z.number().int(),
+    /** Tasks assigned to a project agent by name (`mapAssignees`); only when above 0. */
+    assigneesMapped: z.number().int().optional(),
   }),
   /** First 20 tasks. */
   sample: z.array(
@@ -7158,3 +7261,39 @@ export const ImportResultSchema = z.object({
     .optional(),
 });
 export type ImportResult = z.infer<typeof ImportResultSchema>;
+
+/** Max length of the `url` and `token` of a remote import. */
+export const REMOTE_IMPORT_URL_MAX = 500;
+
+/**
+ * `POST /api/projects/:id/import/remote` body: the server pulls a project's export from another AWM
+ * (`GET <url>/api/projects`, then `GET <url>/api/projects/<id>/export/tasks?format=json`) and runs the `awm-json`
+ * import with it (CONTRACT "Export and import" -> "Remote import"). A migration between two boards in one call.
+ */
+export const RemoteImportRequest = z.object({
+  /** Base URL of the other AWM (`http://192.168.1.20:4000`; http(s), no credentials; a path prefix is kept). */
+  url: z.string().min(1).max(REMOTE_IMPORT_URL_MAX),
+  /** Its API token (sent as `Authorization: Bearer`); omit when it runs without one. Never stored or echoed. */
+  token: z.string().max(REMOTE_IMPORT_URL_MAX).optional(),
+  /** The remote project: its id, or its name (case-insensitive). */
+  project: z.string().min(1).max(200),
+  dryRun: z.boolean(),
+  options: ImportOptionsSchema.optional(),
+  /** Remote export query (`ExportTasksQuery`): default scope `all`, archived tasks and documents included. */
+  scope: ExportScopeSchema.optional(),
+  includeArchived: z.boolean().optional(),
+  documents: z.boolean().optional(),
+});
+export type RemoteImportRequest = z.infer<typeof RemoteImportRequest>;
+
+/** `ImportResult` plus what was pulled. */
+export const RemoteImportResultSchema = ImportResultSchema.extend({
+  remote: z.object({
+    /** The base URL as used (trailing slashes removed). */
+    url: z.string(),
+    project: z.object({ id: z.string(), name: z.string() }),
+    /** The envelope's `exportedAt`; null when the remote did not send one. */
+    exportedAt: z.string().nullable(),
+  }),
+});
+export type RemoteImportResult = z.infer<typeof RemoteImportResultSchema>;

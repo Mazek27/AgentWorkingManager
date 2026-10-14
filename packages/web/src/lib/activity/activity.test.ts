@@ -113,6 +113,9 @@ describe('describeActivity (decisions)', () => {
     expect(describeActivity(row('decision.accepted', { ...adr, created: true }))).toBe('recorded ADR-3 "Use SQLite" as accepted');
     expect(describeActivity(row('decision.rejected', adr))).toBe('rejected ADR-3 "Use SQLite"');
     expect(describeActivity(row('decision.superseded', { ...adr, byNumber: 5 }))).toBe('ADR-3 "Use SQLite" superseded by ADR-5');
+    expect(describeActivity(row('decision.voted', { ...adr, vote: 'for', previous: null }))).toBe('voted for ADR-3 "Use SQLite"');
+    expect(describeActivity(row('decision.voted', { ...adr, vote: 'against', previous: 'for' }))).toBe('voted against ADR-3 "Use SQLite"');
+    expect(describeActivity(row('decision.voted', { ...adr, vote: null, previous: 'for' }))).toBe('withdrew the vote on ADR-3 "Use SQLite"');
     expect(describeActivity(row('decision.updated', { ...adr, changed: ['title', 'decision'] }))).toBe(
       'updated ADR-3 "Use SQLite" (title, decision)',
     );

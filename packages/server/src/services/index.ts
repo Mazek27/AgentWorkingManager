@@ -30,7 +30,7 @@ import { createOverviewService } from './overview.js';
 import { createRateLimitPause, type RateLimitPause } from '../github/rate-limit.js';
 import { createPrKeySyncService } from './pr-key-sync.js';
 import { createProjectExportService } from './project-export.js';
-import { createProjectImportService } from './project-import.js';
+import { createProjectImportService, type RemoteImportConfig } from './project-import.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
@@ -147,6 +147,8 @@ export type ServicesConfig = AgentsConfig & {
   dueNotifications?: DueNotificationsConfig;
   /** Embeddings (CONTRACT "Search"): config (default from env `AWM_EMBED*`), client and clock injectable for tests. */
   embeddings?: { config?: EmbedConfig } & EmbeddingsServiceDeps;
+  /** Remote import (CONTRACT "Export and import"): fetch / DNS / timeout / size cap (`importBodyMax(limits)`). */
+  remoteImport?: RemoteImportConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -210,7 +212,11 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
   const projectExport = createProjectExportService(ctx, { projects });
-  const projectImport = createProjectImportService(ctx, { activity, comments, fields, labels, milestones, projects, relations, sprints, tasks });
+  const projectImport = createProjectImportService(
+    ctx,
+    { activity, agents, comments, fields, labels, milestones, projects, relations, sprints, tasks },
+    config.remoteImport,
+  );
   const trash = createTrashService(ctx, { activity, projects });
   const timeTravel = createTimeTravelService(ctx, { activity, agents, fields, messages, projects, noteVersions, questions });
   // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
