@@ -491,7 +491,7 @@ The project's **Timeline** tab (`/projects/:id/timeline`, or `t` from the Board 
 
 **Export and import tasks** in the project's Settings tab (Data): download every task as JSON (restorable) or CSV (scope all / open / done, archived and documents optional), and import tasks from an AWM JSON export, a Trello board JSON or a CSV (Jira, Asana, Trello or any spreadsheet) with column mapping and a dry-run preview before anything is written (`GET /api/projects/:id/export/tasks`, `POST /api/projects/:id/import`; see [docs/CONTRACT.md](docs/CONTRACT.md)).
 
-**Migrate a project from another AWM** (another computer's board) in one call: the target server pulls the export itself and imports it. On the target machine, in the destination project's directory:
+**Migrate a project from another AWM** (another computer's board) in one call: the target server pulls the export itself and imports it. In the web UI: Settings > Data > "Import from another AWM" (board URL, its token, the remote project; Preview, then Import; "Keep original dates" and "Assign by agent name" are the two options below, also in the Import tasks dialog). From the CLI, on the target machine, in the destination project's directory:
 
 ```bash
 awm task migrate http://192.168.1.20:4000 "My Project" --preserve-timestamps --map-assignees --dry-run   # preview
