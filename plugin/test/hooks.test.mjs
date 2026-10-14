@@ -3817,7 +3817,7 @@ describe('subagent-lifecycle', () => {
     });
 
     const saved = JSON.parse(readFileSync(join(awmHome, 'sessions', 'sa2.subagents', `${SUB}.json`), 'utf8'));
-    expect(saved).toMatchObject({ subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'claude-code-sa0001/sub-01234567', title: 'Fix the login bug' });
+    expect(saved).toMatchObject({ subtaskId: 'st1', taskId: 't1', agentId: 'sub1', agentName: 'claude-code-sa0001/sub-01234567', title: 'Fix the login bug', autoSubtask: true });
     expect(Number.isNaN(Date.parse(saved.startedAt))).toBe(false);
     expect(existsSync(pendingPath('sa2', 'toolu_1'))).toBe(false); // claimed
     expect(readState('sa2')).toMatchObject({ agentId: 'a1', taskId: 't1', agentName: 'claude-code-sa0001' }); // session untouched
@@ -3848,6 +3848,7 @@ describe('subagent-lifecycle', () => {
       delegated: true,
       role: 'implementer',
     });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).not.toHaveProperty('autoSubtask');
 
     requests.length = 0;
     await stop('sd1', SUB, 'All done');
@@ -3871,6 +3872,7 @@ describe('subagent-lifecycle', () => {
       title: 'Review the diff',
       delegated: true,
     });
+    expect(JSON.parse(readFileSync(join(awmHome, 'sessions', 'sd2.subagents', `${SUB}.json`), 'utf8'))).not.toHaveProperty('autoSubtask');
   });
 
   it('a marker with an unknown role registers without a role; a marker without a valid task id is ignored', async () => {
