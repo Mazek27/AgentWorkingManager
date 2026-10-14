@@ -28,8 +28,8 @@ const NOTE_CLASSES: Record<SessionTaskNote['tone'], string> = {
   purple: 'text-purple-text',
 };
 
-const STATE_DOT: Record<LaneState, DotTone> = { live: 'live', idle: 'idle-attention', stale: 'stale', ui: 'neutral' };
-const STATE_TEXT: Record<LaneState, string> = { live: 'text-green-deep', idle: 'text-amber-text', stale: 'text-red-text', ui: 'text-muted' };
+const STATE_DOT: Record<LaneState, DotTone> = { live: 'live', idle: 'idle-attention', stale: 'stale', ui: 'neutral', waiting: 'waiting' };
+const STATE_TEXT: Record<LaneState, string> = { live: 'text-green-deep', idle: 'text-amber-text', stale: 'text-red-text', ui: 'text-muted', waiting: 'text-purple-text' };
 
 /** Compact token count: `41k tok`, `1.2M tok`, `830 tok`. */
 function tokensLabel(n: number): string {
@@ -63,9 +63,9 @@ export function SessionCard({
   titles: Map<string, string>;
   pinned: boolean;
   onClose: () => void;
-  /** The session's model when known (the timeline data has none yet): shown as a `ModelChip`. */
+  /** The session's model when known (`effort.model` of the timeline data): shown as a `ModelChip`. */
   model?: string | null;
-  /** The session's token count when known (the timeline data has none yet): shown as `41k tok`. */
+  /** The session's token count when known (`effort.model` of the timeline data): shown as `41k tok`. */
   tokens?: number | null;
   /** Start with the "Tasks touched" list open (tests). */
   defaultTasksOpen?: boolean;
