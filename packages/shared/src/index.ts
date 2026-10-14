@@ -6918,6 +6918,13 @@ export const ImportOptionsSchema = z.object({
   /** Default true. */
   createLabels: z.boolean().optional(),
   createMilestones: z.boolean().optional(),
+  /**
+   * Keep the file's `createdAt` / `completedAt` (awm-json; CSV `created_at` / `completed_at`) instead of the import
+   * time, so Metrics / changelog / digest see the real history (default false; a migration between boards).
+   */
+  preserveTimestamps: z.boolean().optional(),
+  /** Assign open tasks to the live agent of the target project with the file's `assignee` name (default false). */
+  mapAssignees: z.boolean().optional(),
 });
 export type ImportOptions = z.infer<typeof ImportOptionsSchema>;
 
@@ -6972,6 +6979,8 @@ export const ImportResultSchema = z.object({
     sprintsNew: z.array(z.string()).optional(),
     duplicateTitles: z.number().int(),
     skipped: z.number().int(),
+    /** Tasks assigned to a project agent by name (`mapAssignees`); only when above 0. */
+    assigneesMapped: z.number().int().optional(),
   }),
   /** First 20 tasks. */
   sample: z.array(

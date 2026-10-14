@@ -48,6 +48,7 @@ import {
 import { labels as labelsTable, milestones as milestonesTable, sprints as sprintsTable, tasks as tasksTable } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import type { ActivityService } from './activity.js';
+import type { AgentsService } from './agents.js';
 import type { CommentsService } from './comments.js';
 import type { Actor, ServiceContext } from './context.js';
 import { splitList } from './csv.js';
@@ -104,6 +105,8 @@ interface PlannedTask {
   fields: Record<string, FieldValue>;
   /** Canonical name of the sprint to plan it into (existing, or created by the import); null = backlog. */
   sprint: string | null;
+  /** `mapAssignees`: the project agent (by name) to assign; null = unassigned. */
+  agentId: string | null;
 }
 
 /** A sprint to create from the file (always `planned`). */
@@ -142,9 +145,19 @@ interface Plan {
   sprintsNew: PlannedSprint[];
   duplicateTitles: number;
   skipped: number;
+  /** Tasks assigned to a project agent by name (`mapAssignees`). */
+  assigneesMapped: number;
   warnings: ImportIssue[];
   errors: ImportIssue[];
 }
+
+/** `preserveTimestamps`: a file time as a stored ISO string, or null when it is not a date. */
+const isoTime = (raw: string): string | null => {
+  const ms = Date.parse(raw);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+};
+
+const quotedNames = (names: string[]): string => names.map((n) => `"${n}"`).join(', ');
 
 const cut = (s: string, max: number): string => (s.length > max ? s.slice(0, max) : s);
 
@@ -167,6 +180,7 @@ export function createProjectImportService(
   ctx: ServiceContext,
   deps: {
     activity: ActivityService;
+    agents: AgentsService;
     comments: CommentsService;
     fields: FieldsService;
     labels: LabelsService;
@@ -273,6 +287,7 @@ export function createProjectImportService(
         const changed = cut(t.summary.changed.trim(), IMPORT_LIMITS.summaryText);
         t.summary = changed === '' ? null : { changed, remaining: cut(t.summary.remaining.trim(), IMPORT_LIMITS.summaryText) };
       }
+      if (options.preserveTimestamps) cleanTimestamps(t, warnAt);
       kept.push(t);
     }
     if (reviewMapped > 0) {
@@ -290,8 +305,9 @@ export function createProjectImportService(
         if (keyOfRef.has(task.ref) || skippedRefs.has(task.ref)) errors.push({ row: task.row, message: `Duplicate ref "${task.ref}"` });
         else keyOfRef.set(task.ref, key);
       }
-      return { key, task, blockedByKeys: [], parentKey: null, fields: {}, sprint: null };
+      return { key, task, blockedByKeys: [], parentKey: null, fields: {}, sprint: null, agentId: null };
     });
+    const assigneesMapped = options.mapAssignees ? mapAssignees(project.id, planned, warnings) : 0;
     for (const p of planned) {
       const keys: string[] = [];
       for (const ref of new Set(p.task.blockedBy.map((r) => r.trim()).filter(Boolean))) {
@@ -422,7 +438,7 @@ export function createProjectImportService(
     const fieldsNew = planFields(project.id, draft, planned, warnings);
     const sprintsNew = planSprints(project.id, draft, planned, warnings);
 
-    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, fieldsNew, sprintsNew, duplicateTitles, skipped, warnings, errors };
+    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, fieldsNew, sprintsNew, duplicateTitles, skipped, assigneesMapped, warnings, errors };
   };
 
   /**
@@ -616,6 +632,33 @@ export function createProjectImportService(
     return sprintsNew;
   };
 
+  /**
+   * `mapAssignees`: an open task whose file `assignee` is the name of a live agent of the project (case-insensitive;
+   * the most recently seen one wins) is assigned to it. Done tasks stay unassigned (the name stays in `imported`).
+   * Returns the number of tasks assigned; unmatched names give one warning.
+   */
+  const mapAssignees = (projectId: string, planned: PlannedTask[], warnings: ImportIssue[]): number => {
+    const byName = new Map<string, string>();
+    for (const a of deps.agents.list(projectId)) if (!byName.has(lower(a.name))) byName.set(lower(a.name), a.id);
+    const unmatched = new Map<string, string>();
+    let mapped = 0;
+    for (const p of planned) {
+      const name = p.task.original.assignee?.trim();
+      if (!name || p.task.status === 'done') continue;
+      const id = byName.get(lower(name));
+      if (id === undefined) {
+        if (!unmatched.has(lower(name))) unmatched.set(lower(name), name);
+        continue;
+      }
+      p.agentId = id;
+      mapped++;
+    }
+    if (unmatched.size > 0) {
+      warnings.push({ message: `${plural(unmatched.size, 'assignee')} not found in the project: ${quotedNames([...unmatched.values()])} (tasks imported unassigned)` });
+    }
+    return mapped;
+  };
+
   /** Phase 2 body (inside `ctx.mutate`): labels, milestones, tasks, `project.imported`. */
   const write = (projectId: string, req: ImportRequest, plan: Plan, actor: Actor) => {
     const createdLabels = plan.labelsNew.map((l) => deps.labels.create(projectId, { name: l.name, ...(l.color ? { color: l.color } : {}) }, actor));
@@ -640,8 +683,12 @@ export function createProjectImportService(
         ? { subtasks: task.subtasks.map((s) => ({ title: s.title, ...(s.estimate !== null ? { estimate: s.estimate } : {}), ...(s.model !== null ? { model: s.model } : {}) })) }
         : {}),
     }));
-    const extras: ImportExtras[] = plan.tasks.map(({ task }) => ({
+    const preserve = req.options?.preserveTimestamps === true;
+    const extras: ImportExtras[] = plan.tasks.map(({ task, agentId }) => ({
       archived: task.archived,
+      ...(agentId !== null ? { agentId } : {}),
+      ...(preserve && task.original.createdAt ? { createdAt: task.original.createdAt } : {}),
+      ...(preserve && task.original.createdAt && task.original.completedAt && task.status === 'done' ? { completedAt: task.original.completedAt } : {}),
       notes: task.notes,
       summary: task.summary,
       subtasks: task.subtasks.map((s) => ({ status: s.status, notes: s.notes, files: s.files, commits: s.commits })),
@@ -734,6 +781,7 @@ export function createProjectImportService(
         relationEdges: plan.relations.length,
         duplicateTitles: plan.duplicateTitles,
         skipped: plan.skipped,
+        ...(plan.assigneesMapped > 0 ? { assigneesMapped: plan.assigneesMapped } : {}),
       },
       sample: plan.tasks.slice(0, IMPORT_SAMPLE_SIZE).map(({ task }) => ({
         title: task.title,
@@ -788,6 +836,38 @@ export function createProjectImportService(
       }
     },
   };
+}
+
+/**
+ * `preserveTimestamps`: normalises the file's `createdAt` / `completedAt` to ISO. A value that is not a date is dropped
+ * with a warning (the import time is used); a completion before the creation, or without a creation, is dropped too.
+ */
+function cleanTimestamps(t: DraftTask, warnAt: (row: number, message: string) => void): void {
+  const o = t.original;
+  if (o.createdAt !== undefined) {
+    const iso = isoTime(o.createdAt);
+    if (iso === null) {
+      warnAt(t.row, `created_at "${o.createdAt}" is not a date: import time used`);
+      delete o.createdAt;
+    } else {
+      o.createdAt = iso;
+    }
+  }
+  if (o.completedAt !== undefined) {
+    const iso = isoTime(o.completedAt);
+    if (iso === null) {
+      warnAt(t.row, `completed_at "${o.completedAt}" is not a date: import time used`);
+      delete o.completedAt;
+    } else if (o.createdAt === undefined) {
+      warnAt(t.row, 'completed_at without a created_at: import time used');
+      delete o.completedAt;
+    } else if (iso < o.createdAt) {
+      warnAt(t.row, `completed_at "${o.completedAt}" is before created_at: import time used`);
+      delete o.completedAt;
+    } else {
+      o.completedAt = iso;
+    }
+  }
 }
 
 /** Labels of a draft task: trimmed, deduplicated (case-insensitive), within the name and per-task limits. */
