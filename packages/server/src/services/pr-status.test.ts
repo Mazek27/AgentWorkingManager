@@ -40,6 +40,9 @@ function fakeGitHub() {
       if (state.etags && opts?.etag === etag) return { notModified: true as const };
       return { ...pr, number, url: url(number), repo, headSha: `sha${number}`, etag };
     }),
+    getCommit: vi.fn(async () => {
+      throw new GitHubError('not used here', 'upstream');
+    }),
     getChecks: vi.fn(async (_repo: string, sha: string) => {
       calls.push(`checks ${sha}`);
       return checks.get(Number(sha.slice(3))) ?? 'none';

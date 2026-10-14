@@ -26,7 +26,7 @@ import { createPushSender, pushChannelAdapter, webPushSend, type PushSender } fr
 import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
-import { dueNotificationsJob, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler } from './scheduler.js';
+import { commitMetaJob, dueNotificationsJob, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler } from './scheduler.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
 import type { WebhookPolicy } from './webhooks/ssrf.js';
@@ -364,6 +364,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
           dueNotificationsJob(services.dueNotifications, opts.quiet ? { log: () => {} } : {}),
           prKeySyncJob(services.prKeySync, opts.quiet ? { log: () => {} } : {}),
           prStatusJob(services.prStatus, opts.quiet ? { log: () => {} } : {}),
+          commitMetaJob(services.commitMeta, opts.quiet ? { log: () => {} } : {}),
         ],
         { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
       ),
