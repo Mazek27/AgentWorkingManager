@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import type { Agent } from '@awm/shared';
 import { keys } from './keys';
-import { installAgentPatching, patchAgentCaches, patchAgentsIn } from './patchAgents';
+import { installAgentPatching, patchAgentCaches, patchAgentsIn, patchTimelineLanes } from './patchAgents';
 
 const agent = (over: Partial<Agent> = {}): Agent => ({
   id: 'a1',
@@ -96,6 +96,22 @@ describe('patchAgentsIn', () => {
   });
 });
 
+describe('patchTimelineLanes', () => {
+  const lane = (agentId: string | null, lastSeenAt: string | null) => ({ agentId, name: 'x', live: true, lastSeenAt, staleAt: null, eventCount: 1, sessions: [], markers: [] });
+
+  it('copies a newer lastSeenAt / staleAt into the agent lanes, never rolls back, keeps the rest', () => {
+    const tl = { from: 'f', lanes: [lane(fresh.id, agent().lastSeenAt), lane(null, null), lane('other', null)] };
+    const out = patchTimelineLanes(tl, byId(fresh));
+    expect(out.lanes[0]).toMatchObject({ lastSeenAt: fresh.lastSeenAt, staleAt: fresh.staleAt });
+    expect(out.lanes[1]).toBe(tl.lanes[1]);
+    expect(out.lanes[2]).toBe(tl.lanes[2]);
+    expect(out.from).toBe('f');
+    expect(patchTimelineLanes(out, byId(fresh))).toBe(out);
+    const newer = { lanes: [lane(fresh.id, '2999-01-01T00:00:00.000Z')] };
+    expect(patchTimelineLanes(newer, byId(fresh))).toBe(newer);
+  });
+});
+
 describe('patchAgentCaches', () => {
   it('patches every embedding family, skips the index, keeps dataUpdatedAt', () => {
     const qc = new QueryClient();
@@ -108,10 +124,11 @@ describe('patchAgentCaches', () => {
     qc.setQueryData(keys.overview(), { agents: [], tasks: [row('t1', agent())], throughput: [] });
     qc.setQueryData(keys.workers('p'), [{ agent: agent() }]);
     qc.setQueryData(keys.taskIndex('p', false), [{ id: 't1', assignedAgent: agent() }]);
+    qc.setQueryData(keys.timelineFor('p', 'today'), { lanes: [{ agentId: fresh.id, lastSeenAt: agent().lastSeenAt, staleAt: null, sessions: [] }] });
     const before = qc.getQueryState(keys.tasks('p'))!.dataUpdatedAt;
     patchAgentCaches(qc, [fresh]);
     const seen = (k: readonly unknown[]) => JSON.stringify(qc.getQueryData(k)).includes(fresh.lastSeenAt);
-    for (const k of [keys.tasks('p'), pagesKey, keys.sprintPlan('p', 's', 'todo'), keys.milestoneTasks('p', 'm'), keys.task('t1'), keys.overview(), keys.workers('p')]) {
+    for (const k of [keys.tasks('p'), pagesKey, keys.sprintPlan('p', 's', 'todo'), keys.milestoneTasks('p', 'm'), keys.task('t1'), keys.overview(), keys.workers('p'), keys.timelineFor('p', 'today')]) {
       expect(seen(k), JSON.stringify(k)).toBe(true);
     }
     expect(seen(keys.taskIndex('p', false))).toBe(false);
