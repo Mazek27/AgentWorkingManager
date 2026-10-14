@@ -270,7 +270,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(done.status).toBe('done');
     expect(done.notes).toBe('Done: server, tools. Remaining: docs.');
 
-    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: created.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId, taskId: created.id, status: 'done', from: 'in_progress' });
 
     const { projects } = await call<{ projects: { name: string; taskCounts: { done: number } }[] }>('list_projects');
     expect(projects).toEqual([expect.objectContaining({ name: 'demo', taskCounts: expect.objectContaining({ done: 2 }) })]);

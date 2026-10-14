@@ -43,7 +43,7 @@ describe('documents service', () => {
       agentName: 'alice',
       payload: { documentId: meta.id, name: 'spec.md', size: 9, version: 1, subtaskId: null },
     });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'todo' });
     const detail = svc.tasks.get(task.id)!;
     expect(detail.updatedAt >= before).toBe(true);
     expect(detail.documents).toEqual([expect.objectContaining({ id: meta.id, name: 'spec.md', version: 1 })]);
@@ -140,7 +140,7 @@ describe('documents service', () => {
       agentName: 'alice',
       payload: { documentId: d.id, name: 'spec.md', subtaskId: null },
     });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'todo' });
     expect(() => svc.documents.get(d.id)).toThrow(NotFoundError);
     expect(() => svc.documents.delete(d.id)).toThrow(NotFoundError);
   });
