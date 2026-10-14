@@ -164,6 +164,8 @@ describe('TaskChips', () => {
     ]);
     const html = render(task({ blockedBy: ['x', 'y'], isReady: false }), { taskIndex: index });
     expect(html).toContain('waiting on 1: Delivery log pagination');
+    // Never wider than its cell (the list row's fixed chip track) nor 16rem; the text truncates.
+    expect(html).toContain('max-w-[min(100%,16rem)]');
     expect(html).not.toContain('started early');
     expect(render(task({ blockedBy: ['x'], isReady: false }))).toContain('waiting on 1: #x');
     expect(render(task({ blockedBy: ['x'], isReady: true }))).not.toContain('waiting on');
