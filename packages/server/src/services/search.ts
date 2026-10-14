@@ -1,6 +1,7 @@
 import {
   SEARCH_MARK_END,
   SEARCH_MARK_START,
+  isTaskOrphaned,
   parseTaskKey,
   type SearchHit,
   type SearchKind,
@@ -124,6 +125,17 @@ interface HitRow {
   snippet: string;
   fromName: string | null;
   date: string | null;
+}
+
+interface AlertRow {
+  id: string;
+  status: Status;
+  dueDate: string | null;
+  agentId: string | null;
+  agentName: string | null;
+  lastSeenAt: string | null;
+  staleAt: string | null;
+  openQuestions: number;
 }
 
 /** FTS5 `snippet` falls back to the start of the text when only the title matched: such a snippet is dropped. */
@@ -272,11 +284,44 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
     return sqlite.prepare(select).all(params) as HitRow[];
   }
 
+  const alertRows = sqlite.prepare(`
+    SELECT t.id AS id, t.status AS status, t.due_date AS dueDate,
+      a.id AS agentId, a.name AS agentName, a.last_seen_at AS lastSeenAt, a.stale_at AS staleAt,
+      (SELECT count(*) FROM questions q WHERE q.task_id = t.id AND q.status = 'open') AS openQuestions
+    FROM tasks t LEFT JOIN agents a ON a.id = t.assigned_agent_id
+    WHERE t.id IN (SELECT value FROM json_each(?))`);
+
+  /** Adds the task alert data (open questions, orphaned, due date, assignee) to every hit that has a task. Pure read. */
+  function withAlerts(hits: SearchHit[]): SearchHit[] {
+    const ids = [...new Set(hits.flatMap((h) => (h.taskId ? [h.taskId] : [])))];
+    if (!ids.length) return hits;
+    const rows = new Map(
+      (alertRows.all(JSON.stringify(ids)) as AlertRow[]).map((r) => [r.id, r] as const),
+    );
+    return hits.map((h) => {
+      const r = h.taskId ? rows.get(h.taskId) : undefined;
+      if (!r) return h;
+      const assignedAgent = r.agentId
+        ? { id: r.agentId, name: r.agentName ?? '', lastSeenAt: r.lastSeenAt ?? '', staleAt: r.staleAt }
+        : null;
+      return {
+        ...h,
+        openQuestions: r.openQuestions,
+        orphaned: isTaskOrphaned({ status: r.status, assignedAgent }),
+        dueDate: r.dueDate,
+        assignedAgent,
+      };
+    });
+  }
+
   /** The exact task hit first, its own hit (if any) not repeated. */
-  const withExact = (exact: HitRow[], rest: SearchHit[], limit: number): SearchHit[] => [
-    ...exact.map(toHit),
-    ...rest.filter((h) => !exact.some((e) => h.kind === 'task' && h.id === e.id)),
-  ].slice(0, limit);
+  const withExact = (exact: HitRow[], rest: SearchHit[], limit: number): SearchHit[] =>
+    withAlerts(
+      [
+        ...exact.map(toHit),
+        ...rest.filter((h) => !exact.some((e) => h.kind === 'task' && h.id === e.id)),
+      ].slice(0, limit),
+    );
 
   /**
    * Full-text search (`mode` is ignored: always `fts`). `visible`: the projects the caller sees (CONTRACT "Project
