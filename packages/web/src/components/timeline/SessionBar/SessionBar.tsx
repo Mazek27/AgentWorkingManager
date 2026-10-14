@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils';
  * One session bar (28px, radius 6px) at its percentage position in the lane track: inline text `AWM-277 · 2h14`
  * (see `barLabel`), coloured by `barTone`. Hover / focus calls `onPreview`, click `onToggle` (pin / unpin).
  * `selected` draws the ring, `pinned` is `aria-pressed`; an open session has the accent glow. A session with 2+
- * `segments` is drawn as one bar per segment (`AWM-277 · 2h14`: its own task key + duration); every segment
+ * `segments` is drawn as one bar per segment (`AWM-277 · 2h14`: its own task key + duration; segments under a
+ * minute are folded into a neighbour, see `sessionParts`); every segment
  * hovers, focuses and clicks as the whole session and all of them get the ring.
  */
 export function SessionBar({

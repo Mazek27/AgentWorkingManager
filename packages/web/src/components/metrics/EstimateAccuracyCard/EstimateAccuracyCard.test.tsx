@@ -28,7 +28,7 @@ const task = (i: number, over: Record<string, unknown> = {}) => ({
   updatedAt: `2026-01-${String(10 + i).padStart(2, '0')}T12:00:00.000Z`,
   ...over,
 });
-const seed = (items: unknown[]) => [[[...keys.tasks('p1'), { status: ['done'] }], items]] as const;
+const seed = (items: unknown[]) => [[[...keys.tasks('p1'), { status: ['done'], view: 'card' }], items]] as const;
 
 describe('EstimateAccuracyCard', () => {
   it('renders the one-line summary and the distribution tables behind a disclosure', () => {

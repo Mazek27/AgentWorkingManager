@@ -1,7 +1,7 @@
 import type { Agent, OverviewTask } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
-import { AgentRow, splitAgentName, type AgentRowData } from './AgentRow';
+import { AgentRow, splitAgentName, splitNameTail, type AgentRowData } from './AgentRow';
 
 const NOW = Date.parse('2026-10-13T12:00:00.000Z');
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -96,7 +96,7 @@ describe('AgentRow', () => {
     expect(splitAgentName('impl-1')).toEqual({ name: 'impl-1', sub: null });
     expect(splitAgentName('/x')).toEqual({ name: '/x', sub: null });
     const html = render(row({ agent: agent({ name: 'claude-code-7ae344/sub-aa204e5e', sessionLabel: 'tab 2' }) }));
-    expect(html).toContain('>claude-code-7ae344<');
+    expect(html).toContain('>claude-code</span><span class="shrink-0 whitespace-pre">-7ae344<');
     expect(html).toContain('font-mono text-[11px] text-muted">sub-aa204e5e · tab 2<');
     expect(html).toContain('aria-label="Open claude-code-7ae344/sub-aa204e5e"');
   });
@@ -107,5 +107,21 @@ describe('AgentRow', () => {
     expect(html).toContain('>Stop<');
     expect(html).toContain('[@media(hover:hover)]:group-hover:opacity-100');
     expect(html).toContain('class="text-xs text-muted">');
+  });
+
+  it('middle-ellipsizes long names so workers on one host stay distinct (head truncates, tail stays)', () => {
+    expect(splitNameTail('impl-1')).toEqual({ head: 'impl-1', tail: '' });
+    expect(splitNameTail('worker-buildbox-1')).toEqual({ head: 'worker-buildbox', tail: '-1' });
+    expect(splitNameTail('worker-a-very-long-hostname-gpu-runner-01-1')).toEqual({
+      head: 'worker-a-very-long-hostname-gpu-runner-01',
+      tail: '-1',
+    });
+    expect(splitNameTail('averyveryverylongname')).toEqual({ head: 'averyveryverylo', tail: 'ngname' });
+    expect(splitNameTail('worker-x-verylongsuffix')).toEqual({ head: 'worker-x-verylong', tail: 'suffix' });
+    const a = render(row({ agent: agent({ name: 'worker-buildbox-1' }) }));
+    const b = render(row({ agent: agent({ id: 'a2', name: 'worker-buildbox-2' }) }));
+    expect(a).toContain('<span class="truncate">worker-buildbox</span><span class="shrink-0 whitespace-pre">-1</span>');
+    expect(b).toContain('<span class="shrink-0 whitespace-pre">-2</span>');
+    expect(render(row())).toContain('<span class="truncate">impl-1</span></span>');
   });
 });

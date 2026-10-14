@@ -1,6 +1,6 @@
 import type { Query, QueryClient } from '@tanstack/react-query';
 import { isTaskOrphaned } from '@awm/shared';
-import type { Agent } from '@awm/shared';
+import type { Agent, Timeline, TimelineLane } from '@awm/shared';
 import { keys } from './keys';
 
 /**
@@ -83,17 +83,38 @@ export function patchAgentsIn<T>(data: T, agents: AgentMap): T {
   return walk(data) as T;
 }
 
+/** Root segment of the session-timeline queries (lanes carry the agent's `lastSeenAt` / `staleAt` by `agentId`). */
+const TIMELINE_ROOT: unknown = keys.timeline('')[0];
+
 /**
- * Copies the liveness of `agents` (a fresh agent list) into every cached task-row family, task detail, overview and
- * workers list. Queries that did not change are not touched; patched ones keep their `dataUpdatedAt`.
+ * A cached timeline with each agent lane's `lastSeenAt` / `staleAt` taken from the fresh agents (never rolled back),
+ * so the lane state stays current and an open bar keeps growing while the agent is live (`settleOpenSessions`).
+ * The same object when nothing changed.
+ */
+export function patchTimelineLanes<T extends Pick<Timeline, 'lanes'>>(timeline: T, agents: AgentMap): T {
+  if (!Array.isArray(timeline.lanes)) return timeline;
+  let lanes: TimelineLane[] | null = null;
+  timeline.lanes.forEach((lane, i) => {
+    const fresh = lane.agentId ? agents.get(lane.agentId) : undefined;
+    if (!fresh || (lane.lastSeenAt !== null && fresh.lastSeenAt < lane.lastSeenAt)) return;
+    if (fresh.lastSeenAt === lane.lastSeenAt && fresh.staleAt === lane.staleAt) return;
+    (lanes ??= [...timeline.lanes])[i] = { ...lane, lastSeenAt: fresh.lastSeenAt, staleAt: fresh.staleAt };
+  });
+  return lanes ? { ...timeline, lanes } : timeline;
+}
+
+/**
+ * Copies the liveness of `agents` (a fresh agent list) into every cached task-row family, task detail, overview,
+ * workers list and session timeline. Queries that did not change are not touched; patched ones keep their `dataUpdatedAt`.
  */
 export function patchAgentCaches(qc: QueryClient, agents: readonly Agent[]): void {
   if (agents.length === 0) return;
   const byId: AgentMap = new Map(agents.map((a) => [a.id, a]));
-  for (const query of qc.getQueryCache().findAll({ predicate: (q) => EMBEDDING_ROOTS.has(q.queryKey[0]) })) {
+  const cache = qc.getQueryCache();
+  for (const query of cache.findAll({ predicate: (q) => EMBEDDING_ROOTS.has(q.queryKey[0]) || q.queryKey[0] === TIMELINE_ROOT })) {
     const data = query.state.data;
-    if (data === undefined) continue;
-    const next = patchAgentsIn(data, byId);
+    if (data === undefined || data === null) continue;
+    const next = query.queryKey[0] === TIMELINE_ROOT ? patchTimelineLanes(data as Timeline, byId) : patchAgentsIn(data, byId);
     if (next !== data) qc.setQueryData(query.queryKey, next, { updatedAt: query.state.dataUpdatedAt });
   }
 }

@@ -14,9 +14,9 @@
 // old colour -> verify through the proxy -> prune. If the new colour never gets healthy the old one keeps serving.
 // Disk hygiene: before a build the free space of the repo and Docker data-root filesystems is checked. Under
 // AWM_DEPLOY_WARN_FREE_GB (default 10) it warns and prunes build cache older than 24 h and this project's dangling
-// images first; under AWM_DEPLOY_MIN_FREE_GB (default 3) it refuses to build (--skip-disk-check only warns). After a
-// successful deploy the previous image is tagged awm:previous (rollback) and this project's dangling images plus build
-// cache older than 7 days are pruned (--no-prune skips it). Images used by any container, running or stopped, are kept.
+// images first; under AWM_DEPLOY_MIN_FREE_GB (default 3) it refuses to build (--skip-disk-check only warns). Before the
+// build the image the active colour runs is tagged awm:previous (rollback); after a successful deploy this project's
+// dangling images plus build cache older than 7 days are pruned (--no-prune skips it). Tagged images are never pruned.
 // Dependency-free; works on Windows, Linux and macOS.
 
 import { spawnSync } from 'node:child_process';
@@ -290,14 +290,23 @@ function containerImage(service) {
   return r.status === 0 ? r.stdout.trim() : '';
 }
 
-/** After a successful deploy: tag the image the old colour ran as awm:previous, then prune. Never fails the deploy. */
-function afterDeploy(oldImage) {
-  const realBoard = !opts.project || opts.project === DEFAULT_PROJECT; // a test stack never moves the rollback tag
-  const newImage = opts.dryRun ? '' : imageId();
-  if (realBoard && oldImage && oldImage !== newImage) {
-    docker(['tag', oldImage, PREVIOUS_TAG], { allowFail: true });
-    log(`previous image kept for rollback as ${PREVIOUS_TAG}`);
+/**
+ * Before the build: tag the image the old colour runs as awm:previous (rollback). It has to happen before the build
+ * moves awm:local: with the containerd image store an image that loses its last tag is gone as an image right away,
+ * even while a container still runs from it. Real board only (a -p test stack never moves the tag); never fails.
+ */
+function tagPrevious(old) {
+  if (!old || (opts.project && opts.project !== DEFAULT_PROJECT)) return;
+  const image = containerImage(old);
+  if (!image) return;
+  if (!opts.dryRun && docker(['image', 'inspect', image], { mutating: false, allowFail: true }).status !== 0) {
+    return log(`the image ${old} runs is no longer tagged, ${PREVIOUS_TAG} not moved`);
   }
+  if (docker(['tag', image, PREVIOUS_TAG], { allowFail: true }).status === 0) log(`${old}'s image kept for rollback as ${PREVIOUS_TAG}`);
+}
+
+/** After a successful deploy: prune dangling images of this project and old build cache. Never fails the deploy. */
+function afterDeploy() {
   if (!opts.prune) return log('skipping prune (--no-prune)');
   prune('168h');
   const free = diskFree();
@@ -379,9 +388,8 @@ async function main() {
   const next = old === 'awm-blue' ? 'awm-green' : 'awm-blue';
   log(old ? `active colour: ${old}, deploying to ${next}` : `no colour running, starting ${next}`);
 
-  // the image the old colour runs, read before the build retags awm:local
-  const oldImage = old ? containerImage(old) : '';
   if (opts.build || opts.proxy) checkDiskSpace();
+  if (opts.build) tagPrevious(old);
   if (opts.build) compose(['build', 'awm-blue'], { inherit: true });
   else log('skipping build (--no-build)');
   // the proxy image bakes in deploy/Caddyfile; build it when asked (--proxy) or when it does not exist yet
@@ -412,7 +420,7 @@ async function main() {
   }
 
   await verify(next);
-  afterDeploy(oldImage);
+  afterDeploy();
   const secs = ((Date.now() - started) / 1000).toFixed(1);
   log(`done: ${legacy ? LEGACY_CONTAINER : (old ?? 'none')} -> ${next}, image ${imageId()}, ${secs} s`);
 }
