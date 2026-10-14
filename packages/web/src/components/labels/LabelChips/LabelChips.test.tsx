@@ -12,6 +12,9 @@ describe('LabelChips', () => {
     expect(html).not.toContain('aria-label="Label: d"');
     expect(html).toContain('>+2<');
     expect(html).toContain('data-tip="d, e"');
+    expect(html).toContain('aria-label="2 more labels"');
+    expect(html).toContain('bg-chip text-fg-body');
+    expect(html).not.toContain('font-mono');
     expect(html).not.toContain('font-semibold');
     expect(html).not.toContain('shadow-');
     expect(html).not.toContain('<svg');

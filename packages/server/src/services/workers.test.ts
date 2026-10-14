@@ -345,6 +345,24 @@ describe('workers service: exit code, task key and recent runs', () => {
     expect(after!.currentRun!.taskKey).toBeNull();
     expect(after!.recentRuns[0]!.taskKey).toBeNull();
   });
+
+  it('the recentRuns query reads idx_worker_runs_finished (no scan of worker_runs, no temp sort)', () => {
+    const { agentId, task } = setup();
+    runOnce(agentId, task.id, 'interrupted');
+    const prepare = vi.spyOn(sqlite, 'prepare');
+    svc.workers.list();
+    const recent = prepare.mock.calls
+      .map(([q]) => String(q))
+      .find((q) => /"outcome" is not null/i.test(q) && /\blimit\b/i.test(q));
+    prepare.mockRestore();
+    expect(recent).toBeDefined();
+    const plan = (sqlite.prepare(`EXPLAIN QUERY PLAN ${recent}`).all(agentId, 5) as Array<{ detail: string }>)
+      .map((r) => r.detail)
+      .join('\n');
+    expect(plan).toMatch(/SEARCH (worker_runs|"worker_runs") USING INDEX idx_worker_runs_finished \(agent_id=\?\)/);
+    expect(plan).not.toMatch(/SCAN (worker_runs|"worker_runs")/);
+    expect(plan).not.toContain('TEMP B-TREE');
+  });
 });
 
 describe('workers service: lease (stale sweep)', () => {

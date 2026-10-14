@@ -31,14 +31,14 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  */
 export function GraphToolbar({ milestones, milestone, onMilestoneChange, showDone, onShowDoneChange, showRelations = true, onShowRelationsChange, hasRelations = false, counts }: GraphToolbarProps) {
   const options = [
-    { value: '', label: 'Milestone: all' },
-    { value: 'none', label: 'Milestone: none' },
-    ...milestones.map((m) => ({ value: m.id, label: `Milestone: ${m.name}` })),
+    { value: '', label: 'all' },
+    { value: 'none', label: 'none' },
+    ...milestones.map((m) => ({ value: m.id, label: m.name })),
   ];
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Select aria-label="Milestone" variant="button" fit="content" className="py-1.5 text-xs" value={milestone} onValueChange={onMilestoneChange} options={options} />
+        <Select aria-label="Milestone" triggerPrefix="Milestone: " variant="button" fit="content" className="py-1.5 text-xs" value={milestone} onValueChange={onMilestoneChange} options={options} />
         <Toggle pressed={showDone} onPressedChange={onShowDoneChange} className={cn(TOGGLE, showDone && TOGGLE_ON)}>
           Show done
         </Toggle>

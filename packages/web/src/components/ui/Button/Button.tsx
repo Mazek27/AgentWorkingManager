@@ -20,6 +20,8 @@ const buttonCva = cva('', {
       purple: `${base} min-h-9 bg-purple-text px-3.5 py-2 text-sm font-semibold text-white hover:opacity-90`,
       /** `btnGhostPurple`: "Answer", "Answer in Inbox". */
       ghostPurple: `${base} border border-purple-border bg-surface px-3 py-[7px] text-[13px] font-semibold text-purple-text hover:bg-purple-panel`,
+      /** Borderless, transparent until hovered; an `aria-pressed` toggle (For / Against on a decision) keeps the hover fill, weight 600. */
+      ghost: `${base} px-3 py-[7px] text-[13px] text-fg-body hover:bg-bg hover:text-fg aria-pressed:bg-bg aria-pressed:font-semibold aria-pressed:text-fg`,
       /** `btnLink`: link-styled header action ("Edit", "Show all"); no box. */
       link: 'inline-flex items-center gap-1 text-[13px] text-accent-text underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50',
       /** `btnIcon`: 28px icon button (sidebar footer). */
@@ -33,6 +35,8 @@ const buttonCva = cva('', {
       sm: 'min-h-0 px-3 py-1.5',
       /** Inline row actions (`padding 2px 8px; 12px`). */
       xs: 'min-h-0 px-2 py-0.5 text-xs',
+      /** Page-action buttons (New project / New task, mockup V07): 28px tall = 20px line + 2 x 4px padding. */
+      compact: 'min-h-7 px-3 py-1 text-[13px] leading-5',
       /** Page actions: 40px tall (`primary` + `lg` = `btnPrimaryLg`). */
       lg: 'min-h-10 px-4 py-[9px]',
     },
