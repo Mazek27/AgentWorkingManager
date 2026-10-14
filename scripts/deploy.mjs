@@ -2,6 +2,7 @@
 // Zero-downtime update of the AWM board container (blue/green behind the Caddy proxy).
 //
 //   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm]
+//                           [--no-prune] [--skip-disk-check]
 //
 // --llm starts/updates ONLY the optional GPU LLM service (Ollama, compose profile `gpu`) and waits until it is healthy
 // and the embedding model (AWM_EMBED_MODEL, default bge-m3) is pulled; no blue/green, backup or proxy. Honours
@@ -10,11 +11,16 @@
 // Run from the repo root. Honours AWM_PORT and AWM_VOLUME (see docker-compose.yml); --project maps to
 // `docker compose -p` (a throwaway test project, e.g. `-p awm-zdtest` with AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data).
 // Flow: build -> backup -> start the idle colour -> wait healthy -> make sure the proxy runs -> stop (drain) the
-// old colour -> verify through the proxy. If the new colour never gets healthy the old one keeps serving.
+// old colour -> verify through the proxy -> prune. If the new colour never gets healthy the old one keeps serving.
+// Disk hygiene: before a build the free space of the repo and Docker data-root filesystems is checked. Under
+// AWM_DEPLOY_WARN_FREE_GB (default 10) it warns and prunes build cache older than 24 h and this project's dangling
+// images first; under AWM_DEPLOY_MIN_FREE_GB (default 3) it refuses to build (--skip-disk-check only warns). After a
+// successful deploy the previous image is tagged awm:previous (rollback) and this project's dangling images plus build
+// cache older than 7 days are pruned (--no-prune skips it). Images used by any container, running or stopped, are kept.
 // Dependency-free; works on Windows, Linux and macOS.
 
 import { spawnSync } from 'node:child_process';
-import { fstatSync } from 'node:fs';
+import { fstatSync, statfsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +31,11 @@ const STOP_TIMEOUT_S = 40;
 const LLM_SERVICE = 'llm';
 const LLM_HEALTHY_TIMEOUT_MS = 180_000; // first start: image just built, GPU runtime init
 const CLI = 'packages/server/dist/cli.js';
+const DEFAULT_PROJECT = 'agentworkingmanager'; // pinned `name:` in docker-compose.yml
+const PREVIOUS_TAG = 'awm:previous';
+const GB = 1024 ** 3;
+const minFreeGb = Number(process.env.AWM_DEPLOY_MIN_FREE_GB || 3);
+const warnFreeGb = Number(process.env.AWM_DEPLOY_WARN_FREE_GB || 10);
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const opts = parseArgs(process.argv.slice(2));
@@ -40,7 +51,7 @@ const log = (msg) => console.log(`[deploy] ${msg}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { project: '', build: true, backup: true, dryRun: false, migrateLegacy: false, proxy: false, llm: false };
+  const o = { project: '', build: true, backup: true, dryRun: false, migrateLegacy: false, proxy: false, llm: false, prune: true, diskCheck: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--project' || a === '-p') o.project = argv[++i] ?? usage('--project needs a name');
@@ -50,6 +61,8 @@ function parseArgs(argv) {
     else if (a === '--migrate-legacy') o.migrateLegacy = true;
     else if (a === '--proxy') o.proxy = true;
     else if (a === '--llm') o.llm = true;
+    else if (a === '--no-prune') o.prune = false;
+    else if (a === '--skip-disk-check') o.diskCheck = false;
     else usage(`unknown argument ${a}`);
   }
   return o;
@@ -57,7 +70,9 @@ function parseArgs(argv) {
 
 function usage(msg) {
   console.error(`[deploy] ${msg}`);
-  console.error('usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm]');
+  console.error(
+    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm] [--no-prune] [--skip-disk-check]',
+  );
   process.exit(2);
 }
 
@@ -209,6 +224,86 @@ function imageId() {
   return docker(['image', 'inspect', 'awm:local', '-f', '{{.Id}}'], { mutating: false, allowFail: true }).stdout.trim() || '?';
 }
 
+/** Bytes available on the filesystem holding `path` (the nearest existing, reachable ancestor), or null. */
+function freeBytesAt(path) {
+  let p = resolve(path);
+  for (;;) {
+    try {
+      const st = statfsSync(p);
+      return Number(st.bavail) * Number(st.bsize);
+    } catch {
+      const up = dirname(p);
+      if (up === p) return null;
+      p = up;
+    }
+  }
+}
+
+/** Lowest free space of the repo (build context) and the Docker data root, with a label for the log. Non-mutating. */
+function diskFree() {
+  const r = docker(['info', '--format', '{{.DockerRootDir}}'], { mutating: false, allowFail: true });
+  const dockerRoot = r.status === 0 ? r.stdout.trim() : '';
+  const where = [['repo', repoRoot], ...(dockerRoot ? [['docker root', dockerRoot]] : [])];
+  let min = null;
+  for (const [label, path] of where) {
+    const bytes = freeBytesAt(path);
+    if (bytes !== null && (min === null || bytes < min.bytes)) min = { bytes, label, path };
+  }
+  return min;
+}
+
+const fmtGb = (bytes) => `${(bytes / GB).toFixed(1)} GB`;
+const projectLabel = () => `label=com.docker.compose.project=${opts.project || DEFAULT_PROJECT}`;
+
+/** Removes this project's dangling images (never one a container, running or stopped, still uses) and old build cache. */
+function prune(cacheAge) {
+  docker(['image', 'prune', '-f', '--filter', projectLabel()], { inherit: true, allowFail: true });
+  docker(['builder', 'prune', '-f', '--filter', `until=${cacheAge}`], { inherit: true, allowFail: true });
+}
+
+/**
+ * Before a build: warns and prunes under AWM_DEPLOY_WARN_FREE_GB, refuses under AWM_DEPLOY_MIN_FREE_GB (unless
+ * --skip-disk-check). A full disk truncates files and fails the build half way, so it is cheaper to stop here.
+ */
+function checkDiskSpace() {
+  let free = diskFree();
+  if (!free) return log('WARNING: cannot read the free disk space, skipping the disk check');
+  const report = () => `${fmtGb(free.bytes)} free on the ${free.label} filesystem (${free.path})`;
+  if (free.bytes >= warnFreeGb * GB) return log(`disk: ${report()}`);
+  log(`WARNING: disk: only ${report()}, under ${warnFreeGb} GB; pruning dangling images and build cache older than 24 h`);
+  prune('24h');
+  free = diskFree() ?? free;
+  if (free.bytes >= minFreeGb * GB) return log(`disk: ${report()} after pruning`);
+  const hint =
+    'free space first: `docker builder prune -f`, `docker image prune -f`, `docker system df`, stale git worktrees ' +
+    '(`git worktree list` / `git worktree prune`); see README "Disk space"';
+  if (opts.dryRun) return log(`(dry-run) would refuse to build: ${report()}, under ${minFreeGb} GB; ${hint}`);
+  if (!opts.diskCheck) return log(`WARNING: ${report()}, under ${minFreeGb} GB; building anyway (--skip-disk-check)`);
+  fail(`only ${report()}, under ${minFreeGb} GB (AWM_DEPLOY_MIN_FREE_GB); ${hint}. Override with --skip-disk-check`);
+}
+
+/** Image id a service container (running or stopped) was created from, or ''. Non-mutating. */
+function containerImage(service) {
+  const id = containerId(service);
+  if (!id) return '';
+  const r = docker(['inspect', '-f', '{{.Image}}', id], { mutating: false, allowFail: true });
+  return r.status === 0 ? r.stdout.trim() : '';
+}
+
+/** After a successful deploy: tag the image the old colour ran as awm:previous, then prune. Never fails the deploy. */
+function afterDeploy(oldImage) {
+  const realBoard = !opts.project || opts.project === DEFAULT_PROJECT; // a test stack never moves the rollback tag
+  const newImage = opts.dryRun ? '' : imageId();
+  if (realBoard && oldImage && oldImage !== newImage) {
+    docker(['tag', oldImage, PREVIOUS_TAG], { allowFail: true });
+    log(`previous image kept for rollback as ${PREVIOUS_TAG}`);
+  }
+  if (!opts.prune) return log('skipping prune (--no-prune)');
+  prune('168h');
+  const free = diskFree();
+  if (free && !opts.dryRun) log(`disk: ${fmtGb(free.bytes)} free on the ${free.label} filesystem after pruning`);
+}
+
 /** Fails early when the docker daemon has no nvidia runtime. Non-mutating (also runs under --dry-run); a failing `docker info` only warns. */
 function checkNvidiaRuntime() {
   const r = docker(['info', '--format', '{{json .Runtimes}}'], { mutating: false, allowFail: true });
@@ -254,6 +349,7 @@ async function deployLlm() {
   const skipModel = model === '' || model.toLowerCase() === 'none';
   log(`llm: project ${opts.project || '(from docker-compose.yml)'}, model ${skipModel ? '(none)' : model}${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}${opts.dryRun ? ', DRY RUN' : ''}`);
   checkNvidiaRuntime();
+  if (opts.build) checkDiskSpace();
   if (opts.build) compose(['build', LLM_SERVICE], { inherit: true });
   else log('skipping build (--no-build)');
   // no --force-recreate: compose recreates only when the image or config changed; --no-deps keeps awm/proxy untouched
@@ -283,6 +379,9 @@ async function main() {
   const next = old === 'awm-blue' ? 'awm-green' : 'awm-blue';
   log(old ? `active colour: ${old}, deploying to ${next}` : `no colour running, starting ${next}`);
 
+  // the image the old colour runs, read before the build retags awm:local
+  const oldImage = old ? containerImage(old) : '';
+  if (opts.build || opts.proxy) checkDiskSpace();
   if (opts.build) compose(['build', 'awm-blue'], { inherit: true });
   else log('skipping build (--no-build)');
   // the proxy image bakes in deploy/Caddyfile; build it when asked (--proxy) or when it does not exist yet
@@ -313,6 +412,7 @@ async function main() {
   }
 
   await verify(next);
+  afterDeploy(oldImage);
   const secs = ((Date.now() - started) / 1000).toFixed(1);
   log(`done: ${legacy ? LEGACY_CONTAINER : (old ?? 'none')} -> ${next}, image ${imageId()}, ${secs} s`);
 }

@@ -427,7 +427,7 @@ describe('tasks', () => {
     expect(types).toEqual(['subtask.created', 'subtask.created', 'task.created']);
     const created = t.activity.find((a) => a.type === 'task.created');
     expect(created).toMatchObject({ agentId: agent.id, agentName: 'alice', payload: { title: 'Build', subtaskCount: 2 } });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id, status: 'todo' });
     expect(events).toContainEqual({ type: 'activity.added', projectId: project.id, taskId: t.id });
     // subtask.created rows are written without their own events: one activity.added (task.created) per create.
     expect(events.filter((e) => e.type === 'activity.added')).toEqual([
@@ -961,7 +961,7 @@ describe('tasks.claim/release', () => {
     });
     expect(acts.find((x) => x.type === 'task.status_changed')?.payload).toEqual({ from: 'todo', to: 'in_progress' });
     expect(events.filter((e) => e.type === 'task.changed')).toEqual([
-      { type: 'task.changed', projectId: project.id, taskId: task.id },
+      { type: 'task.changed', projectId: project.id, taskId: task.id, status: 'in_progress', from: 'todo' },
     ]);
   });
 
@@ -1049,7 +1049,7 @@ describe('tasks.claim/release', () => {
     expect(acts.map((x) => x.type).sort()).toEqual(['note.added', 'task.released', 'task.status_changed']);
     expect(acts.find((x) => x.type === 'task.released')?.payload).toEqual({ statusFrom: 'in_progress', statusTo: 'todo' });
     expect(events.filter((e) => e.type === 'task.changed')).toEqual([
-      { type: 'task.changed', projectId: project.id, taskId: task.id },
+      { type: 'task.changed', projectId: project.id, taskId: task.id, status: 'todo', from: 'in_progress' },
     ]);
 
     const blocked = svc.tasks.create({ projectId: project.id, title: 'b', agentId: a.id, status: 'blocked' });
@@ -1177,7 +1177,7 @@ describe('task dependencies', () => {
   it('isReady flips when a prerequisite becomes done or is reopened; emits task.changed for dependents', () => {
     const { project, a } = setup();
     const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [a.id] });
-    const dependentChanged = { type: 'task.changed', projectId: project.id, taskId: c.id };
+    const dependentChanged = { type: 'task.changed', projectId: project.id, taskId: c.id, status: 'todo' };
     events.length = 0;
     svc.tasks.update(a.id, { status: 'done' });
     expect(svc.tasks.get(c.id)?.isReady).toBe(true);
@@ -1244,7 +1244,7 @@ describe('task dependencies', () => {
     svc.tasks.delete(a.id);
     expect(svc.tasks.get(c.id)).toMatchObject({ blockedBy: [], isReady: true, blockedByTasks: [] });
     expect(depActs(c.id)).toHaveLength(actsBefore);
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: c.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: c.id, status: 'todo' });
     expect(edgeCount()).toBe(1);
     // Replacing blockedBy touches only the live edges; a deleted task cannot become a prerequisite.
     svc.tasks.update(c.id, { blockedBy: [b.id] });
@@ -2156,7 +2156,7 @@ describe('tasks.summary', () => {
       payload: { changed: 'Did it', files: ['a.ts'], remaining: 'tests' },
     });
     expect(svc.tasks.get(task.id)!.summary).toEqual(d.summary);
-    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id, status: 'todo' });
   });
 
   it('normalises files (trim, dedupe) and rejects invalid input (empty changed, >50 files, >2000 chars)', () => {
@@ -2319,7 +2319,7 @@ describe('links', () => {
       subtaskId: null,
       payload: { subtaskId: null, added: { files: ['c.ts'], commits: [] }, removed: { files: [], commits: [] } },
     });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id, status: 'todo' });
   });
 
   it('add on a subtask updates the subtask, bumps the task and emits subtask.changed + task.changed', () => {
@@ -2336,7 +2336,7 @@ describe('links', () => {
     expect(d.status).toBe('todo');
     expect(linkActivity(task.id)[0]).toMatchObject({ subtaskId: sub.id, payload: { subtaskId: sub.id } });
     expect(events).toContainEqual({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: sub.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id, status: 'todo' });
   });
 
   it('normalises paths: backslashes, ./ prefix, absolute paths under rootPath become relative (case-insensitive drive)', () => {
@@ -3002,7 +3002,7 @@ describe('milestones', () => {
       milestoneId: { from: null, to: v2.id },
       before: { milestoneId: null },
     });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: c.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: c.id, status: 'todo' });
     expect(titles({ milestone: v2.id })).toEqual(['A', 'C']);
     expect(titles({ milestone: 'none' })).toEqual(['B']);
     // `milestone` (name) wins over `milestoneId` when both are given.
@@ -3432,7 +3432,7 @@ describe('archiving', () => {
     const d = svc.tasks.update(t.id, { archived: true });
     expect(d.archivedAt).not.toBeNull();
     expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'task.archived', payload: { auto: false }, agentId: null });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: t.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: t.id, status: 'done' });
     expect(events).toContainEqual({ type: 'activity.added', projectId: p.id, taskId: t.id });
     // Same value again: no-op.
     const before = types(t.id).length;
@@ -3659,7 +3659,7 @@ describe('tasks.move', () => {
       agentId: null,
       payload: { changed: ['position'], from: 1, to: 3 },
     });
-    expect(events.filter((e) => e.type === 'task.changed')).toEqual([{ type: 'task.changed', projectId: p.id, taskId: ts[0].id }]);
+    expect(events.filter((e) => e.type === 'task.changed')).toEqual([{ type: 'task.changed', projectId: p.id, taskId: ts[0].id, status: 'todo' }]);
     // Renumbered siblings get no activity.
     expect(svc.activity.listForTask(ts[1].id, 50).map((a) => a.type)).toEqual(['task.created']);
   });
@@ -4350,7 +4350,7 @@ describe('soft delete', () => {
     expect(sqlite.prepare('SELECT COUNT(*) FROM subtasks WHERE task_id = ?').pluck().get(t.id)).toBe(2);
     const acts = svc.activity.listForProject(project.id, 50).filter((a) => a.taskId === t.id);
     expect(acts.map((a) => a.type)).toEqual(expect.arrayContaining(['task.deleted', 'task.created', 'subtask.created']));
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id, status: 'todo' });
   });
 
   it('mutations on a deleted task throw NotFoundError with the restore hint', () => {
@@ -4382,7 +4382,7 @@ describe('soft delete', () => {
     expect(restored).toMatchObject({ deletedAt: null, status: 'in_progress', notes: 'keep me', assignedAgentId: agent.id });
     expect(restored.subtasks.map((s) => s.title)).toEqual(['a', 'b']);
     expect(restored.activity[0]).toMatchObject({ type: 'task.restored', payload: { title: 'Doomed' }, agentId: null });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id, status: 'in_progress' });
     expect(svc.tasks.list(project.id).map((x) => x.title)).toEqual(['Doomed', 'Other']);
   });
 
@@ -4735,5 +4735,31 @@ describe('priority and WIP', () => {
     svc.projects.update(p.id, { wipLimit: 3 });
     const updates = svc.activity.listForProject(p.id, 10).filter((a) => a.type === 'project.updated');
     expect(updates.map((a) => a.payload)).toEqual([{ changed: ['wipLimit'] }]);
+  });
+});
+
+describe('task.changed carries status / from (CONTRACT "Events")', () => {
+  it('a status change sends the new status and the old one; other changes send the status only', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const t = svc.tasks.create({ projectId: p.id, title: 'T' });
+    events.length = 0;
+    svc.tasks.update(t.id, { status: 'blocked' });
+    expect(events.filter((e) => e.type === 'task.changed')).toEqual([
+      { type: 'task.changed', projectId: p.id, taskId: t.id, status: 'blocked', from: 'todo' },
+    ]);
+    events.length = 0;
+    svc.tasks.update(t.id, { title: 'Renamed' });
+    expect(events.filter((e) => e.type === 'task.changed')).toEqual([{ type: 'task.changed', projectId: p.id, taskId: t.id, status: 'blocked' }]);
+  });
+
+  it('a move to another column sends both statuses; the parent gets its own status', () => {
+    const p = svc.projects.create({ name: 'demo' });
+    const parent = svc.tasks.create({ projectId: p.id, title: 'Epic', status: 'in_progress' });
+    const t = svc.tasks.create({ projectId: p.id, title: 'T', parentId: parent.id });
+    events.length = 0;
+    svc.tasks.move(t.id, { status: 'done', beforeId: null });
+    const changed = events.filter((e) => e.type === 'task.changed');
+    expect(changed).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: t.id, status: 'done', from: 'todo' });
+    expect(changed).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: parent.id, status: 'in_progress' });
   });
 });
