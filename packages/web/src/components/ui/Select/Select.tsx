@@ -37,7 +37,7 @@ export function selectTriggerVariants(opts: { variant?: SelectVariant; size?: In
     size,
     className: cn(
       'flex items-center justify-between gap-2 text-left data-[placeholder]:text-muted disabled:cursor-not-allowed disabled:opacity-50',
-      size === 'sm' && NATIVE_13PX_LEADING,
+      size === 'sm' && cn(NATIVE_13PX_LEADING, 'py-[5.5px]'), // 5.5+19+5.5 + 2 border = 32px (mockups)
       className,
     ),
   });
