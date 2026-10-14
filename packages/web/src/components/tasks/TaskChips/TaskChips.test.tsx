@@ -50,7 +50,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   blockedBy: [],
   isReady: true,
   hasNotes: false,
-  hasHandoff: false,
+  hasHandoff: true,
   orphaned: false,
   openQuestions: 0,
   prCount: 0,
@@ -234,6 +234,13 @@ describe('TaskChips', () => {
     expect(render(task({ status: 'done', subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 } }))).toBe(
       '',
     );
+  });
+
+  it('flags a done task without a handoff summary only', () => {
+    expect(render(task({ status: 'done', hasHandoff: false }))).toContain('no handoff');
+    expect(render(task({ status: 'done', hasHandoff: false }))).toContain('data-tip="Done without a handoff summary"');
+    expect(render(task({ status: 'done', hasHandoff: true }))).not.toContain('no handoff');
+    expect(render(task({ status: 'in_progress', hasHandoff: false }))).not.toContain('no handoff');
   });
 
   it('shows "Epic d/t" for a task with child tasks', () => {
