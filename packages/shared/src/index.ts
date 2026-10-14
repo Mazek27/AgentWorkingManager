@@ -4371,7 +4371,7 @@ export type CreatedTaskRef = z.infer<typeof CreatedTaskRefSchema>;
 /** Bulk create result: one entry per input item, in input order. */
 export const CreateTasksResultSchema = z.object({
   tasks: z.array(CreatedTaskRefSchema),
-  /** MCP only: new steps without a `model` (CONTRACT "Subtask model"); absent when none. */
+  /** New steps without a `model` (CONTRACT "Subtask model"); absent when none. */
   modelWarning: z.string().optional(),
 });
 export type CreateTasksResult = z.infer<typeof CreateTasksResultSchema>;
