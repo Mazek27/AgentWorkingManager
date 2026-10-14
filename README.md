@@ -173,6 +173,8 @@ awm task claim   <id>                                     [--project <name|id>] 
 awm task release <id> [--note <text>]                     [--project <name|id>] [--url <url>] [--agent <id>]
 awm task done    <id> [--note <text>]                     [--project <name|id>] [--url <url>] [--agent <id>]
 awm task note    <id> <text|-> [--subtask <subtaskId>]    [--project <name|id>] [--url <url>] [--agent <id>]
+awm task import  <file> [--format awm-json|csv|trello] [--map ...] [--status-map ...] [--skip-duplicates] [--preserve-timestamps] [--map-assignees] [--dry-run]   [--project <name|id>] [--url <url>]
+awm task migrate <url> <project> [--remote-token <t>] [--scope all|open|done] [--no-archived] [--no-documents] [--skip-duplicates] [--preserve-timestamps] [--map-assignees] [--dry-run]   [--project <name|id>] [--url <url>]
 awm status       [--json] [--verbose]                     [--project <name|id>] [--url <url>]
 awm worker   [--project <name|id>] [--label <name>] [--root <dir>] [--base <branch>] [--concurrency <n>] [--model <m>] [--permission-mode <mode>] [--allowed-tools <l>] [--disallowed-tools <l>] [--max-turns <n>] [--max-budget-usd <usd>] [--max-attempts <n>] [--step-timeout <min>] [--run-timeout <min>] [--poll <sec>] [--pr github|none] [--setup <cmd>] [--plugin-dir <dir>] [--once] [--dry-run] [--set-review-gate] [--url <url>] [--token <t>]
 awm --version
@@ -488,6 +490,15 @@ The project's **Metrics** tab (`/projects/:id/metrics`) answers "how long did th
 The project's **Timeline** tab (`/projects/:id/timeline`, or `t` from the Board / List) is a Gantt-style view of who worked when: one lane per agent (plus a muted "You (UI)" lane), one bar per session (same 30-minute gap rule), a now line, live bars that keep growing, and diamonds where a task went done / blocked or a question was asked. Hover, focus or tap a bar to see the tasks it touched; pick 6 h / 24 h / 7 d / 30 d (keys 1-4). Bars reflect writes only (read-only calls are not logged). It is backed by `GET /api/projects/:id/timeline?from=&to=&gapMin=` (see [docs/CONTRACT.md](docs/CONTRACT.md#session-timeline)). Below the chart, the **Time travel** slider opens the board as it was at a chosen moment (`/projects/:id?at=<time>`, read only) with an option to restore it (see "Backup & restore").
 
 **Export and import tasks** in the project's Settings tab (Data): download every task as JSON (restorable) or CSV (scope all / open / done, archived and documents optional), and import tasks from an AWM JSON export, a Trello board JSON or a CSV (Jira, Asana, Trello or any spreadsheet) with column mapping and a dry-run preview before anything is written (`GET /api/projects/:id/export/tasks`, `POST /api/projects/:id/import`; see [docs/CONTRACT.md](docs/CONTRACT.md)).
+
+**Migrate a project from another AWM** (another computer's board) in one call: the target server pulls the export itself and imports it. On the target machine, in the destination project's directory:
+
+```bash
+awm task migrate http://192.168.1.20:4000 "My Project" --preserve-timestamps --map-assignees --dry-run   # preview
+awm task migrate http://192.168.1.20:4000 "My Project" --preserve-timestamps --map-assignees             # import
+```
+
+`--remote-token` (or `AWM_REMOTE_TOKEN`) is the other board's token when it has one. `--preserve-timestamps` keeps the original creation and completion times (Metrics and the changelog stay true); `--map-assignees` assigns open tasks to agents of the destination project that have the same name as on the source. Same thing over REST: `POST /api/projects/:id/import/remote {url, token?, project, dryRun, options: {preserveTimestamps, mapAssignees}}` (both options also work on `POST /api/projects/:id/import` and `awm task import`). The remote may be any LAN or loopback address; see [docs/CONTRACT.md](docs/CONTRACT.md#remote-import) for the rules and what is not carried over (agents, questions, settings, activity beyond creation / completion).
 
 **Export changelog** in the project's Settings tab turns done tasks (archived ones included) into a Markdown changelog / release notes: pick an optional date range (UTC days) and whether to list done subtasks, check the preview, then Copy or Download `.md`. Each entry is the task title, the completing agent, and its handoff summary (`changed`), else its last note. The same output comes from `awm export` and `GET /api/projects/:id/export?format=json|md&since=&until=&includeSubtasks=&includeArchived=` (see [docs/CONTRACT.md](docs/CONTRACT.md#changelog-export)).
 

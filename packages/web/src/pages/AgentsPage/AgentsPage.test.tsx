@@ -177,6 +177,7 @@ describe('AgentsPage', () => {
       startedAt: iso(60_000),
       stoppedAt: null,
       currentRun: null,
+      recentRuns: [],
     } satisfies Worker;
     qc.setQueryData(keys.workers(undefined, true), [w]);
     const html = renderToStaticMarkup(
