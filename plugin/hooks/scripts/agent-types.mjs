@@ -12,6 +12,13 @@
  */
 export const LIGHT_AGENT_TYPES = Object.freeze(['awm:inbox-digest', 'awm:test-runner', 'awm:board-review']);
 
+/**
+ * Delegate agents: always started with an `AWM-Delegate:` first line naming their AWM task (their agent definitions
+ * say so). When SubagentStart cannot match such a start to its Agent call, it must not invent a subtask on the
+ * session's task; the subagent reads its task from its own prompt instead.
+ */
+export const DELEGATE_AGENT_TYPES = Object.freeze(['awm:implementer', 'awm:orchestrator']);
+
 /** The light agent that works with the parent's agentId (the inbox belongs to the parent). */
 export const INBOX_DIGEST_AGENT_TYPE = 'awm:inbox-digest';
 
@@ -49,6 +56,11 @@ export function sameAgentType(type, canonical) {
 /** The canonical light agent type (`awm:inbox-digest` / `awm:test-runner`) that `type` names, else null. */
 export function lightAgentType(type) {
   return LIGHT_AGENT_TYPES.find((t) => sameAgentType(type, t)) || null;
+}
+
+/** True when `type` names a delegate agent (`awm:implementer` / `awm:orchestrator`), tolerant like lightAgentType. */
+export function isDelegateAgentType(type) {
+  return DELEGATE_AGENT_TYPES.some((t) => sameAgentType(type, t));
 }
 
 /** Default for `inboxDigestMin` in .claude/awm.json: more unread messages than this suggest the digest agent. */
