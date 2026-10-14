@@ -31,7 +31,8 @@ describe('CommitsPrsSection', () => {
   it('shows subject, author and time when meta exists', () => {
     const html = renderStatic(<CommitsPrsSection task={withMeta([meta({})])} />);
     expect(html).toContain('data-tip="Fix the thing">Fix the thing</span>');
-    expect(html).toContain('Ann · 3h');
+    // The author hides on phones (max-sm:hidden), the age stays.
+    expect(html).toContain('<span class="max-sm:hidden">Ann · </span>3h');
   });
 
   it('stays sha-only without meta, subject or with an error-only row', () => {
