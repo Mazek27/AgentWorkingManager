@@ -62,7 +62,7 @@ function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, p
                   strokeDasharray={r.kind === 'duplicates' ? '1 3' : '4 3'}
                   strokeLinecap={r.kind === 'duplicates' ? 'round' : undefined}
                   markerEnd={r.kind === 'duplicates' ? `url(#${ARROW})` : undefined}
-                  className="stroke-dot-idle"
+                  className="stroke-muted"
                 />
               ))}
             </g>
