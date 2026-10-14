@@ -475,6 +475,9 @@ describe('tasks', () => {
     const list = svc.tasks.list(project.id);
     expect(Object.fromEntries(list.map((t) => [t.title, t.hasHandoff]))).toEqual({ Done: true, Open: false });
     expect(svc.tasks.page(project.id, { limit: 10 }).items.map((t) => t.hasHandoff)).toEqual([true, false]);
+    // The detail carries it too (the inbox QuestionDetail's TaskChipsCard reads it from GET /api/tasks/:id).
+    expect(svc.tasks.get(done.id)).toMatchObject({ hasHandoff: true });
+    expect(svc.tasks.get(list.find((t) => t.title === 'Open')!.id)).toMatchObject({ hasHandoff: false });
 
     svc.tasks.delete(done.id, {});
     expect(svc.tasks.trash(project.id).tasks[0]).toMatchObject({ id: done.id, hasHandoff: true });
