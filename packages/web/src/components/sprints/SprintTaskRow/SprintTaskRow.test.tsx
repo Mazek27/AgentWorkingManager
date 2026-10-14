@@ -1,5 +1,6 @@
 import type { TaskWithCounts } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
+import { statusLabel } from '@/lib/tasks/status';
 import { renderStatic } from '@/test/renderStatic';
 import { SprintTaskRow } from './SprintTaskRow';
 
@@ -33,5 +34,15 @@ describe('SprintTaskRow', () => {
   it('no unestimated alert with an estimate or on done tasks', () => {
     expect(renderStatic(<ul><SprintTaskRow task={task({ estimate: 'S' })} /></ul>)).not.toContain('>unestimated<');
     expect(renderStatic(<ul><SprintTaskRow task={task({ status: 'done' })} /></ul>)).not.toContain('>unestimated<');
+  });
+
+  it('puts the status in the State slot: priority, status, then the estimate', () => {
+    const html = renderStatic(<ul><SprintTaskRow task={task({ priority: 'p0', estimate: 'M' })} /></ul>);
+    const p = html.indexOf('>P0<');
+    const st = html.indexOf(`>${statusLabel('todo')}<`);
+    const est = html.indexOf('est M');
+    expect(p).toBeGreaterThan(-1);
+    expect(st).toBeGreaterThan(p);
+    expect(est).toBeGreaterThan(st);
   });
 });
