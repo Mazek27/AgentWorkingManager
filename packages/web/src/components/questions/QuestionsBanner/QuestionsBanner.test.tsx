@@ -14,6 +14,7 @@ const question = (id: string, createdAt: string, extra: Partial<Question> = {}):
   askedByName: 'worktree-ui',
   question: 'Should unmapped labels be skipped or create a task without a template?',
   options: null,
+  kind: null,
   status: 'open',
   answer: null,
   answeredByAgentId: null,
