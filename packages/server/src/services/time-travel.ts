@@ -47,6 +47,7 @@ import type { AgentsService } from './agents.js';
 import type { FieldsService } from './fields.js';
 import type { MessagesService } from './messages.js';
 import type { ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import { diffLinks } from './links.js';
 import { REPLAY_MAX_AGE_MS } from './replay.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
@@ -1014,11 +1015,11 @@ export function createTimeTravelService(
       !isDodStatus((f.status ?? cur.status) as Status) && (f.deleted !== undefined ? !f.deleted : cur.deletedAt === null);
     if (assignee && gaveWork && open) deps.agents.restoreIfWorking(assignee);
 
-    ctx.emit({ type: 'task.changed', projectId, taskId: cur.id });
+    emitTaskChanged(ctx, projectId, cur.id, (f.status ?? cur.status) as Status, cur.status);
     const trashMoved = f.deleted !== undefined;
     if (trashMoved) deps.questions.emitOpenForTask(cur);
     if (trashMoved || (f.status !== undefined && (cur.status === 'done' || f.status === 'done'))) {
-      for (const id of dependentIds(db, cur.id)) ctx.emit({ type: 'task.changed', projectId, taskId: id });
+      for (const id of dependentIds(db, cur.id)) emitTaskChanged(ctx, projectId, id);
     }
   }
 
@@ -1063,7 +1064,7 @@ export function createTimeTravelService(
     db.update(subtasks).set(set).where(eq(subtasks.id, cur.id)).run();
     db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, change.taskId)).run();
     ctx.emit({ type: 'subtask.changed', projectId, taskId: change.taskId, subtaskId: cur.id });
-    ctx.emit({ type: 'task.changed', projectId, taskId: change.taskId });
+    emitTaskChanged(ctx, projectId, change.taskId);
   }
 
   return {

@@ -14,6 +14,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import type { VisibleProjects } from './access.js';
 import type { ProjectsService } from './projects.js';
 import { currentUser } from './request-user.js';
@@ -74,7 +75,7 @@ export function createQuestionsService(
 
   const emitChanged = (q: Pick<Question, 'id' | 'projectId' | 'taskId'>) => {
     ctx.emit({ type: 'question.changed', projectId: q.projectId, taskId: q.taskId, questionId: q.id });
-    ctx.emit({ type: 'task.changed', projectId: q.projectId, taskId: q.taskId });
+    emitTaskChanged(ctx, q.projectId, q.taskId);
   };
 
   /**
