@@ -62,6 +62,38 @@ describe('users service', () => {
     expect(() => svc.users.issueToken('missing')).toThrow(NotFoundError);
   });
 
+  it('identify: like authenticate but never writes lastSeenAt', () => {
+    const { user, token } = svc.users.create({ name: 'Ola', role: 'viewer' });
+    expect(svc.users.identify(token)).toEqual({ id: user.id, name: 'Ola', role: 'viewer' });
+    expect(svc.users.get(user.id)?.lastSeenAt).toBeNull();
+    expect(svc.users.identify('nope')).toBeNull();
+    svc.users.update(user.id, { active: false });
+    expect(svc.users.identify(token)).toBeNull();
+  });
+
+  it('onChange fires after a committed update / issueToken / ensureBootstrap, not for a no-op or a refused change', () => {
+    const seen: string[] = [];
+    const off = svc.users.onChange((id) => seen.push(id));
+    const { user } = svc.users.create({ name: 'Ola' });
+    expect(seen).toEqual([]);
+    svc.users.update(user.id, {});
+    expect(seen).toEqual([]);
+    svc.users.update(user.id, { role: 'viewer' });
+    svc.users.update(user.id, { active: false });
+    svc.users.issueToken(user.id);
+    expect(seen).toEqual([user.id, user.id, user.id]);
+    const boot = svc.users.ensureBootstrap(SERVER_TOKEN); // a new user: no session to re-check
+    expect(seen).toHaveLength(3);
+    svc.users.ensureBootstrap(`${SERVER_TOKEN}-2`); // the token moves
+    expect(seen).toEqual([user.id, user.id, user.id, boot.id]);
+    expect(() => svc.users.update(boot.id, { active: false })).toThrow(ConflictError);
+    expect(() => svc.users.issueToken(boot.id)).toThrow(InvalidInputError);
+    expect(seen).toHaveLength(4);
+    off();
+    svc.users.update(user.id, { active: true });
+    expect(seen).toHaveLength(4);
+  });
+
   it('ensureBootstrap: the server token becomes the first admin, idempotently, and follows a new token', () => {
     const boot = svc.users.ensureBootstrap(SERVER_TOKEN);
     expect(boot).toMatchObject({ name: 'admin', role: 'admin', isBootstrap: true });

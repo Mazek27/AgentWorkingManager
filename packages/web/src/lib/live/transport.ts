@@ -28,6 +28,11 @@ export interface LiveTransport {
   setSubscription(projects: LiveSubscription): void;
   /** After a login: reconnect at once when idle (waiting for a backoff or stopped by 4401). */
   retryNow(): void;
+  /**
+   * The credential changed (login / logout): close the current socket (1000, no backoff), fail pending reads and open
+   * a new one at once with the resume cursor, whatever state the transport is in. No-op after `close()`.
+   */
+  reconnect(): void;
 }
 
 export const MIN_DELAY_MS = 1_000;
