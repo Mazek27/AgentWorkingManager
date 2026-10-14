@@ -1,6 +1,7 @@
 import type { ServerEvent } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import type { EventBus, EventListener } from '../events.js';
+import { mergeTaskChanged } from './task-events.js';
 
 /**
  * Who performed a mutation. `undefined` / no agentId means the UI (REST). `via: 'mcp'` marks an MCP call: always an
@@ -37,6 +38,7 @@ export interface ServiceContext {
 /**
  * Dedupe key within one transaction; events with an activity hint are never merged (the key has its row id),
  * nor are `webhook.changed` events of different webhooks or `notification.changed` events of different users.
+ * `status` / `from` of `task.changed` are not in the key: duplicates of one task merge them (`mergeTaskChanged`).
  */
 const eventKey = (e: ServerEvent) =>
   `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}|${e.questionId ?? ''}|${e.webhookId ?? ''}|${e.userId ?? ''}|${e.activity?.id ?? ''}`;
@@ -71,13 +73,19 @@ export function createContext(db: Db, bus: EventBus): ServiceContext {
         depth--;
       }
       if (depth === 0) {
-        const seen = new Set<string>();
-        const batch = pending.filter((e) => {
+        // Duplicates keep the first one's place; `task.changed` of one task merge their status / from instead.
+        const index = new Map<string, number>();
+        const batch: ServerEvent[] = [];
+        for (const e of pending) {
           const key = eventKey(e);
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        });
+          const at = index.get(key);
+          if (at === undefined) {
+            index.set(key, batch.length);
+            batch.push(e);
+          } else if (e.type === 'task.changed' && e.taskId) {
+            batch[at] = mergeTaskChanged(batch[at]!, e);
+          }
+        }
         pending = [];
         const callbacks = after;
         after = [];

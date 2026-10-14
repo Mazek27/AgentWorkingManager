@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Comment, TaskDetail } from '@awm/shared';
+import type { Comment } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useLocation } from 'react-router';
 import { useAddComment, useCommentPages, useMe } from '@/api/queries';
 import { CommentComposer } from '@/components/task/CommentComposer';

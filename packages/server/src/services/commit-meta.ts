@@ -4,6 +4,7 @@ import { commitMeta } from '../db/schema.js';
 import { GitHubError, type GitHubClient } from '../github/client.js';
 import type { RateLimitPause } from '../github/rate-limit.js';
 import type { ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import { commitMetaOf, upsertCommitMeta, type CommitMetaRow } from './task-queries.js';
 
 // GitHub fallback for commit metadata (CONTRACT "Commit metadata"): a leader-only job (`refreshDue`) fills the rows
@@ -128,7 +129,7 @@ export function createCommitMetaService(ctx: ServiceContext, client: GitHubClien
             .run();
         }
       }
-      for (const [taskId, projectId] of changedTasks) ctx.emit({ type: 'task.changed', projectId, taskId });
+      for (const [taskId, projectId] of changedTasks) emitTaskChanged(ctx, projectId, taskId);
     });
   }
 

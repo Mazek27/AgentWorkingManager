@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { MoveSubtaskInput, Subtask, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
+import type { MoveSubtaskInput, Subtask, UpdateSubtaskInput } from '@awm/shared';
+import type { TaskDetail } from './taskDetail';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateSubtask } from '@/api/queries/invalidation';

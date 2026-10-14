@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAgents, useMe, useOverviewSummary, useProjects, useQuestionsAcross, type QuestionWithProject } from '@/api/queries';
-import { useNotificationFeed } from '@/api/queries/notifications';
+import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
 import { NotificationFeed } from '@/components/notifications/NotificationFeed';
 import { Counter } from '@/components/ui/Counter';
@@ -35,7 +35,7 @@ export function InboxPage() {
   const [view, setView] = useSearchParamState<'questions' | 'notifications'>('tab', (raw) => (raw === 'notifications' ? 'notifications' : 'questions'), {
     default: 'questions',
   });
-  const unreadNotifications = useNotificationFeed({ unread: true }).data?.pages[0]?.unreadCount ?? 0;
+  const unreadNotifications = useUnreadNotificationCount();
   const requested = params.get('question');
   const questions = useQuestionsAcross(tab === 'review' ? 'open' : tab);
   const projects = useProjects();
@@ -49,6 +49,8 @@ export function InboxPage() {
   }, [questions.data, tab, projectFilter, forMe, meId]);
   const selected = list.find((q) => q.id === requested) ?? list[0];
 
+  // Status hints for the selected question's task (tasks with open questions are always in the summary); the row
+  // titles come with the questions (`taskKey` / `taskTitle`).
   const taskById = useMemo(() => new Map((overview.data?.tasks ?? []).map((t) => [t.id, t])), [overview.data]);
   // Tasks waiting for the human's review, oldest first (they have waited longest).
   const reviewTasks = useMemo(
@@ -103,10 +105,7 @@ export function InboxPage() {
         questions={list}
         selectedId={selected?.id ?? null}
         hrefOf={hrefOf}
-        taskOf={(q) => {
-          const t = taskById.get(q.taskId);
-          return t ? { key: t.key, title: t.title } : null;
-        }}
+        taskOf={(q) => (q.taskTitle ? { key: q.taskKey, title: q.taskTitle } : null)}
         askerStateOf={(q) => {
           const a = askerOf(q);
           return a ? agentState(a, now) : null;
@@ -163,7 +162,7 @@ export function InboxPage() {
           key={selected.id}
           question={selected}
           asker={askerOf(selected)}
-          taskHint={taskById.get(selected.taskId)}
+          taskHint={taskById.get(selected.taskId) ?? (selected.taskTitle ? { title: selected.taskTitle } : undefined)}
           now={now}
           onResolved={advance}
           onSkip={advance}
