@@ -159,7 +159,7 @@ export function projectRoutes(s: Services) {
   });
 
   /** The decision log by number, optionally one status / one task's (CONTRACT "Decision log"); 404 unknown project. */
-  app.get('/:id/decisions', (c) => c.json(s.decisions.list(c.req.param('id'), parseQuery(c, ListDecisionsQuery))));
+  app.get('/:id/decisions', (c) => c.json(s.decisions.list(c.req.param('id'), parseQuery(c, ListDecisionsQuery), actorFrom(c, s))));
 
   app.post('/:id/decisions', async (c) => {
     const input = await parseBody(c, CreateDecisionInput);
