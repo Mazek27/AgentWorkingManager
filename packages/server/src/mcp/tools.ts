@@ -36,6 +36,7 @@ import {
   PROJECT_NOTES_SHORT_MAX,
   PostMessageInput,
   ProposeDecisionInput,
+  VoteDecisionInput,
   READ_MESSAGES_DEFAULT_LIMIT,
   READ_MESSAGES_MAX_LIMIT,
   ReadMessagesInput,
@@ -1407,7 +1408,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       description:
         "Lists the project's decision log (ADRs) by number, optionally only one status (proposed | accepted | rejected | " +
         'superseded). Accepted decisions are binding; superseded ones name their replacement. ' +
-        'Returns { decisions: [{ number, title, status, context, decision, consequences, supersedes, supersededBy, taskId, agentName, userName, createdAt, decidedAt }] }.',
+        'Returns { decisions: [{ number, title, status, context, decision, consequences, supersedes, supersededBy, taskId, agentName, userName, createdAt, decidedAt, votes: { for, against, mine } }] }; votes are the for / against counts and your own vote (for | against | null), see vote_decision.',
       inputSchema: {
         ...projectIdField,
         status: DecisionStatusSchema.optional().describe('Only decisions with this status; omit for all.'),
@@ -1418,7 +1419,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       run(() => {
         touch(agentId);
         return {
-          decisions: decisions.list(projectId, status ? { status } : {}).map((d) => ({
+          decisions: decisions.list(projectId, status ? { status } : {}, actorOf(agentId)).map((d) => ({
             number: d.number,
             title: d.title,
             status: d.status,
@@ -1432,8 +1433,35 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
             userName: d.userName,
             createdAt: d.createdAt,
             decidedAt: d.decidedAt,
+            votes: d.votes,
           })),
         };
+      }),
+  );
+
+  register(
+    'vote_decision',
+    {
+      title: 'Vote on a decision',
+      description:
+        'Votes on a proposed decision (ADR-<number>): "for" or "against"; "none" withdraws your vote. One vote per agent, changeable ' +
+        'while the decision is proposed; votes advise the human, who still decides. Fails once the decision is accepted, rejected or superseded. ' +
+        'Returns { number, status, votes: { for, against, mine } }.',
+      inputSchema: {
+        ...projectIdField,
+        number: VoteDecisionInput.shape.number.describe('Number n of ADR-<n>.'),
+        vote: VoteDecisionInput.shape.vote.describe('for | against | none (withdraw).'),
+        ...agentIdField,
+      },
+    },
+    ({ projectId, number, vote, agentId }) =>
+      run(() => {
+        touch(agentId);
+        const input = VoteDecisionInput.parse({ projectId, number, vote });
+        const id = decisions.idByNumber(input.projectId, input.number);
+        const actor = actorOf(agentId);
+        const d = input.vote === 'none' ? decisions.clearVote(id, actor) : decisions.setVote(id, input.vote, actor);
+        return { number: d.number, status: d.status, votes: d.votes };
       }),
   );
 

@@ -23,5 +23,6 @@ export const testDecision = (number: number, status: Decision['status'], over: P
   createdAt: '2026-10-09T11:00:00.000Z',
   updatedAt: '2026-10-09T11:00:00.000Z',
   decidedAt: null,
+  votes: { for: 0, against: 0, mine: null },
   ...over,
 });

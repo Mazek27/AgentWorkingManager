@@ -4,6 +4,8 @@ import {
   ACTIVITY_TYPES,
   AGENT_ROLES,
   DECISION_STATUSES,
+  DECISION_VOTER_KINDS,
+  DECISION_VOTES,
   DEFAULT_AGENT_CLEANUP,
   DEFAULT_PROJECT_GATES,
   DELIVERY_STATUSES,
@@ -699,6 +701,34 @@ export const decisions = sqliteTable(
     decidedAt: text('decided_at'),
   },
   (t) => [uniqueIndex('decisions_project_number_uq').on(t.projectId, t.number), index('decisions_task_idx').on(t.taskId)],
+);
+
+/**
+ * Votes on decisions (CONTRACT "Decision log", Votes): one changeable for/against vote per voter
+ * (`voterKind` + `voterId`; the anonymous UI owner is `user` / `ui`), only while the decision is proposed (enforced by
+ * the service). Removed with the decision or the project; voter name denormalised like activity.
+ */
+export const decisionVotes = sqliteTable(
+  'decision_votes',
+  {
+    id: text('id').primaryKey(),
+    decisionId: text('decision_id')
+      .notNull()
+      .references(() => decisions.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    voterKind: text('voter_kind', { enum: DECISION_VOTER_KINDS }).notNull(),
+    voterId: text('voter_id').notNull(),
+    voterName: text('voter_name'),
+    vote: text('vote', { enum: DECISION_VOTES }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('decision_votes_voter_uq').on(t.decisionId, t.voterKind, t.voterId),
+    index('decision_votes_decision_idx').on(t.decisionId),
+  ],
 );
 
 /** Edge "taskId waits on dependsOnTaskId" (both in the same project; enforced by the tasks service). */

@@ -89,6 +89,36 @@ describe('openDb / migrations', () => {
     expect(read.get('new')).toEqual({ subtasks: '["Build"]', steps: null });
   });
 
+  it('0067_decision_votes adds decision_votes (one vote per voter, CHECKs, cascade with the decision) to a DB with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0067'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO decisions (id, project_id, number, title, decision, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('d1', 'p', 1, 'One', 'do one', 'proposed', ts, ts);
+
+    const upTo0067 = MIGRATIONS.filter((m) => m.id < '0068');
+    expect(runMigrations(sqlite, upTo0067)).toEqual(['0067_decision_votes']);
+    expect(runMigrations(sqlite, upTo0067)).toEqual([]);
+
+    const vote = sqlite.prepare(
+      'INSERT INTO decision_votes (id, decision_id, project_id, voter_kind, voter_id, voter_name, vote, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    vote.run('v1', 'd1', 'p', 'agent', 'a1', 'claude', 'for', ts, ts);
+    vote.run('v2', 'd1', 'p', 'user', 'ui', null, 'against', ts, ts);
+    vote.run('v3', 'd1', 'p', 'user', 'a1', 'Ann', 'for', ts, ts); // same id, other kind = another voter
+    expect(() => vote.run('v4', 'd1', 'p', 'agent', 'a1', 'claude', 'against', ts, ts)).toThrow(/UNIQUE/);
+    expect(() => vote.run('v5', 'd1', 'p', 'bot', 'b1', null, 'for', ts, ts)).toThrow(/CHECK/);
+    expect(() => vote.run('v6', 'd1', 'p', 'agent', 'a2', null, 'maybe', ts, ts)).toThrow(/CHECK/);
+    expect(() => vote.run('v7', 'nope', 'p', 'agent', 'a3', null, 'for', ts, ts)).toThrow(/FOREIGN KEY/);
+    expect(sqlite.prepare('SELECT count(*) FROM decision_votes').pluck().get()).toBe(3);
+
+    sqlite.prepare("DELETE FROM decisions WHERE id = 'd1'").run();
+    expect(sqlite.prepare('SELECT count(*) FROM decision_votes').pluck().get()).toBe(0);
+  });
+
   it('0064_template_steps_backfill derives steps from subtasks where NULL / invalid / diverging; leaves consistent rows; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
@@ -247,6 +277,7 @@ describe('openDb / migrations', () => {
         'messages',
         'milestones',
         'decisions',
+        'decision_votes',
         'document_versions',
         'note_entries',
         'note_versions',
