@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { METRICS_UI_AGENT_NAME, TIMELINE_MAX_ROWS, TimelineSchema, type ServerEvent } from '@awm/shared';
+import {
+  METRICS_UI_AGENT_NAME,
+  TIMELINE_MAX_ROWS,
+  TIMELINE_SESSION_SEGMENTS_MAX,
+  TimelineSchema,
+  type Effort,
+  type ServerEvent,
+} from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
-import { buildTimeline, type TimelineAgent, type TimelineOptions, type TimelineRow } from './timeline.js';
+import { buildTimeline, type TimelineAgent, type TimelineOptions, type TimelineQuestion, type TimelineRow } from './timeline.js';
 
 const T0 = Date.parse('2026-01-01T00:00:00.000Z');
 const MIN = 60_000;
@@ -52,7 +59,17 @@ describe('buildTimeline', () => {
     const t = build([row(0, 'note.added', A), row(2, 'note.added', A), row(4, 'note.added', A)], [agent('a1', 'alice', 4)]);
     expect(t.lanes).toHaveLength(1);
     expect(t.lanes[0]).toMatchObject({ name: 'alice', eventCount: 3, live: false });
-    expect(t.lanes[0]!.sessions).toEqual([{ start: at(0), end: at(4), open: false, eventCount: 3, taskIds: [] }]);
+    expect(t.lanes[0]!.sessions).toEqual([
+      {
+        start: at(0),
+        end: at(4),
+        open: false,
+        eventCount: 3,
+        taskIds: [],
+        segments: [{ taskId: null, start: at(0), end: at(4), eventCount: 3 }],
+        effort: null,
+      },
+    ]);
   });
 
   it('splits sessions on gap > gapMs; single event gives a zero-length session', () => {
@@ -104,7 +121,18 @@ describe('buildTimeline', () => {
   it('includes a silent agent seen in the window as an empty lane; omits agents seen before it', () => {
     const t = build([], [agent('a1', 'alice', 119), agent('b1', 'bob', -10)]);
     expect(t.lanes).toEqual([
-      { agentId: 'a1', name: 'alice', live: true, lastSeenAt: at(119), staleAt: null, eventCount: 0, sessions: [], markers: [] },
+      {
+        agentId: 'a1',
+        name: 'alice',
+        live: true,
+        lastSeenAt: at(119),
+        staleAt: null,
+        eventCount: 0,
+        sessions: [],
+        markers: [],
+        waiting: [],
+        waitingOnHuman: false,
+      },
     ]);
   });
 
@@ -154,6 +182,136 @@ describe('buildTimeline', () => {
     expect(t.lanes[0]!.sessions.map((s) => [s.start, s.end])).toEqual([[at(0), at(5)]]);
   });
 
+  describe('segments', () => {
+    const segs = (t: ReturnType<typeof build>, i = 0) =>
+      t.lanes[0]!.sessions[i]!.segments!.map((s) => [s.taskId, s.start, s.end, s.eventCount]);
+
+    it('tile the session per task; task-less rows join the current segment, leading ones the first task segment', () => {
+      const t = build([
+        row(0, 'note.added', A),
+        row(1, 'note.added', A, { taskId: 't1' }),
+        row(2, 'note.added', A),
+        row(3, 'note.added', A, { taskId: 't1' }),
+        row(5, 'note.added', A, { taskId: 't2' }),
+        row(6, 'note.added', A),
+        row(8, 'note.added', A, { taskId: 't1' }),
+      ]);
+      expect(segs(t)).toEqual([
+        ['t1', at(0), at(5), 4],
+        ['t2', at(5), at(8), 2],
+        ['t1', at(8), at(8), 1],
+      ]);
+    });
+
+    it('the last segment runs to the extended end of an open session', () => {
+      const t = build([row(110, 'note.added', A, { taskId: 't1' }), row(115, 'note.added', A, { taskId: 't2' })], [agent('a1', 'alice', 119)]);
+      expect(segs(t)).toEqual([
+        ['t1', at(110), at(115), 1],
+        ['t2', at(115), at(120), 1],
+      ]);
+    });
+
+    it('are clipped to the window like the session', () => {
+      const rows = [row(-5, 'note.added', A, { taskId: 't1' }), row(-2, 'note.added', A, { taskId: 't2' }), row(3, 'note.added', A, { taskId: 't3' })];
+      const t = build(rows, [], { to: at(2) });
+      // The session -5..3 is clipped to 0..2: t2 is in effect at 0, t3 starts after the window.
+      expect(t.lanes[0]!.sessions[0]).toMatchObject({ start: at(0), end: at(2) });
+      expect(segs(t)).toEqual([['t2', at(0), at(2), 1]]);
+    });
+
+    it('fold the oldest ones into one leading task-less segment over TIMELINE_SESSION_SEGMENTS_MAX', () => {
+      const n = TIMELINE_SESSION_SEGMENTS_MAX + 5;
+      const rows = Array.from({ length: n }, (_, i) => row(i, 'note.added', A, { taskId: `t${i}` }));
+      const list = build(rows, [], { gapMs: 10 * MIN }).lanes[0]!.sessions[0]!.segments!;
+      expect(list).toHaveLength(TIMELINE_SESSION_SEGMENTS_MAX);
+      expect(list[0]).toEqual({ taskId: null, start: at(0), end: at(6), eventCount: 6 });
+      expect(list[1]).toMatchObject({ taskId: 't6', start: at(6) });
+      expect(list.at(-1)).toEqual({ taskId: `t${n - 1}`, start: at(n - 1), end: at(n - 1), eventCount: 1 });
+    });
+  });
+
+  describe('effort', () => {
+    const effort = (min: number, over: Partial<Effort> = {}): Effort => ({ seconds: 60, measuredAt: at(min), agentId: 'a1', ...over });
+
+    it('sums the efforts measured in a session (and within the gap after it), tokens over those that have them', () => {
+      const rows = [row(0, 'note.added', A), row(5, 'note.added', A), row(40, 'note.added', A)];
+      const t = buildTimeline(rows, [], opts(), {
+        efforts: [
+          effort(1, { inputTokens: 100, outputTokens: 10, cacheReadTokens: 1000, model: 'opus' }),
+          effort(5, { outputTokens: 30, model: 'sonnet' }),
+          effort(14, { seconds: 30, outputTokens: 15, model: 'opus' }), // within the gap after 5
+          effort(16), // after end + gap: in no session
+          effort(40, { agentId: 'b1' }), // other agent
+        ],
+      });
+      TimelineSchema.parse(t);
+      const [first, second] = t.lanes[0]!.sessions;
+      expect(first!.effort).toEqual({ steps: 3, seconds: 150, inputTokens: 100, outputTokens: 55, cacheReadTokens: 1000, model: 'sonnet' });
+      expect(second!.effort).toBeNull();
+    });
+
+    it('goes to the later session when the gap after one overlaps the next one, model null when none is named', () => {
+      // agent.registered starts a new session within the gap.
+      const rows = [row(0, 'note.added', A), row(3, 'agent.registered', A), row(4, 'note.added', A)];
+      const t = buildTimeline(rows, [], opts(), { efforts: [effort(5, { outputTokens: 7 })] });
+      expect(t.lanes[0]!.sessions.map((s) => s.effort)).toEqual([
+        null,
+        { steps: 1, seconds: 60, inputTokens: 0, outputTokens: 7, cacheReadTokens: 0, model: null },
+      ]);
+    });
+  });
+
+  describe('waiting on human', () => {
+    const q = (id: string, over: Partial<TimelineQuestion>): TimelineQuestion => ({
+      id,
+      taskId: 't1',
+      subtaskId: null,
+      askedByAgentId: 'a1',
+      status: 'open',
+      createdAt: at(10),
+      answeredAt: null,
+      updatedAt: at(10),
+      ...over,
+    });
+
+    it('spans from asked to answered / cancelled / open, clipped to the window; flag = open question now', () => {
+      const t = buildTimeline([row(0, 'note.added', A)], [], opts(), {
+        questions: [
+          q('q3', { createdAt: at(100) }),
+          q('q1', { createdAt: at(-30), status: 'answered', answeredAt: at(20), updatedAt: at(20), subtaskId: 's1' }),
+          q('q2', { createdAt: at(30), status: 'cancelled', updatedAt: at(40) }),
+          q('q0', { createdAt: at(-30), status: 'answered', answeredAt: at(-5), updatedAt: at(-5) }), // before the window
+          q('qu', { askedByAgentId: null, createdAt: at(50) }), // asked from the UI
+        ],
+      });
+      TimelineSchema.parse(t);
+      expect(t.lanes).toHaveLength(1);
+      expect(t.lanes[0]!.waiting).toEqual([
+        { questionId: 'q1', taskId: 't1', subtaskId: 's1', start: at(0), end: at(20) },
+        { questionId: 'q2', taskId: 't1', subtaskId: null, start: at(30), end: at(40) },
+        { questionId: 'q3', taskId: 't1', subtaskId: null, start: at(100), end: null },
+      ]);
+      expect(t.lanes[0]!.waitingOnHuman).toBe(true);
+    });
+
+    it('an open question in a window ending before now ends at the window end; no open question = not waiting', () => {
+      const t = buildTimeline([], [], opts({ to: at(60) }), {
+        questions: [q('q1', { createdAt: at(50) }), q('q2', { askedByAgentId: 'b1', status: 'answered', answeredAt: at(20), updatedAt: at(20) })],
+      });
+      TimelineSchema.parse(t);
+      // Lanes for agents that only waited in the window (no activity, never seen).
+      const byId = new Map(t.lanes.map((l) => [l.agentId, l]));
+      expect(byId.get('a1')).toMatchObject({ name: 'a1', waitingOnHuman: true, waiting: [{ questionId: 'q1', start: at(50), end: at(60) }] });
+      expect(byId.get('b1')).toMatchObject({ waitingOnHuman: false, waiting: [{ questionId: 'q2', start: at(10), end: at(20) }] });
+    });
+
+    it('an open question created after the window sets the flag without a span or a lane of its own', () => {
+      const t = buildTimeline([row(0, 'note.added', A)], [], opts({ to: at(60) }), { questions: [q('q1', { createdAt: at(90) })] });
+      expect(t.lanes).toHaveLength(1);
+      expect(t.lanes[0]).toMatchObject({ waiting: [], waitingOnHuman: true });
+    });
+  });
+
   it('clips a lastSeenAt extension at the window end and passes truncated through', () => {
     const t = build([row(55, 'note.added', A)], [agent('a1', 'alice', 65)], { to: at(60), truncated: true });
     expect(t.truncated).toBe(true);
@@ -193,6 +351,33 @@ describe('timeline service', () => {
     expect(tl.lanes[0]!.sessions[0]).toMatchObject({ open: true, taskIds: [t.id] });
     expect(tl.lanes[0]!.markers.map((m) => m.kind)).toEqual(['blocked']);
     expect(tl.lanes.slice(1).map((l) => l.agentId)).toEqual([null]);
+  });
+
+  it('loads measured efforts of live subtasks and agent-asked questions of live tasks', () => {
+    const { agent: a, project } = svc.agents.register({ name: 'alice', project: 'demo' });
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['Plan', 'Trashed'] }, { agentId: a.id });
+    const [plan, trashed] = t.subtasks;
+    svc.subtasks.update(plan!.id, { effort: { seconds: 40, outputTokens: 40, model: 'opus' } }, { agentId: a.id });
+    svc.subtasks.update(trashed!.id, { effort: { seconds: 999 } }, { agentId: a.id });
+    svc.subtasks.delete(trashed!.id);
+    const answered = svc.questions.ask(t.id, { question: 'A or B?' }, { agentId: a.id });
+    svc.questions.answer(answered.id, { answer: 'A' });
+    const open = svc.questions.ask(t.id, { question: 'C?', subtaskId: plan!.id }, { agentId: a.id });
+    svc.questions.ask(t.id, { question: 'From the UI' });
+    const gone = svc.tasks.create({ projectId: project.id, title: 'Gone' }, { agentId: a.id });
+    svc.questions.ask(gone.id, { question: 'Trashed task?' }, { agentId: a.id });
+    svc.tasks.delete(gone.id);
+
+    const tl = svc.timeline.get(project.id, window(Date.now() + 1000));
+    TimelineSchema.parse(tl);
+    const lane = tl.lanes.find((l) => l.agentId === a.id)!;
+    expect(lane.sessions[0]!.effort).toEqual({ steps: 1, seconds: 40, inputTokens: 0, outputTokens: 40, cacheReadTokens: 0, model: 'opus' });
+    expect(lane.sessions[0]!.segments!.map((s) => s.taskId)).toEqual([t.id, gone.id]);
+    expect(lane.waiting!.map((w) => [w.questionId, w.subtaskId, w.end === null])).toEqual([
+      [answered.id, null, false],
+      [open.id, plan!.id, true],
+    ]);
+    expect(lane.waitingOnHuman).toBe(true);
   });
 
   it('truncates to the newest TIMELINE_MAX_ROWS rows', () => {
