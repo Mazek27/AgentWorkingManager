@@ -1,4 +1,4 @@
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useCreateTask } from '@/api/queries';
 import { TaskLink } from '@/components/task/PropertyCard/TaskLink';
 import { QuickAddForm } from '@/components/task/QuickAddForm';
