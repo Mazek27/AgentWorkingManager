@@ -57,6 +57,22 @@ describe('mail service: enqueue', () => {
     expect(svc.mail.enqueueNotification(cid.id, item(4))).toBeNull();
   });
 
+  it('reads the clock once per row: sendAfter - createdAt is exactly the batch window even when the clock ticks', () => {
+    const tick = openDb(':memory:');
+    try {
+      const ticking = createServices(tick.db, new EventBus(), { mail: { now: () => t++ } });
+      const u = ticking.users.create({ name: 'Tick', role: 'member' }).user;
+      tick.sqlite.prepare('UPDATE users SET email = ? WHERE id = ?').run('tick@example.com', u.id);
+      const at = (id: string) => tick.sqlite.prepare('SELECT created_at, send_after FROM mail_deliveries WHERE id = ?').get(id) as { created_at: string; send_after: string };
+      const batched = at(ticking.mail.enqueueNotification(u.id, item(1))!.id);
+      expect(Date.parse(batched.send_after) - Date.parse(batched.created_at)).toBe(MAIL_LIMITS.batchWindowMs);
+      const immediate = at(ticking.mail.enqueueNotification(u.id, item(2), { immediate: true })!.id);
+      expect(immediate.send_after).toBe(immediate.created_at);
+    } finally {
+      tick.sqlite.close();
+    }
+  });
+
   it('is only an insert inside a producer transaction (rolled back with it); wakes the dispatcher hook', () => {
     const ann = user('Ann');
     expect(() =>
