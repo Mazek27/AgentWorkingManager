@@ -1,5 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
-import type { CreateTemplateInput, SetTemplateInput, TaskTemplate, UpdateTemplateInput } from '@awm/shared';
+import { templateStepOf } from '@awm/shared';
+import type { CreateTemplateInput, SetTemplateInput, TaskTemplate, TemplateStep, TemplateStepSpec, UpdateTemplateInput } from '@awm/shared';
 import { labels, taskTemplates } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -14,10 +15,33 @@ export type TemplatesService = ReturnType<typeof createTemplatesService>;
 const UPDATABLE = ['name', 'description', 'subtasks', 'labels', 'taskDescription', 'criteria', 'priority', 'estimate'] as const;
 
 const sameSteps = (a: string[], b: string[]) => a.length === b.length && a.every((s, i) => s === b[i]);
+const sameStep = (a: TemplateStep, b: TemplateStep) => a.title === b.title && a.estimate === b.estimate && a.model === b.model;
+const sameRichSteps = (a: TemplateStep[], b: TemplateStep[]) => a.length === b.length && a.every((s, i) => sameStep(s, b[i]!));
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** A task_templates row: label ids internally (rename-safe), names on the wire. */
 type TemplateRow = typeof taskTemplates.$inferSelect;
+
+/**
+ * The steps of a row (expand/contract, migration 0063): the stored `steps` while its titles equal `subtasks` exactly;
+ * otherwise (NULL = an old server's insert, diverging titles = an old server's update, which writes `subtasks` only)
+ * derived from `subtasks`, each title keeping the estimate / model of a stored step at the same index with the same
+ * title, else nulls.
+ */
+export function effectiveSteps(row: Pick<TemplateRow, 'subtasks' | 'steps'>): TemplateStep[] {
+  const stored = Array.isArray(row.steps) ? row.steps : null;
+  if (stored && sameSteps(stored.map((s) => s.title), row.subtasks)) return stored.map(templateStepOf);
+  return row.subtasks.map((title, i) => {
+    const at = stored?.[i];
+    return at && at.title === title ? templateStepOf(at) : { title, estimate: null, model: null };
+  });
+}
+
+/** The columns written for input steps: the titles (`subtasks`, still read by an old server) and the full `steps`. */
+const stepColumns = (specs: TemplateStepSpec[]): { subtasks: string[]; steps: TemplateStep[] } => {
+  const steps = specs.map(templateStepOf);
+  return { subtasks: steps.map((s) => s.title), steps };
+};
 
 /** A UNIQUE violation (e.g. another process inserted the same name first) becomes a ConflictError. */
 function mapUnique<T>(name: string, fn: () => T): T {
@@ -64,8 +88,9 @@ export function createTemplatesService(
     row.labelIds.filter((id) => names.has(id));
 
   const toTemplate = (row: TemplateRow, names = labelNamesById(row.projectId)): TaskTemplate => {
-    const { labelIds: _ids, ...rest } = row;
-    return { ...rest, labels: liveLabelIds(row, names)
+    const { labelIds: _ids, steps: _steps, ...rest } = row;
+    const steps = effectiveSteps(row);
+    return { ...rest, subtasks: steps.map((s) => s.title), steps, labels: liveLabelIds(row, names)
         .map((id) => names.get(id)!)
         .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0)),
     };
@@ -130,7 +155,7 @@ export function createTemplatesService(
             projectId,
             name: input.name,
             description: input.description ?? null,
-            subtasks: input.subtasks,
+            ...stepColumns(input.subtasks),
             labelIds,
             taskDescription: input.taskDescription ?? null,
             criteria: input.criteria ?? [],
@@ -157,7 +182,7 @@ export function createTemplatesService(
     return ctx.mutate(() => {
       const cur = mustGetRow(id);
       const patch: Partial<
-        Pick<TemplateRow, 'name' | 'description' | 'subtasks' | 'labelIds' | 'taskDescription' | 'criteria' | 'priority' | 'estimate'>
+        Pick<TemplateRow, 'name' | 'description' | 'subtasks' | 'steps' | 'labelIds' | 'taskDescription' | 'criteria' | 'priority' | 'estimate'>
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getRowByName(cur.projectId, input.name);
@@ -165,7 +190,11 @@ export function createTemplatesService(
         patch.name = input.name;
       }
       if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
-      if (input.subtasks !== undefined && !sameSteps(input.subtasks, cur.subtasks)) patch.subtasks = input.subtasks;
+      if (input.subtasks !== undefined) {
+        // Compares title + estimate + model, so a model-only change counts ('subtasks' in `changed`).
+        const next = stepColumns(input.subtasks);
+        if (!sameRichSteps(next.steps, effectiveSteps(cur))) Object.assign(patch, next);
+      }
       if (input.labels !== undefined) {
         const next = labelIdsFor(cur.projectId, input.labels);
         if (!sameSet(next, liveLabelIds(cur))) patch.labelIds = next;

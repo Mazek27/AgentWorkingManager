@@ -86,6 +86,20 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
 
   const activeNames = (): string[] => activeUserNames(db);
 
+  /** In-process listeners of `onChange` (no bus events: users are global). */
+  const listeners = new Set<(userId: string) => void>();
+  /** Notifies the `onChange` listeners once the surrounding transaction commits (dropped on rollback). */
+  const changed = (userId: string) =>
+    ctx.afterCommit(() => {
+      for (const fn of [...listeners]) fn(userId);
+    });
+
+  /** The active user holding `token` (one read on the unique token index), else null. */
+  const identify = (token: string): RequestUser | null => {
+    const r = db.select().from(users).where(eq(users.tokenHash, hashToken(token))).get();
+    return r && !r.deactivatedAt ? { id: r.id, name: r.name, role: r.role } : null;
+  };
+
   return {
     /** Every user (deactivated ones too), by name. */
     list(): User[] {
@@ -108,6 +122,17 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
 
     /** Names of the active users, sorted case-insensitively (register_agent `users`). */
     activeNames,
+
+    /**
+     * Registers an in-process listener called with the user id after a committed change that can affect a session's
+     * access: `update` (rename, role, deactivate / reactivate, email), `issueToken`, `ensureBootstrap`. The WebSocket
+     * hub uses it to re-check its open sockets at once. Returns the unsubscribe function. Changes made by another
+     * process on the same DB (the CLI, the other blue/green colour) are not seen here.
+     */
+    onChange(listener: (userId: string) => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
 
     /** The active user named `name` (case-insensitive); NotFoundError listing the valid names otherwise. */
     resolveActive(name: string): User {
@@ -158,6 +183,7 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
         if (input.active === false && cur.deactivatedAt === null) patch.deactivatedAt = now();
         if (input.active === true) patch.deactivatedAt = null;
         if (Object.keys(patch).length === 0) return toUser(cur);
+        changed(id);
         return toUser(db.update(users).set(patch).where(eq(users.id, id)).returning().get()!);
       });
     },
@@ -173,6 +199,7 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
       const user = ctx.mutate(() => {
         const cur = mustRow(id);
         if (cur.isBootstrap) throw new InvalidInputError('The bootstrap user logs in with the server token (~/.awm/token)');
+        changed(id);
         return db.update(users).set({ tokenHash: hashToken(token) }).where(eq(users.id, id)).returning().get()!;
       });
       return { user: toUser(user), token, loginPath: loginPath(token) };
@@ -183,16 +210,22 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
      * conditional UPDATE, no read-modify-write).
      */
     authenticate(token: string): RequestUser | null {
-      const r = db.select().from(users).where(eq(users.tokenHash, hashToken(token))).get();
-      if (!r || r.deactivatedAt) return null;
+      const user = identify(token);
+      if (!user) return null;
       const t = clock();
       const cutoff = new Date(t - USER_SEEN_THROTTLE_MS).toISOString();
       db.update(users)
         .set({ lastSeenAt: new Date(t).toISOString() })
-        .where(and(eq(users.id, r.id), or(isNull(users.lastSeenAt), lt(users.lastSeenAt, cutoff))))
+        .where(and(eq(users.id, user.id), or(isNull(users.lastSeenAt), lt(users.lastSeenAt, cutoff))))
         .run();
-      return { id: r.id, name: r.name, role: r.role };
+      return user;
     },
+
+    /**
+     * The active user holding `token`, else null, without touching `lastSeenAt` (one indexed read): for re-checking
+     * a credential that is already in use, e.g. an open WebSocket's on every heartbeat.
+     */
+    identify,
 
     /** True when at least one active user exists (login is possible even with authentication off). */
     hasActiveUsers(): boolean {
@@ -213,6 +246,7 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
         if (holder && boot && holder.id !== boot.id) db.update(users).set({ isBootstrap: false }).where(eq(users.id, boot.id)).run();
         const target = holder ?? boot;
         if (target) {
+          changed(target.id);
           return toUser(
             db
               .update(users)

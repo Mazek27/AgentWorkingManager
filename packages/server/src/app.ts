@@ -127,7 +127,13 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   const app = new Hono();
   const nodeWs = createNodeWebSocket({ app });
   nodeWs.wss.options.handleProtocols = selectProtocol;
-  const wsHub = new WsHub(bus, { ...opts.ws, visibility: (u) => services.access.visibleProjectIds(u) });
+  const wsHub = new WsHub(bus, {
+    authenticate: (credential) => services.users.identify(credential),
+    ...opts.ws,
+    visibility: (u) => services.access.visibleProjectIds(u),
+  });
+  // A deactivated user, a role change or a re-issued token re-checks the open sockets at once (CONTRACT "WebSocket").
+  services.users.onChange(() => wsHub.recheckAuth());
   const wsEnabled = opts.wsEnabled ?? true;
 
   if (process.env.AWM_LOG === '1') app.use('*', logger());

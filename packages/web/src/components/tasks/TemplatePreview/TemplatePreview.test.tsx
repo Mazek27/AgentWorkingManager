@@ -10,6 +10,10 @@ const tpl = (over: Partial<TaskTemplate> = {}): TaskTemplate => ({
   name: 'Release',
   description: 'Cut a release',
   subtasks: ['Bump version', 'Tag'],
+  steps: [
+    { title: 'Bump version', estimate: null, model: null },
+    { title: 'Tag', estimate: null, model: null },
+  ],
   labels: ['ops', 'release'],
   taskDescription: 'Do the release',
   criteria: ['Tests green', 'Changelog updated'],

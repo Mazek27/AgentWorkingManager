@@ -1,5 +1,6 @@
 import type { TaskTemplate } from '@awm/shared';
 import { countLabel } from '@/lib/format';
+import { TemplateStepItems } from './TemplateStepItems';
 
 /** What a template adds to the New task form: its description, labels, acceptance criteria and steps. */
 export function TemplatePreview({ template }: { template: TaskTemplate }) {
@@ -19,9 +20,7 @@ export function TemplatePreview({ template }: { template: TaskTemplate }) {
       )}
       <p>Adds {countLabel(template.subtasks.length, 'template step')} after your subtasks:</p>
       <ol className="ml-4 list-decimal">
-        {template.subtasks.map((step, i) => (
-          <li key={i}>{step}</li>
-        ))}
+        <TemplateStepItems template={template} />
       </ol>
     </div>
   );

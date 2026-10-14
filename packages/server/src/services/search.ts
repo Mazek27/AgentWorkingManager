@@ -317,7 +317,7 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
    * Semantic gate: a candidate whose query cosine is below {@link SEMANTIC_NEAR_RATIO} times the best candidate's is
    * "far" and its score is multiplied by {@link SEMANTIC_FAR_WEIGHT}, so a doc that only shares a common word with the
    * query no longer outranks the docs that mean the same; a doc that holds every word of the query (any doc for a
-   * one-word query) or has no vector yet is never far. A hit found only by the vectors gets its plain title and the start of its body as the snippet.
+   * one-word query) or has no vector yet is never far. Each hit with a vector carries its query `cosine`. A hit found only by the vectors gets its plain title and the start of its body as the snippet.
    * Falls back to {@link search} (`mode: 'fts'`) when there is no query vector or the vector query fails; never throws
    * because of sqlite-vec or the embedder.
    */
@@ -378,10 +378,14 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
             score: e.rrf * (KIND_WEIGHTS[e.row.kind] ?? 0.5) * (isFar(docKey(e.row)) ? SEMANTIC_FAR_WEIGHT : 1),
           }))
           .sort((a, b) => b.score - a.score || a.order - b.order)
-          .map(({ row, plain, score }): SearchHit => ({
-            ...(plain ? { ...toHit({ ...row, snippet: '' }), snippet: plainSnippet(row.snippet) } : toHit(row)),
-            score,
-          }));
+          .map(({ row, plain, score }): SearchHit => {
+            const c = cosine.get(docKey(row));
+            return {
+              ...(plain ? { ...toHit({ ...row, snippet: '' }), snippet: plainSnippet(row.snippet) } : toHit(row)),
+              score,
+              ...(c !== undefined ? { cosine: c } : {}),
+            };
+          });
         return { exact, hits };
       })();
     } catch {
