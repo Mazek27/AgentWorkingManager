@@ -2,7 +2,6 @@ import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAgents, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
 import { useNotificationFeed } from '@/api/queries/notifications';
-import { useDisclosure } from '@/hooks/useDisclosure';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
 import { usePushSync } from '@/hooks/usePush';
@@ -17,6 +16,7 @@ import { MobileTopBar } from '@/components/shell/MobileTopBar';
 import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { AccountFooter } from '@/components/shell/AccountFooter';
+import { useShellOverlays } from './useShellOverlays';
 
 /**
  * The app frame (replaces the old top header): sidebar on `md+`, a top bar with a navigation sheet below it,
@@ -31,11 +31,11 @@ export function AppShell() {
   const now = useTick();
   const { status } = useLiveStatus();
   const { pathname, search } = useLocation();
-  const nav = useDisclosure();
+  // Opening the palette closes the navigation sheet, so the sheet never stays open behind it.
+  const { nav, palette } = useShellOverlays();
   const me = useMe();
   const signOut = useSignOut();
   const account = <AccountFooter me={me.data} onSignOut={() => signOut.mutate()} signingOut={signOut.isPending} />;
-  const palette = useDisclosure();
 
   // The sheet closes on navigation; Radix closes it on Escape and on the overlay.
   const { setOpen: setNavOpen } = nav;
