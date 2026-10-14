@@ -14,11 +14,12 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import type { VisibleProjects } from './access.js';
 import type { ProjectsService } from './projects.js';
 import { currentUser } from './request-user.js';
 import type { UsersService } from './users.js';
-import { queryQuestions, questionsOf } from './task-queries.js';
+import { queryQuestions, questionsOf, taskKeySql } from './task-queries.js';
 
 /** Max rows returned by `listForProject`. */
 export const PROJECT_QUESTIONS_LIMIT = 100;
@@ -74,7 +75,7 @@ export function createQuestionsService(
 
   const emitChanged = (q: Pick<Question, 'id' | 'projectId' | 'taskId'>) => {
     ctx.emit({ type: 'question.changed', projectId: q.projectId, taskId: q.taskId, questionId: q.id });
-    ctx.emit({ type: 'task.changed', projectId: q.projectId, taskId: q.taskId });
+    emitTaskChanged(ctx, q.projectId, q.taskId);
   };
 
   /**
@@ -258,8 +259,8 @@ export function createQuestionsService(
     },
 
     /**
-     * The questions of every project in `visible` (default all) with `projectName`, one SQL query for the rows plus one
-     * for the names: `createdAt` desc, then id (the Inbox order), at most `limit`; questions of deleted tasks are left out.
+     * The questions of every project in `visible` (default all) with `projectName`, `taskKey` and `taskTitle`: one SQL
+     * query for the rows plus one for the project names and one for the task refs: `createdAt` desc, then id (the Inbox order), at most `limit`; questions of deleted tasks are left out.
      */
     listAcross(status: 'open' | 'answered', limit: number, visible: VisibleProjects = '*'): QuestionWithProject[] {
       if (visible !== '*' && visible.size === 0) return [];
@@ -278,8 +279,20 @@ export function createQuestionsService(
           ? db.select({ id: projects.id, name: projects.name }).from(projects).where(inArray(projects.id, ids)).all().map((p) => [p.id, p.name] as const)
           : [],
       );
+      // The Inbox's task id -> key / title index, so it needs no task list of its own.
+      const taskIds = [...new Set(rows.map((q) => q.taskId))];
+      const refs = new Map(
+        taskIds.length
+          ? db
+              .select({ id: tasks.id, key: taskKeySql, title: tasks.title })
+              .from(tasks)
+              .where(inArray(tasks.id, taskIds))
+              .all()
+              .map((t) => [t.id, t] as const)
+          : [],
+      );
       return rows
-        .map((q) => ({ ...q, projectName: names.get(q.projectId) ?? '' }))
+        .map((q) => ({ ...q, projectName: names.get(q.projectId) ?? '', taskKey: refs.get(q.taskId)?.key ?? null, taskTitle: refs.get(q.taskId)?.title ?? '' }))
         .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id.localeCompare(b.id)));
     },
 

@@ -6,6 +6,7 @@ import { GitHubError, type GhPullRequest, type GitHubClient } from '../github/cl
 import type { RateLimitPause } from '../github/rate-limit.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import { normalizePrUrl } from './links.js';
 import type { ProjectsService } from './projects.js';
 import type { TasksService } from './tasks.js';
@@ -179,7 +180,7 @@ export function createPrStatusService(
           if (transition) merged.push({ url: r.url, repo: r.pr.repo, number: r.pr.number, mergedAt: r.pr.mergedAt });
         }
         if (changed) {
-          for (const t of tasksLinking(r.url)) ctx.emit({ type: 'task.changed', projectId: t.projectId, taskId: t.id });
+          for (const t of tasksLinking(r.url)) emitTaskChanged(ctx, t.projectId, t.id, t.status);
         }
       }
       for (const m of merged) {

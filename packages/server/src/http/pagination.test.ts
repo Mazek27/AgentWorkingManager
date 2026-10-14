@@ -314,7 +314,8 @@ describe('GET /api/projects/:id/tasks/index', () => {
 
     const index: TaskIndex = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index`));
     expect(index.tasks.map((t) => t.title)).toEqual(['A', 'B', 'C']);
-    expect(index.tasks[0]).toEqual({ id: a.id, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id, parentId: null, milestoneId: null, sprintId: null, labelIds: [], fields: {} });
+    expect(index.tasks[0]).toEqual({ id: a.id, key: a.key, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id, parentId: null, milestoneId: null, sprintId: null, labelIds: [], fields: {} });
+    expect(index.tasks[0]!.key).toMatch(/^[A-Z0-9]+-\d+$/);
     expect(index.tasks[1]).toMatchObject({ title: 'B', milestoneId: null, labelIds: [la.id, lz.id] });
     expect(index.tasks[2]).toMatchObject({ title: 'C', milestoneId: ms.id, sprintId: sp.id, labelIds: [] });
     expect(index.counts).toEqual({ all: 3, todo: 1, in_progress: 0, in_review: 0, blocked: 1, done: 1, orphaned: 1, needsInput: 1, archived: 0 });
@@ -514,6 +515,44 @@ describe('task list views (view=card | graph)', () => {
     for (const t of page.items) expect(Object.keys(t).sort()).toEqual(GRAPH_KEYS);
     const list = await getJson<unknown[]>(`/api/projects/${p.id}/tasks?view=graph`);
     expect(list).toEqual(page.items);
+  });
+
+  it('view=graph (own lean query) and view=card carry the same values as the full items', async () => {
+    const p = seed();
+    const [a, b, c, d] = services.tasks.list(p.id);
+    const epic = services.tasks.create({ projectId: p.id, title: 'E' });
+    services.tasks.update(b!.id, { blockedBy: [a!.id, c!.id], parentId: epic.id });
+    services.tasks.update(d!.id, { milestoneId: services.milestones.create(p.id, { name: 'M' }).id });
+    const gone = services.tasks.create({ projectId: p.id, title: 'X' });
+    services.questions.ask(c!.id, { question: '?' }, { agentId: a!.assignedAgentId! });
+    services.agents.sweepStale(1, Date.now() + 60_000);
+    services.tasks.delete(gone.id);
+
+    const full = await getJson<TaskWithCounts[]>(`/api/projects/${p.id}/tasks`);
+    const pick = (t: TaskWithCounts) => ({
+      id: t.id, projectId: t.projectId, key: t.key, title: t.title, status: t.status, priority: t.priority, position: t.position,
+      blockedBy: t.blockedBy, milestoneId: t.milestoneId, parentId: t.parentId, openQuestions: t.openQuestions, orphaned: t.orphaned,
+      hasHandoff: t.hasHandoff,
+    });
+    const graph = await getJson<unknown[]>(`/api/projects/${p.id}/tasks?view=graph`);
+    expect(graph).toEqual(full.map(pick));
+    const byTitle = Object.fromEntries((graph as ReturnType<typeof pick>[]).map((t) => [t.title, t]));
+    expect(byTitle.B).toMatchObject({ blockedBy: [a!.id, c!.id], parentId: epic.id, orphaned: true });
+    expect(byTitle.C).toMatchObject({ openQuestions: 1 });
+    expect(byTitle.D).toMatchObject({ orphaned: false, milestoneId: expect.any(String) });
+
+    const card = await getJson<TaskWithCounts[]>(`/api/projects/${p.id}/tasks?view=card`);
+    expect(card).toEqual(
+      full.map(({ description: _d, assignedAgent: ag, ...rest }) => ({
+        ...rest,
+        assignedAgent: ag ? { id: ag.id, name: ag.name, lastSeenAt: ag.lastSeenAt, staleAt: ag.staleAt } : null,
+      })),
+    );
+
+    const trash = await getJson<unknown[]>(`/api/projects/${p.id}/tasks?deleted=true&view=graph`);
+    expect(trash).toEqual([expect.objectContaining({ id: gone.id, title: 'X' })]);
+    const trashPage = await getJson<TaskPage>(`/api/projects/${p.id}/tasks/page?deleted=true&view=card`);
+    expect(trashPage.items.map((t) => t.id)).toEqual([gone.id]);
   });
 
   it('view=graph carries hasHandoff (true once the task has a handoff summary)', async () => {

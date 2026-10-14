@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { TaskDetail, TaskRef, TaskRelationKind, TaskRelationSide } from '@awm/shared';
+import type { TaskRef, TaskRelationKind, TaskRelationSide } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { XS_LEADING } from '@/components/task/linkLeading';
 import { TaskLink } from '@/components/task/PropertyCard/TaskLink';
 import { RemoveButton } from '@/components/task/RemoveButton';

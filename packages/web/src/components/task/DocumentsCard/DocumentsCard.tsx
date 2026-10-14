@@ -1,4 +1,5 @@
-import type { DocumentMeta, TaskDetail } from '@awm/shared';
+import type { DocumentMeta } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useDeleteDocument } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { TaskSection } from '@/components/task/TaskSection';

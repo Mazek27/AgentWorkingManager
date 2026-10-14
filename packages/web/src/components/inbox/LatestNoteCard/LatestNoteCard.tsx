@@ -1,4 +1,4 @@
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { latestNoteText } from '@/lib/inbox/inbox';
 import { cardVariants } from '@/components/ui/Card';
 import { Eyebrow } from '@/components/ui/Eyebrow';

@@ -1,4 +1,4 @@
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useRestoreTask } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';

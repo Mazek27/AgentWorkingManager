@@ -357,6 +357,25 @@ const listColumns = {
   hasNotes: sql<boolean>`(${tasks.notes} IS NOT NULL AND trim(${tasks.notes}) <> '')`.mapWith(Boolean),
   hasHandoff: sql<boolean>`(${tasks.summary} IS NOT NULL)`.mapWith(Boolean),
 };
+/** `view=card` rows never read `description` (CONTRACT "Task list items"). */
+const { description: _description, ...cardColumns } = listColumns;
+/** The assignee columns a `view=card` item keeps (`TaskAgentRef`; `staleAt` also decides `orphaned`). */
+const agentRefColumns = { id: agents.id, name: agents.name, lastSeenAt: agents.lastSeenAt, staleAt: agents.staleAt };
+
+/** Row order of the task lists: board order (position, createdAt, id), or newest deleted first (the trash). */
+const listOrderBy = (order: 'board' | 'deleted') =>
+  order === 'deleted'
+    ? [desc(tasks.deletedAt), desc(sql`${tasks}.rowid`)]
+    : [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)];
+
+/** The item type of a task list in `view` (CONTRACT "Task list items"): no view = the full `TaskWithCounts`. */
+export type TaskListItemOf<V extends TaskListView | undefined> = V extends 'card'
+  ? TaskCard
+  : V extends 'graph'
+    ? TaskGraphNode
+    : TaskWithCounts;
+/** A page of `view` items (`TaskPage` / `TaskCardPage` / `TaskGraphPage`). */
+export type TaskPageOf<V extends TaskListView | undefined> = Omit<TaskPage, 'items'> & { items: TaskListItemOf<V>[] };
 
 /** The task's notes scratchpad (TaskDetail only; list items carry `hasNotes`); null for an unknown task. */
 export function notesOf(db: Db, taskId: string): string | null {
@@ -444,32 +463,40 @@ export function prSourcesOf(db: Db, taskId: string, prs: string[]): PrSource[] {
  * position, createdAt, id (`order: 'deleted'`: newest deleted first, for the trash). `where` decides whether deleted
  * tasks are included: callers add `liveTask` (or a `deletedAt` condition).
  * `fields`: `'list'` (default) = values of the live fields shown on cards or rows, `'all'` = every live field (detail).
+ * `view: 'card'`: `TaskCard` items straight from SQL (no `description` read, only the assignee's `TaskAgentRef` columns).
  */
+export function queryTasks(db: Db, where: SQL | undefined, order?: 'board' | 'deleted', opts?: { fields?: 'list' | 'all'; view?: undefined }): TaskWithCounts[];
+export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted', opts: { fields?: 'list' | 'all'; view: 'card' }): TaskCard[];
 export function queryTasks(
   db: Db,
   where: SQL | undefined,
   order: 'board' | 'deleted' = 'board',
-  opts: { fields?: 'list' | 'all' } = {},
-): TaskWithCounts[] {
-  const rows = db
-    .select({
-      task: listColumns,
-      prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`,
-      prState: prStateRollup,
-      prChecks: prChecksRollup,
-      agent: agents,
-      liveParentId: liveParent.id,
-    })
-    .from(tasks)
-    .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
-    .leftJoin(liveParent, liveParentJoin)
-    .where(where)
-    .orderBy(
-      ...(order === 'deleted'
-        ? [desc(tasks.deletedAt), desc(sql`${tasks}.rowid`)]
-        : [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)]),
-    )
-    .all();
+  opts: { fields?: 'list' | 'all'; view?: 'card' } = {},
+): TaskWithCounts[] | TaskCard[] {
+  const rollups = {
+    prCount: sql<number>`CASE WHEN json_valid(${tasks.prs}) THEN json_array_length(${tasks.prs}) ELSE 0 END`,
+    prState: prStateRollup,
+    prChecks: prChecksRollup,
+    liveParentId: liveParent.id,
+  };
+  const rows =
+    opts.view === 'card'
+      ? db
+          .select({ task: cardColumns, agent: agentRefColumns, ...rollups })
+          .from(tasks)
+          .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
+          .leftJoin(liveParent, liveParentJoin)
+          .where(where)
+          .orderBy(...listOrderBy(order))
+          .all()
+      : db
+          .select({ task: listColumns, agent: agents, ...rollups })
+          .from(tasks)
+          .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
+          .leftJoin(liveParent, liveParentJoin)
+          .where(where)
+          .orderBy(...listOrderBy(order))
+          .all();
   if (rows.length === 0) return [];
   const scope = where ?? inArray(tasks.id, rows.map((r) => r.task.id));
   const counts = subtaskCounts(db, scope);
@@ -499,7 +526,64 @@ export function queryTasks(
     actualMinutes: actual.get(task.id)?.minutes ?? null,
     criteriaCounts: criteria.get(task.id) ?? { total: 0, done: 0 },
     childCounts: children.get(task.id) ?? { total: 0, done: 0 },
+  })) as TaskWithCounts[] | TaskCard[];
+}
+
+/**
+ * `view=graph` items (`TaskGraphNode`, CONTRACT "Task list items") matching `where`, in `order` like queryTasks: one
+ * lean select (key, effective parent, `orphaned` and `hasHandoff` in SQL) plus the `blockedBy` and open-question maps; none of the
+ * list enrichment (counts, labels, fields, actual time, PR rollup) runs.
+ */
+export function queryTaskGraph(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskGraphNode[] {
+  const rows = db
+    .select({
+      id: tasks.id,
+      projectId: tasks.projectId,
+      key: taskKeySql,
+      title: tasks.title,
+      status: tasks.status,
+      priority: tasks.priority,
+      position: tasks.position,
+      milestoneId: tasks.milestoneId,
+      parentId: liveParent.id,
+      orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
+      hasHandoff: sql<boolean>`(${tasks.summary} IS NOT NULL)`.mapWith(Boolean),
+    })
+    .from(tasks)
+    .leftJoin(liveParent, liveParentJoin)
+    .where(where)
+    .orderBy(...listOrderBy(order))
+    .all();
+  if (rows.length === 0) return [];
+  const scope = where ?? inArray(tasks.id, rows.map((r) => r.id));
+  const deps = dependencyState(db, scope);
+  const open = openQuestionCounts(db, scope);
+  return rows.map((r) => ({
+    id: r.id,
+    projectId: r.projectId,
+    key: r.key,
+    title: r.title,
+    status: r.status,
+    priority: r.priority,
+    position: r.position,
+    blockedBy: deps.get(r.id)?.blockedBy ?? [],
+    milestoneId: r.milestoneId ?? null,
+    parentId: r.parentId ?? null,
+    openQuestions: open.get(r.id) ?? 0,
+    orphaned: Number(r.orphaned) === 1,
+    hasHandoff: r.hasHandoff,
   }));
+}
+
+/** The tasks matching `where` as items of `view` (CONTRACT "Task list items"): full, card or graph, each from its own query. */
+export function queryTaskList<V extends TaskListView | undefined = undefined>(
+  db: Db,
+  where: SQL | undefined,
+  order: 'board' | 'deleted' = 'board',
+  view?: V,
+): TaskListItemOf<V>[] {
+  const items = view === 'graph' ? queryTaskGraph(db, where, order) : view === 'card' ? queryTasks(db, where, order, { view: 'card' }) : queryTasks(db, where, order);
+  return items as TaskListItemOf<V>[];
 }
 
 /** A task's actual time and where it comes from (`TaskDetail.actualMinutes` / `actualSource`); null when it has none. */
@@ -1066,11 +1150,11 @@ const orderByOf = (order: TaskOrder, field?: SortField) => {
  * picks the page's ids (`limit` + 1 to know whether more follow), then only those rows get the list enrichment.
  * `total` counts every matching task. `opts.field` is required for (and only read by) the `field` order.
  */
-export function queryTaskPage(
+export function queryTaskPage<V extends TaskListView | undefined = undefined>(
   db: Db,
   where: SQL,
-  opts: { order: TaskOrder; limit: number; cursor?: TaskCursor; field?: SortField },
-): TaskPage {
+  opts: { order: TaskOrder; limit: number; cursor?: TaskCursor; field?: SortField; view?: V },
+): TaskPageOf<V> {
   if (opts.order === 'field' && !opts.field) throw new Error('queryTaskPage: the field order needs opts.field');
   const field = opts.order === 'field' ? opts.field : undefined;
   const total = db.select({ n: count() }).from(tasks).where(where).get()?.n ?? 0;
@@ -1107,12 +1191,13 @@ export function queryTaskPage(
         )
       : null;
   if (page.length === 0) return { items: [], nextCursor, total };
-  const byId = new Map(queryTasks(db, inArray(tasks.id, page.map((k) => k.id))).map((t) => [t.id, t]));
+  const rows: Array<TaskListItemOf<V>> = queryTaskList(db, inArray(tasks.id, page.map((k) => k.id)), 'board', opts.view);
+  const byId = new Map(rows.map((t) => [t.id, t]));
   return { items: page.flatMap((k) => byId.get(k.id) ?? []), nextCursor, total };
 }
 
 /**
- * The project's live tasks (archived ones only with `includeArchived`) as id/title/status/archivedAt/priority/
+ * The project's live tasks (archived ones only with `includeArchived`) as id/key/title/status/archivedAt/priority/
  * assignedAgentId/parentId (effective: null while the parent is in the trash)/milestoneId/sprintId (null = backlog)/labelIds (label order of
  * `TaskWithCounts.labels`, one extra query)/fields (values of the live choice and boolean fields, one extra query),
  * with counts.
@@ -1121,6 +1206,7 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
   const rows = db
     .select({
       id: tasks.id,
+      key: taskKeySql,
       title: tasks.title,
       status: tasks.status,
       archivedAt: tasks.archivedAt,
@@ -1149,8 +1235,9 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     if (r.archivedAt) counts.archived += 1;
   }
   return {
-    tasks: rows.map(({ id, title, status, archivedAt, priority, assignedAgentId, parentId, milestoneId, sprintId }) => ({
+    tasks: rows.map(({ id, key, title, status, archivedAt, priority, assignedAgentId, parentId, milestoneId, sprintId }) => ({
       id,
+      key,
       title,
       status,
       archivedAt,
@@ -1268,41 +1355,6 @@ export function dependencyHandoffs(db: Db, taskId: string, limit: number): Hando
       return s ? [toBrief(r, s)] : [];
     })
     .slice(0, limit);
-}
-
-/** `view=card` item (CONTRACT "Task list items"): no `description`, `assignedAgent` cut to its 4 fields. */
-export function toTaskCard(t: TaskWithCounts): TaskCard {
-  const { description: _description, assignedAgent, ...rest } = t;
-  return {
-    ...rest,
-    assignedAgent: assignedAgent
-      ? { id: assignedAgent.id, name: assignedAgent.name, lastSeenAt: assignedAgent.lastSeenAt, staleAt: assignedAgent.staleAt }
-      : null,
-  };
-}
-
-/** `view=graph` item (CONTRACT "Task list items"): exactly the fields the dependency graph draws. */
-export function toTaskGraphNode(t: TaskWithCounts): TaskGraphNode {
-  return {
-    id: t.id,
-    projectId: t.projectId,
-    key: t.key,
-    title: t.title,
-    status: t.status,
-    priority: t.priority,
-    position: t.position,
-    blockedBy: t.blockedBy,
-    milestoneId: t.milestoneId,
-    parentId: t.parentId,
-    openQuestions: t.openQuestions,
-    orphaned: t.orphaned,
-    hasHandoff: t.hasHandoff,
-  };
-}
-
-/** Projects a task list item to the requested view; no view = the full item (unchanged). */
-export function projectTaskView(t: TaskWithCounts, view?: TaskListView): TaskWithCounts | TaskCard | TaskGraphNode {
-  return view === 'card' ? toTaskCard(t) : view === 'graph' ? toTaskGraphNode(t) : t;
 }
 
 /** A commit-metadata row to store: `sha` is the stored (lowercase) SHA, missing fields become null. */

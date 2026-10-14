@@ -1,4 +1,5 @@
-import type { Project, TaskDetail } from '@awm/shared';
+import type { Project } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { HandoffCard } from '@/components/task/HandoffCard';
 import { TaskSection } from '@/components/task/TaskSection';
 import { countLabel } from '@/lib/format';
