@@ -15,6 +15,8 @@ export interface LiveConnection {
   setSubscription(projects: LiveSubscription): void;
   /** After a login: reconnect at once when idle (waiting for a backoff or stopped by 4401). */
   retryNow(): void;
+  /** After a login or logout (the cookie changed): replace the socket at once, keeping the resume cursor. */
+  reconnect(): void;
   close(): void;
   readonly transport: TransportKind | null;
 }
@@ -42,6 +44,9 @@ export function createLiveConnection(options: LiveConnectionOptions): LiveConnec
     },
     retryNow() {
       if (!disposed) transport?.retryNow();
+    },
+    reconnect() {
+      if (!disposed) transport?.reconnect();
     },
     close() {
       disposed = true;

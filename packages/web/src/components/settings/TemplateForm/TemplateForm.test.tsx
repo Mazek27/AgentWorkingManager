@@ -10,6 +10,10 @@ const template: TaskTemplate = {
   name: 'feature',
   description: 'New feature steps',
   subtasks: ['Run tests', 'Update docs'],
+  steps: [
+    { title: 'Run tests', estimate: 'M', model: 'sonnet' },
+    { title: 'Update docs', estimate: null, model: null },
+  ],
   labels: ['bug'],
   taskDescription: 'Do the **thing**',
   criteria: ['Tests pass', 'Docs updated'],
@@ -23,7 +27,7 @@ describe('TemplateForm', () => {
   it('create form: empty fields, no Delete, submit disabled until a name and a step are given', () => {
     const html = renderStatic(<TemplateForm projectId="p1" template={null} onDone={() => {}} />);
     expect(html).toContain('id="tpl-name"');
-    expect(html).toContain('Steps (one per line, max');
+    expect(html).toContain('Steps (max');
     expect(html).not.toContain('>Delete<');
     const submit = /<button[^>]*type="submit"[^>]*>Create template<\/button>/.exec(html)?.[0];
     expect(submit).toContain('disabled=""');
@@ -34,7 +38,12 @@ describe('TemplateForm', () => {
     const html = renderStatic(<TemplateForm projectId="p1" template={template} onDone={() => {}} />);
     expect(html).toContain('value="feature"');
     expect(html).toContain('value="New feature steps"');
-    expect(html).toContain('Run tests\nUpdate docs</textarea>');
+    expect(html).toContain('value="Run tests"');
+    expect(html).toContain('value="Update docs"');
+    expect(html).toContain('aria-label="Step 1 estimate"');
+    expect(html).toContain('aria-label="Step 1 model"');
+    expect(html).toContain('>sonnet<');
+    expect(html).toContain('>Add step</button>');
     expect(html).toContain('>Delete</button>');
     const submit = /<button[^>]*type="submit"[^>]*>Save<\/button>/.exec(html)?.[0];
     expect(submit).toBeDefined();
