@@ -89,9 +89,10 @@ function writeMapping(id, obj) {
 // Claude Code's layout: <project dir>/<sid>.jsonl, the subagents' files in <project dir>/<sid>/subagents/agent-<id>.*.
 const sessionTranscript = () => join(awmHome, 'cc-project', `${SID}.jsonl`);
 const subDir = () => join(awmHome, 'cc-project', SID, 'subagents');
-function writeSubagentFiles(id, { prompt, toolUseId } = {}) {
+function writeSubagentFiles(id, { prompt, toolUseId, meta } = {}) {
   mkdirSync(subDir(), { recursive: true });
-  if (toolUseId) writeFileSync(join(subDir(), `agent-${id}.meta.json`), JSON.stringify({ agentType: 'general-purpose', description: 'd', toolUseId }));
+  if (meta) writeFileSync(join(subDir(), `agent-${id}.meta.json`), JSON.stringify(meta));
+  else if (toolUseId) writeFileSync(join(subDir(), `agent-${id}.meta.json`), JSON.stringify({ agentType: 'general-purpose', description: 'd', toolUseId }));
   if (prompt !== undefined) {
     const first = { parentUuid: null, isSidechain: true, agentId: id, type: 'user', message: { role: 'user', content: prompt } };
     const second = { isSidechain: true, type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } };
@@ -167,6 +168,49 @@ describe('parallel delegated subagents', () => {
     expect(readState().taskId).toBe('tParent');
   });
 
+  it('a rebound mapping whose subtask the hook created itself: that subtask is deleted once', async () => {
+    writeState(parent);
+    writeMapping('stray00001', { subtaskId: 'stX', taskId: 'tParent', agentId: 'subS', autoSubtask: true });
+    writeSubagentFiles('stray00001', { prompt: 'AWM-Delegate: task=taskB\nDo B' });
+    routes['POST /api/tasks/taskB/links'] = () => [200, task({ id: 'taskB' })];
+    routes['DELETE /api/subtasks/stX'] = () => [204, undefined];
+    await runHook('posttool-links.mjs', prCreate('agent-stray00001'));
+    const deletes = requests.filter((r) => r.method === 'DELETE');
+    expect(deletes.map((r) => r.url)).toEqual(['/api/subtasks/stX']);
+    expect(deletes[0].headers['x-awm-agent-id']).toBe('subS');
+    const saved = mapping('stray00001');
+    expect(saved).toMatchObject({ taskId: 'taskB', delegated: true, verified: true });
+    expect(saved.straySubtaskId).toBeUndefined();
+    expect(saved.autoSubtask).toBeUndefined();
+    await runHook('posttool-links.mjs', prCreate('agent-stray00001'));
+    expect(requests.filter((r) => r.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('a failing delete keeps straySubtaskId and a later hook retries', async () => {
+    writeState(parent);
+    writeMapping('stray00002', { subtaskId: 'stY', taskId: 'tParent', agentId: 'subS', autoSubtask: true });
+    writeSubagentFiles('stray00002', { prompt: 'AWM-Delegate: task=taskB\nDo B' });
+    routes['POST /api/tasks/taskB/links'] = () => [200, task({ id: 'taskB' })];
+    routes['DELETE /api/subtasks/stY'] = () => [503, { error: 'down' }];
+    await runHook('posttool-links.mjs', prCreate('agent-stray00002'));
+    expect(mapping('stray00002')).toMatchObject({ taskId: 'taskB', straySubtaskId: 'stY' });
+    routes['DELETE /api/subtasks/stY'] = () => [204, undefined];
+    await runHook('posttool-links.mjs', prCreate('agent-stray00002'));
+    expect(requests.filter((r) => r.method === 'DELETE')).toHaveLength(2);
+    expect(mapping('stray00002').straySubtaskId).toBeUndefined();
+  });
+
+  it('a rebound mapping that did not create its subtask never sends a delete', async () => {
+    writeState(parent);
+    writeMapping('stray00003', { subtaskId: 'stZ', taskId: 'tParent', agentId: 'subS' });
+    writeSubagentFiles('stray00003', { prompt: 'AWM-Delegate: task=taskB\nDo B' });
+    routes['POST /api/tasks/taskB/links'] = () => [200, task({ id: 'taskB' })];
+    await runHook('posttool-links.mjs', prCreate('agent-stray00003'));
+    expect(requests.filter((r) => r.method === 'DELETE')).toHaveLength(0);
+    expect(mapping('stray00003')).toMatchObject({ taskId: 'taskB', verified: true });
+    expect(mapping('stray00003').straySubtaskId).toBeUndefined();
+  });
+
   it('a verified mapping is not read again; an unreadable transcript leaves the mapping unverified', async () => {
     writeState(parent);
     writeMapping('eeeeeeee66', { subtaskId: null, taskId: 'taskA', agentId: 'subE', delegated: true, verified: true });
@@ -204,5 +248,112 @@ describe('parallel delegated subagents', () => {
     });
     expect(mapping('dddddddd55').taskId).toBe('taskB');
     expect(readState()).toMatchObject({ taskId: 'tParent', agentId: 'a1' });
+  });
+});
+
+// Nested case: orchestrator subagent O spawned implementer subagent I (spawnDepth 2). Claude Code writes I's transcript
+// and meta only after SubagentStart, so the start finds no prompt and no pending Agent call and auto-creates a subtask.
+describe('nested subagent whose prompt is unreadable at SubagentStart', () => {
+  // A non-delegate type (a delegate type such as awm:implementer is saved `unbound`, without a subtask, instead).
+  const ID = 'nested0001';
+  const stop = () =>
+    runHook('subagent-lifecycle.mjs', {
+      session_id: SID,
+      transcript_path: sessionTranscript(),
+      hook_event_name: 'SubagentStop',
+      agent_id: `agent-${ID}`,
+      agent_type: 'general-purpose',
+      last_assistant_message: 'All done',
+    });
+  const nestedStart = () =>
+    runHook('subagent-lifecycle.mjs', {
+      session_id: SID,
+      transcript_path: sessionTranscript(),
+      hook_event_name: 'SubagentStart',
+      agent_id: `agent-${ID}`,
+      agent_type: 'general-purpose',
+    });
+  const realMeta = {
+    agentType: 'general-purpose',
+    worktreePath: '/tmp/wt',
+    spawnedWithWorktree: true,
+    worktreeBranch: `worktree-agent-${ID}`,
+    description: 'Implement step',
+    toolUseId: 'toolu_nested1',
+    spawnDepth: 2,
+    parentAgentId: 'agent-orch000001',
+    requestShape: 'background',
+    requestNonInteractive: true,
+  };
+  const deletes = () => requests.filter((r) => r.method === 'DELETE');
+  const notes = () => requests.filter((r) => r.method === 'POST' && r.url.endsWith('/notes'));
+  const patches = () => requests.filter((r) => r.method === 'PATCH');
+
+  async function startNested() {
+    writeState(parent);
+    routes['POST /api/agents/register'] = register('subI');
+    routes['POST /api/tasks/tParent/subtasks'] = () => [201, [{ id: 'stAuto' }]];
+    routes['PATCH /api/subtasks/stAuto'] = () => [200, {}];
+    routes['DELETE /api/subtasks/stAuto'] = () => [204, undefined];
+    routes['POST /api/tasks/taskI/links'] = () => [200, task({ id: 'taskI' })];
+    routes['POST /api/tasks/taskI/notes'] = () => [200, {}];
+    routes['POST /api/tasks/tParent/notes'] = () => [200, {}];
+    routes['PATCH /api/subtasks/stI'] = () => [200, {}];
+    const res = await nestedStart();
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('Your step is subtask #stAuto');
+    expect(mapping(ID)).toMatchObject({ subtaskId: 'stAuto', taskId: 'tParent', agentId: 'subI', autoSubtask: true });
+    expect(mapping(ID).verified).toBeUndefined();
+    requests.length = 0;
+  }
+
+  it('a hook inside the subagent rebinds to the marker, deletes the auto subtask once; stop reports to the marker subtask', async () => {
+    await startNested();
+    writeSubagentFiles(ID, { prompt: 'AWM-Delegate: task=taskI subtask=stI role=implementer\nDo it', meta: realMeta });
+    await runHook('posttool-links.mjs', prCreate(`agent-${ID}`));
+    expect(deletes().map((r) => r.url)).toEqual(['/api/subtasks/stAuto']);
+    expect(mapping(ID)).toMatchObject({ taskId: 'taskI', subtaskId: 'stI', delegated: true, verified: true });
+    expect(mapping(ID).straySubtaskId).toBeUndefined();
+
+    await stop();
+    expect(deletes()).toHaveLength(1);
+    expect(notes().map((r) => r.url)).toEqual(['/api/tasks/taskI/notes']);
+    expect(notes()[0].body).toMatchObject({ subtaskId: 'stI' });
+    expect(notes()[0].body.text).toContain('All done');
+    expect(patches().filter((r) => r.body.status).map((r) => [r.url, r.body.status])).toEqual([['/api/subtasks/stI', 'done']]);
+    expect(requests.some((r) => r.url.includes('stAuto') && r.method !== 'DELETE')).toBe(false);
+    expect(existsSync(mappingFile(ID))).toBe(false);
+  });
+
+  it('SubagentStop alone verifies the mapping, deletes the auto subtask and reports to the marker subtask', async () => {
+    await startNested();
+    writeSubagentFiles(ID, { prompt: 'AWM-Delegate: task=taskI subtask=stI role=implementer\nDo it', meta: realMeta });
+    await stop();
+    expect(deletes().map((r) => r.url)).toEqual(['/api/subtasks/stAuto']);
+    expect(notes().map((r) => r.url)).toEqual(['/api/tasks/taskI/notes']);
+    expect(notes()[0].body).toMatchObject({ subtaskId: 'stI' });
+    expect(patches().filter((r) => r.body.status).map((r) => [r.url, r.body.status])).toEqual([['/api/subtasks/stI', 'done']]);
+    expect(requests.some((r) => r.url.includes('stAuto') && r.method !== 'DELETE')).toBe(false);
+    expect(existsSync(mappingFile(ID))).toBe(false);
+  });
+
+  it('a marker naming only a task: stop deletes the auto subtask, writes no report and removes the mapping', async () => {
+    await startNested();
+    writeSubagentFiles(ID, { prompt: 'AWM-Delegate: task=taskI role=implementer\nDo it', meta: realMeta });
+    await stop();
+    expect(deletes().map((r) => r.url)).toEqual(['/api/subtasks/stAuto']);
+    expect(notes()).toHaveLength(0);
+    expect(patches()).toHaveLength(0);
+    expect(existsSync(mappingFile(ID))).toBe(false);
+  });
+
+  it('a nested subagent without any marker keeps its auto subtask and closes it with the report', async () => {
+    await startNested();
+    writeSubagentFiles(ID, { prompt: 'Search the code for X', meta: realMeta });
+    await stop();
+    expect(deletes()).toHaveLength(0);
+    expect(notes().map((r) => r.url)).toEqual(['/api/tasks/tParent/notes']);
+    expect(notes()[0].body).toMatchObject({ subtaskId: 'stAuto' });
+    expect(patches().filter((r) => r.body.status).map((r) => [r.url, r.body.status])).toEqual([['/api/subtasks/stAuto', 'done']]);
+    expect(existsSync(mappingFile(ID))).toBe(false);
   });
 });

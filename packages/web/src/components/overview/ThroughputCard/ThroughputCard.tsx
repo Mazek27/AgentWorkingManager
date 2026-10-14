@@ -1,15 +1,16 @@
-import type { ThroughputWeek } from '@awm/shared';
+import type { ThroughputDay } from '@awm/shared';
 import { cardVariants } from '@/components/ui/Card';
-import { CreatedVsCompletedChart } from '@/components/metrics/CreatedVsCompletedChart';
-import { throughputIsEmpty } from '@/lib/projects/throughput';
+import { dailyDoneTotal, dayLabel } from '@/lib/projects/throughput';
+
+const BAR_AREA_PX = 56;
 
 /**
- * Overview "Throughput" card: title and caption over the compact created-vs-completed chart (weekly buckets: the API
- * has no daily data) at its native 560px width, the latest bucket's completed count as the big number at the right.
+ * Overview "Throughput" card: title and caption over seven daily bars (tasks done per UTC day, oldest first, today
+ * last), the week's total as the big number at the right. `days` is undefined on an older server.
  */
-export function ThroughputCard({ buckets }: { buckets: ThroughputWeek[] }) {
-  const empty = throughputIsEmpty(buckets);
-  const doneThisWeek = buckets.at(-1)?.completed ?? 0;
+export function ThroughputCard({ days }: { days: ThroughputDay[] | undefined }) {
+  const total = days ? dailyDoneTotal(days) : 0;
+  const max = Math.max(1, ...(days ?? []).map((d) => d.completed));
   return (
     <section
       aria-labelledby="overview-throughput"
@@ -20,20 +21,34 @@ export function ThroughputCard({ buckets }: { buckets: ThroughputWeek[] }) {
           <h2 id="overview-throughput" className="text-base font-semibold">
             Throughput
           </h2>
-          <span className="text-xs text-muted">Tasks created and completed per week, last 8 weeks</span>
+          <span className="text-xs text-muted">Tasks done per day, last 7 days</span>
         </div>
-        {empty ? (
-          <p className="text-[13px] text-muted">No tasks created or completed in 8 weeks</p>
+        {!days || total === 0 ? (
+          <p className="text-[13px] text-muted">No tasks done in the last 7 days</p>
         ) : (
-          // Native size (560px viewBox): stretched to the card width the SVG grows ~200px tall with ~17px tick text.
-          <div className="w-full max-w-[560px]">
-            <CreatedVsCompletedChart buckets={buckets} compact />
-          </div>
+          <ul className="m-0 flex list-none items-end gap-2 p-0">
+            {days.map((d) => {
+              const label = dayLabel(d.date);
+              const text = `${label} ${d.date}: ${d.completed} done`;
+              return (
+                <li key={d.date} className="flex w-11 flex-col items-center gap-1" aria-label={text}>
+                  <span className="font-mono text-[11px] tabular-nums text-muted">{d.completed}</span>
+                  <div className="flex w-full items-end" style={{ height: BAR_AREA_PX }}>
+                    <div
+                      className="w-full rounded-sm bg-green"
+                      style={{ height: d.completed === 0 ? 2 : Math.max(4, Math.round((d.completed / max) * BAR_AREA_PX)), opacity: d.partial ? 0.7 : 1 }}
+                    />
+                  </div>
+                  <span className="font-mono text-[11px] text-muted">{label}</span>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
-      {!empty && (
+      {days && total > 0 && (
         <div className="flex items-baseline gap-2 pb-5">
-          <b className="text-[28px] tabular-nums">{doneThisWeek}</b>
+          <b className="text-[28px] tabular-nums">{total}</b>
           <span className="text-xs text-muted">done this week</span>
         </div>
       )}
