@@ -30,6 +30,24 @@ describe('Button', () => {
     expect(sm).not.toMatch(/\bmin-h-9\b|\bpx-3\.5\b|\bpy-2\b/);
   });
 
+  it('ghost has no border or fill until hovered and marks aria-pressed toggles', () => {
+    const ghost = buttonVariants({ variant: 'ghost' });
+    expect(ghost).not.toMatch(/(^|\s)border(\s|$)|border-line-input|bg-surface/);
+    expect(ghost).toContain('hover:bg-bg');
+    expect(ghost).toContain('aria-pressed:bg-bg');
+    expect(ghost).toContain('aria-pressed:font-semibold');
+    const xs = buttonVariants({ variant: 'ghost', size: 'xs' });
+    expect(xs).toContain('px-2 py-0.5 text-xs');
+    expect(xs).not.toMatch(/\bpx-3\b|py-\[7px\]|text-\[13px\]/);
+    const html = renderToStaticMarkup(
+      <Button variant="ghost" size="xs" aria-pressed>
+        For
+      </Button>,
+    );
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('hover:bg-bg');
+  });
+
   it('defaults to type="button", keeps an explicit type, merges className', () => {
     expect(renderToStaticMarkup(<Button>Save</Button>)).toContain('type="button"');
     expect(renderToStaticMarkup(<Button type="submit">Save</Button>)).toContain('type="submit"');
