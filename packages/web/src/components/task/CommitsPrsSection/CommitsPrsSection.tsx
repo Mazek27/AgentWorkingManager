@@ -73,7 +73,6 @@ export function CommitsPrsSection({ task, project }: { task: TaskDetail; project
             const subject = meta?.subject ?? null;
             const who = meta?.authorLogin ?? meta?.author ?? null;
             const when = meta?.committedAt ? shortAgo(meta.committedAt) : null;
-            const byline = [who, when].filter(Boolean).join(' · ');
             return (
               <li key={sha} className="flex items-center gap-2.5 text-[13px]">
                 <Badge mono ring>
@@ -86,7 +85,13 @@ export function CommitsPrsSection({ task, project }: { task: TaskDetail; project
                     <Tip content={subject}>
                       <span className="min-w-0 flex-1 truncate">{subject}</span>
                     </Tip>
-                    {byline && <span className="shrink-0 text-xs text-muted">{byline}</span>}
+                    {(who || when) && (
+                      <span className="shrink-0 text-xs text-muted">
+                        {/* Phone: only the age, so the subject keeps its room; the author shows from `sm` up. */}
+                        {who && <span className="max-sm:hidden">{when ? `${who} · ` : who}</span>}
+                        {when}
+                      </span>
+                    )}
                   </>
                 )}
                 <RemoveButton
