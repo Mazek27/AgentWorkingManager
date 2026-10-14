@@ -59,6 +59,10 @@ export const keys = {
   notifications: () => ['notifications'] as const,
   /** In-app notification feed (`GET /api/me/notifications`; `unread` = only the unread ones): child of notifications(). */
   notificationFeed: (unread: boolean, kind?: string) => (kind ? (['notifications', 'feed', unread, kind] as const) : (['notifications', 'feed', unread] as const)),
+  /** The shell badge's unread count (`GET /api/me/notifications/unread-count`): child of notifications(). */
+  notificationUnreadCount: () => ['notifications', 'unread-count'] as const,
+  /** The newest unread notifications the desktop notifier toasts (`GET /api/me/notifications?unread=1&limit=10`): child of notifications(). */
+  notificationToasts: () => ['notifications', 'toasts'] as const,
   /** The user's notification settings (`GET /api/me/notification-settings`): child of notifications(). */
   notificationSettings: () => ['notifications', 'settings'] as const,
   /** The project's trash (`GET /api/projects/:id/trash`): deleted tasks and deleted subtasks of live tasks. */

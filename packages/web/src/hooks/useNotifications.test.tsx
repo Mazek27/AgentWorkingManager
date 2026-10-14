@@ -24,7 +24,7 @@ vi.mock('react', async (importOriginal) => ({
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({
-    getQueryData: (key: readonly unknown[]) => (key[0] === 'notifications' && h.rows ? { pages: [{ notifications: h.rows }] } : undefined),
+    getQueryData: (key: readonly unknown[]) => (key[0] === 'notifications' && key[1] === 'toasts' && h.rows ? { notifications: h.rows } : undefined),
     getQueryCache: () => ({
       subscribe: (l: (ev: unknown) => void) => {
         h.cacheListeners.add(l);
@@ -33,7 +33,7 @@ vi.mock('@tanstack/react-query', () => ({
     }),
   }),
 }));
-vi.mock('@/api/queries/notifications', () => ({ useNotificationFeed: (opts: unknown) => void h.feedCalls.push(opts) }));
+vi.mock('@/api/queries/notifications', () => ({ useNotificationToastFeed: () => void h.feedCalls.push('toasts') }));
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/api/queries/users', () => ({ useMe: () => ({ data: { user: h.userId ? { id: h.userId } : null } }) }));
 vi.mock('@/lib/inbox/sound', () => ({ beep: () => h.beep() }));
@@ -79,7 +79,7 @@ function stubEnv(prefs: Record<string, unknown> = { enabled: true, onlyWhenHidde
   vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(prefs), setItem: () => {} });
 }
 
-/** Mounts the hook (fresh module state per call) as `userId`; `feed.rows` is what the shell's unread query holds in the cache. */
+/** Mounts the hook (fresh module state per call) as `userId`; `feed.rows` is what the toast feed query holds in the cache. */
 async function mount(userId: string | null, feed: { rows: InAppNotification[] }) {
   vi.resetModules();
   h.userId = userId;
@@ -93,10 +93,10 @@ async function mount(userId: string | null, feed: { rows: InAppNotification[] })
   renderToStaticMarkup(<Probe />);
   const emit = async (ev: Partial<ServerEvent> & { type: string }) => {
     for (const l of [...h.listeners]) l(ev);
-    // `notification.changed` refetches the shell's feed query: its cache entry updates with the new rows.
+    // `notification.changed` refetches the toast feed query: its cache entry updates with the new rows.
     if (ev.type === 'notification.changed') {
       h.rows = feed.rows;
-      for (const l of [...h.cacheListeners]) l({ type: 'updated', action: { type: 'success' }, query: { queryKey: ['notifications', 'feed', true] } });
+      for (const l of [...h.cacheListeners]) l({ type: 'updated', action: { type: 'success' }, query: { queryKey: ['notifications', 'toasts'] } });
     }
     await vi.advanceTimersByTimeAsync(1000); // fetch chain + 500 ms coalescer
   };
@@ -122,7 +122,7 @@ describe('useNotifier, signed in', () => {
   it('toasts each new unread row of a notification.changed event, never the backlog or repeats', async () => {
     const feed = { rows: [row('old')] };
     const emit = await mount('u1', feed);
-    expect(h.feedCalls).toEqual([{ unread: true }]); // reads the shell's unread feed query, no fetch of its own
+    expect(h.feedCalls).toEqual(['toasts']); // reads the small toast page, not the 50-row unread feed
     expect(shown).toEqual([]); // the backlog at sign-in only seeds `seen`
 
     // newest first, as the server returns the feed; two different tasks so they are not merged

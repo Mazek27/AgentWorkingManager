@@ -1,4 +1,4 @@
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { QuestionCard } from '@/components/questions/QuestionCard';
 import { TaskSection } from '@/components/task/TaskSection';
 
