@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 export type ProgressCounts = Partial<Record<Status, number>> & { done: number; total: number };
 
 /**
- * Progress: an 8px `StatusStackBar` (projects palette: todo, in progress, blocked, in review, done segments) with the
+ * Progress: an 8px (`bare` / `compact` / `thin`: 4px) `StatusStackBar` (projects palette: todo, in progress, blocked, in review, done segments) with the
  * per-status breakdown as its tooltip, `done / total` label to the right. Width comes from the parent (`className`,
  * e.g. `w-[140px]`); the bar itself fills it.
  */
@@ -16,6 +16,7 @@ export function ProgressBar({
   className = '',
   bare = false,
   compact = false,
+  thin = false,
 }: {
   counts: ProgressCounts;
   className?: string;
@@ -23,6 +24,8 @@ export function ProgressBar({
   bare?: boolean;
   /** Board card: a 4px bar and a `done/total` label without spaces. */
   compact?: boolean;
+  /** A 4px bar with the full `done / total` label (the task page Subtasks header). */
+  thin?: boolean;
 }) {
   const { total, ...values } = counts;
   const { done } = counts;
@@ -37,9 +40,9 @@ export function ProgressBar({
       <StatusStackBar
         values={values}
         palette="projects"
-        size={bare || compact ? 'xs' : 'sm'}
+        size={bare || compact || thin ? 'xs' : 'sm'}
         label={taskCountsRow(values).join(', ')}
-        className={bare ? 'h-1' : compact ? 'h-1 min-w-16' : 'min-w-16'}
+        className={bare ? 'h-1' : compact || thin ? 'h-1 min-w-16' : 'min-w-16'}
       />
       {!bare && (
         <span className="whitespace-nowrap font-mono text-[11px] tabular-nums text-muted">
