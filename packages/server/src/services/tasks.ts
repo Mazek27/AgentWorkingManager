@@ -58,6 +58,8 @@ import {
   formatTaskKey,
   parsePrUrl,
   parseTaskKey,
+  shaMatches,
+  type CommitMetaSource,
 } from '@awm/shared';
 import {
   decisions,
@@ -138,6 +140,8 @@ import {
   taskIndexOf,
   taskLinksOf,
   prStatusesOf,
+  commitMetaOf,
+  upsertCommitMeta,
 } from './task-queries.js';
 
 /**
@@ -365,6 +369,8 @@ export interface AddLinksOptions {
   at?: string;
   /** Link source of the single PR in `input.prs` (the PR key sync); without it a new PR link is `manual`. */
   prSource?: PrSourceInput;
+  /** Source of `input.commitMeta` rows: `plugin` for REST (the plugin's hook / outbox), `manual` (default) for MCP. */
+  commitMetaSource?: Exclude<CommitMetaSource, 'github'>;
 }
 
 export interface GetTaskOptions {
@@ -647,9 +653,18 @@ export function createTasksService(
       prs: prs.next,
       added,
     };
-    if (isEmptyLinks(added) && prs.added.length === 0) return out;
-
     const ts = now();
+    // Commit metadata is not a link: stored even when every commit was already linked (keyed by the stored, longer SHA).
+    const metaRows = (input.commitMeta ?? []).flatMap((m) => {
+      const stored = commits.next.filter((c) => shaMatches(c, m.sha)).sort((a, b) => b.length - a.length)[0];
+      return stored ? [{ sha: stored, subject: m.subject, author: m.author, committedAt: m.committedAt }] : [];
+    });
+    const metaChanged = upsertCommitMeta(db, task.projectId, metaRows, opts.commitMetaSource ?? 'manual', ts).length > 0;
+    if (isEmptyLinks(added) && prs.added.length === 0) {
+      if (metaChanged) ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
+      return out;
+    }
+
     if (sub) {
       db.update(subtasks)
         .set({ files: files.next, commits: commits.next, updatedAt: subtaskStamp(sub.updatedAt, opts.at, ts) })
@@ -728,6 +743,7 @@ export function createTasksService(
       ...links,
       prSources: prSourcesOf(db, id, links.prs),
       prStatuses: prStatusesOf(db, links.prs),
+      commitMeta: commitMetaOf(db, task.projectId, [...new Set([...links.commits, ...subs.flatMap((x) => x.commits)])]),
       subtasks: subs,
       criteria: criteriaOf(db, id),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
