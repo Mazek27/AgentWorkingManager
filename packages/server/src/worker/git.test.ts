@@ -97,6 +97,35 @@ describe('createGit (real git, temp repo + bare origin)', () => {
     expect(await git.remoteHasBranch(root, 'nope')).toBe(false);
   });
 
+  it('reads the origin url, trimmed, and returns an empty string without origin or outside a repo', async () => {
+    expect(await git.originUrl(root)).toBe(origin);
+
+    const noRemote = path.join(tmp, 'no-remote');
+    await sh(tmp, 'init', '--quiet', '-b', 'main', noRemote);
+    await sh(noRemote, 'remote', 'add', 'upstream', origin);
+    expect(await git.originUrl(noRemote)).toBe('');
+
+    const notRepo = mkdtempSync(path.join(os.tmpdir(), 'awm-worker-norepo-'));
+    try {
+      expect(await git.isRepo(notRepo)).toBe(false);
+      expect(await git.originUrl(notRepo)).toBe('');
+    } finally {
+      rmSync(notRepo, { recursive: true, force: true });
+    }
+  });
+
+  it('originUrl falls back to an empty string when git cannot run', async () => {
+    const failing = createGit(async () => ({ code: null, stdout: 'ignored\n', stderr: 'spawn git ENOENT' }), ENV);
+    expect(await failing.originUrl(root)).toBe('');
+    const calls: { args: string[]; cwd?: string }[] = [];
+    const ok = createGit(async (_bin, args, opts) => {
+      calls.push({ args, cwd: opts?.cwd });
+      return { code: 0, stdout: '  git@github.com:o/r.git\n', stderr: '' };
+    }, ENV);
+    expect(await ok.originUrl('/some/dir')).toBe('git@github.com:o/r.git');
+    expect(calls).toEqual([{ args: ['remote', 'get-url', 'origin'], cwd: '/some/dir' }]);
+  });
+
   it('adds a worktree on a fresh branch from origin/<base>, counts commits ahead, sees the pushed branch', async () => {
     const wt = worktreePath(root, 'task1');
     await git.addWorktree(root, wt, 'awm/task1', 'main');
