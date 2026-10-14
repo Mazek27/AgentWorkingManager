@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/Badge';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { selectedRowClass } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
-import { firstAlert, plainText, type PaletteGroup, type PaletteItem } from '@/lib/nav/search';
+import { alertSource, firstAlert, plainText, type AlertSource, type PaletteGroup, type PaletteItem } from '@/lib/nav/search';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Tip } from '@/components/ui/Tooltip';
 import { MarkedText } from './MarkedText';
@@ -41,7 +41,7 @@ const STATE_WORD = { live: 'Live', idle: 'Idle', stale: 'Stale' } as const;
 const EMPTY_TASKS: ReadonlyMap<string, OverviewTask> = new Map();
 
 /** The single alert chip of a task row (Alert family components). */
-function RowAlert({ task, now }: { task: OverviewTask; now: number }) {
+function RowAlert({ task, now }: { task: AlertSource; now: number }) {
   switch (firstAlert(task, localToday(now), now)) {
     case 'needs_input':
       return <NeedsInputBadge count={task.openQuestions} />;
@@ -66,7 +66,7 @@ function Row({
 }: {
   item: PaletteItem;
   active: boolean;
-  alertTask?: OverviewTask;
+  alertTask?: AlertSource;
   now: number;
   onPick(): void;
   onHover(): void;
@@ -150,7 +150,7 @@ function Row({
 
 export interface PaletteResultsProps {
   groups: PaletteGroup[];
-  /** Overview tasks by id: a hit of one of them shows its most urgent alert (the search hits carry none). */
+  /** Overview tasks by id: fallback for hits from older servers that carry no alert data themselves. */
   alertTasks?: ReadonlyMap<string, OverviewTask>;
   activeKey: string | null;
   onPick(item: PaletteItem): void;
@@ -166,7 +166,7 @@ export function PaletteResults({ groups, alertTasks = EMPTY_TASKS, activeKey, on
         <div key={g.label} role="group" aria-label={g.label}>
           <div className="px-2.5 pb-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase">{g.label}</div>
           {g.items.map((item) => (
-            <Row key={item.key} item={item} now={now} alertTask={item.type === 'hit' && item.hit.taskId ? alertTasks.get(item.hit.taskId) : undefined} active={item.key === activeKey} onPick={() => onPick(item)} onHover={() => onHover(item.key)} />
+            <Row key={item.key} item={item} now={now} alertTask={item.type === 'hit' ? alertSource(item.hit, alertTasks) : undefined} active={item.key === activeKey} onPick={() => onPick(item)} onHover={() => onHover(item.key)} />
           ))}
         </div>
       ))}
