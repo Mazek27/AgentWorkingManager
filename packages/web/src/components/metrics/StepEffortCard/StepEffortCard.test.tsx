@@ -39,7 +39,7 @@ describe('StepEffortCard', () => {
     );
     expect(html).toContain('id="metrics-effort"');
     expect(html).toContain('>Effort per step</h2>');
-    expect(html).toContain('<details');
+    expect(html).toContain('data-slot="collapsible"');
     expect(html).toContain('Per agent and per model');
     expect(html).toContain('>Per agent</caption>');
     expect(html).toContain('>Write tests</span>');

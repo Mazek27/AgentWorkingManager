@@ -39,6 +39,15 @@ function tokensLabel(n: number): string {
 }
 
 /**
+ * The session's "last call": the agent's `lastSeenAt` while the session is still open, else the session's last
+ * write (`end`), so a past session never shows the agent's later activity. None for the UI lane (no agent).
+ */
+export function lastCallAt(lane: TimelineLane, session: TimelineSession): string | null {
+  if (lane.agentId === null) return null;
+  return session.open ? (lane.lastSeenAt ?? session.end) : session.end;
+}
+
+/**
  * "Selected session" card beside the chart (280px on sm+): lane name with its state word, Data rings (tasks,
  * duration, writes, tokens and model when known, `still running`), the `Session started 09:20, last call 3m ago.`
  * caption and the collapsible "Tasks touched" list (task links with a right-hand note derived from the lane's
@@ -65,7 +74,7 @@ export function SessionCard({
   onClose: () => void;
   /** The session's model when known (`effort.model` of the timeline data): shown as a `ModelChip`. */
   model?: string | null;
-  /** The session's token count when known (`effort.model` of the timeline data): shown as `41k tok`. */
+  /** The session's token count when known (input + output tokens of `effort` in the timeline data): shown as `41k tok`. */
   tokens?: number | null;
   /** Start with the "Tasks touched" list open (tests). */
   defaultTasksOpen?: boolean;
@@ -83,7 +92,8 @@ export function SessionCard({
   const notes = sessionTaskNotes(lane, session, win.nowMs);
   const state = laneState(lane, win.nowMs);
   const started = formatWindowTime(Date.parse(session.start), win);
-  const ago = lane.lastSeenAt ? timeAgo(lane.lastSeenAt, win.nowMs) : '';
+  const lastCall = lastCallAt(lane, session);
+  const ago = lastCall ? timeAgo(lastCall, win.nowMs) : '';
   const caption = `Session started ${started}${ago ? `, last call ${ago}` : ''}.`;
   const title = sessionTitle(lane.name, session, win);
   return (
