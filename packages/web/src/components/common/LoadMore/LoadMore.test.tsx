@@ -31,7 +31,7 @@ describe('LoadMore', () => {
     expect(autoLoadEnabled(base)).toBe(true);
     expect(autoLoadEnabled({ ...base, hasNextPage: false })).toBe(false);
     expect(autoLoadEnabled({ ...base, isFetchingNextPage: true })).toBe(false);
-    // A refetch of the loaded pages (SSE) runs: wait for it rather than racing it.
+    // A refetch of the loaded pages (live update) runs: wait for it rather than racing it.
     expect(autoLoadEnabled({ ...base, isFetching: true })).toBe(false);
     // A persistent error must not refire the observer forever.
     expect(autoLoadEnabled({ ...base, isError: true })).toBe(false);

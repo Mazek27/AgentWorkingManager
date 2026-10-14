@@ -4,7 +4,7 @@ import type { InAppNotification, NotificationSpec, NotifyKind } from '@awm/share
 /**
  * Desktop notifications: preferences and coalescing (no React, no DOM globals unless passed in). The kind rules and
  * `classify` live in `@awm/shared` (the server's Web Push uses them too). The hook in `hooks/useNotifications.ts`
- * wires this to the SSE stream and the Notification API.
+ * wires this to the live WebSocket feed and the Notification API.
  */
 
 export { BROWSER_NOTIFY_KINDS, NOTIFY_KINDS, NOTIFY_KIND_LABELS, NOTIFY_RULES, classify } from '@awm/shared';

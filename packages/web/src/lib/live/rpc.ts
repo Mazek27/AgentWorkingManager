@@ -3,8 +3,8 @@ import type { WsReadChannel, WsResponse } from './ws';
 
 /**
  * GET reads over the live WebSocket (CONTRACT "Reads over WebSocket"). `wsRead` answers a read over the socket when it
- * can and returns null when the caller must use REST instead: no open socket with `hello`, the server lacks
- * `features.wsReads`, the browser is offline (the service worker's cache only answers `fetch`), the `awm.reads`
+ * can and returns null when the caller must use REST instead: no open socket with `hello`, the server's `hello`
+ * lacks `features.reads`, the browser is offline (the service worker's cache only answers `fetch`), the `awm.reads`
  * override says `'rest'`, too many reads in flight, a timeout, or the socket closed before the answer.
  */
 
@@ -38,7 +38,7 @@ export function setReadChannel(next: WsReadChannel | null): void {
   channel = next;
 }
 
-/** `/api/meta` `features.wsReads`. */
+/** The `hello` `features.reads` of the current socket. */
 export function setWsReadsFeature(enabled: boolean): void {
   feature = enabled;
 }
