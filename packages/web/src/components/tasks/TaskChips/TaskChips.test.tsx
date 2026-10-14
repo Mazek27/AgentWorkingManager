@@ -175,13 +175,13 @@ describe('TaskChips', () => {
     expect(render(task({ status: 'in_progress', blockedBy: ['x'], isReady: false }))).toContain('started early');
   });
 
-  it('shows "DoD checked" (green) for a done task whose check is fully confirmed, "DoD c/t" otherwise, nothing without a check', () => {
+  it('shows "DoD checked" (neutral Data ring) for a done task whose check is fully confirmed, "DoD c/t" otherwise, nothing without a check', () => {
     const checkedAt = iso(1_000);
     const full = render(
       task({ status: 'done', dodCheck: { checkedAt, items: [{ id: 'd1', text: 'Tests green', confirmed: true }] } }),
     );
     expect(full).toContain('DoD checked');
-    expect(full).toContain('bg-green-chip');
+    expect(full).toMatch(/font-mono[^"]*--color-line-input[^"]*bg-transparent" [^>]*>DoD checked</);
     const partial = render(
       task({
         status: 'done',
