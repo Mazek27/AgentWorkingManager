@@ -14,6 +14,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import { assertLiveSubtaskOf, authorOf, mustGetLiveTaskRef } from './task-queries.js';
 
 export type DocumentsService = ReturnType<typeof createDocumentsService>;
@@ -165,7 +166,7 @@ export function createDocumentsService(ctx: ServiceContext, deps: { activity: Ac
           type: 'document.attached',
           payload: { documentId: row.id, name: row.name, size: row.size, version: row.version, subtaskId },
         });
-        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId });
+        emitTaskChanged(ctx, task.projectId, taskId);
         return { ...toMeta(row), unchanged: false };
       });
       touch(actor);
@@ -250,7 +251,7 @@ export function createDocumentsService(ctx: ServiceContext, deps: { activity: Ac
           type: 'document.deleted',
           payload: { documentId, name: doc.name, subtaskId: doc.subtaskId },
         });
-        ctx.emit({ type: 'task.changed', projectId: doc.projectId, taskId: doc.taskId });
+        emitTaskChanged(ctx, doc.projectId, doc.taskId);
       });
       touch(actor);
     },

@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAgents, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
-import { useNotificationFeed } from '@/api/queries/notifications';
+import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
 import { usePushSync } from '@/hooks/usePush';
@@ -41,8 +41,8 @@ export function AppShell() {
   const { setOpen: setNavOpen } = nav;
   useEffect(() => setNavOpen(false), [pathname, search, setNavOpen]);
 
-  // Open questions plus (signed in) unread notifications; the feed query is disabled for anonymous viewers.
-  const unreadNotifications = useNotificationFeed({ unread: true }).data?.pages[0]?.unreadCount ?? 0;
+  // Open questions plus (signed in) unread notifications; the count query is disabled for anonymous viewers.
+  const unreadNotifications = useUnreadNotificationCount();
   const inbox = inboxCount(projects.data ?? []) + unreadNotifications;
   const live = liveCount(agents.data ?? [], now);
   const idle = idleCount(agents.data ?? [], now);

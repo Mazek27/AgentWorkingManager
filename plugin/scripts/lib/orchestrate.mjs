@@ -7,8 +7,13 @@ import { DEFAULT_TTL_SEC, DEFAULT_WAIT_SEC } from './lock.mjs';
 
 /** Live orchestrators of one session (the user can lower or raise it with --max). */
 export const DEFAULT_MAX = 15;
-/** Launches per message: the SubagentStart hook mis-binds task ids when one message starts more subagents. */
-export const DEFAULT_BATCH = 8;
+/**
+ * Launches per message: no limit by default (every free slot in one message). The SubagentStart hook used to mis-bind
+ * task ids in bursts of more than 8; since AWM-244 a burst start names no task id when the target is ambiguous and
+ * the subagent reads it from its own `AWM-Delegate:` line (checked with simulated bursts of 12 and 13, AWM-410).
+ * `--batch <n>` still sets one.
+ */
+export const DEFAULT_BATCH = null;
 /** The harness's cap on concurrent subagents, nested implementers included. */
 export const HARNESS_SUBAGENT_CAP = 20;
 /** The lock file that serialises merge + deploy across the orchestrators (flock only, never removed; see lock.mjs). */
@@ -88,8 +93,9 @@ export function launchOrder(a, b) {
 /**
  * Sorts `tasks` into the GROUPS and picks the launch list: `slots` = max - running (running = the scope's tickets
  * in progress with a live agent, or `running` when given: the orchestrators this session has live), `launch` = the
- * first ready tickets (launchOrder) up to min(slots, batch). Returns `{ groups, counts, total, running, max, slots,
- * batch, launch }`; `groups` maps each key to its tickets (board order, ready ones in launch order).
+ * first ready tickets (launchOrder) up to the slots, or up to min(slots, batch) when `batch` is set. Returns
+ * `{ groups, counts, total, running, max, slots, batch, launch }`; `groups` maps each key to its tickets (board order,
+ * ready ones in launch order).
  */
 export function planWave(tasks, { max = DEFAULT_MAX, batch = DEFAULT_BATCH, running } = {}) {
   const groups = Object.fromEntries(GROUPS.map(([key]) => [key, []]));
@@ -97,7 +103,8 @@ export function planWave(tasks, { max = DEFAULT_MAX, batch = DEFAULT_BATCH, runn
   groups.ready.sort(launchOrder);
   const live = Number.isInteger(running) ? running : groups.running.length;
   const slots = Math.max(0, max - live);
-  const launch = groups.ready.slice(0, Math.min(slots, batch));
+  const limit = Number.isInteger(batch) && batch > 0 ? Math.min(slots, batch) : slots;
+  const launch = groups.ready.slice(0, limit);
   const counts = Object.fromEntries(GROUPS.map(([key]) => [key, groups[key].length]));
   return { groups, counts, total: tasks.length, running: live, max, slots, batch, launch };
 }
@@ -135,7 +142,7 @@ export function renderStatus(plan, scope) {
     `${plan.total} ticket(s): ${GROUPS.map(([key]) => `${plan.counts[key]} ${key}`).join(', ')}.`,
     `Slots: ${plan.running} running of max ${plan.max}, ${plan.slots} free; next launch: ${
       plan.launch.length ? plan.launch.map((t) => `\`${t.id}\``).join(', ') : 'none'
-    } (at most ${plan.batch} per message).`,
+    } (${plan.batch ? `at most ${plan.batch} per message` : 'all in one message'}).`,
   ];
   for (const [key, heading] of GROUPS) {
     const list = plan.groups[key];
@@ -183,7 +190,7 @@ export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAU
     `**Repo rules (binding).** The repo's \`CLAUDE.md\` files and contract docs. Key points:`,
     `- You are in your own git worktree on a fresh branch from the main branch (\`feat/<short-name>\`). Never commit on the main branch.`,
     `- Tests: only the tests related to the files you changed, as \`CLAUDE.md\` says; never the full suite.`,
-    `- TODO: numbers taken at merge time (migrations, protocol / plugin versions): the next free one on the freshly pulled main branch; other tickets merge in parallel, so renumber when you merge.`,
+    `- TODO: numbers taken at merge time (migrations, protocol / plugin versions): the next free one on the freshly pulled main branch, re-checked AFTER you acquire the lock, never before (two tickets once took the same plugin version that way); other tickets merge in parallel, so renumber when you merge.`,
     `- TODO: other rules every ticket must know (contract docs to update, generated files, ...).`,
     '',
     `**Finishing: merge + deploy are serialised across the parallel orchestrators by one lock.** The only lock protocol is \`flock\` on \`${l}\`. The file is never removed and its existence means nothing (an empty file stays behind after every release): never delete it, never test whether it exists, never use a noclobber / mkdir / create-if-absent scheme. Hold it with the plugin helper, which keeps a \`flock\` holder alive across tool calls, so git runs as plain Bash calls in your worktree (the worktree guard refuses git inside \`flock ... bash -c\`) and \`post_message\` fits inside the lock:`,
@@ -191,8 +198,8 @@ export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAU
     `node "<scripts dir>/awm-lock.mjs" acquire --lock ${l} --owner "<ticket>"   # prints the token; exit 3 = still held after ${DEFAULT_WAIT_SEC} s, run it again`,
     `node "<scripts dir>/awm-lock.mjs" release --lock ${l} --token <token>     # always, also when a step failed`,
     '```',
-    `\`add_note\` right before \`acquire\` and right after it returns (your heartbeat while you wait). \`awm-lock.mjs status --lock ${l}\` shows who holds it. The holder frees the lock by itself after ${DEFAULT_TTL_SEC / 60} minutes (\`--ttl <sec>\`); release it as soon as the health check passed. A plain \`flock ${l} <cmd>\` waits on the same lock. Steps while you hold it:`,
-    `1. \`git fetch origin && git merge origin/main\` into your branch (resolve conflicts; renumber your migration / version if someone took it), re-run the related tests, push.`,
+    `Run every \`acquire\` as its own Bash call with \`timeout: 600000\` (it waits up to ${DEFAULT_WAIT_SEC} s; the default 120 s tool timeout kills it and leaves you silent). \`add_note\` right before \`acquire\` and right after it returns (your heartbeat while you wait). Exit 3 means you are still queued: \`add_note\` "still queued on the merge lock" (one heartbeat per retry, so the board never marks you stale) and run \`acquire\` again until it prints a token. \`awm-lock.mjs status --lock ${l}\` shows who holds it. The holder frees the lock by itself after ${DEFAULT_TTL_SEC / 60} minutes (\`--ttl <sec>\`); release it as soon as the health check passed. A plain \`flock ${l} <cmd>\` waits on the same lock. Steps while you hold it:`,
+    `1. \`git fetch origin && git merge origin/main\` into your branch (resolve conflicts), then re-check the numbers on that freshly merged main: the plugin version, the protocol version and the migration number may have been taken while you waited; renumber yours if so. Re-run the related tests, push.`,
     `2. \`gh pr create\` (if not yet), then \`gh pr merge --merge --delete-branch=false\`.`,
     `3. The worktree guard forbids git commands on the main checkout, so deploy from your own worktree: \`git fetch origin && git checkout --detach origin/main\` (the merged main, in your worktree).`,
     `4. \`post_message\` "deploying <ticket>", then TODO: the deploy command from the repo root of your worktree (e.g. \`node scripts/deploy.mjs\`), then the health check (e.g. \`curl -s http://localhost:4000/api/health\`).`,

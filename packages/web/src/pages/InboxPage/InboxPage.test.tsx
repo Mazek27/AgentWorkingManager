@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Agent, OverviewSummary, ProjectWithCounts, Question, TaskDetail } from '@awm/shared';
+import type { Agent, OverviewSummary, ProjectWithCounts, Question } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { sortQuestions } from '@/lib/inbox/inbox';
 import { keys } from '@/api/keys';
 import { InboxPage } from './InboxPage';
@@ -79,7 +80,7 @@ const task = {
 function seeded(questions: Question[], answered: Question[] = []) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(keys.projects(), [project]);
-  const withProject = (list: Question[]) => sortQuestions(list).map((q) => ({ ...q, projectName: project.name }));
+  const withProject = (list: Question[]) => sortQuestions(list).map((q) => ({ ...q, projectName: project.name, taskKey: 'AWM-7', taskTitle: 'GitHub import: map labels to templates' }));
   qc.setQueryData(keys.questionsAcross('open'), withProject(questions));
   qc.setQueryData(keys.questionsAcross('answered'), withProject(answered));
   qc.setQueryData(keys.overviewSummary(), { agents: [], tasks: [{ ...task, openQuestions: questions.length }] } as unknown as OverviewSummary);
@@ -105,6 +106,16 @@ const render = (qc: QueryClient, url: string) =>
   );
 
 describe('InboxPage', () => {
+  it('takes the row task key / title from the question rows, not from the overview summary', () => {
+    const qc = seeded([question('k', iso(4 * 60_000))]);
+    qc.setQueryData(keys.overviewSummary(), { agents: [], tasks: [] } as unknown as OverviewSummary);
+    qc.removeQueries({ queryKey: keys.task('t1') });
+    const html = render(qc, '/inbox?question=k');
+    const list = html.slice(0, html.indexOf('aria-label="Selected question"'));
+    expect(list).toContain('AWM-7');
+    expect(list).toContain('GitHub import: map labels to templates');
+  });
+
   it('shows the question kind chip in the detail header chips', () => {
     const qc = seeded([question('k', iso(4 * 60_000), { kind: 'approval', options: null })]);
     const html = render(qc, '/inbox?question=k');
@@ -232,7 +243,7 @@ describe('InboxPage', () => {
     expect(anon).not.toContain('Notifications');
     expect(anon).toContain('Question q?');
     signIn(qc);
-    qc.setQueryData(keys.notificationFeed(true), { pages: [{ notifications: [], unreadCount: 3, nextBefore: null }], pageParams: [undefined] });
+    qc.setQueryData(keys.notificationUnreadCount(), { unreadCount: 3 });
     const html = render(qc, '/inbox');
     expect(html).toMatch(/<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>Questions<\/button>/);
     expect(html).toMatch(/>Notifications <span[^>]*>3<\/span><\/button>/);
@@ -248,7 +259,7 @@ describe('InboxPage', () => {
     };
     const page = { pages: [{ notifications: [notification], unreadCount: 1, nextBefore: null }], pageParams: [undefined] };
     qc.setQueryData(keys.notificationFeed(false), page);
-    qc.setQueryData(keys.notificationFeed(true), page);
+    qc.setQueryData(keys.notificationUnreadCount(), { unreadCount: 1 });
     const html = render(qc, '/inbox?tab=notifications');
     expect(html).toContain('Task blocked');
     expect(html).toContain('Mark all read');

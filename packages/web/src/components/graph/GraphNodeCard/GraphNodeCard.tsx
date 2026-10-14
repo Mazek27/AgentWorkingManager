@@ -49,8 +49,9 @@ export interface GraphNodeCardProps {
 /**
  * One task of the dependency graph: an HTML card placed absolutely at `node.x / node.y` (NODE_W x NODE_H) over the
  * graph's SVG edge layer. The card is a link to the task page (client-side navigation; Enter works too) with the key,
- * the title (one line, truncated by CSS) and the chip row (Priority square for P0 / P1, State chip, Data ring
- * `N blocks`, the amber "no handoff" chip of a done task without a handoff summary, as on the board's cards). Around
+ * the title (one line, truncated by CSS) and the chip row (Priority square for P0 / P1, State chip, the amber
+ * "no handoff" chip of a done task without a handoff summary as on the board's cards, Data ring `N blocks`; whole
+ * chips that do not fit drop off the end). Around
  * it the outline rings for needs input (purple) and orphaned (red dashed; both = purple inside, red dashed outside), each with a tooltip and named in the link's label; the "+N" marker for dependencies outside the
  * view, and the drag handle on the right edge that makes another task wait for this one (a button too: Enter picks
  * this task as the prerequisite, then Enter on another node picks the dependent). `data-node-id` on the outer box is
@@ -123,17 +124,19 @@ function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pick
       >
         <span className="font-mono text-[11px] leading-4 text-muted">{keyText}</span>
         <span className="truncate text-[13px] leading-[18px] font-semibold text-fg">{task.title}</span>
-        <span data-chips="" className="flex items-center gap-1 overflow-hidden">
+        {/* One chip-high wrapping row: a chip that does not fit wraps onto the hidden second line instead of being cut
+            mid-word. "no handoff" sits before the Data ring, so on a 200px node the ring falls off first. */}
+        <span data-chips="" className="flex h-[18px] flex-wrap items-center gap-1 overflow-hidden">
           {(task.priority === 'p0' || task.priority === 'p1') && <PriorityBadge priority={task.priority} />}
           <StatusBadge status={task.status} />
-          {node.blocks > 0 && (
-            <Badge mono ring>
-              {node.blocks} {node.blocks === 1 ? 'block' : 'blocks'}
-            </Badge>
-          )}
           {noHandoff && (
             <Badge tone="amber" tip={NO_HANDOFF_TIP}>
               {NO_HANDOFF}
+            </Badge>
+          )}
+          {node.blocks > 0 && (
+            <Badge mono ring>
+              {node.blocks} {node.blocks === 1 ? 'block' : 'blocks'}
             </Badge>
           )}
         </span>

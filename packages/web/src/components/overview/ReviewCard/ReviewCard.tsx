@@ -37,7 +37,7 @@ export function ReviewCard({ projectId, projectName }: { projectId: string; proj
       />
       <ul className="divide-y divide-divider">
         {top.map((f, i) => (
-          <li key={`${f.kind}-${f.taskId ?? f.milestoneId ?? ''}-${i}`} className="flex items-center gap-2.5 px-4 py-2.5 text-[13px]">
+          <li key={`${f.kind}-${f.taskId ?? f.milestoneId ?? ''}-${i}`} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-2.5 text-[13px]">
             <Badge tone={REVIEW_KIND_TONES[f.kind]} semantic className="w-[118px] shrink-0 justify-center">
               {REVIEW_KIND_LABELS[f.kind]}
             </Badge>
@@ -49,7 +49,8 @@ export function ReviewCard({ projectId, projectName }: { projectId: string; proj
             ) : (
               <span className="min-w-0 flex-1 truncate">{f.title}</span>
             )}
-            <span className="max-w-[40%] min-w-0 truncate text-xs text-muted">{f.detail}</span>
+            {/* Phone: the detail takes its own line, so the title keeps the room next to the chip and the key. */}
+            <span className="w-full min-w-0 truncate text-xs text-muted sm:w-auto sm:max-w-[40%]">{f.detail}</span>
           </li>
         ))}
         {data.total > top.length && <li className="px-4 py-2.5 text-xs text-muted">... and {data.total - top.length} more</li>}

@@ -102,7 +102,10 @@ describe('KPI helpers', () => {
   });
   it('formatDays', () => {
     expect(formatDays(2.1 * 24 * 3_600_000)).toBe('2.1d');
-    expect(formatDays(0)).toBe('0.0d');
+    expect(formatDays(24 * 3_600_000)).toBe('1.0d');
+    expect(formatDays(5.4 * 3_600_000)).toBe('5.4h');
+    expect(formatDays(25 * 60_000)).toBe('25m');
+    expect(formatDays(0)).toBe('0m');
     expect(formatDays(null)).toBe('–');
   });
 });

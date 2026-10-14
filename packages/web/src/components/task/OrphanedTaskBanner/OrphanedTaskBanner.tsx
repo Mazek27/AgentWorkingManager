@@ -1,4 +1,4 @@
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Button } from '@/components/ui/Button';
 

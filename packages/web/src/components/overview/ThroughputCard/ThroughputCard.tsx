@@ -16,8 +16,9 @@ export function ThroughputCard({ days }: { days: ThroughputDay[] | undefined }) 
       aria-labelledby="overview-throughput"
       className={cardVariants({ className: 'flex min-w-0 flex-wrap items-end justify-between gap-6 px-5 py-3.5' })}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-        <div className="flex items-baseline gap-2.5">
+      {/* basis-72: on a phone the bars take the whole row and the total wraps below them instead of overlapping. */}
+      <div className="flex min-w-0 flex-1 basis-72 flex-col gap-2.5">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
           <h2 id="overview-throughput" className="text-base font-semibold">
             Throughput
           </h2>
@@ -31,7 +32,7 @@ export function ThroughputCard({ days }: { days: ThroughputDay[] | undefined }) 
               const label = dayLabel(d.date);
               const text = `${label} ${d.date}: ${d.completed} done`;
               return (
-                <li key={d.date} className="flex w-11 flex-col items-center gap-1" aria-label={text}>
+                <li key={d.date} className="flex max-w-11 min-w-0 flex-1 basis-0 flex-col items-center gap-1" aria-label={text}>
                   <span className="font-mono text-[11px] tabular-nums text-muted">{d.completed}</span>
                   <div className="flex w-full items-end" style={{ height: BAR_AREA_PX }}>
                     <div

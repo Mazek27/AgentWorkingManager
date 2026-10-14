@@ -154,7 +154,7 @@ by other branches that merged first).
 - `scripts/awm-orchestrate.mjs` (read-only, logic in `scripts/lib/orchestrate.mjs`): `status` (launch groups and free
   slots), `next` (the prompts for the free slots, reusing the `awm-delegate` header), `brief` (the shared-brief skeleton).
 - Encoded limits: harness cap of 20 concurrent subagents including nested implementers, at most 8 launches per message
-  (the SubagentStart hook can mis-bind task ids beyond that; prompts say the `AWM-Delegate:` line wins), deploy from the
+  (lifted by AWM-410, below; prompts say the `AWM-Delegate:` line wins), deploy from the
   worktree at `origin/main` (the worktree guard blocks git on the main checkout), a 10-minute heartbeat.
 - No protocol bump: a workflow over existing tools (like the plugin 0.29.0 skills). Plugin 0.47.0.
 - One lock protocol (AWM-431, `pkECC47-nP1h`): orchestrators of different sessions had used the lock two ways, `flock`
@@ -165,3 +165,17 @@ by other branches that merged first).
   a detached `flock -w <wait> <lock> sh -c ...` holder that waits for a release file or its ttl (30 min), so the merge,
   deploy and `post_message` run as separate tool calls under one lock and plain `flock` users stay compatible. The
   skill and the `brief` skeleton say so. No protocol bump (skill + brief only, not fingerprinted protocol text).
+- Waiting on the lock (AWM-422, `IWmKBKLxHcHQ`): an orchestrator went silent ~20 min queued on the lock (the Bash call
+  outlived the default 120 s tool timeout, no AWM call while queued), and two tickets took the same plugin version by
+  checking it before they held the lock. The `brief` skeleton, the skill and `agents/orchestrator.md` now say: each
+  `acquire` is its own Bash call with `timeout: 600000`, `add_note` before and after it, on exit 3 another `add_note`
+  and `acquire` again (one heartbeat per retry), and the plugin / protocol / migration numbers are re-checked only after
+  the lock is acquired. Lock semantics unchanged. No protocol bump.
+- No per-message launch cap (AWM-410, `hsGglg28X9qD`): the "at most 8 launches per message" rule worked around the
+  SubagentStart hook binding parallel delegates to the wrong task. Since AWM-244 / AWM-409 a burst start names no task
+  id when the target is ambiguous (the subagent reads its `AWM-Delegate:` line) and `verifySubagent` rebinds the
+  mapping on the subagent's first hook. Checked with simulated bursts in `test/hooks.test.mjs` ('parallel delegates
+  (ambiguous burst)': 12 same-type calls mixing delegated and unmarked, and an orchestrate wave of 10
+  `awm:orchestrator` + 3 `Explore`), not live (other orchestrator trees held the shared subagent cap). `next` now
+  returns every free slot for one message (`DEFAULT_BATCH` null; `--batch <n>` still limits it); the harness cap of
+  20 and `--max` 15 stay. No protocol bump (skill + script text, not fingerprinted).
