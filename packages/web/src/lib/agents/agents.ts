@@ -22,6 +22,14 @@ export function agentState(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, now: nu
   return isLive(agent, now) ? 'live' : 'idle';
 }
 
+/** Agents-card state: the live state, or `gone` for an agent removed by the agent cleanup (`removedAt`). */
+export type MetricsAgentState = AgentState | 'gone';
+
+/** `gone` when the agent has `removedAt` (whatever `staleAt` / `lastSeenAt` say), else `agentState`. */
+export function metricsAgentState(agent: Pick<Agent, 'lastSeenAt' | 'staleAt' | 'removedAt'>, now: number = Date.now()): MetricsAgentState {
+  return agent.removedAt ? 'gone' : agentState(agent, now);
+}
+
 /** Tooltip for the agent dot. */
 export function agentStateTitle(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, now: number = Date.now()): string {
   const state = agentState(agent, now);
