@@ -151,4 +151,13 @@ describe('ProjectCard', () => {
     expect(link).toContain('min-w-0');
     expect(link).toContain('flex-col');
   });
+
+  it('shows the active member count and hides it when the server omits it', () => {
+    const withCount = renderToStaticMarkup(<MemoryRouter><ProjectCard project={project({ memberCount: 3 })} now={NOW} /></MemoryRouter>);
+    expect(withCount).toContain('3 members');
+    const one = renderToStaticMarkup(<MemoryRouter><ProjectCard project={project({ memberCount: 1 })} now={NOW} /></MemoryRouter>);
+    expect(one).toContain('1 member<');
+    const without = renderToStaticMarkup(<MemoryRouter><ProjectCard project={project({})} now={NOW} /></MemoryRouter>);
+    expect(without).not.toMatch(/member/);
+  });
 });
