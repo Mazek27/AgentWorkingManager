@@ -60,6 +60,31 @@ export function chartWindow(timeline: Pick<Timeline, 'from' | 'to' | 'now'>, tic
   return { fromMs: fromMs + shift, toMs: toMs + shift, nowMs: serverNow + shift };
 }
 
+/**
+ * The timeline as the client clock sees it at `nowMs`, between refetches (heartbeats do not refetch it): an open
+ * session grows with the page's tick while its agent stays live (`lastSeenAt` is kept fresh from the agent lists,
+ * `api/patchAgents.ts`). Once the agent is no longer live (stale, or not seen within AGENT_LIVE_WINDOW_MS) the
+ * session closes at the agent's `lastSeenAt` (never before its start), its last segment with it, as a refetch would
+ * return it. Unchanged lanes and the timeline itself keep their reference.
+ */
+export function settleOpenSessions<T extends Pick<Timeline, 'lanes'>>(timeline: T, nowMs: number): T {
+  let lanes: TimelineLane[] | null = null;
+  timeline.lanes.forEach((lane, i) => {
+    const last = lane.sessions.at(-1);
+    if (!last?.open || lane.agentId === null) return;
+    if (lane.lastSeenAt && agentState({ lastSeenAt: lane.lastSeenAt, staleAt: lane.staleAt }, nowMs) === 'live') return;
+    const startMs = Date.parse(last.start);
+    const endMs = Math.max(startMs, lane.lastSeenAt ? Date.parse(lane.lastSeenAt) : startMs);
+    const end = new Date(endMs).toISOString();
+    const segments = last.segments
+      ?.filter((g, j) => j === 0 || Date.parse(g.start) <= endMs)
+      .map((g, j, kept) => (j === kept.length - 1 ? { ...g, end } : g));
+    const closed: TimelineSession = { ...last, end, open: false, ...(segments ? { segments } : {}) };
+    (lanes ??= [...timeline.lanes])[i] = { ...lane, sessions: [...lane.sessions.slice(0, -1), closed] };
+  });
+  return lanes ? { ...timeline, lanes } : timeline;
+}
+
 /** Position of `t` in `[fromMs, toMs]` as a percentage, clamped to 0-100. */
 export function toPercent(t: number, fromMs: number, toMs: number): number {
   if (!(toMs > fromMs)) return 0;

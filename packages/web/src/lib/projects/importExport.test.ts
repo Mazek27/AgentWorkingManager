@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assigneesText,
   capIssues,
   describeCounts,
   detectSource,
@@ -68,6 +69,12 @@ describe('misc', () => {
   it('caps issue lists', () => {
     expect(capIssues([1, 2, 3], 8, 2)).toEqual({ shown: [1, 2], more: 6 });
     expect(capIssues([1], 1)).toEqual({ shown: [1], more: 0 });
+  });
+
+  it('describes the tasks assigned by agent name', () => {
+    expect(assigneesText(1, true)).toBe('1 open task will be assigned to the agent with the same name.');
+    expect(assigneesText(3, false)).toBe('3 open tasks were assigned to the agent with the same name.');
+    expect(assigneesText(1, false)).toBe('1 open task was assigned to the agent with the same name.');
   });
 
   it('formats issues and field labels', () => {
