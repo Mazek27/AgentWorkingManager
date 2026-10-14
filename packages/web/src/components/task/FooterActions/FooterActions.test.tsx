@@ -1,4 +1,4 @@
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { FooterActions, archiveAction } from './FooterActions';
@@ -35,7 +35,6 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     files: [],
     commits: [],
     subtasks: [],
-    activity: [],
     blockedByTasks: [],
     blocks: [],
     relations: [],

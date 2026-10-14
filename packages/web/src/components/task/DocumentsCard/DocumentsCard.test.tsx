@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DocumentMeta, DocumentVersionMeta, TaskDetail, TaskDocument } from '@awm/shared';
+import type { DocumentMeta, DocumentVersionMeta, TaskDocument } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { keys } from '@/api/keys';
 import { documentUrl } from '@/api/queries';
 import { renderStatic } from '@/test/renderStatic';

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { InfiniteData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import type { NotificationFeed, ProjectWithCounts } from '@awm/shared';
 import { keys } from '@/api/keys';
-import { useNotificationFeed } from '@/api/queries/notifications';
+import { useNotificationToastFeed } from '@/api/queries/notifications';
 import { useMe } from '@/api/queries/users';
 import {
   NOTIFY_PREFS_KEY,
@@ -101,9 +100,9 @@ export function showNotification(spec: Pick<NotificationSpec, 'title' | 'body' |
  * Bursts of the same kind on one task within 500 ms become one notification.
  *
  * Anonymous: the browser classifies `activity.added` hints. Signed in: the server decides (watchers, personal
- * settings), so the toasts come from the user's feed: the unread feed query of the shell (`useNotificationFeed`,
- * refetched by `notification.changed`, so one event costs one fetch) is watched in the query cache and each row not
- * shown before becomes one toast (rows already unread at sign-in are never toasted); the local `kinds` switches are
+ * settings), so the toasts come from the user's feed: a small page of the newest unread rows
+ * (`useNotificationToastFeed`, `TOAST_PAGE` rows, refetched by `notification.changed`) is watched in the query cache
+ * and each row not shown before becomes one toast (rows already unread at sign-in are never toasted); the local `kinds` switches are
  * ignored, `enabled` / `onlyWhenHidden` / `sound` apply.
  */
 export function useNotifier(): void {
@@ -113,8 +112,8 @@ export function useNotifier(): void {
   navigateRef.current = navigate;
   const me = useMe();
   const userId = me.data?.user?.id ?? null;
-  // The same query as the shell's unread badge (one cache entry, one request); disabled for anonymous viewers.
-  useNotificationFeed({ unread: true });
+  // Disabled for anonymous viewers; the shell badge reads the separate unread-count query.
+  useNotificationToastFeed();
 
   useEffect(() => {
     const coalescer = createCoalescer((spec) => {
@@ -126,11 +125,11 @@ export function useNotifier(): void {
     });
     let disposed = false;
     const seen = new Set<string>();
-    const feedKey = keys.notificationFeed(true);
-    // Newest-first rows of the first page; the first read only seeds `seen`.
+    const feedKey = keys.notificationToasts();
+    // Newest-first rows; the first read only seeds `seen`.
     let seeded = false;
     const consume = () => {
-      const rows = qc.getQueryData<InfiniteData<NotificationFeed>>(feedKey)?.pages[0]?.notifications;
+      const rows = qc.getQueryData<NotificationFeed>(feedKey)?.notifications;
       if (!rows) return;
       const fresh = takeNewNotifications(rows, seen);
       if (!seeded) {

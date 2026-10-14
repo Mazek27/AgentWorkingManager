@@ -6,6 +6,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import { criteriaOf } from './task-queries.js';
 
 export type CriteriaService = ReturnType<typeof createCriteriaService>;
@@ -39,7 +40,7 @@ export function createCriteriaService(ctx: ServiceContext, deps: { activity: Act
 
   const bumpTask = (task: Task, ts: string) => {
     db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, task.id)).run();
-    ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+    emitTaskChanged(ctx, task.projectId, task.id, task.status);
   };
 
   return {
