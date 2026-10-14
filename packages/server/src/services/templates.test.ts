@@ -112,3 +112,94 @@ describe('template task fields', () => {
     expect(cleared.template).toMatchObject({ taskDescription: null, priority: null, estimate: null, criteria: [] });
   });
 });
+
+describe('template steps (estimate and model)', () => {
+  it('rich steps round-trip; string steps get null estimate / model; subtasks = titles', () => {
+    const { project, actor } = setup();
+    const t = svc.templates.create(
+      project.id,
+      { name: 's', subtasks: ['Plan', { title: 'Build', estimate: 'M', model: 'sonnet' }, { title: 'Check', estimate: 30 }] },
+      actor,
+    );
+    const steps = [
+      { title: 'Plan', estimate: null, model: null },
+      { title: 'Build', estimate: 'M', model: 'sonnet' },
+      { title: 'Check', estimate: 30, model: null },
+    ];
+    expect(t.subtasks).toEqual(['Plan', 'Build', 'Check']);
+    expect(t.steps).toEqual(steps);
+    expect(svc.templates.mustGet(t.id)).toEqual(t);
+    // Both columns are written (an old server still reads `subtasks`).
+    const row = sqlite.prepare('SELECT subtasks, steps FROM task_templates WHERE id = ?').get(t.id) as { subtasks: string; steps: string };
+    expect(JSON.parse(row.subtasks)).toEqual(['Plan', 'Build', 'Check']);
+    expect(JSON.parse(row.steps)).toEqual(steps);
+    // A stored step round-trips as input (null estimate / model accepted): no change.
+    const before = tplActivity(project.id).length;
+    svc.templates.update(t.id, { subtasks: t.steps }, actor);
+    expect(tplActivity(project.id)).toHaveLength(before);
+  });
+
+  it('a model-only (or estimate-only) update is a change; activity lists subtasks', () => {
+    const { project, actor } = setup();
+    const t = svc.templates.create(project.id, { name: 's', subtasks: ['a', 'b'] }, actor);
+    events.length = 0;
+    const u = svc.templates.update(t.id, { subtasks: ['a', { title: 'b', model: 'opus' }] }, actor);
+    expect(u.steps[1]).toEqual({ title: 'b', estimate: null, model: 'opus' });
+    expect(tplActivity(project.id)[0]).toEqual(['template.updated', { name: 's', changed: ['subtasks'] }]);
+    expect(events.filter((e) => e.type === 'template.changed')).toHaveLength(1);
+    const e = svc.templates.update(t.id, { subtasks: ['a', { title: 'b', model: 'opus', estimate: 'S' }] }, actor);
+    expect(e.steps[1]).toEqual({ title: 'b', estimate: 'S', model: 'opus' });
+    // Back to plain strings clears them.
+    expect(svc.templates.update(t.id, { subtasks: ['a', 'b'] }, actor).steps[1]).toEqual({ title: 'b', estimate: null, model: null });
+  });
+
+  it('a row with steps NULL (an old server insert) reads from subtasks', () => {
+    const { project } = setup();
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite
+      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('old', project.id, 'Old', '["One","Two"]', ts, ts);
+    const t = svc.templates.mustGet('old');
+    expect(t.subtasks).toEqual(['One', 'Two']);
+    expect(t.steps).toEqual([
+      { title: 'One', estimate: null, model: null },
+      { title: 'Two', estimate: null, model: null },
+    ]);
+  });
+
+  it('steps whose titles diverge from subtasks (an old server update) read from subtasks, keeping matching steps', () => {
+    const { project, actor } = setup();
+    const t = svc.templates.create(
+      project.id,
+      { name: 's', subtasks: [{ title: 'A', model: 'haiku' }, { title: 'B', estimate: 'L' }, 'C'] },
+      actor,
+    );
+    // The old server rewrites only `subtasks`: index 0 kept, index 1 renamed, index 2 kept, index 3 new.
+    sqlite.prepare('UPDATE task_templates SET subtasks = ? WHERE id = ?').run('["A","B2","C","D"]', t.id);
+    const read = svc.templates.mustGet(t.id);
+    expect(read.subtasks).toEqual(['A', 'B2', 'C', 'D']);
+    expect(read.steps).toEqual([
+      { title: 'A', estimate: null, model: 'haiku' },
+      { title: 'B2', estimate: null, model: null },
+      { title: 'C', estimate: null, model: null },
+      { title: 'D', estimate: null, model: null },
+    ]);
+    // Diffing uses the effective steps: re-sending them is a no-op; a change rewrites both columns in sync.
+    const before = tplActivity(project.id).length;
+    svc.templates.update(t.id, { subtasks: read.steps }, actor);
+    expect(tplActivity(project.id)).toHaveLength(before);
+    svc.templates.update(t.id, { subtasks: ['A', 'B2'] }, actor);
+    const row = sqlite.prepare('SELECT subtasks, steps FROM task_templates WHERE id = ?').get(t.id) as { subtasks: string; steps: string };
+    expect(JSON.parse(row.subtasks)).toEqual(['A', 'B2']);
+    expect(JSON.parse(row.steps).map((s: { title: string }) => s.title)).toEqual(['A', 'B2']);
+  });
+
+  it('upsertByName stores rich steps', () => {
+    const { project, actor } = setup();
+    const { template } = svc.templates.upsertByName(
+      { projectId: project.id, name: 'u', subtasks: [{ title: 'x', estimate: 'XL', model: 'haiku' }] },
+      actor,
+    );
+    expect(template.steps).toEqual([{ title: 'x', estimate: 'XL', model: 'haiku' }]);
+  });
+});
