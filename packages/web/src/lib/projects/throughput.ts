@@ -134,5 +134,5 @@ export function dayLabel(date: string): string {
   return Number.isNaN(t) ? date : (WEEKDAYS[new Date(t).getUTCDay()] ?? date);
 }
 
-/** Sum of the daily completed counts (the "done this week" number). */
+/** Sum of the daily completed counts (the "done in the last 7 days" number: a rolling 7-day total, not the calendar week). */
 export const dailyDoneTotal = (days: readonly ThroughputDay[]): number => days.reduce((sum, d) => sum + d.completed, 0);
