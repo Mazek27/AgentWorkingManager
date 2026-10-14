@@ -37,7 +37,7 @@ describe('BADGE_RING_CLASSES', () => {
 describe('BADGE_SOLID_CLASSES', () => {
   it('maps the solid-capable tones to a filled background + white text', () => {
     expect(BADGE_SOLID_CLASSES).toEqual({
-      red: 'bg-red text-white',
+      red: 'bg-red-solid text-white',
       purple: 'bg-purple text-white',
       accent: 'bg-accent text-white',
       amber: 'bg-amber text-white',

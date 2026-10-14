@@ -150,7 +150,7 @@ describe('KanbanSwimlanes', () => {
     const html = render('priority');
     for (const p of ['P0', 'P1', 'P2', 'P3']) expect(html).toContain(`>${p}<`);
     expect(rowOf(html, 'P2 Normal (3)')).not.toBeNull();
-    expect(rowOf(html, 'P0 Urgent (0)') ?? html).toContain('bg-red text-white');
+    expect(rowOf(html, 'P0 Urgent (0)') ?? html).toContain('bg-red-solid text-white');
     expect(rowOf(html, 'P2 Normal (3)')).toContain('rounded-[4px]');
   });
 
