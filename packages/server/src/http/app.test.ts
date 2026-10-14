@@ -892,6 +892,19 @@ describe('agent staleness over REST', () => {
     expect((await post({ name: '', project: 'x' })).status).toBe(400);
   });
 
+  it('POST /api/agents/register resolves the project by repoUrl (any remote form) whatever the name', async () => {
+    const proj = services.projects.create({ name: 'canonical', rootPath: '/a/canonical', repoUrl: 'https://github.com/o/r' });
+    const res = await app.request('/api/agents/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'wt', project: 'some-worktree-dir', rootPath: '/b/wt', repoUrl: 'git@github.com:o/r.git' }),
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { projectId: string }).projectId).toBe(proj.id);
+    expect(services.projects.get(proj.id)?.rootPaths).toContain('/b/wt');
+    expect(services.projects.list().some((p) => p.name === 'some-worktree-dir')).toBe(false);
+  });
+
   it('agent role: register validates and stores it, /agents shows it, ?role= filters task lists', async () => {
     const post = (body: unknown) =>
       app.request('/api/agents/register', {
