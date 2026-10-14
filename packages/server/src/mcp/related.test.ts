@@ -61,7 +61,7 @@ async function doneTask(agentId: string, projectId: string, title: string, chang
   return t;
 }
 
-// Note: the fts fallback ANDs all query words, so these titles reuse the words of the earlier work.
+// Note: the related fts fallback matches any query word (OR); most titles below still reuse the words of earlier work.
 describe('related hits on claim_task / create_task / create_tasks', () => {
   it('fts fallback: handoff and decision of earlier work, never the task itself, scoped to the project', async () => {
     vi.spyOn(services.embeddings, 'embedQuery').mockResolvedValue(null);
@@ -83,6 +83,20 @@ describe('related hits on claim_task / create_task / create_tasks', () => {
     const claimed = await call<WithRelated>('claim_task', { taskId: created.id, agentId: a.agentId });
     expect(claimed.related!.map((h) => h.kind)).toEqual(expect.arrayContaining(['handoff', 'decision']));
     expect(claimed.related!.some((h) => h.taskId === created.id)).toBe(false);
+  });
+
+  it('fts fallback matches any word: a long title + description that only partly overlaps still finds earlier work', async () => {
+    vi.spyOn(services.embeddings, 'embedQuery').mockResolvedValue(null);
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'rl8', project: 'related-h' });
+    const done = await doneTask(a.agentId, a.projectId, 'Wibbleflux scheduler', 'Reworked the wibbleflux scheduler');
+    const created = await call<WithRelated>('create_task', {
+      projectId: a.projectId,
+      agentId: a.agentId,
+      title: 'Extend the wibbleflux scheduler with retries',
+      description: 'Failed runs should be retried with a backoff and the result shown in the overview page of the board.',
+    });
+    expect(created.related?.some((h) => h.kind === 'handoff' && h.taskId === done.id)).toBe(true);
+    expect(created.related!.some((h) => h.taskId === created.id)).toBe(false);
   });
 
   it('create_tasks puts related on items and never lists a task of the same batch', async () => {

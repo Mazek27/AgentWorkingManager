@@ -254,6 +254,7 @@ describe('parallel delegated subagents', () => {
 // Nested case: orchestrator subagent O spawned implementer subagent I (spawnDepth 2). Claude Code writes I's transcript
 // and meta only after SubagentStart, so the start finds no prompt and no pending Agent call and auto-creates a subtask.
 describe('nested subagent whose prompt is unreadable at SubagentStart', () => {
+  // A non-delegate type (a delegate type such as awm:implementer is saved `unbound`, without a subtask, instead).
   const ID = 'nested0001';
   const stop = () =>
     runHook('subagent-lifecycle.mjs', {
@@ -261,7 +262,7 @@ describe('nested subagent whose prompt is unreadable at SubagentStart', () => {
       transcript_path: sessionTranscript(),
       hook_event_name: 'SubagentStop',
       agent_id: `agent-${ID}`,
-      agent_type: 'awm:implementer',
+      agent_type: 'general-purpose',
       last_assistant_message: 'All done',
     });
   const nestedStart = () =>
@@ -270,10 +271,10 @@ describe('nested subagent whose prompt is unreadable at SubagentStart', () => {
       transcript_path: sessionTranscript(),
       hook_event_name: 'SubagentStart',
       agent_id: `agent-${ID}`,
-      agent_type: 'awm:implementer',
+      agent_type: 'general-purpose',
     });
   const realMeta = {
-    agentType: 'awm:implementer',
+    agentType: 'general-purpose',
     worktreePath: '/tmp/wt',
     spawnedWithWorktree: true,
     worktreeBranch: `worktree-agent-${ID}`,
