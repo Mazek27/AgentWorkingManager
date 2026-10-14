@@ -1817,7 +1817,8 @@ export type TaskCard = z.infer<typeof TaskCardSchema>;
 /**
  * A task list item for the web Graph tab (`view=graph`, CONTRACT "Task list items"): only what the dependency graph
  * lays out and draws (edges from `blockedBy`, layer order from `position`, the node card's key / title / status /
- * priority, its needs-input and orphaned rings, the task link) plus `milestoneId` / `parentId`.
+ * priority, its needs-input and orphaned rings, the "no handoff" chip of a done node, the task link) plus
+ * `milestoneId` / `parentId`.
  */
 export const TaskGraphNodeSchema = TaskWithCountsSchema.pick({
   id: true,
@@ -1832,6 +1833,7 @@ export const TaskGraphNodeSchema = TaskWithCountsSchema.pick({
   parentId: true,
   openQuestions: true,
   orphaned: true,
+  hasHandoff: true,
 });
 export type TaskGraphNode = z.infer<typeof TaskGraphNodeSchema>;
 
