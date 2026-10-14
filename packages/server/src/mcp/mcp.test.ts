@@ -191,6 +191,12 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(prop('create_task', 'title')).not.toContain('Markdown');
   });
 
+  it('register_agent accepts repoUrl and resolves the project by it', async () => {
+    const first = await call<RegisterAgentResult>('register_agent', { name: 'a1', project: 'demo', repoUrl: 'https://github.com/o/r' });
+    const second = await call<RegisterAgentResult>('register_agent', { name: 'a2', project: 'renamed-dir', repoUrl: 'git@github.com:o/r.git' });
+    expect(second.projectId).toBe(first.projectId);
+  });
+
   it('runs the full agent protocol', async () => {
     const reg = await call<RegisterAgentResult>('register_agent', { name: 'claude-code', project: 'demo', rootPath: '/tmp/demo' });
     expect(reg.projectName).toBe('demo');
