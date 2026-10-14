@@ -24,7 +24,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 36;
+export const PROTOCOL_VERSION = 37;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -598,9 +598,36 @@ export function verifySubagent(input, sub) {
 }
 
 /**
+ * The agent_id of the subagent that spawned this one: Claude Code's meta `parentAgentId`, set only for a subagent
+ * started by another subagent (`spawnDepth` >= 2). `meta` defaults to the subagent's `.meta.json`; `fallbackId` (the
+ * caller's agent_id recorded with its Agent call) applies while the meta is not written yet. null otherwise.
+ */
+export function parentSubagentId(input, meta = readSubagentMeta(input), fallbackId = null) {
+  const fromMeta = meta && typeof meta.parentAgentId === 'string' ? meta.parentAgentId : '';
+  const id = String(fromMeta || fallbackId || '').trim().replace(/^agent-/i, '');
+  const self = input && input.agent_id ? String(input.agent_id).replace(/^agent-/i, '') : '';
+  return id && id !== self && /^[A-Za-z0-9_.-]+$/.test(id) ? id : null;
+}
+
+/**
+ * The saved (and verified) mapping of the subagent that spawned this one, or null: a top-level spawn, an unknown
+ * parent, or a parent the hook did not map. A nested subagent without its own mapping acts for this parent (its
+ * agentId, task and subtask) instead of the session's top-level agent. Never throws.
+ */
+export function parentSubagent(input, meta, fallbackId = null) {
+  const parentId = parentSubagentId(input, meta === undefined ? readSubagentMeta(input) : meta, fallbackId);
+  if (!parentId) return null;
+  const loaded = loadSubagent(input.session_id, parentId);
+  if (!loaded) return null;
+  // Checked against the parent's own transcript (next to the session transcript), like the subagent's own mapping.
+  return verifySubagent({ session_id: input.session_id, transcript_path: input.transcript_path, agent_id: parentId }, loaded);
+}
+
+/**
  * Who a hook acts as: `{agentId, taskId, subtaskId, inSubagent}`. Inside a subagent (`input.agent_id`) with a saved
- * subagent file: its agentId (fallback the session's), taskId and subtaskId. Inside an unknown subagent: the
- * session's agentId / taskId, no subtaskId. Otherwise the session's values. A mapping is first checked against the
+ * subagent file: its agentId (fallback the session's), taskId and subtaskId. Inside a subagent without one (a light
+ * agent such as awm:test-runner) spawned by a mapped subagent: that parent's values (parentSubagent). Inside another
+ * unknown subagent: the session's agentId / taskId, no subtaskId. Otherwise the session's values. A mapping is first checked against the
  * subagent's prompt (verifySubagent), so a delegated subagent's commits and PRs follow its own `AWM-Delegate` task
  * even when parallel subagents swapped their pending calls at SubagentStart. `inSubagent` is true whenever
  * `input.agent_id` is set: such hooks must not move the session (current task, identity).
@@ -610,8 +637,10 @@ export function sessionActor(input, state = {}) {
   const subagentId = input && input.agent_id;
   if (!subagentId) return { ...session, inSubagent: false };
   const loaded = loadSubagent(input.session_id, subagentId);
-  if (!loaded) return { ...session, inSubagent: true };
-  const sub = verifySubagent(input, loaded);
+  // No mapping of its own (a light agent, or a subagent the hook did not bind): it acts for the subagent that
+  // spawned it, when that one is mapped, else for the session.
+  const sub = loaded ? verifySubagent(input, loaded) : parentSubagent(input);
+  if (!sub) return { ...session, inSubagent: true };
   return {
     agentId: sub.agentId || session.agentId,
     taskId: sub.taskId || session.taskId,
@@ -826,7 +855,7 @@ export function dodLines(items) {
 export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
-    `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once.`,
+    `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once.`,
     '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open. Task lists (claimableTasks, list_tasks) have hasNotes, not the notes text: read notes, noteEntries and documents with get_task; list_tasks hides done tasks (status "done" / includeDone: true shows them) and cuts description to 300 chars (descriptionTruncated; full text in get_task). Take the highest-priority ready task (claimableTasks: yours first, then by priority; open tasks marked [p0] urgent / [p1] high). create_task(s) / update_task take priority p0..p3 (default p2; set it when the user states urgency, never inflate it) and labels = names from register_agent labels / the "Labels:" line (list_labels when the line is cut with "…"; never invent one: unknown names fail; set_label only when the user asks; update_task labels replaces the whole set: include the ones to keep). If register_agent returns fields (project custom fields), pass values as fields: {name: value} on create_task / create_tasks / update_task, or set one with set_field (choice values by option name; list_fields shows them); required fields must be given on create_task. Call define_field only when the user asks to define a field. Planning: estimate the task and its steps (estimate S ~30m | M ~2h | L ~8h | XL ~1d or minutes; subtasks as {title, estimate, model}); get_task returns actualMinutes. Pick each step\'s model: haiku = mechanical (renames, version bumps, doc tweaks, running scripts), sonnet = regular implementation, opus = risky / cross-cutting / design-heavy; a result with modelWarning: set the missing ones with update_subtask model. Conditions for done stated in the request: criteria (acceptance criteria) on create_task / create_tasks, or add_criteria.',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
@@ -1085,30 +1114,106 @@ export function gitRevParse(cwd) {
   }
 }
 
+const NETWORK_SCHEMES = new Set(['https', 'http', 'ssh', 'git+ssh', 'ssh+git', 'git']);
+const URL_FORM_RE = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/(?:[^/?#]*@)?([^/?#:@]+)(?::(\d*))?(\/[^?#]*)?(?:[?#].*)?$/;
+const SCP_FORM_RE = /^(?:[^@/\s]+@)?([^:/\s@]+):(?!\/\/)(.+)$/;
+const HOST_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
+
+function canonicalRepoPath(rawPath) {
+  if (/[\s\\]/.test(rawPath)) return null;
+  const segments = rawPath.split('/').filter(Boolean);
+  const last = segments.length - 1;
+  if (last >= 0) segments[last] = segments[last].replace(/\.git$/i, '');
+  if (segments[last] === '') segments.pop();
+  if (segments.length === 0 || segments.some((s) => s === '.' || s === '..')) return null;
+  return segments.join('/');
+}
+
+/**
+ * Canonical form of a git remote URL: `https://<host>/<path>` (host lower-cased, userinfo/port/query/.git/trailing
+ * slash dropped), null for empty, unparseable or local remotes. Never throws.
+ * KEEP IN SYNC with packages/shared/src/repoUrl.ts (the plugin is dependency-free and cannot import @awm/shared);
+ * test/hooks.test.mjs mirrors the cases of packages/shared/src/repoUrl.test.ts.
+ */
+export function canonicalRepoUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+  let host;
+  let path;
+  const url = URL_FORM_RE.exec(s);
+  if (url) {
+    if (!NETWORK_SCHEMES.has(url[1].toLowerCase())) return null;
+    host = url[2];
+    path = url[4] ?? '';
+  } else if (!s.includes('://')) {
+    const scp = SCP_FORM_RE.exec(s);
+    if (!scp) return null;
+    host = scp[1];
+    path = scp[2];
+    if (!host.includes('.') && host.toLowerCase() !== 'localhost') return null;
+  } else {
+    return null;
+  }
+  host = host.toLowerCase().replace(/\.$/, '');
+  if (!HOST_RE.test(host)) return null;
+  if (host === 'www.github.com') host = 'github.com';
+  const canonical = canonicalRepoPath(path);
+  return canonical ? `https://${host}/${canonical}` : null;
+}
+
+/** True when both remotes canonicalise and match case-insensitively. KEEP IN SYNC with packages/shared/src/repoUrl.ts. */
+export function sameRepoUrl(a, b) {
+  const ca = canonicalRepoUrl(a);
+  const cb = canonicalRepoUrl(b);
+  return ca !== null && cb !== null && ca.toLowerCase() === cb.toLowerCase();
+}
+
+/** Runs `git remote get-url origin` in `cwd` (1.5 s timeout, no window); '' on any failure (no origin, no git). */
+export function gitOriginUrl(cwd) {
+  if (!cwd) return '';
+  try {
+    return execFileSync('git', ['-C', String(cwd), 'remote', 'get-url', 'origin'], {
+      encoding: 'utf8',
+      timeout: GIT_TIMEOUT_MS,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
 const identityCache = new Map();
 
 /**
  * The AWM project of a working directory: `{ name, rootPath }` of its git repository's main checkout (see
  * identityFromGit; a worktree resolves to its repository), else `{ name: projectNameFromCwd(cwd), rootPath: cwd }`
- * (no git, not a repository, old git). `run` (the rev-parse runner) is injectable for tests; results of the
+ * (no git, not a repository, old git), plus `repoUrl` (canonical origin remote) when origin has one. `run` (the
+ * rev-parse runner) and `origin` (the origin-URL runner) are injectable for tests; results of the
  * default runner are cached per process.
  */
-export function projectIdentity(cwd, run = gitRevParse) {
+export function projectIdentity(cwd, run = gitRevParse, origin = gitOriginUrl) {
   const key = String(cwd ?? '');
-  const cached = run === gitRevParse ? identityCache.get(key) : undefined;
+  const cacheable = run === gitRevParse && origin === gitOriginUrl;
+  const cached = cacheable ? identityCache.get(key) : undefined;
   if (cached) return cached;
   let identity = identityFromGit(run(cwd)) || { name: projectNameFromCwd(cwd), rootPath: cwd ? String(cwd) : '' };
+  // The canonical origin remote identifies the repository across checkouts in differently named folders; it is also
+  // kept with a settings override (registration sends it), but findProject ignores it then.
+  const repoUrl = canonicalRepoUrl(origin(cwd));
+  if (repoUrl) identity = { ...identity, repoUrl };
   // A "project" in .claude/awm.json names the board project (fromSettings: findProject matches it by name only);
   // the rootPath stays the repository's.
   const override = validProjectName(readRepoSettings(cwd).project);
   if (override) identity = { ...identity, name: override, fromSettings: true };
-  if (run === gitRevParse) identityCache.set(key, identity);
+  if (cacheable) identityCache.set(key, identity);
   return identity;
 }
 
 /**
- * The project of `projects` (GET /api/projects) a session works in: the one named like the identity
- * (case-insensitive), else the one with a root (`rootPath` or one of `rootPaths`, another OS sharing the board DB)
+ * The project of `projects` (GET /api/projects) a session works in: the one whose `repoUrl` is the identity's origin
+ * remote (sameRepoUrl; not for a .claude/awm.json override), else the one named like the identity (case-insensitive), else the one with a root (`rootPath` or one of `rootPaths`, another OS sharing the board DB)
  * equal to the identity's rootPath or `cwd`; undefined when none.
  */
 export function findProject(projects, identity, cwd) {
@@ -1116,6 +1221,7 @@ export function findProject(projects, identity, cwd) {
   const name = String(identity.name || '').toLowerCase();
   const paths = new Set([normalizePath(identity.rootPath), normalizePath(cwd)].filter(Boolean));
   return (
+    (!identity.fromSettings && identity.repoUrl && list.find((p) => p.repoUrl && sameRepoUrl(p.repoUrl, identity.repoUrl))) ||
     (name && list.find((p) => String(p.name || '').toLowerCase() === name)) ||
     // A name from .claude/awm.json wins: no rootPath fallback to the repository's own project.
     (identity.fromSettings
@@ -1136,7 +1242,7 @@ export async function registerSession(sessionId, projectName, identity) {
   try {
     result = await api('/api/agents/register', {
       method: 'POST',
-      body: { name, project: projectName, rootPath: identity.rootPath || undefined, protocolVersion: PROTOCOL_VERSION },
+      body: { name, project: projectName, rootPath: identity.rootPath || undefined, repoUrl: identity.repoUrl || undefined, protocolVersion: PROTOCOL_VERSION },
     });
   } catch (err) {
     debug(`register failed: ${err && err.message ? err.message : String(err)}`);
