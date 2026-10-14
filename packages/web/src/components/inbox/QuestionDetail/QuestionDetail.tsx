@@ -27,9 +27,10 @@ import { useQuestionActions } from '@/components/questions/useQuestionActions';
 import { agentState } from '@/lib/agents/agents';
 import { QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
 import { taskPath } from '@/lib/nav/hrefs';
+import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from '@/lib/questions/kind';
 
 /**
- * Right pane of the Inbox: breadcrumb + status chip + "Open task", the asker line, the question, the option
+ * Right pane of the Inbox: breadcrumb + status chip + "Open task", the state chips (question / answered + the kind chip), the asker line, the question, the option
  * buttons (a click picks, again unpicks), the note textarea, Send / Skip /
  * Cancel the question (asks first), then the task summary cards (`useTask`). An answered question renders read-only with its
  * answer. Mount with `key={question.id}` so the draft resets per question.
@@ -66,6 +67,8 @@ export function QuestionDetail({
   const askerName = asker?.name ?? question.askedByName ?? 'An agent';
   const subtaskTitle = question.subtaskId ? task.data?.subtasks.find((s) => s.id === question.subtaskId)?.title : undefined;
   const text = composeAnswer(option, note);
+  const kind = questionKind(question);
+  const kindChip = kind && <Badge tone={QUESTION_KIND_TONES[kind]}>{QUESTION_KIND_LABELS[kind]}</Badge>;
 
   const send = () => {
     if (!readOnly) actions.send(text, onResolved);
@@ -97,6 +100,7 @@ export function QuestionDetail({
             <Badge tone="purple" semantic icon={<QuestionIcon />}>
               question
             </Badge>
+            {kindChip}
             <span className="ml-auto text-xs text-muted">
               waiting <RelativeTime iso={question.createdAt} now={now} format="compact" tooltip={false} />
             </span>
@@ -107,13 +111,19 @@ export function QuestionDetail({
             <Badge tone="green" semantic icon={<CheckIcon />}>
               answered
             </Badge>
+            {kindChip}
             <span className="text-xs text-muted">
               by {question.answeredByAgentId ? 'an agent' : (question.answeredByUserName ?? 'you')} ·{' '}
               <RelativeTime iso={question.answeredAt ?? question.updatedAt} now={now} />
             </span>
           </>
         )}
-        {question.status === 'cancelled' && <Badge>cancelled by agent</Badge>}
+        {question.status === 'cancelled' && (
+          <>
+            <Badge>cancelled by agent</Badge>
+            {kindChip}
+          </>
+        )}
       </div>
 
       <div className="flex flex-col gap-2">

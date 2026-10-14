@@ -1505,4 +1505,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS decision_votes_voter_uq ON decision_votes(deci
 CREATE INDEX IF NOT EXISTS decision_votes_decision_idx ON decision_votes(decision_id);
 `,
   },
+  {
+    // Question kind (CONTRACT "Questions"): what the agent needs from the human (decision | approval | info | blocker).
+    // Nullable, no CHECK (the app validates against QUESTION_KINDS), no backfill. Additive (expand-safe): an old
+    // server ignores the column and its inserts leave it NULL.
+    id: '0068_question_kind',
+    sql: `
+ALTER TABLE questions ADD COLUMN kind TEXT;
+`,
+  },
 ];
