@@ -1,5 +1,6 @@
 /**
  * Canonical form of a git remote URL (CONTRACT "Projects"): pure and dependency-free, so the plugin can mirror it.
+ * KEEP IN SYNC with the copy in plugin/hooks/scripts/lib.mjs (canonicalRepoUrl / sameRepoUrl).
  */
 
 /** URL schemes git uses for network remotes; anything else (`file://`, local paths) is not a repository identity. */

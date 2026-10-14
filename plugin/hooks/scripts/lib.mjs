@@ -1085,30 +1085,106 @@ export function gitRevParse(cwd) {
   }
 }
 
+const NETWORK_SCHEMES = new Set(['https', 'http', 'ssh', 'git+ssh', 'ssh+git', 'git']);
+const URL_FORM_RE = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/(?:[^/?#]*@)?([^/?#:@]+)(?::(\d*))?(\/[^?#]*)?(?:[?#].*)?$/;
+const SCP_FORM_RE = /^(?:[^@/\s]+@)?([^:/\s@]+):(?!\/\/)(.+)$/;
+const HOST_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
+
+function canonicalRepoPath(rawPath) {
+  if (/[\s\\]/.test(rawPath)) return null;
+  const segments = rawPath.split('/').filter(Boolean);
+  const last = segments.length - 1;
+  if (last >= 0) segments[last] = segments[last].replace(/\.git$/i, '');
+  if (segments[last] === '') segments.pop();
+  if (segments.length === 0 || segments.some((s) => s === '.' || s === '..')) return null;
+  return segments.join('/');
+}
+
+/**
+ * Canonical form of a git remote URL: `https://<host>/<path>` (host lower-cased, userinfo/port/query/.git/trailing
+ * slash dropped), null for empty, unparseable or local remotes. Never throws.
+ * KEEP IN SYNC with packages/shared/src/repoUrl.ts (the plugin is dependency-free and cannot import @awm/shared);
+ * test/hooks.test.mjs mirrors the cases of packages/shared/src/repoUrl.test.ts.
+ */
+export function canonicalRepoUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+  let host;
+  let path;
+  const url = URL_FORM_RE.exec(s);
+  if (url) {
+    if (!NETWORK_SCHEMES.has(url[1].toLowerCase())) return null;
+    host = url[2];
+    path = url[4] ?? '';
+  } else if (!s.includes('://')) {
+    const scp = SCP_FORM_RE.exec(s);
+    if (!scp) return null;
+    host = scp[1];
+    path = scp[2];
+    if (!host.includes('.') && host.toLowerCase() !== 'localhost') return null;
+  } else {
+    return null;
+  }
+  host = host.toLowerCase().replace(/\.$/, '');
+  if (!HOST_RE.test(host)) return null;
+  if (host === 'www.github.com') host = 'github.com';
+  const canonical = canonicalRepoPath(path);
+  return canonical ? `https://${host}/${canonical}` : null;
+}
+
+/** True when both remotes canonicalise and match case-insensitively. KEEP IN SYNC with packages/shared/src/repoUrl.ts. */
+export function sameRepoUrl(a, b) {
+  const ca = canonicalRepoUrl(a);
+  const cb = canonicalRepoUrl(b);
+  return ca !== null && cb !== null && ca.toLowerCase() === cb.toLowerCase();
+}
+
+/** Runs `git remote get-url origin` in `cwd` (1.5 s timeout, no window); '' on any failure (no origin, no git). */
+export function gitOriginUrl(cwd) {
+  if (!cwd) return '';
+  try {
+    return execFileSync('git', ['-C', String(cwd), 'remote', 'get-url', 'origin'], {
+      encoding: 'utf8',
+      timeout: GIT_TIMEOUT_MS,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
 const identityCache = new Map();
 
 /**
  * The AWM project of a working directory: `{ name, rootPath }` of its git repository's main checkout (see
  * identityFromGit; a worktree resolves to its repository), else `{ name: projectNameFromCwd(cwd), rootPath: cwd }`
- * (no git, not a repository, old git). `run` (the rev-parse runner) is injectable for tests; results of the
+ * (no git, not a repository, old git), plus `repoUrl` (canonical origin remote) when origin has one. `run` (the
+ * rev-parse runner) and `origin` (the origin-URL runner) are injectable for tests; results of the
  * default runner are cached per process.
  */
-export function projectIdentity(cwd, run = gitRevParse) {
+export function projectIdentity(cwd, run = gitRevParse, origin = gitOriginUrl) {
   const key = String(cwd ?? '');
-  const cached = run === gitRevParse ? identityCache.get(key) : undefined;
+  const cacheable = run === gitRevParse && origin === gitOriginUrl;
+  const cached = cacheable ? identityCache.get(key) : undefined;
   if (cached) return cached;
   let identity = identityFromGit(run(cwd)) || { name: projectNameFromCwd(cwd), rootPath: cwd ? String(cwd) : '' };
+  // The canonical origin remote identifies the repository across checkouts in differently named folders; it is also
+  // kept with a settings override (registration sends it), but findProject ignores it then.
+  const repoUrl = canonicalRepoUrl(origin(cwd));
+  if (repoUrl) identity = { ...identity, repoUrl };
   // A "project" in .claude/awm.json names the board project (fromSettings: findProject matches it by name only);
   // the rootPath stays the repository's.
   const override = validProjectName(readRepoSettings(cwd).project);
   if (override) identity = { ...identity, name: override, fromSettings: true };
-  if (run === gitRevParse) identityCache.set(key, identity);
+  if (cacheable) identityCache.set(key, identity);
   return identity;
 }
 
 /**
- * The project of `projects` (GET /api/projects) a session works in: the one named like the identity
- * (case-insensitive), else the one with a root (`rootPath` or one of `rootPaths`, another OS sharing the board DB)
+ * The project of `projects` (GET /api/projects) a session works in: the one whose `repoUrl` is the identity's origin
+ * remote (sameRepoUrl; not for a .claude/awm.json override), else the one named like the identity (case-insensitive), else the one with a root (`rootPath` or one of `rootPaths`, another OS sharing the board DB)
  * equal to the identity's rootPath or `cwd`; undefined when none.
  */
 export function findProject(projects, identity, cwd) {
@@ -1116,6 +1192,7 @@ export function findProject(projects, identity, cwd) {
   const name = String(identity.name || '').toLowerCase();
   const paths = new Set([normalizePath(identity.rootPath), normalizePath(cwd)].filter(Boolean));
   return (
+    (!identity.fromSettings && identity.repoUrl && list.find((p) => p.repoUrl && sameRepoUrl(p.repoUrl, identity.repoUrl))) ||
     (name && list.find((p) => String(p.name || '').toLowerCase() === name)) ||
     // A name from .claude/awm.json wins: no rootPath fallback to the repository's own project.
     (identity.fromSettings
@@ -1136,7 +1213,7 @@ export async function registerSession(sessionId, projectName, identity) {
   try {
     result = await api('/api/agents/register', {
       method: 'POST',
-      body: { name, project: projectName, rootPath: identity.rootPath || undefined, protocolVersion: PROTOCOL_VERSION },
+      body: { name, project: projectName, rootPath: identity.rootPath || undefined, repoUrl: identity.repoUrl || undefined, protocolVersion: PROTOCOL_VERSION },
     });
   } catch (err) {
     debug(`register failed: ${err && err.message ? err.message : String(err)}`);
