@@ -16,7 +16,19 @@ import {
 import { checkLines, initLines, removeLines } from './cli/init-output.js';
 import { runStatus } from './cli/status-cmd.js';
 import { parseStatusLineMode } from './cli/statusline.js';
-import { runCliCommand, type ImportCliOptions, taskClaim, taskDone, taskImport, taskList, taskNote, taskRelease, taskShow } from './cli/task-cmd.js';
+import {
+  runCliCommand,
+  type ImportCliOptions,
+  type MigrateCliOptions,
+  taskClaim,
+  taskDone,
+  taskImport,
+  taskList,
+  taskMigrate,
+  taskNote,
+  taskRelease,
+  taskShow,
+} from './cli/task-cmd.js';
 import { type WorkerCmdFlags, workerCommand } from './cli/worker-cmd.js';
 import { serverVersion } from './util.js';
 
@@ -621,8 +633,26 @@ withCommon(
     .option('--status-map <pairs>', 'file status value -> AWM status, "Doing=in_progress,Shipped=done"')
     .option('--delimiter <char>', 'CSV delimiter: "," ";" or tab (default: detected)')
     .option('--skip-duplicates', 'leave out tasks whose title already exists in the project')
+    .option('--preserve-timestamps', "keep the file's created / completed times instead of the import time")
+    .option('--map-assignees', "assign open tasks to this project's agents by the file's assignee name")
     .option('--dry-run', 'only print the preview; write nothing'),
 ).action((file: string, opts: ImportCliOptions) => runTask((ctx) => taskImport(ctx, file, opts)));
+
+withCommon(
+  task
+    .command('migrate')
+    .description('Pull a project from another AWM (its URL and project name or id) into the current project; previews first')
+    .argument('<url>', 'the other AWM, e.g. http://192.168.1.20:4000')
+    .argument('<project>', 'its project: name (case-insensitive) or id')
+    .option('--remote-token <token>', "the other AWM's token (env AWM_REMOTE_TOKEN); --token stays this server's")
+    .option('--scope <scope>', 'all | open | done (default all)')
+    .option('--no-archived', 'leave archived done tasks out')
+    .option('--no-documents', 'leave task documents out')
+    .option('--skip-duplicates', 'leave out tasks whose title already exists in the project')
+    .option('--preserve-timestamps', 'keep the original created / completed times instead of the import time')
+    .option('--map-assignees', "assign open tasks to this project's agents by the original assignee name")
+    .option('--dry-run', 'only print the preview; write nothing'),
+).action((url: string, project: string, opts: MigrateCliOptions) => runTask((ctx) => taskMigrate(ctx, url, project, opts)));
 
 program
   .command('status')

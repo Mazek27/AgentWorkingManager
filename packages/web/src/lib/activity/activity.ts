@@ -304,6 +304,8 @@ function describe(a: Activity): string {
       return `rejected ${adr(p)}`;
     case 'decision.superseded':
       return `${adr(p)} superseded by ADR-${Number(p.byNumber) || '?'}`;
+    case 'decision.voted':
+      return p.vote === 'for' || p.vote === 'against' ? `voted ${p.vote} ${adr(p)}` : `withdrew the vote on ${adr(p)}`;
     case 'decision.updated':
       return `updated ${adr(p)} (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'field.created':

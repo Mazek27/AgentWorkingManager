@@ -155,6 +155,11 @@ export function summaryLine(env: WebhookEnvelope): string {
       what = `${verb} decision ADR-${typeof d.number === 'number' ? d.number : '?'} "${str(d, 'title') ?? '?'}"`;
       break;
     }
+    case 'decision.voted': {
+      const ref = `decision ADR-${typeof d.number === 'number' ? d.number : '?'} "${str(d, 'title') ?? '?'}"`;
+      what = d.vote === 'for' || d.vote === 'against' ? `voted ${d.vote} ${ref}` : `withdrew the vote on ${ref}`;
+      break;
+    }
     case 'decision.superseded':
       what = `superseded decision ADR-${typeof d.number === 'number' ? d.number : '?'} "${str(d, 'title') ?? '?'}" by ADR-${typeof d.byNumber === 'number' ? d.byNumber : '?'}`;
       break;

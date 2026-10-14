@@ -1,12 +1,14 @@
 import { Link } from 'react-router';
-import type { Worker } from '@awm/shared';
+import type { Worker, WorkerCurrentRun } from '@awm/shared';
 import { AgentControls } from '@/components/agents/AgentControls';
 import { AgentPauseBadge } from '@/components/agents/AgentPauseBadge';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { TaskKey } from '@/components/tasks/TaskKey';
 import { WorkerOutcomeChip } from '@/components/workers/WorkerOutcomeChip';
 import { WorkerPhaseChip } from '@/components/workers/WorkerPhaseChip';
 import { agentRowState, agentRowStateTitle, type AgentRowState } from '@/lib/agents/agents';
+import { formatDuration } from '@/lib/format';
 import { taskPath } from '@/lib/nav/hrefs';
 import { maxAttempts } from '@/lib/workers/workers';
 
@@ -28,9 +30,21 @@ function workerState(w: Worker, now: number): AgentRowState | 'stopped' {
  * open run or the outcome chip of a finished one, caption "attempt n/max". Around it the worker identity (name +
  * pause badge, `host · slot · version` on a muted second line), state dot + label, last seen and the compact
  * Pause / Stop controls (not for stopped workers). Without a run the title cell reads idle / stopped. The row
- * wraps on narrow widths; stopped and stale workers are muted. Task key and exit code are not in the API.
+ * wraps on narrow widths; stopped and stale workers are muted. A finished run caption reads
+ * `attempt n · <duration> · exit N`. With the `run` prop (a finished run from `worker.recentRuns`) the row is a muted
+ * sub-row: slot, key, title, outcome chip and caption only, without worker identity, state or controls.
  */
-export function WorkerRunRow({ worker, now }: { worker: Worker; now: number }) {
+function runCaption(run: WorkerCurrentRun, max: number): string {
+  if (!run.finishedAt) return `attempt ${run.attempt}/${max}`;
+  const parts = [`attempt ${run.attempt}`];
+  const ms = Date.parse(run.finishedAt) - Date.parse(run.startedAt);
+  if (Number.isFinite(ms) && ms >= 0) parts.push(formatDuration(ms));
+  if (run.exitCode !== null && run.exitCode !== undefined) parts.push(`exit ${run.exitCode}`);
+  return parts.join(' · ');
+}
+
+export function WorkerRunRow({ worker, now, run: runProp }: { worker: Worker; now: number; run?: WorkerCurrentRun }) {
+  if (runProp) return <FinishedRunRow worker={worker} run={runProp} />;
   const { agent, currentRun: run } = worker;
   const state = workerState(worker, now);
   const ui = STATE_UI[state];
@@ -43,19 +57,14 @@ export function WorkerRunRow({ worker, now }: { worker: Worker; now: number }) {
       }`}
     >
       <span className="shrink-0 font-mono text-[11px] text-muted">#{worker.slot}</span>
-      <span className="flex min-w-[10rem] flex-1 basis-48 items-center">
-        {run ? (
-          <Link to={taskPath(run.projectId, run.taskId)} className="min-w-0 truncate underline-offset-2 hover:underline">
-            {run.taskTitle}
-          </Link>
-        ) : (
-          <span className="text-muted">{stopped ? 'stopped' : 'idle'}</span>
-        )}
-      </span>
+      {run && <RunKeyTitle run={run} />}
+      {!run && (
+        <span className="flex min-w-[10rem] flex-1 basis-48 items-center text-muted">{stopped ? 'stopped' : 'idle'}</span>
+      )}
       {run && (run.outcome ? <WorkerOutcomeChip outcome={run.outcome} /> : <WorkerPhaseChip run={run} now={now} />)}
       {run && (
         <span className="shrink-0 text-xs text-muted">
-          attempt {run.attempt}/{maxAttempts(worker.config)}
+          {runCaption(run, maxAttempts(worker.config))}
         </span>
       )}
       <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -71,6 +80,33 @@ export function WorkerRunRow({ worker, now }: { worker: Worker; now: number }) {
       <span className="block basis-full truncate font-mono text-xs text-muted">
         {worker.host} · slot {worker.slot} · v{worker.version}
       </span>
+    </div>
+  );
+}
+
+function RunKeyTitle({ run }: { run: WorkerCurrentRun }) {
+  return (
+    <span className="flex min-w-[10rem] flex-1 basis-48 items-center gap-2">
+      {run.taskKey && <TaskKey task={{ key: run.taskKey, id: run.taskId }} />}
+      <Link to={taskPath(run.projectId, run.taskId)} className="min-w-0 truncate underline-offset-2 hover:underline">
+        {run.taskTitle}
+      </Link>
+    </span>
+  );
+}
+
+function FinishedRunRow({ worker, run }: { worker: Worker; run: WorkerCurrentRun }) {
+  return (
+    <div
+      data-worker-run={run.id}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-divider px-4 py-1.5 text-xs text-muted last:border-b-0"
+    >
+      <span className="shrink-0 font-mono text-[11px] opacity-0" aria-hidden="true">
+        #{worker.slot}
+      </span>
+      <RunKeyTitle run={run} />
+      {run.outcome && <WorkerOutcomeChip outcome={run.outcome} />}
+      <span className="shrink-0">{runCaption(run, maxAttempts(worker.config))}</span>
     </div>
   );
 }
