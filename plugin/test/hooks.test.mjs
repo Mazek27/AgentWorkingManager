@@ -1036,42 +1036,50 @@ describe('projectIdentity', () => {
   });
 });
 
-// Mirrors packages/shared/src/repoUrl.test.ts: the plugin copy of the canonicaliser must keep the same rules.
+// The one case table of packages/shared/src/repoUrl.cases.json, also run by packages/shared/src/repoUrl.test.ts: the
+// plugin copy of the canonicaliser must keep the same rules. Add cases there, not here.
+const REPO_URL_SHARED = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'packages', 'shared', 'src');
+const repoUrlCases = JSON.parse(readFileSync(join(REPO_URL_SHARED, 'repoUrl.cases.json'), 'utf8'));
+
 describe('canonicalRepoUrl (plugin copy of @awm/shared)', () => {
-  it.each([
-    ['git@github.com:Owner/Repo.git', 'https://github.com/Owner/Repo'],
-    ['github.com:Owner/Repo.git', 'https://github.com/Owner/Repo'],
-    ['ssh://git@github.com:22/Owner/Repo.git', 'https://github.com/Owner/Repo'],
-    ['git+ssh://git@github.com/Owner/Repo.git', 'https://github.com/Owner/Repo'],
-    ['git://host.example/o/r', 'https://host.example/o/r'],
-    ['https://user:token@github.com/Owner/Repo.git/', 'https://github.com/Owner/Repo'],
-    ['https://github.com/Owner/Repo.GIT', 'https://github.com/Owner/Repo'],
-    ['HTTPS://www.GitHub.com/o/r', 'https://github.com/o/r'],
-    ['https://github.com:443/o/r?x=1#frag', 'https://github.com/o/r'],
-    ['  git@github.com:Mazek27/AgentWorkingManager.git\n', 'https://github.com/Mazek27/AgentWorkingManager'],
-    ['git@gitlab.com:group/sub/repo.git', 'https://gitlab.com/group/sub/repo'],
-    ['git@localhost:o/r.git', 'https://localhost/o/r'],
-    ['git@host.example:/srv/repo.git', 'https://host.example/srv/repo'],
-    ['https://github.com//o//r.git', 'https://github.com/o/r'],
-  ])('%s -> %s', (raw, expected) => {
+  it.each(repoUrlCases.canonical)('%j -> %s', (raw, expected) => {
     expect(canonicalRepoUrl(raw)).toBe(expected);
   });
 
-  it.each([
-    [null], [undefined], [''], ['   '], ['/srv/repo.git'], ['file:///srv/repo.git'], ['../x'], ['repo'], ['C:\\repos\\x'], ['C:/repos/x'],
-    ['alias:owner/repo'], ['github.com/o/r'], ['https://github.com'], ['https://github.com/.git'], ['https://github.com/o/../r'],
-    ['ftp://host.example/o/r'], ['ssh://git@github.com:Owner/Repo.git'], ['https://bad_host!/o/r'], ['https://github.com/o/r with space'],
-  ])('%s -> null', (raw) => {
+  it.each([...repoUrlCases.invalid, undefined].map((raw) => [raw]))('%j -> null', (raw) => {
     expect(canonicalRepoUrl(raw)).toBeNull();
   });
 
-  it('sameRepoUrl: ssh vs https, case-insensitive, never for unparseable', () => {
-    expect(sameRepoUrl('git@github.com:Mazek27/AgentWorkingManager.git', 'https://github.com/Mazek27/AgentWorkingManager')).toBe(true);
-    expect(sameRepoUrl('https://github.com/mazek27/agentworkingmanager', 'git@github.com:Mazek27/AgentWorkingManager.git')).toBe(true);
-    expect(sameRepoUrl('https://github.com/o/a', 'https://github.com/o/b')).toBe(false);
-    expect(sameRepoUrl('https://github.com/o/r', 'https://gitlab.com/o/r')).toBe(false);
-    expect(sameRepoUrl('/srv/repo.git', '/srv/repo.git')).toBe(false);
-    expect(sameRepoUrl(null, null)).toBe(false);
+  it('never throws on odd input', () => {
+    for (const raw of [...repoUrlCases.odd, 'x'.repeat(10_000)]) {
+      expect(() => canonicalRepoUrl(raw)).not.toThrow();
+    }
+  });
+
+  it.each(repoUrlCases.same)('sameRepoUrl %j vs %j -> %s', (a, b, expected) => {
+    expect(sameRepoUrl(a, b)).toBe(expected);
+  });
+
+  it('returns exactly what the @awm/shared source returns, for every case and variants of it', async () => {
+    const shared = await import(join(REPO_URL_SHARED, 'repoUrl.ts'));
+    const raws = [
+      ...repoUrlCases.canonical.map(([raw]) => raw),
+      ...repoUrlCases.invalid,
+      ...repoUrlCases.odd,
+      ...repoUrlCases.same.flatMap(([a, b]) => [a, b]),
+      undefined,
+      'x'.repeat(10_000),
+    ];
+    // Variants exercise the rules beyond the table: case, padding, a trailing slash or `.git`, a dropped scheme.
+    const inputs = raws.flatMap((raw) =>
+      typeof raw === 'string'
+        ? [raw, raw.toUpperCase(), raw.toLowerCase(), ` ${raw} `, `${raw}/`, `${raw}.git`, raw.replace(/^[a-z+]+:\/\//i, '')]
+        : [raw],
+    );
+    for (const raw of inputs) expect(canonicalRepoUrl(raw), JSON.stringify(raw)).toBe(shared.canonicalRepoUrl(raw));
+    for (const a of raws) {
+      for (const b of raws) expect(sameRepoUrl(a, b), JSON.stringify([a, b])).toBe(shared.sameRepoUrl(a, b));
+    }
   });
 });
 
