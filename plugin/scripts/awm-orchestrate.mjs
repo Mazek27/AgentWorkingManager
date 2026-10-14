@@ -2,7 +2,7 @@
 // The /awm:awm-orchestrate helper: runs a milestone, an epic's children or a list of tasks through parallel task
 // orchestrators (one awm:orchestrator subagent per ticket). Read-only: it reads AWM, writes nothing.
 //   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...) and the free slots
-//   next    the prompts of the ready tickets that fit the free slots (at most --batch, default 8, per message)
+//   next    the prompts of the ready tickets that fit the free slots (all in one message; --batch <n> limits them)
 //   brief   the shared-brief skeleton every ticket orchestrator reads first
 // Exit 0 = done (result on stdout), 1 = bad usage or input, 2 = server or network error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) and the project lookup with the hooks.
@@ -128,7 +128,9 @@ async function run(argv) {
   if (prompts.length === 0) {
     return `No ticket to launch (${scope}: ${plan.counts.ready} ready, ${plan.running} running of max ${plan.max}, ${plan.slots} free slot(s)).`;
   }
-  const out = [`${prompts.length} prompt(s) for ${scope} (${plan.slots} free slot(s), at most ${plan.batch} per message):`];
+  const out = [`${prompts.length} prompt(s) for ${scope} (${plan.slots} free slot(s), ${
+    plan.batch ? `at most ${plan.batch} per message` : 'launch them all in one message'
+  }):`];
   for (const p of prompts) out.push('', `----- ${p.taskId} ${JSON.stringify(p.title)} -----`, p.prompt);
   return out.join('\n');
 }

@@ -44,7 +44,7 @@ describe('groupOf / planWave', () => {
     expect(groupOf(t('a', { status: 'in_review' }))).toBe('finished');
   });
 
-  it('fills the free slots in priority, then board order, capped by the batch', () => {
+  it('fills the free slots in priority, then board order, capped by the batch only when one is given', () => {
     const tasks = [
       t('r1', { status: 'in_progress', assignedAgentId: 'x' }),
       t('low', { priority: 'p3', position: 1 }),
@@ -61,11 +61,16 @@ describe('groupOf / planWave', () => {
     expect(planWave(tasks, { max: 3, running: 3 }).launch).toHaveLength(0);
     expect(planWave(tasks, { max: 3, running: 0 }).launch).toHaveLength(3);
     expect(planWave([], {}).slots).toBe(DEFAULT_MAX);
+    const many = Array.from({ length: 14 }, (_, i) => t(`r${i}`, { position: i }));
+    expect(planWave(many).launch).toHaveLength(14);
+    expect(planWave(many, { max: 12 }).launch).toHaveLength(12);
+    expect(renderStatus(planWave(many), 's')).toContain('(all in one message)');
+    expect(renderStatus(planWave(many, { batch: 3 }), 's')).toContain('(at most 3 per message)');
   });
 
-  it('defaults: 15 live orchestrators, 8 launches per message, harness cap 20, the shared lock file', () => {
+  it('defaults: 15 live orchestrators, no per-message cap, harness cap 20, the shared lock file', () => {
     expect(DEFAULT_MAX).toBe(15);
-    expect(DEFAULT_BATCH).toBe(8);
+    expect(DEFAULT_BATCH).toBeNull();
     expect(HARNESS_SUBAGENT_CAP).toBe(20);
     expect(DEFAULT_LOCK).toBe('/tmp/awm-merge-deploy.lock');
   });
@@ -235,6 +240,7 @@ describe('awm-orchestrate.mjs', () => {
     const r = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/s/brief.md', '--branch-prefix', 'feat/']);
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('2 prompt(s) for milestone "Features One"');
+    expect(r.stdout).toContain('launch them all in one message');
     expect(r.stdout).toContain('----- ready1 "Task ready1" -----\nAWM-Delegate: task=ready1 role=implementer');
     expect(r.stdout).toContain('on branch `feat/ready2`');
     const j = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/s/brief.md', '--batch', '1', '--json']);
@@ -302,7 +308,8 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('awm-doc.mjs');
     expect(text).toContain('`awm:orchestrator`');
     expect(text).toContain('isolation: "worktree"');
-    expect(text).toContain('at most 8');
+    expect(text).toContain('all free slots in one message');
+    expect(text).not.toContain('at most 8');
     expect(text).toContain('20');
     expect(text).toContain('flock');
     expect(text).toContain('awm-lock.mjs');
