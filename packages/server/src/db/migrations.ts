@@ -1616,4 +1616,14 @@ CREATE TABLE IF NOT EXISTS commit_meta (
     run: dropTemplateSubtasks,
     foreignKeysOff: true,
   },
+  {
+    // Recent finished worker runs (CONTRACT "Workers"): `workers.list()` reads each slot agent's last
+    // WORKER_RECENT_RUNS finished runs (`agent_id = ? AND outcome IS NOT NULL ORDER BY finished_at DESC, started_at
+    // DESC LIMIT n`). A partial index on exactly those columns turns the per-slot scan + sort into an index range read.
+    // Additive (expand-safe): a new index only; an older server ignores it.
+    id: '0071_worker_runs_finished_idx',
+    sql: `
+CREATE INDEX IF NOT EXISTS idx_worker_runs_finished ON worker_runs(agent_id, finished_at, started_at) WHERE outcome IS NOT NULL;
+`,
+  },
 ];
