@@ -128,7 +128,7 @@ describe('GET /api/ws', () => {
     const { port, app } = await startStack();
     const c = connect(port);
     const hello = await c.next();
-    expect(hello).toMatchObject({ type: 'hello', v: 1, instanceId: app.ws.hub.instanceId, seq: 0 });
+    expect(hello).toMatchObject({ type: 'hello', v: 1, instanceId: app.ws.hub.instanceId, seq: 0, features: { reads: true } });
     expect(c.ws.protocol).toBe(AWM_WS_PROTOCOL);
     c.send({ type: 'ping' });
     expect(await c.next()).toEqual({ type: 'pong' });

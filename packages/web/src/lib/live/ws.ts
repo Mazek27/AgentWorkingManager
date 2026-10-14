@@ -31,7 +31,12 @@ export interface WsTransportOptions {
   silenceMs?: number;
   /** Closed with 4401: the server wants a login. The transport stays stopped until `retryNow()`. */
   onUnauthorized(): void;
+  /** Called on every `hello` (the server's `features`). */
+  onHello?(hello: WsHello): void;
 }
+
+/** A `hello` frame. */
+export type WsHello = Extract<WsServerMessage, { type: 'hello' }>;
 
 /** A `res` answer (CONTRACT "Reads over WebSocket"). */
 export type WsResponse = Extract<WsServerMessage, { type: 'res' }>;
@@ -194,6 +199,7 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
           instanceId = msg.instanceId;
           hasConnectedBefore = true;
           readySocket = ws;
+          options.onHello?.(msg);
           handlers.onStatus('open');
           break;
         }
