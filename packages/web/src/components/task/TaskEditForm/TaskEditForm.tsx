@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useUpdateTask } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';

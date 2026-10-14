@@ -39,3 +39,4 @@ export * from './mail';
 export * from './meta';
 export * from './comments';
 export * from './workers';
+export * from './taskDetail';

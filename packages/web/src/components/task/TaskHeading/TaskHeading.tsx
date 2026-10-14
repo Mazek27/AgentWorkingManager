@@ -1,4 +1,4 @@
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
 import { TaskKey } from '@/components/tasks/TaskKey';

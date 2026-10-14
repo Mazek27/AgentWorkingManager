@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { formatMinutes, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status, type TaskDetail, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
+import { formatMinutes, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MutationError } from '@/components/common/MutationError';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { RelativeTime } from '@/components/common/RelativeTime';
