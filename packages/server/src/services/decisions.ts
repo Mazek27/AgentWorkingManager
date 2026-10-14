@@ -1,16 +1,19 @@
-import { and, asc, eq, max } from 'drizzle-orm';
+import { and, asc, eq, max, sql } from 'drizzle-orm';
 import {
   decisionLabel,
   type CreateDecisionInput,
   type Decision,
+  type DecisionVote,
+  type DecisionVoter,
   type DecisionStatus,
   type ListDecisionsQuery,
   type ProposeDecisionInput,
   type UpdateDecisionInput,
 } from '@awm/shared';
-import { decisions, tasks } from '../db/schema.js';
+import { agents, decisions, decisionVotes, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
+import { currentUser } from './request-user.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
@@ -70,8 +73,53 @@ export function createDecisionsService(
 
   const rowOf = (id: string): Row | null => select().where(eq(decisions.id, id)).get() ?? null;
 
-  /** Adds the numbers of the superseded / superseding decisions (`all` = every decision of the project). */
-  const enrich = (rows: Row[], all: Row[]): Decision[] => {
+  /**
+   * Who `actor` votes as: the agent, else the request's user, else the anonymous UI owner (`user` / `ui`, no name).
+   */
+  const voterOf = (actor: Actor): { voterKind: 'agent' | 'user'; voterId: string; voterName: string | null } => {
+    if (actor?.agentId) {
+      const name = db.select({ name: agents.name }).from(agents).where(eq(agents.id, actor.agentId)).get()?.name ?? null;
+      return { voterKind: 'agent', voterId: actor.agentId, voterName: name };
+    }
+    const user = currentUser();
+    if (user) return { voterKind: 'user', voterId: user.id, voterName: user.name };
+    return { voterKind: 'user', voterId: 'ui', voterName: null };
+  };
+
+  /** Vote counts per decision of the project (one grouped query) and the caller's own votes (`mine`). */
+  const votesOf = (projectId: string, actor: Actor) => {
+    const counts = new Map<string, { for: number; against: number }>();
+    const grouped = db
+      .select({ decisionId: decisionVotes.decisionId, vote: decisionVotes.vote, n: sql<number>`count(*)` })
+      .from(decisionVotes)
+      .where(eq(decisionVotes.projectId, projectId))
+      .groupBy(decisionVotes.decisionId, decisionVotes.vote)
+      .all();
+    for (const g of grouped) {
+      const c = counts.get(g.decisionId) ?? { for: 0, against: 0 };
+      c[g.vote] = g.n;
+      counts.set(g.decisionId, c);
+    }
+    const me = voterOf(actor);
+    const mine = new Map<string, DecisionVote>();
+    const own = db
+      .select({ decisionId: decisionVotes.decisionId, vote: decisionVotes.vote })
+      .from(decisionVotes)
+      .where(
+        and(
+          eq(decisionVotes.projectId, projectId),
+          eq(decisionVotes.voterKind, me.voterKind),
+          eq(decisionVotes.voterId, me.voterId),
+        ),
+      )
+      .all();
+    for (const o of own) mine.set(o.decisionId, o.vote);
+    return (id: string) => ({ for: counts.get(id)?.for ?? 0, against: counts.get(id)?.against ?? 0, mine: mine.get(id) ?? null });
+  };
+
+  /** Adds the numbers of the superseded / superseding decisions (`all` = every decision of the project) and the votes. */
+  const enrich = (rows: Row[], all: Row[], actor?: Actor): Decision[] => {
+    const votesFor = rows.length > 0 ? votesOf(rows[0]!.projectId, actor) : null;
     const byId = new Map(all.map((d) => [d.id, d]));
     const supersededBy = new Map<string, Row>();
     // Only an accepted or superseded decision has actually replaced its target.
@@ -85,17 +133,18 @@ export function createDecisionsService(
         supersedesNumber: d.supersedesId ? (byId.get(d.supersedesId)?.number ?? null) : null,
         supersededById: by?.id ?? null,
         supersededByNumber: by?.number ?? null,
+        votes: votesFor!(d.id),
       };
     });
   };
 
-  const get = (id: string): Decision | null => {
+  const get = (id: string, actor?: Actor): Decision | null => {
     const row = rowOf(id);
-    return row ? enrich([row], rowsOf(row.projectId))[0]! : null;
+    return row ? enrich([row], rowsOf(row.projectId), actor)[0]! : null;
   };
 
-  const mustGet = (id: string): Decision => {
-    const d = get(id);
+  const mustGet = (id: string, actor?: Actor): Decision => {
+    const d = get(id, actor);
     if (!d) throw new NotFoundError('Decision', id);
     return d;
   };
@@ -256,13 +305,42 @@ export function createDecisionsService(
     return result;
   };
 
+  /** The decision row, NotFoundError if unknown, ConflictError unless it is `proposed` (votes are frozen once decided). */
+  function mustVotable(id: string): Row {
+    const cur = rowOf(id);
+    if (!cur) throw new NotFoundError('Decision', id);
+    if (cur.status !== 'proposed') {
+      throw new ConflictError(`${decisionLabel(cur.number)} is ${cur.status}; only a proposed decision can be voted on`);
+    }
+    return cur;
+  }
+
+  function voteRowOf(id: string, me: { voterKind: 'agent' | 'user'; voterId: string }) {
+    return db
+      .select({ id: decisionVotes.id, vote: decisionVotes.vote })
+      .from(decisionVotes)
+      .where(and(eq(decisionVotes.decisionId, id), eq(decisionVotes.voterKind, me.voterKind), eq(decisionVotes.voterId, me.voterId)))
+      .get();
+  }
+
+  function recordVote(d: Row, actor: Actor, vote: DecisionVote | null, previous: DecisionVote | null) {
+    deps.activity.record({
+      projectId: d.projectId,
+      taskId: d.taskId,
+      agentId: actor?.agentId,
+      type: 'decision.voted',
+      payload: { decisionId: d.id, number: d.number, title: d.title, vote, previous },
+    });
+    ctx.emit({ type: 'decision.changed', projectId: d.projectId });
+  }
+
   return {
     /** Decisions of the project by number (oldest first), optionally one status / one task's; NotFoundError for an unknown project. */
-    list(projectId: string, query: ListDecisionsQuery = {}): Decision[] {
+    list(projectId: string, query: ListDecisionsQuery = {}, actor?: Actor): Decision[] {
       deps.projects.mustGet(projectId);
       const all = rowsOf(projectId);
       const rows = all.filter((d) => (!query.status || d.status === query.status) && (!query.taskId || d.taskId === query.taskId));
-      return enrich(rows, all);
+      return enrich(rows, all, actor);
     },
 
     get,
@@ -287,6 +365,63 @@ export function createDecisionsService(
         }),
       );
     },
+
+    /**
+     * Casts or changes `actor`'s vote on a `proposed` decision (one vote per voter; the same vote again writes
+     * nothing). NotFoundError for an unknown decision, ConflictError unless it is `proposed`. Records
+     * `decision.voted` and emits `decision.changed`.
+     */
+    setVote: (id: string, vote: DecisionVote, actor?: Actor): Decision =>
+      withTouch(actor, () =>
+        ctx.mutate(() => {
+          const cur = mustVotable(id);
+          const me = voterOf(actor);
+          const existing = voteRowOf(id, me);
+          if (existing?.vote === vote) return mustGet(id, actor);
+          const ts = now();
+          if (existing) {
+            db.update(decisionVotes).set({ vote, voterName: me.voterName, updatedAt: ts }).where(eq(decisionVotes.id, existing.id)).run();
+          } else {
+            db.insert(decisionVotes).values({ id: newId(), decisionId: id, projectId: cur.projectId, ...me, vote, createdAt: ts, updatedAt: ts }).run();
+          }
+          recordVote(cur, actor, vote, existing?.vote ?? null);
+          return mustGet(id, actor);
+        }),
+      ),
+
+    /** Withdraws `actor`'s vote on a `proposed` decision (no vote = no-op). Same errors as `setVote`. */
+    clearVote: (id: string, actor?: Actor): Decision =>
+      withTouch(actor, () =>
+        ctx.mutate(() => {
+          const cur = mustVotable(id);
+          const existing = voteRowOf(id, voterOf(actor));
+          if (!existing) return mustGet(id, actor);
+          db.delete(decisionVotes).where(eq(decisionVotes.id, existing.id)).run();
+          recordVote(cur, actor, null, existing.vote);
+          return mustGet(id, actor);
+        }),
+      ),
+
+    /** Every vote on the decision, oldest first; NotFoundError for an unknown decision. */
+    votersOf(id: string): DecisionVoter[] {
+      if (!rowOf(id)) throw new NotFoundError('Decision', id);
+      return db
+        .select({
+          voterKind: decisionVotes.voterKind,
+          voterId: decisionVotes.voterId,
+          voterName: decisionVotes.voterName,
+          vote: decisionVotes.vote,
+          createdAt: decisionVotes.createdAt,
+          updatedAt: decisionVotes.updatedAt,
+        })
+        .from(decisionVotes)
+        .where(eq(decisionVotes.decisionId, id))
+        .orderBy(asc(decisionVotes.createdAt), asc(decisionVotes.id))
+        .all();
+    },
+
+    /** `ADR-<number>` of the project -> its id; NotFoundError `Decision not found: ADR-<number>` otherwise. */
+    idByNumber: (projectId: string, number: number): string => mustGetIdByNumber(projectId, number),
 
     /**
      * Text edits (not on an accepted decision: ConflictError, supersede it instead) and the human's verdict: `status` accepted / rejected only from `proposed` (else
