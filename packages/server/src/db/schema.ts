@@ -120,7 +120,7 @@ export const projectNotes = sqliteTable('project_notes', {
 
 /**
  * Named per-project subtask templates (CONTRACT "Task templates"). `name` is COLLATE NOCASE in the DDL, so the
- * unique index makes names unique per project case-insensitively. `subtasks` is a JSON string[] of step titles.
+ * unique index makes names unique per project case-insensitively. `steps` holds the steps (JSON TemplateStep[]).
  */
 export const taskTemplates = sqliteTable(
   'task_templates',
@@ -131,11 +131,14 @@ export const taskTemplates = sqliteTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     description: text('description'),
-    /** Step titles (JSON string[]); still written next to `steps` (expand/contract, migration 0063). */
+    /**
+     * Step titles (JSON string[]): no longer read (migration 0064), but still written next to `steps` for the NOT NULL
+     * column until a later migration drops it.
+     */
     subtasks: text('subtasks', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     /**
-     * The steps with estimate and model (JSON TemplateStep[]); null = not written (an old server's row). Read only
-     * while its titles equal `subtasks` (see the templates service).
+     * The steps with estimate and model (JSON TemplateStep[]): the source of truth after migration 0064, which
+     * backfilled every row from `subtasks`; null only on a row not yet backfilled.
      */
     steps: text('steps', { mode: 'json' }).$type<TemplateStep[] | null>(),
     /** Label ids applied on create-from-template (JSON string[]); ids of labels deleted since are skipped. */

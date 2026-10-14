@@ -266,12 +266,13 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
 
   /**
    * Full-text search (`mode` is ignored: always `fts`). `visible`: the projects the caller sees (CONTRACT "Project
-   * access"); filtered in SQL so `limit` counts visible hits.
+   * access"); filtered in SQL so `limit` counts visible hits. Every word must match (AND), unless `opts.anyWord`
+   * (any word matches, bm25 ranks docs with more of them first; used by `related`, never by the REST `fts` mode).
    */
-  function search(query: SearchQuery, visible: VisibleProjects = '*'): SearchResult {
+  function search(query: SearchQuery, visible: VisibleProjects = '*', opts: { anyWord?: boolean } = {}): SearchResult {
     return sqlite.transaction(() => {
       const exact = exactHits(query, visible);
-      const found = ftsRows(query, visible, ftsQuery(query.q), query.limit).map(toHit);
+      const found = ftsRows(query, visible, ftsQuery(query.q, opts.anyWord ? 'OR' : 'AND'), query.limit).map(toHit);
       return { query: query.q, mode: 'fts' as const, results: withExact(exact, found, query.limit) };
     })();
   }
@@ -322,11 +323,17 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
    * query no longer outranks the docs that mean the same (only the far tail: near-ratio noise is not separable by
    * cosine); a doc that holds every word of the query (any doc for a one-word query) or has no vector yet is never far. Each hit with a vector carries its query `cosine`. A hit found only by the vectors gets its plain title and the start of its body as the snippet.
    * Falls back to {@link search} (`mode: 'fts'`) when there is no query vector or the vector query fails; never throws
-   * because of sqlite-vec or the embedder.
+   * because of sqlite-vec or the embedder. `opts.anyWordFallback`: that fallback ORs the words (`search` with
+   * `anyWord`) instead of ANDing them, for long free-text queries such as `related`.
    */
-  async function searchHybrid(query: SearchQuery, visible: VisibleProjects = '*'): Promise<SearchResult> {
+  async function searchHybrid(
+    query: SearchQuery,
+    visible: VisibleProjects = '*',
+    opts: { anyWordFallback?: boolean } = {},
+  ): Promise<SearchResult> {
+    const fallback = { anyWord: opts.anyWordFallback === true };
     const vector = await queryVector(query.q);
-    if (!vector) return search(query, visible);
+    if (!vector) return search(query, visible, fallback);
     let fused: { exact: HitRow[]; hits: SearchHit[] };
     try {
       fused = sqlite.transaction(() => {
@@ -392,7 +399,7 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
         return { exact, hits };
       })();
     } catch {
-      return search(query, visible);
+      return search(query, visible, fallback);
     }
     return { query: query.q, mode: 'hybrid', results: withExact(fused.exact, fused.hits, query.limit) };
   }

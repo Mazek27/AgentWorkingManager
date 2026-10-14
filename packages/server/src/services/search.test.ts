@@ -49,6 +49,19 @@ describe('ftsQuery', () => {
 });
 
 describe('search service', () => {
+  it('ANDs the words by default; anyWord (and the hybrid anyWordFallback) match any word', async () => {
+    const { project } = setup();
+    const t = svc.tasks.create({ projectId: project.id, title: 'Quibblefrax importer' });
+    const q = SearchQuery.parse({ q: 'quibblefrax importer unrelated words from a long description' });
+    expect(svc.search.search(q).results).toEqual([]);
+    expect(svc.search.search(q, '*', { anyWord: true }).results.map((h) => h.id)).toEqual([t.id]);
+    vi.spyOn(svc.embeddings, 'embedQuery').mockResolvedValue(null);
+    expect((await svc.search.searchHybrid(q)).results).toEqual([]);
+    const any = await svc.search.searchHybrid(q, '*', { anyWordFallback: true });
+    expect(any.mode).toBe('fts');
+    expect(any.results.map((h) => h.id)).toEqual([t.id]);
+  });
+
   it('finds tasks by title, description and notes, marks the matches and ranks title hits first', () => {
     const { project } = setup();
     const inBody = svc.tasks.create({ projectId: project.id, title: 'Unrelated', description: 'The blue/green proxy drains' });

@@ -250,6 +250,12 @@ export async function runWorker(opts: WorkerOptions, deps: WorkerDeps): Promise<
       }
     }
   };
+  let repoUrl = '';
+  try {
+    repoUrl = (await deps.git.originUrl(opts.root)).trim();
+  } catch {
+    // no origin remote: the project is resolved by name
+  }
   try {
     for (let n = 1; n <= slotCount; n++) {
       const reg = await deps.api.register({
@@ -261,6 +267,7 @@ export async function runWorker(opts: WorkerOptions, deps: WorkerDeps): Promise<
         label: pre.label.name,
         config: displayConfig(opts),
         rootPath: opts.root,
+        ...(repoUrl ? { repoUrl } : {}),
         protocolVersion: AWM_PROTOCOL_VERSION,
       });
       states.push({
