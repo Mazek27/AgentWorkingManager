@@ -655,8 +655,10 @@ describe('migration _workers', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
     const mine = MIGRATIONS.find((m) => m.id.endsWith('_workers'))!;
-    // 0066 alters worker_runs, so it is held back with the table's own migration.
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine && m.id !== '0066_worker_run_exit_code'));
+    // 0066 / 0071 alter worker_runs, so they are held back with the table's own migration.
+    const later = MIGRATIONS.filter((m) => m.id === '0066_worker_run_exit_code' || m.id.endsWith('_worker_runs_finished_idx'));
+    expect(later).toHaveLength(2);
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine && !later.includes(m)));
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
@@ -665,9 +667,8 @@ describe('migration _workers', () => {
     sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
 
     expect(runMigrations(sqlite, [mine])).toEqual([mine.id]);
-    const exitCode = MIGRATIONS.find((m) => m.id === '0066_worker_run_exit_code')!;
-    expect(runMigrations(sqlite, [exitCode])).toEqual([exitCode.id]);
-    expect(runMigrations(sqlite, [mine])).toEqual([]);
+    expect(runMigrations(sqlite, later)).toEqual(later.map((m) => m.id));
+    expect(runMigrations(sqlite, [mine, ...later])).toEqual([]);
     expect(runMigrations(sqlite)).toEqual([]);
 
     const tableSql = sqlite
@@ -679,6 +680,7 @@ describe('migration _workers', () => {
     const idx = (name: string) => sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?").pluck().get(name);
     expect(idx('idx_worker_runs_task')).toMatch(/worker_runs\s*\(\s*task_id\s*,\s*started_at\s*\)/);
     expect(idx('idx_worker_runs_open')).toMatch(/\(\s*agent_id\s*\)\s*WHERE outcome IS NULL/);
+    expect(idx('idx_worker_runs_finished')).toMatch(/\(\s*agent_id\s*,\s*finished_at\s*,\s*started_at\s*\)\s*WHERE outcome IS NOT NULL/);
 
     const db = drizzle(sqlite, { schema }) as Db;
     db.insert(schema.workers).values({ agentId: 'a', projectId: 'p', host: 'host', slot: 1, version: '1.0.0', startedAt: ts }).run();

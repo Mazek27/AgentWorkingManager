@@ -661,7 +661,7 @@ export function createTasksService(
     });
     const metaChanged = upsertCommitMeta(db, task.projectId, metaRows, opts.commitMetaSource ?? 'manual', ts).length > 0;
     if (isEmptyLinks(added) && prs.added.length === 0) {
-      if (metaChanged) ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
+      if (metaChanged) emitTask(task.projectId, id, task.status);
       return out;
     }
 
@@ -721,7 +721,7 @@ export function createTasksService(
       // A manual link of a PR that was unlinked before (or linked by key) makes it a live manual link.
       notePrChanges(id, prs.added, [], ts);
     }
-    ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
+    emitTask(task.projectId, id, task.status);
     return out;
   };
 
@@ -880,14 +880,28 @@ export function createTasksService(
       },
       { emit },
     );
-    if (emit) ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+    if (emit) emitTask(task.projectId, task.id, task.status);
+  };
+
+  /**
+   * Queues `task.changed` for one task with its status (CONTRACT "Events": the web refetches only the Board columns of
+   * `status` and `from`). `status` omitted = read from the row (none when the row is gone); `from` = the status before,
+   * sent only when it differs.
+   */
+  const emitTask = (projectId: string, taskId: string, status?: Status, from?: Status) => {
+    const current = status ?? db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskId)).get()?.status;
+    ctx.emit({
+      type: 'task.changed',
+      projectId,
+      taskId,
+      ...(current ? { status: current } : {}),
+      ...(current && from && from !== current ? { from } : {}),
+    });
   };
 
   /** Queues `task.changed` for every task waiting on `task` (their readiness may have changed). */
   const emitDependents = (task: Task) => {
-    for (const depId of dependentIds(db, task.id)) {
-      ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: depId });
-    }
+    for (const depId of dependentIds(db, task.id)) emitTask(task.projectId, depId);
   };
 
   /** Raw `parent_id` of a task row (trashed rows included); undefined for a missing row. */
@@ -947,7 +961,7 @@ export function createTasksService(
 
   /** Queues `task.changed` for the parent task `parentId` (its epic progress / children may have changed). */
   const emitParent = (projectId: string, parentId: string | null | undefined) => {
-    if (parentId) ctx.emit({ type: 'task.changed', projectId, taskId: parentId });
+    if (parentId) emitTask(projectId, parentId);
   };
 
   /**
@@ -1168,7 +1182,7 @@ export function createTasksService(
       });
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
-    ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+    emitTask(cur.projectId, id, nextStatus, cur.status);
     // The parent shows the child's status / title in its progress and children list; a move changes both parents.
     if (statusChanged || patch.title !== undefined || patch.parentId !== undefined) emitParent(cur.projectId, cur.parentId);
     if (patch.parentId) emitParent(cur.projectId, patch.parentId);
@@ -1234,7 +1248,7 @@ export function createTasksService(
         type: 'task.deleted',
         payload: { title: row.title, ...(row.id !== cur.id ? { cascadeFrom: cur.id } : {}) },
       });
-      ctx.emit({ type: 'task.changed', projectId: row.projectId, taskId: row.id });
+      emitTask(row.projectId, row.id, row.status);
       deps.questions.emitOpenForTask(row);
       emitDependents(row);
     }
@@ -1658,7 +1672,7 @@ export function createTasksService(
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
         if (task.status === 'in_progress') assertReady(db, task, creator);
         if (input.agentId) deps.agents.restoreIfWorking(input.agentId); // CONTRACT "Agent cleanup"
-        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+        emitTask(task.projectId, task.id, task.status);
         emitParent(task.projectId, task.parentId);
         return task.id;
       });
@@ -1857,7 +1871,7 @@ export function createTasksService(
           type: 'task.updated',
           payload: { changed: ['position'], ...position, positions },
         });
-        ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+        emitTask(cur.projectId, id, cur.status);
       });
       return mustGetDetail(id);
     },
@@ -1896,7 +1910,7 @@ export function createTasksService(
           deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: 'in_progress' } });
         }
         deps.agents.restoreIfWorking(agentId); // CONTRACT "Agent cleanup"
-        ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+        emitTask(cur.projectId, id, 'in_progress', cur.status);
       });
       deps.agents.touch(agentId);
       return mustGetDetail(id);
@@ -1940,7 +1954,7 @@ export function createTasksService(
           const entry = deps.noteEntries.add(id, { text: note }, { agentId });
           deps.activity.record({ ...base, type: 'note.added', payload: { text: note, subtaskId: null, entryId: entry.id } });
         }
-        ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+        emitTask(cur.projectId, id, to, cur.status);
         return to;
       });
       deps.agents.touch(agentId);
@@ -1980,7 +1994,7 @@ export function createTasksService(
             messageId: message?.id ?? null,
           },
         });
-        ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId: id });
+        emitTask(cur.projectId, id, 'in_progress');
       });
       return mustGetDetail(id);
     },
@@ -2169,7 +2183,7 @@ export function createTasksService(
         );
         const prereqs = prerequisiteIds(id);
         if (prereqs.length > 0) setDependencies(task, prereqs, actor, { emit: false });
-        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+        emitTask(task.projectId, task.id, task.status);
         emitParent(task.projectId, task.parentId);
         return task.id;
       });
@@ -2199,7 +2213,7 @@ export function createTasksService(
             type: 'task.restored',
             payload: { title: row.title, ...(row.id !== id ? { cascadeFrom: id } : {}) },
           });
-          ctx.emit({ type: 'task.changed', projectId: row.projectId, taskId: row.id });
+          emitTask(row.projectId, row.id, row.status);
           deps.questions.emitOpenForTask(row);
           emitDependents(row);
         }
@@ -2252,7 +2266,7 @@ export function createTasksService(
           payload: { text: input.text, subtaskId: entry.subtaskId, entryId: entry.id },
           createdAt: opts.at,
         });
-        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: id });
+        emitTask(task.projectId, id, task.status);
       });
       touch(actor);
       return mustGetDetail(id);

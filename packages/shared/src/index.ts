@@ -5878,6 +5878,13 @@ export const ServerEventSchema = z.object({
   projectId: Id,
   taskId: Id.optional(),
   subtaskId: Id.optional(),
+  /**
+   * `task.changed` from the task service (CONTRACT "Events"): the task's status after the change, so the web refetches
+   * only that Board column. Absent = unknown (project-wide or other services): the client refetches every column.
+   */
+  status: StatusSchema.optional(),
+  /** `task.changed` only, with `status`: the status before, when this change moved the task to another status. */
+  from: StatusSchema.optional(),
   /** Set on `question.changed`. */
   questionId: Id.optional(),
   /** Set on `activity.added` for HINTED_ACTIVITY_TYPES. */
