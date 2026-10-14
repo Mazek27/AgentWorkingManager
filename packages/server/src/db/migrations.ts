@@ -1475,4 +1475,13 @@ ALTER TABLE task_templates ADD COLUMN steps TEXT;
 ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
 `,
   },
+  {
+    // Question kind (CONTRACT "Questions"): what the agent needs from the human (decision | approval | info | blocker).
+    // Nullable, no CHECK (the app validates against QUESTION_KINDS), no backfill. Additive (expand-safe): an old
+    // server ignores the column and its inserts leave it NULL.
+    id: '0067_question_kind',
+    sql: `
+ALTER TABLE questions ADD COLUMN kind TEXT;
+`,
+  },
 ];
