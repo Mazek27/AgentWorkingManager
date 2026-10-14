@@ -466,7 +466,7 @@ describe('GET /api/projects/:id/milestones/page', () => {
 });
 
 describe('task list views (view=card | graph)', () => {
-  const GRAPH_KEYS = ['blockedBy', 'id', 'key', 'milestoneId', 'openQuestions', 'orphaned', 'parentId', 'position', 'priority', 'projectId', 'status', 'title'];
+  const GRAPH_KEYS = ['blockedBy', 'hasHandoff', 'id', 'key', 'milestoneId', 'openQuestions', 'orphaned', 'parentId', 'position', 'priority', 'projectId', 'status', 'title'];
   const AGENT_KEYS = ['id', 'lastSeenAt', 'name', 'staleAt'];
 
   function seed() {
@@ -514,6 +514,19 @@ describe('task list views (view=card | graph)', () => {
     for (const t of page.items) expect(Object.keys(t).sort()).toEqual(GRAPH_KEYS);
     const list = await getJson<unknown[]>(`/api/projects/${p.id}/tasks?view=graph`);
     expect(list).toEqual(page.items);
+  });
+
+  it('view=graph carries hasHandoff (true once the task has a handoff summary)', async () => {
+    const p = seed();
+    const first = (await getJson<TaskPage>(`/api/projects/${p.id}/tasks/page`)).items[0]!;
+    services.tasks.update(first.id, { status: 'done', summary: { changed: 'x', files: [], remaining: '' } }, {});
+    const page = await getJson<TaskPage>(`/api/projects/${p.id}/tasks/page?view=graph`);
+    expect(page.items.map((t) => [t.title, t.hasHandoff])).toEqual([
+      ['A', true],
+      ['B', false],
+      ['C', false],
+      ['D', false],
+    ]);
   });
 
   it('rejects an unknown view with 400', async () => {
