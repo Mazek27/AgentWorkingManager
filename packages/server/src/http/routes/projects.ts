@@ -22,6 +22,7 @@ import {
   ExportQuery,
   ExportTasksQuery,
   ImportRequest,
+  RemoteImportRequest,
   ListAgentsQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
@@ -371,6 +372,17 @@ export function projectRoutes(s: Services) {
   app.post('/:id/import', async (c) => {
     const input = await parseBody(c, ImportRequest);
     return c.json(s.projectImport.run(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /**
+   * Remote import (CONTRACT "Export and import" -> "Remote import"): pulls a project's export from another AWM and
+   * imports it. 200 `RemoteImportResult` (dry run and real run), 400 bad / blocked URL, unknown or ambiguous remote
+   * project, export over the cap, row errors (real run), 404 unknown local project, 409 service rule, 502 remote
+   * unreachable / token rejected / redirect / not an AWM.
+   */
+  app.post('/:id/import/remote', async (c) => {
+    const input = await parseBody(c, RemoteImportRequest);
+    return c.json(await s.projectImport.runRemote(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Periodic digest report (CONTRACT "Project digest"); read-only. 400 bad query, 404 unknown project. */
