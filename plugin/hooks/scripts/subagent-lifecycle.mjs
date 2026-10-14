@@ -11,7 +11,8 @@
 //   own prompt instead of a task id, and registered with a role only when all those delegated calls share it. A
 //   mapping bound by a guess is checked again on the subagent's first hook (verifySubagent in lib.mjs). Then it
 //   creates a subtask titled after it, registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the
-//   mapping (`autoSubtask` when it created the subtask itself), sets the subtask in_progress and tells the subagent
+//   mapping (`autoSubtask` when it created the subtask itself; verifySubagent deletes that subtask when it later
+//   rebinds the subagent to another one), sets the subtask in_progress and tells the subagent
 //   its agentId and subtask.
 //   Tool-less built-in types (TOOLLESS_AGENT_TYPES, e.g. claude-code-guide) are not registered and get no AWM
 //   instruction line; the hook still records their subtask and report. Light plugin agents (LIGHT_AGENT_TYPES:
@@ -57,11 +58,13 @@ import {
   pendingPath,
   projectIdentity,
   readSubagentMeta,
+  removeStraySubtask,
   removeSubagent,
   saveSubagent,
   sendOrQueue,
   subagentPrompt,
   transcriptUsage,
+  verifySubagent,
 } from './lib.mjs';
 import { BOARD_REVIEW_AGENT_TYPE, INBOX_DIGEST_AGENT_TYPE, isToollessAgentType, lightAgentType } from './agent-types.mjs';
 import { isDelegateMarkerLine, parseDelegateMarker } from './delegate-marker.mjs';
@@ -502,8 +505,12 @@ async function subagentStart(input) {
 async function subagentStop(input) {
   const sessionId = input.session_id;
   const subagentId = input.agent_id;
-  const sub = loadSubagent(sessionId, subagentId);
-  if (!sub) return;
+  const loaded = loadSubagent(sessionId, subagentId);
+  if (!loaded) return;
+  // At stop the transcript exists: a mapping not verified yet is checked now (a rebind sends the report to the marker's
+  // subtask), and the subtask the start hook created for a rebound mapping is deleted before main()'s after-step,
+  // which no longer finds the mapping once it is removed here.
+  const sub = await removeStraySubtask(input, verifySubagent(input, loaded));
   // A delegated subagent with its own task reports through that task's handoff: only forget the mapping.
   // A mapping without a subtask (e.g. a delegated one that verifySubagent found unmarked) has nothing to close either.
   if (!sub.subtaskId || !sub.taskId) {
