@@ -46,7 +46,7 @@ export function toRecallHits(
 
 /**
  * Earlier work similar to a task (hybrid search over its title + description), for claim_task / create_task results.
- * Never throws: any failure, or no answer within `timeoutMs` ({@link RELATED_TIMEOUT_MS}), yields [].
+ * Without a query vector the FTS fallback matches any word (not all), since the text is long. Never throws: any failure, or no answer within `timeoutMs` ({@link RELATED_TIMEOUT_MS}), yields [].
  */
 export async function relatedFor(
   deps: Pick<Services, 'search' | 'tasks' | 'decisions'>,
@@ -74,7 +74,7 @@ export async function relatedFor(
       timer = setTimeout(() => resolve(null), args.timeoutMs ?? RELATED_TIMEOUT_MS);
     });
     // The search keeps running after a timeout; it is read-only, so its late result is simply dropped.
-    const result = await Promise.race([deps.search.searchHybrid(q, args.visible), timedOut]).finally(() => clearTimeout(timer));
+    const result = await Promise.race([deps.search.searchHybrid(q, args.visible, { anyWordFallback: true }), timedOut]).finally(() => clearTimeout(timer));
     if (!result) return [];
     const exclude = new Set(args.excludeTaskIds);
     const kept = result.results.filter((h) => !(h.taskId && exclude.has(h.taskId))).slice(0, RELATED_LIMIT);
