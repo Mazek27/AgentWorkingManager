@@ -17,6 +17,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import type { LabelsService } from './labels.js';
 import type { ProjectsService } from './projects.js';
 
@@ -118,7 +119,7 @@ export function createWorkersService(
   const emitRun = (run: Pick<WorkerRun, 'id' | 'projectId' | 'taskId'>, withTask = true) => {
     lastRunEmitAt.set(run.id, Date.now());
     ctx.emit({ type: 'worker.changed', projectId: run.projectId, taskId: run.taskId });
-    if (withTask) ctx.emit({ type: 'task.changed', projectId: run.projectId, taskId: run.taskId });
+    if (withTask) emitTaskChanged(ctx, run.projectId, run.taskId);
   };
 
   const recordFinished = (run: WorkerRun) =>

@@ -5890,8 +5890,8 @@ export const ServerEventSchema = z.object({
   taskId: Id.optional(),
   subtaskId: Id.optional(),
   /**
-   * `task.changed` from the task service (CONTRACT "Events"): the task's status after the change, so the web refetches
-   * only that Board column. Absent = unknown (project-wide or other services): the client refetches every column.
+   * Task-scoped `task.changed` (CONTRACT "Events"): the task's status after the change, so the web refetches only that
+   * Board column. Absent = unknown (project-wide events, or a task row that is gone): the client refetches every column.
    */
   status: StatusSchema.optional(),
   /** `task.changed` only, with `status`: the status before, when this change moved the task to another status. */

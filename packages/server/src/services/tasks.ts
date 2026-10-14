@@ -81,6 +81,7 @@ import type { ActivityService } from './activity.js';
 import { subtaskStamp } from './replay.js';
 import type { AgentsService } from './agents.js';
 import { isAgentActor, type Actor, type ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, mergePrs, normalizeLinks, rootPathOf } from './links.js';
 import type { DocumentsService } from './documents.js';
 import type { MessagesService } from './messages.js';
@@ -891,16 +892,8 @@ export function createTasksService(
    * `status` and `from`). `status` omitted = read from the row (none when the row is gone); `from` = the status before,
    * sent only when it differs.
    */
-  const emitTask = (projectId: string, taskId: string, status?: Status, from?: Status) => {
-    const current = status ?? db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskId)).get()?.status;
-    ctx.emit({
-      type: 'task.changed',
-      projectId,
-      taskId,
-      ...(current ? { status: current } : {}),
-      ...(current && from && from !== current ? { from } : {}),
-    });
-  };
+  const emitTask = (projectId: string, taskId: string, status?: Status, from?: Status) =>
+    emitTaskChanged(ctx, projectId, taskId, status, from);
 
   /** Queues `task.changed` for every task waiting on `task` (their readiness may have changed). */
   const emitDependents = (task: Task) => {

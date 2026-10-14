@@ -52,7 +52,7 @@ describe('criteria service', () => {
     expect(more[0]?.position).toBe(3);
     expect(svc.tasks.mustGet(task.id).criteria.map((c) => c.text)).toEqual(['Export works', 'Docs updated', 'Third']);
     expect(svc.tasks.mustGet(task.id).updatedAt).not.toBe('2000-01-01T00:00:00.000Z');
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'todo' });
     expect(criterionActivity(task.id)).toEqual([
       ['criterion.added', { criterionId: created[0]?.id, text: 'Export works' }],
       ['criterion.added', { criterionId: created[1]?.id, text: 'Docs updated' }],
@@ -81,7 +81,7 @@ describe('criteria service', () => {
     expect(ticked.done).toBe(true);
     svc.criteria.update(c.id, { text: 'Works offline' }, actor);
     expect(svc.tasks.mustGet(task.id).status).toBe('done');
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'done' });
     expect(criterionActivity(task.id).slice(1)).toEqual([
       ['criterion.updated', { criterionId: c.id, text: 'Works', changed: ['done'], done: true, before: { done: false } }],
       ['criterion.updated', { criterionId: c.id, text: 'Works offline', changed: ['text'], done: true, before: { text: 'Works' } }],
