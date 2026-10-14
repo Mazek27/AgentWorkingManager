@@ -1,4 +1,5 @@
-import type { TaskDetail, TaskRef } from '@awm/shared';
+import type { TaskRef } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { XS_LEADING } from '@/components/task/linkLeading';
 import { RemoveButton } from '@/components/task/RemoveButton';

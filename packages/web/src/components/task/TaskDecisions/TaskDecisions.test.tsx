@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { keys } from '@/api/keys';
 import { decisionsUrl } from '@/api/queries';
 import { testDecision as dec } from '@/test/decisions';

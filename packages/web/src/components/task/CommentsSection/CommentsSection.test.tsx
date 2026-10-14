@@ -1,4 +1,5 @@
-import type { AuthMe, Comment, TaskDetail } from '@awm/shared';
+import type { AuthMe, Comment } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';

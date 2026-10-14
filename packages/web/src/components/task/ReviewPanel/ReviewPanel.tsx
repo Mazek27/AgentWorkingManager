@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { openReviewSubtaskCount, RETURN_COMMENT_MAX, type DodItem, type Project, type TaskDetail } from '@awm/shared';
+import { openReviewSubtaskCount, RETURN_COMMENT_MAX, type DodItem, type Project } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useReturnTask, useUpdateTask } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { GateCheckSection } from '@/components/task/GateCheckSection';
