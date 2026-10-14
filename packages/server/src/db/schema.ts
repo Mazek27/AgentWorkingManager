@@ -1273,6 +1273,7 @@ export const workerRuns = sqliteTable(
     prUrl: text('pr_url'),
     outcome: text('outcome', { enum: WORKER_OUTCOMES }),
     error: text('error'),
+    exitCode: integer('exit_code'),
     escalated: integer('escalated', { mode: 'boolean' }).notNull().default(false),
     startedAt: text('started_at').notNull(),
     finishedAt: text('finished_at'),
