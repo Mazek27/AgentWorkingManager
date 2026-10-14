@@ -5,7 +5,7 @@ import { TaskSection } from '@/components/task/TaskSection';
 import { Card } from '@/components/ui/Card';
 import { useConfirm } from '@/hooks/useConfirm';
 import { countLabel } from '@/lib/format';
-import { DocumentRow } from './DocumentRow';
+import { DocumentRow, supersededDocumentIds } from './DocumentRow';
 
 /** Text of the delete confirmation. */
 export function deleteDocumentText(name: string): string {
@@ -21,6 +21,7 @@ export function DocumentsCard({ task, readOnly = false, now = Date.now() }: { ta
   const del = useDeleteDocument();
   const deleting = useConfirm<DocumentMeta>();
   if (task.documents.length === 0) return null;
+  const superseded = supersededDocumentIds(task.documents);
   const subtaskTitle = (id: string | null) => (id ? task.subtasks.find((s) => s.id === id)?.title : undefined);
 
   return (
@@ -38,6 +39,7 @@ export function DocumentsCard({ task, readOnly = false, now = Date.now() }: { ta
               on={subtaskTitle(d.subtaskId)}
               now={now}
               readOnly={readOnly}
+              superseded={superseded.has(d.id)}
               onDelete={() => deleting.ask(d)}
             />
           ))}

@@ -54,4 +54,10 @@ describe('DataSection', () => {
     expect(html).toContain('Show archived');
     expect(html).toContain('Open trash');
   });
+
+  it('has the Import from another AWM card', () => {
+    const html = render();
+    expect(html).toContain('id="import-remote"');
+    expect(html).toContain('Import from another AWM');
+  });
 });
