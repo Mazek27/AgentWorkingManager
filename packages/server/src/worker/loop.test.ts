@@ -114,6 +114,7 @@ function fake(setup: FakeSetup = {}): Fake {
   const git: WorkerGit = {
     isRepo: async () => true,
     hasRemote: async () => true,
+    originUrl: async () => 'git@github.com:o/r.git',
     remoteHasBranch: async () => true,
     addWorktree: async () => {},
     removeWorktree: async () => {},
@@ -183,7 +184,7 @@ describe('runWorker --once', () => {
     const code = await runWorker(opts({ once: true, concurrency: '3' }), f.deps);
     expect(code).toBe(0);
     expect(f.api.register).toHaveBeenCalledTimes(1);
-    expect(f.api.register.mock.calls[0]![0]).toMatchObject({ project: 'P1', host: 'box', slot: 1, pid: 42, version: '0.1.0', label: 'ready-for-agent', rootPath: ROOT });
+    expect(f.api.register.mock.calls[0]![0]).toMatchObject({ project: 'P1', host: 'box', slot: 1, pid: 42, version: '0.1.0', label: 'ready-for-agent', rootPath: ROOT, repoUrl: 'git@github.com:o/r.git' });
     expect(f.api.claim.mock.calls.map((c) => c[1])).toEqual(['t1', 't2']);
     expect(runTask).toHaveBeenCalledTimes(1);
     const [slot, claimed, ctx] = runTask.mock.calls[0]!;
