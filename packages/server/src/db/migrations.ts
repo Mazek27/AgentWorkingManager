@@ -1479,7 +1479,7 @@ ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
     // Commit metadata (CONTRACT "Commit metadata"): subject / author / time per linked commit, keyed by project and the
     // stored lowercase SHA (no FK, like pr_statuses). Additive (expand-safe): a new table only; an older server ignores
     // it. No backfill: add_links (plugin) and the `commit-meta` GitHub job fill it.
-    id: '0066_commit_meta',
+    id: '0067_commit_meta',
     sql: `
 CREATE TABLE IF NOT EXISTS commit_meta (
   project_id TEXT NOT NULL,
