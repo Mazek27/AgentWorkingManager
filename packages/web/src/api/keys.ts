@@ -1,4 +1,4 @@
-import type { SearchKind, SearchMode } from '@awm/shared';
+import type { SearchKind, SearchMode, Status } from '@awm/shared';
 import type { MaybeListView, TaskPageParams } from '@/lib/tasks/taskPages';
 
 export const keys = {
@@ -21,6 +21,12 @@ export const keys = {
   taskPagesOf: (projectId: string) => ['task-pages', projectId] as const,
   /** Paged task list (`GET /api/projects/:id/tasks/page`; `params` = filters + limit): child of taskPagesOf(projectId). */
   taskPages: (projectId: string, params: TaskPageParams<MaybeListView>) => ['task-pages', projectId, params] as const,
+  /**
+   * An invalidation target, never a query key: the paged lists of the project that can hold a task of `status` (a
+   * status filter that includes it, or none). keysForEvent emits it for a `task.changed` with `status` / `from`;
+   * api/invalidate.ts turns it into a predicate over taskPagesOf(projectId), so one Board column refetches, not all.
+   */
+  taskPagesWithStatus: (projectId: string, status: Status) => ['task-pages', projectId, { withStatus: status }] as const,
   /** Prefix of both task index variants of a project. */
   taskIndexOf: (projectId: string) => ['task-index', projectId] as const,
   /** Task index with counts (`GET /api/projects/:id/tasks/index`): child of taskIndexOf(projectId). */
@@ -126,6 +132,8 @@ export const keys = {
   decisions: (projectId: string) => ['decisions', projectId] as const,
   /** The decision log (`taskId` omitted) or the decisions of one task (`GET /api/projects/:id/decisions?taskId=`). */
   decisionsFor: (projectId: string, taskId?: string) => ['decisions', projectId, taskId ?? 'all'] as const,
+  /** Voters of one decision (`GET /api/decisions/:id/votes`): child of decisions(projectId), so a vote refreshes it. */
+  decisionVoters: (projectId: string, decisionId: string) => ['decisions', projectId, 'voters', decisionId] as const,
   /** Prefix of every notes-history list of a task (the task's own and each subtask's). */
   noteVersionsOf: (taskId: string) => ['note-versions', taskId] as const,
   /** Notes history of the task (`subtaskId` omitted) or of one subtask; child of noteVersionsOf(taskId). */

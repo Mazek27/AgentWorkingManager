@@ -20,6 +20,8 @@ const buttonCva = cva('', {
       purple: `${base} min-h-9 bg-purple-text px-3.5 py-2 text-sm font-semibold text-white hover:opacity-90`,
       /** `btnGhostPurple`: "Answer", "Answer in Inbox". */
       ghostPurple: `${base} border border-purple-border bg-surface px-3 py-[7px] text-[13px] font-semibold text-purple-text hover:bg-purple-panel`,
+      /** Borderless, transparent until hovered; an `aria-pressed` toggle (For / Against on a decision) keeps the hover fill, weight 600. */
+      ghost: `${base} px-3 py-[7px] text-[13px] text-fg-body hover:bg-bg hover:text-fg aria-pressed:bg-bg aria-pressed:font-semibold aria-pressed:text-fg`,
       /** `btnLink`: link-styled header action ("Edit", "Show all"); no box. */
       link: 'inline-flex items-center gap-1 text-[13px] text-accent-text underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50',
       /** `btnIcon`: 28px icon button (sidebar footer). */

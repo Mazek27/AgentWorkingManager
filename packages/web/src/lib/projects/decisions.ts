@@ -1,5 +1,5 @@
 /** Pure helpers of the decision log UI (Notes tab "Decisions", task page "Decisions from this task"). */
-import { decisionLabel, decisionLine, type Decision, type DecisionStatus } from '@awm/shared';
+import { decisionLabel, decisionLine, type Decision, type DecisionStatus, type DecisionVoter } from '@awm/shared';
 import type { BadgeTone } from '@/lib/common/tones';
 
 /** Status chip tone: proposals wait for the human (amber), accepted ones are binding (green). */
@@ -91,6 +91,10 @@ export const voteNeeded = (d: Pick<Decision, 'status' | 'votes'>): boolean => d.
 
 /** Vote chip ring: amber when the tally leans against. */
 export const voteTone = (d: Pick<Decision, 'votes'>): 'amber' | 'neutral' => (d.votes.against > d.votes.for ? 'amber' : 'neutral');
+
+/** Name of a voter in the voters popover: the agent / user name at vote time; the anonymous UI owner (`user` / `ui`) is "You". */
+export const voterLabel = (v: Pick<DecisionVoter, 'voterKind' | 'voterId' | 'voterName'>): string =>
+  v.voterName ?? (v.voterKind === 'user' && v.voterId === 'ui' ? 'You' : v.voterId);
 
 /** The vote chip shows on proposals and on decided rows that have votes. */
 export const showVoteChip = (d: Pick<Decision, 'status' | 'votes'>): boolean => d.status === 'proposed' || d.votes.for + d.votes.against > 0;

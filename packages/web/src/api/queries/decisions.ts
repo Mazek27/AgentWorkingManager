@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateDecisionInput, Decision, DecisionVote, UpdateDecisionInput } from '@awm/shared';
+import type { CreateDecisionInput, Decision, DecisionVote, DecisionVoter, UpdateDecisionInput } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateDecisions } from '@/api/queries/invalidation';
@@ -15,6 +15,15 @@ export function useDecisions(projectId: string, taskId?: string) {
   return useQuery({
     queryKey: keys.decisionsFor(projectId, taskId),
     queryFn: () => apiFetch<Decision[]>(decisionsUrl(projectId, taskId)),
+  });
+}
+
+/** Who voted on a decision, oldest vote first (`GET /api/decisions/:id/votes`); fetched only while `enabled` (the popover is open). */
+export function useDecisionVoters(projectId: string, decisionId: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.decisionVoters(projectId, decisionId),
+    queryFn: () => apiFetch<DecisionVoter[]>(`/api/decisions/${encodeURIComponent(decisionId)}/votes`),
+    enabled,
   });
 }
 
