@@ -16,16 +16,16 @@ describe('GraphToolbar', () => {
   it('has the milestone select (All by default) and the Show done toggle, off', () => {
     const html = renderStatic(<GraphToolbar {...props()} />);
     expect(html).toMatch(/role="combobox"[^>]*aria-label="Milestone"/);
-    expect(html).toContain('Milestone: all');
+    expect(html).toMatch(/min-w-0 truncate">Milestone: <span[^>]*>all</);
     expect(html).toMatch(/aria-pressed="false"[^>]*>Show done</);
   });
 
   it('shows the selected milestone and the pressed toggle', () => {
     const html = renderStatic(<GraphToolbar {...props({ milestone: 'm1', showDone: true })} />);
-    expect(html).toMatch(/min-w-0 truncate"><span[^>]*>Milestone: v1\.0</);
+    expect(html).toMatch(/min-w-0 truncate">Milestone: <span[^>]*>v1\.0</);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Show done</);
     const none = renderStatic(<GraphToolbar {...props({ milestone: 'none' })} />);
-    expect(none).toMatch(/min-w-0 truncate"><span[^>]*>Milestone: none</);
+    expect(none).toMatch(/min-w-0 truncate">Milestone: <span[^>]*>none</);
   });
 
   it('is compact like the mockup: a content-width 12px select, 12px/500 toggles with the accent tint when pressed', () => {

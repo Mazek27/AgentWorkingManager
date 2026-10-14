@@ -1676,9 +1676,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Set sprint',
       description:
-        'Creates a sprint by name (case-insensitive), or updates the goal / dates of the existing planned or active one (omitted fields are kept); ' +
+        'Creates a sprint by name (case-insensitive), or updates the goal / dates / capacity of the existing planned or active one (omitted fields are kept); ' +
         'dates are YYYY-MM-DD and default to a 14-day box from today. start: true starts it (one sprint per project is active; ' +
-        'starting another fails). Only when the user asks. Returns { name, state, goal, startDate, endDate, created }.',
+        'starting another fails). Only when the user asks. Returns { name, state, goal, startDate, endDate, capacityHours, created }.',
       inputSchema: {
         ...projectIdField,
         name: SprintName.describe('Sprint name, e.g. "Sprint 12" (unique per project, case-insensitive; not none / active / backlog).'),
@@ -1686,6 +1686,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         startDate: SetSprintInput.shape.startDate.describe('YYYY-MM-DD; omitted keeps it (new sprint: today).'),
         endDate: SetSprintInput.shape.endDate.describe('YYYY-MM-DD, not before startDate; omitted keeps it (new sprint: 14 days box).'),
         start: SetSprintInput.shape.start.describe('true starts the sprint (planned -> active).'),
+        capacityHours: SetSprintInput.shape.capacityHours.describe(
+          'Planned capacity in hours (> 0, <= 10000); null clears it, omitted keeps it.',
+        ),
         ...agentIdField,
       },
     },
@@ -1699,6 +1702,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           goal: sprint.goal,
           startDate: sprint.startDate,
           endDate: sprint.endDate,
+          capacityHours: sprint.capacityHours ?? null,
           created,
         };
       }),
