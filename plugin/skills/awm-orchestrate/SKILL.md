@@ -65,5 +65,5 @@ Arguments: `[<milestone>] [--parent <epicId>] [--tasks <id,id,...>] [--max <n>] 
 
 - Do not touch a ticket while its orchestrator runs: the orchestrator owns its status.
 - Tickets of one scope can still touch the same files; the merge lock serialises the merges and each orchestrator resolves conflicts in its own worktree.
-- The lock, by hand: `node "<dir>/awm-lock.mjs" status` (free, or held by whom and since when), `acquire [--owner <label>] [--wait <sec>] [--ttl <sec>]` (exit 3 = still held, run it again), `release --token <token>` (exit 3 = not held by that token: already released or the ttl ran out). A holder whose orchestrator died frees the lock after its ttl (30 minutes by default); do not delete the lock file to "unstick" it.
+- The lock, by hand: `node "<dir>/awm-lock.mjs" status` (free, or held by whom and since when, and the FIFO queue of waiting acquires), `acquire [--owner <label>] [--wait <sec>] [--ttl <sec>]` (exit 3 = still held, run it again with the same `--owner`: the queue keeps its place for 120 s), `release --token <token>` (exit 3 = not held by that token: already released or the ttl ran out). A holder whose orchestrator died frees the lock after its ttl (30 minutes by default); do not delete the lock file to "unstick" it.
 - Small scopes (one or two short tickets) are faster inline or with `/awm:awm-delegate --orchestrator`.

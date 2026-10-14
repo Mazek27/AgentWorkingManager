@@ -4,6 +4,11 @@
 // awm-lock.mjs runs a detached holder `flock -w <wait> <lock> sh -c <HOLDER_SCRIPT>`, so the lock spans several tool
 // calls: git runs as plain Bash calls in the worktree (the worktree guard refuses git inside `flock ... bash -c`) and
 // MCP calls (post_message) fit inside the lock. A plain `flock <lock> <cmd>` user waits on the same lock.
+// flock is not FIFO, so awm-lock.mjs orders its own waiters with a queue of ticket files in `<lock>.queue/` (one per
+// waiting acquire, named `<ms>-<token>`, so name order = arrival order): only the first live ticket starts its flock
+// holder. The queue is an ordering layer only; flock stays the one mutual exclusion, so plain flock users and older
+// awm-lock.mjs versions still exclude and wait on the new one (they are just not ordered). A ticket never blocks for
+// long: a dead or silent waiter's ticket is skipped and pruned, a parked one (exit 3) expires after its park time.
 // Importing this module has no side effects.
 
 /** Holder lifetime when nobody releases it (a crashed orchestrator must not block the others forever). */
@@ -13,17 +18,88 @@ export const MAX_TTL_SEC = 7200;
 export const DEFAULT_WAIT_SEC = 540;
 export const MAX_WAIT_SEC = 3600;
 
-/** Owner file (written by the holder while it holds the lock) and the release file of one acquisition. */
+/** A waiting acquire refreshes its ticket's mtime every few seconds; one silent for this long is dead. */
+export const QUEUE_STALE_SEC = 20;
+/** How long a ticket keeps its place after `acquire` gave up (exit 3) or was interrupted: the re-run adopts it. */
+export const DEFAULT_PARK_SEC = 120;
+export const MAX_PARK_SEC = 900;
+
+/** Owner file (written by the holder while it holds the lock), the release file of one acquisition, the queue dir. */
 export function lockPaths(lock, token = '') {
-  return { owner: `${lock}.owner`, release: `${lock}.release.${token}` };
+  return { owner: `${lock}.owner`, release: `${lock}.release.${token}`, queue: `${lock}.queue` };
+}
+
+/** Ticket file names: `<ms since epoch, 14 digits>-<hex token>`; anything else in the queue dir is ignored. */
+export const TICKET_RE = /^\d{14}-[0-9a-f]+$/;
+
+export function ticketName(ms, token) {
+  return `${String(Math.max(0, Math.floor(ms))).padStart(14, '0')}-${token}`;
+}
+
+/** Ticket file text: `key=value` lines (pid of the waiting acquire, owner label, queued since, park seconds, parked flag). */
+export function formatTicket({ pid, owner = '', since, park = DEFAULT_PARK_SEC, parked = false }) {
+  return `pid=${pid}\nowner=${cleanOwner(owner)}\nsince=${since}\npark=${park}\nparked=${parked ? 1 : 0}\n`;
+}
+
+/** Parses a ticket file; null for empty / unreadable text. */
+export function parseTicket(text) {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  const out = {};
+  for (const line of text.split('\n')) {
+    const i = line.indexOf('=');
+    if (i > 0) out[line.slice(0, i)] = line.slice(i + 1);
+  }
+  const park = Number.parseInt(out.park, 10);
+  return {
+    pid: Number.parseInt(out.pid, 10) || null,
+    owner: out.owner ?? '',
+    since: out.since || null,
+    park: Number.isInteger(park) && park >= 0 ? Math.min(park, MAX_PARK_SEC) : DEFAULT_PARK_SEC,
+    parked: out.parked === '1',
+  };
+}
+
+/**
+ * State of one ticket: 'parked' (acquire gave up or was interrupted; keeps its place for `park` seconds after its
+ * mtime), 'waiting' (its acquire is alive and refreshed the mtime within QUEUE_STALE_SEC) or 'dead' (anything else,
+ * including an unreadable ticket: skipped and pruned, never blocks the lock).
+ */
+export function ticketState(ticket, { now, mtimeMs, alive }) {
+  if (!ticket) return 'dead';
+  if (ticket.parked) return now - mtimeMs < ticket.park * 1000 ? 'parked' : 'dead';
+  if (!ticket.pid || !alive(ticket.pid)) return 'dead';
+  return now - mtimeMs < QUEUE_STALE_SEC * 1000 ? 'waiting' : 'dead';
+}
+
+/**
+ * Whether the ticket `name` may start its flock holder now. `entries` = the queue's live tickets [{name, state}].
+ * A waiting ticket ahead always holds the turn; a parked one ahead holds it only while the lock is busy (`lockFree`
+ * false), so an abandoned park never leaves a free lock idle and a parked waiter that comes back keeps its place.
+ */
+export function mayTry(entries, name, lockFree) {
+  for (const e of [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    if (e.name >= name) return true;
+    if (e.state === 'waiting') return false;
+    if (e.state === 'parked' && !lockFree) return false;
+  }
+  return true;
+}
+
+/** Whether any live ticket ahead of `name` is only parked (then mayTry needs to know if the lock is free). */
+export function onlyParkedAhead(entries, name) {
+  const ahead = entries.filter((e) => e.name < name);
+  return ahead.length > 0 && ahead.every((e) => e.state === 'parked');
 }
 
 /**
  * The holder's shell script, run by `flock` once it holds the lock. Arguments: $1 owner file, $2 release file,
- * $3 token, $4 ttl seconds, $5 owner label. It writes the owner file (atomically: tmp + mv), waits until the release
- * file exists or the ttl runs out, then removes both files (never the lock file) and exits, which frees the lock.
+ * $3 token, $4 ttl seconds, $5 owner label, $6 pid of the waiting `acquire` (optional). When that `acquire` is gone by
+ * the time the lock is granted (killed while queued), it exits at once, so nobody holds the lock without a releaser.
+ * Else it writes the owner file (atomically: tmp + mv), waits until the release file exists or the ttl runs out, then
+ * removes both files (never the lock file) and exits, which frees the lock.
  */
 export const HOLDER_SCRIPT = [
+  'if [ -n "$6" ] && ! kill -0 "$6" 2>/dev/null; then exit 0; fi',
   'tmp="$1.tmp.$$"',
   `printf 'token=%s\\npid=%s\\nowner=%s\\nsince=%s\\nttl=%s\\n' "$3" "$$" "$5" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$4" > "$tmp" && mv -f "$tmp" "$1"`,
   'i=0',
@@ -38,9 +114,9 @@ export function cleanOwner(text) {
 }
 
 /** argv for `flock` (after the command name) that starts the holder of one acquisition. */
-export function holderArgs({ lock, token, waitSec = DEFAULT_WAIT_SEC, ttlSec = DEFAULT_TTL_SEC, owner = '' }) {
+export function holderArgs({ lock, token, waitSec = DEFAULT_WAIT_SEC, ttlSec = DEFAULT_TTL_SEC, owner = '', waiterPid = '' }) {
   const { owner: ownerFile, release } = lockPaths(lock, token);
-  return ['-w', String(waitSec), lock, 'sh', '-c', HOLDER_SCRIPT, 'awm-lock', ownerFile, release, token, String(ttlSec), cleanOwner(owner)];
+  return ['-w', String(waitSec), lock, 'sh', '-c', HOLDER_SCRIPT, 'awm-lock', ownerFile, release, token, String(ttlSec), cleanOwner(owner), String(waiterPid ?? '')];
 }
 
 /** Parses the owner file (`key=value` lines) into {token, pid, owner, since, ttl}; null for empty / unreadable text. */
@@ -59,6 +135,12 @@ export function parseOwner(text) {
     since: out.since ?? null,
     ttl: Number.parseInt(out.ttl, 10) || null,
   };
+}
+
+/** `1. owner=<label> waiting since=<iso>; 2. ...` for status / messages; 'empty' without live tickets. */
+export function describeQueue(queue) {
+  if (!queue || !queue.length) return 'empty';
+  return queue.map((e) => `${e.position}. ${e.owner ? `owner=${e.owner} ` : ''}${e.state}${e.since ? ` since=${e.since}` : ''}`).join('; ');
 }
 
 /** `owner=<label> pid=<n> since=<iso>` for messages. */

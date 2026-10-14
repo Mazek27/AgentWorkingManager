@@ -171,6 +171,14 @@ by other branches that merged first).
   `acquire` is its own Bash call with `timeout: 600000`, `add_note` before and after it, on exit 3 another `add_note`
   and `acquire` again (one heartbeat per retry), and the plugin / protocol / migration numbers are re-checked only after
   the lock is acquired. Lock semantics unchanged. No protocol bump.
+- FIFO queue on the lock (AWM-461, `hf4fytMf9ke8`): `flock` is not FIFO, and an `acquire` that gave up (exit 3 after
+  540 s) went to the back of flock's waiters on every retry, so one ticket waited ~36 min behind later ones. Now each
+  waiting `acquire` writes a ticket in `<lock>.queue/` (`<ms>-<token>`, name order = arrival order; mtime refreshed
+  every 2 s) and only the first live ticket starts its `flock -w` holder. Exit 3 (or SIGINT / SIGTERM) parks the ticket
+  for `--park` seconds (default 120): a re-run with the same `--owner` adopts it and keeps its place. A parked ticket
+  ahead holds the turn only while the lock is busy (an abandoned park never idles a free lock); a ticket whose acquire
+  died or went silent for 20 s is skipped and pruned. flock stays the only mutual exclusion, so plain `flock` users and
+  older `awm-lock.mjs` versions keep excluding and waiting on it (unordered). `status` lists the queue. No protocol bump.
 - No per-message launch cap (AWM-410, `hsGglg28X9qD`): the "at most 8 launches per message" rule worked around the
   SubagentStart hook binding parallel delegates to the wrong task. Since AWM-244 / AWM-409 a burst start names no task
   id when the target is ambiguous (the subagent reads its `AWM-Delegate:` line) and `verifySubagent` rebinds the
