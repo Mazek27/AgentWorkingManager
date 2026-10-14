@@ -6343,6 +6343,13 @@ export const SetProjectDigestInput = z.object({
 });
 export type SetProjectDigestInput = z.infer<typeof SetProjectDigestInput>;
 
+/** Who receives the project digest: its webhook, or a user by email. */
+export const DigestRecipientSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('webhook'), id: Id, name: z.string() }),
+  z.object({ kind: z.literal('user'), id: Id, name: z.string() }),
+]);
+export type DigestRecipient = z.infer<typeof DigestRecipientSchema>;
+
 /** The project's digest schedule (`null` from the API = disabled). */
 export const ProjectDigestSettingsSchema = z.object({
   projectId: Id,
@@ -6358,6 +6365,11 @@ export const ProjectDigestSettingsSchema = z.object({
   consecutiveFailures: z.number().int().nonnegative(),
   lastError: z.string().nullable(),
   lastFailedAt: Timestamp.nullable(),
+  /**
+   * Who gets the digest: the webhook first, then the users who get it by email (none while SMTP is off). Optional so
+   * older servers / clients keep working.
+   */
+  recipients: z.array(DigestRecipientSchema).optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
