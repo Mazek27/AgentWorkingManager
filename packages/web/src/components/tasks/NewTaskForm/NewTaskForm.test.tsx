@@ -1,4 +1,4 @@
-import type { CustomField } from '@awm/shared';
+import type { CustomField, TaskTemplate } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
@@ -60,6 +60,41 @@ describe('NewTaskForm', () => {
   it('hides Blocked by without open tasks', () => {
     const html = renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, { data: [[keys.taskIndex('p1', false), { tasks: [], counts: {} }]] });
     expect(html).not.toContain('Blocked by');
+  });
+});
+
+const tts = '2026-10-08T00:00:00.000Z';
+const releaseTpl: TaskTemplate = {
+  id: 'tp',
+  projectId: 'p1',
+  name: 'Release',
+  description: 'Cut a release',
+  subtasks: ['a', 'b'],
+  labels: ['ops'],
+  taskDescription: 'Do the release',
+  criteria: ['Tests green'],
+  priority: 'p1',
+  estimate: 'M',
+  createdAt: tts,
+  updatedAt: tts,
+};
+
+describe('NewTaskForm templates and estimate', () => {
+  it('renders the Estimate field', () => {
+    const html = render();
+    expect(html).toContain('for="t-estimate"');
+    expect(html).toContain('id="t-estimate"');
+  });
+
+  it('places the Template select before the Description field', () => {
+    const html = render([[keys.templates('p1'), [releaseTpl]]]);
+    const tIdx = html.indexOf('id="t-template"');
+    expect(tIdx).toBeGreaterThan(-1);
+    expect(tIdx).toBeLessThan(html.indexOf('id="t-desc"'));
+  });
+
+  it('shows no template preview without a selection', () => {
+    expect(render([[keys.templates('p1'), [releaseTpl]]])).not.toContain('template-preview');
   });
 });
 
