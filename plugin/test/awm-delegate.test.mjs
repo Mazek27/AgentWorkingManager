@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   AGENT_ROLES,
+  SUBTASK_MODELS,
   buildBrief,
   delegateMarker,
   normalizeRole,
@@ -27,6 +28,13 @@ describe('delegation marker', () => {
     const m = /export const AGENT_ROLES = \[([^\]]+)\] as const/.exec(shared);
     expect(m).not.toBeNull();
     expect(AGENT_ROLES).toEqual([...m[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]));
+  });
+
+  it('lists the subtask models (SUBTASK_MODELS in @awm/shared)', () => {
+    const shared = readFileSync(join(ROOT, 'packages', 'shared', 'src', 'index.ts'), 'utf8');
+    const m = /export const SUBTASK_MODELS = \[([^\]]+)\] as const/.exec(shared);
+    expect(m).not.toBeNull();
+    expect(SUBTASK_MODELS).toEqual([...m[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]));
   });
 
   it('normalizes roles case-insensitively and rejects unknown ones', () => {
@@ -74,6 +82,17 @@ describe('buildBrief', () => {
     expect(parseDelegateMarker(sub)).toEqual({ taskId: 't1', subtaskId: 's2', role: 'implementer' });
   });
 
+  it("names the subtask's model in the scope line (slim and full header) so the caller launches on it", () => {
+    const subtask = { id: 's2', title: 'Step', model: 'haiku' };
+    const slim = buildBrief({ task, subtask, role: 'implementer' });
+    expect(slim).toBe(
+      'AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" (model haiku) of AWM task #t1 "Agent roles".',
+    );
+    expect(buildBrief({ task, subtask, role: 'reviewer' })).toContain('step subtask #s2 "Step" (model haiku) of AWM task #t1');
+    expect(buildBrief({ task, subtask: { id: 's2', title: 'Step', model: null }, role: 'implementer' })).not.toContain('(model');
+    expect(buildBrief({ task, subtask: { id: 's2', title: 'Step', model: 'gpt' }, role: 'implementer' })).not.toContain('(model');
+  });
+
   it('other roles keep the full header without --full', () => {
     expect(buildBrief({ task, role: 'planner' })).toContain('claim_task t1');
   });
@@ -108,9 +127,14 @@ describe('buildBrief', () => {
   });
 
   it('pickSubtask finds a subtask of the task or throws', () => {
-    const detail = { id: 't1', subtasks: [{ id: 's1', title: 'One', status: 'todo' }] };
+    const detail = {
+      id: 't1',
+      subtasks: [{ id: 's1', title: 'One', status: 'todo' }, { id: 's2', title: 'Two', model: 'opus' }, { id: 's3', title: 'Three', model: 'gpt' }],
+    };
     expect(pickSubtask(detail, undefined)).toBeNull();
-    expect(pickSubtask(detail, 's1')).toEqual({ id: 's1', title: 'One' });
+    expect(pickSubtask(detail, 's1')).toEqual({ id: 's1', title: 'One', model: null });
+    expect(pickSubtask(detail, 's2')).toEqual({ id: 's2', title: 'Two', model: 'opus' });
+    expect(pickSubtask(detail, 's3')).toEqual({ id: 's3', title: 'Three', model: null });
     expect(() => pickSubtask(detail, 's9')).toThrow(/not a subtask of task t1/);
   });
 });
@@ -169,7 +193,15 @@ function runDelegate(args, { url = fakeUrl } = {}) {
 }
 
 describe('awm-delegate.mjs brief', () => {
-  const detail = { id: 't1', projectId: 'p1', title: 'Agent roles', subtasks: [{ id: 's1', title: 'Schema', status: 'todo' }] };
+  const detail = {
+    id: 't1',
+    projectId: 'p1',
+    title: 'Agent roles',
+    subtasks: [
+      { id: 's1', title: 'Schema', status: 'todo', model: null },
+      { id: 's2', title: 'Wire it', status: 'todo', model: 'sonnet' },
+    ],
+  };
 
   it('prints the header for an own task with the project name (read-only: GETs only)', async () => {
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, detail];
@@ -199,7 +231,11 @@ describe('awm-delegate.mjs brief', () => {
     const ok = await runDelegate(['brief', '--task=t1', '--subtask=s1', '--role=reviewer']);
     expect(ok.code).toBe(0);
     expect(ok.stdout).toContain('AWM-Delegate: task=t1 subtask=s1 role=reviewer');
-    expect(ok.stdout).toContain('"Schema"');
+    expect(ok.stdout).toContain('"Schema" of AWM task');
+    expect(ok.stdout).not.toContain('(model');
+    const modelled = await runDelegate(['brief', '--task', 't1', '--subtask', 's2', '--role', 'implementer']);
+    expect(modelled.code).toBe(0);
+    expect(modelled.stdout).toContain('step subtask #s2 "Wire it" (model sonnet) of AWM task #t1');
     const bad = await runDelegate(['brief', '--task', 't1', '--subtask', 's9', '--role', 'reviewer']);
     expect(bad.code).toBe(1);
     expect(bad.stderr).toContain('subtask s9 is not a subtask of task t1');
