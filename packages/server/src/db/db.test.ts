@@ -65,6 +65,30 @@ describe('openDb / migrations', () => {
     expect(read.get('new')).toEqual(blank);
   });
 
+  it('0063_template_steps adds a nullable task_templates.steps to a DB with data; old-server inserts leave it NULL; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0063'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const insertOld = sqlite.prepare(
+      'INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    insertOld.run('old', 'p', 'Bug', '["Fix"]', ts, ts);
+
+    const upTo0063 = MIGRATIONS.filter((m) => m.id < '0064');
+    expect(runMigrations(sqlite, upTo0063)).toEqual(['0063_template_steps']);
+    expect(runMigrations(sqlite, upTo0063)).toEqual([]);
+
+    const col = (sqlite.pragma('table_info(task_templates)') as { name: string; notnull: number }[]).find((c) => c.name === 'steps');
+    expect(col).toMatchObject({ name: 'steps', notnull: 0 });
+    const read = sqlite.prepare('SELECT subtasks, steps FROM task_templates WHERE id = ?');
+    expect(read.get('old')).toEqual({ subtasks: '["Fix"]', steps: null });
+    // An old server's insert (no `steps`) still works and reads as not written.
+    insertOld.run('new', 'p', 'Feature', '["Build"]', ts, ts);
+    expect(read.get('new')).toEqual({ subtasks: '["Build"]', steps: null });
+  });
+
   it('task_templates rich fields round-trip through drizzle', () => {
     const { db } = openDb(':memory:');
     const ts = '2026-01-01T00:00:00.000Z';

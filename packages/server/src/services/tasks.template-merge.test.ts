@@ -54,6 +54,24 @@ describe('template description, priority and estimate', () => {
     expect(empty.description).toBe('');
   });
 
+  it('template steps copy their estimate and model into the subtasks, after the explicit ones', () => {
+    const { project, actor } = setup();
+    svc.templates.create(project.id, {
+      name: 'rich',
+      subtasks: [{ title: 'Design', estimate: 'S', model: 'opus' }, 'Ship', { title: 'Test', model: 'haiku' }],
+    });
+    const t = svc.tasks.create(
+      { projectId: project.id, title: 'R', template: 'rich', subtasks: [{ title: 'Own', estimate: 15, model: 'sonnet' }] },
+      actor,
+    );
+    expect(t.subtasks.map(({ title, estimate, model }) => ({ title, estimate, model }))).toEqual([
+      { title: 'Own', estimate: 15, model: 'sonnet' },
+      { title: 'Design', estimate: 'S', model: 'opus' },
+      { title: 'Ship', estimate: null, model: null },
+      { title: 'Test', estimate: null, model: 'haiku' },
+    ]);
+  });
+
   it('a template without the fields keeps the defaults', () => {
     const { project, actor } = setup();
     svc.templates.create(project.id, { name: 'plain', subtasks: ['Do'] });
