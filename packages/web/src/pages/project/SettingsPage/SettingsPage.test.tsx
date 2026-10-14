@@ -81,6 +81,8 @@ describe('SettingsPage', () => {
     expect(activeSettingsSection('')).toBe('general');
     expect(activeSettingsSection('#webhooks')).toBe('webhooks');
     expect(activeSettingsSection('#nope')).toBe('general');
+    expect(activeSettingsSection('#export')).toBe('data');
+    expect(activeSettingsSection('#import-remote')).toBe('data');
     const plain = render('/projects/p1/settings');
     expect(/<a[^>]*aria-current="true"[^>]*href="\/projects\/p1\/settings#general"/.test(plain)).toBe(true);
     const hooks = render('/projects/p1/settings#webhooks');
