@@ -13,8 +13,12 @@ export function AccountFooter({ me, onSignOut, signingOut = false }: { me: AuthM
   if (!user) return null;
   return (
     <div className="px-2.5 text-xs text-muted">
-      <p className="truncate">
-        Signed in as <b className="font-semibold text-fg">{user.name}</b> · {ROLE_LABELS[user.role]}
+      <p className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+        <span className="shrink-0">Signed in as</span>
+        <b className="min-w-0 truncate font-semibold text-fg">
+          {user.name}
+        </b>
+        <span className="shrink-0">· {ROLE_LABELS[user.role]}</span>
       </p>
       <p className="flex items-center gap-1">
         <Link to="/settings/notifications" className="text-accent-text hover:underline">
