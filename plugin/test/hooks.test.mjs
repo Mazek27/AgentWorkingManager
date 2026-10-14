@@ -4263,6 +4263,142 @@ describe('subagent-lifecycle', () => {
       expect(ctx).not.toContain(PHRASE);
       expect(mapping('pb8', 'agent-z1').ambiguous).toBeUndefined();
     });
+
+    // Bursts of 10 or more launches in one message (AWM-410, replaces a live check): awm-orchestrate launches every
+    // free slot at once. Claude Code writes each subagent's transcript only after its SubagentStart returns, so every
+    // start guesses; the subagent's first hook (here the PR it opens) must still act for its own task.
+    const PR_URL = (n) => `https://github.com/o/r/pull/${n}`;
+    /** Routes of a burst: numbered subtasks of t1 (PATCH / DELETE), register, PR links of the given tasks. */
+    function burstRoutes(taskIds) {
+      let created = 0;
+      routes['POST /api/tasks/t1/subtasks'] = (body) => {
+        created += 1;
+        return [201, [{ id: `st${created}`, taskId: 't1', title: body.titles[0], status: 'todo' }]];
+      };
+      routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
+      for (let k = 1; k <= 20; k += 1) {
+        routes[`PATCH /api/subtasks/st${k}`] = () => [200, { id: `st${k}`, taskId: 't1', status: 'in_progress' }];
+        routes[`DELETE /api/subtasks/st${k}`] = () => [204, undefined];
+      }
+      for (const id of taskIds) routes[`POST /api/tasks/${id}/links`] = () => [200, task({ id })];
+    }
+    /** The subagent's own transcript (its real prompt), written after its start as Claude Code does. */
+    function writeSubagentPrompt(sid, agentId, prompt) {
+      const dir = join(awmHome, sid, 'subagents');
+      mkdirSync(dir, { recursive: true });
+      const first = { parentUuid: null, isSidechain: true, type: 'user', message: { role: 'user', content: prompt } };
+      writeFileSync(join(dir, `${agentId}.jsonl`), `${JSON.stringify(first)}\n`);
+    }
+    /** The subagent's first hook: it opens PR #n (posttool-links checks the mapping against the transcript). */
+    const openPr = (sid, agentId, n) =>
+      runHook(
+        'posttool-links.mjs',
+        {
+          session_id: sid,
+          transcript_path: join(awmHome, `${sid}.jsonl`),
+          hook_event_name: 'PostToolUse',
+          tool_name: 'Bash',
+          tool_use_id: `tu-${agentId}`,
+          cwd: awmHome,
+          agent_id: agentId,
+          tool_input: { command: 'gh pr create --fill' },
+          tool_response: { stdout: `${PR_URL(n)}\n`, stderr: '', interrupted: false, isImage: false },
+        },
+        { cwd: awmHome },
+      );
+    const linkOf = (n) => requests.find((r) => r.method === 'POST' && r.url.endsWith('/links') && r.body?.prs?.[0] === PR_URL(n));
+
+    it('a mixed burst of 12 same-type calls (8 delegated, 4 unmarked): every start defers to the marker line, the first hook binds each one to its own task', async () => {
+      writeState('pb9', parentState);
+      const ns = Array.from({ length: 12 }, (_, i) => i + 1);
+      const marked = (n) => n % 3 !== 0;
+      const promptOf = (n) => (marked(n) ? `AWM-Delegate: task=task${n} role=implementer\nTicket ${n}` : `Look at area ${n}`);
+      burstRoutes(['t1', ...ns.filter(marked).map((n) => `task${n}`)]);
+      for (const n of ns) await preTool('pb9', `toolu_${n}`, { prompt: promptOf(n), description: `d${n}`, subagent_type: 'general-purpose' });
+      const ids = ns.map((n) => `agent-mx${n}`);
+      const results = await Promise.all(ids.map((id) => start('pb9', id, 'general-purpose')));
+      for (const res of results) {
+        const ctx = res.json.hookSpecificOutput.additionalContext;
+        expect(ctx).not.toContain('Your AWM task is #');
+        expect(ctx).toContain(PHRASE);
+      }
+      // Each call claimed once, every guess flagged ambiguous, one subtask per unmarked call (whoever guessed it).
+      expect(readdirSync(join(awmHome, 'sessions', 'pb9.pending')).filter((f) => f.endsWith('.json'))).toEqual([]);
+      const atStart = Object.fromEntries(ids.map((id) => [id, mapping('pb9', id)]));
+      for (const m of Object.values(atStart)) expect(m.ambiguous).toBe(true);
+      const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
+      expect(titles.sort()).toEqual(['Look at area 12', 'Look at area 3', 'Look at area 6', 'Look at area 9']);
+      expect(registerBodies()).toHaveLength(12);
+      for (const b of registerBodies()) expect(b.role).toBe('implementer');
+
+      requests.length = 0;
+      for (const [i, id] of ids.entries()) writeSubagentPrompt('pb9', id, promptOf(ns[i]));
+      await Promise.all(ids.map((id, i) => openPr('pb9', id, ns[i])));
+      for (const [i, id] of ids.entries()) {
+        const n = ns[i];
+        expect(linkOf(n)?.url, id).toBe(marked(n) ? `/api/tasks/task${n}/links` : '/api/tasks/t1/links');
+        const m = mapping('pb9', id);
+        expect(m.verified).toBe(true);
+        expect(m.straySubtaskId).toBeUndefined();
+        if (marked(n)) expect(m).toMatchObject({ taskId: `task${n}`, subtaskId: null, delegated: true });
+        else expect(m.delegated).toBeFalsy();
+      }
+      // The subtasks the start hook made for delegates that guessed an unmarked call are deleted, no other one.
+      const strays = ids
+        .filter((id, i) => marked(ns[i]) && atStart[id].autoSubtask)
+        .map((id) => `/api/subtasks/${atStart[id].subtaskId}`);
+      expect(requests.filter((r) => r.method === 'DELETE').map((r) => r.url).sort()).toEqual(strays.sort());
+    });
+
+    it('an awm-orchestrate wave of 10 orchestrators plus 3 Explore calls in one message: no wrong task, no stray subtask', async () => {
+      writeState('pb10', parentState);
+      const orch = Array.from({ length: 10 }, (_, i) => i + 1);
+      const explore = [11, 12, 13];
+      const idOf = (n) => (n <= 10 ? `agent-orch${String(n).padStart(4, '0')}` : `agent-expl${String(n).padStart(4, '0')}`);
+      const promptOf = (n) => (n <= 10 ? `AWM-Delegate: task=tk${n} role=implementer\nOrchestrate ticket ${n}` : `Search area ${n}`);
+      burstRoutes(['t1', ...orch.map((n) => `tk${n}`)]);
+      // Explore calls between the orchestrator calls, as a session might send them.
+      for (const n of [1, 2, 3, 11, 4, 5, 6, 12, 7, 8, 9, 13, 10]) {
+        await preTool('pb10', `toolu_${n}`, {
+          prompt: promptOf(n),
+          description: n <= 10 ? `Orchestrate ticket tk${n}` : `Search ${n}`,
+          subagent_type: n <= 10 ? 'awm:orchestrator' : 'Explore',
+        });
+      }
+      const all = [...orch, ...explore];
+      const results = await Promise.all(all.map((n) => start('pb10', idOf(n), n <= 10 ? 'awm:orchestrator' : 'Explore')));
+      for (const [i, res] of results.entries()) {
+        const ctx = res.json.hookSpecificOutput.additionalContext;
+        expect(ctx).not.toContain('Your AWM task is #');
+        if (all[i] <= 10) {
+          expect(ctx).toContain(PHRASE);
+          expect(ctx).not.toContain('Your step is subtask');
+        } else {
+          expect(ctx).toMatch(/Your step is subtask #st\d+ 'Search area \d+' of task #t1/);
+          expect(ctx).not.toContain(PHRASE);
+        }
+      }
+      // Only the Explore calls became subtasks of the session's task; orchestrators register with the shared role.
+      const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
+      expect(titles.sort()).toEqual(['Search area 11', 'Search area 12', 'Search area 13']);
+      const bodies = registerBodies();
+      expect(bodies).toHaveLength(13);
+      for (const b of bodies) {
+        if (b.name.includes('/sub-orch')) expect(b.role).toBe('implementer');
+        else expect('role' in b).toBe(false);
+      }
+
+      requests.length = 0;
+      for (const n of all) writeSubagentPrompt('pb10', idOf(n), promptOf(n));
+      await Promise.all(all.map((n) => openPr('pb10', idOf(n), n)));
+      for (const n of all) {
+        expect(linkOf(n)?.url, idOf(n)).toBe(n <= 10 ? `/api/tasks/tk${n}/links` : '/api/tasks/t1/links');
+        const m = mapping('pb10', idOf(n));
+        if (n <= 10) expect(m).toMatchObject({ taskId: `tk${n}`, subtaskId: null, delegated: true, verified: true });
+        else expect(m).toMatchObject({ taskId: 't1', autoSubtask: true, verified: true });
+      }
+      expect(requests.filter((r) => r.method === 'DELETE')).toEqual([]);
+    });
   });
 
   describe('delegate agent types and separate sessions', () => {

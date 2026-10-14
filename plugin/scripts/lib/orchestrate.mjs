@@ -7,8 +7,13 @@ import { DEFAULT_TTL_SEC, DEFAULT_WAIT_SEC } from './lock.mjs';
 
 /** Live orchestrators of one session (the user can lower or raise it with --max). */
 export const DEFAULT_MAX = 15;
-/** Launches per message: the SubagentStart hook mis-binds task ids when one message starts more subagents. */
-export const DEFAULT_BATCH = 8;
+/**
+ * Launches per message: no limit by default (every free slot in one message). The SubagentStart hook used to mis-bind
+ * task ids in bursts of more than 8; since AWM-244 a burst start names no task id when the target is ambiguous and
+ * the subagent reads it from its own `AWM-Delegate:` line (checked with simulated bursts of 12 and 13, AWM-410).
+ * `--batch <n>` still sets one.
+ */
+export const DEFAULT_BATCH = null;
 /** The harness's cap on concurrent subagents, nested implementers included. */
 export const HARNESS_SUBAGENT_CAP = 20;
 /** The lock file that serialises merge + deploy across the orchestrators (flock only, never removed; see lock.mjs). */
@@ -88,8 +93,9 @@ export function launchOrder(a, b) {
 /**
  * Sorts `tasks` into the GROUPS and picks the launch list: `slots` = max - running (running = the scope's tickets
  * in progress with a live agent, or `running` when given: the orchestrators this session has live), `launch` = the
- * first ready tickets (launchOrder) up to min(slots, batch). Returns `{ groups, counts, total, running, max, slots,
- * batch, launch }`; `groups` maps each key to its tickets (board order, ready ones in launch order).
+ * first ready tickets (launchOrder) up to the slots, or up to min(slots, batch) when `batch` is set. Returns
+ * `{ groups, counts, total, running, max, slots, batch, launch }`; `groups` maps each key to its tickets (board order,
+ * ready ones in launch order).
  */
 export function planWave(tasks, { max = DEFAULT_MAX, batch = DEFAULT_BATCH, running } = {}) {
   const groups = Object.fromEntries(GROUPS.map(([key]) => [key, []]));
@@ -97,7 +103,8 @@ export function planWave(tasks, { max = DEFAULT_MAX, batch = DEFAULT_BATCH, runn
   groups.ready.sort(launchOrder);
   const live = Number.isInteger(running) ? running : groups.running.length;
   const slots = Math.max(0, max - live);
-  const launch = groups.ready.slice(0, Math.min(slots, batch));
+  const limit = Number.isInteger(batch) && batch > 0 ? Math.min(slots, batch) : slots;
+  const launch = groups.ready.slice(0, limit);
   const counts = Object.fromEntries(GROUPS.map(([key]) => [key, groups[key].length]));
   return { groups, counts, total: tasks.length, running: live, max, slots, batch, launch };
 }
@@ -135,7 +142,7 @@ export function renderStatus(plan, scope) {
     `${plan.total} ticket(s): ${GROUPS.map(([key]) => `${plan.counts[key]} ${key}`).join(', ')}.`,
     `Slots: ${plan.running} running of max ${plan.max}, ${plan.slots} free; next launch: ${
       plan.launch.length ? plan.launch.map((t) => `\`${t.id}\``).join(', ') : 'none'
-    } (at most ${plan.batch} per message).`,
+    } (${plan.batch ? `at most ${plan.batch} per message` : 'all in one message'}).`,
   ];
   for (const [key, heading] of GROUPS) {
     const list = plan.groups[key];
