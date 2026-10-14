@@ -5,6 +5,7 @@ import { MarkdownToggle } from '@/components/common/MarkdownToggle';
 import { MutationError } from '@/components/common/MutationError';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { timeAgo } from '@/lib/format';
+import { SupersededBadge } from './SupersededBadge';
 
 /**
  * Options of the version picker, newest first: `v3 · current`, `v2 · alice · 5m ago`, ... Until the versions are
@@ -55,6 +56,7 @@ export function DocumentPreview({
             />
           </label>
         )}
+        {version < doc.version && <SupersededBadge tip={`v${doc.version} is the current version`} />}
         <MarkdownToggle className="ml-auto" />
       </div>
       <MutationError error={versions.error} size="xs" prefix="Could not load the versions: " />
