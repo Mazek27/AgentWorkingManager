@@ -226,14 +226,55 @@ describe('parallel delegated subagents', () => {
     expect(mapping('ffffffff77').verified).toBeUndefined();
   });
 
-  it('a delegated mapping whose prompt has no marker falls back to the session task', async () => {
+  it('a delegated mapping whose prompt has no marker falls back to the session task and gets its step subtask back', async () => {
     writeState(parent);
-    writeMapping('cccccccc44', { subtaskId: null, taskId: 'taskA', agentId: 'subC', delegated: true });
-    writeSubagentFiles('cccccccc44', { prompt: 'Search the code for X' });
+    writeMapping('cccccccc44', { subtaskId: null, taskId: 'taskA', agentId: 'subC', delegated: true, agentType: 'general-purpose' });
+    writeSubagentFiles('cccccccc44', { prompt: 'Search the code for X\nand report' });
     routes['POST /api/tasks/tParent/links'] = () => [200, task({ id: 'tParent' })];
+    routes['POST /api/tasks/tParent/subtasks'] = () => [201, [{ id: 'stC' }]];
+    routes['PATCH /api/subtasks/stC'] = () => [200, {}];
     await runHook('posttool-links.mjs', prCreate('agent-cccccccc44'));
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+      'POST /api/tasks/tParent/links',
+      'POST /api/tasks/tParent/subtasks',
+      'PATCH /api/subtasks/stC',
+    ]);
+    expect(requests[1].body).toEqual({ titles: ['Search the code for X'] });
+    expect(requests[1].headers['x-awm-agent-id']).toBe('a1');
+    expect(requests[2].body).toEqual({ status: 'in_progress' });
+    expect(requests[2].headers['x-awm-agent-id']).toBe('subC');
+    const saved = mapping('cccccccc44');
+    expect(saved).toMatchObject({ taskId: 'tParent', subtaskId: 'stC', autoSubtask: true, delegated: false, verified: true });
+    expect(saved.needsStep).toBeUndefined();
+    // Created once: a later hook finds the step in place.
+    await runHook('posttool-links.mjs', prCreate('agent-cccccccc44'));
+    expect(requests.filter((r) => r.url.endsWith('/subtasks'))).toHaveLength(1);
+  });
+
+  it('a failed step restore keeps needsStep and a later hook retries', async () => {
+    writeState(parent);
+    writeMapping('cccccccc45', { subtaskId: null, taskId: 'taskA', agentId: 'subC', delegated: true });
+    writeSubagentFiles('cccccccc45', { prompt: 'Search the code for Y' });
+    routes['POST /api/tasks/tParent/links'] = () => [200, task({ id: 'tParent' })];
+    routes['POST /api/tasks/tParent/subtasks'] = () => [503, { error: 'down' }];
+    await runHook('posttool-links.mjs', prCreate('agent-cccccccc45'));
+    expect(mapping('cccccccc45')).toMatchObject({ taskId: null, needsStep: true, title: 'Search the code for Y' });
+    routes['POST /api/tasks/tParent/subtasks'] = () => [201, [{ id: 'stD' }]];
+    routes['PATCH /api/subtasks/stD'] = () => [200, {}];
+    await runHook('posttool-links.mjs', prCreate('agent-cccccccc45'));
+    expect(mapping('cccccccc45')).toMatchObject({ taskId: 'tParent', subtaskId: 'stD', autoSubtask: true });
+    expect(mapping('cccccccc45').needsStep).toBeUndefined();
+  });
+
+  it('a delegate-type mapping whose prompt has no marker gets no step subtask', async () => {
+    writeState(parent);
+    writeMapping('cccccccc46', { subtaskId: null, taskId: 'taskA', agentId: 'subC', delegated: true, agentType: 'awm:implementer' });
+    writeSubagentFiles('cccccccc46', { prompt: 'Implement Z' });
+    routes['POST /api/tasks/tParent/links'] = () => [200, task({ id: 'tParent' })];
+    await runHook('posttool-links.mjs', prCreate('agent-cccccccc46'));
     expect(requests.map((r) => r.url)).toEqual(['/api/tasks/tParent/links']);
-    expect(mapping('cccccccc44')).toMatchObject({ taskId: null, delegated: false, verified: true });
+    expect(mapping('cccccccc46')).toMatchObject({ taskId: null, subtaskId: null, delegated: false, verified: true });
+    expect(mapping('cccccccc46').needsStep).toBeUndefined();
   });
 
   it("a delegated subagent's claim_task moves its own mapping, never the session's current task", async () => {
