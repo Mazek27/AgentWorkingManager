@@ -4209,6 +4209,52 @@ describe('subagent-lifecycle', () => {
       expect(ctx).toContain('Your AWM task is #t2 (delegated to you)');
       expect(ctx).not.toContain(PHRASE);
     });
+
+    it('a start that guesses the unmarked call of a mixed burst (current task): its subtask plus the marker-line hint', async () => {
+      writeState('pb6', parentState);
+      startRoutes();
+      // The unmarked call is the oldest, so the first start (maybe the delegate) guesses it.
+      await preTool('pb6', 'toolu_1', { prompt: 'Look around', description: 'd', subagent_type: 'general-purpose' });
+      await preTool('pb6', 'toolu_2', { prompt: 'AWM-Delegate: task=t2 role=planner\nPlan', description: 'd', subagent_type: 'general-purpose' });
+      const res = await start('pb6', 'agent-x1', 'general-purpose');
+      const ctx = res.json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain(PHRASE);
+      expect(ctx).toContain("Otherwise your step is subtask #st1 'Look around' of task #t1");
+      expect(ctx).not.toContain('Your step is subtask');
+      expect(requests.find((r) => r.url === '/api/tasks/t1/subtasks').body.titles).toEqual(['Look around']);
+      expect(registerBodies()[0].role).toBe('planner');
+      expect(mapping('pb6', 'agent-x1')).toMatchObject({ taskId: 't1', subtaskId: 'st1', ambiguous: true, autoSubtask: true });
+    });
+
+    it('a start that guesses the unmarked call of a mixed burst (no current task): registered and mapped, no task', async () => {
+      writeState('pb7', noTask);
+      routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
+      // Made inside a subagent without a mapping: remembered although the session has no current task.
+      await preTool('pb7', 'toolu_1', { prompt: 'Look around', description: 'd', subagent_type: 'general-purpose' }, { agent_id: 'aunknown9' });
+      await preTool('pb7', 'toolu_2', { prompt: 'AWM-Delegate: task=t2 role=planner\nPlan', description: 'd', subagent_type: 'general-purpose' });
+      const res = await start('pb7', 'agent-y1', 'general-purpose');
+      const ctx = res.json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain('registered on the AWM board');
+      expect(ctx).toContain(PHRASE);
+      expect(ctx).toContain('the plugin records no AWM step for you');
+      expect(requests.some((r) => r.url.endsWith('/subtasks'))).toBe(false);
+      expect(registerBodies()).toHaveLength(1);
+      const m = mapping('pb7', 'agent-y1');
+      expect(m).toMatchObject({ taskId: null, subtaskId: null, ambiguous: true });
+      expect(m.delegated).toBeUndefined();
+    });
+
+    it('a burst of unmarked calls only keeps the plain step text', async () => {
+      writeState('pb8', parentState);
+      startRoutes();
+      await preTool('pb8', 'toolu_1', { prompt: 'Look here', description: 'd', subagent_type: 'general-purpose' });
+      await preTool('pb8', 'toolu_2', { prompt: 'Look there', description: 'd', subagent_type: 'general-purpose' });
+      const res = await start('pb8', 'agent-z1', 'general-purpose');
+      const ctx = res.json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain("Your step is subtask #st1 'Look here' of task #t1");
+      expect(ctx).not.toContain(PHRASE);
+      expect(mapping('pb8', 'agent-z1').ambiguous).toBeUndefined();
+    });
   });
 
   describe('delegate agent types and separate sessions', () => {

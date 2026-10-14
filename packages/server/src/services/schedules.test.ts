@@ -177,7 +177,7 @@ describe('schedules service: runs', () => {
       nextRunAt: '2026-10-19T07:00:00.000Z',
     });
     expect(events).toContainEqual({ type: 'schedule.changed', projectId: project.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id });
+    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'todo' });
     // Already run: the same tick again creates nothing.
     expect(svc.schedules.runDue(at('2026-10-12T07:01:00.000Z')).created).toEqual([]);
   });
