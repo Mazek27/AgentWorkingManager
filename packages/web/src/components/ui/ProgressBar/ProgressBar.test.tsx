@@ -23,4 +23,11 @@ describe('ProgressBar', () => {
     expect(html).toContain('aria-valuenow="3"');
     expect(html).toContain('data-tip="1 to do, 3 done"');
   });
+
+  it('thin: a 4px bar that keeps the done / total label', () => {
+    const html = renderToStaticMarkup(<ProgressBar thin counts={{ total: 4, todo: 1, done: 3 }} />);
+    expect(html).toContain('h-1 min-w-16');
+    expect(html).toContain('>3 / 4</span>');
+    expect(html).toContain('aria-valuenow="3"');
+  });
 });
