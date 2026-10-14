@@ -13,8 +13,8 @@ export const REVIEW_CARD_ITEMS = 5;
 /**
  * Overview card of one project's last board review run (`lastResult` of its settings, refreshed by "Run now" and the
  * schedule; projects that never ran a review show nothing): in-card header with the finding count and the settings
- * link, then the top findings (kind chip, title linking to the task, detail). Renders nothing while loading, on an
- * error or without findings.
+ * link, then the top findings (kind chip, task key in mono when the finding carries one, title linking to the task,
+ * detail). Renders nothing while loading, on an error or without findings.
  */
 export function ReviewCard({ projectId, projectName }: { projectId: string; projectName: string }) {
   const settings = useReviewSettings(projectId);
@@ -41,6 +41,7 @@ export function ReviewCard({ projectId, projectName }: { projectId: string; proj
             <Badge tone={REVIEW_KIND_TONES[f.kind]} semantic className="w-[118px] shrink-0 justify-center">
               {REVIEW_KIND_LABELS[f.kind]}
             </Badge>
+            {f.taskKey && <span className="shrink-0 font-mono text-[11px] text-muted">{f.taskKey}</span>}
             {f.taskId ? (
               <Link to={taskPath(projectId, f.taskId)} className="min-w-0 flex-1 truncate hover:underline">
                 {f.title}

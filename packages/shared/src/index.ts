@@ -6052,6 +6052,8 @@ export type ReviewThresholds = z.infer<typeof ReviewThresholdsSchema>;
 export const ReviewFindingSchema = z.object({
   kind: ReviewFindingKindSchema,
   taskId: Id.nullable(),
+  /** The task's key (`formatTaskKey(project.key, number)`); absent for milestone findings, for projects without a key and in results stored before it existed. */
+  taskKey: z.string().optional(),
   milestoneId: Id.optional(),
   /** Task (or milestone) title, cut to REVIEW_LIMITS.textMax. */
   title: z.string(),
