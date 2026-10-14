@@ -89,6 +89,65 @@ describe('openDb / migrations', () => {
     expect(read.get('new')).toEqual({ subtasks: '["Build"]', steps: null });
   });
 
+  it('0064_template_steps_backfill derives steps from subtasks where NULL / invalid / diverging; leaves consistent rows; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0064'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    const insert = sqlite.prepare(
+      'INSERT INTO task_templates (id, project_id, name, subtasks, steps, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    // (a) an old server's insert: steps NULL.
+    insert.run('null', 'p', 'Null', '["Fix","Test"]', null, ts, ts);
+    // (b) an old server's update: subtasks changed, steps kept. "Plan" stays at index 0 (keeps its estimate / model),
+    // "Build" moved from index 1 to 2 (nulls), "Ship" is new (nulls).
+    insert.run(
+      'diverged',
+      'p',
+      'Diverged',
+      '["Plan","Review","Build","Ship"]',
+      JSON.stringify([
+        { title: 'Plan', estimate: 'S', model: 'opus' },
+        { title: 'Build', estimate: 30, model: 'sonnet' },
+      ]),
+      ts,
+      ts,
+    );
+    // (c) consistent: titles equal subtasks (the text, key order and spacing included, stays as it is).
+    const consistent = '[{"model":"haiku","title":"A","estimate":null},{"title":"B","estimate":"M","model":null}]';
+    insert.run('same', 'p', 'Same', '["A","B"]', consistent, ts, ts);
+    // (d) not valid JSON: treated as not written.
+    insert.run('invalid', 'p', 'Invalid', '["X"]', '{not json', ts, ts);
+
+    const upTo0064 = MIGRATIONS.filter((m) => m.id < '0065');
+    expect(runMigrations(sqlite, upTo0064)).toEqual(['0064_template_steps_backfill']);
+
+    const read = sqlite.prepare('SELECT subtasks, steps FROM task_templates WHERE id = ?');
+    const steps = (id: string) => JSON.parse((read.get(id) as { steps: string }).steps);
+    expect(steps('null')).toEqual([
+      { title: 'Fix', estimate: null, model: null },
+      { title: 'Test', estimate: null, model: null },
+    ]);
+    expect(steps('diverged')).toEqual([
+      { title: 'Plan', estimate: 'S', model: 'opus' },
+      { title: 'Review', estimate: null, model: null },
+      { title: 'Build', estimate: null, model: null },
+      { title: 'Ship', estimate: null, model: null },
+    ]);
+    expect(read.get('same')).toEqual({ subtasks: '["A","B"]', steps: consistent });
+    expect(steps('invalid')).toEqual([{ title: 'X', estimate: null, model: null }]);
+    // `subtasks` is untouched everywhere.
+    expect((read.get('diverged') as { subtasks: string }).subtasks).toBe('["Plan","Review","Build","Ship"]');
+
+    const before = sqlite.prepare('SELECT id, subtasks, steps FROM task_templates ORDER BY id').all();
+    // Rerunning the backfill itself changes nothing either.
+    const backfill = MIGRATIONS.find((m) => m.id === '0064_template_steps_backfill')!;
+    backfill.run!(sqlite);
+    expect(runMigrations(sqlite, upTo0064)).toEqual([]);
+    expect(sqlite.prepare('SELECT id, subtasks, steps FROM task_templates ORDER BY id').all()).toEqual(before);
+  });
+
   it('task_templates rich fields round-trip through drizzle', () => {
     const { db } = openDb(':memory:');
     const ts = '2026-01-01T00:00:00.000Z';

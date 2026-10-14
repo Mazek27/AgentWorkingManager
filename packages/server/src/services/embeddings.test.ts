@@ -299,6 +299,37 @@ describe('embeddings service', () => {
     expect(await svc.embeddings.embedQuery('hybrid search')).toHaveLength(4);
   });
 
+  it('embedQuery coalesces calls of one tick into one request, each caller gets its own vector', async () => {
+    seed();
+    await svc.embeddings.probe();
+    client.calls = [];
+    const texts = ['alpha query', 'beta query', 'gamma query'];
+    const out = await Promise.all(texts.map((t) => svc.embeddings.embedQuery(t)));
+    expect(client.calls).toEqual([texts]);
+    const expected = (await client.embed(texts)) as Float32Array[];
+    out.forEach((v, i) => expect(Array.from(v!)).toEqual(Array.from(expected[i]!)));
+    // Sequential awaited calls still make one request each.
+    client.calls = [];
+    await svc.embeddings.embedQuery('one');
+    await svc.embeddings.embedQuery('two');
+    expect(client.calls).toEqual([['one'], ['two']]);
+  });
+
+  it('embedQuery: a failing batch gives null to every caller and starts the cooldown once', async () => {
+    seed();
+    await svc.embeddings.probe();
+    client.calls = [];
+    client.fail = true;
+    const out = await Promise.all(['a one', 'b two', 'c three'].map((t) => svc.embeddings.embedQuery(t)));
+    expect(out).toEqual([null, null, null]);
+    expect(client.calls).toHaveLength(1);
+    client.fail = false;
+    expect(await svc.embeddings.embedQuery('after')).toBeNull(); // cooldown
+    expect(client.calls).toHaveLength(1);
+    clock += 30_001;
+    expect(await svc.embeddings.embedQuery('after')).toHaveLength(4);
+  });
+
   it('embedQuery in another process picks up a search_vec the leader rebuilt with another dimension', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'awm-embed-'));
     const file = join(dir, 'awm.db');
