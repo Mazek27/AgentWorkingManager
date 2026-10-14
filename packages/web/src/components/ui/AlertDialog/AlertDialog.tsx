@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
+import { Icon } from '@/components/ui/Icon';
 import { closeButtonClass, dialogBoxClass, overlayClass, useReturnFocus } from '@/components/ui/Dialog';
 
 export const AlertDialog = AlertDialogPrimitive.Root;
@@ -36,7 +37,7 @@ export function AlertDialogContent({ title, description, className, children, on
         <div className="mb-4 flex items-center justify-between">
           <AlertDialogPrimitive.Title className="text-base font-semibold">{title}</AlertDialogPrimitive.Title>
           <AlertDialogPrimitive.Cancel aria-label="Close" className={closeButtonClass}>
-            x
+            <Icon name="close" />
           </AlertDialogPrimitive.Cancel>
         </div>
         {description !== undefined && <AlertDialogPrimitive.Description className="sr-only">{description}</AlertDialogPrimitive.Description>}

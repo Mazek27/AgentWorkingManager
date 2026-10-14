@@ -4,6 +4,7 @@ import { SectionCard } from '@/components/common/SectionCard';
 import { type MetricsColumn, MetricsTable } from '@/components/metrics/MetricsTable';
 import { AgentStateCell } from '@/components/metrics/AgentStateCell';
 import { MetricsRow } from '@/components/metrics/MetricsRow';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
 import { Badge } from '@/components/ui/Badge';
 import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
 import { Button } from '@/components/ui/Button';
@@ -58,12 +59,12 @@ function AgentDetails({ agents, byAgent, now }: { agents: readonly AgentMetrics[
     },
   ];
   return (
-    <details className="mt-1.5 border-t border-line pt-2">
-      <summary className="cursor-pointer text-[13px] font-semibold">Details</summary>
-      <div className="mt-2">
+    <Collapsible className="mt-1.5 border-t border-line pt-2">
+      <CollapsibleTrigger>Details</CollapsibleTrigger>
+      <CollapsibleContent forceMount className="mt-2 data-[state=closed]:hidden">
         <MetricsTable columns={columns} rows={detailRows(agents, byAgent)} rowKey={(r) => r.key} className="min-w-[420px]" />
-      </div>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
