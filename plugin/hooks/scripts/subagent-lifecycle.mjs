@@ -11,7 +11,8 @@
 //   own prompt instead of a task id, and registered with a role only when all those delegated calls share it. A
 //   mapping bound by a guess is checked again on the subagent's first hook (verifySubagent in lib.mjs). Then it
 //   creates a subtask titled after it, registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the
-//   mapping, sets the subtask in_progress and tells the subagent its agentId and subtask.
+//   mapping (`autoSubtask` when it created the subtask itself), sets the subtask in_progress and tells the subagent
+//   its agentId and subtask.
 //   Tool-less built-in types (TOOLLESS_AGENT_TYPES, e.g. claude-code-guide) are not registered and get no AWM
 //   instruction line; the hook still records their subtask and report. Light plugin agents (LIGHT_AGENT_TYPES:
 //   awm:inbox-digest, awm:test-runner) get no subtask and no agentId; inbox-digest is told the parent's agentId.
@@ -451,6 +452,8 @@ async function subagentStart(input) {
     ...(verified ? { verified: true } : {}),
     // A guess among several targets: verifySubagent rebinds it from the subagent's prompt on its first hook.
     ...(ambiguous ? { ambiguous: true } : {}),
+    // The hook created this subtask itself (no marker): verifySubagent deletes it when it rebinds the subagent elsewhere.
+    ...(!delegated && subtaskId ? { autoSubtask: true } : {}),
   });
 
   if (subtaskId) {
