@@ -4178,6 +4178,11 @@ export type TaskIndexQuery = z.output<typeof TaskIndexQuerySchema>;
 
 export const TaskIndexEntrySchema = z.object({
   id: Id,
+  /**
+   * The task key (`AWM-12`, CONTRACT "Task keys"), null while the project or task has none yet. Absent on servers older
+   * than keys in the index.
+   */
+  key: z.string().nullable().optional(),
   title: z.string(),
   status: StatusSchema,
   archivedAt: Timestamp.nullable(),

@@ -47,6 +47,19 @@ export function splitAgentName(name: string): { name: string; sub: string | null
   return i > 0 && i < name.length - 1 ? { name: name.slice(0, i), sub: name.slice(i + 1) } : { name, sub: null };
 }
 
+/**
+ * Split a name for a middle ellipsis: the head truncates, the tail stays visible, so `worker-buildbox-1` and
+ * `worker-buildbox-2` read `worker-buildb…-1` / `…-2` in a narrow cell instead of the same `worker-buildb…`. The tail
+ * is the part from the last `-` / `_` / `.` / `:` when it is at most 8 characters, else the last 6 characters; short
+ * names (12 characters or fewer) are not split. Head + tail is always the whole name (the text stays complete).
+ */
+export function splitNameTail(name: string): { head: string; tail: string } {
+  if (name.length <= 12) return { head: name, tail: '' };
+  const sep = Math.max(name.lastIndexOf('-'), name.lastIndexOf('_'), name.lastIndexOf('.'), name.lastIndexOf(':'));
+  const cut = sep > 0 && name.length - sep <= 8 ? sep : name.length - 6;
+  return { head: name.slice(0, cut), tail: name.slice(cut) };
+}
+
 /** Where a row click goes: the Inbox for a waiting agent, else its task, else its project. */
 export function agentRowHref({ agent, state, task, question }: AgentRowData): string {
   if (state === 'waiting' && question) return inboxQuestionHref(question.id);
@@ -57,7 +70,7 @@ export function agentRowHref({ agent, state, task, question }: AgentRowData): st
 /**
  * One agents-table row: a stretched `Link` (`absolute inset-0`, so the whole row navigates) under the cells, and the
  * role select and the Pause / Stop controls above it (`relative z-10`; a control cannot sit inside a link). A paused
- * or stopping agent gets a badge next to its name (CONTRACT "Agent pause and stop"). Cells: name (+ role select, session label), project, state (dot + coloured label), current task
+ * or stopping agent gets a badge next to its name (CONTRACT "Agent pause and stop"). Cells: name (middle ellipsis via `splitNameTail`, + role select, session label), project, state (dot + coloured label), current task
  * (title truncated before its `orphaned` / `blocked` / needs-input chips on one line, `Asked: ...` line or the subtask progress), session length, last seen. The
  * Pause / Stop controls are revealed on row hover (`ROW_CONTROLS`).
  * Stale rows are muted; removed rows (cleanup, shown via "Show removed") are dimmed with a `removed` badge.
@@ -68,6 +81,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
   const stale = state === 'stale';
   const removed = agent.removedAt !== null;
   const { name, sub } = splitAgentName(agent.name);
+  const { head, tail } = splitNameTail(name);
   const sessionLine = [sub, agent.sessionLabel].filter(Boolean).join(' · ');
   const asked = question ? <span className="truncate text-xs text-purple-text">Asked: {question.question}</span> : null;
   return (
@@ -81,7 +95,10 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
       <Link to={agentRowHref(row)} aria-label={`Open ${agent.name}`} className="absolute inset-0" />
       <span className="min-w-0">
         <span className="flex items-center gap-2">
-          <span className="truncate font-semibold">{name}</span>
+          <span className="flex min-w-0 font-semibold">
+            <span className="truncate">{head}</span>
+            {tail && <span className="shrink-0 whitespace-pre">{tail}</span>}
+          </span>
           <span className="relative z-10">
             <AgentRoleSelect agent={agent} />
           </span>
