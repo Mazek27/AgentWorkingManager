@@ -80,6 +80,14 @@ describe('SessionCard', () => {
     expect(html).not.toContain('last call');
   });
 
+  it('uses the session end as the last call of a closed session', () => {
+    const closed = { ...session, end: iso(now - 2 * 3_600_000), open: false };
+    const html = renderStatic(
+      <SessionCard lane={lane} session={closed} win={win} projectId="p1" titles={titles} pinned={false} onClose={() => {}} />,
+    );
+    expect(html).toContain('Session started 09:20, last call 2h ago.');
+  });
+
   it('lists task links with marker notes when open', () => {
     const html = render({ defaultTasksOpen: true });
     expect(html).toContain('aria-expanded="true"');
