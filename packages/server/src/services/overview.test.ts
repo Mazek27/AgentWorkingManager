@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverviewSchema } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
+import { summarizeOverview } from './overview.js';
 import { createServices, type Services } from './index.js';
 
 let svc: Services;
@@ -49,5 +50,31 @@ describe('overview throughput', () => {
     expect(by['2026-02-23']).toMatchObject({ created: 3 - 1, completed: 0, partial: false }); // old + reopened (doomed deleted)
     expect(by['2026-03-16']).toMatchObject({ created: 1, completed: 2, partial: true }); // fresh; reopened (latest done) + fresh
     expect(o.throughput.reduce((n, w) => n + w.completed, 0)).toBe(2);
+  });
+});
+
+describe('overview throughputDaily', () => {
+  it('buckets completions per UTC day: 7 zero-filled days, today partial, old ones ignored, absent in summary', () => {
+    at('2026-03-10T08:00:00Z'); // 8 days before "today"
+    const p = svc.projects.create({ name: 'alpha' }).id;
+    const old = svc.tasks.create({ projectId: p, title: 'old' });
+    const yest = svc.tasks.create({ projectId: p, title: 'yesterday' });
+    const today = svc.tasks.create({ projectId: p, title: 'today' });
+    svc.tasks.update(old.id, { status: 'done' });
+    at('2026-03-17T23:30:00Z');
+    svc.tasks.update(yest.id, { status: 'done' });
+    at('2026-03-18T01:00:00Z');
+    svc.tasks.update(today.id, { status: 'done' });
+    at('2026-03-18T12:00:00Z');
+
+    const o = svc.overview.get();
+    expect(OverviewSchema.parse(o)).toEqual(o);
+    const d = o.throughputDaily!;
+    expect(d.map((x) => x.date)).toEqual([
+      '2026-03-12', '2026-03-13', '2026-03-14', '2026-03-15', '2026-03-16', '2026-03-17', '2026-03-18',
+    ]);
+    expect(d.map((x) => x.completed)).toEqual([0, 0, 0, 0, 0, 1, 1]);
+    expect(d.map((x) => x.partial)).toEqual([false, false, false, false, false, false, true]);
+    expect(summarizeOverview(o)).not.toHaveProperty('throughputDaily');
   });
 });

@@ -91,6 +91,20 @@ describe('access service', () => {
     expect(svc.access.get(ghost.id).members).toEqual([]);
   });
 
+  it('projects.list memberCount counts only members whose user is active', () => {
+    const a = mkUser('Ann');
+    const b = mkUser('Ben');
+    const p = svc.projects.create({ name: 'counted' });
+    const empty = svc.projects.create({ name: 'empty' });
+    svc.access.addMember(p.id, a.id, 'owner');
+    svc.access.addMember(p.id, b.id, 'member');
+    const count = (id: string) => svc.projects.list().find((x) => x.id === id)?.memberCount;
+    expect(count(p.id)).toBe(2);
+    expect(count(empty.id)).toBe(0);
+    svc.users.update(b.id, { active: false });
+    expect(count(p.id)).toBe(1);
+  });
+
   it('visibility matrix across principals', () => {
     const { owner, member, outsider, admin, viewer, project, open } = restrictedSetup();
     const sees = (u: User | null) =>

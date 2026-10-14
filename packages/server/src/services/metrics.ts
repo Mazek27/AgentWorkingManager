@@ -385,6 +385,7 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
   // ---- totals + completion credit ----
   const statusMs = zeroMs();
   const cycles: number[] = [];
+  const leads: number[] = [];
   const credit = new Map<string, { actor: Actor; tasks: number; subtasks: number }>();
   const keyOf = actorKey;
   const creditFor = (actor: Actor) => {
@@ -401,6 +402,8 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
     tasksCompleted++;
     creditFor(tr.doneBy!).tasks++;
     if (tr.firstInProgressAt !== null && tr.firstInProgressAt <= tr.doneAt!) cycles.push(tr.doneAt! - tr.firstInProgressAt);
+    const createdAt = dbTasks.get(tr.id)?.createdAt;
+    if (createdAt !== undefined && Date.parse(createdAt) <= tr.doneAt!) leads.push(tr.doneAt! - Date.parse(createdAt));
   }
   for (const tr of subTracks.values()) {
     if (!completedInWindow(tr)) continue;
@@ -513,6 +516,13 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
         medianMs: cycles.length > 0 ? median(cycles) : null,
         avgMs: cycles.length > 0 ? Math.round(cycles.reduce((a, b) => a + b, 0) / cycles.length) : null,
       },
+      leadMs: {
+        count: leads.length,
+        medianMs: leads.length > 0 ? median(leads) : null,
+        avgMs: leads.length > 0 ? Math.round(leads.reduce((a, b) => a + b, 0) / leads.length) : null,
+      },
+      // Current count (not replayed to `to`): live, non-archived tasks in progress.
+      wip: input.tasks.filter((t) => t.status === 'in_progress' && !t.archivedAt).length,
       taskCount: visibleTasks.length,
     },
     tasks: listed,
@@ -636,13 +646,24 @@ function computeEstimates(input: MetricsInput, completed: Track[]): ProjectMetri
   };
 }
 
-type EffortGroup = Omit<StepEffort, 'avgSeconds' | 'avgInputTokens' | 'avgOutputTokens'> & {
+type EffortGroup = Omit<StepEffort, 'avgSeconds' | 'avgInputTokens' | 'avgOutputTokens' | 'model'> & {
   latestAt: string;
+  /** Entries per model (key = model) with the latest measuredAt of each, for `StepEffort.model`. */
+  models: Map<string, { n: number; at: string }>;
   inputTokens: number[];
   outputTokens: number[];
 };
 
 const avg = (values: number[]): number | null => (values.length > 0 ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null);
+
+/** Most used model of a group; ties go to the most recently measured; null when no entry has a model. */
+function topModel(g: EffortGroup): string | null {
+  let best: [string, { n: number; at: string }] | null = null;
+  for (const entry of g.models) {
+    if (!best || entry[1].n > best[1].n || (entry[1].n === best[1].n && entry[1].at > best[1].at)) best = entry;
+  }
+  return best ? best[0] : null;
+}
 
 /** Final averages of a group (seconds over every entry, tokens over the entries that have them). */
 function averages(g: EffortGroup): Pick<StepEffort, 'count' | 'totalSeconds' | 'avgSeconds' | 'avgInputTokens' | 'avgOutputTokens'> {
@@ -675,8 +696,15 @@ export function computeEffort(
     g.totalSeconds += e.seconds;
     if (e.inputTokens !== undefined) g.inputTokens.push(e.inputTokens);
     if (e.outputTokens !== undefined) g.outputTokens.push(e.outputTokens);
+    if (e.model) {
+      const m = g.models.get(e.model);
+      if (m) {
+        m.n++;
+        if (e.measuredAt > m.at) m.at = e.measuredAt;
+      } else g.models.set(e.model, { n: 1, at: e.measuredAt });
+    }
   };
-  const empty = (title: string, latestAt: string): EffortGroup => ({ title, latestAt, count: 0, totalSeconds: 0, inputTokens: [], outputTokens: [] });
+  const empty = (title: string, latestAt: string): EffortGroup => ({ title, latestAt, count: 0, totalSeconds: 0, inputTokens: [], outputTokens: [], models: new Map() });
   for (const sub of subs) {
     const e = sub.effort;
     if (!e) continue;
@@ -709,7 +737,7 @@ export function computeEffort(
   const names = new Map(agentRows.map((a) => [a.id, a.name]));
   return {
     steps: [...steps.values()]
-      .map((g): StepEffort => ({ title: g.title, ...averages(g) }))
+      .map((g): StepEffort => ({ title: g.title, ...averages(g), model: topModel(g) }))
       .sort((a, b) => b.totalSeconds - a.totalSeconds || a.title.localeCompare(b.title))
       .slice(0, METRICS_EFFORT_STEPS_MAX),
     agents: [...byAgent.values()]

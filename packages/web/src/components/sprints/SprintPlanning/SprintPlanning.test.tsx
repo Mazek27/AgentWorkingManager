@@ -67,6 +67,24 @@ describe('SprintPlanning', () => {
     expect(html).toContain('est S');
   });
 
+  it('shows the capacity next to the planned hours, amber when exceeded', () => {
+    const data = (est: 'S' | 'XL') => ({
+      data: [
+        [planKey('none', BACKLOG_STATUSES), []],
+        [planKey('s1', []), [task('t2', 'Fix login', { estimate: est })]],
+      ] as never,
+    });
+    const ok = renderStatic(<SprintPlanning projectId="p1" sprints={[sprint({ capacityHours: 40 })]} />, data('S'));
+    expect(ok).toContain('Planned: 30m of 40h');
+    expect(ok).not.toContain('--color-amber-ring');
+    const over = renderStatic(<SprintPlanning projectId="p1" sprints={[sprint({ capacityHours: 1 })]} />, data('XL'));
+    expect(over).toContain(' of 1h');
+    expect(over).toContain('--color-amber-ring');
+    const none = renderStatic(<SprintPlanning projectId="p1" sprints={[sprint({ capacityHours: null })]} />, data('S'));
+    expect(none).toContain('Planned: 30m');
+    expect(none).not.toContain(' of ');
+  });
+
   it('without a sprint the add buttons are disabled and a hint is shown', () => {
     const html = renderStatic(<SprintPlanning projectId="p1" sprints={[sprint({ state: 'completed' })]} />, {
       data: [[planKey('none', BACKLOG_STATUSES), [task('t1', 'Write docs')]]],
