@@ -6,7 +6,7 @@ import { keys } from '@/api/keys';
 
 /**
  * Previous versions of the task's notes, or of one subtask's (CONTRACT "Notes history"), newest first. Lazy:
- * fetched only while `enabled` (History panel open); task / subtask SSE events refresh it.
+ * fetched only while `enabled` (History panel open); task / subtask live events refresh it.
  */
 export function useNoteVersions(taskId: string, subtaskId: string | undefined, enabled: boolean) {
   return useQuery({

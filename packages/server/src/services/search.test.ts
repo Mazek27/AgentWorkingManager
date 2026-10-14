@@ -224,6 +224,7 @@ describe('search kinds filter and dates', () => {
     for (const h of res.results) {
       expect(h.date, h.kind).toMatch(/^\d{4}-\d\d-\d\dT/);
       expect(h.score).toBeUndefined();
+      expect(h.cosine).toBeUndefined();
     }
   });
 });
@@ -313,6 +314,15 @@ describe('hybrid search', () => {
     const score = (i: number) => res.results[i]!.score!;
     expect(score(handoff) / SEMANTIC_FAR_WEIGHT).toBeGreaterThan(score(note)); // without the gate it would rank above the answer
     expect(score(msg)).toBeGreaterThan(KIND_WEIGHTS.message * SEMANTIC_FAR_WEIGHT / (RRF_K + 1)); // unknown vector: not far
+    // Each hit with a vector carries its query cosine (KNN and bm25 candidates alike); the unembedded one has none.
+    const cos = (i: number) => res.results[i]!.cosine;
+    expect(cos(note)).toBeCloseTo(1);
+    expect(cos(handoff)).toBeCloseTo(0.5);
+    expect(cos(lit)).toBeCloseTo(0.5);
+    expect(cos(msg)).toBeUndefined();
+    const known = res.results.map((h) => h.cosine).filter((c): c is number => typeof c === 'number');
+    for (const c of known) expect(Math.abs(c)).toBeLessThanOrEqual(1 + 1e-6);
+    expect(Math.max(...known)).toBe(cos(note)); // the target is the nearest
     const scores = res.results.map((h) => h.score!);
     expect([...scores].sort((a, b) => b - a)).toEqual(scores);
   });
@@ -341,6 +351,8 @@ describe('hybrid search', () => {
     const exact = await hybrid(key);
     expect(exact.results[0]).toMatchObject({ kind: 'task', id: mine.id });
     expect(exact.results[0]!.score).toBeUndefined();
+    expect(exact.results[0]!.cosine).toBeUndefined();
+    expect(all.results.map((h) => h.cosine)).toEqual([expect.closeTo(1), expect.closeTo(0.9 / Math.hypot(0.9, 0.1)), expect.closeTo(Math.SQRT1_2)]);
     expect(exact.results.filter((h) => h.id === mine.id && h.kind === 'task')).toHaveLength(1);
     expect((await hybrid(key, { limit: 1 })).results).toHaveLength(1);
   });

@@ -2096,15 +2096,49 @@ export const TEMPLATE_NAMES_SHOWN_MAX = 10;
 
 /** Template name: free text, trimmed; unique per project case-insensitively. */
 export const TemplateName = z.string().trim().min(1).max(50);
-/** Ordered step titles (copied into subtasks when a task is created from the template). */
-export const TemplateSteps = z.array(z.string().trim().min(1).max(300)).min(1).max(TEMPLATE_STEPS_MAX);
+/** Template step title: trimmed, 1..300 characters. */
+export const TemplateStepTitle = z.string().trim().min(1).max(300);
+
+/** A stored template step: its title plus the estimate and model (null = none) copied onto the created subtask. */
+export const TemplateStepSchema = z.object({
+  title: z.string(),
+  estimate: EstimateSchema.nullable(),
+  model: SubtaskModel.nullable(),
+});
+export type TemplateStep = z.infer<typeof TemplateStepSchema>;
+
+/**
+ * A template step in an input: its title, or `{title, estimate?, model?}` (like a create_task subtask). `null`
+ * estimate / model is accepted so a stored `TemplateStep` round-trips as input.
+ */
+export const TemplateStepSpec = z.union([
+  TemplateStepTitle,
+  z.object({
+    title: TemplateStepTitle,
+    estimate: EstimateSchema.nullable().optional(),
+    model: SubtaskModel.nullable().optional(),
+  }),
+]);
+export type TemplateStepSpec = z.infer<typeof TemplateStepSpec>;
+
+/** Normalises an input step to a stored `TemplateStep` (missing estimate / model = null). */
+export const templateStepOf = (spec: TemplateStepSpec): TemplateStep =>
+  typeof spec === 'string'
+    ? { title: spec, estimate: null, model: null }
+    : { title: spec.title, estimate: spec.estimate ?? null, model: spec.model ?? null };
+
+/** Ordered steps (copied into subtasks, with their estimate and model, when a task is created from the template). */
+export const TemplateSteps = z.array(TemplateStepSpec).min(1).max(TEMPLATE_STEPS_MAX);
 
 export const TaskTemplateSchema = z.object({
   id: Id,
   projectId: Id,
   name: z.string(),
   description: z.string().nullable(),
+  /** Step titles, in order (kept for older clients; `steps` carries the same steps with estimate and model). */
   subtasks: z.array(z.string()),
+  /** The steps with their estimate and model; same order and length as `subtasks`. */
+  steps: z.array(TemplateStepSchema),
   /** Names of the labels added to tasks created from the template (labels deleted since are left out). */
   labels: z.array(z.string()),
   /** Markdown description copied into tasks created from the template; null = none. */
@@ -3435,6 +3469,9 @@ export const ListTasksInput = z.object({
     .describe(
       'Custom field filter {"<field name>": <expr>} (ANDed, names any case): "none" | "any"; choice: option name or [names]; boolean: true | false; number / date: "min..max" (or an exact number / "YYYY-MM-DD").',
     ),
+  sprint: SprintRef.optional().describe(
+    'Only tasks of this sprint (by name, case-insensitive), "active" for the active sprint, or "none" for the backlog (tasks in no sprint).',
+  ),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -5679,6 +5716,8 @@ export const WsServerMessageSchema = z.discriminatedUnion('type', [
     /** Latest seq at connect time. */
     seq: z.number().int().nonnegative(),
     serverVersion: z.string(),
+    /** `reads`: this socket serves `req` (GET reads). Absent on older servers: reads stay on REST. */
+    features: z.object({ reads: z.boolean().optional() }).optional(),
   }),
   z.object({
     type: z.literal('event'),
@@ -6624,6 +6663,11 @@ export const SearchHitSchema = z.object({
   date: z.string().nullish(),
   /** Fused relevance score (higher = better) of a `hybrid` hit; absent in `fts` mode and on exact key / id hits. */
   score: z.number().nullish(),
+  /**
+   * Query cosine similarity (1 - cosine distance of the query embedding) of a `hybrid` hit; absent in `fts` mode, on
+   * exact key / id hits and on docs without a vector yet.
+   */
+  cosine: z.number().nullish(),
 });
 export type SearchHit = z.infer<typeof SearchHitSchema>;
 
