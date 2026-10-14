@@ -23,21 +23,17 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 type TemplateRow = typeof taskTemplates.$inferSelect;
 
 /**
- * The steps of a row (expand/contract, migration 0063): the stored `steps` while its titles equal `subtasks` exactly;
- * otherwise (NULL = an old server's insert, diverging titles = an old server's update, which writes `subtasks` only)
- * derived from `subtasks`, each title keeping the estimate / model of a stored step at the same index with the same
- * title, else nulls.
+ * The steps of a row: `steps` is the source of truth since migration 0064 (which backfilled it from `subtasks` before
+ * this server serves). A NULL `steps` (cannot happen after 0064) reads as no steps; `subtasks` is never read.
  */
-export function effectiveSteps(row: Pick<TemplateRow, 'subtasks' | 'steps'>): TemplateStep[] {
-  const stored = Array.isArray(row.steps) ? row.steps : null;
-  if (stored && sameSteps(stored.map((s) => s.title), row.subtasks)) return stored.map(templateStepOf);
-  return row.subtasks.map((title, i) => {
-    const at = stored?.[i];
-    return at && at.title === title ? templateStepOf(at) : { title, estimate: null, model: null };
-  });
-}
+const rowSteps = (row: Pick<TemplateRow, 'steps'>): TemplateStep[] =>
+  Array.isArray(row.steps) ? row.steps.map(templateStepOf) : [];
 
-/** The columns written for input steps: the titles (`subtasks`, still read by an old server) and the full `steps`. */
+/**
+ * The columns written for input steps: the full `steps` (read) and their titles in `subtasks`, written only because
+ * that column is NOT NULL and the previous colour (a 0063 server) still reads it during a blue/green deploy, until the
+ * planned column drop.
+ */
 const stepColumns = (specs: TemplateStepSpec[]): { subtasks: string[]; steps: TemplateStep[] } => {
   const steps = specs.map(templateStepOf);
   return { subtasks: steps.map((s) => s.title), steps };
@@ -89,7 +85,8 @@ export function createTemplatesService(
 
   const toTemplate = (row: TemplateRow, names = labelNamesById(row.projectId)): TaskTemplate => {
     const { labelIds: _ids, steps: _steps, ...rest } = row;
-    const steps = effectiveSteps(row);
+    const steps = rowSteps(row);
+    // `subtasks` (the titles) is derived from the steps, kept on the wire for older clients.
     return { ...rest, subtasks: steps.map((s) => s.title), steps, labels: liveLabelIds(row, names)
         .map((id) => names.get(id)!)
         .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0)),
@@ -171,7 +168,7 @@ export function createTemplatesService(
         projectId,
         agentId: actor?.agentId,
         type: 'template.created',
-        payload: { name: row.name, stepCount: row.subtasks.length },
+        payload: { name: row.name, stepCount: rowSteps(row).length },
       });
       emit(projectId);
       return toTemplate(row);
@@ -193,7 +190,7 @@ export function createTemplatesService(
       if (input.subtasks !== undefined) {
         // Compares title + estimate + model, so a model-only change counts ('subtasks' in `changed`).
         const next = stepColumns(input.subtasks);
-        if (!sameRichSteps(next.steps, effectiveSteps(cur))) Object.assign(patch, next);
+        if (!sameRichSteps(next.steps, rowSteps(cur))) Object.assign(patch, next);
       }
       if (input.labels !== undefined) {
         const next = labelIdsFor(cur.projectId, input.labels);
