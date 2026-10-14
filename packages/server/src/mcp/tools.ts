@@ -83,9 +83,6 @@ import {
   SetFieldValueInput,
   type TaskRef,
   ESTIMATE_SIZES,
-  SUBTASK_MODELS,
-  subtaskSpecOf,
-  type SubtaskSpec,
   type Criterion,
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
@@ -104,6 +101,7 @@ import {
   taskResult,
   trim,
 } from './results.js';
+import { modelWarning, unmodelled } from '../services/model-warning.js';
 import { RECALL_CONTEXT_CHARS, relatedFor, toRecallHits } from './related.js';
 import type { McpServerOptions } from './server.js';
 
@@ -145,17 +143,6 @@ export function criteriaWarning(criteria: Pick<Criterion, 'text' | 'done'>[]): s
 }
 
 /**
- * Soft warning on a create / add / sync result when new steps have no `model` (never blocks), e.g.
- * `2 subtask(s) have no model (opus|sonnet|haiku): A; B. Set it with ...`. Undefined when none is missing.
- */
-export function modelWarning(titles: string[]): string | undefined {
-  if (titles.length === 0) return undefined;
-  return (
-    `${titles.length} subtask(s) have no model (${SUBTASK_MODELS.join('|')}): ${titles.join('; ')}. ` +
-    'Set it with update_subtask model so an orchestrator knows which model executes each step.'
-  );
-}
-/**
  * Added to the update_task result when an epic (a task with child tasks) is set done / in_review while children are
  * still open (never blocks), e.g. `2 child task(s) still open: #a 'T' (todo), #b 'U' (in_progress); the epic is done anyway.`
  * Lists at most 5. Undefined when none is open.
@@ -167,9 +154,6 @@ export function childrenWarning(open: TaskRef[]): string | undefined {
   return `${open.length} child task(s) still open: ${shown.join(', ')}${more}; the epic is done anyway.`;
 }
 /** Titles of the create-input steps without a `model`. */
-const unmodelled = (specs: SubtaskSpec[] | undefined): string[] =>
-  (specs ?? []).map(subtaskSpecOf).filter((s) => s.model === null).map((s) => s.title);
-
 const Id = z.string().min(1);
 /**
  * Formatting rule for free text agents write and the UI renders as Markdown (task description/notes,

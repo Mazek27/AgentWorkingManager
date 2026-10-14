@@ -26,6 +26,7 @@ import {
 } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { AGENT_HEADER, actorFrom } from '../actor.js';
+import { unmodelled, withModelWarning } from '../../services/model-warning.js';
 import { originalTimestamp } from '../original-time.js';
 import { parseBody, parseQuery } from '../validate.js';
 
@@ -39,7 +40,8 @@ export function taskRoutes(s: Services) {
     const { agentId: _ignored, ...input } = await parseBody(c, CreateTaskInput);
     s.access.assertProject(input.projectId);
     const actor = actorFrom(c, s);
-    return c.json(s.tasks.create({ ...input, ...(actor ? { agentId: actor.agentId } : {}) }, actor), 201);
+    const detail = s.tasks.create({ ...input, ...(actor ? { agentId: actor.agentId } : {}) }, actor);
+    return c.json({ ...detail, ...withModelWarning(unmodelled(input.subtasks)) }, 201);
   });
 
   /**
@@ -140,7 +142,12 @@ export function taskRoutes(s: Services) {
 
   app.put('/:id/subtasks/sync', async (c) => {
     const input = await parseBody(c, SyncSubtasksInput);
-    return c.json(s.subtasks.sync(taskId(c), input, actorFrom(c, s), { at: originalTimestamp(c) }));
+    const id = taskId(c);
+    const before = new Set(s.tasks.mustGet(id).subtasks.map((st) => st.id));
+    const detail = s.subtasks.sync(id, input, actorFrom(c, s), { at: originalTimestamp(c) });
+    // New steps (not there before the sync) that still have no model.
+    const created = detail.subtasks.filter((st) => !before.has(st.id) && st.model == null).map((st) => st.title);
+    return c.json({ ...detail, ...withModelWarning(created) });
   });
 
   /** Comments of the task, newest first (CONTRACT "Comments"). */
