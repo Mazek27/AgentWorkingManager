@@ -87,6 +87,19 @@ describe('PaletteResults alerts and agent rows', () => {
     expect(plain).not.toContain('needs input');
   });
 
+  it('takes the alert from the hit itself (overdue todo task, no overview map)', () => {
+    const h = hit({ taskStatus: 'todo', openQuestions: 0, orphaned: false, dueDate: '2020-01-01', assignedAgent: null });
+    const html = renderStatic(<PaletteResults groups={paletteGroups([], [h])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
+    expect(html).toContain('overdue');
+  });
+
+  it("prefers the hit's own alert data over the overview map", () => {
+    const task = { id: 't1', openQuestions: 3, orphaned: false, dueDate: null, status: 'in_progress', assignedAgent: null } as unknown as OverviewTask;
+    const h = hit({ openQuestions: 0, orphaned: false, dueDate: null, assignedAgent: null });
+    const html = renderStatic(<PaletteResults groups={paletteGroups([], [h])} alertTasks={new Map([['t1', task]])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
+    expect(html).not.toContain('needs input');
+  });
+
   it('renders an agent row with its name, dot and state word', () => {
     const agent = { id: 'a1', name: 'claude-code-cc0d5a', lastSeenAt: new Date().toISOString(), staleAt: null } as Agent;
     const html = renderStatic(<PaletteResults groups={paletteGroups([], [], [agent])} activeKey="agent:a1" onPick={() => {}} onHover={() => {}} />);
