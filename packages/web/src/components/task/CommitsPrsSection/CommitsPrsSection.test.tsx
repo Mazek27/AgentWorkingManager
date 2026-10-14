@@ -24,4 +24,29 @@ describe('CommitsPrsSection', () => {
     const html = renderStatic(<CommitsPrsSection task={{ ...base, commits: [], prs: [] } as unknown as TaskDetail} />);
     expect(html).toContain('No linked commits or pull requests.');
   });
+
+  const meta = (o: object) => ({ sha: 'abcdef1234567', subject: 'Fix the thing', author: 'Ann', authorLogin: null, committedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), source: 'github', fetchedAt: '2026-01-01T00:00:00.000Z', error: null, ...o });
+  const withMeta = (m: object[]) => ({ ...base, prs: [], commitMeta: m }) as unknown as TaskDetail;
+
+  it('shows subject, author and time when meta exists', () => {
+    const html = renderStatic(<CommitsPrsSection task={withMeta([meta({})])} />);
+    expect(html).toContain('data-tip="Fix the thing">Fix the thing</span>');
+    expect(html).toContain('Ann · 3h');
+  });
+
+  it('stays sha-only without meta, subject or with an error-only row', () => {
+    for (const m of [[], [meta({ subject: null, author: null, error: 'boom' })]]) {
+      const html = renderStatic(<CommitsPrsSection task={withMeta(m)} />);
+      expect(html).toContain('abcdef1<');
+      expect(html).not.toContain('boom');
+      expect(html).not.toContain('truncate');
+    }
+  });
+
+  it('finds meta by prefix and prefers authorLogin', () => {
+    const html = renderStatic(<CommitsPrsSection task={withMeta([meta({ sha: 'abcdef1', authorLogin: 'ann27', committedAt: null })])} />);
+    expect(html).toContain('Fix the thing');
+    expect(html).toContain('>ann27<');
+    expect(html).not.toContain('Ann');
+  });
 });

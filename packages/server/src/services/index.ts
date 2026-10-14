@@ -19,6 +19,7 @@ import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
 import { createMailService, type MailServiceConfig } from './mail.js';
 import { mailChannelAdapter } from './mail-channel.js';
+import { createCommitMetaService, type CommitMetaConfig } from './commit-meta.js';
 import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
@@ -113,6 +114,7 @@ export type {
 export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
+export type { CommitMetaConfig, CommitMetaPollResult, CommitMetaService } from './commit-meta.js';
 export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
 export type { WorkersService } from './workers.js';
 
@@ -140,6 +142,7 @@ export type ServicesConfig = AgentsConfig & {
   mail?: MailServiceConfig & { enabled?: boolean };
   /** Linked PR status poller (clock, log sink). */
   prStatus?: PrStatusConfig;
+  commitMeta?: CommitMetaConfig;
   /** Due-soon / overdue scanner (clock injectable for tests). */
   dueNotifications?: DueNotificationsConfig;
   /** Embeddings (CONTRACT "Search"): config (default from env `AWM_EMBED*`), client and clock injectable for tests. */
@@ -241,6 +244,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
   const prKeySync = createPrKeySyncService(ctx, { agents, projects, tasks }, githubClient, githubRateLimit);
   const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, githubRateLimit, config.prStatus);
+  const commitMetaJob = createCommitMetaService(ctx, githubClient, githubRateLimit, config.commitMeta);
   return {
     projects,
     agents,
@@ -283,6 +287,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     githubRateLimit,
     prKeySync,
     prStatus,
+    commitMeta: commitMetaJob,
     users,
     access,
     invites,
