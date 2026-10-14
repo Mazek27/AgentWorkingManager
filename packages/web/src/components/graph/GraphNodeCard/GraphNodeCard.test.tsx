@@ -43,6 +43,15 @@ describe('GraphNodeCard', () => {
     expect(keyed).toContain('aria-label="AWM-7 Keyed (To do)"');
   });
 
+  it('shows the amber "no handoff" chip on a done node without a handoff summary and names it in the link', () => {
+    const html = render(node({ status: 'done', hasHandoff: false }));
+    expect(html).toMatch(/<span data-chips=""[^>]*>.*no handoff/);
+    expect(html).toContain('data-tip="Done without a handoff summary"');
+    expect(html).toContain('aria-label="#a1 Task a1 (Done), no handoff"');
+    expect(render(node({ status: 'done', hasHandoff: true }))).not.toContain('no handoff');
+    expect(render(node({ status: 'in_progress', hasHandoff: false }))).not.toContain('no handoff');
+  });
+
   it('links to the open question when the task needs input', () => {
     expect(render(node({ openQuestions: 1 }))).toContain('href="/projects/p1/tasks/a1?focus=question"');
   });
