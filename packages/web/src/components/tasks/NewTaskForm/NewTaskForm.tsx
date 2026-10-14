@@ -8,6 +8,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
+import { TemplatePreview } from '@/components/tasks/TemplatePreview';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
@@ -126,28 +127,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
           />
         </FormField>
       )}
-      {template && (
-        <div className="-mt-1 space-y-1 text-xs text-muted" data-testid="template-preview">
-          {template.description && <p>{template.description}</p>}
-          {template.labels && template.labels.length > 0 && <p>Adds labels: {template.labels.join(', ')}</p>}
-          {template.criteria && template.criteria.length > 0 && (
-            <div>
-              <p>Adds {countLabel(template.criteria.length, 'acceptance criterion', 'acceptance criteria')}:</p>
-              <ul className="ml-4 list-disc">
-                {template.criteria.map((c, i) => (
-                  <li key={i}>{c}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <p>Adds {countLabel(template.subtasks.length, 'template step')} after your subtasks:</p>
-          <ol className="ml-4 list-decimal">
-            {template.subtasks.map((step, i) => (
-              <li key={i}>{step}</li>
-            ))}
-          </ol>
-        </div>
-      )}
+      {template && <TemplatePreview template={template} />}
       <FormField id="t-desc" label="Description">
         <Textarea id="t-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
       </FormField>
