@@ -22,7 +22,7 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 /** A task_templates row: label ids internally (rename-safe), names on the wire. */
 type TemplateRow = typeof taskTemplates.$inferSelect;
 
-/** The steps of a row: `steps` is the only step storage since migration 0065 (NOT NULL; defensive against bad JSON). */
+/** The steps of a row: `steps` is the only step storage since migration 0066 (NOT NULL; defensive against bad JSON). */
 const rowSteps = (row: Pick<TemplateRow, 'steps'>): TemplateStep[] =>
   Array.isArray(row.steps) ? row.steps.map(templateStepOf) : [];
 

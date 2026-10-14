@@ -132,7 +132,7 @@ export const taskTemplates = sqliteTable(
     name: text('name').notNull(),
     description: text('description'),
     /**
-     * The steps with estimate and model (JSON TemplateStep[]): the only step storage since migration 0065 (which
+     * The steps with estimate and model (JSON TemplateStep[]): the only step storage since migration 0066 (which
      * dropped the old `subtasks` titles column); NOT NULL, default `[]`.
      */
     steps: text('steps', { mode: 'json' }).$type<TemplateStep[]>().notNull().$defaultFn(() => []),
@@ -196,6 +196,8 @@ export const sprints = sqliteTable(
     completedAt: text('completed_at'),
     /** Stats snapshot taken at completion (JSON SprintCompletedStats); null until completed. */
     completedStats: text('completed_stats', { mode: 'json' }).$type<SprintCompletedStats>(),
+    /** Planned capacity in hours; null = unset. */
+    capacityHours: real('capacity_hours'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

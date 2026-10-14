@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/Button';
 import { SectionCard } from '@/components/common/SectionCard';
 import { MetricsRow } from '@/components/metrics/MetricsRow';
 import { avgTokensText, formatDuration } from '@/lib/tasks/effort';
+import { ModelChip } from '@/components/common/ModelChip';
 import { EffortTable } from './EffortTable';
 import { ModelEffortTable } from './ModelEffortTable';
 
 /**
  * "Effort per step" card (CONTRACT "Subtask effort"): a row per step (normalised subtask title) `title · avg time · avg
- * tokens` (input + output, `–` when unknown). `StepEffort` carries no model, so there is no model chip. The per-agent and
+ * tokens` (input + output, `–` when unknown). A step with a `model` gets a model chip before the numbers. The per-agent and
  * per-model tables sit behind a disclosure.
  */
 export function StepEffortCard({ effort }: { effort: ProjectMetrics['effort'] }) {
@@ -27,6 +28,7 @@ export function StepEffortCard({ effort }: { effort: ProjectMetrics['effort'] })
               const tokens = s.avgInputTokens === null && s.avgOutputTokens === null ? null : (s.avgInputTokens ?? 0) + (s.avgOutputTokens ?? 0);
               return (
                 <MetricsRow key={s.title} title={s.title}>
+                  {typeof s.model === 'string' && <ModelChip model={s.model} className="shrink-0" />}
                   <span className="min-w-14 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">{formatDuration(s.avgSeconds)}</span>
                   <span className="min-w-14 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">{tokens === null ? '–' : avgTokensText(tokens)}</span>
                 </MetricsRow>

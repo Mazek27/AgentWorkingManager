@@ -337,7 +337,7 @@ function backfillTemplateSteps(sqlite: BetterSqlite3.Database): void {
   }
 }
 
-/** The columns of `task_templates` kept by migration 0065, in table order (every column but `subtasks`). */
+/** The columns of `task_templates` kept by migration 0066, in table order (every column but `subtasks`). */
 const TEMPLATE_COLUMNS_V2 = [
   'id',
   'project_id',
@@ -354,7 +354,7 @@ const TEMPLATE_COLUMNS_V2 = [
 ] as const;
 
 /**
- * Migration 0065: rebuilds `task_templates` without `subtasks` and with `steps TEXT NOT NULL DEFAULT '[]'`. First runs
+ * Migration 0066: rebuilds `task_templates` without `subtasks` and with `steps TEXT NOT NULL DEFAULT '[]'`. First runs
  * the 0064 backfill again (a DB that skipped it, or a row an old colour wrote since), then writes `'[]'` to any row
  * whose `steps` is still not a JSON array (its `subtasks` were unusable too), so the NOT NULL copy cannot fail. The new
  * table is written out explicitly (constraints, defaults and the projects FK as before, minus `subtasks`); rows are
@@ -1536,6 +1536,14 @@ ALTER TABLE task_templates ADD COLUMN steps TEXT;
     },
   },
   {
+    // Sprint capacity (CONTRACT "Sprints"): planned capacity in hours; NULL = unset. Additive (expand-safe): a nullable
+    // column that an old server ignores (its inserts leave it NULL).
+    id: '0065_sprint_capacity',
+    sql: `
+ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
+`,
+  },
+  {
     // Drop template subtasks (CONTRACT "Task templates"): the final contract step of 0063 / 0064. `task_templates` is
     // rebuilt without `subtasks` and with `steps TEXT NOT NULL DEFAULT '[]'` (SQLite cannot drop a NOT NULL column in
     // place); rows, the other columns byte for byte, the unique (project_id, name) index and `schedules.template_id`
@@ -1544,7 +1552,7 @@ ALTER TABLE task_templates ADD COLUMN steps TEXT;
     // this migration still writes `subtasks`, so its inserts fail on the new table. Needs a planned stop/start deploy
     // (the old colour must not run on the migrated DB, and a rollback to an older image is not possible without a
     // backup restore). Idempotent: a DB without `subtasks` is left as it is.
-    id: '0065_template_drop_subtasks',
+    id: '0066_template_drop_subtasks',
     sql: '',
     run: dropTemplateSubtasks,
     foreignKeysOff: true,
