@@ -357,6 +357,27 @@ describe('GitHub client: pull requests and checks', () => {
     expect(await c.getChecks('octo/demo', 'abc123')).toBe('none');
   });
 
+  it('getCommit maps subject (first line, max 300), author, login and date; 404 names the commit', async () => {
+    const f = fakeFetch(
+      () =>
+        jsonRes({
+          sha: 'ABCDEF1234567890abcdef1234567890abcdef12',
+          commit: { message: `${'x'.repeat(400)}\n\nbody`, author: { name: 'Ann', date: '2026-10-01T10:00:00Z' } },
+          author: { login: 'ann' },
+        }),
+      () => jsonRes({ sha: 'a'.repeat(40), commit: { message: 'm', author: { name: 'Bob', date: '2026-10-02T10:00:00Z' } }, author: null }),
+      () => jsonRes({ message: 'No commit found' }, 404),
+      () => jsonRes({ message: 'No commit found for SHA' }, 422),
+    );
+    const c = client({ fetch: f.fetch });
+    const a = await c.getCommit('octo/demo', 'abcdef1');
+    expect(f.calls[0]!.url).toBe('https://api.github.com/repos/octo/demo/commits/abcdef1');
+    expect(a).toEqual({ sha: 'abcdef1234567890abcdef1234567890abcdef12', subject: 'x'.repeat(300), author: 'Ann', authorLogin: 'ann', committedAt: '2026-10-01T10:00:00Z' });
+    expect(await c.getCommit('octo/demo', 'aaaa')).toMatchObject({ subject: 'm', authorLogin: null });
+    await expect(c.getCommit('octo/demo', 'bbbb')).rejects.toMatchObject({ code: 'not_found' });
+    await expect(c.getCommit('octo/demo', 'cccc')).rejects.toMatchObject({ code: 'invalid' });
+  });
+
   it('getPullRequest without a token is a 503 and makes no request', async () => {
     const f = fakeFetch(() => jsonRes(pull(1)));
     const c = createGitHubClient({ fetch: f.fetch, env: {}, ghToken: async () => null });

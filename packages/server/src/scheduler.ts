@@ -1,4 +1,4 @@
-import type { DigestService, DueNotificationsService, PrKeySyncService, PrStatusService, ReviewService, SchedulesService } from './services/index.js';
+import type { CommitMetaService, DigestService, DueNotificationsService, PrKeySyncService, PrStatusService, ReviewService, SchedulesService } from './services/index.js';
 
 export const SCHEDULER_INTERVAL_MS = 60_000;
 
@@ -226,6 +226,39 @@ export function prStatusJob(prStatus: Pick<PrStatusService, 'refreshDue'>, opts:
       abort.abort();
     },
     /** Resolves once the round in flight (if any) has finished (tests, shutdown). */
+    async idle() {
+      await running;
+    },
+  };
+}
+
+/**
+ * The commit-metadata fallback job (CONTRACT "Commit metadata"): starts one `commitMeta.refreshDue` round per tick in the
+ * background; a tick while the previous round is still running does nothing.
+ */
+export function commitMetaJob(commitMeta: Pick<CommitMetaService, 'refreshDue'>, opts: PrStatusJobOptions = {}): SchedulerJob & { idle(): Promise<void> } {
+  const log = opts.log ?? ((message: string) => console.log(message));
+  const onError = opts.onError ?? ((message: string, err: unknown) => console.error(message, err));
+  let running: Promise<void> | null = null;
+  let abort = new AbortController();
+  return {
+    name: 'commit-meta',
+    run(now) {
+      if (running) return;
+      if (abort.signal.aborted) abort = new AbortController();
+      running = commitMeta
+        .refreshDue(now, { signal: abort.signal })
+        .then((r) => {
+          if (r.fetched > 0) log(`[awm] fetched metadata of ${r.fetched} linked commit(s)`);
+        })
+        .catch((err: unknown) => onError('[awm] commit metadata fetch failed', err))
+        .finally(() => {
+          running = null;
+        });
+    },
+    stop() {
+      abort.abort();
+    },
     async idle() {
       await running;
     },

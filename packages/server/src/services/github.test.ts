@@ -75,6 +75,9 @@ function fakeGitHub(repo = 'octo/demo') {
     getPullRequest: vi.fn(async () => {
       throw new GitHubError('not used here', 'upstream');
     }),
+    getCommit: vi.fn(async () => {
+      throw new GitHubError('not used here', 'upstream');
+    }),
     getChecks: vi.fn(async () => 'none' as const),
   };
   return { client, add, created, state };
