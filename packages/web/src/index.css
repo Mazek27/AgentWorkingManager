@@ -53,6 +53,8 @@
   --awm-red-bg: #fdeff0;
   --awm-red-border: #f3c4c8;
   --awm-red-button: #e3a1a8;
+  /* Fill under white text (solid P0 chip, P0 stripe): >= 4.5:1 with #fff in both themes. */
+  --awm-red-solid: #c4343f;
   --awm-primary-btn: #16181d;
   --awm-primary-btn-fg: #ffffff;
   /* Label palette hues without an AWM tone (the other six reuse chip/red/amber/green/accent/purple). */
@@ -123,6 +125,8 @@
   --awm-red-bg: #3a1418;
   --awm-red-border: #5c2229;
   --awm-red-button: #7a2e36;
+  /* --awm-red (#e05a64) is only 3.61:1 under white text; this one is 5.06:1. */
+  --awm-red-solid: #c83a45;
   --awm-primary-btn: #e8eaee;
   --awm-primary-btn-fg: #16181d;
   --awm-label-orange-bg: #3a2212;
@@ -209,6 +213,7 @@
   --color-red-bg: var(--awm-red-bg);
   --color-red-border: var(--awm-red-border);
   --color-red-button: var(--awm-red-button);
+  --color-red-solid: var(--awm-red-solid);
 
   /* Label palette (lib/labels.ts LABEL_COLOR_CLASSES): the hues without an AWM tone */
   --color-label-orange-bg: var(--awm-label-orange-bg);

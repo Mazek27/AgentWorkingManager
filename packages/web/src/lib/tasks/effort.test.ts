@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Effort } from '@awm/shared';
 import { absoluteTime } from '@/lib/format';
-import { avgTokensText, effortChipText, effortRanOn, effortTip, formatDuration, formatTokens, hasTokens, modelLabel } from './effort';
+import { formatMinutes } from '@awm/shared';
+import { avgTokensText, effortChipText, effortRanOn, effortTip, formatDuration, formatEffortTime, formatTokens, hasTokens, modelLabel } from './effort';
 
 const effort = (over: Partial<Effort> = {}): Effort => ({
   seconds: 754,
@@ -23,6 +24,22 @@ describe('formatDuration', () => {
   });
 });
 
+describe('formatEffortTime', () => {
+  it('uses the compact estimate format (formatMinutes), seconds under a minute', () => {
+    expect(formatEffortTime(0)).toBe('0s');
+    expect(formatEffortTime(45)).toBe('45s');
+    expect(formatEffortTime(12 * 60 + 59)).toBe('12m');
+    expect(formatEffortTime(2 * 3600 + 13 * 60 + 40)).toBe('2h13');
+    expect(formatEffortTime(90 * 60)).toBe('1h30');
+    expect(formatEffortTime(2 * 3600)).toBe('2h');
+    expect(formatEffortTime(-5)).toBe('0s');
+  });
+
+  it('matches the estimate actual of the same minutes (one format per subtask row)', () => {
+    for (const min of [1, 59, 60, 90, 133, 1440]) expect(formatEffortTime(min * 60)).toBe(formatMinutes(min));
+  });
+});
+
 describe('formatTokens', () => {
   it('plain under 1000, k with one decimal under 10k, whole k, then M', () => {
     expect(formatTokens(950)).toBe('950');
@@ -40,6 +57,7 @@ describe('effort labels', () => {
   it('chip: time plus input + output tokens; time only without tokens', () => {
     expect(effortChipText(effort({ inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000 }))).toBe('12m · 34k');
     expect(effortChipText(effort())).toBe('12m');
+    expect(effortChipText(effort({ seconds: 2 * 3600 + 13 * 60, inputTokens: 300_000, outputTokens: 42_000 }))).toBe('2h13 · 342k');
     expect(hasTokens(effort({ outputTokens: 0 }))).toBe(true);
     expect(hasTokens(effort())).toBe(false);
   });

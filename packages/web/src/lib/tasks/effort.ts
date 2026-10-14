@@ -1,4 +1,4 @@
-import type { Effort, SubtaskModel } from '@awm/shared';
+import { formatMinutes, type Effort, type SubtaskModel } from '@awm/shared';
 import { absoluteTime } from '@/lib/format';
 import { modelTier } from '@/lib/tasks/models';
 
@@ -30,9 +30,18 @@ export function formatTokens(n: number): string {
 export const hasTokens = (e: Pick<Effort, 'inputTokens' | 'outputTokens' | 'cacheReadTokens'>): boolean =>
   e.inputTokens !== undefined || e.outputTokens !== undefined || e.cacheReadTokens !== undefined;
 
+/**
+ * Measured time in the compact form of the estimate chip (`formatMinutes`: `45s`, `12m`, `2h13`, `2h`), so one subtask
+ * row shows one duration format (`est M · 2h13` next to `2h13 · 342k`). Whole minutes, rounded down.
+ */
+export function formatEffortTime(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return s < 60 ? `${s}s` : formatMinutes(Math.floor(s / 60));
+}
+
 /** Chip text: `12m · 34k` (input + output tokens; cache reads only in the tooltip), or just the time. */
 export function effortChipText(e: Effort): string {
-  const time = formatDuration(e.seconds);
+  const time = formatEffortTime(e.seconds);
   return hasTokens(e) ? `${time} · ${formatTokens((e.inputTokens ?? 0) + (e.outputTokens ?? 0))}` : time;
 }
 

@@ -19,7 +19,7 @@ describe('PRIORITY_STYLE', () => {
   it('labels every priority; p2 (normal) has neither stripe nor badge', () => {
     expect(PRIORITIES.map((p) => PRIORITY_STYLE[p].label)).toEqual(['Urgent', 'High', 'Normal', 'Low']);
     expect(PRIORITIES.map((p) => PRIORITY_STYLE[p].short)).toEqual(['P0', 'P1', 'P2', 'P3']);
-    expect(PRIORITIES.map((p) => PRIORITY_STYLE[p].stripe)).toEqual(['bg-red', 'bg-amber', '', 'bg-dot-idle']);
+    expect(PRIORITIES.map((p) => PRIORITY_STYLE[p].stripe)).toEqual(['bg-red-solid', 'bg-amber', '', 'bg-dot-idle']);
     expect(PRIORITIES.map((p) => PRIORITY_STYLE[p].badge)).toEqual(['red', 'amber', null, 'neutral']);
   });
 
