@@ -3,6 +3,7 @@ import {
   AGENT_LIVE_WINDOW_MS,
   METRICS_THROUGHPUT_WEEKS_DEFAULT,
   OVERVIEW_GROUPS,
+  OVERVIEW_THROUGHPUT_DAYS,
   OVERVIEW_STATUSES,
   overviewGroupOf,
   type Overview,
@@ -12,7 +13,7 @@ import {
 } from '@awm/shared';
 import { agents, projects, questions, tasks } from '../db/schema.js';
 import type { VisibleProjects } from './access.js';
-import { computeThroughput, throughputSpanStart } from './throughput.js';
+import { computeDailyThroughput, computeThroughput, throughputSpanStart } from './throughput.js';
 import type { ServiceContext } from './context.js';
 import type { MilestonesService } from './milestones.js';
 import { queryTasks } from './task-queries.js';
@@ -120,8 +121,10 @@ export function createOverviewService(ctx: ServiceContext, deps: { milestones: M
         .map((r) => r.at);
       const throughput = computeThroughput(created, completed, METRICS_THROUGHPUT_WEEKS_DEFAULT, nowMs);
 
+      const throughputDaily = computeDailyThroughput(completed, OVERVIEW_THROUGHPUT_DAYS, nowMs);
+
       const atRiskMilestones = deps.milestones.atRisk(names, nowMs).filter((m) => sees(m.projectId));
-      return { throughput, atRiskMilestones, agents: overviewAgents, tasks: overviewTasks };
+      return { throughput, throughputDaily, atRiskMilestones, agents: overviewAgents, tasks: overviewTasks };
     })();
   }
 

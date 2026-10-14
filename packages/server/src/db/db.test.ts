@@ -148,11 +148,11 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT id, subtasks, steps FROM task_templates ORDER BY id').all()).toEqual(before);
   });
 
-  describe('0065_template_drop_subtasks', () => {
+  describe('0066_template_drop_subtasks', () => {
     const ts = '2026-01-01T00:00:00.000Z';
     const KEPT = 'id, project_id, name, description, created_at, updated_at, label_ids, task_description, criteria, priority, estimate';
-    const upTo0065 = MIGRATIONS.filter((m) => m.id < '0066');
-    const drop = MIGRATIONS.find((m) => m.id === '0065_template_drop_subtasks')!;
+    const upTo0066 = MIGRATIONS.filter((m) => m.id < '0067');
+    const drop = MIGRATIONS.find((m) => m.id === '0066_template_drop_subtasks')!;
 
     /** A DB at 0063 with a project, template rows of every shape (steps NULL for the ones an old server wrote) and a schedule. */
     function seedAt0063() {
@@ -187,7 +187,7 @@ describe('openDb / migrations', () => {
     it('rebuilds task_templates without subtasks and with steps NOT NULL; keeps rows, the unique index and schedule FKs; idempotent', () => {
       const sqlite = seedAt0063();
       expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0065'))).toEqual(['0064_template_steps_backfill']);
-      // An old colour's insert after 0064 (steps NULL again): 0065 derives it too.
+      // An old colour's insert after 0064 (steps NULL again): 0066 derives it too.
       sqlite
         .prepare(
           "INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES ('late', 'p', 'Late', '[\"Ship\"]', ?, ?)",
@@ -197,7 +197,7 @@ describe('openDb / migrations', () => {
       const richSteps = sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'rich'").pluck().get();
       const schedSteps = sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'sched'").pluck().get();
 
-      expect(runMigrations(sqlite, upTo0065)).toEqual(['0065_template_drop_subtasks']);
+      expect(runMigrations(sqlite, upTo0066)).toEqual(['0065_sprint_capacity', '0066_template_drop_subtasks']);
 
       const cols = sqlite.pragma('table_info(task_templates)') as { name: string; notnull: number; dflt_value: unknown }[];
       expect(cols.map((c) => c.name)).toEqual([...KEPT.split(', '), 'steps']);
@@ -238,7 +238,7 @@ describe('openDb / migrations', () => {
       // Rerun: the runner skips it, and the step itself leaves the schema and rows as they are.
       const schemaSql = sqlite.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name").pluck().all();
       const rows = sqlite.prepare('SELECT * FROM task_templates ORDER BY id').all();
-      expect(runMigrations(sqlite, upTo0065)).toEqual([]);
+      expect(runMigrations(sqlite, upTo0066)).toEqual([]);
       drop.run!(sqlite);
       expect(sqlite.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name").pluck().all()).toEqual(schemaSql);
       expect(sqlite.prepare('SELECT * FROM task_templates ORDER BY id').all()).toEqual(rows);
@@ -248,8 +248,8 @@ describe('openDb / migrations', () => {
 
     it('is safe on a DB that never ran 0064: derives the missing steps itself', () => {
       const sqlite = seedAt0063();
-      const without0064 = upTo0065.filter((m) => m.id !== '0064_template_steps_backfill');
-      expect(runMigrations(sqlite, without0064)).toEqual(['0065_template_drop_subtasks']);
+      const without0064 = upTo0066.filter((m) => m.id !== '0064_template_steps_backfill');
+      expect(runMigrations(sqlite, without0064)).toEqual(['0065_sprint_capacity', '0066_template_drop_subtasks']);
       expect((sqlite.pragma('table_info(task_templates)') as { name: string }[]).some((c) => c.name === 'subtasks')).toBe(false);
       expect(steps(sqlite, 'null')).toEqual([
         { title: 'Fix', estimate: null, model: null },
