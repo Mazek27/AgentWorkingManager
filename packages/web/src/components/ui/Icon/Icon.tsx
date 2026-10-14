@@ -4,7 +4,9 @@ import { cn } from '@/lib/utils';
 type Icon24Name = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy' | 'notes' | 'search' | 'eye' | 'eye-off' | 'lock' | 'refresh' | 'external';
 /** Nav glyphs on a 14px grid (sidebar of the refactorUI mockup). */
 type Icon14Name = 'inbox' | 'overview' | 'agents' | 'users' | 'board' | 'list' | 'flag' | 'clock' | 'chart';
-export type IconName = Icon24Name | Icon14Name;
+/** Small inline glyphs on a 12px grid. */
+type Icon12Name = 'person';
+export type IconName = Icon24Name | Icon14Name | Icon12Name;
 
 /** 24x24 stroke paths (bell / menu / close copied from NotificationSettings and MobileTopBar; git-pull-request, copy and notes after Lucide). */
 const PATHS: Record<Icon24Name, ReactNode> = {
@@ -123,8 +125,25 @@ const PATHS_14: Record<Icon14Name, ReactNode> = {
   chart: <path d="M2 11l3-4 3 2 4-6" strokeLinecap="round" strokeLinejoin="round" />,
 };
 
+/** 12x12 stroke paths (stroke-width 1.3). */
+const PATHS_12: Record<Icon12Name, ReactNode> = {
+  person: (
+    <>
+      <circle cx="6" cy="4" r="2.2" />
+      <path d="M1.8 10.8c.3-2 2.1-3.1 4.2-3.1s3.9 1.1 4.2 3.1" strokeLinecap="round" />
+    </>
+  ),
+};
+
 /** Inline SVG glyph (D-4: no icon library). Decorative (`aria-hidden`); size and colour via `className` (default `size-4`, 14px nav glyphs `size-3.5`). */
 export function Icon({ name, className }: { name: IconName; className?: string }) {
+  if (name in PATHS_12) {
+    return (
+      <svg viewBox="0 0 12 12" className={cn('size-3', className)} fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true">
+        {PATHS_12[name as Icon12Name]}
+      </svg>
+    );
+  }
   if (name in PATHS_14) {
     return (
       <svg viewBox="0 0 14 14" className={cn('size-3.5', className)} fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true">

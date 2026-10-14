@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ProjectMetrics } from '@awm/shared';
 import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
 import { Button } from '@/components/ui/Button';
 import { SectionCard } from '@/components/common/SectionCard';
 import { MetricsRow } from '@/components/metrics/MetricsRow';
@@ -40,17 +41,17 @@ export function StepEffortCard({ effort }: { effort: ProjectMetrics['effort'] })
               {showAll ? `Show top ${METRICS_TOP_TASKS}` : 'Show all'}
             </Button>
           )}
-          <details className="mt-1.5 flex flex-col gap-2.5 border-t border-line pt-2">
-            <summary className="cursor-pointer text-[13px] font-semibold">Per agent and per model</summary>
-            <div className="mt-2 flex flex-col gap-2.5">
+          <Collapsible className="mt-1.5 flex flex-col gap-2.5 border-t border-line pt-2">
+            <CollapsibleTrigger className="self-start">Per agent and per model</CollapsibleTrigger>
+            <CollapsibleContent forceMount className="mt-2 flex flex-col gap-2.5 data-[state=closed]:hidden">
               <EffortTable
                 caption="Per agent"
                 nameHeader="Agent"
                 rows={effort.agents.map((a) => ({ ...a, key: a.agentId ?? 'ui', label: a.name, muted: a.agentId === null }))}
               />
               {effort.models.length > 0 && <ModelEffortTable rows={effort.models} />}
-            </div>
-          </details>
+            </CollapsibleContent>
+          </Collapsible>
         </>
       )}
     </SectionCard>
