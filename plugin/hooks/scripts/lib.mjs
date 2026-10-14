@@ -9,7 +9,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { parseDelegateMarker } from './delegate-marker.mjs';
+import { isDelegateAgentType } from './agent-types.mjs';
+import { isDelegateMarkerLine, parseDelegateMarker } from './delegate-marker.mjs';
 import { outboxHasEntries, outboxReplayedThisRun, replayOutbox, sendOrQueue } from './outbox.mjs';
 
 export { enqueue, outboxFailedPath, outboxHasEntries, outboxPath, replayOutbox, sendOrQueue, withOutboxLock } from './outbox.mjs';
@@ -573,7 +574,8 @@ export function subagentPrompt(input) {
  * prompt rebinds the mapping to the marker's task / subtask; a delegated mapping whose prompt has no marker drops its
  * task (the session's current task applies). When it rebinds a mapping whose subtask the start hook created itself
  * (`autoSubtask`) to another subtask, the saved mapping carries `straySubtaskId` (and drops `autoSubtask`):
- * removeStraySubtask then deletes that leftover subtask. The result is saved with `verified: true`; an unreadable
+ * removeStraySubtask then deletes that leftover subtask. A delegated mapping whose prompt has no marker (not of a
+ * delegate type) gets `needsStep` and a title from its prompt: restoreStepSubtask creates its step subtask. The result is saved with `verified: true`; an unreadable
  * transcript leaves the mapping as it is (checked again on the next call). Never throws.
  */
 export function verifySubagent(input, sub) {
@@ -595,6 +597,12 @@ export function verifySubagent(input, sub) {
   } else if (sub.delegated) {
     debug(`subagent ${input.agent_id}: its prompt has no AWM-Delegate marker; task ${sub.taskId} dropped`);
     next = { ...next, taskId: null, subtaskId: null, delegated: false, role: null };
+    // An unmarked subagent that took a delegated call at SubagentStart lost its own step: the call it should have
+    // claimed went to that delegate, whose start made the step subtask and deletes it on its own rebind (a mixed burst
+    // of one agent type). restoreStepSubtask creates a new step for it, titled after its real prompt. A delegate type
+    // (awm:implementer / awm:orchestrator) gets none, as an unmarked start of that type never does.
+    const agentType = sub.agentType || (typeof input.agent_type === 'string' ? input.agent_type : '');
+    if (!isDelegateAgentType(agentType)) next = { ...next, needsStep: true, title: subtaskTitle({ prompt }, agentType) };
   }
   try {
     saveSubagent(input.session_id, input.agent_id, next);
@@ -629,6 +637,117 @@ export async function removeStraySubtask(input, sub) {
   } catch (err) {
     debug(`stray subtask ${sub.straySubtaskId} not deleted: ${err && err.message ? err.message : String(err)}`);
     return sub;
+  }
+}
+
+const SUBTASK_TITLE_MAX = 120;
+
+/**
+ * Title of a subagent's step subtask: first non-empty line of `pending.prompt` (a delegation marker line skipped),
+ * else `pending.description`, else `Subagent (<type>)`; one line, max 120 chars.
+ */
+export function subtaskTitle(pending, agentType) {
+  const firstLine = String((pending && pending.prompt) || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l && !isDelegateMarkerLine(l));
+  const description = String((pending && pending.description) || '').trim();
+  const raw = (firstLine || description || (agentType ? `Subagent (${agentType})` : 'Subagent')).replace(/\s+/g, ' ').trim();
+  return raw.length > SUBTASK_TITLE_MAX ? `${raw.slice(0, SUBTASK_TITLE_MAX - 1)}…` : raw;
+}
+
+/** How long a hook waits for another hook of the same subagent that is creating its step subtask. */
+const STEP_LOCK_WAIT_MS = 2000;
+/** A step lock older than this is left over from a killed hook and is taken over. */
+const STEP_LOCK_STALE_MS = 30 * 1000;
+
+/**
+ * Takes the step lock of one subagent (`<subagentDir>/<agent_id>.step.lock`, created exclusively), waiting up to
+ * STEP_LOCK_WAIT_MS for another hook that holds it; a stale lock is taken over. Returns the lock path, or null when it
+ * stays held. Never throws.
+ */
+async function acquireStepLock(sessionId, agentId) {
+  const file = join(subagentDir(sessionId), `${safeName(agentId)}.step.lock`);
+  const until = Date.now() + STEP_LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      mkdirSync(subagentDir(sessionId), { recursive: true });
+      closeSync(openSync(file, 'wx'));
+      return file;
+    } catch (err) {
+      if (!err || err.code !== 'EEXIST') return null;
+    }
+    try {
+      if (Date.now() - statSync(file).mtimeMs > STEP_LOCK_STALE_MS) {
+        unlinkSync(file);
+        continue;
+      }
+    } catch {
+      continue; // released meanwhile
+    }
+    if (Date.now() >= until) return null;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+/**
+ * Creates the step subtask of a mapping flagged `needsStep` (see verifySubagent): a subtask titled `sub.title` on the
+ * task of the mapped subagent that spawned it, else on the session's current task, set in_progress, and saved as the
+ * mapping's `subtaskId` / `taskId` with `autoSubtask`. Without such a task the flag is dropped (no step, as before).
+ * One hook at a time per subagent (a step lock); a failed create keeps the flag so a later hook retries. Returns the
+ * mapping as saved. Never throws.
+ */
+export async function restoreStepSubtask(input, sub) {
+  if (!sub || !sub.needsStep) return sub;
+  const sessionId = input.session_id;
+  const lock = await acquireStepLock(sessionId, input.agent_id);
+  if (!lock) return loadSubagent(sessionId, input.agent_id) || sub;
+  try {
+    const current = loadSubagent(sessionId, input.agent_id);
+    // Another hook created it while this one waited for the lock.
+    if (current && !current.needsStep) return current;
+    const base = current || sub;
+    const state = loadState(sessionId);
+    const spawner = parentSubagent(input);
+    const owner =
+      spawner && spawner.taskId
+        ? { taskId: spawner.taskId, agentId: spawner.agentId || state.agentId }
+        : { taskId: state.taskId, agentId: state.agentId };
+    let patch = {};
+    if (owner.taskId && owner.agentId) {
+      const created = await api(`/api/tasks/${encodeURIComponent(owner.taskId)}/subtasks`, {
+        method: 'POST',
+        body: { titles: [base.title || subtaskTitle(null, input.agent_type)] },
+        headers: agentHeaders(owner.agentId),
+      });
+      const subtaskId = Array.isArray(created) && created[0] && typeof created[0].id === 'string' ? created[0].id : '';
+      if (!subtaskId) throw new Error('no subtask id in the response');
+      patch = { taskId: owner.taskId, subtaskId, autoSubtask: true };
+    }
+    const { needsStep: _done, ...next } = { ...base, ...patch };
+    if (current) saveSubagent(sessionId, input.agent_id, next);
+    if (patch.subtaskId) {
+      try {
+        await sendOrQueue(`/api/subtasks/${encodeURIComponent(patch.subtaskId)}`, {
+          method: 'PATCH',
+          body: { status: 'in_progress' },
+          agentId: base.agentId || owner.agentId,
+          sessionId,
+        });
+      } catch (err) {
+        debug(`restored step subtask not set in_progress: ${err && err.message ? err.message : String(err)}`);
+      }
+    }
+    return next;
+  } catch (err) {
+    debug(`step subtask not restored: ${err && err.message ? err.message : String(err)}`);
+    return sub;
+  } finally {
+    try {
+      unlinkSync(lock);
+    } catch {
+      // already gone
+    }
   }
 }
 
@@ -1861,8 +1980,9 @@ export async function main(fn) {
     if (acquireOnce(input)) {
       await fn(input);
       if (input.agent_id) {
-        const mapping = loadSubagent(input.session_id, input.agent_id);
-        if (mapping && mapping.straySubtaskId) await removeStraySubtask(input, mapping);
+        let mapping = loadSubagent(input.session_id, input.agent_id);
+        if (mapping && mapping.straySubtaskId) mapping = await removeStraySubtask(input, mapping);
+        if (mapping && mapping.needsStep) await restoreStepSubtask(input, mapping);
       }
       const afterRun = serverResponded && !outboxReplayedThisRun() && input.hook_event_name !== 'PreToolUse';
       if (afterRun && outboxHasEntries()) await replayOutbox();
