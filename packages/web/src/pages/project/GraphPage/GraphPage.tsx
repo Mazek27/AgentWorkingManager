@@ -115,7 +115,7 @@ export function GraphPage() {
   const ref = (id: string) => `'${keyOf(id) ?? `#${id}`} ${title(id)}'`;
   const save = () => {
     if (!pending) return;
-    // From the current list, not the drop-time snapshot: an SSE refresh may have changed the dependent's blockedBy.
+    // From the current list, not the drop-time snapshot: a live-update refresh may have changed the dependent's blockedBy.
     const patch = connectPatch(pending.from, pending.to, all ?? []);
     if (!patch.ok) {
       setSaveProblem(patch.problem);
