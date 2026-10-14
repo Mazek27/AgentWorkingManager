@@ -28,7 +28,7 @@ export function BlockedByValue({
     <div className="flex min-w-0 flex-row flex-wrap items-center justify-end gap-x-2 gap-y-1">
       {task.blockedByTasks.length === 0 && <span className="text-muted">none</span>}
       {task.blockedByTasks.map((t) => (
-        <span key={t.id} className="flex min-w-0 items-center gap-1.5">
+        <span key={t.id} className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
           <TaskLink projectId={task.projectId} task={t} showKey />
           <StatusBadge status={t.status} />
           <RemoveButton
