@@ -1475,4 +1475,12 @@ ALTER TABLE task_templates ADD COLUMN steps TEXT;
 ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
 `,
   },
+  {
+    // Worker run exit code (CONTRACT "Workers"): the Claude session's process exit code, stored with the outcome; NULL =
+    // unknown (open, killed, no session, older row). Additive (expand-safe): a nullable column an old server ignores.
+    id: '0066_worker_run_exit_code',
+    sql: `
+ALTER TABLE worker_runs ADD COLUMN exit_code INTEGER;
+`,
+  },
 ];

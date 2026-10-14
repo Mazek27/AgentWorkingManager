@@ -107,6 +107,7 @@ function harness(scripts: Script[], setup: { attempt?: number; opts?: Partial<Wo
     sessionId: null,
     prUrl: null,
     outcome: null,
+    exitCode: null,
     error: null,
     escalated: false,
     startedAt: new Date(T0).toISOString(),
@@ -252,7 +253,7 @@ describe('runTask', () => {
     expect(phases).toEqual(['worktree', 'agent', 'gates', 'push', 'pr', 'review']);
     expect(h.patches[0]).toMatchObject({ branch: 'awm/T1' });
     expect(h.patches.find((p) => p.phase === 'agent')?.sessionId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(h.patches.at(-1)).toEqual({ outcome: 'in_review', phase: 'review', prUrl: 'https://github.com/o/r/pull/7' });
+    expect(h.patches.at(-1)).toEqual({ outcome: 'in_review', phase: 'review', exitCode: 0, prUrl: 'https://github.com/o/r/pull/7' });
     expect(h.patches.some((p) => p.lastOutputAt)).toBe(true);
     expect(h.notes.at(-1)).toMatch(/attempt 1\/3: \*\*in_review\*\*.*\nPR: https:\/\/github.com\/o\/r\/pull\/7\nCost: \$0\.50, turns: 3\.\nLog: `.*T1-1\.jsonl`/s);
     expect(h.api.release).not.toHaveBeenCalled();
@@ -267,6 +268,7 @@ describe('runTask', () => {
     expect(h.deps.exec).toHaveBeenCalledWith('sh', ['-c', 'pnpm install'], expect.objectContaining({ cwd: path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1') }));
     expect(res).toMatchObject({ outcome: 'failed', error: 'setup "pnpm install" failed (exit 1): boom' });
     expect(h.spawns).toHaveLength(0);
+    expect(h.patches.at(-1)).toEqual({ outcome: 'failed', error: 'setup "pnpm install" failed (exit 1): boom' });
     expect(h.api.release).toHaveBeenCalledWith('A1', 'T1', expect.stringMatching(/attempt 1\/3 failed: setup .*; requeued/));
   });
 
@@ -283,7 +285,7 @@ describe('runTask', () => {
     const res = await p;
     expect(child.signals).toEqual(['SIGTERM', 'SIGKILL']);
     expect(res).toMatchObject({ outcome: 'timeout', error: 'step timeout: no progress for 30 min' });
-    expect(h.patches.at(-1)).toEqual({ outcome: 'timeout', error: 'step timeout: no progress for 30 min' });
+    expect(h.patches.at(-1)).toEqual({ outcome: 'timeout', exitCode: null, error: 'step timeout: no progress for 30 min' });
     expect(h.api.release).toHaveBeenCalledWith('A1', 'T1', expect.stringMatching(/attempt 1\/3 timeout/));
   });
 
@@ -330,7 +332,7 @@ describe('runTask', () => {
     expect(h.spawns[0]!.args[1]).toContain('The previous attempt failed with:\nstep timeout: no progress for 30 min');
     expect(h.git.addWorktree.mock.calls[0]![2]).toBe('awm/T1-2');
     expect(res).toMatchObject({ outcome: 'failed', error: 'claude error_during_execution: nope' });
-    expect(h.patches.at(-1)).toEqual({ outcome: 'failed', error: 'claude error_during_execution: nope' });
+    expect(h.patches.at(-1)).toEqual({ outcome: 'failed', exitCode: 1, error: 'claude error_during_execution: nope' });
     expect(h.api.updateTask).not.toHaveBeenCalled();
   });
 
@@ -343,7 +345,7 @@ describe('runTask', () => {
     const h = harness([(c) => c.exit(2, 'bad')], { attempt: 3, runs });
     const res = await go(h);
     expect(res).toMatchObject({ outcome: 'failed', error: 'claude exited with code 2: bad' });
-    expect(h.patches.at(-1)).toEqual({ outcome: 'failed', error: 'claude exited with code 2: bad', escalated: true });
+    expect(h.patches.at(-1)).toEqual({ outcome: 'failed', exitCode: 2, error: 'claude exited with code 2: bad', escalated: true });
     expect(h.api.updateTask).toHaveBeenCalledWith('A1', 'T1', { status: 'blocked' });
     const escalation = h.notes.find((n) => n.startsWith('**Escalated:**'))!;
     expect(escalation).toContain('- attempt 1 (failed): first\n- attempt 2 (timeout): step timeout\n- attempt 3 (failed): claude exited with code 2: bad');
@@ -463,7 +465,7 @@ describe('runTask', () => {
     const res = await p;
     expect(child.signals).toEqual(['SIGTERM']);
     expect(res).toMatchObject({ outcome: 'stopped', exitWorker: true });
-    expect(h.patches.at(-1)).toEqual({ outcome: 'stopped' });
+    expect(h.patches.at(-1)).toEqual({ outcome: 'stopped', exitCode: null });
     expect(h.api.release).toHaveBeenCalledWith('A1', 'T1', 'awm worker worker-box-1: stopped from the board: enough');
     expect(h.api.stopAck).toHaveBeenCalledWith('A1', ['T1']);
   });

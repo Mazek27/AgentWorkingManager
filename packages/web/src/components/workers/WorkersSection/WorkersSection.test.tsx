@@ -38,6 +38,7 @@ const worker = (a: Agent, over: Partial<Worker> = {}): Worker => ({
   startedAt: iso(3_600_000),
   stoppedAt: null,
   currentRun: null,
+  recentRuns: [],
   ...over,
 });
 
@@ -56,6 +57,8 @@ const busy = worker(agent('a1', 'worker-box-1'), {
     sessionId: null,
     prUrl: null,
     outcome: null,
+    exitCode: null,
+    taskKey: null,
     error: null,
     escalated: false,
     startedAt: iso(300_000),
@@ -96,6 +99,16 @@ describe('WorkersSection', () => {
     expect(html).not.toContain('md:grid');
     expect(html).toContain('Show stopped (1)');
     expect(html).not.toContain('worker-old-1');
+  });
+
+  it('lists recent finished runs as sub-rows and counts them in the header', () => {
+    const past = { ...busy.currentRun!, id: 'r0', taskTitle: 'Older task', outcome: 'in_review' as const, finishedAt: iso(1000), exitCode: 0 };
+    const html = render([{ ...busy, recentRuns: [past] }, idle]);
+    expect(html).toContain('2 running · 2 runs');
+    expect(html).toContain('data-worker-run="r0"');
+    expect(html).toContain('Older task');
+    expect(html).toContain('exit 0');
+    expect(render([busy, idle])).toContain('2 running · 1 runs');
   });
 
   it('marks a paused worker and offers Resume', () => {
