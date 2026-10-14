@@ -17,6 +17,9 @@ export interface SprintSelectProps {
   disabled?: boolean;
   size?: InputSize;
   className?: string;
+  /** Controlled open state of the dropdown (see `Select`). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** Options of the Board / List filter: All, Active sprint, Backlog, active / planned names, then completed ones. */

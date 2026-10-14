@@ -46,7 +46,7 @@ export function ProjectsPage() {
         title="Projects"
         subtitle={data ? subline : undefined}
         actions={
-          <Button variant="primary" onClick={() => setOpen(true)}>
+          <Button variant="primary" size="compact" onClick={() => setOpen(true)}>
             New project
           </Button>
         }
@@ -59,7 +59,7 @@ export function ProjectsPage() {
           title="No projects yet"
           description="Create one here, or let an agent register itself via the MCP server."
         >
-          <Button variant="primary" onClick={() => setOpen(true)}>
+          <Button variant="primary" size="compact" onClick={() => setOpen(true)}>
             New project
           </Button>
         </EmptyState>
