@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { openReviewSubtaskCount, type TaskDetail as TaskDetailData, type TaskRef, type TaskRelationKind } from '@awm/shared';
+import { openReviewSubtaskCount, type TaskRef, type TaskRelationKind } from '@awm/shared';
+import type { TaskDetail as TaskDetailData } from '@/api/queries/taskDetail';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useCloneTask, useDeleteTask, useFields, useLabels, useLinkTasks, useMilestones, useProject, useSprints, useTaskIndex, useUnlinkTask, useUpdateTask } from '@/api/queries';
 import { CriteriaSection } from '@/components/task/CriteriaSection';

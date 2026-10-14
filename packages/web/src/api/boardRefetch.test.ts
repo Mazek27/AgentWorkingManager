@@ -15,7 +15,8 @@ const BOARD_QUERIES: QueryKey[] = [
   keys.projects(),
   keys.agents(),
   keys.me(),
-  keys.notificationFeed(true),
+  keys.notificationUnreadCount(),
+  keys.notificationToasts(),
   keys.views(P),
   // ProjectLayout
   keys.project(P),
@@ -67,7 +68,7 @@ describe('Board refetches per live event', () => {
     const fetched = await refetchedBy({ type: 'task.changed', projectId: P, taskId: 't' });
     expect(fetched).toHaveLength(11);
     // Not refetched: me, notifications, views, the agent lists, workers, the open questions.
-    for (const key of [[...keys.questions(P), 'open'], keys.me(), keys.notificationFeed(true), keys.views(P), keys.agents(), keys.agentsFor(P), keys.workers(P, false)]) {
+    for (const key of [[...keys.questions(P), 'open'], keys.me(), keys.notificationUnreadCount(), keys.notificationToasts(), keys.views(P), keys.agents(), keys.agentsFor(P), keys.workers(P, false)]) {
       expect(fetched).not.toContain(JSON.stringify(key));
     }
   });

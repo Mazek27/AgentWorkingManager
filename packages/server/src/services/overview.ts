@@ -20,6 +20,15 @@ import { queryTasks } from './task-queries.js';
 
 export type OverviewService = ReturnType<typeof createOverviewService>;
 
+/**
+ * Whether a task goes into the `view=summary` `tasks`: what the Inbox ("To review" rows, question task hints) and the
+ * Agents page (current task per agent, orphaned banner) read. Unassigned `blocked` tasks without an open question
+ * (most of a busy board) are left out; `counts` still count them.
+ */
+export function inOverviewSummary(t: Pick<OverviewTask, 'status' | 'openQuestions' | 'orphaned' | 'assignedAgentId'>): boolean {
+  return t.openQuestions > 0 || t.status !== 'blocked' || t.orphaned || t.assignedAgentId !== null;
+}
+
 /** `view=summary`: project the full overview to the slim payload (CONTRACT "Global overview"); pure. */
 export function summarizeOverview(o: Overview): OverviewSummary {
   const counts: Record<OverviewGroup, number> = { needs_input: 0, in_review: 0, blocked: 0, in_progress: 0 };
@@ -31,7 +40,7 @@ export function summarizeOverview(o: Overview): OverviewSummary {
     atRiskMilestones: o.atRiskMilestones,
     agents: o.agents,
     counts,
-    tasks: o.tasks.map((t) => ({
+    tasks: o.tasks.filter(inOverviewSummary).map((t) => ({
       id: t.id,
       key: t.key,
       projectId: t.projectId,

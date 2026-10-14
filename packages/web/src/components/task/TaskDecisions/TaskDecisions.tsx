@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import type { TaskDetail } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useDecisions } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { DecisionDialogs, useDecisionDialogs } from '@/components/decisions/DecisionDialogs';

@@ -1,4 +1,5 @@
-import { effectiveGithubRepo, type Project, type TaskDetail } from '@awm/shared';
+import { effectiveGithubRepo, type Project } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useExportTaskToGithub, useGithubStatus, useUnlinkExternalRef } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { XS_LEADING } from '@/components/task/linkLeading';
