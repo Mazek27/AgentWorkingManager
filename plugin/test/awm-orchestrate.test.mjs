@@ -111,8 +111,15 @@ describe('helpers', () => {
   it('briefSkeleton: the lock, merge, deploy from the worktree at origin/main, heartbeat and handoff', () => {
     const text = briefSkeleton({ scope: 'milestone "v1"', lock: '/tmp/l.lock', project: 'Demo' });
     expect(text).toContain('## Brief (task orchestrator, milestone "v1")');
-    expect(text).toContain("flock /tmp/l.lock bash -c '<steps>'");
-    expect(text).toContain('exec 9>/tmp/l.lock; flock 9');
+    expect(text).toContain('awm-lock.mjs" acquire --lock /tmp/l.lock');
+    expect(text).toContain('awm-lock.mjs" release --lock /tmp/l.lock --token <token>');
+    expect(text).toContain('`flock` on `/tmp/l.lock`');
+    expect(text).toContain('never delete it');
+    expect(text).toContain('never use a noclobber');
+    expect(text).toContain('A plain `flock /tmp/l.lock <cmd>` waits on the same lock');
+    expect(text).toContain('the worktree guard refuses git inside `flock ... bash -c`');
+    expect(text).toContain('`add_note` right before `acquire`');
+    expect(text).not.toContain("bash -c '<steps>'");
     expect(text).toContain('git fetch origin && git merge origin/main');
     expect(text).toContain('gh pr merge --merge');
     expect(text).toContain('git checkout --detach origin/main');
@@ -120,7 +127,7 @@ describe('helpers', () => {
     expect(text).toContain('every 10 minutes');
     expect(text).toContain('summary {changed, files, remaining}');
     expect(text).toContain('TODO');
-    expect(briefSkeleton()).toContain(`flock ${DEFAULT_LOCK}`);
+    expect(briefSkeleton()).toContain(`acquire --lock ${DEFAULT_LOCK}`);
   });
 });
 
@@ -294,6 +301,10 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('at most 8');
     expect(text).toContain('20');
     expect(text).toContain('flock');
+    expect(text).toContain('awm-lock.mjs');
+    expect(text).toContain('never removed');
+    expect(text).toContain('noclobber');
+    expect(text).toContain('release --token');
     expect(text).toContain('origin/main');
     expect(text).toContain('first line');
     expect(text).toContain('10 minutes');
@@ -312,5 +323,6 @@ describe('plugin manifests list awm-orchestrate', () => {
     expect(marketplace).toContain('awm-orchestrate');
     expect(readme).toContain('/awm:awm-orchestrate');
     expect(readme).toContain('awm-orchestrate.mjs');
+    expect(readme).toContain('`awm-lock.mjs`');
   });
 });
