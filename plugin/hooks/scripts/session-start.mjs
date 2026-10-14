@@ -240,7 +240,12 @@ await main(async (input) => {
       )
       .map(({ t }) => t);
     ready = readyCount(open, agentId);
-    lines[0] += ` — project "${project.name}" (projectId ${project.id})`;
+    // A checkout whose folder name differs from the board project (found by its origin remote): say so.
+    const viaOrigin =
+      !identity.fromSettings && identity.repoUrl && identity.name && String(project.name || '').toLowerCase() !== identity.name.toLowerCase()
+        ? ` (matched by origin remote; folder "${identity.name}")`
+        : '';
+    lines[0] += ` — project "${project.name}" (projectId ${project.id})${viaOrigin}`;
     lines.push(...notesLines(notes));
     // Accepted decisions come only with the register result (servers before protocol 19 have none).
     if (result) lines.push(...decisionsLines(result.decisions));
