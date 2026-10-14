@@ -3469,6 +3469,9 @@ export const ListTasksInput = z.object({
     .describe(
       'Custom field filter {"<field name>": <expr>} (ANDed, names any case): "none" | "any"; choice: option name or [names]; boolean: true | false; number / date: "min..max" (or an exact number / "YYYY-MM-DD").',
     ),
+  sprint: SprintRef.optional().describe(
+    'Only tasks of this sprint (by name, case-insensitive), "active" for the active sprint, or "none" for the backlog (tasks in no sprint).',
+  ),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
@@ -5713,6 +5716,8 @@ export const WsServerMessageSchema = z.discriminatedUnion('type', [
     /** Latest seq at connect time. */
     seq: z.number().int().nonnegative(),
     serverVersion: z.string(),
+    /** `reads`: this socket serves `req` (GET reads). Absent on older servers: reads stay on REST. */
+    features: z.object({ reads: z.boolean().optional() }).optional(),
   }),
   z.object({
     type: z.literal('event'),

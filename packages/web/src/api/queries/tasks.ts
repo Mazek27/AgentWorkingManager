@@ -273,7 +273,7 @@ export interface MoveTaskVars extends MoveTaskInput {
 /**
  * `POST /api/tasks/:id/move` (CONTRACT "Reordering"): optimistic reorder of every cached task list of the project
  * (filtered and paged ones and the task index too, see applyTaskMove), rolled back on error; the refetch after
- * settling (and SSE) brings the server order.
+ * settling (and live updates) bring the server order.
  */
 export function useMoveTask(projectId: string) {
   const qc = useQueryClient();
