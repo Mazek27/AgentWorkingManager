@@ -38,4 +38,13 @@ describe('SprintForm', () => {
     expect(html).toContain('Ship it');
     expect(html).toContain('>Save<');
   });
+
+  it('has a capacity field, prefilled on edit and empty on create', () => {
+    const create = renderStatic(<SprintForm projectId="p1" sprint={null} onDone={() => {}} />);
+    expect(create).toContain('Capacity (hours, optional)');
+    expect(create).toMatch(/id="sp-capacity"[^>]*type="number"|type="number"[^>]*id="sp-capacity"/);
+    expect(create).toMatch(/id="sp-capacity"[^>]*value=""/);
+    const edit = renderStatic(<SprintForm projectId="p1" sprint={{ ...sprint, capacityHours: 40 }} onDone={() => {}} />);
+    expect(edit).toMatch(/id="sp-capacity"[^>]*value="40"|value="40"[^>]*id="sp-capacity"/);
+  });
 });
