@@ -398,4 +398,11 @@ describe('layoutGraph relations', () => {
     expect(l.relationEdges[0]!.path).toMatch(new RegExp(`C ${GRAPH_PAD + NODE_W + 40} `));
     expect(l.relationEdges[1]!.path).not.toBe(l.relationEdges[0]!.path);
   });
+
+  it('staggers the bulge of same-layer arcs so they do not overlap', () => {
+    const x = 12 + NODE_W;
+    const staggered = relationPath({ x: 12, y: 100 }, { x: 12, y: 12 }, 52);
+    expect(staggered).toContain(`C ${x + 52} `);
+    expect(staggered).not.toBe(relationPath({ x: 12, y: 100 }, { x: 12, y: 12 }));
+  });
 });

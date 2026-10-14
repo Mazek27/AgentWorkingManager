@@ -1335,5 +1335,6 @@ export const workerRuns = sqliteTable(
   (t) => [
     index('idx_worker_runs_task').on(t.taskId, t.startedAt),
     index('idx_worker_runs_open').on(t.agentId).where(sql`${t.outcome} IS NULL`),
+    index('idx_worker_runs_finished').on(t.agentId, t.finishedAt, t.startedAt).where(sql`${t.outcome} IS NOT NULL`),
   ],
 );
