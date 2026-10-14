@@ -510,8 +510,8 @@ describe('migration _workers', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
     const mine = MIGRATIONS.find((m) => m.id.endsWith('_workers'))!;
-    // 0066 alters worker_runs, so it is held back with the table's own migration.
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine && m.id !== '0066_worker_run_exit_code'));
+    // 0068 alters worker_runs, so it is held back with the table's own migration.
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine && m.id !== '0068_worker_run_exit_code'));
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
@@ -520,7 +520,7 @@ describe('migration _workers', () => {
     sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
 
     expect(runMigrations(sqlite, [mine])).toEqual([mine.id]);
-    const exitCode = MIGRATIONS.find((m) => m.id === '0066_worker_run_exit_code')!;
+    const exitCode = MIGRATIONS.find((m) => m.id === '0068_worker_run_exit_code')!;
     expect(runMigrations(sqlite, [exitCode])).toEqual([exitCode.id]);
     expect(runMigrations(sqlite, [mine])).toEqual([]);
     expect(runMigrations(sqlite)).toEqual([]);
