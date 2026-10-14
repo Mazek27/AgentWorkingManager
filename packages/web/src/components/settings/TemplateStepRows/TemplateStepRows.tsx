@@ -46,13 +46,13 @@ export function TemplateStepRows({
   return (
     <div id={id} className="flex flex-col gap-1.5">
       {rows.map((row, i) => (
-        <div key={i} className="flex items-center gap-1.5">
+        <div key={i} className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
           <Input
             aria-label={`Step ${i + 1} title`}
             value={row.title}
             maxLength={300}
             placeholder="Step title"
-            className="min-w-0 flex-1"
+            className="min-w-0 flex-1 basis-full sm:basis-0"
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
             onChange={(e) => set(i, { title: e.target.value })}
@@ -73,6 +73,7 @@ export function TemplateStepRows({
           <Button
             type="button"
             variant="subtle"
+            className="ml-auto sm:ml-0"
             aria-label={`Remove step ${i + 1}`}
             onClick={() => onChange(rows.filter((_, j) => j !== i))}
           >
