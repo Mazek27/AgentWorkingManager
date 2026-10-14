@@ -298,6 +298,45 @@ export function widenTaskStatusCheck(sqlite: BetterSqlite3.Database): void {
   for (const sql of dependents) sqlite.exec(sql);
 }
 
+type BackfillStep = { title: string; estimate: unknown; model: unknown };
+
+/** JSON.parse that yields undefined for invalid JSON (a corrupt column is treated as not written). */
+function parseJson(text: unknown): unknown {
+  if (typeof text !== 'string') return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Migration 0064: write `task_templates.steps` from `subtasks` where it is missing or its titles diverge. */
+function backfillTemplateSteps(sqlite: BetterSqlite3.Database): void {
+  const rows = sqlite.prepare('SELECT id, subtasks, steps FROM task_templates').all() as {
+    id: string;
+    subtasks: string;
+    steps: string | null;
+  }[];
+  const update = sqlite.prepare('UPDATE task_templates SET steps = ? WHERE id = ?');
+  for (const row of rows) {
+    const titles = parseJson(row.subtasks);
+    if (!Array.isArray(titles) || !titles.every((t) => typeof t === 'string')) continue; // nothing to derive from
+    const parsed = parseJson(row.steps);
+    const stored = Array.isArray(parsed) ? (parsed as unknown[]) : null;
+    const titleAt = (i: number): unknown => {
+      const s = stored?.[i];
+      return s !== null && typeof s === 'object' ? (s as { title?: unknown }).title : undefined;
+    };
+    if (stored && stored.length === titles.length && titles.every((t, i) => titleAt(i) === t)) continue; // consistent
+    const steps: BackfillStep[] = titles.map((title, i) => {
+      if (titleAt(i) !== title) return { title, estimate: null, model: null };
+      const at = stored![i] as { estimate?: unknown; model?: unknown };
+      return { title, estimate: at.estimate ?? null, model: at.model ?? null };
+    });
+    update.run(JSON.stringify(steps), row.id);
+  }
+}
+
 // Embedded so the build needs no asset copying. Append new entries; never edit applied ones.
 export const MIGRATIONS: Migration[] = [
   {
@@ -1412,5 +1451,20 @@ ALTER TABLE task_templates ADD COLUMN estimate TEXT;
     sql: `
 ALTER TABLE task_templates ADD COLUMN steps TEXT;
 `,
+  },
+  {
+    // Template steps backfill (CONTRACT "Task templates"): the contract step of 0063. After it the server reads only
+    // `steps`, so every row gets `steps` derived exactly as the 0063 server's read did (`effectiveSteps`): one step per
+    // `subtasks` title in order, keeping the estimate / model of the stored step at the same index with the same title,
+    // else nulls. Only rows whose `steps` is NULL, not a JSON array, or whose titles differ from `subtasks` are written;
+    // the others stay byte for byte. No schema change: `subtasks` stays NOT NULL and is still written (titles) until a
+    // later migration drops it. Expand-safe: the 0063 colour still running during a blue/green deploy writes both
+    // columns consistently (so it never creates a row this would change), and a pre-0063 server no longer runs.
+    // Idempotent: a second run finds every row consistent.
+    id: '0064_template_steps_backfill',
+    sql: '',
+    run: (sqlite) => {
+      backfillTemplateSteps(sqlite);
+    },
   },
 ];
