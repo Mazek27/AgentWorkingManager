@@ -16,8 +16,8 @@ export function isOverdue(task: DueTask, today: string = localToday()): boolean 
 
 /**
  * Due-date chip (CONTRACT "Due dates"): `3d overdue` (Alert family: red, weight 600, warning icon), `Due today` /
- * `Due tomorrow` / `Due Oct 15` (amber while due soon, no icon), `Due Oct 20` (neutral Data ring later); nothing
- * without a due date or for a done task. Judged against the viewer's local day, re-checked every minute so it flips at
+ * `Due tomorrow` / `Due Oct 15` (Data family: amber `mono ring` while due soon, a value that needs attention), `Due Oct 20`
+ * (neutral Data ring later); nothing without a due date or for a done task. Judged against the viewer's local day, re-checked every minute so it flips at
  * midnight. `only` renders just one slot (`'alert'` = overdue, `'data'` = soon / later) so TaskChips can place the two
  * kinds in different places; without it whatever applies is rendered.
  */
@@ -38,7 +38,7 @@ export function DueChip({ task, only }: { task: DueTask; only?: DueSlot }) {
   }
   if (state === 'soon') {
     return (
-      <Badge tone="amber" tip={tip} aria-label={tip}>
+      <Badge tone="amber" mono ring tip={tip} aria-label={tip}>
         {label}
       </Badge>
     );

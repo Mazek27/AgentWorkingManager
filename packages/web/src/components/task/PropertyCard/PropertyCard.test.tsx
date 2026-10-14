@@ -343,4 +343,15 @@ describe('PropertyCard chips', () => {
     expect(html).toContain('3d overdue');
     expect(html).toMatch(/text-muted[^>]*>[A-Z][a-z]{2} \d{1,2}(, \d{4})?<\/span>/);
   });
+
+  it('shows the date once when the chip already says it (`Due Oct 20`), and alone on a done task', () => {
+    const later = card(task({ dueDate: addDays(localToday(), 30) }));
+    const chip = /Due ([A-Z][a-z]{2} \d{1,2}(, \d{4})?)<\/span>/.exec(later);
+    expect(chip).not.toBeNull();
+    expect(later.split(chip?.[1] ?? '').length - 1).toBe(1);
+    expect(later).not.toContain('ml-1 text-[12px] text-muted">');
+    const done = card(task({ status: 'done', dueDate: addDays(localToday(), 30) }));
+    expect(done).not.toContain('>Due ');
+    expect(done).toMatch(/ml-1 text-\[12px\] text-muted">[A-Z][a-z]{2} \d{1,2}(, \d{4})?<\/span>/);
+  });
 });
