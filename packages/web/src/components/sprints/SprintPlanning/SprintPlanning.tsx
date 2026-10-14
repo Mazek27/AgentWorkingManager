@@ -76,6 +76,8 @@ export function SprintPlanning({ projectId, sprints }: SprintPlanningProps) {
   const backlogSelected = selectedIds(selected, backlog);
   const sprintSelected = selectedIds(selected, inSprint);
   const options = selectableSprints(sprints).map((s) => ({ value: s.id, label: s.state === 'active' ? `${s.name} (active)` : `${s.name} (planned)` }));
+  const capacityMinutes = target?.capacityHours != null ? Math.round(target.capacityHours * 60) : null;
+  const overCapacity = capacityMinutes !== null && load.estimatedMinutes > capacityMinutes;
   const length = target ? daysLeft(target.endDate, target.startDate) + 1 : 0;
 
   return (
@@ -124,8 +126,9 @@ export function SprintPlanning({ projectId, sprints }: SprintPlanningProps) {
             footer={
               target && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="neutral" mono ring>
+                  <Badge tone={overCapacity ? 'amber' : 'neutral'} mono ring tip={overCapacity ? 'Planned work exceeds the sprint capacity' : undefined}>
                     Planned: {formatHours(load.estimatedMinutes)}
+                    {capacityMinutes !== null && ` of ${formatHours(capacityMinutes)}`}
                   </Badge>
                   {load.unestimated > 0 && (
                     <Badge tone="amber" mono ring>

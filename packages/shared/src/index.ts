@@ -2388,6 +2388,8 @@ export const SprintSchema = z.object({
   state: SprintStateSchema,
   startedAt: Timestamp.nullable(),
   completedAt: Timestamp.nullable(),
+  /** Planned capacity in hours; null = unset. Optional for old payloads, the server always sends it. */
+  capacityHours: z.number().positive().max(10000).nullable().optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -2410,6 +2412,7 @@ export const CreateSprintInput = z
     goal: z.string().max(2000).optional(),
     startDate: SprintDate.optional(),
     endDate: SprintDate.optional(),
+    capacityHours: z.number().positive().max(10000).optional(),
   })
   .refine((s) => s.startDate === undefined || s.endDate === undefined || s.endDate >= s.startDate, {
     message: 'endDate must not be before startDate',
@@ -2423,6 +2426,8 @@ export const UpdateSprintInput = z.object({
   goal: z.string().max(2000).nullable().optional(),
   startDate: SprintDate.optional(),
   endDate: SprintDate.optional(),
+  /** `null` clears the capacity. */
+  capacityHours: z.number().positive().max(10000).nullable().optional(),
 });
 export type UpdateSprintInput = z.infer<typeof UpdateSprintInput>;
 
@@ -3554,6 +3559,8 @@ export const ProjectWithCountsSchema = ProjectSchema.extend({
   archivedCount: z.number().int(),
   /** Open questions to the human across the project's tasks. */
   openQuestions: z.number().int(),
+  /** Project members whose user is active. Optional for old payloads, the server always sends it. */
+  memberCount: z.number().int().nonnegative().optional(),
 });
 export type ProjectWithCounts = z.infer<typeof ProjectWithCountsSchema>;
 
@@ -4643,6 +4650,19 @@ export const ThroughputWeekSchema = z.object({
 });
 export type ThroughputWeek = z.infer<typeof ThroughputWeekSchema>;
 
+/** Number of daily buckets of the Overview throughput card (`Overview.throughputDaily`). */
+export const OVERVIEW_THROUGHPUT_DAYS = 7;
+
+/** One UTC day of completed tasks (`Overview.throughputDaily`). */
+export const ThroughputDaySchema = z.object({
+  /** The UTC day, `YYYY-MM-DD`. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  completed: z.number().int().nonnegative(),
+  /** True for today (unfinished day). */
+  partial: z.boolean(),
+});
+export type ThroughputDay = z.infer<typeof ThroughputDaySchema>;
+
 /** Weekly created/completed buckets of a project, oldest first (CONTRACT "Metrics"). */
 export const ProjectThroughputSchema = z.object({
   weeks: z.number().int().positive(),
@@ -4673,6 +4693,11 @@ export const OverviewSchema = z.object({
   tasks: z.array(OverviewTaskSchema),
   /** Created vs completed tasks per week over all projects, oldest first (METRICS_THROUGHPUT_WEEKS_DEFAULT weeks). */
   throughput: z.array(ThroughputWeekSchema),
+  /**
+   * Completed tasks per UTC day, same rule as `throughput.completed`: exactly OVERVIEW_THROUGHPUT_DAYS zero-filled days,
+   * oldest first, today last with `partial: true`. Optional so older payloads still parse; absent in `view=summary`.
+   */
+  throughputDaily: z.array(ThroughputDaySchema).optional(),
 });
 export type Overview = z.infer<typeof OverviewSchema>;
 
@@ -4838,6 +4863,8 @@ export const StepEffortSchema = z.object({
   avgSeconds: z.number().nonnegative(),
   avgInputTokens: z.number().nonnegative().nullable(),
   avgOutputTokens: z.number().nonnegative().nullable(),
+  /** Model most used by the measured entries (ties: the most recently measured); null when none has a model. */
+  model: z.string().nullable().optional(),
 });
 export type StepEffort = z.infer<typeof StepEffortSchema>;
 
@@ -4904,6 +4931,16 @@ export const ProjectMetricsSchema = z.object({
       medianMs: Ms.nullable(),
       avgMs: Ms.nullable(),
     }),
+    /** Lead time of the tasks completed in the window: task `createdAt` -> latest `done`. */
+    leadMs: z
+      .object({
+        count: z.number().int().nonnegative(),
+        medianMs: Ms.nullable(),
+        avgMs: Ms.nullable(),
+      })
+      .optional(),
+    /** Live, non-archived tasks in `in_progress` now (not replayed to `to`). */
+    wip: z.number().int().nonnegative().optional(),
     /** Tasks with time in the window (before the archive filter and the cap). */
     taskCount: z.number().int().nonnegative(),
   }),
