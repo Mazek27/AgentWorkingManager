@@ -980,11 +980,14 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         files: AddLinksInput.shape.files.describe('Paths you changed, repo-relative (absolute paths under rootPath are made relative).'),
         commits: AddLinksInput.shape.commits.describe('Commit SHAs (7-40 hex chars).'),
         prs: AddLinksInput.shape.prs.describe('Pull request URLs (http/https); task-level only, so omit subtaskId.'),
+        commitMeta: AddLinksInput.shape.commitMeta.describe(
+          'Optional metadata for the SHAs in commits: {sha, subject?, author?, committedAt?}; the AWM plugin sends it for the commits it links.',
+        ),
         ...agentIdField,
       },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId))),
+      run(() => tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId), { commitMetaSource: 'manual' })),
   );
 
   register(
