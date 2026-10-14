@@ -200,7 +200,7 @@ export function taskRoutes(s: Services) {
   app.post('/:id/links', async (c) => {
     const input = await parseBody(c, AddLinksInput);
     const id = taskId(c);
-    s.tasks.addLinks(id, input, actorFrom(c, s), { at: originalTimestamp(c) });
+    s.tasks.addLinks(id, input, actorFrom(c, s), { at: originalTimestamp(c), commitMetaSource: 'plugin' });
     return c.json(s.tasks.mustGet(id));
 
   });
