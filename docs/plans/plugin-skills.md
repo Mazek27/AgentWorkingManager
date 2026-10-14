@@ -179,3 +179,11 @@ by other branches that merged first).
   `awm:orchestrator` + 3 `Explore`), not live (other orchestrator trees held the shared subagent cap). `next` now
   returns every free slot for one message (`DEFAULT_BATCH` null; `--batch <n>` still limits it); the harness cap of
   20 and `--max` 15 stay. No protocol bump (skill + script text, not fingerprinted).
+- Mixed burst keeps every unmarked step (AWM-460, `cCeXCkfRkWHi`): in a burst of one `subagent_type` that mixes
+  delegated and unmarked calls, a delegate could guess the unmarked call (its start made that call's step subtask,
+  deleted on its rebind) while the unmarked subagent took the delegated call (dropped on its verify), so the unmarked
+  subagent ended without a step and its report was lost. Now `verifySubagent` flags such a mapping `needsStep` (not for
+  a delegate agent type) and `restoreStepSubtask` (`lib.mjs`, one hook at a time per subagent via a step lock) creates
+  a new step titled after its real prompt on the spawner's or the session's task, from `main()` after any of its hooks
+  and in `SubagentStop` before the report. Re-create rather than hand over: the two subagents verify in either order,
+  and nothing writes another subagent's mapping. No protocol bump (hook behaviour only).
