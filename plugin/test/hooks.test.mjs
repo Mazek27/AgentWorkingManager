@@ -154,6 +154,16 @@ function writeSubagent(sid, agentId, obj) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${agentId}.json`), JSON.stringify(obj));
 }
+/**
+ * Claude Code's `.meta.json` of a subagent next to the session transcript `<awmHome>/<sid>.jsonl`
+ * (`<awmHome>/<sid>/subagents/agent-<id>.meta.json`); returns the session transcript_path for the hook input.
+ */
+function writeSubagentMeta(sid, agentId, meta) {
+  const dir = join(awmHome, sid, 'subagents');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `agent-${String(agentId).replace(/^agent-/, '')}.meta.json`), JSON.stringify(meta));
+  return join(awmHome, `${sid}.jsonl`);
+}
 
 const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
 
@@ -4083,6 +4093,32 @@ describe('subagent-lifecycle', () => {
     expect(bare.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a1');
   });
 
+  it('light agent spawned by a mapped subagent (meta parentAgentId): told to use that subagent\'s agentId, not the session\'s', async () => {
+    writeState('li3', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0003' });
+    // The spawning subagent (an orchestrator on its own delegated task) has its own AWM agent.
+    writeSubagent('li3', 'aparent01', { agentId: 'a2', agentName: 'claude-code-li0003/sub-aparent0', taskId: 't2', subtaskId: null, delegated: true, verified: true });
+    const transcript = writeSubagentMeta('li3', 'adigest01', { agentType: 'awm:inbox-digest', toolUseId: 'toolu_n', parentAgentId: 'aparent01', spawnDepth: 2 });
+    const res = await runHook('subagent-lifecycle.mjs', { session_id: 'li3', hook_event_name: 'SubagentStart', agent_id: 'adigest01', agent_type: 'awm:inbox-digest', transcript_path: transcript });
+    expect(requests).toHaveLength(0);
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('as your parent agent "claude-code-li0003/sub-aparent0": pass its agentId a2 (projectId p1) to every AWM call');
+    expect(existsSync(join(awmHome, 'sessions', 'li3.subagents', 'adigest01.json'))).toBe(false);
+
+    // An unmapped parent (or a top-level spawn without parentAgentId): the session's agent, as before.
+    writeState('li4', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0004' });
+    const t4 = writeSubagentMeta('li4', 'adigest02', { agentType: 'awm:inbox-digest', toolUseId: 'toolu_m', parentAgentId: 'aunknown1', spawnDepth: 2 });
+    const res4 = await runHook('subagent-lifecycle.mjs', { session_id: 'li4', hook_event_name: 'SubagentStart', agent_id: 'adigest02', agent_type: 'awm:inbox-digest', transcript_path: t4 });
+    expect(res4.json.hookSpecificOutput.additionalContext).toContain('as your parent agent "claude-code-li0004": pass its agentId a1');
+
+    // No meta yet (Claude Code writes it after SubagentStart): the caller's agent_id recorded with the Agent call.
+    writeState('li5', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0005' });
+    writeSubagent('li5', 'aparent05', { agentId: 'a5', agentName: 'claude-code-li0005/sub-aparent0', taskId: 't5', subtaskId: null, delegated: true, verified: true });
+    await preTool('li5', 'toolu_c', { prompt: 'Digest the inbox', description: 'd', subagent_type: 'awm:inbox-digest' }, { agent_id: 'aparent05' });
+    expect(JSON.parse(readFileSync(pendingPath('li5', 'toolu_c'), 'utf8')).callerAgentId).toBe('aparent05');
+    const res5 = await start('li5', 'adigest05', 'awm:inbox-digest');
+    expect(requests).toHaveLength(0);
+    expect(res5.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a5 (projectId p1)');
+  });
+
   it('light agent awm:board-review: no subtask, no registration, told to act as the parent agent', async () => {
     writeState('lb1', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-lb0001' });
     const res = await start('lb1', SUB, 'awm:board-review');
@@ -5525,6 +5561,33 @@ describe('test-result', () => {
     const other = await ran('tr31', 'pnpm test', testOutput('vitest-green.txt'), { agent_id: 'agent-x', agent_type: 'awm:inbox-digest' });
     expect(other.stdout).toBe('');
     expect(readState('tr31').lastTestRun).toBeUndefined();
+  });
+
+  it('inside awm:test-runner spawned by a mapped subagent (meta parentAgentId): attributed to that subagent\'s task, not the session\'s', async () => {
+    writeState('tr40', { agentId: 'a1', projectId: 'p1', taskId: 't0' });
+    writeSubagent('tr40', 'aorch0001', { agentId: 'a2', agentName: 'n', taskId: 't1', subtaskId: null, delegated: true, verified: true });
+    const transcript = writeSubagentMeta('tr40', 'atr000001', { agentType: 'awm:test-runner', parentAgentId: 'aorch0001', spawnDepth: 2 });
+    serve({ subtasks: steps });
+    const extra = { agent_id: 'atr000001', agent_type: 'awm:test-runner', transcript_path: transcript };
+    const res = await ran('tr40', 'pnpm test', testOutput('vitest-green.txt'), extra);
+    expect(notes()).toHaveLength(1);
+    expect(notes()[0].body).toEqual({ text: VITEST_GREEN_SUMMARY, subtaskId: 's2' });
+    expect(notes()[0].headers['x-awm-agent-id']).toBe('a2');
+    const s = readState('tr40');
+    expect(s.lastTestRun).toMatchObject({ taskId: 't1', ok: true });
+    expect(s.dodEvidence.t1.itemIds).toEqual(['d1', 'd5']);
+    expect(res.stdout).toContain('AWM: tests green');
+
+    // A parent working on a subtask: the note goes to that subtask as the parent; no session state.
+    requests.length = 0;
+    writeState('tr41', { agentId: 'a1', projectId: 'p1', taskId: 't0' });
+    writeSubagent('tr41', 'aimpl0001', { agentId: 'a3', agentName: 'n', taskId: 't1', subtaskId: 's3', delegated: true, verified: true });
+    const t41 = writeSubagentMeta('tr41', 'atr000002', { agentType: 'awm:test-runner', parentAgentId: 'aimpl0001', spawnDepth: 2 });
+    const sub = await ran('tr41', 'pnpm test', testOutput('vitest-green.txt'), { agent_id: 'atr000002', agent_type: 'awm:test-runner', transcript_path: t41 });
+    expect(notes()[0].body).toEqual({ text: VITEST_GREEN_SUMMARY, subtaskId: 's3' });
+    expect(notes()[0].headers['x-awm-agent-id']).toBe('a3');
+    expect(readState('tr41').lastTestRun).toBeUndefined();
+    expect(sub.stdout).toBe('');
   });
 
   it('inside a known subagent: the note only, to its subtask as the subagent; no session state, no DoD context', async () => {
