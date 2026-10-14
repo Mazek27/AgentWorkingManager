@@ -206,11 +206,7 @@ export function PropertyCard({
       {task.actualMinutes != null && (
         <PropertyRow label={label('Actual time')}>
           <span className="flex items-center gap-1.5" data-testid="task-actual">
-            {task.estimate != null ? (
-              <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes} />
-            ) : (
-              <span className="font-mono text-[12px]">{formatMinutes(task.actualMinutes)}</span>
-            )}
+            <span className="font-mono text-[12px]">{formatMinutes(task.actualMinutes)}</span>
             <span className="text-[12px] text-muted">{task.actualSource === 'effort' ? 'measured effort' : 'in progress'}</span>
           </span>
         </PropertyRow>

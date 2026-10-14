@@ -6,6 +6,7 @@ import { taskPath } from '@/lib/nav/hrefs';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
+import { Tip } from '@/components/ui/Tooltip';
 
 /**
  * Project activity feed (List tab aside, spec 3.10): one row per entry with a coloured dot (`activityTone`),
@@ -39,26 +40,29 @@ export function ActivityTimeline({
         {activity.map((a) => {
           const chip = protocolChip(a);
           const taskId = linkTasks ? a.taskId : null;
+          const full = `${actorLabel(a)} ${describeActivity(a)}${chip ? ` ${chip}` : ''}${taskId ? ` on ${taskTitles?.get(taskId)?.title ?? `#${taskId}`}` : ''}`;
           return (
             <li key={a.id} className="flex items-start gap-2.5 py-2 text-xs leading-[17px] text-fg-body">
               <Dot tone={activityTone(a)} className="mt-[5px]" />
-              <span className="line-clamp-2 min-w-0 flex-1 break-words">
-                <strong className="font-medium">{actorLabel(a)}</strong> {describeActivity(a)}
-                {chip && (
-                  <>
-                    {' '}
-                    <Badge tone="amber">{chip}</Badge>
-                  </>
-                )}
-                {taskId && (
-                  <>
-                    {' on '}
-                    <Link to={taskPath(a.projectId, taskId)} className="text-accent-text hover:underline">
-                      {taskTitles?.get(taskId)?.title ?? `#${taskId}`}
-                    </Link>
-                  </>
-                )}
-              </span>
+              <Tip content={full}>
+                <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                  <strong className="font-medium">{actorLabel(a)}</strong> {describeActivity(a)}
+                  {chip && (
+                    <>
+                      {' '}
+                      <Badge tone="amber">{chip}</Badge>
+                    </>
+                  )}
+                  {taskId && (
+                    <>
+                      {' on '}
+                      <Link to={taskPath(a.projectId, taskId)} className="text-accent-text hover:underline">
+                        {taskTitles?.get(taskId)?.title ?? `#${taskId}`}
+                      </Link>
+                    </>
+                  )}
+                </span>
+              </Tip>
               <RelativeTime iso={a.createdAt} now={now} format="compact" className="shrink-0 text-xs text-muted" />
             </li>
           );
