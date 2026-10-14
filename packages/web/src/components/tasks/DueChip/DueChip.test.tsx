@@ -17,10 +17,13 @@ describe('DueChip', () => {
     expect(html).toContain(`data-tip="Due ${due} (3 days overdue)"`);
   });
 
-  it('due soon is amber, later neutral', () => {
+  it('due soon is an amber Data chip (mono ring), later neutral', () => {
     const soon = renderStatic(<DueChip task={{ dueDate: today, status: 'todo' }} />);
     expect(soon).toContain('Due today');
     expect(soon).toContain('bg-amber-chip');
+    expect(soon).toContain('font-mono');
+    expect(soon).toContain('--color-amber-ring');
+    expect(soon).not.toContain('font-semibold');
     const later = renderStatic(<DueChip task={{ dueDate: addDays(today, 10), status: 'todo' }} />);
     expect(later).toContain('Due ');
     expect(later).not.toContain('bg-amber-chip');

@@ -9,6 +9,7 @@ import {
   fileNameFromDisposition,
   importFieldLabel,
   issueText,
+  warningsText,
 } from './importExport';
 
 const counts = {
@@ -75,6 +76,11 @@ describe('misc', () => {
     expect(assigneesText(1, true)).toBe('1 open task will be assigned to the agent with the same name.');
     expect(assigneesText(3, false)).toBe('3 open tasks were assigned to the agent with the same name.');
     expect(assigneesText(1, false)).toBe('1 open task was assigned to the agent with the same name.');
+  });
+
+  it('counts the warnings of a finished import in the right number', () => {
+    expect(warningsText(1)).toBe('1 warning was reported during the import.');
+    expect(warningsText(15)).toBe('15 warnings were reported during the import.');
   });
 
   it('formats issues and field labels', () => {

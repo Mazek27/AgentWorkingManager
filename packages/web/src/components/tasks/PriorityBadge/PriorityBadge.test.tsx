@@ -7,7 +7,7 @@ describe('PriorityBadge', () => {
     const p0 = renderStatic(<PriorityBadge priority="p0" />);
     expect(p0).toContain('>P0<');
     expect(p0).toContain('rounded-[4px]');
-    expect(p0).toContain('bg-red text-white');
+    expect(p0).toContain('bg-red-solid text-white');
     expect(p0).toContain('data-tip="Priority: Urgent"');
     expect(p0).toContain('aria-label="Priority: Urgent"');
     const p1 = renderStatic(<PriorityBadge priority="p1" />);
@@ -31,6 +31,6 @@ describe('PriorityBadge', () => {
     expect(p2).toContain('rounded-[4px]');
     expect(p2).toContain('--color-line-input');
     expect(p2).toContain('text-muted');
-    expect(renderStatic(<PriorityBadge priority="p0" showNormal />)).toContain('bg-red text-white');
+    expect(renderStatic(<PriorityBadge priority="p0" showNormal />)).toContain('bg-red-solid text-white');
   });
 });
