@@ -11,7 +11,7 @@ import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { NewTaskForm } from '@/components/tasks/NewTaskForm';
 import { ProjectHeader } from '@/components/shell/ProjectHeader';
 import { ProjectTabs } from '@/components/shell/ProjectTabs';
-import { TabBarSlotContext } from '@/components/shell/TabBarSlot';
+import { TabBarInlineSlotContext, TabBarSlotContext } from '@/components/shell/TabBarSlot';
 import { type ProjectOutletContext } from './useProjectLayout';
 
 /** Header and List show the presence group + "New task". */
@@ -32,6 +32,7 @@ export function ProjectLayout() {
   const agents = useProjectAgents(projectId, tab !== null && AGENT_TABS.has(tab));
   const newTask = useDisclosure();
   const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
+  const [inlineSlotEl, setInlineSlotEl] = useState<HTMLDivElement | null>(null);
   // Saved views: the default view opens when entering the project.
   const views = useViews(projectId);
   useDefaultViewRedirect(projectId, views.data, { tab, search });
@@ -65,9 +66,11 @@ export function ProjectLayout() {
         showActions={tab !== null && ACTION_TABS.has(tab)}
         onNewTask={newTask.onOpen}
       />
-      <ProjectTabs projectId={projectId} active={tab} slotRef={setSlotEl} orphanedCount={orphanedCount} atRiskMilestones={atRiskMilestones} />
+      <ProjectTabs projectId={projectId} active={tab} slotRef={setSlotEl} inlineSlotRef={setInlineSlotEl} orphanedCount={orphanedCount} atRiskMilestones={atRiskMilestones} />
       <TabBarSlotContext.Provider value={slotEl}>
-        <Outlet context={ctx} />
+        <TabBarInlineSlotContext.Provider value={inlineSlotEl}>
+          <Outlet context={ctx} />
+        </TabBarInlineSlotContext.Provider>
       </TabBarSlotContext.Provider>
       <Dialog {...newTask.dialogProps}>
         <DialogContent title="New task">
