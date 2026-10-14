@@ -79,3 +79,18 @@ export function acceptedDecisionLines(decisions: readonly Pick<Decision, 'number
     .sort((a, b) => b.number - a.number)
     .map((d) => decisionLine(d));
 }
+
+/** Vote chip text: `3 / 1` (for / against). */
+export const voteChipText = (d: Pick<Decision, 'votes'>): string => `${d.votes.for} / ${d.votes.against}`;
+
+/** Tooltip of the vote chip: `3 for · 1 against`. */
+export const voteTip = (d: Pick<Decision, 'votes'>): string => `${d.votes.for} for \u00b7 ${d.votes.against} against`;
+
+/** "vote needed": a proposal the viewer has not voted on yet. */
+export const voteNeeded = (d: Pick<Decision, 'status' | 'votes'>): boolean => d.status === 'proposed' && d.votes.mine === null;
+
+/** Vote chip ring: amber when the tally leans against. */
+export const voteTone = (d: Pick<Decision, 'votes'>): 'amber' | 'neutral' => (d.votes.against > d.votes.for ? 'amber' : 'neutral');
+
+/** The vote chip shows on proposals and on decided rows that have votes. */
+export const showVoteChip = (d: Pick<Decision, 'status' | 'votes'>): boolean => d.status === 'proposed' || d.votes.for + d.votes.against > 0;
