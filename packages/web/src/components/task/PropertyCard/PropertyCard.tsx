@@ -161,8 +161,9 @@ export function PropertyCard({
           id="task-status"
           name="status"
           disabled={pending}
-          editor={
+          editor={(_done, popup) => (
             <Select
+              {...popup}
               id="task-status"
               className={`font-semibold ${STATUS_STYLE[task.status].text}`}
               value={task.status}
@@ -170,7 +171,7 @@ export function PropertyCard({
               disabled={pending}
               onValueChange={onStatusChange}
             />
-          }
+          )}
         >
           <StatusBadge status={task.status} />
         </EditableValue>
@@ -181,7 +182,7 @@ export function PropertyCard({
           id="task-priority"
           name="priority"
           disabled={pending}
-          editor={<PrioritySelect id="task-priority" value={task.priority} disabled={pending} onValueChange={onPriorityChange} />}
+          editor={(_done, popup) => <PrioritySelect {...popup} id="task-priority" value={task.priority} disabled={pending} onValueChange={onPriorityChange} />}
         >
           <PriorityBadge priority={task.priority} showNormal />
           <span className="ml-1 text-[12px] text-fg-body">{PRIORITY_STYLE[task.priority].label}</span>
@@ -193,9 +194,9 @@ export function PropertyCard({
           id="task-estimate"
           name="estimate"
           disabled={pending || !onEstimateChange}
-          editor={
-            <EstimateSelect id="task-estimate" value={task.estimate ?? null} disabled={pending} onValueChange={(e) => onEstimateChange?.(e)} />
-          }
+          editor={(_done, popup) => (
+            <EstimateSelect {...popup} id="task-estimate" value={task.estimate ?? null} disabled={pending} onValueChange={(e) => onEstimateChange?.(e)} />
+          )}
         >
           {task.estimate != null ? <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes ?? null} /> : <None />}
         </EditableValue>
@@ -291,8 +292,9 @@ export function PropertyCard({
             id="task-milestone"
             name="milestone"
             disabled={pending}
-            editor={
+            editor={(_done, popup) => (
               <Select
+                {...popup}
                 id="task-milestone"
                 className="max-w-[14rem]"
                 value={task.milestoneId ?? ''}
@@ -300,7 +302,7 @@ export function PropertyCard({
                 disabled={pending}
                 onValueChange={(v) => onMilestoneChange(v || null)}
               />
-            }
+            )}
           >
             {milestone ? <MilestoneChip name={milestone} /> : <None />}
           </EditableValue>
@@ -313,8 +315,9 @@ export function PropertyCard({
             id="task-sprint"
             name="sprint"
             disabled={pending}
-            editor={
+            editor={(_done, popup) => (
               <SprintSelect
+                {...popup}
                 id="task-sprint"
                 mode="assign"
                 className="max-w-[14rem]"
@@ -323,7 +326,7 @@ export function PropertyCard({
                 disabled={pending}
                 onValueChange={(v) => onSprintChange?.(v || null)}
               />
-            }
+            )}
           >
             {sprint ? (
               <Badge tone="neutral" className="max-w-[10rem] truncate">
@@ -342,8 +345,9 @@ export function PropertyCard({
             id="task-labels"
             name="labels"
             disabled={pending}
-            editor={
+            editor={(_done, popup) => (
               <MultiSelect
+                {...popup}
                 id="task-labels"
                 aria-label="Labels"
                 size="sm"
@@ -355,7 +359,7 @@ export function PropertyCard({
                 summary={() => 'Edit labels'}
                 disabled={pending}
               />
-            }
+            )}
           >
             {task.labels.length > 0 ? task.labels.map((l) => <LabelChip key={l.id} label={l} />) : <None />}
           </EditableValue>
