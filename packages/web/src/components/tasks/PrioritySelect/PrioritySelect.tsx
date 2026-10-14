@@ -6,6 +6,9 @@ interface PrioritySelectBase {
   id?: string;
   disabled?: boolean;
   className?: string;
+  /** Controlled open state of the dropdown (see `Select`). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export type PrioritySelectProps =
@@ -21,7 +24,7 @@ const OPTIONS = priorityOptions();
 
 /** The task priority select (`P0 Urgent` .. `P3 Low`), shared by the New task form and the task page. */
 export function PrioritySelect(props: PrioritySelectProps) {
-  const { id, disabled, className } = props;
+  const { id, disabled, className, open, onOpenChange } = props;
   if (props.noneLabel !== undefined) {
     const { value, onValueChange } = props;
     return (
@@ -32,6 +35,8 @@ export function PrioritySelect(props: PrioritySelectProps) {
         options={[{ value: '', label: props.noneLabel }, ...OPTIONS]}
         disabled={disabled}
         className={className}
+        open={open}
+        onOpenChange={onOpenChange}
       />
     );
   }
@@ -43,6 +48,8 @@ export function PrioritySelect(props: PrioritySelectProps) {
       options={OPTIONS}
       disabled={disabled}
       className={className}
+      open={open}
+      onOpenChange={onOpenChange}
     />
   );
 }

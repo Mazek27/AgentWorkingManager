@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
+import { Icon } from '@/components/ui/Icon';
 import { useReturnFocus } from './useReturnFocus';
 
 export const Dialog = DialogPrimitive.Root;
@@ -26,7 +27,7 @@ export function dialogBoxClass(size: DialogSize = 'default', className?: string)
   );
 }
 
-/** Title row of a dialog box: `h2` 16px / 600 and the `x` close button on the right. */
+/** Title row of a dialog box: `h2` 16px / 600 and the close (x) icon button on the right. */
 export function DialogHeader({ title, close }: { title: ReactNode; close?: ReactNode }) {
   return (
     <div className="mb-4 flex items-center justify-between">
@@ -78,7 +79,7 @@ export function DialogContent({
           close={
             hideClose ? undefined : (
               <DialogPrimitive.Close aria-label="Close" className={closeButtonClass}>
-                x
+                <Icon name="close" />
               </DialogPrimitive.Close>
             )
           }
