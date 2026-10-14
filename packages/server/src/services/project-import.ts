@@ -43,11 +43,17 @@ import {
   type ImportRequest,
   type ImportResult,
   type LabelColor,
+  type RemoteImportRequest,
+  type RemoteImportResult,
   type TaskRelationKind,
 } from '@awm/shared';
+import dns from 'node:dns';
+import { isIP } from 'node:net';
 import { labels as labelsTable, milestones as milestonesTable, sprints as sprintsTable, tasks as tasksTable } from '../db/schema.js';
-import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
+import { blockedReason, type LookupAll, staticUrlProblem, targetOf, type WebhookPolicy } from '../webhooks/ssrf.js';
 import type { ActivityService } from './activity.js';
+import type { AgentsService } from './agents.js';
 import type { CommentsService } from './comments.js';
 import type { Actor, ServiceContext } from './context.js';
 import { splitList } from './csv.js';
@@ -65,6 +71,26 @@ import { parseBool } from './project-import/value-maps.js';
 import type { ImportExtras, TasksService } from './tasks.js';
 
 export type ProjectImportService = ReturnType<typeof createProjectImportService>;
+
+/** Remote import (`runRemote`): transport and caps; every field injectable for tests. */
+export interface RemoteImportConfig {
+  fetch?: typeof fetch;
+  /** Name resolution of the remote host (default `dns.lookup`). */
+  resolve?: LookupAll;
+  /** Hard deadline of each remote request (connect + body); default 30 s. */
+  timeoutMs?: number;
+  /** Max bytes of the pulled export (the import body cap, `AWM_IMPORT_MAX_BYTES`); 0 / absent = unlimited. */
+  maxBytes?: number;
+}
+export const REMOTE_IMPORT_TIMEOUT_MS = 30_000;
+/**
+ * Outbound policy of a remote import: the other AWM is on the LAN by nature, so private / loopback targets are
+ * allowed (also this server itself: a copy between two projects of one board); link-local / metadata addresses
+ * stay blocked (`webhooks/ssrf.ts`).
+ */
+const REMOTE_POLICY: WebhookPolicy = { allowPrivate: true, selfPort: null };
+/** Listed remote project names in the "not found" error. */
+const REMOTE_NAMES_LISTED = 20;
 
 /** Limits of one imported task (plan 3.2); over them the value is cut with a warning. */
 export const IMPORT_LIMITS = {
@@ -104,6 +130,8 @@ interface PlannedTask {
   fields: Record<string, FieldValue>;
   /** Canonical name of the sprint to plan it into (existing, or created by the import); null = backlog. */
   sprint: string | null;
+  /** `mapAssignees`: the project agent (by name) to assign; null = unassigned. */
+  agentId: string | null;
 }
 
 /** A sprint to create from the file (always `planned`). */
@@ -142,9 +170,19 @@ interface Plan {
   sprintsNew: PlannedSprint[];
   duplicateTitles: number;
   skipped: number;
+  /** Tasks assigned to a project agent by name (`mapAssignees`). */
+  assigneesMapped: number;
   warnings: ImportIssue[];
   errors: ImportIssue[];
 }
+
+/** `preserveTimestamps`: a file time as a stored ISO string, or null when it is not a date. */
+const isoTime = (raw: string): string | null => {
+  const ms = Date.parse(raw);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+};
+
+const quotedNames = (names: string[]): string => names.map((n) => `"${n}"`).join(', ');
 
 const cut = (s: string, max: number): string => (s.length > max ? s.slice(0, max) : s);
 
@@ -167,6 +205,7 @@ export function createProjectImportService(
   ctx: ServiceContext,
   deps: {
     activity: ActivityService;
+    agents: AgentsService;
     comments: CommentsService;
     fields: FieldsService;
     labels: LabelsService;
@@ -176,6 +215,7 @@ export function createProjectImportService(
     relations: RelationsService;
     tasks: TasksService;
   },
+  remote: RemoteImportConfig = {},
 ) {
   const { db } = ctx;
 
@@ -273,6 +313,7 @@ export function createProjectImportService(
         const changed = cut(t.summary.changed.trim(), IMPORT_LIMITS.summaryText);
         t.summary = changed === '' ? null : { changed, remaining: cut(t.summary.remaining.trim(), IMPORT_LIMITS.summaryText) };
       }
+      if (options.preserveTimestamps) cleanTimestamps(t, warnAt);
       kept.push(t);
     }
     if (reviewMapped > 0) {
@@ -290,8 +331,9 @@ export function createProjectImportService(
         if (keyOfRef.has(task.ref) || skippedRefs.has(task.ref)) errors.push({ row: task.row, message: `Duplicate ref "${task.ref}"` });
         else keyOfRef.set(task.ref, key);
       }
-      return { key, task, blockedByKeys: [], parentKey: null, fields: {}, sprint: null };
+      return { key, task, blockedByKeys: [], parentKey: null, fields: {}, sprint: null, agentId: null };
     });
+    const assigneesMapped = options.mapAssignees ? mapAssignees(project.id, planned, warnings) : 0;
     for (const p of planned) {
       const keys: string[] = [];
       for (const ref of new Set(p.task.blockedBy.map((r) => r.trim()).filter(Boolean))) {
@@ -422,7 +464,7 @@ export function createProjectImportService(
     const fieldsNew = planFields(project.id, draft, planned, warnings);
     const sprintsNew = planSprints(project.id, draft, planned, warnings);
 
-    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, fieldsNew, sprintsNew, duplicateTitles, skipped, warnings, errors };
+    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, fieldsNew, sprintsNew, duplicateTitles, skipped, assigneesMapped, warnings, errors };
   };
 
   /**
@@ -616,6 +658,33 @@ export function createProjectImportService(
     return sprintsNew;
   };
 
+  /**
+   * `mapAssignees`: an open task whose file `assignee` is the name of a live agent of the project (case-insensitive;
+   * the most recently seen one wins) is assigned to it. Done tasks stay unassigned (the name stays in `imported`).
+   * Returns the number of tasks assigned; unmatched names give one warning.
+   */
+  const mapAssignees = (projectId: string, planned: PlannedTask[], warnings: ImportIssue[]): number => {
+    const byName = new Map<string, string>();
+    for (const a of deps.agents.list(projectId)) if (!byName.has(lower(a.name))) byName.set(lower(a.name), a.id);
+    const unmatched = new Map<string, string>();
+    let mapped = 0;
+    for (const p of planned) {
+      const name = p.task.original.assignee?.trim();
+      if (!name || p.task.status === 'done') continue;
+      const id = byName.get(lower(name));
+      if (id === undefined) {
+        if (!unmatched.has(lower(name))) unmatched.set(lower(name), name);
+        continue;
+      }
+      p.agentId = id;
+      mapped++;
+    }
+    if (unmatched.size > 0) {
+      warnings.push({ message: `${plural(unmatched.size, 'assignee')} not found in the project: ${quotedNames([...unmatched.values()])} (tasks imported unassigned)` });
+    }
+    return mapped;
+  };
+
   /** Phase 2 body (inside `ctx.mutate`): labels, milestones, tasks, `project.imported`. */
   const write = (projectId: string, req: ImportRequest, plan: Plan, actor: Actor) => {
     const createdLabels = plan.labelsNew.map((l) => deps.labels.create(projectId, { name: l.name, ...(l.color ? { color: l.color } : {}) }, actor));
@@ -640,8 +709,12 @@ export function createProjectImportService(
         ? { subtasks: task.subtasks.map((s) => ({ title: s.title, ...(s.estimate !== null ? { estimate: s.estimate } : {}), ...(s.model !== null ? { model: s.model } : {}) })) }
         : {}),
     }));
-    const extras: ImportExtras[] = plan.tasks.map(({ task }) => ({
+    const preserve = req.options?.preserveTimestamps === true;
+    const extras: ImportExtras[] = plan.tasks.map(({ task, agentId }) => ({
       archived: task.archived,
+      ...(agentId !== null ? { agentId } : {}),
+      ...(preserve && task.original.createdAt ? { createdAt: task.original.createdAt } : {}),
+      ...(preserve && task.original.createdAt && task.original.completedAt && task.status === 'done' ? { completedAt: task.original.completedAt } : {}),
       notes: task.notes,
       summary: task.summary,
       subtasks: task.subtasks.map((s) => ({ status: s.status, notes: s.notes, files: s.files, commits: s.commits })),
@@ -734,6 +807,7 @@ export function createProjectImportService(
         relationEdges: plan.relations.length,
         duplicateTitles: plan.duplicateTitles,
         skipped: plan.skipped,
+        ...(plan.assigneesMapped > 0 ? { assigneesMapped: plan.assigneesMapped } : {}),
       },
       sample: plan.tasks.slice(0, IMPORT_SAMPLE_SIZE).map(({ task }) => ({
         title: task.title,
@@ -750,15 +824,14 @@ export function createProjectImportService(
     };
   };
 
-  return {
-    /**
-     * Imports `req.content` into the project (CONTRACT "Export and import"). NotFoundError for an unknown project;
-     * InvalidInputError for an unreadable file, more than IMPORT_MAX_TASKS tasks, or (`dryRun: false`) row errors
-     * (`Import has N errors (first: ...)`, nothing written). A service rule broken while writing (label cap, cycle,
-     * readiness) is a ConflictError on a real run and an error of the result (`ok: false`) on a dry run. A dry run
-     * writes nothing and emits nothing; its result equals the real run's except `dryRun` and `created`.
-     */
-    run(projectId: string, req: ImportRequest, actor?: Actor): ImportResult {
+  /**
+   * Imports `req.content` into the project (CONTRACT "Export and import"). NotFoundError for an unknown project;
+   * InvalidInputError for an unreadable file, more than IMPORT_MAX_TASKS tasks, or (`dryRun: false`) row errors
+   * (`Import has N errors (first: ...)`, nothing written). A service rule broken while writing (label cap, cycle,
+   * readiness) is a ConflictError on a real run and an error of the result (`ok: false`) on a dry run. A dry run
+   * writes nothing and emits nothing; its result equals the real run's except `dryRun` and `created`.
+   */
+  const run = (projectId: string, req: ImportRequest, actor?: Actor): ImportResult => {
       const project = deps.projects.mustGet(projectId);
       const { draft, extras } = parse(req);
       const plan = prepare(project, draft, req);
@@ -786,8 +859,187 @@ export function createProjectImportService(
         }
         throw err;
       }
+  };
+
+  return {
+    run,
+
+    /**
+     * Remote import (CONTRACT "Export and import" -> "Remote import"): resolves the remote project by id or name
+     * (`GET <url>/api/projects`), pulls its export (`GET .../export/tasks?format=json`) and runs `run` with it as
+     * `awm-json`. Errors: 404 unknown local project; 400 a bad / blocked URL, an unknown or ambiguous remote
+     * project, an export over the cap; 502 the remote is unreachable, rejects the token, redirects or does not
+     * answer like an AWM. The token is only ever sent to the remote (never stored, logged or returned).
+     */
+    async runRemote(projectId: string, req: RemoteImportRequest, actor?: Actor): Promise<RemoteImportResult> {
+      deps.projects.mustGet(projectId);
+      const base = await remoteBase(req.url, remote.resolve);
+      const get = remoteGetter(base, req.token, remote);
+      const project = pickRemoteProject(parseRemoteProjects(await get('/api/projects'), base), req.project);
+      const query = new URLSearchParams({
+        format: 'json',
+        scope: req.scope ?? 'all',
+        includeArchived: String(req.includeArchived ?? true),
+        documents: String(req.documents ?? true),
+      });
+      const content = await get(`/api/projects/${encodeURIComponent(project.id)}/export/tasks?${query}`);
+      const fileName = cut(`${project.name} @ ${new URL(base).host}`, 300);
+      const result = run(projectId, { source: 'awm-json', content, dryRun: req.dryRun, options: { ...req.options, fileName } }, actor);
+      return { ...result, remote: { url: base, project, exportedAt: exportedAtOf(content) } };
     },
   };
+}
+
+/**
+ * The base URL of a remote AWM: http(s) only, no credentials, query / hash / trailing slashes / a `/mcp` suffix
+ * dropped; the host checked against `REMOTE_POLICY` (an IP literal statically, a name through `resolve`: every
+ * address must pass; the request itself resolves again, which an admin-chosen LAN target makes acceptable).
+ */
+async function remoteBase(raw: string, resolve: LookupAll = dns.lookup as LookupAll): Promise<string> {
+  const problem = staticUrlProblem(raw.trim(), REMOTE_POLICY);
+  if (problem) throw new InvalidInputError(`Remote URL: ${problem}`);
+  const u = new URL(raw.trim());
+  u.search = '';
+  u.hash = '';
+  u.pathname = u.pathname.replace(/\/+$/, '').replace(/\/mcp$/, '');
+  const { host, port } = targetOf(u);
+  const lowerHost = host.toLowerCase();
+  if (!isIP(host) && lowerHost !== 'localhost' && !lowerHost.endsWith('.localhost')) {
+    const addresses = await new Promise<dns.LookupAddress[]>((ok, fail) => {
+      resolve(host, { all: true }, (err, list) => (err ? fail(err) : ok(list)));
+    }).catch((err: NodeJS.ErrnoException) => {
+      throw new UpstreamError(`Remote AWM unreachable: cannot resolve ${host} (${err.code ?? err.message})`);
+    });
+    if (addresses.length === 0) throw new UpstreamError(`Remote AWM unreachable: no address for ${host}`);
+    for (const a of addresses) {
+      const reason = blockedReason(a.address, port, REMOTE_POLICY);
+      if (reason) throw new InvalidInputError(`Remote URL: ${reason} (resolved from ${host})`);
+    }
+  }
+  return u.toString().replace(/\/+$/, '');
+}
+
+/** `GET <base><path>` as text with the bearer token, no redirects, a deadline and the size cap. */
+function remoteGetter(base: string, token: string | undefined, cfg: RemoteImportConfig): (path: string) => Promise<string> {
+  const doFetch = cfg.fetch ?? globalThis.fetch;
+  const timeoutMs = cfg.timeoutMs ?? REMOTE_IMPORT_TIMEOUT_MS;
+  const maxBytes = cfg.maxBytes ?? 0;
+  return async (path) => {
+    const shown = `${base}${path.replace(/\?.*$/, '')}`;
+    let res: Response;
+    try {
+      res = await doFetch(`${base}${path}`, {
+        method: 'GET',
+        headers: { accept: 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      const e = err as Error & { cause?: { code?: string; message?: string } };
+      const why = e.name === 'TimeoutError' ? `timeout after ${timeoutMs} ms` : (e.cause?.code ?? e.cause?.message ?? e.message);
+      throw new UpstreamError(`Remote AWM unreachable: ${shown} (${why})`);
+    }
+    if (res.status >= 300 && res.status < 400) {
+      const to = res.headers.get('location');
+      throw new UpstreamError(`Remote AWM redirected ${shown}${to ? ` to ${to}` : ''}: use the final URL`);
+    }
+    if (res.status === 401) throw new UpstreamError('Remote AWM rejected the token (401): pass its AWM_TOKEN as "token"');
+    if (res.status === 404) throw new UpstreamError(`Remote AWM answered 404 for ${shown}: is ${base} an AWM board?`);
+    if (!res.ok) throw new UpstreamError(`Remote AWM answered ${res.status} for ${shown}`);
+    return readCapped(res, maxBytes, shown);
+  };
+}
+
+/** The body as text; over `maxBytes` (> 0) the read stops with a 400 (the import cap also bounds a pulled file). */
+async function readCapped(res: Response, maxBytes: number, shown: string): Promise<string> {
+  const tooLarge = () => new InvalidInputError(`Remote export ${shown} is larger than the import cap (${maxBytes} bytes; raise AWM_IMPORT_MAX_BYTES)`);
+  if (maxBytes <= 0 || !res.body) {
+    const text = await res.text();
+    if (maxBytes > 0 && utf8Bytes(text) > maxBytes) throw tooLarge();
+    return text;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** The remote's `GET /api/projects` answer as `{id, name}` rows; anything else = not an AWM. */
+function parseRemoteProjects(text: string, base: string): { id: string; name: string }[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    raw = undefined;
+  }
+  const isRow = (p: unknown): p is { id: string; name: string } =>
+    typeof p === 'object' && p !== null && typeof (p as { id?: unknown }).id === 'string' && typeof (p as { name?: unknown }).name === 'string';
+  if (!Array.isArray(raw) || !raw.every(isRow)) throw new UpstreamError(`Remote AWM did not answer with a project list: is ${base} an AWM board?`);
+  return raw.map(({ id, name }) => ({ id, name }));
+}
+
+/** The remote project by id, else by name (case-insensitive); unknown or ambiguous = 400 listing the names. */
+function pickRemoteProject(projects: { id: string; name: string }[], ref: string): { id: string; name: string } {
+  const byId = projects.find((p) => p.id === ref);
+  if (byId) return byId;
+  const byName = projects.filter((p) => lower(p.name) === lower(ref));
+  if (byName.length === 1) return byName[0]!;
+  if (byName.length > 1) throw new InvalidInputError(`Remote project "${ref}" is ambiguous (${byName.length} projects with that name): pass its id`);
+  const names = projects.map((p) => p.name);
+  const listed = names.slice(0, REMOTE_NAMES_LISTED).join(', ') + (names.length > REMOTE_NAMES_LISTED ? `, ... (${names.length} projects)` : '');
+  throw new InvalidInputError(`Remote project not found: "${ref}"${names.length > 0 ? ` (available: ${listed})` : ' (the remote has no projects)'}`);
+}
+
+/** `exportedAt` of a pulled envelope (null when absent or unreadable; `run` reports a bad file itself). */
+function exportedAtOf(content: string): string | null {
+  try {
+    const raw = JSON.parse(content) as { exportedAt?: unknown } | null;
+    return typeof raw?.exportedAt === 'string' ? raw.exportedAt : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `preserveTimestamps`: normalises the file's `createdAt` / `completedAt` to ISO. A value that is not a date is dropped
+ * with a warning (the import time is used); a completion before the creation, or without a creation, is dropped too.
+ */
+function cleanTimestamps(t: DraftTask, warnAt: (row: number, message: string) => void): void {
+  const o = t.original;
+  if (o.createdAt !== undefined) {
+    const iso = isoTime(o.createdAt);
+    if (iso === null) {
+      warnAt(t.row, `created_at "${o.createdAt}" is not a date: import time used`);
+      delete o.createdAt;
+    } else {
+      o.createdAt = iso;
+    }
+  }
+  if (o.completedAt !== undefined) {
+    const iso = isoTime(o.completedAt);
+    if (iso === null) {
+      warnAt(t.row, `completed_at "${o.completedAt}" is not a date: import time used`);
+      delete o.completedAt;
+    } else if (o.createdAt === undefined) {
+      warnAt(t.row, 'completed_at without a created_at: import time used');
+      delete o.completedAt;
+    } else if (iso < o.createdAt) {
+      warnAt(t.row, `completed_at "${o.completedAt}" is before created_at: import time used`);
+      delete o.completedAt;
+    } else {
+      o.completedAt = iso;
+    }
+  }
 }
 
 /** Labels of a draft task: trimmed, deduplicated (case-insensitive), within the name and per-task limits. */
