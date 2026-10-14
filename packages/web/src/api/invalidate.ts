@@ -194,7 +194,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
   return out;
 }
 
-/** Invalidates the keys of one event at once (mutation `onSuccess` handlers; the SSE stream uses the batcher). */
+/** Invalidates the keys of one event at once (mutation `onSuccess` handlers; the live feed uses the batcher). */
 export function invalidateForEvent(qc: QueryClient, ev: ServerEvent): void {
   for (const queryKey of keysForEvent(ev)) void qc.invalidateQueries({ queryKey });
 }
