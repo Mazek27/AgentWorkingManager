@@ -327,6 +327,34 @@ describe('hybrid search', () => {
     expect([...scores].sort((a, b) => b - a)).toEqual(scores);
   });
 
+  it('semantic gate calibration (AWM-397): a relevant long handoff at 0.86 x the best cosine is near, 0.75 x is far', async () => {
+    // Live bge-m3: relevant long docs reach down to ~0.86 x best. Raising SEMANTIC_NEAR_RATIO above that fails this test.
+    const { project, actor } = setup();
+    const at = (c: number) => v(c, Math.sqrt(1 - c * c), 0, 0); // cosine c to the query (1, 0, 0, 0)
+    const BEST = 0.65; // real top-50 candidates sit at 0.39-0.69
+    const host = svc.tasks.create({ projectId: project.id, title: 'Ideas' });
+    const top = svc.noteEntries.add(host.id, { text: 'Short note without the words' }, actor); // no query word, best cosine
+    const long = svc.tasks.create({ projectId: project.id, title: 'Credentials' });
+    svc.tasks.update(long.id, { summary: { changed: 'Added the rotation job for API tokens, a schedule, audit entries and docs', files: [], remaining: '' } }, actor);
+    const noise = svc.tasks.create({ projectId: project.id, title: 'Infra' });
+    svc.tasks.update(noise.id, { summary: { changed: 'Vault upgrade', files: [], remaining: '' } }, actor);
+    putVec('note', top.id, at(BEST));
+    putVec('handoff', long.id, at(0.86 * BEST)); // one query word, 0.86 x best: near
+    putVec('handoff', noise.id, at(0.75 * BEST)); // one query word, 0.75 x best: far
+    stubQuery(v(1, 0, 0, 0));
+    expect(0.86).toBeGreaterThanOrEqual(SEMANTIC_NEAR_RATIO);
+    expect(0.75).toBeLessThan(SEMANTIC_NEAR_RATIO);
+
+    const res = await hybrid('vault rotation');
+    expect(res.results.map(docKeyOf)).toEqual([`handoff:${long.id}`, `note:${top.id}`, `handoff:${noise.id}`]);
+    const [near, , far] = res.results;
+    expect(near!.cosine! / BEST).toBeCloseTo(0.86, 3);
+    expect(far!.cosine! / BEST).toBeCloseTo(0.75, 3);
+    // Both handoffs are bm25 rank 1 or 2 and KNN rank 2 or 3: unpenalised >= 2 / (k + 3), far <= 0.25 x 2 / (k + 1).
+    expect(near!.score!).toBeGreaterThanOrEqual(KIND_WEIGHTS.handoff * (2 / (RRF_K + 3)));
+    expect(far!.score!).toBeLessThanOrEqual(KIND_WEIGHTS.handoff * SEMANTIC_FAR_WEIGHT * (2 / (RRF_K + 1)));
+  });
+
   it('keeps the exact key hit first and applies kinds, projectId, visibility and deletion to KNN hits', async () => {
     const { project } = setup();
     const { project: other } = svc.agents.register({ name: 'bob', project: 'other' });
@@ -451,7 +479,9 @@ function docKeyOf(h: { kind: string; id: string }) {
 /**
  * Hybrid ranking probe set (AWM-275): a fixed corpus in a toy vector space shaped like bge-m3's (8 topic axes, a
  * baseline axis every vector shares and a query-only axis), so unrelated docs are not orthogonal: an unrelated doc
- * sits at cosine ~0.41 from a query, the on-topic target at ~0.82 and same-topic distractors in between. Paraphrase
+ * sits at cosine ~0.41 from a query, the on-topic target at ~0.82 and same-topic distractors in between. The toy space
+ * overstates the separation: unrelated docs sit at ~0.5 x the target, while live bge-m3 candidates sit at 0.8-1.0 x
+ * the best (AWM-397), so the probe MRR is an upper bound of what the semantic gate does on real data. Paraphrase
  * queries share no word with the doc that answers them. Each probe records the 1-based rank of its target in the
  * hybrid results (0 = absent). `PROBE_EXPECTED_RANKS` / `PROBE_EXPECTED_SUMMARY` hold the recorded behaviour: after
  * tuning the ranking, update those two constants (the diff is the improvement) and keep the sanity checks green.
