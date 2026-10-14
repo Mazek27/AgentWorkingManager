@@ -11,6 +11,8 @@ import {
   RRF_K,
   SEMANTIC_FAR_WEIGHT,
   SEMANTIC_NEAR_RATIO,
+  SHORT_KNN_ONLY_CHARS,
+  SHORT_KNN_ONLY_WEIGHT,
   createSearchService,
   ftsQuery,
   plainSnippet,
@@ -287,14 +289,18 @@ describe('hybrid search', () => {
     stubQuery(v(1, 0, 0, 0));
     const res = await hybrid('which persistence layer');
     expect(res.results.map((h) => `${h.kind}:${h.id}`)).toEqual([`decision:${adr.id}`, `message:${msg.id}`]);
-    expect(res.results[0]!.score).toBeCloseTo(KIND_WEIGHTS.decision / (RRF_K + 2));
-    expect(res.results[1]!.score).toBeCloseTo(KIND_WEIGHTS.message / (RRF_K + 1));
+    // Both are short and found only by the vectors: the same SHORT_KNN_ONLY_WEIGHT on each.
+    expect(res.results[0]!.score).toBeCloseTo((KIND_WEIGHTS.decision * SHORT_KNN_ONLY_WEIGHT) / (RRF_K + 2));
+    expect(res.results[1]!.score).toBeCloseTo((KIND_WEIGHTS.message * SHORT_KNN_ONLY_WEIGHT) / (RRF_K + 1));
   });
 
   it('semantic gate: a one-word match far from the query falls below the KNN-1 doc; all-word and unembedded matches do not', async () => {
     const { project, actor } = setup();
     const host = svc.tasks.create({ projectId: project.id, title: 'Ideas' });
-    const answer = svc.noteEntries.add(host.id, { text: 'Global lookup over all boards' }, actor); // no query word
+    // No query word; long, so the short KNN-only factor leaves it alone (this test is about the gate).
+    const answer = svc.noteEntries.add(host.id, {
+      text: 'Global lookup over all boards: one shared index for all workspaces, ranked together, so an agent gets a decision or a handoff wherever it was written, with no need to open each board in turn',
+    }, actor);
     const shipped = svc.tasks.create({ projectId: project.id, title: 'Release checklist' });
     svc.tasks.update(shipped.id, { summary: { changed: 'Renamed the project', files: [], remaining: '' } }, actor); // "project" only
     const literal = svc.tasks.create({ projectId: project.id, title: 'Find text across every project' }); // every word
@@ -333,7 +339,10 @@ describe('hybrid search', () => {
     const at = (c: number) => v(c, Math.sqrt(1 - c * c), 0, 0); // cosine c to the query (1, 0, 0, 0)
     const BEST = 0.65; // real top-50 candidates sit at 0.39-0.69
     const host = svc.tasks.create({ projectId: project.id, title: 'Ideas' });
-    const top = svc.noteEntries.add(host.id, { text: 'Short note without the words' }, actor); // no query word, best cosine
+    // No query word, best cosine; long, so the short KNN-only factor leaves it alone (this test is about the gate).
+    const top = svc.noteEntries.add(host.id, {
+      text: 'A note without the words of the query that still sits at the best cosine: it explains how secrets are kept, who may read them, and how an expired credential gets replaced in place',
+    }, actor);
     const long = svc.tasks.create({ projectId: project.id, title: 'Credentials' });
     svc.tasks.update(long.id, { summary: { changed: 'Added the rotation job for API tokens, a schedule, audit entries and docs', files: [], remaining: '' } }, actor);
     const noise = svc.tasks.create({ projectId: project.id, title: 'Infra' });
@@ -353,6 +362,39 @@ describe('hybrid search', () => {
     // Both handoffs are bm25 rank 1 or 2 and KNN rank 2 or 3: unpenalised >= 2 / (k + 3), far <= 0.25 x 2 / (k + 1).
     expect(near!.score!).toBeGreaterThanOrEqual(KIND_WEIGHTS.handoff * (2 / (RRF_K + 3)));
     expect(far!.score!).toBeLessThanOrEqual(KIND_WEIGHTS.handoff * SEMANTIC_FAR_WEIGHT * (2 / (RRF_K + 1)));
+  });
+
+  it('length bias (AWM-411): a short KNN-only hit gets SHORT_KNN_ONLY_WEIGHT; long KNN-only and short bm25 hits do not; it stacks with the far factor', async () => {
+    const { project } = setup();
+    // Title + body of exactly SHORT_KNN_ONLY_CHARS characters (trimmed): the first length that is not short.
+    const pad = (title: string) => 'word '.repeat(60).slice(0, SHORT_KNN_ONLY_CHARS - title.length);
+    const short = svc.tasks.create({ projectId: project.id, title: 'Zero downtime' }); // no query word
+    const long = svc.tasks.create({ projectId: project.id, title: 'Colour swap', description: pad('Colour swap') });
+    const lexical = svc.tasks.create({ projectId: project.id, title: 'Rollout' }); // short, but a bm25 candidate
+    const farLong = svc.tasks.create({ projectId: project.id, title: 'Proxy drain', description: pad('Proxy drain') });
+    const farShort = svc.tasks.create({ projectId: project.id, title: 'Certificates' });
+    const length = (id: string) =>
+      (sqlite.prepare("SELECT length(trim(title)) + length(trim(body)) FROM search_docs WHERE kind = 'task' AND ref_id = ?").pluck().get(id) as number);
+    expect(length(short.id)).toBeLessThan(SHORT_KNN_ONLY_CHARS);
+    expect(length(long.id)).toBe(SHORT_KNN_ONLY_CHARS);
+    expect(length(farLong.id)).toBe(SHORT_KNN_ONLY_CHARS);
+    putVec('task', short.id, v(1, 0, 0, 0)); // KNN 1: the short doc is the nearest (bge-m3 length bias)
+    putVec('task', long.id, v(0.9, 0.1, 0, 0)); // KNN 2
+    putVec('task', lexical.id, v(0.8, 0.2, 0, 0)); // KNN 3, bm25 1
+    putVec('task', farLong.id, v(0.1, 1, 0, 0)); // KNN 4, far
+    putVec('task', farShort.id, v(0, 1, 0, 0)); // KNN 5, far
+    stubQuery(v(1, 0, 0, 0));
+
+    const res = await hybrid('rollout');
+    const score = (id: string) => res.results.find((h) => h.id === id)!.score!;
+    const w = KIND_WEIGHTS.task;
+    expect(score(short.id)).toBeCloseTo((w / (RRF_K + 1)) * SHORT_KNN_ONLY_WEIGHT, 10);
+    expect(score(long.id)).toBeCloseTo(w / (RRF_K + 2), 10);
+    expect(score(lexical.id)).toBeCloseTo(w * (1 / (RRF_K + 1) + 1 / (RRF_K + 3)), 10);
+    expect(score(farLong.id)).toBeCloseTo((w / (RRF_K + 4)) * SEMANTIC_FAR_WEIGHT, 10);
+    expect(score(farShort.id)).toBeCloseTo((w / (RRF_K + 5)) * SEMANTIC_FAR_WEIGHT * SHORT_KNN_ONLY_WEIGHT, 10);
+    // The long KNN-2 doc now outranks the short KNN-1 doc; the bm25 candidate stays first.
+    expect(res.results.map((h) => h.id)).toEqual([lexical.id, long.id, short.id, farLong.id, farShort.id]);
   });
 
   it('keeps the exact key hit first and applies kinds, projectId, visibility and deletion to KNN hits', async () => {
@@ -487,13 +529,13 @@ function docKeyOf(h: { kind: string; id: string }) {
  * tuning the ranking, update those two constants (the diff is the improvement) and keep the sanity checks green.
  */
 describe('hybrid ranking probe set', () => {
-  const TOPICS = 8;
+  const TOPICS = 9;
   /** Shared by every doc and query vector: the "same language, same board" similarity of any two texts. */
   const BASE = TOPICS;
   /** Only queries have it: what a short query says that no doc says the same way (keeps the target below 1). */
   const QUERY_ONLY = TOPICS + 1;
   const DIMS = TOPICS + 2;
-  const AX = { deploy: 0, db: 1, auth: 2, ui: 3, search: 4, backup: 5, tests: 6, notify: 7 } as const;
+  const AX = { deploy: 0, db: 1, auth: 2, ui: 3, search: 4, backup: 5, tests: 6, notify: 7, embed: 8 } as const;
   type Axis = keyof typeof AX;
   /**
    * A doc on one topic axis plus the shared baseline, with an offset on the next topic: a larger `off` is farther from
@@ -582,6 +624,22 @@ describe('hybrid ranking probe set', () => {
     putVec('note', otherNote.id, vec('ui', 0.8));
     const otherAdr = svc.decisions.create(other.id, { title: 'Monorepo', decision: 'One workspace for every package' }, actor);
     putVec('decision', otherAdr.id, vec('tests', 0.9));
+
+    // Length bias (AWM-411): on live bge-m3 short texts sit closest to almost any query, so short titles that share
+    // no query word (a subtask, an ADR) come before the long handoff that answers it. No word overlaps any probe.
+    const recall = svc.tasks.create({ projectId: project.id, title: 'Vector recall', subtasks: ['Try a few phrasings'] });
+    svc.tasks.update(recall.id, {
+      summary: {
+        changed: 'Embedded every task, note and handoff with bge-m3 on a background worker, saved each vector beside its row, and fused nearest neighbours with bm25 ranks using reciprocal rank fusion so paraphrased questions land on answers',
+        files: [],
+        remaining: '',
+      },
+    }, actor);
+    putVec('subtask', svc.tasks.get(recall.id).subtasks[0]!.id, vec('embed')); // KNN 1
+    const model = svc.decisions.create(project.id, { title: 'Use bge-m3', decision: 'Multilingual, runs on a GPU box' }, actor);
+    putVec('decision', model.id, vec('embed', 0.1)); // KNN 2
+    putVec('handoff', recall.id, vec('embed', 0.3)); // KNN 3, near (0.98 x the best cosine)
+    t.recall = { kind: 'handoff', id: recall.id };
     return { t, key: svc.tasks.get(keyed.id).key! };
   };
 
@@ -600,19 +658,30 @@ describe('hybrid ranking probe set', () => {
     { q: 'vitest related', axis: 'tests', target: 'gate', kind: 'subtask', why: 'control: words and meaning agree' },
     // Exact task key: the exact hit stays first whatever the vectors say.
     { q: key, axis: null, target: 'keyed', kind: 'task', why: 'exact key hit stays first' },
+    // Length bias: short KNN-only titles nearer the query than the long handoff that answers it.
+    { q: 'semantic lookup without keywords', axis: 'embed', target: 'recall', kind: 'handoff', why: 'long handoff vs short titles' },
   ];
   const PARAPHRASES = 8;
+  /** Controls and the exact key, after the paraphrases: they must stay first. */
+  const CONTROLS = 3;
 
   /**
    * RECORDED BEHAVIOUR. One line per probe, in `buildProbes` order: the 1-based rank of the target in the hybrid
-   * results (0 = absent), after the semantic gate (SEMANTIC_NEAR_RATIO / SEMANTIC_FAR_WEIGHT); the plain RRF before it
-   * in brackets. Edit these after changing the ranking.
+   * results (0 = absent), after the semantic gate (SEMANTIC_NEAR_RATIO / SEMANTIC_FAR_WEIGHT) and the short KNN-only
+   * factor (SHORT_KNN_ONLY_CHARS / SHORT_KNN_ONLY_WEIGHT); the plain RRF rank in brackets, and the rank before the
+   * short KNN-only factor where it differs. Edit these after changing the ranking.
+   *
+   * The short KNN-only factor (AWM-411) costs two paraphrase probes here: this toy space has no length bias (every doc
+   * is a short text and its cosine is pure topic), so the factor only hits the short targets that share no query word,
+   * and they drop below one-word bm25 handoff distractors, which are exempt. On live bge-m3 short texts get a high
+   * cosine from their shortness alone; there the same factor regressed none of the 10 AWM-397 paraphrase queries and
+   * raised MAP@20 from .390 to .450. The last probe models that live case and gains from it.
    */
   const PROBE_EXPECTED_RANKS: readonly number[] = [
-    1, // keep the site online while releasing (7)
+    1, // keep the site online while releasing (7): the target matches "the", so it is a bm25 candidate
     1, // who may open the board after logging in (1)
-    1, // recovering lost records (9)
-    1, // why are results slow to appear (11)
+    2, // recovering lost records (10; 1 before the short KNN-only factor): below the "records" handoff
+    6, // why are results slow to appear (11; 1 before the short KNN-only factor): below the "slow" / "replies" handoffs
     1, // alert me when someone replies (4)
     1, // automated checks before merging (2)
     1, // which storage engine did we pick (2)
@@ -620,9 +689,13 @@ describe('hybrid ranking probe set', () => {
     1, // control: nightly snapshot (1)
     1, // control: vitest related (1)
     1, // exact key (1)
+    1, // length bias: semantic lookup without keywords (2; 2 before the short KNN-only factor): the short ADR led
   ];
-  /** Recorded summary over the probes above: mean reciprocal rank (4 decimals) and the number of rank-1 targets. Plain RRF: 0.5200, 4. */
-  const PROBE_EXPECTED_SUMMARY = { mrr: 0.9242, hitsAt1: 10 };
+  /**
+   * Recorded summary over the probes above: mean reciprocal rank (4 decimals) and the number of rank-1 targets.
+   * Before the short KNN-only factor: 0.8889, 10 (0.9242, 10 over the first 11 probes). Plain RRF: 0.5174, 4.
+   */
+  const PROBE_EXPECTED_SUMMARY = { mrr: 0.8194, hitsAt1: 9 };
 
   beforeEach(() => {
     expect(ensureVecTable(sqlite, DIMS)).toBe(true);
@@ -664,6 +737,6 @@ describe('hybrid ranking probe set', () => {
     if (process.env.PROBE_DEBUG) console.log(JSON.stringify({ ranks, mrr, hitsAt1 }));
     expect(ranks).toEqual([...PROBE_EXPECTED_RANKS]);
     expect({ mrr: Number(mrr.toFixed(4)), hitsAt1 }).toEqual(PROBE_EXPECTED_SUMMARY);
-    expect(ranks.slice(PARAPHRASES)).toEqual([1, 1, 1]); // controls and the exact key never regress
+    expect(ranks.slice(PARAPHRASES, PARAPHRASES + CONTROLS)).toEqual([1, 1, 1]); // controls and the exact key never regress
   });
 });
