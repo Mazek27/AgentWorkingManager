@@ -83,7 +83,9 @@ export function TaskListRow({
           </span>
           {c.total > 0 && <ProgressBar bare counts={c} className="w-full max-w-[220px]" />}
         </span>
-        <span className="flex flex-wrap items-center gap-1.5 md:flex-[0_0_210px]">
+        {/* md+: a fixed 210px track. min-w-0 keeps a wide chip (`waiting on 1: <title>`) from widening the cell and
+            shifting the row's columns; the chip truncates inside it instead. */}
+        <span className="flex flex-wrap items-center gap-1.5 md:min-w-0 md:flex-[0_0_210px]">
           <TaskChips task={task} taskIndex={taskIndex} idleHint fieldSurface="list" />
         </span>
         <span className="flex shrink-0 items-center md:w-24">

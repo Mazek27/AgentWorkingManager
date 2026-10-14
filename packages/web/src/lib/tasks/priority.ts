@@ -17,7 +17,7 @@ export interface PriorityStyle {
 }
 
 export const PRIORITY_STYLE: Record<Priority, PriorityStyle> = {
-  p0: { label: 'Urgent', short: 'P0', stripe: 'bg-red', badge: 'red' },
+  p0: { label: 'Urgent', short: 'P0', stripe: 'bg-red-solid', badge: 'red' },
   p1: { label: 'High', short: 'P1', stripe: 'bg-amber', badge: 'amber' },
   p2: { label: 'Normal', short: 'P2', stripe: '', badge: null },
   p3: { label: 'Low', short: 'P3', stripe: 'bg-dot-idle', badge: 'neutral' },

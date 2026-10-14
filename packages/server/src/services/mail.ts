@@ -148,9 +148,18 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     return u && u.deactivatedAt === null && u.email ? { ...u, email: u.email } : null;
   };
 
-  function insert(userId: string | null, toEmail: string, kind: MailKind, projectId: string | null, payload: unknown, sendAfterMs: number): Row {
-    const ts = iso(clock());
-    const due = iso(sendAfterMs);
+  /** `createdAt` = nowMs, `sendAfter` = nowMs + delayMs: one clock read per row, so the gap is exactly delayMs. */
+  function insert(
+    userId: string | null,
+    toEmail: string,
+    kind: MailKind,
+    projectId: string | null,
+    payload: unknown,
+    nowMs: number,
+    delayMs = 0,
+  ): Row {
+    const ts = iso(nowMs);
+    const due = iso(nowMs + delayMs);
     const row = db
       .insert(mailDeliveries)
       .values({
@@ -215,8 +224,7 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     ): MailDelivery | null {
       const u = recipientOf(userId);
       if (!u) return null;
-      const nowMs = clock();
-      const row = insert(u.id, u.email, 'notification', opts.projectId ?? null, item, opts.immediate ? nowMs : nowMs + MAIL_LIMITS.batchWindowMs);
+      const row = insert(u.id, u.email, 'notification', opts.projectId ?? null, item, clock(), opts.immediate ? 0 : MAIL_LIMITS.batchWindowMs);
       return toDelivery(row, u.name);
     },
 
