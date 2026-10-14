@@ -375,6 +375,18 @@ describe('sprints service: upsertByName', () => {
     expect(() => svc.sprints.upsertByName(input({ name: 'Alpha', goal: 'x' }))).toThrow(new ConflictError('Sprint Alpha is completed (read-only)'));
     expect(() => SetSprintInput.parse({ projectId: project.id, name: 'backlog' })).toThrow();
   });
+
+  it('sets, keeps and clears capacityHours', () => {
+    const { project, actor } = setup();
+    const input = (v: Record<string, unknown>) => SetSprintInput.parse({ projectId: project.id, ...v });
+    expect(svc.sprints.upsertByName(input({ name: 'Cap', capacityHours: 40 }), actor).sprint.capacityHours).toBe(40);
+    expect(svc.sprints.upsertByName(input({ name: 'cap', goal: 'g' }), actor).sprint.capacityHours).toBe(40);
+    expect(svc.sprints.upsertByName(input({ name: 'cap', capacityHours: 12.5 }), actor).sprint.capacityHours).toBe(12.5);
+    expect(svc.sprints.upsertByName(input({ name: 'cap', capacityHours: null }), actor).sprint.capacityHours).toBeNull();
+    expect(svc.sprints.upsertByName(input({ name: 'NoCap', capacityHours: null }), actor).sprint.capacityHours).toBeNull();
+    expect(() => input({ name: 'x', capacityHours: 0 })).toThrow();
+    expect(() => input({ name: 'x', capacityHours: 10001 })).toThrow();
+  });
 });
 
 describe('sprints service: velocity', () => {

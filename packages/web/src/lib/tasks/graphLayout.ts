@@ -273,17 +273,21 @@ function edgePath(from: { x: number; y: number }, to: { x: number; y: number }):
   return `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`;
 }
 
+/** Control-point offset of a same-layer relation arc, and the extra offset per further arc in the same layer. */
+const ARC_BULGE = 40;
+const ARC_STEP = 12;
+
 /**
  * Path of a relation: a cubic curve from the right side of the left node to the left side of the right one, or, inside
  * one layer, an arc on the right side between the two nodes' right edges.
  */
-export function relationPath(a: { x: number; y: number }, b: { x: number; y: number }): string {
+export function relationPath(a: { x: number; y: number }, b: { x: number; y: number }, bulge = ARC_BULGE): string {
   if (a.x === b.x) {
     const [top, bottom] = a.y <= b.y ? [a, b] : [b, a];
     const x = top.x + NODE_W;
     const y1 = top.y + NODE_H / 2;
     const y2 = bottom.y + NODE_H / 2;
-    return `M ${x} ${y1} C ${x + 40} ${y1}, ${x + 40} ${y2}, ${x} ${y2}`;
+    return `M ${x} ${y1} C ${x + bulge} ${y1}, ${x + bulge} ${y2}, ${x} ${y2}`;
   }
   return a.x < b.x ? edgePath(a, b) : edgePath(b, a);
 }
@@ -325,13 +329,22 @@ export function layoutGraph(tasks: readonly TaskGraphNode[], opts: { showDone: b
   }));
   const seen = new Set<string>();
   const relationEdges: GraphRelationEdge[] = [];
+  const arcsInLayer = new Map<number, number>();
+  let maxBulge = 0;
   for (const r of opts.relations ?? []) {
     const a = at.get(r.taskId);
     const b = at.get(r.relatedTaskId);
     const key = `${r.kind}:${r.taskId}->${r.relatedTaskId}`;
     if (!a || !b || a === b || seen.has(key)) continue;
     seen.add(key);
-    relationEdges.push({ from: r.taskId, to: r.relatedTaskId, kind: r.kind, path: relationPath(a, b) });
+    let bulge = ARC_BULGE;
+    if (a.x === b.x) {
+      const n = arcsInLayer.get(a.layer) ?? 0;
+      arcsInLayer.set(a.layer, n + 1);
+      bulge += ARC_STEP * n;
+      maxBulge = Math.max(maxBulge, bulge);
+    }
+    relationEdges.push({ from: r.taskId, to: r.relatedTaskId, kind: r.kind, path: relationPath(a, b, bulge) });
   }
   const rows = Math.max(0, ...ordered.map((l) => l.length));
   return {
@@ -339,8 +352,8 @@ export function layoutGraph(tasks: readonly TaskGraphNode[], opts: { showDone: b
     edges,
     relationEdges,
     unlinked: g.unlinked,
-    // Same-layer relation arcs bulge up to 30px right of the node: room for them in the last layer.
-    width: layerCount ? 2 * GRAPH_PAD + layerCount * NODE_W + (layerCount - 1) * LAYER_GAP + (relationEdges.length ? 24 : 0) : 0,
+    // Same-layer relation arcs bulge (staggered, 30px and more) right of the node: room for them in the last layer.
+    width: layerCount ? 2 * GRAPH_PAD + layerCount * NODE_W + (layerCount - 1) * LAYER_GAP + (relationEdges.length ? Math.max(24, Math.ceil(maxBulge * 0.75) + 4) : 0) : 0,
     height: rows ? 2 * GRAPH_PAD + rows * NODE_H + (rows - 1) * ROW_GAP : 0,
   };
 }
