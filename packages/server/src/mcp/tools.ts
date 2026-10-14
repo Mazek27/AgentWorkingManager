@@ -403,7 +403,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Register agent',
       description:
-        'Call once at session start. Creates the project (by name) if needed and registers/refreshes this agent. ' +
+        'Call once at session start. Resolves the project by repoUrl first, then by name (created if needed) and registers/refreshes this agent. ' +
         'Returns agentId (pass it to every later call; it is your heartbeat), projectId, role (your stored role or null), claimableTasks (the ready todo/in_progress tasks you ' +
         'may claim: unassigned, yours, or held by a stale agent (orphaned: true); yours first, then by priority (p0 first), ' +
         'then board order; each item has priority, labels, blockedBy, isReady, orphaned and hasNotes but not the notes text, ' +
@@ -433,6 +433,10 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         name: RegisterAgentInput.shape.name.describe('Short agent name, unique per concurrent session, e.g. "claude-code-3f2a9c".'),
         project: RegisterAgentInput.shape.project.describe('Project name: the repository folder name.'),
         rootPath: RegisterAgentInput.shape.rootPath.describe('Absolute path of the working directory.'),
+        repoUrl: RegisterAgentInput.shape.repoUrl.describe(
+          "The repository's origin remote (`git remote get-url origin`, any form: git@host:o/r.git, ssh://, https://). " +
+            'The project linked to that repository is used whatever its name; omit when the folder has no git remote.',
+        ),
         protocolVersion: RegisterAgentInput.shape.protocolVersion.describe(
           `Protocol version your AWM instructions declare (e.g. ${AWM_PROTOCOL_VERSION}).`,
         ),

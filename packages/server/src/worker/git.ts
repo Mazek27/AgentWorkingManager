@@ -58,6 +58,8 @@ export interface WorkerGit {
   /** True when `dir` is inside a git work tree. */
   isRepo(dir: string): Promise<boolean>;
   hasRemote(dir: string, remote: string): Promise<boolean>;
+  /** `git remote get-url origin` of `dir`; '' when there is none or git fails. */
+  originUrl(dir: string): Promise<string>;
   /** Whether `origin` has `branch` (asks the remote: `git ls-remote`). */
   remoteHasBranch(dir: string, branch: string): Promise<boolean>;
   /** `git fetch origin <base>`, then a fresh worktree on `branch` at `origin/<base>` (an old worktree at `wtPath` is removed first). */
@@ -107,6 +109,10 @@ export function createGit(exec: ExecFn, env: Record<string, string | undefined> 
   const git: WorkerGit = {
     isRepo: async (dir) => (await raw(dir, ['rev-parse', '--is-inside-work-tree'])).stdout.trim() === 'true',
     hasRemote: async (dir, remote) => (await raw(dir, ['remote', 'get-url', remote])).code === 0,
+    originUrl: async (dir) => {
+      const res = await raw(dir, ['remote', 'get-url', 'origin']);
+      return res.code === 0 ? res.stdout.trim() : '';
+    },
     remoteHasBranch: async (dir, branch) => {
       const res = await raw(dir, ['ls-remote', '--exit-code', '--heads', 'origin', `refs/heads/${branch}`]);
       if (res.code === 0) return true;

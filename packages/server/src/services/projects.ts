@@ -2,8 +2,10 @@ import { and, asc, count, eq, getTableColumns, isNotNull, isNull, sql } from 'dr
 import {
   PROJECT_NOTES_MAX,
   ROOT_PATHS_MAX,
+  canonicalRepoUrl,
   deriveProjectKey,
   projectRoots,
+  sameRepoUrl,
   type AgentCleanup,
   type CreateProjectInput,
   type DodItem,
@@ -32,6 +34,14 @@ export const PR_MERGE_IN_REVIEW_OFF_MESSAGE =
 export type ProjectWithTaskCounts = ProjectWithCounts;
 
 export type ProjectsService = ReturnType<typeof createProjectsService>;
+
+/** What `register_agent` / worker register resolve a project from (CONTRACT "Project identity"). */
+export interface ProjectIdentityInput {
+  name: string;
+  rootPath?: string;
+  /** Any git remote form; canonicalised with `canonicalRepoUrl`, an unparseable one counts as absent. */
+  repoUrl?: string | null;
+}
 
 /** Length of the appended text kept as `excerpt` in the `project.notes_updated` payload. */
 export const NOTES_EXCERPT_MAX = 120;
@@ -111,6 +121,27 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
 
   const keyTaken = (key: string) => new ConflictError(`Project key already exists: ${key}`);
 
+  /**
+   * The project whose stored `repoUrl` is the same repository as `repoUrl` (`sameRepoUrl`: any remote form, case-
+   * insensitive), other than `exceptId`, or null. Projects are few, so this scans them in memory.
+   */
+  const findByRepoUrl = (repoUrl: string, exceptId?: string): Project | null => {
+    const hit = db
+      .select({ id: projects.id, repoUrl: projects.repoUrl })
+      .from(projects)
+      .where(isNotNull(projects.repoUrl))
+      .all()
+      .find((r) => r.id !== exceptId && sameRepoUrl(r.repoUrl, repoUrl));
+    return hit ? get(hit.id) : null;
+  };
+
+  /** A repository identifies one project (CONTRACT "Project identity"): 409 when another project already has it. */
+  const assertRepoUrlFree = (repoUrl: string | null, exceptId?: string) => {
+    if (!repoUrl) return;
+    const other = findByRepoUrl(repoUrl, exceptId);
+    if (other) throw new ConflictError(`Repository already linked to project "${other.name}": ${repoUrl}`);
+  };
+
   const mustGet = (id: string): Project => {
     const p = get(id);
     if (!p) throw new NotFoundError('Project', id);
@@ -125,6 +156,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       const key =
         input.key ??
         deriveProjectKey(input.name, db.select({ key: projects.key }).from(projects).all().flatMap((r) => (r.key ? [r.key] : [])));
+      const repoUrl = input.repoUrl ? normalizeRepoUrl(input.repoUrl) : null;
+      assertRepoUrlFree(repoUrl);
       const ts = now();
       const project = db
         .insert(projects)
@@ -133,7 +166,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           name: input.name,
           key,
           rootPath: input.rootPath ?? null,
-          repoUrl: input.repoUrl ? normalizeRepoUrl(input.repoUrl) : null,
+          repoUrl,
           githubRepo: input.githubRepo ?? null,
           description: input.description ?? null,
           definitionOfDone: [],
@@ -202,7 +235,10 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       }
       if (input.repoUrl !== undefined) {
         const repoUrl = input.repoUrl === null ? null : normalizeRepoUrl(input.repoUrl);
-        if (repoUrl !== cur.repoUrl) patch.repoUrl = repoUrl;
+        if (repoUrl !== cur.repoUrl) {
+          assertRepoUrlFree(repoUrl, id);
+          patch.repoUrl = repoUrl;
+        }
       }
       if (input.githubRepo !== undefined && input.githubRepo !== cur.githubRepo) patch.githubRepo = input.githubRepo;
       if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
@@ -251,6 +287,48 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       deps.activity.record({ projectId: id, agentId: actor?.agentId, type: 'project.updated', payload: { changed } });
       ctx.emit({ type: 'project.changed', projectId: id });
       return project;
+    });
+  }
+
+  /**
+   * The project an agent or worker registers into (CONTRACT "Project identity"), in one transaction:
+   * 1. with a parseable `repoUrl`, the project linked to that repository (`sameRepoUrl`), whatever its name;
+   * 2. else the project named `name`; when it has no `repoUrl` the canonical one is stored (a different stored
+   *    repository is kept);
+   * 3. else a new project `name` with the canonical `repoUrl`.
+   * On the project found, `rootPath` is filled in when missing, a stored non-absolute rootPath is repaired by an
+   * absolute one, and an absolute rootPath outside every known root (another folder, OS or machine) is added to
+   * `rootPaths` (CONTRACT "Root paths") while there is room; one `update` applies the repoUrl and root changes.
+   * A project the request user cannot see throws ForbiddenError.
+   */
+  function resolveProject(input: ProjectIdentityInput): Project {
+    return ctx.mutate(() => {
+      const { name, rootPath } = input;
+      const canonical = canonicalRepoUrl(input.repoUrl);
+      const byRepo = canonical ? findByRepoUrl(canonical) : null;
+      const existing = byRepo ?? getByName(name);
+      if (!existing) {
+        return create({ name, ...(rootPath ? { rootPath } : {}), ...(canonical ? { repoUrl: canonical } : {}) });
+      }
+      if (!deps.access.canSeeProject(existing.id)) {
+        throw new ForbiddenError(
+          `No access to project "${byRepo ? existing.name : name}"; ask a project owner or an admin to add you`,
+        );
+      }
+      const patch: UpdateProjectInput = {};
+      if (rootPath) {
+        if (!existing.rootPath || (isAbsolutePath(rootPath) && !isAbsolutePath(existing.rootPath))) {
+          patch.rootPath = rootPath;
+        } else if (
+          isAbsolutePath(rootPath) &&
+          existing.rootPaths.length < ROOT_PATHS_MAX &&
+          !projectRoots(existing).some((root) => isUnderRoot(rootPath, root))
+        ) {
+          patch.rootPaths = [...existing.rootPaths, rootPath.trim()];
+        }
+      }
+      if (canonical && !existing.repoUrl) patch.repoUrl = canonical;
+      return Object.keys(patch).length > 0 ? update(existing.id, patch) : existing;
     });
   }
 
@@ -385,33 +463,10 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
     update,
     getNotes,
     setNotes,
-    /**
-     * Fills in rootPath on an existing project that has none, and repairs a stored rootPath that is not
-     * absolute (e.g. `C:Users...` after lost backslashes) when the caller sends an absolute one. A valid
-     * stored rootPath is kept; an absolute rootPath outside every known root (another OS or machine sharing
-     * the board DB) is added to `rootPaths` (CONTRACT "Root paths") while there is room.
-     */
+    resolveProject,
+    /** `resolveProject` by name only (no repository). */
     getOrCreateByName(name: string, rootPath?: string): Project {
-      return ctx.mutate(() => {
-        const existing = getByName(name);
-        if (!existing) return create({ name, ...(rootPath ? { rootPath } : {}) });
-        if (!deps.access.canSeeProject(existing.id)) {
-          throw new ForbiddenError(`No access to project "${name}"; ask a project owner or an admin to add you`);
-        }
-        if (rootPath && !existing.rootPath) return update(existing.id, { rootPath });
-        if (rootPath && isAbsolutePath(rootPath) && !isAbsolutePath(existing.rootPath)) {
-          return update(existing.id, { rootPath });
-        }
-        if (
-          rootPath &&
-          isAbsolutePath(rootPath) &&
-          existing.rootPaths.length < ROOT_PATHS_MAX &&
-          !projectRoots(existing).some((root) => isUnderRoot(rootPath, root))
-        ) {
-          return update(existing.id, { rootPaths: [...existing.rootPaths, rootPath.trim()] });
-        }
-        return existing;
-      });
+      return resolveProject({ name, ...(rootPath ? { rootPath } : {}) });
     },
   };
 }
