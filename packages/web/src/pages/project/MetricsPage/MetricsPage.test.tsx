@@ -49,6 +49,17 @@ describe('MetricsPage', () => {
     expect(grids[1]).toContain('Estimate');
   });
 
+  it('reads the project agents with removed ones from its own key, a child of agentsFor (so agent.changed refreshes it)', () => {
+    const key = keys.agentsForWithRemoved('p1');
+    expect(key.slice(0, keys.agentsFor('p1').length)).toEqual([...keys.agentsFor('p1')]);
+    expect(key.slice(0, keys.agentsForAll().length)).toEqual([...keys.agentsForAll()]);
+    const html = render([
+      [keys.metricsFor('p1', DEFAULT_METRICS_RANGE, false, Number(DEFAULT_METRICS_WEEKS)), metrics],
+      [key, []],
+    ]);
+    expect(html).toContain('Agents');
+  });
+
   it('shows no cards while the metrics are pending', () => {
     expect(render()).not.toContain('lg:grid-cols-2');
   });

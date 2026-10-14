@@ -1,4 +1,4 @@
-import { useProjectMetrics } from '@/api/queries';
+import { useProjectAgents, useProjectMetrics } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { AgentsCard } from '@/components/metrics/AgentsCard';
@@ -27,7 +27,9 @@ const RANGE_TITLES: Record<MetricsRange, string> = {
  * `agent.changed`.
  */
 export function MetricsPage() {
-  const { project, agents } = useProjectLayout();
+  const { project } = useProjectLayout();
+  // With removed agents: actors still in the metrics history need a state after the cleanup removed them.
+  const agents = useProjectAgents(project.id, true, { includeRemoved: true }).data ?? [];
   const [range, setRange] = useSearchParamState('range', parseMetricsRange, { default: DEFAULT_METRICS_RANGE });
   const [weeks, setWeeks] = useSearchParamState('weeks', parseMetricsWeeks, { default: DEFAULT_METRICS_WEEKS });
   const metrics = useProjectMetrics(project.id, range, false, true, Number(weeks));
