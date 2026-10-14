@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/Label';
 import { Select } from '@/components/ui/Select';
 import { useTick } from '@/hooks/useTick';
 import { projectHref } from '@/lib/nav/hrefs';
-import { assigneesText, describeCounts } from '@/lib/projects/importExport';
+import { assigneesText, describeCounts, warningsText } from '@/lib/projects/importExport';
 
 const SCOPE_LABELS: Record<ExportScope, string> = { all: 'All tasks', open: 'Open tasks', done: 'Done tasks' };
 const SCOPE_OPTIONS = EXPORT_SCOPES.map((s) => ({ value: s, label: SCOPE_LABELS[s] }));
@@ -191,7 +191,7 @@ export function RemoteImportCard({ projectId }: { projectId: string }) {
           {(done.counts.assigneesMapped ?? 0) > 0 && (
             <p className="text-[13px] text-fg-body">{assigneesText(done.counts.assigneesMapped ?? 0, false)}</p>
           )}
-          {done.warningCount > 0 && <p className="text-[13px] text-muted">{done.warningCount} warnings were reported during the import.</p>}
+          {done.warningCount > 0 && <p className="text-[13px] text-muted">{warningsText(done.warningCount)}</p>}
           <Button asChild>
             <Link to={projectHref(projectId)}>Open the board</Link>
           </Button>
