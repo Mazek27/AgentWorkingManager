@@ -15,7 +15,9 @@
 //   A delegate-type start (DELEGATE_AGENT_TYPES: awm:implementer / awm:orchestrator) never claims an unmarked call of
 //   another type, and when nothing tells its task (no claimed call, transcript not written yet) it gets no subtask on
 //   the session's task: it is registered, its mapping is saved `unbound` (verifySubagent binds it from its prompt's
-//   marker on its first hook) and it is told to read its task from its `AWM-Delegate:` line.
+//   marker on its first hook) and it is told to read its task from its `AWM-Delegate:` line. An undelegated subagent
+//   started inside a mapped subagent (parentSubagent: meta parentAgentId, else the call's callerAgentId) becomes a
+//   step of that spawner's task, written as the spawner's agent, not of the session's current task.
 //   Tool-less built-in types (TOOLLESS_AGENT_TYPES, e.g. claude-code-guide) are not registered and get no AWM
 //   instruction line; the hook still records their subtask and report. Light plugin agents (LIGHT_AGENT_TYPES:
 //   awm:inbox-digest, awm:test-runner) get no subtask and no agentId; inbox-digest is told the parent's agentId.
@@ -394,8 +396,9 @@ async function subagentStart(input) {
   let pending = claimed ? claimed.entry : null;
   // Light plugin agents: matched by agent_type, else by the subagent_type of the call (tolerant of the format).
   const light = lightAgentType(agentType) || lightAgentType(pending && pending.subagentType);
+  const callerId = pending && typeof pending.callerAgentId === 'string' ? pending.callerAgentId : null;
   if (light) {
-    const parent = parentSubagent(input, meta, pending && typeof pending.callerAgentId === 'string' ? pending.callerAgentId : null);
+    const parent = parentSubagent(input, meta, callerId);
     const identity =
       parent && parent.agentId ? { ...state, agentId: parent.agentId, agentName: parent.agentName || null } : state;
     lightStart(light, identity);
@@ -412,9 +415,12 @@ async function subagentStart(input) {
   // orchestrator of the same session); it reads its task from its own prompt.
   const unbound =
     !delegated && !verified && (isDelegateAgentType(agentType) || isDelegateAgentType(pending && pending.subagentType));
-  // Without a delegation marker the subagent becomes a step of the session's current task.
-  if (!delegated && !unbound && (!state.taskId || !state.agentId)) return;
-  const taskId = delegated ? delegated.taskId : unbound ? null : state.taskId;
+  // Without a delegation marker the subagent becomes a step of its spawner's task: the mapped subagent that started
+  // it (a nested spawn, e.g. an Explore from an implementer), else the session's current task.
+  const spawner = delegated || unbound ? null : parentSubagent(input, meta, callerId);
+  const owner = spawner && spawner.taskId ? { taskId: spawner.taskId, agentId: spawner.agentId || state.agentId } : state;
+  if (!delegated && !unbound && (!owner.taskId || !owner.agentId)) return;
+  const taskId = delegated ? delegated.taskId : unbound ? null : owner.taskId;
   const title = subtaskTitle(pending, agentType);
   // A guessed delegated binding is ambiguous when the burst's calls of this type name more than one target: the
   // subagent then reads its task from its own prompt, and the role is used only when all delegated calls share it.
@@ -430,7 +436,7 @@ async function subagentStart(input) {
       const created = await api(`/api/tasks/${encodeURIComponent(taskId)}/subtasks`, {
         method: 'POST',
         body: { titles: [title] },
-        headers: agentHeaders(state.agentId),
+        headers: agentHeaders(owner.agentId),
       });
       subtaskId = Array.isArray(created) && created[0] && typeof created[0].id === 'string' ? created[0].id : '';
     } catch (err) {
@@ -486,7 +492,7 @@ async function subagentStart(input) {
       await sendOrQueue(`/api/subtasks/${encodeURIComponent(subtaskId)}`, {
         method: 'PATCH',
         body: { status: 'in_progress' },
-        agentId: subAgentId || state.agentId,
+        agentId: subAgentId || owner.agentId,
         sessionId,
       });
     } catch (err) {
