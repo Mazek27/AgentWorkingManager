@@ -79,7 +79,7 @@ const task = {
 function seeded(questions: Question[], answered: Question[] = []) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(keys.projects(), [project]);
-  const withProject = (list: Question[]) => sortQuestions(list).map((q) => ({ ...q, projectName: project.name }));
+  const withProject = (list: Question[]) => sortQuestions(list).map((q) => ({ ...q, projectName: project.name, taskKey: 'AWM-7', taskTitle: 'GitHub import: map labels to templates' }));
   qc.setQueryData(keys.questionsAcross('open'), withProject(questions));
   qc.setQueryData(keys.questionsAcross('answered'), withProject(answered));
   qc.setQueryData(keys.overviewSummary(), { agents: [], tasks: [{ ...task, openQuestions: questions.length }] } as unknown as OverviewSummary);
@@ -105,6 +105,16 @@ const render = (qc: QueryClient, url: string) =>
   );
 
 describe('InboxPage', () => {
+  it('takes the row task key / title from the question rows, not from the overview summary', () => {
+    const qc = seeded([question('k', iso(4 * 60_000))]);
+    qc.setQueryData(keys.overviewSummary(), { agents: [], tasks: [] } as unknown as OverviewSummary);
+    qc.removeQueries({ queryKey: keys.task('t1') });
+    const html = render(qc, '/inbox?question=k');
+    const list = html.slice(0, html.indexOf('aria-label="Selected question"'));
+    expect(list).toContain('AWM-7');
+    expect(list).toContain('GitHub import: map labels to templates');
+  });
+
   it('shows the question kind chip in the detail header chips', () => {
     const qc = seeded([question('k', iso(4 * 60_000), { kind: 'approval', options: null })]);
     const html = render(qc, '/inbox?question=k');

@@ -2312,6 +2312,9 @@ describe('GET /api/overview', () => {
     const a = services.agents.register({ name: 'alice', project: 'alpha' });
     services.tasks.create({ projectId: a.project.id, title: 'A', status: 'in_progress', agentId: a.agent.id, description: 'secret' });
     services.tasks.create({ projectId: a.project.id, title: 'B', status: 'blocked' });
+    const asked = services.tasks.create({ projectId: a.project.id, title: 'C', status: 'blocked' });
+    services.questions.ask(asked.id, { question: 'go on?' });
+    const held = services.tasks.create({ projectId: a.project.id, title: 'D', status: 'blocked', agentId: a.agent.id });
     const fullRes = await app.request('/api/overview');
     const fullText = await fullRes.text();
     const full = OverviewSchema.parse(JSON.parse(fullText));
@@ -2323,10 +2326,13 @@ describe('GET /api/overview', () => {
     const text = await res.text();
     const sum = OverviewSummarySchema.parse(JSON.parse(text));
     expect(sum).not.toHaveProperty('throughput');
-    expect(sum.counts).toEqual({ needs_input: 0, in_review: 0, blocked: 1, in_progress: 1 });
+    // counts cover every overview task; tasks leave out the unassigned blocked one without an open question (B).
+    expect(sum.counts).toEqual({ needs_input: 1, in_review: 0, blocked: 2, in_progress: 1 });
     expect(sum.agents).toEqual(full.agents);
     expect(sum.atRiskMilestones).toEqual(full.atRiskMilestones);
-    expect(sum.tasks.map((t) => t.id)).toEqual(full.tasks.map((t) => t.id));
+    expect(full.tasks.map((t) => t.title).sort()).toEqual(['A', 'B', 'C', 'D']);
+    expect(sum.tasks.map((t) => t.id)).toEqual(full.tasks.filter((t) => t.title !== 'B').map((t) => t.id));
+    expect(sum.tasks.some((t) => t.id === held.id)).toBe(true);
     expect(Object.keys(sum.tasks[0]!).sort()).toEqual(
       ['assignedAgent', 'assignedAgentId', 'id', 'key', 'openQuestions', 'orphaned', 'projectId', 'projectName', 'status', 'subtaskCounts', 'title', 'updatedAt'].sort(),
     );
