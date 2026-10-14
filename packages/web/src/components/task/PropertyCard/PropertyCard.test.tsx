@@ -151,7 +151,8 @@ describe('PropertyCard', () => {
     expect(card(task())).not.toContain('Actual time');
     const html = card(task({ estimate: 'S', actualMinutes: 45, actualSource: 'activity' }));
     expect(html).toContain('Actual time');
-    expect(html).toContain('est S · 45m');
+    expect(html).toMatch(/data-testid="task-actual"[^>]*><span class="font-mono text-\[12px\]">45m</);
+    expect(html.split('est S · 45m')).toHaveLength(2); // Estimate row only
     expect(html).toContain('in progress');
     const effort = card(task({ estimate: 90, actualMinutes: 12, actualSource: 'effort' }));
     expect(effort).toContain('1h30');

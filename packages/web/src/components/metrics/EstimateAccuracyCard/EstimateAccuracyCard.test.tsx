@@ -35,7 +35,7 @@ describe('EstimateAccuracyCard', () => {
     const html = renderStatic(<EstimateAccuracyCard projectId="p1" estimates={estimates} />);
     expect(html).toContain('Estimate accuracy');
     expect(html).toMatch(/3<\/span> tasks · median <span[^>]*>1×<\/span> · estimated 3h30, actual 4h40/);
-    expect(html).toContain('<details');
+    expect(html).toContain('data-slot="collapsible"');
     expect(html).toContain('aria-label="&lt; 0.5×: 1, 0.8–1.25×: 1, ≥ 2×: 1"');
     expect(html).toContain('Per template');
     expect(html).toContain('No template');
