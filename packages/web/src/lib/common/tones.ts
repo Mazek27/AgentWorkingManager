@@ -41,7 +41,7 @@ export const BADGE_RING_CLASSES: Record<BadgeTone, string> = {
  * tint in the Badge.
  */
 export const BADGE_SOLID_CLASSES: Partial<Record<BadgeTone, string>> = {
-  red: 'bg-red text-white',
+  red: 'bg-red-solid text-white',
   purple: 'bg-purple text-white',
   accent: 'bg-accent text-white',
   amber: 'bg-amber text-white',
