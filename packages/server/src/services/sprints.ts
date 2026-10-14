@@ -487,7 +487,7 @@ export function createSprintsService(
     delete: (id: string, actor?: Actor) => withTouch(actor, () => deleteIn(id, actor)),
 
     /**
-     * MCP `set_sprint`: updates the goal / dates (unless omitted) of the sprint with this name or creates it;
+     * MCP `set_sprint`: updates the goal / dates / capacity (unless omitted) of the sprint with this name or creates it;
      * `start: true` then starts it (a no-op when it is already active). A completed sprint -> ConflictError.
      */
     upsertByName(input: SetSprintInput, actor?: Actor): { sprint: Sprint; created: boolean } {
@@ -503,6 +503,7 @@ export function createSprintsService(
                 ...(input.goal !== undefined ? { goal: input.goal } : {}),
                 ...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
                 ...(input.endDate !== undefined ? { endDate: input.endDate } : {}),
+                ...(input.capacityHours !== undefined ? { capacityHours: input.capacityHours } : {}),
               },
               actor,
             );
@@ -514,6 +515,7 @@ export function createSprintsService(
                 ...(input.goal != null ? { goal: input.goal } : {}),
                 ...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
                 ...(input.endDate !== undefined ? { endDate: input.endDate } : {}),
+                ...(input.capacityHours != null ? { capacityHours: input.capacityHours } : {}),
               },
               actor,
             );

@@ -2522,7 +2522,9 @@ export const CompleteSprintResultSchema = z.object({
 });
 export type CompleteSprintResult = z.infer<typeof CompleteSprintResultSchema>;
 
-/** MCP `set_sprint` (upsert by name): `goal` omitted = keep, `null` = clear; `start: true` starts it. */
+/**
+ * MCP `set_sprint` (upsert by name): `goal` / `capacityHours` omitted = keep, `null` = clear; `start: true` starts it.
+ */
 export const SetSprintInput = z.object({
   projectId: Id,
   name: SprintName,
@@ -2530,6 +2532,8 @@ export const SetSprintInput = z.object({
   startDate: SprintDate.optional(),
   endDate: SprintDate.optional(),
   start: z.boolean().optional(),
+  /** Planned capacity in hours (> 0, <= 10000); `null` clears it. */
+  capacityHours: z.number().positive().max(10000).nullable().optional(),
 });
 export type SetSprintInput = z.infer<typeof SetSprintInput>;
 
