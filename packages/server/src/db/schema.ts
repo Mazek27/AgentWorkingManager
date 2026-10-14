@@ -39,6 +39,7 @@ import {
   type ProjectGates,
   type Effort,
   type Estimate,
+  type TemplateStep,
   type FieldOption,
   type NotificationReason,
   type NotifyKind,
@@ -130,7 +131,13 @@ export const taskTemplates = sqliteTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     description: text('description'),
+    /** Step titles (JSON string[]); still written next to `steps` (expand/contract, migration 0063). */
     subtasks: text('subtasks', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    /**
+     * The steps with estimate and model (JSON TemplateStep[]); null = not written (an old server's row). Read only
+     * while its titles equal `subtasks` (see the templates service).
+     */
+    steps: text('steps', { mode: 'json' }).$type<TemplateStep[] | null>(),
     /** Label ids applied on create-from-template (JSON string[]); ids of labels deleted since are skipped. */
     labelIds: text('label_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     /** Markdown description copied into tasks created from the template; null = none. */
