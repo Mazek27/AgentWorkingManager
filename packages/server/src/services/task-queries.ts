@@ -758,7 +758,7 @@ export function relationRefs(db: Db, taskId: string): TaskRelationRef[] {
         a.createdAt.localeCompare(b.createdAt) ||
         a.rowid - b.rowid,
     )
-    .map(({ id, title, status, relation, createdAt }) => ({ id, title, status, relation, createdAt }));
+    .map(({ id, key, title, status, relation, createdAt }) => ({ id, key, title, status, relation, createdAt }));
 }
 
 /** Every relation between two live tasks of the project (`GET /api/projects/:id/relations`), oldest first. */
