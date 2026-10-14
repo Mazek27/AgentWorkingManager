@@ -6,9 +6,9 @@ import { PROJECT_TABS, projectTabHref, type ProjectTab } from '@/lib/nav/nav';
 
 /**
  * Board · List · Milestones · Timeline · Metrics · Notes · Settings (spec 2.3) with two slots that pages fill via
- * `TabBarSlot`: the inline slot sits right of the tabs on the bordered tab row (Timeline range control), the below
- * slot (default) wraps onto its own right-aligned line under it (Board toolbar, Metrics, Sprints). `active` is null on
- * pages without a tab (the slots are then still rendered but empty).
+ * `TabBarSlot`: the inline slot sits right of the tabs on the bordered tab row (Timeline range control; Metrics and
+ * Sprints from xl), the below slot (default) wraps onto its own right-aligned line under it (Board toolbar). `active`
+ * is null on pages without a tab (the slots are then still rendered but empty).
  */
 export function ProjectTabs({
   projectId,
