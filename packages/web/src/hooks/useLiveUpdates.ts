@@ -7,7 +7,7 @@ import type { ServerEvent } from '@awm/shared';
 import { createInvalidationBatcher } from '@/api/invalidate';
 import { installAgentPatching } from '@/api/patchAgents';
 import { fetchServerFeatures } from '@/api/queries/meta';
-import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
+import { AUTHORIZED_EVENT, CREDENTIALS_CHANGED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import { createLiveConnection, subscriptionFor } from '@/lib/live/connection';
 import type { LiveConnection } from '@/lib/live/connection';
 import { setReadChannel, setWsReadsFeature } from '@/lib/live/rpc';
@@ -100,9 +100,14 @@ function useLiveUpdates(projectId: string | null): LiveValue {
       loadReadsFeature(qc, true);
     };
     window.addEventListener(AUTHORIZED_EVENT, onAuthorized);
+    // Login or logout changed the cookie the open socket carries: replace it synchronously, so no read rides the old one.
+    // (A login fires this first; `onAuthorized` -> retryNow() then finds the new socket and does nothing: no double.)
+    const onCredentialsChanged = () => conn.reconnect();
+    window.addEventListener(CREDENTIALS_CHANGED_EVENT, onCredentialsChanged);
 
     return () => {
       window.removeEventListener(AUTHORIZED_EVENT, onAuthorized);
+      window.removeEventListener(CREDENTIALS_CHANGED_EVENT, onCredentialsChanged);
       conn.close();
       setReadChannel(null);
       connection.current = null;

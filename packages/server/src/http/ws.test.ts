@@ -19,7 +19,7 @@ import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { createServices, type Services } from '../services/index.js';
-import { rpcPath, WsHub, type WsHubOptions } from './ws.js';
+import { rpcPath, WS_CREDENTIALS_REVOKED, WsHub, type WsHubOptions } from './ws.js';
 
 const TOKEN = 'test-token-abcdefghijklmnop';
 const tokenAuth: AuthConfig = { token: TOKEN, source: 'flag', requireLoopback: true };
@@ -35,6 +35,7 @@ interface Stack {
   app: AwmApp;
   bus: EventBus;
   services: Services;
+  sqlite: ReturnType<typeof openDb>['sqlite'];
 }
 
 /** createApp + serve() on an ephemeral port with the WebSocket upgrade injected. Host allowlist: localhost:4000. */
@@ -64,7 +65,7 @@ async function startStack(opts: { auth?: AuthConfig; ws?: WsHubOptions; ip?: str
     await mcp.close();
     sqlite.close();
   });
-  return { port, app, bus, services };
+  return { port, app, bus, services, sqlite };
 }
 
 interface Conn {
@@ -73,6 +74,8 @@ interface Conn {
   next(timeoutMs?: number): Promise<WsServerMessage>;
   /** Resolves with the close code. */
   closed: Promise<number>;
+  /** Resolves with the close reason. */
+  reason: Promise<string>;
   /** Resolves with the HTTP status when the handshake is refused. */
   refused: Promise<number>;
   send(msg: unknown): void;
@@ -91,11 +94,13 @@ function connect(port: number, opts: { protocols?: string[] | null; headers?: Re
   });
   ws.on('error', () => {});
   const closed = new Promise<number>((resolve) => ws.on('close', (code) => resolve(code)));
+  const reason = new Promise<string>((resolve) => ws.on('close', (_code, why) => resolve(String(why))));
   const refused = new Promise<number>((resolve) => ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0)));
   cleanup.push(() => ws.terminate());
   return {
     ws,
     closed,
+    reason,
     refused,
     send: (msg) => ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)),
     next(timeoutMs = 2000) {
@@ -351,6 +356,151 @@ describe('GET /api/ws', () => {
   });
 });
 
+describe('credential re-check on open sockets', () => {
+  /** Subscribes to everything; the pong confirms the server handled the subscribe. */
+  const subscribeAll = async (c: Conn) => {
+    c.send({ type: 'subscribe', projects: '*', hints: false });
+    c.send({ type: 'ping' });
+    expect(await c.next()).toEqual({ type: 'pong' });
+  };
+
+  it('deactivating a user closes its sockets with 4401 at once; other users, the server token and anonymous stay', async () => {
+    const { port, app, bus, services } = await startStack({ auth: tokenAuth });
+    const ola = services.users.create({ name: 'Ola', role: 'member' });
+    const bo = services.users.create({ name: 'Bo', role: 'member' });
+    const olaBearer = connect(port, { headers: { authorization: `Bearer ${ola.token}` } });
+    const olaCookie = connect(port, { headers: { cookie: `${AUTH_COOKIE}=${ola.token}` } });
+    const boWs = connect(port, { headers: { authorization: `Bearer ${bo.token}` } });
+    const server = connect(port, { headers: { authorization: `Bearer ${TOKEN}` } });
+    for (const c of [olaBearer, olaCookie, boWs, server]) {
+      expect((await c.next()).type).toBe('hello');
+      await subscribeAll(c);
+    }
+    services.users.update(ola.user.id, { active: false });
+    expect(await olaBearer.closed).toBe(WS_CLOSE_UNAUTHORIZED);
+    expect(await olaBearer.reason).toBe(WS_CREDENTIALS_REVOKED);
+    expect(await olaCookie.closed).toBe(WS_CLOSE_UNAUTHORIZED);
+    bus.emit(ev('agent.changed', 'p1')); // reaches every subscribed socket
+    for (const c of [boWs, server]) {
+      expect(await c.next()).toMatchObject({ type: 'event', event: { type: 'agent.changed' } });
+      expect(c.ws.readyState).toBe(WebSocket.OPEN);
+    }
+    expect(app.ws.hub.size).toBe(2);
+  });
+
+  it('anonymous sockets (auth off) are never re-checked', async () => {
+    const { port, services, app } = await startStack();
+    const ola = services.users.create({ name: 'Ola', role: 'member' });
+    const anon = connect(port);
+    await anon.next();
+    services.users.update(ola.user.id, { active: false });
+    services.users.issueToken(ola.user.id);
+    app.ws.hub.recheckAuth();
+    anon.send({ type: 'ping' });
+    expect(await anon.next()).toEqual({ type: 'pong' });
+  });
+
+  it('a role change keeps the socket open', async () => {
+    const { port, bus, services } = await startStack({ auth: tokenAuth });
+    const ola = services.users.create({ name: 'Ola', role: 'member' });
+    const c = connect(port, { headers: { authorization: `Bearer ${ola.token}` } });
+    await c.next();
+    await subscribeAll(c);
+    services.users.update(ola.user.id, { role: 'viewer', name: 'Ola K' });
+    bus.emit(ev('agent.changed', 'p1'));
+    expect(await c.next()).toMatchObject({ type: 'event', event: { type: 'agent.changed' } });
+    expect(c.ws.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('the heartbeat catches a change made directly in the DB (another process, no hook)', async () => {
+    const { port, sqlite, services } = await startStack({ auth: tokenAuth, ws: { heartbeatMs: 30 } });
+    const ola = services.users.create({ name: 'Ola', role: 'member' });
+    const bo = services.users.create({ name: 'Bo', role: 'member' });
+    const olaWs = connect(port, { headers: { authorization: `Bearer ${ola.token}` } });
+    const boWs = connect(port, { headers: { authorization: `Bearer ${bo.token}` } });
+    await olaWs.next();
+    await boWs.next();
+    sqlite.prepare('UPDATE users SET deactivated_at = ? WHERE id = ?').run(new Date().toISOString(), ola.user.id);
+    expect(await olaWs.closed).toBe(WS_CLOSE_UNAUTHORIZED);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(boWs.ws.readyState).toBe(WebSocket.OPEN);
+    // lastSeenAt is not touched by the re-check (only by the upgrade's authentication)
+    const seen = services.users.get(bo.user.id)?.lastSeenAt;
+    await new Promise((r) => setTimeout(r, 100));
+    expect(services.users.get(bo.user.id)?.lastSeenAt).toBe(seen);
+  });
+
+  it('recheckAuth: updates name / role and drops the cached visible set; another user behind the credential closes', () => {
+    const bus = new EventBus();
+    const sent: WsServerMessage[] = [];
+    const closes: Array<[number, string]> = [];
+    const ws = {
+      readyState: 1,
+      OPEN: 1,
+      send: (d: string) => sent.push(JSON.parse(d)),
+      on: () => {},
+      close: (code: number, why: string) => closes.push([code, why]),
+      ping: () => {},
+      terminate: () => {},
+    } as unknown as WebSocket;
+    const holders = new Map<string, { id: string; name: string; role: 'admin' | 'member' | 'viewer' }>([['cred', { id: 'u1', name: 'Ola', role: 'member' }]]);
+    const roles: string[] = [];
+    const hub = new WsHub(bus, {
+      authenticate: (cred) => holders.get(cred) ?? null,
+      visibility: (u) => {
+        roles.push(`${u?.name}:${u?.role}`);
+        return '*';
+      },
+    });
+    const client = hub.open(ws, 'user:u1', undefined, { id: 'u1', name: 'Ola', role: 'member' }, { credential: 'cred' })!;
+    hub.message(client, JSON.stringify({ type: 'subscribe', projects: '*', hints: false }));
+    bus.emit({ type: 'task.changed', projectId: 'p1' });
+    holders.set('cred', { id: 'u1', name: 'Ola K', role: 'viewer' });
+    hub.recheckAuth();
+    bus.emit({ type: 'task.changed', projectId: 'p1' });
+    expect(roles).toEqual(['Ola:member', 'Ola K:viewer']);
+    expect(closes).toEqual([]);
+    holders.set('cred', { id: 'u2', name: 'Bo', role: 'admin' });
+    hub.recheckAuth();
+    expect(closes).toEqual([[WS_CLOSE_UNAUTHORIZED, WS_CREDENTIALS_REVOKED]]);
+    expect(hub.size).toBe(0);
+    hub.dispose();
+  });
+
+  it('makes a socket anonymous instead of closing it when its upgrade would also pass without the credential', () => {
+    const bus = new EventBus();
+    const closes: [number, string][] = [];
+    const seen: (string | null)[] = [];
+    const ws = {
+      OPEN: 1,
+      readyState: 1,
+      send: () => {},
+      on: () => {},
+      close: (code: number, why: string) => closes.push([code, why]),
+      ping: () => {},
+      terminate: () => {},
+    } as unknown as WebSocket;
+    const holders = new Map<string, { id: string; name: string; role: 'admin' | 'member' | 'viewer' }>([['cred', { id: 'u1', name: 'Ola', role: 'member' }]]);
+    const hub = new WsHub(bus, {
+      authenticate: (cred) => holders.get(cred) ?? null,
+      visibility: (u) => {
+        seen.push(u?.id ?? null);
+        return '*';
+      },
+    });
+    const client = hub.open(ws, 'user:u1', undefined, { id: 'u1', name: 'Ola', role: 'member' }, { credential: 'cred', anonymousFallback: true })!;
+    hub.message(client, JSON.stringify({ type: 'subscribe', projects: '*', hints: false }));
+    bus.emit({ type: 'task.changed', projectId: 'p1' });
+    holders.delete('cred');
+    hub.recheckAuth();
+    bus.emit({ type: 'task.changed', projectId: 'p1' });
+    expect(closes).toEqual([]);
+    expect(hub.size).toBe(1);
+    expect(seen).toEqual(['u1', null]);
+    hub.dispose();
+  });
+});
+
 describe('reads over the socket (req / res)', () => {
   /** Sends `req` and returns the matching `res` (other messages are skipped). */
   async function read(c: Conn, id: string, path: string, extra: Record<string, unknown> = {}) {
@@ -377,14 +527,14 @@ describe('reads over the socket (req / res)', () => {
     expect(await read(c, 'nf', '/api/tasks/nope')).toMatchObject({ status: 404, body: { error: expect.any(String) } });
   });
 
-  it('runs as the socket user: a revoked token answers 401 on the next read', async () => {
+  it('runs as the socket user: a revoked token closes the socket with 4401', async () => {
     const { port, services } = await startStack({ auth: tokenAuth });
     const { user, token } = services.users.create({ name: 'Vic', role: 'viewer' });
     const c = connect(port, { headers: { authorization: `Bearer ${token}` } });
     await c.next();
     expect(await read(c, 'me', '/api/auth/me')).toMatchObject({ status: 200, body: { user: { name: 'Vic' } } });
     services.users.issueToken(user.id);
-    expect(await read(c, 'me2', '/api/meta')).toMatchObject({ status: 401, body: { error: 'Unauthorized' } });
+    expect(await c.closed).toBe(WS_CLOSE_UNAUTHORIZED);
   });
 
   it('refuses non-GET (405), paths outside /api/ (400) and the socket, push and full-export endpoints (406)', async () => {
