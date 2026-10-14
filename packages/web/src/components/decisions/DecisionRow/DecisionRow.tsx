@@ -7,7 +7,8 @@ import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
-import { DECISION_STATUS_TONE, decisionAnchor, showVoteChip, supersessionText, voteChipText, voteNeeded, voteTip, voteTone } from '@/lib/projects/decisions';
+import { DecisionVotersPopover } from '@/components/decisions/DecisionVotersPopover';
+import { DECISION_STATUS_TONE, decisionAnchor, showVoteChip, supersessionText, voteNeeded } from '@/lib/projects/decisions';
 import { taskPath } from '@/lib/nav/hrefs';
 import type { DotTone } from '@/lib/common/tones';
 
@@ -101,17 +102,13 @@ export function DecisionRow({
         >
           {d.status}
         </Badge>
-        {showVoteChip(d) && (
-          <Badge tone={voteTone(d)} mono ring tip={voteTip(d)}>
-            {voteChipText(d)}
-          </Badge>
-        )}
+        {showVoteChip(d) && <DecisionVotersPopover decision={d} now={now} />}
         {!readOnly && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {d.status === 'proposed' && (
               <>
                 {(['for', 'against'] as const).map((v) => (
-                  <Button key={v} size="xs" className="aria-pressed:bg-bg aria-pressed:font-semibold" aria-pressed={d.votes.mine === v} onClick={() => actions.onVote(d.votes.mine === v ? null : v)}>
+                  <Button key={v} variant="ghost" size="xs" aria-pressed={d.votes.mine === v} onClick={() => actions.onVote(d.votes.mine === v ? null : v)}>
                     {v === 'for' ? 'For' : 'Against'}
                   </Button>
                 ))}
