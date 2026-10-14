@@ -18,7 +18,7 @@ import { notesRegisterCut, shownCharsLine } from '@/lib/notes/notes';
 /**
  * Project notes card (durable decisions/conventions agents read at registration): rendered Markdown with a
  * Raw Markdown toggle, edit and save with optimistic concurrency. The draft lives in local state from the
- * moment editing starts, so SSE refetches never clobber it; a 409 (someone saved meanwhile) offers
+ * moment editing starts, so live-update refetches never clobber it; a 409 (someone saved meanwhile) offers
  * "Load latest" or "Overwrite".
  */
 export function ProjectNotesPanel({ projectId, className = '' }: { projectId: string; className?: string }) {

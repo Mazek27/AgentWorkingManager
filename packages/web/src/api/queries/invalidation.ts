@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { Question } from '@awm/shared';
 import { invalidateForEvent } from '@/api/invalidate';
 
-// Invalidation helpers shared by the mutation modules (SSE will also invalidate; double invalidation is fine).
+// Invalidation helpers shared by the mutation modules (live events also invalidate; double invalidation is fine).
 
 export function invalidateTask(qc: QueryClient, projectId: string, taskId: string) {
   invalidateForEvent(qc, { type: 'task.changed', projectId, taskId });
@@ -64,7 +64,7 @@ export function invalidateFields(qc: QueryClient, projectId: string) {
 }
 
 // Questions: the server's question.changed event drives the refresh; invalidate here too so the
-// answering tab updates even without SSE.
+// answering tab updates even without live updates.
 export function invalidateQuestion(qc: QueryClient, q: Pick<Question, 'id' | 'projectId' | 'taskId'>) {
   invalidateForEvent(qc, { type: 'question.changed', projectId: q.projectId, taskId: q.taskId, questionId: q.id });
   invalidateForEvent(qc, { type: 'activity.added', projectId: q.projectId, taskId: q.taskId });
