@@ -41,28 +41,44 @@ import { hookEnabled } from './settings.mjs';
 // Per-call / per-entry caps of AddLinksInput (LINK_LIMITS in @awm/shared; keep in sync).
 const MAX_FILES = 100;
 const MAX_PATH = 500;
+const MAX_SUBJECT = 300;
+const MAX_AUTHOR = 200;
 const GIT_TIMEOUT_MS = 3000;
 // gh 3 s + links 3 s + note 3 s stay inside the hook's 15 s timeout (hooks.json).
 const GH_TIMEOUT_MS = 3000;
 /** `owner/repo` or `host/owner/repo`, the only `--repo` values passed on to gh. */
 const REPO_RE = /^[\w.-]+(\/[\w.-]+){1,2}$/;
 
-/** Full SHA, message and changed files of a commit, or null when git fails (not a repo, other repo, timeout). */
+/**
+ * `commitMeta` entry (`{sha, subject?, author?, committedAt?}`, empty fields omitted, caps of CommitMeta) of a
+ * gitCommit() result, or undefined when git failed or gave nothing beyond the SHA.
+ */
+function commitMetaOf(commit) {
+  if (!commit) return undefined;
+  const meta = { sha: commit.sha };
+  if (commit.subject) meta.subject = commit.subject.slice(0, MAX_SUBJECT);
+  if (commit.author) meta.author = commit.author.slice(0, MAX_AUTHOR);
+  if (commit.committedAt) meta.committedAt = commit.committedAt;
+  return Object.keys(meta).length > 1 ? meta : undefined;
+}
+
+/** Full SHA, subject, author, author date, message and changed files of a commit, or null when git fails (not a repo, other repo, timeout). */
 function gitCommit(sha, cwd) {
   try {
     const out = execFileSync(
       'git',
-      ['-c', 'core.quotepath=off', 'show', '--no-color', '--name-only', '--format=%H%x1f%B%x1e', sha, '--'],
+      ['-c', 'core.quotepath=off', 'show', '--no-color', '--name-only', '--format=%H%x1f%s%x1f%an%x1f%aI%x1f%B%x1e', sha, '--'],
       { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
     );
     const [head, rest = ''] = out.split('\x1e');
-    const [full, message = ''] = head.split('\x1f');
+    const [full, subject = '', author = '', committedAt = '', ...msg] = head.split('\x1f');
+    const message = msg.join('\x1f');
     if (!/^[0-9a-f]{40}$/.test(full.trim())) return null;
     const files = rest
       .split(/\r?\n/)
       .map((f) => f.trim())
       .filter((f) => f && f.length <= MAX_PATH);
-    return { sha: full.trim(), message, files: [...new Set(files)].slice(0, MAX_FILES) };
+    return { sha: full.trim(), subject: subject.trim(), author: author.trim(), committedAt: committedAt.trim(), message, files: [...new Set(files)].slice(0, MAX_FILES) };
   } catch (err) {
     debug(`git show ${sha} failed: ${err && err.message ? err.message : String(err)}`);
     return null;
@@ -186,11 +202,12 @@ async function linkCommit(input, command, actor) {
     sendOrQueue(path, { method: 'POST', body: subtaskId ? { subtaskId, ...links } : links, agentId: actor.agentId, sessionId: input.session_id });
   let linkedFiles = files.length;
   let sent;
+  const meta = commitMetaOf(commit);
   try {
-    sent = await send(files.length > 0 ? { commits: [sha], files } : { commits: [sha] });
+    sent = await send({ commits: [sha], ...(files.length > 0 ? { files } : {}), ...(meta ? { commitMeta: [meta] } : {}) });
   } catch (err) {
-    // A file path the server rejects must not lose the commit link: retry with the SHA only.
-    if (!(err instanceof ApiError && err.status === 400 && files.length > 0)) throw err;
+    // A file path or metadata the server rejects must not lose the commit link: retry with the SHA only.
+    if (!(err instanceof ApiError && err.status === 400 && (files.length > 0 || meta))) throw err;
     sent = await send({ commits: [sha] });
     linkedFiles = 0;
   }
@@ -253,9 +270,11 @@ async function recordMergedPr(input, command, actor) {
 
   const base = `/api/tasks/${encodeURIComponent(taskId)}`;
   const opts = { method: 'POST', agentId: actor.agentId, sessionId: input.session_id };
+  const meta = sha ? commitMetaOf(gitCommit(sha, input.cwd || process.cwd())) : undefined;
   const links = {
     ...(url ? { prs: [url] } : {}),
     ...(sha ? { commits: [sha] } : {}),
+    ...(meta && meta.sha === sha ? { commitMeta: [meta] } : {}),
     ...(url && keySrc ? { prSource: keySrc } : {}),
   };
   // Reasons of the queued writes: all 'behind' -> "queued behind earlier writes", else "server unreachable".
