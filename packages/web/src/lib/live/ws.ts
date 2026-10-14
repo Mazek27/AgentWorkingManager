@@ -191,16 +191,16 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
           backoff.reset();
           helloSeq = msg.seq;
           const sameInstance = resumed && msg.instanceId === instanceId;
-          if (!sameInstance) {
-            seq = msg.seq;
-            // A new server process (the other blue/green colour) or a reconnect without a cursor: replay impossible.
-            if (hasConnectedBefore) resync();
-          }
+          const reconnected = hasConnectedBefore;
+          if (!sameInstance) seq = msg.seq;
           instanceId = msg.instanceId;
           hasConnectedBefore = true;
+          // Ready before the resync: its refetch runs synchronously and must find this socket for its reads.
           readySocket = ws;
           options.onHello?.(msg);
           handlers.onStatus('open');
+          // A new server process (the other blue/green colour) or a reconnect without a cursor: replay impossible.
+          if (!sameInstance && reconnected) resync();
           break;
         }
         case 'event':
