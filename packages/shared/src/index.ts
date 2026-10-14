@@ -4,6 +4,7 @@ import { NotificationReasonSchema, NotifyKindSchema } from './notify.js';
 
 export * from './cron.js';
 export * from './notify.js';
+export * from './repoUrl.js';
 
 // ---------------------------------------------------------------------------
 // Protocol versioning (see CONTRACT "Protocol versioning")
@@ -3286,6 +3287,11 @@ export const RegisterAgentInput = z.object({
   protocolVersion: z.number().int().min(0).max(1000).optional(),
   /** The agent's role (CONTRACT "Agent roles"); absent = keep the stored role (none for a new agent), null = clear it. */
   role: AgentRoleSchema.nullable().optional(),
+  /**
+   * The client's `git remote get-url origin`, in any form (ssh, scp-like, https, with or without `.git`). The server
+   * canonicalises it with `canonicalRepoUrl` and ignores it when unparseable (registration never fails because of it).
+   */
+  repoUrl: z.string().trim().max(500).optional(),
 });
 export type RegisterAgentInput = z.infer<typeof RegisterAgentInput>;
 
@@ -3923,6 +3929,11 @@ export const RegisterWorkerInput = z.object({
   config: z.record(z.string(), z.unknown()).optional(),
   rootPath: z.string().max(1000).optional(),
   protocolVersion: z.number().int().min(0).max(1000).optional(),
+  /**
+   * The client's `git remote get-url origin`, in any form (ssh, scp-like, https, with or without `.git`). The server
+   * canonicalises it with `canonicalRepoUrl` and ignores it when unparseable (registration never fails because of it).
+   */
+  repoUrl: z.string().trim().max(500).optional(),
 });
 export type RegisterWorkerInput = z.infer<typeof RegisterWorkerInput>;
 
