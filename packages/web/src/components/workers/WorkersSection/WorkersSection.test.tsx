@@ -104,11 +104,11 @@ describe('WorkersSection', () => {
   it('lists recent finished runs as sub-rows and counts them in the header', () => {
     const past = { ...busy.currentRun!, id: 'r0', taskTitle: 'Older task', outcome: 'in_review' as const, finishedAt: iso(1000), exitCode: 0 };
     const html = render([{ ...busy, recentRuns: [past] }, idle]);
-    expect(html).toContain('2 running · 2 runs');
+    expect(html).toContain('1 running · 2 runs');
     expect(html).toContain('data-worker-run="r0"');
     expect(html).toContain('Older task');
     expect(html).toContain('exit 0');
-    expect(render([busy, idle])).toContain('2 running · 1 runs');
+    expect(render([busy, idle])).toContain('1 running · 1 runs');
   });
 
   it('marks a paused worker and offers Resume', () => {
