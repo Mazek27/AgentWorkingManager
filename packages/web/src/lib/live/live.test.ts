@@ -126,6 +126,20 @@ describe('createWsTransport', () => {
     expect(r.resyncs()).toBe(0);
   });
 
+  it('onHello receives every hello with its features', () => {
+    const r = recorder();
+    const onHello = vi.fn();
+    const { t } = wsTransport(r.handlers, { onHello });
+    t.connect();
+    const ws = last();
+    ws.open();
+    ws.receive({ type: 'hello', v: 1, instanceId: 'i1', seq: 0, serverVersion: '1.0.0', features: { reads: true } });
+    expect(onHello).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'hello', features: { reads: true } }));
+    ws.hello('i1', 0);
+    expect(onHello).toHaveBeenCalledTimes(2);
+    expect(onHello.mock.calls[1]![0].features).toBeUndefined();
+  });
+
   it('reconnects with resume {instanceId, seq} before subscribe; same instance = no resync', () => {
     const r = recorder();
     const { t } = wsTransport(r.handlers);

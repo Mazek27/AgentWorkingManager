@@ -5679,6 +5679,8 @@ export const WsServerMessageSchema = z.discriminatedUnion('type', [
     /** Latest seq at connect time. */
     seq: z.number().int().nonnegative(),
     serverVersion: z.string(),
+    /** `reads`: this socket serves `req` (GET reads). Absent on older servers: reads stay on REST. */
+    features: z.object({ reads: z.boolean().optional() }).optional(),
   }),
   z.object({
     type: z.literal('event'),
