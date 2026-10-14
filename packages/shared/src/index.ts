@@ -4921,7 +4921,7 @@ export const ProjectMetricsSchema = z.object({
         avgMs: Ms.nullable(),
       })
       .optional(),
-    /** Tasks in `in_progress` at the end of the window. */
+    /** Live, non-archived tasks in `in_progress` now (not replayed to `to`). */
     wip: z.number().int().nonnegative().optional(),
     /** Tasks with time in the window (before the archive filter and the cap). */
     taskCount: z.number().int().nonnegative(),
