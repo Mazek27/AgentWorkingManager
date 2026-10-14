@@ -155,6 +155,11 @@ export interface SelectProps<V extends string> {
   required?: boolean;
   className?: string;
   contentClassName?: string;
+  /** Shown before the selected value in the trigger only ("Milestone: "); the dropdown items keep the plain labels. */
+  triggerPrefix?: ReactNode;
+  /** Controlled open state of the dropdown (optional; uncontrolled when omitted). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -175,10 +180,18 @@ export function Select<V extends string>({
   required,
   className,
   contentClassName,
+  triggerPrefix,
+  open,
+  onOpenChange,
   ...trigger
 }: SelectProps<V>) {
   const selected = options.find((o) => o.value === value);
-  const shown = <SelectValue placeholder={placeholder}>{selected ? selected.label : placeholder}</SelectValue>;
+  const shown = (
+    <>
+      {triggerPrefix}
+      <SelectValue placeholder={placeholder}>{selected ? selected.label : placeholder}</SelectValue>
+    </>
+  );
   const rootValue = value === '' ? (options.some((o) => o.value === '') ? EMPTY_SELECT_VALUE : '') : value;
   return (
     <SelectRoot
@@ -187,13 +200,23 @@ export function Select<V extends string>({
       disabled={disabled}
       name={name}
       required={required}
+      open={open}
+      onOpenChange={onOpenChange}
     >
       <SelectTrigger variant={variant} size={size} className={className} {...trigger}>
         {fit === 'widest' && variant !== 'link' ? (
           <span className="grid text-left">
-            {placeholder !== undefined && <SizingLabel>{placeholder}</SizingLabel>}
+            {placeholder !== undefined && (
+              <SizingLabel>
+                {triggerPrefix}
+                {placeholder}
+              </SizingLabel>
+            )}
             {options.map((o) => (
-              <SizingLabel key={o.value}>{o.label}</SizingLabel>
+              <SizingLabel key={o.value}>
+                {triggerPrefix}
+                {o.label}
+              </SizingLabel>
             ))}
             <span className="col-start-1 row-start-1 min-w-0 truncate">{shown}</span>
           </span>
