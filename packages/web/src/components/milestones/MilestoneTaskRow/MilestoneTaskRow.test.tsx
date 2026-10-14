@@ -27,6 +27,7 @@ const task = (over: Record<string, unknown> = {}): TaskWithCounts =>
     dueDate: null,
     orphaned: false,
     hasNotes: false,
+    hasHandoff: true,
     assignedAgent: null,
     externalRef: null,
     milestoneId: 'm1',

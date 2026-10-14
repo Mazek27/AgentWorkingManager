@@ -20,10 +20,10 @@ const group = (count: number, buckets: number[]) => ({
   actualMinutes: 0,
   buckets,
 });
-const render = (medianMs: number | null, buckets: ReturnType<typeof week>[], total: ReturnType<typeof group>) =>
+const render = (medianMs: number | null, buckets: ReturnType<typeof week>[], total: ReturnType<typeof group>, extra: Record<string, unknown> = {}) =>
   renderToStaticMarkup(
     <MetricsTiles
-      totals={totals(medianMs)}
+      totals={{ ...totals(medianMs), ...extra }}
       throughput={{ weeks: buckets.length, buckets }}
       estimates={{ total, templates: [], agents: [] }}
     />,
@@ -42,7 +42,13 @@ describe('MetricsTiles', () => {
     expect(html).toContain('estimate accuracy');
   });
 
-  it('shows en dashes without data (lead time and WIP always)', () => {
+  it('shows the median lead time and the WIP count', () => {
+    const html = render(2.1 * DAY, [week(4)], group(4, [0, 1, 3, 0, 0]), { leadMs: { count: 3, medianMs: 3.5 * DAY, avgMs: 4 * DAY }, wip: 6 });
+    expect(html).toContain('>3.5d<');
+    expect(html).toContain('>6<');
+  });
+
+  it('shows en dashes without data (lead time and WIP when the server omits them)', () => {
     const html = render(null, [week(3, true)], group(0, [0, 0, 0, 0, 0]));
     expect(html.match(/>–</g)).toHaveLength(5);
   });
