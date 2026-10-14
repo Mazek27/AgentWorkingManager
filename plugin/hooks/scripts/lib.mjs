@@ -598,9 +598,36 @@ export function verifySubagent(input, sub) {
 }
 
 /**
+ * The agent_id of the subagent that spawned this one: Claude Code's meta `parentAgentId`, set only for a subagent
+ * started by another subagent (`spawnDepth` >= 2). `meta` defaults to the subagent's `.meta.json`; `fallbackId` (the
+ * caller's agent_id recorded with its Agent call) applies while the meta is not written yet. null otherwise.
+ */
+export function parentSubagentId(input, meta = readSubagentMeta(input), fallbackId = null) {
+  const fromMeta = meta && typeof meta.parentAgentId === 'string' ? meta.parentAgentId : '';
+  const id = String(fromMeta || fallbackId || '').trim().replace(/^agent-/i, '');
+  const self = input && input.agent_id ? String(input.agent_id).replace(/^agent-/i, '') : '';
+  return id && id !== self && /^[A-Za-z0-9_.-]+$/.test(id) ? id : null;
+}
+
+/**
+ * The saved (and verified) mapping of the subagent that spawned this one, or null: a top-level spawn, an unknown
+ * parent, or a parent the hook did not map. A nested subagent without its own mapping acts for this parent (its
+ * agentId, task and subtask) instead of the session's top-level agent. Never throws.
+ */
+export function parentSubagent(input, meta, fallbackId = null) {
+  const parentId = parentSubagentId(input, meta === undefined ? readSubagentMeta(input) : meta, fallbackId);
+  if (!parentId) return null;
+  const loaded = loadSubagent(input.session_id, parentId);
+  if (!loaded) return null;
+  // Checked against the parent's own transcript (next to the session transcript), like the subagent's own mapping.
+  return verifySubagent({ session_id: input.session_id, transcript_path: input.transcript_path, agent_id: parentId }, loaded);
+}
+
+/**
  * Who a hook acts as: `{agentId, taskId, subtaskId, inSubagent}`. Inside a subagent (`input.agent_id`) with a saved
- * subagent file: its agentId (fallback the session's), taskId and subtaskId. Inside an unknown subagent: the
- * session's agentId / taskId, no subtaskId. Otherwise the session's values. A mapping is first checked against the
+ * subagent file: its agentId (fallback the session's), taskId and subtaskId. Inside a subagent without one (a light
+ * agent such as awm:test-runner) spawned by a mapped subagent: that parent's values (parentSubagent). Inside another
+ * unknown subagent: the session's agentId / taskId, no subtaskId. Otherwise the session's values. A mapping is first checked against the
  * subagent's prompt (verifySubagent), so a delegated subagent's commits and PRs follow its own `AWM-Delegate` task
  * even when parallel subagents swapped their pending calls at SubagentStart. `inSubagent` is true whenever
  * `input.agent_id` is set: such hooks must not move the session (current task, identity).
@@ -610,8 +637,10 @@ export function sessionActor(input, state = {}) {
   const subagentId = input && input.agent_id;
   if (!subagentId) return { ...session, inSubagent: false };
   const loaded = loadSubagent(input.session_id, subagentId);
-  if (!loaded) return { ...session, inSubagent: true };
-  const sub = verifySubagent(input, loaded);
+  // No mapping of its own (a light agent, or a subagent the hook did not bind): it acts for the subagent that
+  // spawned it, when that one is mapped, else for the session.
+  const sub = loaded ? verifySubagent(input, loaded) : parentSubagent(input);
+  if (!sub) return { ...session, inSubagent: true };
   return {
     agentId: sub.agentId || session.agentId,
     taskId: sub.taskId || session.taskId,
