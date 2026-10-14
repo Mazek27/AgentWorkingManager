@@ -34,6 +34,7 @@ const task = (id: string, extra: Partial<TaskWithCounts> = {}): TaskWithCounts =
     estimate: null,
     actualMinutes: null,
     hasNotes: false,
+    hasHandoff: true,
     labels: [],
     ...extra,
   }) as TaskWithCounts;
@@ -217,6 +218,8 @@ describe('KanbanSwimlanes', () => {
       sessionId: null,
       prUrl: null,
       outcome: null,
+      exitCode: null,
+      taskKey: null,
       error: null,
       escalated: false,
       startedAt: new Date().toISOString(),

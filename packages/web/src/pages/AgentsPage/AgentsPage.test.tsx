@@ -54,6 +54,7 @@ const question: Question = {
   askedByName: 'worktree-ui',
   question: 'Skip unmapped labels?',
   options: null,
+  kind: null,
   status: 'open',
   answer: null,
   answeredByAgentId: null,
@@ -176,6 +177,7 @@ describe('AgentsPage', () => {
       startedAt: iso(60_000),
       stoppedAt: null,
       currentRun: null,
+      recentRuns: [],
     } satisfies Worker;
     qc.setQueryData(keys.workers(undefined, true), [w]);
     const html = renderToStaticMarkup(

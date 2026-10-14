@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_FILTERS,
   agentInitials,
+  metricsAgentState,
   agentRowState,
   agentsSummary,
   filterAgents,
@@ -154,5 +155,18 @@ describe('sortAgentRows', () => {
       row('i', 'idle', '2026-10-08T09:00:00Z'),
     ];
     expect(sortAgentRows(rows).map((r) => r.agent.name)).toEqual(['w', 'c', 'a', 'b', 'i', 'z']);
+  });
+});
+
+describe('metricsAgentState', () => {
+  it('is gone for a removed agent whatever its staleAt / lastSeenAt', () => {
+    const removed = { lastSeenAt: at(0), staleAt: at(MIN), removedAt: at(MIN) };
+    expect(metricsAgentState(removed, NOW)).toBe('gone');
+  });
+
+  it('keeps live / idle / stale for agents that are not removed', () => {
+    expect(metricsAgentState({ lastSeenAt: at(0), staleAt: null, removedAt: null }, NOW)).toBe('live');
+    expect(metricsAgentState({ lastSeenAt: at(60 * MIN), staleAt: null, removedAt: null }, NOW)).toBe('idle');
+    expect(metricsAgentState({ lastSeenAt: at(60 * MIN), staleAt: at(MIN), removedAt: null }, NOW)).toBe('stale');
   });
 });

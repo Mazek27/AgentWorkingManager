@@ -253,7 +253,7 @@ describe('workers service: runs', () => {
       ['worker.phase', { runId: run.id, phase: 'pr', from: 'agent', attempt: 1 }],
       [
         'worker.run_finished',
-        { runId: run.id, outcome: 'in_review', attempt: 1, error: null, prUrl: 'https://github.com/o/r/pull/1', escalated: false },
+        { runId: run.id, outcome: 'in_review', attempt: 1, error: null, exitCode: null, prUrl: 'https://github.com/o/r/pull/1', escalated: false },
       ],
     ]);
     expect(svc.workers.list()[0]!.currentRun).toBeNull();
@@ -307,6 +307,46 @@ describe('workers service: runs', () => {
   });
 });
 
+describe('workers service: exit code, task key and recent runs', () => {
+  it('stores exitCode with the outcome, records it in worker.run_finished and 409s it without an outcome', () => {
+    const { agentId, projectId, task } = setup();
+    const run = svc.workers.startRun(agentId, { taskId: task.id });
+    tick();
+    expect(() => svc.workers.updateRun(run.id, { exitCode: 1 }, agentId)).toThrow(ConflictError);
+    expect(svc.workers.getRun(run.id)?.exitCode).toBeNull();
+    const fin = svc.workers.updateRun(run.id, { outcome: 'failed', exitCode: 3 }, agentId);
+    expect(fin.exitCode).toBe(3);
+    const finished = workerActivity(projectId).find((a) => a.type === 'worker.run_finished');
+    expect(finished?.payload).toMatchObject({ outcome: 'failed', exitCode: 3 });
+    // Without an exit code the column stays NULL.
+    const second = runOnce(agentId, task.id, 'interrupted');
+    expect(svc.workers.getRun(second.id)?.exitCode).toBeNull();
+    expect(svc.workers.runsOf(task.id).map((r) => r.exitCode)).toEqual([null, 3]);
+  });
+
+  it('list adds taskKey to the current run and recentRuns (finished, newest first, capped); taskKey is null without a project key', () => {
+    const { agentId, projectId, task } = setup();
+    for (let i = 0; i < 7; i++) {
+      const run = svc.workers.startRun(agentId, { taskId: task.id });
+      tick();
+      svc.workers.updateRun(run.id, { outcome: 'interrupted', exitCode: i }, agentId);
+      tick();
+    }
+    const open = svc.workers.startRun(agentId, { taskId: task.id });
+    const [w] = svc.workers.list();
+    expect(w!.currentRun).toMatchObject({ id: open.id, taskTitle: 'Fix login' });
+    expect(w!.currentRun!.taskKey).toMatch(/^[A-Z0-9]+-\d+$/);
+    expect(w!.recentRuns).toHaveLength(5);
+    expect(w!.recentRuns.map((r) => r.exitCode)).toEqual([6, 5, 4, 3, 2]);
+    expect(w!.recentRuns.every((r) => r.outcome !== null && r.taskTitle === 'Fix login')).toBe(true);
+
+    sqlite.prepare('UPDATE projects SET key = NULL WHERE id = ?').run(projectId);
+    const [after] = svc.workers.list();
+    expect(after!.currentRun!.taskKey).toBeNull();
+    expect(after!.recentRuns[0]!.taskKey).toBeNull();
+  });
+});
+
 describe('workers service: lease (stale sweep)', () => {
   it('the stale sweep abandons the open run in the same transaction; the next run counts it', () => {
     const { agentId, projectId, task } = setup();
@@ -325,7 +365,7 @@ describe('workers service: lease (stale sweep)', () => {
       type: 'worker.run_finished',
       taskId: task.id,
       agentId,
-      payload: { runId: run.id, outcome: 'abandoned', attempt: 1, error: ABANDONED_ERROR, prUrl: null, escalated: false },
+      payload: { runId: run.id, outcome: 'abandoned', attempt: 1, error: ABANDONED_ERROR, exitCode: null, prUrl: null, escalated: false },
     });
     expect(eventTypes()).toEqual(expect.arrayContaining([`worker.changed:${task.id}`, `task.changed:${task.id}`, 'agent.changed:']));
     // The task is orphaned and claimable again; the worker resumes and the abandoned run counts.
