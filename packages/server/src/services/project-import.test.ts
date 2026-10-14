@@ -680,3 +680,102 @@ describe('projectImport awm-json', () => {
     });
   });
 });
+
+describe('project import: migration options', () => {
+  it('preserveTimestamps keeps createdAt and records the completion at completedAt (status replay, export)', () => {
+    const { project } = seedSource();
+    const exported = exportOf(project.id);
+    const dest = target();
+    const result = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false, { preserveTimestamps: true }));
+    expect(result.ok).toBe(true);
+    expect(result.warnings).toEqual([]);
+    const byTitle = new Map(svc.tasks.list(dest.id, { includeDone: true }).map((t) => [t.title, t]));
+    const srcA = exported.tasks.find((t) => t.title === 'A open')!;
+    const srcB = exported.tasks.find((t) => t.title === 'B done')!;
+    const a = svc.tasks.mustGet(byTitle.get('A open')!.id);
+    const b = svc.tasks.mustGet(byTitle.get('B done')!.id);
+    expect(a.createdAt).toBe(srcA.createdAt);
+    expect(a.updatedAt).toBe(srcA.createdAt);
+    expect(a.subtasks.every((s) => s.createdAt === srcA.createdAt)).toBe(true);
+    expect(b.createdAt).toBe(srcB.createdAt);
+    // B's blockedBy edge is written after the insert and bumps updatedAt (only the creation / completion are kept).
+    expect(b.updatedAt >= srcB.completedAt!).toBe(true);
+    // History: created as todo at createdAt, done at completedAt (the replay sees the real completion).
+    const rowsA = svc.activity.listForTask(a.id, 50);
+    const createdA = rowsA.find((e) => e.type === 'task.created')!;
+    expect(createdA.createdAt).toBe(srcA.createdAt);
+    expect(createdA.payload).toMatchObject({ status: srcA.status, imported: { originalCreatedAt: srcA.createdAt } });
+    expect(rowsA.some((e) => e.type === 'task.status_changed')).toBe(false);
+    const rowsB = svc.activity.listForTask(b.id, 50);
+    expect(rowsB.find((e) => e.type === 'task.created')).toMatchObject({ createdAt: srcB.createdAt, payload: { status: 'todo' } });
+    expect(rowsB.find((e) => e.type === 'task.status_changed')).toMatchObject({
+      createdAt: srcB.completedAt,
+      payload: { from: 'todo', to: 'done', imported: true },
+    });
+    const reExported = exportOf(dest.id);
+    expect(reExported.tasks.find((t) => t.title === 'B done')).toMatchObject({ createdAt: srcB.createdAt, completedAt: srcB.completedAt });
+    expect(reExported.tasks.find((t) => t.title === 'A open')).toMatchObject({ createdAt: srcA.createdAt, completedAt: null });
+    // The archived done task keeps its completion too.
+    const srcC = exported.tasks.find((t) => t.title === 'C archived')!;
+    expect(reExported.tasks.find((t) => t.title === 'C archived')).toMatchObject({ completedAt: srcC.completedAt, archived: true });
+  });
+
+  it('preserveTimestamps drops invalid or inconsistent times with a row warning; off by default', () => {
+    const dest = target();
+    const content = envelope([
+      { ref: 'a', title: 'bad created', status: 'todo', createdAt: 'yesterday' },
+      { ref: 'b', title: 'bad completed', status: 'done', createdAt: '2026-01-02T00:00:00.000Z', completedAt: 'soon' },
+      { ref: 'c', title: 'completed before created', status: 'done', createdAt: '2026-01-02T00:00:00.000Z', completedAt: '2026-01-01T00:00:00.000Z' },
+      { ref: 'd', title: 'completed without created', status: 'done', completedAt: '2026-01-01T00:00:00.000Z' },
+      { ref: 'e', title: 'open with completed', status: 'todo', createdAt: '2026-01-02T00:00:00+02:00', completedAt: '2026-01-03T00:00:00.000Z' },
+    ]);
+    const preview = svc.projectImport.run(dest.id, req(content, true, { preserveTimestamps: true }));
+    expect(preview.ok).toBe(true);
+    expect(preview.warnings.map((w) => `${w.row}: ${w.message}`)).toEqual([
+      '1: created_at "yesterday" is not a date: import time used',
+      '2: completed_at "soon" is not a date: import time used',
+      '3: completed_at "2026-01-01T00:00:00.000Z" is before created_at: import time used',
+      '4: completed_at without a created_at: import time used',
+    ]);
+    svc.projectImport.run(dest.id, req(content, false, { preserveTimestamps: true }));
+    const byTitle = new Map(svc.tasks.list(dest.id, { includeDone: true }).map((t) => [t.title, t]));
+    const nowish = Date.now();
+    expect(Math.abs(Date.parse(byTitle.get('bad created')!.createdAt) - nowish)).toBeLessThan(60_000);
+    // Offsets are normalised to UTC ISO; an open task's completedAt is ignored (no status row).
+    const e = byTitle.get('open with completed')!;
+    expect(e.createdAt).toBe('2026-01-01T22:00:00.000Z');
+    expect(svc.activity.listForTask(e.id, 50).some((r) => r.type === 'task.status_changed')).toBe(false);
+    const b = byTitle.get('bad completed')!;
+    expect(b.createdAt).toBe('2026-01-02T00:00:00.000Z');
+    expect(svc.activity.listForTask(b.id, 50).find((r) => r.type === 'task.created')!.payload).toMatchObject({ status: 'done' });
+    // Default: the import time, as before.
+    const other = svc.projects.getOrCreateByName('other');
+    svc.projectImport.run(other.id, req(envelope([{ ref: 'x', title: 'X', status: 'todo', createdAt: '2026-01-02T00:00:00.000Z' }]), false));
+    expect(svc.tasks.list(other.id)[0]!.createdAt).not.toBe('2026-01-02T00:00:00.000Z');
+  });
+
+  it('mapAssignees assigns open tasks to the project agent with the same name; done tasks and unknown names stay unassigned', () => {
+    const { project, agent } = seedSource();
+    const tasks = svc.tasks.list(project.id, { includeDone: true });
+    svc.tasks.claim(tasks.find((t) => t.title === 'A open')!.id, agent.id);
+    const exported = exportOf(project.id);
+    // The done task carries an assignee too (informational), the blocked one an unknown name.
+    exported.tasks.find((t) => t.title === 'B done')!.assignee = 'alice';
+    exported.tasks.find((t) => t.title === 'D blocked')!.assignee = 'Bob';
+    const { agent: targetAlice, project: dest } = svc.agents.register({ name: 'Alice', project: 'target' });
+    const preview = svc.projectImport.run(dest.id, req(JSON.stringify(exported), true, { mapAssignees: true }));
+    expect(preview.counts.assigneesMapped).toBe(1);
+    expect(preview.warnings).toEqual([{ message: '1 assignee not found in the project: "Bob" (tasks imported unassigned)' }]);
+    const result = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false, { mapAssignees: true }));
+    expect(result.counts.assigneesMapped).toBe(1);
+    const byTitle = new Map(svc.tasks.list(dest.id, { includeDone: true }).map((t) => [t.title, t]));
+    expect(byTitle.get('A open')!.assignedAgentId).toBe(targetAlice.id);
+    expect(byTitle.get('B done')!.assignedAgentId).toBeNull();
+    expect(byTitle.get('D blocked')!.assignedAgentId).toBeNull();
+    // Off by default: nothing assigned, no warning, no count.
+    const other = svc.projects.getOrCreateByName('other');
+    const plain = svc.projectImport.run(other.id, req(JSON.stringify(exported), false));
+    expect(plain.counts.assigneesMapped).toBeUndefined();
+    expect(svc.tasks.list(other.id).every((t) => t.assignedAgentId === null)).toBe(true);
+  });
+});
