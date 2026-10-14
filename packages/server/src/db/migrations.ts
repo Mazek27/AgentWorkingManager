@@ -1476,11 +1476,19 @@ ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
 `,
   },
   {
+    // Worker run exit code (CONTRACT "Workers"): the Claude session's process exit code, stored with the outcome; NULL =
+    // unknown (open, killed, no session, older row). Additive (expand-safe): a nullable column an old server ignores.
+    id: '0066_worker_run_exit_code',
+    sql: `
+ALTER TABLE worker_runs ADD COLUMN exit_code INTEGER;
+`,
+  },
+  {
     // Decision votes (CONTRACT "Decision log", Votes): one changeable for/against vote per voter on a proposed
     // decision. Voter = an agent (`agent` + agentId) or a user (`user` + user id; the anonymous UI owner is `ui`); the
     // name is denormalised like activity. Removed with its decision or project (cascade). Additive (expand-safe): a new
     // table only, no backfill; the previous colour ignores it during a blue/green deploy.
-    id: '0066_decision_votes',
+    id: '0067_decision_votes',
     sql: `
 CREATE TABLE IF NOT EXISTS decision_votes (
   id TEXT PRIMARY KEY,

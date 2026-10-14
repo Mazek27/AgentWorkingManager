@@ -3956,6 +3956,8 @@ export const WORKER_DEFAULTS = {
 export const WORKER_MAX_CONCURRENCY = 8;
 /** Max length of `WorkerRun.error`. */
 export const WORKER_ERROR_MAX = 2000;
+/** Max finished runs per worker slot in `Worker.recentRuns`. */
+export const WORKER_RECENT_RUNS = 5;
 
 /** One attempt of a worker on a task (a `worker_runs` row). */
 export const WorkerRunSchema = z.object({
@@ -3978,6 +3980,11 @@ export const WorkerRunSchema = z.object({
   /** Null while the run is open. */
   outcome: WorkerOutcomeSchema.nullable(),
   error: z.string().nullable(),
+  /**
+   * Process exit code of the Claude session, sent by the runner with the `outcome`. Null = no exit known: the run is
+   * open, the session was killed, no session ran (failure before it), or the row predates the field.
+   */
+  exitCode: z.number().int().nullable(),
   /** The task was escalated (set to blocked) after this run, the last allowed attempt. */
   escalated: z.boolean(),
   startedAt: Timestamp,
@@ -3985,8 +3992,12 @@ export const WorkerRunSchema = z.object({
 });
 export type WorkerRun = z.infer<typeof WorkerRunSchema>;
 
-/** A worker's open run with its task title (`Worker.currentRun`). */
-export const WorkerCurrentRunSchema = WorkerRunSchema.extend({ taskTitle: z.string() });
+/** A worker's run with its task title and key (`Worker.currentRun`, `Worker.recentRuns`). */
+export const WorkerCurrentRunSchema = WorkerRunSchema.extend({
+  taskTitle: z.string(),
+  /** Task key (`AWM-12`); null while the project or the task has no key. */
+  taskKey: z.string().nullable(),
+});
 export type WorkerCurrentRun = z.infer<typeof WorkerCurrentRunSchema>;
 
 /** A worker slot as listed by `GET /api/workers`: a normal agent plus its `workers` row. */
@@ -4008,6 +4019,8 @@ export const WorkerSchema = z.object({
   stoppedAt: Timestamp.nullable(),
   /** The open run; null when idle. */
   currentRun: WorkerCurrentRunSchema.nullable(),
+  /** Finished runs of the slot agent, newest `finishedAt` first, at most `WORKER_RECENT_RUNS`. */
+  recentRuns: z.array(WorkerCurrentRunSchema).default([]),
 });
 export type Worker = z.infer<typeof WorkerSchema>;
 
@@ -4063,6 +4076,8 @@ export const UpdateWorkerRunInput = z
     outcome: WorkerOutcomeSchema.optional(),
     error: z.string().max(WORKER_ERROR_MAX).optional(),
     escalated: z.boolean().optional(),
+    /** Exit code of the Claude session (null = killed); only together with `outcome` (the service answers 409 otherwise). */
+    exitCode: z.number().int().nullable().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'At least one field is required' });
 export type UpdateWorkerRunInput = z.infer<typeof UpdateWorkerRunInput>;

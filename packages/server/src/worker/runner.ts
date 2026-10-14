@@ -104,6 +104,8 @@ class Attempt {
   private readonly deps: WorkerDeps;
   private run_!: WorkerRun;
   private attempt = 0;
+  /** The last `claude` session of this run (undefined until one ran); feeds `exitCode` in finish(). */
+  private lastEnd: SessionEnd | undefined;
   private branch = '';
   private readonly wt: string;
   private sessionId = '';
@@ -164,6 +166,7 @@ class Attempt {
     const { opts } = this.ctx;
     this.run_ = await this.api.startRun(this.slot.agentId, { taskId: this.task.id });
     this.attempt = this.run_.attempt;
+    this.lastEnd = undefined;
     this.phase = this.run_.phase;
     this.branch = branchName(this.task, this.attempt);
     this.logPath = path.join(this.config.logDir ?? workerLogDir(this.deps), `${this.task.id}-${this.attempt}.jsonl`);
@@ -205,6 +208,7 @@ class Attempt {
     let nudged = false;
     for (;;) {
       const end = await this.session(next.prompt, system, next.resume);
+      this.lastEnd = end;
       await this.writes;
       if (end.kind === 'interrupted') return this.finish('interrupted', null);
       if (end.kind === 'stopped') return this.finish('stopped', null);
@@ -520,6 +524,8 @@ class Attempt {
     const escalate = isCounted(outcome) && this.attempt >= opts.maxAttempts;
     const patch: UpdateWorkerRunInput = { outcome };
     if (outcome === 'in_review') patch.phase = 'review';
+    // Only when a session ran in this run; a killed session (timeout/interrupted/stopped) has no meaningful code.
+    if (this.lastEnd) patch.exitCode = this.lastEnd.kind === 'exited' ? this.lastEnd.code : null;
     if (error) patch.error = clip(error);
     if (this.prUrl) patch.prUrl = this.prUrl;
     if (escalate) patch.escalated = true;
