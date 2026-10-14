@@ -51,6 +51,36 @@ describe('ftsQuery', () => {
 });
 
 describe('search service', () => {
+  it('hits carry the alert data of their task (open questions, orphaned, due date, assignee); taskless hits carry none', async () => {
+    const { project, agent, actor } = setup();
+    const t = svc.tasks.create({
+      projectId: project.id,
+      title: 'Narwhalquest',
+      dueDate: '2026-01-02',
+      subtasks: ['narwhalquest step'],
+    });
+    svc.tasks.update(t.id, { status: 'in_progress', assignedAgentId: agent.id });
+    svc.questions.ask(t.id, { question: 'Which narwhalquest?' }, actor);
+    svc.messages.post({ projectId: project.id, text: 'narwhalquest chatter' }, actor);
+    sqlite.prepare('UPDATE agents SET stale_at = ? WHERE id = ?').run('2026-01-01T00:00:00.000Z', agent.id);
+    const expected = {
+      openQuestions: 1,
+      orphaned: true,
+      dueDate: '2026-01-02',
+      assignedAgent: { id: agent.id, name: 'alice', lastSeenAt: expect.any(String), staleAt: '2026-01-01T00:00:00.000Z' },
+    };
+    const check = (hits: ReturnType<typeof find>) => {
+      expect(hits.find((h) => h.kind === 'task')).toMatchObject(expected);
+      expect(hits.find((h) => h.kind === 'subtask')).toMatchObject(expected);
+      const msg = hits.find((h) => h.kind === 'message')!;
+      for (const k of ['openQuestions', 'orphaned', 'dueDate', 'assignedAgent'] as const) expect(msg[k]).toBeUndefined();
+    };
+    check(find('narwhalquest'));
+    expect(find(t.id)[0]).toMatchObject(expected);
+    vi.spyOn(svc.embeddings, 'embedQuery').mockResolvedValue(null);
+    check((await svc.search.searchHybrid(SearchQuery.parse({ q: 'narwhalquest' }))).results);
+  });
+
   it('ANDs the words by default; anyWord (and the hybrid anyWordFallback) match any word', async () => {
     const { project } = setup();
     const t = svc.tasks.create({ projectId: project.id, title: 'Quibblefrax importer' });
