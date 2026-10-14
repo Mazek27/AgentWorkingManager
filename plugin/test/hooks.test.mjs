@@ -4341,8 +4341,17 @@ describe('subagent-lifecycle', () => {
         expect(m.verified).toBe(true);
         expect(m.straySubtaskId).toBeUndefined();
         if (marked(n)) expect(m).toMatchObject({ taskId: `task${n}`, subtaskId: null, delegated: true });
-        else expect(m.delegated).toBeFalsy();
+        else {
+          // Every unmarked subagent ends with a step of t1, also one whose start took a delegated call (AWM-460).
+          expect(m.delegated).toBeFalsy();
+          expect(m).toMatchObject({ taskId: 't1', autoSubtask: true });
+          expect(m.subtaskId).toMatch(/^st\d+$/);
+          expect(m.needsStep).toBeUndefined();
+        }
       }
+      // A new step only for the unmarked subagents whose start took a delegated call, titled after their own prompt.
+      const restored = ids.filter((id, i) => !marked(ns[i]) && atStart[id].delegated).map((id) => promptOf(ns[ids.indexOf(id)]));
+      expect(requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]).sort()).toEqual(restored.sort());
       // The subtasks the start hook made for delegates that guessed an unmarked call are deleted, no other one.
       const strays = ids
         .filter((id, i) => marked(ns[i]) && atStart[id].autoSubtask)
@@ -4398,6 +4407,76 @@ describe('subagent-lifecycle', () => {
         else expect(m).toMatchObject({ taskId: 't1', autoSubtask: true, verified: true });
       }
       expect(requests.filter((r) => r.method === 'DELETE')).toEqual([]);
+    });
+
+    // AWM-460: the delegate guesses the unmarked call (its start makes the step 'Look around') and the unmarked subagent
+    // takes the delegated call. The delegate's rebind deletes that step; the unmarked subagent must still get one and
+    // its report must land on it, whichever of the two hooks first.
+    for (const [label, sid, order] of [
+      ['the delegate', 'pb11', ['agent-dl1', 'agent-un1']],
+      ['the unmarked subagent', 'pb12', ['agent-un1', 'agent-dl1']],
+    ]) {
+      it(`a mixed burst of one type where ${label} hooks first: the unmarked subagent keeps a step and its report`, async () => {
+        writeState(sid, parentState);
+        burstRoutes(['t1', 't2']);
+        routes['POST /api/tasks/t1/notes'] = () => [200, task({ id: 't1' })];
+        const prompts = { 'agent-dl1': 'AWM-Delegate: task=t2 role=implementer\nPlan the thing', 'agent-un1': 'Look around\nthe repo' };
+        await preTool(sid, 'toolu_1', { prompt: prompts['agent-un1'], description: 'd', subagent_type: 'general-purpose' });
+        await preTool(sid, 'toolu_2', { prompt: prompts['agent-dl1'], description: 'd', subagent_type: 'general-purpose' });
+        // The delegate starts first, so it guesses the oldest call: the unmarked one.
+        await start(sid, 'agent-dl1', 'general-purpose');
+        await start(sid, 'agent-un1', 'general-purpose');
+        expect(mapping(sid, 'agent-dl1')).toMatchObject({ taskId: 't1', subtaskId: 'st1', autoSubtask: true, ambiguous: true });
+        expect(mapping(sid, 'agent-un1')).toMatchObject({ taskId: 't2', delegated: true, ambiguous: true, agentType: 'general-purpose' });
+
+        requests.length = 0;
+        for (const id of order) writeSubagentPrompt(sid, id, prompts[id]);
+        for (const [i, id] of order.entries()) await openPr(sid, id, i + 1);
+        expect(requests.filter((r) => r.method === 'DELETE').map((r) => r.url)).toEqual(['/api/subtasks/st1']);
+        const created = requests.filter((r) => r.url === '/api/tasks/t1/subtasks');
+        expect(created.map((r) => r.body.titles[0])).toEqual(['Look around']);
+        expect(mapping(sid, 'agent-dl1')).toMatchObject({ taskId: 't2', subtaskId: null, delegated: true });
+        expect(mapping(sid, 'agent-un1')).toMatchObject({ taskId: 't1', subtaskId: 'st2', autoSubtask: true, delegated: false });
+        expect(requests.some((r) => r.method === 'PATCH' && r.url === '/api/subtasks/st2' && r.body.status === 'in_progress')).toBe(true);
+
+        requests.length = 0;
+        await stop(sid, 'agent-un1', 'Found the config in src/');
+        const notes = requests.filter((r) => r.url === '/api/tasks/t1/notes');
+        expect(notes).toHaveLength(1);
+        expect(notes[0].body).toMatchObject({ subtaskId: 'st2' });
+        expect(notes[0].body.text).toContain('Found the config in src/');
+        expect(requests.some((r) => r.method === 'PATCH' && r.url === '/api/subtasks/st2' && r.body.status === 'done')).toBe(true);
+        expect(requests.some((r) => r.url.endsWith('/subtasks'))).toBe(false);
+      });
+    }
+
+    it('SubagentStop alone restores the step of an unmarked subagent that took a delegated call', async () => {
+      writeState('pb13', parentState);
+      burstRoutes(['t1']);
+      routes['POST /api/tasks/t1/notes'] = () => [200, task({ id: 't1' })];
+      await preTool('pb13', 'toolu_1', { prompt: 'AWM-Delegate: task=t2 role=implementer\nPlan', description: 'd', subagent_type: 'general-purpose' });
+      await preTool('pb13', 'toolu_2', { prompt: 'Search docs', description: 'd', subagent_type: 'general-purpose' });
+      // The unmarked subagent starts first and takes the (older) delegated call.
+      await start('pb13', 'agent-un2', 'general-purpose');
+      expect(mapping('pb13', 'agent-un2')).toMatchObject({ taskId: 't2', delegated: true });
+      writeSubagentPrompt('pb13', 'agent-un2', 'Search docs');
+      requests.length = 0;
+      await runHook('subagent-lifecycle.mjs', {
+        session_id: 'pb13',
+        transcript_path: join(awmHome, 'pb13.jsonl'),
+        hook_event_name: 'SubagentStop',
+        agent_id: 'agent-un2',
+        agent_type: 'general-purpose',
+        last_assistant_message: 'Docs say X',
+        stop_hook_active: false,
+      });
+      const created = requests.filter((r) => r.url === '/api/tasks/t1/subtasks');
+      expect(created.map((r) => r.body.titles[0])).toEqual(['Search docs']);
+      const sid = created.length ? 'st1' : null;
+      const notes = requests.filter((r) => r.url === '/api/tasks/t1/notes');
+      expect(notes.map((r) => r.body.subtaskId)).toEqual([sid]);
+      expect(notes[0].body.text).toContain('Docs say X');
+      expect(existsSync(join(awmHome, 'sessions', 'pb13.subagents', 'agent-un2.json'))).toBe(false);
     });
   });
 

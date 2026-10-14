@@ -16,7 +16,9 @@
 //   creates a subtask titled after it, registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the
 //   mapping (`autoSubtask` when it created the subtask itself; verifySubagent deletes that subtask when it later
 //   rebinds the subagent to another one), sets the subtask in_progress and tells the subagent
-//   its agentId and subtask.
+//   its agentId and subtask. In a mixed burst of one type, an unmarked subagent that took a delegated call loses
+//   its step that way (the delegate that guessed its call deletes the subtask on rebind): verifySubagent flags it
+//   `needsStep` and restoreStepSubtask creates a new step for it, titled after its real prompt.
 //   A delegate-type start (DELEGATE_AGENT_TYPES: awm:implementer / awm:orchestrator) never claims an unmarked call of
 //   another type, and when nothing tells its task (no claimed call, transcript not written yet) it gets no subtask on
 //   the session's task: it is registered, its mapping is saved `unbound` (verifySubagent binds it from its prompt's
@@ -70,9 +72,11 @@ import {
   readSubagentMeta,
   removeStraySubtask,
   removeSubagent,
+  restoreStepSubtask,
   saveSubagent,
   sendOrQueue,
   subagentPrompt,
+  subtaskTitle,
   transcriptUsage,
   verifySubagent,
 } from './lib.mjs';
@@ -83,14 +87,13 @@ import {
   isToollessAgentType,
   lightAgentType,
 } from './agent-types.mjs';
-import { isDelegateMarkerLine, parseDelegateMarker } from './delegate-marker.mjs';
+import { parseDelegateMarker } from './delegate-marker.mjs';
 import { hookEnabled } from './settings.mjs';
 
 const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 /** How long a claimed call (`<toolUseId>.claimed`) still counts for the ambiguity check of a parallel start. */
 const CLAIMED_KEEP_MS = 15 * 1000;
 const PROMPT_MAX = 2000;
-const TITLE_MAX = 120;
 const REPORT_MAX = 2000;
 
 const errText = (err) => (err && err.message ? err.message : String(err));
@@ -302,20 +305,6 @@ function sharedRole(candidates) {
 const subagentSuffix = (id) => String(id).replace(/^agent-/i, '').slice(0, 8) || String(id).slice(0, 8);
 
 /**
- * Subtask title: first non-empty prompt line (a delegation marker line skipped), else the description, else
- * `Subagent (<type>)`; one line, max 120.
- */
-function subtaskTitle(pending, agentType) {
-  const firstLine = String((pending && pending.prompt) || '')
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .find((l) => l && !isDelegateMarkerLine(l));
-  const description = String((pending && pending.description) || '').trim();
-  const raw = firstLine || description || (agentType ? `Subagent (${agentType})` : 'Subagent');
-  return clip(raw.replace(/\s+/g, ' ').trim(), TITLE_MAX);
-}
-
-/**
  * PreToolUse on SubagentHandback inside a known subagent: keeps the hand-back message (the subagent's report) in its
  * mapping for SubagentStop.
  */
@@ -496,6 +485,8 @@ async function subagentStart(input) {
     agentName: registered ? name : null,
     title,
     startedAt: new Date().toISOString(),
+    // Its own type (not the claimed call's): verifySubagent decides from it whether a dropped delegation needs a step.
+    ...(agentType ? { agentType } : {}),
     ...(delegated ? { delegated: true, role: delegated.role } : {}),
     // Bound from the exact Agent call or the subagent's own prompt: verifySubagent need not check it again.
     ...(verified ? { verified: true } : {}),
@@ -568,8 +559,9 @@ async function subagentStop(input) {
   if (!loaded) return;
   // At stop the transcript exists: a mapping not verified yet is checked now (a rebind sends the report to the marker's
   // subtask), and the subtask the start hook created for a rebound mapping is deleted before main()'s after-step,
-  // which no longer finds the mapping once it is removed here.
-  const sub = await removeStraySubtask(input, verifySubagent(input, loaded));
+  // which no longer finds the mapping once it is removed here. An unmarked subagent that had taken a delegated call
+  // gets its step subtask restored first, so its report is recorded.
+  const sub = await restoreStepSubtask(input, await removeStraySubtask(input, verifySubagent(input, loaded)));
   // A delegated subagent with its own task reports through that task's handoff: only forget the mapping.
   // A mapping without a subtask (e.g. a delegated one that verifySubagent found unmarked) has nothing to close either.
   if (!sub.subtaskId || !sub.taskId) {

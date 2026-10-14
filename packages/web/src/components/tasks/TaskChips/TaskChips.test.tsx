@@ -164,6 +164,8 @@ describe('TaskChips', () => {
     ]);
     const html = render(task({ blockedBy: ['x', 'y'], isReady: false }), { taskIndex: index });
     expect(html).toContain('waiting on 1: Delivery log pagination');
+    // Never wider than its cell (the list row's fixed chip track) nor 16rem; the text truncates.
+    expect(html).toContain('max-w-[min(100%,16rem)]');
     expect(html).not.toContain('started early');
     expect(render(task({ blockedBy: ['x'], isReady: false }))).toContain('waiting on 1: #x');
     expect(render(task({ blockedBy: ['x'], isReady: true }))).not.toContain('waiting on');
@@ -175,13 +177,13 @@ describe('TaskChips', () => {
     expect(render(task({ status: 'in_progress', blockedBy: ['x'], isReady: false }))).toContain('started early');
   });
 
-  it('shows "DoD checked" (green) for a done task whose check is fully confirmed, "DoD c/t" otherwise, nothing without a check', () => {
+  it('shows "DoD checked" (neutral Data ring) for a done task whose check is fully confirmed, "DoD c/t" otherwise, nothing without a check', () => {
     const checkedAt = iso(1_000);
     const full = render(
       task({ status: 'done', dodCheck: { checkedAt, items: [{ id: 'd1', text: 'Tests green', confirmed: true }] } }),
     );
     expect(full).toContain('DoD checked');
-    expect(full).toContain('bg-green-chip');
+    expect(full).toMatch(/font-mono[^"]*--color-line-input[^"]*bg-transparent" [^>]*>DoD checked</);
     const partial = render(
       task({
         status: 'done',
