@@ -167,6 +167,49 @@ describe('parallel delegated subagents', () => {
     expect(readState().taskId).toBe('tParent');
   });
 
+  it('a rebound mapping whose subtask the hook created itself: that subtask is deleted once', async () => {
+    writeState(parent);
+    writeMapping('stray00001', { subtaskId: 'stX', taskId: 'tParent', agentId: 'subS', autoSubtask: true });
+    writeSubagentFiles('stray00001', { prompt: 'AWM-Delegate: task=taskB\nDo B' });
+    routes['POST /api/tasks/taskB/links'] = () => [200, task({ id: 'taskB' })];
+    routes['DELETE /api/subtasks/stX'] = () => [204, undefined];
+    await runHook('posttool-links.mjs', prCreate('agent-stray00001'));
+    const deletes = requests.filter((r) => r.method === 'DELETE');
+    expect(deletes.map((r) => r.url)).toEqual(['/api/subtasks/stX']);
+    expect(deletes[0].headers['x-awm-agent-id']).toBe('subS');
+    const saved = mapping('stray00001');
+    expect(saved).toMatchObject({ taskId: 'taskB', delegated: true, verified: true });
+    expect(saved.straySubtaskId).toBeUndefined();
+    expect(saved.autoSubtask).toBeUndefined();
+    await runHook('posttool-links.mjs', prCreate('agent-stray00001'));
+    expect(requests.filter((r) => r.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('a failing delete keeps straySubtaskId and a later hook retries', async () => {
+    writeState(parent);
+    writeMapping('stray00002', { subtaskId: 'stY', taskId: 'tParent', agentId: 'subS', autoSubtask: true });
+    writeSubagentFiles('stray00002', { prompt: 'AWM-Delegate: task=taskB\nDo B' });
+    routes['POST /api/tasks/taskB/links'] = () => [200, task({ id: 'taskB' })];
+    routes['DELETE /api/subtasks/stY'] = () => [503, { error: 'down' }];
+    await runHook('posttool-links.mjs', prCreate('agent-stray00002'));
+    expect(mapping('stray00002')).toMatchObject({ taskId: 'taskB', straySubtaskId: 'stY' });
+    routes['DELETE /api/subtasks/stY'] = () => [204, undefined];
+    await runHook('posttool-links.mjs', prCreate('agent-stray00002'));
+    expect(requests.filter((r) => r.method === 'DELETE')).toHaveLength(2);
+    expect(mapping('stray00002').straySubtaskId).toBeUndefined();
+  });
+
+  it('a rebound mapping that did not create its subtask never sends a delete', async () => {
+    writeState(parent);
+    writeMapping('stray00003', { subtaskId: 'stZ', taskId: 'tParent', agentId: 'subS' });
+    writeSubagentFiles('stray00003', { prompt: 'AWM-Delegate: task=taskB\nDo B' });
+    routes['POST /api/tasks/taskB/links'] = () => [200, task({ id: 'taskB' })];
+    await runHook('posttool-links.mjs', prCreate('agent-stray00003'));
+    expect(requests.filter((r) => r.method === 'DELETE')).toHaveLength(0);
+    expect(mapping('stray00003')).toMatchObject({ taskId: 'taskB', verified: true });
+    expect(mapping('stray00003').straySubtaskId).toBeUndefined();
+  });
+
   it('a verified mapping is not read again; an unreadable transcript leaves the mapping unverified', async () => {
     writeState(parent);
     writeMapping('eeeeeeee66', { subtaskId: null, taskId: 'taskA', agentId: 'subE', delegated: true, verified: true });
