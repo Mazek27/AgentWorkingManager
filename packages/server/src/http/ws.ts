@@ -193,7 +193,7 @@ export class WsHub {
       client.missedPongs = 0;
     });
     this.startHeartbeat();
-    send(ws, { type: 'hello', v: AWM_WS_VERSION, instanceId: this.instanceId, seq: this.seq, serverVersion: serverVersion() });
+    send(ws, { type: 'hello', v: AWM_WS_VERSION, instanceId: this.instanceId, seq: this.seq, serverVersion: serverVersion(), features: { reads: dispatch !== undefined } });
     return client;
   }
 
