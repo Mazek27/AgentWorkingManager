@@ -48,6 +48,7 @@ import {
   resolveMetricsWindow,
   resolveTimelineWindow,
 } from '@awm/shared';
+import { unmodelled, withModelWarning } from '../../services/model-warning.js';
 import { projectTaskView } from '../../services/task-queries.js';
 import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import { renderDigestMarkdown } from '../../services/digest-markdown.js';
@@ -239,7 +240,8 @@ export function projectRoutes(s: Services) {
     const { tasks } = await parseBody(c, CreateTasksBody);
     const actor = actorFrom(c, s);
     const input = { projectId: c.req.param('id'), tasks, ...(actor ? { agentId: actor.agentId } : {}) };
-    return c.json(s.tasks.createMany(input, actor), 201);
+    const result = s.tasks.createMany(input, actor);
+    return c.json({ ...result, ...withModelWarning(tasks.flatMap((t) => unmodelled(t.subtasks))) }, 201);
   });
 
   /** Bulk update (CONTRACT "Bulk update"): `{ids, patch}`, all or nothing; returns `{changed}`. */
