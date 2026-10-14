@@ -210,6 +210,12 @@ describe('PaletteResults date and score', () => {
     expect(html(hit({}))).not.toContain('<time');
   });
 
+  it('keeps the date in its own non-truncating slot after the context', () => {
+    const out = html(hit({ date: '2020-01-02T03:04:05.000Z' }));
+    const slot = out.slice(out.indexOf('data-hit-date'));
+    expect(slot).toMatch(/^data-hit-date="true" class="[^"]*shrink-0[^"]*"> · <time/);
+  });
+
   it('shows a hybrid score with its tip, and none for a keyword hit', () => {
     const out = html(hit({ score: 0.016393 }));
     expect(out).toContain('0.016');
