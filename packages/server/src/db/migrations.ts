@@ -1506,10 +1506,19 @@ CREATE INDEX IF NOT EXISTS decision_votes_decision_idx ON decision_votes(decisio
 `,
   },
   {
+    // Question kind (CONTRACT "Questions"): what the agent needs from the human (decision | approval | info | blocker).
+    // Nullable, no CHECK (the app validates against QUESTION_KINDS), no backfill. Additive (expand-safe): an old
+    // server ignores the column and its inserts leave it NULL.
+    id: '0068_question_kind',
+    sql: `
+ALTER TABLE questions ADD COLUMN kind TEXT;
+`,
+  },
+  {
     // Commit metadata (CONTRACT "Commit metadata"): subject / author / time per linked commit, keyed by project and the
     // stored lowercase SHA (no FK, like pr_statuses). Additive (expand-safe): a new table only; an older server ignores
     // it. No backfill: add_links (plugin) and the `commit-meta` GitHub job fill it.
-    id: '0068_commit_meta',
+    id: '0069_commit_meta',
     sql: `
 CREATE TABLE IF NOT EXISTS commit_meta (
   project_id TEXT NOT NULL,

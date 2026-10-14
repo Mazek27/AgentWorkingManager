@@ -1649,6 +1649,20 @@ describe('questions', () => {
     });
   });
 
+  it('ask stores the optional kind (null when omitted) and puts it in the question.asked payload', () => {
+    const { task, actor } = setup();
+    const withKind = svc.questions.ask(task.id, { question: 'Ship it?', kind: 'approval' }, actor);
+    expect(withKind.kind).toBe('approval');
+    const plain = svc.questions.ask(task.id, { question: 'Plain?' }, actor);
+    expect(plain.kind).toBeNull();
+    const detail = svc.tasks.get(task.id)!;
+    expect(detail.questions.find((q) => q.id === withKind.id)?.kind).toBe('approval');
+    expect(detail.questions.find((q) => q.id === plain.id)?.kind).toBeNull();
+    const asked = detail.activity.filter((a) => a.type === 'question.asked');
+    expect(asked.find((a) => a.payload.questionId === withKind.id)?.payload.kind).toBe('approval');
+    expect(asked.find((a) => a.payload.questionId === plain.id)?.payload).not.toHaveProperty('kind');
+  });
+
   it('ask validates task, subtask ownership, done task (409) and the open-question cap', () => {
     const { project, task, actor } = setup();
     expect(() => svc.questions.ask('nope', { question: 'q' }, actor)).toThrow(NotFoundError);

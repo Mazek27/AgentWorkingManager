@@ -1989,6 +1989,17 @@ export const WAIT_FOR_ANSWER_DEFAULT_SEC = 60;
 export const MAX_QUESTION_OPTIONS = 6;
 export const MAX_QUESTION_OPTION_LENGTH = 80;
 
+/**
+ * What a question needs from the human (optional `ask_human` arg, shown as a chip on the board):
+ * - `decision`: pick between options (usually with `options`).
+ * - `approval`: a yes / no sign-off before the agent acts.
+ * - `info`: a fact, credential or pointer only the human has.
+ * - `blocker`: the human must act outside the board before the agent can continue.
+ */
+export const QUESTION_KINDS = ['decision', 'approval', 'info', 'blocker'] as const;
+export const QuestionKindSchema = z.enum(QUESTION_KINDS);
+export type QuestionKind = z.infer<typeof QuestionKindSchema>;
+
 export const QuestionSchema = z.object({
   id: Id,
   projectId: Id,
@@ -2000,6 +2011,11 @@ export const QuestionSchema = z.object({
   question: z.string(),
   /** Suggested one-click answers, or null for free text only. */
   options: z.array(z.string()).nullable(),
+  /**
+   * What the question needs (`QUESTION_KINDS`); null = not given (asked without `kind`, or before
+   * migration `0068_question_kind`). Defaults to null for old payloads without the field; always sent.
+   */
+  kind: QuestionKindSchema.nullable().default(null),
   status: QuestionStatusSchema,
   answer: z.string().nullable(),
   /** The user the question is addressed to (`toUser`, CONTRACT "Users"); null = anyone. */
@@ -4661,6 +4677,8 @@ export const AskHumanInput = z.object({
   options: z.array(z.string().min(1).max(MAX_QUESTION_OPTION_LENGTH)).min(1).max(MAX_QUESTION_OPTIONS).optional(),
   /** Addresses one person: an active user's name (case-insensitive, CONTRACT "Users"); omitted = anyone. */
   toUser: z.string().trim().min(1).max(USER_NAME_MAX).optional(),
+  /** What the question needs (`QUESTION_KINDS`); omitted = stored as null. */
+  kind: QuestionKindSchema.optional(),
 });
 export type AskHumanInput = z.infer<typeof AskHumanInput>;
 

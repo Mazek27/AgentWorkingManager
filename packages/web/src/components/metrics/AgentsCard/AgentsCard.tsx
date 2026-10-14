@@ -7,7 +7,7 @@ import { MetricsRow } from '@/components/metrics/MetricsRow';
 import { Badge } from '@/components/ui/Badge';
 import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
 import { Button } from '@/components/ui/Button';
-import { agentState } from '@/lib/agents/agents';
+import { metricsAgentState } from '@/lib/agents/agents';
 import { formatDuration, timeAgo } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -69,7 +69,7 @@ function AgentDetails({ agents, byAgent, now }: { agents: readonly AgentMetrics[
 
 /**
  * "Agents" card: one row per actor (server order, longest total first): state dot + word (joined from
- * `projectAgents` by agentId; the UI pseudo agent and unknown agents have no state) · name · `N done` chip
+ * `projectAgents` by agentId, which includes removed agents: those show a grey `gone`; the UI pseudo agent and unknown agents have no state) · name · `N done` chip
  * (tasks completed) · total session time. A "Details" disclosure under the rows holds the rest: sessions, longest
  * session, tasks / subtasks completed and the open / done counts per assignee (`byAgent`).
  */
@@ -98,7 +98,7 @@ export function AgentsCard({
             return (
               <MetricsRow
                 key={a.agentId ?? 'ui'}
-                lead={<AgentStateCell state={known ? agentState(known, now) : null} />}
+                lead={<AgentStateCell state={known ? metricsAgentState(known, now) : null} />}
                 title={<span className={cn(a.agentId === null ? 'text-muted' : 'font-semibold')}>{a.name}</span>}
                 className="gap-3"
               >
