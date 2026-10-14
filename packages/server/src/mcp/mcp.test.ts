@@ -842,6 +842,19 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       });
     });
 
+    it('ask_human stores an optional kind and rejects an unknown one', async () => {
+      const { agentId, task } = await setup('q-agent-kind');
+      const asked = await call<QResult>('ask_human', { taskId: task.id, question: 'Ship it?', kind: 'approval', agentId });
+      expect(services.questions.get(asked.questionId)?.kind).toBe('approval');
+      const plain = await call<QResult>('ask_human', { taskId: task.id, question: 'Plain?', agentId });
+      expect(services.questions.get(plain.questionId)?.kind).toBeNull();
+      const bad = (await client.callTool({
+        name: 'ask_human',
+        arguments: { taskId: task.id, question: 'Bad?', kind: 'nope', agentId },
+      })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+    });
+
     it('wait_for_answer with timeoutSec 0 returns open + timedOut; cancel_question cancels', async () => {
       const { agentId, task } = await setup('q-agent-2');
       const asked = await call<QResult>('ask_human', { taskId: task.id, question: 'Proceed?', agentId });
