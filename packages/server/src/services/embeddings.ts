@@ -136,6 +136,37 @@ export function createEmbeddingsService(
   let llmUp: boolean | null = null;
   let lastError: string | null = null;
   let queryBlockedUntil = 0;
+  // embedQuery calls of one tick, flushed together as one embed request.
+  const queryQueue: { text: string; resolve: (v: Float32Array | null) => void }[] = [];
+
+  async function flushQueries(): Promise<void> {
+    const batch = queryQueue.splice(0);
+    try {
+      const vectors = await client.embed(batch.map((q) => q.text));
+      markUp();
+      let dims = vecDims(sqlite);
+      let rechecked = false;
+      batch.forEach((q, i) => {
+        const v = vectors[i];
+        if (!v) return q.resolve(null);
+        // The leader may have rebuilt search_vec with the model's dimension since this connection cached it:
+        // re-read the real table once per batch (never recreating it here).
+        if (v.length !== dims && !rechecked) {
+          rechecked = true;
+          if (ensureVecTable(sqlite, v.length, { recreate: false })) dims = vecDims(sqlite);
+        }
+        if (v.length !== dims) {
+          lastError = `query embedding has ${v.length} dimensions, search_vec has ${dims}`;
+          return q.resolve(null);
+        }
+        q.resolve(v);
+      });
+    } catch (err) {
+      markDown(err);
+      queryBlockedUntil = now() + queryCooldownMs;
+      for (const q of batch) q.resolve(null);
+    }
+  }
   /** doc_ids known dirty by hash (bus candidates, sweep), embedded before the missing rows. */
   const dirty = new Set<string>();
   /** Scopes from bus events, resolved into `dirty` on the next `runOnce`. */
@@ -387,27 +418,20 @@ export function createEmbeddingsService(
      * missing or has another dimension, or the model fails (then further calls return null for a short cooldown).
      * Never throws; works in any process (leader or not). Callers (hybrid search, MCP `recall`) call it without
      * gating on `status().ready`, which stays false after a failure until a call succeeds; null = FTS only.
+     * Calls made in the same tick (e.g. the per-item `related` lookups of `create_tasks`) are coalesced and sent
+     * as one `client.embed` call (the client chunks by `AWM_EMBED_BATCH`); each caller gets its own vector. A
+     * failing batch gives null to every queued call and starts the cooldown once.
      */
-    async embedQuery(text: string): Promise<Float32Array | null> {
+    embedQuery(text: string): Promise<Float32Array | null> {
       try {
-        if (!enabled() || !text.trim()) return null;
-        let dims = vecDims(sqlite);
-        if (dims === null || now() < queryBlockedUntil) return null;
-        const [v] = await client.embed([text.trim().slice(0, EMBED_MAX_CHARS)]);
-        if (!v) return null;
-        markUp();
-        // The leader may have rebuilt search_vec with the model's dimension since this connection cached it:
-        // re-read the real table (never recreating it here).
-        if (v.length !== dims && ensureVecTable(sqlite, v.length, { recreate: false })) dims = vecDims(sqlite);
-        if (v.length !== dims) {
-          lastError = `query embedding has ${v.length} dimensions, search_vec has ${dims}`;
-          return null;
-        }
-        return v;
-      } catch (err) {
-        markDown(err);
-        queryBlockedUntil = now() + queryCooldownMs;
-        return null;
+        if (!enabled() || !text.trim()) return Promise.resolve(null);
+        if (vecDims(sqlite) === null || now() < queryBlockedUntil) return Promise.resolve(null);
+        return new Promise((resolve) => {
+          queryQueue.push({ text: text.trim().slice(0, EMBED_MAX_CHARS), resolve });
+          if (queryQueue.length === 1) setTimeout(() => void flushQueries(), 0);
+        });
+      } catch {
+        return Promise.resolve(null);
       }
     },
   };
