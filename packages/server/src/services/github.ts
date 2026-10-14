@@ -19,6 +19,7 @@ import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import type { ProjectsService } from './projects.js';
 import type { TasksService } from './tasks.js';
 
@@ -237,7 +238,7 @@ export function createGithubService(
             type: 'task.linked',
             payload: { externalRef: ref, url: issue.url, via: 'export' },
           });
-          ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId });
+          emitTaskChanged(ctx, task.projectId, taskId);
         });
       } finally {
         exporting.delete(taskId);
@@ -267,7 +268,7 @@ export function createGithubService(
           type: 'task.unlinked',
           payload: { externalRef: cur.externalRef, ...(parsed ? { url: parsed.url } : {}) },
         });
-        ctx.emit({ type: 'task.changed', projectId: cur.projectId, taskId });
+        emitTaskChanged(ctx, cur.projectId, taskId);
       });
       touch(actor);
       return mustGetTask(taskId);

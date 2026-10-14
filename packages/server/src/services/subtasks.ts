@@ -7,6 +7,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { emitTaskChanged } from './task-events.js';
 import { undoData, type NoteVersionsService } from './note-versions.js';
 import { diffLinks, isEmptyLinks, normalizeLinks, rootPathOf } from './links.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
@@ -87,7 +88,7 @@ export function createSubtasksService(
       type: 'task.status_changed',
       payload: { from: 'todo', to: 'in_progress' },
     });
-    ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+    emitTaskChanged(ctx, task.projectId, task.id, 'in_progress', 'todo');
     return true;
   };
 
@@ -184,7 +185,7 @@ export function createSubtasksService(
         if (linksChanged) {
           deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: id, ...linkDiff, before: prevLinks } });
           db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, task.id)).run();
-          ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+          emitTaskChanged(ctx, task.projectId, task.id);
         }
         if (changed.length > 0) {
           // Time travel undoes the row with the replaced values (`undoData`).
@@ -256,7 +257,7 @@ export function createSubtasksService(
           payload: { title: sub.title },
         });
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
-        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+        emitTaskChanged(ctx, task.projectId, task.id);
       });
       touch(actor);
     },
@@ -286,7 +287,7 @@ export function createSubtasksService(
           payload: { title: sub.title },
         });
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
-        ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId: task.id });
+        emitTaskChanged(ctx, task.projectId, task.id);
         return get(id)!;
       });
       touch(actor);
@@ -384,7 +385,7 @@ export function createSubtasksService(
         }
 
         if (statusChanged) promoteParent(task, actor, ts);
-        if (changedRows > 0) ctx.emit({ type: 'task.changed', projectId: task.projectId, taskId });
+        if (changedRows > 0) emitTaskChanged(ctx, task.projectId, taskId);
       });
       touch(actor);
       return deps.tasks.mustGet(taskId);
