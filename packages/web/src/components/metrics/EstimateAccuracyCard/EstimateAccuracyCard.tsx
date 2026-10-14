@@ -3,6 +3,7 @@ import { ESTIMATE_RATIO_BUCKETS, formatMinutes, type ProjectMetrics } from '@awm
 import { useTasks } from '@/api/queries';
 import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
 import { SectionCard } from '@/components/common/SectionCard';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
 import { Button } from '@/components/ui/Button';
 import { EstimateTaskRow } from '@/components/metrics/EstimateTaskRow';
 import { EstimateTable } from './EstimateTable';
@@ -52,9 +53,9 @@ export function EstimateAccuracyCard({ estimates, projectId }: { estimates: Proj
               {showAll ? `Show top ${METRICS_TOP_TASKS}` : 'Show all'}
             </Button>
           )}
-          <details className="mt-1.5 flex flex-col gap-2.5 border-t border-line pt-2">
-            <summary className="cursor-pointer text-[13px] font-semibold">Distribution, per template and per agent</summary>
-            <div className="mt-2 flex flex-col gap-2.5">
+          <Collapsible className="mt-1.5 flex flex-col gap-2.5 border-t border-line pt-2">
+            <CollapsibleTrigger className="self-start">Distribution, per template and per agent</CollapsibleTrigger>
+            <CollapsibleContent forceMount className="mt-2 flex flex-col gap-2.5 data-[state=closed]:hidden">
               <p className="text-xs text-muted" data-testid="estimate-total">
                 <span className="tabular-nums">{total.count}</span> tasks · median <span className="tabular-nums">{total.medianRatio}×</span> · estimated{' '}
                 {formatMinutes(total.estimateMinutes)}, actual {formatMinutes(total.actualMinutes)}
@@ -71,8 +72,8 @@ export function EstimateAccuracyCard({ estimates, projectId }: { estimates: Proj
               </ul>
               <EstimateTable caption="Per template" nameHeader="Template" rows={estimates.templates} />
               <EstimateTable caption="Per agent" nameHeader="Agent" rows={estimates.agents} />
-            </div>
-          </details>
+            </CollapsibleContent>
+          </Collapsible>
         </>
       )}
     </SectionCard>

@@ -80,4 +80,13 @@ describe('Select', () => {
     expect(selectTriggerVariants()).not.toContain('leading-');
     expect(inputVariants({ size: 'sm' })).toContain('text-[13px] leading-[calc(1.25/0.875)]');
   });
+
+  it('triggerPrefix precedes the value in the trigger only; open makes the trigger expanded', () => {
+    const html = renderToStaticMarkup(
+      <Select aria-label="Agent" triggerPrefix="Agent: " value="a1" onValueChange={() => {}} options={AGENTS} variant="button" fit="content" />,
+    );
+    expect(html).toMatch(/min-w-0 truncate">Agent: <span[^>]*>worker-1</);
+    const open = renderToStaticMarkup(<Select aria-label="Agent" value="a1" onValueChange={() => {}} options={AGENTS} open onOpenChange={() => {}} />);
+    expect(open).toContain('aria-expanded="true"');
+  });
 });

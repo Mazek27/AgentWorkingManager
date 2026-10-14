@@ -60,6 +60,9 @@ export interface MultiSelectProps {
   disabled?: boolean;
   className?: string;
   contentClassName?: string;
+  /** Controlled open state of the popup (optional; uncontrolled when omitted). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -83,6 +86,8 @@ export function MultiSelect({
   disabled,
   className,
   contentClassName,
+  open,
+  onOpenChange,
 }: MultiSelectProps) {
   const listId = useId();
   const picked = options.filter((o) => value.includes(o.value));
@@ -95,7 +100,7 @@ export function MultiSelect({
     onValueChange(options.filter((o) => next.has(o.value)).map((o) => o.value));
   };
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
         id={id}
         aria-label={ariaLabel}

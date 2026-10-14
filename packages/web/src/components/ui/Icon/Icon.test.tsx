@@ -27,4 +27,12 @@ describe('Icon', () => {
     expect(html).toContain('stroke-width="1.3"');
     expect(html).toContain('aria-hidden="true"');
   });
+
+  it('person is a 12x12 glyph, size-3 by default', () => {
+    const html = renderToStaticMarkup(<Icon name="person" />);
+    expect(html).toContain('viewBox="0 0 12 12"');
+    expect(html).toContain('class="size-3"');
+    expect(html).toContain('stroke-width="1.3"');
+    expect(html).toContain('aria-hidden="true"');
+  });
 });
