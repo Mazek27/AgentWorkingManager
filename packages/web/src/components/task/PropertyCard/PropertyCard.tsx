@@ -21,7 +21,7 @@ import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { liveFields, valueOf } from '@/lib/fields/fields';
-import { localToday, shortDate } from '@/lib/tasks/dueDate';
+import { dueLabel, dueState, localToday, shortDate } from '@/lib/tasks/dueDate';
 import { labelOptions } from '@/lib/tasks/labels';
 import { modelMix } from '@/lib/tasks/modelMix';
 import { PRIORITY_STYLE } from '@/lib/tasks/priority';
@@ -30,6 +30,7 @@ import { AssigneeValue } from './AssigneeValue';
 import { BlockedByValue } from './BlockedByValue';
 import { EditableValue } from './EditableValue';
 import { RelationsValue } from '@/components/task/RelationsValue';
+import { useTick } from '@/hooks/useTick';
 import { ParentValue } from './ParentValue';
 import { PropertyRow } from './PropertyRow';
 import { TaskLink } from './TaskLink';
@@ -98,6 +99,18 @@ function None({ children = 'none' }: { children?: ReactNode }) {
   return <span className="text-muted">{children}</span>;
 }
 
+/**
+ * The due date in muted text after the due chip, unless the chip already says it: `3d overdue Oct 1`, `Due today Oct 14`,
+ * but `Due Oct 20` alone. A done task has no chip, so the date stands alone. Judged on the same clock as `DueChip`
+ * (the viewer's local day, re-checked every minute), so the two always agree.
+ */
+function DueDateText({ dueDate, status }: { dueDate: string; status: TaskDetail['status'] }) {
+  const today = localToday(useTick(60_000));
+  const date = shortDate(dueDate, today);
+  if (dueState({ dueDate, status }, today) && dueLabel(dueDate, today).endsWith(date)) return null;
+  return <span className="ml-1 text-[12px] text-muted">{date}</span>;
+}
+
 /** Label options: the project's labels (by name) and the task's own labels when they are not among them. */
 function taskLabelOptions(labels: readonly Label[], current: readonly TaskLabelRef[]) {
   const extra = current.filter((l) => !labels.some((p) => p.id === l.id));
@@ -108,7 +121,7 @@ function taskLabelOptions(labels: readonly Label[], current: readonly TaskLabelR
  * Task properties in the aside of the task page (spec 3.6, design V04): Status, Priority, Estimate (+ Actual time), Due,
  * Assignee (+ Unassign), Blocked by (+ Add dependency), Parent, Blocks, Related, Milestone, Sprint, Labels, custom
  * fields, Models, GitHub issue and Updated, as rows divided by hairlines. Status .. Labels rest as their chips (status
- * badge, `P1` + High, `est L · 3h40`, due chip + date, milestone / sprint / label chips) and open their editor on
+ * badge, `P1` + High, `est L · 3h40`, due chip (+ date when the chip does not say it), milestone / sprint / label chips) and open their editor on
  * click (`EditableValue`). Pure: every change goes through a callback, so it renders statically in tests.
  */
 export function PropertyCard({
@@ -235,7 +248,7 @@ export function PropertyCard({
           {task.dueDate ? (
             <>
               <DueChip task={task} />
-              <span className="ml-1 text-[12px] text-muted">{shortDate(task.dueDate, localToday(now))}</span>
+              <DueDateText dueDate={task.dueDate} status={task.status} />
             </>
           ) : (
             <None />
