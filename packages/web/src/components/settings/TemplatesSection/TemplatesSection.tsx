@@ -41,17 +41,17 @@ export function TemplatesSection({ projectId }: { projectId: string }) {
               <Tip content="Edit template">
                 <button
                   type="button"
-                  className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-bg"
+                  className="flex w-full flex-col items-start gap-1 px-3.5 py-2.5 text-left transition-colors hover:bg-bg sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                   onClick={() => edit(t)}
                 >
-                  <span className="min-w-0">
+                  <span className="min-w-0 max-w-full">
                     <span className="font-semibold">{t.name}</span>
                     {t.description && <span className="block truncate text-xs text-muted">{t.description}</span>}
                     {(t.steps ?? []).some((s) => s.estimate != null || s.model != null) && (
                       <span className="mt-1 flex flex-col gap-0.5 text-xs text-muted">
                         {t.steps.map((s, i) => (
-                          <span key={i} className="flex items-center gap-1.5">
-                            <span className="truncate">{s.title}</span>
+                          <span key={i} className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <span className="min-w-0 truncate">{s.title}</span>
                             {s.model != null && <ModelChip model={s.model} />}
                             <EstimateChip estimate={s.estimate} actualMinutes={null} />
                           </span>

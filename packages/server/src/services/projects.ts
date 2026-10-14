@@ -17,7 +17,7 @@ import {
   type TaskCounts,
   type UpdateProjectInput,
 } from '@awm/shared';
-import { agents, projectNotes, projects, questions, tasks } from '../db/schema.js';
+import { agents, projectMembers, projectNotes, projects, questions, tasks, users } from '../db/schema.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
 import type { AccessService } from './access.js';
 import { emptyTaskCounts, newId, now } from '../util.js';
@@ -447,8 +447,19 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           .all()
           .map((r) => [r.projectId, r.n]),
       );
+      const members = new Map(
+        db
+          .select({ projectId: projectMembers.projectId, n: count() })
+          .from(projectMembers)
+          .innerJoin(users, eq(users.id, projectMembers.userId))
+          .where(isNull(users.deactivatedAt))
+          .groupBy(projectMembers.projectId)
+          .all()
+          .map((r) => [r.projectId, r.n]),
+      );
       return rows.map((p) => ({
         ...p,
+        memberCount: members.get(p.id) ?? 0,
         taskCounts: byProject.get(p.id) ?? emptyTaskCounts(),
         archivedCount: archived.get(p.id) ?? 0,
         openQuestions: open.get(p.id) ?? 0,

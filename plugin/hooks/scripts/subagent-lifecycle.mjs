@@ -11,7 +11,9 @@
 //   own prompt instead of a task id, and registered with a role only when all those delegated calls share it. A
 //   mapping bound by a guess is checked again on the subagent's first hook (verifySubagent in lib.mjs). Then it
 //   creates a subtask titled after it, registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the
-//   mapping, sets the subtask in_progress and tells the subagent its agentId and subtask.
+//   mapping (`autoSubtask` when it created the subtask itself; verifySubagent deletes that subtask when it later
+//   rebinds the subagent to another one), sets the subtask in_progress and tells the subagent
+//   its agentId and subtask.
 //   A delegate-type start (DELEGATE_AGENT_TYPES: awm:implementer / awm:orchestrator) never claims an unmarked call of
 //   another type, and when nothing tells its task (no claimed call, transcript not written yet) it gets no subtask on
 //   the session's task: it is registered, its mapping is saved `unbound` (verifySubagent binds it from its prompt's
@@ -63,11 +65,13 @@ import {
   pendingPath,
   projectIdentity,
   readSubagentMeta,
+  removeStraySubtask,
   removeSubagent,
   saveSubagent,
   sendOrQueue,
   subagentPrompt,
   transcriptUsage,
+  verifySubagent,
 } from './lib.mjs';
 import {
   BOARD_REVIEW_AGENT_TYPE,
@@ -483,6 +487,8 @@ async function subagentStart(input) {
     ...(verified ? { verified: true } : {}),
     // A guess among several targets: verifySubagent rebinds it from the subagent's prompt on its first hook.
     ...(ambiguous ? { ambiguous: true } : {}),
+    // The hook created this subtask itself (no marker): verifySubagent deletes it when it rebinds the subagent elsewhere.
+    ...(!delegated && subtaskId ? { autoSubtask: true } : {}),
     // A delegate-type start the plugin could not match to its call: bound from its prompt on its first hook.
     ...(unbound ? { unbound: true } : {}),
   });
@@ -536,8 +542,12 @@ async function subagentStart(input) {
 async function subagentStop(input) {
   const sessionId = input.session_id;
   const subagentId = input.agent_id;
-  const sub = loadSubagent(sessionId, subagentId);
-  if (!sub) return;
+  const loaded = loadSubagent(sessionId, subagentId);
+  if (!loaded) return;
+  // At stop the transcript exists: a mapping not verified yet is checked now (a rebind sends the report to the marker's
+  // subtask), and the subtask the start hook created for a rebound mapping is deleted before main()'s after-step,
+  // which no longer finds the mapping once it is removed here.
+  const sub = await removeStraySubtask(input, verifySubagent(input, loaded));
   // A delegated subagent with its own task reports through that task's handoff: only forget the mapping.
   // A mapping without a subtask (e.g. a delegated one that verifySubagent found unmarked) has nothing to close either.
   if (!sub.subtaskId || !sub.taskId) {

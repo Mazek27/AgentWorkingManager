@@ -1467,4 +1467,12 @@ ALTER TABLE task_templates ADD COLUMN steps TEXT;
       backfillTemplateSteps(sqlite);
     },
   },
+  {
+    // Sprint capacity (CONTRACT "Sprints"): planned capacity in hours; NULL = unset. Additive (expand-safe): a nullable
+    // column that an old server ignores (its inserts leave it NULL).
+    id: '0065_sprint_capacity',
+    sql: `
+ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
+`,
+  },
 ];

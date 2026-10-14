@@ -571,8 +571,10 @@ export function subagentPrompt(input) {
  * Checks a saved subagent mapping against the subagent's real prompt (its transcript), once: parallel subagents that
  * start at the same moment can claim each other's pending call at SubagentStart. An `AWM-Delegate:` marker in the
  * prompt rebinds the mapping to the marker's task / subtask; a delegated mapping whose prompt has no marker drops its
- * task (the session's current task applies). The result is saved with `verified: true`; an unreadable transcript
- * leaves the mapping as it is (checked again on the next call). Never throws.
+ * task (the session's current task applies). When it rebinds a mapping whose subtask the start hook created itself
+ * (`autoSubtask`) to another subtask, the saved mapping carries `straySubtaskId` (and drops `autoSubtask`):
+ * removeStraySubtask then deletes that leftover subtask. The result is saved with `verified: true`; an unreadable
+ * transcript leaves the mapping as it is (checked again on the next call). Never throws.
  */
 export function verifySubagent(input, sub) {
   if (!sub || sub.verified) return sub;
@@ -585,6 +587,10 @@ export function verifySubagent(input, sub) {
     if (!same) {
       debug(`subagent ${input.agent_id}: rebound from task ${sub.taskId} to ${marker.taskId} (AWM-Delegate marker of its prompt)`);
       next = { ...next, taskId: marker.taskId, subtaskId: marker.subtaskId || null, delegated: true, role: marker.role };
+      if (sub.autoSubtask) {
+        delete next.autoSubtask;
+        if (sub.subtaskId && sub.subtaskId !== (marker.subtaskId || null)) next.straySubtaskId = sub.subtaskId;
+      }
     }
   } else if (sub.delegated) {
     debug(`subagent ${input.agent_id}: its prompt has no AWM-Delegate marker; task ${sub.taskId} dropped`);
@@ -596,6 +602,34 @@ export function verifySubagent(input, sub) {
     debug(`subagent mapping not saved: ${err && err.message ? err.message : String(err)}`);
   }
   return next;
+}
+
+/**
+ * Deletes the stray subtask a rebound subagent mapping left behind (`straySubtaskId`, see verifySubagent): a soft
+ * delete (`DELETE /api/subtasks/:id`). Success or 404 (already gone) clears the field from the saved mapping; any
+ * other failure keeps it so a later hook retries. No-op without `sub.straySubtaskId`. Returns the mapping without the
+ * field once handled, else `sub`. Never throws.
+ */
+export async function removeStraySubtask(input, sub) {
+  if (!sub || !sub.straySubtaskId) return sub;
+  try {
+    const agentId = sub.agentId || loadState(input.session_id).agentId;
+    try {
+      await api(`/api/subtasks/${encodeURIComponent(sub.straySubtaskId)}`, {
+        method: 'DELETE',
+        headers: agentHeaders(agentId),
+      });
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) throw err;
+    }
+    const current = loadSubagent(input.session_id, input.agent_id);
+    const { straySubtaskId, ...rest } = current || sub;
+    if (current) saveSubagent(input.session_id, input.agent_id, rest);
+    return rest;
+  } catch (err) {
+    debug(`stray subtask ${sub.straySubtaskId} not deleted: ${err && err.message ? err.message : String(err)}`);
+    return sub;
+  }
 }
 
 /**
@@ -1826,6 +1860,10 @@ export async function main(fn) {
     const input = await readStdin();
     if (acquireOnce(input)) {
       await fn(input);
+      if (input.agent_id) {
+        const mapping = loadSubagent(input.session_id, input.agent_id);
+        if (mapping && mapping.straySubtaskId) await removeStraySubtask(input, mapping);
+      }
       const afterRun = serverResponded && !outboxReplayedThisRun() && input.hook_event_name !== 'PreToolUse';
       if (afterRun && outboxHasEntries()) await replayOutbox();
     } else debug('duplicate hook invocation skipped');

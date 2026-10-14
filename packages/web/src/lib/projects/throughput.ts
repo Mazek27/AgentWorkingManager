@@ -1,5 +1,5 @@
 /** Pure helpers of the Metrics throughput charts: the weeks choice (URL `?weeks=`), moving average and chart geometry. */
-import { METRICS_THROUGHPUT_WEEKS_DEFAULT, type ThroughputWeek } from '@awm/shared';
+import { METRICS_THROUGHPUT_WEEKS_DEFAULT, type ThroughputDay, type ThroughputWeek } from '@awm/shared';
 import { CHART_SIZE, type ChartSize } from '@/lib/projects/forecast';
 
 /** Weeks choices of the Metrics tab; `8` is the server default (no `weeks` sent). */
@@ -125,3 +125,14 @@ export function lineGeometry(buckets: readonly ThroughputWeek[], opts: ChartOpti
 /** `aria-label` numbers: `5 Oct 3, 12 Oct 5 (partial)`. */
 export const seriesText = (buckets: readonly ThroughputWeek[], pick: (b: ThroughputWeek) => number): string =>
   buckets.map((b) => `${weekLabel(b.weekStart)} ${pick(b)}${b.partial ? ' (partial)' : ''}`).join(', ');
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** `2026-10-12` -> `Mon` (the date is a UTC day, so the weekday is read in UTC, never local time). */
+export function dayLabel(date: string): string {
+  const t = Date.parse(`${date}T00:00:00Z`);
+  return Number.isNaN(t) ? date : (WEEKDAYS[new Date(t).getUTCDay()] ?? date);
+}
+
+/** Sum of the daily completed counts (the "done this week" number). */
+export const dailyDoneTotal = (days: readonly ThroughputDay[]): number => days.reduce((sum, d) => sum + d.completed, 0);
