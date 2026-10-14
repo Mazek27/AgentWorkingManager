@@ -21,6 +21,7 @@ const a = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(a) + '\\n');
 if (a[0] === 'info' && a.includes('{{.DockerRootDir}}')) process.stdout.write(process.env.FAKE_ROOT ?? '/');
 else if (a[0] === 'info') process.stdout.write(process.env.FAKE_RUNTIMES ?? '{"nvidia":{},"runc":{}}');
+else if (a[0] === 'inspect' && a.includes('{{.Image}}')) process.stdout.write(process.env.FAKE_IMAGE ?? '');
 else if (a[0] === 'compose' && a.includes('ps')) process.stdout.write(process.env.FAKE_PS ?? '');
 process.exit(0);
 `;
@@ -201,4 +202,17 @@ test('--llm checks the disk before its build too', { skip }, () => {
   const r = run(['--llm', '--dry-run'], LOW);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /would refuse to build/);
+});
+
+test('awm:previous is tagged from the active colour before the build, never from a -p test stack or with --no-build', { skip }, () => {
+  const env = { ...ROOMY, FAKE_PS: '{"Service":"awm-green","State":"running"}', FAKE_IMAGE: 'sha256:0ld' };
+  const r = run(['--dry-run'], env);
+  assert.equal(r.status, 0, r.stderr);
+  const tag = r.dry.findIndex((l) => l.includes('docker tag sha256:0ld awm:previous'));
+  const build = r.dry.findIndex((l) => l.includes('compose build awm-blue'));
+  assert.ok(tag >= 0 && build > tag, r.stdout);
+  const t = run(['--dry-run', '-p', 'awm424test'], env);
+  assert.ok(!t.dry.some((l) => l.includes('awm:previous')), t.stdout);
+  const n = run(['--dry-run', '--no-build'], env);
+  assert.ok(!n.dry.some((l) => l.includes('awm:previous')), n.stdout);
 });

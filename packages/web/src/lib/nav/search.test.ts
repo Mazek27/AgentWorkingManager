@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type Agent, type OverviewTask, type ProjectWithCounts, type SearchHit } from '@awm/shared';
+import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type Agent, type ProjectWithCounts, type SearchHit } from '@awm/shared';
 import {
   alertSource,
   filterActions,
@@ -213,16 +213,14 @@ describe('semanticFallback', () => {
 
 describe('alertSource', () => {
   const base = { kind: 'task', id: 't1', projectId: 'p1', projectName: 'P', taskId: 't1', taskStatus: 'todo', archived: false } as unknown as SearchHit;
-  const ov = new Map([['t1', { id: 't1', openQuestions: 2 } as unknown as OverviewTask]]);
-  it('maps the hit data when present, ignoring the map', () => {
-    expect(alertSource({ ...base, openQuestions: 0, orphaned: true, dueDate: '2020-01-01' }, ov)).toMatchObject({ openQuestions: 0, orphaned: true, dueDate: '2020-01-01', status: 'todo', assignedAgent: null });
+  it('maps the hit data', () => {
+    expect(alertSource({ ...base, openQuestions: 0, orphaned: true, dueDate: '2020-01-01' })).toMatchObject({ openQuestions: 0, orphaned: true, dueDate: '2020-01-01', status: 'todo', assignedAgent: null });
   });
-  it('falls back to the overview task for hits without alert data', () => {
-    expect(alertSource(base, ov)).toBe(ov.get('t1'));
+  it('has no alert for a hit without alert data', () => {
     expect(alertSource(base)).toBeUndefined();
   });
   it('has no alert without a taskStatus or taskId', () => {
-    expect(alertSource({ ...base, openQuestions: 1, taskStatus: null }, ov)).toBeUndefined();
-    expect(alertSource({ ...base, taskId: null }, ov)).toBeUndefined();
+    expect(alertSource({ ...base, openQuestions: 1, taskStatus: null })).toBeUndefined();
+    expect(alertSource({ ...base, openQuestions: 1, taskId: null })).toBeUndefined();
   });
 });
