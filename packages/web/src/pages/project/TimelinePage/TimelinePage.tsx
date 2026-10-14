@@ -48,9 +48,10 @@ export function TimelinePage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <TabBarSlot>
+      <TabBarSlot placement="inline">
         <SegmentedControl
           aria-label="Time range"
+          triggerClassName="py-1 leading-[19px]"
           options={TIMELINE_RANGES.map((r) => ({ id: r.id, label: r.label, tip: r.tip }))}
           value={range}
           onChange={setRange}
