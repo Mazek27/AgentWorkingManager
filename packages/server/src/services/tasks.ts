@@ -1343,8 +1343,12 @@ export function createTasksService(
       else applyFieldChanges(db, task.id, [...resolvedFields!.values()].map(({ field, value }) => ({ field, from: null, to: value })), ts);
       fieldsSet = namedFieldValues(deps.fields.liveOf(project.id), fieldValuesByTask(db, eq(tasks.id, task.id), 'all').get(task.id));
     }
-    // Explicit subtasks first, then the template's steps (a snapshot: later template edits never touch the task).
-    const steps = [...(input.subtasks ?? []), ...(template?.subtasks ?? [])].map(subtaskSpecOf);
+    // Explicit subtasks first, then the template's steps with their estimate and model (a snapshot: later template
+    // edits never touch the task).
+    const steps = [
+      ...(input.subtasks ?? []).map(subtaskSpecOf),
+      ...(template?.steps ?? []).map(({ title, estimate, model }) => ({ title, estimate, model })),
+    ];
     // Acceptance criteria rows: the merged texts (explicit + template's, `mergeCriteria`, all unticked), then an
     // imported task's criteria with their tick state.
     const criteriaItems = [

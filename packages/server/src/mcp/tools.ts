@@ -1468,8 +1468,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       description:
         "Shows the project's task templates (named standard step lists, by name). Pass a name as create_task template " +
         'to append its steps after your own subtasks (and add its labels), and to fill the description, acceptance criteria, priority ' +
-        'and estimate you did not give. Returns { templates: [{ name, description, subtasks, labels, taskDescription?, criteria?, priority?, estimate? }] } ' +
-        '(the last four are left out when unset).',
+        'and estimate you did not give. Returns { templates: [{ name, description, subtasks, steps?, labels, taskDescription?, criteria?, priority?, estimate? }] } ' +
+        '(subtasks = the step titles; steps = [{ title, estimate, model }], only when a step has an estimate or model; taskDescription..estimate are left out when unset).',
       inputSchema: { ...projectIdField, ...agentIdField },
     },
     ({ projectId, agentId }) =>
@@ -1482,6 +1482,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               name: t.name,
               description: t.description,
               subtasks: t.subtasks,
+              ...(t.steps.some((st) => st.estimate !== null || st.model !== null) ? { steps: t.steps } : {}),
               labels: t.labels,
               ...(t.taskDescription !== null ? { taskDescription: t.taskDescription } : {}),
               ...(t.criteria.length > 0 ? { criteria: t.criteria } : {}),
@@ -1497,14 +1498,16 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Set template',
       description:
-        'Creates or replaces a project task template by name (case-insensitive): its ordered step titles, and the ' +
+        'Creates or replaces a project task template by name (case-insensitive): its ordered steps (a title, or { title, estimate?, model? } like create_task subtasks), and the ' +
         'description and labels unless omitted. It can also carry the task fields copied into tasks created from it ' +
         '(taskDescription, criteria, priority, estimate; an explicit create_task value wins). Only when the user asks to define one. ' +
-        'Tasks already created from it are unchanged. Returns { name, subtasks, labels, taskDescription, criteria, priority, estimate, created }.',
+        'Tasks already created from it are unchanged. Returns { name, subtasks (titles), steps: [{ title, estimate, model }], labels, taskDescription, criteria, priority, estimate, created }.',
       inputSchema: {
         ...projectIdField,
         name: TemplateName.describe('Template name, e.g. "feature" (unique per project, case-insensitive).'),
-        subtasks: SetTemplateInput.shape.subtasks.describe(`Step titles in order (1-${TEMPLATE_STEPS_MAX}).`),
+        subtasks: SetTemplateInput.shape.subtasks.describe(
+          `Steps in order (1-${TEMPLATE_STEPS_MAX}), each a title or { title, estimate?, model? }. ${ESTIMATE_TEXT} model: 'opus' | 'sonnet' | 'haiku' (the model the step suits).`,
+        ),
         description: SetTemplateInput.shape.description.describe('What the template is for; null clears it, omitted keeps it.'),
         labels: SetTemplateInput.shape.labels.describe(
           'Label names (existing, case-insensitive) added to tasks created from the template; [] clears, omitted keeps them.',
@@ -1527,6 +1530,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         return {
           name: template.name,
           subtasks: template.subtasks,
+          steps: template.steps,
           labels: template.labels,
           taskDescription: template.taskDescription,
           criteria: template.criteria,
