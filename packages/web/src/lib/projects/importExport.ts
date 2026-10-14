@@ -121,6 +121,11 @@ export function assigneesText(n: number, dryRun: boolean): string {
   return `${countLabel(n, 'open task')} ${verb} assigned to the agent with the same name.`;
 }
 
+/** The warning count line under a finished import: "1 warning was reported", "3 warnings were reported". */
+export function warningsText(n: number): string {
+  return `${countLabel(n, 'warning')} ${n === 1 ? 'was' : 'were'} reported during the import.`;
+}
+
 /** The first `cap` issues and how many more there are in `total` ("and N more"). */
 export function capIssues<T>(items: readonly T[], total: number, cap = 10): { shown: T[]; more: number } {
   const shown = items.slice(0, cap);

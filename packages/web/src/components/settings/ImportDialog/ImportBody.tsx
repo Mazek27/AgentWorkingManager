@@ -10,7 +10,7 @@ import { Tip } from '@/components/ui/Tooltip';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { formatBytes } from '@/lib/format';
 import { projectHref } from '@/lib/nav/hrefs';
-import { IMPORT_SOURCE_LABELS, describeCounts, detectSource } from '@/lib/projects/importExport';
+import { IMPORT_SOURCE_LABELS, describeCounts, detectSource, warningsText } from '@/lib/projects/importExport';
 import { MigrationOptions, migrationOptions } from '@/components/settings/MigrationOptions';
 import { ColumnMapping, TrelloOptions } from './ColumnMapping';
 import { ImportPreview } from './ImportPreview';
@@ -183,7 +183,7 @@ export function ImportBody({ projectId, onClose }: { projectId: string; onClose:
           <p className="text-sm">
             Imported <strong>{describeCounts(run.data)}</strong>.
           </p>
-          {run.data.warningCount > 0 && <p className="text-[13px] text-muted">{run.data.warningCount} warnings were reported during the import.</p>}
+          {run.data.warningCount > 0 && <p className="text-[13px] text-muted">{warningsText(run.data.warningCount)}</p>}
         </div>
       )}
       <MutationError error={run.error} detailed />
