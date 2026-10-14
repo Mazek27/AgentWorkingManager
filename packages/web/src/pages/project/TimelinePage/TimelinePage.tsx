@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { TIMELINE_MAX_ROWS } from '@awm/shared';
-import { useTasks, useTimeline } from '@/api/queries';
+import { useTaskIndex, useTimeline } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
@@ -28,14 +28,14 @@ export function TimelinePage() {
   const [range, setRange] = useSearchParamState('range', parseTimelineRange, { default: DEFAULT_TIMELINE_RANGE });
   const timeline = useTimeline(projectId, range);
   // Archived tasks still resolve to a title (only unknown ids are "deleted task").
-  const tasks = useTasks(projectId, { includeArchived: true, view: 'graph' });
+  const index = useTaskIndex(projectId, true);
   const tick = useTick(30_000);
   const [active, setActive] = useState<ActiveSession | null>(null);
 
-  const titles = useMemo(() => new Map((tasks.data ?? []).map((t) => [t.id, t.title])), [tasks.data]);
+  const titles = useMemo(() => new Map((index.data?.tasks ?? []).map((t) => [t.id, t.title])), [index.data]);
   const keys = useMemo(
-    () => new Map((tasks.data ?? []).flatMap((t): Array<[string, string]> => (t.key ? [[t.id, t.key]] : []))),
-    [tasks.data],
+    () => new Map((index.data?.tasks ?? []).flatMap((t): Array<[string, string]> => (t.key ? [[t.id, t.key]] : []))),
+    [index.data],
   );
 
   // The 30 s tick slides a live window and grows open bars with the client clock (no refetch: heartbeats only patch
