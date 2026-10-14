@@ -37,6 +37,7 @@ import {
   loadState,
   loadSubagent,
   main,
+  parentSubagent,
   pendingDir,
   pendingPath,
   projectIdentity,
@@ -266,7 +267,9 @@ async function transcriptReport(path, { maxBytes = TRANSCRIPT_MAX_BYTES } = {}) 
 
 /**
  * SubagentStart of a light plugin agent (LIGHT_AGENT_TYPES): no subtask, no agent. inbox-digest is told to act as the
- * parent agent (the inbox is the parent's); test-runner gets nothing (its result goes back to the parent).
+ * parent agent (the inbox is the parent's); test-runner gets nothing (its result goes back to the parent). The parent is
+ * the subagent that spawned it when that one has its own AWM agent (a nested spawn, e.g. from an orchestrator), else
+ * the session's agent.
  */
 function lightStart(light, state) {
   if ((light !== INBOX_DIGEST_AGENT_TYPE && light !== BOARD_REVIEW_AGENT_TYPE) || !state.agentId) return;
@@ -296,7 +299,10 @@ async function subagentStart(input) {
   // Light plugin agents: matched by agent_type, else by the subagent_type of the call (tolerant of the format).
   const light = lightAgentType(agentType) || lightAgentType(pending && pending.subagentType);
   if (light) {
-    lightStart(light, state);
+    const parent = parentSubagent(input, meta);
+    const identity =
+      parent && parent.agentId ? { ...state, agentId: parent.agentId, agentName: parent.agentName || null } : state;
+    lightStart(light, identity);
     return;
   }
   // The subagent's own prompt (its transcript), when already written, beats a guessed pending call: parallel

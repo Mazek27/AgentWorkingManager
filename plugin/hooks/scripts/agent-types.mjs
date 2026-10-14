@@ -2,6 +2,7 @@
 // A Claude Code `agent_type` / `subagent_type` is the agent's name: `general-purpose`, `Explore`, ... for built-ins and
 // `<plugin>:<name>` for plugin agents (`awm:inbox-digest`). Matching is case-insensitive and tolerant of the prefix:
 // `inbox-digest`, `awm:inbox-digest` and `plugin:awm:inbox-digest` all match; `other:inbox-digest` does not.
+// Observed live (Claude Code 2.1.299): hooks get `awm:inbox-digest` / `awm:test-runner`, as in the subagent's meta `agentType`.
 
 /**
  * Lightweight AWM plugin agents: SubagentStart creates no subtask and registers no agent for them.
