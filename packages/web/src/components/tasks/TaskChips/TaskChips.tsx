@@ -72,8 +72,10 @@ interface AlertChip {
  *    ALERT_CHIPS_SHOWN; the rest collapse into a neutral `+N` chip right after them whose tip names the hidden ones
  *    (`Also: orphaned`).
  * 2. **Priority**: `P0` / `P1` / `P3` square (none for `p2`).
- * 3. **State**: the caller's `state` node first (e.g. the sprint row's StatusBadge), then the PR rollup (`open` / `draft` / `merged` / `closed` with the CI dot, see PrRollupChip), the latest gate
- *    check (`gates ok` / `gates N failed` / `gates stale` / `gates skipped`; stale against `ProjectGatesContext`).
+ * 3. **State**: the caller's `state` node first (e.g. the sprint row's StatusBadge), then the PR rollup (`open` / `draft` /
+ *    `merged` / `closed` with the CI dot, see PrRollupChip), the latest gate check (GateChip: `gates ok` / `gates N failed`
+ *    / `gates stale` / `gates skipped`; stale against `ProjectGatesContext`) and the second-model review
+ *    (ReviewVerdictChip). Gate and review results are State chips (tint, 600, dot = the result), not Data rings.
  * 4. **Data**: `est S · 2h12` (estimate · actual time, amber when overrun; only with an estimate), the subtask model
  *    mix (ModelMixChip: a meter + count per model used by the subtasks; not for done tasks), the due date while
  *    not overdue (`Due today` amber while due soon, `Due Oct 20` ring), `2/3` acceptance-criteria progress (only with

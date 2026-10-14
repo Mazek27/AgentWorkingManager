@@ -103,22 +103,18 @@ export function firstAlert(
 export type AlertSource = Pick<OverviewTask, 'openQuestions' | 'orphaned' | 'dueDate' | 'status' | 'assignedAgent'>;
 
 /**
- * Where a hit's alert comes from: the hit itself when the server sent the task alert data (`openQuestions` is a
- * number), else the cached overview task (older servers); `undefined` when neither has it or the hit has no status.
+ * A hit's alert data, read from the hit itself (the server fills the task alert fields on every hit with a task);
+ * `undefined` for a hit without a task, a status or the alert data (`openQuestions` is not a number).
  */
-export function alertSource(hit: SearchHit, overviewTasks?: ReadonlyMap<string, OverviewTask>): AlertSource | undefined {
-  if (!hit.taskId) return undefined;
-  if (typeof hit.openQuestions === 'number') {
-    if (!hit.taskStatus) return undefined;
-    return {
-      openQuestions: hit.openQuestions,
-      orphaned: hit.orphaned ?? false,
-      dueDate: hit.dueDate ?? null,
-      status: hit.taskStatus,
-      assignedAgent: (hit.assignedAgent ?? null) as AlertSource['assignedAgent'],
-    };
-  }
-  return overviewTasks?.get(hit.taskId);
+export function alertSource(hit: SearchHit): AlertSource | undefined {
+  if (!hit.taskId || !hit.taskStatus || typeof hit.openQuestions !== 'number') return undefined;
+  return {
+    openQuestions: hit.openQuestions,
+    orphaned: hit.orphaned ?? false,
+    dueDate: hit.dueDate ?? null,
+    status: hit.taskStatus,
+    assignedAgent: (hit.assignedAgent ?? null) as AlertSource['assignedAgent'],
+  };
 }
 
 export interface PaletteGroup {
