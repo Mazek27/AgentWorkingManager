@@ -1297,6 +1297,20 @@ describe('links over REST', () => {
     expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: 'nope', files: ['a'] }))).status).toBe(404);
   });
 
+  it('POST /api/tasks/:id/links stores commitMeta as source plugin and returns it on GET; 400 for a sha matching no commit', async () => {
+    const p = await createProject();
+    const t = await createTask(p.id);
+    const body = { commits: ['abc1234'], commitMeta: [{ sha: 'abc1234', subject: 'Hello', author: 'Ann', committedAt: '2026-03-01T12:00:00+01:00' }] };
+    const res = await app.request(`/api/tasks/${t.id}/links`, json('POST', body));
+    expect(res.status).toBe(200);
+    const meta = ((await res.json()) as { commitMeta: Array<Record<string, unknown>> }).commitMeta;
+    expect(meta).toEqual([expect.objectContaining({ sha: 'abc1234', subject: 'Hello', author: 'Ann', committedAt: '2026-03-01T11:00:00.000Z', source: 'plugin' })]);
+    const got = (await (await app.request(`/api/tasks/${t.id}`)).json()) as { commitMeta: unknown[] };
+    expect(got.commitMeta).toHaveLength(1);
+    const bad = await app.request(`/api/tasks/${t.id}/links`, json('POST', { commits: ['abc1234'], commitMeta: [{ sha: 'fffffff', subject: 'x' }] }));
+    expect(bad.status).toBe(400);
+  });
+
   it('POST /api/tasks/:id/links returns 409 over the per-task cap', async () => {
     const p = await createProject();
     const t = await createTask(p.id);
