@@ -17,7 +17,8 @@ import { BUCKET_COLORS, RatioBar } from './RatioBar';
 export function EstimateAccuracyCard({ estimates, projectId }: { estimates: ProjectMetrics['estimates']; projectId: string }) {
   const { total } = estimates;
   const [showAll, setShowAll] = useState(false);
-  const tasks = useTasks(projectId, { status: ['done'] });
+  // Card items: estimate / actualMinutes / key / title without the descriptions of every done task.
+  const tasks = useTasks(projectId, { status: ['done'], view: 'card' });
   const rows = useMemo(
     () =>
       (tasks.data ?? [])

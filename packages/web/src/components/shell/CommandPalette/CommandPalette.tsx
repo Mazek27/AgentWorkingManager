@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { useAgents, useOverview, useProjects, useSearch } from '@/api/queries';
+import { useAgents, useProjects, useSearch } from '@/api/queries';
 import type { SearchKind } from '@awm/shared';
 import { useSearchModePref } from '@/hooks/useSearchModePref';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -53,11 +53,9 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const debounced = useDebouncedValue(q, SEARCH_DEBOUNCE_MS);
   const search = useSearch(debounced, { mode, kinds });
   const projects = useProjects();
-  const overview = useOverview();
   const agents = useAgents();
   const hits = q.trim() ? (search.data?.results ?? []) : [];
-  // Agents come from data the app already has; hits carry their own alert, the overview map is only the fallback for older servers.
-  const alertTasks = useMemo(() => new Map((overview.data?.tasks ?? []).map((t) => [t.id, t])), [overview.data]);
+  // Agents come from data the app already has; hits carry their own alert data.
   const groups = useMemo(
     () => paletteGroups(matchProjects(projects.data ?? [], q), hits, matchAgents(agents.data ?? [], q)),
     [projects.data, agents.data, q, hits],
@@ -209,7 +207,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
             {q.trim() && !search.isPlaceholderData && semanticFallback(mode, search.data) && (
               <p className="px-2.5 pb-1 text-xs text-muted">Semantic search is unavailable (embeddings off or the model is down); showing keyword results.</p>
             )}
-            <PaletteResults groups={groups} alertTasks={alertTasks} activeKey={active?.key ?? null} onPick={open} onHover={(key) => setCursor(items.findIndex((i) => i.key === key))} />
+            <PaletteResults groups={groups} activeKey={active?.key ?? null} onPick={open} onHover={(key) => setCursor(items.findIndex((i) => i.key === key))} />
             {!q.trim() && <p className="px-2.5 py-1 text-sm text-muted">Type to search tasks, handoffs, subtasks, notes and messages across all projects.</p>}
             {q.trim() && search.isFetching && hits.length === 0 && <p className="px-2.5 py-1 text-sm text-muted">Searching…</p>}
             {q.trim() && !search.isFetching && search.isSuccess && items.length === 0 && (
