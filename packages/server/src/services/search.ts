@@ -74,8 +74,11 @@ export const KIND_WEIGHTS: Readonly<Record<SearchKind, number>> = {
 };
 /**
  * Semantic gate of hybrid search: a candidate whose cosine similarity to the query is below this share of the best
- * candidate's similarity is "far". Relative, because bge-m3 similarities are compressed (unrelated texts ~0.3-0.45,
- * relevant ones ~0.55-0.8) and their level moves from query to query.
+ * candidate's similarity is "far". Relative, because bge-m3 similarities are compressed and their level moves from
+ * query to query. Calibrated on live bge-m3 cosines (AWM-397): the top-50 candidates sit at 0.39-0.69, mostly
+ * 0.8-0.95 x best; relevant long handoffs go down to ~0.86 x best, while one-word noise (short titles, length bias)
+ * sits at 0.85-1.0, so cosine cannot separate them. 0.8-0.88 ranks the same; at 0.9 real answers drop (a rank 1 fell
+ * to 27). The gate therefore only demotes the far tail.
  */
 export const SEMANTIC_NEAR_RATIO = 0.8;
 /** Fused-score factor of a far candidate (it stays in the results, below the near ones of a similar score). */
@@ -316,8 +319,8 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
    * (k = {@link RRF_K}) times the {@link KIND_WEIGHTS} of the hit's kind; the exact key / id task hit stays first.
    * Semantic gate: a candidate whose query cosine is below {@link SEMANTIC_NEAR_RATIO} times the best candidate's is
    * "far" and its score is multiplied by {@link SEMANTIC_FAR_WEIGHT}, so a doc that only shares a common word with the
-   * query no longer outranks the docs that mean the same; a doc that holds every word of the query (any doc for a
-   * one-word query) or has no vector yet is never far. Each hit with a vector carries its query `cosine`. A hit found only by the vectors gets its plain title and the start of its body as the snippet.
+   * query no longer outranks the docs that mean the same (only the far tail: near-ratio noise is not separable by
+   * cosine); a doc that holds every word of the query (any doc for a one-word query) or has no vector yet is never far. Each hit with a vector carries its query `cosine`. A hit found only by the vectors gets its plain title and the start of its body as the snippet.
    * Falls back to {@link search} (`mode: 'fts'`) when there is no query vector or the vector query fails; never throws
    * because of sqlite-vec or the embedder.
    */
