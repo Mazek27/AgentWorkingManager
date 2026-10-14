@@ -88,7 +88,8 @@ describe('TaskListRow', () => {
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('4m ago');
     // Fixed columns on md+: chips 210px, status 96px, agent 130px, time 70px right-aligned at 12px.
-    expect(html).toContain('md:flex-[0_0_210px]');
+    // min-w-0: a wide chip (`waiting on 1: <title>`) truncates inside the track instead of widening it (AWM-455).
+    expect(html).toContain('md:min-w-0 md:flex-[0_0_210px]');
     expect(html).toContain('md:w-24');
     expect(html).toContain('md:w-[130px]');
     expect(html).toContain('md:w-[70px] md:text-right');

@@ -165,7 +165,7 @@ export function TaskChips({
       <DueChip task={task} only="data" />
       <CriteriaChip counts={task.criteriaCounts} status={task.status} />
       {waiting && (
-        <Badge tone="neutral" mono ring className="min-w-0 max-w-full overflow-hidden sm:max-w-[16rem]" tip={waiting.title}>
+        <Badge tone="neutral" mono ring className="min-w-0 max-w-[min(100%,16rem)] overflow-hidden" tip={waiting.title}>
           <span className="min-w-0 truncate">{waiting.text}</span>
         </Badge>
       )}
