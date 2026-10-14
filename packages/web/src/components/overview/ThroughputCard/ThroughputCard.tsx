@@ -6,7 +6,8 @@ const BAR_AREA_PX = 56;
 
 /**
  * Overview "Throughput" card: title and caption over seven daily bars (tasks done per UTC day, oldest first, today
- * last), the week's total as the big number at the right. `days` is undefined on an older server.
+ * last), their 7-day total (rolling, not the calendar week) as the big number at the right. `days` is undefined on
+ * an older server.
  */
 export function ThroughputCard({ days }: { days: ThroughputDay[] | undefined }) {
   const total = days ? dailyDoneTotal(days) : 0;
@@ -50,7 +51,7 @@ export function ThroughputCard({ days }: { days: ThroughputDay[] | undefined }) 
       {days && total > 0 && (
         <div className="flex items-baseline gap-2 pb-5">
           <b className="text-[28px] tabular-nums">{total}</b>
-          <span className="text-xs text-muted">done this week</span>
+          <span className="text-xs text-muted">done in the last 7 days</span>
         </div>
       )}
     </section>
