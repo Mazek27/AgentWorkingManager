@@ -1,6 +1,6 @@
 import { createRef } from 'react';
 import { describe, expect, it } from 'vitest';
-import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type Agent, type OverviewTask, type SearchHit } from '@awm/shared';
+import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type Agent, type SearchHit } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { paletteGroups } from '@/lib/nav/search';
@@ -67,37 +67,27 @@ describe('PaletteResults task row chips', () => {
 
 describe('PaletteResults alerts and agent rows', () => {
   it('shows at most one Alert chip (the most urgent), before the State chip', () => {
-    const task = {
-      id: 't1',
+    const h = hit({
+      taskStatus: 'in_progress',
       openQuestions: 1,
       orphaned: true,
       dueDate: '2020-01-01',
-      status: 'in_progress',
-      assignedAgent: { name: 'claude-x', lastSeenAt: '2020-01-01T00:00:00Z', staleAt: '2020-01-01T00:00:00Z' },
-    } as unknown as OverviewTask;
-    const html = renderStatic(
-      <PaletteResults groups={paletteGroups([], [hit({})])} alertTasks={new Map([['t1', task]])} activeKey={null} onPick={() => {}} onHover={() => {}} />,
-    );
+      assignedAgent: { id: 'a1', name: 'claude-x', lastSeenAt: '2020-01-01T00:00:00Z', staleAt: '2020-01-01T00:00:00Z' },
+    });
+    const html = renderStatic(<PaletteResults groups={paletteGroups([], [h])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
     expect(html).toContain('needs input');
     expect(html).not.toContain('>orphaned<');
     expect(html).not.toContain('overdue');
     expect(html.indexOf('needs input')).toBeLessThan(html.indexOf('In progress'));
-    // A hit outside the overview map has no alert.
+    // A hit without the alert data has no alert.
     const plain = renderStatic(<PaletteResults groups={paletteGroups([], [hit({})])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
     expect(plain).not.toContain('needs input');
   });
 
-  it('takes the alert from the hit itself (overdue todo task, no overview map)', () => {
+  it('takes the alert from the hit itself (overdue todo task)', () => {
     const h = hit({ taskStatus: 'todo', openQuestions: 0, orphaned: false, dueDate: '2020-01-01', assignedAgent: null });
     const html = renderStatic(<PaletteResults groups={paletteGroups([], [h])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
     expect(html).toContain('overdue');
-  });
-
-  it("prefers the hit's own alert data over the overview map", () => {
-    const task = { id: 't1', openQuestions: 3, orphaned: false, dueDate: null, status: 'in_progress', assignedAgent: null } as unknown as OverviewTask;
-    const h = hit({ openQuestions: 0, orphaned: false, dueDate: null, assignedAgent: null });
-    const html = renderStatic(<PaletteResults groups={paletteGroups([], [h])} alertTasks={new Map([['t1', task]])} activeKey={null} onPick={() => {}} onHover={() => {}} />);
-    expect(html).not.toContain('needs input');
   });
 
   it('renders an agent row with its name, dot and state word', () => {
