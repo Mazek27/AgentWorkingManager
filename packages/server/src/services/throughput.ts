@@ -1,4 +1,4 @@
-import type { ThroughputWeek } from '@awm/shared';
+import type { ThroughputDay, ThroughputWeek } from '@awm/shared';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -41,5 +41,24 @@ export function computeThroughput(
   };
   add(createdAts, 'created');
   add(completedAts, 'completed');
+  return buckets;
+}
+
+/**
+ * Completed counts per UTC day: exactly `days` buckets, oldest first, zero-filled; the last is today (`nowMs`) and
+ * `partial`. Timestamps before the first day, after `nowMs` or invalid are ignored.
+ */
+export function computeDailyThroughput(completedAts: string[], days: number, nowMs: number): ThroughputDay[] {
+  const start = Math.floor(nowMs / DAY_MS) * DAY_MS - (days - 1) * DAY_MS;
+  const buckets: ThroughputDay[] = Array.from({ length: days }, (_, i) => ({
+    date: new Date(start + i * DAY_MS).toISOString().slice(0, 10),
+    completed: 0,
+    partial: i === days - 1,
+  }));
+  for (const iso of completedAts) {
+    const ms = Date.parse(iso);
+    if (Number.isNaN(ms) || ms < start || ms > nowMs) continue;
+    buckets[Math.floor((ms - start) / DAY_MS)]!.completed++;
+  }
   return buckets;
 }

@@ -4,6 +4,7 @@ import {
   DEFAULT_REVIEW_CRON,
   DEFAULT_REVIEW_THRESHOLDS,
   DEFAULT_SCHEDULE_TIMEZONE,
+  formatTaskKey,
   REVIEW_FINDING_KINDS,
   REVIEW_LIMITS,
   SCHEDULE_AUTO_DISABLE_AFTER,
@@ -212,6 +213,22 @@ export function createReviewService(
       }));
   }
 
+  /** Adds `taskKey` (`<project key>-<number>`) after `taskId` on task findings; unchanged without a project key. */
+  function withTaskKeys(projectKey: string | null | undefined, items: ReviewFinding[]): ReviewFinding[] {
+    if (!projectKey) return items;
+    const ids = [...new Set(items.flatMap((f) => (f.taskId ? [f.taskId] : [])))];
+    if (ids.length === 0) return items;
+    const numbers = new Map(
+      db.select({ id: tasks.id, number: tasks.number }).from(tasks).where(inArray(tasks.id, ids)).all().map((r) => [r.id, r.number]),
+    );
+    return items.flatMap((f) => {
+      const n = f.taskId ? numbers.get(f.taskId) : undefined;
+      if (!f.taskId || n == null) return [f];
+      const { taskId, ...rest } = f;
+      return [{ taskId, taskKey: formatTaskKey(projectKey, n), ...rest }];
+    });
+  }
+
   /**
    * The report at `nowMs` with the stored thresholds (defaults without settings) overridden by `overrides`. Read-only,
    * one transaction. Live tasks only (archived and deleted ones are ignored); each kind lists at most
@@ -233,13 +250,14 @@ export function createReviewService(
       };
       const counts = Object.fromEntries(REVIEW_FINDING_KINDS.map((k) => [k, sections[k].total])) as ReviewReport['counts'];
       const total = REVIEW_FINDING_KINDS.reduce((n, k) => n + sections[k].total, 0);
+      const items = withTaskKeys(project.key, REVIEW_FINDING_KINDS.flatMap((k) => sections[k].items));
       return {
         project: { id: project.id, name: project.name },
         generatedAt: new Date(nowMs).toISOString(),
         settings: t,
         counts,
         total,
-        findings: { total, items: REVIEW_FINDING_KINDS.flatMap((k) => sections[k].items) },
+        findings: { total, items },
       };
     })();
   }

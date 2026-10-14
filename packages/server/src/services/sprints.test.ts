@@ -114,6 +114,18 @@ describe('sprints service: lookups', () => {
 });
 
 describe('sprints service: update', () => {
+  it('capacityHours: set on create, updated, null clears it, listed; invalid values are rejected', () => {
+    const { project } = setup();
+    const a = svc.sprints.create(project.id, { name: 'Cap', capacityHours: 40.5 });
+    expect(a.capacityHours).toBe(40.5);
+    expect(svc.sprints.create(project.id, { name: 'NoCap' }).capacityHours).toBeNull();
+    expect(svc.sprints.update(a.id, { capacityHours: 60 }).capacityHours).toBe(60);
+    expect(svc.sprints.list(project.id).find((x) => x.id === a.id)?.capacityHours).toBe(60);
+    expect(svc.sprints.update(a.id, { capacityHours: null }).capacityHours).toBeNull();
+    expect(CreateSprintInput.safeParse({ name: 'X', capacityHours: 0 }).success).toBe(false);
+    expect(CreateSprintInput.safeParse({ name: 'X', capacityHours: 10001 }).success).toBe(false);
+  });
+
   it('diffs the fields, a no-op writes nothing, goal null clears it, rename conflicts and bad dates are rejected', () => {
     const { project, actor } = setup();
     const a = svc.sprints.create(project.id, { name: 'Alpha', goal: 'g' });
