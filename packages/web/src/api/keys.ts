@@ -166,7 +166,7 @@ export const keys = {
   digestSettings: (id: string) => ['project', id, 'digest-settings'] as const,
   /** Why the digest is off after its webhook was deleted (`GET /api/projects/:id/digest-notice`). */
   digestNotice: (id: string) => ['project', id, 'digest-notice'] as const,
-  /** One Markdown digest preview (`search` = its query string); not SSE-invalidated, fetched while the dialog is open. */
+  /** One Markdown digest preview (`search` = its query string); not invalidated by live events, fetched while the dialog is open. */
   digestFor: (projectId: string, search: string) => ['digest', projectId, search] as const,
   /** Prefix of every board review query of a project (`review.changed` invalidates it). */
   review: (projectId: string) => ['review', projectId] as const,
@@ -184,11 +184,11 @@ export const keys = {
   webhookDeliveriesFor: (webhookId: string, status: string) => ['webhookDeliveries', webhookId, status] as const,
   /** One delivery with its envelope (`GET /api/webhook-deliveries/:id`). */
   webhookDelivery: (id: string) => ['webhookDelivery', id] as const,
-  /** `GET /api/github/status` (not SSE-invalidated; refetched when the import dialog opens). */
+  /** `GET /api/github/status` (not invalidated by live events; refetched when the import dialog opens). */
   githubStatus: () => ['github', 'status'] as const,
   /** Prefix of every GitHub issue list of a project. */
   githubIssuesOf: (projectId: string) => ['github-issues', projectId] as const,
-  /** One issue list (`search` = its query string); not SSE-invalidated (each refetch spends GitHub rate limit). */
+  /** One issue list (`search` = its query string); not invalidated by live events (each refetch spends GitHub rate limit). */
   githubIssues: (projectId: string, search: string) => ['github-issues', projectId, search] as const,
 };
 

@@ -3,7 +3,7 @@ import type { Overview, OverviewSummary } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 
-/** Cross-project overview: live agents and open-question / blocked / in-progress tasks (SSE-invalidated). */
+/** Cross-project overview: live agents and open-question / blocked / in-progress tasks (invalidated by live events). */
 export function useOverview() {
   return useQuery({
     queryKey: keys.overview(),

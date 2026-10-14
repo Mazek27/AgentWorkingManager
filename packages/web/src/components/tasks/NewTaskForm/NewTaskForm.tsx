@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { DEFAULT_PRIORITY, type FieldValue, type Priority } from '@awm/shared';
+import { DEFAULT_PRIORITY, type Estimate, type FieldValue, type Priority } from '@awm/shared';
 import { useCreateTask, useFields, useLabels, useMilestones, useTaskIndex, useTemplates } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { MutationError } from '@/components/common/MutationError';
+import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
-import { TemplateStepItems } from './TemplateStepItems';
+import { TemplatePreview } from '@/components/tasks/TemplatePreview';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
@@ -16,6 +17,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { countLabel, splitLines } from '@/lib/format';
 import { isEmptyValue, liveFields, missingRequired } from '@/lib/fields/fields';
 import { labelOptions } from '@/lib/tasks/labels';
+import { templatePrefill } from '@/lib/tasks/templatePrefill';
 
 /**
  * The "New task" form (title, description, priority, due date, template, milestone, labels, subtasks, blocked by); shown in the
@@ -28,6 +30,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<Priority>(DEFAULT_PRIORITY);
+  const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [dueDate, setDueDate] = useState<string | null>(null);
   const [subtasks, setSubtasks] = useState('');
   const [blockedBy, setBlockedBy] = useState<string[]>([]);
@@ -45,6 +48,14 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const optionalFields = live.filter((f) => !f.required);
   const missing = missingRequired(live, fieldValues);
   const template = (templates.data ?? []).find((t) => t.name === templateName) ?? null;
+  const selectTemplate = (name: string) => {
+    const next = (templates.data ?? []).find((t) => t.name === name) ?? null;
+    const filled = templatePrefill(template, next, { description, priority, estimate });
+    setDescription(filled.description);
+    setPriority(filled.priority);
+    setEstimate(filled.estimate);
+    setTemplateName(name);
+  };
   const openTasks = (tasks.data?.tasks ?? []).filter((t) => t.status !== 'done');
 
   const submit = (e: FormEvent) => {
@@ -58,6 +69,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
         title: t,
         ...(description.trim() ? { description: description.trim() } : {}),
         priority,
+        ...(estimate !== null ? { estimate } : {}),
         ...(dueDate ? { dueDate } : {}),
         ...(lines.length > 0 ? { subtasks: lines } : {}),
         ...(blockedBy.length > 0 ? { blockedBy } : {}),
@@ -102,21 +114,12 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
       <FormField id="t-title" label="Title">
         <Input id="t-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus required maxLength={300} />
       </FormField>
-      <FormField id="t-desc" label="Description">
-        <Textarea id="t-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
-      </FormField>
-      <FormField id="t-priority" label="Priority">
-        <PrioritySelect id="t-priority" value={priority} onValueChange={setPriority} />
-      </FormField>
-      <FormField id="t-due" label="Due date (optional)">
-        <DueDateInput id="t-due" value={dueDate} onValueChange={setDueDate} />
-      </FormField>
       {templates.data && templates.data.length > 0 && (
         <FormField id="t-template" label="Template">
           <Select
             id="t-template"
             value={templateName}
-            onValueChange={setTemplateName}
+            onValueChange={selectTemplate}
             options={[
               { value: '', label: 'None' },
               ...templates.data.map((t) => ({ value: t.name, label: `${t.name} (${countLabel(t.subtasks.length, 'step')})` })),
@@ -124,6 +127,19 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
           />
         </FormField>
       )}
+      {template && <TemplatePreview template={template} />}
+      <FormField id="t-desc" label="Description">
+        <Textarea id="t-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </FormField>
+      <FormField id="t-priority" label="Priority">
+        <PrioritySelect id="t-priority" value={priority} onValueChange={setPriority} />
+      </FormField>
+      <FormField id="t-estimate" label="Estimate (optional)">
+        <EstimateSelect id="t-estimate" value={estimate} onValueChange={setEstimate} />
+      </FormField>
+      <FormField id="t-due" label="Due date (optional)">
+        <DueDateInput id="t-due" value={dueDate} onValueChange={setDueDate} />
+      </FormField>
       {milestones.data && milestones.data.length > 0 && (
         <FormField id="t-milestone" label="Milestone">
           <Select
@@ -167,14 +183,6 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
       )}
       <FormField id="t-sub" label="Subtasks (one per line)">
         <Textarea id="t-sub" rows={4} value={subtasks} onChange={(e) => setSubtasks(e.target.value)} />
-        {template && (
-          <div className="mt-1 text-xs text-muted">
-            <p>+ {countLabel(template.subtasks.length, 'template step')} after these:</p>
-            <ol className="ml-4 list-decimal">
-              <TemplateStepItems template={template} />
-            </ol>
-          </div>
-        )}
       </FormField>
       {openTasks.length > 0 && (
         <FormField id="t-deps" label="Blocked by (optional)">

@@ -266,13 +266,6 @@ const scheduleResult = (s: Schedule) => ({
   lastError: s.lastError,
 });
 
-/** list_tasks input: the shared filters plus `sprint` (a name here; resolved to an id / `none` / `active` for the service). */
-const ListTasksToolInput = ListTasksInput.extend({
-  sprint: SprintRef.optional().describe(
-    'Only tasks of this sprint (by name, case-insensitive), "active" for the active sprint, or "none" for the backlog (tasks in no sprint).',
-  ),
-});
-
 /** Arg name -> the access kind of the id it carries. */
 const ARG_KINDS: Record<string, AccessKind> = {
   projectId: 'project',
@@ -482,11 +475,11 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'includeArchived: true. parentId: "<taskId>" lists only the direct children of that parent task (an epic), "none" only top-level tasks; ' +
         'items carry parentId and childCounts {total, done} (epic progress; omitted while the task has no children). Pass deleted: true to list only deleted tasks (the trash, newest first, with deletedAt); ' +
         'restore_task brings one back. Returns { tasks }.',
-      inputSchema: { ...ListTasksToolInput.shape, ...agentIdField },
+      inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
     ({ agentId, ...rest }) =>
       run(() => {
-        const input = ListTasksToolInput.parse(rest);
+        const input = ListTasksInput.parse(rest);
         touch(agentId);
         const milestone =
           input.milestone === undefined
