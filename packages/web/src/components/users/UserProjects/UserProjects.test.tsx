@@ -46,11 +46,15 @@ describe('UserProjects', () => {
     expect(html.indexOf('Alpha')).toBeLessThan(html.indexOf('Beta'));
   });
 
-  it('shows at most three chips and the rest behind a "+N" tooltip', () => {
+  it('shows at most three chips and the rest behind a Meta "+N" chip (plain neutral tint) with a tooltip', () => {
     const list = ['A', 'B', 'C', 'D', 'E'].map((n) => membership(n));
     const html = renderStatic(<UserProjects user={user('member')} memberships={list} />);
-    expect(html).toContain('+2');
-    expect(html).toContain('text-muted');
+    expect(html).toContain('>+2<');
+    expect(html).toContain('aria-label="2 more projects"');
+    expect(html).toContain('bg-chip text-fg-body');
+    expect(html).not.toContain('text-muted');
+    expect(html).not.toContain('font-mono');
+    expect(html).not.toContain('font-semibold');
     expect(html).not.toContain('shadow-[inset');
     expect(html).toContain('data-tip="D, E"');
     expect(html).not.toContain('href="/projects/p-d/settings#access"');
