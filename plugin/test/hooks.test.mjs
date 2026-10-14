@@ -18,7 +18,10 @@ import {
   commitShaFrom,
   compareVersions,
   dodLines,
+  canonicalRepoUrl,
   findProject,
+  gitOriginUrl,
+  sameRepoUrl,
   gatesLine,
   identityFromGit,
   inReviewLine,
@@ -153,6 +156,16 @@ function writeSubagent(sid, agentId, obj) {
   const dir = join(awmHome, 'sessions', `${sid}.subagents`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${agentId}.json`), JSON.stringify(obj));
+}
+/**
+ * Claude Code's `.meta.json` of a subagent next to the session transcript `<awmHome>/<sid>.jsonl`
+ * (`<awmHome>/<sid>/subagents/agent-<id>.meta.json`); returns the session transcript_path for the hook input.
+ */
+function writeSubagentMeta(sid, agentId, meta) {
+  const dir = join(awmHome, sid, 'subagents');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `agent-${String(agentId).replace(/^agent-/, '')}.meta.json`), JSON.stringify(meta));
+  return join(awmHome, `${sid}.jsonl`);
 }
 
 const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
@@ -724,7 +737,7 @@ describe('session-start', () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: '3f2a9c1e-7b4d-4e2a-9f00-123456789abc', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('register_agent (name "claude-code-3f2a9c", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, protocolVersion');
+    expect(ctx).toContain('register_agent (name "claude-code-3f2a9c", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion');
     expect(ctx).toContain('1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent.');
   });
 
@@ -984,6 +997,112 @@ describe('projectIdentity', () => {
       expect(fromWorktree.name).toBe('MainRepo');
       expect(normalizePath(fromWorktree.rootPath)).toBe(normalizePath(repo));
       expect(projectIdentity(join(repo, '.claude'))).toEqual(fromWorktree);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+// Mirrors packages/shared/src/repoUrl.test.ts: the plugin copy of the canonicaliser must keep the same rules.
+describe('canonicalRepoUrl (plugin copy of @awm/shared)', () => {
+  it.each([
+    ['git@github.com:Owner/Repo.git', 'https://github.com/Owner/Repo'],
+    ['github.com:Owner/Repo.git', 'https://github.com/Owner/Repo'],
+    ['ssh://git@github.com:22/Owner/Repo.git', 'https://github.com/Owner/Repo'],
+    ['git+ssh://git@github.com/Owner/Repo.git', 'https://github.com/Owner/Repo'],
+    ['git://host.example/o/r', 'https://host.example/o/r'],
+    ['https://user:token@github.com/Owner/Repo.git/', 'https://github.com/Owner/Repo'],
+    ['https://github.com/Owner/Repo.GIT', 'https://github.com/Owner/Repo'],
+    ['HTTPS://www.GitHub.com/o/r', 'https://github.com/o/r'],
+    ['https://github.com:443/o/r?x=1#frag', 'https://github.com/o/r'],
+    ['  git@github.com:Mazek27/AgentWorkingManager.git\n', 'https://github.com/Mazek27/AgentWorkingManager'],
+    ['git@gitlab.com:group/sub/repo.git', 'https://gitlab.com/group/sub/repo'],
+    ['git@localhost:o/r.git', 'https://localhost/o/r'],
+    ['git@host.example:/srv/repo.git', 'https://host.example/srv/repo'],
+    ['https://github.com//o//r.git', 'https://github.com/o/r'],
+  ])('%s -> %s', (raw, expected) => {
+    expect(canonicalRepoUrl(raw)).toBe(expected);
+  });
+
+  it.each([
+    [null], [undefined], [''], ['   '], ['/srv/repo.git'], ['file:///srv/repo.git'], ['../x'], ['repo'], ['C:\\repos\\x'], ['C:/repos/x'],
+    ['alias:owner/repo'], ['github.com/o/r'], ['https://github.com'], ['https://github.com/.git'], ['https://github.com/o/../r'],
+    ['ftp://host.example/o/r'], ['ssh://git@github.com:Owner/Repo.git'], ['https://bad_host!/o/r'], ['https://github.com/o/r with space'],
+  ])('%s -> null', (raw) => {
+    expect(canonicalRepoUrl(raw)).toBeNull();
+  });
+
+  it('sameRepoUrl: ssh vs https, case-insensitive, never for unparseable', () => {
+    expect(sameRepoUrl('git@github.com:Mazek27/AgentWorkingManager.git', 'https://github.com/Mazek27/AgentWorkingManager')).toBe(true);
+    expect(sameRepoUrl('https://github.com/mazek27/agentworkingmanager', 'git@github.com:Mazek27/AgentWorkingManager.git')).toBe(true);
+    expect(sameRepoUrl('https://github.com/o/a', 'https://github.com/o/b')).toBe(false);
+    expect(sameRepoUrl('https://github.com/o/r', 'https://gitlab.com/o/r')).toBe(false);
+    expect(sameRepoUrl('/srv/repo.git', '/srv/repo.git')).toBe(false);
+    expect(sameRepoUrl(null, null)).toBe(false);
+  });
+});
+
+describe('projectIdentity with the origin remote', () => {
+  it('adds the canonical repoUrl; omits it without an origin or with a local one', () => {
+    const run = () => '/w/foo/.git\n/w/foo\n';
+    expect(projectIdentity('/w/foo', run, () => 'git@github.com:Mazek27/AgentWorkingManager.git\n')).toEqual({
+      name: 'foo',
+      rootPath: '/w/foo',
+      repoUrl: 'https://github.com/Mazek27/AgentWorkingManager',
+    });
+    expect(projectIdentity('/w/foo', run, () => '')).toEqual({ name: 'foo', rootPath: '/w/foo' });
+    expect(projectIdentity('/w/foo', run, () => '/srv/repo.git')).toEqual({ name: 'foo', rootPath: '/w/foo' });
+  });
+
+  it('findProject: repoUrl match wins over a name match; falls back to name', () => {
+    const list = [
+      { id: 'byName', name: 'foo', rootPath: null },
+      { id: 'byUrl', name: 'AgentWorkingManager', rootPath: null, repoUrl: 'https://github.com/mazek27/agentworkingmanager' },
+    ];
+    const identity = { name: 'foo', rootPath: '/w/foo', repoUrl: 'https://github.com/Mazek27/AgentWorkingManager' };
+    expect(findProject(list, identity, '/w/foo').id).toBe('byUrl');
+    expect(findProject(list, { ...identity, repoUrl: 'https://github.com/o/other' }, '/w/foo').id).toBe('byName');
+    expect(findProject(list, { name: 'foo', rootPath: '/w/foo' }, '/w/foo').id).toBe('byName');
+  });
+
+  it('findProject: a .claude/awm.json override matches by name only, ignoring repoUrl', () => {
+    const list = [{ id: 'byUrl', name: 'AgentWorkingManager', rootPath: null, repoUrl: 'https://github.com/o/r' }];
+    const override = { name: 'custom', rootPath: '/w/foo', repoUrl: 'https://github.com/o/r', fromSettings: true };
+    expect(findProject(list, override, '/w/foo')).toBeUndefined();
+  });
+
+  it.skipIf(!HAS_GIT)('gitOriginUrl reads the origin remote of a real repo; "" without one', () => {
+    const { base, repo } = repoWithWorktree();
+    try {
+      expect(gitOriginUrl(repo)).toBe('');
+      execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'git@github.com:o/r.git'], { stdio: 'pipe' });
+      expect(gitOriginUrl(repo)).toBe('git@github.com:o/r.git');
+      expect(projectIdentity(repo).repoUrl).toBe('https://github.com/o/r');
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!HAS_GIT)('session-start: a checkout under another folder name registers to the project with the same origin', async () => {
+    const { base, repo } = repoWithWorktree();
+    try {
+      execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/Mazek27/AgentWorkingManager.git'], { stdio: 'pipe' });
+      routes['GET /api/projects'] = () => [
+        200,
+        [
+          { id: 'pMain', name: 'AgentWorkingManager', rootPath: null, repoUrl: 'https://github.com/Mazek27/AgentWorkingManager' },
+          { id: 'pFolder', name: 'MainRepo', rootPath: null },
+        ],
+      ];
+      routes['POST /api/agents/register'] = () => [200, regResult({ projectId: 'pMain', projectName: 'AgentWorkingManager' })];
+      routes['GET /api/projects/pMain/tasks'] = () => [200, []];
+      const { json } = await runHook('session-start.mjs', { session_id: 'sorig1', cwd: repo });
+      const reg = requests.find((r) => r.url === '/api/agents/register');
+      expect(reg.body.project).toBe('AgentWorkingManager');
+      expect(reg.body.repoUrl).toBe('https://github.com/Mazek27/AgentWorkingManager');
+      expect(json.hookSpecificOutput.additionalContext.split('\n')[0]).toBe(
+        `AWM task board (${fakeUrl}) — project "AgentWorkingManager" (projectId pMain) (matched by origin remote; folder "MainRepo")`,
+      );
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
@@ -4037,6 +4156,116 @@ describe('subagent-lifecycle', () => {
     });
   });
 
+  describe('delegate agent types and separate sessions', () => {
+    const PHRASE = 'named on the "AWM-Delegate:" line at the top of your prompt';
+    const registerBodies = () => requests.filter((r) => r.url === '/api/agents/register').map((r) => r.body);
+    const mapping = (sid, id) => JSON.parse(readFileSync(join(awmHome, 'sessions', `${sid}.subagents`, `${id}.json`), 'utf8'));
+    const regOk = () => {
+      routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
+    };
+
+    it('an awm:implementer start with no pending call creates no stray subtask and reads its task from the marker line', async () => {
+      writeState('dg1', parentState);
+      startRoutes();
+      regOk();
+      const res = await start('dg1', SUB, 'awm:implementer');
+      expect(requests.some((r) => r.url === '/api/tasks/t1/subtasks')).toBe(false);
+      const bodies = registerBodies();
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0].role).toBe('implementer');
+      const ctx = res.json.hookSpecificOutput.additionalContext;
+      expect(ctx).toContain('registered on the AWM board');
+      expect(ctx).toContain(PHRASE);
+      expect(ctx).not.toContain('Your step is subtask');
+      const m = mapping('dg1', SUB);
+      expect(m.unbound).toBe(true);
+      expect(m.taskId).toBeNull();
+      expect(m.subtaskId).toBeNull();
+      expect('verified' in m).toBe(false);
+    });
+
+    it('an awm:orchestrator start in a session without current task / agent still registers and gets the context', async () => {
+      writeState('dg2', {});
+      regOk();
+      const res = await start('dg2', SUB, 'awm:orchestrator');
+      expect(requests.some((r) => r.url.endsWith('/subtasks'))).toBe(false);
+      expect(registerBodies()).toHaveLength(1);
+      expect(res.json.hookSpecificOutput.additionalContext).toContain(PHRASE);
+      expect(mapping('dg2', SUB).unbound).toBe(true);
+    });
+
+    it('an awm:implementer start never claims an unmarked Explore call; the Explore start keeps its own title', async () => {
+      writeState('dg3', parentState);
+      startRoutes();
+      regOk();
+      await preTool('dg3', 'toolu_x', { prompt: 'Look around', description: 'Find the code', subagent_type: 'Explore' });
+      const res = await start('dg3', 'agent-impl1', 'awm:implementer');
+      expect(res.json.hookSpecificOutput.additionalContext).toContain(PHRASE);
+      expect(existsSync(pendingPath('dg3', 'toolu_x'))).toBe(true);
+      expect(requests.some((r) => r.url === '/api/tasks/t1/subtasks')).toBe(false);
+      await start('dg3', 'agent-exp1', 'Explore');
+      const post = requests.find((r) => r.url === '/api/tasks/t1/subtasks');
+      expect(post.body.titles[0]).toContain('Look around');
+      expect(existsSync(pendingPath('dg3', 'toolu_x'))).toBe(false);
+    });
+
+    it('an Explore start with no pending call still creates a Subagent (Explore) subtask', async () => {
+      writeState('dg4', parentState);
+      startRoutes();
+      regOk();
+      await start('dg4', SUB, 'Explore');
+      const post = requests.find((r) => r.url === '/api/tasks/t1/subtasks');
+      expect(post.body.titles).toEqual(['Subagent (Explore)']);
+      expect(mapping('dg4', SUB).unbound).toBeUndefined();
+    });
+
+    it('two sessions starting at once each get their own delegated task', async () => {
+      writeState('sa', { ...parentState, agentName: 'claude-code-sa0001' });
+      writeState('sb', { ...parentState, agentName: 'claude-code-sb0001' });
+      startRoutes();
+      regOk();
+      await preTool('sa', 'toolu_a', { prompt: 'AWM-Delegate: task=tA role=implementer\nA', description: 'a', subagent_type: 'awm:implementer' });
+      await preTool('sb', 'toolu_b', { prompt: 'AWM-Delegate: task=tB role=implementer\nB', description: 'b', subagent_type: 'awm:implementer' });
+      const [ra, rb] = await Promise.all([start('sa', 'agent-sa1', 'awm:implementer'), start('sb', 'agent-sb1', 'awm:implementer')]);
+      const ca = ra.json.hookSpecificOutput.additionalContext;
+      const cb = rb.json.hookSpecificOutput.additionalContext;
+      expect(ca).toContain('Your AWM task is #tA');
+      expect(ca).not.toContain('#tB');
+      expect(cb).toContain('Your AWM task is #tB');
+      expect(cb).not.toContain('#tA');
+      expect(mapping('sa', 'agent-sa1').taskId).toBe('tA');
+      expect(mapping('sb', 'agent-sb1').taskId).toBe('tB');
+      for (const sid of ['sa', 'sb']) {
+        expect(readdirSync(join(awmHome, 'sessions', `${sid}.pending`)).filter((f) => f.endsWith('.json'))).toEqual([]);
+      }
+      expect(existsSync(pendingPath('sa', 'toolu_b'))).toBe(false);
+      expect(existsSync(pendingPath('sb', 'toolu_a'))).toBe(false);
+    });
+
+    it('a regular subagent spawned inside a mapped subagent becomes a step of the spawner\'s task, not the session\'s', async () => {
+      writeState('dg5', parentState);
+      startRoutes();
+      routes['POST /api/tasks/t9/subtasks'] = (body) => [201, [{ id: 'st9', taskId: 't9', title: body.titles[0], status: 'todo' }]];
+      routes['PATCH /api/subtasks/st9'] = () => [200, { id: 'st9', taskId: 't9', status: 'in_progress' }];
+      // The spawner: an implementer bound to its own delegated task t9 with its own AWM agent.
+      writeSubagent('dg5', 'aimpl0001', { agentId: 'a9', agentName: 'claude-code-sa0001/sub-aimpl000', taskId: 't9', subtaskId: null, delegated: true, verified: true });
+      // Meta not written yet at SubagentStart: the caller recorded with the Agent call names the spawner.
+      await preTool('dg5', 'toolu_e', { prompt: 'Find the callers of foo', description: 'd', subagent_type: 'Explore' }, { agent_id: 'aimpl0001' });
+      const res = await start('dg5', 'agent-exp5', 'Explore');
+      expect(requests.some((r) => r.url === '/api/tasks/t1/subtasks')).toBe(false);
+      const post = requests.find((r) => r.url === '/api/tasks/t9/subtasks');
+      expect(post.body.titles).toEqual(['Find the callers of foo']);
+      expect(post.headers['x-awm-agent-id']).toBe('a9');
+      expect(res.json.hookSpecificOutput.additionalContext).toContain('of task #t9');
+      expect(mapping('dg5', 'agent-exp5')).toMatchObject({ taskId: 't9', subtaskId: 'st9' });
+
+      // A spawner without a mapping (or a top-level call): the session's current task, as before.
+      await preTool('dg5', 'toolu_f', { prompt: 'Look elsewhere', description: 'd', subagent_type: 'Explore' }, { agent_id: 'aunknown9' });
+      await start('dg5', 'agent-exp6', 'Explore');
+      expect(requests.find((r) => r.url === '/api/tasks/t1/subtasks').body.titles).toEqual(['Look elsewhere']);
+    });
+  });
+
   it('a tool-less agent type (claude-code-guide) gets its subtask but no registration and no AWM context', async () => {
     writeState('tl1', parentState);
     startRoutes();
@@ -4079,6 +4308,32 @@ describe('subagent-lifecycle', () => {
     const bare = await start('li2', SUB, 'Inbox-Digest');
     expect(requests).toHaveLength(0);
     expect(bare.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a1');
+  });
+
+  it('light agent spawned by a mapped subagent (meta parentAgentId): told to use that subagent\'s agentId, not the session\'s', async () => {
+    writeState('li3', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0003' });
+    // The spawning subagent (an orchestrator on its own delegated task) has its own AWM agent.
+    writeSubagent('li3', 'aparent01', { agentId: 'a2', agentName: 'claude-code-li0003/sub-aparent0', taskId: 't2', subtaskId: null, delegated: true, verified: true });
+    const transcript = writeSubagentMeta('li3', 'adigest01', { agentType: 'awm:inbox-digest', toolUseId: 'toolu_n', parentAgentId: 'aparent01', spawnDepth: 2 });
+    const res = await runHook('subagent-lifecycle.mjs', { session_id: 'li3', hook_event_name: 'SubagentStart', agent_id: 'adigest01', agent_type: 'awm:inbox-digest', transcript_path: transcript });
+    expect(requests).toHaveLength(0);
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('as your parent agent "claude-code-li0003/sub-aparent0": pass its agentId a2 (projectId p1) to every AWM call');
+    expect(existsSync(join(awmHome, 'sessions', 'li3.subagents', 'adigest01.json'))).toBe(false);
+
+    // An unmapped parent (or a top-level spawn without parentAgentId): the session's agent, as before.
+    writeState('li4', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0004' });
+    const t4 = writeSubagentMeta('li4', 'adigest02', { agentType: 'awm:inbox-digest', toolUseId: 'toolu_m', parentAgentId: 'aunknown1', spawnDepth: 2 });
+    const res4 = await runHook('subagent-lifecycle.mjs', { session_id: 'li4', hook_event_name: 'SubagentStart', agent_id: 'adigest02', agent_type: 'awm:inbox-digest', transcript_path: t4 });
+    expect(res4.json.hookSpecificOutput.additionalContext).toContain('as your parent agent "claude-code-li0004": pass its agentId a1');
+
+    // No meta yet (Claude Code writes it after SubagentStart): the caller's agent_id recorded with the Agent call.
+    writeState('li5', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0005' });
+    writeSubagent('li5', 'aparent05', { agentId: 'a5', agentName: 'claude-code-li0005/sub-aparent0', taskId: 't5', subtaskId: null, delegated: true, verified: true });
+    await preTool('li5', 'toolu_c', { prompt: 'Digest the inbox', description: 'd', subagent_type: 'awm:inbox-digest' }, { agent_id: 'aparent05' });
+    expect(JSON.parse(readFileSync(pendingPath('li5', 'toolu_c'), 'utf8')).callerAgentId).toBe('aparent05');
+    const res5 = await start('li5', 'adigest05', 'awm:inbox-digest');
+    expect(requests).toHaveLength(0);
+    expect(res5.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a5 (projectId p1)');
   });
 
   it('light agent awm:board-review: no subtask, no registration, told to act as the parent agent', async () => {
@@ -5523,6 +5778,33 @@ describe('test-result', () => {
     const other = await ran('tr31', 'pnpm test', testOutput('vitest-green.txt'), { agent_id: 'agent-x', agent_type: 'awm:inbox-digest' });
     expect(other.stdout).toBe('');
     expect(readState('tr31').lastTestRun).toBeUndefined();
+  });
+
+  it('inside awm:test-runner spawned by a mapped subagent (meta parentAgentId): attributed to that subagent\'s task, not the session\'s', async () => {
+    writeState('tr40', { agentId: 'a1', projectId: 'p1', taskId: 't0' });
+    writeSubagent('tr40', 'aorch0001', { agentId: 'a2', agentName: 'n', taskId: 't1', subtaskId: null, delegated: true, verified: true });
+    const transcript = writeSubagentMeta('tr40', 'atr000001', { agentType: 'awm:test-runner', parentAgentId: 'aorch0001', spawnDepth: 2 });
+    serve({ subtasks: steps });
+    const extra = { agent_id: 'atr000001', agent_type: 'awm:test-runner', transcript_path: transcript };
+    const res = await ran('tr40', 'pnpm test', testOutput('vitest-green.txt'), extra);
+    expect(notes()).toHaveLength(1);
+    expect(notes()[0].body).toEqual({ text: VITEST_GREEN_SUMMARY, subtaskId: 's2' });
+    expect(notes()[0].headers['x-awm-agent-id']).toBe('a2');
+    const s = readState('tr40');
+    expect(s.lastTestRun).toMatchObject({ taskId: 't1', ok: true });
+    expect(s.dodEvidence.t1.itemIds).toEqual(['d1', 'd5']);
+    expect(res.stdout).toContain('AWM: tests green');
+
+    // A parent working on a subtask: the note goes to that subtask as the parent; no session state.
+    requests.length = 0;
+    writeState('tr41', { agentId: 'a1', projectId: 'p1', taskId: 't0' });
+    writeSubagent('tr41', 'aimpl0001', { agentId: 'a3', agentName: 'n', taskId: 't1', subtaskId: 's3', delegated: true, verified: true });
+    const t41 = writeSubagentMeta('tr41', 'atr000002', { agentType: 'awm:test-runner', parentAgentId: 'aimpl0001', spawnDepth: 2 });
+    const sub = await ran('tr41', 'pnpm test', testOutput('vitest-green.txt'), { agent_id: 'atr000002', agent_type: 'awm:test-runner', transcript_path: t41 });
+    expect(notes()[0].body).toEqual({ text: VITEST_GREEN_SUMMARY, subtaskId: 's3' });
+    expect(notes()[0].headers['x-awm-agent-id']).toBe('a3');
+    expect(readState('tr41').lastTestRun).toBeUndefined();
+    expect(sub.stdout).toBe('');
   });
 
   it('inside a known subagent: the note only, to its subtask as the subagent; no session state, no DoD context', async () => {

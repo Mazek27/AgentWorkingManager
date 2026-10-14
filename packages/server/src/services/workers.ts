@@ -177,6 +177,7 @@ export function createWorkersService(
           project: byId?.name ?? input.project,
           role: 'implementer',
           ...(input.rootPath !== undefined ? { rootPath: input.rootPath } : {}),
+          ...(input.repoUrl !== undefined ? { repoUrl: input.repoUrl } : {}),
           ...(input.protocolVersion !== undefined ? { protocolVersion: input.protocolVersion } : {}),
         });
         const { agent, project } = reg;
