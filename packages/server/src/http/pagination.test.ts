@@ -406,7 +406,7 @@ describe('activity cursors', () => {
 });
 
 describe('GET /api/projects/:id/milestones/page', () => {
-  it('pages /milestones (same order, task counts) with limit / offset and total', async () => {
+  it('pages /milestones (same order without completed ones, task counts) with limit / offset and total', async () => {
     const p = project();
     const names = ['m10', 'Beta', 'alpha', 'Gamma', 'm1', 'delta', 'Zeta', 'eta', 'theta', 'iota', 'kappa', 'lambda'];
     for (const name of names) services.milestones.create(p.id, { name });
@@ -432,6 +432,21 @@ describe('GET /api/projects/:id/milestones/page', () => {
       expect((await get(`/api/projects/${p.id}/milestones/page${qs}`)).status, qs).toBe(400);
     }
     expect((await get('/api/projects/nope/milestones/page')).status).toBe(404);
+  });
+
+  it('lists completed milestones (all tasks done) last, by name within each group', async () => {
+    const p = project();
+    for (const name of ['alpha', 'Beta', 'gamma', 'delta']) services.milestones.create(p.id, { name });
+    const id = (name: string) => services.milestones.mustGetByName(p.id, name).id;
+    services.tasks.create({ projectId: p.id, title: 'A', milestoneId: id('alpha'), status: 'done' });
+    services.tasks.create({ projectId: p.id, title: 'B', milestoneId: id('Beta'), status: 'done' });
+    services.tasks.create({ projectId: p.id, title: 'G', milestoneId: id('gamma'), status: 'done' });
+    services.tasks.create({ projectId: p.id, title: 'G2', milestoneId: id('gamma') });
+
+    const page = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page`));
+    expect(page.items.map((m) => m.name)).toEqual(['delta', 'gamma', 'alpha', 'Beta']);
+    const second = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page?limit=2&offset=2`));
+    expect(second).toMatchObject({ total: 4, items: [{ name: 'alpha' }, { name: 'Beta' }] });
   });
 
   it('carries the forecast summary of due-dated milestones with open work, null otherwise', async () => {
