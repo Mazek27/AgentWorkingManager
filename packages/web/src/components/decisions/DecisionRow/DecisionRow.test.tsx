@@ -114,6 +114,11 @@ describe('DecisionRow chips', () => {
     expect(html).toContain('>For</button>');
     expect(html).toContain('>Against</button>');
     expect(html).toContain('aria-pressed="true"');
+    // The chip opens the voters popover; the toggles are ghost buttons.
+    expect(html).toContain('aria-label="Show voters: 3 for · 1 against"');
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toMatch(/<button type="button" class="[^"]*aria-pressed:font-semibold[^"]*" aria-pressed="true">For<\/button>/);
+    expect(html).not.toMatch(/border-line-input[^"]*" aria-pressed/);
     const needed = renderStatic(
       <ul>
         <DecisionRow decision={dec(2, 'proposed')} now={NOW} actions={noop} />
