@@ -531,7 +531,7 @@ export function queryTasks(
 
 /**
  * `view=graph` items (`TaskGraphNode`, CONTRACT "Task list items") matching `where`, in `order` like queryTasks: one
- * lean select (key, effective parent and `orphaned` in SQL) plus the `blockedBy` and open-question maps; none of the
+ * lean select (key, effective parent, `orphaned` and `hasHandoff` in SQL) plus the `blockedBy` and open-question maps; none of the
  * list enrichment (counts, labels, fields, actual time, PR rollup) runs.
  */
 export function queryTaskGraph(db: Db, where: SQL | undefined, order: 'board' | 'deleted' = 'board'): TaskGraphNode[] {
@@ -547,6 +547,7 @@ export function queryTaskGraph(db: Db, where: SQL | undefined, order: 'board' | 
       milestoneId: tasks.milestoneId,
       parentId: liveParent.id,
       orphaned: sql<number>`CASE WHEN ${orphanedTask} THEN 1 ELSE 0 END`,
+      hasHandoff: sql<boolean>`(${tasks.summary} IS NOT NULL)`.mapWith(Boolean),
     })
     .from(tasks)
     .leftJoin(liveParent, liveParentJoin)
@@ -570,6 +571,7 @@ export function queryTaskGraph(db: Db, where: SQL | undefined, order: 'board' | 
     parentId: r.parentId ?? null,
     openQuestions: open.get(r.id) ?? 0,
     orphaned: Number(r.orphaned) === 1,
+    hasHandoff: r.hasHandoff,
   }));
 }
 

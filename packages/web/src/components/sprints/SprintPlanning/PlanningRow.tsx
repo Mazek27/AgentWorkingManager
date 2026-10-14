@@ -45,7 +45,7 @@ export function PlanningRow({ task, panel, selected, onToggle, onMove, disabled 
       </DragHandleProvider>
       <Link to={taskHref(task)} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 truncate text-sm font-medium text-fg">{task.title}</span>
-        {/* TaskChips order: Alert, Priority, (State), Data, Meta */}
+        {/* TaskChips order: Alert, Priority, State, Data, Meta */}
         {task.estimate == null && <UnestimatedChip />}
         <PriorityBadge priority={task.priority} />
         <StatusBadge status={task.status} />

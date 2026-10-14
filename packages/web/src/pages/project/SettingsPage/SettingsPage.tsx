@@ -68,7 +68,7 @@ export function SettingsPage() {
         <LazyMount id="board-review" force={target === 'board-review'}><BoardReviewSection project={project} /></LazyMount>
         <LazyMount id="github" force={target === 'github'}><GithubSection project={project} /></LazyMount>
         <LazyMount id="pull-requests" force={target === 'pull-requests'}><PrMergeSection project={project} /></LazyMount>
-        <LazyMount id="data" force={target === 'data' || target === 'export'}><DataSection project={project} /></LazyMount>
+        <LazyMount id="data" force={target === 'data' || target === 'export' || target === 'import-remote'}><DataSection project={project} /></LazyMount>
       </div>
     </div>
   );
