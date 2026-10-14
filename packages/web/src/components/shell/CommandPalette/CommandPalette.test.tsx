@@ -106,6 +106,7 @@ describe('PaletteResults alerts and agent rows', () => {
     expect(html).toContain('aria-label="Agents"');
     expect(html).toContain(`id="${optionId('agent:a1')}" role="option" aria-selected="true" aria-label="claude-code-cc0d5a"`);
     expect(html).toContain('>Live</span>');
+    expect(html).toContain('viewBox="0 0 12 12"');
   });
 });
 

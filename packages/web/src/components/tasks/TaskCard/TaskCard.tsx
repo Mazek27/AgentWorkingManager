@@ -77,7 +77,7 @@ export function TaskCard({
         {/* Hidden until the card is hovered or the handle focused (always shown below md: no hover on touch); absolutely placed in the key row. */}
         <DragHandle
           className={cn(
-            'absolute top-2 z-10 py-0.5 text-dot-idle opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-md:px-2 max-md:py-1 max-md:opacity-100',
+            'absolute top-2 z-10 py-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-md:px-2 max-md:py-1 max-md:opacity-100',
             isNarrow ? 'right-24' : task.assignedAgent ? 'right-9' : 'right-2',
           )}
           tip="Drag to move (or focus, press Space, then the arrow keys)"
