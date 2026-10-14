@@ -41,7 +41,7 @@ export function KanbanItem({
     <div ref={setNodeRef} style={style} data-task-id={id} onKeyDown={onKeyDown} className={isDragging ? 'opacity-50' : undefined}>
       <DragHandleProvider value={disabled ? null : { attributes, listeners, setActivatorNodeRef }}>
         {/* A running worker: an accent ring around the card (the phase pill stays under it). */}
-        <div className={cn('rounded-board', workerRun && 'ring-2 ring-accent-glow')}>{children}</div>
+        <div className={cn('rounded-board', workerRun && 'ring-2 ring-accent/60')}>{children}</div>
       </DragHandleProvider>
       {workerRun && <CardWorkerChip run={workerRun} />}
     </div>
