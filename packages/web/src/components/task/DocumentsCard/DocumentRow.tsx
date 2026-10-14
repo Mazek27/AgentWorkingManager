@@ -6,7 +6,9 @@ import { Badge } from '@/components/ui/Badge';
 import { Button, buttonVariants } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
 import { formatBytes } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { DocumentPreview } from './DocumentPreview';
+import { SupersededBadge } from './SupersededBadge';
 
 /** `v3 · 12 KB · alice` (author "You" when uploaded without an agent). */
 export function documentMetaText(doc: Pick<DocumentMeta, 'version' | 'size' | 'agentName' | 'userName'>): string {
@@ -20,6 +22,21 @@ export function documentType(name: string): string {
 }
 
 /**
+ * Ids of the documents a newer upload of the same name replaced. Names are unique per target (the task or one
+ * subtask), so a re-upload to the same target is a new version of one row; the same name attached to another target
+ * is a second row, and of those only the newest upload (`updatedAt`, then `version`) is current. The rest are
+ * superseded.
+ */
+export function supersededDocumentIds(docs: Pick<DocumentMeta, 'id' | 'name' | 'version' | 'updatedAt'>[]): Set<string> {
+  const newest = new Map<string, (typeof docs)[number]>();
+  for (const d of docs) {
+    const cur = newest.get(d.name);
+    if (!cur || d.updatedAt > cur.updatedAt || (d.updatedAt === cur.updatedAt && d.version > cur.version)) newest.set(d.name, d);
+  }
+  return new Set(docs.filter((d) => newest.get(d.name) !== d).map((d) => d.id));
+}
+
+/**
  * One document of the Documents card: the name (toggles the preview), version / size / author / age, the subtask it
  * belongs to, and Preview / Download / Delete. The preview shows the current version, or the one picked in it.
  */
@@ -28,6 +45,7 @@ export function DocumentRow({
   on,
   now,
   readOnly,
+  superseded = false,
   onDelete,
 }: {
   doc: DocumentMeta;
@@ -35,6 +53,8 @@ export function DocumentRow({
   on?: string;
   now: number;
   readOnly: boolean;
+  /** A newer upload of the same name is attached elsewhere on the task: greyed out with a muted Meta chip. */
+  superseded?: boolean;
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -46,11 +66,11 @@ export function DocumentRow({
   return (
     <li>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-[11px]">
-        <div className="min-w-0 flex-1">
+        <div className={cn('min-w-0 flex-1', superseded && 'opacity-70')}>
           <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="break-all text-left font-mono text-[13px] text-fg hover:underline"
+            className={cn('break-all text-left font-mono text-[13px] hover:underline', superseded ? 'text-muted' : 'text-fg')}
             aria-expanded={open}
             aria-controls={previewId}
             onClick={() => setOpen((v) => !v)}
@@ -58,6 +78,7 @@ export function DocumentRow({
             {doc.name}
           </button>
           <Badge tone="neutral">{documentType(doc.name)}</Badge>
+          {superseded && <SupersededBadge tip={`A newer upload of ${doc.name} is attached to this task`} />}
           <Badge tone="neutral" mono ring>
             v{doc.version} · {formatBytes(doc.size)}
           </Badge>
