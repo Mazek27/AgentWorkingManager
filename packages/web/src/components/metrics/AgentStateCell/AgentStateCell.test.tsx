@@ -11,6 +11,14 @@ describe('AgentStateCell', () => {
     expect(html).toContain('rounded-full');
   });
 
+  it('draws a removed agent as a grey gone', () => {
+    const html = renderStatic(<AgentStateCell state="gone" />);
+    expect(html).toContain('data-state="gone"');
+    expect(html).toContain('gone</span>');
+    expect(html).toContain('text-muted');
+    expect(html).toContain('bg-dot-idle');
+  });
+
   it('is empty without a state', () => {
     const html = renderStatic(<AgentStateCell state={null} />);
     expect(html).toContain('w-[62px]');

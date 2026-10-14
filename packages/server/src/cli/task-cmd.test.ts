@@ -12,7 +12,7 @@ import { createServices, type Services } from '../services/index.js';
 import { type CliContext, CliError, createApi, resolveBaseUrl, resolveToken } from './client.js';
 import { pickProject, resolveProject, resolveTask } from './resolve.js';
 import { runStatus } from './status-cmd.js';
-import { inferImportSource, runCliCommand, taskClaim, taskDone, taskImport, taskList, taskNote, taskRelease, taskShow } from './task-cmd.js';
+import { inferImportSource, runCliCommand, taskClaim, taskDone, taskImport, taskList, taskMigrate, taskNote, taskRelease, taskShow } from './task-cmd.js';
 
 let app: Hono;
 let services: Services;
@@ -555,5 +555,99 @@ describe('API token', () => {
     expect(await runCliCommand(flag.ctx, () => taskList(flag.ctx, { token: TOKEN }))).toBe(0);
     expect(await runStatus(flag.ctx, { token: TOKEN })).toBe(0);
     expect(flag.out()).toContain('awm demo:');
+  });
+});
+
+describe('awm task import: migration flags', () => {
+  it('--preserve-timestamps and --map-assignees go into the import options', async () => {
+    const { project } = seed();
+    const dir = mkdtempSync(join(tmpdir(), 'awm-import-'));
+    try {
+      const path = join(dir, 'tasks.csv');
+      writeFileSync(path, 'title,status,created_at,completed_at\nOld one,done,2026-01-01T00:00:00.000Z,2026-01-02T00:00:00.000Z\n');
+      const c = cli({ cwd: '/work/demo' });
+      expect(await runCliCommand(c.ctx, () => taskImport(c.ctx, path, { preserveTimestamps: true, mapAssignees: true }))).toBe(0);
+      const real = sent.filter((r) => r.path.endsWith('/import')).at(-1)!.body as { options: Record<string, unknown> };
+      expect(real.options).toMatchObject({ preserveTimestamps: true, mapAssignees: true });
+      const t = services.tasks.list(project.id, { includeDone: true }).find((x) => x.title === 'Old one')!;
+      expect(t.createdAt).toBe('2026-01-01T00:00:00.000Z');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('awm task migrate', () => {
+  /** The "remote" AWM is this app too: the server's remote fetch loops back into `app.request`. */
+  beforeEach(() => {
+    close();
+    const { sqlite, db } = openDb(':memory:');
+    const bus = new EventBus();
+    const remoteFetch: typeof fetch = async (input, init) => {
+      const u = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      const headers = new Headers(init?.headers);
+      headers.set('host', 'localhost:4000');
+      sent.push({ method: 'GET', path: `remote:${u.pathname}${u.search}`, agent: null, body: headers.get('authorization') });
+      return app.request(u.pathname + u.search, { ...init, headers });
+    };
+    services = createServices(db, bus, { remoteImport: { fetch: remoteFetch } });
+    app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+    close = () => sqlite.close();
+  });
+
+  it('previews, then migrates the remote project into the current one; flags become the request', async () => {
+    const { project } = seed();
+    const source = services.projects.create({ name: 'Source Board', rootPath: '/work/source' });
+    services.tasks.create({ projectId: source.id, title: 'From afar', status: 'done' });
+    services.tasks.create({ projectId: source.id, title: 'Still open', subtasks: ['s1'] });
+    const c = cli({ cwd: '/work/demo', env: { AWM_REMOTE_TOKEN: 'remote-secret-token' } });
+    const code = await runCliCommand(c.ctx, () =>
+      taskMigrate(c.ctx, 'http://10.0.0.9:4000/', 'source board', { preserveTimestamps: true, mapAssignees: true, scope: 'all', archived: false, documents: false }),
+    );
+    expect(code).toBe(0);
+    expect(c.out()).toContain(`pulled "Source Board" (${source.id}) from http://10.0.0.9:4000`);
+    expect(c.out()).toContain('preview awm-json into demo: 2 rows, 2 tasks, 1 subtask');
+    expect(c.out()).toContain('migrated 2 tasks, 1 subtask into demo (0 new labels, 0 new milestones)');
+    expect(services.tasks.list(project.id, { includeDone: true }).map((t) => t.title)).toEqual(expect.arrayContaining(['From afar', 'Still open']));
+    const posts = sent.filter((r) => r.path.endsWith('/import/remote'));
+    expect(posts.map((r) => (r.body as { dryRun: boolean }).dryRun)).toEqual([true, false]);
+    expect(posts[0]!.body).toEqual({
+      url: 'http://10.0.0.9:4000/',
+      token: 'remote-secret-token',
+      project: 'source board',
+      dryRun: true,
+      options: { preserveTimestamps: true, mapAssignees: true },
+      scope: 'all',
+      includeArchived: false,
+      documents: false,
+    });
+    // The server sent the remote token, not the CLI's own.
+    expect(sent.filter((r) => r.path.startsWith('remote:')).every((r) => r.body === 'Bearer remote-secret-token')).toBe(true);
+    expect(sent.some((r) => r.path.startsWith('remote:/api/projects/') && r.path.includes('/export/tasks?format=json&scope=all&includeArchived=false&documents=false'))).toBe(true);
+  });
+
+  it('--dry-run stops after the preview; a server error (unknown remote project) exits 1', async () => {
+    seed();
+    services.projects.create({ name: 'Source Board', rootPath: '/work/source' });
+    const c = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(c.ctx, () => taskMigrate(c.ctx, 'http://10.0.0.9:4000', 'Source Board', { dryRun: true }))).toBe(0);
+    expect(c.out()).toContain('dry run: nothing written');
+    expect(sent.filter((r) => r.path.endsWith('/import/remote'))).toHaveLength(1);
+    const bad = cli({ cwd: '/work/demo' });
+    expect(await runCliCommand(bad.ctx, () => taskMigrate(bad.ctx, 'http://10.0.0.9:4000', 'nope', {}))).toBe(1);
+    expect(bad.err()).toContain('Remote project not found: "nope"');
+  });
+
+  it('usage errors exit 2 before any request', async () => {
+    seed();
+    for (const [url, project, opts] of [
+      ['not a url', 'x', {}],
+      ['ftp://10.0.0.9', 'x', {}],
+      ['http://10.0.0.9:4000', 'x', { scope: 'closed' }],
+    ] as const) {
+      const c = cli({ cwd: '/work/demo' });
+      expect(await runCliCommand(c.ctx, () => taskMigrate(c.ctx, url, project, opts))).toBe(2);
+    }
+    expect(sent).toEqual([]);
   });
 });

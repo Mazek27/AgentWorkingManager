@@ -7,7 +7,12 @@ import {
   decisionFilterCounts,
   matchesDecisionFilter,
   rejectText,
+  showVoteChip,
   supersessionText,
+  voteChipText,
+  voteNeeded,
+  voteTip,
+  voteTone,
   visibleDecisions,
 } from './decisions';
 
@@ -54,5 +59,25 @@ describe('acceptedDecisionLines', () => {
     const lines = acceptedDecisionLines([dec(1, 'accepted'), dec(2, 'proposed'), dec(3, 'accepted'), dec(4, 'rejected'), dec(5, 'superseded')]);
     expect(lines).toEqual(['ADR-3 Title 3: What we do in two lines', 'ADR-1 Title 1: What we do in two lines']);
     expect(acceptedDecisionLines([])).toEqual([]);
+  });
+});
+
+describe('vote helpers', () => {
+  const votes = (f: number, a: number, mine: 'for' | 'against' | null = null) => ({ votes: { for: f, against: a, mine } });
+  it('formats the chip, tip and tone', () => {
+    expect(voteChipText(dec(1, 'proposed', votes(3, 1)))).toBe('3 / 1');
+    expect(voteTip(dec(1, 'proposed', votes(3, 1)))).toBe('3 for \u00b7 1 against');
+    expect(voteTone(dec(1, 'proposed', votes(3, 1)))).toBe('neutral');
+    expect(voteTone(dec(1, 'proposed', votes(1, 2)))).toBe('amber');
+  });
+  it('needs a vote only on a proposal the viewer has not voted on', () => {
+    expect(voteNeeded(dec(1, 'proposed'))).toBe(true);
+    expect(voteNeeded(dec(1, 'proposed', votes(1, 0, 'for')))).toBe(false);
+    expect(voteNeeded(dec(1, 'accepted'))).toBe(false);
+  });
+  it('hides the chip on decided rows without votes', () => {
+    expect(showVoteChip(dec(1, 'proposed'))).toBe(true);
+    expect(showVoteChip(dec(1, 'accepted'))).toBe(false);
+    expect(showVoteChip(dec(1, 'accepted', votes(2, 0)))).toBe(true);
   });
 });
