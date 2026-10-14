@@ -39,16 +39,18 @@ export function MetricsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <TabBarSlot>
-        <div className="flex flex-wrap items-center gap-2">
+      <TabBarSlot placement="inline-wide">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <SegmentedControl
             aria-label="Metrics window"
+            triggerClassName="py-1 leading-[19px]"
             options={METRICS_RANGES.map((r) => ({ id: r.id, label: r.label, tip: RANGE_TITLES[r.id] }))}
             value={range}
             onChange={setRange}
           />
           <SegmentedControl
             aria-label="Throughput weeks"
+            triggerClassName="py-1 leading-[19px]"
             options={METRICS_WEEKS.map((w) => ({ id: `${w}` as MetricsWeeksParam, label: `${w}w`, tip: `Throughput: last ${w} weeks` }))}
             value={weeks}
             onChange={setWeeks}
