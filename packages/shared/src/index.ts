@@ -6377,6 +6377,13 @@ export const SetProjectDigestInput = z.object({
 });
 export type SetProjectDigestInput = z.infer<typeof SetProjectDigestInput>;
 
+/** Who receives the project digest: its webhook, or a user by email. */
+export const DigestRecipientSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('webhook'), id: Id, name: z.string() }),
+  z.object({ kind: z.literal('user'), id: Id, name: z.string() }),
+]);
+export type DigestRecipient = z.infer<typeof DigestRecipientSchema>;
+
 /** The project's digest schedule (`null` from the API = disabled). */
 export const ProjectDigestSettingsSchema = z.object({
   projectId: Id,
@@ -6392,6 +6399,11 @@ export const ProjectDigestSettingsSchema = z.object({
   consecutiveFailures: z.number().int().nonnegative(),
   lastError: z.string().nullable(),
   lastFailedAt: Timestamp.nullable(),
+  /**
+   * Who gets the digest: the webhook first, then the users who get it by email (none while SMTP is off). Optional so
+   * older servers / clients keep working.
+   */
+  recipients: z.array(DigestRecipientSchema).optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -6788,6 +6800,16 @@ export const SearchQuery = z.object({
 });
 export type SearchQuery = z.infer<typeof SearchQuery>;
 
+/** Assignee of a search hit's task: what the web needs for the orphaned / idle chip (`agentState`). */
+export const SearchHitAgentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  lastSeenAt: z.string(),
+  /** Set when the server marked the agent stale (no call for a while). */
+  staleAt: z.string().nullable(),
+});
+export type SearchHitAgent = z.infer<typeof SearchHitAgentSchema>;
+
 export const SearchHitSchema = z.object({
   kind: SearchKindSchema,
   /** Id of the hit: task / subtask / note entry / message id; the project id for `project_notes`. */
@@ -6820,6 +6842,14 @@ export const SearchHitSchema = z.object({
    * exact key / id hits and on docs without a vector yet.
    */
   cosine: z.number().nullish(),
+  /** Open questions of the hit's task ("needs input"); absent from older servers and on hits without a task. */
+  openQuestions: z.number().int().nonnegative().nullish(),
+  /** The hit's task is orphaned (same rule as `TaskWithCounts.orphaned`); absent from older servers and without a task. */
+  orphaned: z.boolean().nullish(),
+  /** The hit's task due date (`YYYY-MM-DD`); null/absent when it has none, without a task, or from older servers. */
+  dueDate: z.string().nullish(),
+  /** The hit's task assignee; null when unassigned, absent without a task or from older servers. */
+  assignedAgent: SearchHitAgentSchema.nullish(),
 });
 export type SearchHit = z.infer<typeof SearchHitSchema>;
 
