@@ -35,6 +35,8 @@ const buttonCva = cva('', {
       sm: 'min-h-0 px-3 py-1.5',
       /** Inline row actions (`padding 2px 8px; 12px`). */
       xs: 'min-h-0 px-2 py-0.5 text-xs',
+      /** Page-action buttons (New project / New task, mockup V07): 28px tall = 20px line + 2 x 4px padding. */
+      compact: 'min-h-7 px-3 py-1 text-[13px] leading-5',
       /** Page actions: 40px tall (`primary` + `lg` = `btnPrimaryLg`). */
       lg: 'min-h-10 px-4 py-[9px]',
     },
