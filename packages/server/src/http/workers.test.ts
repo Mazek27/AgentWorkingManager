@@ -127,6 +127,21 @@ describe('REST /api/worker-runs and /api/tasks/:id/worker-runs', () => {
     expect((await req(url, 'PATCH', { phase: 'pr' }, agentId)).status).toBe(409);
   });
 
+  it('PATCH exitCode: 409 without an outcome, stored with one; GET /api/workers lists it in recentRuns with taskKey', async () => {
+    const { agentId, task } = await setup();
+    const run = (await (await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)).json()) as WorkerRun;
+    const url = `/api/worker-runs/${run.id}`;
+    expect((await req(url, 'PATCH', { exitCode: 0 }, agentId)).status).toBe(409);
+    expect((await req(url, 'PATCH', { outcome: 'failed', exitCode: 'x' }, agentId)).status).toBe(400);
+    const fin = await req(url, 'PATCH', { outcome: 'failed', exitCode: 2 }, agentId);
+    expect(await fin.json()).toMatchObject({ outcome: 'failed', exitCode: 2 });
+    const list = (await (await req('/api/workers', 'GET')).json()) as Worker[];
+    expect(list[0]!.currentRun).toBeNull();
+    expect(list[0]!.recentRuns).toHaveLength(1);
+    expect(list[0]!.recentRuns[0]).toMatchObject({ id: run.id, exitCode: 2, taskTitle: 'T' });
+    expect(list[0]!.recentRuns[0]!.taskKey).toMatch(/-\d+$/);
+  });
+
   it('GET /api/tasks/:id/worker-runs: newest first; 404 unknown task', async () => {
     const { agentId, task } = await setup();
     const first = (await (await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)).json()) as WorkerRun;
