@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { Label } from '@/components/ui/Label';
-import { capIssues, describeCounts, issueText } from '@/lib/projects/importExport';
+import { assigneesText, capIssues, describeCounts, issueText } from '@/lib/projects/importExport';
 
 const ISSUE_CAP = 10;
 
@@ -52,6 +52,8 @@ export function ImportPreview({
           <span className="text-red-text">Nothing will be imported until the errors below are fixed.</span>
         )}
       </p>
+
+      {(c.assigneesMapped ?? 0) > 0 && <p className="text-[13px] text-fg-body">{assigneesText(c.assigneesMapped ?? 0, result.dryRun)}</p>}
 
       {(c.labelsNew.length > 0 || c.milestonesNew.length > 0) && (
         <div className="space-y-1.5">

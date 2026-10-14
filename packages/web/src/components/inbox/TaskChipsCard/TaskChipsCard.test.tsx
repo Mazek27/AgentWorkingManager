@@ -29,4 +29,10 @@ describe('TaskChipsCard', () => {
     expect(html).toContain('bg-opus-chip');
     expect(html).toContain('bg-sonnet-chip');
   });
+
+  it('reads hasHandoff from the task detail: "no handoff" only on a done task without a handoff summary', () => {
+    const done = (hasHandoff: boolean) => ({ ...task, status: 'done', hasHandoff }) as TaskDetail;
+    expect(renderStatic(<TaskChipsCard task={done(false)} />)).toContain('no handoff');
+    expect(renderStatic(<TaskChipsCard task={done(true)} />)).not.toContain('no handoff');
+  });
 });

@@ -51,10 +51,13 @@ export function SprintsPage() {
 
   return (
     <div className="flex min-w-0 max-w-[860px] flex-col gap-4">
-      <TabBarSlot>
-        <div className="flex flex-wrap items-center gap-2">
-          <SegmentedControl aria-label="Sprints view" options={MODES} value={mode} onChange={setMode} />
-          <Button onClick={edit.openNew}>New sprint</Button>
+      <TabBarSlot placement="inline-wide">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <SegmentedControl aria-label="Sprints view" triggerClassName="py-1 leading-[19px]" options={MODES} value={mode} onChange={setMode} />
+          {/* 33px like the compact segmented control next to it: 2 x 1px border + 2 x 6px padding + 19px line. */}
+          <Button onClick={edit.openNew} className="py-1.5 leading-[19px]">
+            New sprint
+          </Button>
         </div>
       </TabBarSlot>
 

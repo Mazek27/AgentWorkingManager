@@ -19,7 +19,8 @@ const FAKE_DOCKER = `#!/usr/bin/env node
 const fs = require('node:fs');
 const a = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(a) + '\\n');
-if (a[0] === 'info') process.stdout.write(process.env.FAKE_RUNTIMES ?? '{"nvidia":{},"runc":{}}');
+if (a[0] === 'info' && a.includes('{{.DockerRootDir}}')) process.stdout.write(process.env.FAKE_ROOT ?? '/');
+else if (a[0] === 'info') process.stdout.write(process.env.FAKE_RUNTIMES ?? '{"nvidia":{},"runc":{}}');
 else if (a[0] === 'compose' && a.includes('ps')) process.stdout.write(process.env.FAKE_PS ?? '');
 process.exit(0);
 `;
@@ -41,7 +42,7 @@ after(() => {
 function run(args, env = {}) {
   rmSync(logFile, { force: true });
   const e = { ...process.env, PATH: `${join(tmp, 'bin')}${delimiter}${process.env.PATH}`, FAKE_LOG: logFile, ...env };
-  for (const k of ['AWM_LLM_PORT', 'AWM_EMBED_MODEL', 'AWM_PORT']) if (!(k in env)) delete e[k];
+  for (const k of ['AWM_LLM_PORT', 'AWM_EMBED_MODEL', 'AWM_PORT', 'AWM_DEPLOY_MIN_FREE_GB', 'AWM_DEPLOY_WARN_FREE_GB']) if (!(k in env)) delete e[k];
   const r = spawnSync(process.execPath, ['scripts/deploy.mjs', ...args], { cwd: root, env: e, encoding: 'utf8', timeout: 20_000 });
   const calls = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
   const lines = (r.stdout ?? '').split('\n').filter(Boolean);
@@ -135,4 +136,69 @@ test('docker compose config: llm only with --profile gpu', { skip: skip || (!has
   };
   assert.ok(!cfg(false).includes('llm'));
   assert.ok(cfg(true).includes('llm'));
+});
+
+// Disk hygiene: free-space check before a build, prune after a deploy. Huge thresholds force the low-space paths.
+const LOW = { AWM_DEPLOY_WARN_FREE_GB: '1000000', AWM_DEPLOY_MIN_FREE_GB: '1000000' };
+const ROOMY = { AWM_DEPLOY_WARN_FREE_GB: '0', AWM_DEPLOY_MIN_FREE_GB: '0' };
+const pruneLines = (lines) => lines.filter((l) => / (image|builder) prune /.test(l));
+
+test('plain --dry-run reports the free space and prints the post-deploy prune for this project only', { skip }, () => {
+  const r = run(['--dry-run'], ROOMY);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.lines.some((l) => /\[deploy\] disk: [\d.]+ GB free on the /.test(l)), r.stdout);
+  const p = pruneLines(r.dry);
+  assert.ok(p.some((l) => l.includes('docker image prune -f --filter label=com.docker.compose.project=agentworkingmanager')), r.stdout);
+  assert.ok(p.some((l) => l.includes('docker builder prune -f --filter until=168h')), r.stdout);
+  for (const l of r.dry) assert.doesNotMatch(l, /\bsystem prune\b|prune -a|--all/);
+  // the prune comes after the switch-over, never before the new colour is up
+  const up = r.dry.findIndex((l) => l.includes('up -d --no-deps --force-recreate awm-blue'));
+  const firstPrune = r.dry.findIndex((l) => / prune /.test(l));
+  assert.ok(up >= 0 && firstPrune > up, r.stdout);
+});
+
+test('--no-prune skips the post-deploy prune; -p prunes only the test project images', { skip }, () => {
+  const n = run(['--dry-run', '--no-prune'], ROOMY);
+  assert.equal(n.status, 0, n.stderr);
+  assert.deepEqual(pruneLines(n.dry), []);
+  assert.match(n.stdout, /skipping prune \(--no-prune\)/);
+  const t = run(['--dry-run', '-p', 'awm424test'], ROOMY);
+  assert.ok(t.dry.some((l) => l.includes('image prune -f --filter label=com.docker.compose.project=awm424test')), t.stdout);
+  assert.ok(!t.dry.some((l) => l.includes('awm:previous')), t.stdout);
+});
+
+test('low space under --dry-run warns, prints the pre-build prune and "would refuse", exits 0', { skip }, () => {
+  const r = run(['--dry-run'], LOW);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /WARNING: disk: only/);
+  assert.ok(r.dry.some((l) => l.includes('docker builder prune -f --filter until=24h')), r.stdout);
+  assert.match(r.stdout, /\(dry-run\) would refuse to build/);
+  assert.ok(r.dry.some((l) => l.includes('compose build awm-blue')), r.stdout);
+});
+
+test('low space refuses to build, after pruning first; nothing else changes', { skip }, () => {
+  const r = run([], LOW);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /under 1000000 GB \(AWM_DEPLOY_MIN_FREE_GB\).*--skip-disk-check/);
+  assert.ok(r.calls.some((c) => c.join(' ') === 'builder prune -f --filter until=24h'), JSON.stringify(r.calls));
+  assert.ok(r.calls.some((c) => c.join(' ') === 'image prune -f --filter label=com.docker.compose.project=agentworkingmanager'));
+  assert.deepEqual(mutatingCalls(r.calls), []);
+});
+
+test('--skip-disk-check only warns and builds', { skip }, () => {
+  const r = run(['--skip-disk-check'], LOW);
+  assert.match(r.stdout, /building anyway \(--skip-disk-check\)/);
+  assert.ok(r.calls.some((c) => c.includes('build') && c.includes('awm-blue')), JSON.stringify(r.calls));
+});
+
+test('--no-build skips the disk check', { skip }, () => {
+  const r = run(['--dry-run', '--no-build'], LOW);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /disk:|would refuse/);
+});
+
+test('--llm checks the disk before its build too', { skip }, () => {
+  const r = run(['--llm', '--dry-run'], LOW);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /would refuse to build/);
 });
