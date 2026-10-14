@@ -17,7 +17,7 @@ import { useTick } from '@/hooks/useTick';
 import { formatDuration } from '@/lib/format';
 import { modelTier } from '@/lib/tasks/models';
 import { projectHref } from '@/lib/nav/hrefs';
-import { DEFAULT_TIMELINE_RANGE, TIMELINE_RANGES, chartWindow, laneKey, parseTimelineRange, type ActiveSession } from '@/lib/activity/timeline';
+import { DEFAULT_TIMELINE_RANGE, TIMELINE_RANGES, chartWindow, laneKey, parseTimelineRange, settleOpenSessions, type ActiveSession } from '@/lib/activity/timeline';
 
 /**
  * Session timeline tab (CONTRACT "Session timeline"): range control in the tab bar (`1`-`4`), description +
@@ -38,8 +38,14 @@ export function TimelinePage() {
     [tasks.data],
   );
 
-  const data = timeline.data;
-  const win = data ? chartWindow(data, tick) : null;
+  // The 30 s tick slides a live window and grows open bars with the client clock (no refetch: heartbeats only patch
+  // the lanes' lastSeenAt); a bar whose agent stopped being live closes at its lastSeenAt.
+  const win = timeline.data ? chartWindow(timeline.data, tick) : null;
+  const nowMs = win?.nowMs;
+  const data = useMemo(
+    () => (timeline.data && nowMs !== undefined ? settleOpenSessions(timeline.data, nowMs) : timeline.data),
+    [timeline.data, nowMs],
+  );
   const activeLane = active && data ? data.lanes.find((l) => laneKey(l) === active.lane) : undefined;
   const activeSession = active ? activeLane?.sessions.find((s) => s.start === active.session) : undefined;
 

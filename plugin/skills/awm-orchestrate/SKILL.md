@@ -15,8 +15,8 @@ Arguments: `[<milestone>] [--parent <epicId>] [--tasks <id,id,...>] [--max <n>] 
 
 - **Harness cap: 20 concurrent subagents, nested implementers included.** `--max 15` orchestrators leaves room for a few of their implementers; orchestrators that hit the cap do their subtasks themselves. Never raise `--max` above 20.
 - **Launch at most 8 subagents per message.** With more, the plugin's SubagentStart hook can bind a subagent to the wrong task. Every prompt says that the `AWM-Delegate:` line on its first line wins over the task id in the hook context (the script's prompts carry that line).
-- **One merge + deploy at a time.** All orchestrators share one lock (`flock /tmp/awm-merge-deploy.lock`); migration numbers and protocol / plugin versions are taken at merge time from the freshly pulled main branch.
-- **The worktree guard blocks git on the main checkout**, so orchestrators deploy from their own worktree at `origin/main` (`git fetch origin && git checkout --detach origin/main`), never from the main checkout.
+- **One merge + deploy at a time, one lock protocol.** All orchestrators, of every session, share one lock: `flock` on `/tmp/awm-merge-deploy.lock`, held with `awm-lock.mjs` (`acquire` -> merge, deploy, health check -> `release --token`). The lock file is never removed and its existence means nothing (flock leaves an empty file behind): never delete it, never wait for it to vanish, never use a noclobber / mkdir scheme. Mixing the two once let a noclobber user merge while a flock holder held the lock. Migration numbers and protocol / plugin versions are taken at merge time, under the lock, from the freshly pulled main branch.
+- **The worktree guard blocks git on the main checkout**, so orchestrators deploy from their own worktree at `origin/main` (`git fetch origin && git checkout --detach origin/main`), never from the main checkout. It also refuses git (and `flock` with computed arguments) inside `flock ... bash -c '...'`; that is why the lock is held by the detached `awm-lock.mjs` holder and the steps run as plain Bash calls. Never improvise a background holder.
 - **Heartbeats.** An agent silent for 15 minutes is marked stale and its ticket orphaned. Keep your own AWM calls flowing (the status check below), and the brief tells each orchestrator to make an AWM call at least every 10 minutes.
 
 ## Steps
@@ -37,7 +37,7 @@ Arguments: `[<milestone>] [--parent <epicId>] [--tasks <id,id,...>] [--max <n>] 
    node "<dir>/awm-orchestrate.mjs" brief --milestone "<name>" --project "<project>" > "<scratchpad>/brief.md"
    ```
 
-   Fill the `TODO` lines from the repo's `CLAUDE.md` (numbers taken at merge time, the deploy command and health check, other binding rules). Keep the lock, merge, deploy-from-worktree, heartbeat and handoff parts. If you change the brief later, say so in the next progress note: running orchestrators read it only at their start.
+   Fill the `TODO` lines from the repo's `CLAUDE.md` (numbers taken at merge time, the deploy command and health check, other binding rules). Keep the lock (`awm-lock.mjs acquire` / `release`, never a noclobber scheme), merge, deploy-from-worktree, heartbeat and handoff parts. If you change the brief later, say so in the next progress note: running orchestrators read it only at their start.
 
 4. **Launch a wave.**
 
@@ -65,4 +65,5 @@ Arguments: `[<milestone>] [--parent <epicId>] [--tasks <id,id,...>] [--max <n>] 
 
 - Do not touch a ticket while its orchestrator runs: the orchestrator owns its status.
 - Tickets of one scope can still touch the same files; the merge lock serialises the merges and each orchestrator resolves conflicts in its own worktree.
+- The lock, by hand: `node "<dir>/awm-lock.mjs" status` (free, or held by whom and since when), `acquire [--owner <label>] [--wait <sec>] [--ttl <sec>]` (exit 3 = still held, run it again), `release --token <token>` (exit 3 = not held by that token: already released or the ttl ran out). A holder whose orchestrator died frees the lock after its ttl (30 minutes by default); do not delete the lock file to "unstick" it.
 - Small scopes (one or two short tickets) are faster inline or with `/awm:awm-delegate --orchestrator`.

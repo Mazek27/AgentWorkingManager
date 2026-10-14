@@ -1,5 +1,5 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ImportOptions, ImportRequest, ImportResult, ImportSource } from '@awm/shared';
+import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
+import type { ImportOptions, ImportRequest, ImportResult, ImportSource, RemoteImportRequest, RemoteImportResult } from '@awm/shared';
 import { ApiError, apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { download } from '@/lib/browser/download';
@@ -33,13 +33,42 @@ export function useRunImport(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: ImportVars) => post(projectId, { ...v, dryRun: false }),
-    onSuccess: () => {
-      invalidateForEvent(qc, { type: 'task.changed', projectId });
-      invalidateForEvent(qc, { type: 'label.changed', projectId });
-      invalidateForEvent(qc, { type: 'milestone.changed', projectId });
-      invalidateForEvent(qc, { type: 'project.changed', projectId });
-      invalidateForEvent(qc, { type: 'activity.added', projectId });
-    },
+    onSuccess: () => invalidateAfterImport(qc, projectId),
+  });
+}
+
+/** Everything an import can touch (tasks, labels, milestones, projects, overview). */
+function invalidateAfterImport(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'task.changed', projectId });
+  invalidateForEvent(qc, { type: 'label.changed', projectId });
+  invalidateForEvent(qc, { type: 'milestone.changed', projectId });
+  invalidateForEvent(qc, { type: 'project.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
+// ---------------------------------------------------------------------------
+// Remote import (CONTRACT "Export and import" -> "Remote import")
+// ---------------------------------------------------------------------------
+
+/** `RemoteImportRequest` without `dryRun` (the hook sets it). The token is sent per request and never stored. */
+export type RemoteImportVars = Omit<RemoteImportRequest, 'dryRun'>;
+
+const postRemote = (projectId: string, body: RemoteImportRequest) =>
+  apiFetch<RemoteImportResult>(`/api/projects/${encodeURIComponent(projectId)}/import/remote`, { method: 'POST', ...jsonBody(body) });
+
+/** Dry run of a remote import: the server pulls the other board's export and previews the import (rolled back). */
+export function usePreviewRemoteImport(projectId: string) {
+  return useMutation({
+    mutationFn: (v: RemoteImportVars) => postRemote(projectId, { ...v, dryRun: true }),
+  });
+}
+
+/** The real remote import; success refreshes everything an import can touch. */
+export function useRunRemoteImport(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: RemoteImportVars) => postRemote(projectId, { ...v, dryRun: false }),
+    onSuccess: () => invalidateAfterImport(qc, projectId),
   });
 }
 
