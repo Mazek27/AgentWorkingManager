@@ -251,7 +251,11 @@ export function createAgentsService(
     register(input: RegisterAgentInput): RegisterResult {
       const status = protocolStatus(input.protocolVersion);
       const { agent, project } = ctx.mutate(() => {
-        const project = deps.projects.getOrCreateByName(input.project, input.rootPath);
+        const project = deps.projects.resolveProject({
+          name: input.project,
+          ...(input.rootPath ? { rootPath: input.rootPath } : {}),
+          repoUrl: input.repoUrl,
+        });
         const ts = now();
         const existing = db
           .select()
