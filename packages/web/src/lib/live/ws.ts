@@ -31,8 +31,6 @@ export interface WsTransportOptions {
   silenceMs?: number;
   /** Closed with 4401: the server wants a login. The transport stays stopped until `retryNow()`. */
   onUnauthorized(): void;
-  /** A socket closed before its `hello` (`consecutive` counts them since the last `hello`; 4401 is not counted). */
-  onUpgradeFailed?(consecutive: number): void;
 }
 
 /** A `res` answer (CONTRACT "Reads over WebSocket"). */
@@ -78,7 +76,6 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
   /** Stopped by 4401 until `retryNow()` (the `awm:authorized` event). */
   let unauthorized = false;
   let subscription: LiveSubscription = '*';
-  let failedUpgrades = 0;
   let hasConnectedBefore = false;
   // Resume cursor: the last server instance and seq seen.
   let instanceId: string | null = null;
@@ -142,8 +139,6 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
     try {
       ws = new Impl(options.url, [AWM_WS_PROTOCOL]);
     } catch {
-      failedUpgrades += 1;
-      options.onUpgradeFailed?.(failedUpgrades);
       scheduleReconnect(backoff.next());
       return;
     }
@@ -188,7 +183,6 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
       switch (msg.type) {
         case 'hello': {
           gotHello = true;
-          failedUpgrades = 0;
           backoff.reset();
           helloSeq = msg.seq;
           const sameInstance = resumed && msg.instanceId === instanceId;
@@ -239,11 +233,7 @@ export function createWsTransport(handlers: TransportHandlers, options: WsTransp
         options.onUnauthorized();
         return;
       }
-      if (!gotHello) {
-        failedUpgrades += 1;
-        options.onUpgradeFailed?.(failedUpgrades);
-        if (stopped) return;
-      }
+      if (!gotHello && stopped) return;
       const restart = gotHello && (ev.code === WS_CLOSE_SERVICE_RESTART || ev.code === WS_CLOSE_GOING_AWAY);
       if (restart) backoff.reset();
       scheduleReconnect(restart ? 0 : backoff.next());

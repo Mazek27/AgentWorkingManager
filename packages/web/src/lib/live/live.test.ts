@@ -65,16 +65,14 @@ function recorder() {
 
 function wsTransport(handlers: TransportHandlers, extra: Partial<Parameters<typeof createWsTransport>[1]> = {}) {
   const unauthorized = vi.fn();
-  const failed = vi.fn();
   const t = createWsTransport(handlers, {
     url: 'ws://localhost/api/ws',
     WebSocketImpl: FakeSocket,
     random: () => 0.5,
     onUnauthorized: unauthorized,
-    onUpgradeFailed: failed,
     ...extra,
   });
-  return { t, unauthorized, failed };
+  return { t, unauthorized };
 }
 
 beforeEach(() => {
@@ -209,39 +207,36 @@ describe('createWsTransport', () => {
     expect(FakeSocket.instances).toHaveLength(2);
   });
 
-  it('backs off 1 s, 2 s, 4 s between failed attempts and reports failed upgrades', () => {
+  it('backs off 1 s, 2 s, 4 s between failed attempts', () => {
     const r = recorder();
-    const { t, failed } = wsTransport(r.handlers);
+    const { t } = wsTransport(r.handlers);
     t.connect();
     last().serverClose(1006);
-    expect(failed).toHaveBeenLastCalledWith(1);
     vi.advanceTimersByTime(999);
     expect(FakeSocket.instances).toHaveLength(1);
     vi.advanceTimersByTime(1);
     expect(FakeSocket.instances).toHaveLength(2);
     last().serverClose(1006);
-    expect(failed).toHaveBeenLastCalledWith(2);
     vi.advanceTimersByTime(1999);
     expect(FakeSocket.instances).toHaveLength(2);
     vi.advanceTimersByTime(1);
     expect(FakeSocket.instances).toHaveLength(3);
-    // A hello resets the count.
+    // A hello resets the backoff.
     last().open();
     last().hello('i1', 0);
     last().serverClose(1006);
     vi.advanceTimersByTime(1000);
     last().serverClose(1006);
-    expect(failed).toHaveBeenLastCalledWith(1);
+    expect(FakeSocket.instances).toHaveLength(4);
   });
 
   it('4401 dispatches unauthorized and stops until retryNow', () => {
     const r = recorder();
-    const { t, unauthorized, failed } = wsTransport(r.handlers);
+    const { t, unauthorized } = wsTransport(r.handlers);
     t.connect();
     last().open();
     last().serverClose(4401);
     expect(unauthorized).toHaveBeenCalledTimes(1);
-    expect(failed).not.toHaveBeenCalled();
     vi.advanceTimersByTime(120_000);
     expect(FakeSocket.instances).toHaveLength(1);
     t.retryNow();
