@@ -267,14 +267,14 @@ describe('openDb / migrations', () => {
     const ts = '2026-01-01T00:00:00.000Z';
     db.insert(schema.projects).values({ id: 'p', name: 'demo', createdAt: ts, updatedAt: ts }).run();
     db.insert(schema.taskTemplates)
-      .values({ id: 'a', projectId: 'p', name: 'Bare', subtasks: ['x'], createdAt: ts, updatedAt: ts })
+      .values({ id: 'a', projectId: 'p', name: 'Bare', steps: [{ title: 'x', estimate: null, model: null }], createdAt: ts, updatedAt: ts })
       .run();
     db.insert(schema.taskTemplates)
       .values({
         id: 'b',
         projectId: 'p',
         name: 'Rich',
-        subtasks: ['x'],
+        steps: [{ title: 'x', estimate: null, model: null }],
         taskDescription: '## Steps',
         criteria: ['works offline'],
         priority: 'p1',

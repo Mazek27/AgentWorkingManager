@@ -132,15 +132,10 @@ export const taskTemplates = sqliteTable(
     name: text('name').notNull(),
     description: text('description'),
     /**
-     * Step titles (JSON string[]): no longer read (migration 0064), but still written next to `steps` for the NOT NULL
-     * column until a later migration drops it.
+     * The steps with estimate and model (JSON TemplateStep[]): the only step storage since migration 0065 (which
+     * dropped the old `subtasks` titles column); NOT NULL, default `[]`.
      */
-    subtasks: text('subtasks', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
-    /**
-     * The steps with estimate and model (JSON TemplateStep[]): the source of truth after migration 0064, which
-     * backfilled every row from `subtasks`; null only on a row not yet backfilled.
-     */
-    steps: text('steps', { mode: 'json' }).$type<TemplateStep[] | null>(),
+    steps: text('steps', { mode: 'json' }).$type<TemplateStep[]>().notNull().$defaultFn(() => []),
     /** Label ids applied on create-from-template (JSON string[]); ids of labels deleted since are skipped. */
     labelIds: text('label_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
     /** Markdown description copied into tasks created from the template; null = none. */
