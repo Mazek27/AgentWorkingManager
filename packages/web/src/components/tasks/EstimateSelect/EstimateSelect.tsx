@@ -11,6 +11,9 @@ export interface EstimateSelectProps {
   disabled?: boolean;
   size?: InputSize;
   className?: string;
+  /** Controlled open state of the dropdown (see `Select`). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** The estimate select of a task or subtask: None, `S` .. `XL`, or the stored minutes (CONTRACT "Estimates and actual time"). */
