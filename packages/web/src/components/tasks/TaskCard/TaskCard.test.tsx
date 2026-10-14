@@ -40,7 +40,7 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   dueDate: null,
   actualMinutes: null,
   hasNotes: false,
-  hasHandoff: false,
+  hasHandoff: true,
   labels: [],
   parentId: null,
   childCounts: { total: 0, done: 0 },
@@ -77,6 +77,11 @@ describe('TaskCard board variant', () => {
       expect(renderStatic(<TaskCard task={task({ key: 'AWM-12' })} variant={variant} />)).toContain('>AWM-12<');
       expect(renderStatic(<TaskCard task={task({ id: 'abcdefghijkl' })} variant={variant} />)).toContain('>abcdefgh<');
     }
+  });
+
+  it('board card of a done task without a handoff shows the "no handoff" chip', () => {
+    expect(renderStatic(<TaskCard task={task({ status: 'done', hasHandoff: false })} variant="board" />)).toContain('no handoff');
+    expect(renderStatic(<TaskCard task={task({ status: 'done' })} variant="board" />)).not.toContain('no handoff');
   });
 
   it('key row: key + avatar of the assigned agent; title alone; done cards slightly faded', () => {
