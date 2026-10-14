@@ -1,12 +1,17 @@
 // Subagents on the board: one subtask and one agentId per subagent of the session's current task.
 // - PreToolUse on Agent / Task: remembers the call's prompt / description / subagent_type in a pending file
 //   (SubagentStart carries no prompt).
-// - SubagentStart: claims its pending call: exactly the one named by Claude Code's `subagents/agent-<id>.meta.json`
-//   (toolUseId, polled briefly), else a guess (same subagent_type and description first, then the oldest) whose prompt
-//   is replaced by the subagent's own transcript prompt when that is already written; a mapping bound by a guess is
-//   checked again on the subagent's first hook (verifySubagent in lib.mjs). Then it creates a subtask titled after it,
-//   registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the mapping, sets the subtask
-//   in_progress and tells the subagent its agentId and subtask.
+// - SubagentStart: claims its pending call (an atomic rename of `<toolUseId>.json` to `<toolUseId>.claimed`, so each
+//   call is claimed once): exactly the one named by Claude Code's `subagents/agent-<id>.meta.json` (toolUseId), else a
+//   guess (same subagent_type and description first, then the oldest) whose prompt is replaced by the subagent's own
+//   transcript prompt when that is already written. Claude Code writes the meta and the transcript only after
+//   SubagentStart returns, so both are read once (no waiting) and in practice every start guesses. A guess is
+//   ambiguous when the burst's calls of its type (pending `.json` plus `.claimed` within the last 15 s) name more than
+//   one delegation target: a delegated subagent is then told to read its task from the `AWM-Delegate:` line of its
+//   own prompt instead of a task id, and registered with a role only when all those delegated calls share it. A
+//   mapping bound by a guess is checked again on the subagent's first hook (verifySubagent in lib.mjs). Then it
+//   creates a subtask titled after it, registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the
+//   mapping, sets the subtask in_progress and tells the subagent its agentId and subtask.
 //   Tool-less built-in types (TOOLLESS_AGENT_TYPES, e.g. claude-code-guide) are not registered and get no AWM
 //   instruction line; the hook still records their subtask and report. Light plugin agents (LIGHT_AGENT_TYPES:
 //   awm:inbox-digest, awm:test-runner) get no subtask and no agentId; inbox-digest is told the parent's agentId.
@@ -22,7 +27,17 @@
 //   subtask (used instead of a new one), and the role it is registered with. It works without a current task.
 // - `hooks.subagents: false` in .claude/awm.json turns all of it off (e.g. an orchestrator that gives its subagents
 //   their own AWM tasks).
-import { createReadStream, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
+import {
+  createReadStream,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import {
@@ -45,7 +60,6 @@ import {
   removeSubagent,
   saveSubagent,
   sendOrQueue,
-  subagentFiles,
   subagentPrompt,
   transcriptUsage,
 } from './lib.mjs';
@@ -54,18 +68,24 @@ import { isDelegateMarkerLine, parseDelegateMarker } from './delegate-marker.mjs
 import { hookEnabled } from './settings.mjs';
 
 const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
+/** How long a claimed call (`<toolUseId>.claimed`) still counts for the ambiguity check of a parallel start. */
+const CLAIMED_KEEP_MS = 15 * 1000;
 const PROMPT_MAX = 2000;
 const TITLE_MAX = 120;
 const REPORT_MAX = 2000;
-const META_WAIT_MS = 1500;
-const META_POLL_MS = 100;
 
 const errText = (err) => (err && err.message ? err.message : String(err));
 
 /** `text` cut to `max` chars, the last one being `…` when it was longer. */
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-/** Deletes pending files older than 10 minutes (a call whose subagent never started). Never throws. */
+/** The `.claimed` name of a pending `.json` file. */
+const claimedFile = (file) => file.replace(/\.json$/, '.claimed');
+
+/**
+ * Deletes pending `.json` files older than 10 minutes (a call whose subagent never started) and `.claimed` files
+ * older than CLAIMED_KEEP_MS. Never throws.
+ */
 function prunePending(dir, now = Date.now()) {
   let names;
   try {
@@ -74,10 +94,11 @@ function prunePending(dir, now = Date.now()) {
     return;
   }
   for (const name of names) {
-    if (!name.endsWith('.json')) continue;
+    const maxAge = name.endsWith('.json') ? PENDING_MAX_AGE_MS : name.endsWith('.claimed') ? CLAIMED_KEEP_MS : null;
+    if (maxAge === null) continue;
     const file = join(dir, name);
     try {
-      if (now - statSync(file).mtimeMs > PENDING_MAX_AGE_MS) unlinkSync(file);
+      if (now - statSync(file).mtimeMs > maxAge) unlinkSync(file);
     } catch {
       // ignore
     }
@@ -90,8 +111,9 @@ function rememberCall(input) {
   if (!/^(?:Agent|Task)$/.test(String(input.tool_name || '')) || !input.tool_use_id) return;
   const args = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
   const str = (v) => (typeof v === 'string' ? v : '');
-  // A delegated call (marker in the prompt) is remembered without a current task: it names its own task.
-  if (!loadState(sessionId).taskId && !parseDelegateMarker(str(args.prompt))) return;
+  // A delegated call (marker in the prompt) is remembered without a current task: it names its own task. So is a
+  // call made inside a subagent (input.agent_id): the started agent may act for that subagent.
+  if (!loadState(sessionId).taskId && !parseDelegateMarker(str(args.prompt)) && !input.agent_id) return;
   const dir = pendingDir(sessionId);
   prunePending(dir);
   mkdirSync(dir, { recursive: true });
@@ -102,46 +124,58 @@ function rememberCall(input) {
     description: str(args.description),
     prompt: str(args.prompt).slice(0, PROMPT_MAX),
     at: new Date().toISOString(),
+    // The subagent making the call (a nested spawn): the parent of a light agent while its meta is not written yet.
+    ...(input.agent_id ? { callerAgentId: String(input.agent_id) } : {}),
   };
   writeFileSync(pendingPath(sessionId, toolUseId), JSON.stringify(entry));
 }
 
 /**
- * Claude Code's `.meta.json` of the starting subagent (it names the Agent call's `toolUseId`). It is written around
- * the time SubagentStart fires, so it is polled for up to META_WAIT_MS; null when the input has no transcript path
- * or the file does not show up.
+ * Claims one pending file: an atomic rename of `<toolUseId>.json` to `<toolUseId>.claimed` (its mtime then set to
+ * now, the claim time the ambiguity check counts from). Exactly one start wins a file; false when another start took
+ * it first (ENOENT) or the rename failed.
  */
-async function waitForMeta(input) {
-  if (!subagentFiles(input)) return null;
-  const until = Date.now() + META_WAIT_MS;
-  for (;;) {
-    const meta = readSubagentMeta(input);
-    if (meta && typeof meta.toolUseId === 'string') return meta;
-    if (Date.now() >= until) return meta;
-    await new Promise((r) => setTimeout(r, META_POLL_MS));
+function claimFile(file) {
+  const claimed = claimedFile(file);
+  try {
+    renameSync(file, claimed);
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') debug(`pending claim failed: ${errText(err)}`);
+    return false;
+  }
+  try {
+    const now = new Date();
+    utimesSync(claimed, now, now);
+  } catch {
+    // pruned meanwhile: the claim still holds
+  }
+  return true;
+}
+
+/** A pending entry (`{toolUseId, subagentType, description, prompt, at}`), or null when missing / corrupt. */
+function readEntry(file) {
+  try {
+    const e = JSON.parse(readFileSync(file, 'utf8'));
+    return e && typeof e === 'object' && !Array.isArray(e) ? e : null;
+  } catch {
+    return null;
   }
 }
 
 /** Claims the pending file of exactly this Agent call (`toolUseId`); null when it is not there (or already claimed). */
 function claimExact(sessionId, toolUseId) {
   const file = pendingPath(sessionId, toolUseId);
-  let entry;
-  try {
-    entry = JSON.parse(readFileSync(file, 'utf8'));
-    unlinkSync(file);
-  } catch {
-    return null;
-  }
-  return entry && typeof entry === 'object' ? entry : null;
+  const entry = readEntry(file);
+  return entry && claimFile(file) ? entry : null;
 }
 
 /**
  * Claims the pending call for a starting subagent. Exact when the subagent's meta names its Agent call
- * (`{entry, exact: true}`). Otherwise a guess (parallel subagents can swap calls here; verifySubagent corrects the
- * mapping later from the subagent's prompt): the oldest one whose subagentType equals `agentType`
- * (case-insensitive) and whose description equals the meta's, then the oldest of that type, else the oldest.
- * Claimed = read, then deleted; a file another subagent deleted first (ENOENT) is skipped. Returns
- * `{entry, exact}` or null.
+ * (`{entry, exact: true}`). Claude Code writes the meta only after SubagentStart returns, so it is read once, not
+ * waited for (it helps should Claude Code ever write it earlier). Otherwise a guess (parallel subagents can swap
+ * calls here; verifySubagent corrects the mapping later from the subagent's prompt): the oldest one whose
+ * subagentType equals `agentType` (case-insensitive) and whose description equals the meta's, then the oldest of that
+ * type, else the oldest. Returns `{entry, exact}` or null.
  */
 function claimPending(sessionId, agentType, meta) {
   if (meta && typeof meta.toolUseId === 'string' && meta.toolUseId) {
@@ -150,6 +184,12 @@ function claimPending(sessionId, agentType, meta) {
   }
   const guessed = guessPending(sessionId, agentType, meta && typeof meta.description === 'string' ? meta.description : '');
   return guessed ? { entry: guessed, exact: false } : null;
+}
+
+/** The entries whose subagentType equals `agentType` (case-insensitive). */
+function ofType(entries, agentType) {
+  const type = String(agentType || '').toLowerCase();
+  return type ? entries.filter((e) => String(e.subagentType || '').toLowerCase() === type) : [];
 }
 
 function guessPending(sessionId, agentType, description) {
@@ -163,31 +203,73 @@ function guessPending(sessionId, agentType, description) {
   }
   const entries = [];
   for (const name of names) {
-    try {
-      const e = JSON.parse(readFileSync(join(dir, name), 'utf8'));
-      if (e && typeof e === 'object') entries.push({ ...e, file: join(dir, name) });
-    } catch {
-      // vanished or corrupt: skip
-    }
+    const e = readEntry(join(dir, name));
+    if (e) entries.push({ ...e, file: join(dir, name) });
   }
   const time = (e) => Date.parse(e.at) || 0;
   entries.sort((a, b) => time(a) - time(b) || a.file.localeCompare(b.file));
-  const type = String(agentType || '').toLowerCase();
-  const matching = type ? entries.filter((e) => String(e.subagentType || '').toLowerCase() === type) : [];
+  const matching = ofType(entries, agentType);
   const described = description ? matching.filter((e) => e.description === description) : [];
   const rest = entries.filter((e) => !matching.includes(e));
   for (const e of [...described, ...matching.filter((m) => !described.includes(m)), ...rest]) {
-    try {
-      unlinkSync(e.file);
-    } catch (err) {
-      if (err && err.code === 'ENOENT') continue;
-      debug(`pending claim failed: ${errText(err)}`);
-      continue;
-    }
+    if (!claimFile(e.file)) continue;
     const { file: _file, ...entry } = e;
     return entry;
   }
   return null;
+}
+
+/**
+ * The calls a guessed start may belong to: the pending `.json` entries plus the `.claimed` ones claimed within
+ * CLAIMED_KEEP_MS (the subagents of the same burst), only those of `agentType` (case-insensitive; all when none is).
+ * Each call once; a `.json` claimed between listing and reading is read as `.claimed`.
+ */
+function burstCandidates(sessionId, agentType, now = Date.now()) {
+  const dir = pendingDir(sessionId);
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const byCall = new Map();
+  for (const name of names) {
+    const json = name.endsWith('.json');
+    if (!json && !name.endsWith('.claimed')) continue;
+    const key = name.replace(/\.(?:json|claimed)$/, '');
+    if (byCall.has(key)) continue;
+    const file = join(dir, name);
+    let entry = null;
+    if (json) entry = readEntry(file) || readEntry(claimedFile(file));
+    else {
+      try {
+        if (now - statSync(file).mtimeMs <= CLAIMED_KEEP_MS) entry = readEntry(file);
+      } catch {
+        // pruned meanwhile
+      }
+    }
+    if (entry) byCall.set(key, entry);
+  }
+  const all = [...byCall.values()];
+  const matching = ofType(all, agentType);
+  return matching.length ? matching : all;
+}
+
+/** Delegation target of a call: taskId + subtaskId of its AWM-Delegate marker; a call without one is its own. */
+const targetOf = (entry, i) => {
+  const m = parseDelegateMarker(entry.prompt);
+  return m ? `task:${m.taskId}/${m.subtaskId || ''}` : `call:${entry.toolUseId || i}`;
+};
+
+/** The role every delegated candidate names, or null when they differ or name none. */
+function sharedRole(candidates) {
+  const roles = new Set();
+  for (const e of candidates) {
+    const m = parseDelegateMarker(e.prompt);
+    if (m) roles.add(m.role || '');
+  }
+  const [role] = roles;
+  return roles.size === 1 && role ? role : null;
 }
 
 /** First 8 chars of the agent_id after a leading `agent-` (real ids may all start with it). */
@@ -293,13 +375,14 @@ async function subagentStart(input) {
   if (!subagentId) return;
   const state = loadState(sessionId);
   const agentType = typeof input.agent_type === 'string' ? input.agent_type : '';
-  const meta = await waitForMeta(input);
+  // Read once: Claude Code writes it after SubagentStart returns, so it is (so far) never there yet.
+  const meta = readSubagentMeta(input);
   const claimed = claimPending(sessionId, agentType, meta);
   let pending = claimed ? claimed.entry : null;
   // Light plugin agents: matched by agent_type, else by the subagent_type of the call (tolerant of the format).
   const light = lightAgentType(agentType) || lightAgentType(pending && pending.subagentType);
   if (light) {
-    const parent = parentSubagent(input, meta);
+    const parent = parentSubagent(input, meta, pending && typeof pending.callerAgentId === 'string' ? pending.callerAgentId : null);
     const identity =
       parent && parent.agentId ? { ...state, agentId: parent.agentId, agentName: parent.agentName || null } : state;
     lightStart(light, identity);
@@ -316,6 +399,12 @@ async function subagentStart(input) {
   if (!delegated && (!state.taskId || !state.agentId)) return;
   const taskId = delegated ? delegated.taskId : state.taskId;
   const title = subtaskTitle(pending, agentType);
+  // A guessed delegated binding is ambiguous when the burst's calls of this type name more than one target: the
+  // subagent then reads its task from its own prompt, and the role is used only when all delegated calls share it.
+  const candidates = delegated && !verified ? burstCandidates(sessionId, agentType) : [];
+  const ambiguous = new Set(candidates.map(targetOf)).size > 1;
+  const role = delegated ? (ambiguous ? sharedRole(candidates) : delegated.role) : null;
+  if (ambiguous) debug(`subagent ${subagentId}: ambiguous binding (${candidates.length} parallel calls), guessed task ${taskId}`);
 
   // Delegated: its own task (no subtask) or the named subtask; otherwise a new subtask of the current task.
   let subtaskId = delegated ? delegated.subtaskId : null;
@@ -347,7 +436,7 @@ async function subagentStart(input) {
           project: state.projectName || identity.name,
           rootPath: identity.rootPath || undefined,
           protocolVersion: PROTOCOL_VERSION,
-          ...(delegated && delegated.role ? { role: delegated.role } : {}),
+          ...(role ? { role } : {}),
         },
       });
       if (r && typeof r.agentId === 'string') registered = r;
@@ -369,6 +458,8 @@ async function subagentStart(input) {
     ...(delegated ? { delegated: true, role: delegated.role } : {}),
     // Bound from the exact Agent call or the subagent's own prompt: verifySubagent need not check it again.
     ...(verified ? { verified: true } : {}),
+    // A guess among several targets: verifySubagent rebinds it from the subagent's prompt on its first hook.
+    ...(ambiguous ? { ambiguous: true } : {}),
   });
 
   if (subtaskId) {
@@ -388,12 +479,17 @@ async function subagentStart(input) {
   if (toolless) return;
   const lines = [];
   if (registered) {
-    const role = delegated && delegated.role ? ` with role ${delegated.role}` : '';
+    const withRole = role ? ` with role ${role}` : '';
     lines.push(
-      `You are registered on the AWM board as agent "${name}" (agentId ${registered.agentId}, projectId ${registered.projectId})${role} by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent.`,
+      `You are registered on the AWM board as agent "${name}" (agentId ${registered.agentId}, projectId ${registered.projectId})${withRole} by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent.`,
     );
   }
-  if (delegated && !subtaskId) {
+  if (ambiguous) {
+    // No task id: the guess may be another delegate's task.
+    lines.push(
+      'Your AWM task (and subtask, if the line names one) is named on the "AWM-Delegate:" line at the top of your prompt; several delegated subagents started at once, so the plugin cannot tell which one is yours. With a subtask: use its subtaskId for add_note / add_links and leave the task status to the orchestrator; your final message is recorded as the step\'s report. With only a task: claim_task it, work through its subtasks, and finish with update_task status "done" (or "in_review" when the project requires review) and a summary {changed, files, remaining}; the orchestrator reads that handoff. The plugin links your commits to that task.',
+    );
+  } else if (delegated && !subtaskId) {
     lines.push(
       `Your AWM task is #${taskId} (delegated to you): claim_task it, work through its subtasks, and finish with update_task status "done" (or "in_review" when the project requires review) and a summary {changed, files, remaining}; the orchestrator reads that handoff. The plugin links your commits to this task.`,
     );

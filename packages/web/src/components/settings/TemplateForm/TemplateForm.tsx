@@ -7,8 +7,8 @@ import { NameField } from '@/components/common/NameField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';
 import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
-import { Textarea } from '@/components/ui/Textarea';
 import { TemplateTaskFields } from '@/components/settings/TemplateTaskFields';
+import { stepRowsOf, stepSpecs, TemplateStepRows } from '@/components/settings/TemplateStepRows';
 
 export interface TemplateFormProps {
   projectId: string;
@@ -28,16 +28,16 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
   const projectLabels = useLabels(projectId).data ?? [];
   const [name, setName] = useState(template?.name ?? '');
   const [description, setDescription] = useState(template?.description ?? '');
-  const [steps, setSteps] = useState((template?.subtasks ?? []).join('\n'));
+  const [steps, setSteps] = useState(() => stepRowsOf(template));
   const [labels, setLabels] = useState<string[]>(template?.labels ?? []);
   const [taskDescription, setTaskDescription] = useState(template?.taskDescription ?? '');
   const [criteria, setCriteria] = useState((template?.criteria ?? []).join('\n'));
   const [priority, setPriority] = useState<Priority | null>(template?.priority ?? null);
   const [estimate, setEstimate] = useState<Estimate | null>(template?.estimate ?? null);
-  const lines = splitLines(steps);
+  const specs = stepSpecs(steps);
   const criteriaLines = splitLines(criteria);
   const error = create.error ?? update.error ?? remove.error;
-  const tooMany = lines.length > TEMPLATE_STEPS_MAX;
+  const tooMany = steps.length > TEMPLATE_STEPS_MAX;
   const tooManyCriteria = criteriaLines.length > MAX_CRITERIA_PER_TASK;
   const labelOptions = projectLabels.map((l) => ({ value: l.name, label: l.name }));
 
@@ -50,7 +50,7 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
         { id: template.id, projectId, patch: {
             name: n,
             description: d || null,
-            subtasks: lines,
+            subtasks: specs,
             labels,
             taskDescription: td || null,
             criteria: criteriaLines,
@@ -65,7 +65,7 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
         {
           name: n,
           ...(d ? { description: d } : {}),
-          subtasks: lines,
+          subtasks: specs,
           ...(labels.length ? { labels } : {}),
           ...(td ? { taskDescription: td } : {}),
           ...(criteriaLines.length ? { criteria: criteriaLines } : {}),
@@ -81,7 +81,7 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
     <NamedEntityForm
       onSubmit={submit}
       submitLabel={template ? 'Save' : 'Create template'}
-      canSubmit={name.trim() !== '' && lines.length > 0 && !tooMany && !tooManyCriteria}
+      canSubmit={name.trim() !== '' && specs.length > 0 && !tooMany && !tooManyCriteria}
       pending={create.isPending || update.isPending || remove.isPending}
       error={error}
       onBack={onDone}
@@ -111,17 +111,15 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
       </FormField>
       <FormField
         id="tpl-steps"
-        label={`Steps (one per line, max ${TEMPLATE_STEPS_MAX})`}
+        label={`Steps (max ${TEMPLATE_STEPS_MAX})`}
         error={tooMany ? `At most ${TEMPLATE_STEPS_MAX} steps.` : undefined}
       >
-        <Textarea
+        <TemplateStepRows
           id="tpl-steps"
-          rows={6}
-          value={steps}
-          onChange={(e) => setSteps(e.target.value)}
-          placeholder={'Run tests\nUpdate docs\nTypecheck'}
-          aria-invalid={tooMany || undefined}
-          aria-describedby={tooMany ? 'tpl-steps-error' : undefined}
+          rows={steps}
+          onChange={setSteps}
+          invalid={tooMany}
+          describedBy={tooMany ? 'tpl-steps-error' : undefined}
         />
       </FormField>
       <TemplateTaskFields

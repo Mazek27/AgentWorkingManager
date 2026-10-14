@@ -290,6 +290,68 @@ describe('createWsTransport', () => {
     ]);
   });
 
+  it('reconnect() while open closes with 1000, fails pending reads and reopens at once with resume', async () => {
+    const r = recorder();
+    const { t, unauthorized } = wsTransport(r.handlers);
+    t.connect();
+    const old = last();
+    old.open();
+    old.hello('i1', 0);
+    old.receive({ type: 'event', seq: 5, event: event('t1') });
+    const read = t.request('/api/x')!;
+    const failed = expect(read.response).rejects.toThrow('WebSocket closed');
+    t.reconnect();
+    await failed;
+    expect(old.closedWith).toBe(1000);
+    expect(FakeSocket.instances).toHaveLength(2);
+    const next = last();
+    next.open();
+    expect(next.sent[0]).toEqual({ type: 'resume', instanceId: 'i1', seq: 5 });
+    expect(unauthorized).not.toHaveBeenCalled();
+    // no read over the new socket before its hello
+    expect(t.request('/api/x')).toBeNull();
+    // the old socket's late close event does not schedule anything
+    old.serverClose(1000);
+    vi.advanceTimersByTime(30_000);
+    expect(FakeSocket.instances).toHaveLength(2);
+    next.hello('i1', 5);
+    expect(t.request('/api/x')).not.toBeNull();
+  });
+
+  it('reconnect() replaces a connecting socket and skips a pending backoff', () => {
+    const r = recorder();
+    const { t } = wsTransport(r.handlers);
+    t.connect();
+    t.reconnect();
+    expect(FakeSocket.instances).toHaveLength(2);
+    last().serverClose(1006);
+    t.reconnect();
+    expect(FakeSocket.instances).toHaveLength(3);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.instances).toHaveLength(3);
+  });
+
+  it('reconnect() works after a 4401 stop', () => {
+    const r = recorder();
+    const { t } = wsTransport(r.handlers);
+    t.connect();
+    last().open();
+    last().serverClose(4401);
+    t.reconnect();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('reconnect() is a no-op before connect() and after close()', () => {
+    const r = recorder();
+    const { t } = wsTransport(r.handlers);
+    t.reconnect();
+    expect(FakeSocket.instances).toHaveLength(0);
+    t.connect();
+    t.close();
+    t.reconnect();
+    expect(FakeSocket.instances).toHaveLength(1);
+  });
+
   it('close() stops reconnecting', () => {
     const r = recorder();
     const { t } = wsTransport(r.handlers);
@@ -305,12 +367,13 @@ describe('createWsTransport', () => {
 
 describe('createLiveConnection', () => {
   function stubTransport() {
-    const t: LiveTransport & { subs: unknown[]; connected: boolean; closed: boolean; retries: number } = {
+    const t: LiveTransport & { subs: unknown[]; connected: boolean; closed: boolean; retries: number; reconnects: number } = {
       kind: 'ws',
       subs: [],
       connected: false,
       closed: false,
       retries: 0,
+      reconnects: 0,
       connect() {
         this.connected = true;
       },
@@ -322,6 +385,9 @@ describe('createLiveConnection', () => {
       },
       retryNow() {
         this.retries++;
+      },
+      reconnect() {
+        this.reconnects++;
       },
     };
     return t;
@@ -360,6 +426,8 @@ describe('createLiveConnection', () => {
     expect(conn.transport).toBe('ws');
     conn.retryNow();
     expect(created[0]!.retries).toBe(1);
+    conn.reconnect();
+    expect(created[0]!.reconnects).toBe(1);
   });
 
   it('reports closed when the browser has no WebSocket', async () => {

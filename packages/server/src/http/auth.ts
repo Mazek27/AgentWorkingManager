@@ -23,6 +23,16 @@ const deferredUnauthorized = new WeakSet<Request>();
 /** True when the auth guard let this WebSocket upgrade through unauthenticated (close it with WS_CLOSE_UNAUTHORIZED). */
 export const isUnauthorizedUpgrade = (c: Context): boolean => deferredUnauthorized.has(c.req.raw);
 
+/** User-identified WebSocket upgrades that would also pass anonymously (no server token, or an allowed loopback peer). */
+const anonymousFallback = new WeakSet<Request>();
+
+/**
+ * True when this WebSocket upgrade was identified as a user but would pass the guard without that credential too (no
+ * server token, or a loopback peer without `requireLoopback`): a later revoked credential makes the socket anonymous,
+ * as the same request over REST would be, instead of closing it with 4401.
+ */
+export const isAnonymousFallbackUpgrade = (c: Context): boolean => anonymousFallback.has(c.req.raw);
+
 export type LoopbackPeerCheck = (c: Context) => boolean;
 
 /** True when the TCP peer is a loopback address; false when it is unknown (e.g. `app.request` in tests). */
@@ -46,6 +56,14 @@ function tokenMatches(presented: string, expected: Buffer): boolean {
 function bearerToken(header: string | undefined): string | undefined {
   const m = header?.match(/^Bearer[ \t]+(\S+)[ \t]*$/i);
   return m?.[1];
+}
+
+/**
+ * The credential a request presents for user identification: the `Authorization: Bearer` token, else (on `/api/*`
+ * only) the `awm_token` cookie; undefined when neither. Never log or echo it.
+ */
+export function presentedCredential(c: Context): string | undefined {
+  return bearerToken(c.req.header('authorization')) ?? (c.req.path.startsWith('/api/') ? getCookie(c, AUTH_COOKIE) : undefined);
 }
 
 function unauthorized(c: Context, error = 'Unauthorized') {
@@ -102,7 +120,7 @@ export function createAuthGuard(
     const p = c.req.path;
     // An invitee has no credential yet; a stale cookie of another user must not change who accepts.
     if (isPublicInviteRequest(c.req.method, p)) return runAsUser(null, () => next());
-    const presented = bearerToken(c.req.header('authorization')) ?? (p.startsWith('/api/') ? getCookie(c, AUTH_COOKIE) : undefined);
+    const presented = presentedCredential(c);
     const user = presented !== undefined && opts.users ? opts.users.authenticate(presented) : null;
     if (expected !== null && user === null) {
       const open =
@@ -117,6 +135,9 @@ export function createAuthGuard(
         deferredUnauthorized.add(c.req.raw);
         return runAsUser(null, () => next());
       }
+    }
+    if (user !== null && isWsUpgrade(c) && (expected === null || (!cfg.requireLoopback && loopbackPeer(c)))) {
+      anonymousFallback.add(c.req.raw);
     }
     if (user?.role === 'viewer' && viewerForbidden(c.req.method, p)) {
       return c.json({ error: 'Forbidden: viewers have read-only access' }, 403);

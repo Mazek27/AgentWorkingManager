@@ -599,10 +599,12 @@ export function verifySubagent(input, sub) {
 
 /**
  * The agent_id of the subagent that spawned this one: Claude Code's meta `parentAgentId`, set only for a subagent
- * started by another subagent (`spawnDepth` >= 2). `meta` defaults to the subagent's `.meta.json`. null otherwise.
+ * started by another subagent (`spawnDepth` >= 2). `meta` defaults to the subagent's `.meta.json`; `fallbackId` (the
+ * caller's agent_id recorded with its Agent call) applies while the meta is not written yet. null otherwise.
  */
-export function parentSubagentId(input, meta = readSubagentMeta(input)) {
-  const id = meta && typeof meta.parentAgentId === 'string' ? meta.parentAgentId.trim().replace(/^agent-/i, '') : '';
+export function parentSubagentId(input, meta = readSubagentMeta(input), fallbackId = null) {
+  const fromMeta = meta && typeof meta.parentAgentId === 'string' ? meta.parentAgentId : '';
+  const id = String(fromMeta || fallbackId || '').trim().replace(/^agent-/i, '');
   const self = input && input.agent_id ? String(input.agent_id).replace(/^agent-/i, '') : '';
   return id && id !== self && /^[A-Za-z0-9_.-]+$/.test(id) ? id : null;
 }
@@ -612,8 +614,8 @@ export function parentSubagentId(input, meta = readSubagentMeta(input)) {
  * parent, or a parent the hook did not map. A nested subagent without its own mapping acts for this parent (its
  * agentId, task and subtask) instead of the session's top-level agent. Never throws.
  */
-export function parentSubagent(input, meta) {
-  const parentId = parentSubagentId(input, meta);
+export function parentSubagent(input, meta, fallbackId = null) {
+  const parentId = parentSubagentId(input, meta === undefined ? readSubagentMeta(input) : meta, fallbackId);
   if (!parentId) return null;
   const loaded = loadSubagent(input.session_id, parentId);
   if (!loaded) return null;
