@@ -4241,6 +4241,29 @@ describe('subagent-lifecycle', () => {
       expect(existsSync(pendingPath('sa', 'toolu_b'))).toBe(false);
       expect(existsSync(pendingPath('sb', 'toolu_a'))).toBe(false);
     });
+
+    it('a regular subagent spawned inside a mapped subagent becomes a step of the spawner\'s task, not the session\'s', async () => {
+      writeState('dg5', parentState);
+      startRoutes();
+      routes['POST /api/tasks/t9/subtasks'] = (body) => [201, [{ id: 'st9', taskId: 't9', title: body.titles[0], status: 'todo' }]];
+      routes['PATCH /api/subtasks/st9'] = () => [200, { id: 'st9', taskId: 't9', status: 'in_progress' }];
+      // The spawner: an implementer bound to its own delegated task t9 with its own AWM agent.
+      writeSubagent('dg5', 'aimpl0001', { agentId: 'a9', agentName: 'claude-code-sa0001/sub-aimpl000', taskId: 't9', subtaskId: null, delegated: true, verified: true });
+      // Meta not written yet at SubagentStart: the caller recorded with the Agent call names the spawner.
+      await preTool('dg5', 'toolu_e', { prompt: 'Find the callers of foo', description: 'd', subagent_type: 'Explore' }, { agent_id: 'aimpl0001' });
+      const res = await start('dg5', 'agent-exp5', 'Explore');
+      expect(requests.some((r) => r.url === '/api/tasks/t1/subtasks')).toBe(false);
+      const post = requests.find((r) => r.url === '/api/tasks/t9/subtasks');
+      expect(post.body.titles).toEqual(['Find the callers of foo']);
+      expect(post.headers['x-awm-agent-id']).toBe('a9');
+      expect(res.json.hookSpecificOutput.additionalContext).toContain('of task #t9');
+      expect(mapping('dg5', 'agent-exp5')).toMatchObject({ taskId: 't9', subtaskId: 'st9' });
+
+      // A spawner without a mapping (or a top-level call): the session's current task, as before.
+      await preTool('dg5', 'toolu_f', { prompt: 'Look elsewhere', description: 'd', subagent_type: 'Explore' }, { agent_id: 'aunknown9' });
+      await start('dg5', 'agent-exp6', 'Explore');
+      expect(requests.find((r) => r.url === '/api/tasks/t1/subtasks').body.titles).toEqual(['Look elsewhere']);
+    });
   });
 
   it('a tool-less agent type (claude-code-guide) gets its subtask but no registration and no AWM context', async () => {
