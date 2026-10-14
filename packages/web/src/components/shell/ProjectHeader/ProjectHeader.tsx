@@ -37,7 +37,7 @@ export function ProjectHeader({
         <div className="flex min-w-0 max-w-full items-center gap-2.5 md:max-w-[60%] md:shrink-0">
           <AgentPresence agents={agents} className="max-md:hidden" />
           {onNewTask && (
-            <Button variant="primary" size="sm" className="shrink-0" onClick={onNewTask}>
+            <Button variant="primary" size="compact" className="shrink-0" onClick={onNewTask}>
               New task
             </Button>
           )}
