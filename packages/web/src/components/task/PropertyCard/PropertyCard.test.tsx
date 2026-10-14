@@ -1,4 +1,5 @@
-import { addDays, type Agent, type CustomField, type TaskDetail } from '@awm/shared';
+import { addDays, type Agent, type CustomField } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { localToday } from '@/lib/tasks/dueDate';
@@ -61,7 +62,6 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
     files: [],
     commits: [],
     subtasks: [],
-    activity: [],
     blockedByTasks: [],
     blocks: [],
     relations: [],

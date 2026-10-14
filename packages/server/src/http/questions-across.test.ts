@@ -26,7 +26,7 @@ function setup() {
   return { services, get };
 }
 
-type Q = { id: string; projectId: string; projectName: string; question: string; status: string };
+type Q = { id: string; projectId: string; projectName: string; question: string; status: string; taskKey: string | null; taskTitle: string };
 
 describe('GET /api/questions', () => {
   it('lists questions of all projects with projectName, filtered by status, newest first, bounded by limit', async () => {
@@ -45,6 +45,10 @@ describe('GET /api/questions', () => {
     const open = (await (await get('/api/questions?status=open')).json()) as Q[];
     expect(open.map((q) => q.id)).toEqual([q2.id, q1.id]);
     expect(open.map((q) => q.projectName)).toEqual(['beta', 'alpha']);
+    // The Inbox's task title index rides along with each row.
+    expect(open.map((q) => q.taskTitle)).toEqual(['tb', 'ta']);
+    expect(open.map((q) => q.taskKey)).toEqual([tb.key ?? null, ta.key ?? null]);
+    expect(open[0]!.taskKey).toMatch(/-\d+$/);
 
     const dflt = (await (await get('/api/questions')).json()) as Q[];
     expect(dflt.map((q) => q.id)).toEqual([q2.id, q1.id]);

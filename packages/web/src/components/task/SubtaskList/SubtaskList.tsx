@@ -1,4 +1,5 @@
-import type { Project, Subtask, TaskDetail } from '@awm/shared';
+import type { Project, Subtask } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useDeleteSubtask, useMoveSubtask, useUpdateSubtask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';

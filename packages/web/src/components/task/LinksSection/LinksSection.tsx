@@ -1,4 +1,5 @@
-import type { Project, TaskDetail } from '@awm/shared';
+import type { Project } from '@awm/shared';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useAddLinks, useUpdateTask } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { LinkList } from '@/components/task/LinkList';
