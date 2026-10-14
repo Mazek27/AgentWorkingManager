@@ -736,6 +736,28 @@ describe('digest by email', () => {
     expect(digestMails()).toEqual([]);
   });
 
+  it('settings list the recipients: the webhook first, then the opted-in users with an address', () => {
+    mailOn();
+    const { project } = setup();
+    const { ola } = people();
+    const w = hook(project.id);
+    const s = svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+    // Bo opted in but has no address (the mailer skips him); Cy has an address but did not opt in.
+    expect(s.recipients).toEqual([
+      { kind: 'webhook', id: w.id, name: 'digest-hook' },
+      { kind: 'user', id: ola.id, name: 'Ola' },
+    ]);
+    expect(svc.digest.getSettings(project.id)!.recipients).toEqual(s.recipients);
+  });
+
+  it('settings list only the webhook while SMTP is off', () => {
+    const { project } = setup();
+    people();
+    const w = hook(project.id);
+    const s = svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
+    expect(s.recipients).toEqual([{ kind: 'webhook', id: w.id, name: 'digest-hook' }]);
+  });
+
   it('mail off (no SMTP): opted-in users get no rows', () => {
     const { project } = setup();
     people();

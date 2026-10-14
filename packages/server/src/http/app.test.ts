@@ -1920,6 +1920,34 @@ describe('task templates over REST', () => {
     expect((await app.request(`${base}?status=nope`)).status).toBe(400);
   });
 
+  it('decision votes: PUT / DELETE / GET votes, mine per caller, 400 / 404 / 409', async () => {
+    const { agent, project } = services.agents.register({ name: 'voter', project: 'demo' });
+    const base = `/api/projects/${project.id}/decisions`;
+    const d = (await (await app.request(base, json('POST', { title: 'V', decision: 'v' }))).json()) as Decision;
+    const asAgent = (method: string, body?: unknown) => ({
+      ...json(method, body),
+      headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
+    });
+    const url = `/api/decisions/${d.id}/vote`;
+    const put = await app.request(url, asAgent('PUT', { vote: 'for' }));
+    expect(put.status).toBe(200);
+    expect(((await put.json()) as Decision).votes).toEqual({ for: 1, against: 0, mine: 'for' });
+    expect(((await (await app.request(url, json('PUT', { vote: 'against' }))).json()) as Decision).votes).toEqual({ for: 1, against: 1, mine: 'against' });
+    expect(((await (await app.request(`/api/decisions/${d.id}`, asAgent('GET'))).json()) as Decision).votes.mine).toBe('for');
+    expect(((await (await app.request(base, asAgent('GET'))).json()) as Decision[])[0]!.votes).toEqual({ for: 1, against: 1, mine: 'for' });
+    const voters = (await (await app.request(`/api/decisions/${d.id}/votes`)).json()) as Array<{ voterId: string; voterName: string | null; vote: string }>;
+    expect(voters).toHaveLength(2);
+    expect(voters.find((v) => v.voterId === agent.id)).toMatchObject({ voterName: 'voter', vote: 'for' });
+    expect(((await (await app.request(url, asAgent('DELETE'))).json()) as Decision).votes).toEqual({ for: 0, against: 1, mine: null });
+    expect((await app.request(url, json('PUT', { vote: 'maybe' }))).status).toBe(400);
+    expect((await app.request('/api/decisions/nope/vote', json('PUT', { vote: 'for' }))).status).toBe(404);
+    expect((await app.request('/api/decisions/nope/vote', json('DELETE'))).status).toBe(404);
+    expect((await app.request('/api/decisions/nope/votes')).status).toBe(404);
+    await app.request(`/api/decisions/${d.id}`, json('PATCH', { status: 'accepted' }));
+    expect((await app.request(url, json('PUT', { vote: 'for' }))).status).toBe(409);
+    expect((await app.request(url, json('DELETE'))).status).toBe(409);
+  });
+
   it('attributes decisions created over REST to the agent from x-awm-agent-id', async () => {
     const { agent, project } = services.agents.register({ name: 'dec', project: 'demo' });
     const res = await app.request(`/api/projects/${project.id}/decisions`, {
@@ -2609,6 +2637,9 @@ describe('GET /api/projects/:id/timeline', () => {
     expect(lane.sessions).toHaveLength(1);
     expect(lane.sessions[0]).toMatchObject({ open: true, taskIds: [t.id] });
     expect(lane.markers).toEqual([expect.objectContaining({ kind: 'done', taskId: t.id })]);
+    expect(lane.sessions[0]!.segments).toEqual([expect.objectContaining({ taskId: t.id })]);
+    expect(lane.sessions[0]!.effort).toBeNull();
+    expect(lane).toMatchObject({ waiting: [], waitingOnHuman: false });
     // The UI lane (task created from REST without an agent) comes last.
     expect(body.lanes.at(-1)!.agentId).toBeNull();
 

@@ -12,6 +12,7 @@ const question: Question = {
   askedByName: 'claude-code-cc0d5a',
   question: 'Variant A or B?',
   options: ['A - mix chip', 'B - bar'],
+  kind: null,
   status: 'open',
   answer: null,
   toUserId: null,
@@ -40,5 +41,15 @@ describe('QuestionCard', () => {
 
   it('has no "waiting for your answer" heading', () => {
     expect(renderStatic(<QuestionCard question={question} />)).not.toContain('waiting for your answer');
+  });
+
+  it('kind chip after "asked": the stored kind wins, options fall back to decision, none without both', () => {
+    const blocker = renderStatic(<QuestionCard question={{ ...question, kind: 'blocker' }} />);
+    expect(blocker).toContain('Blocker');
+    expect(blocker.indexOf('asked ')).toBeLessThan(blocker.indexOf('Blocker'));
+    expect(renderStatic(<QuestionCard question={question} />)).toContain('Decision');
+    const none = renderStatic(<QuestionCard question={{ ...question, options: null }} />);
+    expect(none).not.toContain('Decision');
+    expect(none).not.toContain('Blocker');
   });
 });

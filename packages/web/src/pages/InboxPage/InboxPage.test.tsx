@@ -36,6 +36,7 @@ const question = (id: string, createdAt: string, extra: Partial<Question> = {}):
   askedByName: 'worktree-ui',
   question: `Question ${id}?`,
   options: ['Skip unmapped labels', 'Create the task without a template'],
+  kind: null,
   status: 'open',
   answer: null,
   answeredByAgentId: null,
@@ -104,6 +105,13 @@ const render = (qc: QueryClient, url: string) =>
   );
 
 describe('InboxPage', () => {
+  it('shows the question kind chip in the detail header chips', () => {
+    const qc = seeded([question('k', iso(4 * 60_000), { kind: 'approval', options: null })]);
+    const html = render(qc, '/inbox?question=k');
+    const header = html.slice(html.indexOf('data-testid="question-header-chips"'));
+    expect(header.slice(0, header.indexOf('</div>'))).toContain('Approval');
+  });
+
   it('lists the open questions newest first, selects the ?question= row and renders its detail', () => {
     const qc = seeded([question('old', iso(60 * 60_000)), question('new', iso(4 * 60_000))]);
     const html = render(qc, '/inbox?question=old');

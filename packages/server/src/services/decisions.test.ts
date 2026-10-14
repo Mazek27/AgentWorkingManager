@@ -12,7 +12,7 @@ import {
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { createServices, registerAgentResult, type Services } from './index.js';
+import { createServices, registerAgentResult, runAsUser, type RequestUser, type Services } from './index.js';
 
 let svc: Services;
 let events: ServerEvent[];
@@ -266,5 +266,109 @@ describe('decisions service', () => {
     expect(r.projectNotes!.text.length + r.decisions!.text.length).toBeLessThanOrEqual(PROJECT_NOTES_SHORT_MAX);
     expect(r.decisions!.truncated).toBe(false);
     void c;
+  });
+
+  describe('votes', () => {
+    const olga: RequestUser = { id: 'u-olga', name: 'Olga', role: 'member' };
+
+    it('counts per decision, mine per voter (agent / named user / anonymous UI), changing a vote moves the count', () => {
+      const { project, actor } = setup();
+      const bob = { agentId: svc.agents.register({ name: 'bob', project: 'demo' }).agent.id };
+      const d = propose(project.id, 'SQLite');
+      const other = propose(project.id, 'Hono');
+      expect(d.votes).toEqual({ for: 0, against: 0, mine: null });
+
+      svc.decisions.setVote(d.id, 'for', actor);
+      svc.decisions.setVote(d.id, 'against', bob);
+      runAsUser(olga, () => svc.decisions.setVote(d.id, 'for'));
+      svc.decisions.setVote(d.id, 'for'); // anonymous UI owner
+      expect(svc.decisions.get(d.id)!.votes).toEqual({ for: 3, against: 1, mine: 'for' }); // mine = anonymous owner
+      expect(svc.decisions.get(d.id, actor)!.votes.mine).toBe('for');
+      expect(svc.decisions.get(d.id, bob)!.votes.mine).toBe('against');
+      expect(runAsUser(olga, () => svc.decisions.mustGet(d.id).votes.mine)).toBe('for');
+      const listed = svc.decisions.list(project.id, {}, bob);
+      expect(listed.map((x) => x.votes)).toEqual([
+        { for: 3, against: 1, mine: 'against' },
+        { for: 0, against: 0, mine: null },
+      ]);
+      expect(svc.decisions.get(other.id)!.votes).toEqual({ for: 0, against: 0, mine: null });
+
+      const changed = svc.decisions.setVote(d.id, 'against', actor);
+      expect(changed.votes).toEqual({ for: 2, against: 2, mine: 'against' });
+    });
+
+    it('records decision.voted on the decision task and emits decision.changed; the same vote again writes nothing', () => {
+      const { agent, project, task, actor } = setup();
+      const d = propose(project.id, 'SQLite', { taskId: task.id });
+      events.length = 0;
+      svc.decisions.setVote(d.id, 'for', actor);
+      expect(events).toContainEqual({ type: 'decision.changed', projectId: project.id });
+      expect(svc.activity.listForTask(task.id, 1)[0]).toMatchObject({
+        type: 'decision.voted',
+        agentName: 'alice',
+        payload: { decisionId: d.id, number: 1, title: 'SQLite', vote: 'for', previous: null },
+      });
+      events.length = 0;
+      const before = svc.activity.listForTask(task.id, 50).length;
+      svc.decisions.setVote(d.id, 'for', actor);
+      expect(events).toEqual([]);
+      expect(svc.activity.listForTask(task.id, 50)).toHaveLength(before);
+      svc.decisions.setVote(d.id, 'against', actor);
+      expect(svc.activity.listForTask(task.id, 1)[0]).toMatchObject({ payload: { vote: 'against', previous: 'for' } });
+      void agent;
+    });
+
+    it('clearVote withdraws the vote; withdrawing a missing vote is a no-op', () => {
+      const { project, task, actor } = setup();
+      const d = propose(project.id, 'SQLite', { taskId: task.id });
+      events.length = 0;
+      expect(svc.decisions.clearVote(d.id, actor).votes).toEqual({ for: 0, against: 0, mine: null });
+      expect(events).toEqual([]);
+      svc.decisions.setVote(d.id, 'for', actor);
+      const r = svc.decisions.clearVote(d.id, actor);
+      expect(r.votes).toEqual({ for: 0, against: 0, mine: null });
+      expect(svc.activity.listForTask(task.id, 1)[0]).toMatchObject({
+        type: 'decision.voted',
+        payload: { vote: null, previous: 'for' },
+      });
+    });
+
+    it('409 on a decided decision (tally kept), 404 on an unknown one', () => {
+      const { project, actor } = setup();
+      const a = propose(project.id, 'a');
+      const b = propose(project.id, 'b');
+      svc.decisions.setVote(a.id, 'for', actor);
+      svc.decisions.update(a.id, { status: 'accepted' });
+      svc.decisions.update(b.id, { status: 'rejected' });
+      expect(() => svc.decisions.setVote(a.id, 'against', actor)).toThrow(ConflictError);
+      expect(() => svc.decisions.setVote(a.id, 'against', actor)).toThrow('ADR-1 is accepted; only a proposed decision can be voted on');
+      expect(() => svc.decisions.setVote(b.id, 'for', actor)).toThrow('ADR-2 is rejected; only a proposed decision can be voted on');
+      expect(() => svc.decisions.clearVote(a.id, actor)).toThrow(ConflictError);
+      expect(svc.decisions.get(a.id, actor)!.votes).toEqual({ for: 1, against: 0, mine: 'for' });
+      expect(() => svc.decisions.setVote('nope', 'for', actor)).toThrow(NotFoundError);
+      expect(() => svc.decisions.clearVote('nope', actor)).toThrow(NotFoundError);
+    });
+
+    it('votersOf lists voters oldest first; idByNumber resolves ADR numbers per project', () => {
+      const { project, actor } = setup();
+      const d = propose(project.id, 'SQLite');
+      svc.decisions.setVote(d.id, 'for', actor);
+      runAsUser(olga, () => svc.decisions.setVote(d.id, 'against'));
+      expect(svc.decisions.votersOf(d.id).map((v) => [v.voterKind, v.voterName, v.vote])).toEqual([
+        ['agent', 'alice', 'for'],
+        ['user', 'Olga', 'against'],
+      ]);
+      expect(() => svc.decisions.votersOf('nope')).toThrow(NotFoundError);
+      expect(svc.decisions.idByNumber(project.id, 1)).toBe(d.id);
+      expect(() => svc.decisions.idByNumber(project.id, 9)).toThrow('Decision not found: ADR-9');
+    });
+
+    it('votes are removed with the decision (FK cascade)', () => {
+      const { project, actor } = setup();
+      const d = propose(project.id, 'SQLite');
+      svc.decisions.setVote(d.id, 'for', actor);
+      sqlite.prepare('DELETE FROM decisions WHERE id = ?').run(d.id);
+      expect(sqlite.prepare('SELECT COUNT(*) AS n FROM decision_votes').get()).toEqual({ n: 0 });
+    });
   });
 });

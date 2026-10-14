@@ -130,6 +130,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'list_sprints',
         'list_schedules',
         'propose_decision',
+        'vote_decision',
         'list_tasks',
         'list_templates',
         'post_message',
@@ -842,6 +843,19 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       });
     });
 
+    it('ask_human stores an optional kind and rejects an unknown one', async () => {
+      const { agentId, task } = await setup('q-agent-kind');
+      const asked = await call<QResult>('ask_human', { taskId: task.id, question: 'Ship it?', kind: 'approval', agentId });
+      expect(services.questions.get(asked.questionId)?.kind).toBe('approval');
+      const plain = await call<QResult>('ask_human', { taskId: task.id, question: 'Plain?', agentId });
+      expect(services.questions.get(plain.questionId)?.kind).toBeNull();
+      const bad = (await client.callTool({
+        name: 'ask_human',
+        arguments: { taskId: task.id, question: 'Bad?', kind: 'nope', agentId },
+      })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+    });
+
     it('wait_for_answer with timeoutSec 0 returns open + timedOut; cancel_question cancels', async () => {
       const { agentId, task } = await setup('q-agent-2');
       const asked = await call<QResult>('ask_human', { taskId: task.id, question: 'Proceed?', agentId });
@@ -1411,6 +1425,19 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'decision.proposed',
       ]);
       expect(events).toContainEqual({ type: 'decision.changed', projectId });
+    });
+
+    it('vote_decision votes, changes and withdraws; list_decisions shows votes', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'v1', project: 'dec-v' });
+      await call('propose_decision', { projectId, agentId, title: 'x', decision: 'y' });
+      expect(await call('vote_decision', { projectId, agentId, number: 1, vote: 'for' })).toMatchObject({ number: 1, status: 'proposed', votes: { for: 1, against: 0, mine: 'for' } });
+      expect(await call('vote_decision', { projectId, agentId, number: 1, vote: 'against' })).toMatchObject({ votes: { for: 0, against: 1, mine: 'against' } });
+      expect((await call<Listed>('list_decisions', { projectId, agentId })).decisions[0]!.votes).toEqual({ for: 0, against: 1, mine: 'against' });
+      expect((await call<Listed>('list_decisions', { projectId })).decisions[0]!.votes).toEqual({ for: 0, against: 1, mine: null });
+      expect(await call('vote_decision', { projectId, agentId, number: 1, vote: 'none' })).toMatchObject({ votes: { for: 0, against: 0, mine: null } });
+      expect(await errorText('vote_decision', { projectId, agentId, number: 9, vote: 'for' })).toBe('Decision not found: ADR-9');
+      services.decisions.update(services.decisions.list(projectId)[0]!.id, { status: 'accepted' });
+      expect(await errorText('vote_decision', { projectId, agentId, number: 1, vote: 'for' })).toContain('only a proposed decision');
     });
 
     it('invalid proposals return isError', async () => {

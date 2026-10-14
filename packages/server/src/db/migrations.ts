@@ -1475,4 +1475,43 @@ ALTER TABLE task_templates ADD COLUMN steps TEXT;
 ALTER TABLE sprints ADD COLUMN capacity_hours REAL;
 `,
   },
+  {
+    // Worker run exit code (CONTRACT "Workers"): the Claude session's process exit code, stored with the outcome; NULL =
+    // unknown (open, killed, no session, older row). Additive (expand-safe): a nullable column an old server ignores.
+    id: '0066_worker_run_exit_code',
+    sql: `
+ALTER TABLE worker_runs ADD COLUMN exit_code INTEGER;
+`,
+  },
+  {
+    // Decision votes (CONTRACT "Decision log", Votes): one changeable for/against vote per voter on a proposed
+    // decision. Voter = an agent (`agent` + agentId) or a user (`user` + user id; the anonymous UI owner is `ui`); the
+    // name is denormalised like activity. Removed with its decision or project (cascade). Additive (expand-safe): a new
+    // table only, no backfill; the previous colour ignores it during a blue/green deploy.
+    id: '0067_decision_votes',
+    sql: `
+CREATE TABLE IF NOT EXISTS decision_votes (
+  id TEXT PRIMARY KEY,
+  decision_id TEXT NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  voter_kind TEXT NOT NULL CHECK (voter_kind IN ('agent', 'user')),
+  voter_id TEXT NOT NULL,
+  voter_name TEXT,
+  vote TEXT NOT NULL CHECK (vote IN ('for', 'against')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS decision_votes_voter_uq ON decision_votes(decision_id, voter_kind, voter_id);
+CREATE INDEX IF NOT EXISTS decision_votes_decision_idx ON decision_votes(decision_id);
+`,
+  },
+  {
+    // Question kind (CONTRACT "Questions"): what the agent needs from the human (decision | approval | info | blocker).
+    // Nullable, no CHECK (the app validates against QUESTION_KINDS), no backfill. Additive (expand-safe): an old
+    // server ignores the column and its inserts leave it NULL.
+    id: '0068_question_kind',
+    sql: `
+ALTER TABLE questions ADD COLUMN kind TEXT;
+`,
+  },
 ];

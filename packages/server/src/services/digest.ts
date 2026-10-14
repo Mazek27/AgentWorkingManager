@@ -11,19 +11,20 @@ import {
   utcDay,
   type DigestNotice,
   type ProjectDigest,
+  type DigestRecipient,
   type ProjectDigestSettings,
   type SendDigestInput,
   type SetProjectDigestInput,
   type WebhookDelivery,
 } from '@awm/shared';
-import { activity, agents, noteEntries, projectDigestNotices, projectDigests, questions, subtasks, tasks, webhooks } from '../db/schema.js';
+import { activity, agents, noteEntries, projectDigestNotices, projectDigests, questions, subtasks, tasks, users, webhooks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { now as isoNow } from '../util.js';
 import type { DigestDeliveryData } from '../webhooks/envelope.js';
 import type { ActivityService } from './activity.js';
 import type { ChangelogService } from './changelog.js';
 import type { MailService } from './mail.js';
-import type { NotificationRouter } from './notifications.js';
+import type { NotificationRouter, Recipient } from './notifications.js';
 import { noteSummary, truncateSummary } from './changelog.js';
 import type { Actor, ServiceContext } from './context.js';
 import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
@@ -380,7 +381,24 @@ export function createDigestService(
 
   function toSettings(row: DigestRow): ProjectDigestSettings {
     const hook = db.select({ name: webhooks.name }).from(webhooks).where(eq(webhooks.id, row.webhookId)).get();
-    return { ...row, webhookName: hook?.name ?? row.webhookId };
+    const webhookName = hook?.name ?? row.webhookId;
+    // Users the mailer would skip (no address, deactivated) are left out, like `mail.enqueueDigest` does.
+    const mailed = mailRecipients(row.projectId);
+    const reachable = new Set(
+      mailed.length === 0
+        ? []
+        : db
+            .select({ id: users.id })
+            .from(users)
+            .where(and(inArray(users.id, mailed.map((r) => r.userId)), isNotNull(users.email), ne(users.email, ''), isNull(users.deactivatedAt)))
+            .all()
+            .map((u) => u.id),
+    );
+    const recipients: DigestRecipient[] = [
+      { kind: 'webhook', id: row.webhookId, name: webhookName },
+      ...mailed.filter((r) => reachable.has(r.userId)).map((r): DigestRecipient => ({ kind: 'user', id: r.userId, name: r.userName })),
+    ];
+    return { ...row, webhookName, recipients };
   }
 
   /** The webhook, which must belong to `projectId` (NotFoundError / InvalidInputError otherwise). */
@@ -472,7 +490,7 @@ export function createDigestService(
    * Users who get the digest by email: the router's recipients of the `projectDigest` pseudo-kind (their settings,
    * project overrides, mute and project access) with `email` among their channels. None while SMTP is off.
    */
-  function mailRecipients(projectId: string): string[] {
+  function mailRecipients(projectId: string): Recipient[] {
     if (!mailEnabled()) return [];
     const name = deps.projects.mustGet(projectId).name;
     return deps.notifications
@@ -486,8 +504,7 @@ export function createDigestService(
         url: notifyPath(projectId),
         tag: `awm-digest-${projectId}`,
       })
-      .filter((r) => r.channels.includes('email'))
-      .map((r) => r.userId);
+      .filter((r) => r.channels.includes('email'));
   }
 
   /** Queues the built digest for each user (inside the caller's transaction); the ids of the rows written. */
@@ -514,7 +531,7 @@ export function createDigestService(
       mustOwnWebhook(projectId, webhookId);
       const digest = build(projectId, input);
       const delivery = deps.webhooks.enqueueDigest(webhookId, digestDeliveryData(digest));
-      if (input.email !== false) enqueueMails(mailRecipients(projectId), projectId, digest);
+      if (input.email !== false) enqueueMails(mailRecipients(projectId).map((r) => r.userId), projectId, digest);
       return delivery;
     });
   }
@@ -585,7 +602,7 @@ export function createDigestService(
           const date = latestRunUpTo(cur, at);
           const hook = db.select({ enabled: webhooks.enabled }).from(webhooks).where(eq(webhooks.id, cur.webhookId)).get();
           if (!hook) throw new NotFoundError('Webhook', cur.webhookId);
-          const mailTo = mailRecipients(projectId);
+          const mailTo = mailRecipients(projectId).map((r) => r.userId);
           if (hook.enabled || mailTo.length > 0) {
             const since = cur.lastRunAt < date.toISOString() ? cur.lastRunAt : new Date(date.getTime() - DIGEST_LIMITS.defaultDays * DAY_MS).toISOString();
             // One build for both deliveries.
