@@ -52,7 +52,7 @@ const stripeOf = (html: string) => /<span aria-hidden="true" data-priority-strip
 describe('TaskCard board variant', () => {
   it('has a decorative left stripe in the priority colour (none for p2) and the priority chip', () => {
     const urgent = renderStatic(<TaskCard task={task({ priority: 'p0' })} variant="board" />);
-    expect(stripeOf(urgent)).toContain('bg-red');
+    expect(stripeOf(urgent)).toContain('bg-red-solid');
     expect(urgent).toContain('>P0<');
     expect(stripeOf(renderStatic(<TaskCard task={task({ priority: 'p1' })} variant="board" />))).toContain('bg-amber');
     expect(stripeOf(renderStatic(<TaskCard task={task({ priority: 'p3' })} variant="board" />))).toContain('bg-dot-idle');

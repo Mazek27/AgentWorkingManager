@@ -100,7 +100,7 @@ describe('Badge', () => {
 
     it('solid replaces the tint (P0 = red solid) and is ignored for a tone without a solid entry', () => {
       const p0 = classesOf(renderToStaticMarkup(<Badge tone="red" shape="square" solid>P0</Badge>));
-      expect(p0).toEqual(expect.arrayContaining(['bg-red', 'text-white']));
+      expect(p0).toEqual(expect.arrayContaining(['bg-red-solid', 'text-white']));
       expect(p0).not.toContain('bg-red-bg');
       expect(p0).not.toContain('text-red-text');
 
