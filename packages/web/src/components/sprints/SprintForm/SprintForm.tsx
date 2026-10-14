@@ -14,7 +14,7 @@ export interface SprintFormProps {
   onDone: () => void;
 }
 
-/** Create / edit form of a sprint (name, goal, start and end date; 409 on a taken name shown inline). */
+/** Create / edit form of a sprint (name, goal, start and end date, capacity in hours (empty = none); 409 on a taken name shown inline). */
 export function SprintForm({ projectId, sprint, onDone }: SprintFormProps) {
   const create = useCreateSprint(projectId);
   const update = useUpdateSprint();
@@ -22,7 +22,10 @@ export function SprintForm({ projectId, sprint, onDone }: SprintFormProps) {
   const [goal, setGoal] = useState(sprint?.goal ?? '');
   const [startDate, setStartDate] = useState(sprint?.startDate ?? '');
   const [endDate, setEndDate] = useState(sprint?.endDate ?? '');
+  const [capacity, setCapacity] = useState(sprint?.capacityHours != null ? String(sprint.capacityHours) : '');
   const error = create.error ?? update.error;
+  const capacityNum = capacity.trim() === '' ? null : Number(capacity);
+  const capacityOk = capacityNum === null || (Number.isFinite(capacityNum) && capacityNum > 0 && capacityNum <= 10000);
   const datesOk = !startDate || !endDate || endDate >= startDate;
 
   const submit = () => {
@@ -30,11 +33,11 @@ export function SprintForm({ projectId, sprint, onDone }: SprintFormProps) {
     const g = goal.trim();
     if (sprint) {
       update.mutate(
-        { id: sprint.id, projectId, patch: { name: n, goal: g || null, ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}) } },
+        { id: sprint.id, projectId, patch: { name: n, goal: g || null, ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}), capacityHours: capacityNum } },
         { onSuccess: onDone },
       );
     } else {
-      create.mutate({ name: n, ...(g ? { goal: g } : {}), ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}) }, { onSuccess: onDone });
+      create.mutate({ name: n, ...(g ? { goal: g } : {}), ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}), ...(capacityNum !== null ? { capacityHours: capacityNum } : {}) }, { onSuccess: onDone });
     }
   };
 
@@ -42,7 +45,7 @@ export function SprintForm({ projectId, sprint, onDone }: SprintFormProps) {
     <NamedEntityForm
       onSubmit={submit}
       submitLabel={sprint ? 'Save' : 'Create sprint'}
-      canSubmit={name.trim() !== '' && datesOk}
+      canSubmit={name.trim() !== '' && datesOk && capacityOk}
       pending={create.isPending || update.isPending}
       error={error}
       onBack={onDone}
@@ -64,6 +67,14 @@ export function SprintForm({ projectId, sprint, onDone }: SprintFormProps) {
           <Input id="sp-end" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
         </FormField>
       </div>
+      <FormField
+        id="sp-capacity"
+        label="Capacity (hours, optional)"
+        hint="Shown as the target in sprint planning."
+        error={capacityOk ? undefined : 'Enter a number of hours above 0 (max 10000).'}
+      >
+        <Input id="sp-capacity" type="number" min={0} max={10000} step="any" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+      </FormField>
     </NamedEntityForm>
   );
 }
