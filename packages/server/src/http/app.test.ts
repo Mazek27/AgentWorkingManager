@@ -2609,6 +2609,9 @@ describe('GET /api/projects/:id/timeline', () => {
     expect(lane.sessions).toHaveLength(1);
     expect(lane.sessions[0]).toMatchObject({ open: true, taskIds: [t.id] });
     expect(lane.markers).toEqual([expect.objectContaining({ kind: 'done', taskId: t.id })]);
+    expect(lane.sessions[0]!.segments).toEqual([expect.objectContaining({ taskId: t.id })]);
+    expect(lane.sessions[0]!.effort).toBeNull();
+    expect(lane).toMatchObject({ waiting: [], waitingOnHuman: false });
     // The UI lane (task created from REST without an agent) comes last.
     expect(body.lanes.at(-1)!.agentId).toBeNull();
 
