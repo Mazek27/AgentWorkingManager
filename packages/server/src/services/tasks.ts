@@ -46,7 +46,7 @@ import {
   type TaskActivityQuery,
   type TaskFilter,
   type TaskIndex,
-  type TaskPage,
+  type TaskListView,
   type TaskPageQuery,
   type TaskRef,
   type TaskSummary,
@@ -126,6 +126,7 @@ import {
   orphanedTask,
   parseSummary,
   prSourcesOf,
+  queryTaskList,
   queryTaskPage,
   notesOf,
   queryTasks,
@@ -142,6 +143,8 @@ import {
   prStatusesOf,
   commitMetaOf,
   upsertCommitMeta,
+  type TaskListItemOf,
+  type TaskPageOf,
 } from './task-queries.js';
 
 /**
@@ -1520,9 +1523,10 @@ export function createTasksService(
      * Tasks matching `filter` (CONTRACT "Task list filters"); throws NotFoundError for an unknown project.
      * `deleted: true` lists only deleted tasks, newest deleted first.
      */
-    list(projectId: string, filter: TaskFilter = {}): TaskWithCounts[] {
+    list<V extends TaskListView | undefined = undefined>(projectId: string, filter: TaskFilter = {}, view?: V): TaskListItemOf<V>[] {
       deps.projects.mustGet(projectId);
-      return queryTasks(db, taskFilterWhere(projectId, withParentRef(filter), fieldDefsFor(projectId, filter)), filter.deleted ? 'deleted' : 'board');
+      const where = taskFilterWhere(projectId, withParentRef(filter), fieldDefsFor(projectId, filter));
+      return queryTaskList(db, where, filter.deleted ? 'deleted' : 'board', view);
     },
 
     /**
@@ -1531,9 +1535,9 @@ export function createTasksService(
      * value first; the trash ignores it), keyset `cursor` (InvalidInputError when malformed or from another sort / field),
      * `total` of all matches. A field sort must name a live sortable field of the project (InvalidInputError otherwise).
      */
-    page(projectId: string, query: TaskPageQuery): TaskPage {
+    page<V extends TaskListView | undefined = undefined>(projectId: string, query: TaskPageQuery & { view?: V }): TaskPageOf<V> {
       deps.projects.mustGet(projectId);
-      const { limit, cursor, orphaned, needsInput, sort, ...filter } = query;
+      const { limit, cursor, orphaned, needsInput, sort, view, ...filter } = query;
       const sortFieldId = filter.deleted ? null : fieldRefId(sort);
       const field = sortFieldId === null ? undefined : sortFieldOf(projectId, sortFieldId);
       const order = filter.deleted
@@ -1555,6 +1559,7 @@ export function createTasksService(
         limit,
         field,
         cursor: cursor === undefined ? undefined : decodeTaskCursor(cursor, order, field),
+        view: view as V | undefined,
       });
     },
 
