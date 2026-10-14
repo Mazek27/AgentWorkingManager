@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
   AGENT_ROLES,
+  COMMIT_META_SOURCES,
   DECISION_STATUSES,
   DEFAULT_AGENT_CLEANUP,
   DEFAULT_PROJECT_GATES,
@@ -469,6 +470,31 @@ export const prStatuses = sqliteTable('pr_statuses', {
   /** Last successful refresh; null = never. */
   checkedAt: text('checked_at'),
 });
+
+/**
+ * Metadata of a linked commit (CONTRACT "Commit metadata"), keyed by project and the stored lowercase SHA (shared by
+ * every task / subtask of the project linking it; no FK). Written by `add_links` (`plugin` / `manual`) and the
+ * `commit-meta` GitHub job (`github`); precedence plugin > github > manual.
+ */
+export const commitMeta = sqliteTable(
+  'commit_meta',
+  {
+    projectId: text('project_id').notNull(),
+    sha: text('sha').notNull(),
+    /** First line of the commit message. */
+    subject: text('subject'),
+    author: text('author'),
+    /** GitHub login (source `github` only). */
+    authorLogin: text('author_login'),
+    committedAt: text('committed_at'),
+    source: text('source', { enum: COMMIT_META_SOURCES }).notNull(),
+    /** Last write, or the last GitHub fetch attempt. */
+    fetchedAt: text('fetched_at').notNull(),
+    /** Last GitHub fetch error; null when the last write / fetch was ok. */
+    error: text('error'),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.sha] })],
+);
 
 export const subtasks = sqliteTable(
   'subtasks',

@@ -719,6 +719,8 @@ export function createTasksService(
       ...links,
       prSources: prSourcesOf(db, id, links.prs),
       prStatuses: prStatusesOf(db, links.prs),
+      // Placeholder (AWM-349): the next step reads commit_meta for the task's and its subtasks' commits.
+      commitMeta: [],
       subtasks: subs,
       criteria: criteriaOf(db, id),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],

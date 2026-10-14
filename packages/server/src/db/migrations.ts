@@ -1467,4 +1467,24 @@ ALTER TABLE task_templates ADD COLUMN steps TEXT;
       backfillTemplateSteps(sqlite);
     },
   },
+  {
+    // Commit metadata (CONTRACT "Commit metadata"): subject / author / time per linked commit, keyed by project and the
+    // stored lowercase SHA (no FK, like pr_statuses). Additive (expand-safe): a new table only; an older server ignores
+    // it. No backfill: add_links (plugin) and the `commit-meta` GitHub job fill it.
+    id: '0065_commit_meta',
+    sql: `
+CREATE TABLE IF NOT EXISTS commit_meta (
+  project_id TEXT NOT NULL,
+  sha TEXT NOT NULL,
+  subject TEXT,
+  author TEXT,
+  author_login TEXT,
+  committed_at TEXT,
+  source TEXT NOT NULL,
+  fetched_at TEXT NOT NULL,
+  error TEXT,
+  PRIMARY KEY (project_id, sha)
+);
+`,
+  },
 ];
