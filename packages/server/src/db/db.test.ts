@@ -89,6 +89,36 @@ describe('openDb / migrations', () => {
     expect(read.get('new')).toEqual({ subtasks: '["Build"]', steps: null });
   });
 
+  it('0067_decision_votes adds decision_votes (one vote per voter, CHECKs, cascade with the decision) to a DB with data; idempotent', () => {
+    const sqlite = new Database(':memory:');
+    sqlite.pragma('foreign_keys = ON');
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0067'));
+    const ts = '2026-01-01T00:00:00.000Z';
+    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO decisions (id, project_id, number, title, decision, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('d1', 'p', 1, 'One', 'do one', 'proposed', ts, ts);
+
+    const upTo0067 = MIGRATIONS.filter((m) => m.id < '0068');
+    expect(runMigrations(sqlite, upTo0067)).toEqual(['0067_decision_votes']);
+    expect(runMigrations(sqlite, upTo0067)).toEqual([]);
+
+    const vote = sqlite.prepare(
+      'INSERT INTO decision_votes (id, decision_id, project_id, voter_kind, voter_id, voter_name, vote, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    vote.run('v1', 'd1', 'p', 'agent', 'a1', 'claude', 'for', ts, ts);
+    vote.run('v2', 'd1', 'p', 'user', 'ui', null, 'against', ts, ts);
+    vote.run('v3', 'd1', 'p', 'user', 'a1', 'Ann', 'for', ts, ts); // same id, other kind = another voter
+    expect(() => vote.run('v4', 'd1', 'p', 'agent', 'a1', 'claude', 'against', ts, ts)).toThrow(/UNIQUE/);
+    expect(() => vote.run('v5', 'd1', 'p', 'bot', 'b1', null, 'for', ts, ts)).toThrow(/CHECK/);
+    expect(() => vote.run('v6', 'd1', 'p', 'agent', 'a2', null, 'maybe', ts, ts)).toThrow(/CHECK/);
+    expect(() => vote.run('v7', 'nope', 'p', 'agent', 'a3', null, 'for', ts, ts)).toThrow(/FOREIGN KEY/);
+    expect(sqlite.prepare('SELECT count(*) FROM decision_votes').pluck().get()).toBe(3);
+
+    sqlite.prepare("DELETE FROM decisions WHERE id = 'd1'").run();
+    expect(sqlite.prepare('SELECT count(*) FROM decision_votes').pluck().get()).toBe(0);
+  });
+
   it('0064_template_steps_backfill derives steps from subtasks where NULL / invalid / diverging; leaves consistent rows; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
@@ -148,11 +178,11 @@ describe('openDb / migrations', () => {
     expect(sqlite.prepare('SELECT id, subtasks, steps FROM task_templates ORDER BY id').all()).toEqual(before);
   });
 
-  describe('0066_template_drop_subtasks', () => {
+  describe('0070_template_drop_subtasks', () => {
     const ts = '2026-01-01T00:00:00.000Z';
     const KEPT = 'id, project_id, name, description, created_at, updated_at, label_ids, task_description, criteria, priority, estimate';
-    const upTo0066 = MIGRATIONS.filter((m) => m.id < '0067');
-    const drop = MIGRATIONS.find((m) => m.id === '0066_template_drop_subtasks')!;
+    const upTo0070 = MIGRATIONS.filter((m) => m.id < '0071');
+    const drop = MIGRATIONS.find((m) => m.id === '0070_template_drop_subtasks')!;
 
     /** A DB at 0063 with a project, template rows of every shape (steps NULL for the ones an old server wrote) and a schedule. */
     function seedAt0063() {
@@ -187,7 +217,7 @@ describe('openDb / migrations', () => {
     it('rebuilds task_templates without subtasks and with steps NOT NULL; keeps rows, the unique index and schedule FKs; idempotent', () => {
       const sqlite = seedAt0063();
       expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0065'))).toEqual(['0064_template_steps_backfill']);
-      // An old colour's insert after 0064 (steps NULL again): 0066 derives it too.
+      // An old colour's insert after 0064 (steps NULL again): 0070 derives it too.
       sqlite
         .prepare(
           "INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES ('late', 'p', 'Late', '[\"Ship\"]', ?, ?)",
@@ -197,7 +227,7 @@ describe('openDb / migrations', () => {
       const richSteps = sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'rich'").pluck().get();
       const schedSteps = sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'sched'").pluck().get();
 
-      expect(runMigrations(sqlite, upTo0066)).toEqual(['0065_sprint_capacity', '0066_template_drop_subtasks']);
+      expect(runMigrations(sqlite, upTo0070)).toEqual(['0065_sprint_capacity', '0066_worker_run_exit_code', '0067_decision_votes', '0068_question_kind', '0069_commit_meta', '0070_template_drop_subtasks']);
 
       const cols = sqlite.pragma('table_info(task_templates)') as { name: string; notnull: number; dflt_value: unknown }[];
       expect(cols.map((c) => c.name)).toEqual([...KEPT.split(', '), 'steps']);
@@ -238,7 +268,7 @@ describe('openDb / migrations', () => {
       // Rerun: the runner skips it, and the step itself leaves the schema and rows as they are.
       const schemaSql = sqlite.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name").pluck().all();
       const rows = sqlite.prepare('SELECT * FROM task_templates ORDER BY id').all();
-      expect(runMigrations(sqlite, upTo0066)).toEqual([]);
+      expect(runMigrations(sqlite, upTo0070)).toEqual([]);
       drop.run!(sqlite);
       expect(sqlite.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name").pluck().all()).toEqual(schemaSql);
       expect(sqlite.prepare('SELECT * FROM task_templates ORDER BY id').all()).toEqual(rows);
@@ -248,8 +278,8 @@ describe('openDb / migrations', () => {
 
     it('is safe on a DB that never ran 0064: derives the missing steps itself', () => {
       const sqlite = seedAt0063();
-      const without0064 = upTo0066.filter((m) => m.id !== '0064_template_steps_backfill');
-      expect(runMigrations(sqlite, without0064)).toEqual(['0065_sprint_capacity', '0066_template_drop_subtasks']);
+      const without0064 = upTo0070.filter((m) => m.id !== '0064_template_steps_backfill');
+      expect(runMigrations(sqlite, without0064)).toEqual(['0065_sprint_capacity', '0066_worker_run_exit_code', '0067_decision_votes', '0068_question_kind', '0069_commit_meta', '0070_template_drop_subtasks']);
       expect((sqlite.pragma('table_info(task_templates)') as { name: string }[]).some((c) => c.name === 'subtasks')).toBe(false);
       expect(steps(sqlite, 'null')).toEqual([
         { title: 'Fix', estimate: null, model: null },
@@ -361,6 +391,7 @@ describe('openDb / migrations', () => {
         'messages',
         'milestones',
         'decisions',
+        'decision_votes',
         'document_versions',
         'note_entries',
         'note_versions',
@@ -624,7 +655,8 @@ describe('migration _workers', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
     const mine = MIGRATIONS.find((m) => m.id.endsWith('_workers'))!;
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine));
+    // 0066 alters worker_runs, so it is held back with the table's own migration.
+    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine && m.id !== '0066_worker_run_exit_code'));
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
@@ -633,6 +665,8 @@ describe('migration _workers', () => {
     sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
 
     expect(runMigrations(sqlite, [mine])).toEqual([mine.id]);
+    const exitCode = MIGRATIONS.find((m) => m.id === '0066_worker_run_exit_code')!;
+    expect(runMigrations(sqlite, [exitCode])).toEqual([exitCode.id]);
     expect(runMigrations(sqlite, [mine])).toEqual([]);
     expect(runMigrations(sqlite)).toEqual([]);
 

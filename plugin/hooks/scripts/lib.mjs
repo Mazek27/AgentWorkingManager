@@ -80,10 +80,11 @@ export function argValue(name, argv = process.argv) {
 
 /**
  * AWM server origin, without a trailing slash or /mcp suffix: `--awm-url=<url>` argument (written by
- * `awm init --hooks --url ...`) > env AWM_URL > http://127.0.0.1:4000.
+ * `awm init --hooks --url ...`) > env AWM_URL > env AWM_MCP_URL (the MCP endpoint of `.mcp.json`, so one
+ * variable points the MCP connection and the hooks at the same server) > http://127.0.0.1:4000.
  */
 export function baseUrl() {
-  const raw = (argValue('awm-url') || process.env.AWM_URL || 'http://127.0.0.1:4000').trim();
+  const raw = (argValue('awm-url') || process.env.AWM_URL || process.env.AWM_MCP_URL || 'http://127.0.0.1:4000').trim();
   return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
 }
 

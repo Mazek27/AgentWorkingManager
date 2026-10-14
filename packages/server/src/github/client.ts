@@ -104,6 +104,20 @@ export type ListPullRequestsResult =
   | { notModified: true }
   | { notModified: false; etag: string | null; prs: GhPullListItem[] };
 
+/** A commit as the commit-metadata fallback uses it (CONTRACT "Commit metadata"). */
+export interface GhCommit {
+  /** Full lowercase SHA as GitHub returns it. */
+  sha: string;
+  /** First line of the message, max 300 chars. */
+  subject: string;
+  /** Author name (`commit.author.name`). */
+  author: string | null;
+  /** GitHub login of the author (`author.login`), null when the author is not a GitHub user. */
+  authorLogin: string | null;
+  /** Author date (`commit.author.date`), ISO. */
+  committedAt: string | null;
+}
+
 export interface GitHubClient {
   /** Token source and availability; makes no GitHub request. */
   status(): Promise<GithubStatus>;
@@ -116,6 +130,8 @@ export interface GitHubClient {
   getPullRequest(repo: string, number: number, opts?: { etag?: string | null }): Promise<GhPullRequest | GhNotModified>;
   /** CI result of a commit: its check runs and its combined commit status, worst wins. */
   getChecks(repo: string, sha: string): Promise<PrChecks>;
+  /** `GET /repos/{repo}/commits/{sha}` (a full SHA or a unique prefix): subject, author and date of the commit. */
+  getCommit(repo: string, sha: string): Promise<GhCommit>;
 }
 
 export interface GitHubClientOptions {
@@ -472,6 +488,27 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
         etag: res.headers.get('etag'),
         url: typeof raw.html_url === 'string' ? raw.html_url : `https://github.com/${repo}/pull/${number}`,
         repo: repoOfHtmlUrl(raw.html_url) ?? repo,
+      };
+    },
+
+    async getCommit(repo, sha) {
+      const { res, tok } = await call('GET', `/repos/${repoPath(repo)}/commits/${encodeURIComponent(sha)}`);
+      if (res.status === 404) throw new GitHubError(`Commit not found (or token lacks access): ${repo}@${sha.slice(0, 12)}`, 'not_found');
+      if (!res.ok) throw await errorFor(res, repo, tok);
+      const raw = (await json(res)) as {
+        sha?: unknown;
+        commit?: { message?: unknown; author?: { name?: unknown; date?: unknown } | null } | null;
+        author?: { login?: unknown } | null;
+      } | null;
+      if (!raw || typeof raw !== 'object' || typeof raw.sha !== 'string' || !raw.commit || typeof raw.commit !== 'object') throw invalidResponse();
+      const message = typeof raw.commit.message === 'string' ? raw.commit.message : '';
+      const a = raw.commit.author;
+      return {
+        sha: raw.sha.toLowerCase(),
+        subject: (message.split(/\r?\n/, 1)[0] ?? '').trim().slice(0, 300),
+        author: a && typeof a.name === 'string' && a.name ? a.name : null,
+        authorLogin: raw.author && typeof raw.author.login === 'string' && raw.author.login ? raw.author.login : null,
+        committedAt: a && typeof a.date === 'string' && a.date ? a.date : null,
       };
     },
 

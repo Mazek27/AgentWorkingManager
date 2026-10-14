@@ -22,6 +22,7 @@ describe('DigestSummaryRow', () => {
   it('shows the schedule in words, the webhook, Edit and Send test', () => {
     const html = renderStatic(<DigestSummaryRow projectId="p1" settings={settings} editing={false} onToggleEdit={() => {}} />);
     expect(html).toContain('Daily 08:00');
+    expect(html).toContain('Recipients');
     expect(html).toContain('>chat<');
     expect(html).toContain('>Edit</button>');
     expect(html).toContain('>Send test</button>');
@@ -31,5 +32,23 @@ describe('DigestSummaryRow', () => {
     const html = renderStatic(<DigestSummaryRow projectId="p1" settings={{ ...settings, cron: '*/5 * * * *' }} editing onToggleEdit={() => {}} />);
     expect(html).toContain('>Close</button>');
     expect(html).toContain('*/5 * * * *');
+  });
+
+  it('shows one chip per recipient under a Recipients caption', () => {
+    const recipients = [
+      { kind: 'webhook' as const, id: 'w1', name: 'chat' },
+      { kind: 'user' as const, id: 'u1', name: 'Ann' },
+    ];
+    const html = renderStatic(<DigestSummaryRow projectId="p1" settings={{ ...settings, recipients }} editing={false} onToggleEdit={() => {}} />);
+    expect(html).toContain('>Recipients<');
+    expect(html).toContain('aria-label="Digest recipients"');
+    expect(html).toContain('>chat<');
+    expect(html).toContain('>Ann<');
+    expect(html.match(/<li/g)).toHaveLength(2);
+  });
+
+  it('falls back to the webhook name without recipients', () => {
+    const html = renderStatic(<DigestSummaryRow projectId="p1" settings={settings} editing={false} onToggleEdit={() => {}} />);
+    expect(html.match(/<li/g)).toHaveLength(1);
   });
 });

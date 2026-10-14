@@ -19,6 +19,7 @@ import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
 import { createMailService, type MailServiceConfig } from './mail.js';
 import { mailChannelAdapter } from './mail-channel.js';
+import { createCommitMetaService, type CommitMetaConfig } from './commit-meta.js';
 import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
@@ -29,7 +30,7 @@ import { createOverviewService } from './overview.js';
 import { createRateLimitPause, type RateLimitPause } from '../github/rate-limit.js';
 import { createPrKeySyncService } from './pr-key-sync.js';
 import { createProjectExportService } from './project-export.js';
-import { createProjectImportService } from './project-import.js';
+import { createProjectImportService, type RemoteImportConfig } from './project-import.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
@@ -113,6 +114,7 @@ export type {
 export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
+export type { CommitMetaConfig, CommitMetaPollResult, CommitMetaService } from './commit-meta.js';
 export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
 export type { WorkersService } from './workers.js';
 
@@ -140,10 +142,13 @@ export type ServicesConfig = AgentsConfig & {
   mail?: MailServiceConfig & { enabled?: boolean };
   /** Linked PR status poller (clock, log sink). */
   prStatus?: PrStatusConfig;
+  commitMeta?: CommitMetaConfig;
   /** Due-soon / overdue scanner (clock injectable for tests). */
   dueNotifications?: DueNotificationsConfig;
   /** Embeddings (CONTRACT "Search"): config (default from env `AWM_EMBED*`), client and clock injectable for tests. */
   embeddings?: { config?: EmbedConfig } & EmbeddingsServiceDeps;
+  /** Remote import (CONTRACT "Export and import"): fetch / DNS / timeout / size cap (`importBodyMax(limits)`). */
+  remoteImport?: RemoteImportConfig;
 };
 
 export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {}) {
@@ -207,7 +212,11 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const timeline = createTimelineService(ctx, { projects });
   const changelog = createChangelogService(ctx, { projects });
   const projectExport = createProjectExportService(ctx, { projects });
-  const projectImport = createProjectImportService(ctx, { activity, comments, fields, labels, milestones, projects, relations, sprints, tasks });
+  const projectImport = createProjectImportService(
+    ctx,
+    { activity, agents, comments, fields, labels, milestones, projects, relations, sprints, tasks },
+    config.remoteImport,
+  );
   const trash = createTrashService(ctx, { activity, projects });
   const timeTravel = createTimeTravelService(ctx, { activity, agents, fields, messages, projects, noteVersions, questions });
   // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
@@ -235,6 +244,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
   const prKeySync = createPrKeySyncService(ctx, { agents, projects, tasks }, githubClient, githubRateLimit);
   const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, githubRateLimit, config.prStatus);
+  const commitMetaJob = createCommitMetaService(ctx, githubClient, githubRateLimit, config.commitMeta);
   return {
     projects,
     agents,
@@ -277,6 +287,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     githubRateLimit,
     prKeySync,
     prStatus,
+    commitMeta: commitMetaJob,
     users,
     access,
     invites,

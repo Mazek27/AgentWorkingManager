@@ -1,6 +1,8 @@
-import { and, asc, count, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import {
   WORKER_COUNTED_OUTCOMES,
+  WORKER_RECENT_RUNS,
+  formatTaskKey,
   type RegisterWorkerInput,
   type RegisterWorkerResult,
   type StartWorkerRunInput,
@@ -9,7 +11,7 @@ import {
   type WorkerRun,
   type WorkersQuery,
 } from '@awm/shared';
-import { activity, agents, labels, tasks, workerRuns, workers } from '../db/schema.js';
+import { activity, agents, labels, projects, tasks, workerRuns, workers } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -130,6 +132,7 @@ export function createWorkersService(
         outcome: run.outcome,
         attempt: run.attempt,
         error: run.error,
+        exitCode: run.exitCode,
         prUrl: run.prUrl,
         escalated: run.escalated,
       },
@@ -254,15 +257,32 @@ export function createWorkersService(
         .orderBy(asc(workers.host), asc(workers.slot), asc(workers.agentId))
         .all();
       const ids = rows.map((r) => r.w.agentId);
-      const open = ids.length
-        ? db
-            .select({ run: workerRuns, taskTitle: tasks.title })
-            .from(workerRuns)
-            .innerJoin(tasks, eq(tasks.id, workerRuns.taskId))
-            .where(and(inArray(workerRuns.agentId, ids), isNull(workerRuns.outcome)))
+      const runRows = (where: SQL | undefined) =>
+        db
+          .select({ run: workerRuns, taskTitle: tasks.title, taskNumber: tasks.number, projectKey: projects.key })
+          .from(workerRuns)
+          .innerJoin(tasks, eq(tasks.id, workerRuns.taskId))
+          .innerJoin(projects, eq(projects.id, tasks.projectId))
+          .where(where);
+      const withTask = (r: ReturnType<ReturnType<typeof runRows>['all']>[number]) => ({
+        ...r.run,
+        taskTitle: r.taskTitle,
+        taskKey: r.projectKey && r.taskNumber !== null ? formatTaskKey(r.projectKey, r.taskNumber) : null,
+      });
+      const open = ids.length ? runRows(and(inArray(workerRuns.agentId, ids), isNull(workerRuns.outcome))).all() : [];
+      const byAgent = new Map(open.map((r) => [r.run.agentId, withTask(r)]));
+      // Finished runs, newest first, at most WORKER_RECENT_RUNS per slot agent: one bounded query per slot (a few per
+      // host), so the history table can grow without the list reading all of it.
+      const recentByAgent = new Map(
+        ids.map((agentId) => [
+          agentId,
+          runRows(and(eq(workerRuns.agentId, agentId), isNotNull(workerRuns.outcome)))
+            .orderBy(desc(workerRuns.finishedAt), desc(workerRuns.startedAt))
+            .limit(WORKER_RECENT_RUNS)
             .all()
-        : [];
-      const byAgent = new Map(open.map((r) => [r.run.agentId, { ...r.run, taskTitle: r.taskTitle }]));
+            .map(withTask),
+        ]),
+      );
       return rows.map(({ w, agent, labelName }) => ({
         agent,
         projectId: w.projectId,
@@ -276,6 +296,7 @@ export function createWorkersService(
         startedAt: w.startedAt,
         stoppedAt: w.stoppedAt,
         currentRun: byAgent.get(w.agentId) ?? null,
+        recentRuns: recentByAgent.get(w.agentId) ?? [],
       }));
     },
 
@@ -340,6 +361,9 @@ export function createWorkersService(
           throw new ConflictError(`Only the run's worker agent may update worker run ${id} (send x-awm-agent-id)`);
         }
         if (cur.outcome !== null) throw new ConflictError(`Worker run ${id} is finished (${cur.outcome})`);
+        if (patch.exitCode !== undefined && patch.outcome === undefined) {
+          throw new ConflictError(`exitCode may only be sent together with an outcome (worker run ${id})`);
+        }
         const ts = now();
         const set: Partial<typeof workerRuns.$inferInsert> = {};
         for (const key of ['lastOutputAt', 'sessionId', 'branch', 'worktree', 'prUrl', 'error', 'escalated'] as const) {
@@ -347,7 +371,9 @@ export function createWorkersService(
         }
         const phaseChanged = patch.phase !== undefined && patch.phase !== cur.phase;
         if (phaseChanged) Object.assign(set, { phase: patch.phase, phaseAt: ts });
-        if (patch.outcome !== undefined) Object.assign(set, { outcome: patch.outcome, finishedAt: ts });
+        if (patch.outcome !== undefined) {
+          Object.assign(set, { outcome: patch.outcome, finishedAt: ts, exitCode: patch.exitCode ?? null });
+        }
         const run = db.update(workerRuns).set(set).where(eq(workerRuns.id, id)).returning().get();
         if (phaseChanged) {
           deps.activity.record({

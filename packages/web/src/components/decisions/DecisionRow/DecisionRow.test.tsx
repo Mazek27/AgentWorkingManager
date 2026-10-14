@@ -4,7 +4,7 @@ import { renderStatic } from '@/test/renderStatic';
 import { DecisionRow } from './DecisionRow';
 
 const NOW = Date.parse('2026-10-09T12:00:00.000Z');
-const noop = { onAccept: () => {}, onReject: () => {}, onEdit: () => {}, onSupersede: () => {} };
+const noop = { onAccept: () => {}, onReject: () => {}, onEdit: () => {}, onSupersede: () => {}, onVote: () => {} };
 
 describe('DecisionRow', () => {
   it('offers Accept / Reject on a proposal and links its task', () => {
@@ -101,5 +101,44 @@ describe('DecisionRow chips', () => {
     expect(row('accepted')).not.toContain('size-1.5');
     expect(row('rejected')).toContain('size-1.5');
     expect(row('superseded')).toContain('text-muted');
+  });
+
+  it('shows the vote chip, the vote needed alert and For / Against toggles on a proposal', () => {
+    const html = renderStatic(
+      <ul>
+        <DecisionRow decision={dec(2, 'proposed', { votes: { for: 3, against: 1, mine: 'for' } })} now={NOW} actions={noop} />
+      </ul>,
+    );
+    expect(html).toContain('3 / 1');
+    expect(html).not.toContain('vote needed');
+    expect(html).toContain('>For</button>');
+    expect(html).toContain('>Against</button>');
+    expect(html).toContain('aria-pressed="true"');
+    const needed = renderStatic(
+      <ul>
+        <DecisionRow decision={dec(2, 'proposed')} now={NOW} actions={noop} />
+      </ul>,
+    );
+    expect(needed).toContain('vote needed');
+    expect(needed).toContain('0 / 0');
+    expect(needed).not.toContain('aria-pressed="true"');
+  });
+
+  it('keeps decided rows quiet without votes and hides the controls read-only', () => {
+    const accepted = renderStatic(
+      <ul>
+        <DecisionRow decision={dec(2, 'accepted')} now={NOW} actions={noop} />
+      </ul>,
+    );
+    expect(accepted).not.toContain('0 / 0');
+    expect(accepted).not.toContain('>For</button>');
+    const ro = renderStatic(
+      <ul>
+        <DecisionRow decision={dec(2, 'proposed', { votes: { for: 1, against: 2, mine: null } })} now={NOW} actions={noop} readOnly />
+      </ul>,
+    );
+    expect(ro).toContain('1 / 2');
+    expect(ro).not.toContain('vote needed');
+    expect(ro).not.toContain('>For</button>');
   });
 });

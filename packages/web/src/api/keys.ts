@@ -96,6 +96,8 @@ export const keys = {
   agentsForAll: () => ['project-agents'] as const,
   /** Agents of one project (`GET /api/projects/:id/agents`): child of agentsForAll(). */
   agentsFor: (projectId: string) => ['project-agents', projectId] as const,
+  /** Agents of one project including those removed by the cleanup (`?includeRemoved=true`): child of agentsFor(), so its invalidation covers it. */
+  agentsForWithRemoved: (projectId: string) => ['project-agents', projectId, 'with-removed'] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
   /** Questions of every visible project (`GET /api/questions?status=`); invalidated by question.changed / task.changed. */
   questionsAcross: (status?: 'open' | 'answered') => (status ? (['questions-across', status] as const) : (['questions-across'] as const)),

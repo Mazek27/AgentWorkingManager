@@ -2,13 +2,17 @@ import { readFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import {
   IMPORT_FIELDS,
+  EXPORT_SCOPES,
   IMPORT_SOURCES,
   STATUSES,
   type ClaimTaskResult,
   type ImportField,
+  type ExportScope,
   type ImportOptions,
   type ImportRequest,
   type ImportResult,
+  type RemoteImportRequest,
+  type RemoteImportResult,
   type ImportSource,
   type ProjectWithCounts,
   type Status,
@@ -154,6 +158,25 @@ export interface ImportCliOptions extends CommonOptions {
   delimiter?: string;
   dryRun?: boolean;
   skipDuplicates?: boolean;
+  /** Keep the file's created / completed times (`ImportOptions.preserveTimestamps`). */
+  preserveTimestamps?: boolean;
+  /** Assign open tasks to the project's agents by name (`ImportOptions.mapAssignees`). */
+  mapAssignees?: boolean;
+}
+
+export interface MigrateCliOptions extends CommonOptions {
+  /** The remote AWM's token (else env `AWM_REMOTE_TOKEN`); `--token` stays the local server's. */
+  remoteToken?: string;
+  dryRun?: boolean;
+  skipDuplicates?: boolean;
+  preserveTimestamps?: boolean;
+  mapAssignees?: boolean;
+  /** `--scope all|open|done` of the remote export (default all). */
+  scope?: string;
+  /** `--no-archived` -> false (default true: archived done tasks included). */
+  archived?: boolean;
+  /** `--no-documents` -> false (default true: task documents included). */
+  documents?: boolean;
 }
 
 const ISSUE_LINES = 10;
@@ -196,6 +219,7 @@ function previewText(r: ImportResult, project: string): string {
   if (c.labelsNew.length > 0) lines.push(`  new labels: ${c.labelsNew.map((l) => l.name).join(', ')}`);
   if (c.milestonesNew.length > 0) lines.push(`  new milestones: ${c.milestonesNew.join(', ')}`);
   if (c.duplicateTitles > 0) lines.push(`  titles that already exist: ${c.duplicateTitles} (--skip-duplicates leaves them out)`);
+  if (c.assigneesMapped) lines.push(`  assigned by name: ${plural(c.assigneesMapped, 'task')}`);
   const issues = (label: string, items: ImportResult['warnings'], total: number) => {
     if (total === 0) return;
     lines.push(`  ${label} (${total}):`);
@@ -247,7 +271,7 @@ export async function taskImport(ctx: CliContext, file: string, opts: ImportCliO
     fileName: file.split(/[\\/]/).pop() ?? file,
     ...(delimiter ? { delimiter } : {}),
     ...(statusPairs.length > 0 ? { statusMap: Object.fromEntries(statusPairs) as Record<string, Status> } : {}),
-    ...(opts.skipDuplicates ? { skipDuplicateTitles: true } : {}),
+    ...migrationOptions(opts),
   };
   const post = (dryRun: boolean) =>
     api.call<ImportResult>({ method: 'POST', path: `/api/projects/${p.id}/import`, body: { source, content, dryRun, options } satisfies ImportRequest });
@@ -278,6 +302,61 @@ export async function taskImport(ctx: CliContext, file: string, opts: ImportCliO
   if (!created) throw new CliError('The server did not report what was created');
   ctx.stdout(
     `imported ${plural(created.tasks, 'task')}, ${plural(created.subtasks, 'subtask')} into ${p.name} (${plural(created.labels, 'new label')}, ${plural(created.milestones, 'new milestone')})\n`,
+  );
+}
+
+/** The import options shared by `task import` and `task migrate`. */
+const migrationOptions = (opts: Pick<MigrateCliOptions, 'skipDuplicates' | 'preserveTimestamps' | 'mapAssignees'>): ImportOptions => ({
+  ...(opts.skipDuplicates ? { skipDuplicateTitles: true } : {}),
+  ...(opts.preserveTimestamps ? { preserveTimestamps: true } : {}),
+  ...(opts.mapAssignees ? { mapAssignees: true } : {}),
+});
+
+/**
+ * `awm task migrate <url> <project>`: `POST /api/projects/:id/import/remote` (CONTRACT "Export and import" ->
+ * "Remote import"). The local server pulls the remote project's export and imports it into the current project:
+ * a preview first (`dryRun: true`), then, unless `--dry-run`, the real run when the preview has no errors.
+ * The remote token comes from `--remote-token`, else env `AWM_REMOTE_TOKEN`. Exit 1 on errors.
+ */
+export async function taskMigrate(ctx: CliContext, url: string, remoteProject: string, opts: MigrateCliOptions): Promise<void> {
+  if (opts.scope !== undefined && !(EXPORT_SCOPES as readonly string[]).includes(opts.scope)) {
+    throw new CliError(`--scope must be one of ${EXPORT_SCOPES.join(', ')}`, 2);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new CliError(`Not a URL: ${url} (expected the remote AWM's address, e.g. http://192.168.1.20:4000)`, 2);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new CliError('The remote URL must be http or https', 2);
+  const remoteToken = (opts.remoteToken ?? ctx.env.AWM_REMOTE_TOKEN ?? '').trim();
+
+  const { api, project } = session(ctx, opts);
+  const p = await project();
+  const body = (dryRun: boolean): RemoteImportRequest => ({
+    url,
+    ...(remoteToken ? { token: remoteToken } : {}),
+    project: remoteProject,
+    dryRun,
+    options: migrationOptions(opts),
+    ...(opts.scope ? { scope: opts.scope as ExportScope } : {}),
+    ...(opts.archived === false ? { includeArchived: false } : {}),
+    ...(opts.documents === false ? { documents: false } : {}),
+  });
+  const post = (dryRun: boolean) => api.call<RemoteImportResult>({ method: 'POST', path: `/api/projects/${p.id}/import/remote`, body: body(dryRun) });
+
+  const preview = await post(true);
+  ctx.stdout(`pulled "${preview.remote.project.name}" (${preview.remote.project.id}) from ${preview.remote.url}\n`);
+  ctx.stdout(previewText(preview, p.name));
+  if (!preview.ok) throw new CliError(`Nothing imported: the remote export has ${plural(preview.errorCount, 'error')}`);
+  if (opts.dryRun) {
+    ctx.stdout('dry run: nothing written\n');
+    return;
+  }
+  const created = (await post(false)).created;
+  if (!created) throw new CliError('The server did not report what was created');
+  ctx.stdout(
+    `migrated ${plural(created.tasks, 'task')}, ${plural(created.subtasks, 'subtask')} into ${p.name} (${plural(created.labels, 'new label')}, ${plural(created.milestones, 'new milestone')})\n`,
   );
 }
 

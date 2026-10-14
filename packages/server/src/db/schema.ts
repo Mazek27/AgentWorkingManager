@@ -3,7 +3,10 @@ import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
   AGENT_ROLES,
+  COMMIT_META_SOURCES,
   DECISION_STATUSES,
+  DECISION_VOTER_KINDS,
+  DECISION_VOTES,
   DEFAULT_AGENT_CLEANUP,
   DEFAULT_PROJECT_GATES,
   DELIVERY_STATUSES,
@@ -20,6 +23,7 @@ import {
   PR_MATCHED_IN,
   PR_MERGE_ACTIONS,
   PR_STATES,
+  QUESTION_KINDS,
   QUESTION_STATUSES,
   STATUSES,
   USER_ROLES,
@@ -132,7 +136,7 @@ export const taskTemplates = sqliteTable(
     name: text('name').notNull(),
     description: text('description'),
     /**
-     * The steps with estimate and model (JSON TemplateStep[]): the only step storage since migration 0066 (which
+     * The steps with estimate and model (JSON TemplateStep[]): the only step storage since migration 0070 (which
      * dropped the old `subtasks` titles column); NOT NULL, default `[]`.
      */
     steps: text('steps', { mode: 'json' }).$type<TemplateStep[]>().notNull().$defaultFn(() => []),
@@ -467,6 +471,31 @@ export const prStatuses = sqliteTable('pr_statuses', {
   checkedAt: text('checked_at'),
 });
 
+/**
+ * Metadata of a linked commit (CONTRACT "Commit metadata"), keyed by project and the stored lowercase SHA (shared by
+ * every task / subtask of the project linking it; no FK). Written by `add_links` (`plugin` / `manual`) and the
+ * `commit-meta` GitHub job (`github`); precedence plugin > github > manual.
+ */
+export const commitMeta = sqliteTable(
+  'commit_meta',
+  {
+    projectId: text('project_id').notNull(),
+    sha: text('sha').notNull(),
+    /** First line of the commit message. */
+    subject: text('subject'),
+    author: text('author'),
+    /** GitHub login (source `github` only). */
+    authorLogin: text('author_login'),
+    committedAt: text('committed_at'),
+    source: text('source', { enum: COMMIT_META_SOURCES }).notNull(),
+    /** Last write, or the last GitHub fetch attempt. */
+    fetchedAt: text('fetched_at').notNull(),
+    /** Last GitHub fetch error; null when the last write / fetch was ok. */
+    error: text('error'),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.sha] })],
+);
+
 export const subtasks = sqliteTable(
   'subtasks',
   {
@@ -696,6 +725,34 @@ export const decisions = sqliteTable(
   (t) => [uniqueIndex('decisions_project_number_uq').on(t.projectId, t.number), index('decisions_task_idx').on(t.taskId)],
 );
 
+/**
+ * Votes on decisions (CONTRACT "Decision log", Votes): one changeable for/against vote per voter
+ * (`voterKind` + `voterId`; the anonymous UI owner is `user` / `ui`), only while the decision is proposed (enforced by
+ * the service). Removed with the decision or the project; voter name denormalised like activity.
+ */
+export const decisionVotes = sqliteTable(
+  'decision_votes',
+  {
+    id: text('id').primaryKey(),
+    decisionId: text('decision_id')
+      .notNull()
+      .references(() => decisions.id, { onDelete: 'cascade' }),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    voterKind: text('voter_kind', { enum: DECISION_VOTER_KINDS }).notNull(),
+    voterId: text('voter_id').notNull(),
+    voterName: text('voter_name'),
+    vote: text('vote', { enum: DECISION_VOTES }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('decision_votes_voter_uq').on(t.decisionId, t.voterKind, t.voterId),
+    index('decision_votes_decision_idx').on(t.decisionId),
+  ],
+);
+
 /** Edge "taskId waits on dependsOnTaskId" (both in the same project; enforced by the tasks service). */
 export const taskDependencies = sqliteTable(
   'task_dependencies',
@@ -793,6 +850,8 @@ export const questions = sqliteTable(
     askedByAgentId: text('asked_by_agent_id').references(() => agents.id, { onDelete: 'set null' }),
     question: text('question').notNull(),
     options: text('options', { mode: 'json' }).$type<string[]>(),
+    /** What the asker needs (QUESTION_KINDS); null = unspecified. */
+    kind: text('kind', { enum: QUESTION_KINDS }),
     status: text('status', { enum: QUESTION_STATUSES }).notNull().default('open'),
     answer: text('answer'),
     answeredByAgentId: text('answered_by_agent_id').references(() => agents.id, { onDelete: 'set null' }),
@@ -1268,6 +1327,7 @@ export const workerRuns = sqliteTable(
     prUrl: text('pr_url'),
     outcome: text('outcome', { enum: WORKER_OUTCOMES }),
     error: text('error'),
+    exitCode: integer('exit_code'),
     escalated: integer('escalated', { mode: 'boolean' }).notNull().default(false),
     startedAt: text('started_at').notNull(),
     finishedAt: text('finished_at'),
