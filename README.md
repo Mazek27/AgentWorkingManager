@@ -602,9 +602,9 @@ The database itself has to be reachable from both systems. A Docker volume lives
 ```bash
 node scripts/board-switch.mjs leave  --to   /mnt/shared/awm     # before shutting down (Linux, Docker stack)
 node scripts/board-switch.mjs arrive --from /mnt/shared/awm     # after booting; asks [y/N], --yes in scripts
-node scripts\board-switch.mjs arrive --from D:\awm              # the same on Windows (PowerShell, repo root)
-node scripts/board-switch.mjs leave  --to D:\awm --native       # Windows with a native `awm serve` instead of Docker
+node scripts/board-switch.mjs leave  --to D:\awm --native       # Windows with a native `awm serve` (PowerShell, repo root)
 node scripts/board-switch.mjs arrive --from D:\awm --native     # stop `awm serve` first, start it again afterwards
+node scripts\board-switch.mjs arrive --from D:\awm              # Windows with Docker Desktop instead
 node scripts/board-switch.mjs arrive --from /mnt/shared/awm --dry-run   # print the steps only
 ```
 
@@ -616,15 +616,15 @@ node scripts/board-switch.mjs arrive --from /mnt/shared/awm --dry-run   # print 
 
 **One-time setup.**
 
-1. **Shared partition.** Pick an NTFS partition both systems see (`lsblk -f` lists the candidates and their UUIDs) and mount it on Linux at a fixed path. This needs root, so it is done by hand: `sudo mkdir -p /mnt/shared`, add to `/etc/fstab`
+1. **Shared partition.** Pick an NTFS partition both systems see (`lsblk -f` lists the candidates and their UUIDs) and mount it on Linux at a fixed path. This needs root, so it is done by hand: `sudo mkdir -p /mnt/shared`, add to `/etc/fstab` (the example is this repo's setup: `nvme0n1p1`, UUID `FE305011304FCF79`; use your partition's UUID)
 
    ```
-   UUID=<partition UUID>  /mnt/shared  ntfs3  uid=1000,gid=1000,umask=077,nofail,x-systemd.automount  0  0
+   UUID=FE305011304FCF79  /mnt/shared  ntfs3  uid=1000,gid=1000,umask=077,nofail,x-systemd.automount  0  0
    ```
 
    then `sudo systemctl daemon-reload && sudo mount /mnt/shared` and `mkdir -p /mnt/shared/awm`. `uid`/`gid` are your user's (`id -u`, `id -g`); `umask=077` keeps the backups readable only by you (they hold the whole board, unencrypted); `nofail` boots fine without the disk. On Windows the same folder is e.g. `D:\awm` (the drive letter of that partition).
 2. **Windows: turn off Fast Startup and hibernation** (`powercfg /h off` in an admin terminal). Otherwise Windows leaves the partition marked in use and Linux mounts it read-only or not at all.
-3. **Windows board.** Either keep Docker Desktop with this repo's compose stack (`node scripts/deploy.mjs` once from a checkout there, then switch without `--native`), or run a native `awm serve` (`pnpm install && pnpm build`, `pnpm serve`; switch with `--native`). Native avoids Docker Desktop's WSL disk; both work with the same switch file.
+3. **Windows board.** Run a native `awm serve` (`pnpm install && pnpm build`, `pnpm serve`; switch with `--native`), the setup this repo uses: it avoids Docker Desktop's WSL disk. Docker Desktop with this repo's compose stack also works (`node scripts/deploy.mjs` once from a checkout there, then switch without `--native`); both read the same switch file.
 4. **First switch.** Run `leave` on the system that has the current board (today: Linux), boot the other and run `arrive`. The old board there (e.g. the stale Docker Desktop volume on Windows) is replaced; its data stays in the `awm-pre-import-*` safety copy. Once you have checked the result, an unused Windows stack can go: with the board native on Windows, `docker compose -p agentworkingmanager down` there and later `docker volume rm agentworkingmanager_awm-data` (on Windows only: on Linux that volume is the live board).
 
 Recovering a board from Windows' Docker Desktop volume on Linux: the volume lives in `%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx`.
