@@ -202,6 +202,15 @@ describe('PaletteInputRow', () => {
     expect(html.indexOf('aria-label="Search"')).toBeLessThan(html.indexOf('>esc</kbd>'));
     expect(html).toContain('right-2.5');
   });
+
+  it('hides the `esc` keycap below sm so it cannot cover the placeholder', () => {
+    const html = renderStatic(
+      <PaletteInputRow>
+        <input aria-label="Search" />
+      </PaletteInputRow>,
+    );
+    expect(html).toMatch(/<kbd[^>]*max-sm:hidden[^>]*>esc<\/kbd>/);
+  });
 });
 
 describe('PaletteResults date and score', () => {
