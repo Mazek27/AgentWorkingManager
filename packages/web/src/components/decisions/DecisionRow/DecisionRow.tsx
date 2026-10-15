@@ -108,7 +108,7 @@ export function DecisionRow({
             {d.status === 'proposed' && (
               <>
                 {(['for', 'against'] as const).map((v) => (
-                  <Button key={v} variant="ghost" size="xs" aria-pressed={d.votes.mine === v} onClick={() => actions.onVote(d.votes.mine === v ? null : v)}>
+                  <Button key={v} variant="ghost" size="xs" tone={v === 'for' ? 'green' : 'red'} aria-pressed={d.votes.mine === v} onClick={() => actions.onVote(d.votes.mine === v ? null : v)}>
                     {v === 'for' ? 'For' : 'Against'}
                   </Button>
                 ))}

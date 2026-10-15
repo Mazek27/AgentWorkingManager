@@ -30,6 +30,18 @@ describe('Button', () => {
     expect(sm).not.toMatch(/\bmin-h-9\b|\bpx-3\.5\b|\bpy-2\b/);
   });
 
+  it('ghost tone tints only the pressed state and wins over aria-pressed:bg-bg', () => {
+    const green = buttonVariants({ variant: 'ghost', size: 'xs', tone: 'green' });
+    expect(green).toContain('aria-pressed:bg-green-chip');
+    expect(green).toContain('aria-pressed:text-green-text');
+    expect(green).toContain('aria-pressed:font-semibold');
+    expect(green).not.toContain('aria-pressed:bg-bg');
+    const red = buttonVariants({ variant: 'ghost', size: 'xs', tone: 'red' });
+    expect(red).toContain('aria-pressed:bg-red-bg');
+    expect(red).toContain('aria-pressed:text-red-text');
+    expect(red).not.toContain('aria-pressed:bg-bg');
+  });
+
   it('ghost has no border or fill until hovered and marks aria-pressed toggles', () => {
     const ghost = buttonVariants({ variant: 'ghost' });
     expect(ghost).not.toMatch(/(^|\s)border(\s|$)|border-line-input|bg-surface/);
