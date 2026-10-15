@@ -118,6 +118,8 @@ describe('DecisionRow chips', () => {
     expect(html).toContain('aria-label="Show voters: 3 for · 1 against"');
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toMatch(/<button type="button" class="[^"]*aria-pressed:font-semibold[^"]*" aria-pressed="true">For<\/button>/);
+    expect(html).toMatch(/class="[^"]*aria-pressed:bg-green-chip[^"]*aria-pressed:text-green-text[^"]*" aria-pressed="true">For</);
+    expect(html).toMatch(/class="[^"]*aria-pressed:bg-red-bg[^"]*aria-pressed:text-red-text[^"]*" aria-pressed="false">Against</);
     expect(html).not.toMatch(/border-line-input[^"]*" aria-pressed/);
     const needed = renderStatic(
       <ul>
