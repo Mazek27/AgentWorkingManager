@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'r
 import { useNavigate } from 'react-router';
 import { useAgents, useProjects, useSearch } from '@/api/queries';
 import type { SearchKind } from '@awm/shared';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useSearchModePref } from '@/hooks/useSearchModePref';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { MutationError } from '@/components/common/MutationError';
@@ -23,15 +24,16 @@ const SEARCH_DEBOUNCE_MS = 150;
 const MOVES: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
 /**
- * The palette's input row (design Shell.dc): a search icon, the field (`children`, padded `pl-8 pr-12` for them) and an
- * `esc` keycap at the right (Esc closes the palette, or steps back from the task actions).
+ * The palette's input row (design Shell.dc): a search icon, the field (`children`, padded `pl-8`, and `pr-12` from `sm` up)
+ * and an `esc` keycap at the right (Esc closes the palette, or steps back from the task actions). Below `sm` (touch, no Esc key)
+ * the keycap is hidden and the field runs to the edge, so the placeholder is not clipped under it.
  */
 export function PaletteInputRow({ children }: { children: ReactNode }) {
   return (
     <div className="relative">
       <Icon name="search" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" />
       {children}
-      <Keycap className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2">esc</Keycap>
+      <Keycap className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 max-sm:hidden">esc</Keycap>
     </div>
   );
 }
@@ -47,6 +49,8 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const [actionQ, setActionQ] = useState('');
   const actionsRef = useRef<TaskActionsHandle>(null);
   const [actionsState, setActionsState] = useState<TaskActionsState>({ count: 0, activeKey: null });
+  // Below `sm` the long placeholder would not fit the field: use a short one.
+  const small = useMediaQuery('(max-width: 639px)');
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -158,7 +162,13 @@ function PaletteBody({ onClose }: { onClose(): void }) {
             setCursor(0);
           }}
           onKeyDown={onInputKeyDown}
-          placeholder={target ? `Filter the actions for “${target.title}”…` : 'Search tasks, notes, messages… or a task id'}
+          placeholder={
+            target
+              ? `Filter the actions for “${target.title}”…`
+              : small
+                ? 'Search, or a task id…'
+                : 'Search tasks, notes, messages… or a task id'
+          }
           aria-label={target ? 'Filter actions' : 'Search'}
           role="combobox"
           aria-expanded
@@ -167,7 +177,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
           aria-autocomplete="list"
           autoComplete="off"
           spellCheck={false}
-          className="pr-12 pl-8"
+          className="pr-2.5 pl-8 sm:pr-12"
         />
       </PaletteInputRow>
       {!target && (
