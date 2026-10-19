@@ -7207,8 +7207,8 @@ export const ImportOptionsSchema = z.object({
   listStatus: z.record(z.string(), StatusSchema).optional(),
   /** Trello: include archived cards and lists (default false). */
   includeClosed: z.boolean().optional(),
-  /** Trello: checklists become subtasks (default) or acceptance criteria. */
-  checklists: z.enum(['subtasks', 'criteria']).optional(),
+  /** Trello: `auto` (default) = checklists named like acceptance / criteria become criteria, the rest subtasks; or all `subtasks` / all `criteria`. */
+  checklists: z.enum(['auto', 'subtasks', 'criteria']).optional(),
   /** Skip tasks whose title already exists in the project (default false). */
   skipDuplicateTitles: z.boolean().optional(),
   /** Default true. */
