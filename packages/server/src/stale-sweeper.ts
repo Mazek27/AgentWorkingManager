@@ -1,4 +1,4 @@
-import type { AgentsService } from './services/index.js';
+import type { AgentsService, LeasesService } from './services/index.js';
 
 export const STALE_SWEEP_INTERVAL_MS = 60_000;
 
@@ -7,14 +7,17 @@ export interface StaleSweeperOptions {
   staleAfterMs: number;
   /** Time between sweeps (default 60 s). The first sweep runs after one interval, not at start. */
   intervalMs?: number;
+  /** Project leases (CONTRACT "Project leases"): `sweepExpired()` runs every tick, after the agent sweeps. */
+  leases?: Pick<LeasesService, 'sweepExpired'>;
   /** Error sink (default console.error). */
   onError?: (err: unknown) => void;
 }
 
 /**
- * Runs `agents.sweepStale(staleAfterMs)` (CONTRACT "Agent staleness", skipped when `staleAfterMs <= 0`) and
- * `agents.sweepRemoved()` (CONTRACT "Agent cleanup") on a timer. The timer is unref'd, so it never keeps the process
- * alive; a failing sweep is logged and the next tick tries again.
+ * Runs `agents.sweepStale(staleAfterMs)` (CONTRACT "Agent staleness", skipped when `staleAfterMs <= 0`; its onStale
+ * hooks release a stale agent's project leases), `agents.sweepRemoved()` (CONTRACT "Agent cleanup") and
+ * `leases.sweepExpired()` (CONTRACT "Project leases", when given) on a timer. The timer is unref'd, so it never keeps
+ * the process alive; a failing sweep is logged, the others still run and the next tick tries again.
  */
 export function startStaleSweeper(
   agents: Pick<AgentsService, 'sweepStale' | 'sweepRemoved'>,
@@ -33,6 +36,13 @@ export function startStaleSweeper(
       agents.sweepRemoved();
     } catch (err) {
       onError(err);
+    }
+    if (opts.leases) {
+      try {
+        opts.leases.sweepExpired();
+      } catch (err) {
+        onError(err);
+      }
     }
   }, opts.intervalMs ?? STALE_SWEEP_INTERVAL_MS);
   timer.unref?.();

@@ -38,6 +38,26 @@ describe('startStaleSweeper', () => {
     sweeper.stop();
   });
 
+  it('runs leases.sweepExpired every tick when given, also after a failing agent sweep', () => {
+    vi.useFakeTimers();
+    const onError = vi.fn();
+    const sweepStale = vi.fn(() => {
+      throw new Error('locked');
+    });
+    const sweepExpired = vi.fn(() => ({ released: [], droppedWaiters: 0 }));
+    const sweeper = startStaleSweeper(
+      { sweepStale, sweepRemoved: noRemoval() },
+      { staleAfterMs: 60_000, intervalMs: 1000, leases: { sweepExpired }, onError },
+    );
+    expect(sweepExpired).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3000);
+    expect(sweepExpired).toHaveBeenCalledTimes(3);
+    expect(onError).toHaveBeenCalledTimes(3);
+    sweeper.stop();
+    vi.advanceTimersByTime(3000);
+    expect(sweepExpired).toHaveBeenCalledTimes(3);
+  });
+
   it('logs a failing sweep and keeps running (one failing sweep does not skip the other)', () => {
     vi.useFakeTimers();
     const onError = vi.fn();
