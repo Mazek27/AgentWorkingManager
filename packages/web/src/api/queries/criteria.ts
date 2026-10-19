@@ -69,6 +69,11 @@ export interface RemoveCriterionVars {
   projectId: string;
 }
 
+/** `POST /api/criteria/:id/move`: puts the criterion in front of sibling `beforeId` (null = end). */
+export function moveCriterion(id: string, beforeId: string | null): Promise<Criterion> {
+  return apiFetch<Criterion>(`/api/criteria/${encodeURIComponent(id)}/move`, { method: 'POST', ...jsonBody({ beforeId }) });
+}
+
 /** `DELETE /api/criteria/:id`. */
 export function useRemoveCriterion() {
   const qc = useQueryClient();

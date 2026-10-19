@@ -1021,17 +1021,32 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update acceptance criterion',
       description:
-        'Ticks (done: true) or unticks an acceptance criterion, or edits its text. Tick only criteria you verified. ' +
-        'Returns the criterion {id, text, done}.',
+        'Ticks (done: true) or unticks an acceptance criterion, edits its text or moves it (position, 1-based). ' +
+        'Tick only criteria you verified. Returns the criterion {id, text, done}.',
       inputSchema: {
         criterionId: Id,
         text: CriterionText.optional().describe('New text (max 500 chars).'),
         done: z.boolean().optional().describe('true ticks, false unticks.'),
+        position: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Move to this 1-based place in the task's criteria list (larger than the count = last)."),
         ...agentIdField,
       },
     },
-    ({ criterionId, agentId, ...rest }) =>
-      run(() => ({ ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actorOf(agentId))) })),
+    ({ criterionId, agentId, position, ...rest }) =>
+      run(() => {
+        const actor = actorOf(agentId);
+        if (position === undefined) return { ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor)) };
+        // Position alone must not trip the text / done refine; parse those only when given.
+        let current: Criterion | undefined;
+        if (rest.text !== undefined || rest.done !== undefined) current = criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor);
+        const siblings = criteria.listOf((current ?? criteria.get(criterionId)).taskId).filter((c) => c.id !== criterionId);
+        const moved = criteria.move(criterionId, { beforeId: siblings[position - 1]?.id ?? null }, actor);
+        return { ...leanCriterion(moved) };
+      }),
   );
 
   register(
