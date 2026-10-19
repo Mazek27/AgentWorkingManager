@@ -4,10 +4,10 @@ Local task board for Claude Code agents: MCP server + SQLite + live React UI. Se
 
 ## Working in this repo: always use the AWM plugin
 
-Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `awm`, board at http://localhost:4000, project `AgentWorkingManager`). No work happens off the board:
+Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `awm`, project `AgentWorkingManager`). The board runs on another machine on the LAN: **http://192.168.1.20:4000** (MCP endpoint `http://192.168.1.20:4000/mcp`, set machine-wide via `AWM_MCP_URL` in `~/.claude/settings.json`; the plugin's MCP entry, hooks and statusline all follow it). No work happens off the board:
 
-- Before anything else, make sure the AWM server is up, Docker first:
-  1. `curl -s http://localhost:4000/api/health`. If it answers `{"status":"ok","name":"awm",...}`, go on.
+- Before anything else, make sure the AWM server is up:
+  1. `curl -s http://192.168.1.20:4000/api/health`. If it answers `{"status":"ok","name":"awm",...}`, go on. If it does not, the board host is down or unreachable: tell the user; don't start a local instance (`pnpm serve`, Docker) in its place without asking. The Docker steps below apply on the machine that hosts the board (and to a local board at http://localhost:4000 when `AWM_MCP_URL` is unset).
   2. Otherwise check Docker: `docker compose -p agentworkingmanager ps -a` (services `proxy`, `awm-blue`, `awm-green`; the board is the proxy plus one running colour). If containers exist but are stopped, run `docker compose up -d proxy awm-blue` from the repo root (`docker-compose.yml`, data on the `agentworkingmanager_awm-data` volume); if there are none and no image, use `node scripts/deploy.mjs`. A leftover container named `awm` is the legacy layout: `node scripts/deploy.mjs --migrate-legacy` once.
   3. Re-check `/api/health` until it answers (a few seconds; the first build takes longer). If Docker itself is not available, or the containers do not come up (`docker compose -p agentworkingmanager logs`), tell the user. Don't start a second instance with `pnpm serve` on :4000 without asking.
 - Then, at session start, run `/awm:awm-start` (registers the agent and lets you claim a task). For new work (a spec, feature, bug) use `/awm:awm-plan` to create a task with a subtask plan before writing code.
@@ -28,6 +28,17 @@ Take every task from the start to the deployed board yourself. Don't stop at an 
 
 - Always `node scripts/deploy.mjs` from the repo root. Never `docker compose up -d --build`, never `docker stop` / `docker compose stop` the active colour by hand. It builds, backs up, starts the idle colour (blue/green behind the Caddy `proxy`), waits for health, then drains the old one. `--dry-run` shows the steps; `-p <project>` + `AWM_PORT` + `AWM_VOLUME` target a throwaway test stack.
 - Announce on the board with `post_message` before deploying.
+- From a machine other than the board host (e.g. client-host, 192.168.1.99), deploying to the board host `board-host` (192.168.1.20, SSH user `me`, key-only, alias `awm` in `~/.ssh/config`, repo at `/home/me/AgentWorkingManager`) is: build here, ship the image over SSH, run the script there without a build. `bash -lc` is required because `node` on the host is only on the PATH of a login shell:
+
+  ```bash
+  docker build -t awm:local .
+  ssh awm 'docker tag awm:local awm:previous'      # --no-build does not keep a rollback image itself
+  docker save awm:local | ssh awm docker load
+  ssh awm 'bash -lc "cd ~/AgentWorkingManager && node scripts/deploy.mjs --no-build"'
+  curl -s http://192.168.1.20:4000/api/health
+  ```
+
+  Don't use a `docker context` over SSH from this machine: Docker here is the snap package and its confinement cannot run the system `ssh` ("permission denied ... docker.example.com"). Building on the host instead: `ssh awm 'bash -lc "cd ~/AgentWorkingManager && git pull && node scripts/deploy.mjs"'`.
 - Disk: the script refuses to build under 3 GB free (`AWM_DEPLOY_MIN_FREE_GB`; it prunes old build cache and dangling images first under 10 GB) and prunes this project's dangling images and week-old build cache after a successful deploy, keeping the previous image as `awm:previous`. If it refuses, free space (README "Disk space": `docker builder prune -f`, stale worktrees) rather than reaching for `--skip-disk-check`.
 - `deploy/Caddyfile` is baked into the `awm-proxy:local` image; Caddyfile changes need `node scripts/deploy.mjs --proxy` (~1 s gap).
 - The optional GPU LLM (`llm`, Ollama, compose profile `gpu`) is deployed separately with `node scripts/deploy.mjs --llm`; a plain deploy never touches it (README "Local LLM (GPU)").
