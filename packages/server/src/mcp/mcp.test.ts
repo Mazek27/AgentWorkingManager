@@ -2271,7 +2271,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(sub.status).toBe('todo');
       const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
       expect(detail.status).toBe('todo');
-      expect(detail.effort).toEqual({ seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000, measured: 1, withTokens: 1 });
+      expect(detail.effort).toEqual({ seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000, measured: 1, withTokens: 1, costUsd: 0.0075 });
       expect(Object.keys(detail.subtasks[1]!)).not.toContain('effort');
       expect(detail.activity[0]).toMatchObject({ type: 'subtask.updated', payload: { changed: ['effort'] } });
 
