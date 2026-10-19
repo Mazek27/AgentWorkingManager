@@ -811,7 +811,18 @@ describe('subtask effort', () => {
       cacheReadTokens: 1000,
       measured: 3,
       withTokens: 2,
+      costUsd: null,
     });
+  });
+
+  it('TaskDetail.effort.costUsd prices the entries whose model has a price', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c'] });
+    const [a, b, c] = t.subtasks;
+    svc.subtasks.update(a!.id, { effort: { seconds: 1, inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 1_000_000, model: 'claude-sonnet-5' } });
+    svc.subtasks.update(b!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'unknown-model' } });
+    svc.subtasks.update(c!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'claude-haiku-4-5' } });
+    expect(svc.tasks.get(t.id)!.effort?.costUsd).toBe(4.2);
   });
 });
 

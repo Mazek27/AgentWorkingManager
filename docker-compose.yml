@@ -26,6 +26,8 @@ x-awm: &awm
     # AWM_SMTP_URL='smtps://user:pass@smtp.example.com' AWM_MAIL_FROM='AWM <awm@example.com>' node scripts/deploy.mjs
     AWM_SMTP_URL: ${AWM_SMTP_URL:-}
     AWM_MAIL_FROM: ${AWM_MAIL_FROM:-}
+    # Model price table for the cost cards (JSON, USD per 1M tokens, keyed by model-id prefix; merged over the defaults).
+    AWM_MODEL_PRICES: ${AWM_MODEL_PRICES:-}
     # AWM_LOG: "1"
   volumes:
     - awm-data:/data

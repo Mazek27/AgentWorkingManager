@@ -1366,7 +1366,7 @@ describe('links over REST', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ id: subId, status: 'todo', effort: { seconds: 30, outputTokens: 7, agentId: agent.id } });
     const detail = (await (await app.request(`/api/tasks/${t.id}`)).json()) as Detail;
-    expect(detail.effort).toEqual({ seconds: 30, inputTokens: 0, outputTokens: 7, cacheReadTokens: 0, measured: 1, withTokens: 1 });
+    expect(detail.effort).toEqual({ seconds: 30, inputTokens: 0, outputTokens: 7, cacheReadTokens: 0, measured: 1, withTokens: 1, costUsd: null });
     const cleared = await app.request(`/api/subtasks/${subId}`, json('PATCH', { effort: null }));
     expect(await cleared.json()).toMatchObject({ effort: null });
     for (const effort of [{ seconds: -1 }, { seconds: 1.5 }, { seconds: 31 * 24 * 3600 }, { inputTokens: 5 }]) {
