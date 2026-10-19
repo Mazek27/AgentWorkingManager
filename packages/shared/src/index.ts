@@ -5997,6 +5997,8 @@ export const ServerEventSchema = z.object({
   webhookId: Id.optional(),
   /** Set on `notification.changed`: the user whose feed or settings changed (sent only to that user's sockets). */
   userId: Id.optional(),
+  /** Set on `lease.changed`: the project lease name whose holder or queue changed. */
+  name: LeaseNameSchema.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
