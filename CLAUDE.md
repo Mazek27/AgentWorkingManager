@@ -21,24 +21,23 @@ Take every task from the start to the deployed board yourself. Don't stop at an 
 
 1. Commit on a feature branch, push, and open the PR (`gh pr create`).
 2. Merge it yourself (`gh pr merge --merge`, the repo uses merge commits). Before merging, `git pull` main and check that nobody has merged the same protocol version or migration number since you claimed it (board messages). If they have, renumber, re-run the related tests, then merge. Do this in the same session, without asking.
-3. Redeploy the board container from the updated `main`: `post_message`, then `node scripts/deploy.mjs` (see below), then check `/api/health` (and `protocolVersion` after a protocol bump).
+3. Redeploy the board from the updated `main` on the host that serves it (see "Updating the board container" below: on the board host `node scripts/deploy.mjs`, from any other machine ship the image over SSH and run `deploy.mjs --no-build` there). `post_message` first, then deploy, then check `<board>/api/health` (and `protocolVersion` after a protocol bump). Docs-only changes need no deploy.
 4. Only then finish the task (`update_task` done + summary) and `post_message` what was merged and deployed. The handoff `remaining` lists only real follow-up work, never "review / merge / deploy".
 
 ## Updating the board container (zero downtime)
 
-- Always `node scripts/deploy.mjs` from the repo root. Never `docker compose up -d --build`, never `docker stop` / `docker compose stop` the active colour by hand. It builds, backs up, starts the idle colour (blue/green behind the Caddy `proxy`), waits for health, then drains the old one. `--dry-run` shows the steps; `-p <project>` + `AWM_PORT` + `AWM_VOLUME` target a throwaway test stack.
+- The board is updated by `node scripts/deploy.mjs`, run from the repo root **on the host that serves `AWM_MCP_URL`**. Running it on another machine does not update the board: it starts a local blue/green stack and health-checks `127.0.0.1:4000`. Never `docker compose up -d --build`, never `docker stop` / `docker compose stop` the active colour by hand. The script builds, backs up, starts the idle colour (blue/green behind the Caddy `proxy`), waits for health, then drains the old one. `--dry-run` shows the steps; `-p <project>` + `AWM_PORT` + `AWM_VOLUME` target a throwaway test stack.
 - Announce on the board with `post_message` before deploying.
 - From a machine other than the board host (e.g. mazek-X670, 192.168.1.21), deploying to the board host `mazek27-MS-7B78` (192.168.1.22, SSH user `mazek27`, key-only, alias `awm` in `~/.ssh/config`, repo at `/home/mazek27/AgentWorkingManager`) is: build here, ship the image over SSH, run the script there without a build. `bash -lc` is required because `node` on the host is only on the PATH of a login shell:
 
   ```bash
   docker build -t awm:local .
-  ssh awm 'docker tag awm:local awm:previous'      # --no-build does not keep a rollback image itself
   docker save awm:local | ssh awm docker load
   ssh awm 'bash -lc "cd ~/AgentWorkingManager && node scripts/deploy.mjs --no-build"'
   curl -s http://192.168.1.22:4000/api/health
   ```
 
-  Don't use a `docker context` over SSH from this machine: Docker here is the snap package and its confinement cannot run the system `ssh` ("permission denied ... docker.example.com"). Building on the host instead: `ssh awm 'bash -lc "cd ~/AgentWorkingManager && git pull && node scripts/deploy.mjs"'`.
+  `--no-build` keeps the rollback image itself: when the active colour runs a different image than the freshly loaded `awm:local`, the script tags the running one as `awm:previous` before switching (`tagPreviousIfReplaced` in `scripts/deploy.mjs`, README "Flow"). Don't use a `docker context` over SSH from this machine: Docker here is the snap package and its confinement cannot run the system `ssh` ("permission denied ... docker.example.com"). Building on the host instead requires its checkout to be on a clean `main`: `ssh awm 'bash -lc "cd ~/AgentWorkingManager && git checkout main && git pull --ff-only && node scripts/deploy.mjs"'` (`--ff-only` stops instead of merging a diverged branch).
 - Disk: the script refuses to build under 3 GB free (`AWM_DEPLOY_MIN_FREE_GB`; it prunes old build cache and dangling images first under 10 GB) and prunes this project's dangling images and week-old build cache after a successful deploy, keeping the previous image as `awm:previous`. If it refuses, free space (README "Disk space": `docker builder prune -f`, stale worktrees) rather than reaching for `--skip-disk-check`.
 - `deploy/Caddyfile` is baked into the `awm-proxy:local` image; Caddyfile changes need `node scripts/deploy.mjs --proxy` (~1 s gap).
 - The optional GPU LLM (`llm`, Ollama, compose profile `gpu`) is deployed separately with `node scripts/deploy.mjs --llm`; a plain deploy never touches it (README "Local LLM (GPU)").
