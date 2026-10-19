@@ -130,7 +130,9 @@ describe('helpers', () => {
     expect(text).toContain('then re-check the numbers on that freshly merged main');
     expect(text).not.toContain("bash -c '<steps>'");
     expect(text).toContain('git fetch origin && git merge origin/main');
-    expect(text).toContain('gh pr merge --merge');
+    expect(text).toContain('gh pr merge <number or branch> --merge --delete-branch --repo <owner>/<repo>');
+    expect(text).toContain('git branch -D <your branch>');
+    expect(text).toContain('name its path in your final report');
     expect(text).toContain('git checkout --detach origin/main');
     expect(text).toContain('project "Demo"');
     expect(text).toContain('every 10 minutes');
