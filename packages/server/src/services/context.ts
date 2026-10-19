@@ -2,6 +2,7 @@ import type { ServerEvent } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import type { EventBus, EventListener } from '../events.js';
 import { mergeTaskChanged } from './task-events.js';
+import { logger } from '../log.js';
 
 /**
  * Who performed a mutation. `undefined` / no agentId means the UI (REST). `via: 'mcp'` marks an MCP call: always an
@@ -52,7 +53,7 @@ export function createContext(db: Db, bus: EventBus): ServiceContext {
     try {
       fn();
     } catch (err) {
-      console.error('afterCommit callback failed:', err);
+      logger('server').error('afterCommit callback failed', { err });
     }
   };
 

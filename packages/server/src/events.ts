@@ -1,4 +1,5 @@
 import type { ServerEvent } from '@awm/shared';
+import { logger } from './log.js';
 
 export type EventListener = (event: ServerEvent) => void;
 
@@ -11,7 +12,7 @@ export class EventBus {
       try {
         listener(event);
       } catch (err) {
-        console.error('[awm] event listener failed', err);
+        logger('server').error('event listener failed', { err });
       }
     }
   }

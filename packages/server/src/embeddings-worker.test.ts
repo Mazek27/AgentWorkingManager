@@ -267,6 +267,6 @@ describe('embeddings worker', () => {
     expect(svc.probes).toBe(0);
     expect(bus.listeners.size).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
-    expect(logs).toEqual(['[awm] embeddings: sqlite-vec is not loaded, semantic search off (FTS only)']);
+    expect(logs).toEqual(['embeddings: sqlite-vec is not loaded, semantic search off (FTS only)']);
   });
 });
