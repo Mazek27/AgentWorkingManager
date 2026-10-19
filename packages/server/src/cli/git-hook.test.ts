@@ -26,7 +26,7 @@ describe('parseCommitRefs', () => {
 describe('hook block', () => {
   const block = hookBlock('/opt/awm/dist/cli.js', 'http://h:4000');
   it('runs link-commit quietly, never failing, with an AWM_URL override', () => {
-    expect(block).toContain('node "/opt/awm/dist/cli.js" task link-commit --url "${AWM_URL:-http://h:4000}" >/dev/null 2>&1 || true');
+    expect(block).toContain('node "/opt/awm/dist/cli.js" task link-commit --url "${AWM_URL:-${AWM_MCP_URL:-http://h:4000}}" >/dev/null 2>&1 || true');
     expect(block.startsWith(HOOK_START)).toBe(true);
     expect(block.endsWith(HOOK_END)).toBe(true);
   });
