@@ -195,3 +195,19 @@ by other branches that merged first).
   a new step titled after its real prompt on the spawner's or the session's task, from `main()` after any of its hooks
   and in `SubagentStop` before the report. Re-create rather than hand over: the two subagents verify in either order,
   and nothing writes another subagent's mapping. No protocol bump (hook behaviour only).
+
+## Cleanup after merge (dP1fCmWpMjUQ)
+
+Agent worktrees and merged branches piled up after each merge, so the flow now cleans up after itself:
+
+- **Merge:** `gh pr merge <n> --merge --delete-branch --repo <owner>/<repo>`. With `--repo` gh deletes only the remote
+  branch; plain `--delete-branch` also switches the checkout to main, which fails in a worktree.
+- **Orchestrator:** after the deploy it detaches its worktree at `origin/main`, deletes its merged local branch and names
+  the worktree path in its report. It never removes the worktree it stands in; the main session does.
+- **Main session:** `git worktree remove <path>` for each finished ticket, and at consolidation the repo's cleanup script
+  `scripts/cleanup-worktrees.mjs` (dry-run by default, `--apply`, `--apply --remote`; the keep rules are in the root README).
+- **Permissions:** remote branch deletion is refused by the auto-mode classifier even after a board approval, so the user
+  allows `gh pr merge`, the cleanup script and `git push origin --delete` in Claude Code settings (documented in
+  `plugin/README.md`, "Cleanup").
+- **No protocol bump:** only skill and agent text changed (the merge step and the cleanup step), no MCP instructions, no
+  CLAUDE.md block and no fingerprinted text. Plugin patch bump only.
