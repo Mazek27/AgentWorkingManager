@@ -305,6 +305,26 @@ function tagPrevious(old) {
   if (docker(['tag', image, PREVIOUS_TAG], { allowFail: true }).status === 0) log(`${old}'s image kept for rollback as ${PREVIOUS_TAG}`);
 }
 
+/** Id of the image awm:local points at right now ('' when none). Read-only, so it runs under --dry-run too. */
+function localImageId() {
+  const r = docker(['image', 'inspect', 'awm:local', '-f', '{{.Id}}'], { mutating: false, allowFail: true });
+  return r.status === 0 ? r.stdout.trim() : '';
+}
+
+/**
+ * --no-build: awm:local may have been replaced outside this script (`docker load` of an image built on another
+ * machine, `docker tag awm:previous awm:local` for a rollback). When the active colour runs a different image than
+ * awm:local now, that image loses its last tag the moment the colour stops, so keep it as awm:previous first.
+ */
+function tagPreviousIfReplaced(old) {
+  if (!old) return;
+  const running = containerImage(old);
+  const local = localImageId();
+  if (!running || !local || running === local) return;
+  log(`${old} runs ${running.slice(0, 19)} but awm:local is ${local.slice(0, 19)} (replaced outside this script)`);
+  tagPrevious(old);
+}
+
 /** After a successful deploy: prune dangling images of this project and old build cache. Never fails the deploy. */
 function afterDeploy() {
   if (!opts.prune) return log('skipping prune (--no-prune)');
@@ -390,6 +410,7 @@ async function main() {
 
   if (opts.build || opts.proxy) checkDiskSpace();
   if (opts.build) tagPrevious(old);
+  else tagPreviousIfReplaced(old);
   if (opts.build) compose(['build', 'awm-blue'], { inherit: true });
   else log('skipping build (--no-build)');
   // the proxy image bakes in deploy/Caddyfile; build it when asked (--proxy) or when it does not exist yet
