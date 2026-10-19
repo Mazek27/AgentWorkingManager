@@ -149,5 +149,5 @@ Open `http://localhost:9090` and check the target `awm` is `UP`.
 
 ## Not covered
 
-- Authentication: none (as with `pnpm serve`). Do not expose the Service beyond your machine.
+- Authentication: the server needs an API token only when it binds beyond loopback; this manifest turns it off with `AWM_AUTH=off` (see the Auth note above). Anything reaching the Service has full access, so do not expose it beyond your machine. See README "Security notes" and `docs/CONTRACT.md` "Authentication".
 - Multiple replicas: unsupported (SQLite). Scale with more AWM instances on different ports/projects.
