@@ -306,6 +306,12 @@ function describe(a: Activity): string {
       return `${adr(p)} superseded by ADR-${Number(p.byNumber) || '?'}`;
     case 'decision.voted':
       return p.vote === 'for' || p.vote === 'against' ? `voted ${p.vote} ${adr(p)}` : `withdrew the vote on ${adr(p)}`;
+    case 'lease.acquired':
+      return `acquired lease "${str(p.name)}"`;
+    case 'lease.released':
+      return `released lease "${str(p.name)}"${p.reason && p.reason !== 'released' ? ` (${str(p.reason)})` : ''}`;
+    case 'lease.queued':
+      return `queued for lease "${str(p.name)}"${typeof p.position === 'number' ? ` (position ${p.position})` : ''}`;
     case 'decision.updated':
       return `updated ${adr(p)} (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'field.created':

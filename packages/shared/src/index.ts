@@ -1903,6 +1903,9 @@ export const ACTIVITY_TYPES = [
   'decision.superseded',
   'decision.updated',
   'decision.voted',
+  'lease.acquired',
+  'lease.released',
+  'lease.queued',
   'project.restored',
   'label.created',
   'label.updated',
@@ -5862,6 +5865,95 @@ export const ActivityHintSchema = z.object({
 });
 export type ActivityHint = z.infer<typeof ActivityHintSchema>;
 
+// --- Project leases (CONTRACT "Project leases") ---
+export const LEASE_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+export const LeaseNameSchema = z.string().regex(LEASE_NAME_RE);
+export type LeaseName = z.infer<typeof LeaseNameSchema>;
+export const LEASE_TTL_DEFAULT_SECONDS = 1800;
+export const LEASE_TTL_MIN_SECONDS = 10;
+export const LEASE_TTL_MAX_SECONDS = 7200;
+export const LEASE_WAIT_MAX_SECONDS = 120;
+/** A waiter that has not called acquire again for this long leaves the queue. */
+export const LEASE_WAITER_TTL_SECONDS = 180;
+
+export const LeaseAgentRefSchema = z.object({ id: Id, name: z.string(), staleAt: z.string().nullable() });
+export type LeaseAgentRef = z.infer<typeof LeaseAgentRefSchema>;
+
+export const LeaseHolderSchema = z.object({
+  agentId: Id,
+  agent: LeaseAgentRefSchema.nullable(),
+  taskId: Id.nullable(),
+  taskKey: z.string().nullable(),
+  note: z.string().nullable(),
+  ttlSeconds: z.number().int(),
+  acquiredAt: z.string(),
+  renewedAt: z.string(),
+  expiresAt: z.string(),
+});
+export type LeaseHolder = z.infer<typeof LeaseHolderSchema>;
+
+export const LeaseWaiterSchema = z.object({
+  agentId: Id,
+  agent: LeaseAgentRefSchema.nullable(),
+  taskId: Id.nullable(),
+  taskKey: z.string().nullable(),
+  note: z.string().nullable(),
+  enqueuedAt: z.string(),
+  seenAt: z.string(),
+  position: z.number().int().min(1),
+});
+export type LeaseWaiter = z.infer<typeof LeaseWaiterSchema>;
+
+export const LeaseStateSchema = z.object({
+  projectId: Id,
+  name: LeaseNameSchema,
+  holder: LeaseHolderSchema.nullable(),
+  queue: z.array(LeaseWaiterSchema),
+});
+export type LeaseState = z.infer<typeof LeaseStateSchema>;
+
+/** Every name with a live holder or live waiters, sorted by name. */
+export const ListLeasesResultSchema = z.object({ leases: z.array(LeaseStateSchema) });
+export type ListLeasesResult = z.infer<typeof ListLeasesResultSchema>;
+
+const LeaseTtlSchema = z.number().int().min(LEASE_TTL_MIN_SECONDS).max(LEASE_TTL_MAX_SECONDS);
+
+export const AcquireLeaseInputSchema = z.object({
+  name: LeaseNameSchema,
+  ttlSeconds: LeaseTtlSchema.optional(),
+  wait: z.boolean().default(false),
+  timeoutSec: z.number().int().min(0).max(LEASE_WAIT_MAX_SECONDS).default(0),
+  /** Task id or key the lease is held for. */
+  taskId: z.string().min(1).optional(),
+  note: z.string().max(500).optional(),
+});
+export type AcquireLeaseInput = z.input<typeof AcquireLeaseInputSchema>;
+
+export const AcquireLeaseResultSchema = z.object({
+  acquired: z.boolean(),
+  state: LeaseStateSchema,
+  /** 1-based queue position while waiting; null when acquired or not queued. */
+  position: z.number().int().min(1).nullable(),
+});
+export type AcquireLeaseResult = z.infer<typeof AcquireLeaseResultSchema>;
+
+export const RenewLeaseInputSchema = z.object({ name: LeaseNameSchema, ttlSeconds: LeaseTtlSchema.optional() });
+export type RenewLeaseInput = z.infer<typeof RenewLeaseInputSchema>;
+export const RenewLeaseResultSchema = z.object({ state: LeaseStateSchema });
+export type RenewLeaseResult = z.infer<typeof RenewLeaseResultSchema>;
+
+export const ReleaseLeaseInputSchema = z.object({ name: LeaseNameSchema });
+export type ReleaseLeaseInput = z.infer<typeof ReleaseLeaseInputSchema>;
+export const LEASE_RELEASE_REASONS = ['released', 'expired', 'stale', 'forced'] as const;
+export type LeaseReleaseReason = (typeof LEASE_RELEASE_REASONS)[number];
+export const ReleaseLeaseResultSchema = z.object({
+  released: z.boolean(),
+  /** The caller left the queue (it was a waiter). */
+  left: z.boolean(),
+  state: LeaseStateSchema,
+});
+export type ReleaseLeaseResult = z.infer<typeof ReleaseLeaseResultSchema>;
+
 export const ServerEventSchema = z.object({
   type: z.enum([
     'project.changed',
@@ -5885,6 +5977,7 @@ export const ServerEventSchema = z.object({
     'watchers.changed',
     'comment.changed',
     'worker.changed',
+    'lease.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
