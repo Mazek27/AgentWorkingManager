@@ -4,6 +4,8 @@ import {
   MESSAGE_RETENTION,
   READ_MESSAGES_DEFAULT_LIMIT,
   type InboxSummary,
+  type MarkMessagesReadInput,
+  type MarkMessagesReadResult,
   type Message,
   type MessageBrief,
   type PostMessageInput,
@@ -11,7 +13,7 @@ import {
   type ReadMessagesResult,
 } from '@awm/shared';
 import { messageCursors, messages } from '../db/schema.js';
-import { ConflictError, InvalidInputError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
@@ -34,10 +36,17 @@ export type { ReadMessagesResult };
 /**
  * `read` paging cursor (opaque to clients: base64url JSON). `b`: the page returns only seq < b (the oldest seq of the
  * previous page). Unread mode (`u`) also carries `t`: the newest seq of the walk's first page, where the read cursor
- * moves once the walk reaches the oldest unread message. History mode (`s`, `since`) only `b`.
+ * moves once the walk reaches the oldest unread message. Optional `f` (page mode): the agent's read cursor when the
+ * walk began, the floor of the window once the read cursor has moved; cursors without it use the live read cursor.
+ * History mode (`s`, `since`) only `b`.
  */
 const MessageCursorSchema = z.discriminatedUnion('m', [
-  z.object({ m: z.literal('u'), b: z.number().int().min(1), t: z.number().int().min(1) }),
+  z.object({
+    m: z.literal('u'),
+    b: z.number().int().min(1),
+    t: z.number().int().min(1),
+    f: z.number().int().min(0).optional(),
+  }),
   z.object({ m: z.literal('s'), b: z.number().int().min(1) }),
 ]);
 type MessageCursor = z.infer<typeof MessageCursorSchema>;
@@ -87,6 +96,17 @@ export function createMessagesService(
       .limit(MESSAGE_RETENTION.maxPerProject);
     db.delete(messages)
       .where(and(eq(messages.projectId, projectId), notInArray(messages.seq, keep)))
+      .run();
+  };
+
+  /** Moves the agent's read cursor to `seq`, never backwards (inside mutate). */
+  const moveReadCursor = (agentId: string, seq: number) => {
+    db.insert(messageCursors)
+      .values({ agentId, lastReadSeq: seq })
+      .onConflictDoUpdate({
+        target: messageCursors.agentId,
+        set: { lastReadSeq: sql`max(${messageCursors.lastReadSeq}, excluded.last_read_seq)` },
+      })
       .run();
   };
 
@@ -153,19 +173,28 @@ export function createMessagesService(
      * the walk's first page (`t` of the cursor, or this page's newest). A walk abandoned midway marks nothing (its
      * first page comes back next time); messages posted during a walk stay unread. With `since` (history mode):
      * window = visible messages created after it (and older than the previous page); the read cursor is never
-     * touched. InvalidInputError for a malformed cursor or one of the other mode; NotFoundError for unknown agents.
+     * touched. Opt-in `markRead` (unread mode only; with `since` InvalidInputError): `'page'` moves the read cursor
+     * (MAX) to the walk's newest seq at once, so everything up to it counts as read even if the walk is abandoned,
+     * and still returns `nextCursor` (carrying the starting read cursor as `f`) to page through the older ones;
+     * `'all'` does the same but returns no `nextCursor` (`skipped` = older ones read without being returned).
+     * Messages posted after the walk's newest seq stay unread. InvalidInputError for a malformed cursor or one of the
+     * other mode; NotFoundError for unknown agents.
      */
     read(input: ReadMessagesInput): ReadMessagesResult {
       const limit = input.limit ?? READ_MESSAGES_DEFAULT_LIMIT;
       const mode = input.since ? 's' : 'u';
+      if (input.markRead && input.since) {
+        throw new InvalidInputError('markRead applies to unread messages only (omit since)');
+      }
       const result = ctx.mutate(() => {
         const agent = deps.agents.mustGet(input.agentId);
         const cursor = input.cursor === undefined ? undefined : decodeMessageCursor(input.cursor, mode);
+        const floor = cursor?.m === 'u' && cursor.f !== undefined ? cursor.f : cursorOf(db, agent.id);
         const where = and(
           visibleTo(agent),
           input.since
             ? gt(messages.createdAt, new Date(input.since).toISOString())
-            : gt(messages.seq, cursorOf(db, agent.id)),
+            : gt(messages.seq, floor),
           cursor ? lt(messages.seq, cursor.b) : undefined,
         );
         const total = db.select({ n: count() }).from(messages).where(where).get()?.n ?? 0;
@@ -182,22 +211,57 @@ export function createMessagesService(
         // The newest seq of the walk: this page's newest on the first page, carried by the cursor on later pages.
         const top = cursor?.m === 'u' ? cursor.t : rows.at(-1)?.seq;
         let nextCursor: string | null = null;
-        if (skipped > 0 && oldest !== undefined && top !== undefined) {
-          nextCursor = encodeMessageCursor(mode === 'u' ? { m: 'u', b: oldest, t: top } : { m: 's', b: oldest });
-        } else if (mode === 'u' && top !== undefined) {
-          db.insert(messageCursors)
-            .values({ agentId: agent.id, lastReadSeq: top })
-            .onConflictDoUpdate({
-              target: messageCursors.agentId,
-              set: { lastReadSeq: sql`max(${messageCursors.lastReadSeq}, excluded.last_read_seq)` },
-            })
-            .run();
+        if (skipped > 0 && oldest !== undefined && top !== undefined && input.markRead !== 'all') {
+          // A page-mode walk carries its floor on every later page (the read cursor has already moved past it).
+          const keepFloor = input.markRead === 'page' || (cursor?.m === 'u' && cursor.f !== undefined);
+          nextCursor = encodeMessageCursor(
+            mode === 'u'
+              ? { m: 'u', b: oldest, t: top, ...(keepFloor ? { f: floor } : {}) }
+              : { m: 's', b: oldest },
+          );
+        }
+        if (mode === 'u' && top !== undefined && (nextCursor === null || input.markRead)) {
+          moveReadCursor(agent.id, top);
         }
         return {
           messages: rows.map(({ seq: _seq, projectId: _projectId, ...m }): MessageBrief => m),
           skipped,
           nextCursor,
         };
+      });
+      deps.agents.touch(input.agentId);
+      return result;
+    },
+
+    /**
+     * Marks the agent's messages read up to message `upTo` (must exist and be visible to the agent, else
+     * NotFoundError) or, without it, up to the newest visible one. The read cursor never moves backwards.
+     * `marked` = visible messages that were unread and are read now, `unread` = what is left. Writes only the cursor.
+     */
+    markRead(input: MarkMessagesReadInput): MarkMessagesReadResult {
+      const result = ctx.mutate(() => {
+        const agent = deps.agents.mustGet(input.agentId);
+        const before = unreadCountFor(db, agent);
+        let target: number | undefined;
+        if (input.upTo) {
+          target = db
+            .select({ seq: messages.seq })
+            .from(messages)
+            .where(and(eq(messages.id, input.upTo), visibleTo(agent)))
+            .get()?.seq;
+          if (target === undefined) throw new NotFoundError('Message', input.upTo);
+        } else {
+          target = db
+            .select({ seq: messages.seq })
+            .from(messages)
+            .where(visibleTo(agent))
+            .orderBy(desc(messages.seq))
+            .limit(1)
+            .get()?.seq;
+        }
+        if (target !== undefined) moveReadCursor(agent.id, target);
+        const unread = unreadCountFor(db, agent);
+        return { marked: before - unread, unread };
       });
       deps.agents.touch(input.agentId);
       return result;

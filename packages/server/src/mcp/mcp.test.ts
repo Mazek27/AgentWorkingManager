@@ -133,6 +133,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'vote_decision',
         'list_tasks',
         'list_templates',
+        'mark_messages_read',
         'post_message',
         'read_messages',
         'recall',
@@ -790,6 +791,47 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(services.messages.unreadCount(b.agentId)).toBe(0);
       const bad = (await client.callTool({ name: 'read_messages', arguments: { agentId: b.agentId, cursor: 'nope' } })) as CallToolResult;
       expect(bad.isError).toBe(true);
+    });
+
+    it('read_messages markRead page / all and mark_messages_read', async () => {
+      type Paged = ReadResult & { nextCursor: string | null };
+      const a = await call<RegisterAgentResult>('register_agent', { name: 'mr-a', project: 'mr-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+      const b = await call<RegisterAgentResult>('register_agent', { name: 'mr-b', project: 'mr-proj', protocolVersion: AWM_PROTOCOL_VERSION });
+      for (let i = 1; i <= 250; i++) services.messages.post({ projectId: a.projectId, text: `m${i}`, agentId: a.agentId });
+      const first = await call<Paged>('read_messages', { agentId: b.agentId, limit: 100, markRead: 'page' });
+      expect(first.messages).toHaveLength(100);
+      expect(first.nextCursor).not.toBeNull();
+      expect(services.messages.unreadCount(b.agentId)).toBe(0);
+      const seen = new Set(first.messages.map((m) => m.text));
+      let cursor = first.nextCursor ?? undefined;
+      let guard = 0;
+      while (cursor && guard++ < 5) {
+        const next = await call<Paged>('read_messages', { agentId: b.agentId, limit: 100, markRead: 'page', cursor });
+        next.messages.forEach((m) => seen.add(m.text));
+        cursor = next.nextCursor ?? undefined;
+      }
+      expect(seen.size).toBe(250);
+
+      for (let i = 1; i <= 150; i++) services.messages.post({ projectId: a.projectId, text: `n${i}`, agentId: a.agentId });
+      const all = await call<Paged>('read_messages', { agentId: b.agentId, limit: 20, markRead: 'all' });
+      expect(all.nextCursor).toBeNull();
+      expect(services.messages.unreadCount(b.agentId)).toBe(0);
+
+      for (let i = 1; i <= 10; i++) services.messages.post({ projectId: a.projectId, text: `k${i}`, agentId: a.agentId });
+      const peek = await call<ReadResult>('read_messages', { agentId: b.agentId, since: '2000-01-01T00:00:00Z', limit: 100 });
+      const mid = peek.messages[peek.messages.length - 5]!;
+      const part = await call<{ marked: number; unread: number }>('mark_messages_read', { agentId: b.agentId, upTo: mid.id });
+      expect(part.marked).toBe(6);
+      expect(part.unread).toBe(4);
+      const rest = await call<{ marked: number; unread: number }>('mark_messages_read', { agentId: b.agentId });
+      expect(rest).toEqual({ marked: 4, unread: 0 });
+      const bad = (await client.callTool({ name: 'mark_messages_read', arguments: { agentId: b.agentId, upTo: 'ghost' } })) as CallToolResult;
+      expect(bad.isError).toBe(true);
+      const withSince = (await client.callTool({
+        name: 'read_messages',
+        arguments: { agentId: b.agentId, since: '2000-01-01T00:00:00Z', markRead: 'page' },
+      })) as CallToolResult;
+      expect(withSince.isError).toBe(true);
     });
 
     it('post_message without agentId, unknown agent, self-message and invalid since return isError', async () => {

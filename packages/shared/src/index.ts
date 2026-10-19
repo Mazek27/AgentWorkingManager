@@ -4749,6 +4749,13 @@ export const PostMessageInput = z.object({
 });
 export type PostMessageInput = z.infer<typeof PostMessageInput>;
 
+/**
+ * `read_messages` `markRead` modes (unread mode only): `page` marks everything up to the newest message of the
+ * returned page read at once and keeps paging older ones; `all` does the same without a `nextCursor`.
+ */
+export const READ_MESSAGES_MARK_READ_MODES = ['page', 'all'] as const;
+export type ReadMessagesMarkRead = (typeof READ_MESSAGES_MARK_READ_MODES)[number];
+
 /** Max length of the opaque `read_messages` `cursor`. */
 export const READ_MESSAGES_CURSOR_MAX = 200;
 
@@ -4763,8 +4770,23 @@ export const ReadMessagesInput = z.object({
   since: z.iso.datetime().optional(),
   limit: z.number().int().min(1).max(READ_MESSAGES_MAX_LIMIT).optional(),
   cursor: z.string().min(1).max(READ_MESSAGES_CURSOR_MAX).optional(),
+  markRead: z.enum(READ_MESSAGES_MARK_READ_MODES).optional(),
 });
 export type ReadMessagesInput = z.infer<typeof ReadMessagesInput>;
+
+/** `mark_messages_read`: marks the agent's messages read up to `upTo` (a message id; omitted = the newest). */
+export const MarkMessagesReadInput = z.object({
+  agentId: Id,
+  upTo: Id.optional(),
+});
+export type MarkMessagesReadInput = z.infer<typeof MarkMessagesReadInput>;
+
+/** `marked`: messages that were unread and are read now; `unread`: what is still unread afterwards. */
+export const MarkMessagesReadResultSchema = z.object({
+  marked: z.number().int(),
+  unread: z.number().int(),
+});
+export type MarkMessagesReadResult = z.infer<typeof MarkMessagesReadResultSchema>;
 
 /** `GET /api/projects/:id/messages?limit=`. */
 export const ListMessagesQuery = z.object({
