@@ -67,6 +67,8 @@ The graph has two gaps, fill them by hand:
 
 A changed test file runs on its own. Only docs or config changed: no tests.
 
+The server, web and plugin vitest configs set `retry: 1` because their timer-based tests can miss a timing window on a loaded machine (rationale in each config). A test that passes only on its retry is reported as passed, so don't lean on it: a test you see fail once, fix or file as flaky.
+
 ## Conventions
 
 - ESM everywhere; relative imports in TS use the `.js` suffix (`import { x } from './x.js'`).
