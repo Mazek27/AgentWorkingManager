@@ -29,13 +29,16 @@ export function parseCommitRefs(message: string, branch = ''): string[] {
   return key ? [key] : [];
 }
 
-/** The block between the markers; `url` is the REST base URL baked in (overridable at run time with env AWM_URL). */
+/**
+ * The block between the markers; `url` is the REST base URL baked in, overridable at run time with env `AWM_URL`,
+ * then `AWM_MCP_URL` (the CLI strips `/mcp`).
+ */
 export function hookBlock(cliPath: string, url: string): string {
   const q = (s: string) => s.replace(/(["\\$`])/g, '\\$1');
   return [
     HOOK_START,
     '# Links this commit to its AWM task ([awm:<id>] / [KEY-12] in the message, or the key in the branch name).',
-    `node "${q(cliPath)}" task link-commit --url "\${AWM_URL:-${q(url)}}" >/dev/null 2>&1 || true`,
+    `node "${q(cliPath)}" task link-commit --url "\${AWM_URL:-\${AWM_MCP_URL:-${q(url)}}}" >/dev/null 2>&1 || true`,
     HOOK_END,
   ].join('\n');
 }

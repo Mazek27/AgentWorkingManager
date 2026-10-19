@@ -197,6 +197,12 @@ program
     console.log('Pending: 0');
   });
 
+/** URL baked into the post-commit hook: an explicit `--url`, else env `AWM_URL` / `AWM_MCP_URL`, else the default. */
+function hookUrl(url: string): string {
+  if (url !== DEFAULT_MCP_URL) return url;
+  return process.env.AWM_URL || process.env.AWM_MCP_URL || url;
+}
+
 program
   .command('init')
   .description(
@@ -234,7 +240,7 @@ program
     ) => {
       if (opts.gitHook) {
         try {
-          const res = opts.remove ? await removeGitHook({ targetDir }) : await installGitHook({ targetDir, url: opts.url });
+          const res = opts.remove ? await removeGitHook({ targetDir }) : await installGitHook({ targetDir, url: hookUrl(opts.url) });
           for (const line of gitHookLines(res)) console.log(line);
         } catch (err) {
           console.error(err instanceof Error ? err.message : String(err));
