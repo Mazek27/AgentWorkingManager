@@ -1189,6 +1189,12 @@ export const UpdateCriterionInput = z
   .refine((v) => v.text !== undefined || v.done !== undefined, { message: 'Nothing to update: pass text and / or done' });
 export type UpdateCriterionInput = z.infer<typeof UpdateCriterionInput>;
 
+/** `POST /api/criteria/:id/move`: moves the criterion in front of sibling `beforeId` (`null`/omitted or stale = end). */
+export const MoveCriterionInput = z.object({
+  beforeId: Id.nullable().optional(),
+});
+export type MoveCriterionInput = z.infer<typeof MoveCriterionInput>;
+
 export const SubtaskCountsSchema = z.object({
   total: z.number().int(),
   todo: z.number().int(),
