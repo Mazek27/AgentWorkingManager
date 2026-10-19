@@ -4,7 +4,7 @@ Local task board for Claude Code agents: MCP server + SQLite + live React UI. Se
 
 ## Working in this repo: always use the AWM plugin
 
-Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `awm`, project `AgentWorkingManager`). The board is the server that `AWM_MCP_URL` in `~/.claude/settings.json` points at (currently `http://192.168.1.20:4000/mcp`, another machine on the LAN); the plugin's MCP entry, hooks and statusline follow that variable (plugin 0.63 or newer). When `AWM_MCP_URL` is unset the board is local: `http://127.0.0.1:4000`. No work happens off the board:
+Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `awm`, project `AgentWorkingManager`). The board is the server that `AWM_MCP_URL` in `~/.claude/settings.json` points at (usually another machine on the LAN; its address is in the git-ignored `CLAUDE.local.md`); the plugin's MCP entry, hooks and statusline follow that variable (plugin 0.63 or newer). When `AWM_MCP_URL` is unset the board is local: `http://127.0.0.1:4000`. No work happens off the board:
 
 - Before anything else, make sure the board is up. Its URL is `AWM_MCP_URL` without the `/mcp` suffix (`http://127.0.0.1:4000` when unset); `<board>` below stands for it.
   1. `curl -s <board>/api/health`. If it answers `{"status":"ok","name":"awm",...}`, go on.
@@ -28,16 +28,17 @@ Take every task from the start to the deployed board yourself. Don't stop at an 
 
 - The board is updated by `node scripts/deploy.mjs`, run from the repo root **on the host that serves `AWM_MCP_URL`**. Running it on another machine does not update the board: it starts a local blue/green stack and health-checks `127.0.0.1:4000`. Never `docker compose up -d --build`, never `docker stop` / `docker compose stop` the active colour by hand. The script builds, backs up, starts the idle colour (blue/green behind the Caddy `proxy`), waits for health, then drains the old one. `--dry-run` shows the steps; `-p <project>` + `AWM_PORT` + `AWM_VOLUME` target a throwaway test stack.
 - Announce on the board with `post_message` before deploying.
-- From a machine other than the board host (e.g. client-host, 192.168.1.99), deploying to the board host `board-host` (192.168.1.20, SSH user `me`, key-only, alias `awm` in `~/.ssh/config`, repo at `/home/me/AgentWorkingManager`) is: build here, ship the image over SSH, run the script there without a build. `bash -lc` is required because `node` on the host is only on the PATH of a login shell:
+- From a machine other than the board host: build the image here, ship it over SSH and run the script there without a build (`bash -lc`, so that `node` from a login-shell PATH is found). Host name, SSH user and alias are machine-specific and live in the git-ignored `CLAUDE.local.md` next to this file (create it from the template below when missing):
 
   ```bash
   docker build -t awm:local .
-  docker save awm:local | ssh awm docker load
-  ssh awm 'bash -lc "cd ~/AgentWorkingManager && node scripts/deploy.mjs --no-build"'
-  curl -s http://192.168.1.20:4000/api/health
+  docker save awm:local | ssh <host> docker load
+  ssh <host> 'bash -lc "cd <repo on host> && node scripts/deploy.mjs --no-build"'
+  curl -s <board>/api/health
   ```
 
-  `--no-build` keeps the rollback image itself: when the active colour runs a different image than the freshly loaded `awm:local`, the script tags the running one as `awm:previous` before switching (`tagPreviousIfReplaced` in `scripts/deploy.mjs`, README "Flow"). Don't use a `docker context` over SSH from this machine: Docker here is the snap package and its confinement cannot run the system `ssh` ("permission denied ... docker.example.com"). Building on the host instead requires its checkout to be on a clean `main`: `ssh awm 'bash -lc "cd ~/AgentWorkingManager && git checkout main && git pull --ff-only && node scripts/deploy.mjs"'` (`--ff-only` stops instead of merging a diverged branch).
+  `--no-build` keeps the rollback image itself: when the active colour runs a different image than the freshly loaded `awm:local`, the script tags the running one as `awm:previous` before switching (`tagPreviousIfReplaced` in `scripts/deploy.mjs`, README "Flow"). Building on the host instead requires its checkout to be on a clean `main`: `ssh <host> 'bash -lc "cd <repo on host> && git checkout main && git pull --ff-only && node scripts/deploy.mjs"'` (`--ff-only` stops instead of merging a diverged branch). Prefer the `docker save | ssh ... docker load` pipe over a `docker context` to the host: Docker installed as a snap cannot run the system `ssh` from inside its confinement.
+- `CLAUDE.local.md` template (git-ignored; one per machine): the board host's name and LAN IP, the SSH user and `~/.ssh/config` alias, the repo path on the host, and anything else that is true only for this machine (remote-desktop profile, snap Docker).
 - Disk: the script refuses to build under 3 GB free (`AWM_DEPLOY_MIN_FREE_GB`; it prunes old build cache and dangling images first under 10 GB) and prunes this project's dangling images and week-old build cache after a successful deploy, keeping the previous image as `awm:previous`. If it refuses, free space (README "Disk space": `docker builder prune -f`, stale worktrees) rather than reaching for `--skip-disk-check`.
 - `deploy/Caddyfile` is baked into the `awm-proxy:local` image; Caddyfile changes need `node scripts/deploy.mjs --proxy` (~1 s gap).
 - The optional GPU LLM (`llm`, Ollama, compose profile `gpu`) is deployed separately with `node scripts/deploy.mjs --llm`; a plain deploy never touches it (README "Local LLM (GPU)").
