@@ -1,4 +1,4 @@
-import { ListAgentsQuery, RegisterAgentInput, StopAckInput, StopAgentInput, UpdateAgentInput } from '@awm/shared';
+import { ListAgentsQuery, MarkMessagesReadInput, RegisterAgentInput, StopAckInput, StopAgentInput, UpdateAgentInput } from '@awm/shared';
 import { Hono } from 'hono';
 import { controlOf } from '../../services/agents.js';
 import { registerAgentResult, type Services } from '../../services/index.js';
@@ -53,5 +53,14 @@ export function agentRoutes(s: Services) {
   app.post('/:id/heartbeat', (c) => c.json(controlOf(s.agents.heartbeat(c.req.param('id')))));
   /** Inbox summary for hooks: unread count and newest unread message. Does not mark anything read. */
   app.get('/:id/inbox', (c) => c.json(s.messages.inbox(c.req.param('id'))));
+  /**
+   * Marks the agent's messages read (CONTRACT "Messages"): up to `upTo` (message id) or everything visible. The body
+   * is optional (empty = everything). 404 unknown agent / message, 400 invalid body.
+   */
+  app.post('/:id/inbox/read', async (c) => {
+    const raw = await c.req.text();
+    const body = raw.trim() === '' ? {} : await parseBody(c, MarkMessagesReadInput.omit({ agentId: true }));
+    return c.json(s.messages.markRead({ agentId: c.req.param('id'), upTo: body.upTo }));
+  });
   return app;
 }
