@@ -14,6 +14,9 @@ x-awm: &awm
     # Every request reaches the server from the proxy's container IP, so a per-IP limit would be one shared bucket
     # for the whole board. Loopback-only port + no token: nothing to throttle (see CONTRACT "Limits").
     AWM_RATE_LIMIT: "0"
+    # LAN access (README "Docker" > "Open the board on the LAN"): the server's Host guard only accepts loopback and the
+    # container's own interface IPs, so list the names and the LAN IP the board is reached by (comma-separated).
+    AWM_ALLOWED_HOSTS: ${AWM_ALLOWED_HOSTS:-}
     # Semantic search (CONTRACT "Search"): the leader embeds search docs with the `llm` service (profile `gpu`).
     # auto = use it when it answers, FTS only otherwise; off = never; on = like auto, louder logs.
     AWM_EMBED_URL: ${AWM_EMBED_URL:-http://llm:11434}
@@ -42,7 +45,9 @@ services:
       dockerfile: Dockerfile.proxy   # Caddyfile baked into the image (no bind mount): survives a deleted checkout
     image: awm-proxy:local
     ports:
-      - "127.0.0.1:${AWM_PORT:-4000}:${AWM_PORT:-4000}"   # loopback only (no API token)
+      # loopback by default (no API token). AWM_BIND=0.0.0.0 publishes it on the LAN; then everyone on that network
+      # has full access (README "Docker" > "Open the board on the LAN"). A changed value needs `deploy.mjs --proxy`.
+      - "${AWM_BIND:-127.0.0.1}:${AWM_PORT:-4000}:${AWM_PORT:-4000}"
     environment:
       AWM_PORT: ${AWM_PORT:-4000}
     restart: unless-stopped
