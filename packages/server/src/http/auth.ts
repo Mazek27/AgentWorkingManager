@@ -87,6 +87,20 @@ export function isPublicInviteRequest(method: string, path: string): boolean {
   return (method === 'GET' && PUBLIC_INVITE_PREVIEW.test(path)) || (method === 'POST' && PUBLIC_INVITE_ACCEPT.test(path));
 }
 
+/**
+ * Guard of `GET /metrics`: `Authorization: Bearer <metricsToken>` (constant-time compare) passes; anything else goes
+ * through `authGuard` (server token, user token, loopback peer unless `requireLoopback`; else 401 + `WWW-Authenticate`).
+ * The metrics token grants nothing but this one read-only route. Never log or echo it.
+ */
+export function createMetricsGuard(metricsToken: string | null | undefined, authGuard: MiddlewareHandler): MiddlewareHandler {
+  const expected = metricsToken ? digest(metricsToken) : null;
+  return async (c, next) => {
+    const presented = bearerToken(c.req.header('authorization'));
+    if (expected !== null && presented !== undefined && tokenMatches(presented, expected)) return next();
+    return authGuard(c, next);
+  };
+}
+
 /** True for the requests a `viewer` may not make: writes on `/api/*` (except `/api/auth`, `/api/push`, `/api/me`, task watch) and anything on `/mcp`. */
 function viewerForbidden(method: string, path: string): boolean {
   if (path === '/mcp' || path.startsWith('/mcp/')) return true;
