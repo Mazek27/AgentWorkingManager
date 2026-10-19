@@ -26,7 +26,10 @@ x-awm: &awm
     # AWM_SMTP_URL='smtps://user:pass@smtp.example.com' AWM_MAIL_FROM='AWM <awm@example.com>' node scripts/deploy.mjs
     AWM_SMTP_URL: ${AWM_SMTP_URL:-}
     AWM_MAIL_FROM: ${AWM_MAIL_FROM:-}
-    # AWM_LOG: "1"
+    # Logging (README "Operations" > "Logging"): JSON lines on stdout/stderr (`docker compose logs`), one record per line.
+    AWM_LOG_FORMAT: json
+    AWM_LOG_LEVEL: ${AWM_LOG_LEVEL:-info}
+    # AWM_LOG: "1"                # access log of every request at info (else at debug)
   volumes:
     - awm-data:/data
   restart: unless-stopped
