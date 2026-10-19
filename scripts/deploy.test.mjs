@@ -22,6 +22,7 @@ fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(a) + '\\n');
 if (a[0] === 'info' && a.includes('{{.DockerRootDir}}')) process.stdout.write(process.env.FAKE_ROOT ?? '/');
 else if (a[0] === 'info') process.stdout.write(process.env.FAKE_RUNTIMES ?? '{"nvidia":{},"runc":{}}');
 else if (a[0] === 'inspect' && a.includes('{{.Image}}')) process.stdout.write(process.env.FAKE_IMAGE ?? '');
+else if (a[0] === 'image' && a[1] === 'inspect' && a.includes('{{.Id}}')) process.stdout.write(process.env.FAKE_LOCAL_ID ?? '');
 else if (a[0] === 'compose' && a.includes('ps')) process.stdout.write(process.env.FAKE_PS ?? '');
 process.exit(0);
 `;
@@ -204,7 +205,7 @@ test('--llm checks the disk before its build too', { skip }, () => {
   assert.match(r.stdout, /would refuse to build/);
 });
 
-test('awm:previous is tagged from the active colour before the build, never from a -p test stack or with --no-build', { skip }, () => {
+test('awm:previous is tagged from the active colour before the build, never from a -p test stack', { skip }, () => {
   const env = { ...ROOMY, FAKE_PS: '{"Service":"awm-green","State":"running"}', FAKE_IMAGE: 'sha256:0ld' };
   const r = run(['--dry-run'], env);
   assert.equal(r.status, 0, r.stderr);
@@ -213,6 +214,21 @@ test('awm:previous is tagged from the active colour before the build, never from
   assert.ok(tag >= 0 && build > tag, r.stdout);
   const t = run(['--dry-run', '-p', 'awm424test'], env);
   assert.ok(!t.dry.some((l) => l.includes('awm:previous')), t.stdout);
-  const n = run(['--dry-run', '--no-build'], env);
-  assert.ok(!n.dry.some((l) => l.includes('awm:previous')), n.stdout);
+});
+
+test('--no-build tags awm:previous only when awm:local no longer is the image the active colour runs (docker load, rollback)', { skip }, () => {
+  const env = { ...ROOMY, FAKE_PS: '{"Service":"awm-green","State":"running"}', FAKE_IMAGE: 'sha256:0ld' };
+  const same = run(['--dry-run', '--no-build'], { ...env, FAKE_LOCAL_ID: 'sha256:0ld' });
+  assert.equal(same.status, 0, same.stderr);
+  assert.ok(!same.dry.some((l) => l.includes('awm:previous')), same.stdout);
+  const replaced = run(['--dry-run', '--no-build'], { ...env, FAKE_LOCAL_ID: 'sha256:l0aded' });
+  assert.equal(replaced.status, 0, replaced.stderr);
+  const tag = replaced.dry.findIndex((l) => l.includes('docker tag sha256:0ld awm:previous'));
+  const up = replaced.dry.findIndex((l) => l.includes('up -d --no-deps --force-recreate awm-blue'));
+  assert.ok(tag >= 0 && up > tag, replaced.stdout);
+  assert.match(replaced.stdout, /replaced outside this script/);
+  const unknown = run(['--dry-run', '--no-build'], { ...env, FAKE_LOCAL_ID: '' });
+  assert.ok(!unknown.dry.some((l) => l.includes('awm:previous')), unknown.stdout);
+  const test = run(['--dry-run', '--no-build', '-p', 'awm471test'], { ...env, FAKE_LOCAL_ID: 'sha256:l0aded' });
+  assert.ok(!test.dry.some((l) => l.includes('awm:previous')), test.stdout);
 });
