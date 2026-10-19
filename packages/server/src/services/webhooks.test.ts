@@ -403,6 +403,17 @@ describe('delivery state', () => {
     expect(() => svc.webhooks.retryDelivery(id!)).toThrow('Webhook is disabled');
   });
 
+  it('queueCounts: pending includes sending, failed counted apart', () => {
+    const { w } = queued(0);
+    expect(svc.webhooks.queueCounts()).toEqual({ pending: 0, failed: 0 });
+    const ping = svc.webhooks.enqueueTest(w.id);
+    expect(svc.webhooks.queueCounts()).toEqual({ pending: 1, failed: 0 });
+    sqlite.prepare("UPDATE webhook_deliveries SET status = 'sending' WHERE id = ?").run(ping.id);
+    expect(svc.webhooks.queueCounts()).toEqual({ pending: 1, failed: 0 });
+    sqlite.prepare("UPDATE webhook_deliveries SET status = 'failed' WHERE id = ?").run(ping.id);
+    expect(svc.webhooks.queueCounts()).toEqual({ pending: 0, failed: 1 });
+  });
+
   it('test deliveries (ping) work while disabled, are tried once and never count as failures', () => {
     const { w } = queued(0);
     update(w.id, { enabled: false });

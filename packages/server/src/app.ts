@@ -9,7 +9,7 @@ import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
-import { type LoopbackPeerCheck, authRoutes, createAuthGuard, isPublicInviteRequest } from './http/auth.js';
+import { type LoopbackPeerCheck, authRoutes, createAuthGuard, createMetricsGuard, isPublicInviteRequest } from './http/auth.js';
 import { createOriginGuards } from './http/csrf.js';
 import { projectAccessGuard } from './http/project-access.js';
 import {
@@ -52,7 +52,7 @@ import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './htt
 import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
 import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
 import type { ServerLifecycle } from './lifecycle.js';
-import { type AppMetrics, createAppMetrics, routeLabel } from './metrics/index.js';
+import { type AppMetrics, METRICS_CONTENT_TYPE, createAppMetrics, routeLabel } from './metrics/index.js';
 import type { McpHandler } from './mcp/index.js';
 import { type InterfaceMap, interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import type { Services } from './services/index.js';
@@ -103,6 +103,8 @@ export interface CreateAppOptions {
   metrics?: AppMetrics;
   /** SQLite file path, for the `awm_sqlite_*_bytes` gauges (absent / `:memory:` = 0). */
   dbPath?: string;
+  /** Dedicated bearer token for `GET /metrics` (env `AWM_METRICS_TOKEN`); null / absent = only the regular auth rule applies. */
+  metricsToken?: string | null;
 }
 
 /** The WebSocket side of the app: call `inject(httpServer)` once the server listens; `hub` holds the open sockets. */
@@ -144,6 +146,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   const metrics = opts.metrics ?? createAppMetrics();
   metrics.setWsClients(() => wsHub.size);
   if (opts.dbPath !== undefined) metrics.setDbPath(opts.dbPath);
+  metrics.setServices(services);
   // First middleware, so the time includes the guards. The long-lived WebSocket upgrade and `/metrics` are skipped.
   app.use('*', async (c, next) => {
     const path = c.req.path;
@@ -204,6 +207,13 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.
   app.use('/api/*', authGuard);
   app.use('/mcp', authGuard);
+  // Prometheus scrape endpoint at the app root: no rate limit, no body limit, no Origin guard (the Host guard above
+  // still applies); see CONTRACT "Metrics endpoint".
+  app.get('/metrics', createMetricsGuard(opts.metricsToken, authGuard), (c) => {
+    c.header('Content-Type', METRICS_CONTENT_TYPE);
+    c.header('Cache-Control', 'no-store');
+    return c.body(metrics.render());
+  });
 
   const features = { ws: wsEnabled, wsReads: wsEnabled, email: opts.mail !== undefined };
   const api = new Hono();
@@ -259,7 +269,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   const staticDir = opts.staticDir ?? defaultStaticDir();
   // `/.well-known/*` answers 404 JSON (not the SPA), so MCP OAuth discovery after a 401 fails fast.
   const isReserved = (p: string) =>
-    p === '/api' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/') || p === '/.well-known' || p.startsWith('/.well-known/');
+    p === '/api' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/') || p === '/metrics' || p === '/.well-known' || p.startsWith('/.well-known/');
 
   if (existsSync(path.join(staticDir, 'index.html'))) {
     // The service worker is re-checked on every navigation, so a deploy reaches open tabs (CONTRACT "Web Push").
