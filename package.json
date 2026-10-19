@@ -14,7 +14,8 @@
     "k8s:init": "kubectl apply -f k8s/persistent",
     "k8s:dev": "skaffold dev --port-forward=user",
     "k8s:deploy": "skaffold run",
-    "k8s:delete": "skaffold delete"
+    "k8s:delete": "skaffold delete",
+    "e2e": "pnpm build && pnpm --filter @awm/web exec playwright test"
   },
   "devDependencies": {
     "typescript": "^5.9.0"
