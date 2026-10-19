@@ -11,6 +11,7 @@ import {
   nextCronRun,
 } from '@awm/shared';
 import { backupDb, backupDir, defaultBackupPath, uniquePath } from './db/maintenance.js';
+import { createBackupCopy } from './backup-copy.js';
 import { claimDueAt, processHolderId, seedDueAt } from './leader.js';
 
 /** `leases` row holding the next scheduled backup due time (CONTRACT "Leader lease"). */
@@ -37,7 +38,7 @@ export interface BackupConfig {
 
 /** Overrides of the env-derived config (server option `backup`). */
 export type BackupScheduleOptions = Partial<BackupConfig> & {
-  /** Off-host copy seam, called with the new backup file after it was written and retention ran (step 2). */
+  /** Off-host copy, called with the new backup file after it was written and retention ran; default from env `AWM_BACKUP_COPY` (+ `AWM_BACKUP_COPY_TIMEOUT_SEC`). */
   copy?: (file: string) => Promise<BackupCopyResult>;
   /** Called after every run (also failed ones) with the state that was written. */
   onResult?: (result: BackupLastRun) => void;
@@ -230,8 +231,12 @@ function humanSize(bytes: number): string {
 
 /** One-line summary for the log. */
 export function backupSummary(r: BackupLastRun): string {
-  if (!r.ok) return `[awm] backup failed${r.stage ? ` (${r.stage})` : ''}: ${r.error ?? 'unknown error'}${r.file ? ` (${r.file})` : ''}`;
-  const base = `[awm] backup: wrote ${r.file} (${humanSize(r.bytes)}) in ${(r.durationMs / 1000).toFixed(1)}s; pruned ${r.pruned.length}`;
+  if (!r.ok) {
+    const tgt = r.stage === 'copy' && r.copy?.target ? ` [${r.copy.target}]` : '';
+    return `[awm] backup failed${r.stage ? ` (${r.stage})` : ''}${tgt}: ${r.error ?? 'unknown error'}${r.file ? ` (${r.file})` : ''}`;
+  }
+  const copied = r.copy?.ok && r.copy.target ? `; copied to ${r.copy.target}` : '';
+  const base = `[awm] backup: wrote ${r.file} (${humanSize(r.bytes)}) in ${(r.durationMs / 1000).toFixed(1)}s; pruned ${r.pruned.length}${copied}`;
   return r.error ? `${base}; ${r.stage ?? 'warning'} problem: ${r.error}` : base;
 }
 
@@ -322,6 +327,7 @@ export function startBackupScheduler(
   const holder = opts.holder ?? processHolderId();
   const next = (): string | null => nextCronRun(cfg.cron, new Date(clock()), cfg.timeZone)?.toISOString() ?? null;
   const checkFailed = (err: unknown) => console.error('[awm] backup due check failed', err);
+  const copy = opts.copy ?? createBackupCopy(opts.env ?? process.env, { prune: (d) => applyRetention(d, cfg, clock()), warn: (m) => console.warn(m) });
   let running = false;
   let stopped = false;
 
@@ -344,7 +350,7 @@ export function startBackupScheduler(
     running = true;
     try {
       const result = await runBackup(sqlite, dbPath, cfg, {
-        ...(opts.copy ? { copy: opts.copy } : {}),
+        ...(copy ? { copy } : {}),
         now: clock,
         ...(opts.env ? { env: opts.env } : {}),
       });
