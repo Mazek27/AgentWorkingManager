@@ -207,7 +207,19 @@ export function createLogger(opts: CreateLoggerOptions = {}): Logger {
 export const log: Logger = createLogger();
 
 /** The server's subsystems; any other name works too. */
-export type Subsystem = 'server' | 'http' | 'mcp' | 'ws' | 'sweeper' | 'outbox' | 'embeddings' | 'scheduler';
+export type Subsystem =
+  | 'server'
+  | 'http'
+  | 'mcp'
+  | 'ws'
+  | 'sweeper'
+  | 'outbox'
+  | 'embeddings'
+  | 'scheduler'
+  | 'webhooks'
+  | 'mail'
+  | 'push'
+  | 'github';
 
 const subsystemLoggers = new Map<string, Logger>();
 
