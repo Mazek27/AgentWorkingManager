@@ -101,6 +101,52 @@ carries a different `instanceId` (the client then resyncs). The web UI always us
 (`AWM_WS=off` turns the route off and with it the live updates); see CONTRACT "WebSocket". In `pnpm dev` the Vite `/api` proxy has `ws: true`.
 `scripts/ws-drain-check.mjs` checks this end to end against a test stack.
 
+## Monitoring with Prometheus
+
+`GET /metrics` (app root, not under `/api`) serves Prometheus text format: HTTP latency by route and status, open WebSocket clients, SQLite file and WAL size, mail and webhook outbox queues, embedding progress, the stale sweeper and the leader lease, process memory and `awm_build_info`. The full table and the auth rule are in [CONTRACT "Metrics endpoint"](CONTRACT.md#metrics-endpoint).
+
+Scrape config, `prometheus/prometheus.yml` next to `docker-compose.yml`:
+
+```yaml
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  - job_name: awm
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/awm_metrics_token
+    static_configs:
+      - targets: ['proxy:4000']   # the Caddy proxy on the compose network; '<host>:4000' for a board on another machine
+```
+
+Compose service (same project as the board, so it joins the default network the `proxy` service is on; from another compose file, declare `agentworkingmanager_default` as `external`):
+
+```yaml
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command: ['--config.file=/etc/prometheus/prometheus.yml', '--storage.tsdb.path=/prometheus']
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/awm_metrics_token:/etc/prometheus/awm_metrics_token:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+volumes:
+  prometheus-data:
+```
+
+Setup:
+
+- **Token.** Behind the proxy the server sees the proxy as the peer, not loopback, so when the board has auth on, `/metrics` needs `AWM_METRICS_TOKEN` (at least 16 printable ASCII characters, no spaces). Put the same value in `.env` as `AWM_METRICS_TOKEN` (the compose file passes it on) and in the scraper's file: `openssl rand -base64 32 | tr -d '\n' > prometheus/awm_metrics_token && chmod 644 prometheus/awm_metrics_token`. The shipped compose runs with `AWM_AUTH=off`, where `/metrics` is open to whoever reaches the port (the proxy is loopback-only by default).
+- **Host name.** The scraper sends `Host: proxy:4000`, which the server's Host guard rejects unless the name is allowed: add `AWM_ALLOWED_HOSTS=proxy` to `.env` (comma-separated with any LAN names) and run `node scripts/deploy.mjs`.
+- **Colours.** A scrape goes through the proxy, so it reads whichever colour is active. `awm_leader` is 1 on the instance that holds the lease and runs the stale sweeper; the sweeper counters are per instance.
+
+Open `http://localhost:9090` and check the target `awm` is `UP`.
+
 ## Not covered
 
 - Authentication: none (as with `pnpm serve`). Do not expose the Service beyond your machine.
