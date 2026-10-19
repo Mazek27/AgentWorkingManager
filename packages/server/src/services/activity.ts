@@ -1,7 +1,7 @@
 import { and, desc, eq, lt, or, sql, type SQL } from 'drizzle-orm';
 import { ACTIVITY_HINT_TEXT_MAX, COMMENT_EXCERPT_MAX, HINTED_ACTIVITY_TYPES, StatusSchema } from '@awm/shared';
 import type { Activity, ActivityHint, ActivityType, HintedActivityType } from '@awm/shared';
-import { activity, agents, subtasks, tasks } from '../db/schema.js';
+import { activity, agents, projects, subtasks, tasks } from '../db/schema.js';
 import { InvalidInputError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ServiceContext } from './context.js';
@@ -98,6 +98,19 @@ export function createActivityService(ctx: ServiceContext) {
   }
 
   return {
+    /**
+     * Records one system row (no task, agent or user) of `type` in every project, in one transaction with `emit: false`
+     * per row, then one `activity.added {projectId}` per project after the commit. Returns the number of projects.
+     */
+    recordInAllProjects(type: ActivityType, payload: Record<string, unknown>): number {
+      return ctx.mutate(() => {
+        const ids = db.select({ id: projects.id }).from(projects).all();
+        for (const { id } of ids) this.record({ projectId: id, type, payload }, { emit: false });
+        for (const { id } of ids) ctx.emit({ type: 'activity.added', projectId: id });
+        return ids.length;
+      });
+    },
+
     /**
      * Registers a hook run by every `record` after the insert, in the same transaction. A hook that must never
      * fail the caller's write has to guard itself (the webhook outbox uses a savepoint + try/catch).

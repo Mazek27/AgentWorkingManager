@@ -1985,6 +1985,17 @@ export const ACTIVITY_TYPES = [
   // Payloads: `task.due_soon` {dueDate, daysLeft}; `task.overdue` {dueDate, daysOverdue}.
   'task.due_soon',
   'task.overdue',
+  /**
+   * Scheduled database backups (CONTRACT "Scheduled backups"): one row of each type per run in EVERY project (no task,
+   * no agent, no user; the UI shows "AWM"). Never an absolute local path.
+   * `backup.completed {file, bytes, durationMs, pruned, copied?, retentionError?}`: `file` = basename, `pruned` = number
+   * of files retention deleted, `copied` = off-host target (cut to 200 chars) when the copy succeeded, `retentionError` =
+   * why retention failed (the backup exists).
+   * `backup.failed {stage, file?, error, copyTarget?}`: `stage` = `backup` | `copy`, `file` = basename when one was
+   * written, `error` cut to 500 chars, `copyTarget` (cut to 200 chars) when the off-host copy failed.
+   */
+  'backup.completed',
+  'backup.failed',
   'worker.started',
   'worker.stopped',
   'worker.phase',

@@ -26,7 +26,7 @@ import { createPushSender, pushChannelAdapter, webPushSend, type PushSender } fr
 import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
-import { type BackupScheduleOptions, readBackupStatus, resolveBackupConfig, startBackupScheduler } from './backup-scheduler.js';
+import { type BackupScheduleOptions, backupActivity, readBackupStatus, resolveBackupConfig, startBackupScheduler } from './backup-scheduler.js';
 import { commitMetaJob, dueNotificationsJob, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler } from './scheduler.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
@@ -369,6 +369,15 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       }),
       startBackupScheduler(sqlite, dbPath, backupCfg, {
         ...(opts.backup || {}),
+        onResult: (result) => {
+          try {
+            const a = backupActivity(result);
+            services.activity.recordInAllProjects(a.type, a.payload);
+          } catch (err) {
+            console.error('[awm] backup activity failed', err);
+          }
+          (opts.backup || undefined)?.onResult?.(result);
+        },
         ...(opts.quiet ? { quiet: true } : {}),
       }),
       startScheduler(
