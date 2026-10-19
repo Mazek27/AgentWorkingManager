@@ -211,8 +211,9 @@ export function TrelloOptions({
           <Select
             aria-labelledby="import-checklists-label"
             size="sm"
-            value={options.checklists ?? 'subtasks'}
+            value={options.checklists ?? 'auto'}
             options={[
+              { value: 'auto', label: 'By name (Acceptance / Criteria checklists → criteria)' },
               { value: 'subtasks', label: 'Subtasks' },
               { value: 'criteria', label: 'Acceptance criteria' },
             ]}
