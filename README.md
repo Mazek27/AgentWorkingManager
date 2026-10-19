@@ -190,7 +190,7 @@ awm task note    <id> <text|-> [--subtask <subtaskId>]    [--project <name|id>] 
 awm task import  <file> [--format awm-json|csv|trello] [--map ...] [--status-map ...] [--skip-duplicates] [--preserve-timestamps] [--map-assignees] [--dry-run]   [--project <name|id>] [--url <url>]
 awm task migrate <url> <project> [--remote-token <t>] [--scope all|open|done] [--no-archived] [--no-documents] [--skip-duplicates] [--preserve-timestamps] [--map-assignees] [--dry-run]   [--project <name|id>] [--url <url>]
 awm status       [--json] [--verbose]                     [--project <name|id>] [--url <url>]
-awm worker   [--project <name|id>] [--label <name>] [--root <dir>] [--base <branch>] [--concurrency <n>] [--model <m>] [--permission-mode <mode>] [--allowed-tools <l>] [--disallowed-tools <l>] [--max-turns <n>] [--max-budget-usd <usd>] [--max-attempts <n>] [--step-timeout <min>] [--run-timeout <min>] [--poll <sec>] [--pr github|none] [--setup <cmd>] [--plugin-dir <dir>] [--once] [--dry-run] [--set-review-gate] [--url <url>] [--token <t>]
+awm worker   [--project <name|id>] [--label <name>] [--root <dir>] [--base <branch>] [--concurrency <n>] [--model <m>] [--permission-mode <mode>] [--allowed-tools <l>] [--disallowed-tools <l>] [--max-turns <n>] [--max-budget-usd <usd>] [--max-attempts <n>] [--step-timeout <min>] [--run-timeout <min>] [--poll <sec>] [--pr github|none] [--setup <cmd>] [--plugin-dir <dir>] [--sandbox none|docker] [--sandbox-image <ref>] [--sandbox-network <name>] [--sandbox-proxy <url>] [--docker-bin <bin>] [--once] [--dry-run] [--set-review-gate] [--url <url>] [--token <t>]
 awm --version
 (every task / status command also takes --token <t>)
 ```
@@ -284,6 +284,11 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 | `--pr <github\|none>` | open a pull request with `gh` (`github`) or only push the branch |
 | `--setup <cmd>` | shell command run in each new worktree before the agent |
 | `--plugin-dir`, `--claude-bin`, `--gh-bin` | plugin directory, `claude` and `gh` binaries |
+| `--sandbox <none\|docker>` | where the Claude run and `--setup` execute: on the host (`none`) or in a container (`docker`, see "Sandbox (docker)"). Config `sandbox`, env `AWM_WORKER_SANDBOX` (`none`) |
+| `--sandbox-image <ref>` | image of the docker sandbox. Config `sandboxImage`, env `AWM_WORKER_SANDBOX_IMAGE` (`awm-worker:local`) |
+| `--sandbox-network <name>` | docker network of the sandbox; unset = the default bridge (no egress limit). Config `sandboxNetwork`, env `AWM_WORKER_SANDBOX_NETWORK` |
+| `--sandbox-proxy <url>` | HTTP(S) proxy the sandbox uses (`HTTP_PROXY` / `HTTPS_PROXY`). Config `sandboxProxy`, env `AWM_WORKER_SANDBOX_PROXY` |
+| `--docker-bin <bin>` | docker CLI binary (`docker`). Config `dockerBin`; no env var |
 | `--once`, `--dry-run`, `--set-review-gate` | one task and exit, checks only, turn the review gate on |
 
 Permissions: the headless run uses Claude Code **auto mode** (`--permission-mode auto`, a classifier approves or blocks each action) by default. There is no tool allowlist by default; `--allowed-tools` narrows what may run without a prompt, and `--disallowed-tools` always wins. If your `claude` or model does not support `auto`, use `--permission-mode acceptEdits` (file edits only, other tools need an allowlist).
@@ -292,7 +297,59 @@ Timeouts, retries and limits: a run that exceeds the step or run timeout, crashe
 
 Control from the board: on the Agents page, **Pause** parks a worker slot after its current step (the run is resumed later), **Stop** ends the run and the slot. SIGTERM / SIGINT (Ctrl+C) stop the child and requeue the task (run outcome `interrupted`, task back to `todo`); a second signal exits at once. Stream logs of every run are in `~/.awm/worker/logs/<taskId>-<attempt>.jsonl` (`$AWM_HOME/worker/logs`).
 
-**Security.** The worker runs commands chosen by a model on your machine, with your user's files, network and credentials (git, `gh`, SSH keys, env vars). The git worktree isolates branches only, not the host: it is not a sandbox. Only label tasks you wrote or read yourself (task text is the prompt), keep `bypassPermissions` for a disposable VM or container, and prefer a dedicated low-privilege checkout and token. Review every pull request before merging; the worker cannot merge for you.
+**Security.** With the default `--sandbox none` the worker runs commands chosen by a model on your machine, with your user's files, network and credentials (git, `gh`, SSH keys, env vars). The git worktree isolates branches only, not the host: it is not a sandbox. `--sandbox docker` runs the Claude session and `--setup` in a disposable container instead (see "Sandbox (docker)"; it is not a full isolation either). Only label tasks you wrote or read yourself (task text is the prompt), keep `bypassPermissions` for a disposable VM or container, and prefer a dedicated low-privilege checkout and token. Review every pull request before merging; the worker cannot merge for you.
+
+### Sandbox (docker)
+
+`--sandbox docker` runs the headless Claude session and the `--setup` command inside a container, so the commands the model chooses do not run with your host's files and SSH keys. The rest of the flow is unchanged: preflight, the board API and heartbeats, `git fetch`, the push check, the stream logs and the watchdog stay on the host (the agent's own push and `gh pr create` run in the container).
+
+In docker mode the task checkout is **not a git worktree** but a `git clone --shared --no-checkout` of the repository (made by the worker on the host, at the same path `<root>/.claude/worktrees/awm-worker-<taskId>`), with origin set to the repository's origin and the branch checked out from `origin/<base>`. The clone borrows its objects from `<root>/.git/objects` (git alternates), which is mounted **read-only**. The container owns the clone's `.git` completely and has no write access to the host repository, so hooks or config it writes can never run on the host. The host does not run git in the clone after a container touched it: the "pushed?" check asks origin from `<root>`, the "commits ahead" check runs in a throwaway container (`--network none`, no secrets), and cleanup is `rm -rf`.
+
+| Moves into the container | Stays on the host |
+|---|---|
+| `claude -p` (the run and `--resume`) | preflight, board API, heartbeats, runs and phases |
+| `--setup` (install scripts, native builds) | `git fetch` and the clone / `rm -rf` of the checkout |
+| the clone, bind-mounted at the same absolute path (read-write); the agent's push and `gh pr create` | the post-session `remoteHasBranch` check (from `<root>`) |
+| `<root>/.git/objects` (read-only, for the clone's alternates) | stream logs (`~/.awm/worker/logs`), the watchdog, Pause / Stop |
+| a per-task `HOME` under `$AWM_HOME/worker/sandbox/<taskId>/home` | your host `~/.claude`, `~/.gitconfig`, `~/.ssh` (not mounted) |
+| the AWM plugin directory (read-only, session only) | `--claude-bin` and `--gh-bin` (the image's `claude` and `gh` are used; both ignored in docker mode) |
+
+The container runs as the worker's uid:gid with all capabilities dropped, `no-new-privileges`, and a pids limit. The `--setup` container gets only `HOME`, the git settings, `GH_TOKEN` and the proxy variables (no Claude or board credentials, no plugin). The Claude session sees only what the worker passes: the environment is an allowlist, never the host environment, and secrets go with `-e NAME` so they stay out of the command line (their values are in the docker CLI's environment).
+
+**Image.** Build it once from the repo (the context is `deploy/`; pin the Claude Code version if you want reproducible runs):
+
+```bash
+docker build -f deploy/Dockerfile.worker -t awm-worker:local deploy
+docker build -f deploy/Dockerfile.worker --build-arg CLAUDE_CODE_VERSION=<version> -t awm-worker:local deploy
+```
+
+The image has Node (the root Dockerfile's major), git, `gh`, `python3`, `make` and `g++` (for `--setup`), `corepack` (pnpm) and `@anthropic-ai/claude-code`. It holds no credentials and no AWM code.
+
+**Credentials.** Each one is passed as an environment variable from the host:
+
+- Claude: `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` (preflight requires one of them). The Claude login of the host is not used.
+- GitHub (required with `--pr github`): `GH_TOKEN`, else `GITHUB_TOKEN`, else the output of `gh auth token`. The container's `gh` and git use it.
+- git over HTTPS: `github.com` URLs are rewritten to HTTPS and authenticated with that token (`gh auth git-credential`). No SSH keys reach the container; a repo that needs SSH for another host will not push from the container.
+- The board: the worker's `AWM_*` variables, including `AWM_TOKEN`.
+
+**Network.** The default is the Docker bridge (`--sandbox-network` unset): the container can reach any host, so only the filesystem and the credential exposure are limited. To limit egress, use an internal network and an allowlisting proxy shipped in `deploy/`. Docker has no per-domain egress rules, so the proxy does the filtering:
+
+```bash
+docker compose -f deploy/docker-compose.worker-sandbox.yml up -d    # internal network awm-sandbox + proxy awm-worker-egress:8888
+awm worker --sandbox docker --sandbox-network awm-sandbox --sandbox-proxy http://awm-worker-egress:8888
+```
+
+The allowlist is `deploy/worker-egress-allow.txt` (GitHub, the Claude API, `registry.npmjs.org`; restart `egress` after an edit). Add the board's LAN address there (`^192\.168\.1\.22$`, for example). Caveat: on the default bridge a `localhost` / `127.0.0.1` board URL is rewritten to `host.docker.internal`. The internal network has no route to the host, so with `--sandbox-network` the board must be reached at its LAN address (set `AWM_URL` / `AWM_MCP_URL` to it and allow that host in the allowlist).
+
+**Trade-offs.**
+
+- The container cannot write to the host repository (`.git/objects` is read-only and the checkout is a separate clone), but everything in the clone is the container's: unpushed commits live only there, and a failed run's clone is kept only on escalation. Work that reached `origin` is recoverable from there.
+- On the default bridge the container reaches whatever the network allows, including the LAN and the board. Only `--sandbox-network` with the proxy limits that.
+- The container sees the tokens it is given (the Claude credential, the GitHub token, the board token) and can use them for anything they allow. Use a token scoped to the repo.
+- The allowlist is by host name only; it does not inspect what is sent to an allowed host.
+- Native modules from `--setup` are built for the image (Linux, glibc, Node of the image), not for the host; a checkout made by `--sandbox none` later needs its own `--setup`.
+- Docker, the image and the proxy add start-up time per run and disk use (the image, the per-task `HOME`, the build cache).
+- The worker's own preflight checks the Docker daemon, the image, the credential, the plugin directory and (with `--pr github`) the GitHub token; a missing piece exits with code 2 like the other checks.
 
 ## Using it from another project
 

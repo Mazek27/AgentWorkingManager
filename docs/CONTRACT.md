@@ -645,6 +645,7 @@ A human can pause, resume and stop an agent from the board (Agents page row, the
 - **Activity and events.** `worker.started`, `worker.stopped`, `worker.phase` and `worker.run_finished` (see "Activity payloads"); every write emits `worker.changed` (see "Live events"). A `lastOutputAt`-only update is stored but writes no activity and emits at most one `worker.changed` per 60 s per run (`WORKER_OUTPUT_EVENT_THROTTLE_MS`). `POST .../runs` and run updates refresh the agent's `lastSeenAt`; `.../stopped` does not.
 - **Pause and stop** follow the worker contract of "Agent pause and stop": the worker polls `GET /api/agents/:id` / the heartbeat answer, sets its run to phase `paused` while paused, and on a stop request finishes the run (`outcome: 'stopped'`), releases the task, acknowledges and exits. A worker finishes its open run before `POST .../stopped`; a run left open is abandoned by the stale sweep.
 - **Project access.** `/api/workers/:agentId/*` is scoped by the agent, `/api/worker-runs/:id` by the run's project (see "Project access"); `GET /api/workers` lists visible projects only.
+- **Sandbox.** The worker's `config` may carry `sandbox` (`none` | `docker`, default `none`; see README "Sandbox (docker)"). The sandbox is client-side only: the worker runs the headless session in a container, and the server sees the same runs and phases; no REST, DB or event change.
 
 ### Questions
 
