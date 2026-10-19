@@ -1,6 +1,10 @@
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetLogger } from '../log.js';
+import { captureLogs } from '../testing/log-capture.js';
+
+afterEach(() => resetLogger());
 import { DEFAULT_AGENT_CLEANUP, DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { openDb, schema, type Db } from './index.js';
 import { runMigrations, unknownMigrations } from './migrate.js';
@@ -1563,7 +1567,7 @@ describe('migration 0027_views', () => {
 describe('EventBus', () => {
   it('fans out synchronously, isolates listener errors and unsubscribes', () => {
     const bus = new EventBus();
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logs = captureLogs();
     const seen: string[] = [];
     bus.subscribe(() => {
       throw new Error('boom');
@@ -1573,8 +1577,7 @@ describe('EventBus', () => {
     off();
     bus.emit({ type: 'project.changed', projectId: 'p1' });
     expect(seen).toEqual(['project.changed']);
-    expect(errSpy).toHaveBeenCalledTimes(2);
-    errSpy.mockRestore();
+    expect(logs.records.filter((r) => r.level === 'error' && r.msg === 'event listener failed')).toHaveLength(2);
   });
 });
 

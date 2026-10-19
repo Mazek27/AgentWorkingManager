@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetLogger } from '../log.js';
+import { captureLogs } from '../testing/log-capture.js';
+
+afterEach(() => resetLogger());
 import {
   CreateWebhookInput,
   UpdateWebhookInput,
@@ -216,12 +220,11 @@ describe('outbox', () => {
   it('an enqueue failure is swallowed and the domain write commits', () => {
     const { project, task } = setup();
     create(project.id);
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logs = captureLogs();
     sqlite.exec('DROP TABLE webhook_deliveries');
     svc.tasks.update(task.id, { status: 'done' });
     expect(svc.tasks.get(task.id)?.status).toBe('done');
-    expect(spy).toHaveBeenCalledWith(expect.stringContaining('webhook enqueue failed'), expect.anything());
-    spy.mockRestore();
+    expect(logs.records.find((r) => String(r.msg).includes('webhook enqueue failed'))).toMatchObject({ level: 'error', subsystem: 'webhooks' });
   });
 
   it('the envelope of task.deleted uses the payload title and a null status', () => {

@@ -1,4 +1,5 @@
 import type { AgentsService } from './services/index.js';
+import { logger } from './log.js';
 
 export const STALE_SWEEP_INTERVAL_MS = 60_000;
 
@@ -7,7 +8,7 @@ export interface StaleSweeperOptions {
   staleAfterMs: number;
   /** Time between sweeps (default 60 s). The first sweep runs after one interval, not at start. */
   intervalMs?: number;
-  /** Error sink (default console.error). */
+  /** Error sink (default logger). */
   onError?: (err: unknown) => void;
 }
 
@@ -20,7 +21,7 @@ export function startStaleSweeper(
   agents: Pick<AgentsService, 'sweepStale' | 'sweepRemoved'>,
   opts: StaleSweeperOptions,
 ): { stop(): void } {
-  const onError = opts.onError ?? ((err: unknown) => console.error('[awm] agent sweep failed', err));
+  const onError = opts.onError ?? ((err: unknown) => logger('sweeper').error('agent sweep failed', { sweeper: 'stale', err }));
   const timer = setInterval(() => {
     if (opts.staleAfterMs > 0) {
       try {

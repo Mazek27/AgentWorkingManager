@@ -26,6 +26,7 @@ import { currentUser } from './request-user.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
+import { logger } from '../log.js';
 
 /**
  * Runtime settings of webhooks. `startServer` passes one object and fills `selfPort` / `publicUrl` once the
@@ -225,7 +226,7 @@ export function createWebhooksService(
         }
       });
     } catch (err) {
-      console.error('[awm] webhook enqueue failed (the change itself was saved)', err);
+      logger('webhooks').error('webhook enqueue failed (the change itself was saved)', { err });
     }
   }
 
