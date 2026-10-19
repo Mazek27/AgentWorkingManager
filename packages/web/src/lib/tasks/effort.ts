@@ -26,6 +26,14 @@ export function formatTokens(n: number): string {
   return `${Math.round(v / 1_000_000)}M`;
 }
 
+/** USD as `$0.0123` under $1 (`$0.00` for zero), `$12.34` from $1 up. */
+export function formatUsd(n: number): string {
+  const v = Math.max(0, n);
+  if (v === 0) return '$0.00';
+  if (v < 1) return `$${v.toFixed(4)}`;
+  return `$${v.toFixed(2)}`;
+}
+
 /** Whether the measurement has any token count (unknown when the transcript was missing). */
 export const hasTokens = (e: Pick<Effort, 'inputTokens' | 'outputTokens' | 'cacheReadTokens'>): boolean =>
   e.inputTokens !== undefined || e.outputTokens !== undefined || e.cacheReadTokens !== undefined;
