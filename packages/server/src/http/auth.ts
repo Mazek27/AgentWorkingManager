@@ -10,6 +10,7 @@ import type { InvitesService } from '../services/invites.js';
 import { maskUser, type UsersService } from '../services/users.js';
 import { isWebSocketUpgrade } from './csrf.js';
 import { isHealthRequest } from './routes/meta.js';
+import { isSecureRequest } from './client-ip.js';
 import { parseBody } from './validate.js';
 
 /** Path of the WebSocket endpoint (CONTRACT "WebSocket"). */
@@ -161,7 +162,7 @@ export function setAuthCookie(c: Context, value: string): void {
     sameSite: 'Strict',
     path: '/api',
     maxAge: AUTH_COOKIE_MAX_AGE_S,
-    secure: new URL(c.req.url).protocol === 'https:',
+    secure: isSecureRequest(c),
   });
 }
 
@@ -184,7 +185,7 @@ export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator, invites?:
     return c.body(null, 204);
   });
   app.delete('/', (c) => {
-    deleteCookie(c, AUTH_COOKIE, { path: '/api', secure: new URL(c.req.url).protocol === 'https:' });
+    deleteCookie(c, AUTH_COOKIE, { path: '/api', secure: isSecureRequest(c) });
     return c.body(null, 204);
   });
   app.get('/me', (c) => {

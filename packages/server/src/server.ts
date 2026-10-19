@@ -14,6 +14,7 @@ import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { unknownMigrations } from './db/migrate.js';
 import { EventBus } from './events.js';
+import { type ProxyConfig, loadProxyConfig, proxyLogLines } from './http/client-ip.js';
 import { importBodyMax, type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
 import { startLeaderLease } from './leader.js';
 import { parseMailConfig, redactedSummary } from './mail/config.js';
@@ -82,6 +83,8 @@ export interface StartServerOptions {
    * `AWM_RATE_WINDOW_MS`, `AWM_RATE_LIMIT_LOOPBACK` (an invalid value rejects before the database is opened).
    */
   limits?: LimitsConfig;
+  /** Trusted proxies and extra local peers; default from env `AWM_TRUST_PROXY`, `AWM_LOCAL_PEERS` (CONTRACT "Reverse proxy"). */
+  proxy?: ProxyConfig;
   /**
    * Tick of the scheduler loop that creates recurring tasks (CONTRACT "Recurring tasks") in ms; default 60 s, `0` turns
    * it off. The first tick runs at start (catching up runs missed while the server was down).
@@ -206,6 +209,8 @@ export interface RunningServer {
 
 export async function startServer(opts: StartServerOptions = {}): Promise<RunningServer> {
   const limits = opts.limits ?? loadLimits(process.env);
+  // An invalid AWM_TRUST_PROXY / AWM_LOCAL_PEERS entry stops the start here.
+  const proxy = opts.proxy ?? loadProxyConfig(process.env);
   // An invalid AWM_SMTP_URL / AWM_MAIL_FROM stops the start before the database is opened (the error never echoes the URL).
   const mailConfig = parseMailConfig(process.env);
   const drainDelayMs = opts.drainDelayMs ?? msFromEnv('AWM_DRAIN_DELAY_MS', process.env.AWM_DRAIN_DELAY_MS, DEFAULT_DRAIN_DELAY_MS);
@@ -288,6 +293,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     allowedHosts: allowedHostsFromEnv(process.env.AWM_ALLOWED_HOSTS),
     auth,
     limits,
+    proxy,
     lifecycle,
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
     ...(dispatcher ? { dispatcher } : {}),
@@ -473,6 +479,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     console.log(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`);
     for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? console.warn : console.log)(line);
     console.log(limitsLogLine(limits));
+    const proxyLines = proxyLogLines(proxy);
+    for (const line of proxyLines.lines) console.log(line);
+    for (const line of proxyLines.warnings) console.warn(line);
     console.log(pushSender ? 'push: Web Push on (VAPID keys loaded)' : 'push: Web Push off');
     console.log(mailConfig ? `mail: SMTP on (${redactedSummary(mailConfig)}, from ${mailConfig.from})` : 'mail: off');
   }
