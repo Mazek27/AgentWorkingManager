@@ -1,11 +1,12 @@
-import { and, eq, max } from 'drizzle-orm';
-import { MAX_CRITERIA_PER_TASK, type AddCriteriaInput, type Criterion, type Task, type UpdateCriterionInput } from '@awm/shared';
+import { and, asc, eq, max } from 'drizzle-orm';
+import { MAX_CRITERIA_PER_TASK, type AddCriteriaInput, type Criterion, type MoveCriterionInput, type Task, type UpdateCriterionInput } from '@awm/shared';
 import { taskCriteria, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { beforeIndex, planMove, renumber } from './ordering.js';
 import { emitTaskChanged } from './task-events.js';
 import { criteriaOf } from './task-queries.js';
 
@@ -46,6 +47,9 @@ export function createCriteriaService(ctx: ServiceContext, deps: { activity: Act
   return {
     /** The task's criteria in checklist order (whether the task is live is up to the caller). */
     listOf: (taskId: string): Criterion[] => criteriaOf(db, taskId),
+
+    /** One criterion of a live task (NotFound when unknown or its task is deleted). */
+    get: (id: string): Criterion => mustGetWithTask(id).criterion,
 
     /** Appends unticked criteria after the last one; over MAX_CRITERIA_PER_TASK -> ConflictError (nothing written). */
     add(taskId: string, input: AddCriteriaInput, actor?: Actor): Criterion[] {
@@ -111,6 +115,41 @@ export function createCriteriaService(ctx: ServiceContext, deps: { activity: Act
           agentId: actor?.agentId,
           type: 'criterion.updated',
           payload: { criterionId: id, text: row.text, changed, done: row.done, before },
+        });
+        bumpTask(task, ts);
+        return row;
+      });
+      touch(actor);
+      return result;
+    },
+
+    /**
+     * Moves the criterion in front of sibling `beforeId` (CONTRACT "Reordering"); null/omitted or stale (unknown, itself,
+     * another task) -> end. Renumbers the task's criteria 1..N in one transaction and records
+     * `criterion.updated {changed: ['position'], from, to}` (1-based). A no-op move writes and emits nothing.
+     */
+    move(id: string, input: MoveCriterionInput, actor?: Actor): Criterion {
+      const result = ctx.mutate(() => {
+        const { criterion, task } = mustGetWithTask(id);
+        const rows = db
+          .select({ id: taskCriteria.id, position: taskCriteria.position })
+          .from(taskCriteria)
+          .where(eq(taskCriteria.taskId, task.id))
+          .orderBy(asc(taskCriteria.position), asc(taskCriteria.createdAt), asc(taskCriteria.id))
+          .all();
+        const plan = planMove(rows, id, (rest) => beforeIndex(rest, input.beforeId))!;
+        if (plan.to === plan.from) return criterion;
+        const ts = now();
+        renumber(plan.next, (rowId, position) => {
+          db.update(taskCriteria).set({ position }).where(eq(taskCriteria.id, rowId)).run();
+        });
+        const row = db.update(taskCriteria).set({ updatedAt: ts }).where(eq(taskCriteria.id, id)).returning().get();
+        deps.activity.record({
+          projectId: task.projectId,
+          taskId: task.id,
+          agentId: actor?.agentId,
+          type: 'criterion.updated',
+          payload: { criterionId: id, text: row.text, changed: ['position'], from: plan.from + 1, to: plan.to + 1 },
         });
         bumpTask(task, ts);
         return row;
