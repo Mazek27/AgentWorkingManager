@@ -26,9 +26,19 @@ x-awm: &awm
     # AWM_SMTP_URL='smtps://user:pass@smtp.example.com' AWM_MAIL_FROM='AWM <awm@example.com>' node scripts/deploy.mjs
     AWM_SMTP_URL: ${AWM_SMTP_URL:-}
     AWM_MAIL_FROM: ${AWM_MAIL_FROM:-}
+    # Scheduled backups (README "Backup & restore"): the leader instance writes them. Defaults match the server.
+    # AWM_BACKUP_TZ is left unset: the cron runs in the container's zone (set TZ here to change it).
+    AWM_BACKUP_CRON: "${AWM_BACKUP_CRON:-0 3 * * *}"   # `off` disables
+    AWM_BACKUP_KEEP: ${AWM_BACKUP_KEEP:-14}
+    AWM_BACKUP_MAX_AGE_DAYS: ${AWM_BACKUP_MAX_AGE_DAYS:-30}
+    # Off-host copy: empty = none. A directory (no spaces) inside the container, or a shell command with {file}.
+    # The image has no rsync / ssh: for a directory, bind-mount it (see the commented `volumes` entry below).
+    AWM_BACKUP_COPY: ${AWM_BACKUP_COPY:-}
     # AWM_LOG: "1"
   volumes:
     - awm-data:/data
+    # Off-host copy to a host directory: uncomment, then set AWM_BACKUP_COPY=/mnt/awm-copy (same retention as the local backups).
+    # - ${AWM_BACKUP_COPY_HOST:-/srv/awm-copy}:/mnt/awm-copy
   restart: unless-stopped
   stop_grace_period: 40s
   healthcheck:
