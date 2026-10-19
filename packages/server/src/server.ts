@@ -283,6 +283,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     bus,
     mcp,
     port: requestedPort,
+    dbPath,
     hostname: host,
     wsEnabled: opts.ws ?? process.env.AWM_WS?.trim().toLowerCase() !== 'off',
     allowedHosts: allowedHostsFromEnv(process.env.AWM_ALLOWED_HOSTS),

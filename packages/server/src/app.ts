@@ -52,6 +52,7 @@ import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './htt
 import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
 import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
 import type { ServerLifecycle } from './lifecycle.js';
+import { type AppMetrics, createAppMetrics, routeLabel } from './metrics/index.js';
 import type { McpHandler } from './mcp/index.js';
 import { type InterfaceMap, interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import type { Services } from './services/index.js';
@@ -98,6 +99,10 @@ export interface CreateAppOptions {
   ws?: WsHubOptions;
   /** Mount `GET /api/ws` and report `features.ws` / `features.wsReads` in `/api/meta` (default true; env `AWM_WS=off` via `startServer`). */
   wsEnabled?: boolean;
+  /** Metrics registry (default: a fresh one); exposed as `app.metrics`. */
+  metrics?: AppMetrics;
+  /** SQLite file path, for the `awm_sqlite_*_bytes` gauges (absent / `:memory:` = 0). */
+  dbPath?: string;
 }
 
 /** The WebSocket side of the app: call `inject(httpServer)` once the server listens; `hub` holds the open sockets. */
@@ -106,7 +111,7 @@ export interface AppWebSocket {
   inject: (server: Parameters<ReturnType<typeof createNodeWebSocket>['injectWebSocket']>[0]) => void;
 }
 
-export type AwmApp = Hono & { ws: AppWebSocket };
+export type AwmApp = Hono & { ws: AppWebSocket; metrics: AppMetrics };
 
 /** Default location of the built web UI, resolved relative to this file (works from src/ and dist/). */
 export function defaultStaticDir(): string {
@@ -135,6 +140,21 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   // A deactivated user, a role change or a re-issued token re-checks the open sockets at once (CONTRACT "WebSocket").
   services.users.onChange(() => wsHub.recheckAuth());
   const wsEnabled = opts.wsEnabled ?? true;
+
+  const metrics = opts.metrics ?? createAppMetrics();
+  metrics.setWsClients(() => wsHub.size);
+  if (opts.dbPath !== undefined) metrics.setDbPath(opts.dbPath);
+  // First middleware, so the time includes the guards. The long-lived WebSocket upgrade and `/metrics` are skipped.
+  app.use('*', async (c, next) => {
+    const path = c.req.path;
+    if (path === '/api/ws' || path === '/metrics') return next();
+    const start = performance.now();
+    try {
+      await next();
+    } finally {
+      metrics.observeHttp(c.req.method, routeLabel(c), c.res.status, (performance.now() - start) / 1000);
+    }
+  });
 
   if (process.env.AWM_LOG === '1') app.use('*', logger());
 
@@ -257,5 +277,5 @@ export function createApp(opts: CreateAppOptions): AwmApp {
 
   app.notFound(apiNotFound);
 
-  return Object.assign(app, { ws: { hub: wsHub, inject: nodeWs.injectWebSocket } });
+  return Object.assign(app, { ws: { hub: wsHub, inject: nodeWs.injectWebSocket }, metrics });
 }
