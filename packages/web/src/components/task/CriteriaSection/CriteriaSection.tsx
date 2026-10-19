@@ -1,7 +1,8 @@
 import { CRITERION_TEXT_MAX } from '@awm/shared';
 import type { TaskDetail } from '@/api/queries/taskDetail';
-import { useAddCriteria, useRemoveCriterion, useUpdateCriterion } from '@/api/queries';
+import { useAddCriteria, useMoveCriterion, useRemoveCriterion, useUpdateCriterion } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
+import { SortableList } from '@/components/common/SortableList';
 import { CriterionRow } from '@/components/task/CriteriaSection/CriterionRow';
 import { QuickAddForm } from '@/components/task/QuickAddForm';
 import { TaskSection } from '@/components/task/TaskSection';
@@ -17,6 +18,7 @@ export function CriteriaSection({ task, readOnly = false }: { task: TaskDetail; 
   const add = useAddCriteria();
   const update = useUpdateCriterion();
   const remove = useRemoveCriterion();
+  const move = useMoveCriterion();
   const ids = { taskId: task.id, projectId: task.projectId };
   const { total, done } = task.criteriaCounts;
   const unmet = (task.status === 'done' || task.status === 'in_review') && done < total;
@@ -41,19 +43,25 @@ export function CriteriaSection({ task, readOnly = false }: { task: TaskDetail; 
         {task.criteria.length === 0 ? (
           <p className={cn('px-4 py-[11px] text-sm text-muted', !readOnly && 'border-b border-divider')}>No acceptance criteria yet.</p>
         ) : (
-          <ul className={cn('divide-y divide-divider', !readOnly && 'border-b border-divider')}>
-            {task.criteria.map((c) => (
-              <li key={c.id}>
-                <CriterionRow
-                  criterion={c}
-                  readOnly={readOnly}
-                  onToggle={(d) => update.mutate({ id: c.id, ...ids, patch: { done: d } })}
-                  onEdit={(text) => update.mutate({ id: c.id, ...ids, patch: { text } })}
-                  onRemove={() => remove.mutate({ id: c.id, ...ids })}
-                />
-              </li>
-            ))}
-          </ul>
+          <SortableList
+            items={task.criteria}
+            label="Criterion"
+            disabled={readOnly}
+            as="ul"
+            itemAs="li"
+            className={cn('divide-y divide-divider', !readOnly && 'border-b border-divider')}
+            onMove={(id, beforeId) => move.mutate({ id, beforeId, ...ids })}
+          >
+            {(c) => (
+              <CriterionRow
+                criterion={c}
+                readOnly={readOnly}
+                onToggle={(d) => update.mutate({ id: c.id, ...ids, patch: { done: d } })}
+                onEdit={(text) => update.mutate({ id: c.id, ...ids, patch: { text } })}
+                onRemove={() => remove.mutate({ id: c.id, ...ids })}
+              />
+            )}
+          </SortableList>
         )}
         {!readOnly && (
           <QuickAddForm
@@ -71,6 +79,7 @@ export function CriteriaSection({ task, readOnly = false }: { task: TaskDetail; 
       </Card>
       <MutationError error={update.error} />
       <MutationError error={remove.error} prefix="Could not remove: " />
+      <MutationError error={move.error} prefix="Could not reorder: " />
     </TaskSection>
   );
 }

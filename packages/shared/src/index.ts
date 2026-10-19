@@ -1189,6 +1189,12 @@ export const UpdateCriterionInput = z
   .refine((v) => v.text !== undefined || v.done !== undefined, { message: 'Nothing to update: pass text and / or done' });
 export type UpdateCriterionInput = z.infer<typeof UpdateCriterionInput>;
 
+/** `POST /api/criteria/:id/move`: moves the criterion in front of sibling `beforeId` (`null`/omitted or stale = end). */
+export const MoveCriterionInput = z.object({
+  beforeId: Id.nullable().optional(),
+});
+export type MoveCriterionInput = z.infer<typeof MoveCriterionInput>;
+
 export const SubtaskCountsSchema = z.object({
   total: z.number().int(),
   todo: z.number().int(),
@@ -7223,8 +7229,8 @@ export const ImportOptionsSchema = z.object({
   listStatus: z.record(z.string(), StatusSchema).optional(),
   /** Trello: include archived cards and lists (default false). */
   includeClosed: z.boolean().optional(),
-  /** Trello: checklists become subtasks (default) or acceptance criteria. */
-  checklists: z.enum(['subtasks', 'criteria']).optional(),
+  /** Trello: `auto` (default) = checklists named like acceptance / criteria become criteria, the rest subtasks; or all `subtasks` / all `criteria`. */
+  checklists: z.enum(['auto', 'subtasks', 'criteria']).optional(),
   /** Skip tasks whose title already exists in the project (default false). */
   skipDuplicateTitles: z.boolean().optional(),
   /** Default true. */
