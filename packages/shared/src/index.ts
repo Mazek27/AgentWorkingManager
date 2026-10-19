@@ -5629,6 +5629,8 @@ export const ChangelogEntrySchema = z.object({
   subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
   /** The task's due date `YYYY-MM-DD`, else null. */
   dueDate: DueDate.nullable(),
+  /** USD cost of the task's measured subtask effort (4 decimals, estimate); null = nothing priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
 
@@ -5641,6 +5643,8 @@ export const ProjectChangelogSchema = z.object({
   generatedAt: Timestamp,
   total: z.number().int().nonnegative(),
   entries: z.array(ChangelogEntrySchema),
+  /** Sum of the entries' `costUsd`; null = no entry priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type ProjectChangelog = z.infer<typeof ProjectChangelogSchema>;
 
@@ -6501,6 +6505,8 @@ export const ProjectDigestSchema = z.object({
   since: Timestamp,
   until: Timestamp,
   generatedAt: Timestamp,
+  /** USD cost (4 decimals, estimate) of the subtask effort measured in the window; null = nothing priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
   /** Live, non-archived tasks per status at generation time. */
   statusCounts: z.record(StatusSchema, z.number().int().nonnegative()),
   /** Tasks that reached `done` in the window (handoff `changed` as summary). */
