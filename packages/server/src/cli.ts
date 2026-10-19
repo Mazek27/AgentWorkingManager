@@ -145,9 +145,11 @@ program
     }) => {
       const port = opts.port ?? (process.env.AWM_PORT ? parsePort(process.env.AWM_PORT) : 4000);
       const hostname = opts.host ?? (process.env.AWM_HOST || '127.0.0.1');
-      // Fail fast (exit 1) on an invalid AWM_MAX_BODY_BYTES / AWM_RATE_LIMIT / AWM_RATE_WINDOW_MS.
+      // Fail fast (exit 1) on an invalid AWM_MAX_BODY_BYTES / AWM_RATE_LIMIT / AWM_RATE_WINDOW_MS / AWM_TRUST_PROXY / AWM_LOCAL_PEERS.
       const { loadLimits } = await import('./http/limits.js');
       const limits = loadLimits(process.env);
+      const { loadProxyConfig } = await import('./http/client-ip.js');
+      const proxy = loadProxyConfig(process.env);
       const { defaultDbPath } = await import('./db/index.js');
       const { startServer } = await import('./server.js');
       const dbPath = opts.db ?? defaultDbPath();
@@ -167,6 +169,7 @@ program
         ...(opts.push === false ? { push: false } : {}),
         dbPath,
         limits,
+        proxy,
         ...(staleAfterMs === undefined ? {} : { staleAfterMs }),
         ...(archiveAfterDays === undefined ? {} : { archiveAfterDays }),
         ...(opts.token === undefined ? {} : { token: opts.token }),

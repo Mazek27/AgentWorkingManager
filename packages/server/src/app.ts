@@ -10,6 +10,7 @@ import { logger } from 'hono/logger';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
 import { type LoopbackPeerCheck, authRoutes, createAuthGuard, isPublicInviteRequest } from './http/auth.js';
+import { type PeerAddress, type ProxyConfig, createClientResolver } from './http/client-ip.js';
 import { createOriginGuards } from './http/csrf.js';
 import { projectAccessGuard } from './http/project-access.js';
 import {
@@ -76,11 +77,18 @@ export interface CreateAppOptions {
   networkInterfaces?: () => InterfaceMap;
   /** Token authentication for `/api` and `/mcp` (default: none). */
   auth?: AuthConfig;
-  /** Whether the request comes from a loopback peer (default: the TCP peer address); injectable for tests. */
+  /**
+   * Whether the request's client is local, i.e. loopback or in `AWM_LOCAL_PEERS` (default: the client IP resolved
+   * through `proxy` from the TCP peer); overrides that resolution for the auth guard in tests.
+   */
   isLoopbackPeer?: LoopbackPeerCheck;
+  /** Trusted proxies and extra local peers (`AWM_TRUST_PROXY`, `AWM_LOCAL_PEERS`; default: none). */
+  proxy?: ProxyConfig;
+  /** The TCP peer address (default: the socket's); injectable for tests, which resolve it through `proxy`. */
+  peerAddress?: PeerAddress;
   /** Body size / per-IP rate limits for `/api` and `/mcp` (default `DEFAULT_LIMITS`; CONTRACT "Limits"). */
   limits?: LimitsConfig;
-  /** Client IP for the rate limiter (default: the TCP peer address); injectable for tests. */
+  /** Client IP for the rate limiters and WebSocket keys (default: resolved through `proxy`); injectable for tests. */
   clientIp?: ClientIp;
   /** Clock of the rate limiter (default `Date.now`); injectable for tests. */
   now?: () => number;
@@ -147,7 +155,11 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   extraHosts = [...extraHosts, ...(opts.allowedHosts ?? [])];
   const { hostGuard, originGuard } = createOriginGuards({ port: opts.port, extraHosts });
   const auth = opts.auth ?? AUTH_OFF;
-  const authGuard = createAuthGuard(auth, { users: services.users, ...(opts.isLoopbackPeer ? { isLoopbackPeer: opts.isLoopbackPeer } : {}) });
+  // One client resolution for the auth guard, the rate limiters, the WebSocket keys and the cookie `Secure` flag.
+  const client = createClientResolver(opts.proxy, opts.peerAddress);
+  const clientIp = opts.clientIp ?? client.clientIp;
+  const authGuard = createAuthGuard(auth, { users: services.users, isLoopbackPeer: opts.isLoopbackPeer ?? client.isLocalPeer });
+  if (opts.proxy && opts.proxy.trusted.length > 0) app.use('*', client.protoMiddleware);
   app.use('*', hostGuard);
 
   app.use(
@@ -168,7 +180,8 @@ export function createApp(opts: CreateAppOptions): AwmApp {
       windowMs: limits.rateWindowMs,
       limitLoopback: limits.rateLimitLoopback,
       ...(opts.now ? { now: opts.now } : {}),
-      ...(opts.clientIp ? { ipOf: opts.clientIp } : {}),
+      ipOf: clientIp,
+      isLocalIp: client.isLocalIp,
     };
     // The public invite routes get a tighter budget of their own on top of the `/api` one (CONTRACT "Invites").
     // Mounted first, so it writes its `RateLimit-*` headers last: the client sees the binding budget.
@@ -230,7 +243,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   if (wsEnabled) {
     // `req` reads over the socket run through this very app (`app` is complete by the time a socket sends one).
     const fetch = (req: Request, env: unknown) => app.fetch(req, env);
-    api.route('/ws', wsRoutes(wsHub, nodeWs.upgradeWebSocket, { fetch, ...(opts.clientIp ? { clientIp: opts.clientIp } : {}) }));
+    api.route('/ws', wsRoutes(wsHub, nodeWs.upgradeWebSocket, { fetch, clientIp }));
   }
   app.route('/api', api);
 
