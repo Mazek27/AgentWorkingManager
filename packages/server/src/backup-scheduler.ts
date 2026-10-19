@@ -377,3 +377,19 @@ export function startBackupScheduler(
     tick,
   };
 }
+
+const clipText = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** Activity row of a finished run (CONTRACT "Scheduled backups"): `backup.completed` or `backup.failed` plus its payload. */
+export function backupActivity(r: BackupLastRun): { type: 'backup.completed' | 'backup.failed'; payload: Record<string, unknown> } {
+  if (r.ok) {
+    const payload: Record<string, unknown> = { file: r.file, bytes: r.bytes, durationMs: r.durationMs, pruned: r.pruned.length };
+    if (r.copy?.ok && r.copy.target) payload.copied = clipText(r.copy.target, 200);
+    if (r.stage === 'retention' && r.error) payload.retentionError = clipText(r.error, 500);
+    return { type: 'backup.completed', payload };
+  }
+  const payload: Record<string, unknown> = { stage: r.stage ?? 'backup', error: clipText(r.error ?? 'unknown error', 500) };
+  if (r.file) payload.file = r.file;
+  if (r.copy && !r.copy.ok && r.copy.target) payload.copyTarget = clipText(r.copy.target, 200);
+  return { type: 'backup.failed', payload };
+}
