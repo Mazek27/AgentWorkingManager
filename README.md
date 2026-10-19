@@ -173,6 +173,7 @@ Set `AWM_SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com`, or `smtp://...:58
 awm serve    [-p, --port <n>] [--host <addr>] [--db <path>] [--stale-after <min>] [--archive-after-days <n>] [--token <t>] [--no-auth] [--open] [--tls-cert <pem> --tls-key <pem>] [--no-push]
 awm migrate  [--db <path>]
 awm init     [targetDir] [--url <url>] [--hooks [stop|pretool|all|none]] [--statusline [none]] [--no-repo-settings] [--plugin-dir <path>] [--token [value] | --token-env [var] | --no-token] [--remove] [--check] [--force]
+awm init     [targetDir] --git-hook [--url <url>] [--remove]     (git post-commit hook that runs `awm task link-commit`)
 awm export   [project] [-f, --format <md|json>] [--since <date>] [--until <date>] [--subtasks] [--no-archived] [-o, --out <file>] [--db <path>]
 awm backup   [-o, --out <file>] [--db <path>] [--force]
 awm import   <file> [--db <path>] [-p, --port <n>] [-y, --yes]
@@ -187,6 +188,7 @@ awm task claim   <id>                                     [--project <name|id>] 
 awm task release <id> [--note <text>]                     [--project <name|id>] [--url <url>] [--agent <id>]
 awm task done    <id> [--note <text>]                     [--project <name|id>] [--url <url>] [--agent <id>]
 awm task note    <id> <text|-> [--subtask <subtaskId>]    [--project <name|id>] [--url <url>] [--agent <id>]
+awm task link-commit [--rev <rev>]                        [--url <url>] [--token <t>]   (links a commit by [awm:<id>] / [KEY-12] / branch key; always exits 0)
 awm task import  <file> [--format awm-json|csv|trello] [--map ...] [--status-map ...] [--skip-duplicates] [--preserve-timestamps] [--map-assignees] [--dry-run]   [--project <name|id>] [--url <url>]
 awm task migrate <url> <project> [--remote-token <t>] [--scope all|open|done] [--no-archived] [--no-documents] [--skip-duplicates] [--preserve-timestamps] [--map-assignees] [--dry-run]   [--project <name|id>] [--url <url>]
 awm status       [--json] [--verbose]                     [--project <name|id>] [--url <url>]
@@ -210,6 +212,8 @@ awm --version
 | `task release` | Gives the agent's task back (unassigns; `in_progress` -> `todo`), optionally with a `--note`. Needs an agent id (a human unassigns in the web UI). |
 | `task done` | Marks the task done; `--note` is appended first. Prints `warning: N subtasks still open` on stderr when some are (never blocks). A task that is already done is left alone. |
 | `task note` | Adds a note entry to the task, or with `--subtask <subtaskId>` (full id, see `task show`) to that subtask. `-` reads the text from stdin, the safe way to pass multi-line text or quotes: `git log -1 --format=%B \| awm task note ab12 -`. |
+| `task link-commit` | Links a git commit (`--rev`, default `HEAD`) to the task(s) named by `[awm:<taskId>]` / `[KEY-12]` markers in its message (all of them), else by the first task key in the branch name, sending subject, author and time as commit metadata. Prints one line per linked task, nothing without a marker, and always exits 0 (a warning on stderr when the server is down or the task unknown; 2 s timeout), so it is safe in a git hook. URL: `--url` > `AWM_URL` > `AWM_MCP_URL` > default. |
+| `init --git-hook` | Not a separate command: `awm init [targetDir] --git-hook` writes only a `post-commit` hook (in `git rev-parse --git-path hooks`, merged into an existing hook inside a marker block, `chmod 755`) that runs `awm task link-commit --url "${AWM_URL:-<url>}"` quietly, so commits made outside Claude Code get linked; `--git-hook --remove` removes just that block (and the file when nothing else is left). |
 | `status` | One line for a shell prompt: `awm <project>: 2 doing, 1 in review, 5 todo, 1 blocked` (zero parts left out; `idle` when nothing is open). Prints nothing and exits 0 when the server is down or no project matches (800 ms timeout); `--verbose` prints the reason on stderr instead. `--json` prints `{project, todo, in_progress, blocked, done}` (plus `in_review` for a project with the review gate). |
 | `worker` | Run Claude Code on tasks you approved with the `ready-for-agent` label: claim, worktree, headless `claude -p`, push, PR, stop at In review (never merges or deploys). All flags and the `worker` key of `.claude/awm.json` are in "Workers (awm worker)". Exit codes: 0 ok (with `--once`: the task reached in_review), 1 failure, 2 usage error or failed preflight. |
 | `--version` | Prints the server version and the agent protocol it speaks, e.g. `0.1.0 (protocol 24)`. |
