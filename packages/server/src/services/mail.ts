@@ -416,6 +416,17 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
       return t ? Date.parse(t) : null;
     },
 
+    /** Outbox rows by state for the metrics endpoint: `pending` and `failed` (one cheap grouped COUNT). */
+    queueCounts(): { pending: number; failed: number } {
+      const rows = db
+        .select({ status: mailDeliveries.status, n: count() })
+        .from(mailDeliveries)
+        .where(inArray(mailDeliveries.status, ['pending', 'failed']))
+        .groupBy(mailDeliveries.status)
+        .all();
+      return { pending: rows.find((r) => r.status === 'pending')?.n ?? 0, failed: rows.find((r) => r.status === 'failed')?.n ?? 0 };
+    },
+
     /** `GET /api/mail`: SMTP settings (never credentials) and outbox counters; `enabled: false` when `cfg` is null. */
     status(cfg: MailConfig | null): MailStatus {
       const pending = db.select({ n: count() }).from(mailDeliveries).where(eq(mailDeliveries.status, 'pending')).get()?.n ?? 0;

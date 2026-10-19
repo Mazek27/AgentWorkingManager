@@ -90,6 +90,14 @@ describe('mail service: enqueue', () => {
     expect(kicks).toHaveLength(1);
   });
 
+  it('queueCounts counts pending and failed rows', () => {
+    expect(svc.mail.queueCounts()).toEqual({ pending: 0, failed: 0 });
+    const d = svc.mail.enqueueTest(user('Ann').id);
+    expect(svc.mail.queueCounts()).toEqual({ pending: 1, failed: 0 });
+    sqlite.prepare("UPDATE mail_deliveries SET status = 'failed' WHERE id = ?").run(d.id);
+    expect(svc.mail.queueCounts()).toEqual({ pending: 0, failed: 1 });
+  });
+
   it('enqueueTest: 409 without address or deactivated, 404 unknown, 429 within the cooldown', () => {
     const ann = user('Ann');
     const bob = user('Bob', null);
