@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { AWM_PROTOCOL_VERSION, type EmbeddingsHealth, type Meta } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, type EmbeddingsHealth, type HealthDetails, type Meta } from '@awm/shared';
 import type { ServerLifecycle } from '../../lifecycle.js';
 import { serverVersion } from '../../util.js';
 
@@ -62,6 +62,20 @@ export function healthRoutes(
     c.header('Cache-Control', 'no-store');
     if (c.req.query('ready') === '1' && lifecycle?.isDraining()) return c.json({ status: 'draining' as const, ...metaBody(features) }, 503);
     return c.json({ status: 'ok' as const, ...metaBody(features), ...publicEmbeddingsBody(embeddings) });
+  });
+  return app;
+}
+
+/**
+ * `GET /api/health/details`: authenticated (only the exact `GET /api/health` is the public probe) and project-global.
+ * Reads the database row and files, so it answers the same on every instance. Currently `{ backup }` (CONTRACT
+ * "Scheduled backups").
+ */
+export function healthDetailsRoutes(details: () => HealthDetails) {
+  const app = new Hono();
+  app.get('/', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(details());
   });
   return app;
 }

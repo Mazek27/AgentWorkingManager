@@ -63,6 +63,32 @@ export function claimDue(sqlite: Database.Database, name: string, holder: string
     .immediate();
 }
 
+/**
+ * Cron variant of `seedDue`: `nextIso` is the next run after "now" (ISO). Stores it when the row is absent and pulls a
+ * stored later due time in (the schedule changed).
+ */
+export function seedDueAt(sqlite: Database.Database, name: string, holder: string, nextIso: string): void {
+  sqlite.prepare('INSERT OR IGNORE INTO leases (name, holder, expires_at) VALUES (?, ?, ?)').run(name, holder, nextIso);
+  sqlite.prepare('UPDATE leases SET expires_at = ? WHERE name = ? AND expires_at > ?').run(nextIso, name, nextIso);
+}
+
+/**
+ * Cron variant of `claimDue`: `seedDueAt`, then, when the due time has passed, moves it to `nextIso` (the next run after
+ * now, so a long downtime runs once) for `holder` and returns true. One IMMEDIATE transaction.
+ */
+export function claimDueAt(sqlite: Database.Database, name: string, holder: string, nextIso: string, nowMs = Date.now()): boolean {
+  return sqlite
+    .transaction(() => {
+      seedDueAt(sqlite, name, holder, nextIso);
+      return (
+        sqlite
+          .prepare('UPDATE leases SET holder = ?, expires_at = ? WHERE name = ? AND expires_at <= ?')
+          .run(holder, nextIso, name, iso(nowMs)).changes > 0
+      );
+    })
+    .immediate();
+}
+
 export interface LeaderLeaseOptions {
   /** Called when this process becomes the leader (also right away, from `startLeaderLease`). */
   onAcquire(): void;
