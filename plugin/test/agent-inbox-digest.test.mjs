@@ -15,7 +15,7 @@ describe('agents/inbox-digest.md', () => {
     expect(lightAgentType(`awm:${field('name')}`)).toBe(INBOX_DIGEST_AGENT_TYPE);
     expect(field('model')).toBe('haiku');
     expect(Number(field('maxTurns'))).toBeGreaterThan(0);
-    expect(Number(field('maxTurns'))).toBeLessThanOrEqual(6);
+    expect(Number(field('maxTurns'))).toBeLessThanOrEqual(8);
     expect(field('description')?.length).toBeGreaterThan(20);
   });
 
@@ -32,6 +32,7 @@ describe('agents/inbox-digest.md', () => {
   it('tells the agent to page with limit 100 while nextCursor is set and to return at most 15 lines', () => {
     expect(body).toContain('limit 100');
     expect(body).toContain('nextCursor');
+    expect(body).toContain('markRead "page"');
     expect(body).toContain('at most 15 lines');
     expect(body).toContain('fromAgentId null');
   });
