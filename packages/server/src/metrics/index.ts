@@ -1,5 +1,7 @@
 import { statSync } from 'node:fs';
 import type { Context } from 'hono';
+import type { Services } from '../services/index.js';
+import type { SweepReport } from '../stale-sweeper.js';
 import { serverVersion } from '../util.js';
 import { MetricsRegistry } from './registry.js';
 
@@ -23,6 +25,12 @@ export interface AppMetrics {
   /** Late binding of the sources `createApp` owns (ws hub size, db path). */
   setWsClients(fn: () => number): void;
   setDbPath(path: string | undefined): void;
+  /** Late binding of the services behind the outbox / embeddings gauges. */
+  setServices(services: Pick<Services, 'mail' | 'webhooks' | 'embeddings'>): void;
+  /** Late binding of the leader lease state (`awm_leader`). */
+  setLeader(fn: () => boolean): void;
+  /** Records one stale-sweeper tick (`startStaleSweeper`'s `onSweep`). */
+  recordSweep(report: SweepReport): void;
 }
 
 const fileSize = (p: string | undefined): number => {
@@ -38,6 +46,15 @@ export function createAppMetrics(opts: AppMetricsOptions = {}): AppMetrics {
   const registry = new MetricsRegistry();
   let wsClients = opts.wsClients ?? (() => 0);
   let dbPath = opts.dbPath;
+  let services: Pick<Services, 'mail' | 'webhooks' | 'embeddings'> | undefined;
+  let isLeader = () => false;
+  const safe = <T>(fn: () => T, fallback: T): T => {
+    try {
+      return fn();
+    } catch {
+      return fallback;
+    }
+  };
   const http = registry.histogram('awm_http_request_duration_seconds', 'HTTP request duration in seconds.', HTTP_DURATION_BUCKETS);
   registry.gauge('awm_websocket_clients', 'Open WebSocket clients.', () => wsClients());
   registry.gauge('awm_sqlite_db_bytes', 'Size of the SQLite database file in bytes.', () => fileSize(dbPath));
@@ -48,6 +65,28 @@ export function createAppMetrics(opts: AppMetricsOptions = {}): AppMetrics {
   registry.gauge('nodejs_external_memory_bytes', 'External memory in bytes.', () => process.memoryUsage().external);
   registry.gauge('process_uptime_seconds', 'Process uptime in seconds.', () => process.uptime());
   registry.gauge('awm_build_info', 'Build information (value is always 1).', () => [{ value: 1, labels: { version: serverVersion() } }]);
+  const none = { pending: 0, failed: 0 };
+  const mailQ = () => safe(() => services?.mail.queueCounts() ?? none, none);
+  const hookQ = () => safe(() => services?.webhooks.queueCounts() ?? none, none);
+  registry.gauge('awm_mail_outbox_pending', 'Email deliveries waiting to be sent.', () => mailQ().pending);
+  registry.gauge('awm_mail_outbox_failed', 'Email deliveries that failed for good.', () => mailQ().failed);
+  registry.gauge('awm_webhook_outbox_pending', 'Webhook deliveries waiting or in flight (pending + sending).', () => hookQ().pending);
+  registry.gauge('awm_webhook_outbox_failed', 'Webhook deliveries that failed.', () => hookQ().failed);
+  const emb = () =>
+    safe(() => services?.embeddings.status() ?? null, null);
+  registry.gauge('awm_embeddings_enabled', 'Semantic search embeddings are enabled (0/1).', () => (emb()?.enabled ? 1 : 0));
+  registry.gauge('awm_embeddings_ready', 'The embeddings model answered and vectors are served (0/1).', () => (emb()?.ready ? 1 : 0));
+  registry.gauge('awm_embeddings_pending', 'Items still waiting for an embedding.', () => emb()?.pending ?? 0);
+  registry.gauge('awm_embeddings_embedded', 'Items that have an embedding.', () => emb()?.embedded ?? 0);
+  registry.gauge('awm_leader', 'This instance holds the leader lease (0/1); background loops run only on the leader.', () => (safe(isLeader, false) ? 1 : 0));
+  const sweeps = registry.counter('awm_stale_sweeps_total', 'Stale-sweeper ticks run by this instance.');
+  const sweepErrors = registry.counter('awm_stale_sweep_errors_total', 'Stale-sweeper ticks in which a step threw.');
+  const markedStale = registry.counter('awm_agents_marked_stale_total', 'Agents marked stale by the sweeper.');
+  const orphaned = registry.counter('awm_tasks_orphaned_total', 'Open tasks orphaned by the stale sweep.');
+  const removed = registry.counter('awm_agents_removed_total', 'Idle agents removed by the cleanup sweep.');
+  for (const c of [sweeps, sweepErrors, markedStale, orphaned, removed]) c.inc(undefined, 0);
+  const lastSweep = registry.gauge('awm_stale_sweep_last_run_timestamp_seconds', 'Unix time of the last stale-sweeper tick (0 = none yet on this instance).');
+  lastSweep.set(0);
   return {
     registry,
     render: () => registry.render(),
@@ -57,6 +96,20 @@ export function createAppMetrics(opts: AppMetricsOptions = {}): AppMetrics {
     },
     setDbPath: (p) => {
       dbPath = p;
+    },
+    setServices: (s) => {
+      services = s;
+    },
+    setLeader: (fn) => {
+      isLeader = fn;
+    },
+    recordSweep: (r) => {
+      sweeps.inc();
+      if (r.failed) sweepErrors.inc();
+      markedStale.inc(undefined, r.stale?.agentIds.length ?? 0);
+      orphaned.inc(undefined, r.stale?.taskIds.length ?? 0);
+      removed.inc(undefined, r.removed?.agentIds.length ?? 0);
+      lastSweep.set(Date.now() / 1000);
     },
   };
 }

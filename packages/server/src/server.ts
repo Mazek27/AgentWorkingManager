@@ -9,7 +9,7 @@ import { startArchiveSweeper } from './archive-sweeper.js';
 import { startEmbeddingsWorker } from './embeddings-worker.js';
 import { startNotificationSweeper } from './notification-sweeper.js';
 import { createApp } from './app.js';
-import { type AuthConfig, resolveAuth } from './auth/config.js';
+import { type AuthConfig, resolveAuth, validateToken } from './auth/config.js';
 import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { unknownMigrations } from './db/migrate.js';
@@ -116,6 +116,8 @@ export interface StartServerOptions {
    * (CONTRACT "Email"); the default transport is built from it.
    */
   mailTransport?: MailTransport;
+  /** Bearer token that may scrape `GET /metrics` (default env `AWM_METRICS_TOKEN`; empty = unset; CONTRACT "Metrics endpoint"). */
+  metricsToken?: string;
   /** Leader lease timing (default TTL 15 s, renew every 5 s; CONTRACT "Leader lease"); injectable for tests. */
   leaderLease?: { ttlMs?: number; renewMs?: number };
 }
@@ -278,12 +280,15 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
           publicUrl: () => webhookConfig.publicUrl ?? configuredPublicUrl ?? `http://localhost:${requestedPort}`,
         })
       : undefined;
+  const metricsToken = (opts.metricsToken ?? process.env.AWM_METRICS_TOKEN ?? '').trim();
+  if (metricsToken) validateToken(metricsToken, 'AWM_METRICS_TOKEN');
   const app = createApp({
     services,
     bus,
     mcp,
     port: requestedPort,
     dbPath,
+    metricsToken: metricsToken || null,
     hostname: host,
     wsEnabled: opts.ws ?? process.env.AWM_WS?.trim().toLowerCase() !== 'off',
     allowedHosts: allowedHostsFromEnv(process.env.AWM_ALLOWED_HOSTS),
@@ -347,7 +352,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   let loops: { stop(): void }[] = [];
   const startLoops = () => {
     loops = [
-      startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs }),
+      startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs, onSweep: (r) => app.metrics.recordSweep(r) }),
       startArchiveSweeper(services.tasks, {
         afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
         ...(opts.quiet ? { log: () => {} } : {}),
@@ -400,6 +405,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     },
   });
   started = true;
+  app.metrics.setLeader(() => lease.isLeader());
   if (!lease.isLeader() && !opts.quiet) console.log('[awm] another instance holds the leader lease: background loops wait for it');
   dispatcher?.start();
   pushSender?.start();

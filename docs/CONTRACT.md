@@ -1432,6 +1432,41 @@ Read-only MCP resources on the `/mcp` endpoint (`packages/server/src/mcp/resourc
 - Same `/mcp` Host allowlist, CSRF guard and token check as the tools (see "Authentication").
 - Project access: `resources/list` and `resources/read` run as the request's user (loopback and server-token callers are anonymous and see everything). The project-tasks list shows only visible projects, the task list only tasks of visible projects; reading `awm://project/{id}/tasks` or `awm://task/{id}` of a hidden project answers the same `-32002` resource-not-found as an unknown id (see "Project access").
 
+## Metrics endpoint
+
+`GET /metrics` (app root, not under `/api`): Prometheus text exposition, `Content-Type: text/plain; version=0.0.4; charset=utf-8`, `Cache-Control: no-store` (`packages/server/src/metrics/`). Transport/observability only: no tables, activity or events; counters live in memory and reset on restart. The SPA fallback never answers it.
+
+- **Auth**: `Authorization: Bearer <AWM_METRICS_TOKEN>` (constant-time compare) always passes; that token opens this route and nothing else. Any other request goes through the same guard as `/api` (see "Authentication"): server token, user token, loopback peer unless `AWM_TOKEN_LOOPBACK=1`, else 401 + `WWW-Authenticate: Bearer realm="awm"`. Without a server token (auth off) the route is open. `AWM_METRICS_TOKEN` is read once by `awm serve` (`startServer({metricsToken})`), validated like `AWM_TOKEN` (an invalid value stops the start); empty = unset. The token is never logged or echoed.
+- **Not limited**: the body and rate limits (see "Limits") apply to `/api/*` and `/mcp` only, so scrapes never spend budget and never get 429. The Host allowlist still applies (a scraper must send an allowed `Host`). The route is not a request of its own in `awm_http_request_duration_seconds`.
+- **Per instance**: every value describes the answering process. With blue/green instances sweeper counters and `awm_leader` differ per instance (loops run only on the leader, see "Leader lease"); aggregate over the scrape targets.
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `awm_http_request_duration_seconds` | histogram | `method`, `route`, `status` | Duration of finished HTTP requests (buckets 5 ms .. 10 s) |
+| `awm_websocket_clients` | gauge | | Open `/api/ws` sockets |
+| `awm_sqlite_db_bytes` | gauge | | Size of the database file (0 for `:memory:`) |
+| `awm_sqlite_wal_bytes` | gauge | | Size of the `-wal` file |
+| `awm_mail_outbox_pending` | gauge | | `mail_deliveries` rows with status `pending` |
+| `awm_mail_outbox_failed` | gauge | | `mail_deliveries` rows with status `failed` |
+| `awm_webhook_outbox_pending` | gauge | | `webhook_deliveries` rows `pending` or `sending` |
+| `awm_webhook_outbox_failed` | gauge | | `webhook_deliveries` rows `failed` |
+| `awm_embeddings_enabled` | gauge | | 1 when semantic search embeddings are enabled |
+| `awm_embeddings_ready` | gauge | | 1 when the embeddings model answered and vectors are served |
+| `awm_embeddings_pending` | gauge | | Items still waiting for an embedding (`status().pending`, cached ~3 s) |
+| `awm_embeddings_embedded` | gauge | | Items with an embedding |
+| `awm_leader` | gauge | | 1 when this instance holds the leader lease |
+| `awm_stale_sweeps_total` | counter | | Stale-sweeper ticks run by this instance |
+| `awm_stale_sweep_errors_total` | counter | | Ticks in which a sweep step threw |
+| `awm_agents_marked_stale_total` | counter | | Agents marked stale |
+| `awm_tasks_orphaned_total` | counter | | Open tasks orphaned by the stale sweep |
+| `awm_agents_removed_total` | counter | | Idle agents removed by the cleanup sweep |
+| `awm_stale_sweep_last_run_timestamp_seconds` | gauge | | Unix time of the last tick (0 = none yet) |
+| `process_resident_memory_bytes`, `nodejs_heap_used_bytes`, `nodejs_heap_total_bytes`, `nodejs_external_memory_bytes`, `process_uptime_seconds` | gauge | | Process memory and uptime |
+| `awm_build_info` | gauge | `version` | Always 1; the server version |
+
+- **`route` label** (low cardinality, never a raw id): the matched route pattern (`/api/tasks/:id`, `/api/health`), `/mcp` for the MCP endpoint, `static` for UI files and the SPA fallback (a 2xx/3xx answer outside `/api`, `/mcp`, `/.well-known`), `unmatched` for everything else (404s, unknown paths). `status` is the numeric HTTP status; the `/api/ws` upgrade is not observed.
+- Outbox and embeddings gauges are cheap COUNT queries evaluated at scrape time (no new indexes or migrations); a failing query reports 0.
+
 ## Authentication
 
 Optional bearer token for `/api` and `/mcp` (`packages/server/src/auth/config.ts`, `src/http/auth.ts`). Auth is transport configuration: no tables, activity or events.
@@ -1446,6 +1481,7 @@ Optional bearer token for `/api` and `/mcp` (`packages/server/src/auth/config.ts
 - **Clients**: `awm init --token [value]` writes `mcpServers.awm.headers.Authorization: "Bearer <token>"` into `.mcp.json` (without a value: the `$AWM_HOME/token` file; warns that the file now holds a secret), `--token-env [VAR]` writes `"Bearer ${VAR}"` (default `AWM_TOKEN`; Claude Code expands it at start), `--no-token` removes the header; a re-run without these flags keeps existing headers. `awm init --check` reports the header (`none`, env reference and whether the variable is set, literal, custom); informational, it never changes the exit code. `awm task` / `awm status` send `--token` > `AWM_TOKEN` > `$AWM_HOME/token` and explain a 401. The plugin's `.mcp.json` sends `Bearer ${AWM_TOKEN:-}` and its hooks send `AWM_TOKEN`, else `$AWM_HOME/token` (session start shows a one-line token hint on 401).
 - **Reverse proxies / tunnels** on the same machine (ngrok, cloudflared, `tailscale serve`, nginx) connect from loopback, so the token is bypassed for everything they forward; set `AWM_TOKEN_LOOPBACK=1` there. Use a TLS-terminating proxy for anything beyond a trusted LAN: the token travels in clear text over plain HTTP.
 - `x-awm-agent-id` attribution is unchanged and only evaluated after the token check; a token holder can still act as any agent.
+- `GET /metrics` uses this guard too, plus an optional dedicated `AWM_METRICS_TOKEN` bearer for scrapers: see "Metrics endpoint".
 - Named users with their own tokens and roles: see "Users".
 - GitHub: with a token configured the GitHub routes are enabled on any bind (every request is from loopback or authenticated); see "GitHub integration".
 
@@ -1527,6 +1563,8 @@ Request size and rate limits for `/api/*` and `/mcp` (`packages/server/src/http/
 | `AWM_RATE_LIMIT` | `600` | Max requests per client IP per window, counted separately for `/api` and `/mcp`; `0` = off |
 | `AWM_RATE_WINDOW_MS` | `60000` | Window length (fixed window), at least `1000` |
 | `AWM_RATE_LIMIT_LOOPBACK` | off | `1` = rate-limit loopback clients too |
+
+The limits do not apply to `GET /metrics` (see "Metrics endpoint", which also documents `AWM_METRICS_TOKEN`).
 
 - Read once by `awm serve` (`loadLimits`); a value that is not a non-negative integer (or a window below 1000) stops the server at start with `Invalid <VAR>="<value>": expected ...` (exit 1). `startServer({limits})` / `createApp({limits})` take a `LimitsConfig`; `createApp` defaults to `DEFAULT_LIMITS`. The startup log prints one `limits: ...` line.
 - **Order**: `hostGuard` -> CORS -> `originGuard` -> rate limit (invite, then `/api` / `/mcp`) -> body limit -> `authGuard` -> routes. A forbidden Host / Origin (403) costs no budget; 401s and `POST /api/auth` (token guessing) count.
