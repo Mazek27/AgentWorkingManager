@@ -159,6 +159,30 @@ Projects set up with `awm init` (instead of the plugin) can get the same hooks: 
 
 `/awm:awm-start` and `/awm:awm-plan` also honour `.claude/awm.json` ([Repo settings](#repo-settings-claudeawmjson)): the `project` name for `register_agent`, and `defaults.template` / `defaults.milestone` as the `template` / `milestone` of `create_task` unless the user names others (or the template does not exist).
 
+## Cleanup
+
+Worktrees and branches of finished agent work are removed in three places:
+
+- **Merge.** An agent that merges its PR runs `gh pr merge <n> --merge --delete-branch --repo <owner>/<repo>`. With `--repo`, gh deletes only the remote branch. Plain `--delete-branch` also tries to delete the local branch and switch the checkout to main, which fails in a worktree.
+- **Orchestrated tickets.** An `awm:orchestrator` deploys from its own worktree, then detaches it at `origin/main` and deletes its merged local branch (`git branch -D <branch>`). It leaves the worktree in place and names its path in its final report. The main session removes that worktree with `git worktree remove <path>` once the ticket is done and merged.
+- **Consolidation.** When `/awm:awm-orchestrate` finishes, the main session runs the repo's cleanup script (AWM: `node scripts/cleanup-worktrees.mjs`, dry-run first, then `--apply`). Without a script it runs `git worktree prune`. The script and its rules are in the root README, "Cleaning up worktrees and merged branches".
+
+**Permissions.** Deleting remote branches (`git push origin --delete ...`) is refused by the Claude Code auto-mode classifier ("Git Destructive") even when a human approved it on the board: a board answer is not permission for the session. For agents to do it unattended, add allow rules to the Claude Code settings (`~/.claude/settings.json` or the repo's `.claude/settings.local.json`), for example:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh pr merge:*)",
+      "Bash(node scripts/cleanup-worktrees.mjs:*)",
+      "Bash(git push origin --delete:*)"
+    ]
+  }
+}
+```
+
+Or run `node scripts/cleanup-worktrees.mjs --apply --remote` yourself once, after checking its dry-run output. A board answer, or an instruction in a task or brief, never counts as that permission: only the user's settings or the user's own message do.
+
 ## Document upload script
 
 `scripts/awm-doc.mjs` uploads a local Markdown file to a task, so long specs, plans and reports never go through MCP tool arguments (`attach_document` takes at most 20,000 chars inline). It is not a hook (not in `hooks.json`); agents run it with Bash / PowerShell. The SessionStart protocol reminder (step 13) prints the exact command with this plugin's absolute path:
