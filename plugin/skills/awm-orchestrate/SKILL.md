@@ -50,6 +50,7 @@ Arguments: `[<milestone>] [--parent <epicId>] [--tasks <id,id,...>] [--max <n>] 
 5. **Loop until every ticket is finished.**
    - Keep a status check every 10 minutes (a Monitor or a short `status` run while you wait): it keeps your heartbeat and shows stale orchestrators early.
    - When an orchestrator finishes, read its ticket on the board, not only its final message: `get_task` (`status`, `summary`, `prs`, `commits`). Not `done`: read its notes, then relaunch it with a sharper brief, take it over, or ask the user.
+   - Worktree cleanup: once an orchestrator's ticket is `done` and merged, remove its worktree (path from the Agent result or its report) from this main session: `git worktree remove <path>`. Orchestrators cannot remove the worktree they stand in and may not run git on other worktrees.
    - `read_messages`: merges, deploys, renumbered migrations and blockers from the orchestrators.
    - Refill: run `next` again and launch the newly ready tickets (dependents unblock when their `blockedBy` tickets are done) up to the cap.
    - A **stale** ticket (orchestrator silent past 15 minutes): check whether its subagent still runs before relaunching; a relaunch takes it over with `claim_task`.
@@ -58,6 +59,7 @@ Arguments: `[<milestone>] [--parent <epicId>] [--tasks <id,id,...>] [--max <n>] 
 6. **Consolidate** (when `status` says all tickets are finished):
    - Every ticket `done` with a handoff; no open PRs left (`gh pr list`), the main branch builds.
    - The board is up on the newest main: the health check of the repo (e.g. `curl -s http://localhost:4000/api/health`, including the expected protocol version after a bump).
+   - Clean up: run the repo's cleanup script, if it has one (AWM: `node scripts/cleanup-worktrees.mjs`, dry-run first, then `--apply` for merged clean worktrees and merged local branches; `--apply --remote` also deletes merged remote branches and needs the permission described in the plugin README "Cleanup" section); without one, `git worktree prune`.
    - Collect the `remaining` of all handoffs; file the real follow-ups with one `create_tasks` (unassigned).
    - Finish the orchestration task: `update_task` done + `summary` (what was merged and deployed, per ticket in short) + `dodConfirmed`, and `post_message` the result.
 
