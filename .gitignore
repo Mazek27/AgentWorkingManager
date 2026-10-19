@@ -11,3 +11,6 @@ dist/
 .DS_Store
 coverage/
 plugin/.claude-plugin/types/
+
+# Claude Code local instructions (per machine, git-ignored)
+CLAUDE.local.md
