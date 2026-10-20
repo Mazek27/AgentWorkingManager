@@ -37,10 +37,10 @@ const latest = (projectId: string, type: string) =>
   svc.activity.listForProject(projectId, 100).find((a) => a.type === type);
 
 describe('agentCleanup setting', () => {
-  it('defaults to off / 30 min / on task done; a partial update merges and records project.updated once', () => {
+  it('defaults to on / 10 min / on task done; a partial update merges and records project.updated once', () => {
     const p = svc.projects.create({ name: 'demo' });
     expect(p.agentCleanup).toEqual(DEFAULT_AGENT_CLEANUP);
-    expect(DEFAULT_AGENT_CLEANUP).toEqual({ enabled: false, idleMinutes: 30, onTaskDone: true });
+    expect(DEFAULT_AGENT_CLEANUP).toEqual({ enabled: true, idleMinutes: 10, onTaskDone: true });
 
     const updated = svc.projects.update(p.id, { agentCleanup: { enabled: true, idleMinutes: 45 } });
     expect(updated.agentCleanup).toEqual({ enabled: true, idleMinutes: 45, onTaskDone: true });
@@ -68,7 +68,8 @@ describe('agents.sweepRemoved (idle)', () => {
   it('removes only agents of enabled projects past idleMinutes, once, with agent.removed {reason: idle}', () => {
     const a = register('alice').agent;
     const b = register('bob').agent;
-    const other = register('carol', 'other').agent; // project with cleanup off
+    const other = register('carol', 'other').agent;
+    svc.projects.update(other.projectId, { agentCleanup: { enabled: false } }); // project with cleanup off
     enable(a.projectId, { idleMinutes: 30 });
     lastSeen(a.id, 31);
     lastSeen(b.id, 29);
@@ -100,6 +101,7 @@ describe('agents.sweepRemoved (idle)', () => {
 
   it('does nothing while no project has cleanup enabled', () => {
     const a = register('alice').agent;
+    svc.projects.update(a.projectId, { agentCleanup: { enabled: false } });
     lastSeen(a.id, 10_000);
     events.length = 0;
     expect(svc.agents.sweepRemoved()).toEqual({ agentIds: [] });

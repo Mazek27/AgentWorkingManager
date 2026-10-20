@@ -95,7 +95,7 @@ export const projects = sqliteTable('projects', {
     .$type<DodItem[]>()
     .notNull()
     .$defaultFn(() => []),
-  /** Agent cleanup setting: JSON AgentCleanup (CONTRACT "Agent cleanup"); the DDL default is DEFAULT_AGENT_CLEANUP. */
+  /** Agent cleanup setting: JSON AgentCleanup (CONTRACT "Agent cleanup"); new rows get DEFAULT_AGENT_CLEANUP (the 0021 DDL default is the older off / 30 min value). */
   agentCleanup: text('agent_cleanup', { mode: 'json' })
     .$type<AgentCleanup>()
     .notNull()
