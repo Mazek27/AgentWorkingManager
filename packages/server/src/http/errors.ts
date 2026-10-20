@@ -1,4 +1,5 @@
 import type { ErrorHandler, NotFoundHandler } from 'hono';
+import { logger } from '../log.js';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, RateLimitedError, UpstreamError } from '../errors.js';
 
 /** Request body/query failed validation; rendered as 400 `{ error: 'Validation failed', details }`. */
@@ -32,7 +33,7 @@ export const onError: ErrorHandler = (err, c) => {
     c.header('Retry-After', String(err.retryAfterSec));
     return c.json({ error: err.message }, 429);
   }
-  console.error('[awm] unhandled error', err);
+  logger('http').error('unhandled error', { err, method: c.req.method, path: c.req.path, requestId: c.get('requestId') as string | undefined });
   return c.json({ error: 'Internal server error' }, 500);
 };
 

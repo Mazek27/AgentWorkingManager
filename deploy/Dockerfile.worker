@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1.7
+# Sandbox image of `awm worker --sandbox docker`: the headless Claude run and the
+# --setup command execute here instead of on the host. It holds no credentials and
+# no AWM code; the worker passes the command, the repo worktree and the tokens at run time.
+# Build (context = deploy/):  docker build -f deploy/Dockerfile.worker -t awm-worker:local deploy
+# Pin the Claude Code version: docker build --build-arg CLAUDE_CODE_VERSION=<version> ...
+# Use:  awm worker --sandbox docker            (image awm-worker:local, see README "Sandbox (docker)")
+
+# Match the root Dockerfile's Node major (the repo's supported runtime).
+ARG NODE_VERSION=22
+FROM node:${NODE_VERSION}-bookworm-slim
+
+ARG CLAUDE_CODE_VERSION=latest
+
+# git + ca-certificates: worktree git over HTTPS; curl: GitHub CLI key; python3 make g++: native
+# modules built by --setup (better-sqlite3 falls back to a source build).
+# gh comes from the official GitHub CLI apt repository.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git python3 make g++ \
+    && mkdir -p /etc/apt/keyrings \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends gh \
+    && rm -rf /var/lib/apt/lists/*
+
+# pnpm from the repo's "packageManager" pin (corepack reads it in the worktree).
+RUN corepack enable
+
+RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+    && npm cache clean --force
+
+# The worker runs the container as the host user's uid:gid (--user), which has no passwd entry.
+# A world-writable HOME lets claude and git write their state there; the worker mounts a
+# per-task directory over it.
+RUN mkdir -p /home/awm && chmod 1777 /home/awm
+ENV HOME=/home/awm
+
+WORKDIR /

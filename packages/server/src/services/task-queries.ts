@@ -26,6 +26,9 @@ import {
   type DueFilter,
   type ChildCounts,
   type EffortTotals,
+  type ModelPrices,
+  effortCostUsd,
+  priceForModel,
   type FieldBrief,
   type HandoffBrief,
   type Links,
@@ -83,6 +86,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { emptyCounts, emptyModelCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
+import { getModelPrices } from './model-prices.js';
 import { fieldFilterMatch, fieldSortKey, fieldValuesByTask, textFieldTermMatch, type SortField } from './task-fields.js';
 import { humanUserColumns } from './request-user.js';
 
@@ -1264,8 +1268,13 @@ export function subtasksOf(db: Db, taskId: string): Subtask[] {
 }
 
 /** `TaskDetail.effort` (CONTRACT "Subtask effort"): sums over the given live subtasks; null when none has effort. */
-export function effortTotals(subs: readonly Pick<Subtask, 'effort'>[]): EffortTotals | null {
+export function effortTotals(
+  subs: readonly Pick<Subtask, 'effort'>[],
+  prices: Readonly<ModelPrices> = getModelPrices().prices,
+): EffortTotals | null {
   const totals: EffortTotals = { seconds: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, measured: 0, withTokens: 0 };
+  let cost = 0;
+  let priced = 0;
   for (const { effort } of subs) {
     if (!effort) continue;
     totals.measured++;
@@ -1276,7 +1285,13 @@ export function effortTotals(subs: readonly Pick<Subtask, 'effort'>[]): EffortTo
     totals.inputTokens += effort.inputTokens ?? 0;
     totals.outputTokens += effort.outputTokens ?? 0;
     totals.cacheReadTokens += effort.cacheReadTokens ?? 0;
+    const p = priceForModel(prices, effort.model);
+    if (p) {
+      cost += effortCostUsd(effort, p.price);
+      priced++;
+    }
   }
+  totals.costUsd = priced > 0 ? Math.round(cost * 10_000) / 10_000 : null;
   return totals.measured > 0 ? totals : null;
 }
 

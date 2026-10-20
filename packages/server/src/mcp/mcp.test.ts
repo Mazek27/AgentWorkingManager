@@ -1894,6 +1894,17 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(got.criteria.map((c) => c.done)).toEqual([false, false, true]);
       expect(await call('remove_criterion', { criterionId: added.criteria[0]!.id, agentId })).toEqual({ removed: added.criteria[0]!.id });
       expect(await errorText('update_criterion', { criterionId: 'nope', agentId, done: true })).toContain('nope');
+      // position alone / with done: 1-based target index among the task's criteria, past the end = last
+      const first = got.criteria[0]!.id;
+      const moved = await call<{ id: string; text: string; done: boolean }>('update_criterion', { criterionId: first, agentId, position: 3 });
+      expect(moved.id).toBe(first);
+      expect((await call<TaskDetail>('get_task', { taskId: created.id, agentId })).criteria.map((c) => c.id).at(-1)).toBe(first);
+      const both = await call<{ id: string; done: boolean }>('update_criterion', { criterionId: first, agentId, position: 1, done: true });
+      expect(both.done).toBe(true);
+      expect((await call<TaskDetail>('get_task', { taskId: created.id, agentId })).criteria.map((c) => c.id)[0]).toBe(first);
+      await call('update_criterion', { criterionId: first, agentId, position: 99 });
+      expect((await call<TaskDetail>('get_task', { taskId: created.id, agentId })).criteria.map((c) => c.id).at(-1)).toBe(first);
+      expect(await errorText('update_criterion', { criterionId: first, agentId })).toBeTruthy();
     });
 
     it('update_task done adds criteriaWarning while criteria are unticked and none when all are ticked', async () => {
@@ -2313,7 +2324,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(sub.status).toBe('todo');
       const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
       expect(detail.status).toBe('todo');
-      expect(detail.effort).toEqual({ seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000, measured: 1, withTokens: 1 });
+      expect(detail.effort).toEqual({ seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000, measured: 1, withTokens: 1, costUsd: 0.0075 });
       expect(Object.keys(detail.subtasks[1]!)).not.toContain('effort');
       expect(detail.activity[0]).toMatchObject({ type: 'subtask.updated', payload: { changed: ['effort'] } });
 
