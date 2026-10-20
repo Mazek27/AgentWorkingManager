@@ -36,6 +36,7 @@ export * from './watchers';
 export * from './notifications';
 export * from './invites';
 export * from './mail';
+export * from './health';
 export * from './meta';
 export * from './comments';
 export * from './workers';
