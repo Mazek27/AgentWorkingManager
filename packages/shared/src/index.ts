@@ -4039,6 +4039,11 @@ export const ProjectWithCountsSchema = ProjectSchema.extend({
   openQuestions: z.number().int(),
   /** Project members whose user is active. Optional for old payloads, the server always sends it. */
   memberCount: z.number().int().nonnegative().optional(),
+  /**
+   * Orphaned tasks of the project (same rule as `TaskWithCounts.orphaned`: not done / in review, assignee marked
+   * stale; archived and deleted tasks excluded). Optional for old payloads, the server always sends it.
+   */
+  orphanedCount: z.number().int().nonnegative().optional(),
 });
 export type ProjectWithCounts = z.infer<typeof ProjectWithCountsSchema>;
 
