@@ -416,6 +416,22 @@ program
   });
 
 program
+  .command('backup-prune')
+  .description(
+    'Apply the backup retention (env AWM_BACKUP_KEEP, AWM_BACKUP_MAX_AGE_DAYS) to the backup directory; used by scripts/deploy.mjs after its backup',
+  )
+  .option('--dir <path>', 'backup directory (env AWM_BACKUP_DIR, default <db dir>/backups)')
+  .option('--db <path>', 'SQLite database file locating the default directory (env AWM_DB_PATH, default ~/.awm/awm.db)')
+  .action(async (opts: { dir?: string; db?: string }) => {
+    const { defaultBackupIo, runBackupPruneCommand } = await import('./cli/backup.js');
+    const { defaultDbPath } = await import('./db/index.js');
+    process.exitCode = runBackupPruneCommand(
+      { dbPath: opts.db ?? defaultDbPath(), ...(opts.dir ? { dir: opts.dir } : {}) },
+      defaultBackupIo(),
+    );
+  });
+
+program
   .command('import')
   .description(
     'Replace the database with a backup (full replace; stop the server first). Writes a safety copy of the current database',

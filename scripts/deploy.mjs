@@ -12,7 +12,7 @@
 // --proxy rebuilds and recreates the Caddy proxy (the only way to apply Caddyfile changes; ~1 s gap).
 // Run from the repo root. Honours AWM_PORT and AWM_VOLUME (see docker-compose.yml); --project maps to
 // `docker compose -p` (a throwaway test project, e.g. `-p awm-zdtest` with AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data).
-// Flow: build -> backup -> start the idle colour -> wait healthy -> make sure the proxy runs -> stop (drain) the
+// Flow: build -> backup (+ prune of old backups) -> start the idle colour -> wait healthy -> make sure the proxy runs -> stop (drain) the
 // old colour -> verify through the proxy -> prune. If the new colour never gets healthy the old one keeps serving.
 // Disk hygiene: before a build the free space of the repo and Docker data-root filesystems is checked. Under
 // AWM_DEPLOY_WARN_FREE_GB (default 10) it warns and prunes build cache older than 24 h and this project's dangling
@@ -285,6 +285,24 @@ function backup(execTarget) {
       : compose(['exec', '-T', execTarget, ...cmd]);
   if (r.stdout) process.stdout.write(r.stdout);
   if (!opts.dryRun) log(`backup written inside the container volume: ${path}`);
+  pruneBackups(execTarget);
+}
+
+/**
+ * Applies the server's own backup retention (`awm backup-prune`: AWM_BACKUP_KEEP / AWM_BACKUP_MAX_AGE_DAYS of the
+ * container, `applyRetention`) to /data/backups right after the deploy backup, so raw and compressed
+ * awm-deploy-*.db[.gz] files do not wait for the 03:00 run. This is the OLD image's CLI: an image from before the
+ * command rejects it ("unknown command"), so it is a separate best-effort exec (allowFail) and never fails the deploy.
+ */
+function pruneBackups(execTarget) {
+  const cmd = ['node', CLI, 'backup-prune', '--dir', '/data/backups'];
+  const r =
+    execTarget === LEGACY_CONTAINER
+      ? docker(['exec', LEGACY_CONTAINER, ...cmd], { allowFail: true })
+      : compose(['exec', '-T', execTarget, ...cmd], { allowFail: true });
+  if (r.stdout) process.stdout.write(r.stdout);
+  if (r.status !== 0)
+    log('warning: pruning old backups failed (the running image may predate `awm backup-prune`); continuing');
 }
 
 async function verify(expectColour) {

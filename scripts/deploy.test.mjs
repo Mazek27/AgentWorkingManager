@@ -383,6 +383,23 @@ test('the deploy backup inside the active colour is a compressed awm-deploy-<sta
   assert.match(line, /exec -T awm-green node .* backup --out \/data\/backups\/awm-deploy-\d{8}-\d{6}\.db\.gz --force/);
 });
 
+test('the deploy backup is followed by a best-effort backup-prune with the container retention', { skip }, () => {
+  const r = run(['--dry-run', '--no-build'], {
+    ...ROOMY,
+    FAKE_PS: '{"Service":"awm-green","State":"running"}',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const b = r.dry.findIndex((l) => l.includes(' backup --out '));
+  const p = r.dry.findIndex((l) => l.includes(' backup-prune --dir /data/backups'));
+  assert.ok(b >= 0 && p > b, r.stdout);
+  assert.match(r.dry[p], /exec -T awm-green node .* backup-prune --dir \/data\/backups$/);
+  const none = run(['--dry-run', '--no-build', '--no-backup'], {
+    ...ROOMY,
+    FAKE_PS: '{"Service":"awm-green","State":"running"}',
+  });
+  assert.ok(!none.dry.some((l) => l.includes('backup-prune')), none.stdout);
+});
+
 /** `<tmp>/<name>/main` (a main checkout with `.git/worktrees/wt`) and its linked worktree `<tmp>/<name>/wt`. */
 function fakeWorktree(name, { mainEnv = false, wtEnv = false, commondir = true } = {}) {
   const base = join(tmp, name);
