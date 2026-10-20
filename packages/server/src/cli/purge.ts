@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { openDb } from '../db/index.js';
-import { EventBus } from '../events.js';
+import { cliBus } from '../event-relay.js';
 import { createServices, type PurgeResult } from '../services/index.js';
 
 /** `awm purge` options as given on the command line. */
@@ -73,7 +73,7 @@ export function runPurge(opts: PurgeCommandOptions): PurgeResult {
   }
   const { sqlite, db } = openDb(opts.dbPath);
   try {
-    const s = createServices(db, new EventBus());
+    const s = createServices(db, cliBus(sqlite));
     let projectId: string | undefined;
     if (opts.project !== undefined) {
       const projects = s.projects.list();
