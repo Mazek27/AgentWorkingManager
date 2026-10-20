@@ -28,6 +28,7 @@ import { createPushSender, pushChannelAdapter, webPushSend, type PushSender } fr
 import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
+import { type BackupScheduleOptions, backupActivity, readBackupStatus, resolveBackupConfig, startBackupScheduler } from './backup-scheduler.js';
 import { commitMetaJob, dueNotificationsJob, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler } from './scheduler.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
@@ -79,6 +80,12 @@ export interface StartServerOptions {
    * the schedule (first pass one interval after the first start).
    */
   maintenanceEveryMs?: number;
+  /**
+   * Scheduled backups (CONTRACT "Scheduled backups"): overrides of env `AWM_BACKUP_CRON` (default `0 3 * * *`, `off`
+   * disables), `AWM_BACKUP_TZ`, `AWM_BACKUP_KEEP` (14), `AWM_BACKUP_MAX_AGE_DAYS` (30), plus the `copy` / `onResult`
+   * seams. `false` turns them off; an in-memory database never backs up.
+   */
+  backup?: BackupScheduleOptions | false;
   /**
    * Body size / per-IP rate limits for `/api` and `/mcp`; default from env `AWM_MAX_BODY_BYTES`, `AWM_RATE_LIMIT`,
    * `AWM_RATE_WINDOW_MS`, `AWM_RATE_LIMIT_LOOPBACK` (an invalid value rejects before the database is opened).
@@ -228,6 +235,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     // Rollback to an older image: the newer release's migrations stay applied (CONTRACT "Migrations: expand/contract").
     log.warn(`the database has migrations this server version does not know: ${unknown.join(', ')}; running anyway`, { migrations: unknown });
   }
+  const backupCfg = resolveBackupConfig(dbPath, opts.backup);
   const bus = new EventBus();
   const lifecycle = createLifecycle();
   const requestedPort = opts.port ?? 4000;
@@ -304,6 +312,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     limits,
     proxy,
     lifecycle,
+    healthDetails: () => ({ backup: readBackupStatus(sqlite, dbPath, backupCfg) }),
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
     ...(dispatcher ? { dispatcher } : {}),
     ...(mailConfig && mailDispatcher ? { mail: { config: mailConfig, dispatcher: mailDispatcher } } : {}),
@@ -372,6 +381,19 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       startMaintenance(sqlite, {
         everyMs: maintenanceEveryMs,
         ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : log.error(message)) } : {}),
+      }),
+      startBackupScheduler(sqlite, dbPath, backupCfg, {
+        ...(opts.backup || {}),
+        onResult: (result) => {
+          try {
+            const a = backupActivity(result);
+            services.activity.recordInAllProjects(a.type, a.payload);
+          } catch (err) {
+            log.error('backup activity failed', { sweeper: 'backup', err });
+          }
+          (opts.backup || undefined)?.onResult?.(result);
+        },
+        ...(opts.quiet ? { quiet: true } : {}),
       }),
       startScheduler(
         [
