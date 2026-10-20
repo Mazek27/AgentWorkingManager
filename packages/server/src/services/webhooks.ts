@@ -370,6 +370,18 @@ export function createWebhooksService(
   }
 
   return {
+    /** Delivery rows by state for the metrics endpoint: `pending` (incl. `sending`) and `failed` (one grouped COUNT). */
+    queueCounts(): { pending: number; failed: number } {
+      const rows = db
+        .select({ status: webhookDeliveries.status, n: count() })
+        .from(webhookDeliveries)
+        .where(inArray(webhookDeliveries.status, ['pending', 'sending', 'failed']))
+        .groupBy(webhookDeliveries.status)
+        .all();
+      const n = (s: string) => rows.find((r) => r.status === s)?.n ?? 0;
+      return { pending: n('pending') + n('sending'), failed: n('failed') };
+    },
+
     /** Webhooks of the project by creation time; NotFoundError for an unknown project. */
     list(projectId: string): Webhook[] {
       deps.projects.mustGet(projectId);

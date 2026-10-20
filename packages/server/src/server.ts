@@ -9,11 +9,12 @@ import { startArchiveSweeper } from './archive-sweeper.js';
 import { startEmbeddingsWorker } from './embeddings-worker.js';
 import { startNotificationSweeper } from './notification-sweeper.js';
 import { createApp } from './app.js';
-import { type AuthConfig, resolveAuth } from './auth/config.js';
+import { type AuthConfig, resolveAuth, validateToken } from './auth/config.js';
 import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { unknownMigrations } from './db/migrate.js';
 import { EventBus } from './events.js';
+import { type ProxyConfig, loadProxyConfig, proxyLogLines } from './http/client-ip.js';
 import { importBodyMax, type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
 import { startLeaderLease } from './leader.js';
 import { parseMailConfig, redactedSummary } from './mail/config.js';
@@ -83,6 +84,8 @@ export interface StartServerOptions {
    * `AWM_RATE_WINDOW_MS`, `AWM_RATE_LIMIT_LOOPBACK` (an invalid value rejects before the database is opened).
    */
   limits?: LimitsConfig;
+  /** Trusted proxies and extra local peers; default from env `AWM_TRUST_PROXY`, `AWM_LOCAL_PEERS` (CONTRACT "Reverse proxy"). */
+  proxy?: ProxyConfig;
   /**
    * Tick of the scheduler loop that creates recurring tasks (CONTRACT "Recurring tasks") in ms; default 60 s, `0` turns
    * it off. The first tick runs at start (catching up runs missed while the server was down).
@@ -117,6 +120,8 @@ export interface StartServerOptions {
    * (CONTRACT "Email"); the default transport is built from it.
    */
   mailTransport?: MailTransport;
+  /** Bearer token that may scrape `GET /metrics` (default env `AWM_METRICS_TOKEN`; empty = unset; CONTRACT "Metrics endpoint"). */
+  metricsToken?: string;
   /** Leader lease timing (default TTL 15 s, renew every 5 s; CONTRACT "Leader lease"); injectable for tests. */
   leaderLease?: { ttlMs?: number; renewMs?: number };
 }
@@ -209,6 +214,8 @@ export interface RunningServer {
 
 export async function startServer(opts: StartServerOptions = {}): Promise<RunningServer> {
   const limits = opts.limits ?? loadLimits(process.env);
+  // An invalid AWM_TRUST_PROXY / AWM_LOCAL_PEERS entry stops the start here.
+  const proxy = opts.proxy ?? loadProxyConfig(process.env);
   // An invalid AWM_SMTP_URL / AWM_MAIL_FROM stops the start before the database is opened (the error never echoes the URL).
   const mailConfig = parseMailConfig(process.env);
   const drainDelayMs = opts.drainDelayMs ?? msFromEnv('AWM_DRAIN_DELAY_MS', process.env.AWM_DRAIN_DELAY_MS, DEFAULT_DRAIN_DELAY_MS);
@@ -281,16 +288,21 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
           publicUrl: () => webhookConfig.publicUrl ?? configuredPublicUrl ?? `http://localhost:${requestedPort}`,
         })
       : undefined;
+  const metricsToken = (opts.metricsToken ?? process.env.AWM_METRICS_TOKEN ?? '').trim();
+  if (metricsToken) validateToken(metricsToken, 'AWM_METRICS_TOKEN');
   const app = createApp({
     services,
     bus,
     mcp,
     port: requestedPort,
+    dbPath,
+    metricsToken: metricsToken || null,
     hostname: host,
     wsEnabled: opts.ws ?? process.env.AWM_WS?.trim().toLowerCase() !== 'off',
     allowedHosts: allowedHostsFromEnv(process.env.AWM_ALLOWED_HOSTS),
     auth,
     limits,
+    proxy,
     lifecycle,
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
     ...(dispatcher ? { dispatcher } : {}),
@@ -349,7 +361,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   let loops: { stop(): void }[] = [];
   const startLoops = () => {
     loops = [
-      startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs }),
+      startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs, onSweep: (r) => app.metrics.recordSweep(r) }),
       startArchiveSweeper(services.tasks, {
         afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
         ...(opts.quiet ? { log: () => {} } : {}),
@@ -402,6 +414,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     },
   });
   started = true;
+  app.metrics.setLeader(() => lease.isLeader());
   if (!lease.isLeader() && !opts.quiet) log.info('another instance holds the leader lease: background loops wait for it');
   dispatcher?.start();
   pushSender?.start();
@@ -473,6 +486,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     log.info(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`, { url, db: dbPath });
     for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? log.warn(line) : log.info(line));
     log.info(limitsLogLine(limits));
+    const proxyLines = proxyLogLines(proxy);
+    for (const line of proxyLines.lines) log.info(line);
+    for (const line of proxyLines.warnings) log.warn(line);
     log.info(pushSender ? 'push: Web Push on (VAPID keys loaded)' : 'push: Web Push off');
     log.info(mailConfig ? `mail: SMTP on (${redactedSummary(mailConfig)}, from ${mailConfig.from})` : 'mail: off');
   }

@@ -8,7 +8,8 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
-import { type LoopbackPeerCheck, authRoutes, createAuthGuard, isPublicInviteRequest } from './http/auth.js';
+import { type LoopbackPeerCheck, authRoutes, createAuthGuard, createMetricsGuard, isPublicInviteRequest } from './http/auth.js';
+import { type PeerAddress, type ProxyConfig, createClientResolver } from './http/client-ip.js';
 import { createOriginGuards } from './http/csrf.js';
 import { projectAccessGuard } from './http/project-access.js';
 import {
@@ -52,6 +53,7 @@ import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './htt
 import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
 import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
 import type { ServerLifecycle } from './lifecycle.js';
+import { type AppMetrics, METRICS_CONTENT_TYPE, createAppMetrics, routeLabel } from './metrics/index.js';
 import type { McpHandler } from './mcp/index.js';
 import { type InterfaceMap, interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import type { Services } from './services/index.js';
@@ -76,11 +78,18 @@ export interface CreateAppOptions {
   networkInterfaces?: () => InterfaceMap;
   /** Token authentication for `/api` and `/mcp` (default: none). */
   auth?: AuthConfig;
-  /** Whether the request comes from a loopback peer (default: the TCP peer address); injectable for tests. */
+  /**
+   * Whether the request's client is local, i.e. loopback or in `AWM_LOCAL_PEERS` (default: the client IP resolved
+   * through `proxy` from the TCP peer); overrides that resolution for the auth guard in tests.
+   */
   isLoopbackPeer?: LoopbackPeerCheck;
+  /** Trusted proxies and extra local peers (`AWM_TRUST_PROXY`, `AWM_LOCAL_PEERS`; default: none). */
+  proxy?: ProxyConfig;
+  /** The TCP peer address (default: the socket's); injectable for tests, which resolve it through `proxy`. */
+  peerAddress?: PeerAddress;
   /** Body size / per-IP rate limits for `/api` and `/mcp` (default `DEFAULT_LIMITS`; CONTRACT "Limits"). */
   limits?: LimitsConfig;
-  /** Client IP for the rate limiter (default: the TCP peer address); injectable for tests. */
+  /** Client IP for the rate limiters and WebSocket keys (default: resolved through `proxy`); injectable for tests. */
   clientIp?: ClientIp;
   /** Clock of the rate limiter (default `Date.now`); injectable for tests. */
   now?: () => number;
@@ -98,6 +107,12 @@ export interface CreateAppOptions {
   ws?: WsHubOptions;
   /** Mount `GET /api/ws` and report `features.ws` / `features.wsReads` in `/api/meta` (default true; env `AWM_WS=off` via `startServer`). */
   wsEnabled?: boolean;
+  /** Metrics registry (default: a fresh one); exposed as `app.metrics`. */
+  metrics?: AppMetrics;
+  /** SQLite file path, for the `awm_sqlite_*_bytes` gauges (absent / `:memory:` = 0). */
+  dbPath?: string;
+  /** Dedicated bearer token for `GET /metrics` (env `AWM_METRICS_TOKEN`); null / absent = only the regular auth rule applies. */
+  metricsToken?: string | null;
 }
 
 /** The WebSocket side of the app: call `inject(httpServer)` once the server listens; `hub` holds the open sockets. */
@@ -106,7 +121,7 @@ export interface AppWebSocket {
   inject: (server: Parameters<ReturnType<typeof createNodeWebSocket>['injectWebSocket']>[0]) => void;
 }
 
-export type AwmApp = Hono & { ws: AppWebSocket };
+export type AwmApp = Hono & { ws: AppWebSocket; metrics: AppMetrics };
 
 /** Default location of the built web UI, resolved relative to this file (works from src/ and dist/). */
 export function defaultStaticDir(): string {
@@ -141,6 +156,22 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   app.use('*', requestId());
   app.use('*', accessLog({ level: process.env.AWM_LOG === '1' ? 'info' : 'debug' }));
 
+  const metrics = opts.metrics ?? createAppMetrics();
+  metrics.setWsClients(() => wsHub.size);
+  if (opts.dbPath !== undefined) metrics.setDbPath(opts.dbPath);
+  metrics.setServices(services);
+  // Before the guards, so the time includes them. The long-lived WebSocket upgrade and `/metrics` are skipped.
+  app.use('*', async (c, next) => {
+    const path = c.req.path;
+    if (path === '/api/ws' || path === '/metrics') return next();
+    const start = performance.now();
+    try {
+      await next();
+    } finally {
+      metrics.observeHttp(c.req.method, routeLabel(c), c.res.status, (performance.now() - start) / 1000);
+    }
+  });
+
   app.onError(onError);
 
   const bindHost = opts.hostname?.toLowerCase();
@@ -150,7 +181,11 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   extraHosts = [...extraHosts, ...(opts.allowedHosts ?? [])];
   const { hostGuard, originGuard } = createOriginGuards({ port: opts.port, extraHosts });
   const auth = opts.auth ?? AUTH_OFF;
-  const authGuard = createAuthGuard(auth, { users: services.users, ...(opts.isLoopbackPeer ? { isLoopbackPeer: opts.isLoopbackPeer } : {}) });
+  // One client resolution for the auth guard, the rate limiters, the WebSocket keys and the cookie `Secure` flag.
+  const client = createClientResolver(opts.proxy, opts.peerAddress);
+  const clientIp = opts.clientIp ?? client.clientIp;
+  const authGuard = createAuthGuard(auth, { users: services.users, isLoopbackPeer: opts.isLoopbackPeer ?? client.isLocalPeer });
+  if (opts.proxy && opts.proxy.trusted.length > 0) app.use('*', client.protoMiddleware);
   app.use('*', hostGuard);
 
   app.use(
@@ -173,7 +208,8 @@ export function createApp(opts: CreateAppOptions): AwmApp {
       windowMs: limits.rateWindowMs,
       limitLoopback: limits.rateLimitLoopback,
       ...(opts.now ? { now: opts.now } : {}),
-      ...(opts.clientIp ? { ipOf: opts.clientIp } : {}),
+      ipOf: clientIp,
+      isLocalIp: client.isLocalIp,
     };
     // The public invite routes get a tighter budget of their own on top of the `/api` one (CONTRACT "Invites").
     // Mounted first, so it writes its `RateLimit-*` headers last: the client sees the binding budget.
@@ -189,6 +225,13 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.
   app.use('/api/*', authGuard);
   app.use('/mcp', authGuard);
+  // Prometheus scrape endpoint at the app root: no rate limit, no body limit, no Origin guard (the Host guard above
+  // still applies); see CONTRACT "Metrics endpoint".
+  app.get('/metrics', createMetricsGuard(opts.metricsToken, authGuard), (c) => {
+    c.header('Content-Type', METRICS_CONTENT_TYPE);
+    c.header('Cache-Control', 'no-store');
+    return c.body(metrics.render());
+  });
 
   const features = { ws: wsEnabled, wsReads: wsEnabled, email: opts.mail !== undefined };
   const api = new Hono();
@@ -235,7 +278,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   if (wsEnabled) {
     // `req` reads over the socket run through this very app (`app` is complete by the time a socket sends one).
     const fetch = (req: Request, env: unknown) => app.fetch(req, env);
-    api.route('/ws', wsRoutes(wsHub, nodeWs.upgradeWebSocket, { fetch, ...(opts.clientIp ? { clientIp: opts.clientIp } : {}) }));
+    api.route('/ws', wsRoutes(wsHub, nodeWs.upgradeWebSocket, { fetch, clientIp }));
   }
   app.route('/api', api);
 
@@ -244,7 +287,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   const staticDir = opts.staticDir ?? defaultStaticDir();
   // `/.well-known/*` answers 404 JSON (not the SPA), so MCP OAuth discovery after a 401 fails fast.
   const isReserved = (p: string) =>
-    p === '/api' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/') || p === '/.well-known' || p.startsWith('/.well-known/');
+    p === '/api' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/') || p === '/metrics' || p === '/.well-known' || p.startsWith('/.well-known/');
 
   if (existsSync(path.join(staticDir, 'index.html'))) {
     // The service worker is re-checked on every navigation, so a deploy reaches open tabs (CONTRACT "Web Push").
@@ -262,5 +305,5 @@ export function createApp(opts: CreateAppOptions): AwmApp {
 
   app.notFound(apiNotFound);
 
-  return Object.assign(app, { ws: { hub: wsHub, inject: nodeWs.injectWebSocket } });
+  return Object.assign(app, { ws: { hub: wsHub, inject: nodeWs.injectWebSocket }, metrics });
 }
