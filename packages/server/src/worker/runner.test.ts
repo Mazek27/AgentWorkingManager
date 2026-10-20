@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -134,6 +134,8 @@ function harness(scripts: Script[], setup: { attempt?: number; opts?: Partial<Wo
   const git = {
     addWorktree: vi.fn(async () => {}),
     removeWorktree: vi.fn(async () => {}),
+    addClone: vi.fn(async () => {}),
+    removeClone: vi.fn(async () => {}),
     aheadCount: vi.fn(async () => setup.ahead ?? 0),
     remoteHasBranch: vi.fn(async () => true),
   } as unknown as Harness['git'];
@@ -499,5 +501,127 @@ describe('runTask', () => {
     const res = await go(h);
     expect(res).toMatchObject({ outcome: 'failed', error: 'worktree: git fetch failed' });
     expect(h.spawns).toHaveLength(0);
+  });
+});
+
+describe('runTask in the docker sandbox', () => {
+  const WT = path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1');
+  let awmHome: string;
+  beforeEach(() => {
+    awmHome = mkdtempSync(path.join(os.tmpdir(), 'awm-sbx-home-'));
+  });
+  afterEach(() => rmSync(awmHome, { recursive: true, force: true }));
+
+  const dockerHarness = (scripts: Script[], opts: Partial<WorkerOptions> = {}, setup: { attempt?: number; ahead?: number } = {}): Harness => {
+    const h = harness(scripts, { ...setup, opts: { sandbox: 'docker', sandboxImage: 'awm-worker:local', pluginDir: '/plugins/awm', setup: undefined, ...opts } });
+    Object.assign(h.deps.env, { AWM_HOME: awmHome, ANTHROPIC_API_KEY: 'sk-ant-secret', GH_TOKEN: 'host-gh', UNRELATED: 'leak' });
+    h.deps.ids = () => ({ uid: 1000, gid: 1001 });
+    h.ctx.ghToken = 'ghp_resolved';
+    return h;
+  };
+  const rms = (h: Harness) => (h.deps.exec as ReturnType<typeof vi.fn>).mock.calls.filter((c) => c[0] === 'docker' && c[1][0] === 'rm');
+
+  it('none (default) is unchanged: claude is spawned directly, no docker calls', async () => {
+    let hh: Harness;
+    const h = (hh = harness([success(() => hh)]));
+    await go(h);
+    expect(h.spawns[0]!.cmd).toBe('claude');
+    expect(h.deps.exec).not.toHaveBeenCalled();
+  });
+
+  it('spawns docker run instead of claude; secrets only as -e NAME with values in the CLI env; docker rm -f afterwards', async () => {
+    let hh: Harness;
+    const h = (hh = dockerHarness([success(() => hh)]));
+    const res = await go(h);
+    expect(res.outcome).toBe('in_review');
+    const { cmd, args, opts } = h.spawns[0]!;
+    expect(cmd).toBe('docker');
+    expect(opts.detached).toBe(true);
+    expect(args.slice(0, 5)).toEqual(['run', '--rm', '--init', '--name', 'awm-worker-T1-1-1']);
+    expect(args).toEqual(expect.arrayContaining(['--user', '1000:1001', '--cap-drop', 'ALL', 'no-new-privileges']));
+    const image = args.indexOf('awm-worker:local');
+    expect(args[image + 1]).toBe('claude');
+    expect(args.slice(image + 2, image + 4)).toEqual(['-p', expect.stringMatching(/^AWM-Delegate: task=T1/)]);
+    expect(args[args.indexOf('--plugin-dir') + 1]).toBe('/plugins/awm');
+    expect(args).toContain(`${WT}:${WT}`);
+    expect(args).toContain('/plugins/awm:/plugins/awm:ro');
+    expect(args).toEqual(expect.arrayContaining(['-e', 'ANTHROPIC_API_KEY', '-e', 'AWM_TOKEN', '-e', 'GH_TOKEN']));
+    const text = args.join('\n');
+    expect(text).not.toMatch(/sk-ant-secret|ghp_resolved|host-gh|leak/);
+    expect(args).not.toContain('AWM_TOKEN=tok');
+    expect(opts.env.ANTHROPIC_API_KEY).toBe('sk-ant-secret');
+    expect(opts.env.GH_TOKEN).toBe('ghp_resolved');
+    expect(opts.env.AWM_TOKEN).toBe('tok');
+    expect(rms(h).map((c) => c[1])).toEqual([['rm', '-f', 'awm-worker-T1-1-1']]);
+  });
+
+  it('--setup runs through docker run ... sh -c and the container is removed', async () => {
+    const h = dockerHarness([], { setup: 'pnpm install' });
+    (h.deps.exec as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ code: 1, stdout: '', stderr: 'boom' });
+    const res = await go(h);
+    const [bin, args, o] = (h.deps.exec as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(bin).toBe('docker');
+    expect(args.slice(-3)).toEqual(['sh', '-c', 'pnpm install']);
+    expect(args).toContain('awm-worker-T1-1-0');
+    expect(args.join(' ')).not.toMatch(/ANTHROPIC|AWM_TOKEN|ghp_resolved/);
+    expect(o.cwd).toBe(WT);
+    expect(res).toMatchObject({ outcome: 'failed', error: 'setup "pnpm install" failed (exit 1): boom' });
+    expect(rms(h).map((c) => c[1])).toEqual([['rm', '-f', 'awm-worker-T1-1-0']]);
+    expect(h.spawns).toHaveLength(0);
+  });
+
+  it('a killed session still gets docker rm -f', async () => {
+    const h = dockerHarness([() => {}]);
+    const p = go(h);
+    const child = await h.spawned(1);
+    h.advance(31 * 60_000);
+    h.tick();
+    const res = await p;
+    expect(child.signals).toContain('SIGTERM');
+    expect(res.outcome).toBe('timeout');
+    expect(rms(h).map((c) => c[1])).toEqual([['rm', '-f', 'awm-worker-T1-1-1']]);
+  });
+
+  it('removes the sandbox dir with the worktree on finish, keeps it on escalation', async () => {
+    const dir = path.join(awmHome, 'worker', 'sandbox', 'T1');
+    const ok = dockerHarness([(c) => c.exit(2, 'bad')], {}, { attempt: 1 });
+    await go(ok);
+    expect(ok.git.removeClone).toHaveBeenCalledWith(ROOT, WT);
+    expect(ok.git.removeWorktree).not.toHaveBeenCalled();
+    expect(existsSync(dir)).toBe(false);
+
+    const esc = dockerHarness([(c) => c.exit(2, 'bad')], {}, { attempt: 3 });
+    await go(esc);
+    expect(esc.git.removeClone).not.toHaveBeenCalled();
+    expect(existsSync(path.join(dir, 'home'))).toBe(true);
+  });
+
+  it('uses a shared clone instead of a worktree, checks the remote branch from root and counts commits in a throwaway container', async () => {
+    const h = dockerHarness([(c) => c.exit(0), (c) => c.exit(0)], {}, { ahead: 5 });
+    (h.deps.exec as ReturnType<typeof vi.fn>).mockImplementation(async (_b: string, args: string[]) =>
+      args[0] === 'run' ? { code: 0, stdout: '2\n', stderr: '' } : { code: 0, stdout: '', stderr: '' },
+    );
+    h.task.status = 'in_review';
+    h.task.prs = [];
+    h.ctx.opts.pr = 'none';
+    const res = await go(h);
+    expect(res.outcome).toBe('in_review');
+    expect(h.git.addClone).toHaveBeenCalledWith(ROOT, WT, 'awm/T1', 'main');
+    expect(h.git.addWorktree).not.toHaveBeenCalled();
+    expect(h.git.remoteHasBranch).toHaveBeenCalledWith(ROOT, 'awm/T1');
+    expect(h.git.aheadCount).not.toHaveBeenCalled();
+  });
+
+  it('aheadCount runs in a container with --network none and docker rm -f; the nudge uses its result', async () => {
+    const h = dockerHarness([(c) => c.exit(0), (c) => c.exit(1)]);
+    const calls = (h.deps.exec as ReturnType<typeof vi.fn>);
+    calls.mockImplementation(async (_b: string, args: string[]) => (args[0] === 'run' ? { code: 0, stdout: '3\n', stderr: '' } : { code: 0, stdout: '', stderr: '' }));
+    await go(h);
+    const run = calls.mock.calls.find((c) => c[1][0] === 'run')!;
+    expect(run[1]).toContain('none');
+    expect(run[1].slice(-4)).toEqual(['git', 'rev-list', '--count', 'origin/main..HEAD']);
+    expect(h.spawns).toHaveLength(2);
+    expect(h.git.aheadCount).not.toHaveBeenCalled();
+    expect(rms(h).length).toBeGreaterThanOrEqual(3);
   });
 });

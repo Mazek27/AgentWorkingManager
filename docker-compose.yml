@@ -38,6 +38,8 @@ x-awm: &awm
     # AWM_SMTP_URL='smtps://user:pass@smtp.example.com' AWM_MAIL_FROM='AWM <awm@example.com>' node scripts/deploy.mjs
     AWM_SMTP_URL: ${AWM_SMTP_URL:-}
     AWM_MAIL_FROM: ${AWM_MAIL_FROM:-}
+    # Bearer token that may scrape GET /metrics only (CONTRACT "Metrics endpoint"); empty = unset
+    AWM_METRICS_TOKEN: ${AWM_METRICS_TOKEN:-}
     # AWM_LOG: "1"
   volumes:
     - awm-data:/data
