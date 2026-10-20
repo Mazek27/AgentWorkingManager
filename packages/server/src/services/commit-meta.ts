@@ -6,6 +6,7 @@ import type { RateLimitPause } from '../github/rate-limit.js';
 import type { ServiceContext } from './context.js';
 import { emitTaskChanged } from './task-events.js';
 import { commitMetaOf, upsertCommitMeta, type CommitMetaRow } from './task-queries.js';
+import { logger } from '../log.js';
 
 // GitHub fallback for commit metadata (CONTRACT "Commit metadata"): a leader-only job (`refreshDue`) fills the rows
 // the plugin did not send. GitHub is called first, outside any transaction; the results are written in one `ctx.mutate`.
@@ -28,7 +29,7 @@ export interface CommitMetaPollResult {
 export interface CommitMetaConfig {
   /** Clock (epoch ms; injectable for tests). */
   now?: () => number;
-  /** Info sink for state changes of the job; default console.log. */
+  /** Info sink for state changes of the job; default logger. */
   log?: (message: string) => void;
 }
 
@@ -53,12 +54,12 @@ interface Fetched {
 export function createCommitMetaService(ctx: ServiceContext, client: GitHubClient, pause: RateLimitPause, config: CommitMetaConfig = {}) {
   const { db } = ctx;
   const clock = config.now ?? (() => Date.now());
-  const log = config.log ?? ((message: string) => console.log(message));
+  const log = config.log ?? ((message: string) => logger('github').info(message));
   let lastSkipReason: string | null = null;
 
   const skip = (reason: string | null) => {
-    if (reason !== lastSkipReason && reason) log(`[awm] commit metadata fetching paused: ${reason}`);
-    if (reason !== lastSkipReason && !reason && lastSkipReason) log('[awm] commit metadata fetching resumed');
+    if (reason !== lastSkipReason && reason) log(`commit metadata fetching paused: ${reason}`);
+    if (reason !== lastSkipReason && !reason && lastSkipReason) log('commit metadata fetching resumed');
     lastSkipReason = reason;
   };
 
@@ -172,7 +173,7 @@ export function createCommitMetaService(ctx: ServiceContext, client: GitHubClien
             stopped = err.code;
             if (err.code === 'rate_limit') {
               const until = pause.pause(err, nowMs);
-              log(`[awm] commit metadata fetching paused until ${new Date(until).toISOString()}: ${err.message}`);
+              log(`commit metadata fetching paused until ${new Date(until).toISOString()}: ${err.message}`);
             }
             break;
           }

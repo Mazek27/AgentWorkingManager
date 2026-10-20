@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -145,6 +145,30 @@ describe('createGit (real git, temp repo + bare origin)', () => {
 
     const listed = await git.listWorktrees(root);
     expect(listed).toContainEqual({ path: wt, branch: 'awm/task1' });
+  });
+
+  it('addClone: a shared no-checkout clone on a fresh branch from origin/<base>; replaces and removes it', async () => {
+    const wt = worktreePath(root, 'clone1');
+    await git.addClone(root, wt, 'awm/clone1', 'main');
+    expect(existsSync(path.join(wt, 'README.md'))).toBe(true);
+    expect(await sh(wt, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('awm/clone1');
+    expect(await sh(wt, 'remote', 'get-url', 'origin')).toBe(origin);
+    expect(await sh(wt, 'rev-parse', 'refs/remotes/origin/main')).toBe(await sh(root, 'rev-parse', 'refs/remotes/origin/main'));
+    expect(readFileSync(path.join(wt, '.git', 'objects', 'info', 'alternates'), 'utf8')).toContain(path.join(root, '.git', 'objects'));
+    expect((await nodeExec('git', ['rev-parse', '--abbrev-ref', '@{u}'], { cwd: wt, env: ENV })).code).not.toBe(0);
+    expect(await git.aheadCount(wt, 'main')).toBe(0);
+    // not a registered worktree of root
+    expect(await git.listWorktrees(root)).not.toContainEqual(expect.objectContaining({ path: wt }));
+    expect(await git.listWorkerDirs(root)).toContain(wt);
+
+    writeFileSync(path.join(wt, 'stale.txt'), 'x');
+    await git.addClone(root, wt, 'awm/clone1-2', 'main');
+    expect(existsSync(path.join(wt, 'stale.txt'))).toBe(false);
+    expect(await sh(wt, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('awm/clone1-2');
+
+    await git.removeClone(root, wt);
+    expect(existsSync(wt)).toBe(false);
+    expect(await git.listWorkerDirs(root)).not.toContain(wt);
   });
 
   it('replaces an existing worktree at the same path (next attempt) and removes it', async () => {

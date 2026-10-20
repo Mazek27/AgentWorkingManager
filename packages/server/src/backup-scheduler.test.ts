@@ -225,8 +225,8 @@ describe('startBackupScheduler', () => {
       await gate;
       return { ok: true };
     });
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const s = startBackupScheduler(sqlite, dbPath, { ...cfg, cron: '* * * * *' }, { now: () => now, env: env(), copy, holder: 'h' });
+    const log = vi.fn();
+    const s = startBackupScheduler(sqlite, dbPath, { ...cfg, cron: '* * * * *' }, { now: () => now, env: env(), copy, holder: 'h', log });
     now += 61_000;
     const first = s.tick();
     now += 61_000;
@@ -235,7 +235,7 @@ describe('startBackupScheduler', () => {
     expect(copy).toHaveBeenCalledTimes(1);
     release();
     await first;
-    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[awm\] backup: wrote awm-\d{8}-\d{6}\.db \(.+\) in \d+\.\ds; pruned 0$/));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[awm\] backup: wrote awm-\d{8}-\d{6}\.db \(.+\) in \d+\.\ds; pruned 0$/), expect.objectContaining({ ok: true }));
     s.stop();
   });
 

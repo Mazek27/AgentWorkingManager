@@ -13,6 +13,11 @@ import {
 import { backupDb, backupDir, defaultBackupPath, uniquePath } from './db/maintenance.js';
 import { createBackupCopy } from './backup-copy.js';
 import { claimDueAt, processHolderId, seedDueAt } from './leader.js';
+import { logger } from './log.js';
+
+/** Fields of every backup log record (subsystem `sweeper`, like the maintenance pass). */
+const LOG_FIELDS = { sweeper: 'backup' } as const;
+const log = () => logger('sweeper');
 
 /** `leases` row holding the next scheduled backup due time (CONTRACT "Leader lease"). */
 export const BACKUP_DUE_NAME = 'backup';
@@ -48,8 +53,10 @@ export type BackupScheduleOptions = Partial<BackupConfig> & {
   now?: () => number;
   /** Time between due checks (default 60 s). */
   checkMs?: number;
-  /** Silence the success log line (failures still go to console.error). */
+  /** Silence the success log line (failures are still logged). */
   quiet?: boolean;
+  /** Sink for the per-run summary line (default the `sweeper` logger: info on success, error on failure). */
+  log?: (line: string, result: BackupLastRun) => void;
   /** Environment (default process.env): `AWM_BACKUP_DIR`. */
   env?: NodeJS.ProcessEnv;
 };
@@ -71,7 +78,7 @@ function nonNegativeInt(name: string, value: string | undefined, fallback: numbe
 }
 
 /** Config from `AWM_BACKUP_CRON`, `AWM_BACKUP_TZ`, `AWM_BACKUP_KEEP`, `AWM_BACKUP_MAX_AGE_DAYS`. Invalid values warn and use the default. */
-export function parseBackupEnv(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => console.warn(m)): BackupConfig {
+export function parseBackupEnv(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => log().warn(m, LOG_FIELDS)): BackupConfig {
   const rawCron = env.AWM_BACKUP_CRON?.trim();
   let enabled = true;
   let cron = DEFAULT_BACKUP_CRON;
@@ -296,7 +303,7 @@ export async function runBackup(
   try {
     writeBackupState(dir, state);
   } catch (err) {
-    console.error('[awm] backup: could not write the state file', err);
+    log().error('backup: could not write the state file', { ...LOG_FIELDS, err });
   }
   return state;
 }
@@ -326,8 +333,8 @@ export function startBackupScheduler(
   const clock = opts.now ?? Date.now;
   const holder = opts.holder ?? processHolderId();
   const next = (): string | null => nextCronRun(cfg.cron, new Date(clock()), cfg.timeZone)?.toISOString() ?? null;
-  const checkFailed = (err: unknown) => console.error('[awm] backup due check failed', err);
-  const copy = opts.copy ?? createBackupCopy(opts.env ?? process.env, { prune: (d) => applyRetention(d, cfg, clock()), warn: (m) => console.warn(m) });
+  const checkFailed = (err: unknown) => log().error('backup due check failed', { ...LOG_FIELDS, err });
+  const copy = opts.copy ?? createBackupCopy(opts.env ?? process.env, { prune: (d) => applyRetention(d, cfg, clock()), warn: (m) => log().warn(m, LOG_FIELDS) });
   let running = false;
   let stopped = false;
 
@@ -355,12 +362,13 @@ export function startBackupScheduler(
         ...(opts.env ? { env: opts.env } : {}),
       });
       const line = backupSummary(result);
-      if (!result.ok) console.error(line);
-      else if (!opts.quiet) console.log(line);
+      if (opts.log) opts.log(line, result);
+      else if (!result.ok) log().error(line, LOG_FIELDS);
+      else if (!opts.quiet) log().info(line, LOG_FIELDS);
       try {
         opts.onResult?.(result);
       } catch (err) {
-        console.error('[awm] backup onResult failed', err);
+        log().error('backup onResult failed', { ...LOG_FIELDS, err });
       }
     } finally {
       running = false;
