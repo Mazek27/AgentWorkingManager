@@ -6,7 +6,6 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { logger } from 'hono/logger';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
 import { type LoopbackPeerCheck, authRoutes, createAuthGuard, createMetricsGuard, isPublicInviteRequest } from './http/auth.js';
@@ -24,6 +23,7 @@ import {
   importBodyMax,
 } from './http/limits.js';
 import { apiNotFound, onError } from './http/errors.js';
+import { accessLog, requestId } from './http/request-id.js';
 import { agentRoutes } from './http/routes/agents.js';
 import { githubRoutes } from './http/routes/github.js';
 import { messageRoutes } from './http/routes/messages.js';
@@ -151,11 +151,16 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   services.users.onChange(() => wsHub.recheckAuth());
   const wsEnabled = opts.wsEnabled ?? true;
 
+  // First of all, so every answer (also the Host guard's 403, 401, 429) carries `x-request-id`. The access log
+  // records each request at debug level, at info with `AWM_LOG=1` (`GET /api/health` stays at debug).
+  app.use('*', requestId());
+  app.use('*', accessLog({ level: process.env.AWM_LOG === '1' ? 'info' : 'debug' }));
+
   const metrics = opts.metrics ?? createAppMetrics();
   metrics.setWsClients(() => wsHub.size);
   if (opts.dbPath !== undefined) metrics.setDbPath(opts.dbPath);
   metrics.setServices(services);
-  // First middleware, so the time includes the guards. The long-lived WebSocket upgrade and `/metrics` are skipped.
+  // Before the guards, so the time includes them. The long-lived WebSocket upgrade and `/metrics` are skipped.
   app.use('*', async (c, next) => {
     const path = c.req.path;
     if (path === '/api/ws' || path === '/metrics') return next();
@@ -166,8 +171,6 @@ export function createApp(opts: CreateAppOptions): AwmApp {
       metrics.observeHttp(c.req.method, routeLabel(c), c.res.status, (performance.now() - start) / 1000);
     }
   });
-
-  if (process.env.AWM_LOG === '1') app.use('*', logger());
 
   app.onError(onError);
 
@@ -189,7 +192,9 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     '/api/*',
     cors({
       origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
-      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],    }),
+      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      exposeHeaders: ['x-request-id'],
+    }),
   );
 
   app.use('/api/*', originGuard);

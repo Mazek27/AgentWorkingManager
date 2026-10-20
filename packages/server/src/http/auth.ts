@@ -157,6 +157,7 @@ export function createAuthGuard(
     if (user?.role === 'viewer' && viewerForbidden(c.req.method, p)) {
       return c.json({ error: 'Forbidden: viewers have read-only access' }, 403);
     }
+    if (user !== null) c.set('userId', user.id); // for the access log (http/request-id.ts)
     return runAsUser(user, () => next());
   };
 }
