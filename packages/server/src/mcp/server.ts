@@ -2,6 +2,7 @@ import { AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Services } from '../services/index.js';
 import { type RequestUser } from '../services/request-user.js';
+import type { AgentRequestContext } from '../services/agent-credentials.js';
 import { serverVersion } from '../util.js';
 import { registerResources } from './resources.js';
 import { registerTools } from './tools.js';
@@ -33,6 +34,8 @@ export interface McpServerOptions {
   shutdown?: AbortSignal;
   /** The request's user (null = anonymous / in-process): every tool and resource runs as it (CONTRACT "Project access"). */
   user?: RequestUser | null;
+  /** The request's presented agent credentials and client IP (CONTRACT "Agent credentials"); absent = none. */
+  agentRequest?: AgentRequestContext;
 }
 
 export function createMcpServer(services: Services, opts: McpServerOptions = {}): McpServer {

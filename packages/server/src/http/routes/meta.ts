@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { AWM_PROTOCOL_VERSION, type EmbeddingsHealth, type Meta } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, type AgentAuthMode, type EmbeddingsHealth, type Meta } from '@awm/shared';
 import type { ServerLifecycle } from '../../lifecycle.js';
 import { serverVersion } from '../../util.js';
 
@@ -9,6 +9,8 @@ export interface MetaFeatures {
   wsReads?: boolean;
   /** SMTP is configured (`AWM_SMTP_URL`, CONTRACT "Email"). */
   email?: boolean;
+  /** Agent identity verification mode (`AWM_AGENT_AUTH`, CONTRACT "Agent credentials"). */
+  agentAuth?: AgentAuthMode;
 }
 
 const metaBody = (features: MetaFeatures = { ws: true, wsReads: true }): Meta => ({

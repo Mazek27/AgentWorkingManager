@@ -1626,4 +1626,13 @@ CREATE TABLE IF NOT EXISTS commit_meta (
 CREATE INDEX IF NOT EXISTS idx_worker_runs_finished ON worker_runs(agent_id, finished_at, started_at) WHERE outcome IS NOT NULL;
 `,
   },
+  {
+    // Agent credentials (CONTRACT "Agent credentials"): the sha256 hex of the agent's secret, issued on registration.
+    // Nullable, no backfill (NULL = a legacy agent registered before this release; its next registration issues one).
+    // Additive (expand-safe): an old server ignores the column and its inserts leave it NULL.
+    id: '0072_agent_secret',
+    sql: `
+ALTER TABLE agents ADD COLUMN secret_hash TEXT;
+`,
+  },
 ];

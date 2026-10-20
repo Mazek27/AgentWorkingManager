@@ -881,7 +881,11 @@ describe('agent staleness over REST', () => {
     expect(first).toMatchObject({ projectName: 'reg-proj', protocolVersion: AWM_PROTOCOL_VERSION });
     expect(first).not.toHaveProperty('protocolNotice');
     const direct = registerAgentResult(services.agents.register({ name: 'reg', project: 'reg-proj', protocolVersion: AWM_PROTOCOL_VERSION }), AWM_PROTOCOL_VERSION);
-    expect(Object.keys(first).sort()).toEqual(Object.keys(direct).sort());
+    // The first call issued the agent's secret (CONTRACT "Agent credentials"); the direct re-register withholds it.
+    expect(first).toMatchObject({ credential: 'issued', agentSecret: expect.any(String) });
+    expect(direct).toMatchObject({ credential: 'withheld' });
+    const credentialOnly = new Set(['agentSecret', 'agentCredential']);
+    expect(Object.keys(first).filter((k) => !credentialOnly.has(k)).sort()).toEqual(Object.keys(direct).sort());
     expect(services.projects.get(first.projectId as string)?.name).toBe('reg-proj');
 
     const again = (await (await post({ name: 'reg', project: 'reg-proj' })).json()) as Record<string, unknown>;

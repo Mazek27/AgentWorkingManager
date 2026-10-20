@@ -20,11 +20,13 @@ import {
   type Status,
   type AgentControl,
   type AgentRole,
+  type AgentCredentialState,
   type RegisterAgentInput,
   type TaskWithCounts,
   type FieldBrief,
 } from '@awm/shared';
-import { agents, projects, tasks } from '../db/schema.js';
+import { agentSecrets, agents, projects, tasks } from '../db/schema.js';
+import { generateAgentSecret, hashAgentSecret, presentedAgentCredentials, presentsValidSecret } from './agent-credentials.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -83,6 +85,18 @@ export interface RegisterResult {
   protocolVersion: number;
   /** How the client's declared protocol compares to the server's. */
   protocolStatus: ProtocolStatus;
+  /** What this registration did with the agent's secret (CONTRACT "Agent credentials"). */
+  credential: AgentCredentialState;
+  /** The new secret when `credential` is `issued` (returned once, never stored in clear), else null. */
+  secret: string | null;
+}
+
+export interface RegisterOptions {
+  /**
+   * Whether a live existing agent without proof may still get a new secret (default: only a stale or removed one);
+   * e.g. a worker slot whose process reported its exit.
+   */
+  canRotate?: (agent: Agent) => boolean;
 }
 
 /** Result of one stale sweep: the agents marked stale and their open tasks that became orphaned. */
@@ -135,6 +149,17 @@ export function createAgentsService(
   const staleAfterMs = config.staleAfterMs ?? AGENT_STALE_AFTER_MS;
 
   const get = (id: string): Agent | null => db.select().from(agents).where(eq(agents.id, id)).get() ?? null;
+
+  /** The stored sha256 hex of the agent's secret; null = none issued (legacy agent) or unknown agent. */
+  const secretHashOf = (id: string): string | null =>
+    db.select({ secretHash: agentSecrets.secretHash }).from(agentSecrets).where(eq(agentSecrets.id, id)).get()?.secretHash ?? null;
+
+  /** Issues a new secret for the agent (the old one stops working); returns it in clear, once. */
+  const issueSecret = (id: string): string => {
+    const secret = generateAgentSecret();
+    db.update(agentSecrets).set({ secretHash: hashAgentSecret(secret) }).where(eq(agentSecrets.id, id)).run();
+    return secret;
+  };
 
   /**
    * Ids of the agent's open tasks: not done and not waiting for the human's review (those can be orphaned and are the
@@ -250,9 +275,15 @@ export function createAgentsService(
   };
 
   return {
-    register(input: RegisterAgentInput): RegisterResult {
+    /**
+     * Registers or refreshes the agent (idempotent per name + project). Credentials (CONTRACT "Agent credentials"): a
+     * new agent, or one without a secret (legacy), gets one (`issued`); an existing agent whose valid secret the
+     * request presents keeps it (`kept`); without proof a stale or removed agent (or one `canRotate` allows) gets a
+     * new one, the old one stops working (`issued`); a live agent keeps its secret and none is returned (`withheld`).
+     */
+    register(input: RegisterAgentInput, opts: RegisterOptions = {}): RegisterResult {
       const status = protocolStatus(input.protocolVersion);
-      const { agent, project } = ctx.mutate(() => {
+      const { agent, project, credential, secret } = ctx.mutate(() => {
         const project = deps.projects.resolveProject({
           name: input.project,
           ...(input.rootPath ? { rootPath: input.rootPath } : {}),
@@ -264,6 +295,19 @@ export function createAgentsService(
           .from(agents)
           .where(and(eq(agents.projectId, project.id), eq(agents.name, input.name)))
           .get();
+        // Decided before the row is refreshed (that clears staleAt / removedAt).
+        let credential: AgentCredentialState = 'issued';
+        if (existing) {
+          const hash = secretHashOf(existing.id);
+          if (hash !== null) {
+            if (presentsValidSecret(presentedAgentCredentials(), existing.id, hash)) credential = 'kept';
+            else {
+              const rotatable =
+                existing.removedAt !== null || isAgentStale(existing, Date.now(), staleAfterMs) || (opts.canRotate?.(existing) ?? false);
+              credential = rotatable ? 'issued' : 'withheld';
+            }
+          }
+        }
         const agent = existing
           ? db
               .update(agents)
@@ -311,7 +355,8 @@ export function createAgentsService(
         ctx.emit({ type: 'agent.changed', projectId: project.id });
         // Re-registering un-marks a stale agent: its open tasks are no longer orphaned.
         if (existing?.staleAt) emitOpenTasks(agent);
-        return { agent, project };
+        const secret = credential === 'issued' ? issueSecret(agent.id) : null;
+        return { agent, project, credential, secret };
       });
       lastEmitAt.set(agent.id, Date.now());
       const open = tasksInProject(db, project.id, ['todo', 'in_progress', 'blocked']);
@@ -340,7 +385,22 @@ export function createAgentsService(
         users: activeUserNames(db),
         protocolVersion: AWM_PROTOCOL_VERSION,
         protocolStatus: status,
+        credential,
+        secret,
       };
+    },
+
+    secretHashOf,
+
+    /**
+     * `POST /api/agents/:id/secret` (CONTRACT "Agent credentials"): issues a new secret for the agent (recovery); the
+     * old one stops working. Returns it in clear, once. NotFoundError for an unknown agent.
+     */
+    rotateSecret(agentId: string): string {
+      return ctx.mutate(() => {
+        if (!get(agentId)) throw new NotFoundError('Agent', agentId);
+        return issueSecret(agentId);
+      });
     },
 
     touch,
