@@ -11,6 +11,7 @@ import {
   agentCredentialOf,
   agentHeaders,
   agentLiveness,
+  ensureRegistered,
   loadState,
   plainAgentId,
   registerSession,
@@ -69,6 +70,18 @@ describe('plainAgentId', () => {
     expect(plainAgentId('abc123')).toBe('abc123');
     expect(plainAgentId('')).toBe('');
     expect(plainAgentId(undefined)).toBeUndefined();
+  });
+});
+
+describe('worker mode (AWM_AGENT_ID)', () => {
+  it('adopts a compound AWM_AGENT_ID as the plain id plus its secret', async () => {
+    process.env.AWM_AGENT_ID = 'aWork.sec-w';
+    routes['POST /api/agents/aWork/heartbeat'] = () => [200, { paused: false, stopRequested: false }];
+    const r = await ensureRegistered({ session_id: 'sWork', cwd: awmHome }, loadState('sWork'));
+    expect(r).toMatchObject({ status: 'kept', agentId: 'aWork', adopted: true });
+    expect(requests[0].headers['x-awm-agent-secret']).toBe('sec-w');
+    expect(loadState('sWork')).toMatchObject({ agentId: 'aWork', agentSecret: 'sec-w' });
+    expect(agentHeaders('aWork')).toEqual({ 'x-awm-agent-id': 'aWork', 'x-awm-agent-secret': 'sec-w' });
   });
 });
 
