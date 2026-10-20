@@ -1,6 +1,6 @@
-import type { Query, QueryClient } from '@tanstack/react-query';
-import { isTaskOrphaned } from '@awm/shared';
 import type { Agent, Timeline, TimelineLane } from '@awm/shared';
+import { isTaskOrphaned } from '@awm/shared';
+import type { Query, QueryClient } from '@tanstack/react-query';
 import { keys } from './keys';
 
 /**
@@ -11,7 +11,16 @@ import { keys } from './keys';
  */
 
 /** The fields a heartbeat / stale sweep / pause / stop change on an agent; copied from the fresh list into the caches. */
-const LIVE_FIELDS = ['lastSeenAt', 'staleAt', 'removedAt', 'pausedAt', 'pauseReason', 'pausedBy', 'stopRequestedAt', 'stopReason'] as const;
+const LIVE_FIELDS = [
+  'lastSeenAt',
+  'staleAt',
+  'removedAt',
+  'pausedAt',
+  'pauseReason',
+  'pausedBy',
+  'stopRequestedAt',
+  'stopReason',
+] as const;
 
 /** Root segment of every cache that embeds agents (task-list families with full rows, task details, overview, workers). */
 const EMBEDDING_ROOTS: ReadonlySet<unknown> = new Set([
@@ -25,7 +34,11 @@ const EMBEDDING_ROOTS: ReadonlySet<unknown> = new Set([
 ]);
 
 /** Roots of the agent-list queries whose fresh data feeds the patch. */
-const AGENT_LIST_ROOTS: ReadonlySet<unknown> = new Set([keys.agents()[0], keys.agentsWithRemoved()[0], keys.agentsForAll()[0]]);
+const AGENT_LIST_ROOTS: ReadonlySet<unknown> = new Set([
+  keys.agents()[0],
+  keys.agentsWithRemoved()[0],
+  keys.agentsForAll()[0],
+]);
 
 /** Keys the walk descends into: list wrappers (`items`, `pages`), overview (`tasks`, `agents`), task / worker rows. */
 const DESCEND = ['items', 'pages', 'tasks', 'agents', 'assignedAgent', 'agent'] as const;
@@ -111,10 +124,13 @@ export function patchAgentCaches(qc: QueryClient, agents: readonly Agent[]): voi
   if (agents.length === 0) return;
   const byId: AgentMap = new Map(agents.map((a) => [a.id, a]));
   const cache = qc.getQueryCache();
-  for (const query of cache.findAll({ predicate: (q) => EMBEDDING_ROOTS.has(q.queryKey[0]) || q.queryKey[0] === TIMELINE_ROOT })) {
+  for (const query of cache.findAll({
+    predicate: (q) => EMBEDDING_ROOTS.has(q.queryKey[0]) || q.queryKey[0] === TIMELINE_ROOT,
+  })) {
     const data = query.state.data;
     if (data === undefined || data === null) continue;
-    const next = query.queryKey[0] === TIMELINE_ROOT ? patchTimelineLanes(data as Timeline, byId) : patchAgentsIn(data, byId);
+    const next =
+      query.queryKey[0] === TIMELINE_ROOT ? patchTimelineLanes(data as Timeline, byId) : patchAgentsIn(data, byId);
     if (next !== data) qc.setQueryData(query.queryKey, next, { updatedAt: query.state.dataUpdatedAt });
   }
 }

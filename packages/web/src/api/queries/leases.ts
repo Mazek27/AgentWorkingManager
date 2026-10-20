@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LeaseState, ListLeasesResult } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 
@@ -16,7 +16,9 @@ export function useForceReleaseLease(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (name: string) =>
-      apiFetch<LeaseState>(`/api/projects/${encodeURIComponent(projectId)}/leases/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+      apiFetch<LeaseState>(`/api/projects/${encodeURIComponent(projectId)}/leases/${encodeURIComponent(name)}`, {
+        method: 'DELETE',
+      }),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.leases(projectId) }),
   });
 }

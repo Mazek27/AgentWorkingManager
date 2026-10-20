@@ -1,32 +1,39 @@
-import { and, asc, count, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type {
   CreateMilestoneInput,
   Milestone,
   MilestoneForecast,
   MilestoneForecastSummary,
-  MilestoneTaskCounts,
-  MilestoneWithCounts,
   MilestonesPage,
   MilestonesPageQuery,
+  MilestoneTaskCounts,
+  MilestoneWithCounts,
   OverviewMilestone,
   SetMilestoneInput,
   UpdateMilestoneInput,
 } from '@awm/shared';
+import { and, asc, count, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { activity, milestones, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
-import type { ProjectsService } from './projects.js';
 import { computeMilestoneForecast } from './milestone-forecast.js';
+import type { ProjectsService } from './projects.js';
 import { liveTask } from './task-queries.js';
 
 export type MilestonesService = ReturnType<typeof createMilestonesService>;
 
 const UPDATABLE = ['name', 'description', 'dueDate'] as const;
 
-const emptyCounts = (): MilestoneTaskCounts => ({ total: 0, todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 });
+const emptyCounts = (): MilestoneTaskCounts => ({
+  total: 0,
+  todo: 0,
+  in_progress: 0,
+  in_review: 0,
+  done: 0,
+  blocked: 0,
+});
 
 /** A UNIQUE violation (e.g. another process inserted the same name first) becomes a ConflictError. */
 function mapUnique<T>(name: string, fn: () => T): T {
@@ -129,13 +136,25 @@ export function createMilestonesService(
     const rows = db
       .select({ id: tasks.id, status: tasks.status, createdAt: tasks.createdAt, milestoneId: tasks.milestoneId })
       .from(tasks)
-      .where(and(leftIds.length > 0 ? or(eq(tasks.milestoneId, m.id), inArray(tasks.id, leftIds)) : eq(tasks.milestoneId, m.id), liveTask))
+      .where(
+        and(
+          leftIds.length > 0
+            ? or(eq(tasks.milestoneId, m.id), inArray(tasks.id, leftIds))
+            : eq(tasks.milestoneId, m.id),
+          liveTask,
+        ),
+      )
       .all();
     const history =
       rows.length === 0
         ? []
         : db
-            .select({ type: activity.type, taskId: activity.taskId, payload: activity.payload, createdAt: activity.createdAt })
+            .select({
+              type: activity.type,
+              taskId: activity.taskId,
+              payload: activity.payload,
+              createdAt: activity.createdAt,
+            })
             .from(activity)
             .where(
               and(
@@ -195,7 +214,8 @@ export function createMilestonesService(
         if (other && other.id !== cur.id) throw new ConflictError(`Milestone name already exists: ${input.name}`);
         patch.name = input.name;
       }
-      if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
+      if (input.description !== undefined && input.description !== cur.description)
+        patch.description = input.description;
       if (input.dueDate !== undefined && input.dueDate !== cur.dueDate) patch.dueDate = input.dueDate;
       const changed = UPDATABLE.filter((k) => k in patch);
       if (changed.length === 0) return cur;
@@ -227,7 +247,12 @@ export function createMilestonesService(
         .where(and(eq(tasks.milestoneId, id), liveTask))
         .get()!.n;
       // Every task that loses the milestone (deleted ones too): time travel puts it back on them.
-      const taskIds = db.select({ id: tasks.id }).from(tasks).where(eq(tasks.milestoneId, id)).all().map((r) => r.id);
+      const taskIds = db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(eq(tasks.milestoneId, id))
+        .all()
+        .map((r) => r.id);
       // ON DELETE SET NULL detaches the tasks (live and deleted ones) in the same statement.
       db.delete(milestones).where(eq(milestones.id, id)).run();
       deps.activity.record({
@@ -322,7 +347,9 @@ export function createMilestonesService(
         });
       }
       const rank = (r: OverviewMilestone) => (r.risk === 'late' ? 0 : 1);
-      return out.sort((a, b) => rank(a) - rank(b) || (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.name.localeCompare(b.name));
+      return out.sort(
+        (a, b) => rank(a) - rank(b) || (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.name.localeCompare(b.name),
+      );
     },
 
     get,
@@ -335,7 +362,8 @@ export function createMilestonesService(
       withTouch(actor, () => createIn(projectId, input, actor)),
 
     /** Diffs the fields; a no-op writes no activity and emits nothing. Rename conflict: ConflictError. */
-    update: (id: string, input: UpdateMilestoneInput, actor?: Actor) => withTouch(actor, () => updateIn(id, input, actor)),
+    update: (id: string, input: UpdateMilestoneInput, actor?: Actor) =>
+      withTouch(actor, () => updateIn(id, input, actor)),
 
     /**
      * MCP `set_milestone`: updates the description / due date (unless omitted) of the milestone with this name,

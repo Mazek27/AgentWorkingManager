@@ -9,9 +9,9 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AgentControl, TaskDetail } from '@awm/shared';
 import { serve } from '@hono/node-server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AgentControl, TaskDetail } from '@awm/shared';
 import { createApp } from '../app.js';
 import type { CliContext } from '../cli/client.js';
 import { openDb } from '../db/index.js';
@@ -39,7 +39,11 @@ let heartbeat: ReturnType<typeof setInterval> | undefined;
 let control: AgentControl | null = null;
 
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
 
 /** An executable shell wrapper `name` in `binDir` running `node <script>`. */
 function wrapper(name: string, script: string): string {
@@ -57,7 +61,9 @@ beforeAll(async () => {
   // The Host allowlist needs the real port, so the app is built once the server listens.
   let app: ReturnType<typeof createApp> | undefined;
   const { server, port } = await new Promise<{ server: ReturnType<typeof serve>; port: number }>((resolve) => {
-    const s = serve({ fetch: (req) => app!.fetch(req), port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) => resolve({ server: s, port: info.port }));
+    const s = serve({ fetch: (req) => app!.fetch(req), port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) =>
+      resolve({ server: s, port: info.port }),
+    );
   });
   app = createApp({ services, bus, mcp, port, staticDir: '/nonexistent-awm-static-dir' });
   baseUrl = `http://localhost:${port}`;
@@ -137,7 +143,11 @@ async function claimedTask(title: string): Promise<TaskDetail> {
   return deps.api.getTask(task.id);
 }
 
-function context(mode: string, signal = new AbortController().signal, over: Partial<WorkerOptions> = {}): RunTaskContext {
+function context(
+  mode: string,
+  signal = new AbortController().signal,
+  over: Partial<WorkerOptions> = {},
+): RunTaskContext {
   deps.env.FAKE_CLAUDE_MODE = mode;
   return {
     opts: { ...opts, ...over },
@@ -170,7 +180,14 @@ describe('awm worker runner (integration)', () => {
     expect(res.outcome).toBe('in_review');
     expect(res.prUrl).toMatch(/^https:\/\/github\.com\/awm-test\/repo\/pull\/\d+$/);
     const [run] = services.workers.runsOf(task.id);
-    expect(run).toMatchObject({ attempt: 1, outcome: 'in_review', phase: 'review', branch: `awm/${ref(task)}`, prUrl: res.prUrl, escalated: false });
+    expect(run).toMatchObject({
+      attempt: 1,
+      outcome: 'in_review',
+      phase: 'review',
+      branch: `awm/${ref(task)}`,
+      prUrl: res.prUrl,
+      escalated: false,
+    });
     expect(run!.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(run!.lastOutputAt).not.toBeNull();
     const phases = taskOf(task.id)
@@ -212,7 +229,9 @@ describe('awm worker runner (integration)', () => {
     const detail = taskOf(task.id);
     expect(detail.status).toBe('blocked');
     expect(detail.assignedAgentId).toBeNull();
-    expect(notesOf(task.id).find((n) => n.startsWith('**Escalated:**'))).toContain('- attempt 1 (failed): claude error_during_execution: something broke');
+    expect(notesOf(task.id).find((n) => n.startsWith('**Escalated:**'))).toContain(
+      '- attempt 1 (failed): claude error_during_execution: something broke',
+    );
     expect(git(root, 'worktree', 'list')).toContain(wt(task.id));
     git(root, 'worktree', 'remove', '--force', wt(task.id));
   }, 30_000);

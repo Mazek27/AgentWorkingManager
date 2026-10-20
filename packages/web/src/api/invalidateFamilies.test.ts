@@ -72,9 +72,24 @@ describe('invalidateForEvent: which key families each event hits', () => {
   it('task.changed hits every list shape, the detail and the aggregates it feeds', () => {
     expect(hitBy(ev('task.changed'))).toEqual(
       set(
-        'projects', ...ROW_LISTS, 'taskRelations', 'taskIndex', 'timeTravel', 'taskDetail', 'noteVersions', 'noteEntries',
-        'documents', 'decisionsOfTask', 'milestones', 'milestonesPage', 'forecast', 'sprints', 'labels',
-        'trash', 'overview', 'changelog',
+        'projects',
+        ...ROW_LISTS,
+        'taskRelations',
+        'taskIndex',
+        'timeTravel',
+        'taskDetail',
+        'noteVersions',
+        'noteEntries',
+        'documents',
+        'decisionsOfTask',
+        'milestones',
+        'milestonesPage',
+        'forecast',
+        'sprints',
+        'labels',
+        'trash',
+        'overview',
+        'changelog',
       ),
     );
   });
@@ -86,7 +101,9 @@ describe('invalidateForEvent: which key families each event hits', () => {
   });
 
   it('question.changed hits row lists and the index, not relations or time travel', () => {
-    expect(hitBy(ev('question.changed'))).toEqual(set('projects', ...ROW_LISTS, 'taskIndex', 'taskDetail', 'questions', 'overview'));
+    expect(hitBy(ev('question.changed'))).toEqual(
+      set('projects', ...ROW_LISTS, 'taskIndex', 'taskDetail', 'questions', 'overview'),
+    );
   });
 
   it('agent.changed (a heartbeat) hits the agent lists only: no task list, overview, workers, metrics, timeline or detail', () => {
@@ -111,7 +128,9 @@ describe('invalidateForEvent: which key families each event hits', () => {
   });
 
   it('milestone.changed hits milestones, forecasts, overview and schedules, no task list', () => {
-    expect(hitBy(ev('milestone.changed'))).toEqual(set('milestones', 'milestonesPage', 'forecast', 'overview', 'schedules'));
+    expect(hitBy(ev('milestone.changed'))).toEqual(
+      set('milestones', 'milestonesPage', 'forecast', 'overview', 'schedules'),
+    );
   });
 
   it('activity.added hits the task detail, activity, metrics and timeline, no task list', () => {

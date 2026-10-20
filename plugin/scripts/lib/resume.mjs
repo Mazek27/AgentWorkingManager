@@ -1,15 +1,42 @@
 // Pure logic of the /awm:awm-resume skill: which files to open, the next step, the newest task of the AWM session state
 // and the Markdown digest. The only I/O is the read of the session-state folder in latestSessionTask. No side effects
 // on import.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Caps of the digest: files opened / listed, commits shown, lines per commit, and the text lengths. */
-export const LIMITS = { files: 15, filesListed: 50, commits: 10, commitLines: 40, taskNotes: 2000, noteEntries: 10, noteEntry: 600, subtaskNote: 400 };
+export const LIMITS = {
+  files: 15,
+  filesListed: 50,
+  commits: 10,
+  commitLines: 40,
+  taskNotes: 2000,
+  noteEntries: 10,
+  noteEntry: 600,
+  subtaskNote: 400,
+};
 
 /** Files bigger than this are not opened. */
 const MAX_FILE_BYTES = 256 * 1024;
-const BINARY_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'ico', 'webp', 'pdf', 'zip', 'gz', 'tgz', 'woff', 'woff2', 'ttf', 'exe', 'dll', 'db', 'sqlite']);
+const BINARY_EXT = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'ico',
+  'webp',
+  'pdf',
+  'zip',
+  'gz',
+  'tgz',
+  'woff',
+  'woff2',
+  'ttf',
+  'exe',
+  'dll',
+  'db',
+  'sqlite',
+]);
 const LOCK_NAMES = new Set(['pnpm-lock.yaml', 'package-lock.json']);
 
 /** `text` cut to `max` chars, ending in an ellipsis when it was cut. */
@@ -137,7 +164,8 @@ function subtasksSection(task) {
   const done = subtasks.filter((s) => s.status === 'done').length;
   const lines = [`## Subtasks (${done}/${subtasks.length})`];
   for (const s of subtasks) {
-    const note = typeof s.notes === 'string' && s.notes.trim() !== '' ? ` — ${clip(oneLine(s.notes), LIMITS.subtaskNote)}` : '';
+    const note =
+      typeof s.notes === 'string' && s.notes.trim() !== '' ? ` — ${clip(oneLine(s.notes), LIMITS.subtaskNote)}` : '';
     lines.push(`- [${MARK[s.status] ?? ' '}] ${oneLine(s.title)} #${s.id}${note}`);
   }
   const next = nextStep(subtasks);
@@ -202,7 +230,10 @@ export function renderResume(d) {
     ? `${task.assignedAgent.name} (${task.assignedAgent.staleAt || task.orphaned ? 'stale' : 'live'})`
     : 'unassigned';
   const out = [`# Resume #${task.id} '${oneLine(task.title)}' [${task.status}]`];
-  if (d.picked) out.push(`Picked from session state (last updated ${d.picked.updatedAt}; agent ${d.picked.agentName ?? 'unknown'}): confirm with the user.`);
+  if (d.picked)
+    out.push(
+      `Picked from session state (last updated ${d.picked.updatedAt}; agent ${d.picked.agentName ?? 'unknown'}): confirm with the user.`,
+    );
   out.push(`Holder: ${holder}`);
   out.push(...handoffSection(task.summary));
   out.push(...subtasksSection(task));

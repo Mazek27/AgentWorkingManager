@@ -1,12 +1,16 @@
-import { useState, type FormEvent } from 'react';
 import type { Links } from '@awm/shared';
+import { type FormEvent, useState } from 'react';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/Label';
 import { Textarea } from '@/components/ui/Textarea';
-import { parseLinkInput, type LinkInput } from '@/lib/links/links';
+import { type LinkInput, parseLinkInput } from '@/lib/links/links';
 
-const BUTTON_LABEL: Record<keyof Links | 'all', string> = { all: 'Add links', files: 'Add files', commits: 'Add commits' };
+const BUTTON_LABEL: Record<keyof Links | 'all', string> = {
+  all: 'Add links',
+  files: 'Add files',
+  commits: 'Add commits',
+};
 
 /**
  * "Add links" button that opens a files / commits form (one per line); the SHAs are checked before submit. With `kind`
@@ -35,7 +39,8 @@ export function AddLinksForm({
   const [pending, setPending] = useState(false);
   const showPrs = withPrs && kind !== 'files';
   const parsed = parseLinkInput(files, commits, showPrs ? prs : '');
-  const empty = !!parsed.links && parsed.links.files.length + parsed.links.commits.length + parsed.links.prs.length === 0;
+  const empty =
+    !!parsed.links && parsed.links.files.length + parsed.links.commits.length + parsed.links.prs.length === 0;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -69,7 +74,14 @@ export function AddLinksForm({
       {kind !== 'commits' && (
         <div>
           <Label htmlFor={`${idPrefix}-files`}>Files (one path per line, repo-relative)</Label>
-          <Textarea id={`${idPrefix}-files`} className="font-mono" rows={3} value={files} autoFocus onChange={(e) => setFiles(e.target.value)} />
+          <Textarea
+            id={`${idPrefix}-files`}
+            className="font-mono"
+            rows={3}
+            value={files}
+            autoFocus
+            onChange={(e) => setFiles(e.target.value)}
+          />
         </div>
       )}
       {kind !== 'files' && (
@@ -88,7 +100,13 @@ export function AddLinksForm({
       {showPrs && (
         <div>
           <Label htmlFor={`${idPrefix}-prs`}>Pull requests (one URL per line)</Label>
-          <Textarea id={`${idPrefix}-prs`} className="font-mono" rows={2} value={prs} onChange={(e) => setPrs(e.target.value)} />
+          <Textarea
+            id={`${idPrefix}-prs`}
+            className="font-mono"
+            rows={2}
+            value={prs}
+            onChange={(e) => setPrs(e.target.value)}
+          />
         </div>
       )}
       <MutationError error={error} />

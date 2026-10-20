@@ -9,11 +9,11 @@ import {
   DEFAULT_BASE_BRANCH,
   DEFAULT_DISALLOWED_TOOLS,
   DEFAULT_MAX_TURNS,
+  DEFAULT_SANDBOX_IMAGE,
   PERMISSION_MODES,
   type PermissionMode,
   PR_MODES,
   type PrMode,
-  DEFAULT_SANDBOX_IMAGE,
   SANDBOX_MODES,
   type SandboxMode,
   type WorkerOptions,
@@ -137,9 +137,12 @@ function str(src: Source | undefined): string | undefined {
 function int(src: Source | undefined, fallback: number, min: number, max = Number.MAX_SAFE_INTEGER): number {
   if (!src) return fallback;
   const raw = src.value;
-  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+\s*$/.test(raw) ? Number(raw) : Number.NaN;
+  const n =
+    typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+\s*$/.test(raw) ? Number(raw) : Number.NaN;
   if (!Number.isInteger(n) || n < min || n > max) {
-    usage(`${src.from} must be an integer ${max === Number.MAX_SAFE_INTEGER ? `>= ${min}` : `${min}..${max}`} (got ${JSON.stringify(raw)})`);
+    usage(
+      `${src.from} must be an integer ${max === Number.MAX_SAFE_INTEGER ? `>= ${min}` : `${min}..${max}`} (got ${JSON.stringify(raw)})`,
+    );
   }
   return n;
 }
@@ -155,7 +158,8 @@ function positiveNumber(src: Source | undefined): number | undefined {
 function oneOf<T extends string>(src: Source | undefined, allowed: readonly T[], fallback: T): T {
   const v = str(src);
   if (v === undefined) return fallback;
-  if (!(allowed as readonly string[]).includes(v)) usage(`${src!.from} must be one of ${allowed.join(', ')} (got "${v}")`);
+  if (!(allowed as readonly string[]).includes(v))
+    usage(`${src!.from} must be one of ${allowed.join(', ')} (got "${v}")`);
   return v as T;
 }
 
@@ -165,7 +169,8 @@ function list(src: Source | undefined, fallback: readonly string[]): string[] {
   const raw = src.value;
   let items: string[];
   if (typeof raw === 'string') items = raw.split(',');
-  else if (Array.isArray(raw) && raw.every((x) => typeof x === 'string')) items = raw.flatMap((x: string) => x.split(','));
+  else if (Array.isArray(raw) && raw.every((x) => typeof x === 'string'))
+    items = raw.flatMap((x: string) => x.split(','));
   else usage(`${src.from} must be a comma list or an array of strings`);
   return [...new Set(items.map((x) => x.trim()).filter(Boolean))];
 }
@@ -183,7 +188,9 @@ export function parseWorkerOptions(
   const settings = workerSettings(repoSettings);
   const p = (key: SettingKey) => pick(key, flags, settings, env);
   const topProject =
-    repoSettings && typeof repoSettings === 'object' && typeof (repoSettings as Record<string, unknown>).project === 'string'
+    repoSettings &&
+    typeof repoSettings === 'object' &&
+    typeof (repoSettings as Record<string, unknown>).project === 'string'
       ? ((repoSettings as Record<string, unknown>).project as string).trim() || undefined
       : undefined;
   const root = path.resolve(cwd, str(p('root')) ?? '.');

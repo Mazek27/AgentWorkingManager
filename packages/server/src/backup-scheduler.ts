@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type Database from 'better-sqlite3';
 import {
   type BackupCopyResult,
   type BackupLastRun,
@@ -10,8 +9,9 @@ import {
   isValidTimeZone,
   nextCronRun,
 } from '@awm/shared';
-import { backupDb, backupDir, defaultBackupPath, uniquePath } from './db/maintenance.js';
+import type Database from 'better-sqlite3';
 import { createBackupCopy } from './backup-copy.js';
+import { backupDb, backupDir, defaultBackupPath, uniquePath } from './db/maintenance.js';
 import { claimDueAt, processHolderId, seedDueAt } from './leader.js';
 import { logger } from './log.js';
 
@@ -78,7 +78,10 @@ function nonNegativeInt(name: string, value: string | undefined, fallback: numbe
 }
 
 /** Config from `AWM_BACKUP_CRON`, `AWM_BACKUP_TZ`, `AWM_BACKUP_KEEP`, `AWM_BACKUP_MAX_AGE_DAYS`. Invalid values warn and use the default. */
-export function parseBackupEnv(env: NodeJS.ProcessEnv = process.env, warn: (m: string) => void = (m) => log().warn(m, LOG_FIELDS)): BackupConfig {
+export function parseBackupEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  warn: (m: string) => void = (m) => log().warn(m, LOG_FIELDS),
+): BackupConfig {
   const rawCron = env.AWM_BACKUP_CRON?.trim();
   let enabled = true;
   let cron = DEFAULT_BACKUP_CRON;
@@ -102,7 +105,12 @@ export function parseBackupEnv(env: NodeJS.ProcessEnv = process.env, warn: (m: s
     cron,
     timeZone,
     keep: nonNegativeInt('AWM_BACKUP_KEEP', env.AWM_BACKUP_KEEP, DEFAULT_BACKUP_KEEP, warn),
-    maxAgeDays: nonNegativeInt('AWM_BACKUP_MAX_AGE_DAYS', env.AWM_BACKUP_MAX_AGE_DAYS, DEFAULT_BACKUP_MAX_AGE_DAYS, warn),
+    maxAgeDays: nonNegativeInt(
+      'AWM_BACKUP_MAX_AGE_DAYS',
+      env.AWM_BACKUP_MAX_AGE_DAYS,
+      DEFAULT_BACKUP_MAX_AGE_DAYS,
+      warn,
+    ),
   };
 }
 
@@ -138,7 +146,11 @@ const DAY_MS = 86_400_000;
  * the newest `keep` stay (`0` = all) and files older than `maxAgeDays` (`0` = never) go, but the newest file of a group
  * is never deleted. `awm-pre-import-*`, `awm-pre-restore-*` and every other file are untouched. Returns the deleted names.
  */
-export function applyRetention(dir: string, opts: { keep: number; maxAgeDays: number }, nowMs: number = Date.now()): string[] {
+export function applyRetention(
+  dir: string,
+  opts: { keep: number; maxAgeDays: number },
+  nowMs: number = Date.now(),
+): string[] {
   if (!existsSync(dir)) return [];
   const names = readdirSync(dir);
   const pruned: string[] = [];
@@ -149,9 +161,7 @@ export function applyRetention(dir: string, opts: { keep: number; maxAgeDays: nu
       if (!m) continue;
       try {
         files.push({ name, stamp: m[1]!, mtimeMs: statSync(join(dir, name)).mtimeMs });
-      } catch {
-        continue;
-      }
+      } catch {}
     }
     files.sort((a, b) => (a.stamp === b.stamp ? b.mtimeMs - a.mtimeMs : a.stamp < b.stamp ? 1 : -1));
     files.forEach((f, i) => {
@@ -262,7 +272,14 @@ export async function runBackup(
   const clock = opts.now ?? Date.now;
   const started = clock();
   const dir = backupDir(dbPath, opts.env);
-  const state: BackupLastRun = { lastRunAt: new Date(started).toISOString(), ok: true, file: '', bytes: 0, durationMs: 0, pruned: [] };
+  const state: BackupLastRun = {
+    lastRunAt: new Date(started).toISOString(),
+    ok: true,
+    file: '',
+    bytes: 0,
+    durationMs: 0,
+    pruned: [],
+  };
   let file = '';
   try {
     const out = uniquePath(defaultBackupPath(dbPath, new Date(started), opts.env));
@@ -334,7 +351,12 @@ export function startBackupScheduler(
   const holder = opts.holder ?? processHolderId();
   const next = (): string | null => nextCronRun(cfg.cron, new Date(clock()), cfg.timeZone)?.toISOString() ?? null;
   const checkFailed = (err: unknown) => log().error('backup due check failed', { ...LOG_FIELDS, err });
-  const copy = opts.copy ?? createBackupCopy(opts.env ?? process.env, { prune: (d) => applyRetention(d, cfg, clock()), warn: (m) => log().warn(m, LOG_FIELDS) });
+  const copy =
+    opts.copy ??
+    createBackupCopy(opts.env ?? process.env, {
+      prune: (d) => applyRetention(d, cfg, clock()),
+      warn: (m) => log().warn(m, LOG_FIELDS),
+    });
   let running = false;
   let stopped = false;
 
@@ -389,14 +411,25 @@ export function startBackupScheduler(
 const clipText = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /** Activity row of a finished run (CONTRACT "Scheduled backups"): `backup.completed` or `backup.failed` plus its payload. */
-export function backupActivity(r: BackupLastRun): { type: 'backup.completed' | 'backup.failed'; payload: Record<string, unknown> } {
+export function backupActivity(r: BackupLastRun): {
+  type: 'backup.completed' | 'backup.failed';
+  payload: Record<string, unknown>;
+} {
   if (r.ok) {
-    const payload: Record<string, unknown> = { file: r.file, bytes: r.bytes, durationMs: r.durationMs, pruned: r.pruned.length };
+    const payload: Record<string, unknown> = {
+      file: r.file,
+      bytes: r.bytes,
+      durationMs: r.durationMs,
+      pruned: r.pruned.length,
+    };
     if (r.copy?.ok && r.copy.target) payload.copied = clipText(r.copy.target, 200);
     if (r.stage === 'retention' && r.error) payload.retentionError = clipText(r.error, 500);
     return { type: 'backup.completed', payload };
   }
-  const payload: Record<string, unknown> = { stage: r.stage ?? 'backup', error: clipText(r.error ?? 'unknown error', 500) };
+  const payload: Record<string, unknown> = {
+    stage: r.stage ?? 'backup',
+    error: clipText(r.error ?? 'unknown error', 500),
+  };
   if (r.file) payload.file = r.file;
   if (r.copy && !r.copy.ok && r.copy.target) payload.copyTarget = clipText(r.copy.target, 200);
   return { type: 'backup.failed', payload };

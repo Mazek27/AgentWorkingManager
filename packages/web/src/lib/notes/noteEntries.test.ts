@@ -1,12 +1,12 @@
-import { describe, expect, it } from 'vitest';
 import type { NoteEntriesPage, NoteEntry } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import {
-  TASK_ENTRIES_FIRST_PAGE,
   entriesOldestFirst,
   entriesTotal,
   nextNoteEntriesParam,
   noteEntriesQuery,
   olderEntriesLabel,
+  TASK_ENTRIES_FIRST_PAGE,
 } from './noteEntries';
 
 const e = (id: string) => ({ id }) as NoteEntry;
@@ -21,7 +21,10 @@ describe('note entry paging', () => {
 
   it('continues from the oldest loaded entry until the total is loaded', () => {
     expect(nextNoteEntriesParam([page(['e5', 'e4'], 5)], 2)).toEqual({ beforeId: 'e4', limit: 2 });
-    expect(nextNoteEntriesParam([page(['e5', 'e4'], 5), page(['e3', 'e2'], 5)], 2)).toEqual({ beforeId: 'e2', limit: 2 });
+    expect(nextNoteEntriesParam([page(['e5', 'e4'], 5), page(['e3', 'e2'], 5)], 2)).toEqual({
+      beforeId: 'e2',
+      limit: 2,
+    });
     expect(nextNoteEntriesParam([page(['e5', 'e4'], 5), page(['e3', 'e2'], 5), page(['e1'], 5)], 2)).toBeUndefined();
     expect(nextNoteEntriesParam([page([], 0)])).toBeUndefined();
     expect(nextNoteEntriesParam([])).toBeUndefined();

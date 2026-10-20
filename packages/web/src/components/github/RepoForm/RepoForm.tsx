@@ -1,13 +1,13 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import { effectiveGithubRepo, type Project } from '@awm/shared';
+import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { useUpdateProject } from '@/api/queries';
-import { parseRepoInput } from '@/lib/links/github';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { Tip } from '@/components/ui/Tooltip';
+import { parseRepoInput } from '@/lib/links/github';
 
 export interface RepoFormProps {
   project: Project;
@@ -26,7 +26,8 @@ export function RepoForm({ project, onDone, allowClear = false }: RepoFormProps)
   const [value, setValue] = useState(project.githubRepo ?? effectiveGithubRepo(project) ?? '');
   const repo = parseRepoInput(value);
   const unchanged = repo !== null && repo === project.githubRepo;
-  const save = (githubRepo: string | null) => update.mutate({ id: project.id, patch: { githubRepo } }, { onSuccess: () => onDone?.() });
+  const save = (githubRepo: string | null) =>
+    update.mutate({ id: project.id, patch: { githubRepo } }, { onSuccess: () => onDone?.() });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -61,7 +62,9 @@ export function RepoForm({ project, onDone, allowClear = false }: RepoFormProps)
         )}
         {onDone && <Button onClick={onDone}>Cancel</Button>}
       </div>
-      {value.trim() !== '' && !repo && <p className="text-xs text-red-text">Expected owner/repo (or a github.com URL).</p>}
+      {value.trim() !== '' && !repo && (
+        <p className="text-xs text-red-text">Expected owner/repo (or a github.com URL).</p>
+      )}
       <MutationError error={update.error} size="xs" />
     </form>
   );

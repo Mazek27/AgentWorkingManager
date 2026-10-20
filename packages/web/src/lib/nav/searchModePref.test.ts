@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEARCH_MODE_KEY, readSearchMode, writeSearchMode, type SearchModeStorage } from './searchModePref';
+import { readSearchMode, SEARCH_MODE_KEY, type SearchModeStorage, writeSearchMode } from './searchModePref';
 
 const fake = (initial?: string): SearchModeStorage & { value: string | null } => {
   const s = {

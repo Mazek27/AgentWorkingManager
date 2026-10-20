@@ -42,7 +42,8 @@ export interface Histogram {
   observe(value: number, labels?: Labels): void;
 }
 
-const labelKey = (labels?: Labels): string => JSON.stringify(Object.entries(labels ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
+const labelKey = (labels?: Labels): string =>
+  JSON.stringify(Object.entries(labels ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 export class MetricsRegistry {
   private readonly metrics: Metric[] = [];

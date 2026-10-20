@@ -1,24 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_PROJECT_GATES,
+  effectiveGithubRepo,
+  formatGithubRef,
   GITHUB_BODY_MAX,
   GITHUB_TITLE_MAX,
   GithubRepoSchema,
-  TaskDetailSchema,
-  effectiveGithubRepo,
-  formatGithubRef,
   githubRepoFromUrl,
+  ProjectSchema,
+  PrStatusSchema,
   parseExternalRef,
   parsePrUrl,
-  PrStatusSchema,
-  ProjectSchema,
   RefreshPrsInput,
   type ServerEvent,
+  TaskDetailSchema,
 } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError, UpstreamError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { GitHubError, type GhIssue, type GitHubClient } from '../github/client.js';
+import { type GhIssue, type GitHubClient, GitHubError } from '../github/client.js';
 import { exportBody } from './github.js';
 import { createServices, type Services } from './index.js';
 
@@ -103,7 +103,8 @@ afterEach(() => sqlite.close());
 const project = (githubRepo: string | null = 'octo/demo') =>
   svc.projects.create({ name: `p-${Math.random()}`, ...(githubRepo ? { githubRepo } : {}) });
 
-const activityOf = (taskId: string) => svc.activity.listForTask(taskId).map((a) => ({ type: a.type, payload: a.payload }));
+const activityOf = (taskId: string) =>
+  svc.activity.listForTask(taskId).map((a) => ({ type: a.type, payload: a.payload }));
 
 describe('shared GitHub helpers', () => {
   it('formatGithubRef / parseExternalRef round-trip; unknown formats are null', () => {
@@ -115,13 +116,22 @@ describe('shared GitHub helpers', () => {
       number: 123,
       url: 'https://github.com/octo/demo/issues/123',
     });
-    for (const bad of [null, '', 'jira:ABC-1', 'github:octo#1', 'github:octo/demo#0', 'github:octo/demo/x#1', 'github:octo/demo#1a']) {
+    for (const bad of [
+      null,
+      '',
+      'jira:ABC-1',
+      'github:octo#1',
+      'github:octo/demo#0',
+      'github:octo/demo/x#1',
+      'github:octo/demo#1a',
+    ]) {
       expect(parseExternalRef(bad)).toBeNull();
     }
   });
 
   it('GithubRepoSchema accepts owner/repo and rejects urls and extra slashes', () => {
-    for (const ok of ['octo/demo', 'a/b', 'my-org/repo.name_1']) expect(GithubRepoSchema.safeParse(ok).success).toBe(true);
+    for (const ok of ['octo/demo', 'a/b', 'my-org/repo.name_1'])
+      expect(GithubRepoSchema.safeParse(ok).success).toBe(true);
     for (const bad of ['https://github.com/o/r', 'o/r/x', 'o', '/r', '-o/r', 'o/..', 'o r/x']) {
       expect(GithubRepoSchema.safeParse(bad).success).toBe(false);
     }
@@ -187,7 +197,9 @@ describe('shared GitHub helpers', () => {
     expect(ProjectSchema.parse(older).prMergeAction).toBe('none');
     expect(ProjectSchema.safeParse({ ...older, prMergeAction: 'merge' }).success).toBe(false);
     expect(RefreshPrsInput.parse({})).toEqual({});
-    expect(RefreshPrsInput.parse({ url: ' https://github.com/o/r/pull/1 ' })).toEqual({ url: 'https://github.com/o/r/pull/1' });
+    expect(RefreshPrsInput.parse({ url: ' https://github.com/o/r/pull/1 ' })).toEqual({
+      url: 'https://github.com/o/r/pull/1',
+    });
     const row = {
       url: 'https://github.com/o/r/pull/1',
       repo: 'o/r',
@@ -211,7 +223,10 @@ describe('projects.githubRepo', () => {
     expect(p.githubRepo).toBeNull();
     events.length = 0;
     expect(svc.projects.update(p.id, { githubRepo: 'octo/demo' }).githubRepo).toBe('octo/demo');
-    expect(svc.activity.listForProject(p.id)[0]).toMatchObject({ type: 'project.updated', payload: { changed: ['githubRepo'] } });
+    expect(svc.activity.listForProject(p.id)[0]).toMatchObject({
+      type: 'project.updated',
+      payload: { changed: ['githubRepo'] },
+    });
     expect(events.some((e) => e.type === 'project.changed')).toBe(true);
     expect(svc.projects.update(p.id, { githubRepo: null }).githubRepo).toBeNull();
   });
@@ -251,10 +266,26 @@ describe('github.importIssues', () => {
     expect(res.errors).toEqual([]);
     expect(res.created.map((c) => c.number)).toEqual([1, 2]);
     const [t1, t2] = res.created.map((c) => TaskDetailSchema.parse(svc.tasks.get(c.taskId)));
-    expect(t1).toMatchObject({ title: 'Issue 1', description: 'Body 1', status: 'todo', externalRef: 'github:octo/demo#1', assignedAgentId: null });
+    expect(t1).toMatchObject({
+      title: 'Issue 1',
+      description: 'Body 1',
+      status: 'todo',
+      externalRef: 'github:octo/demo#1',
+      assignedAgentId: null,
+    });
     expect(t2).toMatchObject({ status: 'done', description: null, externalRef: 'github:octo/demo#2' });
     expect(activityOf(t1!.id)).toEqual([
-      { type: 'task.created', payload: { title: 'Issue 1', key: expect.any(String), subtaskCount: 0, status: 'todo', priority: 'p2', externalRef: 'github:octo/demo#1' } },
+      {
+        type: 'task.created',
+        payload: {
+          title: 'Issue 1',
+          key: expect.any(String),
+          subtaskCount: 0,
+          status: 'todo',
+          priority: 'p2',
+          externalRef: 'github:octo/demo#1',
+        },
+      },
     ]);
     const changed = events.filter((e) => e.type === 'task.changed').map((e) => e.taskId);
     expect(changed).toEqual(expect.arrayContaining([t1!.id, t2!.id]));
@@ -272,7 +303,9 @@ describe('github.importIssues', () => {
     expect(t1!.status).toBe('todo');
     expect(t2!.status).toBe('done');
     // the gate still holds for a normal agent transition
-    await expect(Promise.resolve().then(() => svc.tasks.update(t1!.id, { status: 'done' }, { agentId: agent.agent.id }))).rejects.toBeInstanceOf(ConflictError);
+    await expect(
+      Promise.resolve().then(() => svc.tasks.update(t1!.id, { status: 'done' }, { agentId: agent.agent.id })),
+    ).rejects.toBeInstanceOf(ConflictError);
   });
 
   it('skips already linked issues (idempotent re-import) without refreshing them', async () => {
@@ -319,7 +352,10 @@ describe('github.importIssues', () => {
     const p = project();
     gh.add(1);
     gh.state.fail = new GitHubError('GitHub token rejected', 'auth');
-    await expect(svc.github.importIssues(p.id, { numbers: [1] })).rejects.toMatchObject({ status: 502, message: 'GitHub token rejected' });
+    await expect(svc.github.importIssues(p.id, { numbers: [1] })).rejects.toMatchObject({
+      status: 502,
+      message: 'GitHub token rejected',
+    });
     gh.state.fail = new GitHubError('not configured', 'not_configured', 503);
     const err = await svc.github.importIssues(p.id, {}).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(UpstreamError);
@@ -379,7 +415,9 @@ describe('github.exportTask', () => {
   });
 
   it('exportBody without description, subtasks or commits is just the footer', () => {
-    expect(exportBody({ id: 'T1', description: null, subtasks: [], commits: [] })).toBe('---\nExported from AWM [awm:T1]');
+    expect(exportBody({ id: 'T1', description: null, subtasks: [], commits: [] })).toBe(
+      '---\nExported from AWM [awm:T1]',
+    );
   });
 
   it('rejects a linked task without calling GitHub; 404 / 409 without repo', async () => {

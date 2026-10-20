@@ -1,1 +1,1 @@
-export { MilestonesAtRisk, MILESTONES_AT_RISK_ANCHOR } from './MilestonesAtRisk';
+export { MILESTONES_AT_RISK_ANCHOR, MilestonesAtRisk } from './MilestonesAtRisk';

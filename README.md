@@ -832,6 +832,8 @@ docker compose -p agentworkingmanager logs --no-log-prefix awm-blue | jq -c 'sel
 ```bash
 pnpm test        # server + plugin tests (vitest)
 pnpm typecheck   # tsc in all packages
+pnpm lint        # Biome check, read-only; exits non-zero on any finding (the merge gate, no CI)
+pnpm format      # Biome: formatting, safe fixes and import order (writes files)
 pnpm build       # shared -> server -> web (sequential)
 pnpm e2e         # build, then Playwright browser tests (Chromium) against a throwaway server
 ```

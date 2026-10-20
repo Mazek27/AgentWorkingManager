@@ -1,6 +1,6 @@
-import { QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query';
-import { describe, expect, it } from 'vitest';
 import type { ServerEvent } from '@awm/shared';
+import { QueryClient, type QueryKey, QueryObserver } from '@tanstack/react-query';
+import { describe, expect, it } from 'vitest';
 import { createInvalidationBatcher } from './invalidate';
 import { keys } from './keys';
 
@@ -9,7 +9,8 @@ import { keys } from './keys';
 // The In review column is left out (it loads only with the review gate or tasks in review). Each distinct key is one
 // request when invalidated, so the number of refetches per event is the "requests per event" of the Board.
 const P = 'p';
-const column = (status: 'todo' | 'in_progress' | 'blocked' | 'done') => keys.taskPages(P, { status: [status], sort: 'position', limit: 50 });
+const column = (status: 'todo' | 'in_progress' | 'blocked' | 'done') =>
+  keys.taskPages(P, { status: [status], sort: 'position', limit: 50 });
 const BOARD_QUERIES: QueryKey[] = [
   // AppShell
   keys.projects(),
@@ -68,7 +69,16 @@ describe('Board refetches per live event', () => {
     const fetched = await refetchedBy({ type: 'task.changed', projectId: P, taskId: 't' });
     expect(fetched).toHaveLength(11);
     // Not refetched: me, notifications, views, the agent lists, workers, the open questions.
-    for (const key of [[...keys.questions(P), 'open'], keys.me(), keys.notificationUnreadCount(), keys.notificationToasts(), keys.views(P), keys.agents(), keys.agentsFor(P), keys.workers(P, false)]) {
+    for (const key of [
+      [...keys.questions(P), 'open'],
+      keys.me(),
+      keys.notificationUnreadCount(),
+      keys.notificationToasts(),
+      keys.views(P),
+      keys.agents(),
+      keys.agentsFor(P),
+      keys.workers(P, false),
+    ]) {
       expect(fetched).not.toContain(JSON.stringify(key));
     }
   });
@@ -77,11 +87,18 @@ describe('Board refetches per live event', () => {
     const fetched = await refetchedBy({ type: 'task.changed', projectId: P, taskId: 't', status: 'todo' });
     expect(fetched).toHaveLength(8);
     expect(fetched).toContain(JSON.stringify(column('todo')));
-    for (const status of ['in_progress', 'blocked', 'done'] as const) expect(fetched).not.toContain(JSON.stringify(column(status)));
+    for (const status of ['in_progress', 'blocked', 'done'] as const)
+      expect(fetched).not.toContain(JSON.stringify(column(status)));
   });
 
   it('task.changed of a move (status + from) refetches the two columns it touches: 9', async () => {
-    const fetched = await refetchedBy({ type: 'task.changed', projectId: P, taskId: 't', status: 'done', from: 'in_progress' });
+    const fetched = await refetchedBy({
+      type: 'task.changed',
+      projectId: P,
+      taskId: 't',
+      status: 'done',
+      from: 'in_progress',
+    });
     expect(fetched).toHaveLength(9);
     const columns = fetched.filter((k) => k.startsWith('["task-pages"'));
     expect(columns.sort()).toEqual([column('in_progress'), column('done')].map((k) => JSON.stringify(k)).sort());
@@ -123,7 +140,18 @@ describe('Board refetches per live event', () => {
 
   it('subtask.changed refetches the 4 column pages, overview and trash only: 6 (before: 7, with the index)', async () => {
     const fetched = await refetchedBy({ type: 'subtask.changed', projectId: P, taskId: 't', subtaskId: 's' });
-    expect(fetched.sort()).toEqual([...[column('todo'), column('in_progress'), column('blocked'), column('done'), keys.overview(), keys.trash(P)].map((k) => JSON.stringify(k))].sort());
+    expect(fetched.sort()).toEqual(
+      [
+        ...[
+          column('todo'),
+          column('in_progress'),
+          column('blocked'),
+          column('done'),
+          keys.overview(),
+          keys.trash(P),
+        ].map((k) => JSON.stringify(k)),
+      ].sort(),
+    );
   });
 
   it('agent.changed (a heartbeat) refetches the 2 agent lists only: 2 (before: 9, with the 4 column pages, the index, the overview and the workers)', async () => {

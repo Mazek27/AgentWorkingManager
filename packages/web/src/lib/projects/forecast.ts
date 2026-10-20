@@ -72,7 +72,8 @@ export function burnDownGeometry(f: MilestoneForecast, size: ChartSize = CHART_S
   const x = (date: string) => pad.l + ((dayIndex(date) - startIdx) / span) * innerW;
   const y = (value: number) => pad.t + innerH - (value / yMax) * innerH;
   const fmt = (n: number) => Math.round(n * 10) / 10;
-  const line = (pts: Array<{ date: string; open: number }>) => pts.map((p) => `${fmt(x(p.date))},${fmt(y(p.open))}`).join(' ');
+  const line = (pts: Array<{ date: string; open: number }>) =>
+    pts.map((p) => `${fmt(x(p.date))},${fmt(y(p.open))}`).join(' ');
   const last = f.points[f.points.length - 1]!;
   const etaInRange = f.etaDate !== null && f.etaDate >= first && f.etaDate <= endDate;
   const ticks = yMax <= 4 ? Array.from({ length: yMax + 1 }, (_, i) => i) : [0, Math.round(yMax / 2), yMax];

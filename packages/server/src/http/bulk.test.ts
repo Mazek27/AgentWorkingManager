@@ -1,6 +1,6 @@
+import type { TaskDetail } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { TaskDetail } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -15,7 +15,13 @@ beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus);
-  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  app = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   close = () => sqlite.close();
 });
 
@@ -33,12 +39,17 @@ describe('REST bulk update / delete and clone', () => {
     const p = services.projects.create({ name: 'demo' });
     const a = services.tasks.create({ projectId: p.id, title: 'A' });
     const b = services.tasks.create({ projectId: p.id, title: 'B' });
-    const ok = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [a.id, b.id], patch: { status: 'blocked' } });
+    const ok = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', {
+      ids: [a.id, b.id],
+      patch: { status: 'blocked' },
+    });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ changed: [a.id, b.id] });
     expect(services.tasks.mustGet(b.id).status).toBe('blocked');
     expect((await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [a.id], patch: {} })).status).toBe(400);
-    expect((await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: ['nope'], patch: { priority: 'p0' } })).status).toBe(404);
+    expect(
+      (await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: ['nope'], patch: { priority: 'p0' } })).status,
+    ).toBe(404);
   });
 
   it('PATCH bulk sets / clears dueDate; an invalid date is 400', async () => {
@@ -74,7 +85,12 @@ describe('REST bulk update / delete and clone', () => {
 
   it('custom fields over REST: create 409 for a missing required field, PATCH / bulk merge values, fields filter 200 / 400', async () => {
     const p = services.projects.create({ name: 'demo' });
-    const sev = services.fields.create(p.id, { name: 'Severity', type: 'choice', options: [{ name: 'low' }, { name: 'high' }], required: true });
+    const sev = services.fields.create(p.id, {
+      name: 'Severity',
+      type: 'choice',
+      options: [{ name: 'low' }, { name: 'high' }],
+      required: true,
+    });
     const pts = services.fields.create(p.id, { name: 'Points', type: 'number', inList: true });
     const [low, high] = sev.options.map((o) => o.id);
     const missing = await req('/api/tasks', 'POST', { projectId: p.id, title: 'A' });
@@ -89,9 +105,15 @@ describe('REST bulk update / delete and clone', () => {
     expect((await req(`/api/tasks/${a.id}`, 'PATCH', { fields: { points: 'x' } })).status).toBe(400);
     expect((await req(`/api/tasks/${a.id}`, 'PATCH', { fields: { severity: 'mid' } })).status).toBe(404);
     expect((await req(`/api/tasks/${a.id}`, 'PATCH', { fieldValues: { [sev.id]: null } })).status).toBe(409);
-    const bulk = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [a.id], patch: { fieldValues: { [sev.id]: high } } });
+    const bulk = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', {
+      ids: [a.id],
+      patch: { fieldValues: { [sev.id]: high } },
+    });
     expect(await bulk.json()).toEqual({ changed: [a.id] });
-    const list = await req(`/api/projects/${p.id}/tasks?fields=${encodeURIComponent(`${pts.id}:2..;${sev.id}:${high}`)}`, 'GET');
+    const list = await req(
+      `/api/projects/${p.id}/tasks?fields=${encodeURIComponent(`${pts.id}:2..;${sev.id}:${high}`)}`,
+      'GET',
+    );
     expect(list.status).toBe(200);
     // Lists carry the onCard / inList fields plus every choice / boolean field (swimlane grouping).
     expect(((await list.json()) as TaskDetail[]).map((t) => t.fields)).toEqual([{ [pts.id]: 3, [sev.id]: high }]);
@@ -104,14 +126,23 @@ describe('REST bulk update / delete and clone', () => {
     const epic = services.tasks.create({ projectId: p.id, title: 'Epic' });
     const a = services.tasks.create({ projectId: p.id, title: 'A' });
     const b = services.tasks.create({ projectId: p.id, title: 'B' });
-    const bad = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [a.id, epic.id, b.id], patch: { parentId: epic.id } });
+    const bad = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', {
+      ids: [a.id, epic.id, b.id],
+      patch: { parentId: epic.id },
+    });
     expect(bad.status).toBe(409);
     expect(services.tasks.mustGet(a.id).parentId).toBeNull();
-    const ok = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [a.id, b.id], patch: { parentId: epic.id } });
+    const ok = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', {
+      ids: [a.id, b.id],
+      patch: { parentId: epic.id },
+    });
     expect(ok.status).toBe(200);
     expect(services.tasks.mustGet(a.id).parentId).toBe(epic.id);
     expect(services.tasks.mustGet(b.id).parentId).toBe(epic.id);
-    const clear = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [a.id, b.id], patch: { parentId: null } });
+    const clear = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', {
+      ids: [a.id, b.id],
+      patch: { parentId: null },
+    });
     expect(clear.status).toBe(200);
     expect(services.tasks.mustGet(a.id).parentId).toBeNull();
   });

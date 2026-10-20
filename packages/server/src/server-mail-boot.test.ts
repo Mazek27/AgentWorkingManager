@@ -1,12 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetLogger } from './log.js';
 import { captureLogs } from './testing/log-capture.js';
 
 afterEach(() => resetLogger());
+
 import type { Meta } from '@awm/shared';
 import type { MailMessage } from './mail/transport.js';
 import { startServer } from './server.js';
@@ -31,7 +32,16 @@ const freePort = () =>
 const base = async () => {
   const dir = mkdtempSync(join(tmpdir(), 'awm-mail-boot-'));
   dirs.push(dir);
-  return { port: await freePort(), dbPath: join(dir, 'awm.db'), awmHome: dir, handleSignals: false, webhooks: false, noAuth: true, push: false, schedulerIntervalMs: 0 };
+  return {
+    port: await freePort(),
+    dbPath: join(dir, 'awm.db'),
+    awmHome: dir,
+    handleSignals: false,
+    webhooks: false,
+    noAuth: true,
+    push: false,
+    schedulerIntervalMs: 0,
+  };
 };
 
 const post = (url: string) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' } });

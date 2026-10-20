@@ -1,5 +1,5 @@
-import { renderToStaticMarkup } from 'react-dom/server';
 import type { GateCheck, ReviewRecord } from '@awm/shared';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ReviewVerdictChip } from './ReviewVerdictChip';
 

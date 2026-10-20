@@ -1,12 +1,18 @@
-import { describe, expect, it } from 'vitest';
 import type { Worker, WorkerCurrentRun } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { maxAttempts, runsByTask, silentMinutes } from './workers';
 
 const NOW = Date.parse('2026-10-13T12:00:00.000Z');
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
 
 describe('silentMinutes', () => {
-  const run = (over = {}) => ({ phase: 'agent' as const, phaseAt: ago(30), lastOutputAt: ago(2), outcome: null, ...over });
+  const run = (over = {}) => ({
+    phase: 'agent' as const,
+    phaseAt: ago(30),
+    lastOutputAt: ago(2),
+    outcome: null,
+    ...over,
+  });
   it('is null below the warn threshold, from lastOutputAt else phaseAt', () => {
     expect(silentMinutes(run(), NOW)).toBeNull();
     expect(silentMinutes(run({ lastOutputAt: ago(7) }), NOW)).toBe(7);

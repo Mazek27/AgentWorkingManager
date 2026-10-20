@@ -16,7 +16,12 @@ describe('TaskSection', () => {
 
   it('puts actions on the right of the heading row (header classes merge)', () => {
     const html = renderToStaticMarkup(
-      <TaskSection headingId="n" title="Notes" actions={<button type="button">Edit</button>} headerClassName="flex-nowrap gap-4">
+      <TaskSection
+        headingId="n"
+        title="Notes"
+        actions={<button type="button">Edit</button>}
+        headerClassName="flex-nowrap gap-4"
+      >
         <p>body</p>
       </TaskSection>,
     );

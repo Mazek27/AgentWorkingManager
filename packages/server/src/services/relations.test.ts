@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   LinkTasksInput,
   LinkTasksResultSchema,
   MAX_RELATIONS_PER_TASK,
-  TaskDetailSchema,
   type ServerEvent,
+  TaskDetailSchema,
 } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -74,7 +74,9 @@ describe('relations service: link', () => {
     backdate(a.id);
     backdate(b.id);
     link(a.id, { kind: 'duplicates', targets: [b.id] }, actor);
-    expect(relationActivity(a.id)).toEqual([{ added: [{ taskId: b.id, title: 'B', relation: 'duplicates' }], removed: [] }]);
+    expect(relationActivity(a.id)).toEqual([
+      { added: [{ taskId: b.id, title: 'B', relation: 'duplicates' }], removed: [] },
+    ]);
     expect(relationActivity(b.id)).toEqual([
       { added: [{ taskId: a.id, title: 'A', relation: 'duplicatedBy' }], removed: [], mirror: true },
     ]);
@@ -104,9 +106,15 @@ describe('relations service: link', () => {
     svc.tasks.delete(c.id);
     expect(() => link('nope', { kind: 'relates', targets: [b.id] })).toThrow(new NotFoundError('Task', 'nope'));
     expect(() => link(a.id, { kind: 'relates', targets: ['nope'] })).toThrow(new NotFoundError('Task', 'nope'));
-    expect(() => link(a.id, { kind: 'relates', targets: [c.id] })).toThrow(new NotFoundError('Task', c.id, DELETED_TASK_HINT));
-    expect(() => link(c.id, { kind: 'relates', targets: [a.id] })).toThrow(new NotFoundError('Task', c.id, DELETED_TASK_HINT));
-    expect(() => link(a.id, { kind: 'relates', targets: [a.id] })).toThrow(new ConflictError(`Task #${a.id} cannot be related to itself`));
+    expect(() => link(a.id, { kind: 'relates', targets: [c.id] })).toThrow(
+      new NotFoundError('Task', c.id, DELETED_TASK_HINT),
+    );
+    expect(() => link(c.id, { kind: 'relates', targets: [a.id] })).toThrow(
+      new NotFoundError('Task', c.id, DELETED_TASK_HINT),
+    );
+    expect(() => link(a.id, { kind: 'relates', targets: [a.id] })).toThrow(
+      new ConflictError(`Task #${a.id} cannot be related to itself`),
+    );
     expect(() => link(a.id, { kind: 'relates', targets: [b.id, foreign.id] })).toThrow(
       new ConflictError(`Task #${foreign.id} belongs to another project`),
     );
@@ -122,7 +130,9 @@ describe('relations service: link', () => {
     );
     link(c.id, { kind: 'duplicates', targets: [a.id] });
     expect(() => link(a.id, { kind: 'duplicates', targets: [c.id] })).toThrow(
-      new ConflictError(`#${a.id} and #${c.id} are already related (#${a.id} is duplicated by #${c.id}); unlink_tasks first`),
+      new ConflictError(
+        `#${a.id} and #${c.id} are already related (#${a.id} is duplicated by #${c.id}); unlink_tasks first`,
+      ),
     );
     expect(() => link(c.id, { kind: 'relates', targets: [a.id] })).toThrow(
       new ConflictError(`#${c.id} and #${a.id} are already related (#${c.id} duplicates #${a.id}); unlink_tasks first`),
@@ -189,7 +199,10 @@ describe('relations service: unlink, trash, clone, project list', () => {
     events.length = 0;
     const res = svc.relations.unlink(b.id, { targets: [a.id, c.id, b.id] });
     expect(res).toMatchObject({ taskId: b.id, relations: [], added: 0, removed: 1, closed: false });
-    expect(relationActivity(b.id)[0]).toEqual({ added: [], removed: [{ taskId: a.id, title: 'A', relation: 'duplicatedBy' }] });
+    expect(relationActivity(b.id)[0]).toEqual({
+      added: [],
+      removed: [{ taskId: a.id, title: 'A', relation: 'duplicatedBy' }],
+    });
     expect(relationActivity(a.id)[0]).toEqual({
       added: [],
       removed: [{ taskId: b.id, title: 'B', relation: 'duplicates' }],

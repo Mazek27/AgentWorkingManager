@@ -1,31 +1,32 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import Database from 'better-sqlite3';
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
-  TIME_TRAVEL_SUBTASK_FIELDS,
-  TIME_TRAVEL_TASK_FIELDS,
-  RESTORE_AFFECTED_TASKS_MAX,
-  TIME_TRAVEL_UNRECOVERABLE_MAX,
-  isDodStatus,
   type ActivityType,
   type CustomField,
   type FieldType,
   type FieldValue,
+  isDodStatus,
   type Links,
+  type Priority,
   type ProjectRestoredWebhookData,
-  type RestoreKindCounts,
+  RESTORE_AFFECTED_TASKS_MAX,
   type RestoreBoardResult,
+  type RestoreKindCounts,
   type RestoreLiveTask,
   type Status,
   type SubtaskStatus,
   type TaskLabelRef,
-  type Priority,
+  TIME_TRAVEL_SUBTASK_FIELDS,
+  TIME_TRAVEL_TASK_FIELDS,
+  TIME_TRAVEL_UNRECOVERABLE_MAX,
   type TimeTravelBoard,
   type TimeTravelSubtaskField,
   type TimeTravelTaskField,
   type TimeTravelUnrecoverable,
 } from '@awm/shared';
+import Database from 'better-sqlite3';
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import type { Db } from '../db/index.js';
 import { backupDb, backupDir, timestampForFile, uniquePath } from '../db/maintenance.js';
 import {
   activity,
@@ -39,29 +40,28 @@ import {
   taskLabels,
   tasks,
 } from '../db/schema.js';
-import type { Db } from '../db/index.js';
 import { ConflictError } from '../errors.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
-import type { FieldsService } from './fields.js';
-import type { MessagesService } from './messages.js';
 import type { ServiceContext } from './context.js';
-import { emitTaskChanged } from './task-events.js';
+import type { FieldsService } from './fields.js';
 import { diffLinks } from './links.js';
-import { REPLAY_MAX_AGE_MS } from './replay.js';
-import { undoData, type NoteVersionsService } from './note-versions.js';
+import type { MessagesService } from './messages.js';
+import { type NoteVersionsService, undoData } from './note-versions.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
-import { dependentIds } from './task-queries.js';
+import { REPLAY_MAX_AGE_MS } from './replay.js';
+import { emitTaskChanged } from './task-events.js';
 import {
   applyFieldChanges,
   decodeFieldValue,
+  type FieldChange,
   fieldDiffPayload,
   sameFieldValue,
   storedFieldValues,
-  type FieldChange,
 } from './task-fields.js';
+import { dependentIds } from './task-queries.js';
 import { dodOnStatusChange, dodSummary } from './tasks.js';
 
 // Time travel (CONTRACT "Time travel"): the board of a project at a past moment, rebuilt by undoing the activity
@@ -148,7 +148,16 @@ export const UNDO_TYPES = [
  * Fields a `task.updated` / `subtask.updated` row may carry in `before` (`labels` = the label ids, sorted). Not tracked
  * (planning metadata, CONTRACT "Time travel"): `estimate` and `sprintId`; their rows are skipped.
  */
-const UPDATED_TASK_FIELDS = ['title', 'description', 'notes', 'assignedAgentId', 'milestoneId', 'position', 'priority', 'labels'] as const;
+const UPDATED_TASK_FIELDS = [
+  'title',
+  'description',
+  'notes',
+  'assignedAgentId',
+  'milestoneId',
+  'position',
+  'priority',
+  'labels',
+] as const;
 const UPDATED_SUBTASK_FIELDS = ['title', 'notes', 'position'] as const;
 
 const sorted = (ids: Iterable<string>) => [...new Set(ids)].sort();
@@ -158,7 +167,10 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 const canonFields = (values: Record<string, FieldValue>): Record<string, FieldValue> =>
   Object.fromEntries(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 const isFieldValue = (v: unknown): v is FieldValue =>
-  typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
+  typeof v === 'string' ||
+  typeof v === 'number' ||
+  typeof v === 'boolean' ||
+  (Array.isArray(v) && v.every((x) => typeof x === 'string'));
 
 /** Reads the project's current state: the starting point of the undo, and "now" of every diff. */
 export function loadBoardState(db: Db, projectId: string): BoardState {
@@ -281,8 +293,10 @@ function undoPositions(rows: Map<string, { position: number } & Unknowing>, payl
 /** Undoes the sibling positions of a move whose moved row is gone (purged); a legacy one makes them unknown. */
 function undoOrphanMove(rows: Map<string, { position: number } & Unknowing>, payload: Record<string, unknown>): void {
   // A PATCH of `position` (`before.position`, no `positions`) moved only the purged row itself.
-  const patched = isRecord(payload.before) && Object.hasOwn(payload.before, 'position') && payload.positions === undefined;
-  const isMove = payload.positions !== undefined || payload.position !== undefined || strings(payload.changed).includes('position');
+  const patched =
+    isRecord(payload.before) && Object.hasOwn(payload.before, 'position') && payload.positions === undefined;
+  const isMove =
+    payload.positions !== undefined || payload.position !== undefined || strings(payload.changed).includes('position');
   if (isMove && !patched) undoPositions(rows, payload);
 }
 
@@ -293,7 +307,10 @@ type LinkKey = 'files' | 'commits' | 'prs';
  * when the row changed the task's PRs), else the set difference of `added` / `removed` (legacy rows; a removal loses
  * the order). Subtasks have no `prs`.
  */
-function undoLinks(target: { files: string[]; commits: string[]; prs?: string[] } & Unknowing, payload: Record<string, unknown>): void {
+function undoLinks(
+  target: { files: string[]; commits: string[]; prs?: string[] } & Unknowing,
+  payload: Record<string, unknown>,
+): void {
   const before = isRecord(payload.before) ? payload.before : undefined;
   const added = isRecord(payload.added) ? payload.added : {};
   const removed = isRecord(payload.removed) ? payload.removed : {};
@@ -325,7 +342,11 @@ function undoUpdated(
   const changed = strings(payload.changed);
   let before = isRecord(payload.before) ? payload.before : undefined;
   // Replaced non-blank notes are referenced by their note version (notes text is never in the activity log).
-  if (changed.includes('notes') && typeof payload.notesVersionId === 'string' && !(before && Object.hasOwn(before, 'notes'))) {
+  if (
+    changed.includes('notes') &&
+    typeof payload.notesVersionId === 'string' &&
+    !(before && Object.hasOwn(before, 'notes'))
+  ) {
     const body = noteBody(payload.notesVersionId);
     if (body !== undefined) before = { ...before, notes: body };
   }
@@ -426,7 +447,8 @@ export function undoActivity(
         if (strings(p.changed).includes('fields')) {
           // `before.fields` names only the changed fields, so it never makes an unknown value set known again.
           const before = isRecord(p.before) && isRecord(p.before.fields) ? p.before.fields : undefined;
-          if (before) for (const [fieldId, value] of Object.entries(before)) undoFieldValue(task, fieldId, value, liveFieldIds);
+          if (before)
+            for (const [fieldId, value] of Object.entries(before)) undoFieldValue(task, fieldId, value, liveFieldIds);
           else task.unknown.add('fields');
         }
         break;
@@ -590,7 +612,8 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
     const skip = new Set<string>(tgt.unknown);
     const gone = (id: string | null, ids: ReadonlySet<string>) => id !== null && !ids.has(id);
     if (gone(tgt.milestoneId, refs.milestoneIds) && tgt.milestoneId !== cur.milestoneId) skip.add('milestoneId');
-    if (gone(tgt.assignedAgentId, refs.agentIds) && tgt.assignedAgentId !== cur.assignedAgentId) skip.add('assignedAgentId');
+    if (gone(tgt.assignedAgentId, refs.agentIds) && tgt.assignedAgentId !== cur.assignedAgentId)
+      skip.add('assignedAgentId');
     // A label deleted since cannot come back: the surviving labels of the set are written back, and `labels` is listed
     // as unrecoverable (partly: the deleted ones stay off).
     const survivors = tgt.labels.filter((id) => !gone(id, refs.labelIds));
@@ -602,18 +625,26 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
     const fieldValues = skip.has('fields') ? null : restorableFields(tgt.fields, cur.fields, refs.fields);
     const listed = lostLabel && !skip.has('labels') ? [...skip, 'labels'] : [...skip];
     if (fieldValues?.lost) listed.push('fields');
-    if (listed.length > 0) unrecoverable.push({ taskId: cur.id, subtaskId: null, title: tgt.title, fields: listed.sort() });
+    if (listed.length > 0)
+      unrecoverable.push({ taskId: cur.id, subtaskId: null, title: tgt.title, fields: listed.sort() });
     const writable = { ...tgt, labels: lostLabel ? survivors : tgt.labels, fields: fieldValues?.values ?? tgt.fields };
     const fields = diffFields<TimeTravelTaskField>(writable, cur, TIME_TRAVEL_TASK_FIELDS, skip);
-    if (Object.keys(fields).length > 0) changes.push({ kind: 'task', id: cur.id, fields: fields as Partial<TaskValues> });
+    if (Object.keys(fields).length > 0)
+      changes.push({ kind: 'task', id: cur.id, fields: fields as Partial<TaskValues> });
     for (const curSub of [...cur.subtasks.values()].sort(byOrder)) {
       const tgtSub = tgt.subtasks.get(curSub.id);
       if (!tgtSub) {
-        if (!curSub.deleted) changes.push({ kind: 'subtask', id: curSub.id, taskId: cur.id, fields: { deleted: true } });
+        if (!curSub.deleted)
+          changes.push({ kind: 'subtask', id: curSub.id, taskId: cur.id, fields: { deleted: true } });
         continue;
       }
       if (tgtSub.unknown.size > 0) {
-        unrecoverable.push({ taskId: cur.id, subtaskId: curSub.id, title: tgtSub.title, fields: [...tgtSub.unknown].sort() });
+        unrecoverable.push({
+          taskId: cur.id,
+          subtaskId: curSub.id,
+          title: tgtSub.title,
+          fields: [...tgtSub.unknown].sort(),
+        });
       }
       const subFields = diffFields<TimeTravelSubtaskField>(tgtSub, curSub, TIME_TRAVEL_SUBTASK_FIELDS, tgtSub.unknown);
       if (Object.keys(subFields).length > 0) {
@@ -623,7 +654,9 @@ export function planRestore(at: string, target: BoardState, current: BoardState,
   }
   // The current values each write replaces: what the user saw (and agreed to lose) in the preview.
   const overwritten = changes.map((c) => {
-    const cur = (c.kind === 'task' ? current.get(c.id)! : current.get(c.taskId)!.subtasks.get(c.id)!) as unknown as Record<string, unknown>;
+    const cur = (c.kind === 'task'
+      ? current.get(c.id)!
+      : current.get(c.taskId)!.subtasks.get(c.id)!) as unknown as Record<string, unknown>;
     return Object.keys(c.fields).map((f) => cur[f]);
   });
   const token = createHash('sha256').update(JSON.stringify({ at, changes, overwritten })).digest('hex').slice(0, 32);
@@ -644,7 +677,10 @@ export function restoreSummary(plan: RestorePlan, current: BoardState): Omit<Pro
     const kind = c.fields.deleted === true ? 'trashed' : c.fields.deleted === false ? 'restored' : 'updated';
     counts[c.kind === 'task' ? 'tasks' : 'subtasks'][kind]++;
     const taskId = c.kind === 'task' ? c.id : c.taskId;
-    const title = c.kind === 'task' && typeof c.fields.title === 'string' ? c.fields.title : titles.get(taskId) ?? current.get(taskId)!.title;
+    const title =
+      c.kind === 'task' && typeof c.fields.title === 'string'
+        ? c.fields.title
+        : (titles.get(taskId) ?? current.get(taskId)!.title);
     titles.set(taskId, title);
   }
   const affected = [...titles].map(([id, title]) => ({ id, title }));
@@ -779,14 +815,32 @@ export function createTimeTravelService(
       undoActivity(target, rowsAfter(projectId, at), deps.noteVersions.body, new Set(liveFields.map((f) => f.id)));
       const refs: RestoreRefs = {
         milestoneIds: new Set(
-          db.select({ id: milestones.id }).from(milestones).where(eq(milestones.projectId, projectId)).all().map((m) => m.id),
+          db
+            .select({ id: milestones.id })
+            .from(milestones)
+            .where(eq(milestones.projectId, projectId))
+            .all()
+            .map((m) => m.id),
         ),
-        agentIds: new Set(db.select({ id: agents.id }).from(agents).all().map((a) => a.id)),
+        agentIds: new Set(
+          db
+            .select({ id: agents.id })
+            .from(agents)
+            .all()
+            .map((a) => a.id),
+        ),
         labelIds: new Set(
-          db.select({ id: labels.id }).from(labels).where(eq(labels.projectId, projectId)).all().map((l) => l.id),
+          db
+            .select({ id: labels.id })
+            .from(labels)
+            .where(eq(labels.projectId, projectId))
+            .all()
+            .map((l) => l.id),
         ),
         reviewRequired: deps.projects.mustGet(projectId).reviewRequired,
-        fields: new Map(liveFields.map((f) => [f.id, { type: f.type, optionIds: new Set(f.options.map((o) => o.id)) }])),
+        fields: new Map(
+          liveFields.map((f) => [f.id, { type: f.type, optionIds: new Set(f.options.map((o) => o.id)) }]),
+        ),
       };
       return { target, current, refs };
     })();
@@ -798,7 +852,9 @@ export function createTimeTravelService(
    */
   function liveAgentTasks(plan: RestorePlan, current: BoardState): RestoreLiveTask[] {
     const taskIds = [...new Set(plan.changes.map((c) => (c.kind === 'task' ? c.id : c.taskId)))];
-    const holderIds = [...new Set(taskIds.map((id) => current.get(id)?.assignedAgentId).filter((id): id is string => !!id))];
+    const holderIds = [
+      ...new Set(taskIds.map((id) => current.get(id)?.assignedAgentId).filter((id): id is string => !!id)),
+    ];
     if (holderIds.length === 0) return [];
     const live = new Map(
       db
@@ -847,7 +903,10 @@ export function createTimeTravelService(
   };
 
   /** A task's PR list a change writes and its `links.changed` payload (task-level, with `before.prs`); null when unchanged. */
-  const prsWrite = (cur: { prs: string[] }, prs: string[] | undefined): { prs: string[]; payload: Record<string, unknown> } | null => {
+  const prsWrite = (
+    cur: { prs: string[] },
+    prs: string[] | undefined,
+  ): { prs: string[]; payload: Record<string, unknown> } | null => {
     if (prs === undefined) return null;
     const added = prs.filter((u) => !cur.prs.includes(u));
     const removed = cur.prs.filter((u) => !prs.includes(u));
@@ -865,7 +924,11 @@ export function createTimeTravelService(
    * Replaces the task's label set with `ids` (inside `ctx.mutate`), like `tasks.update` does. Returns the added /
    * removed label names (the `task.updated` payload's `labels`) and the replaced ids, sorted (its `before.labels`).
    */
-  function writeLabels(taskId: string, ids: readonly string[], ts: string): { added: string[]; removed: string[]; before: string[] } {
+  function writeLabels(
+    taskId: string,
+    ids: readonly string[],
+    ts: string,
+  ): { added: string[]; removed: string[]; before: string[] } {
     const present = db
       .select({ id: taskLabels.labelId, name: labels.name })
       .from(taskLabels)
@@ -876,13 +939,26 @@ export function createTimeTravelService(
     const addedIds = ids.filter((id) => !present.some((l) => l.id === id));
     if (removed.length > 0) {
       db.delete(taskLabels)
-        .where(and(eq(taskLabels.taskId, taskId), inArray(taskLabels.labelId, removed.map((l) => l.id))))
+        .where(
+          and(
+            eq(taskLabels.taskId, taskId),
+            inArray(
+              taskLabels.labelId,
+              removed.map((l) => l.id),
+            ),
+          ),
+        )
         .run();
     }
     for (const labelId of addedIds) db.insert(taskLabels).values({ taskId, labelId, createdAt: ts }).run();
     const names = new Map(
       addedIds.length > 0
-        ? db.select({ id: labels.id, name: labels.name }).from(labels).where(inArray(labels.id, addedIds)).all().map((l) => [l.id, l.name])
+        ? db
+            .select({ id: labels.id, name: labels.name })
+            .from(labels)
+            .where(inArray(labels.id, addedIds))
+            .all()
+            .map((l) => [l.id, l.name])
         : [],
     );
     return {
@@ -896,8 +972,17 @@ export function createTimeTravelService(
    * The custom field value changes that make the task's values of the live fields `live` equal `target` (stored
    * form; a field missing from `target` is unset), written inside `ctx.mutate`. Values of other fields are untouched.
    */
-  function writeFieldValues(taskId: string, target: Record<string, FieldValue>, live: readonly CustomField[], ts: string): FieldChange[] {
-    const stored = storedFieldValues(db, taskId, live.map((f) => f.id));
+  function writeFieldValues(
+    taskId: string,
+    target: Record<string, FieldValue>,
+    live: readonly CustomField[],
+    ts: string,
+  ): FieldChange[] {
+    const stored = storedFieldValues(
+      db,
+      taskId,
+      live.map((f) => f.id),
+    );
     const changes: FieldChange[] = [];
     for (const field of live) {
       const row = stored.get(field.id);
@@ -923,7 +1008,10 @@ export function createTimeTravelService(
     const f = change.fields;
     const cur = db.select().from(tasks).where(eq(tasks.id, change.id)).get()!;
     const rec = (type: ActivityType, payload: Record<string, unknown>) =>
-      deps.activity.record({ projectId, taskId: cur.id, type, payload: { ...payload, via: 'restore' } }, { emit: false });
+      deps.activity.record(
+        { projectId, taskId: cur.id, type, payload: { ...payload, via: 'restore' } },
+        { emit: false },
+      );
     const set: Partial<typeof tasks.$inferInsert> = { updatedAt: ts };
     if (f.deleted === false) {
       set.deletedAt = null;
@@ -947,7 +1035,9 @@ export function createTimeTravelService(
       // Columns of the task row; the label set lives in task_labels (`writeLabels`).
       const columns = updated.filter((k) => k !== 'labels');
       for (const k of columns) Object.assign(set, { [k]: f[k] });
-      const notesVersionId = columns.includes('notes') ? deps.noteVersions.snapshot({ taskId: cur.id }, cur.notes, undefined) : null;
+      const notesVersionId = columns.includes('notes')
+        ? deps.noteVersions.snapshot({ taskId: cur.id }, cur.notes, undefined)
+        : null;
       const undo = undoData(cur, columns, notesVersionId);
       let labelsPayload = {};
       if (f.labels !== undefined) {
@@ -963,7 +1053,8 @@ export function createTimeTravelService(
           fields: Object.fromEntries(fieldChanges.map((c) => [c.field.id, c.from])),
         };
       }
-      const milestonePayload = f.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: f.milestoneId } } : {};
+      const milestonePayload =
+        f.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: f.milestoneId } } : {};
       const changed: string[] = fieldChanges.length > 0 ? [...updated, 'fields'] : [...updated];
       rec('task.updated', { changed, ...labelsPayload, ...fieldsPayload, ...milestonePayload, ...undo });
     }
@@ -997,7 +1088,8 @@ export function createTimeTravelService(
           .where(and(eq(taskDependencies.taskId, cur.id), inArray(taskDependencies.dependsOnTaskId, removed)))
           .run();
       }
-      for (const id of added) db.insert(taskDependencies).values({ taskId: cur.id, dependsOnTaskId: id, createdAt: ts }).run();
+      for (const id of added)
+        db.insert(taskDependencies).values({ taskId: cur.id, dependsOnTaskId: id, createdAt: ts }).run();
       rec('task.dependencies_changed', { added, removed });
     }
     if (f.deleted === true) {
@@ -1012,7 +1104,8 @@ export function createTimeTravelService(
     const gaveWork =
       f.assignedAgentId !== undefined || (f.status !== undefined && isDodStatus(cur.status)) || f.deleted === false;
     const open =
-      !isDodStatus((f.status ?? cur.status) as Status) && (f.deleted !== undefined ? !f.deleted : cur.deletedAt === null);
+      !isDodStatus((f.status ?? cur.status) as Status) &&
+      (f.deleted !== undefined ? !f.deleted : cur.deletedAt === null);
     if (assignee && gaveWork && open) deps.agents.restoreIfWorking(assignee);
 
     emitTaskChanged(ctx, projectId, cur.id, (f.status ?? cur.status) as Status, cur.status);
@@ -1113,18 +1206,27 @@ export function createTimeTravelService(
      * `task.changed {taskId}` per written task (and per task of a written subtask, with `subtask.changed`), the
      * waiters' `question.changed` and the dependents' `task.changed` (see `applyTask`), and one `activity.added`.
      */
-    async restore(projectId: string, at: string, token: string, opts: RestoreOptions = {}): Promise<RestoreBoardResult> {
+    async restore(
+      projectId: string,
+      at: string,
+      token: string,
+      opts: RestoreOptions = {},
+    ): Promise<RestoreBoardResult> {
       deps.projects.mustGet(projectId);
       const check = (plan: RestorePlan) => {
-        if (plan.changes.length === 0) throw new ConflictError('Nothing to restore: the board already matches that moment');
-        if (plan.token !== token) throw new ConflictError('The board changed since the preview; review the changes again before restoring');
+        if (plan.changes.length === 0)
+          throw new ConflictError('Nothing to restore: the board already matches that moment');
+        if (plan.token !== token)
+          throw new ConflictError('The board changed since the preview; review the changes again before restoring');
       };
       const first = states(projectId, at);
       check(planRestore(at, first.target, first.current, first.refs));
 
       const sqlite = db.$client;
       if (sqlite.memory) throw new ConflictError('Cannot back up an in-memory database; nothing was changed');
-      const backupPath = uniquePath(join(opts.backupDir ?? backupDir(sqlite.name), `awm-pre-restore-${timestampForFile()}.db`));
+      const backupPath = uniquePath(
+        join(opts.backupDir ?? backupDir(sqlite.name), `awm-pre-restore-${timestampForFile()}.db`),
+      );
       // Its own read-only connection, like `awm backup`: the copy reads through the WAL while the server keeps writing.
       // Opening it is inside the try too, so every backup failure is the same 409 "nothing was changed".
       let reader: Database.Database | undefined;
@@ -1133,7 +1235,9 @@ export function createTimeTravelService(
         reader.pragma('busy_timeout = 5000');
         await backupDb(reader, backupPath);
       } catch (err) {
-        throw new ConflictError(`Cannot write the backup ${backupPath}: ${err instanceof Error ? err.message : String(err)}; nothing was changed`);
+        throw new ConflictError(
+          `Cannot write the backup ${backupPath}: ${err instanceof Error ? err.message : String(err)}; nothing was changed`,
+        );
       } finally {
         reader?.close();
       }

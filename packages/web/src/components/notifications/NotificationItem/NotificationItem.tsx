@@ -1,7 +1,7 @@
-import { Link } from 'react-router';
 import type { InAppNotification, NotifyKind } from '@awm/shared';
-import { RelativeTime } from '@/components/common/RelativeTime';
+import { Link } from 'react-router';
 import { WarningIcon } from '@/components/common/BadgeIcons';
+import { RelativeTime } from '@/components/common/RelativeTime';
 import { DueChip } from '@/components/tasks/DueChip';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -62,7 +62,10 @@ export function NotificationItem({
 }) {
   const unread = n.readAt === null;
   return (
-    <li className={cn('flex items-start gap-3 border-b border-line px-5 py-3', unread && 'bg-accent-bg/40')} data-unread={unread || undefined}>
+    <li
+      className={cn('flex items-start gap-3 border-b border-line px-5 py-3', unread && 'bg-accent-bg/40')}
+      data-unread={unread || undefined}
+    >
       <span className="mt-1.5">
         <Dot tone={NOTIFICATION_KIND_TONES[n.kind]} />
       </span>

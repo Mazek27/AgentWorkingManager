@@ -6,13 +6,13 @@
 import { inboxAdvice } from './agent-types.mjs';
 import {
   ApiError,
-  FINISHED_STATUSES,
   agentCredentialOf,
   agentLiveness,
   api,
   controlLine,
   emit,
   ensureRegistered,
+  FINISHED_STATUSES,
   heartbeatControl,
   inbox,
   loadState,
@@ -26,7 +26,9 @@ const TITLE_MAX = 80;
 const STEP_MAX = 60;
 
 const clip = (text, max) => {
-  const flat = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const flat = String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
@@ -59,7 +61,9 @@ await main(async (input) => {
   if (!sessionId) return;
   const state = loadState(sessionId);
   const taskReq = state.taskId
-    ? api(`/api/tasks/${encodeURIComponent(state.taskId)}`).catch((err) => (err instanceof ApiError && err.status === 404 ? 'gone' : null))
+    ? api(`/api/tasks/${encodeURIComponent(state.taskId)}`).catch((err) =>
+        err instanceof ApiError && err.status === 404 ? 'gone' : null,
+      )
     : null;
   const [live, task, box] = await Promise.all([
     agentLiveness(state.agentId),
@@ -77,8 +81,15 @@ await main(async (input) => {
     : `AWM: you are ${who} (agentId ${reg.agentId}${project}); no task claimed — claim_task or create_task (/awm:awm-plan) before changing code.`;
   const unread = reg.result ? reg.result.unreadMessages : reg.agentId === state.agentId && box ? box.unread : 0;
   if (unread > 0) {
-    const advice = inboxAdvice(unread, inboxDigestMin(input.cwd || process.cwd()), agentCredentialOf(reg.agentId), current ? current.id : null);
-    text += advice.startsWith('Call') ? ` ${unread} unread AWM message(s): read_messages.` : ` ${unread} unread AWM message(s). ${advice}.`;
+    const advice = inboxAdvice(
+      unread,
+      inboxDigestMin(input.cwd || process.cwd()),
+      agentCredentialOf(reg.agentId),
+      current ? current.id : null,
+    );
+    text += advice.startsWith('Call')
+      ? ` ${unread} unread AWM message(s): read_messages.`
+      : ` ${unread} unread AWM message(s). ${advice}.`;
   }
 
   const control = reg.agentId === state.agentId ? heartbeatControl(state.agentId) : undefined;
@@ -86,6 +97,7 @@ await main(async (input) => {
   if (control) text = `${controlLine(control)}\n${text}`;
 
   const out = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } };
-  if (reg.status === 'registered') out.systemMessage = `AWM: registered as ${reg.agentName} · project ${reg.result.projectName}`;
+  if (reg.status === 'registered')
+    out.systemMessage = `AWM: registered as ${reg.agentName} · project ${reg.result.projectName}`;
   emit(out);
 });

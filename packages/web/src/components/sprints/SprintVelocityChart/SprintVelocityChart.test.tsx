@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { SprintWithStats } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { SprintVelocityChart } from './SprintVelocityChart';
 
@@ -10,7 +10,17 @@ const sprint = (n: number, est: number, done: number, completed = true): SprintW
     state: completed ? 'completed' : 'active',
     completedAt: completed ? `2026-0${n}-01T00:00:00.000Z` : null,
     completedStats: completed
-      ? { total: 4, done: 3, open: 1, estimatedMinutes: est, doneMinutes: done, unestimated: 0, carriedOver: 1, openTasks: [], toSprintId: null }
+      ? {
+          total: 4,
+          done: 3,
+          open: 1,
+          estimatedMinutes: est,
+          doneMinutes: done,
+          unestimated: 0,
+          carriedOver: 1,
+          openTasks: [],
+          toSprintId: null,
+        }
       : null,
   }) as unknown as SprintWithStats;
 
@@ -49,10 +59,14 @@ describe('SprintVelocityChart', () => {
     expect(html).toContain('>28h<');
     expect(html).toContain('Sprint 9 (active): 28h done of 30h planned, 5 of 6 tasks');
     expect(html).toContain('role="img"');
-    expect(renderStatic(<SprintVelocityChart variant="simple" sprints={[sprint(1, 600, 300)]} />)).toContain('data-series="done"');
+    expect(renderStatic(<SprintVelocityChart variant="simple" sprints={[sprint(1, 600, 300)]} />)).toContain(
+      'data-series="done"',
+    );
   });
 
   it('simple variant: empty text', () => {
-    expect(renderStatic(<SprintVelocityChart variant="simple" sprints={[]} />)).toContain('Velocity appears after the first sprint');
+    expect(renderStatic(<SprintVelocityChart variant="simple" sprints={[]} />)).toContain(
+      'Velocity appears after the first sprint',
+    );
   });
 });

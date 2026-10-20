@@ -1,9 +1,9 @@
 import type { Agent, Project } from '@awm/shared';
-import { projectSubline, projectSublineTip } from '@/lib/nav/nav';
-import { Button } from '@/components/ui/Button';
 import { pageTitleClass } from '@/components/common/PageHeader';
-import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
+import { projectSubline, projectSublineTip } from '@/lib/nav/nav';
+import { cn } from '@/lib/utils';
 import { AgentPresence } from './AgentPresence';
 
 /**

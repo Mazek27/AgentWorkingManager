@@ -1,14 +1,14 @@
 import type { AddressInfo } from 'node:net';
-import { serve, type ServerType } from '@hono/node-server';
+import type { RegisterAgentResult, TaskDetail } from '@awm/shared';
+import { type ServerType, serve } from '@hono/node-server';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { RegisterAgentResult, TaskDetail } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { createServices, runAsUser, type Services } from '../services/index.js';
+import { createServices, type Services } from '../services/index.js';
 import { createMcpHandler, type McpHandler } from './index.js';
 import { RELATED_CONTEXT_CHARS, RELATED_LIMIT, relatedFor } from './related.js';
 
@@ -67,16 +67,31 @@ describe('related hits on claim_task / create_task / create_tasks', () => {
     vi.spyOn(services.embeddings, 'embedQuery').mockResolvedValue(null);
     const a = await call<RegisterAgentResult>('register_agent', { name: 'rl1', project: 'related-a' });
     const other = await call<RegisterAgentResult>('register_agent', { name: 'rl2', project: 'related-b' });
-    const done = await doneTask(a.agentId, a.projectId, 'Zorbulant importer', 'Rebuilt the zorbulant importer', 'Use a table as the zorbulant queue');
+    const done = await doneTask(
+      a.agentId,
+      a.projectId,
+      'Zorbulant importer',
+      'Rebuilt the zorbulant importer',
+      'Use a table as the zorbulant queue',
+    );
     await doneTask(other.agentId, other.projectId, 'Zorbulant elsewhere', 'Zorbulant work in another project');
 
-    const created = await call<WithRelated>('create_task', { projectId: a.projectId, agentId: a.agentId, title: 'Zorbulant importer' });
+    const created = await call<WithRelated>('create_task', {
+      projectId: a.projectId,
+      agentId: a.agentId,
+      title: 'Zorbulant importer',
+    });
     expect(created.related).toBeDefined();
     const kinds = created.related!.map((h) => h.kind);
     expect(kinds).toEqual(expect.arrayContaining(['handoff', 'decision', 'task']));
     expect(created.related!.length).toBeLessThanOrEqual(RELATED_LIMIT);
-    expect(created.related!.find((h) => h.kind === 'handoff')).toMatchObject({ taskId: done.id, context: { changed: 'Rebuilt the zorbulant importer' } });
-    expect(created.related!.find((h) => h.kind === 'decision')?.context).toMatchObject({ decision: 'Use a table as the zorbulant queue' });
+    expect(created.related!.find((h) => h.kind === 'handoff')).toMatchObject({
+      taskId: done.id,
+      context: { changed: 'Rebuilt the zorbulant importer' },
+    });
+    expect(created.related!.find((h) => h.kind === 'decision')?.context).toMatchObject({
+      decision: 'Use a table as the zorbulant queue',
+    });
     expect(created.related!.some((h) => h.taskId === created.id)).toBe(false);
     expect(JSON.stringify(created.related)).not.toContain('Zorbulant elsewhere');
 
@@ -93,7 +108,8 @@ describe('related hits on claim_task / create_task / create_tasks', () => {
       projectId: a.projectId,
       agentId: a.agentId,
       title: 'Extend the wibbleflux scheduler with retries',
-      description: 'Failed runs should be retried with a backoff and the result shown in the overview page of the board.',
+      description:
+        'Failed runs should be retried with a backoff and the result shown in the overview page of the board.',
     });
     expect(created.related?.some((h) => h.kind === 'handoff' && h.taskId === done.id)).toBe(true);
     expect(created.related!.some((h) => h.taskId === created.id)).toBe(false);
@@ -118,7 +134,11 @@ describe('related hits on claim_task / create_task / create_tasks', () => {
   it('has no related key when nothing matches', async () => {
     vi.spyOn(services.embeddings, 'embedQuery').mockResolvedValue(null);
     const a = await call<RegisterAgentResult>('register_agent', { name: 'rl4', project: 'related-d' });
-    const t = await call<WithRelated>('create_task', { projectId: a.projectId, agentId: a.agentId, title: 'Plinkwhistle unique' });
+    const t = await call<WithRelated>('create_task', {
+      projectId: a.projectId,
+      agentId: a.agentId,
+      title: 'Plinkwhistle unique',
+    });
     expect(t).not.toHaveProperty('related');
     expect(await call<WithRelated>('claim_task', { taskId: t.id, agentId: a.agentId })).not.toHaveProperty('related');
   });
@@ -130,7 +150,11 @@ describe('related hits on claim_task / create_task / create_tasks', () => {
     await call('create_task', { projectId: a.projectId, agentId: a.agentId, title: 'Hybridtitle', description });
     expect(spy).toHaveBeenCalledTimes(1);
     const q = spy.mock.calls[0]![0];
-    expect(q).toMatchObject({ mode: 'hybrid', projectId: a.projectId, kinds: ['handoff', 'decision', 'task', 'project_notes'] });
+    expect(q).toMatchObject({
+      mode: 'hybrid',
+      projectId: a.projectId,
+      kinds: ['handoff', 'decision', 'task', 'project_notes'],
+    });
     expect(q.q).toBe(`Hybridtitle ${description}`.slice(0, 200));
     spy.mockRestore();
   });
@@ -139,9 +163,26 @@ describe('related hits on claim_task / create_task / create_tasks', () => {
     const a = await call<RegisterAgentResult>('register_agent', { name: 'rl6', project: 'related-f' });
     const long = 'x'.repeat(1000);
     const t = await doneTask(a.agentId, a.projectId, 'Snarfle long', long);
-    const hit = (i: number) => ({ id: `h${i}`, kind: 'handoff', taskId: t.id, taskKey: null, taskTitle: 't', taskStatus: 'done', projectName: 'p', title: 'T', snippet: 's', date: null });
-    const spy = vi.spyOn(services.search, 'searchHybrid').mockResolvedValue({ mode: 'hybrid', results: Array.from({ length: 9 }, (_, i) => hit(i)) } as never);
-    const created = await call<WithRelated>('create_task', { projectId: a.projectId, agentId: a.agentId, title: 'Snarfle again' });
+    const hit = (i: number) => ({
+      id: `h${i}`,
+      kind: 'handoff',
+      taskId: t.id,
+      taskKey: null,
+      taskTitle: 't',
+      taskStatus: 'done',
+      projectName: 'p',
+      title: 'T',
+      snippet: 's',
+      date: null,
+    });
+    const spy = vi
+      .spyOn(services.search, 'searchHybrid')
+      .mockResolvedValue({ mode: 'hybrid', results: Array.from({ length: 9 }, (_, i) => hit(i)) } as never);
+    const created = await call<WithRelated>('create_task', {
+      projectId: a.projectId,
+      agentId: a.agentId,
+      title: 'Snarfle again',
+    });
     spy.mockRestore();
     expect(created.related).toHaveLength(RELATED_LIMIT);
     expect(String(created.related![0]!.context!.changed).length).toBeLessThanOrEqual(RELATED_CONTEXT_CHARS);
@@ -150,7 +191,11 @@ describe('related hits on claim_task / create_task / create_tasks', () => {
   it('a rejecting search does not fail the call', async () => {
     const a = await call<RegisterAgentResult>('register_agent', { name: 'rl7', project: 'related-g' });
     const spy = vi.spyOn(services.search, 'searchHybrid').mockRejectedValue(new Error('boom'));
-    const t = await call<WithRelated>('create_task', { projectId: a.projectId, agentId: a.agentId, title: 'Rejected search' });
+    const t = await call<WithRelated>('create_task', {
+      projectId: a.projectId,
+      agentId: a.agentId,
+      title: 'Rejected search',
+    });
     expect(t.title).toBe('Rejected search');
     expect(t).not.toHaveProperty('related');
     spy.mockRestore();

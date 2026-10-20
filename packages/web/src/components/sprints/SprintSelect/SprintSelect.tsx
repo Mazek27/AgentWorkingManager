@@ -1,7 +1,7 @@
 import type { SprintWithStats } from '@awm/shared';
-import { Select } from '@/components/ui/Select';
 import type { InputSize } from '@/components/ui/Input';
-import { sprintOptions, type SprintOption } from '@/lib/sprints/sprints';
+import { Select } from '@/components/ui/Select';
+import { type SprintOption, sprintOptions } from '@/lib/sprints/sprints';
 
 export interface SprintSelectProps {
   id?: string;
@@ -24,7 +24,9 @@ export interface SprintSelectProps {
 
 /** Options of the Board / List filter: All, Active sprint, Backlog, active / planned names, then completed ones. */
 export function sprintFilterOptions(sprints: readonly SprintWithStats[], value: string): SprintOption[] {
-  const completed = sprints.filter((s) => s.state === 'completed').map((s) => ({ value: s.id, label: `${s.name} (completed)` }));
+  const completed = sprints
+    .filter((s) => s.state === 'completed')
+    .map((s) => ({ value: s.id, label: `${s.name} (completed)` }));
   const known = value === '' || value === 'active' || value === 'none' || sprints.some((s) => s.id === value);
   return [
     { value: '', label: 'All sprints' },
@@ -39,7 +41,8 @@ export function sprintFilterOptions(sprints: readonly SprintWithStats[], value: 
 /** Options of a task's sprint select: Backlog, active / planned sprints, the current completed one (disabled). */
 export function sprintAssignOptions(sprints: readonly SprintWithStats[], current: string): SprintOption[] {
   const options: SprintOption[] = [{ value: '', label: 'Backlog (no sprint)' }, ...sprintOptions(sprints, current)];
-  if (current && !sprints.some((s) => s.id === current)) options.push({ value: current, label: 'Unknown sprint', disabled: true });
+  if (current && !sprints.some((s) => s.id === current))
+    options.push({ value: current, label: 'Unknown sprint', disabled: true });
   return options;
 }
 

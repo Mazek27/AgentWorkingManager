@@ -7,7 +7,8 @@ let ctx: AudioContext | null = null;
 /** Creates / resumes the AudioContext; call it from a click handler. */
 export function primeAudio(): void {
   try {
-    const Ctor = globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const Ctor =
+      globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
     ctx ??= new Ctor();
     if (ctx.state === 'suspended') void ctx.resume().catch(() => {});

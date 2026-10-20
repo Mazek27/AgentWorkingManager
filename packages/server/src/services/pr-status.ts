@@ -1,16 +1,16 @@
+import { type PrChecks, type Project, type PrState, parsePrUrl, type Status, type TaskDetail } from '@awm/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { parsePrUrl, type PrChecks, type PrState, type Project, type Status, type TaskDetail } from '@awm/shared';
 import { prStatuses } from '../db/schema.js';
 import { ConflictError, InvalidInputError } from '../errors.js';
-import { GitHubError, type GhPullRequest, type GitHubClient } from '../github/client.js';
+import { type GhPullRequest, type GitHubClient, GitHubError } from '../github/client.js';
 import type { RateLimitPause } from '../github/rate-limit.js';
+import { logger } from '../log.js';
 import type { ActivityService } from './activity.js';
 import type { Actor, ServiceContext } from './context.js';
-import { emitTaskChanged } from './task-events.js';
 import { normalizePrUrl } from './links.js';
 import type { ProjectsService } from './projects.js';
+import { emitTaskChanged } from './task-events.js';
 import type { TasksService } from './tasks.js';
-import { logger } from '../log.js';
 
 // Status of linked pull requests (CONTRACT "PR status"): a cache table keyed by the PR URL, filled by a leader-only
 // poller (`refreshDue`) and on demand (`refreshTask`). GitHub is called first, outside any transaction; the results
@@ -66,7 +66,9 @@ export type PrStatusService = ReturnType<typeof createPrStatusService>;
  * The project's merge action as it applies: `done` under the review gate becomes `in_review` (a merge never bypasses
  * review), `in_review` without the gate does nothing.
  */
-export function effectiveMergeAction(project: Pick<Project, 'prMergeAction' | 'reviewRequired'>): 'in_review' | 'done' | null {
+export function effectiveMergeAction(
+  project: Pick<Project, 'prMergeAction' | 'reviewRequired'>,
+): 'in_review' | 'done' | null {
   const action = project.prMergeAction ?? 'none';
   if (action === 'none') return null;
   if (project.reviewRequired) return 'in_review';
@@ -97,14 +99,20 @@ export function createPrStatusService(
     try {
       const pr = await client.getPullRequest(ref.repo, ref.number, { etag });
       if ('notModified' in pr) {
-        const row = db.select({ state: prStatuses.state, headSha: prStatuses.headSha }).from(prStatuses).where(eq(prStatuses.url, url)).get();
+        const row = db
+          .select({ state: prStatuses.state, headSha: prStatuses.headSha })
+          .from(prStatuses)
+          .where(eq(prStatuses.url, url))
+          .get();
         const live = row && (row.state === 'open' || row.state === 'draft') && row.headSha;
         return { ...base, kind: 'not_modified', checks: live ? await client.getChecks(ref.repo, row.headSha!) : null };
       }
-      const checks = pr.state === 'open' || pr.state === 'draft' ? await client.getChecks(ref.repo, pr.headSha) : 'none';
+      const checks =
+        pr.state === 'open' || pr.state === 'draft' ? await client.getChecks(ref.repo, pr.headSha) : 'none';
       return { ...base, kind: 'pr', pr, checks };
     } catch (err) {
-      if (err instanceof GitHubError && !FATAL_CODES.has(err.code)) return { ...base, kind: 'error', error: err.message };
+      if (err instanceof GitHubError && !FATAL_CODES.has(err.code))
+        return { ...base, kind: 'error', error: err.message };
       throw err;
     }
   }
@@ -140,7 +148,15 @@ export function createPrStatusService(
           if (prev) db.update(prStatuses).set({ error: r.error, fetchedAt: at }).where(eq(prStatuses.url, r.url)).run();
           else
             db.insert(prStatuses)
-              .values({ url: r.url, repo: r.repo, number: r.number, state: 'open', checks: 'none', error: r.error, fetchedAt: at })
+              .values({
+                url: r.url,
+                repo: r.repo,
+                number: r.number,
+                state: 'open',
+                checks: 'none',
+                error: r.error,
+                fetchedAt: at,
+              })
               .run();
         } else if (r.kind === 'not_modified') {
           if (!prev) continue;
@@ -193,7 +209,13 @@ export function createPrStatusService(
             projectId: t.projectId,
             taskId: t.id,
             type: 'pr.merged',
-            payload: { url: m.url, repo: m.repo, number: m.number, mergedAt: m.mergedAt, ...(movedTo ? { movedTo } : {}) },
+            payload: {
+              url: m.url,
+              repo: m.repo,
+              number: m.number,
+              mergedAt: m.mergedAt,
+              ...(movedTo ? { movedTo } : {}),
+            },
           });
           // System move (no agent): the usual status rules apply (DoD snapshot, dependents, open questions). It runs in a
           // savepoint, so a rejected move is logged and leaves the other writes of the batch in place.

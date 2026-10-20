@@ -1,21 +1,29 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { ProjectAccess, ProjectMemberRole, ProjectVisibility, UserMembership } from '@awm/shared';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
 import { SHORT_STALE_MS } from '@/api/staleTime';
 
 const accessPath = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/access`;
-const memberPath = (projectId: string, userId: string) => `/api/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`;
+const memberPath = (projectId: string, userId: string) =>
+  `/api/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`;
 
 /** Visibility, members (owners first) and what the caller may do in a project (CONTRACT "Project access"). */
 export function useProjectAccess(projectId: string) {
-  return useQuery({ queryKey: keys.projectAccess(projectId), queryFn: () => apiFetch<ProjectAccess>(accessPath(projectId)) });
+  return useQuery({
+    queryKey: keys.projectAccess(projectId),
+    queryFn: () => apiFetch<ProjectAccess>(accessPath(projectId)),
+  });
 }
 
 /** Every (user, project) membership the caller can see: the Users page's Projects column. */
 export function useMemberships() {
-  return useQuery({ queryKey: keys.memberships(), queryFn: () => apiFetch<UserMembership[]>('/api/users/memberships'), staleTime: SHORT_STALE_MS });
+  return useQuery({
+    queryKey: keys.memberships(),
+    queryFn: () => apiFetch<UserMembership[]>('/api/users/memberships'),
+    staleTime: SHORT_STALE_MS,
+  });
 }
 
 /** Every access change answers with the new `ProjectAccess`; it also moves the project list (badge) and the memberships. */
@@ -51,5 +59,7 @@ export function useSetProjectMember(projectId: string) {
 
 /** Removes a member (409 for the last owner of a restricted project). */
 export function useRemoveProjectMember(projectId: string) {
-  return useAccessMutation(projectId, (userId: string) => apiFetch<ProjectAccess>(memberPath(projectId, userId), { method: 'DELETE' }));
+  return useAccessMutation(projectId, (userId: string) =>
+    apiFetch<ProjectAccess>(memberPath(projectId, userId), { method: 'DELETE' }),
+  );
 }

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Active, Over } from '@dnd-kit/core';
+import { describe, expect, it } from 'vitest';
 import { columnId } from '@/components/board/KanbanColumn';
 import type { BoardColumns } from '@/lib/tasks/board';
 import { boardAccessibility, containerOf } from './dnd';

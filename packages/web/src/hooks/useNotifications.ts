@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
 import type { NotificationFeed, ProjectWithCounts } from '@awm/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useNavigate } from 'react-router';
 import { keys } from '@/api/keys';
 import { useNotificationToastFeed } from '@/api/queries/notifications';
 import { useMe } from '@/api/queries/users';
+import type { NotificationPrefs, NotificationSpec, NotifySupport } from '@/lib/inbox/notify';
 import {
-  NOTIFY_PREFS_KEY,
   classify,
   createCoalescer,
   loadPrefs,
+  NOTIFY_PREFS_KEY,
   notifySupport,
   savePrefs,
   shouldShow,
@@ -17,7 +18,6 @@ import {
   specFromNotification,
   takeNewNotifications,
 } from '@/lib/inbox/notify';
-import type { NotificationPrefs, NotificationSpec, NotifySupport } from '@/lib/inbox/notify';
 import { beep } from '@/lib/inbox/sound';
 import { subscribeLiveEvents } from './useLiveUpdates';
 
@@ -82,7 +82,10 @@ export function useNotifySupport(): [NotifySupport, () => void] {
 const isBackground = () => document.visibilityState === 'hidden' || !document.hasFocus();
 
 /** Shows a notification; click focuses the tab and opens `spec.url`. Never throws. */
-export function showNotification(spec: Pick<NotificationSpec, 'title' | 'body' | 'tag' | 'url'>, open: (url: string) => void): void {
+export function showNotification(
+  spec: Pick<NotificationSpec, 'title' | 'body' | 'tag' | 'url'>,
+  open: (url: string) => void,
+): void {
   try {
     const n = new Notification(spec.title, { body: spec.body, tag: spec.tag });
     n.onclick = () => {
@@ -145,7 +148,13 @@ export function useNotifier(): void {
       consume();
       stopCache = qc.getQueryCache().subscribe((ev) => {
         const k: readonly unknown[] = ev.query.queryKey;
-        if (ev.type === 'updated' && ev.action.type === 'success' && k.length === feedKey.length && k.every((part, i) => part === feedKey[i])) consume();
+        if (
+          ev.type === 'updated' &&
+          ev.action.type === 'success' &&
+          k.length === feedKey.length &&
+          k.every((part, i) => part === feedKey[i])
+        )
+          consume();
       });
     }
     const unsubscribe = subscribeLiveEvents((ev) => {
@@ -153,7 +162,9 @@ export function useNotifier(): void {
       if (ev.type !== 'activity.added' || !ev.activity) return;
       const prefs = getPrefs();
       if (!prefs.enabled) return;
-      const projectName = qc.getQueryData<ProjectWithCounts[]>(keys.projects())?.find((p) => p.id === ev.projectId)?.name;
+      const projectName = qc
+        .getQueryData<ProjectWithCounts[]>(keys.projects())
+        ?.find((p) => p.id === ev.projectId)?.name;
       const spec = classify(ev, { projectName });
       if (spec && prefs.kinds[spec.kind]) coalescer.push(spec);
     });

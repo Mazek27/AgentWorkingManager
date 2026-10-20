@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { AGENT_ROLES } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { AgentRoleSelect, agentRoleOptions } from './AgentRoleSelect';
 

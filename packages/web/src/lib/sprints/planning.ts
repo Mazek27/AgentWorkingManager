@@ -1,4 +1,11 @@
-import { PRIORITIES, estimateMinutes, type Estimate, type Priority, type SprintWithStats, type Status } from '@awm/shared';
+import {
+  type Estimate,
+  estimateMinutes,
+  PRIORITIES,
+  type Priority,
+  type SprintWithStats,
+  type Status,
+} from '@awm/shared';
 
 /** The backlog panel lists open work only: everything but `done` (archived tasks are excluded by the server). */
 export const BACKLOG_STATUSES: readonly Status[] = ['todo', 'in_progress', 'in_review', 'blocked'];
@@ -16,7 +23,9 @@ export interface PlanningTask {
 
 /** Priority first (p0 .. p3), then board position. Returns a new array. */
 export function sortPlanningTasks<T extends Pick<PlanningTask, 'priority' | 'position'>>(tasks: readonly T[]): T[] {
-  return [...tasks].sort((a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) || a.position - b.position);
+  return [...tasks].sort(
+    (a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) || a.position - b.position,
+  );
 }
 
 /** Tasks whose title contains `query` (case-insensitive, trimmed); everything for an empty query. */

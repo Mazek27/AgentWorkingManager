@@ -51,7 +51,10 @@ describe('task keys (CONTRACT "Task keys")', () => {
     expect(svc.tasks.restore(a.id).key).toBe('AWM-1');
 
     const bulk = svc.tasks.createMany({ projectId: p.id, tasks: [{ title: 'D', key: 'd' }, { title: 'E' }] });
-    expect(bulk.tasks.map((t) => [t.key, t.taskKey])).toEqual([['d', 'AWM-5'], [undefined, 'AWM-6']]);
+    expect(bulk.tasks.map((t) => [t.key, t.taskKey])).toEqual([
+      ['d', 'AWM-5'],
+      [undefined, 'AWM-6'],
+    ]);
     expect(svc.tasks.list(p.id).map((t) => t.key)).toEqual(['AWM-1', 'AWM-3', 'AWM-4', 'AWM-5', 'AWM-6']);
   });
 
@@ -76,7 +79,11 @@ describe('task keys (CONTRACT "Task keys")', () => {
     expect(find('AWM-1').filter((h) => h.id === b.id)).toHaveLength(1);
     expect(find('AWM-1', q.id).some((h) => h.id === a.id)).toBe(false);
     expect(find('AWM-99')[0]?.id).not.toBe(a.id);
-    expect(find('proxy').map((h) => h.taskKey).sort()).toEqual(['AWM-1', 'OTH-1']);
+    expect(
+      find('proxy')
+        .map((h) => h.taskKey)
+        .sort(),
+    ).toEqual(['AWM-1', 'OTH-1']);
   });
 
   it('resolveRef: an id, a key in any case, a deleted task; anything else unchanged', () => {
@@ -129,7 +136,17 @@ describe('task keys (CONTRACT "Task keys")', () => {
     expect(underBatch.parentId).toBe(batchEpic.id);
     expect(underEpic.parentId).toBe(epic.id);
 
-    expect(svc.tasks.list(p.id, { parent: 'awm-1' }).map((t) => t.id).sort()).toEqual([child.id, underEpic.id].sort());
-    expect(svc.tasks.page(p.id, { parent: 'AWM-1', limit: 50 }).items.map((t) => t.id).sort()).toEqual([child.id, underEpic.id].sort());
+    expect(
+      svc.tasks
+        .list(p.id, { parent: 'awm-1' })
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual([child.id, underEpic.id].sort());
+    expect(
+      svc.tasks
+        .page(p.id, { parent: 'AWM-1', limit: 50 })
+        .items.map((t) => t.id)
+        .sort(),
+    ).toEqual([child.id, underEpic.id].sort());
   });
 });

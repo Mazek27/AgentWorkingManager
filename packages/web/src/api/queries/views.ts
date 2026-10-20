@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateViewInput, SavedView, UpdateViewInput } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateViews } from '@/api/queries/invalidation';
@@ -8,7 +8,7 @@ import { invalidateViews } from '@/api/queries/invalidation';
 export function useViews(projectId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: keys.views(projectId),
-    queryFn: () => apiFetch<SavedView[]>('/api/projects/' + encodeURIComponent(projectId) + '/views'),
+    queryFn: () => apiFetch<SavedView[]>(`/api/projects/${encodeURIComponent(projectId)}/views`),
     enabled: enabled && projectId !== '',
   });
 }
@@ -18,7 +18,10 @@ export function useCreateView(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateViewInput) =>
-      apiFetch<SavedView>('/api/projects/' + encodeURIComponent(projectId) + '/views', { method: 'POST', ...jsonBody(input) }),
+      apiFetch<SavedView>(`/api/projects/${encodeURIComponent(projectId)}/views`, {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
     onSettled: () => invalidateViews(qc, projectId),
   });
 }
@@ -40,7 +43,9 @@ export function useDeleteView(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id }: { id: string }) =>
-      apiFetch<void>(`/api/projects/${encodeURIComponent(projectId)}/views/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      apiFetch<void>(`/api/projects/${encodeURIComponent(projectId)}/views/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }),
     onSettled: () => invalidateViews(qc, projectId),
   });
 }

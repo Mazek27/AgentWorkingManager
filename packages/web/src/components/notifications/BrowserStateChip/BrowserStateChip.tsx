@@ -1,6 +1,6 @@
-import type { NotifySupport } from '@/lib/inbox/notify';
 import { WarningIcon } from '@/components/common/BadgeIcons';
 import { Badge } from '@/components/ui/Badge';
+import type { NotifySupport } from '@/lib/inbox/notify';
 
 /**
  * State of this browser's desktop notifications: enabled (green State chip), off (neutral State chip: granted but

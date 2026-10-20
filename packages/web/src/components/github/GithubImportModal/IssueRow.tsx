@@ -1,8 +1,8 @@
 import type { GithubIssueSummary } from '@awm/shared';
 import { Link } from 'react-router';
+import { Badge } from '@/components/ui/Badge';
 import { taskPath } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/Badge';
 
 /** One issue of the picker: checkbox (checked and disabled once imported), number, title, labels, task link. */
 export function IssueRow({
@@ -29,7 +29,12 @@ export function IssueRow({
       />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
-          <a href={issue.url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-accent-text hover:underline">
+          <a
+            href={issue.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono text-xs text-accent-text hover:underline"
+          >
             #{issue.number}
           </a>
           <span className={cn('break-words', linked && 'text-muted')}>{issue.title}</span>

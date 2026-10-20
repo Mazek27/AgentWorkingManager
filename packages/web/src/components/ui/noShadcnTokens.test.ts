@@ -36,9 +36,16 @@ describe('src/components/ui', () => {
   });
 
   it('the pattern catches the shadcn defaults', () => {
-    for (const bad of ['bg-background', 'text-muted-foreground', 'bg-primary text-primary-foreground', 'bg-muted', 'data-[state=open]:animate-in']) {
+    for (const bad of [
+      'bg-background',
+      'text-muted-foreground',
+      'bg-primary text-primary-foreground',
+      'bg-muted',
+      'data-[state=open]:animate-in',
+    ]) {
       expect(FORBIDDEN.test(bad)).toBe(true);
     }
-    for (const ok of ['bg-primary-btn', 'text-muted', 'bg-surface-muted', 'border-line-input']) expect(FORBIDDEN.test(ok)).toBe(false);
+    for (const ok of ['bg-primary-btn', 'text-muted', 'bg-surface-muted', 'border-line-input'])
+      expect(FORBIDDEN.test(ok)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
+import { type PushConfig, PushEndpointInput, PushSubscribeInput } from '@awm/shared';
 import { Hono } from 'hono';
-import { PushEndpointInput, PushSubscribeInput, type PushConfig } from '@awm/shared';
 import { InvalidInputError, UpstreamError } from '../../errors.js';
-import { PUSH_POLICY, describePushError, type PushSender } from '../../push/sender.js';
+import { describePushError, PUSH_POLICY, type PushSender } from '../../push/sender.js';
 import type { Services } from '../../services/index.js';
 import { staticUrlProblem } from '../../webhooks/ssrf.js';
 import { parseBody } from '../validate.js';
@@ -21,7 +21,9 @@ export function pushRoutes(s: Services, runtime?: PushRuntime) {
     return runtime;
   };
 
-  app.get('/', (c) => c.json({ enabled: runtime !== undefined, publicKey: runtime?.publicKey ?? null } satisfies PushConfig));
+  app.get('/', (c) =>
+    c.json({ enabled: runtime !== undefined, publicKey: runtime?.publicKey ?? null } satisfies PushConfig),
+  );
 
   app.post('/subscriptions', async (c) => {
     requireOn();

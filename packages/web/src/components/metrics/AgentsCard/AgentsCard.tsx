@@ -1,15 +1,15 @@
-import { useState } from 'react';
 import type { Agent, AgentMetrics, AgentOpenDone } from '@awm/shared';
+import { useState } from 'react';
 import { SectionCard } from '@/components/common/SectionCard';
-import { type MetricsColumn, MetricsTable } from '@/components/metrics/MetricsTable';
 import { AgentStateCell } from '@/components/metrics/AgentStateCell';
 import { MetricsRow } from '@/components/metrics/MetricsRow';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
+import { type MetricsColumn, MetricsTable } from '@/components/metrics/MetricsTable';
 import { Badge } from '@/components/ui/Badge';
-import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
 import { Button } from '@/components/ui/Button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
 import { metricsAgentState } from '@/lib/agents/agents';
 import { formatDuration, timeAgo } from '@/lib/format';
+import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
 import { cn } from '@/lib/utils';
 
 interface DetailRow {
@@ -34,13 +34,30 @@ function detailRows(agents: readonly AgentMetrics[], byAgent: readonly AgentOpen
   }));
   const listed = new Set(agents.map((a) => a.agentId));
   for (const b of byAgent) {
-    if (!listed.has(b.agentId)) rows.push({ key: b.agentId ?? 'ui', name: b.name, agentId: b.agentId, metrics: null, open: b.open, done: b.done });
+    if (!listed.has(b.agentId))
+      rows.push({
+        key: b.agentId ?? 'ui',
+        name: b.name,
+        agentId: b.agentId,
+        metrics: null,
+        open: b.open,
+        done: b.done,
+      });
   }
   return rows;
 }
 
-function AgentDetails({ agents, byAgent, now }: { agents: readonly AgentMetrics[]; byAgent: readonly AgentOpenDone[]; now: number }) {
-  const m = (r: DetailRow, f: (a: AgentMetrics) => string | number): string | number => (r.metrics ? f(r.metrics) : '-');
+function AgentDetails({
+  agents,
+  byAgent,
+  now,
+}: {
+  agents: readonly AgentMetrics[];
+  byAgent: readonly AgentOpenDone[];
+  now: number;
+}) {
+  const m = (r: DetailRow, f: (a: AgentMetrics) => string | number): string | number =>
+    r.metrics ? f(r.metrics) : '-';
   const columns: MetricsColumn<DetailRow>[] = [
     {
       header: 'Agent',
@@ -62,7 +79,12 @@ function AgentDetails({ agents, byAgent, now }: { agents: readonly AgentMetrics[
     <Collapsible className="mt-1.5 border-t border-line pt-2">
       <CollapsibleTrigger>Details</CollapsibleTrigger>
       <CollapsibleContent forceMount className="mt-2 data-[state=closed]:hidden">
-        <MetricsTable columns={columns} rows={detailRows(agents, byAgent)} rowKey={(r) => r.key} className="min-w-[420px]" />
+        <MetricsTable
+          columns={columns}
+          rows={detailRows(agents, byAgent)}
+          rowKey={(r) => r.key}
+          className="min-w-[420px]"
+        />
       </CollapsibleContent>
     </Collapsible>
   );
@@ -106,7 +128,9 @@ export function AgentsCard({
                 <Badge tone="neutral" mono ring>
                   {a.tasksCompleted} done
                 </Badge>
-                <span className="min-w-11 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">{formatDuration(a.totalSessionMs)}</span>
+                <span className="min-w-11 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">
+                  {formatDuration(a.totalSessionMs)}
+                </span>
               </MetricsRow>
             );
           })}
@@ -117,7 +141,9 @@ export function AgentsCard({
           {showAll ? `Show top ${METRICS_TOP_TASKS}` : 'Show all'}
         </Button>
       )}
-      {(agents.length > 0 || (byAgent?.length ?? 0) > 0) && <AgentDetails agents={agents} byAgent={byAgent ?? []} now={now} />}
+      {(agents.length > 0 || (byAgent?.length ?? 0) > 0) && (
+        <AgentDetails agents={agents} byAgent={byAgent ?? []} now={now} />
+      )}
     </SectionCard>
   );
 }

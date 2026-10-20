@@ -4,11 +4,11 @@
  * form state <-> REST input mapping.
  */
 import {
-  SCHEDULE_PREVIEW_RUNS,
+  type CreateScheduleInput,
   cronProblem,
   isValidTimeZone,
   nextCronRuns,
-  type CreateScheduleInput,
+  SCHEDULE_PREVIEW_RUNS,
   type Schedule,
   type UpdateScheduleInput,
 } from '@awm/shared';
@@ -35,7 +35,10 @@ export function previewRuns(cron: string, timeZone: string, now: Date, n: number
  * The stored `nextRunAt` and the runs after it (`n` in all), as the server will run them; empty while paused (or when
  * the expression never fires again).
  */
-export function upcomingRuns(s: Pick<Schedule, 'cron' | 'timezone' | 'enabled' | 'nextRunAt'>, n: number = SCHEDULE_PREVIEW_RUNS): Date[] {
+export function upcomingRuns(
+  s: Pick<Schedule, 'cron' | 'timezone' | 'enabled' | 'nextRunAt'>,
+  n: number = SCHEDULE_PREVIEW_RUNS,
+): Date[] {
   if (!s.enabled || !s.nextRunAt) return [];
   try {
     // Start from the stored run itself: recomputing from it would drop a DST-shifted time (02:30 -> 03:30).
@@ -100,7 +103,17 @@ export interface ScheduleFormState {
 }
 
 export function emptyScheduleForm(timezone: string): ScheduleFormState {
-  return { name: '', cron: '0 9 * * 1', timezone, title: '', description: '', template: '', milestone: '', labels: [], enabled: true };
+  return {
+    name: '',
+    cron: '0 9 * * 1',
+    timezone,
+    title: '',
+    description: '',
+    template: '',
+    milestone: '',
+    labels: [],
+    enabled: true,
+  };
 }
 
 export function scheduleFormFrom(s: Schedule): ScheduleFormState {
@@ -119,7 +132,13 @@ export function scheduleFormFrom(s: Schedule): ScheduleFormState {
 
 /** The form can be submitted: name, cron, title and zone given, and the preview found no problem. */
 export function canSubmitSchedule(s: ScheduleFormState, preview: RunsPreview): boolean {
-  return s.name.trim() !== '' && s.cron.trim() !== '' && s.title.trim() !== '' && s.timezone.trim() !== '' && preview.error === null;
+  return (
+    s.name.trim() !== '' &&
+    s.cron.trim() !== '' &&
+    s.title.trim() !== '' &&
+    s.timezone.trim() !== '' &&
+    preview.error === null
+  );
 }
 
 export function toCreateScheduleInput(s: ScheduleFormState): CreateScheduleInput {

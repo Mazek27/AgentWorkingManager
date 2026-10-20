@@ -75,7 +75,11 @@ export function backupDir(dbPath: string, env: NodeJS.ProcessEnv = process.env):
 }
 
 /** `<backupDir>/awm-YYYYMMDD-HHmmss.db`. */
-export function defaultBackupPath(dbPath: string, now: Date = new Date(), env: NodeJS.ProcessEnv = process.env): string {
+export function defaultBackupPath(
+  dbPath: string,
+  now: Date = new Date(),
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   return join(backupDir(dbPath, env), `awm-${timestampForFile(now)}.db`);
 }
 
@@ -127,7 +131,8 @@ export async function backupDb(
   if (sqlite.memory || sqlite.name === ':memory:' || sqlite.name === '') {
     throw new Error('Cannot back up an in-memory database.');
   }
-  if (existsSync(outPath) && !opts.force) throw new Error(`Backup file already exists: ${outPath} (use --force to overwrite)`);
+  if (existsSync(outPath) && !opts.force)
+    throw new Error(`Backup file already exists: ${outPath} (use --force to overwrite)`);
   mkdirSync(dirname(outPath), { recursive: true });
   const tmp = `${outPath}.tmp-${process.pid}`;
   removeQuietly(tmp);
@@ -183,7 +188,9 @@ export function inspectBackup(file: string, migrations: Migration[] = MIGRATIONS
     const known = new Set(migrations.map((m) => m.id));
     const unknown = applied.filter((id) => !known.has(id)).sort();
     if (unknown.length) {
-      throw new Error(`The backup is from a newer AWM (unknown migrations: ${unknown.join(', ')}); upgrade AWM before importing it.`);
+      throw new Error(
+        `The backup is from a newer AWM (unknown migrations: ${unknown.join(', ')}); upgrade AWM before importing it.`,
+      );
     }
     const appliedSet = new Set(applied);
     return {
@@ -241,7 +248,9 @@ export async function restoreDb(file: string, dbPath: string, opts: RestoreOptio
 
   const port = opts.port === undefined ? 4000 : opts.port;
   if (port !== null && (await (opts.probe ?? isServerRunning)(port))) {
-    throw new Error(`An AWM server is running on port ${port}; stop it before importing (import replaces the database file).`);
+    throw new Error(
+      `An AWM server is running on port ${port}; stop it before importing (import replaces the database file).`,
+    );
   }
 
   mkdirSync(dirname(dbPath), { recursive: true });
@@ -271,7 +280,9 @@ export async function restoreDb(file: string, dbPath: string, opts: RestoreOptio
 
     let safetyCopy: string | null = null;
     if (existsSync(dbPath)) {
-      const target = uniquePath(join(opts.backupDir ?? backupDir(dbPath), `awm-pre-import-${timestampForFile(opts.now)}.db`));
+      const target = uniquePath(
+        join(opts.backupDir ?? backupDir(dbPath), `awm-pre-import-${timestampForFile(opts.now)}.db`),
+      );
       let live: Database.Database;
       try {
         // Read-write on purpose: closing the last connection folds a leftover WAL into the file and removes it.
@@ -314,7 +325,10 @@ export interface PageStats {
 }
 
 /** VACUUM is worth it when enough pages are free, both relatively and in bytes. */
-export function shouldVacuum(stats: PageStats, t: VacuumThresholds = { minFreeRatio: VACUUM_MIN_FREE_RATIO, minFreeBytes: VACUUM_MIN_FREE_BYTES }): boolean {
+export function shouldVacuum(
+  stats: PageStats,
+  t: VacuumThresholds = { minFreeRatio: VACUUM_MIN_FREE_RATIO, minFreeBytes: VACUUM_MIN_FREE_BYTES },
+): boolean {
   if (stats.pageCount <= 0) return false;
   return stats.freePages * stats.pageSize >= t.minFreeBytes && stats.freePages / stats.pageCount >= t.minFreeRatio;
 }

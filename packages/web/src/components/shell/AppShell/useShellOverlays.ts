@@ -1,12 +1,15 @@
 import { useCallback, useMemo } from 'react';
-import { useDisclosure, type Disclosure } from '@/hooks/useDisclosure';
+import { type Disclosure, useDisclosure } from '@/hooks/useDisclosure';
 
 /**
  * The two overlays of the AppShell: the mobile navigation sheet and the command palette. Opening the palette
  * closes the sheet (the palette's search button sits inside it on narrow screens), and while the palette is open
  * the sheet reports closed, so it never stays open behind the palette.
  */
-export function useShellOverlays(initial: { nav?: boolean; palette?: boolean } = {}): { nav: Disclosure; palette: Disclosure } {
+export function useShellOverlays(initial: { nav?: boolean; palette?: boolean } = {}): {
+  nav: Disclosure;
+  palette: Disclosure;
+} {
   const navState = useDisclosure(initial.nav ?? false);
   const paletteState = useDisclosure(initial.palette ?? false);
   const { setOpen: setNavOpen } = navState;

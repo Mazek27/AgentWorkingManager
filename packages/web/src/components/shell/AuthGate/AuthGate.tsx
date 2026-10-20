@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AUTHORIZED_EVENT, UNAUTHORIZED_EVENT, hashWithoutToken, tokenFromHash } from '@/lib/agents/auth';
+import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AUTHORIZED_EVENT, hashWithoutToken, tokenFromHash, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import { LinkNotice } from './LinkNotice';
-import { TokenForm } from './TokenForm';
 import { fetchMe, login, resolveLinkFailure } from './login';
+import { TokenForm } from './TokenForm';
 
 /**
  * Shows the token form instead of the app while the server answers 401 (`awm:unauthorized` from `apiFetch`).
@@ -20,7 +20,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const linkHandled = useRef(false);
-  const [linkPending, setLinkPending] = useState(() => typeof window !== 'undefined' && tokenFromHash(window.location.hash) !== null);
+  const [linkPending, setLinkPending] = useState(
+    () => typeof window !== 'undefined' && tokenFromHash(window.location.hash) !== null,
+  );
 
   useEffect(() => {
     const onUnauthorized = () => setNeedsToken(true);

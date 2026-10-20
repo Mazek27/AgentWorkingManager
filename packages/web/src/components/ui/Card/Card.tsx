@@ -1,5 +1,5 @@
-import type { ComponentPropsWithoutRef, ElementType } from 'react';
 import { cva } from 'class-variance-authority';
+import type { ComponentPropsWithoutRef, ElementType } from 'react';
 import { cn } from '@/lib/utils';
 
 const cardCva = cva('border border-line bg-surface', {

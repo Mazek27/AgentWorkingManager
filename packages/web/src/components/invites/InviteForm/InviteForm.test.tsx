@@ -14,7 +14,9 @@ describe('InviteForm', () => {
   });
 
   it('shows the e-mail field when the board can send mail', () => {
-    expect(renderStatic(<InviteForm isAdmin projects={[]} showEmail onCreated={() => {}} />)).toContain('aria-label="Invite e-mail"');
+    expect(renderStatic(<InviteForm isAdmin projects={[]} showEmail onCreated={() => {}} />)).toContain(
+      'aria-label="Invite e-mail"',
+    );
   });
 
   it('owner without a project cannot create', () => {

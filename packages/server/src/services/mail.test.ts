@@ -1,5 +1,12 @@
+import {
+  MAIL_LIMITS,
+  MAIL_RETRY_DELAYS_MS,
+  MailDeliverySchema,
+  type MailNotificationItem,
+  MailStatusSchema,
+  type ProjectDigest,
+} from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAIL_LIMITS, MAIL_RETRY_DELAYS_MS, MailDeliverySchema, MailStatusSchema, type MailNotificationItem, type ProjectDigest } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError, RateLimitedError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -19,7 +26,8 @@ beforeEach(() => {
 });
 afterEach(() => sqlite.close());
 
-const setEmail = (userId: string, email: string | null) => sqlite.prepare('UPDATE users SET email = ? WHERE id = ?').run(email, userId);
+const setEmail = (userId: string, email: string | null) =>
+  sqlite.prepare('UPDATE users SET email = ? WHERE id = ?').run(email, userId);
 const user = (name: string, email: string | null = `${name.toLowerCase()}@example.com`) => {
   const { user: u } = svc.users.create({ name, role: 'member' });
   setEmail(u.id, email);
@@ -36,17 +44,46 @@ const item = (n: number, over: Partial<MailNotificationItem> = {}): MailNotifica
   ...over,
 });
 const sec = { total: 0, items: [] };
-const digest = { project: { id: 'p', name: 'Proj' }, since: '2026-10-12T10:00:00.000Z', until: '2026-10-13T10:00:00.000Z', generatedAt: '2026-10-13T10:00:00.000Z', statusCounts: { todo: 1, in_progress: 0, in_review: 0, blocked: 0, done: 2 }, closed: sec, opened: sec, blocked: sec, questions: sec, inReview: sec, orphaned: sec, overdue: sec, agents: sec, completedSprints: sec, activeSprint: null } as unknown as ProjectDigest;
-const row = (id: string) => sqlite.prepare('SELECT * FROM mail_deliveries WHERE id = ?').get(id) as Record<string, unknown>;
+const digest = {
+  project: { id: 'p', name: 'Proj' },
+  since: '2026-10-12T10:00:00.000Z',
+  until: '2026-10-13T10:00:00.000Z',
+  generatedAt: '2026-10-13T10:00:00.000Z',
+  statusCounts: { todo: 1, in_progress: 0, in_review: 0, blocked: 0, done: 2 },
+  closed: sec,
+  opened: sec,
+  blocked: sec,
+  questions: sec,
+  inReview: sec,
+  orphaned: sec,
+  overdue: sec,
+  agents: sec,
+  completedSprints: sec,
+  activeSprint: null,
+} as unknown as ProjectDigest;
+const row = (id: string) =>
+  sqlite.prepare('SELECT * FROM mail_deliveries WHERE id = ?').get(id) as Record<string, unknown>;
 
 describe('mail service: enqueue', () => {
   it('queues a notification after the batch window (immediate: now) and skips users without address or deactivated', () => {
     const ann = user('Ann');
     const d = svc.mail.enqueueNotification(ann.id, item(1));
-    expect(MailDeliverySchema.parse(d)).toMatchObject({ userId: ann.id, userName: 'Ann', toEmail: 'ann@example.com', kind: 'notification', status: 'pending', subject: 'AWM: Task 1', attempts: 0 });
+    expect(MailDeliverySchema.parse(d)).toMatchObject({
+      userId: ann.id,
+      userName: 'Ann',
+      toEmail: 'ann@example.com',
+      kind: 'notification',
+      status: 'pending',
+      subject: 'AWM: Task 1',
+      attempts: 0,
+    });
     expect(row(d!.id).send_after).toBe(new Date(T0 + MAIL_LIMITS.batchWindowMs).toISOString());
     const now = svc.mail.enqueueNotification(ann.id, item(2), { immediate: true, projectId: 'p1' })!;
-    expect(row(now.id)).toMatchObject({ send_after: new Date(T0).toISOString(), next_attempt_at: new Date(T0).toISOString(), project_id: 'p1' });
+    expect(row(now.id)).toMatchObject({
+      send_after: new Date(T0).toISOString(),
+      next_attempt_at: new Date(T0).toISOString(),
+      project_id: 'p1',
+    });
 
     const bob = user('Bob', null);
     expect(svc.mail.enqueueNotification(bob.id, item(3))).toBeNull();
@@ -63,7 +100,11 @@ describe('mail service: enqueue', () => {
       const ticking = createServices(tick.db, new EventBus(), { mail: { now: () => t++ } });
       const u = ticking.users.create({ name: 'Tick', role: 'member' }).user;
       tick.sqlite.prepare('UPDATE users SET email = ? WHERE id = ?').run('tick@example.com', u.id);
-      const at = (id: string) => tick.sqlite.prepare('SELECT created_at, send_after FROM mail_deliveries WHERE id = ?').get(id) as { created_at: string; send_after: string };
+      const at = (id: string) =>
+        tick.sqlite.prepare('SELECT created_at, send_after FROM mail_deliveries WHERE id = ?').get(id) as {
+          created_at: string;
+          send_after: string;
+        };
       const batched = at(ticking.mail.enqueueNotification(u.id, item(1))!.id);
       expect(Date.parse(batched.send_after) - Date.parse(batched.created_at)).toBe(MAIL_LIMITS.batchWindowMs);
       const immediate = at(ticking.mail.enqueueNotification(u.id, item(2), { immediate: true })!.id);
@@ -145,7 +186,8 @@ describe('mail service: claim / record', () => {
 
   it('caps a mail at maxItemsPerMail rows and honours the job limit', () => {
     const ann = user('Ann');
-    for (let i = 0; i < MAIL_LIMITS.maxItemsPerMail + 3; i++) svc.mail.enqueueNotification(ann.id, item(i), { immediate: true });
+    for (let i = 0; i < MAIL_LIMITS.maxItemsPerMail + 3; i++)
+      svc.mail.enqueueNotification(ann.id, item(i), { immediate: true });
     const first = svc.mail.claimDue(t, 1, 60_000);
     expect(first).toHaveLength(1);
     expect(first[0]!.rows).toHaveLength(MAIL_LIMITS.maxItemsPerMail);
@@ -159,7 +201,14 @@ describe('mail service: claim / record', () => {
     svc.mail.enqueueNotification(ann.id, item(2), { immediate: true });
     const [job] = svc.mail.claimDue(t, 5, 60_000);
     svc.mail.recordAttempt(job!.batchId, { ok: true, messageId: '<m1@x>' }, t + 10);
-    for (const r of job!.rows) expect(row(r.id)).toMatchObject({ status: 'sent', attempts: 1, message_id: '<m1@x>', lease_until: null, sent_at: new Date(t + 10).toISOString() });
+    for (const r of job!.rows)
+      expect(row(r.id)).toMatchObject({
+        status: 'sent',
+        attempts: 1,
+        message_id: '<m1@x>',
+        lease_until: null,
+        sent_at: new Date(t + 10).toISOString(),
+      });
     expect(svc.mail.nextWakeAt()).toBeNull();
   });
 
@@ -174,7 +223,11 @@ describe('mail service: claim / record', () => {
       expect(r.attempts).toBe(attempt);
       if (attempt < MAIL_LIMITS.maxAttempts) {
         const delay = MAIL_RETRY_DELAYS_MS[attempt - 1]!;
-        expect(r).toMatchObject({ status: 'pending', next_attempt_at: new Date(t + delay).toISOString(), error: 'connection refused' });
+        expect(r).toMatchObject({
+          status: 'pending',
+          next_attempt_at: new Date(t + delay).toISOString(),
+          error: 'connection refused',
+        });
         expect(svc.mail.claimDue(t + delay - 1, 5, 60_000)).toEqual([]);
         t += delay;
       } else {
@@ -240,9 +293,24 @@ describe('mail service: status, list, retry', () => {
     const [job] = svc.mail.claimDue(t, 5, 60_000);
     expect(job!.rows[0]!.id).toBe(f.id);
     svc.mail.recordAttempt(job!.batchId, { ok: false, permanent: true, error: '550' }, t);
-    const cfg = { host: 'smtp.example.com', port: 587, secure: false, user: 'u', pass: 'secret', from: 'AWM <awm@example.com>' };
+    const cfg = {
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+      user: 'u',
+      pass: 'secret',
+      from: 'AWM <awm@example.com>',
+    };
     const st = svc.mail.status(cfg);
-    expect(MailStatusSchema.parse(st)).toEqual({ enabled: true, from: 'AWM <awm@example.com>', host: 'smtp.example.com', port: 587, secure: false, pending: 1, failedLast24h: 1 });
+    expect(MailStatusSchema.parse(st)).toEqual({
+      enabled: true,
+      from: 'AWM <awm@example.com>',
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+      pending: 1,
+      failedLast24h: 1,
+    });
     expect(JSON.stringify(st)).not.toContain('secret');
     expect(svc.mail.status(null)).toMatchObject({ enabled: false, from: null, host: null, port: null, pending: 1 });
     t += 86_400_001;
@@ -297,7 +365,9 @@ describe('mail service: enqueueMessage (pre-rendered mail to any address)', () =
   });
 
   it('queues a message to a non-user due at once, normalising address and subject; payload as given', () => {
-    const d = svc.mail.enqueueMessage(msg({ to: '  Guest@Example.COM ', subject: '  You are\n invited  ', projectId: 'p1' }));
+    const d = svc.mail.enqueueMessage(
+      msg({ to: '  Guest@Example.COM ', subject: '  You are\n invited  ', projectId: 'p1' }),
+    );
     expect(MailDeliverySchema.parse(d)).toMatchObject({
       userId: null,
       userName: null,
@@ -308,8 +378,16 @@ describe('mail service: enqueueMessage (pre-rendered mail to any address)', () =
       status: 'pending',
       attempts: 0,
     });
-    expect(row(d.id)).toMatchObject({ user_id: null, send_after: new Date(T0).toISOString(), next_attempt_at: new Date(T0).toISOString() });
-    expect(JSON.parse(row(d.id).payload as string)).toEqual({ subject: 'You are invited', text: 'Join: https://awm.example.com/invite/x', html: '<p>Join</p>' });
+    expect(row(d.id)).toMatchObject({
+      user_id: null,
+      send_after: new Date(T0).toISOString(),
+      next_attempt_at: new Date(T0).toISOString(),
+    });
+    expect(JSON.parse(row(d.id).payload as string)).toEqual({
+      subject: 'You are invited',
+      text: 'Join: https://awm.example.com/invite/x',
+      html: '<p>Join</p>',
+    });
     expect(svc.mail.enqueueMessage(msg({ subject: 'x'.repeat(300) })).subject).toHaveLength(200);
     expect(svc.mail.get(d.id)).toMatchObject({ userId: null, userName: null });
     expect(svc.mail.list({ limit: 50 }).deliveries.map((x) => x.userName)).toEqual([null, null]);
@@ -369,10 +447,22 @@ describe('mail service: enqueueMessage (pre-rendered mail to any address)', () =
     const m = svc.mail.enqueueMessage(msg());
     const ann = user('Ann');
     const mine = svc.mail.enqueueMessage(msg({ userId: ann.id, to: 'invitee@example.com' }));
-    for (const job of svc.mail.claimDue(t, 5, 60_000)) svc.mail.recordAttempt(job.batchId, { ok: false, permanent: true, error: '550' }, t);
-    expect(svc.mail.retry(m.id)).toMatchObject({ status: 'pending', attempts: 0, error: null, toEmail: 'guest@example.com', userName: null });
-    expect(svc.mail.retry(mine.id)).toMatchObject({ status: 'pending', toEmail: 'invitee@example.com', userName: 'Ann' });
-    for (const job of svc.mail.claimDue(t, 5, 60_000)) svc.mail.recordAttempt(job.batchId, { ok: false, permanent: true, error: '550' }, t);
+    for (const job of svc.mail.claimDue(t, 5, 60_000))
+      svc.mail.recordAttempt(job.batchId, { ok: false, permanent: true, error: '550' }, t);
+    expect(svc.mail.retry(m.id)).toMatchObject({
+      status: 'pending',
+      attempts: 0,
+      error: null,
+      toEmail: 'guest@example.com',
+      userName: null,
+    });
+    expect(svc.mail.retry(mine.id)).toMatchObject({
+      status: 'pending',
+      toEmail: 'invitee@example.com',
+      userName: 'Ann',
+    });
+    for (const job of svc.mail.claimDue(t, 5, 60_000))
+      svc.mail.recordAttempt(job.batchId, { ok: false, permanent: true, error: '550' }, t);
     svc.users.update(ann.id, { active: false });
     expect(() => svc.mail.retry(mine.id)).toThrow(ConflictError);
   });

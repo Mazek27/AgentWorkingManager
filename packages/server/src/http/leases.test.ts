@@ -1,6 +1,6 @@
+import type { AcquireLeaseResult, ListLeasesResult } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { AcquireLeaseResult, ListLeasesResult } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -15,7 +15,13 @@ beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus);
-  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  app = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   close = () => sqlite.close();
 });
 

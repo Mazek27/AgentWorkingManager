@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
-import { TimeTravelScrubber, boardAtHref } from './TimeTravelScrubber';
+import { boardAtHref, TimeTravelScrubber } from './TimeTravelScrubber';
 
 describe('TimeTravelScrubber', () => {
   it('renders eyebrow, stepper, slider over the window starting at now, Restore and the board link', () => {

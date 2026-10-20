@@ -1,12 +1,13 @@
 // Tests for scripts/deploy.mjs (--llm flow, compose profile). Run: node --test scripts/deploy.test.mjs
 // deploy.mjs runs as a child process against a fake `docker` first on PATH; no real docker needed
 // (except the optional `docker compose config` check, skipped when docker compose is unavailable).
-import { test, before, after } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync, existsSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname, resolve, delimiter } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,11 +45,29 @@ after(() => {
 function run(args, env = {}) {
   rmSync(logFile, { force: true });
   const e = { ...process.env, PATH: `${join(tmp, 'bin')}${delimiter}${process.env.PATH}`, FAKE_LOG: logFile, ...env };
-  for (const k of ['AWM_LLM_PORT', 'AWM_EMBED_MODEL', 'AWM_PORT', 'AWM_DEPLOY_MIN_FREE_GB', 'AWM_DEPLOY_WARN_FREE_GB']) if (!(k in env)) delete e[k];
-  const r = spawnSync(process.execPath, ['scripts/deploy.mjs', ...args], { cwd: root, env: e, encoding: 'utf8', timeout: 20_000 });
-  const calls = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  for (const k of ['AWM_LLM_PORT', 'AWM_EMBED_MODEL', 'AWM_PORT', 'AWM_DEPLOY_MIN_FREE_GB', 'AWM_DEPLOY_WARN_FREE_GB'])
+    if (!(k in env)) delete e[k];
+  const r = spawnSync(process.execPath, ['scripts/deploy.mjs', ...args], {
+    cwd: root,
+    env: e,
+    encoding: 'utf8',
+    timeout: 20_000,
+  });
+  const calls = existsSync(logFile)
+    ? readFileSync(logFile, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : [];
   const lines = (r.stdout ?? '').split('\n').filter(Boolean);
-  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', lines, calls, dry: lines.filter((l) => l.includes('(dry-run) docker ')) };
+  return {
+    status: r.status,
+    stdout: r.stdout ?? '',
+    stderr: r.stderr ?? '',
+    lines,
+    calls,
+    dry: lines.filter((l) => l.includes('(dry-run) docker ')),
+  };
 }
 
 const mutatingCalls = (calls) => calls.filter((c) => c.includes('build') || c.includes('up'));
@@ -58,8 +77,14 @@ const composeLines = (dry) => dry.filter((l) => l.includes('(dry-run) docker com
 test('--llm --dry-run prints build/up for the gpu profile only', { skip }, () => {
   const r = run(['--llm', '--dry-run']);
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(r.dry.some((l) => l.includes('docker compose --profile gpu build llm')), r.stdout);
-  assert.ok(r.dry.some((l) => l.includes('docker compose --profile gpu up -d --no-deps llm')), r.stdout);
+  assert.ok(
+    r.dry.some((l) => l.includes('docker compose --profile gpu build llm')),
+    r.stdout,
+  );
+  assert.ok(
+    r.dry.some((l) => l.includes('docker compose --profile gpu up -d --no-deps llm')),
+    r.stdout,
+  );
   for (const l of r.dry) assert.doesNotMatch(l, /awm-blue|awm-green|proxy|backup/);
   assert.deepEqual(mutatingCalls(r.calls), []);
   assert.ok(r.calls.some((c) => c[0] === 'info'));
@@ -90,12 +115,20 @@ test('--llm --cpu adds the cpu override and needs no nvidia runtime', { skip }, 
   const r = run(['--llm', '--cpu', '--dry-run'], { FAKE_RUNTIMES: '{"runc":{}}' });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(r.dry.length >= 2);
-  for (const l of composeLines(r.dry)) assert.ok(l.includes('--profile gpu -f docker-compose.yml -f deploy/docker-compose.llm-cpu.yml '), l);
-  assert.ok(r.dry.some((l) => l.includes('up -d --no-deps llm')), r.stdout);
+  for (const l of composeLines(r.dry))
+    assert.ok(l.includes('--profile gpu -f docker-compose.yml -f deploy/docker-compose.llm-cpu.yml '), l);
+  assert.ok(
+    r.dry.some((l) => l.includes('up -d --no-deps llm')),
+    r.stdout,
+  );
   assert.match(r.stdout, /llm: .*, CPU, model bge-m3/);
   assert.ok(!r.calls.some((c) => c[0] === 'info' && c.includes('{{json .Runtimes}}')), JSON.stringify(r.calls));
   const p = run(['--llm', '--cpu', '--dry-run'], { AWM_LLM_PORT: '11500' });
-  for (const l of composeLines(p.dry)) assert.ok(l.includes('-f docker-compose.yml -f deploy/docker-compose.llm-cpu.yml -f deploy/docker-compose.llm-port.yml'), l);
+  for (const l of composeLines(p.dry))
+    assert.ok(
+      l.includes('-f docker-compose.yml -f deploy/docker-compose.llm-cpu.yml -f deploy/docker-compose.llm-port.yml'),
+      l,
+    );
 });
 
 test('--cpu without --llm is rejected', { skip }, () => {
@@ -128,7 +161,10 @@ test('plain --dry-run never touches the llm service', { skip }, () => {
     assert.ok(!l.includes('--profile gpu'), l);
     assert.doesNotMatch(l, / llm\b/);
   }
-  assert.ok(r.dry.some((l) => l.includes('up -d --no-deps --force-recreate awm-blue')), r.stdout);
+  assert.ok(
+    r.dry.some((l) => l.includes('up -d --no-deps --force-recreate awm-blue')),
+    r.stdout,
+  );
 });
 
 const compose = readFileSync(join(root, 'docker-compose.yml'), 'utf8');
@@ -144,7 +180,9 @@ test('docker-compose.yml defines llm in the gpu profile on the nvidia runtime, n
 
 test('llm port override only publishes loopback AWM_LLM_PORT', () => {
   const t = readFileSync(join(root, 'deploy/docker-compose.llm-port.yml'), 'utf8')
-    .split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+    .split('\n')
+    .filter((l) => !l.trim().startsWith('#'))
+    .join('\n');
   const ports = [...t.matchAll(/^\s*-\s*"?([^"\n]+)"?\s*$/gm)].map((m) => m[1]);
   assert.deepEqual(ports, ['127.0.0.1:${AWM_LLM_PORT}:11434']);
   assert.match(t, /services:\s*\n\s+llm:/);
@@ -152,14 +190,22 @@ test('llm port override only publishes loopback AWM_LLM_PORT', () => {
 
 test('llm cpu override only resets the nvidia runtime', () => {
   const t = readFileSync(join(root, 'deploy/docker-compose.llm-cpu.yml'), 'utf8')
-    .split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).map((l) => l.trim());
+    .split('\n')
+    .filter((l) => l.trim() && !l.trim().startsWith('#'))
+    .map((l) => l.trim());
   assert.deepEqual(t, ['services:', 'llm:', 'runtime: !reset null']);
 });
 
 const hasCompose = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
-test('docker compose config: llm only with --profile gpu', { skip: skip || (!hasCompose && 'docker compose unavailable') }, () => {
+test('docker compose config: llm only with --profile gpu', {
+  skip: skip || (!hasCompose && 'docker compose unavailable'),
+}, () => {
   const cfg = (profile) => {
-    const r = spawnSync('docker', ['compose', ...(profile ? ['--profile', 'gpu'] : []), 'config', '--format', 'json'], { cwd: root, encoding: 'utf8', timeout: 20_000 });
+    const r = spawnSync('docker', ['compose', ...(profile ? ['--profile', 'gpu'] : []), 'config', '--format', 'json'], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
     assert.equal(r.status, 0, r.stderr);
     return Object.keys(JSON.parse(r.stdout).services);
   };
@@ -167,9 +213,15 @@ test('docker compose config: llm only with --profile gpu', { skip: skip || (!has
   assert.ok(cfg(true).includes('llm'));
 });
 
-test('docker compose config: the cpu override drops runtime nvidia', { skip: skip || (!hasCompose && 'docker compose unavailable') }, () => {
+test('docker compose config: the cpu override drops runtime nvidia', {
+  skip: skip || (!hasCompose && 'docker compose unavailable'),
+}, () => {
   const llm = (files) => {
-    const r = spawnSync('docker', ['compose', '--profile', 'gpu', ...files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'], { cwd: root, encoding: 'utf8', timeout: 20_000 });
+    const r = spawnSync(
+      'docker',
+      ['compose', '--profile', 'gpu', ...files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'],
+      { cwd: root, encoding: 'utf8', timeout: 20_000 },
+    );
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout).services.llm;
   };
@@ -185,10 +237,19 @@ const pruneLines = (lines) => lines.filter((l) => / (image|builder) prune /.test
 test('plain --dry-run reports the free space and prints the post-deploy prune for this project only', { skip }, () => {
   const r = run(['--dry-run'], ROOMY);
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(r.lines.some((l) => /\[deploy\] disk: [\d.]+ GB free on the /.test(l)), r.stdout);
+  assert.ok(
+    r.lines.some((l) => /\[deploy\] disk: [\d.]+ GB free on the /.test(l)),
+    r.stdout,
+  );
   const p = pruneLines(r.dry);
-  assert.ok(p.some((l) => l.includes('docker image prune -f --filter label=com.docker.compose.project=agentworkingmanager')), r.stdout);
-  assert.ok(p.some((l) => l.includes('docker builder prune -f --filter until=168h')), r.stdout);
+  assert.ok(
+    p.some((l) => l.includes('docker image prune -f --filter label=com.docker.compose.project=agentworkingmanager')),
+    r.stdout,
+  );
+  assert.ok(
+    p.some((l) => l.includes('docker builder prune -f --filter until=168h')),
+    r.stdout,
+  );
   for (const l of r.dry) assert.doesNotMatch(l, /\bsystem prune\b|prune -a|--all/);
   // the prune comes after the switch-over, never before the new colour is up
   const up = r.dry.findIndex((l) => l.includes('up -d --no-deps --force-recreate awm-blue'));
@@ -202,7 +263,10 @@ test('--no-prune skips the post-deploy prune; -p prunes only the test project im
   assert.deepEqual(pruneLines(n.dry), []);
   assert.match(n.stdout, /skipping prune \(--no-prune\)/);
   const t = run(['--dry-run', '-p', 'awm424test'], ROOMY);
-  assert.ok(t.dry.some((l) => l.includes('image prune -f --filter label=com.docker.compose.project=awm424test')), t.stdout);
+  assert.ok(
+    t.dry.some((l) => l.includes('image prune -f --filter label=com.docker.compose.project=awm424test')),
+    t.stdout,
+  );
   assert.ok(!t.dry.some((l) => l.includes('awm:previous')), t.stdout);
 });
 
@@ -210,24 +274,38 @@ test('low space under --dry-run warns, prints the pre-build prune and "would ref
   const r = run(['--dry-run'], LOW);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /WARNING: disk: only/);
-  assert.ok(r.dry.some((l) => l.includes('docker builder prune -f --filter until=24h')), r.stdout);
+  assert.ok(
+    r.dry.some((l) => l.includes('docker builder prune -f --filter until=24h')),
+    r.stdout,
+  );
   assert.match(r.stdout, /\(dry-run\) would refuse to build/);
-  assert.ok(r.dry.some((l) => l.includes('compose build awm-blue')), r.stdout);
+  assert.ok(
+    r.dry.some((l) => l.includes('compose build awm-blue')),
+    r.stdout,
+  );
 });
 
 test('low space refuses to build, after pruning first; nothing else changes', { skip }, () => {
   const r = run([], LOW);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /under 1000000 GB \(AWM_DEPLOY_MIN_FREE_GB\).*--skip-disk-check/);
-  assert.ok(r.calls.some((c) => c.join(' ') === 'builder prune -f --filter until=24h'), JSON.stringify(r.calls));
-  assert.ok(r.calls.some((c) => c.join(' ') === 'image prune -f --filter label=com.docker.compose.project=agentworkingmanager'));
+  assert.ok(
+    r.calls.some((c) => c.join(' ') === 'builder prune -f --filter until=24h'),
+    JSON.stringify(r.calls),
+  );
+  assert.ok(
+    r.calls.some((c) => c.join(' ') === 'image prune -f --filter label=com.docker.compose.project=agentworkingmanager'),
+  );
   assert.deepEqual(mutatingCalls(r.calls), []);
 });
 
 test('--skip-disk-check only warns and builds', { skip }, () => {
   const r = run(['--skip-disk-check'], LOW);
   assert.match(r.stdout, /building anyway \(--skip-disk-check\)/);
-  assert.ok(r.calls.some((c) => c.includes('build') && c.includes('awm-blue')), JSON.stringify(r.calls));
+  assert.ok(
+    r.calls.some((c) => c.includes('build') && c.includes('awm-blue')),
+    JSON.stringify(r.calls),
+  );
 });
 
 test('--no-build skips the disk check', { skip }, () => {
@@ -253,7 +331,9 @@ test('awm:previous is tagged from the active colour before the build, never from
   assert.ok(!t.dry.some((l) => l.includes('awm:previous')), t.stdout);
 });
 
-test('--no-build tags awm:previous only when awm:local no longer is the image the active colour runs (docker load, rollback)', { skip }, () => {
+test('--no-build tags awm:previous only when awm:local no longer is the image the active colour runs (docker load, rollback)', {
+  skip,
+}, () => {
   const env = { ...ROOMY, FAKE_PS: '{"Service":"awm-green","State":"running"}', FAKE_IMAGE: 'sha256:0ld' };
   const same = run(['--dry-run', '--no-build'], { ...env, FAKE_LOCAL_ID: 'sha256:0ld' });
   assert.equal(same.status, 0, same.stderr);

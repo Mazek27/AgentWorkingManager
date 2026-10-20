@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest';
 import type { SavedView } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { ViewBar } from './ViewBar';
 
-const view = (id: string, name: string, tab: SavedView['tab'], query: SavedView['query'], isDefault = false): SavedView => ({
+const view = (
+  id: string,
+  name: string,
+  tab: SavedView['tab'],
+  query: SavedView['query'],
+  isDefault = false,
+): SavedView => ({
   id,
   projectId: 'p1',
   name,
@@ -28,7 +34,9 @@ describe('ViewBar', () => {
   });
 
   it('shows the active view (same tab and params) with its manage menu trigger', () => {
-    const html = render('/projects/p1/list?sort=priority&priority=p0', 'list', [view('v1', 'Urgent', 'list', { priority: 'p0', sort: 'priority' })]);
+    const html = render('/projects/p1/list?sort=priority&priority=p0', 'list', [
+      view('v1', 'Urgent', 'list', { priority: 'p0', sort: 'priority' }),
+    ]);
     expect(html).toContain('View: ');
     expect(html).toContain('>Urgent</span>');
     expect(html).toContain('aria-label="Manage view Urgent"');

@@ -1,18 +1,18 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import type { BoardGrouping, Status, TaskCard as TaskCardItem, TaskRef, WorkerCurrentRun } from '@awm/shared';
 import { DndContext, DragOverlay, type UniqueIdentifier } from '@dnd-kit/core';
-import type { BoardGrouping, Status, TaskRef, TaskCard as TaskCardItem, WorkerCurrentRun } from '@awm/shared';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useMoveTask } from '@/api/queries';
 import { KanbanColumn } from '@/components/board/KanbanColumn';
 import { KanbanItem } from '@/components/board/KanbanItem';
 import { KanbanSwimlanes } from '@/components/board/KanbanSwimlanes';
-import { Button } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
-import { groupByStatus, type ArrowKey } from '@/lib/tasks/board';
-import type { LaneContext, LaneIndexEntry } from '@/lib/tasks/swimlanes';
+import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { type ArrowKey, groupByStatus } from '@/lib/tasks/board';
 import type { WipStatus } from '@/lib/tasks/priority';
 import { boardStatuses, statusLabel } from '@/lib/tasks/status';
+import type { LaneContext, LaneIndexEntry } from '@/lib/tasks/swimlanes';
 import type { NeedMore, SubmitMove } from './dnd';
 import { useBoardDrag } from './useBoardDrag';
 import { useKeyboardMove } from './useKeyboardMove';
@@ -187,42 +187,50 @@ export function KanbanBoard({
           announce={announceDrop}
         />
       ) : (
-      <DndContext {...drag.dndProps}>
-        <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]">
-          {columns.map((status) => {
-            const ids = drag.columns[status].filter((id) => byId.has(id));
-            return (
-              <KanbanColumn
-                key={status}
-                status={status}
-                ids={ids}
-                count={totals?.[status] ?? ids.length}
-                highlight={drag.activeColumn === status}
-                disabled={disabled}
-                archivable={status === 'done' ? archivable : 0}
-                onArchive={onArchive}
-                wip={status === 'in_progress' ? wip : undefined}
-                onHide={onHide ? () => onHide(status) : undefined}
-                footer={columnEnd?.(status)}
-                className={mobileColumn && (status === mobileColumn ? 'max-md:bg-transparent max-md:p-0' : 'max-md:hidden')}
-              >
-                {ids.map((id) => (
-                  <KanbanItem key={id} id={id} disabled={disabled} onKeyMove={(key) => keys.onKeyMove(id, key)} workerRun={workerRuns?.get(id)}>
-                    <TaskCard task={byId.get(id)!} taskIndex={taskIndex} variant="board" />
-                  </KanbanItem>
-                ))}
-              </KanbanColumn>
-            );
-          })}
-        </div>
-        <DragOverlay>
-          {activeTask && (
-            <div className="rounded-board shadow-lg">
-              <TaskCard task={activeTask} taskIndex={taskIndex} variant="board" />
-            </div>
-          )}
-        </DragOverlay>
-      </DndContext>
+        <DndContext {...drag.dndProps}>
+          <div className="grid items-start gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))]">
+            {columns.map((status) => {
+              const ids = drag.columns[status].filter((id) => byId.has(id));
+              return (
+                <KanbanColumn
+                  key={status}
+                  status={status}
+                  ids={ids}
+                  count={totals?.[status] ?? ids.length}
+                  highlight={drag.activeColumn === status}
+                  disabled={disabled}
+                  archivable={status === 'done' ? archivable : 0}
+                  onArchive={onArchive}
+                  wip={status === 'in_progress' ? wip : undefined}
+                  onHide={onHide ? () => onHide(status) : undefined}
+                  footer={columnEnd?.(status)}
+                  className={
+                    mobileColumn && (status === mobileColumn ? 'max-md:bg-transparent max-md:p-0' : 'max-md:hidden')
+                  }
+                >
+                  {ids.map((id) => (
+                    <KanbanItem
+                      key={id}
+                      id={id}
+                      disabled={disabled}
+                      onKeyMove={(key) => keys.onKeyMove(id, key)}
+                      workerRun={workerRuns?.get(id)}
+                    >
+                      <TaskCard task={byId.get(id)!} taskIndex={taskIndex} variant="board" />
+                    </KanbanItem>
+                  ))}
+                </KanbanColumn>
+              );
+            })}
+          </div>
+          <DragOverlay>
+            {activeTask && (
+              <div className="rounded-board shadow-lg">
+                <TaskCard task={activeTask} taskIndex={taskIndex} variant="board" />
+              </div>
+            )}
+          </DragOverlay>
+        </DndContext>
       )}
     </div>
   );

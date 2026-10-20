@@ -28,7 +28,9 @@ describe('CompleteSprintDialog', () => {
   });
 
   it('renders no inline content when open (portalled)', () => {
-    const html = renderStatic(<CompleteSprintDialog sprint={sprint({})} planned={[sprint({ id: 'p', state: 'planned' })]} onClose={() => {}} />);
+    const html = renderStatic(
+      <CompleteSprintDialog sprint={sprint({})} planned={[sprint({ id: 'p', state: 'planned' })]} onClose={() => {}} />,
+    );
     expect(html).not.toContain('Sprint 7');
   });
 });

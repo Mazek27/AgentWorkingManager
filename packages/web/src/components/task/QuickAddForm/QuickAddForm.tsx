@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -57,7 +57,11 @@ export function QuickAddForm({
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-        <Button type="submit" className={md ? 'px-3.5 py-[9px]' : undefined} disabled={mutation.isPending || !text.trim()}>
+        <Button
+          type="submit"
+          className={md ? 'px-3.5 py-[9px]' : undefined}
+          disabled={mutation.isPending || !text.trim()}
+        >
           {mutation.isPending ? pendingLabel : submitLabel}
         </Button>
       </div>

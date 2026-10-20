@@ -68,7 +68,12 @@ describe('Sidebar', () => {
   });
 
   it('puts a lock on restricted projects only', () => {
-    const html = render('/', { projects: [{ ...projects[0]!, visibility: 'restricted' }, { ...projects[1]!, visibility: 'open' }] });
+    const html = render('/', {
+      projects: [
+        { ...projects[0]!, visibility: 'restricted' },
+        { ...projects[1]!, visibility: 'open' },
+      ],
+    });
     expect(linkOf(html, '/projects/p1')).toContain('aria-label="Restricted project"');
     expect(linkOf(html, '/projects/p2')).not.toContain('Restricted project');
   });
@@ -123,8 +128,22 @@ describe('Sidebar', () => {
     const views: SidebarProps['views'] = {
       projectId: 'p1',
       items: [
-        { id: 'v1', name: 'Urgent', label: 'List · Urgent', href: '/projects/p1/list?priority=p0', isDefault: true, active: true },
-        { id: 'v2', name: 'Mine', label: 'Board · Mine', href: '/projects/p1?agent=a1', isDefault: false, active: false },
+        {
+          id: 'v1',
+          name: 'Urgent',
+          label: 'List · Urgent',
+          href: '/projects/p1/list?priority=p0',
+          isDefault: true,
+          active: true,
+        },
+        {
+          id: 'v2',
+          name: 'Mine',
+          label: 'Board · Mine',
+          href: '/projects/p1?agent=a1',
+          isDefault: false,
+          active: false,
+        },
       ],
     };
     const html = render('/projects/p1/list?priority=p0', { views });
@@ -148,7 +167,8 @@ describe('Sidebar', () => {
 
   it('gives the four global rows a leading icon', () => {
     const html = render('/');
-    for (const href of ['/inbox', '/overview', '/agents', '/users']) expect(linkOf(html, href)).toContain('size-3.5 text-muted');
+    for (const href of ['/inbox', '/overview', '/agents', '/users'])
+      expect(linkOf(html, href)).toContain('size-3.5 text-muted');
   });
 
   it('renders the footer controls when given', () => {

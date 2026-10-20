@@ -19,7 +19,11 @@ export function templateDefaults(t: TaskTemplate | null): PrefillFields {
  * The form values after switching from template `prev` to `next`: a field takes the new template's value only when the
  * user has not edited it (it still equals what `prev` filled, or the form default when `prev` is null). Edited values stay.
  */
-export function templatePrefill(prev: TaskTemplate | null, next: TaskTemplate | null, current: PrefillFields): PrefillFields {
+export function templatePrefill(
+  prev: TaskTemplate | null,
+  next: TaskTemplate | null,
+  current: PrefillFields,
+): PrefillFields {
   const was = templateDefaults(prev);
   const now = templateDefaults(next);
   return {

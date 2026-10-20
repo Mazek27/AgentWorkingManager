@@ -1,35 +1,35 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import {
+  type ActivityType,
+  type AgentEffort,
+  type AgentMetrics,
+  type AgentOpenDone,
+  type Effort,
   ESTIMATE_RATIO_BUCKETS,
+  type Estimate,
+  type EstimateErrorGroup,
+  effortCostUsd,
+  estimateMinutes,
+  estimateRatioBucket,
   METRICS_EFFORT_STEPS_MAX,
   METRICS_TASKS_MAX,
   METRICS_THROUGHPUT_WEEKS_DEFAULT,
   METRICS_UI_AGENT_NAME,
-  SESSION_GAP_MS,
-  StatusSchema,
-  estimateMinutes,
-  effortCostUsd,
-  estimateRatioBucket,
-  priceForModel,
-  type ActivityType,
-  type AgentEffort,
-  type AgentOpenDone,
-  type AgentMetrics,
-  type Effort,
   type ModelEffort,
-  type Estimate,
-  type EstimateErrorGroup,
   type ProjectMetrics,
+  priceForModel,
+  SESSION_GAP_MS,
   type Status,
   type StatusMs,
+  StatusSchema,
   type StepEffort,
   type SubtaskMetrics,
   type TaskMetrics,
 } from '@awm/shared';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { activity, agents, subtasks, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
+import { type EffectiveModelPrices, getModelPrices } from './model-prices.js';
 import type { ProjectsService } from './projects.js';
-import { getModelPrices, type EffectiveModelPrices } from './model-prices.js';
 import { actorKey, buildSessions } from './sessions.js';
 import { computeThroughput, throughputSpanStart } from './throughput.js';
 
@@ -60,7 +60,15 @@ export interface MetricsInput {
     /** Assignee, for `byAgent.open` (absent = unassigned). */
     assignedAgentId?: string | null;
   }>;
-  subtasks: Array<{ id: string; taskId: string; title: string; status: Status; position: number; createdAt: string; effort?: Effort | null }>;
+  subtasks: Array<{
+    id: string;
+    taskId: string;
+    title: string;
+    status: Status;
+    position: number;
+    createdAt: string;
+    effort?: Effort | null;
+  }>;
   agents: Array<{ id: string; name: string; lastSeenAt: string }>;
   /** Window (ISO); `now` (ms) caps open intervals and is reported as `generatedAt`. */
   from: string;
@@ -170,7 +178,10 @@ function replayStatus(input: ReplayInput) {
     const cur = map === taskTracks ? dbTasks.get(id) : dbSubtasks.get(id);
     const created = cur ? Date.parse(cur.createdAt) : t;
     const title = cur?.title ?? (typeof row.payload.title === 'string' ? row.payload.title : '');
-    tr = newTrack(id, taskId, title, statusOf(row.payload.from) ?? 'todo', Math.min(created, t), { agentId: null, agentName: null });
+    tr = newTrack(id, taskId, title, statusOf(row.payload.from) ?? 'todo', Math.min(created, t), {
+      agentId: null,
+      agentName: null,
+    });
     tr.doneAt = null;
     tr.doneBy = null;
     map.set(id, tr);
@@ -333,9 +344,10 @@ export function taskCompletions(input: Pick<MetricsInput, 'rows' | 'tasks'> & { 
  * Time spent `in_progress` (ms, open intervals up to `now`) per task and subtask, from an unwindowed status replay
  * (CONTRACT "Estimates and actual time"). Entities with no such time are absent. Pure.
  */
-export function inProgressTimes(
-  input: Pick<MetricsInput, 'rows' | 'tasks' | 'subtasks' | 'now'>,
-): { tasks: Map<string, number>; subtasks: Map<string, number> } {
+export function inProgressTimes(input: Pick<MetricsInput, 'rows' | 'tasks' | 'subtasks' | 'now'>): {
+  tasks: Map<string, number>;
+  subtasks: Map<string, number>;
+} {
   const { taskTracks, subTracks } = replayStatus({
     rows: input.rows,
     tasks: input.tasks,
@@ -354,13 +366,17 @@ export function inProgressTimes(
 
 /** A task's actual time: its time `in_progress` (ms), else its subtasks' summed effort (seconds, null = none measured). */
 export function taskActual(inProgressMs: number | undefined, effortSeconds: number | null) {
-  if (inProgressMs !== undefined && inProgressMs > 0) return { minutes: Math.round(inProgressMs / 60_000), source: 'activity' as const };
+  if (inProgressMs !== undefined && inProgressMs > 0)
+    return { minutes: Math.round(inProgressMs / 60_000), source: 'activity' as const };
   if (effortSeconds !== null) return { minutes: Math.round(effortSeconds / 60), source: 'effort' as const };
   return null;
 }
 
 /** A subtask's actual minutes: its measured effort, else its time `in_progress`; null when neither exists. */
-export function subtaskActualMinutes(effort: Pick<Effort, 'seconds'> | null | undefined, inProgressMs: number | undefined): number | null {
+export function subtaskActualMinutes(
+  effort: Pick<Effort, 'seconds'> | null | undefined,
+  inProgressMs: number | undefined,
+): number | null {
   if (effort) return Math.round(effort.seconds / 60);
   if (inProgressMs !== undefined && inProgressMs > 0) return Math.round(inProgressMs / 60_000);
   return null;
@@ -385,7 +401,8 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
   });
 
   const visible = (tr: Track) => sumMs(tr.ms) > 0 || tr.touched;
-  const completedInWindow = (tr: Track) => tr.status === 'done' && tr.doneAt !== null && inWindow(tr.doneAt) && tr.doneAt <= input.now;
+  const completedInWindow = (tr: Track) =>
+    tr.status === 'done' && tr.doneAt !== null && inWindow(tr.doneAt) && tr.doneAt <= input.now;
 
   // ---- totals + completion credit ----
   const statusMs = zeroMs();
@@ -406,7 +423,8 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
     if (!completedInWindow(tr)) continue;
     tasksCompleted++;
     creditFor(tr.doneBy!).tasks++;
-    if (tr.firstInProgressAt !== null && tr.firstInProgressAt <= tr.doneAt!) cycles.push(tr.doneAt! - tr.firstInProgressAt);
+    if (tr.firstInProgressAt !== null && tr.firstInProgressAt <= tr.doneAt!)
+      cycles.push(tr.doneAt! - tr.firstInProgressAt);
     const createdAt = dbTasks.get(tr.id)?.createdAt;
     if (createdAt !== undefined && Date.parse(createdAt) <= tr.doneAt!) leads.push(tr.doneAt! - Date.parse(createdAt));
   }
@@ -444,19 +462,24 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
   const visibleTasks = [...taskTracks.values()].filter(visible);
   const listed = visibleTasks
     .filter((tr) => input.includeArchived || !dbTasks.get(tr.id)?.archivedAt)
-    .map((tr) => ({ tr, last: lastActivity.get(tr.id) ?? Date.parse(dbTasks.get(tr.id)?.createdAt ?? new Date(tr.since).toISOString()) }))
+    .map((tr) => ({
+      tr,
+      last: lastActivity.get(tr.id) ?? Date.parse(dbTasks.get(tr.id)?.createdAt ?? new Date(tr.since).toISOString()),
+    }))
     .sort((a, b) => b.last - a.last || (a.tr.id < b.tr.id ? -1 : 1))
     .slice(0, METRICS_TASKS_MAX)
-    .map(({ tr, last }): TaskMetrics => ({
-      id: tr.id,
-      title: tr.title,
-      status: tr.status,
-      deleted: tr.deleted,
-      archived: !!dbTasks.get(tr.id)?.archivedAt,
-      statusMs: tr.ms,
-      lastActivityAt: new Date(last).toISOString(),
-      ...(input.includeSubtasks ? { subtasks: (subsByTask.get(tr.id) ?? []).sort(subtaskOrder).map(toSubtask) } : {}),
-    }));
+    .map(
+      ({ tr, last }): TaskMetrics => ({
+        id: tr.id,
+        title: tr.title,
+        status: tr.status,
+        deleted: tr.deleted,
+        archived: !!dbTasks.get(tr.id)?.archivedAt,
+        statusMs: tr.ms,
+        lastActivityAt: new Date(last).toISOString(),
+        ...(input.includeSubtasks ? { subtasks: (subsByTask.get(tr.id) ?? []).sort(subtaskOrder).map(toSubtask) } : {}),
+      }),
+    );
 
   // ---- agents: sessions (shared rule, services/sessions.ts) ----
   const agentRows = new Map(input.agents.map((a) => [a.id, a]));
@@ -549,7 +572,9 @@ function computeThroughputAndAgents(
 ): Pick<ProjectMetrics, 'throughput' | 'byAgent'> {
   const weeks = input.weeks ?? METRICS_THROUGHPUT_WEEKS_DEFAULT;
   const spanStart = throughputSpanStart(weeks, input.now);
-  const completions = [...taskTracks.values()].filter((tr) => !tr.deleted && tr.status === 'done' && tr.doneAt !== null);
+  const completions = [...taskTracks.values()].filter(
+    (tr) => !tr.deleted && tr.status === 'done' && tr.doneAt !== null,
+  );
   const buckets = computeThroughput(
     input.tasks.map((t) => t.createdAt),
     completions.map((tr) => new Date(tr.doneAt!).toISOString()),
@@ -590,11 +615,13 @@ function computeThroughputAndAgents(
 function computeEstimates(input: MetricsInput, completed: Track[]): ProjectMetrics['estimates'] {
   const templateOf = new Map<string, string>();
   for (const r of input.rows) {
-    if (r.type === 'task.created' && r.taskId && !r.subtaskId && typeof r.payload.template === 'string') templateOf.set(r.taskId, r.payload.template);
+    if (r.type === 'task.created' && r.taskId && !r.subtaskId && typeof r.payload.template === 'string')
+      templateOf.set(r.taskId, r.payload.template);
   }
   const estimateOf = new Map(input.tasks.map((t) => [t.id, t.estimate ?? null]));
   const effortOf = new Map<string, number>();
-  for (const sub of input.subtasks) if (sub.effort) effortOf.set(sub.taskId, (effortOf.get(sub.taskId) ?? 0) + sub.effort.seconds);
+  for (const sub of input.subtasks)
+    if (sub.effort) effortOf.set(sub.taskId, (effortOf.get(sub.taskId) ?? 0) + sub.effort.seconds);
   const inProgress = inProgressTimes(input).tasks;
 
   type Acc = { key: string | null; name: string; estimate: number; actual: number; ratios: number[] };
@@ -632,7 +659,8 @@ function computeEstimates(input: MetricsInput, completed: Track[]): ProjectMetri
     for (const r of g.ratios) buckets[estimateRatioBucket(r)]!++;
     const sorted = [...g.ratios].sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
-    const medianRatio = sorted.length === 0 ? 0 : sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+    const medianRatio =
+      sorted.length === 0 ? 0 : sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
     return {
       key: g.key,
       name: g.name,
@@ -659,7 +687,8 @@ type EffortGroup = Omit<StepEffort, 'avgSeconds' | 'avgInputTokens' | 'avgOutput
   outputTokens: number[];
 };
 
-const avg = (values: number[]): number | null => (values.length > 0 ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null);
+const avg = (values: number[]): number | null =>
+  values.length > 0 ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null;
 
 /** Most used model of a group; ties go to the most recently measured; null when no entry has a model. */
 function topModel(g: EffortGroup): string | null {
@@ -671,7 +700,9 @@ function topModel(g: EffortGroup): string | null {
 }
 
 /** Final averages of a group (seconds over every entry, tokens over the entries that have them). */
-function averages(g: EffortGroup): Pick<StepEffort, 'count' | 'totalSeconds' | 'avgSeconds' | 'avgInputTokens' | 'avgOutputTokens'> {
+function averages(
+  g: EffortGroup,
+): Pick<StepEffort, 'count' | 'totalSeconds' | 'avgSeconds' | 'avgInputTokens' | 'avgOutputTokens'> {
   return {
     count: g.count,
     totalSeconds: g.totalSeconds,
@@ -694,7 +725,12 @@ export function computeEffort(
   toMs: number,
   taskRows: MetricsInput['tasks'] = [],
   priceTable: EffectiveModelPrices = getModelPrices(),
-): { steps: StepEffort[]; agents: AgentEffort[]; models: ModelEffort[]; cost: NonNullable<ProjectMetrics['effort']['cost']> } {
+): {
+  steps: StepEffort[];
+  agents: AgentEffort[];
+  models: ModelEffort[];
+  cost: NonNullable<ProjectMetrics['effort']['cost']>;
+} {
   const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
   const sums = new Map<string, { usd: number; n: number }>();
   const addCost = (key: string, usd: number) => {
@@ -728,7 +764,15 @@ export function computeEffort(
       } else g.models.set(e.model, { n: 1, at: e.measuredAt });
     }
   };
-  const empty = (title: string, latestAt: string): EffortGroup => ({ title, latestAt, count: 0, totalSeconds: 0, inputTokens: [], outputTokens: [], models: new Map() });
+  const empty = (title: string, latestAt: string): EffortGroup => ({
+    title,
+    latestAt,
+    count: 0,
+    totalSeconds: 0,
+    inputTokens: [],
+    outputTokens: [],
+    models: new Map(),
+  });
   for (const sub of subs) {
     const e = sub.effort;
     if (!e) continue;
@@ -758,7 +802,15 @@ export function computeEffort(
     }
     let model = byModel.get(modelKey);
     if (!model) {
-      model = { model: modelKey, count: 0, totalSeconds: 0, withTokens: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
+      model = {
+        model: modelKey,
+        count: 0,
+        totalSeconds: 0,
+        withTokens: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+      };
       byModel.set(modelKey, model);
     }
     model.count++;
@@ -787,7 +839,13 @@ export function computeEffort(
       )
       .sort((a, b) => b.totalSeconds - a.totalSeconds || a.name.localeCompare(b.name)),
     models: [...byModel.values()]
-      .map((g): ModelEffort => ({ ...g, avgSeconds: Math.round(g.totalSeconds / g.count), costUsd: costOf(`m:${g.model ?? ''}`) }))
+      .map(
+        (g): ModelEffort => ({
+          ...g,
+          avgSeconds: Math.round(g.totalSeconds / g.count),
+          costUsd: costOf(`m:${g.model ?? ''}`),
+        }),
+      )
       .sort(
         (a, b) =>
           Number(a.model === null) - Number(b.model === null) ||
@@ -803,7 +861,12 @@ export function computeEffort(
         .map(([taskId, usd]) => ({ taskId, usd, row: taskById.get(taskId) }))
         .sort((x, y) => y.usd - x.usd || x.taskId.localeCompare(y.taskId))
         .slice(0, 10)
-        .map((t) => ({ taskId: t.taskId, taskKey: t.row?.taskKey ?? null, title: t.row?.title ?? t.taskId, costUsd: round4(t.usd) })),
+        .map((t) => ({
+          taskId: t.taskId,
+          taskKey: t.row?.taskKey ?? null,
+          title: t.row?.title ?? t.taskId,
+          costUsd: round4(t.usd),
+        })),
       prices: Object.entries(priceTable.prices)
         .sort(([x], [y]) => x.localeCompare(y))
         .map(([model, p]) => ({ model, input: p.input, output: p.output, cacheRead: p.cacheRead ?? p.input * 0.1 })),
@@ -857,7 +920,9 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
           archivedAt: tasks.archivedAt,
           estimate: tasks.estimate,
           assignedAgentId: tasks.assignedAgentId,
-          taskKey: sql<string | null>`(SELECT p.key FROM projects p WHERE p.id = ${tasks.projectId}) || '-' || ${tasks.number}`,
+          taskKey: sql<
+            string | null
+          >`(SELECT p.key FROM projects p WHERE p.id = ${tasks.projectId}) || '-' || ${tasks.number}`,
         })
         .from(tasks)
         .where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt)))

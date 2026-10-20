@@ -15,7 +15,8 @@
 import type { WorkerPhase } from '@awm/shared';
 
 // --- ported from plugin/hooks/scripts/lib.mjs (keep in sync) ------------------------------------------------------
-const GIT_COMMIT_RE = /(?:^|[\s;&|({`])git(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+commit(?![\w-])/;
+const GIT_COMMIT_RE =
+  /(?:^|[\s;&|({`])git(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+commit(?![\w-])/;
 const GIT_OPTS = String.raw`(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[A-Za-z][\w-]*(?:=\S+)?))*`;
 const GH_OPTS = String.raw`(?:\s+(?:(?:-R|--repo)\s+(?:"[^"]*"|'[^']*'|\S+)|--repo=\S+))*`;
 const BOUNDARY = String.raw`(?:^|[\s;&|({\`])`;
@@ -89,7 +90,11 @@ function resultText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
     return content
-      .map((c) => (c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string' ? (c as { text: string }).text : ''))
+      .map((c) =>
+        c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string'
+          ? (c as { text: string }).text
+          : '',
+      )
       .filter(Boolean)
       .join('\n');
   }
@@ -185,7 +190,8 @@ export class StreamTracker {
     if (kind === 'wait') {
       events.push({ type: 'wait', waiting: false });
     } else if (kind === 'push') {
-      if (failed || PUSH_FAILED_RE.test(text)) events.push({ type: 'gatesRejected', excerpt: excerpt(text) || 'no output' });
+      if (failed || PUSH_FAILED_RE.test(text))
+        events.push({ type: 'gatesRejected', excerpt: excerpt(text) || 'no output' });
       else events.push({ type: 'phase', phase: 'push' });
     } else if (kind === 'pr-create' && !failed) {
       const url = PR_URL_RE.exec(text)?.[0];

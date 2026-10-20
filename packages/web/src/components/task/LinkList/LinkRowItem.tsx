@@ -19,7 +19,12 @@ export function LinkRowItem({
   plain?: boolean;
 }) {
   return (
-    <li className={cn('flex items-center justify-between gap-3', !plain && 'border-b border-divider px-4 py-2.5 last:border-b-0')}>
+    <li
+      className={cn(
+        'flex items-center justify-between gap-3',
+        !plain && 'border-b border-divider px-4 py-2.5 last:border-b-0',
+      )}
+    >
       <LinkAnchor
         href={row.href}
         reason={row.reason}
@@ -31,7 +36,15 @@ export function LinkRowItem({
       </LinkAnchor>
       <span className="flex shrink-0 items-center gap-2 text-muted">
         {showKind && (row.kind === 'files' ? 'file' : 'commit')}
-        {onRemove && <RemoveButton label={`Unlink ${row.value}`} tip="Unlink" className="font-sans" disabled={removing} onClick={onRemove} />}
+        {onRemove && (
+          <RemoveButton
+            label={`Unlink ${row.value}`}
+            tip="Unlink"
+            className="font-sans"
+            disabled={removing}
+            onClick={onRemove}
+          />
+        )}
       </span>
     </li>
   );

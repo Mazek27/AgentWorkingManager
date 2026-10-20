@@ -1,14 +1,28 @@
+import {
+  type CustomField,
+  type Estimate,
+  type FieldValue,
+  formatMinutes,
+  type Label,
+  type Milestone,
+  type Priority,
+  type SprintWithStats,
+  type Status,
+  type TaskLabelRef,
+  type TaskRef,
+  type TaskRelationKind,
+} from '@awm/shared';
 import type { ReactNode } from 'react';
-import { formatMinutes, type CustomField, type Estimate, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status, type TaskLabelRef, type TaskRelationKind, type TaskRef } from '@awm/shared';
 import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MutationError } from '@/components/common/MutationError';
-import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { LabelChip } from '@/components/labels/LabelChip';
-import { ModelsValue } from '@/components/task/ModelsValue';
-import { taskStatusOptions } from '@/components/task/statusOptions';
 import { SprintSelect } from '@/components/sprints/SprintSelect';
+import { ModelsValue } from '@/components/task/ModelsValue';
+import { RelationsValue } from '@/components/task/RelationsValue';
+import { taskStatusOptions } from '@/components/task/statusOptions';
 import { DueChip } from '@/components/tasks/DueChip';
 import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
@@ -20,10 +34,11 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
-import { liveFields, valueOf } from '@/lib/fields/fields';
-import { formatUsd } from '@/lib/tasks/effort';
 import { Tip } from '@/components/ui/Tooltip';
+import { useTick } from '@/hooks/useTick';
+import { fieldValueOf, liveFields } from '@/lib/fields/fields';
 import { dueLabel, dueState, localToday, shortDate } from '@/lib/tasks/dueDate';
+import { formatUsd } from '@/lib/tasks/effort';
 import { labelOptions } from '@/lib/tasks/labels';
 import { modelMix } from '@/lib/tasks/modelMix';
 import { PRIORITY_STYLE } from '@/lib/tasks/priority';
@@ -31,8 +46,6 @@ import { STATUS_STYLE } from '@/lib/tasks/status';
 import { AssigneeValue } from './AssigneeValue';
 import { BlockedByValue } from './BlockedByValue';
 import { EditableValue } from './EditableValue';
-import { RelationsValue } from '@/components/task/RelationsValue';
-import { useTick } from '@/hooks/useTick';
 import { ParentValue } from './ParentValue';
 import { PropertyRow } from './PropertyRow';
 import { TaskLink } from './TaskLink';
@@ -86,7 +99,8 @@ export interface PropertyCardProps {
 /** Milestone options: None, the project's milestones, and the task's own milestone when it is not among them. */
 function milestoneOptions(milestones: readonly Milestone[], current: string | null) {
   const options = [{ value: '', label: 'None' }, ...milestones.map((m) => ({ value: m.id, label: m.name }))];
-  if (current && !milestones.some((m) => m.id === current)) options.push({ value: current, label: 'Unknown milestone' });
+  if (current && !milestones.some((m) => m.id === current))
+    options.push({ value: current, label: 'Unknown milestone' });
   return options;
 }
 
@@ -156,7 +170,9 @@ export function PropertyCard({
   error,
 }: PropertyCardProps) {
   const showModels = modelMix(task.subtasks).length > 0;
-  const milestone = task.milestoneId ? (milestones.find((m) => m.id === task.milestoneId)?.name ?? 'Unknown milestone') : null;
+  const milestone = task.milestoneId
+    ? (milestones.find((m) => m.id === task.milestoneId)?.name ?? 'Unknown milestone')
+    : null;
   const sprint = sprintName(sprints, task.sprintId);
   const showMilestone = milestones.length > 0 || !!task.milestoneId;
   const showSprint = !!onSprintChange && (sprints.length > 0 || !!task.sprintId);
@@ -198,7 +214,15 @@ export function PropertyCard({
           id="task-priority"
           name="priority"
           disabled={pending}
-          editor={(_done, popup) => <PrioritySelect {...popup} id="task-priority" value={task.priority} disabled={pending} onValueChange={onPriorityChange} />}
+          editor={(_done, popup) => (
+            <PrioritySelect
+              {...popup}
+              id="task-priority"
+              value={task.priority}
+              disabled={pending}
+              onValueChange={onPriorityChange}
+            />
+          )}
         >
           <PriorityBadge priority={task.priority} showNormal />
           <span className="ml-1 text-[12px] text-fg-body">{PRIORITY_STYLE[task.priority].label}</span>
@@ -211,10 +235,20 @@ export function PropertyCard({
           name="estimate"
           disabled={pending || !onEstimateChange}
           editor={(_done, popup) => (
-            <EstimateSelect {...popup} id="task-estimate" value={task.estimate ?? null} disabled={pending} onValueChange={(e) => onEstimateChange?.(e)} />
+            <EstimateSelect
+              {...popup}
+              id="task-estimate"
+              value={task.estimate ?? null}
+              disabled={pending}
+              onValueChange={(e) => onEstimateChange?.(e)}
+            />
           )}
         >
-          {task.estimate != null ? <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes ?? null} /> : <None />}
+          {task.estimate != null ? (
+            <EstimateChip estimate={task.estimate} actualMinutes={task.actualMinutes ?? null} />
+          ) : (
+            <None />
+          )}
         </EditableValue>
       </PropertyRow>
 
@@ -223,7 +257,9 @@ export function PropertyCard({
         <PropertyRow label={label('Actual time')}>
           <span className="flex items-center gap-1.5" data-testid="task-actual">
             <span className="font-mono text-[12px]">{formatMinutes(task.actualMinutes)}</span>
-            <span className="text-[12px] text-muted">{task.actualSource === 'effort' ? 'measured effort' : 'in progress'}</span>
+            <span className="text-[12px] text-muted">
+              {task.actualSource === 'effort' ? 'measured effort' : 'in progress'}
+            </span>
           </span>
         </PropertyRow>
       )}
@@ -406,7 +442,7 @@ export function PropertyCard({
           <FieldValueEditor
             id={`task-field-${f.id}`}
             field={f}
-            value={valueOf(task.fields, f)}
+            value={fieldValueOf(task.fields, f)}
             disabled={pending || !onFieldChange}
             onChange={(v) => onFieldChange?.(f.id, v)}
           />

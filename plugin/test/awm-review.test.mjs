@@ -7,24 +7,30 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  LEVELS,
+  computeVerdict,
   findingTitle,
   isDuplicate,
+  LEVELS,
   levelFor,
   normalizeSummary,
   othersNote,
   parseReviewTitle,
   planApply,
-  validateFindings,
-  computeVerdict,
   scenarioNote,
+  validateFindings,
 } from '../scripts/lib/review.mjs';
 import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-review.mjs');
 
-const finding = (over = {}) => ({ file: 'src/a.ts', line: 10, summary: 'Null deref when empty', verdict: 'confirmed', ...over });
+const finding = (over = {}) => ({
+  file: 'src/a.ts',
+  line: 10,
+  summary: 'Null deref when empty',
+  verdict: 'confirmed',
+  ...over,
+});
 const sub = (id, title, status = 'todo') => ({ id, taskId: 't1', title, status, notes: null, position: 0 });
 const task = (over = {}) => ({
   id: 't1',
@@ -87,7 +93,7 @@ describe('findingTitle / parseReviewTitle', () => {
 
   it('collapses whitespace and clips to 300 characters', () => {
     expect(findingTitle(finding({ summary: '  two\n\n lines\t here ' }))).toBe('review: src/a.ts:10 two lines here');
-    const long = findingTitle(finding({ summary: 'x'.repeat(200), file: 'f/' + 'd'.repeat(150) + '.ts' }));
+    const long = findingTitle(finding({ summary: 'x'.repeat(200), file: `f/${'d'.repeat(150)}.ts` }));
     expect(long.length).toBeLessThanOrEqual(300);
     expect(long.startsWith('review: f/')).toBe(true);
     expect(parseReviewTitle(long)).not.toBeNull();
@@ -102,7 +108,11 @@ describe('findingTitle / parseReviewTitle', () => {
   });
 
   it('a colon in the summary stays in the summary', () => {
-    expect(parseReviewTitle('review: a.ts:12 fails: bad input')).toEqual({ file: 'a.ts', line: 12, summary: 'fails: bad input' });
+    expect(parseReviewTitle('review: a.ts:12 fails: bad input')).toEqual({
+      file: 'a.ts',
+      line: 12,
+      summary: 'fails: bad input',
+    });
   });
 });
 
@@ -112,7 +122,9 @@ describe('normalizeSummary / isDuplicate', () => {
   });
 
   it('same file and same normalized summary is a duplicate (also on different lines)', () => {
-    expect(isDuplicate(finding({ line: 10 }), { file: 'src/a.ts', line: 400, summary: 'null deref when EMPTY.' })).toBe(true);
+    expect(isDuplicate(finding({ line: 10 }), { file: 'src/a.ts', line: 400, summary: 'null deref when EMPTY.' })).toBe(
+      true,
+    );
   });
 
   it('same file with lines within 3 is a duplicate, 4 apart is not', () => {
@@ -143,11 +155,16 @@ describe('validateFindings', () => {
     const b = validateFindings([f]);
     expect(a).toEqual(b);
     expect(a.invalid).toEqual([]);
-    expect(a.valid).toEqual([{ file: 'src/a.ts', line: 3, summary: 'Bug', verdict: 'confirmed', scenario: 'call x()' }]);
+    expect(a.valid).toEqual([
+      { file: 'src/a.ts', line: 3, summary: 'Bug', verdict: 'confirmed', scenario: 'call x()' },
+    ]);
   });
 
   it('optional line and scenario may be missing or null', () => {
-    const r = validateFindings([{ file: 'a.ts', summary: 'S', verdict: 'rejected' }, { file: 'b.ts', line: null, scenario: null, summary: 'S', verdict: 'uncertain' }]);
+    const r = validateFindings([
+      { file: 'a.ts', summary: 'S', verdict: 'rejected' },
+      { file: 'b.ts', line: null, scenario: null, summary: 'S', verdict: 'uncertain' },
+    ]);
     expect(r.invalid).toEqual([]);
     expect(r.valid).toHaveLength(2);
     expect(r.valid[0].line).toBeUndefined();
@@ -190,7 +207,11 @@ describe('validateFindings', () => {
 
 describe('planApply', () => {
   it('creates new confirmed findings and passes uncertain/rejected through as others', () => {
-    const fs = [finding(), finding({ file: 'b.ts', summary: 'Maybe', verdict: 'uncertain' }), finding({ file: 'c.ts', summary: 'No', verdict: 'rejected' })];
+    const fs = [
+      finding(),
+      finding({ file: 'b.ts', summary: 'Maybe', verdict: 'uncertain' }),
+      finding({ file: 'c.ts', summary: 'No', verdict: 'rejected' }),
+    ];
     const plan = planApply(fs, []);
     expect(plan.create).toEqual([{ finding: fs[0], title: 'review: src/a.ts:10 Null deref when empty' }]);
     expect(plan.skipped).toEqual([]);
@@ -213,14 +234,27 @@ describe('planApply', () => {
     );
     expect(plan.create.map((c) => c.title)).toEqual(['review: src/c.ts:1 Whatever']);
     expect(plan.skipped).toEqual([
-      { title: 'review: src/a.ts:11 Reworded but same spot', existingTitle: 'review: src/a.ts:10 Null deref when empty', existingStatus: 'done' },
-      { title: 'review: src/b.ts:400 off by one in loop.', existingTitle: 'review: src/b.ts:50 Off by one in loop', existingStatus: 'todo' },
+      {
+        title: 'review: src/a.ts:11 Reworded but same spot',
+        existingTitle: 'review: src/a.ts:10 Null deref when empty',
+        existingStatus: 'done',
+      },
+      {
+        title: 'review: src/b.ts:400 off by one in loop.',
+        existingTitle: 'review: src/b.ts:50 Off by one in loop',
+        existingStatus: 'todo',
+      },
     ]);
   });
 
   it('also dedupes confirmed findings within the batch (first wins)', () => {
     const plan = planApply(
-      [finding({ line: 10, summary: 'A' }), finding({ line: 12, summary: 'B different' }), finding({ line: 90, summary: 'a.' }), finding({ file: 'other.ts', line: 10, summary: 'A' })],
+      [
+        finding({ line: 10, summary: 'A' }),
+        finding({ line: 12, summary: 'B different' }),
+        finding({ line: 90, summary: 'a.' }),
+        finding({ file: 'other.ts', line: 10, summary: 'A' }),
+      ],
       [],
     );
     expect(plan.create.map((c) => c.title)).toEqual(['review: src/a.ts:10 A', 'review: other.ts:10 A']);
@@ -229,7 +263,7 @@ describe('planApply', () => {
   });
 
   it('a clipped existing title and the same long finding are still duplicates', () => {
-    const long = finding({ summary: 'y'.repeat(200), file: 'f/' + 'd'.repeat(150) + '.ts', line: undefined });
+    const long = finding({ summary: 'y'.repeat(200), file: `f/${'d'.repeat(150)}.ts`, line: undefined });
     const t = findingTitle(long);
     expect(planApply([long], [sub('s1', t, 'done')]).create).toEqual([]);
   });
@@ -261,7 +295,10 @@ describe('planApply', () => {
   });
 
   it('attach: a skipped finding with a scenario gets it attached to an existing subtask without notes (once)', () => {
-    const existing = [{ ...sub('s1', 'review: src/a.ts:10 Null deref', 'todo'), notes: null }, { ...sub('s2', 'review: src/b.ts:1 Has notes', 'todo'), notes: 'already' }];
+    const existing = [
+      { ...sub('s1', 'review: src/a.ts:10 Null deref', 'todo'), notes: null },
+      { ...sub('s2', 'review: src/b.ts:1 Has notes', 'todo'), notes: 'already' },
+    ];
     const plan = planApply(
       [
         finding({ line: 10, summary: 'null deref', scenario: 'call f(null)' }),
@@ -276,9 +313,16 @@ describe('planApply', () => {
   });
 
   it('attach: never on a near-line or differently worded review: subtask without notes', () => {
-    const existing = [{ ...sub('s1', 'review: src/a.ts:10 Null deref', 'todo'), notes: null }, { ...sub('s2', 'review: src/b.ts:5 Hand made remark', 'todo'), notes: '' }];
+    const existing = [
+      { ...sub('s1', 'review: src/a.ts:10 Null deref', 'todo'), notes: null },
+      { ...sub('s2', 'review: src/b.ts:5 Hand made remark', 'todo'), notes: '' },
+    ];
     const plan = planApply(
-      [finding({ line: 12, summary: 'null deref', scenario: 'near line' }), finding({ file: 'src/b.ts', line: 5, summary: 'hand made remark', scenario: 'same finding' }), finding({ file: 'src/b.ts', line: 6, summary: 'other words', scenario: 'near' })],
+      [
+        finding({ line: 12, summary: 'null deref', scenario: 'near line' }),
+        finding({ file: 'src/b.ts', line: 5, summary: 'hand made remark', scenario: 'same finding' }),
+        finding({ file: 'src/b.ts', line: 6, summary: 'other words', scenario: 'near' }),
+      ],
       existing,
     );
     expect(plan.create).toEqual([]);
@@ -286,14 +330,21 @@ describe('planApply', () => {
   });
 
   it('ignores deleted subtasks', () => {
-    const plan = planApply([finding()], [{ ...sub('s1', 'review: src/a.ts:10 Null deref when empty'), deletedAt: '2026-01-01T00:00:00.000Z' }]);
+    const plan = planApply(
+      [finding()],
+      [{ ...sub('s1', 'review: src/a.ts:10 Null deref when empty'), deletedAt: '2026-01-01T00:00:00.000Z' }],
+    );
     expect(plan.create).toHaveLength(1);
   });
 });
 
 describe('severity and computeVerdict', () => {
   it('validateFindings keeps a valid severity and rejects others', () => {
-    const { valid, invalid } = validateFindings([finding({ severity: 'high' }), finding({ severity: 'critical' }), finding({ severity: null })]);
+    const { valid, invalid } = validateFindings([
+      finding({ severity: 'high' }),
+      finding({ severity: 'critical' }),
+      finding({ severity: null }),
+    ]);
     expect(valid.map((f) => f.severity)).toEqual(['high', undefined]);
     expect(invalid).toEqual([{ index: 1, error: 'severity must be low, medium or high' }]);
   });
@@ -336,7 +387,13 @@ describe('severity and computeVerdict', () => {
 describe('othersNote', () => {
   it('lists uncertain/rejected findings under the header', () => {
     const others = [
-      finding({ file: 'b.ts', line: 7, summary: 'Maybe racy', verdict: 'uncertain', scenario: 'first line\nsecond line' }),
+      finding({
+        file: 'b.ts',
+        line: 7,
+        summary: 'Maybe racy',
+        verdict: 'uncertain',
+        scenario: 'first line\nsecond line',
+      }),
       finding({ file: 'c.ts', line: undefined, summary: 'Fine actually', verdict: 'rejected' }),
     ];
     const long = 'z'.repeat(300);
@@ -354,7 +411,13 @@ describe('othersNote', () => {
 
   it('clips the note to 20000 chars (the server limit) at a whole line, ending with "… and N more"', () => {
     const others = Array.from({ length: 200 }, (_, i) =>
-      finding({ file: `src/f${i}.ts`, line: i + 1, summary: 's'.repeat(150), verdict: 'uncertain', scenario: 'x'.repeat(250) }),
+      finding({
+        file: `src/f${i}.ts`,
+        line: i + 1,
+        summary: 's'.repeat(150),
+        verdict: 'uncertain',
+        scenario: 'x'.repeat(250),
+      }),
     );
     const note = othersNote({ level: 'high', baseSha: 'abcdef0123', others, createdCount: 0 });
     expect(note.length).toBeLessThanOrEqual(20000);
@@ -373,7 +436,9 @@ describe('othersNote', () => {
   });
 
   it('no issues at all', () => {
-    expect(othersNote({ level: 'low', baseSha: 'abcdef0123', others: [], createdCount: 0 })).toBe('Review (low, base `abcdef0`): no issues found.');
+    expect(othersNote({ level: 'low', baseSha: 'abcdef0123', others: [], createdCount: 0 })).toBe(
+      'Review (low, base `abcdef0`): no issues found.',
+    );
   });
 
   it('nothing else to say when findings were filed (or all skipped as duplicates)', () => {
@@ -383,7 +448,9 @@ describe('othersNote', () => {
 
   it('copes with a missing level or base sha', () => {
     expect(othersNote({ others: [], createdCount: 0 })).toBe('Review: no issues found.');
-    expect(othersNote({ baseSha: 'abcdef0123', others: [], createdCount: 0 })).toBe('Review (base `abcdef0`): no issues found.');
+    expect(othersNote({ baseSha: 'abcdef0123', others: [], createdCount: 0 })).toBe(
+      'Review (base `abcdef0`): no issues found.',
+    );
   });
 });
 
@@ -450,7 +517,10 @@ function runReview(args, { url = fakeUrl, cwd = dir, stdin, env = {} } = {}) {
 const makeRepo = () => makeTempRepo({ parent: dir });
 
 describe('awm-review.mjs apply', () => {
-  const fakeCreate = (body) => [201, body.titles.map((title, i) => ({ id: `new${i}`, taskId: 't1', title, status: 'todo', notes: null, position: i }))];
+  const fakeCreate = (body) => [
+    201,
+    body.titles.map((title, i) => ({ id: `new${i}`, taskId: 't1', title, status: 'todo', notes: null, position: i })),
+  ];
 
   const runApply = (args, opts) => runReview(['apply', ...args], opts);
 
@@ -469,9 +539,12 @@ describe('awm-review.mjs apply', () => {
 
   it('files the confirmed findings, adds scenario notes and one aggregated note (stdin)', async () => {
     setup([sub('old1', 'review: src/d.ts:9 Duplicate of old', 'done')]);
-    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--level', 'medium', '--base-sha', 'abcdef0123456', '--findings', '-'], {
-      stdin: '﻿' + JSON.stringify({ findings }),
-    });
+    const r = await runApply(
+      ['--task', 't1', '--agent', 'ag1', '--level', 'medium', '--base-sha', 'abcdef0123456', '--findings', '-'],
+      {
+        stdin: `﻿${JSON.stringify({ findings })}`,
+      },
+    );
     expect(r.stderr).toBe('');
     expect(r.code).toBe(0);
     const out = JSON.parse(r.stdout);
@@ -480,7 +553,11 @@ describe('awm-review.mjs apply', () => {
       { subtaskId: 'new1', title: 'review: src/b.ts:5 No scenario here' },
     ]);
     expect(out.skipped).toEqual([
-      { title: 'review: src/d.ts:9 Duplicate of old', existingTitle: 'review: src/d.ts:9 Duplicate of old', existingStatus: 'done' },
+      {
+        title: 'review: src/d.ts:9 Duplicate of old',
+        existingTitle: 'review: src/d.ts:9 Duplicate of old',
+        existingStatus: 'done',
+      },
     ]);
     expect(out.invalid).toEqual([]);
     expect(out.noteAdded).toBe(true);
@@ -491,7 +568,9 @@ describe('awm-review.mjs apply', () => {
       'POST /api/tasks/t1/notes',
       'POST /api/tasks/t1/notes',
     ]);
-    expect(requests[1].body).toEqual({ titles: ['review: src/a.ts:10 Null deref', 'review: src/b.ts:5 No scenario here'] });
+    expect(requests[1].body).toEqual({
+      titles: ['review: src/a.ts:10 Null deref', 'review: src/b.ts:5 No scenario here'],
+    });
     expect(requests[2].body).toEqual({ text: 'call f(null)\nthrows', subtaskId: 'new0' });
     expect(requests[3].body.subtaskId).toBeUndefined();
     expect(requests[3].body.text).toBe(
@@ -504,7 +583,7 @@ describe('awm-review.mjs apply', () => {
   it('reads the findings from a file and falls back to AWM_AGENT_ID', async () => {
     setup();
     const file = join(dir, 'f ł.json');
-    writeFileSync(file, '﻿' + JSON.stringify([finding({ scenario: 's' })]));
+    writeFileSync(file, `﻿${JSON.stringify([finding({ scenario: 's' })])}`);
     const r = await runApply(['--task', 't1', '--findings', file], { env: { AWM_AGENT_ID: 'envagent' } });
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout).created).toHaveLength(1);
@@ -514,7 +593,7 @@ describe('awm-review.mjs apply', () => {
 
   it('accepts two leading BOMs on stdin (Windows PowerShell 5.1) and in a file', async () => {
     setup();
-    const doc = '﻿﻿' + JSON.stringify([finding({ scenario: 's' })]);
+    const doc = `﻿﻿${JSON.stringify([finding({ scenario: 's' })])}`;
     const viaStdin = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: doc });
     expect(viaStdin.stderr).toBe('');
     expect(viaStdin.code).toBe(0);
@@ -529,7 +608,10 @@ describe('awm-review.mjs apply', () => {
     setup();
     let notes = 0;
     routes['POST /api/tasks/t1/notes'] = () => (++notes === 1 ? [200, { id: 't1' }] : [500, { error: 'boom' }]);
-    const two = [finding({ line: 1, summary: 'One', scenario: 'a' }), finding({ file: 'src/b.ts', line: 2, summary: 'Two', scenario: 'b' })];
+    const two = [
+      finding({ line: 1, summary: 'One', scenario: 'a' }),
+      finding({ file: 'src/b.ts', line: 2, summary: 'Two', scenario: 'b' }),
+    ];
     const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify(two) });
     expect(r.code).toBe(2);
     expect(r.stdout).toBe('');
@@ -549,28 +631,48 @@ describe('awm-review.mjs apply', () => {
 
   it('re-run: a duplicate of a review subtask without notes gets the scenario note', async () => {
     setup([{ ...sub('old1', 'review: src/a.ts:10 Null deref', 'todo'), notes: null }]);
-    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify([finding({ line: 10, summary: 'null deref', scenario: 'call f(null)' })]) });
+    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], {
+      stdin: JSON.stringify([finding({ line: 10, summary: 'null deref', scenario: 'call f(null)' })]),
+    });
     expect(r.code).toBe(0);
     const out = JSON.parse(r.stdout);
     expect(out.created).toEqual([]);
     expect(out.skipped).toHaveLength(1);
     expect(out.attached).toEqual(['old1']);
-    expect(requests.map((q) => `${q.method} ${q.url}`)).toEqual(['GET /api/tasks/t1?activityLimit=0', 'POST /api/tasks/t1/notes']);
+    expect(requests.map((q) => `${q.method} ${q.url}`)).toEqual([
+      'GET /api/tasks/t1?activityLimit=0',
+      'POST /api/tasks/t1/notes',
+    ]);
     expect(requests[1].body).toEqual({ text: 'call f(null)', subtaskId: 'old1' });
   });
 
   it('no findings at all posts the "no issues found" note and creates nothing', async () => {
     setup();
-    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--level', 'low', '--findings', '-'], { stdin: '{"findings":[]}' });
+    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--level', 'low', '--findings', '-'], {
+      stdin: '{"findings":[]}',
+    });
     expect(r.code).toBe(0);
-    expect(JSON.parse(r.stdout)).toMatchObject({ created: [], skipped: [], attached: [], invalid: [], noteAdded: true, verdict: 'pass', recorded: false });
-    expect(requests.map((q) => `${q.method} ${q.url}`)).toEqual(['GET /api/tasks/t1?activityLimit=0', 'POST /api/tasks/t1/notes']);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      created: [],
+      skipped: [],
+      attached: [],
+      invalid: [],
+      noteAdded: true,
+      verdict: 'pass',
+      recorded: false,
+    });
+    expect(requests.map((q) => `${q.method} ${q.url}`)).toEqual([
+      'GET /api/tasks/t1?activityLimit=0',
+      'POST /api/tasks/t1/notes',
+    ]);
     expect(requests[1].body.text).toBe('Review (low): no issues found.');
   });
 
   it('valid and invalid findings: the valid ones are filed, the invalid ones reported', async () => {
     setup();
-    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify([finding(), { file: 'x.ts', summary: 's', verdict: 'nope' }]) });
+    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], {
+      stdin: JSON.stringify([finding(), { file: 'x.ts', summary: 's', verdict: 'nope' }]),
+    });
     expect(r.code).toBe(0);
     const out = JSON.parse(r.stdout);
     expect(out.created).toHaveLength(1);
@@ -578,7 +680,9 @@ describe('awm-review.mjs apply', () => {
   });
 
   it('only invalid findings: exit 1 and nothing is sent', async () => {
-    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify([{ file: 'x.ts', summary: 's', verdict: 'nope' }]) });
+    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], {
+      stdin: JSON.stringify([{ file: 'x.ts', summary: 's', verdict: 'nope' }]),
+    });
     expect(r.code).toBe(1);
     expect(r.stdout).toBe('');
     expect(r.stderr).toContain('awm-review:');
@@ -596,7 +700,9 @@ describe('awm-review.mjs apply', () => {
     const noAgent = await runApply(['--task', 't1', '--findings', '-'], { stdin: '[]' });
     expect(noAgent.code).toBe(1);
     expect(noAgent.stderr).toContain('--agent');
-    const badLevel = await runApply(['--task', 't1', '--agent', 'ag1', '--level', 'extreme', '--findings', '-'], { stdin: '[]' });
+    const badLevel = await runApply(['--task', 't1', '--agent', 'ag1', '--level', 'extreme', '--findings', '-'], {
+      stdin: '[]',
+    });
     expect(badLevel.code).toBe(1);
     const noFindings = await runApply(['--task', 't1', '--agent', 'ag1']);
     expect(noFindings.code).toBe(1);
@@ -606,7 +712,9 @@ describe('awm-review.mjs apply', () => {
   });
 
   it('exit 2 with the server address when the task is unknown (404)', async () => {
-    const r = await runApply(['--task', 'nope', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify([finding()]) });
+    const r = await runApply(['--task', 'nope', '--agent', 'ag1', '--findings', '-'], {
+      stdin: JSON.stringify([finding()]),
+    });
     expect(r.code).toBe(2);
     expect(r.stdout).toBe('');
     expect(r.stderr).toContain('awm-review:');
@@ -618,7 +726,9 @@ describe('awm-review.mjs apply', () => {
   it('exit 2 when creating the subtasks fails', async () => {
     setup();
     routes['POST /api/tasks/t1/subtasks'] = () => [500, { error: 'boom' }];
-    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify([finding()]) });
+    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], {
+      stdin: JSON.stringify([finding()]),
+    });
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('HTTP 500');
   });
@@ -626,15 +736,24 @@ describe('awm-review.mjs apply', () => {
   it('exit 2 when the server answers with fewer subtasks than titles', async () => {
     setup();
     routes['POST /api/tasks/t1/subtasks'] = () => [201, []];
-    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: JSON.stringify([finding()]) });
+    const r = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], {
+      stdin: JSON.stringify([finding()]),
+    });
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('awm-review:');
   });
 });
 
 describe('awm-review.mjs apply: review record', () => {
-  const fakeCreate = (body) => [201, body.titles.map((title, i) => ({ id: `new${i}`, taskId: 't1', title, status: 'todo', notes: null, position: i }))];
-  const fs = [finding({ severity: 'high', scenario: 's' }), finding({ file: 'src/b.ts', summary: 'minor', severity: 'low' }), finding({ file: 'src/c.ts', summary: 'maybe', verdict: 'uncertain' })];
+  const fakeCreate = (body) => [
+    201,
+    body.titles.map((title, i) => ({ id: `new${i}`, taskId: 't1', title, status: 'todo', notes: null, position: i })),
+  ];
+  const fs = [
+    finding({ severity: 'high', scenario: 's' }),
+    finding({ file: 'src/b.ts', summary: 'minor', severity: 'low' }),
+    finding({ file: 'src/c.ts', summary: 'maybe', verdict: 'uncertain' }),
+  ];
 
   function setup(gates) {
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
@@ -643,7 +762,10 @@ describe('awm-review.mjs apply: review record', () => {
     routes['POST /api/tasks/t1/notes'] = () => [200, { id: 't1' }];
   }
   const apply = (repo, extra = [], opts = {}) =>
-    runReview(['apply', '--task', 't1', '--agent', 'ag1', '--cwd', repo, '--findings', '-', ...extra], { stdin: JSON.stringify({ findings: fs }), ...opts });
+    runReview(['apply', '--task', 't1', '--agent', 'ag1', '--cwd', repo, '--findings', '-', ...extra], {
+      stdin: JSON.stringify({ findings: fs }),
+      ...opts,
+    });
   const recordOf = () => requests.find((q) => q.url === '/api/tasks/t1/review-record');
 
   function repoWithCommit() {
@@ -655,12 +777,20 @@ describe('awm-review.mjs apply: review record', () => {
 
   it.skipIf(!HAS_GIT)('posts the record for HEAD with the gate model, focus and severity rule', async () => {
     const { repo, sha } = repoWithCommit();
-    setup({ enabled: true, review: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'high', steps: ['pr-merge'] } });
+    setup({
+      enabled: true,
+      review: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'high', steps: ['pr-merge'] },
+    });
     routes['POST /api/tasks/t1/review-record'] = () => [200, { gateCheck: {}, unchanged: false, noteEntryId: 'n1' }];
     const r = await apply(repo, ['--level', 'low', '--model', 'haiku']);
     expect(r.code).toBe(0);
     const out = JSON.parse(r.stdout);
-    expect(out).toMatchObject({ verdict: 'pass', recorded: true, maxSeverity: 'high', counts: { confirmed: 2, uncertain: 1, rejected: 0, filed: 2 } });
+    expect(out).toMatchObject({
+      verdict: 'pass',
+      recorded: true,
+      maxSeverity: 'high',
+      counts: { confirmed: 2, uncertain: 1, rejected: 0, filed: 2 },
+    });
     const rec = recordOf();
     expect(rec.agent).toBe('ag1');
     expect(rec.body).toEqual({
@@ -677,17 +807,28 @@ describe('awm-review.mjs apply: review record', () => {
     expect(requests.find((q) => q.url === '/api/tasks/t1/notes').body.text).toBe('Severity: high\n\ns');
   });
 
-  it.skipIf(!HAS_GIT)('fails above the tolerated severity (default low); --model/--focus are used without a gate model; dirty is flagged', async () => {
-    const { repo, write } = repoWithCommit();
-    write('a.txt', 'changed\n');
-    setup(undefined);
-    routes['POST /api/tasks/t1/review-record'] = () => [200, { gateCheck: {}, unchanged: false, noteEntryId: null }];
-    const out = JSON.parse((await apply(repo, ['--level', 'medium', '--model', 'sonnet', '--focus', 'correctness'])).stdout);
-    expect(out).toMatchObject({ verdict: 'fail', recorded: true, maxSeverity: 'high' });
-    expect(recordOf().body).toMatchObject({ dirty: true, verdict: 'fail', focus: 'correctness', model: 'sonnet', level: 'medium' });
-  });
+  it.skipIf(!HAS_GIT)(
+    'fails above the tolerated severity (default low); --model/--focus are used without a gate model; dirty is flagged',
+    async () => {
+      const { repo, write } = repoWithCommit();
+      write('a.txt', 'changed\n');
+      setup(undefined);
+      routes['POST /api/tasks/t1/review-record'] = () => [200, { gateCheck: {}, unchanged: false, noteEntryId: null }];
+      const out = JSON.parse(
+        (await apply(repo, ['--level', 'medium', '--model', 'sonnet', '--focus', 'correctness'])).stdout,
+      );
+      expect(out).toMatchObject({ verdict: 'fail', recorded: true, maxSeverity: 'high' });
+      expect(recordOf().body).toMatchObject({
+        dirty: true,
+        verdict: 'fail',
+        focus: 'correctness',
+        model: 'sonnet',
+        level: 'medium',
+      });
+    },
+  );
 
-  it.skipIf(!HAS_GIT)('without --model the level\'s model is sent, never null', async () => {
+  it.skipIf(!HAS_GIT)("without --model the level's model is sent, never null", async () => {
     const { repo } = repoWithCommit();
     setup(undefined);
     routes['POST /api/tasks/t1/review-record'] = () => [200, {}];
@@ -713,7 +854,11 @@ describe('awm-review.mjs apply: review record', () => {
     mkdirSync(plain);
     const r = await apply(plain, ['--level', 'low']);
     expect(r.code).toBe(0);
-    expect(JSON.parse(r.stdout)).toMatchObject({ recorded: false, recordError: 'not inside a git repository', verdict: 'fail' });
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      recorded: false,
+      recordError: 'not inside a git repository',
+      verdict: 'fail',
+    });
     expect(recordOf()).toBeUndefined();
   });
 
@@ -735,10 +880,17 @@ describe('awm-review.mjs scope', () => {
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [
       200,
       task({
-        subtasks: [sub('s1', 'review: a.txt:2 Old finding', 'done'), sub('s2', 'Plain step'), sub('s3', 'review: b.txt Another one', 'todo')],
+        subtasks: [
+          sub('s1', 'review: a.txt:2 Old finding', 'done'),
+          sub('s2', 'Plain step'),
+          sub('s3', 'review: b.txt Another one', 'todo'),
+        ],
       }),
     ];
-    routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, [{ id: 'x1', type: 'task.claimed', agentId: 'a1', createdAt: '2026-01-02T00:00:00.000Z' }]];
+    routes['GET /api/tasks/t1/activity?limit=200'] = () => [
+      200,
+      [{ id: 'x1', type: 'task.claimed', agentId: 'a1', createdAt: '2026-01-02T00:00:00.000Z' }],
+    ];
     const r = await runReview(['scope', '--task', 't1', '--cwd', repo]);
     expect(r.stderr).toBe('');
     expect(r.code).toBe(0);
@@ -761,37 +913,60 @@ describe('awm-review.mjs scope', () => {
     expect(requests.map((q) => q.method)).toEqual(['GET', 'GET', 'GET']);
   });
 
-  it.skipIf(!HAS_GIT)('reports the review gate; its model overrides the level\'s and --focus overrides its focus', async () => {
-    const { repo, commit, write } = makeRepo();
-    write('a.txt', 'one\n');
-    commit('2026-01-01T10:00:00Z', 'first');
-    write('a.txt', 'one\ntwo\n');
-    commit('2026-01-03T10:00:00Z', 'second');
-    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
-    routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
-    const review = { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'medium', steps: ['pr-merge'] };
-    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', gates: { enabled: true, review } }];
-    const out = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo])).stdout);
-    expect(out).toMatchObject({ level: 'low', model: 'opus', focus: 'security', reviewGate: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'medium' } });
-    const forced = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo, '--focus', 'correctness'])).stdout);
-    expect(forced.focus).toBe('correctness');
-    review.enabled = false; // a disabled gate forces nothing
-    const off = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo])).stdout);
-    expect(off).toMatchObject({ model: 'haiku', focus: 'any', reviewGate: { enabled: false } });
-    expect((await runReview(['scope', '--task', 't1', '--cwd', repo, '--focus', 'bogus'])).code).toBe(1);
-  });
+  it.skipIf(!HAS_GIT)(
+    "reports the review gate; its model overrides the level's and --focus overrides its focus",
+    async () => {
+      const { repo, commit, write } = makeRepo();
+      write('a.txt', 'one\n');
+      commit('2026-01-01T10:00:00Z', 'first');
+      write('a.txt', 'one\ntwo\n');
+      commit('2026-01-03T10:00:00Z', 'second');
+      routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
+      routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
+      const review = {
+        enabled: true,
+        focus: 'security',
+        model: 'opus',
+        maxFindingsSeverity: 'medium',
+        steps: ['pr-merge'],
+      };
+      routes['GET /api/projects/p1'] = () => [200, { id: 'p1', gates: { enabled: true, review } }];
+      const out = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo])).stdout);
+      expect(out).toMatchObject({
+        level: 'low',
+        model: 'opus',
+        focus: 'security',
+        reviewGate: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'medium' },
+      });
+      const forced = JSON.parse(
+        (await runReview(['scope', '--task', 't1', '--cwd', repo, '--focus', 'correctness'])).stdout,
+      );
+      expect(forced.focus).toBe('correctness');
+      review.enabled = false; // a disabled gate forces nothing
+      const off = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo])).stdout);
+      expect(off).toMatchObject({ model: 'haiku', focus: 'any', reviewGate: { enabled: false } });
+      expect((await runReview(['scope', '--task', 't1', '--cwd', repo, '--focus', 'bogus'])).code).toBe(1);
+    },
+  );
 
   it.skipIf(!HAS_GIT)('--base and --level override; a large diff picks a bigger level', async () => {
     const { repo, commit, write } = makeRepo();
     write('a.txt', 'one\n');
     const c1 = commit('2026-01-01T10:00:00Z', 'first');
-    write('big.txt', Array.from({ length: 250 }, (_, i) => `line ${i}`).join('\n') + '\n');
+    write('big.txt', `${Array.from({ length: 250 }, (_, i) => `line ${i}`).join('\n')}\n`);
     commit('2026-01-03T10:00:00Z', 'second');
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
     routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
     const auto = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo, '--base', c1])).stdout);
-    expect(auto).toMatchObject({ base: { ref: c1, source: 'arg' }, stat: { files: 1, insertions: 250, deletions: 0, lines: 250 }, level: 'medium', model: 'sonnet' });
-    const forced = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo, '--base', c1, '--level', 'high'])).stdout);
+    expect(auto).toMatchObject({
+      base: { ref: c1, source: 'arg' },
+      stat: { files: 1, insertions: 250, deletions: 0, lines: 250 },
+      level: 'medium',
+      model: 'sonnet',
+    });
+    const forced = JSON.parse(
+      (await runReview(['scope', '--task', 't1', '--cwd', repo, '--base', c1, '--level', 'high'])).stdout,
+    );
     expect(forced).toMatchObject({ level: 'high', model: 'opus' });
   });
 
@@ -809,21 +984,24 @@ describe('awm-review.mjs scope', () => {
     expect(out.untracked).toEqual([]);
   });
 
-  it.skipIf(!HAS_GIT)('exit 1 for a bad --base or a bad --level, outside a repository, and without --task', async () => {
-    const { repo, commit, write } = makeRepo();
-    write('a.txt', 'one\n');
-    commit('2026-01-01T10:00:00Z', 'first');
-    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
-    routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
-    expect((await runReview(['scope', '--task', 't1', '--cwd', repo, '--base', 'no-such-ref'])).code).toBe(1);
-    expect((await runReview(['scope', '--task', 't1', '--cwd', repo, '--level', 'extreme'])).code).toBe(1);
-    const plain = join(dir, 'plain');
-    mkdirSync(plain);
-    const outside = await runReview(['scope', '--task', 't1', '--cwd', plain]);
-    expect(outside.code).toBe(1);
-    expect(outside.stderr).toContain('not inside a git repository');
-    expect((await runReview(['scope', '--cwd', repo])).code).toBe(1);
-  });
+  it.skipIf(!HAS_GIT)(
+    'exit 1 for a bad --base or a bad --level, outside a repository, and without --task',
+    async () => {
+      const { repo, commit, write } = makeRepo();
+      write('a.txt', 'one\n');
+      commit('2026-01-01T10:00:00Z', 'first');
+      routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
+      routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
+      expect((await runReview(['scope', '--task', 't1', '--cwd', repo, '--base', 'no-such-ref'])).code).toBe(1);
+      expect((await runReview(['scope', '--task', 't1', '--cwd', repo, '--level', 'extreme'])).code).toBe(1);
+      const plain = join(dir, 'plain');
+      mkdirSync(plain);
+      const outside = await runReview(['scope', '--task', 't1', '--cwd', plain]);
+      expect(outside.code).toBe(1);
+      expect(outside.stderr).toContain('not inside a git repository');
+      expect((await runReview(['scope', '--cwd', repo])).code).toBe(1);
+    },
+  );
 
   it.skipIf(!HAS_GIT)('exit 2 when the task is unknown (404)', async () => {
     const { repo, commit, write } = makeRepo();

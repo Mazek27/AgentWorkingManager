@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Invite } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { InviteRow } from './InviteRow';
 

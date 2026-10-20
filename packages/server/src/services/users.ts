@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { CreateUserInput, UpdateUserInput, User, UserRole } from '@awm/shared';
+import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { users } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -66,11 +66,7 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
   };
 
   const byName = (name: string): Row | undefined =>
-    db
-      .select()
-      .from(users)
-      .where(sql`${users.name} = ${name.trim()} collate nocase`)
-      .get();
+    db.select().from(users).where(sql`${users.name} = ${name.trim()} collate nocase`).get();
 
   const activeAdmins = () =>
     db
@@ -96,7 +92,11 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
 
   /** The active user holding `token` (one read on the unique token index), else null. */
   const identify = (token: string): RequestUser | null => {
-    const r = db.select().from(users).where(eq(users.tokenHash, hashToken(token))).get();
+    const r = db
+      .select()
+      .from(users)
+      .where(eq(users.tokenHash, hashToken(token)))
+      .get();
     return r && !r.deactivatedAt ? { id: r.id, name: r.name, role: r.role } : null;
   };
 
@@ -139,7 +139,11 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
       const r = byName(name);
       if (!r || r.deactivatedAt) {
         const names = activeNames();
-        throw new NotFoundError('User', name, names.length ? `active users: ${names.join(', ')}` : 'no named users on this board');
+        throw new NotFoundError(
+          'User',
+          name,
+          names.length ? `active users: ${names.join(', ')}` : 'no named users on this board',
+        );
       }
       return toUser(r);
     },
@@ -152,7 +156,15 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
         assertNameFree(name);
         return db
           .insert(users)
-          .values({ id: newId(), name, tokenHash: hashToken(token), role: input.role ?? 'member', email: input.email ?? null, isBootstrap: false, createdAt: now() })
+          .values({
+            id: newId(),
+            name,
+            tokenHash: hashToken(token),
+            role: input.role ?? 'member',
+            email: input.email ?? null,
+            isBootstrap: false,
+            createdAt: now(),
+          })
           .returning()
           .get();
       });
@@ -172,7 +184,12 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
         if (cur.isBootstrap && (demote || deactivate)) {
           throw new ConflictError('The bootstrap user (the server token) stays an active admin');
         }
-        if (cur.role === 'admin' && cur.deactivatedAt === null && (demote || deactivate) && activeAdmins().length <= 1) {
+        if (
+          cur.role === 'admin' &&
+          cur.deactivatedAt === null &&
+          (demote || deactivate) &&
+          activeAdmins().length <= 1
+        ) {
           throw new ConflictError('At least one active admin must remain');
         }
         if (input.name !== undefined) assertNameFree(input.name, id);
@@ -198,9 +215,15 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
       const token = newToken();
       const user = ctx.mutate(() => {
         const cur = mustRow(id);
-        if (cur.isBootstrap) throw new InvalidInputError('The bootstrap user logs in with the server token (~/.awm/token)');
+        if (cur.isBootstrap)
+          throw new InvalidInputError('The bootstrap user logs in with the server token (~/.awm/token)');
         changed(id);
-        return db.update(users).set({ tokenHash: hashToken(token) }).where(eq(users.id, id)).returning().get()!;
+        return db
+          .update(users)
+          .set({ tokenHash: hashToken(token) })
+          .where(eq(users.id, id))
+          .returning()
+          .get()!;
       });
       return { user: toUser(user), token, loginPath: loginPath(token) };
     },
@@ -243,7 +266,8 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
       return ctx.mutate(() => {
         const holder = db.select().from(users).where(eq(users.tokenHash, hash)).get();
         const boot = db.select().from(users).where(eq(users.isBootstrap, true)).get();
-        if (holder && boot && holder.id !== boot.id) db.update(users).set({ isBootstrap: false }).where(eq(users.id, boot.id)).run();
+        if (holder && boot && holder.id !== boot.id)
+          db.update(users).set({ isBootstrap: false }).where(eq(users.id, boot.id)).run();
         const target = holder ?? boot;
         if (target) {
           changed(target.id);
@@ -261,7 +285,14 @@ export function createUsersService(ctx: ServiceContext, opts: { now?: () => numb
         return toUser(
           db
             .insert(users)
-            .values({ id: newId(), name, tokenHash: hash, role: 'admin' as UserRole, isBootstrap: true, createdAt: now() })
+            .values({
+              id: newId(),
+              name,
+              tokenHash: hash,
+              role: 'admin' as UserRole,
+              isBootstrap: true,
+              createdAt: now(),
+            })
             .returning()
             .get(),
         );

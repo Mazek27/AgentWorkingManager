@@ -1,16 +1,22 @@
+import { type Decision, type DecisionVote, decisionLabel } from '@awm/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { decisionLabel, type Decision, type DecisionVote } from '@awm/shared';
 import { CheckIcon, QuestionIcon } from '@/components/common/BadgeIcons';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { DecisionVotersPopover } from '@/components/decisions/DecisionVotersPopover';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
-import { DecisionVotersPopover } from '@/components/decisions/DecisionVotersPopover';
-import { DECISION_STATUS_TONE, decisionAnchor, showVoteChip, supersessionText, voteNeeded } from '@/lib/projects/decisions';
-import { taskPath } from '@/lib/nav/hrefs';
 import type { DotTone } from '@/lib/common/tones';
+import { taskPath } from '@/lib/nav/hrefs';
+import {
+  DECISION_STATUS_TONE,
+  decisionAnchor,
+  showVoteChip,
+  supersessionText,
+  voteNeeded,
+} from '@/lib/projects/decisions';
 
 export interface DecisionRowActions {
   onAccept: () => void;
@@ -21,7 +27,12 @@ export interface DecisionRowActions {
   onVote: (vote: DecisionVote | null) => void;
 }
 
-const DECISION_STATUS_DOT: Record<Decision['status'], DotTone> = { proposed: 'amber', accepted: 'green', rejected: 'red', superseded: 'neutral' };
+const DECISION_STATUS_DOT: Record<Decision['status'], DotTone> = {
+  proposed: 'amber',
+  accepted: 'green',
+  rejected: 'red',
+  superseded: 'neutral',
+};
 
 const SECTIONS = [
   ['context', 'Context'],
@@ -81,7 +92,10 @@ export function DecisionRow({
               <>
                 {' '}
                 · from{' '}
-                <Link to={taskPath(d.projectId, d.taskId)} className="text-accent-text underline-offset-2 hover:underline">
+                <Link
+                  to={taskPath(d.projectId, d.taskId)}
+                  className="text-accent-text underline-offset-2 hover:underline"
+                >
                   {d.taskTitle ?? 'a task'}
                 </Link>
               </>
@@ -108,11 +122,24 @@ export function DecisionRow({
             {d.status === 'proposed' && (
               <>
                 {(['for', 'against'] as const).map((v) => (
-                  <Button key={v} variant="ghost" size="xs" tone={v === 'for' ? 'green' : 'red'} aria-pressed={d.votes.mine === v} onClick={() => actions.onVote(d.votes.mine === v ? null : v)}>
+                  <Button
+                    key={v}
+                    variant="ghost"
+                    size="xs"
+                    tone={v === 'for' ? 'green' : 'red'}
+                    aria-pressed={d.votes.mine === v}
+                    onClick={() => actions.onVote(d.votes.mine === v ? null : v)}
+                  >
                     {v === 'for' ? 'For' : 'Against'}
                   </Button>
                 ))}
-                <Tip content={d.supersedesNumber !== null ? `Accept; ${decisionLabel(d.supersedesNumber)} becomes superseded` : 'Accept: agents follow it from now on'}>
+                <Tip
+                  content={
+                    d.supersedesNumber !== null
+                      ? `Accept; ${decisionLabel(d.supersedesNumber)} becomes superseded`
+                      : 'Accept: agents follow it from now on'
+                  }
+                >
                   <Button size="xs" onClick={actions.onAccept}>
                     Accept
                   </Button>

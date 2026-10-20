@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapsedLanesKey, readCollapsedLanes, writeCollapsedLanes, type LaneStorage } from './collapsedLanes';
+import { collapsedLanesKey, type LaneStorage, readCollapsedLanes, writeCollapsedLanes } from './collapsedLanes';
 
 const fake = (initial: Record<string, string> = {}): LaneStorage & { data: Record<string, string> } => {
   const data = { ...initial };

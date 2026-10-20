@@ -1,11 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WsServerMessage } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, apiFetch } from '@/api/client';
 import { UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
-import { MAX_READ_TIMEOUTS, WS_READ_TIMEOUT_MS, readReadsOverride, resetWsReads, setReadChannel, setWsReadsFeature, wsRead } from './rpc';
+import {
+  MAX_READ_TIMEOUTS,
+  readReadsOverride,
+  resetWsReads,
+  setReadChannel,
+  setWsReadsFeature,
+  WS_READ_TIMEOUT_MS,
+  wsRead,
+} from './rpc';
 import type { TransportHandlers } from './transport';
-import { createWsTransport } from './ws';
 import type { WebSocketLike } from './ws';
+import { createWsTransport } from './ws';
 
 class FakeSocket implements WebSocketLike {
   static instances: FakeSocket[] = [];
@@ -48,7 +56,12 @@ const handlers: TransportHandlers = { onEvent: () => {}, onStatus: () => {}, onR
 
 /** A WS transport with an open socket that received `hello`, registered as the read channel. */
 function connected() {
-  const t = createWsTransport(handlers, { url: 'ws://localhost/api/ws', WebSocketImpl: FakeSocket, onUnauthorized: () => {}, random: () => 0.5 });
+  const t = createWsTransport(handlers, {
+    url: 'ws://localhost/api/ws',
+    WebSocketImpl: FakeSocket,
+    onUnauthorized: () => {},
+    random: () => 0.5,
+  });
   t.connect();
   const socket = FakeSocket.instances.at(-1)!;
   socket.open();

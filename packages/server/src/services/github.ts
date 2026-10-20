@@ -1,26 +1,26 @@
-import { and, eq, inArray } from 'drizzle-orm';
 import {
-  GITHUB_BODY_MAX,
-  GITHUB_TITLE_MAX,
   effectiveGithubRepo,
   formatGithubRef,
-  parseExternalRef,
+  GITHUB_BODY_MAX,
+  GITHUB_TITLE_MAX,
   type GithubIssueSummary,
   type GithubStatus,
   type ImportGithubIssuesInput,
   type ImportGithubIssuesResult,
   type ListGithubIssuesQuery,
+  parseExternalRef,
   type TaskDetail,
 } from '@awm/shared';
+import { and, eq, inArray } from 'drizzle-orm';
 import { tasks } from '../db/schema.js';
 import { ConflictError, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
-import { GitHubError, type GhIssue, type GitHubClient } from '../github/client.js';
+import { type GhIssue, type GitHubClient, GitHubError } from '../github/client.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
-import { emitTaskChanged } from './task-events.js';
 import type { ProjectsService } from './projects.js';
+import { emitTaskChanged } from './task-events.js';
 import type { TasksService } from './tasks.js';
 
 // GitHub issue import / export (CONTRACT "GitHub integration"). Every write: network first, outside any
@@ -148,7 +148,11 @@ export function createGithubService(
      * linked in the project are skipped. `numbers` fetches each issue (404 / PR / gone go to `errors`), else the
      * filtered list is used. All tasks are written in one transaction after the GitHub calls.
      */
-    async importIssues(projectId: string, input: ImportGithubIssuesInput, actor?: Actor): Promise<ImportGithubIssuesResult> {
+    async importIssues(
+      projectId: string,
+      input: ImportGithubIssuesInput,
+      actor?: Actor,
+    ): Promise<ImportGithubIssuesResult> {
       const repo = repoOf(projectId);
       const errors: ImportGithubIssuesResult['errors'] = [];
       let issues: GhIssue[];
@@ -158,7 +162,8 @@ export function createGithubService(
           try {
             issues.push(await client.getIssue(repo, number));
           } catch (err) {
-            if (err instanceof GitHubError && PER_ISSUE_CODES.has(err.code)) errors.push({ number, error: err.message });
+            if (err instanceof GitHubError && PER_ISSUE_CODES.has(err.code))
+              errors.push({ number, error: err.message });
             else throw err;
           }
         }
@@ -228,7 +233,9 @@ export function createGithubService(
             throw new ConflictError(`Task was deleted during the export; issue ${issue.url} is not linked`);
           }
           if (cur.externalRef) {
-            throw new ConflictError(`Task got linked to ${cur.externalRef} during the export; issue ${issue.url} is not linked`);
+            throw new ConflictError(
+              `Task got linked to ${cur.externalRef} during the export; issue ${issue.url} is not linked`,
+            );
           }
           db.update(tasks).set({ externalRef: ref, updatedAt: now() }).where(eq(tasks.id, taskId)).run();
           deps.activity.record({

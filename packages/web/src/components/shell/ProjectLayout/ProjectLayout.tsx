@@ -1,19 +1,19 @@
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useParams } from 'react-router';
 import { useOverview, useProject, useProjectAgents, useTaskIndex, useViews } from '@/api/queries';
-import { useDefaultViewRedirect } from './useDefaultViewRedirect';
-import { activeProjectTab, type ProjectTab } from '@/lib/nav/nav';
-import { useDisclosure } from '@/hooks/useDisclosure';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
-import { Button } from '@/components/ui/Button';
-import { Dialog, DialogContent } from '@/components/ui/Dialog';
-import { NewTaskForm } from '@/components/tasks/NewTaskForm';
 import { LeasePanel } from '@/components/leases/LeasePanel';
 import { ProjectHeader } from '@/components/shell/ProjectHeader';
 import { ProjectTabs } from '@/components/shell/ProjectTabs';
 import { TabBarInlineSlotContext, TabBarSlotContext } from '@/components/shell/TabBarSlot';
-import { type ProjectOutletContext } from './useProjectLayout';
+import { NewTaskForm } from '@/components/tasks/NewTaskForm';
+import { Button } from '@/components/ui/Button';
+import { Dialog, DialogContent } from '@/components/ui/Dialog';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { activeProjectTab, type ProjectTab } from '@/lib/nav/nav';
+import { useDefaultViewRedirect } from './useDefaultViewRedirect';
+import type { ProjectOutletContext } from './useProjectLayout';
 
 /** Header and List show the presence group + "New task". */
 /** Tabs whose page (or header pill) reads `useProjectLayout().agents`. */
@@ -67,7 +67,14 @@ export function ProjectLayout() {
         showActions={tab !== null && ACTION_TABS.has(tab)}
         onNewTask={newTask.onOpen}
       />
-      <ProjectTabs projectId={projectId} active={tab} slotRef={setSlotEl} inlineSlotRef={setInlineSlotEl} orphanedCount={orphanedCount} atRiskMilestones={atRiskMilestones} />
+      <ProjectTabs
+        projectId={projectId}
+        active={tab}
+        slotRef={setSlotEl}
+        inlineSlotRef={setInlineSlotEl}
+        orphanedCount={orphanedCount}
+        atRiskMilestones={atRiskMilestones}
+      />
       <LeasePanel projectId={projectId} />
       <TabBarSlotContext.Provider value={slotEl}>
         <TabBarInlineSlotContext.Provider value={inlineSlotEl}>

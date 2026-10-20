@@ -23,7 +23,8 @@ export function PriorityBadge({ priority, showNormal = false }: PriorityBadgePro
       solid={priority === 'p0'}
       ring={muted}
       className={muted ? 'text-muted' : undefined}
-      tip={`Priority: ${style.label}`} aria-label={`Priority: ${style.label}`}
+      tip={`Priority: ${style.label}`}
+      aria-label={`Priority: ${style.label}`}
     >
       {style.short}
     </Badge>

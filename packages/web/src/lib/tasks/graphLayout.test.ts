@@ -1,12 +1,7 @@
-import { describe, expect, it } from 'vitest';
 import { MAX_DEPENDENCIES, type TaskRelationEdge } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { graphTask as task } from '@/test/graphFixtures';
 import {
-  GRAPH_PAD,
-  LAYER_GAP,
-  NODE_H,
-  NODE_W,
-  ROW_GAP,
   assignLayers,
   blockedChainNodes,
   buildGraph,
@@ -14,9 +9,14 @@ import {
   connectProblem,
   criticalPath,
   edgeKey,
+  GRAPH_PAD,
   keyConnectStep,
+  LAYER_GAP,
   layoutGraph,
+  NODE_H,
+  NODE_W,
   orderLayers,
+  ROW_GAP,
   relationPath,
 } from './graphLayout';
 
@@ -26,7 +26,9 @@ function crossings(layers: string[][], edges: ReadonlyArray<[string, string]>): 
   for (let li = 0; li + 1 < layers.length; li++) {
     const a = layers[li]!;
     const b = layers[li + 1]!;
-    const between = edges.filter(([f, t]) => a.includes(f) && b.includes(t)).map(([f, t]) => [a.indexOf(f), b.indexOf(t)] as const);
+    const between = edges
+      .filter(([f, t]) => a.includes(f) && b.includes(t))
+      .map(([f, t]) => [a.indexOf(f), b.indexOf(t)] as const);
     for (let i = 0; i < between.length; i++)
       for (let j = i + 1; j < between.length; j++) {
         const [f1, t1] = between[i]!;
@@ -41,17 +43,41 @@ const layerOf = (ids: string[], edges: Array<[string, string]>) => Object.fromEn
 
 describe('assignLayers', () => {
   it('puts a chain one layer per task, prerequisites first', () => {
-    expect(layerOf(['c', 'b', 'a'], [['a', 'b'], ['b', 'c']])).toEqual({ a: 0, b: 1, c: 2 });
+    expect(
+      layerOf(
+        ['c', 'b', 'a'],
+        [
+          ['a', 'b'],
+          ['b', 'c'],
+        ],
+      ),
+    ).toEqual({ a: 0, b: 1, c: 2 });
   });
 
   it('layers a diamond by the longest path from a source', () => {
     // a -> b -> d, a -> c -> d, a -> d: d still sits after b and c.
-    const layer = layerOf(['a', 'b', 'c', 'd'], [['a', 'b'], ['a', 'c'], ['b', 'd'], ['c', 'd'], ['a', 'd']]);
+    const layer = layerOf(
+      ['a', 'b', 'c', 'd'],
+      [
+        ['a', 'b'],
+        ['a', 'c'],
+        ['b', 'd'],
+        ['c', 'd'],
+        ['a', 'd'],
+      ],
+    );
     expect(layer).toEqual({ a: 0, b: 1, c: 1, d: 2 });
   });
 
   it('layers a forest of independent trees from layer 0 each', () => {
-    const layer = layerOf(['a', 'b', 'x', 'y', 'z'], [['a', 'b'], ['x', 'y'], ['y', 'z']]);
+    const layer = layerOf(
+      ['a', 'b', 'x', 'y', 'z'],
+      [
+        ['a', 'b'],
+        ['x', 'y'],
+        ['y', 'z'],
+      ],
+    );
     expect(layer).toEqual({ a: 0, b: 1, x: 0, y: 1, z: 2 });
   });
 
@@ -64,7 +90,15 @@ describe('assignLayers', () => {
   });
 
   it('terminates on a cycle: its nodes (and those behind it) go to layer 0 and are reported', () => {
-    const { layer, cyclic } = assignLayers(['s', 'a', 'b', 'c'], [['s', 'a'], ['a', 'b'], ['b', 'a'], ['b', 'c']]);
+    const { layer, cyclic } = assignLayers(
+      ['s', 'a', 'b', 'c'],
+      [
+        ['s', 'a'],
+        ['a', 'b'],
+        ['b', 'a'],
+        ['b', 'c'],
+      ],
+    );
     expect([...cyclic].sort()).toEqual(['a', 'b', 'c']);
     expect(Object.fromEntries(layer)).toEqual({ s: 0, a: 0, b: 0, c: 0 });
   });
@@ -76,23 +110,51 @@ describe('assignLayers', () => {
 
 describe('orderLayers', () => {
   it('starts from board position and keeps it without edges', () => {
-    const position = new Map([['a', 2], ['b', 0], ['c', 1]]);
+    const position = new Map([
+      ['a', 2],
+      ['b', 0],
+      ['c', 1],
+    ]);
     expect(orderLayers([['a', 'b', 'c']], [], position)).toEqual([['b', 'c', 'a']]);
   });
 
   it('removes the crossing of a known case with the barycenter sweeps', () => {
-    const layers = [['a', 'b'], ['c', 'd']];
-    const edges: Array<[string, string]> = [['a', 'd'], ['b', 'c']];
-    const position = new Map([['a', 0], ['b', 1], ['c', 2], ['d', 3]]);
+    const layers = [
+      ['a', 'b'],
+      ['c', 'd'],
+    ];
+    const edges: Array<[string, string]> = [
+      ['a', 'd'],
+      ['b', 'c'],
+    ];
+    const position = new Map([
+      ['a', 0],
+      ['b', 1],
+      ['c', 2],
+      ['d', 3],
+    ]);
     expect(crossings(layers, edges)).toBe(1);
     const ordered = orderLayers(layers, edges, position);
     expect(crossings(ordered, edges)).toBe(0);
-    expect(ordered).toEqual([['a', 'b'], ['d', 'c']]);
+    expect(ordered).toEqual([
+      ['a', 'b'],
+      ['d', 'c'],
+    ]);
   });
 
   it('reduces crossings on a three-layer case', () => {
-    const layers = [['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h']];
-    const edges: Array<[string, string]> = [['a', 'f'], ['b', 'e'], ['c', 'd'], ['d', 'h'], ['f', 'g']];
+    const layers = [
+      ['a', 'b', 'c'],
+      ['d', 'e', 'f'],
+      ['g', 'h'],
+    ];
+    const edges: Array<[string, string]> = [
+      ['a', 'f'],
+      ['b', 'e'],
+      ['c', 'd'],
+      ['d', 'h'],
+      ['f', 'g'],
+    ];
     const position = new Map(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id, i) => [id, i]));
     expect(crossings(layers, edges)).toBeGreaterThan(0);
     expect(crossings(orderLayers(layers, edges, position), edges)).toBe(0);
@@ -100,8 +162,19 @@ describe('orderLayers', () => {
 
   it('breaks barycenter ties by board position and does not mutate its input', () => {
     const layers = [['a'], ['c', 'b']];
-    const position = new Map([['a', 0], ['b', 1], ['c', 2]]);
-    const ordered = orderLayers(layers, [['a', 'b'], ['a', 'c']], position);
+    const position = new Map([
+      ['a', 0],
+      ['b', 1],
+      ['c', 2],
+    ]);
+    const ordered = orderLayers(
+      layers,
+      [
+        ['a', 'b'],
+        ['a', 'c'],
+      ],
+      position,
+    );
     expect(ordered[1]).toEqual(['b', 'c']);
     expect(layers[1]).toEqual(['c', 'b']);
   });
@@ -116,7 +189,10 @@ describe('buildGraph', () => {
   it('draws the edges between shown tasks and lists tasks without any edge separately', () => {
     const g = buildGraph([a, b, c, lone], { showDone: true });
     expect(g.nodes.map((t) => t.id)).toEqual(['a', 'b', 'c']);
-    expect(g.edges).toEqual([['a', 'b'], ['b', 'c']]);
+    expect(g.edges).toEqual([
+      ['a', 'b'],
+      ['b', 'c'],
+    ]);
     expect(g.unlinked.map((t) => t.id)).toEqual(['lone']);
     expect(g.hidden.size).toBe(0);
   });
@@ -143,16 +219,33 @@ describe('buildGraph', () => {
 
 describe('criticalPath', () => {
   it('picks the longest chain over a shorter branch', () => {
-    const tasks = [task('a'), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['b'] }), task('d', { blockedBy: ['a'] })];
-    const edges: Array<[string, string]> = [['a', 'b'], ['b', 'c'], ['a', 'd']];
+    const tasks = [
+      task('a'),
+      task('b', { blockedBy: ['a'] }),
+      task('c', { blockedBy: ['b'] }),
+      task('d', { blockedBy: ['a'] }),
+    ];
+    const edges: Array<[string, string]> = [
+      ['a', 'b'],
+      ['b', 'c'],
+      ['a', 'd'],
+    ];
     const cp = criticalPath(tasks, edges);
     expect([...cp.nodes].sort()).toEqual(['a', 'b', 'c']);
     expect([...cp.edges].sort()).toEqual([edgeKey('a', 'b'), edgeKey('b', 'c')]);
   });
 
   it('breaks ties by the smaller board position of the first node', () => {
-    const tasks = [task('late', { position: 9 }), task('late2', { position: 10, blockedBy: ['late'] }), task('early', { position: 1 }), task('early2', { position: 11, blockedBy: ['early'] })];
-    const edges: Array<[string, string]> = [['late', 'late2'], ['early', 'early2']];
+    const tasks = [
+      task('late', { position: 9 }),
+      task('late2', { position: 10, blockedBy: ['late'] }),
+      task('early', { position: 1 }),
+      task('early2', { position: 11, blockedBy: ['early'] }),
+    ];
+    const edges: Array<[string, string]> = [
+      ['late', 'late2'],
+      ['early', 'early2'],
+    ];
     expect([...criticalPath(tasks, edges).nodes].sort()).toEqual(['early', 'early2']);
   });
 
@@ -164,13 +257,23 @@ describe('criticalPath', () => {
       task('r', { status: 'in_review' }),
       task('s', { blockedBy: ['r'] }),
     ];
-    const edges: Array<[string, string]> = [['a', 'b'], ['b', 'c'], ['r', 's']];
+    const edges: Array<[string, string]> = [
+      ['a', 'b'],
+      ['b', 'c'],
+      ['r', 's'],
+    ];
     expect([...criticalPath(tasks, edges).nodes].sort()).toEqual(['r', 's']);
   });
 
   it('is empty without a chain of two unfinished tasks, and skips cycles', () => {
     expect(criticalPath([task('a'), task('b')], []).nodes.size).toBe(0);
-    const cyc = criticalPath([task('a'), task('b')], [['a', 'b'], ['b', 'a']]);
+    const cyc = criticalPath(
+      [task('a'), task('b')],
+      [
+        ['a', 'b'],
+        ['b', 'a'],
+      ],
+    );
     expect(cyc.nodes.size).toBe(0);
     expect(cyc.edges.size).toBe(0);
   });
@@ -191,9 +294,14 @@ describe('layoutGraph', () => {
 
   it('uses the design geometry: 200x84 cards, columns 270px apart, rows 104px apart', () => {
     expect({ NODE_W, NODE_H, LAYER_GAP, ROW_GAP }).toEqual({ NODE_W: 200, NODE_H: 84, LAYER_GAP: 70, ROW_GAP: 20 });
-    const g = layoutGraph([task('a'), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['b'] }), task('d', { blockedBy: ['c'] })], { showDone: false });
+    const g = layoutGraph(
+      [task('a'), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['b'] }), task('d', { blockedBy: ['c'] })],
+      { showDone: false },
+    );
     expect(g.nodes.map((n) => n.x - GRAPH_PAD)).toEqual([0, 270, 540, 810]);
-    const fan = layoutGraph([task('a'), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['a'] })], { showDone: false });
+    const fan = layoutGraph([task('a'), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['a'] })], {
+      showDone: false,
+    });
     expect(fan.nodes.filter((n) => n.layer === 1).map((n) => n.y - GRAPH_PAD)).toEqual([0, 104]);
   });
 
@@ -204,8 +312,17 @@ describe('layoutGraph', () => {
       task('c', { blockedBy: ['a', 'b'] }),
       task('d', { status: 'done', blockedBy: ['a'] }),
     ];
-    expect(Object.fromEntries(layoutGraph(tasks, { showDone: false }).nodes.map((n) => [n.id, n.blocks]))).toEqual({ a: 2, b: 1, c: 0 });
-    expect(Object.fromEntries(layoutGraph(tasks, { showDone: true }).nodes.map((n) => [n.id, n.blocks]))).toEqual({ a: 3, b: 1, c: 0, d: 0 });
+    expect(Object.fromEntries(layoutGraph(tasks, { showDone: false }).nodes.map((n) => [n.id, n.blocks]))).toEqual({
+      a: 2,
+      b: 1,
+      c: 0,
+    });
+    expect(Object.fromEntries(layoutGraph(tasks, { showDone: true }).nodes.map((n) => [n.id, n.blocks]))).toEqual({
+      a: 3,
+      b: 1,
+      c: 0,
+      d: 0,
+    });
   });
 
   it('marks the blocked chain: every edge downstream of a blocked task (design: 262 blocked -> 290 -> 288)', () => {
@@ -218,20 +335,42 @@ describe('layoutGraph', () => {
       task('also', { blockedBy: ['ok', '290'] }),
     ];
     const g = layoutGraph(tasks, { showDone: false });
-    const red = g.edges.filter((e) => e.blockedChain).map((e) => `${e.from}->${e.to}`).sort();
+    const red = g.edges
+      .filter((e) => e.blockedChain)
+      .map((e) => `${e.from}->${e.to}`)
+      .sort();
     expect(red).toEqual(['262->290', '290->288', '290->also']);
     expect(g.edges.find((e) => e.from === 'ok' && e.to === 'also')!.blockedChain).toBe(false);
   });
 
   it('has no blocked chain without a blocked task, and an edge into a blocked task is not part of it', () => {
-    const g = layoutGraph([task('a'), task('b', { status: 'blocked', blockedBy: ['a'] }), task('c', { blockedBy: ['b'] })], { showDone: false });
-    expect(Object.fromEntries(g.edges.map((e) => [`${e.from}->${e.to}`, e.blockedChain]))).toEqual({ 'a->b': false, 'b->c': true });
-    expect(layoutGraph([task('a'), task('b', { blockedBy: ['a'] })], { showDone: false }).edges.some((e) => e.blockedChain)).toBe(false);
+    const g = layoutGraph(
+      [task('a'), task('b', { status: 'blocked', blockedBy: ['a'] }), task('c', { blockedBy: ['b'] })],
+      { showDone: false },
+    );
+    expect(Object.fromEntries(g.edges.map((e) => [`${e.from}->${e.to}`, e.blockedChain]))).toEqual({
+      'a->b': false,
+      'b->c': true,
+    });
+    expect(
+      layoutGraph([task('a'), task('b', { blockedBy: ['a'] })], { showDone: false }).edges.some((e) => e.blockedChain),
+    ).toBe(false);
   });
 
   it('terminates on a cycle behind a blocked task (blockedChainNodes)', () => {
-    const tasks = [task('x', { status: 'blocked' }), task('a', { blockedBy: ['x', 'b'] }), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['b'] }), task('free')];
-    const edges: Array<[string, string]> = [['x', 'a'], ['b', 'a'], ['a', 'b'], ['b', 'c']];
+    const tasks = [
+      task('x', { status: 'blocked' }),
+      task('a', { blockedBy: ['x', 'b'] }),
+      task('b', { blockedBy: ['a'] }),
+      task('c', { blockedBy: ['b'] }),
+      task('free'),
+    ];
+    const edges: Array<[string, string]> = [
+      ['x', 'a'],
+      ['b', 'a'],
+      ['a', 'b'],
+      ['b', 'c'],
+    ];
     expect([...blockedChainNodes(tasks, edges)].sort()).toEqual(['a', 'b', 'c', 'x']);
     const g = layoutGraph(tasks, { showDone: false });
     expect(g.edges.every((e) => e.blockedChain)).toBe(true);
@@ -244,7 +383,14 @@ describe('layoutGraph', () => {
     const y = GRAPH_PAD + NODE_H / 2;
     const dx = Math.max(40, LAYER_GAP / 2);
     expect(g.edges).toEqual([
-      { from: 'a', to: 'b', critical: true, blockedChain: false, broken: false, path: `M ${sx} ${y} C ${sx + dx} ${y}, ${tx - dx} ${y}, ${tx} ${y}` },
+      {
+        from: 'a',
+        to: 'b',
+        critical: true,
+        blockedChain: false,
+        broken: false,
+        path: `M ${sx} ${y} C ${sx + dx} ${y}, ${tx - dx} ${y}, ${tx} ${y}`,
+      },
     ]);
     expect(g.nodes.every((n) => n.critical)).toBe(true);
   });
@@ -258,7 +404,12 @@ describe('layoutGraph', () => {
       task('x', { blockedBy: ['a'] }),
     ];
     const g = layoutGraph(tasks, { showDone: false });
-    expect(g.nodes.filter((n) => n.critical).map((n) => n.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(
+      g.nodes
+        .filter((n) => n.critical)
+        .map((n) => n.id)
+        .sort(),
+    ).toEqual(['a', 'b', 'c']);
     expect(g.edges.find((e) => e.to === 'x')!.critical).toBe(false);
     expect(g.nodes.find((n) => n.id === 'a')!.hiddenEdges).toBe(1);
   });
@@ -268,7 +419,10 @@ describe('layoutGraph', () => {
   });
 
   it('does not hang on a cycle: unplaced nodes sit in layer 0 and their edges are broken', () => {
-    const g = layoutGraph([task('a', { blockedBy: ['b'] }), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['b'] })], { showDone: false });
+    const g = layoutGraph(
+      [task('a', { blockedBy: ['b'] }), task('b', { blockedBy: ['a'] }), task('c', { blockedBy: ['b'] })],
+      { showDone: false },
+    );
     expect(g.nodes.every((n) => n.layer === 0)).toBe(true);
     expect(g.edges).toHaveLength(3);
     expect(g.edges.every((e) => e.broken)).toBe(true);
@@ -294,7 +448,9 @@ describe('connectProblem', () => {
 
   it(`rejects a task that already waits for ${MAX_DEPENDENCIES} tasks`, () => {
     const full = task('full', { blockedBy: Array.from({ length: MAX_DEPENDENCIES }, (_, i) => `d${i}`) });
-    expect(connectProblem('a', 'full', [a, full])).toBe(`#full already waits for ${MAX_DEPENDENCIES} tasks (the maximum).`);
+    expect(connectProblem('a', 'full', [a, full])).toBe(
+      `#full already waits for ${MAX_DEPENDENCIES} tasks (the maximum).`,
+    );
   });
 
   it('rejects an edge that would close a cycle (direct or indirect)', () => {
@@ -325,8 +481,14 @@ describe('connectPatch', () => {
   });
 
   it('re-checks on the current data (edge added meanwhile, task gone, cycle closed meanwhile)', () => {
-    expect(connectPatch('a', 'b', [task('a'), task('b', { blockedBy: ['a'] })])).toEqual({ ok: false, problem: '#b already waits for #a.' });
-    expect(connectPatch('a', 'b', [task('a')])).toEqual({ ok: false, problem: 'That task is not in this view any more.' });
+    expect(connectPatch('a', 'b', [task('a'), task('b', { blockedBy: ['a'] })])).toEqual({
+      ok: false,
+      problem: '#b already waits for #a.',
+    });
+    expect(connectPatch('a', 'b', [task('a')])).toEqual({
+      ok: false,
+      problem: 'That task is not in this view any more.',
+    });
     expect(connectPatch('a', 'b', [task('a', { blockedBy: ['b'] }), task('b')])).toEqual({
       ok: false,
       problem: '#a already waits for #b, so this would close a cycle.',
@@ -347,7 +509,11 @@ describe('keyConnectStep', () => {
 });
 
 describe('layoutGraph relations', () => {
-  const rel = (taskId: string, relatedTaskId: string, kind: TaskRelationEdge['kind'] = 'relates'): TaskRelationEdge => ({
+  const rel = (
+    taskId: string,
+    relatedTaskId: string,
+    kind: TaskRelationEdge['kind'] = 'relates',
+  ): TaskRelationEdge => ({
     taskId,
     relatedTaskId,
     kind,
@@ -389,11 +555,15 @@ describe('layoutGraph relations', () => {
     const rx = 12 + NODE_W + LAYER_GAP;
     const dx = Math.max(40, LAYER_GAP / 2);
     const cross = relationPath({ x: 12, y: 12 }, { x: rx, y: 12 });
-    expect(cross).toBe(`M ${12 + NODE_W} ${12 + NODE_H / 2} C ${12 + NODE_W + dx} ${12 + NODE_H / 2}, ${rx - dx} ${12 + NODE_H / 2}, ${rx} ${12 + NODE_H / 2}`);
+    expect(cross).toBe(
+      `M ${12 + NODE_W} ${12 + NODE_H / 2} C ${12 + NODE_W + dx} ${12 + NODE_H / 2}, ${rx - dx} ${12 + NODE_H / 2}, ${rx} ${12 + NODE_H / 2}`,
+    );
     expect(relationPath({ x: rx, y: 12 }, { x: 12, y: 12 })).toBe(cross);
     const x = 12 + NODE_W;
     const arc = relationPath({ x: 12, y: 100 }, { x: 12, y: 12 });
-    expect(arc).toBe(`M ${x} ${12 + NODE_H / 2} C ${x + 40} ${12 + NODE_H / 2}, ${x + 40} ${100 + NODE_H / 2}, ${x} ${100 + NODE_H / 2}`);
+    expect(arc).toBe(
+      `M ${x} ${12 + NODE_H / 2} C ${x + 40} ${12 + NODE_H / 2}, ${x + 40} ${100 + NODE_H / 2}, ${x} ${100 + NODE_H / 2}`,
+    );
     const l = layoutGraph(tasks, { showDone: false, relations: [rel('x', 'a'), rel('a', 'c')] });
     expect(l.relationEdges[0]!.path).toMatch(new RegExp(`C ${GRAPH_PAD + NODE_W + 40} `));
     expect(l.relationEdges[1]!.path).not.toBe(l.relationEdges[0]!.path);

@@ -1,5 +1,5 @@
 /** Pure helpers of the List / Board custom field filter controls (CONTRACT "Task list filters"). */
-import { FIELD_FILTER_MAX, type CustomField, type FieldFilterClause } from '@awm/shared';
+import { type CustomField, FIELD_FILTER_MAX, type FieldFilterClause } from '@awm/shared';
 import { liveFields } from './fields';
 
 type FilterableShape = Pick<CustomField, 'id' | 'archivedAt' | 'position' | 'filterable' | 'type'>;
@@ -30,7 +30,10 @@ export function withClause(
 }
 
 /** Clauses naming a field with no control (deleted, archived or no longer filterable): shown as removable chips. */
-export function unknownClauses(clauses: readonly FieldFilterClause[], fields: readonly FilterableShape[]): FieldFilterClause[] {
+export function unknownClauses(
+  clauses: readonly FieldFilterClause[],
+  fields: readonly FilterableShape[],
+): FieldFilterClause[] {
   const known = new Set(filterableFields(fields).map((f) => f.id));
   return clauses.filter((c) => !known.has(c.fieldId));
 }
@@ -46,7 +49,11 @@ export function choiceValue(clause: FieldFilterClause | undefined): string[] {
  * The clause after a MultiSelect pick: ticking "None" replaces the options with `none`; ticking an option while
  * `none` is on replaces `none` with the picked options; nothing picked = no clause.
  */
-export function pickChoice(fieldId: string, prev: FieldFilterClause | undefined, next: string[]): FieldFilterClause | null {
+export function pickChoice(
+  fieldId: string,
+  prev: FieldFilterClause | undefined,
+  next: string[],
+): FieldFilterClause | null {
   if (prev?.op !== 'none' && next.includes('none')) return { fieldId, op: 'none' };
   const values = next.filter((v) => v !== 'none');
   return values.length > 0 ? { fieldId, op: 'in', values } : null;

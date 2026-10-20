@@ -91,7 +91,8 @@ export interface ResolveAuthOptions {
 export function resolveAuth(opts: ResolveAuthOptions): AuthConfig {
   const env = opts.env ?? process.env;
   const requireLoopback = env.AWM_TOKEN_LOOPBACK === '1';
-  if (opts.noAuth || env.AWM_AUTH?.trim().toLowerCase() === 'off') return { token: null, source: 'disabled', requireLoopback: false };
+  if (opts.noAuth || env.AWM_AUTH?.trim().toLowerCase() === 'off')
+    return { token: null, source: 'disabled', requireLoopback: false };
   const flag = opts.token?.trim();
   if (flag) return { token: validateToken(flag, '--token'), source: 'flag', requireLoopback };
   const fromEnv = env.AWM_TOKEN?.trim();

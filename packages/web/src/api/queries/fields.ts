@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateFieldInput, CustomField, CustomFieldWithCount, UpdateFieldInput } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -11,7 +11,7 @@ export function useFields(projectId: string, { includeArchived = false }: { incl
     queryKey: keys.fieldsList(projectId, includeArchived),
     queryFn: () =>
       apiFetch<CustomFieldWithCount[]>(
-        '/api/projects/' + encodeURIComponent(projectId) + '/fields' + (includeArchived ? '?includeArchived=true' : ''),
+        `/api/projects/${encodeURIComponent(projectId)}/fields${includeArchived ? '?includeArchived=true' : ''}`,
       ),
   });
 }
@@ -21,7 +21,10 @@ export function useCreateField(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateFieldInput) =>
-      apiFetch<CustomField>('/api/projects/' + encodeURIComponent(projectId) + '/fields', { method: 'POST', ...jsonBody(input) }),
+      apiFetch<CustomField>(`/api/projects/${encodeURIComponent(projectId)}/fields`, {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
     onSettled: () => {
       invalidateFields(qc, projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId });
@@ -34,7 +37,7 @@ export function useUpdateField() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; projectId: string; patch: UpdateFieldInput }) =>
-      apiFetch<CustomField>('/api/fields/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+      apiFetch<CustomField>(`/api/fields/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(patch) }),
     onSettled: (_data, _err, vars) => {
       invalidateFields(qc, vars.projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });
@@ -47,7 +50,7 @@ export function useDeleteField() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id }: { id: string; projectId: string }) =>
-      apiFetch<void>('/api/fields/' + encodeURIComponent(id), { method: 'DELETE' }),
+      apiFetch<void>(`/api/fields/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => {
       invalidateFields(qc, vars.projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });

@@ -116,7 +116,10 @@ export function velocityGeometry(series: readonly VelocityPoint[], size: ChartSi
   return {
     size,
     yMax,
-    yTicks: Array.from({ length: Math.round(yMax / step) + 1 }, (_, i) => ({ value: round1(i * step), y: y(i * step) })),
+    yTicks: Array.from({ length: Math.round(yMax / step) + 1 }, (_, i) => ({
+      value: round1(i * step),
+      y: y(i * step),
+    })),
     averageY: avg === null ? null : y(avg),
     groups: series.map((p, i) => {
       const cx = pad.l + slot * (i + 0.5);

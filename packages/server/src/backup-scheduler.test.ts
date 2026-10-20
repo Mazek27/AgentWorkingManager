@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  applyRetention,
   BACKUP_DUE_NAME,
   BACKUP_STATE_FILE,
-  applyRetention,
   parseBackupEnv,
   readBackupState,
   readBackupStatus,
@@ -34,7 +34,8 @@ afterEach(() => {
 });
 
 const DAY = 86_400_000;
-const leaseDue = () => sqlite.prepare('SELECT expires_at FROM leases WHERE name = ?').pluck().get(BACKUP_DUE_NAME) as string | undefined;
+const leaseDue = () =>
+  sqlite.prepare('SELECT expires_at FROM leases WHERE name = ?').pluck().get(BACKUP_DUE_NAME) as string | undefined;
 
 describe('parseBackupEnv', () => {
   const quiet = () => {};
@@ -45,7 +46,15 @@ describe('parseBackupEnv', () => {
   });
   it('reads the variables', () => {
     expect(
-      parseBackupEnv({ AWM_BACKUP_CRON: '*/5 * * * *', AWM_BACKUP_TZ: 'Europe/Warsaw', AWM_BACKUP_KEEP: '3', AWM_BACKUP_MAX_AGE_DAYS: '0' }, quiet),
+      parseBackupEnv(
+        {
+          AWM_BACKUP_CRON: '*/5 * * * *',
+          AWM_BACKUP_TZ: 'Europe/Warsaw',
+          AWM_BACKUP_KEEP: '3',
+          AWM_BACKUP_MAX_AGE_DAYS: '0',
+        },
+        quiet,
+      ),
     ).toEqual({ enabled: true, cron: '*/5 * * * *', timeZone: 'Europe/Warsaw', keep: 3, maxAgeDays: 0 });
   });
   it.each(['off', 'none', '0', 'false', 'OFF'])('disables on %s', (v) => {
@@ -53,12 +62,20 @@ describe('parseBackupEnv', () => {
   });
   it('warns and falls back on invalid values', () => {
     const warn = vi.fn();
-    const c = parseBackupEnv({ AWM_BACKUP_CRON: 'nope', AWM_BACKUP_TZ: 'Mars/Base', AWM_BACKUP_KEEP: '-2', AWM_BACKUP_MAX_AGE_DAYS: 'x' }, warn);
+    const c = parseBackupEnv(
+      { AWM_BACKUP_CRON: 'nope', AWM_BACKUP_TZ: 'Mars/Base', AWM_BACKUP_KEEP: '-2', AWM_BACKUP_MAX_AGE_DAYS: 'x' },
+      warn,
+    );
     expect(c).toMatchObject({ enabled: true, cron: '0 3 * * *', keep: 14, maxAgeDays: 30 });
     expect(warn).toHaveBeenCalledTimes(4);
   });
   it('resolveBackupConfig: options override env, false and :memory: disable', () => {
-    expect(resolveBackupConfig('/x/awm.db', { cron: '1 2 * * *', keep: 1 }, {})).toMatchObject({ enabled: true, cron: '1 2 * * *', keep: 1, maxAgeDays: 30 });
+    expect(resolveBackupConfig('/x/awm.db', { cron: '1 2 * * *', keep: 1 }, {})).toMatchObject({
+      enabled: true,
+      cron: '1 2 * * *',
+      keep: 1,
+      maxAgeDays: 30,
+    });
     expect(resolveBackupConfig('/x/awm.db', false, {}).enabled).toBe(false);
     expect(resolveBackupConfig(':memory:', undefined, {}).enabled).toBe(false);
   });
@@ -72,7 +89,10 @@ describe('applyRetention', () => {
     const t = new Date(now - ageDays * DAY);
     utimesSync(p, t, t);
   };
-  const left = () => readdirSync(dir).filter((n) => !n.startsWith('awm.db')).sort();
+  const left = () =>
+    readdirSync(dir)
+      .filter((n) => !n.startsWith('awm.db'))
+      .sort();
 
   it('keeps the newest N per group, by the stamp in the name', () => {
     for (let i = 1; i <= 5; i++) touch(`awm-2026062${i}-030000.db`, 0); // same mtime: the name decides
@@ -80,8 +100,18 @@ describe('applyRetention', () => {
     touch('awm-deploy-20260602-000000.db', 0);
     touch('awm-deploy-20260603-000000.db', 0);
     const pruned = applyRetention(dir, { keep: 2, maxAgeDays: 0 }, now);
-    expect(pruned.sort()).toEqual(['awm-20260621-030000.db', 'awm-20260622-030000.db', 'awm-20260623-030000.db', 'awm-deploy-20260601-000000.db']);
-    expect(left()).toEqual(['awm-20260624-030000.db', 'awm-20260625-030000.db', 'awm-deploy-20260602-000000.db', 'awm-deploy-20260603-000000.db']);
+    expect(pruned.sort()).toEqual([
+      'awm-20260621-030000.db',
+      'awm-20260622-030000.db',
+      'awm-20260623-030000.db',
+      'awm-deploy-20260601-000000.db',
+    ]);
+    expect(left()).toEqual([
+      'awm-20260624-030000.db',
+      'awm-20260625-030000.db',
+      'awm-deploy-20260602-000000.db',
+      'awm-deploy-20260603-000000.db',
+    ]);
   });
 
   it('deletes files older than maxAgeDays but always keeps the newest of a group', () => {
@@ -163,14 +193,24 @@ describe('runBackup', () => {
     const ok = await runBackup(sqlite, dbPath, { keep: 0, maxAgeDays: 0 }, { env: env(), copy });
     expect(copy).toHaveBeenCalledWith(join(dir, 'bk', ok.file));
     expect(ok).toMatchObject({ ok: true, copy: { ok: true } });
-    const bad = await runBackup(sqlite, dbPath, { keep: 0, maxAgeDays: 0 }, { env: env(), copy: async () => ({ ok: false, error: 'no route' }) });
+    const bad = await runBackup(
+      sqlite,
+      dbPath,
+      { keep: 0, maxAgeDays: 0 },
+      { env: env(), copy: async () => ({ ok: false, error: 'no route' }) },
+    );
     expect(bad).toMatchObject({ ok: false, stage: 'copy', error: 'no route' });
-    const thrown = await runBackup(sqlite, dbPath, { keep: 0, maxAgeDays: 0 }, {
-      env: env(),
-      copy: async () => {
-        throw new Error('x');
+    const thrown = await runBackup(
+      sqlite,
+      dbPath,
+      { keep: 0, maxAgeDays: 0 },
+      {
+        env: env(),
+        copy: async () => {
+          throw new Error('x');
+        },
       },
-    });
+    );
     expect(thrown).toMatchObject({ ok: false, stage: 'copy', error: 'x', copy: { ok: false } });
   });
 });
@@ -199,7 +239,13 @@ describe('startBackupScheduler', () => {
   it('runs once when due, never early, reports and schedules the next run', async () => {
     let now = Date.UTC(2026, 5, 10, 2, 0);
     const onResult = vi.fn();
-    const s = startBackupScheduler(sqlite, dbPath, cfg, { now: () => now, env: env(), onResult, quiet: true, holder: 'h' });
+    const s = startBackupScheduler(sqlite, dbPath, cfg, {
+      now: () => now,
+      env: env(),
+      onResult,
+      quiet: true,
+      holder: 'h',
+    });
     expect(leaseDue()).toBe('2026-06-10T03:00:00.000Z');
     await s.tick();
     expect(onResult).not.toHaveBeenCalled();
@@ -226,7 +272,12 @@ describe('startBackupScheduler', () => {
       return { ok: true };
     });
     const log = vi.fn();
-    const s = startBackupScheduler(sqlite, dbPath, { ...cfg, cron: '* * * * *' }, { now: () => now, env: env(), copy, holder: 'h', log });
+    const s = startBackupScheduler(
+      sqlite,
+      dbPath,
+      { ...cfg, cron: '* * * * *' },
+      { now: () => now, env: env(), copy, holder: 'h', log },
+    );
     now += 61_000;
     const first = s.tick();
     now += 61_000;
@@ -235,7 +286,10 @@ describe('startBackupScheduler', () => {
     expect(copy).toHaveBeenCalledTimes(1);
     release();
     await first;
-    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[awm\] backup: wrote awm-\d{8}-\d{6}\.db \(.+\) in \d+\.\ds; pruned 0$/), expect.objectContaining({ ok: true }));
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[awm\] backup: wrote awm-\d{8}-\d{6}\.db \(.+\) in \d+\.\ds; pruned 0$/),
+      expect.objectContaining({ ok: true }),
+    );
     s.stop();
   });
 
@@ -261,7 +315,12 @@ describe('readBackupStatus / GET /api/health/details', () => {
   it('reports schedule, next run and last run', () => {
     const env = { AWM_BACKUP_DIR: join(dir, 'bk') };
     const cfg = { enabled: true, cron: '0 3 * * *', timeZone: 'UTC', keep: 14, maxAgeDays: 30 };
-    expect(readBackupStatus(sqlite, dbPath, cfg, env)).toMatchObject({ enabled: true, nextRunAt: null, last: null, dir: join(dir, 'bk') });
+    expect(readBackupStatus(sqlite, dbPath, cfg, env)).toMatchObject({
+      enabled: true,
+      nextRunAt: null,
+      last: null,
+      dir: join(dir, 'bk'),
+    });
     startBackupScheduler(sqlite, dbPath, cfg, { env, quiet: true }).stop();
     expect(readBackupStatus(sqlite, dbPath, cfg, env).nextRunAt).toBe(leaseDue());
     expect(readBackupStatus(sqlite, dbPath, { ...cfg, enabled: false }, env).nextRunAt).toBeNull();
@@ -271,13 +330,27 @@ describe('readBackupStatus / GET /api/health/details', () => {
     const bk = join(dir, 'srv-bk');
     vi.stubEnv('AWM_BACKUP_DIR', bk);
     vi.stubEnv('AWM_TOKEN_LOOPBACK', '1');
-    const srv = await startServer({ dbPath: join(dir, 'srv.db'), port: await freePort(), awmHome: dir, handleSignals: false, webhooks: false, push: false, schedulerIntervalMs: 0, quiet: true, token: 'secret-token-0123456789' });
+    const srv = await startServer({
+      dbPath: join(dir, 'srv.db'),
+      port: await freePort(),
+      awmHome: dir,
+      handleSignals: false,
+      webhooks: false,
+      push: false,
+      schedulerIntervalMs: 0,
+      quiet: true,
+      token: 'secret-token-0123456789',
+    });
     try {
       expect((await fetch(`${srv.url}/api/health/details`)).status).toBe(401);
       expect((await fetch(`${srv.url}/api/health`)).status).toBe(200);
-      const res = await fetch(`${srv.url}/api/health/details`, { headers: { Authorization: 'Bearer secret-token-0123456789' } });
+      const res = await fetch(`${srv.url}/api/health/details`, {
+        headers: { Authorization: 'Bearer secret-token-0123456789' },
+      });
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { backup: { enabled: boolean; dir: string; keep: number; nextRunAt: string | null; last: unknown } };
+      const body = (await res.json()) as {
+        backup: { enabled: boolean; dir: string; keep: number; nextRunAt: string | null; last: unknown };
+      };
       expect(body.backup).toMatchObject({ enabled: true, dir: bk, keep: 14, last: null });
       expect(body.backup.nextRunAt).toMatch(/T/);
     } finally {

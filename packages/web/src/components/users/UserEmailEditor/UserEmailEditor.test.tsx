@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { User } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { UserEmailEditor } from './UserEmailEditor';
 

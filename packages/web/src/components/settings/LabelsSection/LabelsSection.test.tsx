@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { LabelWithCount } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { LabelForm, labelDeleteText } from './LabelForm';
@@ -25,7 +25,9 @@ describe('LabelsSection', () => {
   });
 
   it('shows the empty text, then one row per label with its chip and task count', () => {
-    expect(renderStatic(<LabelsSection projectId="p1" />, { data: [[keys.labels('p1'), []]] })).toContain('No labels yet.');
+    expect(renderStatic(<LabelsSection projectId="p1" />, { data: [[keys.labels('p1'), []]] })).toContain(
+      'No labels yet.',
+    );
     const html = renderStatic(<LabelsSection projectId="p1" />, {
       data: [[keys.labels('p1'), [label('l1', 'bug', 'red', 3), label('l2', 'docs', 'teal', 1)]]],
     });

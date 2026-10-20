@@ -1,4 +1,3 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CompleteSprintInput,
   CompleteSprintResult,
@@ -9,6 +8,7 @@ import type {
   TaskCard,
   UpdateSprintInput,
 } from '@awm/shared';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -18,7 +18,7 @@ import { invalidateSprints } from '@/api/queries/invalidation';
 export function useSprints(projectId: string) {
   return useQuery({
     queryKey: keys.sprints(projectId),
-    queryFn: () => apiFetch<SprintWithStats[]>('/api/projects/' + encodeURIComponent(projectId) + '/sprints'),
+    queryFn: () => apiFetch<SprintWithStats[]>(`/api/projects/${encodeURIComponent(projectId)}/sprints`),
   });
 }
 
@@ -27,7 +27,10 @@ export function useCreateSprint(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateSprintInput) =>
-      apiFetch<Sprint>('/api/projects/' + encodeURIComponent(projectId) + '/sprints', { method: 'POST', ...jsonBody(input) }),
+      apiFetch<Sprint>(`/api/projects/${encodeURIComponent(projectId)}/sprints`, {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
     onSettled: () => invalidateSprints(qc, projectId),
   });
 }
@@ -37,7 +40,7 @@ export function useUpdateSprint() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; projectId: string; patch: UpdateSprintInput }) =>
-      apiFetch<Sprint>('/api/sprints/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+      apiFetch<Sprint>(`/api/sprints/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(patch) }),
     onSettled: (_data, _err, vars) => invalidateSprints(qc, vars.projectId),
   });
 }
@@ -46,7 +49,8 @@ export function useUpdateSprint() {
 export function useStartSprint() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: { id: string; projectId: string }) => apiFetch<Sprint>('/api/sprints/' + encodeURIComponent(id) + '/start', { method: 'POST' }),
+    mutationFn: ({ id }: { id: string; projectId: string }) =>
+      apiFetch<Sprint>(`/api/sprints/${encodeURIComponent(id)}/start`, { method: 'POST' }),
     onSettled: (_data, _err, vars) => invalidateSprints(qc, vars.projectId),
   });
 }
@@ -56,7 +60,10 @@ export function useCompleteSprint() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, input }: { id: string; projectId: string; input: CompleteSprintInput }) =>
-      apiFetch<CompleteSprintResult>('/api/sprints/' + encodeURIComponent(id) + '/complete', { method: 'POST', ...jsonBody(input) }),
+      apiFetch<CompleteSprintResult>(`/api/sprints/${encodeURIComponent(id)}/complete`, {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
     onSettled: (_data, _err, vars) => {
       invalidateSprints(qc, vars.projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });
@@ -68,7 +75,8 @@ export function useCompleteSprint() {
 export function useDeleteSprint() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: { id: string; projectId: string }) => apiFetch<void>('/api/sprints/' + encodeURIComponent(id), { method: 'DELETE' }),
+    mutationFn: ({ id }: { id: string; projectId: string }) =>
+      apiFetch<void>(`/api/sprints/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => {
       invalidateSprints(qc, vars.projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });
@@ -87,13 +95,17 @@ export interface SprintTasksParams {
  * Keyed by keys.sprintPlan (a task-list family: taskListPrefixes), so task / subtask / sprint events and the update /
  * bulk mutations refetch it.
  */
-export function useSprintTasks(projectId: string, { sprint, statuses = [] }: SprintTasksParams, { enabled = true }: { enabled?: boolean } = {}) {
+export function useSprintTasks(
+  projectId: string,
+  { sprint, statuses = [] }: SprintTasksParams,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   const params = new URLSearchParams({ sprint, view: 'card' });
   if (statuses.length > 0) params.set('status', statuses.join(','));
   return useQuery({
     // The view is part of the key, so a card list never shares a cache entry with a full-row one.
     queryKey: [...keys.sprintPlan(projectId, sprint, statuses.join(',')), 'card'],
-    queryFn: () => apiFetch<TaskCard[]>('/api/projects/' + encodeURIComponent(projectId) + '/tasks?' + params.toString()),
+    queryFn: () => apiFetch<TaskCard[]>(`/api/projects/${encodeURIComponent(projectId)}/tasks?${params.toString()}`),
     enabled,
     placeholderData: keepPreviousData,
   });

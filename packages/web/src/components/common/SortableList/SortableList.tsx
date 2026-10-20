@@ -1,15 +1,20 @@
-import type { CSSProperties, ElementType, ReactNode } from 'react';
 import {
+  closestCenter,
   DndContext,
+  type DragEndEvent,
   KeyboardSensor,
   PointerSensor,
-  closestCenter,
   useSensor,
   useSensors,
-  type DragEndEvent,
 } from '@dnd-kit/core';
-import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import type { CSSProperties, ElementType, ReactNode } from 'react';
 import { DragHandleProvider } from '@/components/common/DragHandle';
 import { dropMove } from '@/lib/tasks/reorder';
 
@@ -120,4 +125,3 @@ function SortableItem({
     </Item>
   );
 }
-

@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { DELIVERY_STATUSES } from '@awm/shared';
 import type { DeliveryStatus, Webhook } from '@awm/shared';
+import { DELIVERY_STATUSES } from '@awm/shared';
+import { useState } from 'react';
 import { useRetryDelivery, useWebhookDeliveries } from '@/api/queries';
-import { useTick } from '@/hooks/useTick';
 import { MutationError } from '@/components/common/MutationError';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { useTick } from '@/hooks/useTick';
 import { DeliveryRow } from './DeliveryRow';
 
 const STATUS_OPTIONS: ReadonlyArray<SelectOption<DeliveryStatus | ''>> = [
@@ -25,7 +25,12 @@ export function DeliveryLog({ projectId, webhook }: { projectId: string; webhook
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted">Newest first, kept 7 days (max 200). Click a row for the payload.</p>
         {/* Full width as before: the old `w-auto` override never won against `w-full`. */}
-        <Select aria-label="Filter deliveries by status" value={status} onValueChange={setStatus} options={STATUS_OPTIONS} />
+        <Select
+          aria-label="Filter deliveries by status"
+          value={status}
+          onValueChange={setStatus}
+          options={STATUS_OPTIONS}
+        />
       </div>
       <MutationError error={retry.error} />
       {deliveries.isPending && <p className="text-sm text-muted">Loading...</p>}

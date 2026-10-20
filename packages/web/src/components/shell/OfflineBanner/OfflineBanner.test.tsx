@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { renderStatic } from '@/test/renderStatic';
 import { ONLINE } from '@/lib/browser/offline';
+import { renderStatic } from '@/test/renderStatic';
 import { OfflineBannerView } from './OfflineBanner';
 
 const now = Date.parse('2026-10-12T12:00:00.000Z');
@@ -11,7 +11,9 @@ describe('OfflineBannerView', () => {
   });
 
   it('shows the time of the cached data', () => {
-    const html = renderStatic(<OfflineBannerView state={{ offline: true, since: '2026-10-12T11:00:00.000Z' }} now={now} />);
+    const html = renderStatic(
+      <OfflineBannerView state={{ offline: true, since: '2026-10-12T11:00:00.000Z' }} now={now} />,
+    );
     expect(html).toContain('role="status"');
     expect(html).toContain('Offline');
     expect(html).toContain('data from');

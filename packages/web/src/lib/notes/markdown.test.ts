@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RAW_PREF_KEY, readRaw, safeUrl, writeRaw } from './markdown';
 import type { RawStorage } from './markdown';
+import { RAW_PREF_KEY, readRaw, safeUrl, writeRaw } from './markdown';
 
 describe('safeUrl', () => {
   it('allows http, https, mailto and #anchor', () => {

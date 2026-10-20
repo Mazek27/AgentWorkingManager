@@ -1,6 +1,6 @@
 import type { Agent } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
 import { TaskEditForm } from './TaskEditForm';
 
@@ -137,7 +137,9 @@ describe('TaskEditForm (static)', () => {
     expect(html).not.toContain('Ctrl+Enter');
     expect(html).not.toContain('role="alert"');
     // Labels above the fields; the title is bold (the text-lg override never applied, see WCR-5 notes).
-    expect(html).toContain('<label class="mb-1 block text-xs font-medium text-muted" for="task-edit-title">Title</label>');
+    expect(html).toContain(
+      '<label class="mb-1 block text-xs font-medium text-muted" for="task-edit-title">Title</label>',
+    );
     expect(html).toMatch(/<input class="[^"]*text-sm[^"]*font-semibold" id="task-edit-title"/);
   });
 

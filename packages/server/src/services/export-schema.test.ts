@@ -1,5 +1,12 @@
+import {
+  EXPORT_FORMAT,
+  EXPORT_VERSION,
+  ExportEnvelopeSchema,
+  ExportTasksQuery,
+  ImportRequest,
+  ImportResultSchema,
+} from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { ExportEnvelopeSchema, ExportTasksQuery, ImportRequest, ImportResultSchema, EXPORT_FORMAT, EXPORT_VERSION } from '@awm/shared';
 
 describe('export / import schemas', () => {
   it('parses a hand-written envelope and keeps unknown keys at every level', () => {
@@ -31,8 +38,15 @@ describe('export / import schemas', () => {
   });
 
   it('parses the export query with defaults and empty values', () => {
-    expect(ExportTasksQuery.parse({})).toEqual({ format: 'json', scope: 'all', includeArchived: true, documents: false });
-    expect(ExportTasksQuery.parse({ format: 'csv', scope: 'open', includeArchived: 'false', documents: 'true' })).toEqual({
+    expect(ExportTasksQuery.parse({})).toEqual({
+      format: 'json',
+      scope: 'all',
+      includeArchived: true,
+      documents: false,
+    });
+    expect(
+      ExportTasksQuery.parse({ format: 'csv', scope: 'open', includeArchived: 'false', documents: 'true' }),
+    ).toEqual({
       format: 'csv',
       scope: 'open',
       includeArchived: false,
@@ -50,7 +64,9 @@ describe('export / import schemas', () => {
       options: { columns: ['title', null, 'parent', 'field:Customer'], delimiter: '\t' },
     });
     expect(r.options!.columns).toHaveLength(4);
-    expect(ImportRequest.safeParse({ source: 'csv', content: 'a', dryRun: true, options: { columns: ['nope'] } }).success).toBe(false);
+    expect(
+      ImportRequest.safeParse({ source: 'csv', content: 'a', dryRun: true, options: { columns: ['nope'] } }).success,
+    ).toBe(false);
   });
 
   it('parses an import result', () => {

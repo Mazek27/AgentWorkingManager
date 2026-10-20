@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { keys } from '@/api/keys';
 import { decisionsUrl } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { testDecision as dec } from '@/test/decisions';
 import { renderStatic } from '@/test/renderStatic';
 import { TaskDecisions } from './TaskDecisions';
@@ -15,7 +15,10 @@ describe('TaskDecisions', () => {
       data: [
         [
           keys.decisionsFor('p1', 't1'),
-          [dec(2, 'accepted', { taskId: 't1', taskTitle: 'Pick a DB' }), dec(5, 'proposed', { taskId: 't1', taskTitle: 'Pick a DB' })],
+          [
+            dec(2, 'accepted', { taskId: 't1', taskTitle: 'Pick a DB' }),
+            dec(5, 'proposed', { taskId: 't1', taskTitle: 'Pick a DB' }),
+          ],
         ],
       ],
     });
@@ -28,7 +31,9 @@ describe('TaskDecisions', () => {
   });
 
   it('renders nothing while the task has no decisions', () => {
-    expect(renderStatic(<TaskDecisions task={task} now={NOW} />, { data: [[keys.decisionsFor('p1', 't1'), []]] })).toBe('');
+    expect(renderStatic(<TaskDecisions task={task} now={NOW} />, { data: [[keys.decisionsFor('p1', 't1'), []]] })).toBe(
+      '',
+    );
     expect(decisionsUrl('p1', 't 1')).toBe('/api/projects/p1/decisions?taskId=t%201');
     expect(decisionsUrl('p1')).toBe('/api/projects/p1/decisions');
   });

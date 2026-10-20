@@ -1,12 +1,12 @@
 import { formatEstimate, type TaskTemplate } from '@awm/shared';
 import { useTemplates } from '@/api/queries';
+import { EntityListSection } from '@/components/common/EntityListSection';
+import { ModelChip } from '@/components/common/ModelChip';
+import { TemplateForm } from '@/components/settings/TemplateForm';
+import { EstimateChip } from '@/components/tasks/EstimateChip';
+import { Tip } from '@/components/ui/Tooltip';
 import { countLabel } from '@/lib/format';
 import { PRIORITY_STYLE } from '@/lib/tasks/priority';
-import { EntityListSection } from '@/components/common/EntityListSection';
-import { EstimateChip } from '@/components/tasks/EstimateChip';
-import { ModelChip } from '@/components/common/ModelChip';
-import { Tip } from '@/components/ui/Tooltip';
-import { TemplateForm } from '@/components/settings/TemplateForm';
 
 /**
  * The row's summary: `N steps`, then the pre-filled fields when set, e.g. `2 steps · 3 criteria · P1 · M`.

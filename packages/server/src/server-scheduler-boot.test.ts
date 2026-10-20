@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer } from 'node:net';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { startServer } from './server.js';
@@ -16,7 +16,15 @@ const freePort = () =>
     });
   });
 
-const base = (dir: string, port: number) => ({ port, dbPath: join(dir, 'awm.db'), awmHome: dir, quiet: true, handleSignals: false, webhooks: false, noAuth: true });
+const base = (dir: string, port: number) => ({
+  port,
+  dbPath: join(dir, 'awm.db'),
+  awmHome: dir,
+  quiet: true,
+  handleSignals: false,
+  webhooks: false,
+  noAuth: true,
+});
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('startServer runs the scheduler', () => {
@@ -43,7 +51,11 @@ describe('startServer runs the scheduler', () => {
       try {
         const send = async (path: string, body: unknown) =>
           (await (
-            await fetch(`${off.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+            await fetch(`${off.url}${path}`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(body),
+            })
           ).json()) as { id: string };
         const project = await send('/api/projects', { name: 'Scheduler boot' });
         await send(`/api/projects/${project.id}/schedules`, { name: 'n', cron: '0 3 * * *', title: 'Nightly' });

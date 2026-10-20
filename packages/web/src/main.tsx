@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App';
 import { registerServiceWorker } from '@/lib/browser/serviceWorker';
+import App from './App';
 // Bundled fonts (no network dependency); the CSS stack in index.css falls back to system-ui / ui-monospace.
 import '@fontsource-variable/hanken-grotesk';
 import '@fontsource/jetbrains-mono/400.css';

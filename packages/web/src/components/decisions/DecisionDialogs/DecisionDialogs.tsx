@@ -1,11 +1,11 @@
-import { useState } from 'react';
 import type { Decision } from '@awm/shared';
+import { useState } from 'react';
 import { useClearDecisionVote, useUpdateDecision, useVoteDecision } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
-import { DecisionForm, decisionFormTitle, type DecisionFormTarget } from '@/components/decisions/DecisionForm';
+import { DecisionForm, type DecisionFormTarget, decisionFormTitle } from '@/components/decisions/DecisionForm';
 import type { DecisionRowActions } from '@/components/decisions/DecisionRow';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
-import { useConfirm, type Confirm } from '@/hooks/useConfirm';
+import { type Confirm, useConfirm } from '@/hooks/useConfirm';
 import { acceptText, rejectText } from '@/lib/projects/decisions';
 
 export interface Verdict {
@@ -70,7 +70,10 @@ export function DecisionDialogs({ projectId, state }: { projectId: string; state
         mutation={update}
         onConfirm={() => {
           if (target) {
-            update.mutate({ id: target.decision.id, projectId, patch: { status: target.status } }, { onSuccess: verdict.close });
+            update.mutate(
+              { id: target.decision.id, projectId, patch: { status: target.status } },
+              { onSuccess: verdict.close },
+            );
           }
         }}
       >

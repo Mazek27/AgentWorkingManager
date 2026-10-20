@@ -1,26 +1,26 @@
 import { readFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import {
-  IMPORT_FIELDS,
-  EXPORT_SCOPES,
-  IMPORT_SOURCES,
-  STATUSES,
   type ClaimTaskResult,
-  type ImportField,
+  EXPORT_SCOPES,
   type ExportScope,
+  IMPORT_FIELDS,
+  IMPORT_SOURCES,
+  type ImportField,
   type ImportOptions,
   type ImportRequest,
   type ImportResult,
-  type RemoteImportRequest,
-  type RemoteImportResult,
   type ImportSource,
   type ProjectWithCounts,
+  type RemoteImportRequest,
+  type RemoteImportResult,
+  STATUSES,
   type Status,
   type TaskDetail,
   type TaskWithCounts,
 } from '@awm/shared';
 import { type Api, type CliContext, CliError, type CommonOptions, createApi } from './client.js';
-import { DEFAULT_COLUMNS, agentLabel, shortId, taskDetailText, taskLine } from './format.js';
+import { agentLabel, DEFAULT_COLUMNS, shortId, taskDetailText, taskLine } from './format.js';
 import { resolveProject, resolveTask } from './resolve.js';
 
 /**
@@ -99,12 +99,20 @@ export async function taskClaim(ctx: CliContext, ref: string, opts: CommonOption
   if (task.status === 'in_review') {
     throw new CliError('Task is in review: approve it with "awm task done" or send it back in the AWM UI');
   }
-  const started = await api.call<TaskDetail>({ method: 'PATCH', path: `/api/tasks/${task.id}`, body: { status: 'in_progress' } });
+  const started = await api.call<TaskDetail>({
+    method: 'PATCH',
+    path: `/api/tasks/${task.id}`,
+    body: { status: 'in_progress' },
+  });
   const who = started.assignedAgent ? `assigned to ${started.assignedAgent.name}` : 'unassigned';
   ctx.stdout(`started ${quoted(started)} (${who}; set AWM_AGENT_ID to claim as an agent)\n`);
 }
 
-export async function taskRelease(ctx: CliContext, ref: string, opts: CommonOptions & { note?: string }): Promise<void> {
+export async function taskRelease(
+  ctx: CliContext,
+  ref: string,
+  opts: CommonOptions & { note?: string },
+): Promise<void> {
   const { api, project } = session(ctx, opts);
   if (!api.agentId) {
     throw new CliError('release needs an agent id (--agent / AWM_AGENT_ID); to unassign as a human use the web UI', 2);
@@ -134,7 +142,12 @@ export async function taskDone(ctx: CliContext, ref: string, opts: CommonOptions
 }
 
 /** Adds a note entry to the task (or with `--subtask` to one of its subtasks); `-` reads the text from stdin. */
-export async function taskNote(ctx: CliContext, ref: string, text: string, opts: CommonOptions & { subtask?: string }): Promise<void> {
+export async function taskNote(
+  ctx: CliContext,
+  ref: string,
+  text: string,
+  opts: CommonOptions & { subtask?: string },
+): Promise<void> {
   const body = text === '-' ? await ctx.readStdin() : text;
   const trimmed = body.replace(/\s+$/, '');
   if (!trimmed.trim()) throw new CliError('Note text is empty', 2);
@@ -204,7 +217,8 @@ function parsePairs(flag: string, text: string): Array<[string, string]> {
   return out;
 }
 
-const isImportField = (f: string): boolean => (IMPORT_FIELDS as readonly string[]).includes(f) || /^field:.{1,100}$/.test(f);
+const isImportField = (f: string): boolean =>
+  (IMPORT_FIELDS as readonly string[]).includes(f) || /^field:.{1,100}$/.test(f);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function previewText(r: ImportResult, project: string): string {
@@ -218,7 +232,8 @@ function previewText(r: ImportResult, project: string): string {
   if (byStatus.length > 0) lines.push(`  status: ${byStatus.map(([k, n]) => `${k} ${n}`).join(', ')}`);
   if (c.labelsNew.length > 0) lines.push(`  new labels: ${c.labelsNew.map((l) => l.name).join(', ')}`);
   if (c.milestonesNew.length > 0) lines.push(`  new milestones: ${c.milestonesNew.join(', ')}`);
-  if (c.duplicateTitles > 0) lines.push(`  titles that already exist: ${c.duplicateTitles} (--skip-duplicates leaves them out)`);
+  if (c.duplicateTitles > 0)
+    lines.push(`  titles that already exist: ${c.duplicateTitles} (--skip-duplicates leaves them out)`);
   if (c.assigneesMapped) lines.push(`  assigned by name: ${plural(c.assigneesMapped, 'task')}`);
   const issues = (label: string, items: ImportResult['warnings'], total: number) => {
     if (total === 0) return;
@@ -249,11 +264,13 @@ export async function taskImport(ctx: CliContext, file: string, opts: ImportCliO
   }
   const statusPairs = opts.statusMap ? parsePairs('--status-map', opts.statusMap) : [];
   for (const [, v] of statusPairs) {
-    if (!(STATUSES as readonly string[]).includes(v)) throw new CliError(`--status-map: "${v}" is not a status (${STATUSES.join(', ')})`, 2);
+    if (!(STATUSES as readonly string[]).includes(v))
+      throw new CliError(`--status-map: "${v}" is not a status (${STATUSES.join(', ')})`, 2);
   }
   const mapPairs = opts.map ? parsePairs('--map', opts.map) : [];
   for (const [, v] of mapPairs) {
-    if (v !== 'ignore' && !isImportField(v)) throw new CliError(`--map: "${v}" is not an import field (${IMPORT_FIELDS.join(', ')}, field:<name>, ignore)`, 2);
+    if (v !== 'ignore' && !isImportField(v))
+      throw new CliError(`--map: "${v}" is not an import field (${IMPORT_FIELDS.join(', ')}, field:<name>, ignore)`, 2);
   }
 
   let content: string;
@@ -274,7 +291,11 @@ export async function taskImport(ctx: CliContext, file: string, opts: ImportCliO
     ...migrationOptions(opts),
   };
   const post = (dryRun: boolean) =>
-    api.call<ImportResult>({ method: 'POST', path: `/api/projects/${p.id}/import`, body: { source, content, dryRun, options } satisfies ImportRequest });
+    api.call<ImportResult>({
+      method: 'POST',
+      path: `/api/projects/${p.id}/import`,
+      body: { source, content, dryRun, options } satisfies ImportRequest,
+    });
 
   if (mapPairs.length > 0) {
     // Column indexes come from a first preview with the detected mapping; --map then overrides by header name.
@@ -306,7 +327,9 @@ export async function taskImport(ctx: CliContext, file: string, opts: ImportCliO
 }
 
 /** The import options shared by `task import` and `task migrate`. */
-const migrationOptions = (opts: Pick<MigrateCliOptions, 'skipDuplicates' | 'preserveTimestamps' | 'mapAssignees'>): ImportOptions => ({
+const migrationOptions = (
+  opts: Pick<MigrateCliOptions, 'skipDuplicates' | 'preserveTimestamps' | 'mapAssignees'>,
+): ImportOptions => ({
   ...(opts.skipDuplicates ? { skipDuplicateTitles: true } : {}),
   ...(opts.preserveTimestamps ? { preserveTimestamps: true } : {}),
   ...(opts.mapAssignees ? { mapAssignees: true } : {}),
@@ -318,7 +341,12 @@ const migrationOptions = (opts: Pick<MigrateCliOptions, 'skipDuplicates' | 'pres
  * a preview first (`dryRun: true`), then, unless `--dry-run`, the real run when the preview has no errors.
  * The remote token comes from `--remote-token`, else env `AWM_REMOTE_TOKEN`. Exit 1 on errors.
  */
-export async function taskMigrate(ctx: CliContext, url: string, remoteProject: string, opts: MigrateCliOptions): Promise<void> {
+export async function taskMigrate(
+  ctx: CliContext,
+  url: string,
+  remoteProject: string,
+  opts: MigrateCliOptions,
+): Promise<void> {
   if (opts.scope !== undefined && !(EXPORT_SCOPES as readonly string[]).includes(opts.scope)) {
     throw new CliError(`--scope must be one of ${EXPORT_SCOPES.join(', ')}`, 2);
   }
@@ -328,7 +356,8 @@ export async function taskMigrate(ctx: CliContext, url: string, remoteProject: s
   } catch {
     throw new CliError(`Not a URL: ${url} (expected the remote AWM's address, e.g. http://192.168.1.20:4000)`, 2);
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new CliError('The remote URL must be http or https', 2);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+    throw new CliError('The remote URL must be http or https', 2);
   const remoteToken = (opts.remoteToken ?? ctx.env.AWM_REMOTE_TOKEN ?? '').trim();
 
   const { api, project } = session(ctx, opts);
@@ -343,7 +372,8 @@ export async function taskMigrate(ctx: CliContext, url: string, remoteProject: s
     ...(opts.archived === false ? { includeArchived: false } : {}),
     ...(opts.documents === false ? { documents: false } : {}),
   });
-  const post = (dryRun: boolean) => api.call<RemoteImportResult>({ method: 'POST', path: `/api/projects/${p.id}/import/remote`, body: body(dryRun) });
+  const post = (dryRun: boolean) =>
+    api.call<RemoteImportResult>({ method: 'POST', path: `/api/projects/${p.id}/import/remote`, body: body(dryRun) });
 
   const preview = await post(true);
   ctx.stdout(`pulled "${preview.remote.project.name}" (${preview.remote.project.id}) from ${preview.remote.url}\n`);

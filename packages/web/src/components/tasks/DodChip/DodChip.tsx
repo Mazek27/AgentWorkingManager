@@ -1,4 +1,4 @@
-import { dodSummary, type DodCheck } from '@awm/shared';
+import { type DodCheck, dodSummary } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
 
 /**
@@ -11,13 +11,25 @@ export function DodChip({ check, className }: { check: DodCheck | null; classNam
   if (!s) return null;
   if (s.missing.length === 0) {
     return (
-      <Badge tone="neutral" mono ring className={className} tip={`Definition of done confirmed (${s.confirmed}/${s.total})`}>
+      <Badge
+        tone="neutral"
+        mono
+        ring
+        className={className}
+        tip={`Definition of done confirmed (${s.confirmed}/${s.total})`}
+      >
         DoD checked
       </Badge>
     );
   }
   return (
-    <Badge tone="amber" mono ring className={className} tip={`Definition of done not confirmed: ${s.missing.join('; ')}`}>
+    <Badge
+      tone="amber"
+      mono
+      ring
+      className={className}
+      tip={`Definition of done not confirmed: ${s.missing.join('; ')}`}
+    >
       DoD {s.confirmed}/{s.total}
     </Badge>
   );

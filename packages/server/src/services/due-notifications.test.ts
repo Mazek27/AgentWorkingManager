@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CreateWebhookInput } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, runAsUser, type Services } from './index.js';
@@ -11,7 +11,10 @@ const day = (d: string) => new Date(`${d}T08:00:00Z`);
 
 beforeEach(() => {
   opened = openDb(':memory:');
-  svc = createServices(opened.db, new EventBus(), { dueNotifications: { clock: () => NOW }, webhooks: { publicUrl: 'http://awm.test' } });
+  svc = createServices(opened.db, new EventBus(), {
+    dueNotifications: { clock: () => NOW },
+    webhooks: { publicUrl: 'http://awm.test' },
+  });
 });
 afterEach(() => opened.sqlite.close());
 
@@ -23,7 +26,9 @@ const setup = () => {
 };
 const rows = (type: string) =>
   (
-    opened.sqlite.prepare('SELECT task_id AS taskId, payload, agent_id AS agentId FROM activity WHERE type = ? ORDER BY rowid').all(type) as Array<{
+    opened.sqlite
+      .prepare('SELECT task_id AS taskId, payload, agent_id AS agentId FROM activity WHERE type = ? ORDER BY rowid')
+      .all(type) as Array<{
       taskId: string;
       payload: string;
       agentId: string | null;
@@ -107,7 +112,12 @@ describe('dueNotifications.runDue', () => {
     const { project, mk } = setup();
     const w = svc.webhooks.create(
       project.id,
-      CreateWebhookInput.parse({ name: 'h', url: 'https://hooks.example.com/x', events: ['task.overdue'], format: 'ntfy' }),
+      CreateWebhookInput.parse({
+        name: 'h',
+        url: 'https://hooks.example.com/x',
+        events: ['task.overdue'],
+        format: 'ntfy',
+      }),
     );
     mk('Pay invoice', '2026-10-10');
     svc.dueNotifications.runDue();

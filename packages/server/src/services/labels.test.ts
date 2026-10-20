@@ -1,14 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CreateLabelInput,
   MAX_LABELS_PER_PROJECT,
+  type ServerEvent,
   SetLabelInput,
-  UpdateLabelInput, TaskFilterSchema, TaskPageQuerySchema, type ServerEvent } from '@awm/shared';
+  TaskFilterSchema,
+  TaskPageQuerySchema,
+  UpdateLabelInput,
+} from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { firstUnusedColor } from './labels.js';
 import { createServices, type Services } from './index.js';
+import { firstUnusedColor } from './labels.js';
 
 let svc: Services;
 let events: ServerEvent[];
@@ -46,7 +50,9 @@ describe('labels service', () => {
     const docs = svc.labels.create(project.id, { name: 'Docs', color: 'blue' });
     const api = svc.labels.create(project.id, { name: 'api' });
     expect([bug.color, docs.color, api.color]).toEqual(['gray', 'blue', 'red']);
-    expect(() => svc.labels.create(project.id, { name: 'BUG' })).toThrow(new ConflictError('Label name already exists: BUG'));
+    expect(() => svc.labels.create(project.id, { name: 'BUG' })).toThrow(
+      new ConflictError('Label name already exists: BUG'),
+    );
     const t = svc.tasks.create({ projectId: project.id, title: 'T', labels: ['BUG', 'api'] });
     const trashed = svc.tasks.create({ projectId: project.id, title: 'U', labels: ['bug'] });
     svc.tasks.delete(trashed.id);
@@ -65,9 +71,22 @@ describe('labels service', () => {
   it('firstUnusedColor walks the palette and falls back to gray', () => {
     expect(firstUnusedColor([])).toBe('gray');
     expect(firstUnusedColor(['gray', 'red'])).toBe('orange');
-    expect(firstUnusedColor(['gray', 'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan', 'blue', 'violet', 'pink'])).toBe(
-      'gray',
-    );
+    expect(
+      firstUnusedColor([
+        'gray',
+        'red',
+        'orange',
+        'amber',
+        'yellow',
+        'lime',
+        'green',
+        'teal',
+        'cyan',
+        'blue',
+        'violet',
+        'pink',
+      ]),
+    ).toBe('gray');
   });
 
   it(`caps a project at ${MAX_LABELS_PER_PROJECT} labels`, () => {
@@ -102,7 +121,9 @@ describe('labels service', () => {
       ['label.updated', { name: 'Defect', changed: ['name'] }],
       ['label.updated', { name: 'bug', changed: ['color'] }],
     ]);
-    expect(() => svc.labels.update(bug.id, { name: 'DOCS' })).toThrow(new ConflictError('Label name already exists: DOCS'));
+    expect(() => svc.labels.update(bug.id, { name: 'DOCS' })).toThrow(
+      new ConflictError('Label name already exists: DOCS'),
+    );
     expect(() => svc.labels.update('nope', { name: 'x' })).toThrow(NotFoundError);
   });
 
@@ -150,7 +171,10 @@ describe('task labels', () => {
     const { project, actor } = setup();
     const bug = svc.labels.create(project.id, { name: 'bug' });
     const ui = svc.labels.create(project.id, { name: 'UI' });
-    const a = svc.tasks.create({ projectId: project.id, title: 'A', labels: ['ui', 'BUG', 'bug'], labelIds: [ui.id] }, actor);
+    const a = svc.tasks.create(
+      { projectId: project.id, title: 'A', labels: ['ui', 'BUG', 'bug'], labelIds: [ui.id] },
+      actor,
+    );
     expect(a.labels).toEqual([
       { id: bug.id, name: 'bug', color: bug.color },
       { id: ui.id, name: 'UI', color: ui.color },
@@ -167,7 +191,8 @@ describe('task labels', () => {
     const { project } = setup();
     const other = svc.projects.create({ name: 'other' });
     const foreign = svc.labels.create(other.id, { name: 'foreign' });
-    const create = (input: Record<string, unknown>) => () => svc.tasks.create({ projectId: project.id, title: 'X', ...input });
+    const create = (input: Record<string, unknown>) => () =>
+      svc.tasks.create({ projectId: project.id, title: 'X', ...input });
     expect(create({ labels: ['nope'] })).toThrow('Label not found: nope (none defined)');
     svc.labels.create(project.id, { name: 'bug' });
     svc.labels.create(project.id, { name: 'api' });
@@ -204,14 +229,19 @@ describe('task labels', () => {
       labels: { added: [], removed: ['api', 'bug'] },
       before: { labels: [api!.id, bug!.id].sort() },
     });
-    expect(() => svc.tasks.update(t.id, { labels: ['nope'] })).toThrow('Label not found: nope (available: api, bug, UI)');
+    expect(() => svc.tasks.update(t.id, { labels: ['nope'] })).toThrow(
+      'Label not found: nope (available: api, bug, UI)',
+    );
     expect(svc.tasks.update(t.id, { labelIds: [ui!.id] }).labels.map((l) => l.name)).toEqual(['UI']);
   });
 
   it('createMany applies labels per item', () => {
     const { project } = setup();
     svc.labels.create(project.id, { name: 'bug' });
-    const { tasks } = svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'A', labels: ['bug'] }, { title: 'B' }] });
+    const { tasks } = svc.tasks.createMany({
+      projectId: project.id,
+      tasks: [{ title: 'A', labels: ['bug'] }, { title: 'B' }],
+    });
     expect(tasks.map((t) => svc.tasks.get(t.id)!.labels.map((l) => l.name))).toEqual([['bug'], []]);
   });
 });
@@ -220,7 +250,11 @@ describe('template labels', () => {
   it('returns template labels sorted by name', () => {
     const { project } = setup();
     for (const name of ['ui', 'Bug', 'api']) svc.labels.create(project.id, { name });
-    const tpl = svc.templates.create(project.id, { name: 'feature', subtasks: ['Build'], labels: ['ui', 'bug', 'api'] });
+    const tpl = svc.templates.create(project.id, {
+      name: 'feature',
+      subtasks: ['Build'],
+      labels: ['ui', 'bug', 'api'],
+    });
     expect(tpl.labels).toEqual(['api', 'Bug', 'ui']);
     expect(svc.templates.list(project.id)[0]!.labels).toEqual(['api', 'Bug', 'ui']);
   });
@@ -240,7 +274,9 @@ describe('template labels', () => {
     expect(t.activity.find((x) => x.type === 'task.created')?.payload).toMatchObject({ labels: ['urgent', 'bug'] });
     svc.labels.update(bug.id, { name: 'Defect' });
     expect(svc.templates.list(project.id)[0]!.labels).toEqual(['Defect']);
-    expect(svc.tasks.create({ projectId: project.id, title: 'U', template: 'bugfix' }).labels.map((l) => l.name)).toEqual(['Defect']);
+    expect(
+      svc.tasks.create({ projectId: project.id, title: 'U', template: 'bugfix' }).labels.map((l) => l.name),
+    ).toEqual(['Defect']);
   });
 
   it('update replaces template labels (changed includes labels); deleted labels are skipped silently', () => {
@@ -255,22 +291,32 @@ describe('template labels', () => {
     expect(acts.map((a) => a.payload)).toEqual([{ name: 'feature', changed: ['labels'] }]);
     svc.labels.delete(ui.id);
     expect(svc.templates.mustGet(tpl.id).labels).toEqual(['bug']);
-    expect(svc.tasks.create({ projectId: project.id, title: 'T', template: 'feature' }).labels.map((l) => l.name)).toEqual(['bug']);
+    expect(
+      svc.tasks.create({ projectId: project.id, title: 'T', template: 'feature' }).labels.map((l) => l.name),
+    ).toEqual(['bug']);
     expect(svc.templates.update(tpl.id, { labels: [] }).labels).toEqual([]);
-    expect(svc.templates.upsertByName({ projectId: project.id, name: 'FEATURE', subtasks: ['Build'], labels: ['bug'] }).template.labels).toEqual([
-      'bug',
-    ]);
-    expect(svc.templates.upsertByName({ projectId: project.id, name: 'feature', subtasks: ['Build'] }).template.labels).toEqual(['bug']);
+    expect(
+      svc.templates.upsertByName({ projectId: project.id, name: 'FEATURE', subtasks: ['Build'], labels: ['bug'] })
+        .template.labels,
+    ).toEqual(['bug']);
+    expect(
+      svc.templates.upsertByName({ projectId: project.id, name: 'feature', subtasks: ['Build'] }).template.labels,
+    ).toEqual(['bug']);
   });
 
   it('a union over the per-task cap is a conflict', () => {
     const { project } = setup();
-    const all = Array.from({ length: 11 }, (_, i) => svc.labels.create(project.id, { name: `l${String(i).padStart(2, '0')}` }).name);
+    const all = Array.from(
+      { length: 11 },
+      (_, i) => svc.labels.create(project.id, { name: `l${String(i).padStart(2, '0')}` }).name,
+    );
     svc.templates.create(project.id, { name: 'many', subtasks: ['x'], labels: all.slice(0, 10) });
     expect(() => svc.tasks.create({ projectId: project.id, title: 'T', template: 'many', labels: [all[10]!] })).toThrow(
       new ConflictError('Too many labels (max 10)'),
     );
-    expect(svc.tasks.create({ projectId: project.id, title: 'T', template: 'many', labels: [all[0]!] }).labels).toHaveLength(10);
+    expect(
+      svc.tasks.create({ projectId: project.id, title: 'T', template: 'many', labels: [all[0]!] }).labels,
+    ).toHaveLength(10);
   });
 });
 

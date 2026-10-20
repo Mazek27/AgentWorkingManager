@@ -3,7 +3,7 @@
  * `GET /api/projects/:pid/tasks?label=<marker>&status=todo,in_progress`; the server re-checks every rule on claim.
  */
 import { type ClaimTaskResult, PRIORITIES, type TaskWithCounts } from '@awm/shared';
-import { type WorkerApi, httpStatus } from './api.js';
+import { httpStatus, type WorkerApi } from './api.js';
 
 const PICKABLE = new Set(['todo', 'in_progress']);
 
@@ -33,7 +33,10 @@ export function pickCandidates(tasks: TaskWithCounts[], mine: ReadonlySet<string
   };
   return tasks
     .filter((t) => candidateReason(t, own) !== null)
-    .sort((a, b) => rank(a) - rank(b) || prio(a) - prio(b) || a.position - b.position || a.createdAt.localeCompare(b.createdAt));
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) || prio(a) - prio(b) || a.position - b.position || a.createdAt.localeCompare(b.createdAt),
+    );
 }
 
 export interface ClaimOutcome {

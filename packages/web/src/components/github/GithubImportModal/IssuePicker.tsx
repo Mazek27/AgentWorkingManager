@@ -1,18 +1,26 @@
-import { useMemo, useState } from 'react';
 import type { Project } from '@awm/shared';
+import { useMemo, useState } from 'react';
 import { useGithubIssues, useImportGithubIssues } from '@/api/queries';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { countLabel } from '@/lib/format';
-import { GITHUB_SETUP_HINT, labelsParam } from '@/lib/links/github';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { countLabel } from '@/lib/format';
+import { GITHUB_SETUP_HINT, labelsParam } from '@/lib/links/github';
 import { ImportResult } from './ImportResult';
 import { IssueFilters, type IssueStateFilter } from './IssueFilters';
 import { IssueRow } from './IssueRow';
 
 /** Issue list of the repository (filters, select all, one checkbox per issue) and "Import selected (N)". */
-export function IssuePicker({ project, repo, onChangeRepo }: { project: Project; repo: string; onChangeRepo: () => void }) {
+export function IssuePicker({
+  project,
+  repo,
+  onChangeRepo,
+}: {
+  project: Project;
+  repo: string;
+  onChangeRepo: () => void;
+}) {
   const [state, setState] = useState<IssueStateFilter>('open');
   const [labels, setLabels] = useState('');
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -40,7 +48,12 @@ export function IssuePicker({ project, repo, onChangeRepo }: { project: Project;
     <div className="space-y-3">
       <p className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted">Repository:</span>
-        <a href={`https://github.com/${repo}`} target="_blank" rel="noopener noreferrer" className="font-mono text-accent-text hover:underline">
+        <a
+          href={`https://github.com/${repo}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-mono text-accent-text hover:underline"
+        >
           {repo}
         </a>
         <button type="button" className="text-xs text-muted underline-offset-2 hover:underline" onClick={onChangeRepo}>
@@ -80,7 +93,13 @@ export function IssuePicker({ project, repo, onChangeRepo }: { project: Project;
           </div>
           <ul className="max-h-[50vh] divide-y divide-divider overflow-y-auto rounded-ctl border border-line">
             {all.map((issue) => (
-              <IssueRow key={issue.number} projectId={project.id} issue={issue} checked={selected.has(issue.number)} onToggle={(on) => toggle(issue.number, on)} />
+              <IssueRow
+                key={issue.number}
+                projectId={project.id}
+                issue={issue}
+                checked={selected.has(issue.number)}
+                onToggle={(on) => toggle(issue.number, on)}
+              />
             ))}
           </ul>
         </>

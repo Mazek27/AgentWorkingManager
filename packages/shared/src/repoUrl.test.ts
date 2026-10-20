@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  RegisterAgentInput,
-  RegisterWorkerInput,
   canonicalRepoUrl,
   effectiveGithubRepo,
   githubRepoFromUrl,
+  RegisterAgentInput,
+  RegisterWorkerInput,
   sameRepoUrl,
 } from './index.js';
 

@@ -12,17 +12,23 @@ describe('MutationError', () => {
   });
 
   it('renders the message as a red alert line (sizes, prefix, className)', () => {
-    expect(renderToStaticMarkup(<MutationError error={new Error('Boom')} />)).toBe('<p role="alert" class="text-sm text-red-text">Boom</p>');
-    const html = renderToStaticMarkup(<MutationError error={new Error('Boom')} size="xs" prefix="Could not move the task: " className="mb-2" />);
+    expect(renderToStaticMarkup(<MutationError error={new Error('Boom')} />)).toBe(
+      '<p role="alert" class="text-sm text-red-text">Boom</p>',
+    );
+    const html = renderToStaticMarkup(
+      <MutationError error={new Error('Boom')} size="xs" prefix="Could not move the task: " className="mb-2" />,
+    );
     expect(html).toContain('class="text-xs text-red-text mb-2"');
     expect(html).toContain('Could not move the task: Boom');
   });
 
   it('replaces 409 / 503 messages when asked', () => {
-    expect(renderToStaticMarkup(<MutationError error={apiError(409, 'conflict')} conflict="Already answered." />)).toContain('Already answered.');
-    expect(renderToStaticMarkup(<MutationError error={apiError(503, 'down')} unavailable="GitHub is not configured." />)).toContain(
-      'GitHub is not configured.',
-    );
+    expect(
+      renderToStaticMarkup(<MutationError error={apiError(409, 'conflict')} conflict="Already answered." />),
+    ).toContain('Already answered.');
+    expect(
+      renderToStaticMarkup(<MutationError error={apiError(503, 'down')} unavailable="GitHub is not configured." />),
+    ).toContain('GitHub is not configured.');
     expect(renderToStaticMarkup(<MutationError error={apiError(409, 'conflict')} />)).toContain('conflict');
   });
 

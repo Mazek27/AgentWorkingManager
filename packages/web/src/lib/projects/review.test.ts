@@ -6,7 +6,12 @@ describe('review helpers', () => {
     const ok = defaultReviewForm('UTC');
     expect(reviewFormErrors(ok)).toEqual({});
     const bad = { ...ok, staleDays: '0', questionDays: '91', minSteps: '11', duplicateThreshold: '0.4' };
-    expect(Object.keys(reviewFormErrors(bad)).sort()).toEqual(['duplicateThreshold', 'minSteps', 'questionDays', 'staleDays']);
+    expect(Object.keys(reviewFormErrors(bad)).sort()).toEqual([
+      'duplicateThreshold',
+      'minSteps',
+      'questionDays',
+      'staleDays',
+    ]);
     expect(reviewFormErrors({ ...ok, minSteps: '0', duplicateThreshold: '1' })).toEqual({});
   });
 
@@ -23,7 +28,14 @@ describe('review helpers', () => {
 
   it('groups in kind order and counts what the report cut', () => {
     const groups = groupReviewFindings({
-      counts: { stale_in_progress: 0, thin_todo: 25, duplicate_title: 0, orphaned: 1, old_question: 0, overdue_milestone: 0 },
+      counts: {
+        stale_in_progress: 0,
+        thin_todo: 25,
+        duplicate_title: 0,
+        orphaned: 1,
+        old_question: 0,
+        overdue_milestone: 0,
+      },
       findings: {
         total: 26,
         items: [

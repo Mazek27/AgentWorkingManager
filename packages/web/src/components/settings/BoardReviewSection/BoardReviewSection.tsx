@@ -1,20 +1,6 @@
-import { useState, type FormEvent } from 'react';
 import type { Project, ReviewSettings } from '@awm/shared';
-import { useTick } from '@/hooks/useTick';
+import { type FormEvent, useState } from 'react';
 import { useResetReviewSettings, useReviewSettings, useRunReview, useSetReviewSettings } from '@/api/queries';
-import { useDisclosure } from '@/hooks/useDisclosure';
-import { browserTimeZone, formatRunTime, previewRuns } from '@/lib/projects/schedules';
-import {
-  canSubmitReview,
-  defaultReviewForm,
-  isReviewAutoDisabled,
-  isReviewFormDirty,
-  reviewFormErrors,
-  reviewFormFrom,
-  reviewFormKey,
-  toSetReviewInput,
-  type ReviewFormState,
-} from '@/lib/projects/review';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { FormField } from '@/components/common/FormField';
 import { Loading } from '@/components/common/Loading';
@@ -25,8 +11,23 @@ import { ReviewFindingList } from '@/components/review/ReviewFindingList';
 import { NextRunsPreview } from '@/components/settings/ScheduleForm/NextRunsPreview';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { useTick } from '@/hooks/useTick';
+import {
+  canSubmitReview,
+  defaultReviewForm,
+  isReviewAutoDisabled,
+  isReviewFormDirty,
+  type ReviewFormState,
+  reviewFormErrors,
+  reviewFormFrom,
+  reviewFormKey,
+  toSetReviewInput,
+} from '@/lib/projects/review';
+import { browserTimeZone, formatRunTime, previewRuns } from '@/lib/projects/schedules';
 
-const CRON_HINT = 'minute hour day-of-month month day-of-week, e.g. 0 8 * * 1-5 = weekdays 08:00; also @daily, @weekly, @monthly.';
+const CRON_HINT =
+  'minute hour day-of-month month day-of-week, e.g. 0 8 * * 1-5 = weekdays 08:00; also @daily, @weekly, @monthly.';
 
 /**
  * "Board review" section of the Settings tab (CONTRACT "Board review"): schedule (cron + zone), thresholds of the
@@ -42,8 +43,8 @@ export function BoardReviewSection({ project }: { project: Project }) {
       intro="Finds stale in-progress tasks, thin to-dos, duplicate titles, orphaned tasks, old questions and overdue milestones. The result refreshes on a schedule and posts a project message when it has findings."
     >
       <p className="text-xs text-muted">
-        The <span className="font-mono">awm:board-review</span> agent comments on these findings: start it from Claude Code. The server only refreshes
-        the result and posts a message.
+        The <span className="font-mono">awm:board-review</span> agent comments on these findings: start it from Claude
+        Code. The server only refreshes the result and posts a message.
       </p>
       {settings.data && isReviewAutoDisabled(settings.data) && (
         <p role="status" className="rounded-ctl bg-amber-chip px-3 py-2 text-[13px] text-amber-text">
@@ -70,7 +71,9 @@ function ReviewForm({ project, settings }: { project: Project; settings: ReviewS
   const now = useTick(30_000);
   // No stored row (createdAt null) = the defaults in the browser's zone; the fields still show what is effective.
   const [f, setState] = useState<ReviewFormState>(() =>
-    settings.createdAt === null ? { ...defaultReviewForm(browserTimeZone()), ...pickDefaults(settings) } : reviewFormFrom(settings),
+    settings.createdAt === null
+      ? { ...defaultReviewForm(browserTimeZone()), ...pickDefaults(settings) }
+      : reviewFormFrom(settings),
   );
   const set = (patch: Partial<ReviewFormState>) => {
     run.reset();
@@ -89,7 +92,13 @@ function ReviewForm({ project, settings }: { project: Project; settings: ReviewS
     if (canSubmit && dirty) save.mutate(toSetReviewInput(f));
   };
 
-  const num = (id: string, label: string, hint: string, key: 'staleDays' | 'questionDays' | 'minSteps' | 'duplicateThreshold', props: { min: number; max: number; step?: number }) => (
+  const num = (
+    id: string,
+    label: string,
+    hint: string,
+    key: 'staleDays' | 'questionDays' | 'minSteps' | 'duplicateThreshold',
+    props: { min: number; max: number; step?: number },
+  ) => (
     <FormField id={id} label={label} hint={hint} error={errors[key]}>
       <Input
         id={id}
@@ -107,7 +116,12 @@ function ReviewForm({ project, settings }: { project: Project; settings: ReviewS
     <>
       <form onSubmit={submit} className="flex flex-col gap-3" aria-label="Board review settings">
         <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-          <input type="checkbox" className="mt-0.5 size-4 accent-accent" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-accent"
+            checked={f.enabled}
+            onChange={(e) => set({ enabled: e.target.checked })}
+          />
           <span className="flex flex-col gap-0.5">
             <span className="font-semibold">Run on a schedule</span>
             <span className="text-muted">Off: the report is only refreshed by Run now.</span>
@@ -126,15 +140,31 @@ function ReviewForm({ project, settings }: { project: Project; settings: ReviewS
             />
           </FormField>
           <FormField id="br-tz" label="Time zone" hint="IANA name, e.g. UTC or Europe/Warsaw.">
-            <Input id="br-tz" value={f.timezone} onChange={(e) => set({ timezone: e.target.value })} maxLength={64} required />
+            <Input
+              id="br-tz"
+              value={f.timezone}
+              onChange={(e) => set({ timezone: e.target.value })}
+              maxLength={64}
+              required
+            />
           </FormField>
         </div>
         <NextRunsPreview runs={preview.runs} timeZone={f.timezone} enabled={f.enabled} />
         <div className="grid gap-3 sm:grid-cols-2">
           {num('br-stale', 'Stale after (days)', 'In progress without activity.', 'staleDays', { min: 1, max: 90 })}
-          {num('br-question', 'Question open (days)', 'An unanswered question counts as old.', 'questionDays', { min: 1, max: 90 })}
-          {num('br-steps', 'Minimum steps', 'A to-do with fewer subtasks (or no description) is thin.', 'minSteps', { min: 0, max: 10 })}
-          {num('br-dup', 'Duplicate threshold', 'Title similarity, 0.5 to 1.', 'duplicateThreshold', { min: 0.5, max: 1, step: 0.05 })}
+          {num('br-question', 'Question open (days)', 'An unanswered question counts as old.', 'questionDays', {
+            min: 1,
+            max: 90,
+          })}
+          {num('br-steps', 'Minimum steps', 'A to-do with fewer subtasks (or no description) is thin.', 'minSteps', {
+            min: 0,
+            max: 10,
+          })}
+          {num('br-dup', 'Duplicate threshold', 'Title similarity, 0.5 to 1.', 'duplicateThreshold', {
+            min: 0.5,
+            max: 1,
+            step: 0.05,
+          })}
         </div>
         <label className="flex cursor-pointer items-start gap-2.5 text-sm">
           <input
@@ -228,5 +258,13 @@ function ReviewForm({ project, settings }: { project: Project; settings: ReviewS
 /** Thresholds of the defaults object the server returns for a project without a stored row. */
 function pickDefaults(s: ReviewSettings): Partial<ReviewFormState> {
   const f = reviewFormFrom(s);
-  return { cron: f.cron, staleDays: f.staleDays, questionDays: f.questionDays, minSteps: f.minSteps, duplicateThreshold: f.duplicateThreshold, allowProposals: f.allowProposals, postMessage: f.postMessage };
+  return {
+    cron: f.cron,
+    staleDays: f.staleDays,
+    questionDays: f.questionDays,
+    minSteps: f.minSteps,
+    duplicateThreshold: f.duplicateThreshold,
+    allowProposals: f.allowProposals,
+    postMessage: f.postMessage,
+  };
 }

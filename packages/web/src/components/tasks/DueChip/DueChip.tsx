@@ -1,7 +1,7 @@
 import type { Status } from '@awm/shared';
-import { useTick } from '@/hooks/useTick';
-import { Badge } from '@/components/ui/Badge';
 import { WarningIcon } from '@/components/common/BadgeIcons';
+import { Badge } from '@/components/ui/Badge';
+import { useTick } from '@/hooks/useTick';
 import { dueLabel, dueState, dueTip, localToday } from '@/lib/tasks/dueDate';
 
 type DueTask = { dueDate?: string | null; status: Status };

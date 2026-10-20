@@ -1,10 +1,10 @@
 import { WEBHOOK_LIMITS, type WebhookDelivery } from '@awm/shared';
 import type { EventBus } from '../events.js';
+import { logger } from '../log.js';
 import type { DeliveryJob, WebhooksService } from '../services/index.js';
 import { serverVersion } from '../util.js';
 import { buildRequest, classifyError, classifyResponse, httpSend, type SendFn } from './send.js';
 import type { WebhookPolicy } from './ssrf.js';
-import { logger } from '../log.js';
 
 export const DISPATCH_MAX_IDLE_MS = 30_000;
 export const DELIVERY_LEASE_MS = 30_000;

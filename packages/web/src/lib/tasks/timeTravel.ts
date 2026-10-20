@@ -5,7 +5,7 @@
  */
 import type { Status, TimeTravelBoard, TimeTravelTask } from '@awm/shared';
 import { countLabel } from '@/lib/format';
-import { STATUS_ORDER, STATUS_STYLE, boardStatuses } from './status';
+import { boardStatuses, STATUS_ORDER, STATUS_STYLE } from './status';
 
 /** The `?at=` value as a normalised ISO timestamp, or null when absent / not a date. */
 export function parseAt(raw: string | null): string | null {
@@ -34,7 +34,9 @@ export interface TimeTravelColumn {
  * the restore count include them, so their cards must be visible); task order is kept.
  */
 export function timeTravelColumns(tasks: readonly TimeTravelTask[], includeArchived = false): TimeTravelColumn[] {
-  const columns = new Map<string, TimeTravelTask[]>(boardStatuses(tasks.some((t) => t.status === 'in_review')).map((s) => [s, []]));
+  const columns = new Map<string, TimeTravelTask[]>(
+    boardStatuses(tasks.some((t) => t.status === 'in_review')).map((s) => [s, []]),
+  );
   for (const t of tasks) {
     if (t.archived && !includeArchived && t.change === null) continue;
     columns.set(t.status, [...(columns.get(t.status) ?? []), t]);
@@ -65,7 +67,10 @@ export function fieldsText(fields: readonly string[]): string {
 
 /** `3 tasks and 2 subtasks` (the parts that are not 0), or `nothing`. */
 export function restoreScope(r: Pick<TimeTravelBoard['restore'], 'tasks' | 'subtasks'>): string {
-  const parts = [r.tasks > 0 ? countLabel(r.tasks, 'task') : '', r.subtasks > 0 ? countLabel(r.subtasks, 'subtask') : ''].filter(Boolean);
+  const parts = [
+    r.tasks > 0 ? countLabel(r.tasks, 'task') : '',
+    r.subtasks > 0 ? countLabel(r.subtasks, 'subtask') : '',
+  ].filter(Boolean);
   return parts.length > 0 ? parts.join(' and ') : 'nothing';
 }
 

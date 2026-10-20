@@ -1,14 +1,20 @@
+import {
+  type Estimate,
+  MAX_CRITERIA_PER_TASK,
+  type Priority,
+  type TaskTemplate,
+  TEMPLATE_STEPS_MAX,
+} from '@awm/shared';
 import { useState } from 'react';
-import { MAX_CRITERIA_PER_TASK, TEMPLATE_STEPS_MAX, type Estimate, type Priority, type TaskTemplate } from '@awm/shared';
 import { useCreateTemplate, useDeleteTemplate, useLabels, useUpdateTemplate } from '@/api/queries';
-import { splitLines } from '@/lib/format';
 import { FormField } from '@/components/common/FormField';
-import { NameField } from '@/components/common/NameField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';
+import { NameField } from '@/components/common/NameField';
+import { stepRowsOf, stepSpecs, TemplateStepRows } from '@/components/settings/TemplateStepRows';
+import { TemplateTaskFields } from '@/components/settings/TemplateTaskFields';
 import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
-import { TemplateTaskFields } from '@/components/settings/TemplateTaskFields';
-import { stepRowsOf, stepSpecs, TemplateStepRows } from '@/components/settings/TemplateStepRows';
+import { splitLines } from '@/lib/format';
 
 export interface TemplateFormProps {
   projectId: string;
@@ -47,7 +53,10 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
     const td = taskDescription.trim();
     if (template) {
       update.mutate(
-        { id: template.id, projectId, patch: {
+        {
+          id: template.id,
+          projectId,
+          patch: {
             name: n,
             description: d || null,
             subtasks: specs,

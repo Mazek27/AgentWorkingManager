@@ -1,10 +1,16 @@
+import type {
+  DigestNotice,
+  ProjectDigestSettings,
+  SendDigestInput,
+  SetProjectDigestInput,
+  WebhookDelivery,
+} from '@awm/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DigestNotice, ProjectDigestSettings, SendDigestInput, SetProjectDigestInput, WebhookDelivery } from '@awm/shared';
 import { apiFetch, apiFetchText, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
-import { SHORT_STALE_MS } from '@/api/staleTime';
 import { invalidateDigest, invalidateWebhooks } from '@/api/queries/invalidation';
-import { digestSearch, type DigestParams } from '@/lib/activity/digest';
+import { SHORT_STALE_MS } from '@/api/staleTime';
+import { type DigestParams, digestSearch } from '@/lib/activity/digest';
 
 const base = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}`;
 

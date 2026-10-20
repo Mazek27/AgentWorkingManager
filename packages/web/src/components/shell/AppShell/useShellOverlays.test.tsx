@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { renderStatic } from '@/test/renderStatic';
 import { MobileTopBar } from '@/components/shell/MobileTopBar';
+import { renderStatic } from '@/test/renderStatic';
 import { useShellOverlays } from './useShellOverlays';
 
 /** Wires the overlays the way AppShell does: the top bar's menu button reflects the sheet state. */

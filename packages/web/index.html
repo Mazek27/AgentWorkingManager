@@ -17,17 +17,17 @@
     <script>
       // No-flash theme: apply the stored preference before the first paint.
       // Keep in sync with src/lib/theme.ts (parseThemePref, resolveTheme, applyTheme, THEME_COLORS).
-      (function () {
+      (() => {
         var pref = 'system';
         try {
           var raw = localStorage.getItem('awm.theme');
           if (raw === 'light' || raw === 'dark') pref = raw;
-        } catch (e) {}
+        } catch (_e) {}
         var dark = pref === 'dark';
         if (pref === 'system') {
           try {
             dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          } catch (e) {}
+          } catch (_e) {}
         }
         document.documentElement.classList.toggle('dark', dark);
         var meta = document.querySelector('meta[name="theme-color"]');

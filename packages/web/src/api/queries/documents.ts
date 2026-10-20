@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DocumentMeta, DocumentVersionMeta, TaskDocument } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateTask } from '@/api/queries/invalidation';
@@ -45,7 +45,8 @@ export interface DeleteDocumentVars extends DocRef {
 export function useDeleteDocument() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: DeleteDocumentVars) => apiFetch<void>(`/api/documents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    mutationFn: ({ id }: DeleteDocumentVars) =>
+      apiFetch<void>(`/api/documents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => invalidateTask(qc, vars.projectId, vars.taskId),
   });
 }

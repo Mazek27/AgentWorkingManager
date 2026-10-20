@@ -2,23 +2,33 @@
  * AWM JSON import (plan 2.2 / 3.2): reads an `awm-export` envelope (`GET /api/projects/:id/export/tasks`) into an
  * `ImportDraft`. Forward compatible: unknown keys are ignored and reported once; a higher `version` is refused.
  */
-import type { z } from 'zod';
+
 import {
+  DueDate,
   EXPORT_FORMAT,
   EXPORT_VERSION,
   ExportEnvelopeSchema,
-  DueDate,
-  ExportTaskSchema,
-  LABEL_COLORS,
-  TASK_RELATION_KINDS,
   type ExportTask,
-  type ImportOptions,
-  type LabelColor,
-  type TaskRelationKind,
+  ExportTaskSchema,
   FIELD_TYPES,
+  type ImportOptions,
+  LABEL_COLORS,
+  type LabelColor,
+  TASK_RELATION_KINDS,
+  type TaskRelationKind,
 } from '@awm/shared';
+import type { z } from 'zod';
 import { InvalidInputError } from '../../errors.js';
-import { draftSubtask, draftTask, emptyDraft, fail, ignoreField, warn, type DraftTask, type ImportDraft } from './draft.js';
+import {
+  type DraftTask,
+  draftSubtask,
+  draftTask,
+  emptyDraft,
+  fail,
+  type ImportDraft,
+  ignoreField,
+  warn,
+} from './draft.js';
 
 const ENVELOPE_KEYS = new Set(Object.keys(ExportEnvelopeSchema.shape));
 const TASK_KEYS = new Set(Object.keys(ExportTaskSchema.shape));
@@ -33,7 +43,8 @@ const firstIssue = (err: z.ZodError): string => {
   return issue.path.length > 0 ? `${issue.path.join('.')}: ${issue.message}` : issue.message;
 };
 
-const emptyAsNull = (s: string | null | undefined): string | null => (s === undefined || s === null || s === '' ? null : s);
+const emptyAsNull = (s: string | null | undefined): string | null =>
+  s === undefined || s === null || s === '' ? null : s;
 
 /**
  * Parses `content` as an AWM export. InvalidInputError (400): not JSON, not an `awm-export` envelope, a `version`
@@ -64,7 +75,11 @@ export function parseAwmJson(content: string, _options: ImportOptions = {}): Imp
     name: l.name,
     ...(LABEL_COLORS.includes(l.color as LabelColor) ? { color: l.color as LabelColor } : {}),
   }));
-  draft.milestones = (head.data.milestones ?? []).map((m) => ({ name: m.name, description: m.description ?? null, dueDate: m.dueDate ?? null }));
+  draft.milestones = (head.data.milestones ?? []).map((m) => ({
+    name: m.name,
+    description: m.description ?? null,
+    dueDate: m.dueDate ?? null,
+  }));
 
   draft.sprints = (head.data.sprints ?? []).map((x) => ({
     name: x.name,

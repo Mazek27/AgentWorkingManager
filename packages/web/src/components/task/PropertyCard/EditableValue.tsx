@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 /** Pass to a Select / MultiSelect editor (`open`, `onOpenChange`): it opens with the editor and ends editing when it closes. */
 export interface EditablePopup {
@@ -69,7 +77,12 @@ export function EditableValue({ id, name, children, editor, disabled = false }: 
     if (next) return;
     // The popup closed (pick, Esc, click outside): keep focus where the user put it, else back on the value.
     const active = document.activeElement;
-    close(!active || active === document.body || !!box.current?.contains(active) || !!active.closest('[data-radix-popper-content-wrapper]'));
+    close(
+      !active ||
+        active === document.body ||
+        !!box.current?.contains(active) ||
+        !!active.closest('[data-radix-popper-content-wrapper]'),
+    );
   };
 
   if (!editing) {

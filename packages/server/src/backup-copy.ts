@@ -58,7 +58,8 @@ function runCommand(file: string, command: string, timeoutSec: number): Promise<
       if (timer) clearTimeout(timer);
       resolve(r);
     };
-    const fail = (message: string) => finish({ ok: false, target, error: tail.trim() ? `${message}: ${tail.trim()}` : message });
+    const fail = (message: string) =>
+      finish({ ok: false, target, error: tail.trim() ? `${message}: ${tail.trim()}` : message });
     const sh = win32 ? 'cmd' : '/bin/sh';
     const args = win32 ? ['/d', '/s', '/c', line] : ['-c', line];
     let child: ReturnType<typeof spawn>;

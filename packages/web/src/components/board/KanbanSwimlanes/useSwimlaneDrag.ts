@@ -1,21 +1,28 @@
-import { useState } from 'react';
+import type { BoardGrouping, TaskCard, UpdateTaskInput } from '@awm/shared';
 import {
-  KeyboardSensor,
-  PointerSensor,
-  closestCorners,
-  pointerWithin,
-  useSensor,
-  useSensors,
   type CollisionDetection,
+  closestCorners,
   type DndContextProps,
   type DragEndEvent,
   type DragStartEvent,
+  KeyboardSensor,
+  PointerSensor,
+  pointerWithin,
   type UniqueIdentifier,
+  useSensor,
+  useSensors,
 } from '@dnd-kit/core';
-import type { BoardGrouping, TaskCard, UpdateTaskInput } from '@awm/shared';
+import { useState } from 'react';
 import { useUpdateTask } from '@/api/queries';
-import { dropPatch, parseCardId, parseCellId, parseLaneKey, type DropResult, type LaneContext } from '@/lib/tasks/swimlanes';
 import { statusLabel } from '@/lib/tasks/status';
+import {
+  type DropResult,
+  dropPatch,
+  type LaneContext,
+  parseCardId,
+  parseCellId,
+  parseLaneKey,
+} from '@/lib/tasks/swimlanes';
 import type { PendingDrops } from './pending';
 
 /** The card being dragged: its task and the lane it was picked up from (a multi-label card is in several). */
@@ -75,7 +82,10 @@ export function useSwimlaneDrag({
   const [active, setActive] = useState<ActiveCard | null>(null);
   const [pending, setPending] = useState<PendingDrops>(() => new Map());
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor),
+  );
 
   const activeFrom = (id: UniqueIdentifier): ActiveCard | null => {
     const card = parseCardId(String(id));
@@ -135,7 +145,7 @@ export function useSwimlaneDrag({
       screenReaderInstructions: {
         draggable:
           'To pick up a task, press Space or Enter. Use the arrow keys to move it to another row or column, ' +
-          'Space or Enter to drop, Escape to cancel. Dropping in another row sets that row\'s value. ' +
+          "Space or Enter to drop, Escape to cancel. Dropping in another row sets that row's value. " +
           'Alt plus Left or Right on a focused task moves it to the adjacent column.',
       },
       announcements: {

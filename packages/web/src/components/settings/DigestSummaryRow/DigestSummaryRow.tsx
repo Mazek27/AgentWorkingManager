@@ -1,9 +1,9 @@
 import type { ProjectDigestSettings } from '@awm/shared';
 import { useSendDigest } from '@/api/queries';
-import { describeCron } from '@/lib/projects/schedules';
 import { MutationError } from '@/components/common/MutationError';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { describeCron } from '@/lib/projects/schedules';
 
 /**
  * One wrapping row of the saved digest: schedule (plain words), the recipients (webhook and e-mail users), "Edit" (opens the cron
@@ -21,7 +21,9 @@ export function DigestSummaryRow({
   onToggleEdit(): void;
 }) {
   const send = useSendDigest(projectId);
-  const recipients = settings.recipients ?? [{ kind: 'webhook' as const, id: settings.webhookId, name: settings.webhookName }];
+  const recipients = settings.recipients ?? [
+    { kind: 'webhook' as const, id: settings.webhookId, name: settings.webhookName },
+  ];
   return (
     <div className="flex flex-col gap-2" aria-label="Digest summary" role="group">
       <div className="flex flex-wrap items-center gap-3">

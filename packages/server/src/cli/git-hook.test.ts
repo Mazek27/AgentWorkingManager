@@ -5,12 +5,27 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CliContext } from './client.js';
-import { HOOK_END, HOOK_START, gitHookLines, hookBlock, installGitHook, mergeHookBlock, parseCommitRefs, removeGitHook, removeHookBlock, restBaseUrl } from './git-hook.js';
+import {
+  gitHookLines,
+  HOOK_END,
+  HOOK_START,
+  hookBlock,
+  installGitHook,
+  mergeHookBlock,
+  parseCommitRefs,
+  removeGitHook,
+  removeHookBlock,
+  restBaseUrl,
+} from './git-hook.js';
 import { type CommitInfo, taskLinkCommit } from './link-commit.js';
 
 describe('parseCommitRefs', () => {
   it('collects every marker, deduplicated, in order', () => {
-    expect(parseCommitRefs('fix [awm:abcd1234] and [AWM-12]\n\nalso [awm:abcd1234] [awm-12] [XY-3]')).toEqual(['abcd1234', 'AWM-12', 'XY-3']);
+    expect(parseCommitRefs('fix [awm:abcd1234] and [AWM-12]\n\nalso [awm:abcd1234] [awm-12] [XY-3]')).toEqual([
+      'abcd1234',
+      'AWM-12',
+      'XY-3',
+    ]);
   });
   it('ignores malformed markers', () => {
     expect(parseCommitRefs('[awm:ab] [A-1] [AWM-0] [AWM-12x] (AWM-5) [awm:] [1AWM-2]', 'main')).toEqual([]);
@@ -26,7 +41,9 @@ describe('parseCommitRefs', () => {
 describe('hook block', () => {
   const block = hookBlock('/opt/awm/dist/cli.js', 'http://h:4000');
   it('runs link-commit quietly, never failing, with an AWM_URL override', () => {
-    expect(block).toContain('node "/opt/awm/dist/cli.js" task link-commit --url "${AWM_URL:-${AWM_MCP_URL:-http://h:4000}}" >/dev/null 2>&1 || true');
+    expect(block).toContain(
+      'node "/opt/awm/dist/cli.js" task link-commit --url "${AWM_URL:-${AWM_MCP_URL:-http://h:4000}}" >/dev/null 2>&1 || true',
+    );
     expect(block.startsWith(HOOK_START)).toBe(true);
     expect(block.endsWith(HOOK_END)).toBe(true);
   });
@@ -73,8 +90,12 @@ describe('install / remove in a git repo', () => {
     expect(a.path).toBe(path.join(dir, '.git', 'hooks', 'post-commit'));
     expect(statSync(a.path).mode & 0o111).not.toBe(0);
     expect(readFileSync(a.path, 'utf8')).toContain('http://h:4000}');
-    expect((await installGitHook({ targetDir: dir, url: 'http://h:4000/mcp', cliPath: '/x/cli.js' })).action).toBe('unchanged');
-    expect((await installGitHook({ targetDir: dir, url: 'http://other:1', cliPath: '/x/cli.js' })).action).toBe('updated');
+    expect((await installGitHook({ targetDir: dir, url: 'http://h:4000/mcp', cliPath: '/x/cli.js' })).action).toBe(
+      'unchanged',
+    );
+    expect((await installGitHook({ targetDir: dir, url: 'http://other:1', cliPath: '/x/cli.js' })).action).toBe(
+      'updated',
+    );
     expect(gitHookLines(a)[0]).toContain(a.path);
     expect((await removeGitHook({ targetDir: dir })).action).toBe('deleted');
     expect(existsSync(a.path)).toBe(false);
@@ -132,10 +153,15 @@ describe('taskLinkCommit', () => {
   it('posts sha + meta for each ref and prints one line per task', async () => {
     const h = make({ env: { AWM_MCP_URL: 'http://board:4000/mcp' } });
     expect(await taskLinkCommit(h.ctx, { readCommit: async () => info() })).toBe(0);
-    expect(h.calls.map((c) => c.url)).toEqual(['http://board:4000/api/tasks/abcd1234/links', 'http://board:4000/api/tasks/AWM-7/links']);
+    expect(h.calls.map((c) => c.url)).toEqual([
+      'http://board:4000/api/tasks/abcd1234/links',
+      'http://board:4000/api/tasks/AWM-7/links',
+    ]);
     expect(h.calls[0]!.body).toEqual({
       commits: ['a'.repeat(40)],
-      commitMeta: [{ sha: 'a'.repeat(40), subject: 'fix thing', author: 'Ann', committedAt: '2026-01-02T03:04:05+01:00' }],
+      commitMeta: [
+        { sha: 'a'.repeat(40), subject: 'fix thing', author: 'Ann', committedAt: '2026-01-02T03:04:05+01:00' },
+      ],
     });
     expect(h.out().trim().split('\n')).toEqual(['awm: linked aaaaaaa to abcd1234', 'awm: linked aaaaaaa to AWM-7']);
   });

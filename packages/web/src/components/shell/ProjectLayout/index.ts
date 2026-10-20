@@ -1,2 +1,2 @@
 export * from './ProjectLayout';
-export { useProjectLayout, type ProjectOutletContext } from './useProjectLayout';
+export { type ProjectOutletContext, useProjectLayout } from './useProjectLayout';

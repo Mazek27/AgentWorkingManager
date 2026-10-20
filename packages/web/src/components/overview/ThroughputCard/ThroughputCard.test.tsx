@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { ThroughputCard } from './ThroughputCard';
 
 const counts = [0, 1, 0, 3, 2, 0, 1];
-const days: ThroughputDay[] = counts.map((completed, i) => ({ date: `2026-10-${String(8 + i).padStart(2, '0')}`, completed, partial: i === 6 }));
+const days: ThroughputDay[] = counts.map((completed, i) => ({
+  date: `2026-10-${String(8 + i).padStart(2, '0')}`,
+  completed,
+  partial: i === 6,
+}));
 
 describe('overview ThroughputCard', () => {
   it('shows 7 bars, weekday labels and the total', () => {

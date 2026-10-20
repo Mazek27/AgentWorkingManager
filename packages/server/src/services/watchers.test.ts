@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -36,7 +36,11 @@ describe('watchers', () => {
     expect(svc.watchers.list(task.id)).toEqual({ watchers: [], count: 0, watching: false });
 
     const watched = runAsUser(olaU, () => svc.watchers.watch(task.id));
-    expect(watched).toMatchObject({ count: 1, watching: true, watchers: [{ userId: olaU.id, userName: 'Ola', source: 'manual' }] });
+    expect(watched).toMatchObject({
+      count: 1,
+      watching: true,
+      watchers: [{ userId: olaU.id, userName: 'Ola', source: 'manual' }],
+    });
     expect(events).toContainEqual({ type: 'watchers.changed', projectId: project.id, taskId: task.id });
     runAsUser(boU, () => svc.watchers.watch(task.id));
     expect(runAsUser(boU, () => svc.watchers.list(task.id))).toMatchObject({ count: 2, watching: true });
@@ -129,7 +133,11 @@ describe('ctx.afterCommit', () => {
 
     // Outside a transaction it runs at once; a failing callback is logged, never thrown.
     ctx.afterCommit(() => order.push('now'));
-    expect(() => ctx.afterCommit(() => { throw new Error('ignored'); })).not.toThrow();
+    expect(() =>
+      ctx.afterCommit(() => {
+        throw new Error('ignored');
+      }),
+    ).not.toThrow();
     expect(order).toEqual(['now']);
   });
 });

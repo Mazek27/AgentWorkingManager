@@ -21,7 +21,15 @@ export const SANDBOX_LABEL = 'awm.worker.task';
 export const PIDS_LIMIT = 4096;
 
 /** The non-secret variables the runner sets for the session (values built by the runner; URLs are rewritten here). */
-export const RUNNER_ENV_KEYS = ['AWM_AGENT_ID', 'AWM_PROJECT_ID', 'AWM_AGENT_NAME', 'AWM_URL', 'AWM_MCP_URL', 'AWM_WORKER_RUN', 'AWM_TASK_ID'] as const;
+export const RUNNER_ENV_KEYS = [
+  'AWM_AGENT_ID',
+  'AWM_PROJECT_ID',
+  'AWM_AGENT_NAME',
+  'AWM_URL',
+  'AWM_MCP_URL',
+  'AWM_WORKER_RUN',
+  'AWM_TASK_ID',
+] as const;
 
 const PROXY_KEYS = ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'] as const;
 
@@ -61,7 +69,8 @@ export interface SandboxRunInput {
   kind: 'session' | 'setup' | 'ahead';
 }
 
-export const containerName = (taskId: string, attempt: number, n: number): string => `awm-worker-${taskId}-${attempt}-${n}`;
+export const containerName = (taskId: string, attempt: number, n: number): string =>
+  `awm-worker-${taskId}-${attempt}-${n}`;
 
 /** `$AWM_HOME/worker/sandbox/<taskId>` (AWM_HOME default `~/.awm`). */
 export function sandboxDir(deps: Pick<WorkerDeps, 'env' | 'homedir'>, taskId: string): string {
@@ -189,7 +198,12 @@ export function removeSandboxDir(dir: string): void {
 }
 
 /** `docker rm -f <name>`, best effort: a SIGKILLed docker CLI may leave the container running. */
-export async function removeContainer(exec: ExecFn, dockerBin: string, name: string, env?: Record<string, string | undefined>): Promise<void> {
+export async function removeContainer(
+  exec: ExecFn,
+  dockerBin: string,
+  name: string,
+  env?: Record<string, string | undefined>,
+): Promise<void> {
   try {
     await exec(dockerBin, ['rm', '-f', name], { env, timeoutMs: 30_000 });
   } catch {
@@ -198,13 +212,20 @@ export async function removeContainer(exec: ExecFn, dockerBin: string, name: str
 }
 
 /** The AWM plugin dir: `--plugin-dir`, else the installed `awm@awm` path; null when neither resolves. */
-export function resolvePluginDir(opts: Pick<WorkerOptions, 'pluginDir'>, deps: Pick<WorkerDeps, 'fs' | 'env' | 'homedir'>): string | null {
+export function resolvePluginDir(
+  opts: Pick<WorkerOptions, 'pluginDir'>,
+  deps: Pick<WorkerDeps, 'fs' | 'env' | 'homedir'>,
+): string | null {
   if (opts.pluginDir) return opts.pluginDir;
   return installedPluginDir(deps.fs.readText(installedPluginsPath(deps.env, deps.homedir)));
 }
 
 /** GH_TOKEN / GITHUB_TOKEN, else `gh auth token` on the host; undefined when there is none. */
-export async function resolveGhToken(env: Record<string, string | undefined>, exec: ExecFn, ghBin: string): Promise<string | undefined> {
+export async function resolveGhToken(
+  env: Record<string, string | undefined>,
+  exec: ExecFn,
+  ghBin: string,
+): Promise<string | undefined> {
   const fromEnv = env.GH_TOKEN?.trim() || env.GITHUB_TOKEN?.trim();
   if (fromEnv) return fromEnv;
   const res = await exec(ghBin, ['auth', 'token'], { timeoutMs: 30_000 });

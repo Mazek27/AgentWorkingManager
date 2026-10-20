@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCreateProject } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
@@ -48,7 +48,13 @@ export function NewProjectForm({ onDone }: { onDone: () => void }) {
         />
       </FormField>
       <FormField id="p-desc" label="Description">
-        <Textarea id="p-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={5000} />
+        <Textarea
+          id="p-desc"
+          rows={3}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          maxLength={5000}
+        />
       </FormField>
       <MutationError error={create.error} />
       <div className="flex justify-end gap-2">

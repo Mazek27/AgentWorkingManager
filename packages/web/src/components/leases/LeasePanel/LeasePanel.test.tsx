@@ -1,8 +1,8 @@
 import type { LeaseState } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { LeaseList, LeasePanel } from './LeasePanel';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
+import { LeaseList, LeasePanel } from './LeasePanel';
 
 const NOW = Date.parse('2026-10-20T12:00:00Z');
 const at = (ms: number) => new Date(NOW + ms).toISOString();

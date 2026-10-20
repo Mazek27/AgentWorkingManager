@@ -12,7 +12,9 @@ const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.
 
 describe('BoardFilters (responsive)', () => {
   it('search grows to fill the row below md, keeping its desktop width', () => {
-    expect(source).toMatch(/<SearchBox[^>]*className="[^"]*\bw-\[200px\][^"]*\bmax-md:min-w-\[150px\][^"]*\bmax-md:flex-1\b/);
+    expect(source).toMatch(
+      /<SearchBox[^>]*className="[^"]*\bw-\[200px\][^"]*\bmax-md:min-w-\[150px\][^"]*\bmax-md:flex-1\b/,
+    );
   });
 
   it('hides the Group select below md', () => {
@@ -20,7 +22,9 @@ describe('BoardFilters (responsive)', () => {
   });
 
   it('hides the More filters button and its panel below md', () => {
-    expect(source).toMatch(/<Button className="rounded-full max-md:hidden"[^>]*aria-controls=\{BOARD_MORE_FILTERS_ID\}/);
+    expect(source).toMatch(
+      /<Button className="rounded-full max-md:hidden"[^>]*aria-controls=\{BOARD_MORE_FILTERS_ID\}/,
+    );
     expect(source).toMatch(/<Card id=\{BOARD_MORE_FILTERS_ID\} className="[^"]*\bmax-md:hidden\b/);
   });
 

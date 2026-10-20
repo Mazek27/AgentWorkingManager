@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ImportOptions, ImportRequest } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { InvalidInputError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -8,7 +8,8 @@ import { stringifyCsv } from './csv.js';
 import { createServices, type Services } from './index.js';
 import { parseCsvImport } from './project-import/csv-import.js';
 
-const fixture = (name: string): string => readFileSync(new URL(`./__fixtures__/import/${name}.csv`, import.meta.url), 'utf8');
+const fixture = (name: string): string =>
+  readFileSync(new URL(`./__fixtures__/import/${name}.csv`, import.meta.url), 'utf8');
 const parse = (content: string, options: ImportOptions = {}) => parseCsvImport(content, options);
 const byTitle = (draft: ReturnType<typeof parse>, title: string) => draft.tasks.find((t) => t.title === title)!;
 
@@ -38,7 +39,14 @@ describe('csv import: presets', () => {
       ['Cache dependencies', 'todo'],
     ]);
     const b = byTitle(d, '=Fix the login bug');
-    expect(b).toMatchObject({ status: 'in_progress', priority: 'p0', estimate: 120, blockedBy: ['aaa111'], parentRef: 'aaa111', dueDate: '2026-10-15' });
+    expect(b).toMatchObject({
+      status: 'in_progress',
+      priority: 'p0',
+      estimate: 120,
+      blockedBy: ['aaa111'],
+      parentRef: 'aaa111',
+      dueDate: '2026-10-15',
+    });
     expect(b.labels).toEqual(['backend; auth', 'urgent']);
     expect(b.subtasks.map((s) => s.status)).toEqual(['in_progress', 'blocked', 'done']);
     const c = byTitle(d, 'Write the docs');
@@ -57,11 +65,22 @@ describe('csv import: presets', () => {
     expect(d.skipped).toBe(1);
     expect(d.warnings).toContainEqual({ row: 5, message: 'Empty title: row skipped' });
     const login = byTitle(d, 'Login page crashes');
-    expect(login).toMatchObject({ ref: 'PROJ-1', status: 'in_progress', priority: 'p0', estimate: 120, dueDate: '2026-10-20' });
+    expect(login).toMatchObject({
+      ref: 'PROJ-1',
+      status: 'in_progress',
+      priority: 'p0',
+      estimate: 120,
+      dueDate: '2026-10-20',
+    });
     expect(login.labels).toEqual(['auth', 'urgent']);
     expect(login.description).toBe('Steps:\n1. Open the page');
     expect(login.original.createdAt).toBeTruthy();
-    expect(byTitle(d, 'Add dark mode')).toMatchObject({ priority: 'p2', estimate: 1440, parentRef: 'PROJ-1', labels: ['ui'] });
+    expect(byTitle(d, 'Add dark mode')).toMatchObject({
+      priority: 'p2',
+      estimate: 1440,
+      parentRef: 'PROJ-1',
+      labels: ['ui'],
+    });
     expect(byTitle(d, 'Release notes')).toMatchObject({ status: 'done', priority: 'p3' });
     expect(d.ignoredFields).toEqual({});
     expect(d.columns.filter((c) => c.field === 'labels').map((c) => c.index)).toEqual([10, 11, 12]);
@@ -72,7 +91,13 @@ describe('csv import: presets', () => {
     const d = parse(fixture('asana'));
     expect(d.detected.preset).toBe('asana');
     const plan = byTitle(d, 'Plan the launch');
-    expect(plan).toMatchObject({ ref: '1201', status: 'todo', labels: ['marketing', 'launch'], dueDate: '2026-11-01', description: 'Kick-off list' });
+    expect(plan).toMatchObject({
+      ref: '1201',
+      status: 'todo',
+      labels: ['marketing', 'launch'],
+      dueDate: '2026-11-01',
+      description: 'Kick-off list',
+    });
     const venue = byTitle(d, 'Book the venue');
     expect(venue).toMatchObject({ status: 'done', parentRef: '1201' });
     expect(venue.original.completedAt).toBe('2026-09-10T12:00:00.000Z');
@@ -90,7 +115,13 @@ describe('csv import: presets', () => {
     const d = parse(fixture('trello'));
     expect(d.detected.preset).toBe('trello-csv');
     const logo = byTitle(d, 'Design the logo');
-    expect(logo).toMatchObject({ ref: 'c1', status: 'in_progress', labels: ['design', 'brand'], dueDate: '2026-12-01', original: { externalRef: 'https://trello.com/c/c1' } });
+    expect(logo).toMatchObject({
+      ref: 'c1',
+      status: 'in_progress',
+      labels: ['design', 'brand'],
+      dueDate: '2026-12-01',
+      original: { externalRef: 'https://trello.com/c/c1' },
+    });
     expect(logo.subtasks.map((s) => [s.title, s.status])).toEqual([
       ['Sketch', 'done'],
       ['Colour', 'todo'],
@@ -116,8 +147,15 @@ describe('csv import: presets', () => {
       statusMap: { wip: 'in_progress', parked: 'blocked' },
       priorityMap: { meh: 'p3' },
     });
-    expect(d.errors).toEqual([{ row: 3, message: 'Invalid estimate "soon" (use S, M, L, XL, minutes, 30m, 2h or 1d)' }]);
-    expect(byTitle(d, 'Write the report')).toMatchObject({ status: 'in_progress', priority: 'p0', estimate: 180, labels: ['a', 'b'] });
+    expect(d.errors).toEqual([
+      { row: 3, message: 'Invalid estimate "soon" (use S, M, L, XL, minutes, 30m, 2h or 1d)' },
+    ]);
+    expect(byTitle(d, 'Write the report')).toMatchObject({
+      status: 'in_progress',
+      priority: 'p0',
+      estimate: 180,
+      labels: ['a', 'b'],
+    });
     expect(byTitle(d, 'Plan the offsite')).toMatchObject({ status: 'blocked', priority: 'p3', estimate: null });
     expect(d.statusValues).toEqual([
       { value: 'WIP', count: 1, mapsTo: 'in_progress' },
@@ -276,17 +314,25 @@ describe('csv import through the service', () => {
     svc.fields.create(dest.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui' }, { name: 'api' }] });
     svc.fields.create(dest.id, { name: 'Hot', type: 'boolean' });
     svc.fields.create(dest.id, { name: 'Size', type: 'number' });
-    const csv = 'title,field:Severity,field:Areas,field:Hot,field:Size,field:Ghost\nA,High,"ui; api",yes,3,x\nB,urgent,"api, nope",maybe,big,y\n';
+    const csv =
+      'title,field:Severity,field:Areas,field:Hot,field:Size,field:Ghost\nA,High,"ui; api",yes,3,x\nB,urgent,"api, nope",maybe,big,y\n';
     const result = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: false });
     expect(result.ok).toBe(true);
     const messages = result.warnings.map((w) => w.message);
-    expect(messages.filter((m) => m.includes('"Ghost"'))).toEqual(['Custom field "Ghost" is not defined in the project: values dropped']);
+    expect(messages.filter((m) => m.includes('"Ghost"'))).toEqual([
+      'Custom field "Ghost" is not defined in the project: values dropped',
+    ]);
     expect(messages).toContain('Field Hot (boolean): expected true or false: dropped');
     expect(messages.some((m) => m.startsWith('Field Severity: unknown option "urgent"'))).toBe(true);
     expect(messages.some((m) => m.startsWith('Field Areas: unknown option "nope"'))).toBe(true);
     expect(messages.some((m) => m.startsWith('Field Size (number)'))).toBe(true);
     const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
-    expect(env.tasks.find((t: { title: string }) => t.title === 'A').fields).toEqual({ Severity: 'high', Areas: ['ui', 'api'], Hot: true, Size: 3 });
+    expect(env.tasks.find((t: { title: string }) => t.title === 'A').fields).toEqual({
+      Severity: 'high',
+      Areas: ['ui', 'api'],
+      Hot: true,
+      Size: 3,
+    });
     expect(env.tasks.find((t: { title: string }) => t.title === 'B').fields).toEqual({});
   });
 
@@ -311,14 +357,26 @@ describe('csv import through the service', () => {
     const csv = 'title,sprint\nA,Sprint X\nB,sprint x\nC,existing\nD,\n';
     const dry = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: true });
     expect(dry.counts.sprintsNew).toEqual(['Sprint X']);
-    expect(dry.warnings.map((w) => w.message)).toEqual(['Sprint "Sprint X" not found in the project or the file: created as planned with default dates']);
+    expect(dry.warnings.map((w) => w.message)).toEqual([
+      'Sprint "Sprint X" not found in the project or the file: created as planned with default dates',
+    ]);
     expect(svc.sprints.list(dest.id)).toHaveLength(1);
     const result = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: false });
     expect(result.warnings).toEqual(dry.warnings);
     const sprints = svc.sprints.list(dest.id);
-    expect(sprints.map((x) => [x.name, x.state])).toEqual(expect.arrayContaining([['Sprint X', 'planned'], ['Existing', 'planned']]));
+    expect(sprints.map((x) => [x.name, x.state])).toEqual(
+      expect.arrayContaining([
+        ['Sprint X', 'planned'],
+        ['Existing', 'planned'],
+      ]),
+    );
     const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
-    expect(env.tasks.map((t: { title: string; sprint: string | null }) => [t.title, t.sprint])).toEqual([['A', 'Sprint X'], ['B', 'Sprint X'], ['C', 'Existing'], ['D', null]]);
+    expect(env.tasks.map((t: { title: string; sprint: string | null }) => [t.title, t.sprint])).toEqual([
+      ['A', 'Sprint X'],
+      ['B', 'Sprint X'],
+      ['C', 'Existing'],
+      ['D', null],
+    ]);
   });
 
   it('round-trips criteria of an AWM CSV export (tick state, `;`, leading `=`) and reads unmarked items as unticked', () => {
@@ -362,6 +420,9 @@ describe('csv import through the service', () => {
     const result = svc.projectImport.run(dest.id, { source: 'csv', content: csv, dryRun: false });
     expect(result.warnings).toEqual([]);
     const env = JSON.parse(svc.projectExport.render(dest.id, 'json'));
-    expect(env.tasks.map((t: { title: string; sprint: string | null }) => [t.title, t.sprint])).toEqual([['In sprint', 'sprint 1'], ['In backlog', null]]);
+    expect(env.tasks.map((t: { title: string; sprint: string | null }) => [t.title, t.sprint])).toEqual([
+      ['In sprint', 'sprint 1'],
+      ['In backlog', null],
+    ]);
   });
 });

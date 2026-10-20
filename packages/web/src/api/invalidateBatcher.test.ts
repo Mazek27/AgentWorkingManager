@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createInvalidationBatcher, invalidateForEvent, keysForEvent } from './invalidate';
 import type { InvalidationBatcherOptions } from './invalidate';
+import { createInvalidationBatcher, invalidateForEvent, keysForEvent } from './invalidate';
 import { keys } from './keys';
 
 const json = (key: readonly unknown[]) => JSON.stringify(key);

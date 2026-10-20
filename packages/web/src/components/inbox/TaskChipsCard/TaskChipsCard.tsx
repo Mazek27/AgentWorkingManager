@@ -1,7 +1,7 @@
 import type { TaskDetail } from '@/api/queries/taskDetail';
-import { cardVariants } from '@/components/ui/Card';
 import { TaskChips } from '@/components/tasks/TaskChips';
 import { TaskKey } from '@/components/tasks/TaskKey';
+import { cardVariants } from '@/components/ui/Card';
 
 /** Inbox pane card: mono task key, the title (600) and the task's chip row (priority, estimate, model mix, labels, ...). */
 export function TaskChipsCard({ task }: { task: TaskDetail }) {

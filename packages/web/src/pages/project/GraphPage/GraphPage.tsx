@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMilestones, useTaskRelations, useTasks, useUpdateTask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -12,7 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { useEdgeDrag } from '@/hooks/useEdgeDrag';
 import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { connectPatch, connectProblem, keyConnectStep, layoutGraph, type KeyConnect } from '@/lib/tasks/graphLayout';
+import { connectPatch, connectProblem, type KeyConnect, keyConnectStep, layoutGraph } from '@/lib/tasks/graphLayout';
 
 const parseMilestone = (raw: string | null) => raw ?? '';
 const parseDone = (raw: string | null): '' | '1' => (raw === '1' ? '1' : '');
@@ -79,7 +79,9 @@ export function GraphPage() {
     const why = connectProblem(from, to, all ?? []);
     setProblem(why);
     if (why) return;
-    const titles = Object.fromEntries((all ?? []).filter((t) => t.id === from || t.id === to).map((t) => [t.id, t.title]));
+    const titles = Object.fromEntries(
+      (all ?? []).filter((t) => t.id === from || t.id === to).map((t) => [t.id, t.title]),
+    );
     setSaveProblem(null);
     setPending({ from, to, titles });
   };
@@ -173,7 +175,10 @@ export function GraphPage() {
         </p>
       )}
       {problem && (
-        <p aria-hidden="true" className="rounded-ctl border border-amber-chip bg-amber-chip px-3 py-2 text-sm text-amber-text">
+        <p
+          aria-hidden="true"
+          className="rounded-ctl border border-amber-chip bg-amber-chip px-3 py-2 text-sm text-amber-text"
+        >
           {problem}
         </p>
       )}
@@ -184,7 +189,9 @@ export function GraphPage() {
         </p>
       )}
       {tasks.error && !all && <EmptyState title="Could not load the tasks" description={tasks.error.message} />}
-      {all && shownCount === 0 && <EmptyState title="No tasks in this view" description="Pick another milestone or turn on Show done." />}
+      {all && shownCount === 0 && (
+        <EmptyState title="No tasks in this view" description="Pick another milestone or turn on Show done." />
+      )}
       {all && shownCount > 0 && layout.nodes.length === 0 && (
         <EmptyState
           title="No dependencies yet"
@@ -194,12 +201,26 @@ export function GraphPage() {
       {all && layout.nodes.length > 0 && (
         <Card className="p-0">
           <div aria-busy={stale} className={stale ? 'opacity-50' : undefined}>
-          <DependencyGraph layout={layout} dropTarget={drag?.over} onHandlePointerDown={startDrag} pickFrom={picking?.from} pickFromKey={picking ? keyOf(picking.from) : null} onPick={pick} />
+            <DependencyGraph
+              layout={layout}
+              dropTarget={drag?.over}
+              onHandlePointerDown={startDrag}
+              pickFrom={picking?.from}
+              pickFromKey={picking ? keyOf(picking.from) : null}
+              onPick={pick}
+            />
           </div>
         </Card>
       )}
       {layout.unlinked.length > 0 && (
-        <UnlinkedTasks tasks={layout.unlinked} dropTarget={drag?.over} onHandlePointerDown={startDrag} pickFrom={picking?.from} pickFromKey={picking ? keyOf(picking.from) : null} onPick={pick} />
+        <UnlinkedTasks
+          tasks={layout.unlinked}
+          dropTarget={drag?.over}
+          onHandlePointerDown={startDrag}
+          pickFrom={picking?.from}
+          pickFromKey={picking ? keyOf(picking.from) : null}
+          onPick={pick}
+        />
       )}
       <DragLine drag={drag} />
 

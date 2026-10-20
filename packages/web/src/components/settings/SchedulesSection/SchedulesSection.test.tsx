@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Schedule } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { SchedulesSection } from './SchedulesSection';
@@ -39,7 +39,9 @@ describe('SchedulesSection', () => {
   });
 
   it('shows the empty text', () => {
-    expect(renderStatic(<SchedulesSection projectId="p1" />, { data: [[keys.schedules('p1'), []]] })).toContain('No recurring tasks yet.');
+    expect(renderStatic(<SchedulesSection projectId="p1" />, { data: [[keys.schedules('p1'), []]] })).toContain(
+      'No recurring tasks yet.',
+    );
   });
 
   it('lists each schedule with cron, zone, its next 3 runs in the zone, Run now and the last run task link', () => {
@@ -49,7 +51,15 @@ describe('SchedulesSection', () => {
           keys.schedules('p1'),
           [
             schedule({ lastRunAt: '2026-10-05T07:00:00.000Z', lastTaskId: 'task1' }),
-            schedule({ id: 's2', name: 'Nightly', cron: '@daily', timezone: 'UTC', enabled: false, nextRunAt: null, template: null }),
+            schedule({
+              id: 's2',
+              name: 'Nightly',
+              cron: '@daily',
+              timezone: 'UTC',
+              enabled: false,
+              nextRunAt: null,
+              template: null,
+            }),
           ],
         ],
       ],
@@ -57,7 +67,8 @@ describe('SchedulesSection', () => {
     expect(html).toContain('>Deps</span>');
     expect(html).toContain('0 9 * * 1 · Europe/Warsaw');
     expect(html).toContain('aria-label="Next runs of Deps"');
-    for (const run of ['Mon 2026-10-12 09:00', 'Mon 2026-10-19 09:00', 'Mon 2026-10-26 09:00']) expect(html).toContain(run);
+    for (const run of ['Mon 2026-10-12 09:00', 'Mon 2026-10-19 09:00', 'Mon 2026-10-26 09:00'])
+      expect(html).toContain(run);
     expect(html).toContain('template chore');
     expect(html).toContain('href="/projects/p1/tasks/task1"');
     expect(html.match(/>Run now<\/button>/g)).toHaveLength(2);
@@ -74,8 +85,20 @@ describe('SchedulesSection', () => {
         [
           keys.schedules('p1'),
           [
-            schedule({ labels: ['chore', 'ops'], consecutiveFailures: 2, lastError: 'boom', lastFailedAt: '2026-10-09T09:00:00.000Z' }),
-            schedule({ id: 's2', name: 'Nightly', enabled: false, nextRunAt: null, consecutiveFailures: 10, lastError: 'bang' }),
+            schedule({
+              labels: ['chore', 'ops'],
+              consecutiveFailures: 2,
+              lastError: 'boom',
+              lastFailedAt: '2026-10-09T09:00:00.000Z',
+            }),
+            schedule({
+              id: 's2',
+              name: 'Nightly',
+              enabled: false,
+              nextRunAt: null,
+              consecutiveFailures: 10,
+              lastError: 'bang',
+            }),
           ],
         ],
       ],

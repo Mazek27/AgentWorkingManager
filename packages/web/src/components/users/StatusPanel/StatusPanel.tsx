@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
 import type { HealthDetails, UnhandledError } from '@awm/shared';
+import type { ReactNode } from 'react';
 import { useHealthDetails } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -20,7 +20,9 @@ function embeddingsText(e: HealthDetails['embeddings']): string {
   if (!e) return 'Not available';
   if (!e.enabled) return 'Off (AWM_EMBED=off or sqlite-vec not loaded): recall uses text search only';
   const counts = `${e.embedded} embedded, ${e.pending} pending`;
-  return e.ready ? `Ready, model ${e.model}, ${counts}` : `Not ready, model ${e.model}, ${counts}: vector recall is not working yet`;
+  return e.ready
+    ? `Ready, model ${e.model}, ${counts}`
+    : `Not ready, model ${e.model}, ${counts}: vector recall is not working yet`;
 }
 
 function ErrorItem({ e, now }: { e: UnhandledError; now: number }) {
@@ -64,7 +66,8 @@ export function StatusPanel({ now }: { now: number }) {
         <div className="flex flex-col gap-3">
           <dl aria-label="Server status" className="flex flex-col gap-1.5">
             <Row label="Server">
-              v{h.serverVersion}, protocol {h.protocolVersion}, up {formatDuration(h.uptimeSec * 1000)}, {h.leader ? 'leader' : 'follower'}
+              v{h.serverVersion}, protocol {h.protocolVersion}, up {formatDuration(h.uptimeSec * 1000)},{' '}
+              {h.leader ? 'leader' : 'follower'}
               {h.status === 'draining' && (
                 <>
                   {' '}
@@ -75,7 +78,8 @@ export function StatusPanel({ now }: { now: number }) {
               )}
             </Row>
             <Row label="Database">
-              {formatBytes(h.db.sizeBytes)}, WAL {formatBytes(h.db.walBytes)}, {h.db.migrations.applied} migrations (latest {h.db.migrations.latest ?? 'unknown'})
+              {formatBytes(h.db.sizeBytes)}, WAL {formatBytes(h.db.walBytes)}, {h.db.migrations.applied} migrations
+              (latest {h.db.migrations.latest ?? 'unknown'})
               {h.db.migrations.unknown.length > 0 && (
                 <p role="alert" className="text-xs text-red-600">
                   Unknown migrations (database is newer than this build): {h.db.migrations.unknown.join(', ')}
@@ -83,13 +87,14 @@ export function StatusPanel({ now }: { now: number }) {
               )}
             </Row>
             <Row label="Outbox">
-              Mail {h.outbox.mail.pending} pending, {h.outbox.mail.failed} failed; webhooks {h.outbox.webhooks.pending} pending, {h.outbox.webhooks.failed} failed
+              Mail {h.outbox.mail.pending} pending, {h.outbox.mail.failed} failed; webhooks {h.outbox.webhooks.pending}{' '}
+              pending, {h.outbox.webhooks.failed} failed
             </Row>
             <Row label="Embeddings">{embeddingsText(h.embeddings)}</Row>
             <Row label="Email">{h.email.enabled ? 'On' : 'Off'}</Row>
             <Row label="Errors">
-              {h.errors.total} since start (http {h.errors.bySource.http}, unhandledRejection {h.errors.bySource.unhandledRejection}, uncaughtException{' '}
-              {h.errors.bySource.uncaughtException})
+              {h.errors.total} since start (http {h.errors.bySource.http}, unhandledRejection{' '}
+              {h.errors.bySource.unhandledRejection}, uncaughtException {h.errors.bySource.uncaughtException})
             </Row>
           </dl>
           {h.errors.recent.length > 0 ? (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { renderStatic } from '@/test/renderStatic';
 import { BADGE_RING_CLASSES } from '@/lib/common/tones';
+import { renderStatic } from '@/test/renderStatic';
 import { EstimateChip } from './EstimateChip';
 
 describe('EstimateChip', () => {

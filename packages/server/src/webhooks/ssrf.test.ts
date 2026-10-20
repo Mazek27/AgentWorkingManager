@@ -1,6 +1,14 @@
 import type { LookupAddress } from 'node:dns';
 import { describe, expect, it } from 'vitest';
-import { BlockedAddressError, blockedReason, embeddedIPv4, guardedLookup, parseIPv6, staticUrlProblem, type WebhookPolicy } from './ssrf.js';
+import {
+  BlockedAddressError,
+  blockedReason,
+  embeddedIPv4,
+  guardedLookup,
+  parseIPv6,
+  staticUrlProblem,
+  type WebhookPolicy,
+} from './ssrf.js';
 
 const strict: WebhookPolicy = { allowPrivate: false, selfPort: 4000 };
 const lan: WebhookPolicy = { allowPrivate: true, selfPort: 4000 };
@@ -31,9 +39,12 @@ describe('blockedReason', () => {
     expect(blockedReason(ip, 80, strict)).toMatch(/^blocked address/);
   });
 
-  it.each(['93.184.216.34', '1.1.1.1', '2606:4700:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808'])('allows public %s', (ip) => {
-    expect(blockedReason(ip, 443, strict)).toBeNull();
-  });
+  it.each(['93.184.216.34', '1.1.1.1', '2606:4700:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808'])(
+    'allows public %s',
+    (ip) => {
+      expect(blockedReason(ip, 443, strict)).toBeNull();
+    },
+  );
 
   it('allowPrivate permits private / loopback, but not link-local, metadata or AWM own port', () => {
     expect(blockedReason('192.168.1.5', 80, lan)).toBeNull();

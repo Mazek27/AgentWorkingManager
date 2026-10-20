@@ -1,5 +1,5 @@
 /** Pure helpers for custom field values on cards, rows, the task page and the new-task form. */
-import { isChoiceFieldType, type CustomField, type FieldOption, type FieldValue } from '@awm/shared';
+import { type CustomField, type FieldOption, type FieldValue, isChoiceFieldType } from '@awm/shared';
 
 /** Where a value is shown: Board / Overview cards (`onCard`) or List rows (`inList`). */
 export type FieldSurface = 'card' | 'list';
@@ -55,7 +55,7 @@ export function fieldValueText(field: CustomField, value: FieldValue | null | un
 }
 
 /** A field's value on a task, or null when unset (a `false` boolean is set). */
-export function valueOf(values: TaskFieldValues, field: Pick<CustomField, 'id'>): FieldValue | null {
+export function fieldValueOf(values: TaskFieldValues, field: Pick<CustomField, 'id'>): FieldValue | null {
   const v = values?.[field.id];
   return isEmptyValue(v) ? null : (v as FieldValue);
 }
@@ -73,7 +73,7 @@ export function fieldsFor(
   for (const field of [...fields].sort((a, b) => a.position - b.position)) {
     if (field.archivedAt !== null) continue;
     if (!(surface === 'card' ? field.onCard : field.inList)) continue;
-    const value = valueOf(task.fields, field);
+    const value = fieldValueOf(task.fields, field);
     if (value === null) continue;
     if (isChoiceFieldType(field.type) && pickedOptions(field, value).length === 0) continue;
     out.push({ field, value });

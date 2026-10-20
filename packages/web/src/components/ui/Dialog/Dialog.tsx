@@ -1,7 +1,7 @@
-import type { ComponentProps, ReactNode } from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { cn } from '@/lib/utils';
+import type { ComponentProps, ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { cn } from '@/lib/utils';
 import { useReturnFocus } from './useReturnFocus';
 
 export const Dialog = DialogPrimitive.Root;
@@ -84,7 +84,9 @@ export function DialogContent({
             )
           }
         />
-        {description !== undefined && <DialogPrimitive.Description className="sr-only">{description}</DialogPrimitive.Description>}
+        {description !== undefined && (
+          <DialogPrimitive.Description className="sr-only">{description}</DialogPrimitive.Description>
+        )}
         {children}
       </DialogPrimitive.Content>
     </DialogPortal>

@@ -26,7 +26,10 @@ const ts = (iso: string | null | undefined): number => {
  * Newest first by `createdAt` (or by `answeredAt` for the Answered tab), ties by id; returns a new array.
  * Unparseable / missing timestamps sort last.
  */
-export function sortQuestions<T extends Timestamped>(list: readonly T[], by: 'createdAt' | 'answeredAt' = 'createdAt'): T[] {
+export function sortQuestions<T extends Timestamped>(
+  list: readonly T[],
+  by: 'createdAt' | 'answeredAt' = 'createdAt',
+): T[] {
   return [...list].sort((a, b) => ts(b[by]) - ts(a[by]) || a.id.localeCompare(b.id));
 }
 
@@ -41,7 +44,10 @@ export function latestNoteParagraph(notes: string | null | undefined): string {
 }
 
 /** The newest note entry's body (trimmed) of a task, else its latest legacy notes paragraph; '' when there is neither. */
-export function latestNoteText(task: { noteEntries: ReadonlyArray<{ body: string }>; notes: string | null | undefined }): string {
+export function latestNoteText(task: {
+  noteEntries: ReadonlyArray<{ body: string }>;
+  notes: string | null | undefined;
+}): string {
   return task.noteEntries.at(-1)?.body.trim() || latestNoteParagraph(task.notes);
 }
 
@@ -75,12 +81,16 @@ function groupBy<T, K>(list: readonly T[], keyOf: (item: T) => K | null): Map<K,
 }
 
 /** Questions grouped by `taskId`, each group newest first (so `[0]` is the task's latest question). */
-export function questionsByTask<T extends Timestamped & Pick<Question, 'taskId'>>(list: readonly T[]): Map<string, T[]> {
+export function questionsByTask<T extends Timestamped & Pick<Question, 'taskId'>>(
+  list: readonly T[],
+): Map<string, T[]> {
   return groupBy(sortQuestions(list), (q) => q.taskId);
 }
 
 /** The newest question of each task (`questionsByTask` reduced to its first entry). */
-export function latestQuestionByTask<T extends Timestamped & Pick<Question, 'taskId'>>(list: readonly T[]): Map<string, T> {
+export function latestQuestionByTask<T extends Timestamped & Pick<Question, 'taskId'>>(
+  list: readonly T[],
+): Map<string, T> {
   return new Map([...questionsByTask(list)].map(([taskId, qs]) => [taskId, qs[0] as T]));
 }
 
@@ -98,7 +108,10 @@ export function questionsByAgent<T extends Timestamped & Pick<Question, 'askedBy
  * The option an answer was made from (`composeAnswer`: the option alone or `"<option>\n\n<note>"`), or null
  * for free text / no options / no answer. Shown as the picked option on the Answered tab.
  */
-export function answeredOption(options: readonly string[] | null | undefined, answer: string | null | undefined): string | null {
+export function answeredOption(
+  options: readonly string[] | null | undefined,
+  answer: string | null | undefined,
+): string | null {
   if (!options || !answer) return null;
   return options.find((o) => answer === o || answer.startsWith(`${o}\n\n`)) ?? null;
 }

@@ -1,5 +1,5 @@
-import { Hono } from 'hono';
 import { GetDocumentQuery } from '@awm/shared';
+import { Hono } from 'hono';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseQuery } from '../validate.js';
@@ -10,7 +10,10 @@ import { parseQuery } from '../validate.js';
  */
 export function contentDisposition(name: string): string {
   const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, '_');
-  const encoded = encodeURIComponent(name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+  const encoded = encodeURIComponent(name).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 

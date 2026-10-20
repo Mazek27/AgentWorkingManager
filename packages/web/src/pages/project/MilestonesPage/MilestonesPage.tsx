@@ -1,5 +1,5 @@
-import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { MilestonesPanel } from '@/components/milestones/MilestonesPanel';
+import { useProjectLayout } from '@/components/shell/ProjectLayout';
 
 /**
  * `/projects/:id/milestones` (tab between List and Timeline): the project's milestones with progress, "Show tasks"

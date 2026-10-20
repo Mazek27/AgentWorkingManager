@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { DecisionVoter } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { testDecision as dec } from '@/test/decisions';
 import { renderStatic } from '@/test/renderStatic';
@@ -19,7 +19,9 @@ const voter = (over: Partial<DecisionVoter>): DecisionVoter => ({
 
 describe('DecisionVotersPopover', () => {
   it('renders the for / against chip as a popover trigger with the tally as tip and name', () => {
-    const html = renderStatic(<DecisionVotersPopover decision={dec(2, 'proposed', { votes: { for: 3, against: 1, mine: null } })} now={NOW} />);
+    const html = renderStatic(
+      <DecisionVotersPopover decision={dec(2, 'proposed', { votes: { for: 3, against: 1, mine: null } })} now={NOW} />,
+    );
     expect(html).toMatch(/^<button type="button"/);
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain('aria-expanded="false"');
@@ -50,7 +52,9 @@ describe('DecisionVoterList', () => {
 
   it('says so when nobody voted and while the list loads', () => {
     expect(renderStatic(<DecisionVoterList decision={dec(2, 'proposed')} now={NOW} />)).toContain('No votes yet');
-    const loading = renderStatic(<DecisionVoterList decision={dec(2, 'proposed', { votes: { for: 1, against: 0, mine: null } })} now={NOW} />);
+    const loading = renderStatic(
+      <DecisionVoterList decision={dec(2, 'proposed', { votes: { for: 1, against: 0, mine: null } })} now={NOW} />,
+    );
     expect(loading).toContain('Loading voters');
   });
 });

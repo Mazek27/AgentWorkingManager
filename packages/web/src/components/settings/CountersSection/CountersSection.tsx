@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { CounterState, NumberReservation } from '@awm/shared';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useCounters, useMe, useReleaseReservation } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -83,14 +83,19 @@ export function CounterList({
   if (counters.length === 0) {
     return (
       <p className="text-muted">
-        No counters yet. Agents reserve migration numbers, protocol versions and plugin versions with <code className="font-mono">reserve_number</code>.
+        No counters yet. Agents reserve migration numbers, protocol versions and plugin versions with{' '}
+        <code className="font-mono">reserve_number</code>.
       </p>
     );
   }
   return (
     <ul className="flex flex-col gap-3">
       {counters.map((c) => (
-        <li key={c.name} className="flex flex-col gap-2 rounded-board border border-divider px-3.5 py-3 text-[13px]" data-counter={c.name}>
+        <li
+          key={c.name}
+          className="flex flex-col gap-2 rounded-board border border-divider px-3.5 py-3 text-[13px]"
+          data-counter={c.name}
+        >
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="font-mono text-xs font-bold">{c.name}</span>
             <Badge>{c.kind}</Badge>
@@ -100,7 +105,11 @@ export function CounterList({
             </span>
             <span>
               <span className="text-muted">next </span>
-              {c.next ? <span className="font-mono">{c.next}</span> : <span className="text-muted">not seeded yet</span>}
+              {c.next ? (
+                <span className="font-mono">{c.next}</span>
+              ) : (
+                <span className="text-muted">not seeded yet</span>
+              )}
             </span>
           </div>
           {c.reservations.length > 0 ? (
@@ -117,7 +126,13 @@ export function CounterList({
               </thead>
               <tbody>
                 {c.reservations.map((r) => (
-                  <ReservationRow key={r.id} r={r} projectId={projectId} now={now} {...(onRelease ? { onRelease } : {})} />
+                  <ReservationRow
+                    key={r.id}
+                    r={r}
+                    projectId={projectId}
+                    now={now}
+                    {...(onRelease ? { onRelease } : {})}
+                  />
                 ))}
               </tbody>
             </table>
@@ -175,8 +190,10 @@ export function CountersSection({ projectId }: { projectId: string }) {
         mutation={release}
         onConfirm={() => confirm.target && release.mutate(confirm.target.id, { onSuccess: confirm.close })}
       >
-        Release <span className="font-mono">{confirm.target?.value}</span> of <span className="font-mono">{confirm.target?.counter}</span>
-        {confirm.target?.taskKey ? ` (${confirm.target.taskKey})` : ''}? The number can be reserved again; the holder may still be using it.
+        Release <span className="font-mono">{confirm.target?.value}</span> of{' '}
+        <span className="font-mono">{confirm.target?.counter}</span>
+        {confirm.target?.taskKey ? ` (${confirm.target.taskKey})` : ''}? The number can be reserved again; the holder
+        may still be using it.
       </ConfirmDialog>
     </SectionCard>
   );

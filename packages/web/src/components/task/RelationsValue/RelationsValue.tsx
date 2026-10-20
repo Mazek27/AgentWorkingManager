@@ -1,12 +1,12 @@
-import { useState } from 'react';
 import type { TaskRef, TaskRelationKind, TaskRelationSide } from '@awm/shared';
+import { useState } from 'react';
 import type { TaskDetail } from '@/api/queries/taskDetail';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import { XS_LEADING } from '@/components/task/linkLeading';
 import { TaskLink } from '@/components/task/PropertyCard/TaskLink';
 import { RemoveButton } from '@/components/task/RemoveButton';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
-import { StatusBadge } from '@/components/common/StatusBadge';
 import { statusLabel } from '@/lib/tasks/status';
 
 /** Side label of a relation seen from this task. */

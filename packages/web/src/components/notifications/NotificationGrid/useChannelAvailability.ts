@@ -1,5 +1,5 @@
-import { useMe, usePushConfig, useServerFeatures } from '@/api/queries';
 import type { MyNotificationSettings } from '@awm/shared';
+import { useMe, usePushConfig, useServerFeatures } from '@/api/queries';
 import type { ChannelAvailability } from './NotificationGrid';
 
 const WEBHOOK_HINT = "Goes to your personal webhooks (a project's Settings -> Webhooks)";
@@ -22,7 +22,9 @@ export function useChannelAvailability(settings?: MyNotificationSettings, projec
     {
       channel: 'push',
       available: !pushOff,
-      reason: pushOff ? 'Web Push is off on this server' : 'Goes to the devices where you enabled Web Push (notification settings, browser section)',
+      reason: pushOff
+        ? 'Web Push is off on this server'
+        : 'Goes to the devices where you enabled Web Push (notification settings, browser section)',
     },
     {
       channel: 'webhook',
@@ -32,6 +34,11 @@ export function useChannelAvailability(settings?: MyNotificationSettings, projec
         : `No personal webhook yet${projectId === undefined ? '' : ' in this project'}: add one in a project's Settings -> Webhooks (toggle "Personal")`,
     },
   ];
-  if (features.email) list.push({ channel: 'email', available: hasEmail, reason: hasEmail ? 'Goes to the address saved above' : 'Add your email address' });
+  if (features.email)
+    list.push({
+      channel: 'email',
+      available: hasEmail,
+      reason: hasEmail ? 'Goes to the address saved above' : 'Add your email address',
+    });
   return list;
 }

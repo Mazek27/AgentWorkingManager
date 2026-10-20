@@ -6,11 +6,20 @@
 // Exit 0 = done (one JSON line on stdout), 1 = bad usage or input (nothing sent), 2 = server, network or git error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token, agent header) with the hooks.
 import { readFileSync } from 'node:fs';
-import { agentHeaders, api } from '../hooks/scripts/lib.mjs';
-import { UsageError, fetchProject, fetchTask, fetchTaskActivity, parseArgs, runCli } from './lib/cli.mjs';
 import { headSha, isDirty } from '../hooks/scripts/gates.mjs';
+import { agentHeaders, api } from '../hooks/scripts/lib.mjs';
+import { fetchProject, fetchTask, fetchTaskActivity, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import { claimTime, diffFiles, hasHead, linkedCommitsOf, repoRoot, resolveBase } from './lib/git.mjs';
-import { LEVELS, computeVerdict, levelFor, othersNote, parseReviewTitle, planApply, scenarioNote, validateFindings } from './lib/review.mjs';
+import {
+  computeVerdict,
+  LEVELS,
+  levelFor,
+  othersNote,
+  parseReviewTitle,
+  planApply,
+  scenarioNote,
+  validateFindings,
+} from './lib/review.mjs';
 
 const USAGE = [
   'usage: node awm-review.mjs scope --task <taskId> [--base <ref>] [--level low|medium|high] [--focus security|correctness|any] [--cwd <dir>] [--awm-url <url>]',
@@ -23,7 +32,8 @@ const FOCUSES = ['security', 'correctness', 'any'];
 const MODELS = ['haiku', 'sonnet', 'opus'];
 
 function checkFocus(focus) {
-  if (focus !== undefined && !FOCUSES.includes(focus)) throw new UsageError(`--focus must be one of ${FOCUSES.join(', ')}`);
+  if (focus !== undefined && !FOCUSES.includes(focus))
+    throw new UsageError(`--focus must be one of ${FOCUSES.join(', ')}`);
 }
 
 /** `project.gates.review` as the scope reports it, or null (no project, no gates, no review key). */
@@ -34,7 +44,9 @@ function reviewGateOf(project) {
     enabled: r.enabled === true,
     focus: FOCUSES.includes(r.focus) ? r.focus : 'any',
     model: MODELS.includes(r.model) ? r.model : null,
-    maxFindingsSeverity: ['none', 'low', 'medium', 'high'].includes(r.maxFindingsSeverity) ? r.maxFindingsSeverity : 'low',
+    maxFindingsSeverity: ['none', 'low', 'medium', 'high'].includes(r.maxFindingsSeverity)
+      ? r.maxFindingsSeverity
+      : 'low',
   };
 }
 
@@ -49,7 +61,8 @@ async function projectOf(task) {
 }
 
 function checkLevel(level) {
-  if (level !== undefined && !Object.hasOwn(LEVELS, level)) throw new UsageError(`--level must be one of ${Object.keys(LEVELS).join(', ')}`);
+  if (level !== undefined && !Object.hasOwn(LEVELS, level))
+    throw new UsageError(`--level must be one of ${Object.keys(LEVELS).join(', ')}`);
 }
 
 /** Titles of the task's existing `review:` subtasks (any status), in board order. */
@@ -70,7 +83,13 @@ async function scope(argv) {
   const task = await fetchTask(args.task);
   const activity = await fetchTaskActivity(args.task);
   const head = hasHead(top);
-  const base = resolveBase({ cwd: top, argBase: args.base, since: claimTime(task, activity), linkedCommits: linkedCommitsOf(task), head });
+  const base = resolveBase({
+    cwd: top,
+    argBase: args.base,
+    since: claimTime(task, activity),
+    linkedCommits: linkedCommitsOf(task),
+    head,
+  });
   const diff = diffFiles(top, base.sha, { top });
   const lines = diff.insertions + diff.deletions;
   const levelPick = levelFor(lines, args.level);
@@ -158,7 +177,9 @@ async function recordReview({ args, task, valid, filed, post }) {
 }
 
 async function apply(argv) {
-  const args = parseArgs(argv, { values: ['task', 'agent', 'findings', 'level', 'base-sha', 'focus', 'model', 'cwd', 'awm-url'] });
+  const args = parseArgs(argv, {
+    values: ['task', 'agent', 'findings', 'level', 'base-sha', 'focus', 'model', 'cwd', 'awm-url'],
+  });
   if (!args.task) throw new UsageError('--task is required');
   if (args._.length > 0) throw new UsageError(`unexpected argument ${args._[0]}`);
   const agentId = args.agent || process.env.AWM_AGENT_ID;
@@ -166,9 +187,11 @@ async function apply(argv) {
   if (!args.findings) throw new UsageError('--findings <file|-> is required');
   checkLevel(args.level);
   checkFocus(args.focus);
-  if (args.model !== undefined && !MODELS.includes(args.model)) throw new UsageError(`--model must be one of ${MODELS.join(', ')}`);
+  if (args.model !== undefined && !MODELS.includes(args.model))
+    throw new UsageError(`--model must be one of ${MODELS.join(', ')}`);
   const baseSha = args['base-sha'];
-  if (baseSha !== undefined && !/^[0-9a-f]{4,64}$/i.test(baseSha)) throw new UsageError('--base-sha must be a commit sha');
+  if (baseSha !== undefined && !/^[0-9a-f]{4,64}$/i.test(baseSha))
+    throw new UsageError('--base-sha must be a commit sha');
   if (args['awm-url']) process.env.AWM_URL = args['awm-url'];
 
   const { valid, invalid } = validateFindings(await readFindings(args.findings));
@@ -178,7 +201,7 @@ async function apply(argv) {
   }
 
   const headers = agentHeaders(agentId);
-  const taskPath = '/api/tasks/' + encodeURIComponent(args.task);
+  const taskPath = `/api/tasks/${encodeURIComponent(args.task)}`;
   const post = (path, body) => api(taskPath + path, { method: 'POST', body, headers, timeoutMs: 10000 });
 
   const task = await fetchTask(args.task);
@@ -190,7 +213,8 @@ async function apply(argv) {
     for (let i = 0; i < plan.create.length; i += TITLES_PER_REQUEST) {
       const chunk = plan.create.slice(i, i + TITLES_PER_REQUEST);
       const subtasks = await post('/subtasks', { titles: chunk.map((c) => c.title) });
-      if (!Array.isArray(subtasks) || subtasks.length !== chunk.length) throw new Error('the server returned an unexpected list of subtasks');
+      if (!Array.isArray(subtasks) || subtasks.length !== chunk.length)
+        throw new Error('the server returned an unexpected list of subtasks');
       chunk.forEach((c, j) => created.push({ subtaskId: subtasks[j].id, title: c.title, finding: c.finding }));
     }
     for (const c of created) {
@@ -205,7 +229,13 @@ async function apply(argv) {
       notesPosted.push(a.subtaskId);
     }
 
-    const note = othersNote({ level: args.level, baseSha, others: plan.others, createdCount: created.length, skippedCount: plan.skipped.length });
+    const note = othersNote({
+      level: args.level,
+      baseSha,
+      others: plan.others,
+      createdCount: created.length,
+      skippedCount: plan.skipped.length,
+    });
     if (note) {
       await post('/notes', { text: note });
       notesPosted.push('task');
@@ -223,7 +253,12 @@ async function apply(argv) {
   } catch (err) {
     // Something was already written: tell the caller what, so it can finish by hand (a re-run skips the filed findings).
     if (created.length > 0 || notesPosted.length > 0) {
-      const state = { partialFailure: true, error: err.message, created: created.map(({ subtaskId, title }) => ({ subtaskId, title })), notesPosted };
+      const state = {
+        partialFailure: true,
+        error: err.message,
+        created: created.map(({ subtaskId, title }) => ({ subtaskId, title })),
+        notesPosted,
+      };
       process.stderr.write(`${JSON.stringify(state)}\n`);
     }
     throw err;

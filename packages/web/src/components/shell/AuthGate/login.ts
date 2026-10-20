@@ -15,7 +15,8 @@ export type LinkFailure =
   /** The server really wants a token: show the TokenForm with this error. */
   | { kind: 'gate'; error: string };
 
-export const STALE_LINK_NOTICE = 'This login link is no longer valid; ask an admin for a new one. You are browsing anonymously.';
+export const STALE_LINK_NOTICE =
+  'This login link is no longer valid; ask an admin for a new one. You are browsing anonymously.';
 export const FAILED_LINK_NOTICE = 'Login with the link failed. You are browsing anonymously.';
 
 /**

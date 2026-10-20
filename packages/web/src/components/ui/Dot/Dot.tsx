@@ -1,6 +1,6 @@
+import { Tip } from '@/components/ui/Tooltip';
 import { DOT_TONE_CLASSES, type DotTone } from '@/lib/common/tones';
 import { cn } from '@/lib/utils';
-import { Tip } from '@/components/ui/Tooltip';
 
 /**
  * 8px circle; `square` = the 10px column colour square (radius 3px). With a `label` the dot is an image
@@ -20,7 +20,12 @@ export function Dot({
   const name = label;
   const dot = (
     <span
-      className={cn('inline-block shrink-0', square ? 'size-2.5 rounded-[3px]' : 'size-2 rounded-full', DOT_TONE_CLASSES[tone], className)}
+      className={cn(
+        'inline-block shrink-0',
+        square ? 'size-2.5 rounded-[3px]' : 'size-2 rounded-full',
+        DOT_TONE_CLASSES[tone],
+        className,
+      )}
       role={name ? 'img' : undefined}
       aria-label={name || undefined}
       aria-hidden={name ? undefined : true}

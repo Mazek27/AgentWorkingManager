@@ -34,7 +34,9 @@ const task = (over = {}) => ({
 
 describe('formatSegment', () => {
   it('formats title, progress, questions and the stale countdown', () => {
-    expect(formatSegment({ task: task(), agentId: 'ag1', now: NOW })).toBe('AWM ▸ Skill awm-handoff · 3/7 · ?1 · stale in 11 min');
+    expect(formatSegment({ task: task(), agentId: 'ag1', now: NOW })).toBe(
+      'AWM ▸ Skill awm-handoff · 3/7 · ?1 · stale in 11 min',
+    );
   });
 
   it('shows "no task" without a task', () => {
@@ -47,7 +49,9 @@ describe('formatSegment', () => {
     const out = formatSegment({ task: task({ title: long, assignedAgent: null }), agentId: 'ag1', now: NOW });
     expect(out).toBe(`AWM ▸ ${'x'.repeat(39)}… · 3/7 · ?1`);
     const exact = 'y'.repeat(40);
-    expect(formatSegment({ task: task({ title: exact, assignedAgent: null }), agentId: 'ag1', now: NOW })).toContain(`▸ ${exact} ·`);
+    expect(formatSegment({ task: task({ title: exact, assignedAgent: null }), agentId: 'ag1', now: NOW })).toContain(
+      `▸ ${exact} ·`,
+    );
   });
 
   it('uses ASCII separators and "..." with ascii', () => {
@@ -56,14 +60,22 @@ describe('formatSegment', () => {
   });
 
   it('flattens whitespace and control characters in the title', () => {
-    const out = formatSegment({ task: task({ title: 'a\nb\t c\u001b[0m', assignedAgent: null, openQuestions: 0 }), agentId: 'ag1', now: NOW });
+    const out = formatSegment({
+      task: task({ title: 'a\nb\t c\u001b[0m', assignedAgent: null, openQuestions: 0 }),
+      agentId: 'ag1',
+      now: NOW,
+    });
     expect(out).toBe('AWM ▸ a b c [0m · 3/7');
   });
 
   it('rounds the countdown up and says "stale" at or below 0, with staleAt or an unparseable time', () => {
     const at = (remainingMs, over) =>
       formatSegment({
-        task: task({ openQuestions: 0, subtaskCounts: { total: 0, done: 0 }, assignedAgent: agentSeen(AGENT_STALE_AFTER_MS - remainingMs, over) }),
+        task: task({
+          openQuestions: 0,
+          subtaskCounts: { total: 0, done: 0 },
+          assignedAgent: agentSeen(AGENT_STALE_AFTER_MS - remainingMs, over),
+        }),
         agentId: 'ag1',
         now: NOW,
       });
@@ -78,14 +90,20 @@ describe('formatSegment', () => {
 
   it('names another holder, and shows nothing for an unassigned task', () => {
     const other = task({ assignedAgent: agentSeen(MIN, { id: 'ag2', name: 'codex-1' }) });
-    expect(formatSegment({ task: other, agentId: 'ag1', now: NOW })).toBe('AWM ▸ Skill awm-handoff · 3/7 · ?1 · held by codex-1');
-    expect(formatSegment({ task: task({ assignedAgent: null }), agentId: 'ag1', now: NOW })).toBe('AWM ▸ Skill awm-handoff · 3/7 · ?1');
+    expect(formatSegment({ task: other, agentId: 'ag1', now: NOW })).toBe(
+      'AWM ▸ Skill awm-handoff · 3/7 · ?1 · held by codex-1',
+    );
+    expect(formatSegment({ task: task({ assignedAgent: null }), agentId: 'ag1', now: NOW })).toBe(
+      'AWM ▸ Skill awm-handoff · 3/7 · ?1',
+    );
   });
 
   it('leaves out the progress without subtasks and the questions at 0', () => {
     const t = task({ subtaskCounts: { total: 0, done: 0 }, openQuestions: 0, assignedAgent: null });
     expect(formatSegment({ task: t, agentId: 'ag1', now: NOW })).toBe('AWM ▸ Skill awm-handoff');
-    expect(formatSegment({ task: { ...t, subtaskCounts: undefined, openQuestions: undefined }, agentId: 'ag1', now: NOW })).toBe('AWM ▸ Skill awm-handoff');
+    expect(
+      formatSegment({ task: { ...t, subtaskCounts: undefined, openQuestions: undefined }, agentId: 'ag1', now: NOW }),
+    ).toBe('AWM ▸ Skill awm-handoff');
   });
 });
 
@@ -147,7 +165,11 @@ describe('awm-status.mjs', () => {
   const taskRoute = () => ({
     'GET /api/tasks/t1?activityLimit=0': () => [
       200,
-      { ...task({ assignedAgent: agentSeen(MIN, { lastSeenAt: new Date(Date.now() - MIN).toISOString() }) }), description: 'dropped', activity: [] },
+      {
+        ...task({ assignedAgent: agentSeen(MIN, { lastSeenAt: new Date(Date.now() - MIN).toISOString() }) }),
+        description: 'dropped',
+        activity: [],
+      },
     ],
   });
 
@@ -178,7 +200,11 @@ describe('awm-status.mjs', () => {
   it('honours AWM_STATUSLINE_ASCII=1 and --awm-url / --awm-source args', async () => {
     writeState('s1', { agentId: 'ag1', taskId: 't1' });
     routes = taskRoute();
-    const out = await run({ url: 'http://127.0.0.1:1', args: ['--awm-source=init', `--awm-url=${fakeUrl}`], env: { AWM_STATUSLINE_ASCII: '1' } });
+    const out = await run({
+      url: 'http://127.0.0.1:1',
+      args: ['--awm-source=init', `--awm-url=${fakeUrl}`],
+      env: { AWM_STATUSLINE_ASCII: '1' },
+    });
     expect(out.stdout.trim()).toMatch(/^AWM > Skill awm-handoff \| 3\/7 \| \?1 \| stale in/);
   });
 
@@ -213,7 +239,11 @@ describe('awm-status.mjs', () => {
     routes = taskRoute();
     writeState('s1', { taskId: 't1' });
     expect(await run()).toEqual({ code: 0, stdout: '', stderr: '' });
-    expect(await run({ stdin: JSON.stringify({ session_id: 'nostate' }) })).toEqual({ code: 0, stdout: '', stderr: '' });
+    expect(await run({ stdin: JSON.stringify({ session_id: 'nostate' }) })).toEqual({
+      code: 0,
+      stdout: '',
+      stderr: '',
+    });
     expect(await run({ stdin: 'not json' })).toEqual({ code: 0, stdout: '', stderr: '' });
     expect(await run({ stdin: '' })).toEqual({ code: 0, stdout: '', stderr: '' });
     expect(requests).toEqual([]);
@@ -234,7 +264,12 @@ describe('awm-status.mjs', () => {
     const cache = join(home, 'statusline');
     mkdirSync(cache, { recursive: true });
     const cached = (lastSeenAt) =>
-      JSON.stringify({ fetchedAt: Date.now(), taskId: 't1', down: false, task: task({ assignedAgent: agentSeen(0, { lastSeenAt }) }) });
+      JSON.stringify({
+        fetchedAt: Date.now(),
+        taskId: 't1',
+        down: false,
+        task: task({ assignedAgent: agentSeen(0, { lastSeenAt }) }),
+      });
     writeFileSync(join(cache, 's1.json'), cached(new Date(Date.now() - 14 * MIN - 30 * 1000).toISOString()));
     expect((await run()).stdout.trim()).toMatch(/stale in 1 min$/);
     writeFileSync(join(cache, 's1.json'), cached(new Date(Date.now() - 16 * MIN).toISOString()));
@@ -246,7 +281,10 @@ describe('awm-status.mjs', () => {
     writeState('s1', { agentId: 'ag1', taskId: 't1' });
     routes = taskRoute();
     mkdirSync(join(home, 'statusline'), { recursive: true });
-    writeFileSync(join(home, 'statusline', 's1.json'), JSON.stringify({ fetchedAt: Date.now() - 11000, taskId: 't1', down: true, task: null }));
+    writeFileSync(
+      join(home, 'statusline', 's1.json'),
+      JSON.stringify({ fetchedAt: Date.now() - 11000, taskId: 't1', down: true, task: null }),
+    );
     expect((await run()).stdout.trim()).toMatch(/^AWM ▸ Skill awm-handoff/);
     expect(requests).toHaveLength(1);
   });

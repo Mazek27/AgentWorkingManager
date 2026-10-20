@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AWM_WS_PROTOCOL, WS_HEARTBEAT_MS } from '@awm/shared';
 import type { ServerEvent, WsServerMessage } from '@awm/shared';
+import { AWM_WS_PROTOCOL, WS_HEARTBEAT_MS } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLiveConnection, subscriptionFor } from './connection';
-import { createBackoff } from './transport';
 import type { LiveStatus, LiveTransport, TransportHandlers } from './transport';
-import { WS_SILENCE_MS, createWsTransport, wsUrlFor } from './ws';
+import { createBackoff } from './transport';
 import type { WebSocketLike } from './ws';
+import { createWsTransport, WS_SILENCE_MS, wsUrlFor } from './ws';
 
 class FakeSocket implements WebSocketLike {
   static instances: FakeSocket[] = [];
@@ -367,7 +367,13 @@ describe('createWsTransport', () => {
 
 describe('createLiveConnection', () => {
   function stubTransport() {
-    const t: LiveTransport & { subs: unknown[]; connected: boolean; closed: boolean; retries: number; reconnects: number } = {
+    const t: LiveTransport & {
+      subs: unknown[];
+      connected: boolean;
+      closed: boolean;
+      retries: number;
+      reconnects: number;
+    } = {
       kind: 'ws',
       subs: [],
       connected: false,

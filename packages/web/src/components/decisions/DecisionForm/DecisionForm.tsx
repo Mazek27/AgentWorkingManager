@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { DECISION_TEXT_MAX, DECISION_TITLE_MAX, decisionLabel, type Decision } from '@awm/shared';
+import { DECISION_TEXT_MAX, DECISION_TITLE_MAX, type Decision, decisionLabel } from '@awm/shared';
+import { type FormEvent, useState } from 'react';
 import { useCreateDecision, useTaskIndex, useUpdateDecision } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
@@ -38,7 +38,15 @@ export function decisionFormTitle(target: DecisionFormTarget): string {
  * texts and the task (never offered for an accepted decision: it is locked, supersede it instead). The optional task
  * picker links the task the decision came from. Server errors (400 / 404 / 409) show inline.
  */
-export function DecisionForm({ projectId, target, onDone }: { projectId: string; target: DecisionFormTarget; onDone: () => void }) {
+export function DecisionForm({
+  projectId,
+  target,
+  onDone,
+}: {
+  projectId: string;
+  target: DecisionFormTarget;
+  onDone: () => void;
+}) {
   const create = useCreateDecision(projectId);
   const update = useUpdateDecision();
   const editing = target.mode === 'edit' ? target.decision : null;
@@ -97,7 +105,8 @@ export function DecisionForm({ projectId, target, onDone }: { projectId: string;
     <form onSubmit={submit} className="space-y-3">
       {target.mode === 'supersede' && (
         <p className="text-[13px] text-muted">
-          Replaces {decisionLabel(target.decision.number)} "{target.decision.title}". It becomes superseded once this decision is accepted.
+          Replaces {decisionLabel(target.decision.number)} "{target.decision.title}". It becomes superseded once this
+          decision is accepted.
         </p>
       )}
       <FormField id="adr-title" label="Title">
@@ -111,17 +120,55 @@ export function DecisionForm({ projectId, target, onDone }: { projectId: string;
           placeholder="Use SQLite in WAL mode"
         />
       </FormField>
-      <FormField id="adr-context" label="Context (optional)" hint="Why a decision is needed: the problem and constraints. Markdown.">
-        <Textarea id="adr-context" rows={3} value={context} onChange={(e) => setContext(e.target.value)} maxLength={DECISION_TEXT_MAX} />
+      <FormField
+        id="adr-context"
+        label="Context (optional)"
+        hint="Why a decision is needed: the problem and constraints. Markdown."
+      >
+        <Textarea
+          id="adr-context"
+          rows={3}
+          value={context}
+          onChange={(e) => setContext(e.target.value)}
+          maxLength={DECISION_TEXT_MAX}
+        />
       </FormField>
-      <FormField id="adr-decision" label="Decision" hint="What is decided. Once accepted, agents see the title and the start of this text at registration. Markdown.">
-        <Textarea id="adr-decision" rows={4} value={decision} onChange={(e) => setDecision(e.target.value)} maxLength={DECISION_TEXT_MAX} required />
+      <FormField
+        id="adr-decision"
+        label="Decision"
+        hint="What is decided. Once accepted, agents see the title and the start of this text at registration. Markdown."
+      >
+        <Textarea
+          id="adr-decision"
+          rows={4}
+          value={decision}
+          onChange={(e) => setDecision(e.target.value)}
+          maxLength={DECISION_TEXT_MAX}
+          required
+        />
       </FormField>
       <FormField id="adr-consequences" label="Consequences (optional)" hint="Trade-offs and follow-ups. Markdown.">
-        <Textarea id="adr-consequences" rows={3} value={consequences} onChange={(e) => setConsequences(e.target.value)} maxLength={DECISION_TEXT_MAX} />
+        <Textarea
+          id="adr-consequences"
+          rows={3}
+          value={consequences}
+          onChange={(e) => setConsequences(e.target.value)}
+          maxLength={DECISION_TEXT_MAX}
+        />
       </FormField>
-      <FormField id="adr-task" label="Task (optional)" hint="The task this decision came from; it shows on the task's page.">
-        <Select id="adr-task" aria-label="Task" value={taskId} onValueChange={setTaskId} options={taskOptions} fit="content" />
+      <FormField
+        id="adr-task"
+        label="Task (optional)"
+        hint="The task this decision came from; it shows on the task's page."
+      >
+        <Select
+          id="adr-task"
+          aria-label="Task"
+          value={taskId}
+          onValueChange={setTaskId}
+          options={taskOptions}
+          fit="content"
+        />
       </FormField>
       {!editing && (
         <FormField id="adr-status" label="Status">
@@ -132,7 +179,13 @@ export function DecisionForm({ projectId, target, onDone }: { projectId: string;
       <div className="flex justify-end gap-2">
         <Button onClick={onDone}>Back</Button>
         <Button type="submit" variant="primary" disabled={!canSubmit}>
-          {pending ? 'Saving...' : editing ? 'Save' : target.mode === 'supersede' ? 'Record replacement' : 'Record decision'}
+          {pending
+            ? 'Saving...'
+            : editing
+              ? 'Save'
+              : target.mode === 'supersede'
+                ? 'Record replacement'
+                : 'Record decision'}
         </Button>
       </div>
     </form>

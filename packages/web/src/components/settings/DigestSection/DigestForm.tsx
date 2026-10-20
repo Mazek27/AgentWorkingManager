@@ -1,19 +1,7 @@
-import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
 import type { ProjectDigestSettings } from '@awm/shared';
+import { type FormEvent, useState } from 'react';
+import { Link } from 'react-router';
 import { useClearDigestSettings, useSendDigest, useSetDigestSettings, useWebhooks } from '@/api/queries';
-import { useTick } from '@/hooks/useTick';
-import {
-  canSubmitDigest,
-  digestFormFrom,
-  digestWebhookHint,
-  digestWebhookLabel,
-  emptyDigestForm,
-  isDigestFormDirty,
-  toSetDigestInput,
-  type DigestFormState,
-} from '@/lib/activity/digest';
-import { browserTimeZone, formatRunTime, previewRuns } from '@/lib/projects/schedules';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -21,8 +9,21 @@ import { NextRunsPreview } from '@/components/settings/ScheduleForm/NextRunsPrev
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { useTick } from '@/hooks/useTick';
+import {
+  canSubmitDigest,
+  type DigestFormState,
+  digestFormFrom,
+  digestWebhookHint,
+  digestWebhookLabel,
+  emptyDigestForm,
+  isDigestFormDirty,
+  toSetDigestInput,
+} from '@/lib/activity/digest';
+import { browserTimeZone, formatRunTime, previewRuns } from '@/lib/projects/schedules';
 
-const CRON_HINT = 'minute hour day-of-month month day-of-week, e.g. 0 9 * * 1 = Mondays 09:00; also @daily, @weekly, @monthly.';
+const CRON_HINT =
+  'minute hour day-of-month month day-of-week, e.g. 0 9 * * 1 = Mondays 09:00; also @daily, @weekly, @monthly.';
 
 /**
  * Schedule form of the digest: cron, time zone and the webhook that receives it. Save creates / changes the schedule,
@@ -35,7 +36,9 @@ export function DigestForm({ projectId, settings }: { projectId: string; setting
   const clear = useClearDigestSettings(projectId);
   const send = useSendDigest(projectId);
   const now = useTick(30_000);
-  const [f, setState] = useState<DigestFormState>(() => (settings ? digestFormFrom(settings) : emptyDigestForm(browserTimeZone())));
+  const [f, setState] = useState<DigestFormState>(() =>
+    settings ? digestFormFrom(settings) : emptyDigestForm(browserTimeZone()),
+  );
   const set = (patch: Partial<DigestFormState>) => {
     send.reset();
     setState((prev) => ({ ...prev, ...patch }));
@@ -81,7 +84,13 @@ export function DigestForm({ projectId, settings }: { projectId: string; setting
               />
             </FormField>
             <FormField id="dg-tz" label="Time zone" hint="IANA name, e.g. UTC or Europe/Warsaw.">
-              <Input id="dg-tz" value={f.timezone} onChange={(e) => set({ timezone: e.target.value })} maxLength={64} required />
+              <Input
+                id="dg-tz"
+                value={f.timezone}
+                onChange={(e) => set({ timezone: e.target.value })}
+                maxLength={64}
+                required
+              />
             </FormField>
           </div>
           <FormField
@@ -89,7 +98,13 @@ export function DigestForm({ projectId, settings }: { projectId: string; setting
             label="Send to webhook"
             hint={hint.warn ? <span className="text-amber-text">{hint.text}</span> : hint.text}
           >
-            <Select id="dg-webhook" value={f.webhookId} onValueChange={(webhookId) => set({ webhookId })} options={options} placeholder="Pick a webhook" />
+            <Select
+              id="dg-webhook"
+              value={f.webhookId}
+              onValueChange={(webhookId) => set({ webhookId })}
+              options={options}
+              placeholder="Pick a webhook"
+            />
           </FormField>
           <NextRunsPreview runs={preview.runs} timeZone={f.timezone} enabled />
           {settings && (
@@ -108,13 +123,21 @@ export function DigestForm({ projectId, settings }: { projectId: string; setting
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {send.isSuccess && <span className="mr-auto text-xs text-muted">Queued; its status is in the webhook&apos;s delivery log.</span>}
+            {send.isSuccess && (
+              <span className="mr-auto text-xs text-muted">
+                Queued; its status is in the webhook&apos;s delivery log.
+              </span>
+            )}
             {settings && (
               <Button type="button" disabled={pending} onClick={() => clear.mutate()}>
                 Turn off
               </Button>
             )}
-            <Button type="button" disabled={f.webhookId === '' || gone || send.isPending} onClick={() => send.mutate({ webhookId: f.webhookId })}>
+            <Button
+              type="button"
+              disabled={f.webhookId === '' || gone || send.isPending}
+              onClick={() => send.mutate({ webhookId: f.webhookId })}
+            >
               {send.isPending ? 'Sending...' : 'Send now'}
             </Button>
             <Button type="submit" variant="primary" disabled={!canSubmit || !dirty || pending}>

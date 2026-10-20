@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
 import type { Project } from '@awm/shared';
 import { DEFAULT_PROJECT_GATES } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { GeneralSection } from './GeneralSection';
 

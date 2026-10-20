@@ -1,9 +1,9 @@
-import { Link } from 'react-router';
 import type { OverviewSummaryTask } from '@awm/shared';
-import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
-import { RelativeTime } from '@/components/common/RelativeTime';
+import { Link } from 'react-router';
 import { LiveDot } from '@/components/common/LiveDot';
+import { RelativeTime } from '@/components/common/RelativeTime';
 import { selectedRowClass } from '@/components/ui/Card';
+import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import type { AgentState } from '@/lib/agents/agents';
 import { cn } from '@/lib/utils';
 
@@ -36,7 +36,10 @@ export function ReviewTaskRow({
       to={href}
       replace
       aria-current={selected ? 'true' : undefined}
-      className={cn('flex flex-col gap-1 border-t border-line px-5 py-3.5 last:border-b hover:bg-surface', selected && ['bg-surface', selectedRowClass])}
+      className={cn(
+        'flex flex-col gap-1 border-t border-line px-5 py-3.5 last:border-b hover:bg-surface',
+        selected && ['bg-surface', selectedRowClass],
+      )}
     >
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         {agentState && <LiveDot state={agentState} />}

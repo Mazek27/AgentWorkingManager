@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { MailDeliveriesPage, MailDelivery, MailStatus } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { MailPanel } from './MailPanel';
@@ -20,8 +20,24 @@ const delivery = (id: string, extra: Partial<MailDelivery> = {}): MailDelivery =
   ...extra,
 });
 
-const on: MailStatus = { enabled: true, from: 'awm@example.com', host: 'smtp.example.com', port: 587, secure: false, pending: 2, failedLast24h: 1 };
-const off: MailStatus = { enabled: false, from: null, host: null, port: null, secure: false, pending: 0, failedLast24h: 0 };
+const on: MailStatus = {
+  enabled: true,
+  from: 'awm@example.com',
+  host: 'smtp.example.com',
+  port: 587,
+  secure: false,
+  pending: 2,
+  failedLast24h: 1,
+};
+const off: MailStatus = {
+  enabled: false,
+  from: null,
+  host: null,
+  port: null,
+  secure: false,
+  pending: 0,
+  failedLast24h: 0,
+};
 
 const render = (status: MailStatus, deliveries: MailDelivery[]) => {
   const page: MailDeliveriesPage = { deliveries, nextBefore: null };
@@ -45,7 +61,10 @@ describe('MailPanel', () => {
   });
 
   it('lists deliveries with Retry only on failed rows and the error in a tooltip', () => {
-    const html = render(on, [delivery('d1'), delivery('d2', { status: 'failed', error: 'connection refused', sentAt: null })]);
+    const html = render(on, [
+      delivery('d1'),
+      delivery('d2', { status: 'failed', error: 'connection refused', sentAt: null }),
+    ]);
     expect(html).toContain('Subject d1');
     expect(html).toContain('ola@example.com');
     expect(html).toContain('data-tip="connection refused"');
@@ -55,7 +74,13 @@ describe('MailPanel', () => {
   it('shows the user with the address, and the address only for a message to a non-user', () => {
     const html = render(on, [
       delivery('d1'),
-      delivery('d2', { kind: 'message', userId: null, userName: null, toEmail: 'guest@example.com', subject: 'You are invited' }),
+      delivery('d2', {
+        kind: 'message',
+        userId: null,
+        userName: null,
+        toEmail: 'guest@example.com',
+        subject: 'You are invited',
+      }),
     ]);
     expect(html).toContain('Ola · ola@example.com');
     expect(html).toContain('>guest@example.com<');
@@ -66,7 +91,9 @@ describe('MailPanel', () => {
 
 describe('MailPanel collapsed', () => {
   it('is closed by default: heading and Show toggle only', () => {
-    const html = renderStatic(<MailPanel now={Date.parse('2026-10-02T00:00:00.000Z')} />, { data: [[keys.mail(), on]] });
+    const html = renderStatic(<MailPanel now={Date.parse('2026-10-02T00:00:00.000Z')} />, {
+      data: [[keys.mail(), on]],
+    });
     expect(html).toContain('>Email<');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('>Show<');

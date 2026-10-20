@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { InvitePreview } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { InviteAcceptView } from './InviteAcceptForm';
 
@@ -35,7 +35,9 @@ describe('InviteAcceptView', () => {
   });
 
   it('accepted: shows the personal login link and Open the board', () => {
-    const html = renderStatic(<InviteAcceptView preview={preview()} loginUrl="http://x/#token=abc" onAccept={() => {}} />);
+    const html = renderStatic(
+      <InviteAcceptView preview={preview()} loginUrl="http://x/#token=abc" onAccept={() => {}} />,
+    );
     expect(html).toContain('http://x/#token=abc');
     expect(html).toContain('Open the board');
     expect(html).toContain('Shown only now');

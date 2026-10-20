@@ -1,9 +1,9 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { RestoreBoardResultSchema, TimeTravelBoardSchema } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { RestoreBoardResultSchema, TimeTravelBoardSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -25,7 +25,13 @@ beforeEach(() => {
   close = () => sqlite.close();
   const bus = new EventBus();
   services = createServices(db, bus);
-  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  app = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
 });
 
 afterEach(() => {
@@ -54,7 +60,13 @@ it('previews the board at a moment and restores it with the preview token', asyn
   const board = TimeTravelBoardSchema.parse(await res.json());
   expect(board.at).toBe(at);
   expect(board.tasks).toEqual([
-    expect.objectContaining({ id: keep.id, title: 'Keep', status: 'todo', change: 'changed', changedFields: ['title', 'status'] }),
+    expect.objectContaining({
+      id: keep.id,
+      title: 'Keep',
+      status: 'todo',
+      change: 'changed',
+      changedFields: ['title', 'status'],
+    }),
   ]);
   expect(board.added).toEqual([{ id: added.id, title: 'Added later', status: 'todo' }]);
   expect(board.restore).toMatchObject({ changes: 2, tasks: 2, subtasks: 0, unrecoverable: [], unrecoverableTotal: 0 });
@@ -93,6 +105,10 @@ it('400 for a missing / invalid `at` or token, 404 for an unknown project', asyn
   expect((await req(`/api/projects/${p.id}/time-travel?at=yesterday`)).status).toBe(400);
   expect((await req(`/api/projects/nope/time-travel?at=2026-05-01T10:00:00Z`)).status).toBe(404);
   const at = encodeURIComponent('2026-05-01T10:00:00Z');
-  expect((await req(`/api/projects/${p.id}/restore?at=${at}`, { method: 'POST', body: JSON.stringify({}) })).status).toBe(400);
-  expect((await req(`/api/projects/nope/restore?at=${at}`, { method: 'POST', body: JSON.stringify({ token: 'x' }) })).status).toBe(404);
+  expect(
+    (await req(`/api/projects/${p.id}/restore?at=${at}`, { method: 'POST', body: JSON.stringify({}) })).status,
+  ).toBe(400);
+  expect(
+    (await req(`/api/projects/nope/restore?at=${at}`, { method: 'POST', body: JSON.stringify({ token: 'x' }) })).status,
+  ).toBe(404);
 });

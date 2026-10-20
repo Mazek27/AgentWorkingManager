@@ -18,6 +18,8 @@ test('dragging a card to another column changes its status', async ({ page, serv
   await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 120), { steps: 20 });
   await page.mouse.up();
 
-  await expect.poll(async () => (await server.api<{ status: string }>(`/api/tasks/${task.id}`)).status).toBe('in_progress');
+  await expect
+    .poll(async () => (await server.api<{ status: string }>(`/api/tasks/${task.id}`)).status)
+    .toBe('in_progress');
   await expect(target.locator(`[data-task-id="${task.id}"]`)).toBeVisible();
 });

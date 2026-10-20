@@ -57,10 +57,15 @@ export function presentedAgentCredentials(): PresentedAgentCredential[] {
 }
 
 /** True when one of `credentials` (for `agentId` or for any agent) matches `storedHash`. */
-export function presentsValidSecret(credentials: PresentedAgentCredential[], agentId: string, storedHash: string | null): boolean {
+export function presentsValidSecret(
+  credentials: PresentedAgentCredential[],
+  agentId: string,
+  storedHash: string | null,
+): boolean {
   if (storedHash === null) return false;
   let ok = false;
   // Every candidate is compared (no early exit), so the time does not tell which one matched.
-  for (const c of credentials) if ((c.agentId === undefined || c.agentId === agentId) && agentSecretMatches(c.secret, storedHash)) ok = true;
+  for (const c of credentials)
+    if ((c.agentId === undefined || c.agentId === agentId) && agentSecretMatches(c.secret, storedHash)) ok = true;
   return ok;
 }

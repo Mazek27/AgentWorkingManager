@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { MilestoneWithCounts } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { forecastFixture as forecast } from '@/test/forecastFixture';
 import { renderStatic } from '@/test/renderStatic';

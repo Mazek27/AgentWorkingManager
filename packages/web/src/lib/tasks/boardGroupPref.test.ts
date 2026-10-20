@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { boardGroupKey, boardGroupRestoreHref, readBoardGroup, writeBoardGroup, type GroupStorage } from './boardGroupPref';
+import {
+  boardGroupKey,
+  boardGroupRestoreHref,
+  type GroupStorage,
+  readBoardGroup,
+  writeBoardGroup,
+} from './boardGroupPref';
 
 const fake = (initial: Record<string, string> = {}): GroupStorage & { data: Record<string, string> } => {
   const data = { ...initial };
@@ -38,14 +44,18 @@ describe('board group preference', () => {
     const s = fake();
     expect(writeBoardGroup('p1', 'field:f1', s)).toBe(true);
     expect(readBoardGroup('p1', s)).toBe('field:f1');
-    expect(boardGroupRestoreHref('p1', false, { tab: 'board', search: '' }, 'field:f1')).toBe('/projects/p1?group=field:f1');
+    expect(boardGroupRestoreHref('p1', false, { tab: 'board', search: '' }, 'field:f1')).toBe(
+      '/projects/p1?group=field:f1',
+    );
   });
 
   it('remembers and restores the sprint grouping', () => {
     const s = fake();
     expect(writeBoardGroup('p1', 'sprint', s)).toBe(true);
     expect(readBoardGroup('p1', s)).toBe('sprint');
-    expect(boardGroupRestoreHref('p1', false, { tab: 'board', search: '' }, 'sprint')).toBe('/projects/p1?group=sprint');
+    expect(boardGroupRestoreHref('p1', false, { tab: 'board', search: '' }, 'sprint')).toBe(
+      '/projects/p1?group=sprint',
+    );
   });
 
   it('restores the saved grouping only on a bare Board without a default view', () => {

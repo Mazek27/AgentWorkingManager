@@ -1,23 +1,35 @@
+import {
+  IMPORT_MAX_BYTES_DEFAULT,
+  IMPORT_SOURCES,
+  type ImportField,
+  type ImportOptions,
+  type ImportSource,
+  type Status,
+} from '@awm/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { IMPORT_MAX_BYTES_DEFAULT, IMPORT_SOURCES, type ImportField, type ImportOptions, type ImportSource, type Status } from '@awm/shared';
 import { usePreviewImport, useRunImport } from '@/api/queries';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
+import { MigrationOptions, migrationOptions } from '@/components/settings/MigrationOptions';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { formatBytes } from '@/lib/format';
 import { projectHref } from '@/lib/nav/hrefs';
-import { IMPORT_SOURCE_LABELS, describeCounts, detectSource, warningsText } from '@/lib/projects/importExport';
-import { MigrationOptions, migrationOptions } from '@/components/settings/MigrationOptions';
+import { describeCounts, detectSource, IMPORT_SOURCE_LABELS, warningsText } from '@/lib/projects/importExport';
 import { ColumnMapping, TrelloOptions } from './ColumnMapping';
 import { ImportPreview } from './ImportPreview';
 
 export type ImportStep = 'file' | 'mapping' | 'preview' | 'result';
 
-const STEP_TITLES: Record<ImportStep, string> = { file: '1. File', mapping: '2. Mapping', preview: '3. Preview', result: '4. Done' };
+const STEP_TITLES: Record<ImportStep, string> = {
+  file: '1. File',
+  mapping: '2. Mapping',
+  preview: '3. Preview',
+  result: '4. Done',
+};
 
 const sourceOptions = IMPORT_SOURCES.map((s) => ({ value: s, label: IMPORT_SOURCE_LABELS[s] }));
 
@@ -94,7 +106,11 @@ export function ImportBody({ projectId, onClose }: { projectId: string; onClose:
     <div className="space-y-4">
       <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Steps">
         {(Object.keys(STEP_TITLES) as ImportStep[]).map((s) => (
-          <li key={s} aria-current={s === step ? 'step' : undefined} className={s === step ? 'font-semibold text-fg' : undefined}>
+          <li
+            key={s}
+            aria-current={s === step ? 'step' : undefined}
+            className={s === step ? 'font-semibold text-fg' : undefined}
+          >
             {STEP_TITLES[s]}
           </li>
         ))}
@@ -103,8 +119,8 @@ export function ImportBody({ projectId, onClose }: { projectId: string; onClose:
       {step === 'file' && (
         <div className="space-y-3">
           <p className="text-sm text-fg-body">
-            Import tasks from an AWM export (JSON), a Trello board export (JSON) or a CSV file (AWM, Jira, Asana, Trello or any
-            spreadsheet). You see a preview before anything is written.
+            Import tasks from an AWM export (JSON), a Trello board export (JSON) or a CSV file (AWM, Jira, Asana, Trello
+            or any spreadsheet). You see a preview before anything is written.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <input
@@ -161,7 +177,9 @@ export function ImportBody({ projectId, onClose }: { projectId: string; onClose:
       {step === 'mapping' && result && source === 'csv' && (
         <ColumnMapping result={result} options={options} onColumn={setColumn} onStatus={setStatus} />
       )}
-      {step === 'mapping' && result && source === 'trello' && <TrelloOptions result={result} options={options} onChange={patch} />}
+      {step === 'mapping' && result && source === 'trello' && (
+        <TrelloOptions result={result} options={options} onChange={patch} />
+      )}
       {step === 'mapping' && result && !result.ok && (
         <p role="alert" className="text-sm text-red-text">
           {result.errors[0]?.message ?? 'The file cannot be imported yet.'}

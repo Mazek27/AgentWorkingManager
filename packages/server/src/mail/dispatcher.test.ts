@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MAIL_LIMITS, MAIL_RETRY_DELAYS_MS, type MailNotificationItem } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from '../services/index.js';
@@ -38,7 +38,14 @@ afterEach(async () => {
 });
 
 const start = () => {
-  dispatcher = createMailDispatcher(svc.mail, { transport, publicUrl: () => 'https://awm.example.com', now: () => t, onError: (e) => { throw e; } });
+  dispatcher = createMailDispatcher(svc.mail, {
+    transport,
+    publicUrl: () => 'https://awm.example.com',
+    now: () => t,
+    onError: (e) => {
+      throw e;
+    },
+  });
   dispatcher.start();
   return dispatcher;
 };
@@ -47,8 +54,17 @@ const user = (name: string) => {
   sqlite.prepare('UPDATE users SET email = ? WHERE id = ?').run(`${name.toLowerCase()}@example.com`, u.id);
   return u;
 };
-const item = (n: number): MailNotificationItem => ({ title: `Task ${n}`, body: `body ${n}`, url: `/tasks/t${n}`, kind: 'done', reason: 'watching', projectName: 'Proj', actorName: 'Ann' });
-const row = (id: string) => sqlite.prepare('SELECT * FROM mail_deliveries WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+const item = (n: number): MailNotificationItem => ({
+  title: `Task ${n}`,
+  body: `body ${n}`,
+  url: `/tasks/t${n}`,
+  kind: 'done',
+  reason: 'watching',
+  projectName: 'Proj',
+  actorName: 'Ann',
+});
+const row = (id: string) =>
+  sqlite.prepare('SELECT * FROM mail_deliveries WHERE id = ?').get(id) as Record<string, unknown> | undefined;
 const smtpError = (code: number) => Object.assign(new Error(`${code} mailbox unavailable`), { responseCode: code });
 
 describe('mail dispatcher', () => {
@@ -86,7 +102,12 @@ describe('mail dispatcher', () => {
     failWith = new Error('connect ECONNREFUSED');
     const id = svc.mail.enqueueNotification(ann.id, item(1), { immediate: true })!.id;
     await d.idle();
-    expect(row(id)).toMatchObject({ status: 'pending', attempts: 1, error: 'connect ECONNREFUSED', next_attempt_at: new Date(t + MAIL_RETRY_DELAYS_MS[0]).toISOString() });
+    expect(row(id)).toMatchObject({
+      status: 'pending',
+      attempts: 1,
+      error: 'connect ECONNREFUSED',
+      next_attempt_at: new Date(t + MAIL_RETRY_DELAYS_MS[0]).toISOString(),
+    });
     failWith = undefined;
     d.kick();
     await d.idle();
@@ -132,7 +153,9 @@ describe('mail dispatcher', () => {
   it('prunes old finished rows on its first pass', async () => {
     const ann = user('Ann');
     const old = svc.mail.enqueueNotification(ann.id, item(1), { immediate: true })!.id;
-    sqlite.prepare("UPDATE mail_deliveries SET status = 'sent', created_at = ? WHERE id = ?").run(new Date(t - (MAIL_LIMITS.retentionDays + 1) * 86_400_000).toISOString(), old);
+    sqlite
+      .prepare("UPDATE mail_deliveries SET status = 'sent', created_at = ? WHERE id = ?")
+      .run(new Date(t - (MAIL_LIMITS.retentionDays + 1) * 86_400_000).toISOString(), old);
     const d = start();
     await d.idle();
     expect(row(old)).toBeUndefined();
@@ -140,7 +163,11 @@ describe('mail dispatcher', () => {
 
   it('deliverNow sends the test mail and answers with the row after the attempt; not running = row as it is', async () => {
     const ann = user('Ann');
-    const idle = createMailDispatcher(svc.mail, { transport, publicUrl: () => 'https://awm.example.com', now: () => t });
+    const idle = createMailDispatcher(svc.mail, {
+      transport,
+      publicUrl: () => 'https://awm.example.com',
+      now: () => t,
+    });
     const queued = svc.mail.enqueueTest(ann.id);
     expect(await idle.deliverNow(queued.id)).toMatchObject({ status: 'pending', attempts: 0 });
     expect(sent).toHaveLength(0);
@@ -154,9 +181,16 @@ describe('mail dispatcher', () => {
 
   it('sends a message row to a non-user as its producer rendered it; an unrenderable payload fails at once', async () => {
     const d = start();
-    const m = svc.mail.enqueueMessage({ to: 'Guest@Example.com', subject: 'You are invited', text: 'plain body', html: '<p>html body</p>' });
+    const m = svc.mail.enqueueMessage({
+      to: 'Guest@Example.com',
+      subject: 'You are invited',
+      text: 'plain body',
+      html: '<p>html body</p>',
+    });
     await d.idle();
-    expect(sent).toEqual([{ to: 'guest@example.com', subject: 'You are invited', text: 'plain body', html: '<p>html body</p>' }]);
+    expect(sent).toEqual([
+      { to: 'guest@example.com', subject: 'You are invited', text: 'plain body', html: '<p>html body</p>' },
+    ]);
     expect(row(m.id)).toMatchObject({ status: 'sent', message_id: '<m1@test>', user_id: null });
 
     const broken = svc.mail.enqueueMessage({ to: 'guest@example.com', subject: 'x', text: 't', html: 'h' });

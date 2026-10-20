@@ -31,7 +31,8 @@ export function weekLabel(weekStart: string): string {
 }
 
 /** True when every bucket has neither created nor completed tasks (or there are none). */
-export const throughputIsEmpty = (buckets: readonly ThroughputWeek[]): boolean => buckets.every((b) => b.created === 0 && b.completed === 0);
+export const throughputIsEmpty = (buckets: readonly ThroughputWeek[]): boolean =>
+  buckets.every((b) => b.created === 0 && b.completed === 0);
 
 export interface ChartOptions {
   /** Smaller chart: shorter height, fewer tick labels. */
@@ -61,7 +62,15 @@ function frame(buckets: readonly ThroughputWeek[], maxValue: number, opts: Chart
 
 export interface BarGeometry {
   size: ChartSize;
-  bars: Array<{ x: number; y: number; width: number; height: number; weekStart: string; value: number; partial: boolean }>;
+  bars: Array<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    weekStart: string;
+    value: number;
+    partial: boolean;
+  }>;
   /** `x,y` pairs of the moving-average line (bar centres) */
   average: string;
   yMax: number;
@@ -81,7 +90,15 @@ export function barGeometry(buckets: readonly ThroughputWeek[], opts: ChartOptio
     size: f.size,
     bars: buckets.map((b, i) => {
       const top = f.y(b.completed);
-      return { x: fmt(centre(i) - bw / 2), y: top, width: fmt(bw), height: fmt(bottom - top), weekStart: b.weekStart, value: b.completed, partial: b.partial };
+      return {
+        x: fmt(centre(i) - bw / 2),
+        y: top,
+        width: fmt(bw),
+        height: fmt(bottom - top),
+        weekStart: b.weekStart,
+        value: b.completed,
+        partial: b.partial,
+      };
     }),
     average: avg.map((v, i) => `${fmt(centre(i))},${f.y(v)}`).join(' '),
     yMax: f.yMax,

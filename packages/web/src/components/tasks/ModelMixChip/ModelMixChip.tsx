@@ -1,7 +1,7 @@
-import { SUBTASK_MODELS, type SubtaskModel, type Status } from '@awm/shared';
-import { Badge } from '@/components/ui/Badge';
-import { ModelChip } from '@/components/common/ModelChip';
+import { type Status, SUBTASK_MODELS, type SubtaskModel } from '@awm/shared';
 import { ModelMeter } from '@/components/common/BadgeIcons';
+import { ModelChip } from '@/components/common/ModelChip';
+import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
 
 /** Subtask counts per model (`none` = subtasks without a model), as the server sends them. */

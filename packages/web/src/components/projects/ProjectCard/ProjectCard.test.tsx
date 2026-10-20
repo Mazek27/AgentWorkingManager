@@ -82,7 +82,9 @@ describe('ProjectCard', () => {
   });
 
   it('shows one root path and how many other checkouts there are', () => {
-    const html = render(<ProjectCard project={project({ rootPath: '/home/me/awm', rootPaths: ['D:\\awm'] })} now={NOW} />);
+    const html = render(
+      <ProjectCard project={project({ rootPath: '/home/me/awm', rootPaths: ['D:\\awm'] })} now={NOW} />,
+    );
     expect(html).toContain('/home/me/awm +1');
   });
 
@@ -102,27 +104,38 @@ describe('ProjectCard', () => {
     expect(open).toContain('6 open');
     expect(open).toContain('font-mono');
     const none = render(
-      <ProjectCard project={project({ taskCounts: { total: 2, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 2 } })} now={NOW} />,
+      <ProjectCard
+        project={project({ taskCounts: { total: 2, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 2 } })}
+        now={NOW}
+      />,
     );
     expect(none).not.toContain('0 open');
   });
 
   it('skips zero statuses in the counts row and says so without tasks', () => {
     const html = render(
-      <ProjectCard project={project({ taskCounts: { total: 8, todo: 2, in_progress: 0, in_review: 0, blocked: 0, done: 6 } })} now={NOW} />,
+      <ProjectCard
+        project={project({ taskCounts: { total: 8, todo: 2, in_progress: 0, in_review: 0, blocked: 0, done: 6 } })}
+        now={NOW}
+      />,
     );
     expect(html).toContain('2 to do');
     expect(html).toContain('6 done');
     expect(html).not.toContain('in progress');
     expect(html).not.toContain('blocked');
     const empty = render(
-      <ProjectCard project={project({ taskCounts: { total: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0 } })} now={NOW} />,
+      <ProjectCard
+        project={project({ taskCounts: { total: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0 } })}
+        now={NOW}
+      />,
     );
     expect(empty).toContain('No tasks yet');
   });
 
   it('footer: live agents with a green dot and "active just now" from the latest lastSeenAt', () => {
-    const html = render(<ProjectCard project={project()} agents={[agent('main', 5_000), agent('worktree-ui', 8_000)]} now={NOW} />);
+    const html = render(
+      <ProjectCard project={project()} agents={[agent('main', 5_000), agent('worktree-ui', 8_000)]} now={NOW} />,
+    );
     expect(html).toContain('2 agents live');
     expect(html).toContain('main, worktree-ui');
     expect(footerOf(html)).toContain('text-green-text');
@@ -153,11 +166,23 @@ describe('ProjectCard', () => {
   });
 
   it('shows the active member count and hides it when the server omits it', () => {
-    const withCount = renderToStaticMarkup(<MemoryRouter><ProjectCard project={project({ memberCount: 3 })} now={NOW} /></MemoryRouter>);
+    const withCount = renderToStaticMarkup(
+      <MemoryRouter>
+        <ProjectCard project={project({ memberCount: 3 })} now={NOW} />
+      </MemoryRouter>,
+    );
     expect(withCount).toContain('3 members');
-    const one = renderToStaticMarkup(<MemoryRouter><ProjectCard project={project({ memberCount: 1 })} now={NOW} /></MemoryRouter>);
+    const one = renderToStaticMarkup(
+      <MemoryRouter>
+        <ProjectCard project={project({ memberCount: 1 })} now={NOW} />
+      </MemoryRouter>,
+    );
     expect(one).toContain('1 member<');
-    const without = renderToStaticMarkup(<MemoryRouter><ProjectCard project={project({})} now={NOW} /></MemoryRouter>);
+    const without = renderToStaticMarkup(
+      <MemoryRouter>
+        <ProjectCard project={project({})} now={NOW} />
+      </MemoryRouter>,
+    );
     expect(without).not.toMatch(/member/);
   });
 });

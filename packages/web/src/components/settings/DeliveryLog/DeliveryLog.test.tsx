@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Webhook, WebhookDelivery } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { DeliveryLog } from './DeliveryLog';
@@ -46,8 +46,12 @@ const delivery = (id: string, patch: Partial<WebhookDelivery>): WebhookDelivery 
 
 describe('DeliveryLog', () => {
   it('has the status filter Select ("All statuses") and the empty text', () => {
-    const html = renderStatic(<DeliveryLog projectId="p1" webhook={hook} />, { data: [[keys.webhookDeliveriesFor('w1', ''), []]] });
-    expect(html).toMatch(/<button[^>]*role="combobox"[^>]*aria-label="Filter deliveries by status"|<button[^>]*aria-label="Filter deliveries by status"[^>]*role="combobox"/);
+    const html = renderStatic(<DeliveryLog projectId="p1" webhook={hook} />, {
+      data: [[keys.webhookDeliveriesFor('w1', ''), []]],
+    });
+    expect(html).toMatch(
+      /<button[^>]*role="combobox"[^>]*aria-label="Filter deliveries by status"|<button[^>]*aria-label="Filter deliveries by status"[^>]*role="combobox"/,
+    );
     expect(html).toContain('All statuses');
     expect(html).toContain('No deliveries yet.');
   });

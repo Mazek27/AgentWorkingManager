@@ -1,5 +1,5 @@
+import type { TimeTravelBoard as Board, RestoreBoardResult } from '@awm/shared';
 import { useState } from 'react';
-import type { RestoreBoardResult, TimeTravelBoard as Board } from '@awm/shared';
 import { useTimeTravel } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
@@ -30,7 +30,8 @@ export function TimeTravelView({ projectId, at, onExit }: { projectId: string; a
         className="flex flex-wrap items-center justify-between gap-3 rounded-board border border-accent/40 bg-accent-chip px-4 py-3 text-sm text-accent-text"
       >
         <span>
-          Board at <strong>{absoluteTime(at)}</strong> (<RelativeTime iso={at} now={tick} />), read only
+          Board at <strong>{absoluteTime(at)}</strong> (<RelativeTime iso={at} now={tick} />
+          ), read only
           {data && ` · ${diffSummary(data)}`}
         </span>
         <span className="flex flex-wrap gap-2">
@@ -40,15 +41,20 @@ export function TimeTravelView({ projectId, at, onExit }: { projectId: string; a
             disabled={!data || data.restore.changes === 0}
             onClick={() => data && setPlan(data.restore)}
           >
-            {data && data.restore.changes > 0 ? `Restore this moment (${countLabel(data.restore.changes, 'change')})` : 'Restore this moment'}
+            {data && data.restore.changes > 0
+              ? `Restore this moment (${countLabel(data.restore.changes, 'change')})`
+              : 'Restore this moment'}
           </Button>
         </span>
       </div>
 
       {restored && (
-        <p role="status" className="rounded-board border border-green/40 bg-green-chip px-4 py-3 text-sm text-green-text">
-          Restored {countLabel(restored.changes, 'change')} to {absoluteTime(restored.at)}. Backup of the previous board:{' '}
-          <code className="font-mono text-xs">{restored.backupPath}</code>
+        <p
+          role="status"
+          className="rounded-board border border-green/40 bg-green-chip px-4 py-3 text-sm text-green-text"
+        >
+          Restored {countLabel(restored.changes, 'change')} to {absoluteTime(restored.at)}. Backup of the previous
+          board: <code className="font-mono text-xs">{restored.backupPath}</code>
           {restored.notifiedAgentIds.length > 0 &&
             `. Sent a direct message to ${countLabel(restored.notifiedAgentIds.length, 'agent')} holding a changed task.`}
         </p>

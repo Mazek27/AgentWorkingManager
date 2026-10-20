@@ -1,9 +1,9 @@
-import type { KeyboardEvent, ReactNode } from 'react';
-import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { Status, WorkerCurrentRun } from '@awm/shared';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { DragHandleProvider } from '@/components/common/DragHandle';
-import { CardWorkerChip } from '@/components/workers/CardWorkerChip';
 import { Dot } from '@/components/ui/Dot';
+import { CardWorkerChip } from '@/components/workers/CardWorkerChip';
 import type { ArrowKey } from '@/lib/tasks/board';
 import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
@@ -101,7 +101,9 @@ export function SwimlaneCard({
       className={cn((isDragging || pending) && 'opacity-60')}
       aria-busy={pending || undefined}
     >
-      <DragHandleProvider value={disabled ? null : { attributes, listeners, setActivatorNodeRef }}>{children}</DragHandleProvider>
+      <DragHandleProvider value={disabled ? null : { attributes, listeners, setActivatorNodeRef }}>
+        {children}
+      </DragHandleProvider>
       {workerRun && <CardWorkerChip run={workerRun} />}
     </div>
   );

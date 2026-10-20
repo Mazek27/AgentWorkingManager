@@ -3,14 +3,26 @@
 // An unreachable server -> the sync is queued in the outbox (sendOrQueue) and replayed later.
 // Skipped inside a subagent (`input.agent_id`): its todos are not the orchestrator's plan.
 // The statuses the sync returns for the synced titles time the steps (trackSubtaskTransitions, subtask effort).
-import { ApiError, emit, loadState, main, saveState, sendOrQueue, syncedTransitions, trackSubtaskTransitions } from './lib.mjs';
+import {
+  ApiError,
+  emit,
+  loadState,
+  main,
+  saveState,
+  sendOrQueue,
+  syncedTransitions,
+  trackSubtaskTransitions,
+} from './lib.mjs';
 import { hookEnabled } from './settings.mjs';
 
 const STATUS_MAP = { pending: 'todo', in_progress: 'in_progress', completed: 'done' };
 const MAX_ITEMS = 100;
 const MAX_TITLE = 300;
 
-const title = (s) => String(s || '').trim().slice(0, MAX_TITLE);
+const title = (s) =>
+  String(s || '')
+    .trim()
+    .slice(0, MAX_TITLE);
 
 /** Claude's numeric task id from a TaskCreate response ("Task #3 created successfully: ..." or a structured object). */
 function createdTaskId(resp) {
@@ -73,7 +85,6 @@ function itemsFor(input, sessionId, state) {
     .slice(0, MAX_ITEMS);
 }
 
-
 await main(async (input) => {
   if (!hookEnabled(input.cwd || process.cwd(), 'todoSync')) return;
   const sessionId = input.session_id;
@@ -121,5 +132,6 @@ await main(async (input) => {
     }
     throw err;
   }
-  if (sent.status === 'sent') await trackSubtaskTransitions(sessionId, syncedTransitions(items, sent.result), input.transcript_path);
+  if (sent.status === 'sent')
+    await trackSubtaskTransitions(sessionId, syncedTransitions(items, sent.result), input.transcript_path);
 });

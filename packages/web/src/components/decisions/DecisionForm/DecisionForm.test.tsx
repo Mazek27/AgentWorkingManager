@@ -18,10 +18,14 @@ describe('DecisionForm', () => {
   });
 
   it('names the replaced decision when superseding and edits only the texts', () => {
-    const sup = renderStatic(<DecisionForm projectId="p1" target={{ mode: 'supersede', decision: dec(3, 'accepted') }} onDone={() => {}} />);
+    const sup = renderStatic(
+      <DecisionForm projectId="p1" target={{ mode: 'supersede', decision: dec(3, 'accepted') }} onDone={() => {}} />,
+    );
     expect(sup).toContain('Replaces ADR-3');
     expect(sup).toContain('>Record replacement</button>');
-    const edit = renderStatic(<DecisionForm projectId="p1" target={{ mode: 'edit', decision: dec(3, 'accepted') }} onDone={() => {}} />);
+    const edit = renderStatic(
+      <DecisionForm projectId="p1" target={{ mode: 'edit', decision: dec(3, 'accepted') }} onDone={() => {}} />,
+    );
     expect(edit).not.toContain('id="adr-status"');
     expect(edit).toContain('id="adr-task"');
     expect(edit).toContain('value="Title 3"');

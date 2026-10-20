@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react';
-import { useDroppable } from '@dnd-kit/core';
 import type { TaskCard } from '@awm/shared';
+import { useDroppable } from '@dnd-kit/core';
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
-import { PlanningRow } from './PlanningRow';
 import type { PlanningPanelId } from '@/lib/sprints/planning';
 import { cn } from '@/lib/utils';
+import { PlanningRow } from './PlanningRow';
 
 export interface PlanningPanelProps {
   id: PlanningPanelId;
@@ -52,7 +52,10 @@ export function PlanningPanel({
     <section
       ref={setNodeRef}
       aria-labelledby={`h-plan-${id}`}
-      className={cn('flex min-w-0 flex-col gap-3 rounded-card border bg-surface p-4', isOver ? 'border-accent' : 'border-line')}
+      className={cn(
+        'flex min-w-0 flex-col gap-3 rounded-card border bg-surface p-4',
+        isOver ? 'border-accent' : 'border-line',
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`h-plan-${id}`} className="text-[15px] font-semibold">
@@ -67,7 +70,9 @@ export function PlanningPanel({
       {loading ? (
         <p className="text-sm text-muted">Loading tasks...</p>
       ) : tasks.length === 0 ? (
-        <p className="rounded-ctl border border-dashed border-dot-idle px-3 py-6 text-center text-sm text-muted">{emptyText}</p>
+        <p className="rounded-ctl border border-dashed border-dot-idle px-3 py-6 text-center text-sm text-muted">
+          {emptyText}
+        </p>
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-ctl border border-line">
           {tasks.map((t) => (

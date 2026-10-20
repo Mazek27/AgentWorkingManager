@@ -1,6 +1,6 @@
-import { parsePrUrl, shaMatches, type CommitMeta, type Project } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
+import { type CommitMeta, type Project, parsePrUrl, shaMatches } from '@awm/shared';
 import { useAddLinks, useGithubStatus, useRefreshTaskPrs, useUpdateTask } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { LinkAnchor } from '@/components/task/LinkAnchor';
@@ -14,8 +14,8 @@ import { Card } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
-import { commitLink, removeLinkPatch, removePrPatch, shortSha } from '@/lib/links/links';
 import { shortAgo } from '@/lib/format/time';
+import { commitLink, removeLinkPatch, removePrPatch, shortSha } from '@/lib/links/links';
 import { prLabel } from '@/lib/links/prs';
 
 function findMeta(metas: CommitMeta[], sha: string): CommitMeta | undefined {
@@ -99,13 +99,26 @@ export function CommitsPrsSection({ task, project }: { task: TaskDetail; project
                   tip="Unlink"
                   className={subject !== null ? 'text-xs' : 'ml-auto text-xs'}
                   disabled={removing}
-                  onClick={() => update.mutate({ id: task.id, projectId: task.projectId, patch: removeLinkPatch(task, 'commits', sha) })}
+                  onClick={() =>
+                    update.mutate({
+                      id: task.id,
+                      projectId: task.projectId,
+                      patch: removeLinkPatch(task, 'commits', sha),
+                    })
+                  }
                 />
               </li>
             );
           })}
           {task.prs.map((url) => (
-            <PrRow key={url} url={url} status={statuses.get(url)} source={sources.get(url)} removing={removing} onRemove={confirmPr.ask} />
+            <PrRow
+              key={url}
+              url={url}
+              status={statuses.get(url)}
+              source={sources.get(url)}
+              removing={removing}
+              onRemove={confirmPr.ask}
+            />
           ))}
         </Card>
       )}
@@ -127,11 +140,14 @@ export function CommitsPrsSection({ task, project }: { task: TaskDetail; project
         onConfirm={() => {
           const url = confirmPr.target;
           if (url === null) return;
-          unlinkPr.mutate({ id: task.id, projectId: task.projectId, patch: removePrPatch(task.prs, url) }, { onSuccess: confirmPr.close });
+          unlinkPr.mutate(
+            { id: task.id, projectId: task.projectId, patch: removePrPatch(task.prs, url) },
+            { onSuccess: confirmPr.close },
+          );
         }}
       >
-        Unlink {confirmPr.target ? prLabel(confirmPr.target) : 'this pull request'} from the task? The pull request itself stays on the
-        repository.
+        Unlink {confirmPr.target ? prLabel(confirmPr.target) : 'this pull request'} from the task? The pull request
+        itself stays on the repository.
       </ConfirmDialog>
     </TaskSection>
   );

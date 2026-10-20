@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { USER_ROLES, type InviteResult, type UserRole } from '@awm/shared';
+import { type InviteResult, USER_ROLES, type UserRole } from '@awm/shared';
+import { type FormEvent, useState } from 'react';
 import { useCreateInvite } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
@@ -27,7 +27,11 @@ export interface InviteFormProps {
 export function InviteForm({ isAdmin, projects, showEmail = false, onCreated }: InviteFormProps) {
   const create = useCreateInvite();
   const roles = isAdmin ? USER_ROLES : USER_ROLES.filter((r) => r !== 'admin');
-  const options = roles.map((r) => ({ value: r, label: ROLE_LABELS[r], textValue: `${ROLE_LABELS[r]} ${ROLE_HINTS[r]}` }));
+  const options = roles.map((r) => ({
+    value: r,
+    label: ROLE_LABELS[r],
+    textValue: `${ROLE_LABELS[r]} ${ROLE_HINTS[r]}`,
+  }));
   const [role, setRole] = useState<UserRole>('member');
   const [picked, setPicked] = useState<string[]>([]);
   const [email, setEmail] = useState('');
@@ -55,7 +59,14 @@ export function InviteForm({ isAdmin, projects, showEmail = false, onCreated }: 
       <div className="flex flex-wrap items-center gap-2">
         <Select aria-label="Invite role" value={role} onValueChange={setRole} options={options} className="w-auto" />
         {showEmail && (
-          <Input type="email" aria-label="Invite e-mail" placeholder="E-mail (optional)" value={email} onChange={(e) => setEmail(e.target.value)} className="w-56" />
+          <Input
+            type="email"
+            aria-label="Invite e-mail"
+            placeholder="E-mail (optional)"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-56"
+          />
         )}
         <Button type="submit" variant="primary" disabled={create.isPending || needsProject}>
           {create.isPending ? 'Creating…' : 'Create invite'}
@@ -69,7 +80,11 @@ export function InviteForm({ isAdmin, projects, showEmail = false, onCreated }: 
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {projects.map((p) => (
               <label key={p.id} className="flex items-center gap-2 text-sm">
-                <Checkbox checked={picked.includes(p.id)} onCheckedChange={(v) => toggle(p.id, v === true)} aria-label={`Project ${p.name}`} />
+                <Checkbox
+                  checked={picked.includes(p.id)}
+                  onCheckedChange={(v) => toggle(p.id, v === true)}
+                  aria-label={`Project ${p.name}`}
+                />
                 {p.name}
               </label>
             ))}

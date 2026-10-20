@@ -5,8 +5,8 @@ import { TaskSection } from '@/components/task/TaskSection';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
-import { WorkerPhaseChip } from '@/components/workers/WorkerPhaseChip';
 import { WorkerOutcomeChip } from '@/components/workers/WorkerOutcomeChip';
+import { WorkerPhaseChip } from '@/components/workers/WorkerPhaseChip';
 import { countLabel, formatDuration, truncate } from '@/lib/format';
 
 const ERROR_EXCERPT = 160;
@@ -44,7 +44,9 @@ function WorkerRunRow({ run, now }: { run: WorkerRun; now: number }) {
         </Badge>
         {run.outcome ? <WorkerOutcomeChip outcome={run.outcome} /> : <WorkerPhaseChip run={run} now={now} />}
         {run.outcome && run.finishedAt && (
-          <span className="text-xs text-muted">{formatDuration(Date.parse(run.finishedAt) - Date.parse(run.startedAt))}</span>
+          <span className="text-xs text-muted">
+            {formatDuration(Date.parse(run.finishedAt) - Date.parse(run.startedAt))}
+          </span>
         )}
         {run.escalated && (
           <Badge tone="red" semantic tip="Last allowed attempt failed: the task was set to blocked">
@@ -56,7 +58,12 @@ function WorkerRunRow({ run, now }: { run: WorkerRun; now: number }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {run.branch && <span className="truncate font-mono text-xs text-muted">{run.branch}</span>}
           {run.prUrl && (
-            <a href={run.prUrl} target="_blank" rel="noreferrer" className="text-accent-text underline-offset-2 hover:underline">
+            <a
+              href={run.prUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-accent-text underline-offset-2 hover:underline"
+            >
               Pull request
             </a>
           )}

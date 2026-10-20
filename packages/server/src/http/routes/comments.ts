@@ -1,5 +1,5 @@
-import { Hono } from 'hono';
 import { EditCommentInput } from '@awm/shared';
+import { Hono } from 'hono';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseBody } from '../validate.js';

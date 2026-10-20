@@ -1,1 +1,1 @@
-export { GraphNodeCard, hiddenEdgesTip, outlineTip, type GraphNodeCardProps, type NodeOutline } from './GraphNodeCard';
+export { GraphNodeCard, type GraphNodeCardProps, hiddenEdgesTip, type NodeOutline, outlineTip } from './GraphNodeCard';

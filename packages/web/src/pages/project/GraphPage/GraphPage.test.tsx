@@ -1,6 +1,6 @@
-import type { QueryKey } from '@tanstack/react-query';
 import type { Project, TaskWithCounts } from '@awm/shared';
 import { DEFAULT_PROJECT_GATES } from '@awm/shared';
+import type { QueryKey } from '@tanstack/react-query';
 import { Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
@@ -81,11 +81,16 @@ describe('GraphPage', () => {
 
   it('draws the nodes as HTML boxes inside the data-graph group: link + handle each, what drag, drop and refocus look up', () => {
     const html = page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]]);
-    const graph = html.slice(html.indexOf('<div role="group" aria-label="Dependency graph" data-graph=""'), html.indexOf('>Unlinked tasks</h2>'));
+    const graph = html.slice(
+      html.indexOf('<div role="group" aria-label="Dependency graph" data-graph=""'),
+      html.indexOf('>Unlinked tasks</h2>'),
+    );
     expect(graph).not.toBe('');
     for (const id of ['b', 'c']) {
       // `nodeIdAt` (closest('[data-node-id]')) finds the box; the box holds the task link and the keyboard-pick handle.
-      expect(graph).toMatch(new RegExp(`<div data-node-id="${id}"[^>]*class="absolute"[^>]*><a href="/projects/p1/tasks/${id}"`));
+      expect(graph).toMatch(
+        new RegExp(`<div data-node-id="${id}"[^>]*class="absolute"[^>]*><a href="/projects/p1/tasks/${id}"`),
+      );
       expect(graph).toMatch(new RegExp(`<span data-handle="${id}" role="button" tabindex="0" aria-pressed="false"`));
     }
     expect(graph).not.toContain('foreignObject');
@@ -98,7 +103,7 @@ describe('GraphPage', () => {
     // The rendered markup has what the selectors name: a [data-graph] ancestor > [data-node-id] > <a>, and an
     // unlinked row [data-node-id] > <a>.
     const html = page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]]);
-    expect(html).toMatch(/data-graph=""[^>]*>[^]*<div data-node-id="b"[^>]*><a href=/);
+    expect(html).toMatch(/data-graph=""[^>]*>[\s\S]*<div data-node-id="b"[^>]*><a href=/);
     expect(html).toMatch(/<li data-node-id="lone"[^>]*><a [^>]*href="\/projects\/p1\/tasks\/lone"/);
   });
 
@@ -118,7 +123,10 @@ describe('GraphPage', () => {
 
   it('reads the milestone filter from the URL (its own query)', () => {
     const html = page('/projects/p1/graph?milestone=m1', [
-      [[...keys.tasks('p1'), { view: 'graph', milestone: 'm1' }], [graphTask('x', { title: 'In v1', milestoneId: 'm1' })]],
+      [
+        [...keys.tasks('p1'), { view: 'graph', milestone: 'm1' }],
+        [graphTask('x', { title: 'In v1', milestoneId: 'm1' })],
+      ],
       [keys.milestones('p1'), milestones],
     ]);
     expect(html).toMatch(/min-w-0 truncate">Milestone: <span[^>]*>v1\.0</);
@@ -126,7 +134,12 @@ describe('GraphPage', () => {
   });
 
   it('without any dependency: no graph, the unlinked tasks are the drag sources and targets', () => {
-    const html = page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], [graphTask('u1'), graphTask('u2')]]]);
+    const html = page('/projects/p1/graph', [
+      [
+        [...keys.tasks('p1'), { view: 'graph' }],
+        [graphTask('u1'), graphTask('u2')],
+      ],
+    ]);
     expect(html).not.toContain('aria-label="Dependency graph"');
     expect(html).toContain('No dependencies yet');
     expect(html).toContain(
@@ -166,7 +179,9 @@ describe('GraphPage', () => {
     });
 
     it('has no toggle without relations', () => {
-      expect(page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]])).not.toContain('>Show relations<');
+      expect(page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]])).not.toContain(
+        '>Show relations<',
+      );
     });
   });
 });

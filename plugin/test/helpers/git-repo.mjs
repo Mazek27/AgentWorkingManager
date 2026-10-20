@@ -26,7 +26,8 @@ export function makeRepo({ parent, objectFormat } = {}) {
   const base = parent ?? mkdtempSync(join(tmpdir(), 'awm gił-'));
   const repo = join(base, 'repo ż');
   mkdirSync(repo);
-  const run = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const run = (...args) =>
+    execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   run('init', '-q', ...(objectFormat ? [`--object-format=${objectFormat}`] : []));
   const write = (rel, content) => {
     const p = join(repo, rel);
@@ -35,10 +36,27 @@ export function makeRepo({ parent, objectFormat } = {}) {
   };
   const commit = (date, message) => {
     run('add', '-A');
-    execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', message], {
-      env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
-      stdio: 'ignore',
-    });
+    execFileSync(
+      'git',
+      [
+        '-C',
+        repo,
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.com',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-q',
+        '-m',
+        message,
+      ],
+      {
+        env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+        stdio: 'ignore',
+      },
+    );
     return run('rev-parse', 'HEAD');
   };
   return { base, repo, run, commit, write };

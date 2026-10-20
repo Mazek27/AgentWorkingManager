@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { nodeExec } from './exec.js';
-import { GitError, Mutex, branchName, createGit, parseWorktreeList, worktreePath, worktreeTaskId } from './git.js';
+import { branchName, createGit, GitError, Mutex, parseWorktreeList, worktreePath, worktreeTaskId } from './git.js';
 
 const ENV = {
   ...process.env,
@@ -153,8 +153,12 @@ describe('createGit (real git, temp repo + bare origin)', () => {
     expect(existsSync(path.join(wt, 'README.md'))).toBe(true);
     expect(await sh(wt, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('awm/clone1');
     expect(await sh(wt, 'remote', 'get-url', 'origin')).toBe(origin);
-    expect(await sh(wt, 'rev-parse', 'refs/remotes/origin/main')).toBe(await sh(root, 'rev-parse', 'refs/remotes/origin/main'));
-    expect(readFileSync(path.join(wt, '.git', 'objects', 'info', 'alternates'), 'utf8')).toContain(path.join(root, '.git', 'objects'));
+    expect(await sh(wt, 'rev-parse', 'refs/remotes/origin/main')).toBe(
+      await sh(root, 'rev-parse', 'refs/remotes/origin/main'),
+    );
+    expect(readFileSync(path.join(wt, '.git', 'objects', 'info', 'alternates'), 'utf8')).toContain(
+      path.join(root, '.git', 'objects'),
+    );
     expect((await nodeExec('git', ['rev-parse', '--abbrev-ref', '@{u}'], { cwd: wt, env: ENV })).code).not.toBe(0);
     expect(await git.aheadCount(wt, 'main')).toBe(0);
     // not a registered worktree of root
@@ -195,7 +199,9 @@ describe('createGit (real git, temp repo + bare origin)', () => {
   });
 
   it('throws GitError with the command and its stderr', async () => {
-    const err = await git.addWorktree(root, worktreePath(root, 'task4'), 'awm/task4', 'no-such-base').catch((e: unknown) => e);
+    const err = await git
+      .addWorktree(root, worktreePath(root, 'task4'), 'awm/task4', 'no-such-base')
+      .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GitError);
     expect((err as GitError).message).toMatch(/git fetch --quiet origin no-such-base failed/);
   });

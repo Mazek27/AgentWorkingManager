@@ -5,8 +5,12 @@ import { countLabel } from '@/lib/format';
 /** Confirm text for deleting a task: it goes to the trash with its subtasks (and says how many are open). */
 export function deleteTaskText(title: string, counts: { total: number; done: number }, childTotal = 0): string {
   const open = counts.total - counts.done;
-  const subs = counts.total > 0 ? ` and its ${countLabel(counts.total, 'subtask')}${open > 0 ? ` (${open} open)` : ''}` : '';
-  const kids = childTotal > 0 ? ` Its ${countLabel(childTotal, 'child task')} (and their children) move to the trash with it; restoring it brings them back.` : '';
+  const subs =
+    counts.total > 0 ? ` and its ${countLabel(counts.total, 'subtask')}${open > 0 ? ` (${open} open)` : ''}` : '';
+  const kids =
+    childTotal > 0
+      ? ` Its ${countLabel(childTotal, 'child task')} (and their children) move to the trash with it; restoring it brings them back.`
+      : '';
   return `Move task "${title}"${subs} to the trash? You can restore it from the project's Trash.${kids}`;
 }
 

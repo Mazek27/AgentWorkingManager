@@ -1,10 +1,19 @@
+import {
+  METRICS_EFFORT_STEPS_MAX,
+  METRICS_THROUGHPUT_WEEKS_DEFAULT,
+  METRICS_UI_AGENT_NAME,
+  ProjectMetricsSchema,
+  resolveMetricsWindow,
+  SESSION_GAP_MS,
+  type ServerEvent,
+  type Status,
+} from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { METRICS_EFFORT_STEPS_MAX, METRICS_THROUGHPUT_WEEKS_DEFAULT, METRICS_UI_AGENT_NAME, ProjectMetricsSchema, SESSION_GAP_MS, resolveMetricsWindow, type ServerEvent, type Status } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
-import { computeEffort, computeMetrics, median, type MetricsInput, type MetricsRow } from './metrics.js';
+import { computeEffort, computeMetrics, type MetricsInput, type MetricsRow, median } from './metrics.js';
 
 const T0 = Date.parse('2026-01-01T00:00:00.000Z');
 const MIN = 60_000;
@@ -68,7 +77,13 @@ describe('computeMetrics: time in status', () => {
       }),
     );
     expect(m.tasks).toHaveLength(1);
-    expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 45 * MIN, in_review: 0, blocked: 15 * MIN, done: 30 * MIN });
+    expect(m.tasks[0]!.statusMs).toEqual({
+      todo: 10 * MIN,
+      in_progress: 45 * MIN,
+      in_review: 0,
+      blocked: 15 * MIN,
+      done: 30 * MIN,
+    });
     expect(m.totals.statusMs).toEqual(m.tasks[0]!.statusMs);
     ProjectMetricsSchema.parse(m);
   });
@@ -76,7 +91,11 @@ describe('computeMetrics: time in status', () => {
   it('metrics: open interval uses current status and runs to now', () => {
     // The in_progress -> blocked row is missing: the current status (blocked) wins for the open interval.
     const m = computeMetrics(
-      input({ rows: [created(0, 't1'), moved(10, 't1', 'todo', 'in_progress')], tasks: [task('t1', 'blocked')], now: T0 + 60 * MIN }),
+      input({
+        rows: [created(0, 't1'), moved(10, 't1', 'todo', 'in_progress')],
+        tasks: [task('t1', 'blocked')],
+        now: T0 + 60 * MIN,
+      }),
     );
     expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 0, in_review: 0, blocked: 50 * MIN, done: 0 });
     expect(m.tasks[0]!.status).toBe('blocked');
@@ -152,7 +171,9 @@ describe('computeMetrics: time in status', () => {
   });
 
   it('starts pre-activity tasks at tasks.createdAt', () => {
-    const m = computeMetrics(input({ rows: [], tasks: [task('t1', 'in_progress', 30)], now: T0 + 90 * MIN, to: at(90) }));
+    const m = computeMetrics(
+      input({ rows: [], tasks: [task('t1', 'in_progress', 30)], now: T0 + 90 * MIN, to: at(90) }),
+    );
     expect(m.tasks[0]!.statusMs).toMatchObject({ in_progress: 60 * MIN, todo: 0 });
   });
 
@@ -176,7 +197,13 @@ describe('computeMetrics: time in status', () => {
     expect(m.tasks[0]).toMatchObject({ id: 't1', deleted: true, status: 'in_progress' });
     expect(m.tasks[0]!.statusMs).toEqual({ todo: 10 * MIN, in_progress: 30 * MIN, in_review: 0, blocked: 0, done: 0 });
     expect(m.tasks[0]!.subtasks).toEqual([
-      { id: 's1', title: 's1', status: 'in_progress', deleted: true, statusMs: { todo: 10 * MIN, in_progress: 30 * MIN, in_review: 0, blocked: 0, done: 0 } },
+      {
+        id: 's1',
+        title: 's1',
+        status: 'in_progress',
+        deleted: true,
+        statusMs: { todo: 10 * MIN, in_progress: 30 * MIN, in_review: 0, blocked: 0, done: 0 },
+      },
     ]);
   });
 
@@ -262,9 +289,13 @@ describe('computeMetrics: agents', () => {
 
   it('metrics: latest session extended by agent.lastSeenAt', () => {
     const rows = [row(0, 'agent.registered', A), row(10, 'note.added', A)];
-    const within = computeMetrics(input({ rows, agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(10 + SESSION_GAP_MS / MIN) }] }));
+    const within = computeMetrics(
+      input({ rows, agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(10 + SESSION_GAP_MS / MIN) }] }),
+    );
     expect(within.agents[0]!.totalSessionMs).toBe(10 * MIN + SESSION_GAP_MS);
-    const beyond = computeMetrics(input({ rows, agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(11 + SESSION_GAP_MS / MIN) }] }));
+    const beyond = computeMetrics(
+      input({ rows, agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(11 + SESSION_GAP_MS / MIN) }] }),
+    );
     expect(beyond.agents[0]!.totalSessionMs).toBe(10 * MIN);
     expect(beyond.agents[0]!.lastActiveAt).toBe(at(11 + SESSION_GAP_MS / MIN));
   });
@@ -339,7 +370,11 @@ describe('computeMetrics: agents', () => {
   it('counts completions of deleted tasks for the agent', () => {
     const m = computeMetrics(
       input({
-        rows: [created(0, 't1'), moved(10, 't1', 'todo', 'done', A), row(20, 'task.deleted', UI, { taskId: 't1', payload: { title: 't1' } })],
+        rows: [
+          created(0, 't1'),
+          moved(10, 't1', 'todo', 'done', A),
+          row(20, 'task.deleted', UI, { taskId: 't1', payload: { title: 't1' } }),
+        ],
       }),
     );
     expect(m.agents.find((a) => a.agentId === 'a1')).toMatchObject({ tasksCompleted: 1 });
@@ -347,9 +382,17 @@ describe('computeMetrics: agents', () => {
   });
 
   it('metrics: UI actor grouped as null agent', () => {
-    const m = computeMetrics(input({ rows: [created(0, 't1', UI), moved(5, 't1', 'todo', 'done', UI)], tasks: [task('t1', 'done')] }));
+    const m = computeMetrics(
+      input({ rows: [created(0, 't1', UI), moved(5, 't1', 'todo', 'done', UI)], tasks: [task('t1', 'done')] }),
+    );
     expect(m.agents).toEqual([
-      expect.objectContaining({ agentId: null, name: METRICS_UI_AGENT_NAME, sessions: 1, totalSessionMs: 5 * MIN, tasksCompleted: 1 }),
+      expect.objectContaining({
+        agentId: null,
+        name: METRICS_UI_AGENT_NAME,
+        sessions: 1,
+        totalSessionMs: 5 * MIN,
+        tasksCompleted: 1,
+      }),
     ]);
   });
 
@@ -464,10 +507,16 @@ describe('computeMetrics: cycle time', () => {
     expect(median([4, 1, 3, 2])).toBe(3); // (2 + 3) / 2 = 2.5 -> 3
     const rows: MetricsRow[] = [];
     [10, 20, 60].forEach((d, i) => {
-      rows.push(created(0, `t${i}`), moved(10, `t${i}`, 'todo', 'in_progress'), moved(10 + d, `t${i}`, 'in_progress', 'done'));
+      rows.push(
+        created(0, `t${i}`),
+        moved(10, `t${i}`, 'todo', 'in_progress'),
+        moved(10 + d, `t${i}`, 'in_progress', 'done'),
+      );
     });
     rows.push(created(0, 'direct'), moved(30, 'direct', 'todo', 'done')); // never in progress: no cycle
-    const m = computeMetrics(input({ rows, tasks: [0, 1, 2].map((i) => task(`t${i}`, 'done')).concat(task('direct', 'done')) }));
+    const m = computeMetrics(
+      input({ rows, tasks: [0, 1, 2].map((i) => task(`t${i}`, 'done')).concat(task('direct', 'done')) }),
+    );
     expect(m.totals.cycleMs).toEqual({ count: 3, medianMs: 20 * MIN, avgMs: 30 * MIN });
     expect(m.totals.tasksCompleted).toBe(4);
     expect(computeMetrics(input({})).totals.cycleMs).toEqual({ count: 0, medianMs: null, avgMs: null });
@@ -486,9 +535,19 @@ describe('resolveMetricsWindow', () => {
 
 describe('computeMetrics: lead time and wip', () => {
   it('leadMs = createdAt -> latest done of tasks completed in the window; wip = current non-archived in_progress', () => {
-    const rows: MetricsRow[] = [created(0, 'a'), moved(10, 'a', 'todo', 'in_progress'), moved(50, 'a', 'in_progress', 'done')];
+    const rows: MetricsRow[] = [
+      created(0, 'a'),
+      moved(10, 'a', 'todo', 'in_progress'),
+      moved(50, 'a', 'in_progress', 'done'),
+    ];
     rows.push(created(5, 'b'), moved(20, 'b', 'todo', 'done'));
-    const tasks = [task('a', 'done', 0), task('b', 'done', 5), task('c', 'in_progress', 0), task('d', 'in_progress', 0, at(30)), task('e', 'todo', 0)];
+    const tasks = [
+      task('a', 'done', 0),
+      task('b', 'done', 5),
+      task('c', 'in_progress', 0),
+      task('d', 'in_progress', 0, at(30)),
+      task('e', 'todo', 0),
+    ];
     const m = computeMetrics(input({ rows, tasks }));
     expect(m.totals.leadMs).toEqual({ count: 2, medianMs: 32.5 * MIN, avgMs: 32.5 * MIN });
     expect(m.totals.wip).toBe(1);
@@ -534,15 +593,66 @@ describe('computeEffort', () => {
       T0 + 24 * HOUR,
     );
     expect(m.steps).toEqual([
-      { title: 'Review', count: 1, totalSeconds: 600, avgSeconds: 600, avgInputTokens: 50, avgOutputTokens: null, model: null },
+      {
+        title: 'Review',
+        count: 1,
+        totalSeconds: 600,
+        avgSeconds: 600,
+        avgInputTokens: 50,
+        avgOutputTokens: null,
+        model: null,
+      },
       // Token averages cover only the entries with tokens.
-      { title: 'write TESTS', count: 2, totalSeconds: 180, avgSeconds: 90, avgInputTokens: 100, avgOutputTokens: 10, model: null },
-      { title: 'Ghost', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null, model: null },
+      {
+        title: 'write TESTS',
+        count: 2,
+        totalSeconds: 180,
+        avgSeconds: 90,
+        avgInputTokens: 100,
+        avgOutputTokens: 10,
+        model: null,
+      },
+      {
+        title: 'Ghost',
+        count: 1,
+        totalSeconds: 5,
+        avgSeconds: 5,
+        avgInputTokens: null,
+        avgOutputTokens: null,
+        model: null,
+      },
     ]);
     expect(m.agents).toEqual([
-      { agentId: null, name: METRICS_UI_AGENT_NAME, count: 1, totalSeconds: 600, avgSeconds: 600, avgInputTokens: 50, avgOutputTokens: null, costUsd: null },
-      { agentId: 'a1', name: 'alice', count: 2, totalSeconds: 180, avgSeconds: 90, avgInputTokens: 100, avgOutputTokens: 10, costUsd: null },
-      { agentId: 'gone', name: 'gone', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null, costUsd: null },
+      {
+        agentId: null,
+        name: METRICS_UI_AGENT_NAME,
+        count: 1,
+        totalSeconds: 600,
+        avgSeconds: 600,
+        avgInputTokens: 50,
+        avgOutputTokens: null,
+        costUsd: null,
+      },
+      {
+        agentId: 'a1',
+        name: 'alice',
+        count: 2,
+        totalSeconds: 180,
+        avgSeconds: 90,
+        avgInputTokens: 100,
+        avgOutputTokens: 10,
+        costUsd: null,
+      },
+      {
+        agentId: 'gone',
+        name: 'gone',
+        count: 1,
+        totalSeconds: 5,
+        avgSeconds: 5,
+        avgInputTokens: null,
+        avgOutputTokens: null,
+        costUsd: null,
+      },
     ]);
   });
 
@@ -569,9 +679,17 @@ describe('computeEffort', () => {
   it('groups models (token sums, most output first, unknown last)', () => {
     const m = computeEffort(
       [
-        sub('s1', 'a', eff(10, 60, 'a1', { inputTokens: 100, outputTokens: 10, cacheReadTokens: 1000, model: 'claude-haiku-4-5' })),
+        sub(
+          's1',
+          'a',
+          eff(10, 60, 'a1', { inputTokens: 100, outputTokens: 10, cacheReadTokens: 1000, model: 'claude-haiku-4-5' }),
+        ),
         sub('s2', 'b', eff(11, 120, 'a1', { inputTokens: 200, outputTokens: 500, model: 'claude-opus-4-1' })),
-        sub('s3', 'c', eff(12, 30, 'a1', { inputTokens: 50, outputTokens: 5, cacheReadTokens: 10, model: 'claude-haiku-4-5' })),
+        sub(
+          's3',
+          'c',
+          eff(12, 30, 'a1', { inputTokens: 50, outputTokens: 5, cacheReadTokens: 10, model: 'claude-haiku-4-5' }),
+        ),
         sub('s4', 'd', eff(13, 40, 'a1', { model: 'claude-haiku-4-5' })),
         sub('s5', 'e', eff(14, 90, 'a1', { inputTokens: 1, outputTokens: 9999 })),
       ],
@@ -580,18 +698,55 @@ describe('computeEffort', () => {
       T0 + HOUR,
     );
     expect(m.models).toEqual([
-      { model: 'claude-opus-4-1', count: 1, totalSeconds: 120, avgSeconds: 120, withTokens: 1, inputTokens: 200, outputTokens: 500, cacheReadTokens: 0, costUsd: 0.0405 },
+      {
+        model: 'claude-opus-4-1',
+        count: 1,
+        totalSeconds: 120,
+        avgSeconds: 120,
+        withTokens: 1,
+        inputTokens: 200,
+        outputTokens: 500,
+        cacheReadTokens: 0,
+        costUsd: 0.0405,
+      },
       // Entries without tokens count for time only.
-      { model: 'claude-haiku-4-5', count: 3, totalSeconds: 130, avgSeconds: 43, withTokens: 2, inputTokens: 150, outputTokens: 15, cacheReadTokens: 1010, costUsd: 0.0003 },
-      { model: null, count: 1, totalSeconds: 90, avgSeconds: 90, withTokens: 1, inputTokens: 1, outputTokens: 9999, cacheReadTokens: 0, costUsd: null },
+      {
+        model: 'claude-haiku-4-5',
+        count: 3,
+        totalSeconds: 130,
+        avgSeconds: 43,
+        withTokens: 2,
+        inputTokens: 150,
+        outputTokens: 15,
+        cacheReadTokens: 1010,
+        costUsd: 0.0003,
+      },
+      {
+        model: null,
+        count: 1,
+        totalSeconds: 90,
+        avgSeconds: 90,
+        withTokens: 1,
+        inputTokens: 1,
+        outputTokens: 9999,
+        cacheReadTokens: 0,
+        costUsd: null,
+      },
     ]);
   });
 
   it('counts only effort measured inside the window; caps the steps', () => {
-    const inside = computeEffort([sub('s1', 'a', eff(10, 1, 'a1')), sub('s2', 'b', eff(120, 1, 'a1'))], agents, T0, T0 + 60 * MIN);
+    const inside = computeEffort(
+      [sub('s1', 'a', eff(10, 1, 'a1')), sub('s2', 'b', eff(120, 1, 'a1'))],
+      agents,
+      T0,
+      T0 + 60 * MIN,
+    );
     expect(inside.steps.map((s) => s.title)).toEqual(['a']);
     expect(inside.agents).toHaveLength(1);
-    const many = Array.from({ length: METRICS_EFFORT_STEPS_MAX + 5 }, (_, i) => sub(`s${i}`, `step ${i}`, eff(1, i + 1, 'a1')));
+    const many = Array.from({ length: METRICS_EFFORT_STEPS_MAX + 5 }, (_, i) =>
+      sub(`s${i}`, `step ${i}`, eff(1, i + 1, 'a1')),
+    );
     const capped = computeEffort(many, agents, T0, T0 + HOUR);
     expect(capped.steps).toHaveLength(METRICS_EFFORT_STEPS_MAX);
     expect(capped.steps[0]!.totalSeconds).toBe(METRICS_EFFORT_STEPS_MAX + 5);
@@ -613,7 +768,10 @@ describe('computeEffort', () => {
       createdAt: iso(T0),
       effort,
     });
-    const ceff = (agentId: string | null, tokens: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; model?: string }) => ({
+    const ceff = (
+      agentId: string | null,
+      tokens: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; model?: string },
+    ) => ({
       seconds: 10,
       measuredAt: iso(T0 + MIN),
       agentId,
@@ -626,7 +784,16 @@ describe('computeEffort', () => {
     ];
     // sonnet-5: 2 / 10 / 0.2 per 1M; haiku-4-5: 1 / 5 / 0.1 per 1M
     const subs = [
-      csub('s1', 't1', ceff('a1', { inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 1_000_000, model: 'claude-sonnet-5' })), // 2 + 1 + 0.2 = 3.2
+      csub(
+        's1',
+        't1',
+        ceff('a1', {
+          inputTokens: 1_000_000,
+          outputTokens: 100_000,
+          cacheReadTokens: 1_000_000,
+          model: 'claude-sonnet-5',
+        }),
+      ), // 2 + 1 + 0.2 = 3.2
       csub('s2', 't2', ceff(null, { inputTokens: 1_000_000, model: 'claude-haiku-4-5[1m]' })), // 1
       csub('s3', 't2', ceff('a1', { inputTokens: 500, model: 'mystery-model' })), // unpriced
       csub('s4', 't2', ceff('a1', { inputTokens: 500 })), // unknown model: unpriced
@@ -647,13 +814,23 @@ describe('computeEffort', () => {
       expect(byModel).toEqual({ 'claude-sonnet-5': 3.2, 'claude-haiku-4-5[1m]': 1, 'mystery-model': null, null: null });
       const byAgent = Object.fromEntries(m.agents.map((x) => [x.name, x.costUsd]));
       expect(byAgent).toEqual({ alice: 3.2, [METRICS_UI_AGENT_NAME]: 1 });
-      expect(m.cost.prices.find((p) => p.model === 'claude-sonnet-5')).toEqual({ model: 'claude-sonnet-5', input: 2, output: 10, cacheRead: 0.2 });
+      expect(m.cost.prices.find((p) => p.model === 'claude-sonnet-5')).toEqual({
+        model: 'claude-sonnet-5',
+        input: 2,
+        output: 10,
+        cacheRead: 0.2,
+      });
       expect(m.cost.prices.map((p) => p.model)).toEqual([...m.cost.prices.map((p) => p.model)].sort());
     });
 
     it('uses an injected price table and keeps only the top 10 tasks', () => {
-      const many = Array.from({ length: 12 }, (_, i) => csub(`x${i}`, `task${i}`, ceff('a1', { inputTokens: (i + 1) * 1000, model: 'custom-m' })));
-      const m = computeEffort(many, agents, T0, T0 + HOUR, [], { prices: { 'custom-': { input: 1000, output: 0 } }, source: 'env' });
+      const many = Array.from({ length: 12 }, (_, i) =>
+        csub(`x${i}`, `task${i}`, ceff('a1', { inputTokens: (i + 1) * 1000, model: 'custom-m' })),
+      );
+      const m = computeEffort(many, agents, T0, T0 + HOUR, [], {
+        prices: { 'custom-': { input: 1000, output: 0 } },
+        source: 'env',
+      });
       expect(m.cost.source).toBe('env');
       expect(m.cost.tasks).toHaveLength(10);
       expect(m.cost.tasks[0]).toMatchObject({ taskId: 'task11', taskKey: null, title: 'task11', costUsd: 12 });
@@ -691,7 +868,13 @@ describe('computeMetrics: estimates', () => {
         agents: [{ id: 'a1', name: 'alice', lastSeenAt: at(0) }],
       }),
     );
-    expect(m.estimates.total).toMatchObject({ count: 3, medianRatio: 1, estimateMinutes: 210, actualMinutes: 280, buckets: [1, 0, 1, 0, 1] });
+    expect(m.estimates.total).toMatchObject({
+      count: 3,
+      medianRatio: 1,
+      estimateMinutes: 210,
+      actualMinutes: 280,
+      buckets: [1, 0, 1, 0, 1],
+    });
     expect(m.estimates.templates.map((g) => [g.key, g.name, g.count, g.medianRatio])).toEqual([
       ['bug', 'bug', 2, 1.5],
       [null, 'No template', 1, 0.17],
@@ -705,7 +888,15 @@ describe('computeMetrics: estimates', () => {
 
   it('empty without estimates', () => {
     expect(computeMetrics(input({})).estimates).toEqual({
-      total: { key: null, name: 'All', count: 0, medianRatio: 0, estimateMinutes: 0, actualMinutes: 0, buckets: [0, 0, 0, 0, 0] },
+      total: {
+        key: null,
+        name: 'All',
+        count: 0,
+        medianRatio: 0,
+        estimateMinutes: 0,
+        actualMinutes: 0,
+        buckets: [0, 0, 0, 0, 0],
+      },
       templates: [],
       agents: [],
     });
@@ -752,7 +943,11 @@ describe('metrics service', () => {
     ProjectMetricsSchema.parse(m);
     expect(m.from).toBe(project.createdAt);
     expect(m.totals.tasksCompleted).toBe(1);
-    expect(m.agents.find((a) => a.agentId === agent.id)).toMatchObject({ name: 'alice', tasksCompleted: 1, sessions: 1 });
+    expect(m.agents.find((a) => a.agentId === agent.id)).toMatchObject({
+      name: 'alice',
+      tasksCompleted: 1,
+      sessions: 1,
+    });
     expect(m.tasks.map((x) => x.id)).toEqual([t.id]);
     expect(m.throughput.buckets.at(-1)).toMatchObject({ created: 1, completed: 1, partial: true });
   });
@@ -774,7 +969,11 @@ describe('metrics service', () => {
     const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo' });
     const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['Plan', 'Build', 'Trashed'] });
     const [plan, build, trashed] = t.subtasks;
-    svc.subtasks.update(plan!.id, { effort: { seconds: 40, inputTokens: 400, outputTokens: 40, model: 'claude-sonnet-4-5' } }, { agentId: agent.id });
+    svc.subtasks.update(
+      plan!.id,
+      { effort: { seconds: 40, inputTokens: 400, outputTokens: 40, model: 'claude-sonnet-4-5' } },
+      { agentId: agent.id },
+    );
     svc.subtasks.update(build!.id, { effort: { seconds: 80 } }, { agentId: agent.id });
     svc.subtasks.update(trashed!.id, { effort: { seconds: 999 } }, { agentId: agent.id });
     svc.subtasks.delete(trashed!.id);
@@ -785,15 +984,29 @@ describe('metrics service', () => {
       ['Plan', 40],
     ]);
     expect(m.effort.agents).toEqual([
-      { agentId: agent.id, name: 'alice', count: 2, totalSeconds: 120, avgSeconds: 60, avgInputTokens: 400, avgOutputTokens: 40, costUsd: 0.0018 },
+      {
+        agentId: agent.id,
+        name: 'alice',
+        count: 2,
+        totalSeconds: 120,
+        avgSeconds: 60,
+        avgInputTokens: 400,
+        avgOutputTokens: 40,
+        costUsd: 0.0018,
+      },
     ]);
-    expect(m.effort.cost?.tasks).toEqual([{ taskId: t.id, taskKey: expect.stringMatching(/-1$/), title: 'T', costUsd: 0.0018 }]);
+    expect(m.effort.cost?.tasks).toEqual([
+      { taskId: t.id, taskKey: expect.stringMatching(/-1$/), title: 'T', costUsd: 0.0018 },
+    ]);
     expect(m.effort.models.map((x) => [x.model, x.count, x.outputTokens])).toEqual([
       ['claude-sonnet-4-5', 1, 40],
       [null, 1, 0],
     ]);
     // A window that ends before the measurements has none.
-    const past = svc.metrics.forProject(project.id, { from: project.createdAt, to: iso(Date.parse(project.createdAt) + 1) });
+    const past = svc.metrics.forProject(project.id, {
+      from: project.createdAt,
+      to: iso(Date.parse(project.createdAt) + 1),
+    });
     expect(past.effort).toMatchObject({ steps: [], agents: [], models: [] });
   });
 

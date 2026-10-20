@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
 import type { ThroughputWeek } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ThroughputCard } from './ThroughputCard';
 
-const week = (weekStart: string, created: number, completed: number): ThroughputWeek => ({ weekStart, created, completed, partial: false });
+const week = (weekStart: string, created: number, completed: number): ThroughputWeek => ({
+  weekStart,
+  created,
+  completed,
+  partial: false,
+});
 
 describe('ThroughputCard', () => {
   it('renders only the plain velocity chart with W labels', () => {

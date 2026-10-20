@@ -1,4 +1,4 @@
-import { SEARCH_MARK_END, SEARCH_MARK_START, SEARCH_QUERY_MAX, SearchQuery, type SearchHit } from '@awm/shared';
+import { SEARCH_MARK_END, SEARCH_MARK_START, SEARCH_QUERY_MAX, type SearchHit, SearchQuery } from '@awm/shared';
 import type { VisibleProjects } from '../services/access.js';
 import type { Services } from '../services/index.js';
 
@@ -60,7 +60,11 @@ export async function relatedFor(
   },
 ): Promise<Array<Record<string, unknown>>> {
   try {
-    const text = `${args.title} ${args.description ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, SEARCH_QUERY_MAX).trim();
+    const text = `${args.title} ${args.description ?? ''}`
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, SEARCH_QUERY_MAX)
+      .trim();
     if (!text) return [];
     const q = SearchQuery.parse({
       q: text,
@@ -74,7 +78,10 @@ export async function relatedFor(
       timer = setTimeout(() => resolve(null), args.timeoutMs ?? RELATED_TIMEOUT_MS);
     });
     // The search keeps running after a timeout; it is read-only, so its late result is simply dropped.
-    const result = await Promise.race([deps.search.searchHybrid(q, args.visible, { anyWordFallback: true }), timedOut]).finally(() => clearTimeout(timer));
+    const result = await Promise.race([
+      deps.search.searchHybrid(q, args.visible, { anyWordFallback: true }),
+      timedOut,
+    ]).finally(() => clearTimeout(timer));
     if (!result) return [];
     const exclude = new Set(args.excludeTaskIds);
     const kept = result.results.filter((h) => !(h.taskId && exclude.has(h.taskId))).slice(0, RELATED_LIMIT);

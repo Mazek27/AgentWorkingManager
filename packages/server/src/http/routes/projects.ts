@@ -1,62 +1,62 @@
-import { Hono } from 'hono';
-import { stream } from 'hono/streaming';
 import {
   ArchiveDoneInput,
+  BulkDeleteTasksInput,
+  BulkUpdateTasksInput,
   CreateDecisionInput,
   CreateFieldInput,
   CreateLabelInput,
-  CreateViewInput,
-  UpdateViewInput,
-  CreateProjectInput,
   CreateMilestoneInput,
-  CreateSprintInput,
+  CreateProjectInput,
   CreateScheduleInput,
-  ListDecisionsQuery,
-  ListFieldsQuery,
+  CreateSprintInput,
   CreateTasksBody,
-  BulkDeleteTasksInput,
-  BulkUpdateTasksInput,
   CreateTemplateInput,
+  CreateViewInput,
   CreateWebhookInput,
   DigestQuery,
   ExportQuery,
   ExportTasksQuery,
   ImportRequest,
-  RemoteImportRequest,
   ListAgentsQuery,
+  ListDecisionsQuery,
+  ListFieldsQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
   ListQuestionsQuery,
   MetricsQuery,
   MilestonesPageQuerySchema,
   ProjectActivityQuerySchema,
+  RemoteImportRequest,
   RestoreBoardInput,
   ReviewQuery,
+  resolveMetricsWindow,
+  resolveTimelineWindow,
   SESSION_GAP_MS,
-  SetReviewSettingsInput,
   SendDigestInput,
   SetProjectDigestInput,
   SetProjectMemberInput,
   SetProjectNotesInput,
   SetProjectVisibilityInput,
-  TaskListQuerySchema,
+  SetReviewSettingsInput,
   TaskIndexQuerySchema,
+  TaskListQuerySchema,
   TaskPageQuerySchema,
   TimelineQuery,
   TimeTravelQuery,
   UpdateProjectInput,
-  resolveMetricsWindow,
-  resolveTimelineWindow,
+  UpdateViewInput,
 } from '@awm/shared';
-import { unmodelled, withModelWarning } from '../../services/model-warning.js';
+import { Hono } from 'hono';
+import { stream } from 'hono/streaming';
 import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import { renderDigestMarkdown } from '../../services/digest-markdown.js';
-import { renderReviewMarkdown } from '../../services/review-markdown.js';
 import type { Actor, Services } from '../../services/index.js';
+import { unmodelled, withModelWarning } from '../../services/model-warning.js';
+import { renderReviewMarkdown } from '../../services/review-markdown.js';
 import { AGENT_HEADER, actorFrom } from '../actor.js';
-import { contentDisposition } from './documents.js';
 import { ValidationError } from '../errors.js';
 import { parseBody, parseQuery } from '../validate.js';
+import { contentDisposition } from './documents.js';
 
 export function projectRoutes(s: Services) {
   const app = new Hono();
@@ -160,7 +160,9 @@ export function projectRoutes(s: Services) {
   });
 
   /** The decision log by number, optionally one status / one task's (CONTRACT "Decision log"); 404 unknown project. */
-  app.get('/:id/decisions', (c) => c.json(s.decisions.list(c.req.param('id'), parseQuery(c, ListDecisionsQuery), actorFrom(c, s))));
+  app.get('/:id/decisions', (c) =>
+    c.json(s.decisions.list(c.req.param('id'), parseQuery(c, ListDecisionsQuery), actorFrom(c, s))),
+  );
 
   app.post('/:id/decisions', async (c) => {
     const input = await parseBody(c, CreateDecisionInput);
@@ -298,7 +300,9 @@ export function projectRoutes(s: Services) {
     const window = resolveMetricsWindow(query, nowMs);
     if ('error' in window) throw new ValidationError([{ code: 'custom', path: ['from'], message: window.error }]);
     const { includeSubtasks, includeArchived, weeks } = query;
-    return c.json(s.metrics.forProject(c.req.param('id'), { ...window, includeSubtasks, includeArchived, weeks }, nowMs));
+    return c.json(
+      s.metrics.forProject(c.req.param('id'), { ...window, includeSubtasks, includeArchived, weeks }, nowMs),
+    );
   });
 
   /** Per-agent sessions for a Gantt view (CONTRACT "Session timeline"); read-only. 400 bad window, 404 unknown project. */
@@ -388,7 +392,8 @@ export function projectRoutes(s: Services) {
     const { format, since, until } = parseQuery(c, DigestQuery);
     const digest = s.digest.build(c.req.param('id'), { since, until });
     c.header('Cache-Control', 'no-store');
-    if (format === 'md') return c.body(renderDigestMarkdown(digest), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+    if (format === 'md')
+      return c.body(renderDigestMarkdown(digest), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
     return c.json(digest);
   });
 
@@ -424,7 +429,8 @@ export function projectRoutes(s: Services) {
     const { format, ...overrides } = parseQuery(c, ReviewQuery);
     const report = s.review.build(c.req.param('id'), overrides);
     c.header('Cache-Control', 'no-store');
-    if (format === 'md') return c.body(renderReviewMarkdown(report), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+    if (format === 'md')
+      return c.body(renderReviewMarkdown(report), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
     return c.json(report);
   });
 

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer } from 'node:net';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { startServer } from './server.js';
@@ -16,7 +16,15 @@ const freePort = () =>
     });
   });
 
-const base = (dir: string, port: number) => ({ port, dbPath: join(dir, 'awm.db'), awmHome: dir, quiet: true, handleSignals: false, webhooks: false, noAuth: true });
+const base = (dir: string, port: number) => ({
+  port,
+  dbPath: join(dir, 'awm.db'),
+  awmHome: dir,
+  quiet: true,
+  handleSignals: false,
+  webhooks: false,
+  noAuth: true,
+});
 
 describe('startServer digest catch-up at boot', () => {
   it('enqueues the catch-up digest with the server url as fallback (scheduler starts after publicUrl is set)', async () => {
@@ -25,7 +33,13 @@ describe('startServer digest catch-up at boot', () => {
     try {
       const first = await startServer({ ...base(dir, port), schedulerIntervalMs: 0 });
       const send = async (path: string, method: string, body: unknown) =>
-        (await (await fetch(`${first.url}${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()) as { id: string };
+        (await (
+          await fetch(`${first.url}${path}`, {
+            method,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+        ).json()) as { id: string };
       const project = await send('/api/projects', 'POST', { name: 'Boot digest' });
       const hook = await send(`/api/projects/${project.id}/webhooks`, 'POST', {
         name: 'chat',
@@ -38,13 +52,17 @@ describe('startServer digest catch-up at boot', () => {
 
       // The run was due while the server was down.
       const raw = new Database(join(dir, 'awm.db'));
-      raw.prepare('UPDATE project_digests SET next_run_at = ?, last_run_at = ?').run('2000-01-02T00:00:00.000Z', '2000-01-01T00:00:00.000Z');
+      raw
+        .prepare('UPDATE project_digests SET next_run_at = ?, last_run_at = ?')
+        .run('2000-01-02T00:00:00.000Z', '2000-01-01T00:00:00.000Z');
       raw.close();
 
-      const second = await startServer({ ...base(dir, port), schedulerIntervalMs: 60_000});
+      const second = await startServer({ ...base(dir, port), schedulerIntervalMs: 60_000 });
       try {
         const check = new Database(join(dir, 'awm.db'), { readonly: true });
-        const rows = check.prepare("SELECT envelope FROM webhook_deliveries WHERE event = 'project.digest'").all() as Array<{ envelope: string }>;
+        const rows = check
+          .prepare("SELECT envelope FROM webhook_deliveries WHERE event = 'project.digest'")
+          .all() as Array<{ envelope: string }>;
         check.close();
         expect(rows).toHaveLength(1);
         expect(JSON.parse(rows[0]!.envelope).url).toMatch(new RegExp(`^http://localhost:${port}/projects/`));

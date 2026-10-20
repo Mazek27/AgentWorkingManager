@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createErrorCapture, installProcessHandlers, RECENT_ERRORS_MAX } from './error-capture.js';
 import { configureLogger, loggerConfigFromEnv } from './log.js';
-import { RECENT_ERRORS_MAX, createErrorCapture, installProcessHandlers } from './error-capture.js';
 import { createAppMetrics } from './metrics/index.js';
 
 describe('createErrorCapture', () => {
   it('keeps the newest 20 and counts per source', () => {
     const cap = createErrorCapture();
-    for (let i = 0; i < 25; i++) cap.record('http', new Error(`e${i}`), { requestId: `r${i}`, method: 'GET', path: '/x' });
+    for (let i = 0; i < 25; i++)
+      cap.record('http', new Error(`e${i}`), { requestId: `r${i}`, method: 'GET', path: '/x' });
     cap.record('unhandledRejection', 'plain string');
     const s = cap.snapshot();
     expect(s.total).toBe(26);

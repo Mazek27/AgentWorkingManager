@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { type Activity, LEASE_WAITER_TTL_SECONDS, type ServerEvent } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LEASE_WAITER_TTL_SECONDS, type Activity, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -72,7 +72,12 @@ describe('leases: acquire', () => {
     expect(row).toMatchObject({
       type: 'lease.acquired',
       agentId: a.id,
-      payload: { name: NAME, ttlSeconds: 1800, expiresAt: new Date(START + 1800_000).toISOString(), waitedSeconds: null },
+      payload: {
+        name: NAME,
+        ttlSeconds: 1800,
+        expiresAt: new Date(START + 1800_000).toISOString(),
+        waitedSeconds: null,
+      },
     });
   });
 
@@ -173,7 +178,10 @@ describe('leases: FIFO queue', () => {
     await svc.leases.acquire(b!.id, { name: NAME, wait: true });
     svc.leases.release(a!.id, { name: NAME });
     expect(await svc.leases.acquire(e!.id, { name: NAME })).toMatchObject({ acquired: false, position: null });
-    expect(await svc.leases.acquire(e!.id, { name: NAME, timeoutSec: 30 })).toMatchObject({ acquired: false, position: null });
+    expect(await svc.leases.acquire(e!.id, { name: NAME, timeoutSec: 30 })).toMatchObject({
+      acquired: false,
+      position: null,
+    });
     expect(waiterCount()).toBe(1);
     // bob asks without wait: still first, so it takes the free lease.
     expect((await svc.leases.acquire(b!.id, { name: NAME })).acquired).toBe(true);
@@ -236,7 +244,11 @@ describe('leases: expiry', () => {
 
     t += LEASE_WAITER_TTL_SECONDS * 1000 + 1;
     expect(svc.leases.sweepExpired()).toEqual({ released: [`${a.projectId}/${NAME}`], droppedWaiters: 1 });
-    expect(leaseEvents().map((e) => e.name).sort()).toEqual([NAME, 'other']);
+    expect(
+      leaseEvents()
+        .map((e) => e.name)
+        .sort(),
+    ).toEqual([NAME, 'other']);
     expect(svc.leases.list(a.projectId).leases.map((l) => [l.name, l.holder?.agentId, l.queue.length])).toEqual([
       ['other', b.id, 0],
     ]);
@@ -257,7 +269,11 @@ describe('leases: expiry', () => {
     expect(waiterCount()).toBe(0);
     const released = leaseActivity(a.projectId).find((x) => x.type === 'lease.released')!;
     expect(released).toMatchObject({ agentId: a.id, payload: { name: NAME, reason: 'stale' } });
-    expect(leaseEvents().map((e) => e.name).sort()).toEqual([NAME, 'other']);
+    expect(
+      leaseEvents()
+        .map((e) => e.name)
+        .sort(),
+    ).toEqual([NAME, 'other']);
   });
 });
 
@@ -272,7 +288,9 @@ describe('leases: renew, release, forceRelease, list', () => {
     events.length = 0;
     const r = svc.leases.renew(a.id, { name: NAME });
     expect(r.state.holder).toMatchObject({ expiresAt: new Date(t + 60_000).toISOString(), ttlSeconds: 60 });
-    expect(svc.leases.renew(a.id, { name: NAME, ttlSeconds: 600 }).state.holder?.expiresAt).toBe(new Date(t + 600_000).toISOString());
+    expect(svc.leases.renew(a.id, { name: NAME, ttlSeconds: 600 }).state.holder?.expiresAt).toBe(
+      new Date(t + 600_000).toISOString(),
+    );
     expect(leaseEvents()).toHaveLength(2);
     expect(leaseActivity(a.projectId).map((x) => x.type)).toEqual(['lease.acquired']);
     t += 601_000;
@@ -293,7 +311,10 @@ describe('leases: renew, release, forceRelease, list', () => {
     expect(svc.leases.release(c.id, { name: NAME })).toMatchObject({ released: false, left: false });
     const rel = svc.leases.release(a.id, { name: NAME });
     expect(rel).toMatchObject({ released: true, left: false, state: { holder: null } });
-    expect(leaseActivity(a.projectId).at(-1)).toMatchObject({ type: 'lease.released', payload: { reason: 'released' } });
+    expect(leaseActivity(a.projectId).at(-1)).toMatchObject({
+      type: 'lease.released',
+      payload: { reason: 'released' },
+    });
   });
 
   it('forceRelease: reason forced; NotFound when nothing is held', async () => {
@@ -401,7 +422,11 @@ describe('leases: long-poll', () => {
     const b = agent('bob');
     await svc.leases.acquire(a.id, { name: NAME });
     const controller = new AbortController();
-    const pending = svc.leases.acquire(b.id, { name: NAME, wait: true, timeoutSec: 120 }, { signal: controller.signal });
+    const pending = svc.leases.acquire(
+      b.id,
+      { name: NAME, wait: true, timeoutSec: 120 },
+      { signal: controller.signal },
+    );
     controller.abort();
     expect(await pending).toMatchObject({ acquired: false, position: 1 });
   });
@@ -433,7 +458,10 @@ describe('leases: atomicity across processes', () => {
       const s2 = createServices(two.db, new EventBus());
       const a = s1.agents.register({ name: 'alice', project: 'demo' }).agent;
       const b = s2.agents.register({ name: 'bob', project: 'demo' }).agent;
-      const results = await Promise.all([s1.leases.acquire(a.id, { name: NAME }), s2.leases.acquire(b.id, { name: NAME })]);
+      const results = await Promise.all([
+        s1.leases.acquire(a.id, { name: NAME }),
+        s2.leases.acquire(b.id, { name: NAME }),
+      ]);
       expect(results.map((r) => r.acquired)).toEqual([true, false]);
       expect(s2.leases.get(b.projectId, NAME).holder?.agentId).toBe(a.id);
       // The primary key is the last guard against a second holder.

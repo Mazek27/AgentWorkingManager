@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react';
-import { ViewName, type SavedView, type ViewQuery, type ViewTab } from '@awm/shared';
+import { type SavedView, ViewName, type ViewQuery, type ViewTab } from '@awm/shared';
+import { type FormEvent, useState } from 'react';
 import { useCreateView, useUpdateView } from '@/api/queries';
-import { NameField } from '@/components/common/NameField';
 import { MutationError } from '@/components/common/MutationError';
+import { NameField } from '@/components/common/NameField';
 import { Button } from '@/components/ui/Button';
 import { Toggle } from '@/components/ui/Toggle';
 import { isConflict } from '@/lib/common/errors';
@@ -39,7 +39,14 @@ export function SaveViewForm({ projectId, tab, query, view, onDone }: SaveViewFo
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <NameField id="view-name" value={name} onChange={setName} maxLength={60} placeholder="Urgent bugs" error={mutation.error} />
+      <NameField
+        id="view-name"
+        value={name}
+        onChange={setName}
+        maxLength={60}
+        placeholder="Urgent bugs"
+        error={mutation.error}
+      />
       {!view && (
         <Toggle pressed={isDefault} onPressedChange={setIsDefault}>
           Open by default

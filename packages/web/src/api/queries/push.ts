@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import type { PushConfig, PushSubscribeInput, PushSubscriptionInfo } from '@awm/shared';
+import { useQuery } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 

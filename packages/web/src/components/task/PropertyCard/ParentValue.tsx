@@ -27,7 +27,9 @@ export function parentCandidates(
       }
     }
   }
-  return all.filter((t) => !excluded.has(t.id) && !descendants.has(t.id)).map((t) => ({ id: t.id, title: t.title, status: t.status }));
+  return all
+    .filter((t) => !excluded.has(t.id) && !descendants.has(t.id))
+    .map((t) => ({ id: t.id, title: t.title, status: t.status }));
 }
 
 /** "Parent" row value: the parent task (last ancestor) with a remove button, or "none", and "Set parent" (a link-styled Select). */
@@ -48,7 +50,13 @@ export function ParentValue({
       {parent ? (
         <span className="flex min-w-0 items-center gap-1.5">
           <TaskLink projectId={task.projectId} task={parent} />
-          <RemoveButton label={`Remove parent ${parent.title}`} tip="Remove parent" className="text-xs" disabled={pending} onClick={() => onChange(null)}>
+          <RemoveButton
+            label={`Remove parent ${parent.title}`}
+            tip="Remove parent"
+            className="text-xs"
+            disabled={pending}
+            onClick={() => onChange(null)}
+          >
             ×
           </RemoveButton>
         </span>

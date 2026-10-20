@@ -40,7 +40,11 @@ describe('acquireLease / releaseLease', () => {
 describe('claimDue', () => {
   it('seeds one interval out, lets one caller win each due run, and pulls a far due time in', () => {
     const { sqlite } = openDb(':memory:');
-    const due = () => (sqlite.prepare("SELECT holder, expires_at FROM leases WHERE name = 'job'").get() as { holder: string; expires_at: string });
+    const due = () =>
+      sqlite.prepare("SELECT holder, expires_at FROM leases WHERE name = 'job'").get() as {
+        holder: string;
+        expires_at: string;
+      };
     expect(claimDue(sqlite, 'job', 'a', 1_000, 0)).toBe(false); // seeded: due at 1 s
     expect(due().expires_at).toBe(new Date(1_000).toISOString());
     expect(claimDue(sqlite, 'job', 'b', 1_000, 500)).toBe(false);
@@ -105,8 +109,18 @@ describe('startLeaderLease', () => {
     let t = 0;
     const now = () => t;
     const events: string[] = [];
-    const a = startLeaderLease(sqlite, { holder: 'a', now, onAcquire: () => events.push('a+'), onLose: () => events.push('a-') });
-    const b = startLeaderLease(sqlite, { holder: 'b', now, onAcquire: () => events.push('b+'), onLose: () => events.push('b-') });
+    const a = startLeaderLease(sqlite, {
+      holder: 'a',
+      now,
+      onAcquire: () => events.push('a+'),
+      onLose: () => events.push('a-'),
+    });
+    const b = startLeaderLease(sqlite, {
+      holder: 'b',
+      now,
+      onAcquire: () => events.push('b+'),
+      onLose: () => events.push('b-'),
+    });
     t = 14_999;
     b.tick();
     expect(b.isLeader()).toBe(false);

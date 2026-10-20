@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
 import type { Trash } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import {
+  DELETED_BANNER_NOTE,
   deleteSubtaskText,
   deleteTaskText,
-  DELETED_BANNER_NOTE,
   showTrashToggle,
   toggleTrashParam,
   trashCount,
@@ -18,13 +18,18 @@ describe('confirm texts', () => {
       'Move task "Fix login" and its 3 subtasks (2 open) to the trash? You can restore it from the project\'s Trash.',
     );
     expect(deleteTaskText('X', { total: 1, done: 1 })).toContain('and its 1 subtask to the trash');
-    expect(deleteSubtaskText('Step')).toBe('Move subtask "Step" to the trash? You can restore it from the project\'s Trash.');
+    expect(deleteSubtaskText('Step')).toBe(
+      'Move subtask "Step" to the trash? You can restore it from the project\'s Trash.',
+    );
   });
 });
 
 describe('trash toggle', () => {
   const trash = (tasks: number, subtasks: number) =>
-    ({ tasks: Array.from({ length: tasks }, () => ({})), subtasks: Array.from({ length: subtasks }, () => ({})) }) as unknown as Trash;
+    ({
+      tasks: Array.from({ length: tasks }, () => ({})),
+      subtasks: Array.from({ length: subtasks }, () => ({})),
+    }) as unknown as Trash;
 
   it('counts deleted tasks and subtasks; shows while non-empty or open', () => {
     expect(trashCount(undefined)).toBe(0);

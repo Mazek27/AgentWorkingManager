@@ -4,7 +4,21 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  createReadStream,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -13,7 +27,15 @@ import { isDelegateAgentType } from './agent-types.mjs';
 import { isDelegateMarkerLine, parseDelegateMarker } from './delegate-marker.mjs';
 import { outboxHasEntries, outboxReplayedThisRun, replayOutbox, sendOrQueue } from './outbox.mjs';
 
-export { enqueue, outboxFailedPath, outboxHasEntries, outboxPath, replayOutbox, sendOrQueue, withOutboxLock } from './outbox.mjs';
+export {
+  enqueue,
+  outboxFailedPath,
+  outboxHasEntries,
+  outboxPath,
+  replayOutbox,
+  sendOrQueue,
+  withOutboxLock,
+} from './outbox.mjs';
 
 export const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'];
 /** Statuses that end this session's work on a task: done, or finished and waiting for the human's review. */
@@ -33,7 +55,10 @@ export const DOC_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-doc.mjs'
 /** Script path of awm-gate.mjs in protocol text (machine-independent). */
 export const GATE_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs';
 /** Absolute path of this plugin's awm-gate.mjs with `/` separators (works in bash and PowerShell). */
-export const GATE_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-gate.mjs', import.meta.url)).replace(/\\/g, '/');
+export const GATE_SCRIPT_PATH = fileURLToPath(new URL('../../scripts/awm-gate.mjs', import.meta.url)).replace(
+  /\\/g,
+  '/',
+);
 export const API_TIMEOUT_MS = 3000;
 
 /**
@@ -148,7 +173,10 @@ export async function api(path, init = {}) {
     serverResponded = true;
     if (!res.ok) {
       const detail = await errorText(res);
-      throw new ApiError(res.status, `${opts.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+      throw new ApiError(
+        res.status,
+        `${opts.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`,
+      );
     }
     if (res.status === 204) return null;
     const text = await res.text();
@@ -212,11 +240,16 @@ export function agentSecretFor(agentId, sessionId) {
     found = secretFromFile(statePath(sid), plain);
     if (!found) {
       try {
-        for (const f of readdirSync(subagentDir(sid))) found = found || secretFromFile(join(subagentDir(sid), f), plain);
+        for (const f of readdirSync(subagentDir(sid)))
+          found = found || secretFromFile(join(subagentDir(sid), f), plain);
       } catch {}
     }
   }
-  if (!found && (process.env.AWM_AGENT_SECRET || '').trim() && plainAgentId((process.env.AWM_AGENT_ID || '').trim()) === plain) {
+  if (
+    !found &&
+    (process.env.AWM_AGENT_SECRET || '').trim() &&
+    plainAgentId((process.env.AWM_AGENT_ID || '').trim()) === plain
+  ) {
     found = process.env.AWM_AGENT_SECRET.trim();
   }
   if (!found && !sid) {
@@ -248,12 +281,20 @@ export function agentCredentialOf(agentId, sessionId) {
 export function agentHeaders(agentId, sessionId) {
   if (!agentId) return {};
   const secret = agentSecretFor(agentId, sessionId);
-  return secret ? { 'x-awm-agent-id': plainAgentId(agentId), 'x-awm-agent-secret': secret } : { 'x-awm-agent-id': agentId };
+  return secret
+    ? { 'x-awm-agent-id': plainAgentId(agentId), 'x-awm-agent-secret': secret }
+    : { 'x-awm-agent-id': agentId };
 }
 
 /** State / subagent-file fields for a register answer: `issued` (or no `credential`) stores the secret; `kept` / `withheld` keep the stored one. */
 export function secretPatch(result) {
-  if (result && result.credential !== 'kept' && result.credential !== 'withheld' && typeof result.agentSecret === 'string' && result.agentSecret) {
+  if (
+    result &&
+    result.credential !== 'kept' &&
+    result.credential !== 'withheld' &&
+    typeof result.agentSecret === 'string' &&
+    result.agentSecret
+  ) {
     return { agentSecret: result.agentSecret };
   }
   return {};
@@ -275,7 +316,10 @@ export async function heartbeat(agentId) {
 export async function agentLiveness(agentId) {
   if (!agentId) return 'none';
   try {
-    const body = await api(`/api/agents/${encodeURIComponent(plainAgentId(agentId))}/heartbeat`, { method: 'POST', headers: agentHeaders(agentId) });
+    const body = await api(`/api/agents/${encodeURIComponent(plainAgentId(agentId))}/heartbeat`, {
+      method: 'POST',
+      headers: agentHeaders(agentId),
+    });
     // Protocol 30+: the heartbeat answers the AgentControl; an older server answers 204 (null = unknown).
     if (body && typeof body === 'object') lastHeartbeat = { agentId, control: normalizeControl(body) };
     return 'live';
@@ -354,7 +398,10 @@ export async function agentControlOf(sessionId, state, agentId, now = Date.now()
   const cached = cachedControl(state, agentId, now);
   if (cached !== undefined) return cached;
   try {
-    const agent = await api(`/api/agents/${encodeURIComponent(plainAgentId(agentId))}`, { timeoutMs: CONTROL_TIMEOUT_MS, headers: agentHeaders(agentId, sessionId) });
+    const agent = await api(`/api/agents/${encodeURIComponent(plainAgentId(agentId))}`, {
+      timeoutMs: CONTROL_TIMEOUT_MS,
+      headers: agentHeaders(agentId, sessionId),
+    });
     const control = normalizeControl(agent);
     rememberControl(sessionId, agentId, control, now);
     return control;
@@ -404,7 +451,9 @@ export function isUnknownAgent(err) {
 /** `<name|human>: "<text, at most max chars>"` for a message (one line). */
 export function messagePreview(m, max = 60) {
   const who = m && m.fromName ? m.fromName : 'human';
-  const flat = String((m && m.text) || '').replace(/\s+/g, ' ').trim();
+  const flat = String((m && m.text) || '')
+    .replace(/\s+/g, ' ')
+    .trim();
   const text = flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
   return `${who}: "${text}"`;
 }
@@ -513,7 +562,9 @@ const SUBAGENT_FILES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export function pruneSubagentFiles(now = Date.now()) {
   let dirs;
   try {
-    dirs = readdirSync(stateDir()).filter((n) => n.endsWith('.subagents') || n.endsWith('.pending') || n.endsWith('.timers'));
+    dirs = readdirSync(stateDir()).filter(
+      (n) => n.endsWith('.subagents') || n.endsWith('.pending') || n.endsWith('.timers'),
+    );
   } catch {
     return;
   }
@@ -602,7 +653,9 @@ export function removeSubagent(sessionId, agentId) {
 export function subagentFiles(input) {
   const id = input && input.agent_id ? String(input.agent_id).replace(/^agent-/i, '') : '';
   if (!id || !/^[A-Za-z0-9_.-]+$/.test(id)) return null;
-  let transcript = [input.agent_transcript_path, input.transcript_path].find((p) => typeof p === 'string' && basename(p) === `agent-${id}.jsonl`);
+  let transcript = [input.agent_transcript_path, input.transcript_path].find(
+    (p) => typeof p === 'string' && basename(p) === `agent-${id}.jsonl`,
+  );
   if (!transcript && typeof input.transcript_path === 'string' && input.transcript_path && input.session_id) {
     transcript = join(dirname(input.transcript_path), safeName(input.session_id), 'subagents', `agent-${id}.jsonl`);
   }
@@ -681,10 +734,19 @@ export function verifySubagent(input, sub) {
   const marker = parseDelegateMarker(prompt);
   let next = { ...sub, verified: true };
   if (marker) {
-    const same = sub.delegated && sub.taskId === marker.taskId && (sub.subtaskId || null) === (marker.subtaskId || null);
+    const same =
+      sub.delegated && sub.taskId === marker.taskId && (sub.subtaskId || null) === (marker.subtaskId || null);
     if (!same) {
-      debug(`subagent ${input.agent_id}: rebound from task ${sub.taskId} to ${marker.taskId} (AWM-Delegate marker of its prompt)`);
-      next = { ...next, taskId: marker.taskId, subtaskId: marker.subtaskId || null, delegated: true, role: marker.role };
+      debug(
+        `subagent ${input.agent_id}: rebound from task ${sub.taskId} to ${marker.taskId} (AWM-Delegate marker of its prompt)`,
+      );
+      next = {
+        ...next,
+        taskId: marker.taskId,
+        subtaskId: marker.subtaskId || null,
+        delegated: true,
+        role: marker.role,
+      };
       if (sub.autoSubtask) {
         delete next.autoSubtask;
         if (sub.subtaskId && sub.subtaskId !== (marker.subtaskId || null)) next.straySubtaskId = sub.subtaskId;
@@ -698,7 +760,8 @@ export function verifySubagent(input, sub) {
     // of one agent type). restoreStepSubtask creates a new step for it, titled after its real prompt. A delegate type
     // (awm:implementer / awm:orchestrator) gets none, as an unmarked start of that type never does.
     const agentType = sub.agentType || (typeof input.agent_type === 'string' ? input.agent_type : '');
-    if (!isDelegateAgentType(agentType)) next = { ...next, needsStep: true, title: subtaskTitle({ prompt }, agentType) };
+    if (!isDelegateAgentType(agentType))
+      next = { ...next, needsStep: true, title: subtaskTitle({ prompt }, agentType) };
   }
   try {
     saveSubagent(input.session_id, input.agent_id, next);
@@ -748,7 +811,9 @@ export function subtaskTitle(pending, agentType) {
     .map((l) => l.trim())
     .find((l) => l && !isDelegateMarkerLine(l));
   const description = String((pending && pending.description) || '').trim();
-  const raw = (firstLine || description || (agentType ? `Subagent (${agentType})` : 'Subagent')).replace(/\s+/g, ' ').trim();
+  const raw = (firstLine || description || (agentType ? `Subagent (${agentType})` : 'Subagent'))
+    .replace(/\s+/g, ' ')
+    .trim();
   return raw.length > SUBTASK_TITLE_MAX ? `${raw.slice(0, SUBTASK_TITLE_MAX - 1)}…` : raw;
 }
 
@@ -854,7 +919,9 @@ export async function restoreStepSubtask(input, sub) {
  */
 export function parentSubagentId(input, meta = readSubagentMeta(input), fallbackId = null) {
   const fromMeta = meta && typeof meta.parentAgentId === 'string' ? meta.parentAgentId : '';
-  const id = String(fromMeta || fallbackId || '').trim().replace(/^agent-/i, '');
+  const id = String(fromMeta || fallbackId || '')
+    .trim()
+    .replace(/^agent-/i, '');
   const self = input && input.agent_id ? String(input.agent_id).replace(/^agent-/i, '') : '';
   return id && id !== self && /^[A-Za-z0-9_.-]+$/.test(id) ? id : null;
 }
@@ -870,7 +937,10 @@ export function parentSubagent(input, meta, fallbackId = null) {
   const loaded = loadSubagent(input.session_id, parentId);
   if (!loaded) return null;
   // Checked against the parent's own transcript (next to the session transcript), like the subagent's own mapping.
-  return verifySubagent({ session_id: input.session_id, transcript_path: input.transcript_path, agent_id: parentId }, loaded);
+  return verifySubagent(
+    { session_id: input.session_id, transcript_path: input.transcript_path, agent_id: parentId },
+    loaded,
+  );
 }
 
 /**
@@ -946,7 +1016,9 @@ export function saveState(sessionId, patch) {
  * parallel sessions apart. Falls back to `claude-code` when there is no session id.
  */
 export function agentName(sessionId) {
-  const short = String(sessionId ?? '').trim().slice(0, 6);
+  const short = String(sessionId ?? '')
+    .trim()
+    .slice(0, 6);
   return short ? `${DEFAULT_AGENT_NAME}-${short}` : DEFAULT_AGENT_NAME;
 }
 
@@ -1032,7 +1104,11 @@ export function reviewGateLine(project) {
 }
 
 /** The command a gated step runs, by `gateCommand` kind (`Project.gates.steps`). */
-export const GATE_STEP_LABELS = Object.freeze({ push: 'git push', 'pr-create': 'gh pr create', 'pr-merge': 'gh pr merge' });
+export const GATE_STEP_LABELS = Object.freeze({
+  push: 'git push',
+  'pr-create': 'gh pr create',
+  'pr-merge': 'gh pr merge',
+});
 
 const GATES_LINE_PATHS = 5;
 const GATES_LINE_COMMAND_MAX = 120;
@@ -1056,7 +1132,9 @@ export function gatesLine(gates, { taskId = '', agentId = '', script = GATE_SCRI
   const parts = [];
   if (count(gates.maxLines) !== null) parts.push(`max ${count(gates.maxLines)} lines`);
   if (count(gates.maxFiles) !== null) parts.push(`max ${count(gates.maxFiles)} files`);
-  const protectedPaths = (Array.isArray(gates.protectedPaths) ? gates.protectedPaths : []).filter((g) => typeof g === 'string' && g.trim() !== '');
+  const protectedPaths = (Array.isArray(gates.protectedPaths) ? gates.protectedPaths : []).filter(
+    (g) => typeof g === 'string' && g.trim() !== '',
+  );
   if (protectedPaths.length > 0) {
     const more = protectedPaths.length > GATES_LINE_PATHS ? ', …' : '';
     parts.push(`protected ${protectedPaths.slice(0, GATES_LINE_PATHS).join(', ')}${more}`);
@@ -1146,9 +1224,14 @@ export function metaFromSettled(settled) {
   if (settled.status === 'fulfilled') {
     const v = settled.value;
     if (!v || !Number.isInteger(v.protocolVersion)) return null;
-    return { serverVersion: typeof v.serverVersion === 'string' ? v.serverVersion : '', protocolVersion: v.protocolVersion };
+    return {
+      serverVersion: typeof v.serverVersion === 'string' ? v.serverVersion : '',
+      protocolVersion: v.protocolVersion,
+    };
   }
-  return settled.reason instanceof ApiError && settled.reason.status === 404 ? { serverVersion: '', protocolVersion: 0 } : null;
+  return settled.reason instanceof ApiError && settled.reason.status === 404
+    ? { serverVersion: '', protocolVersion: 0 }
+    : null;
 }
 
 /** Root of the running plugin: $CLAUDE_PLUGIN_ROOT, else two levels above this script (hooks/scripts -> plugin). */
@@ -1231,7 +1314,12 @@ export function pluginVersion(root = pluginRoot()) {
  * 0 when either is not a version (e.g. a git SHA), so an unknown version never counts as newer.
  */
 export function compareVersions(a, b) {
-  const parse = (v) => (/^(\d+(?:\.\d+)*)(?:[-+].*)?$/.exec(String(v ?? '').trim().replace(/^v/, '')) || [])[1] || '';
+  const parse = (v) =>
+    (/^(\d+(?:\.\d+)*)(?:[-+].*)?$/.exec(
+      String(v ?? '')
+        .trim()
+        .replace(/^v/, ''),
+    ) || [])[1] || '';
   const pa = parse(a);
   const pb = parse(b);
   if (!pa || !pb) return 0;
@@ -1284,7 +1372,13 @@ export function versionsLine(running, meta, pluginProtocol = PROTOCOL_VERSION) {
  * start), a server redeployed since session start. `meta` as from metaFromSettled (null = unknown);
  * `baseline` = {serverVersion, serverProtocol} recorded by session-start (null = none).
  */
-export function versionChanges({ running = '', installed = '', meta = null, baseline = null, pluginProtocol = PROTOCOL_VERSION } = {}) {
+export function versionChanges({
+  running = '',
+  installed = '',
+  meta = null,
+  baseline = null,
+  pluginProtocol = PROTOCOL_VERSION,
+} = {}) {
   const out = [];
   if (running && installed && compareVersions(installed, running) > 0) {
     out.push(`plugin ${installed} is installed but this session runs ${running}`);
@@ -1292,7 +1386,11 @@ export function versionChanges({ running = '', installed = '', meta = null, base
   if (meta) {
     if (meta.protocolVersion !== pluginProtocol) {
       out.push(`server speaks protocol ${meta.protocolVersion}, plugin ${pluginProtocol}`);
-    } else if (baseline && Number.isInteger(baseline.serverProtocol) && baseline.serverProtocol !== meta.protocolVersion) {
+    } else if (
+      baseline &&
+      Number.isInteger(baseline.serverProtocol) &&
+      baseline.serverProtocol !== meta.protocolVersion
+    ) {
       out.push(`server protocol changed ${baseline.serverProtocol} -> ${meta.protocolVersion}`);
     }
     if (baseline && baseline.serverVersion && meta.serverVersion && baseline.serverVersion !== meta.serverVersion) {
@@ -1305,7 +1403,12 @@ export function versionChanges({ running = '', installed = '', meta = null, base
 /** Folder name of the working directory (handles both / and \ separators). */
 export function projectNameFromCwd(cwd) {
   if (!cwd) return '';
-  return String(cwd).split(/[\\/]+/).filter(Boolean).pop() || '';
+  return (
+    String(cwd)
+      .split(/[\\/]+/)
+      .filter(Boolean)
+      .pop() || ''
+  );
 }
 
 /** A project name from settings: the trimmed string when it has 1..100 chars, else ''. */
@@ -1355,12 +1458,16 @@ export function identityFromGit(output) {
 export function gitRevParse(cwd) {
   if (!cwd) return '';
   try {
-    return execFileSync('git', ['-C', String(cwd), 'rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'], {
-      encoding: 'utf8',
-      timeout: GIT_TIMEOUT_MS,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+    return execFileSync(
+      'git',
+      ['-C', String(cwd), 'rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'],
+      {
+        encoding: 'utf8',
+        timeout: GIT_TIMEOUT_MS,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    );
   } catch {
     return '';
   }
@@ -1473,12 +1580,18 @@ export function findProject(projects, identity, cwd) {
   const name = String(identity.name || '').toLowerCase();
   const paths = new Set([normalizePath(identity.rootPath), normalizePath(cwd)].filter(Boolean));
   return (
-    (!identity.fromSettings && identity.repoUrl && list.find((p) => p.repoUrl && sameRepoUrl(p.repoUrl, identity.repoUrl))) ||
+    (!identity.fromSettings &&
+      identity.repoUrl &&
+      list.find((p) => p.repoUrl && sameRepoUrl(p.repoUrl, identity.repoUrl))) ||
     (name && list.find((p) => String(p.name || '').toLowerCase() === name)) ||
     // A name from .claude/awm.json wins: no rootPath fallback to the repository's own project.
     (identity.fromSettings
       ? undefined
-      : list.find((p) => [p.rootPath, ...(Array.isArray(p.rootPaths) ? p.rootPaths : [])].some((r) => r && paths.has(normalizePath(r)))))
+      : list.find((p) =>
+          [p.rootPath, ...(Array.isArray(p.rootPaths) ? p.rootPaths : [])].some(
+            (r) => r && paths.has(normalizePath(r)),
+          ),
+        ))
   );
 }
 
@@ -1497,16 +1610,29 @@ export async function registerSession(sessionId, projectName, identity) {
     result = await api('/api/agents/register', {
       method: 'POST',
       headers: typeof storedSecret === 'string' && storedSecret ? { 'x-awm-agent-secret': storedSecret } : {},
-      body: { name, project: projectName, rootPath: identity.rootPath || undefined, repoUrl: identity.repoUrl || undefined, protocolVersion: PROTOCOL_VERSION },
+      body: {
+        name,
+        project: projectName,
+        rootPath: identity.rootPath || undefined,
+        repoUrl: identity.repoUrl || undefined,
+        protocolVersion: PROTOCOL_VERSION,
+      },
     });
   } catch (err) {
     debug(`register failed: ${err && err.message ? err.message : String(err)}`);
     if (!(err instanceof ApiError)) return { status: 'unreachable' };
     return { status: err.status === 404 ? 'unsupported' : 'failed' };
   }
-  if (!result || typeof result.agentId !== 'string' || typeof result.projectId !== 'string') return { status: 'failed' };
+  if (!result || typeof result.agentId !== 'string' || typeof result.projectId !== 'string')
+    return { status: 'failed' };
   const secret = secretPatch(result);
-  saveState(sessionId, { agentId: result.agentId, projectId: result.projectId, projectName: result.projectName, agentName: name, ...secret });
+  saveState(sessionId, {
+    agentId: result.agentId,
+    projectId: result.projectId,
+    projectName: result.projectName,
+    agentName: name,
+    ...secret,
+  });
   rememberSecret(result.agentId, secret.agentSecret || (typeof storedSecret === 'string' ? storedSecret : ''));
   return { status: 'registered', result };
 }
@@ -1545,7 +1671,13 @@ export async function ensureRegistered(input, state, { projects, liveness } = {}
   }
   const live = liveness ?? (await agentLiveness(state.agentId));
   if (live === 'unreachable') return { status: 'unreachable', identity };
-  const kept = { status: 'kept', identity, agentId: state.agentId, projectId: state.projectId, agentName: state.agentName };
+  const kept = {
+    status: 'kept',
+    identity,
+    agentId: state.agentId,
+    projectId: state.projectId,
+    agentName: state.agentName,
+  };
   if (live === 'live' || live === 'error') {
     if (projects === undefined) return kept;
     const project = findProject(projects, identity, cwd);
@@ -1558,7 +1690,15 @@ export async function ensureRegistered(input, state, { projects, liveness } = {}
   const reg = await registerSession(sessionId, project ? project.name : identity.name, identity);
   if (reg.status === 'registered') {
     const r = reg.result;
-    return { status: 'registered', identity, project, agentId: r.agentId, projectId: r.projectId, agentName: agentName(sessionId), result: r };
+    return {
+      status: 'registered',
+      identity,
+      project,
+      agentId: r.agentId,
+      projectId: r.projectId,
+      agentName: agentName(sessionId),
+      result: r,
+    };
   }
   // The server no longer knows the stored agent: forget it so later hooks stop heartbeating a dead id.
   if (live === 'unknown') saveState(sessionId, { agentId: null, projectId: null, agentName: null });
@@ -1569,7 +1709,8 @@ export async function ensureRegistered(input, state, { projects, liveness } = {}
  * True when a shell command runs `git commit` (also `git -C <dir> commit`, `git -c k=v commit`, after `&&`,
  * `;` or `cd x &&`); not `git commit-tree` or `git log --grep commit`.
  */
-export const GIT_COMMIT_RE = /(?:^|[\s;&|({`])git(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+commit(?![\w-])/;
+export const GIT_COMMIT_RE =
+  /(?:^|[\s;&|({`])git(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+commit(?![\w-])/;
 
 export function isGitCommit(command) {
   return typeof command === 'string' && GIT_COMMIT_RE.test(command);
@@ -1616,7 +1757,19 @@ export function isGhPrMerge(command) {
 }
 
 // `gh pr merge` options that take a value (the next token), so it is not mistaken for the PR argument.
-const GH_MERGE_VALUE_FLAGS = new Set(['-b', '--body', '-F', '--body-file', '-t', '--subject', '-A', '--author-email', '--match-head-commit', '-R', '--repo']);
+const GH_MERGE_VALUE_FLAGS = new Set([
+  '-b',
+  '--body',
+  '-F',
+  '--body-file',
+  '-t',
+  '--subject',
+  '-A',
+  '--author-email',
+  '--match-head-commit',
+  '-R',
+  '--repo',
+]);
 
 /**
  * The PR argument (number, URL or branch; '' = none), the `-R/--repo` value ('' = none) and whether it only
@@ -1633,7 +1786,12 @@ export function ghPrMergeTarget(command) {
   let repo = known((/(?:-R|--repo)(?:\s+|=)(\S+)/.exec(m[0]) || [])[1]);
   let arg = '';
   let auto = false;
-  const tokens = text.slice(m.index + m[0].length).split(/[;&|\n)`]/)[0].trim().split(/\s+/).filter(Boolean);
+  const tokens = text
+    .slice(m.index + m[0].length)
+    .split(/[;&|\n)`]/)[0]
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (/^\d*[<>&]/.test(t)) break;
@@ -1758,7 +1916,12 @@ const tokenCount = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 
  * or has no such line (tokens unknown). `model` = the `message.model` with the most output tokens (`<synthetic>`
  * ignored; absent when no line names one). Never rejects.
  */
-export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCRIPT_MAX_BYTES, sidechain = false } = {}) {
+export async function transcriptUsage(
+  path,
+  fromIso,
+  toIso,
+  { maxBytes = TRANSCRIPT_MAX_BYTES, sidechain = false } = {},
+) {
   if (!path) return null;
   const windowed = fromIso !== null && fromIso !== undefined;
   const fromMs = windowed ? Date.parse(fromIso) : -Infinity;
@@ -1776,7 +1939,8 @@ export async function transcriptUsage(path, fromIso, toIso, { maxBytes = TRANSCR
       } catch {
         continue;
       }
-      if (!entry || entry.type !== 'assistant' || (entry.isSidechain === true && !sidechain) || !entry.message) continue;
+      if (!entry || entry.type !== 'assistant' || (entry.isSidechain === true && !sidechain) || !entry.message)
+        continue;
       const usage = entry.message.usage;
       if (!usage || typeof usage !== 'object') continue;
       if (windowed) {
@@ -1916,7 +2080,9 @@ export function syncedTransitions(items, detail) {
   for (const item of Array.isArray(items) ? items : []) {
     const title = item && typeof item.title === 'string' ? item.title.trim() : '';
     if (!title) continue;
-    const sub = subtasks.find((s) => s && typeof s.id === 'string' && !used.has(s.id) && String(s.title || '').trim() === title);
+    const sub = subtasks.find(
+      (s) => s && typeof s.id === 'string' && !used.has(s.id) && String(s.title || '').trim() === title,
+    );
     if (!sub) continue;
     used.add(sub.id);
     out.push({ subtaskId: sub.id, status: sub.status, effort: sub.effort ?? null });
@@ -1992,7 +2158,10 @@ export function loadSubtaskTimers(sessionId, state = null, now = Date.now()) {
         unlinkSync(file);
         continue;
       }
-      timers[t.subtaskId] = { startedAt: t.startedAt, ...('seenMeasuredAt' in t ? { seenMeasuredAt: t.seenMeasuredAt } : {}) };
+      timers[t.subtaskId] = {
+        startedAt: t.startedAt,
+        ...('seenMeasuredAt' in t ? { seenMeasuredAt: t.seenMeasuredAt } : {}),
+      };
     } catch {
       // vanished or corrupt
     }
@@ -2008,7 +2177,8 @@ export function loadSubtaskTimers(sessionId, state = null, now = Date.now()) {
  * back to comparing with the local start time.
  */
 export function measuredDuringRun(timer, effort) {
-  const measuredAt = effort && typeof effort === 'object' && typeof effort.measuredAt === 'string' ? effort.measuredAt : null;
+  const measuredAt =
+    effort && typeof effort === 'object' && typeof effort.measuredAt === 'string' ? effort.measuredAt : null;
   if (!measuredAt) return false;
   if (timer && 'seenMeasuredAt' in timer) return measuredAt !== timer.seenMeasuredAt;
   return Date.parse(measuredAt) >= Date.parse(timer && timer.startedAt);
@@ -2035,7 +2205,10 @@ export async function trackSubtaskTransitions(sessionId, transitions, transcript
     const id = tr && typeof tr.subtaskId === 'string' ? tr.subtaskId : '';
     if (!id || subagentOwned.has(id)) continue;
     if (tr.status === 'in_progress') {
-      const seen = 'effort' in tr ? { seenMeasuredAt: (tr.effort && typeof tr.effort.measuredAt === 'string' && tr.effort.measuredAt) || null } : {};
+      const seen =
+        'effort' in tr
+          ? { seenMeasuredAt: (tr.effort && typeof tr.effort.measuredAt === 'string' && tr.effort.measuredAt) || null }
+          : {};
       startTimer(sessionId, id, { startedAt: new Date(now).toISOString(), ...seen });
     } else if (tr.status === 'todo') {
       takeTimer(sessionId, id);

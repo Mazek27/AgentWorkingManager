@@ -26,7 +26,15 @@ function setup() {
   return { services, get };
 }
 
-type Q = { id: string; projectId: string; projectName: string; question: string; status: string; taskKey: string | null; taskTitle: string };
+type Q = {
+  id: string;
+  projectId: string;
+  projectName: string;
+  question: string;
+  status: string;
+  taskKey: string | null;
+  taskTitle: string;
+};
 
 describe('GET /api/questions', () => {
   it('lists questions of all projects with projectName, filtered by status, newest first, bounded by limit', async () => {

@@ -1,22 +1,22 @@
-import { and, desc, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   AGENT_LIVE_WINDOW_MS,
   METRICS_THROUGHPUT_WEEKS_DEFAULT,
   OVERVIEW_GROUPS,
-  OVERVIEW_THROUGHPUT_DAYS,
   OVERVIEW_STATUSES,
-  overviewGroupOf,
+  OVERVIEW_THROUGHPUT_DAYS,
   type Overview,
   type OverviewGroup,
   type OverviewSummary,
   type OverviewTask,
+  overviewGroupOf,
 } from '@awm/shared';
+import { and, desc, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { agents, projects, questions, tasks } from '../db/schema.js';
 import type { VisibleProjects } from './access.js';
-import { computeDailyThroughput, computeThroughput, throughputSpanStart } from './throughput.js';
 import type { ServiceContext } from './context.js';
 import type { MilestonesService } from './milestones.js';
 import { queryTasks } from './task-queries.js';
+import { computeDailyThroughput, computeThroughput, throughputSpanStart } from './throughput.js';
 
 export type OverviewService = ReturnType<typeof createOverviewService>;
 
@@ -25,7 +25,9 @@ export type OverviewService = ReturnType<typeof createOverviewService>;
  * Agents page (current task per agent, orphaned banner) read. Unassigned `blocked` tasks without an open question
  * (most of a busy board) are left out; `counts` still count them.
  */
-export function inOverviewSummary(t: Pick<OverviewTask, 'status' | 'openQuestions' | 'orphaned' | 'assignedAgentId'>): boolean {
+export function inOverviewSummary(
+  t: Pick<OverviewTask, 'status' | 'openQuestions' | 'orphaned' | 'assignedAgentId'>,
+): boolean {
   return t.openQuestions > 0 || t.status !== 'blocked' || t.orphaned || t.assignedAgentId !== null;
 }
 
@@ -79,17 +81,32 @@ export function createOverviewService(ctx: ServiceContext, deps: { milestones: M
     const sees = (projectId: string) => visible === '*' || visible.has(projectId);
     // One read transaction, so agents and tasks come from the same snapshot.
     return db.$client.transaction(() => {
-      const names = new Map(db.select({ id: projects.id, name: projects.name }).from(projects).all().map((p) => [p.id, p.name]));
+      const names = new Map(
+        db
+          .select({ id: projects.id, name: projects.name })
+          .from(projects)
+          .all()
+          .map((p) => [p.id, p.name]),
+      );
 
       const hasOpenQuestion = sql`exists (select 1 from ${questions} where ${questions.taskId} = ${tasks.id} and ${questions.status} = 'open')`;
       const list = queryTasks(
         db,
-        and(isNull(tasks.archivedAt), isNull(tasks.deletedAt), or(inArray(tasks.status, [...OVERVIEW_STATUSES]), hasOpenQuestion)),
+        and(
+          isNull(tasks.archivedAt),
+          isNull(tasks.deletedAt),
+          or(inArray(tasks.status, [...OVERVIEW_STATUSES]), hasOpenQuestion),
+        ),
       );
       const overviewTasks: OverviewTask[] = list
         .filter((task) => sees(task.projectId))
         .map(({ description: _d, ...task }) => ({ ...task, projectName: names.get(task.projectId) ?? '' }))
-        .sort((a, b) => rank(a) - rank(b) || (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0) || (a.id < b.id ? -1 : 1));
+        .sort(
+          (a, b) =>
+            rank(a) - rank(b) ||
+            (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0) ||
+            (a.id < b.id ? -1 : 1),
+        );
 
       const cutoff = new Date(nowMs - AGENT_LIVE_WINDOW_MS).toISOString();
       const assignees = [...new Set(overviewTasks.flatMap((t) => (t.assignedAgentId ? [t.assignedAgentId] : [])))];

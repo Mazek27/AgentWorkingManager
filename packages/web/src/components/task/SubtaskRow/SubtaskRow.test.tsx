@@ -26,7 +26,15 @@ function subtask(over: Partial<Subtask> = {}): Subtask {
 const noop = () => {};
 const row = (s: Subtask, readOnly = false) =>
   renderStatic(
-    <SubtaskRow subtask={s} projectId="p1" project={project} onStatusChange={noop} onRename={noop} onDelete={noop} readOnly={readOnly} />,
+    <SubtaskRow
+      subtask={s}
+      projectId="p1"
+      project={project}
+      onStatusChange={noop}
+      onRename={noop}
+      onDelete={noop}
+      readOnly={readOnly}
+    />,
   );
 
 describe('SubtaskRow', () => {
@@ -48,7 +56,11 @@ describe('SubtaskRow', () => {
 
   it('gives the In progress and Blocked chips a State dot', () => {
     const dot = (status: 'in_progress' | 'blocked', tone: string) =>
-      expect(row(subtask({ status }))).toMatch(new RegExp(`<span aria-hidden="true" class="size-1.5 shrink-0 rounded-full ${tone}"></span>(In progress|Blocked)</span>`));
+      expect(row(subtask({ status }))).toMatch(
+        new RegExp(
+          `<span aria-hidden="true" class="size-1.5 shrink-0 rounded-full ${tone}"></span>(In progress|Blocked)</span>`,
+        ),
+      );
     dot('in_progress', 'bg-accent');
     dot('blocked', 'bg-amber');
   });
@@ -58,18 +70,36 @@ describe('SubtaskRow', () => {
     expect(html).not.toContain('href="https://github.com/o/r/commit/bbbbbbb2222"');
     expect(html).not.toContain('>bbbbbbb</a>');
     expect(html).toContain('data-tip="Status, notes and links (1 file · 2 commits)"');
-    expect(html).toMatch(/aria-expanded="false" aria-controls="sub-s1-details" class="shrink-0 text-xs hover:text-fg text-accent-text"/);
+    expect(html).toMatch(
+      /aria-expanded="false" aria-controls="sub-s1-details" class="shrink-0 text-xs hover:text-fg text-accent-text"/,
+    );
     expect(html).toContain('>Details</button>');
   });
 
   it('counts the note entries in the Details tooltip and marks Details', () => {
     const html = renderStatic(
-      <SubtaskRow subtask={subtask({ files: ['a.ts'] })} projectId="p1" onStatusChange={noop} onRename={noop} onDelete={noop} entryCount={2} />,
+      <SubtaskRow
+        subtask={subtask({ files: ['a.ts'] })}
+        projectId="p1"
+        onStatusChange={noop}
+        onRename={noop}
+        onDelete={noop}
+        entryCount={2}
+      />,
     );
     expect(html).toContain('data-tip="Status, notes and links (2 note entries · 1 file)"');
-    expect(renderStatic(<SubtaskRow subtask={subtask()} projectId="p1" onStatusChange={noop} onRename={noop} onDelete={noop} entryCount={1} />)).toMatch(
-      /class="shrink-0 text-xs hover:text-fg text-accent-text"/,
-    );
+    expect(
+      renderStatic(
+        <SubtaskRow
+          subtask={subtask()}
+          projectId="p1"
+          onStatusChange={noop}
+          onRename={noop}
+          onDelete={noop}
+          entryCount={1}
+        />,
+      ),
+    ).toMatch(/class="shrink-0 text-xs hover:text-fg text-accent-text"/);
   });
 
   it('shows the planned model as a mono chip; none without a model', () => {
@@ -80,14 +110,27 @@ describe('SubtaskRow', () => {
 
   it('shows the measured effort as a mono chip with the token breakdown in its tooltip; none without effort', () => {
     const measuredAt = '2026-10-09T11:55:00.000Z';
-    const html = row(subtask({ effort: { seconds: 754, inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000, measuredAt, agentId: 'a1' } }));
+    const html = row(
+      subtask({
+        effort: {
+          seconds: 754,
+          inputTokens: 30_000,
+          outputTokens: 4_000,
+          cacheReadTokens: 900_000,
+          measuredAt,
+          agentId: 'a1',
+        },
+      }),
+    );
     expect(html).toContain('aria-label="Effort: 12m · 34k"');
     expect(html).toMatch(/<svg[^>]*viewBox="0 0 12 12"[^>]*><\/svg>|<svg[^>]*viewBox="0 0 12 12"/);
     expect(html).toMatch(/12m · 34k<\/span>/);
     expect(html).not.toContain(' tok');
     expect(html).toContain('font-mono');
     // The absolute local time (a tooltip string cannot tick like RelativeTime).
-    expect(html).toContain(`data-tip="Time: 12m (754 s)\nTokens: 30,000 in · 4,000 out · 900,000 cache read\nMeasured ${absoluteTime(measuredAt)}"`);
+    expect(html).toContain(
+      `data-tip="Time: 12m (754 s)\nTokens: 30,000 in · 4,000 out · 900,000 cache read\nMeasured ${absoluteTime(measuredAt)}"`,
+    );
     expect(row(subtask({ effort: { seconds: 45, measuredAt, agentId: null } }))).toContain('>45s</span>');
     expect(row(subtask({ effort: null }))).not.toContain('Effort:');
     expect(row(subtask())).not.toContain('Effort:');
@@ -101,7 +144,13 @@ describe('SubtaskRow', () => {
 
   it('orders the chips model, estimate, effort and shows the tier meter on the model chip', () => {
     const measuredAt = '2026-10-09T11:55:00.000Z';
-    const html = row(subtask({ model: 'sonnet', estimate: 'S', effort: { seconds: 754, measuredAt, agentId: null } } as Partial<Subtask>));
+    const html = row(
+      subtask({
+        model: 'sonnet',
+        estimate: 'S',
+        effort: { seconds: 754, measuredAt, agentId: null },
+      } as Partial<Subtask>),
+    );
     const model = html.indexOf('aria-label="Model: sonnet"');
     const est = html.indexOf('est ');
     const effort = html.indexOf('aria-label="Effort:');
@@ -115,10 +164,20 @@ describe('SubtaskRow', () => {
 
   it('says "ran on <tier>" in amber only when the measured tier differs from the planned one', () => {
     const measuredAt = '2026-10-09T11:55:00.000Z';
-    const other = row(subtask({ model: 'sonnet', effort: { seconds: 754, model: 'claude-opus-4-8', measuredAt, agentId: null } } as Partial<Subtask>));
+    const other = row(
+      subtask({
+        model: 'sonnet',
+        effort: { seconds: 754, model: 'claude-opus-4-8', measuredAt, agentId: null },
+      } as Partial<Subtask>),
+    );
     expect(other).toContain('ran on opus');
     expect(other).toContain('text-amber');
-    const same = row(subtask({ model: 'sonnet', effort: { seconds: 754, model: 'claude-sonnet-4-6', measuredAt, agentId: null } } as Partial<Subtask>));
+    const same = row(
+      subtask({
+        model: 'sonnet',
+        effort: { seconds: 754, model: 'claude-sonnet-4-6', measuredAt, agentId: null },
+      } as Partial<Subtask>),
+    );
     expect(same).not.toContain('ran on');
   });
 

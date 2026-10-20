@@ -9,11 +9,17 @@ import { Button } from '@/components/ui/Button';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
 import { useTick } from '@/hooks/useTick';
-import { DECISION_FILTERS, decisionFilterCounts, visibleDecisions, type DecisionFilter } from '@/lib/projects/decisions';
+import {
+  DECISION_FILTERS,
+  type DecisionFilter,
+  decisionFilterCounts,
+  visibleDecisions,
+} from '@/lib/projects/decisions';
 
 /** Empty-state text of a filter. */
 export function emptyDecisionsText(filter: DecisionFilter, total: number): string {
-  if (total === 0) return 'No decisions yet. Agents propose project-wide decisions with propose_decision; you can record your own.';
+  if (total === 0)
+    return 'No decisions yet. Agents propose project-wide decisions with propose_decision; you can record your own.';
   return filter === 'proposed' ? 'No proposals waiting for a verdict.' : 'No decisions with this status.';
 }
 
@@ -37,7 +43,9 @@ export function DecisionsPanel({ projectId, className }: { projectId: string; cl
       id="decisions"
       title="Decisions"
       className={className}
-      meta={<span className="font-mono text-xs text-muted">{`${all.length} ${all.length === 1 ? 'ADR' : 'ADRs'}`}</span>}
+      meta={
+        <span className="font-mono text-xs text-muted">{`${all.length} ${all.length === 1 ? 'ADR' : 'ADRs'}`}</span>
+      }
       action={
         all.length > 0 ? (
           <SegmentedControl
@@ -51,7 +59,9 @@ export function DecisionsPanel({ projectId, className }: { projectId: string; cl
     >
       {decisions.isPending && <Loading />}
       <MutationError error={decisions.error} />
-      {decisions.data && shown.length === 0 && <p className="text-sm text-muted">{emptyDecisionsText(filter, all.length)}</p>}
+      {decisions.data && shown.length === 0 && (
+        <p className="text-sm text-muted">{emptyDecisionsText(filter, all.length)}</p>
+      )}
       {shown.length > 0 && (
         <ul aria-label="Decisions" className="divide-y divide-divider">
           {shown.map((d) => (

@@ -36,7 +36,10 @@ function bash(command, file, fileArgs) {
     isError = true;
     text = String(err.stderr || err.message);
   }
-  out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: text, is_error: isError }] } });
+  out({
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: id, content: text, is_error: isError }] },
+  });
   return text;
 }
 
@@ -51,10 +54,23 @@ async function success() {
   const taskId = process.env.AWM_TASK_ID;
   const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim();
   writeFileSync(`work-${taskId}.txt`, 'done\n');
-  bash('git add -A && git commit -m "work"', 'sh', ['-c', 'git add -A && git -c user.name=t -c user.email=t@t commit -q -m work']);
+  bash('git add -A && git commit -m "work"', 'sh', [
+    '-c',
+    'git add -A && git -c user.name=t -c user.email=t@t commit -q -m work',
+  ]);
   bash(`git push -u origin ${branch}`, 'git', ['push', '-q', '-u', 'origin', branch]);
-  bash(`gh pr create --base main --title "work [awm:${taskId}]"`, 'gh', ['pr', 'create', '--base', 'main', '--title', `work [awm:${taskId}]`]);
-  await api('PATCH', `/api/tasks/${taskId}`, { status: 'in_review', summary: { changed: 'work', files: [`work-${taskId}.txt`], remaining: '' } });
+  bash(`gh pr create --base main --title "work [awm:${taskId}]"`, 'gh', [
+    'pr',
+    'create',
+    '--base',
+    'main',
+    '--title',
+    `work [awm:${taskId}]`,
+  ]);
+  await api('PATCH', `/api/tasks/${taskId}`, {
+    status: 'in_review',
+    summary: { changed: 'work', files: [`work-${taskId}.txt`], remaining: '' },
+  });
   result('handed off');
 }
 

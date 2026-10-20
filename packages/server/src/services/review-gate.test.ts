@@ -1,6 +1,7 @@
 // Review gate (CONTRACT "Review gate"): the optional `in_review` status a human approves.
+
+import { isTaskClaimableBy, type ServerEvent, SyncSubtasksInput, UpdateSubtaskInput } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SyncSubtasksInput, UpdateSubtaskInput, isTaskClaimableBy, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -48,7 +49,9 @@ describe('review gate: project switch', () => {
     expect(on.reviewRequired).toBe(true);
     expect(svc.projects.update(p.id, { reviewRequired: true }).updatedAt).toBe(on.updatedAt);
     const acts = svc.activity.listForProject(p.id, 10);
-    expect(acts.filter((a) => a.type === 'project.updated').map((a) => a.payload)).toEqual([{ changed: ['reviewRequired'] }]);
+    expect(acts.filter((a) => a.type === 'project.updated').map((a) => a.payload)).toEqual([
+      { changed: ['reviewRequired'] },
+    ]);
     expect(svc.agents.register({ name: 'bob', project: 'demo' }).project.reviewRequired).toBe(true);
   });
 });
@@ -61,7 +64,9 @@ describe('review gate off', () => {
     expect(() => svc.tasks.update(task.id, { status: 'in_review' })).toThrow(ConflictError);
     expect(() => svc.tasks.move(task.id, { status: 'in_review' })).toThrow(offMsg);
     expect(() => svc.tasks.create({ projectId: project.id, title: 'x', status: 'in_review' })).toThrow(offMsg);
-    expect(() => svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'x', status: 'in_review' }] })).toThrow(offMsg);
+    expect(() => svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'x', status: 'in_review' }] })).toThrow(
+      offMsg,
+    );
     const done = svc.tasks.update(task.id, { status: 'done' }, MCP);
     expect(done.status).toBe('done');
   });
@@ -82,7 +87,9 @@ describe('review gate on: agents', () => {
     expect(() => svc.tasks.update(task.id, { status: 'done' }, MCP)).toThrow(msg);
     expect(() => svc.tasks.move(task.id, { status: 'done' }, agent)).toThrow(msg);
     expect(() => svc.tasks.create({ projectId: project.id, title: 'x', status: 'done', agentId }, agent)).toThrow(msg);
-    expect(() => svc.tasks.createMany({ projectId: project.id, agentId, tasks: [{ title: 'x', status: 'done' }] }, agent)).toThrow(msg);
+    expect(() =>
+      svc.tasks.createMany({ projectId: project.id, agentId, tasks: [{ title: 'x', status: 'done' }] }, agent),
+    ).toThrow(msg);
     expect(svc.tasks.mustGet(task.id).status).toBe('in_progress');
   });
 
@@ -90,7 +97,11 @@ describe('review gate on: agents', () => {
     const { agent, agentId, task, dod } = setup();
     const r = svc.tasks.update(
       task.id,
-      { status: 'in_review', summary: { changed: 'Fixed it', files: ['a.ts'], remaining: '' }, dodConfirmed: [dod[0]!.id] },
+      {
+        status: 'in_review',
+        summary: { changed: 'Fixed it', files: ['a.ts'], remaining: '' },
+        dodConfirmed: [dod[0]!.id],
+      },
       agent,
     );
     expect(r.status).toBe('in_review');
@@ -100,10 +111,9 @@ describe('review gate on: agents', () => {
     const changed = svc.tasks.activity(task.id, { limit: 10 }).find((a) => a.type === 'task.status_changed');
     expect(changed?.payload).toEqual({ from: 'in_progress', to: 'in_review', dod: { confirmed: 1, total: 2 } });
     // dodConfirmed on a task in review replaces the confirmed set; the message names in_review.
-    expect(svc.tasks.update(task.id, { dodConfirmed: [dod[1]!.id] }, agent).dodCheck?.items.map((i) => i.confirmed)).toEqual([
-      false,
-      true,
-    ]);
+    expect(
+      svc.tasks.update(task.id, { dodConfirmed: [dod[1]!.id] }, agent).dodCheck?.items.map((i) => i.confirmed),
+    ).toEqual([false, true]);
     const back = svc.tasks.update(task.id, { status: 'in_progress' }, agent);
     expect(back.dodCheck).toBeNull();
     expect(() => svc.tasks.update(task.id, { dodConfirmed: [dod[0]!.id] }, agent)).toThrow(
@@ -124,7 +134,9 @@ describe('review gate on: agents', () => {
     expect(isTaskClaimableBy(listed, bob.agent.id)).toBe(false);
 
     // The agent goes stale: its task in review is not orphaned and gets no task.orphaned row.
-    sqlite.prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?').run(new Date(Date.now() - 3_600_000).toISOString(), agentId);
+    sqlite
+      .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 3_600_000).toISOString(), agentId);
     const swept = svc.agents.sweepStale(15 * 60_000);
     expect(swept.agentIds).toEqual([agentId]);
     expect(swept.taskIds).toEqual([]);
@@ -149,7 +161,7 @@ describe('review gate on: agents', () => {
 });
 
 describe('review gate on: the human', () => {
-  it('approves with done: the agent\'s DoD confirmations carry over unless dodConfirmed is given', () => {
+  it("approves with done: the agent's DoD confirmations carry over unless dodConfirmed is given", () => {
     const { agent, task, dod } = setup();
     svc.tasks.update(task.id, { status: 'in_review', dodConfirmed: [dod[0]!.id] }, agent);
     const done = svc.tasks.update(task.id, { status: 'done' });
@@ -190,7 +202,9 @@ describe('review gate on: the human', () => {
     });
     const msgs = svc.messages.listForProject(project.id);
     expect(msgs[0]).toMatchObject({ fromAgentId: null, toAgentId: agentId });
-    expect(msgs[0]!.text).toBe(`Task #${task.id} "Fix login" was sent back from review: Tests are missing for the \`logout\` path.`);
+    expect(msgs[0]!.text).toBe(
+      `Task #${task.id} "Fix login" was sent back from review: Tests are missing for the \`logout\` path.`,
+    );
     expect(svc.messages.unreadCount(agentId)).toBe(1);
     // message.posted rows have no taskId, so the task's activity ends with these four.
     expect(types(task.id).slice(-4)).toEqual(['task.status_changed', 'note.added', 'comment.added', 'task.returned']);
@@ -210,9 +224,13 @@ describe('review gate on: the human', () => {
 
   it('send back: only a human, only a task in review; an unassigned task gets no message', () => {
     const { project, agent, task } = setup();
-    expect(() => svc.tasks.returnFromReview(task.id, { comment: 'x' })).toThrow('Task is not in review (status: in_progress)');
+    expect(() => svc.tasks.returnFromReview(task.id, { comment: 'x' })).toThrow(
+      'Task is not in review (status: in_progress)',
+    );
     svc.tasks.update(task.id, { status: 'in_review' }, agent);
-    expect(() => svc.tasks.returnFromReview(task.id, { comment: 'x' }, agent)).toThrow('Only a human can send a task back from review');
+    expect(() => svc.tasks.returnFromReview(task.id, { comment: 'x' }, agent)).toThrow(
+      'Only a human can send a task back from review',
+    );
     svc.tasks.update(task.id, { assignedAgentId: null });
     const r = svc.tasks.returnFromReview(task.id, { comment: 'again' });
     expect(r.status).toBe('in_progress');

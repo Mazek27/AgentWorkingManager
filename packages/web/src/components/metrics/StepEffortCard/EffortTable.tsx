@@ -18,10 +18,24 @@ const VALUE_COLUMNS: MetricsColumn<EffortRow>[] = [
 ];
 
 /** One effort table: name · Count · Avg time · Avg in · Avg out · Total (server order). */
-export function EffortTable({ caption, nameHeader, rows }: { caption: string; nameHeader: string; rows: readonly EffortRow[] }) {
+export function EffortTable({
+  caption,
+  nameHeader,
+  rows,
+}: {
+  caption: string;
+  nameHeader: string;
+  rows: readonly EffortRow[];
+}) {
   const columns: MetricsColumn<EffortRow>[] = [
-    { header: nameHeader, cell: (r) => r.label, className: (r) => `max-w-64 truncate ${r.muted ? 'text-muted' : 'font-semibold'}` },
+    {
+      header: nameHeader,
+      cell: (r) => r.label,
+      className: (r) => `max-w-64 truncate ${r.muted ? 'text-muted' : 'font-semibold'}`,
+    },
     ...VALUE_COLUMNS,
   ];
-  return <MetricsTable caption={caption} columns={columns} rows={rows} rowKey={(r) => r.key} className="min-w-[460px]" />;
+  return (
+    <MetricsTable caption={caption} columns={columns} rows={rows} rowKey={(r) => r.key} className="min-w-[460px]" />
+  );
 }

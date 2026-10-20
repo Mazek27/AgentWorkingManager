@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
 import type { User } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { addableUsers, hasActiveOwner } from './access';
 
-const user = (id: string, extra: Partial<User> = {}) => ({ id, name: id, role: 'member', deactivatedAt: null, ...extra }) as User;
+const user = (id: string, extra: Partial<User> = {}) =>
+  ({ id, name: id, role: 'member', deactivatedAt: null, ...extra }) as User;
 
 describe('project access helpers', () => {
   it('an active owner is an active owner member who is not a viewer', () => {

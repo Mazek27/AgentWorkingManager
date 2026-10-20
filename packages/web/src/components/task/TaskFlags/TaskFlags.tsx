@@ -1,10 +1,10 @@
 import type { TaskDetail } from '@/api/queries/taskDetail';
+import { ArchiveIcon, ArrowIcon, WarningIcon } from '@/components/common/BadgeIcons';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import { DodChip } from '@/components/tasks/DodChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
-import { ArchiveIcon, ArrowIcon, WarningIcon } from '@/components/common/BadgeIcons';
-import { StatusBadge } from '@/components/common/StatusBadge';
 import { Badge } from '@/components/ui/Badge';
 
 /**
@@ -25,12 +25,24 @@ export function TaskFlags({ task, now }: { task: TaskDetail; now: number }) {
     <NeedsInputBadge key="needs-input" count={task.openQuestions} />,
     <OrphanedPill key="orphaned" task={task} />,
     done && !task.summary ? (
-      <Badge key="no-handoff" tone="amber" semantic icon={<WarningIcon />} tip="The task was finished without a handoff summary (changed / files / remaining)">
+      <Badge
+        key="no-handoff"
+        tone="amber"
+        semantic
+        icon={<WarningIcon />}
+        tip="The task was finished without a handoff summary (changed / files / remaining)"
+      >
         no handoff
       </Badge>
     ) : null,
     done && openSubtasks > 0 ? (
-      <Badge key="open-subtasks" tone="amber" semantic icon={<WarningIcon />} tip="The task is done but some of its subtasks are not">
+      <Badge
+        key="open-subtasks"
+        tone="amber"
+        semantic
+        icon={<WarningIcon />}
+        tip="The task is done but some of its subtasks are not"
+      >
         {openSubtasks} open {openSubtasks === 1 ? 'subtask' : 'subtasks'}
       </Badge>
     ) : null,
@@ -48,7 +60,12 @@ export function TaskFlags({ task, now }: { task: TaskDetail; now: number }) {
     done ? <DodChip key="dod" check={task.dodCheck} /> : null,
     // Meta
     task.archivedAt ? (
-      <Badge key="archived" tone="neutral" icon={<ArchiveIcon />} tip="Hidden from the task list and from agents; Unarchive (or reopening it) restores it">
+      <Badge
+        key="archived"
+        tone="neutral"
+        icon={<ArchiveIcon />}
+        tip="Hidden from the task list and from agents; Unarchive (or reopening it) restores it"
+      >
         <span>
           Archived <RelativeTime iso={task.archivedAt} now={now} tooltip={false} />
         </span>

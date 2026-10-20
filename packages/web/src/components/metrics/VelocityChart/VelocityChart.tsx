@@ -58,7 +58,15 @@ function PlainVelocity({ buckets }: { buckets: ThroughputWeek[] }) {
  * unfinished week is lighter with a dashed outline. Inline SVG on `currentColor`; the numbers are also in the
  * `aria-label`. `compact` is the smaller variant (shorter, fewer week labels) for the Overview.
  */
-export function VelocityChart({ buckets, compact = false, plain = false }: { buckets: ThroughputWeek[]; compact?: boolean; plain?: boolean }) {
+export function VelocityChart({
+  buckets,
+  compact = false,
+  plain = false,
+}: {
+  buckets: ThroughputWeek[];
+  compact?: boolean;
+  plain?: boolean;
+}) {
   if (plain) return <PlainVelocity buckets={buckets} />;
   const g = barGeometry(buckets, { compact });
   const { width, height, pad } = g.size;
@@ -91,7 +99,16 @@ export function VelocityChart({ buckets, compact = false, plain = false }: { buc
             strokeDasharray={b.partial ? '3 2' : undefined}
           />
         ))}
-        <polyline data-series="average" points={g.average} fill="none" className="text-accent" stroke="currentColor" strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" />
+        <polyline
+          data-series="average"
+          points={g.average}
+          fill="none"
+          className="text-accent"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeDasharray="5 4"
+          strokeLinejoin="round"
+        />
         {g.xLabels.map((l) => (
           <text key={l.x} x={l.x} y={height - 8} fontSize={10} textAnchor="middle" fill="currentColor">
             {l.text}
@@ -112,7 +129,17 @@ export function VelocityChart({ buckets, compact = false, plain = false }: { buc
         {buckets.some((b) => b.partial) && (
           <span className="inline-flex items-center gap-1.5">
             <svg width={12} height={10} viewBox="0 0 12 10" aria-hidden="true" className="text-green">
-              <rect x={0.5} y={0.5} width={11} height={9} rx={2} fill="currentColor" fillOpacity={0.35} stroke="currentColor" strokeDasharray="3 2" />
+              <rect
+                x={0.5}
+                y={0.5}
+                width={11}
+                height={9}
+                rx={2}
+                fill="currentColor"
+                fillOpacity={0.35}
+                stroke="currentColor"
+                strokeDasharray="3 2"
+              />
             </svg>
             Current week (so far)
           </span>

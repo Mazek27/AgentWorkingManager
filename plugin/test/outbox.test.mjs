@@ -1,7 +1,17 @@
 // Hook outbox (queue + replay with the original timestamp), per-repo settings and the agent_id dedupe key.
 // In-process tests call lib.mjs directly; end-to-end tests spawn the hook scripts against a fake AWM server.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -103,7 +113,12 @@ const readLines = (file) =>
     : [];
 const outbox = () => readLines(outboxPath());
 /** Writes queued without the lock: the pending files, oldest first. */
-const pendingFiles = () => (existsSync(awmHome) ? readdirSync(awmHome).filter((n) => /^outbox\.pending\..*\.jsonl$/.test(n)).sort() : []);
+const pendingFiles = () =>
+  existsSync(awmHome)
+    ? readdirSync(awmHome)
+        .filter((n) => /^outbox\.pending\..*\.jsonl$/.test(n))
+        .sort()
+    : [];
 const pending = () => pendingFiles().flatMap((n) => readLines(join(awmHome, n)));
 const failed = () => readLines(outboxFailedPath());
 
@@ -223,7 +238,10 @@ describe('outbox end to end', () => {
   it('a PreToolUse hook (push-gate) never replays the outbox after its run; the next PostToolUse hook does', async () => {
     writeOutbox([entry({ path: '/api/tasks/t1/links', body: { commits: ['abc1234'] } })]);
     writeState('o4', { agentId: 'a1', taskId: 't1' });
-    routes['GET /api/tasks/t1'] = () => [200, { id: 't1', projectId: 'p1', title: 'T', status: 'in_progress', openQuestions: 1, subtasks: [] }];
+    routes['GET /api/tasks/t1'] = () => [
+      200,
+      { id: 't1', projectId: 'p1', title: 'T', status: 'in_progress', openQuestions: 1, subtasks: [] },
+    ];
     routes['POST /api/tasks/t1/links'] = () => [200, {}];
     const gate = await runHook('push-gate.mjs', {
       session_id: 'o4',
@@ -249,7 +267,9 @@ describe('outbox end to end', () => {
     writeFileSync(join(awmHome, 'outbox.lock'), ''); // a fresh lock of another hook process
     routes['POST /api/tasks/t1/links'] = () => [200, {}];
     const res = await runHook('posttool-links.mjs', payload);
-    expect(res.json.hookSpecificOutput.additionalContext).toBe(`AWM: commit ${sha.slice(0, 7)} link queued behind earlier writes.`);
+    expect(res.json.hookSpecificOutput.additionalContext).toBe(
+      `AWM: commit ${sha.slice(0, 7)} link queued behind earlier writes.`,
+    );
     expect(requests).toHaveLength(0);
     expect(outbox().map((e) => e.path)).toEqual(['/api/tasks/t1/notes']);
     expect(pending().map((e) => e.path)).toEqual(['/api/tasks/t1/links']);
@@ -258,9 +278,17 @@ describe('outbox end to end', () => {
   it('todo-sync queues its PUT while down', async () => {
     writeState('o3', { agentId: 'a1', taskId: 't1' });
     const todos = [{ content: 'Step', status: 'in_progress' }];
-    await runHook('todo-sync.mjs', { session_id: 'o3', tool_name: 'TodoWrite', tool_input: { todos } }, { url: DOWN_URL });
+    await runHook(
+      'todo-sync.mjs',
+      { session_id: 'o3', tool_name: 'TodoWrite', tool_input: { todos } },
+      { url: DOWN_URL },
+    );
     expect(outbox()).toEqual([
-      expect.objectContaining({ method: 'PUT', path: '/api/tasks/t1/subtasks/sync', body: { items: [{ title: 'Step', status: 'in_progress' }] } }),
+      expect.objectContaining({
+        method: 'PUT',
+        path: '/api/tasks/t1/subtasks/sync',
+        body: { items: [{ title: 'Step', status: 'in_progress' }] },
+      }),
     ]);
   });
 });
@@ -387,7 +415,9 @@ describe('replayOutbox', () => {
 
     // Only foreign entries left: nothing is sent and a new write of this server goes out directly.
     requests.length = 0;
-    expect(await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' } })).toMatchObject({ status: 'sent' });
+    expect(await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' } })).toMatchObject({
+      status: 'sent',
+    });
     expect(requests.map((r) => r.body.text)).toEqual(['new']);
     expect(outbox().map((e) => e.id)).toEqual([foreignA.id, foreignB.id]);
   });
@@ -401,7 +431,9 @@ describe('replayOutbox', () => {
     // A fresh lock held by someone else: a replay that needed it would return 'partial' and queue the write "behind".
     writeFileSync(join(awmHome, 'outbox.lock'), '');
     expect(await replayOutbox()).toBe('empty');
-    expect(await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' } })).toMatchObject({ status: 'sent' });
+    expect(await sendOrQueue('/api/tasks/t1/notes', { method: 'POST', body: { text: 'new' } })).toMatchObject({
+      status: 'sent',
+    });
     expect(requests.map((r) => r.body.text)).toEqual(['new']);
     expect(readFileSync(outboxPath(), 'utf8')).toBe(before);
     expect(existsSync(join(awmHome, 'outbox.lock'))).toBe(true);
@@ -444,7 +476,8 @@ describe('concurrent append during the rewrite', () => {
     let enqueued;
     routes['POST /api/tasks/t1/notes'] = (body) => {
       // While a is in flight (lock held by the replay), another hook queues a write: the lock wait times out.
-      if (body.text === a.body.text) enqueued = enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'meanwhile' } });
+      if (body.text === a.body.text)
+        enqueued = enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'meanwhile' } });
       return [200, {}];
     };
     expect(await replayOutbox()).toBe('drained');
@@ -463,7 +496,9 @@ describe('concurrent append during the rewrite', () => {
     const child = (i) =>
       new Promise((resolve, reject) => {
         const code = `import(${JSON.stringify(`file://${lib}`)}).then((m) => process.stdout.write(String(m.enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'child ${i}' } }))))`;
-        const p = spawn(process.execPath, ['-e', code], { env: { ...process.env, AWM_HOME: awmHome, AWM_URL: fakeUrl } });
+        const p = spawn(process.execPath, ['-e', code], {
+          env: { ...process.env, AWM_HOME: awmHome, AWM_URL: fakeUrl },
+        });
         let out = '';
         p.stdout.on('data', (d) => (out += d));
         p.on('error', reject);
@@ -484,21 +519,36 @@ describe('concurrent append during the rewrite', () => {
 describe('sendOrQueue', () => {
   it('sends directly with an empty outbox; throws a non-transient 4xx like api()', async () => {
     routes['POST /api/tasks/t1/links'] = () => [200, { ok: true }];
-    expect(await sendOrQueue('/api/tasks/t1/links', { method: 'POST', body: { commits: ['abc1234'] }, agentId: 'a1' })).toEqual({
+    expect(
+      await sendOrQueue('/api/tasks/t1/links', { method: 'POST', body: { commits: ['abc1234'] }, agentId: 'a1' }),
+    ).toEqual({
       status: 'sent',
       result: { ok: true },
     });
     expect(requests[0].headers['x-awm-agent-id']).toBe('a1');
-    await expect(sendOrQueue('/api/tasks/nope/links', { method: 'POST', body: {} })).rejects.toMatchObject({ status: 404 });
+    await expect(sendOrQueue('/api/tasks/nope/links', { method: 'POST', body: {} })).rejects.toMatchObject({
+      status: 404,
+    });
     expect(existsSync(outboxPath())).toBe(false);
   });
 
   it('a 5xx queues the write with ts = now', async () => {
     routes['PATCH /api/subtasks/s1'] = () => [500, { error: 'boom' }];
-    const r = await sendOrQueue('/api/subtasks/s1', { method: 'PATCH', body: { status: 'done' }, agentId: 'a1', sessionId: 's9' });
+    const r = await sendOrQueue('/api/subtasks/s1', {
+      method: 'PATCH',
+      body: { status: 'done' },
+      agentId: 'a1',
+      sessionId: 's9',
+    });
     expect(r).toEqual({ status: 'queued', reason: 'offline' });
     expect(outbox()).toEqual([
-      expect.objectContaining({ method: 'PATCH', path: '/api/subtasks/s1', body: { status: 'done' }, agentId: 'a1', sessionId: 's9' }),
+      expect.objectContaining({
+        method: 'PATCH',
+        path: '/api/subtasks/s1',
+        body: { status: 'done' },
+        agentId: 'a1',
+        sessionId: 's9',
+      }),
     ]);
   });
 
@@ -532,12 +582,17 @@ describe('sendOrQueue', () => {
 
   it('401 queues; a write that cannot be queued rethrows the original error', async () => {
     routes['POST /api/tasks/t1/links'] = () => [401, { error: 'token required' }];
-    expect(await sendOrQueue('/api/tasks/t1/links', { method: 'POST', body: { commits: ['abc1234'] } })).toEqual({ status: 'queued', reason: 'offline' });
+    expect(await sendOrQueue('/api/tasks/t1/links', { method: 'POST', body: { commits: ['abc1234'] } })).toEqual({
+      status: 'queued',
+      reason: 'offline',
+    });
 
     routes['POST /api/tasks/t2/notes'] = () => [503, { error: 'busy' }];
     rmSync(outboxPath());
     const huge = { text: 'x'.repeat(70 * 1024) };
-    await expect(sendOrQueue('/api/tasks/t2/notes', { method: 'POST', body: huge })).rejects.toMatchObject({ status: 503 });
+    await expect(sendOrQueue('/api/tasks/t2/notes', { method: 'POST', body: huge })).rejects.toMatchObject({
+      status: 503,
+    });
     expect(existsSync(outboxPath())).toBe(false);
   });
 
@@ -550,7 +605,11 @@ describe('sendOrQueue', () => {
     await expect(down('/api/agents/a1/heartbeat', 'POST')).rejects.toMatchObject({ status: 500 });
     routes['PUT /api/tasks/t1/notes'] = () => [503, { error: 'busy' }];
     await expect(down('/api/tasks/t1/notes', 'PUT')).rejects.toMatchObject({ status: 503 });
-    expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/subtasks', '/api/agents/a1/heartbeat', '/api/tasks/t1/notes']);
+    expect(requests.map((r) => r.url)).toEqual([
+      '/api/tasks/t1/subtasks',
+      '/api/agents/a1/heartbeat',
+      '/api/tasks/t1/notes',
+    ]);
     expect(outbox()).toHaveLength(1); // no replay, nothing queued
   });
 });

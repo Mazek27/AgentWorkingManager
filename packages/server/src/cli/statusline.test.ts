@@ -4,12 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  STATUSLINE_SCRIPT,
   assertStatusLineScript,
   buildStatusLineCommand,
   inspectStatusLine,
   parseStatusLineMode,
   removeAwmStatusLine,
+  STATUSLINE_SCRIPT,
   upsertAwmStatusLine,
 } from './statusline.js';
 
@@ -40,8 +40,12 @@ describe('buildStatusLineCommand', () => {
   });
 
   it('adds --awm-url with the origin for a non-default MCP URL (quoted when it has special characters)', () => {
-    expect(buildStatusLineCommand('/p', { url: 'http://localhost:4100/mcp' })).toMatch(/--awm-source=init --awm-url=http:\/\/localhost:4100$/);
-    expect(buildStatusLineCommand('/p', { url: 'http://h:4000/a b/mcp/' })).toMatch(/ "--awm-url=http:\/\/h:4000\/a b"$/);
+    expect(buildStatusLineCommand('/p', { url: 'http://localhost:4100/mcp' })).toMatch(
+      /--awm-source=init --awm-url=http:\/\/localhost:4100$/,
+    );
+    expect(buildStatusLineCommand('/p', { url: 'http://h:4000/a b/mcp/' })).toMatch(
+      / "--awm-url=http:\/\/h:4000\/a b"$/,
+    );
     expect(buildStatusLineCommand('/p', {})).not.toContain('--awm-url');
   });
 });
@@ -60,15 +64,44 @@ describe('inspectStatusLine', () => {
   it('classifies none / awm / custom', () => {
     expect(inspectStatusLine({})).toBe('none');
     expect(inspectStatusLine({ statusLine: awmEntry })).toBe('awm');
-    expect(inspectStatusLine({ statusLine: { type: 'command', command: String.raw`node "C:\x\plugin\statusline\awm-status.mjs" --awm-source=init` } })).toBe('awm');
-    expect(inspectStatusLine({ statusLine: { type: 'command', command: '~/.claude/my-statusline.sh' } })).toBe('custom');
-    expect(inspectStatusLine({ statusLine: { type: 'command', command: 'node "/awm/plugin/statusline/awm-status.mjs"' } })).toBe('custom'); // no init marker
+    expect(
+      inspectStatusLine({
+        statusLine: {
+          type: 'command',
+          command: String.raw`node "C:\x\plugin\statusline\awm-status.mjs" --awm-source=init`,
+        },
+      }),
+    ).toBe('awm');
+    expect(inspectStatusLine({ statusLine: { type: 'command', command: '~/.claude/my-statusline.sh' } })).toBe(
+      'custom',
+    );
+    expect(
+      inspectStatusLine({ statusLine: { type: 'command', command: 'node "/awm/plugin/statusline/awm-status.mjs"' } }),
+    ).toBe('custom'); // no init marker
     // the init marker on another script is not ours
-    expect(inspectStatusLine({ statusLine: { type: 'command', command: 'node "/x/plugin/statusline/other.mjs" --awm-source=init' } })).toBe('custom');
-    expect(inspectStatusLine({ statusLine: { type: 'command', command: 'node "/x/my-awm-status.mjs" --awm-source=init' } })).toBe('custom');
+    expect(
+      inspectStatusLine({
+        statusLine: { type: 'command', command: 'node "/x/plugin/statusline/other.mjs" --awm-source=init' },
+      }),
+    ).toBe('custom');
+    expect(
+      inspectStatusLine({ statusLine: { type: 'command', command: 'node "/x/my-awm-status.mjs" --awm-source=init' } }),
+    ).toBe('custom');
     // near-miss markers
-    for (const near of ['--awm-source=initial', '--awm-source=init2', '--awm-source', '-awm-source=init', 'x--awm-source=init', '--awm-source=INIT']) {
-      expect(inspectStatusLine({ statusLine: { type: 'command', command: `node "/x/plugin/statusline/awm-status.mjs" ${near}` } }), near).toBe('custom');
+    for (const near of [
+      '--awm-source=initial',
+      '--awm-source=init2',
+      '--awm-source',
+      '-awm-source=init',
+      'x--awm-source=init',
+      '--awm-source=INIT',
+    ]) {
+      expect(
+        inspectStatusLine({
+          statusLine: { type: 'command', command: `node "/x/plugin/statusline/awm-status.mjs" ${near}` },
+        }),
+        near,
+      ).toBe('custom');
     }
     expect(inspectStatusLine({ statusLine: 'weird' })).toBe('custom');
     expect(inspectStatusLine({ statusLine: { type: 'command' } })).toBe('custom');
@@ -86,7 +119,11 @@ describe('upsertAwmStatusLine', () => {
     expect(upsertAwmStatusLine(created.next, awmCommand)).toEqual({ next: created.next, action: 'unchanged' });
     const moved = upsertAwmStatusLine(created.next, 'node "/other/plugin/statusline/awm-status.mjs" --awm-source=init');
     expect(moved.action).toBe('updated');
-    expect(moved.next.statusLine).toEqual({ type: 'command', command: 'node "/other/plugin/statusline/awm-status.mjs" --awm-source=init', padding: 0 });
+    expect(moved.next.statusLine).toEqual({
+      type: 'command',
+      command: 'node "/other/plugin/statusline/awm-status.mjs" --awm-source=init',
+      padding: 0,
+    });
   });
 
   it('normalises an AWM entry with a foreign padding', () => {

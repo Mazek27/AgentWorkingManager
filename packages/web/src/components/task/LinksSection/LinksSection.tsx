@@ -1,6 +1,6 @@
 import type { Project } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useAddLinks, useUpdateTask } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MutationError } from '@/components/common/MutationError';
 import { LinkList } from '@/components/task/LinkList';
 import { TaskSection } from '@/components/task/TaskSection';
@@ -23,7 +23,9 @@ export function LinksSection({ task, project }: { task: TaskDetail; project?: Pr
         idPrefix="task-files"
         addLabel="Add"
         removing={update.isPending}
-        onRemove={(k, value) => update.mutate({ id: task.id, projectId: task.projectId, patch: removeLinkPatch(task, k, value) })}
+        onRemove={(k, value) =>
+          update.mutate({ id: task.id, projectId: task.projectId, patch: removeLinkPatch(task, k, value) })
+        }
         onAdd={(links) => addLinks.mutateAsync({ taskId: task.id, projectId: task.projectId, ...links })}
       />
       <MutationError error={update.error} />

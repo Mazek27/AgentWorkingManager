@@ -1,9 +1,9 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { METRICS_THROUGHPUT_WEEKS_DEFAULT, type ProjectMetrics } from '@awm/shared';
-import { apiFetch, jsonBody } from '@/api/client';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 import { DERIVED_STALE_MS } from '@/api/staleTime';
-import { metricsSearch, type MetricsRange } from '@/lib/projects/metrics';
+import { type MetricsRange, metricsSearch } from '@/lib/projects/metrics';
 
 /**
  * Derived project metrics (`GET /api/projects/:id/metrics`) for a window; `from` is computed at fetch time, so

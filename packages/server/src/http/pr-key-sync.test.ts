@@ -1,6 +1,6 @@
+import { SyncPrsResultSchema } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SyncPrsResultSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -22,9 +22,20 @@ function setup(handler: (url: string, init: RequestInit) => Response, opts: GitH
     calls.push({ url: String(input), init });
     return handler(String(input), init);
   }) as unknown as typeof fetch;
-  const github = createGitHubClient({ fetch: fetchFn, env: { AWM_GITHUB_TOKEN: 'ghp_x' }, ghToken: async () => null, ...opts });
+  const github = createGitHubClient({
+    fetch: fetchFn,
+    env: { AWM_GITHUB_TOKEN: 'ghp_x' },
+    ghToken: async () => null,
+    ...opts,
+  });
   const services = createServices(opened.db, bus, { github });
-  const app: Hono = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  const app: Hono = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   const request = (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     if (!headers.has('host')) headers.set('host', 'localhost:4000');
@@ -52,7 +63,10 @@ const pull = (number: number, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-async function project(request: ReturnType<typeof setup>['request'], body: Record<string, unknown> = { key: 'AWM', githubRepo: 'octo/demo' }) {
+async function project(
+  request: ReturnType<typeof setup>['request'],
+  body: Record<string, unknown> = { key: 'AWM', githubRepo: 'octo/demo' },
+) {
   const res = await request('/api/projects', json('POST', { name: 'demo' }));
   const p = (await res.json()) as { id: string };
   const patched = await request(`/api/projects/${p.id}`, json('PATCH', body));
@@ -62,7 +76,9 @@ async function project(request: ReturnType<typeof setup>['request'], body: Recor
 
 describe('POST /api/projects/:id/prs/sync', () => {
   it('links PRs by key (unconditional list), returns SyncPrsResult, and a repeat links nothing new', async () => {
-    const { request, calls } = setup(() => jsonRes([pull(7, { head: { ref: 'feat/AWM-1-thing' } })], 200, { etag: '"e1"' }));
+    const { request, calls } = setup(() =>
+      jsonRes([pull(7, { head: { ref: 'feat/AWM-1-thing' } })], 200, { etag: '"e1"' }),
+    );
     const p = await project(request);
     const created = await request('/api/tasks', json('POST', { projectId: p.id, title: 'Task one' }));
     expect(created.status).toBe(201);
@@ -71,11 +87,18 @@ describe('POST /api/projects/:id/prs/sync', () => {
     expect(res.status).toBe(200);
     const body = SyncPrsResultSchema.parse(await res.json());
     expect(body.checked).toBe(1);
-    expect(body.linked.map((l) => [l.taskId, l.url, l.matchedIn])).toEqual([[task.id, 'https://github.com/octo/demo/pull/7', 'branch']]);
-    const detail = (await (await request(`/api/tasks/${task.id}`)).json()) as { prs: string[]; prSources: { source: string }[] };
+    expect(body.linked.map((l) => [l.taskId, l.url, l.matchedIn])).toEqual([
+      [task.id, 'https://github.com/octo/demo/pull/7', 'branch'],
+    ]);
+    const detail = (await (await request(`/api/tasks/${task.id}`)).json()) as {
+      prs: string[];
+      prSources: { source: string }[];
+    };
     expect(detail.prs).toEqual(['https://github.com/octo/demo/pull/7']);
     expect(detail.prSources[0]?.source).toBe('key-match');
-    const again = SyncPrsResultSchema.parse(await (await request(`/api/projects/${p.id}/prs/sync`, json('POST'))).json());
+    const again = SyncPrsResultSchema.parse(
+      await (await request(`/api/projects/${p.id}/prs/sync`, json('POST'))).json(),
+    );
     expect(again.linked).toEqual([]);
     // Manual sync never sends If-None-Match.
     expect(calls.every((c) => !new Headers(c.init.headers).has('if-none-match'))).toBe(true);
@@ -114,7 +137,9 @@ describe('POST /api/projects/:id/prs/sync', () => {
     const p = await project(failing.request);
     expect((await failing.request(`/api/projects/${p.id}/prs/sync`, json('POST'))).status).toBe(502);
     const reset = String(Math.floor(Date.now() / 1000) + 600);
-    const limited = setup(() => jsonRes({ message: 'rate limited' }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }));
+    const limited = setup(() =>
+      jsonRes({ message: 'rate limited' }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset }),
+    );
     const q = await project(limited.request);
     expect((await limited.request(`/api/projects/${q.id}/prs/sync`, json('POST'))).status).toBe(502);
   });
@@ -124,7 +149,8 @@ describe('project prKeyMatch', () => {
   it('defaults on and round-trips through PATCH and GET', async () => {
     const { request } = setup(() => jsonRes([]));
     const p = await project(request);
-    const get = async () => ((await (await request(`/api/projects/${p.id}`)).json()) as { prKeyMatch: boolean }).prKeyMatch;
+    const get = async () =>
+      ((await (await request(`/api/projects/${p.id}`)).json()) as { prKeyMatch: boolean }).prKeyMatch;
     expect(await get()).toBe(true);
     const off = await request(`/api/projects/${p.id}`, json('PATCH', { prKeyMatch: false }));
     expect(off.status).toBe(200);
@@ -156,14 +182,25 @@ describe('POST /api/tasks/:id/links with prSource (plugin)', () => {
   it('writes a plugin source row and pr.linked (title null) next to commits', async () => {
     const { request } = setup(() => jsonRes([]));
     const task = await newTask(request);
-    const res = await request(`/api/tasks/${task.id}/links`, json('POST', { prs: [PR], commits: ['abc1234'], prSource: src }));
+    const res = await request(
+      `/api/tasks/${task.id}/links`,
+      json('POST', { prs: [PR], commits: ['abc1234'], prSource: src }),
+    );
     expect(res.status).toBe(200);
     const d = await detailOf(request, task.id);
     expect(d.prs).toEqual([PR]);
     expect(d.commits).toEqual(['abc1234']);
     expect(d.prSources[0]).toMatchObject({ url: PR, source: 'plugin', matchedKey: 'AWM-1', matchedIn: 'marker' });
     const ev = d.activity.find((a) => a.type === 'pr.linked');
-    expect(ev?.payload).toMatchObject({ url: PR, repo: 'octo/demo', number: 9, title: null, source: 'plugin', matchedKey: 'AWM-1', matchedIn: 'marker' });
+    expect(ev?.payload).toMatchObject({
+      url: PR,
+      repo: 'octo/demo',
+      number: 9,
+      title: null,
+      source: 'plugin',
+      matchedKey: 'AWM-1',
+      matchedIn: 'marker',
+    });
   });
 
   it('writes nothing when the PR is already linked', async () => {
@@ -200,11 +237,17 @@ describe('POST /api/tasks/:id/links with prSource (plugin)', () => {
   it('400 for two PRs, no PR, or a subtaskId', async () => {
     const { request } = setup(() => jsonRes([]));
     const task = await newTask(request);
-    const two = await request(`/api/tasks/${task.id}/links`, json('POST', { prs: [PR, 'https://github.com/octo/demo/pull/10'], prSource: src }));
+    const two = await request(
+      `/api/tasks/${task.id}/links`,
+      json('POST', { prs: [PR, 'https://github.com/octo/demo/pull/10'], prSource: src }),
+    );
     expect(two.status).toBe(400);
     const none = await request(`/api/tasks/${task.id}/links`, json('POST', { commits: ['abc1234'], prSource: src }));
     expect(none.status).toBe(400);
-    const sub = await request(`/api/tasks/${task.id}/links`, json('POST', { subtaskId: 'x', prs: [PR], prSource: src }));
+    const sub = await request(
+      `/api/tasks/${task.id}/links`,
+      json('POST', { subtaskId: 'x', prs: [PR], prSource: src }),
+    );
     expect(sub.status).toBe(400);
   });
 });

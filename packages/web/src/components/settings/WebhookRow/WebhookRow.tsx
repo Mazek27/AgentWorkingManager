@@ -1,16 +1,22 @@
 import type { Webhook } from '@awm/shared';
 import { useDeleteWebhook, useTestWebhook, useUpdateWebhook } from '@/api/queries';
+import { WarningIcon } from '@/components/common/BadgeIcons';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { MutationError } from '@/components/common/MutationError';
+import { DeliveryLog } from '@/components/settings/DeliveryLog';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useTick } from '@/hooks/useTick';
-import { FORMAT_LABELS, WEBHOOK_STATUS_TONES, webhookMetaLine, webhookStatus, webhookStatusLabel } from '@/lib/projects/webhooks';
-import { ConfirmDialog } from '@/components/common/ConfirmDialog';
-import { MutationError } from '@/components/common/MutationError';
-import { Badge } from '@/components/ui/Badge';
-import { WarningIcon } from '@/components/common/BadgeIcons';
-import { Button } from '@/components/ui/Button';
-import { Tip } from '@/components/ui/Tooltip';
-import { DeliveryLog } from '@/components/settings/DeliveryLog';
+import {
+  FORMAT_LABELS,
+  WEBHOOK_STATUS_TONES,
+  webhookMetaLine,
+  webhookStatus,
+  webhookStatusLabel,
+} from '@/lib/projects/webhooks';
 import { RecentDeliveries } from './RecentDeliveries';
 import { TestResult } from './TestResult';
 
@@ -63,7 +69,12 @@ export function WebhookRow({
             {webhookStatusLabel(webhook)}
           </Badge>
         ) : (
-          <Badge tone={WEBHOOK_STATUS_TONES[status]} dot={status === 'delivering' ? 'green' : status === 'disabled' ? 'red' : 'neutral'} semantic tip={webhook.disabledReason}>
+          <Badge
+            tone={WEBHOOK_STATUS_TONES[status]}
+            dot={status === 'delivering' ? 'green' : status === 'disabled' ? 'red' : 'neutral'}
+            semantic
+            tip={webhook.disabledReason}
+          >
             {webhookStatusLabel(webhook)}
           </Badge>
         )}
@@ -82,8 +93,15 @@ export function WebhookRow({
           </Tip>
           <div className="flex flex-wrap items-center gap-2">
             {status === 'disabled' ? (
-              <Tip content="Check the recent deliveries and fix the target first; re-enabling resets the failure counter" wrap>
-                <Button variant="danger" disabled={update.isPending} onClick={() => update.mutate({ id: webhook.id, patch: { enabled: true } })}>
+              <Tip
+                content="Check the recent deliveries and fix the target first; re-enabling resets the failure counter"
+                wrap
+              >
+                <Button
+                  variant="danger"
+                  disabled={update.isPending}
+                  onClick={() => update.mutate({ id: webhook.id, patch: { enabled: true } })}
+                >
                   {update.isPending ? 'Enabling...' : 'Re-enable'}
                 </Button>
               </Tip>

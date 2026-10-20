@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
 import type { DigestNotice, Project, ProjectDigestSettings, Webhook } from '@awm/shared';
 import { DEFAULT_PROJECT_GATES } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { DigestSection } from './DigestSection';
@@ -63,7 +63,12 @@ const saved: ProjectDigestSettings = {
   updatedAt: '2026-10-01T00:00:00.000Z',
 };
 
-const render = (settings: ProjectDigestSettings | null, webhooks: Webhook[], notice: DigestNotice | null = null, editing = true) =>
+const render = (
+  settings: ProjectDigestSettings | null,
+  webhooks: Webhook[],
+  notice: DigestNotice | null = null,
+  editing = true,
+) =>
   renderStatic(<DigestSection project={project} defaultEditing={editing} />, {
     data: [
       [keys.digestSettings('p1'), settings],
@@ -146,7 +151,11 @@ describe('DigestSection', () => {
   });
 
   it('shows the server-kept notice with Dismiss while the digest is off', () => {
-    const notice: DigestNotice = { reason: 'webhook_deleted', webhookName: 'chat', createdAt: '2026-10-12T00:00:00.000Z' };
+    const notice: DigestNotice = {
+      reason: 'webhook_deleted',
+      webhookName: 'chat',
+      createdAt: '2026-10-12T00:00:00.000Z',
+    };
     const html = render(null, [], notice);
     expect(html).toContain('The digest was turned off because its webhook &quot;chat&quot; was deleted.');
     expect(html).toContain('>Dismiss</button>');

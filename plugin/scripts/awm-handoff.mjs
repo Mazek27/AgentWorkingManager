@@ -1,11 +1,20 @@
 #!/usr/bin/env node
+import { headSha, isDirty, openReviewSubtasks, reviewState } from '../hooks/scripts/gates.mjs';
 // Collects what the /awm:awm-handoff skill needs to write a task summary: the task and its activity from AWM, and the
 // git changes since the agent claimed the task. Read-only: no agent needed, nothing is written to AWM or the repo.
 // Exit 0 = done (one JSON line on stdout), 1 = bad usage or input, 2 = server, network or git error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) with the hooks.
-import { UsageError, fetchProject, fetchTask, fetchTaskActivity, parseArgs, runCli } from './lib/cli.mjs';
-import { claimTime, commitsSince, diffFiles, hasHead, linkedCommitsOf, repoRoot, resolveBase, uncommittedFiles } from './lib/git.mjs';
-import { headSha, isDirty, openReviewSubtasks, reviewState } from '../hooks/scripts/gates.mjs';
+import { fetchProject, fetchTask, fetchTaskActivity, parseArgs, runCli, UsageError } from './lib/cli.mjs';
+import {
+  claimTime,
+  commitsSince,
+  diffFiles,
+  hasHead,
+  linkedCommitsOf,
+  repoRoot,
+  resolveBase,
+  uncommittedFiles,
+} from './lib/git.mjs';
 import { buildHandoffDraft } from './lib/handoff.mjs';
 
 const USAGE = 'usage: node awm-handoff.mjs --task <taskId> [--base <ref>] [--cwd <dir>] [--awm-url <url>]';
@@ -32,7 +41,10 @@ function reviewGate(project, task, cwd) {
   } catch {
     sha = null;
   }
-  return { required, state: reviewState(task.gateCheck ? task.gateCheck.review : null, openReviewSubtasks(task), sha, dirty) };
+  return {
+    required,
+    state: reviewState(task.gateCheck ? task.gateCheck.review : null, openReviewSubtasks(task), sha, dirty),
+  };
 }
 
 async function run(argv) {
@@ -50,11 +62,20 @@ async function run(argv) {
   const dod = Array.isArray(project?.definitionOfDone) ? project.definitionOfDone : [];
   const claimedAt = claimTime(task, activity);
   const head = hasHead(top);
-  const base = resolveBase({ cwd: top, argBase: args.base, since: claimedAt, linkedCommits: linkedCommitsOf(task), head });
+  const base = resolveBase({
+    cwd: top,
+    argBase: args.base,
+    since: claimedAt,
+    linkedCommits: linkedCommitsOf(task),
+    head,
+  });
   const diff = diffFiles(top, base.sha, { top });
   const commits = commitsSince(top, base.sha, 50, { top, head });
   const uncommitted = uncommittedFiles(top, { top, head, untracked: diff.untracked });
-  return { ...buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod: dod }), reviewGate: reviewGate(project, task, top) };
+  return {
+    ...buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod: dod }),
+    reviewGate: reviewGate(project, task, top),
+  };
 }
 
 await runCli('awm-handoff', USAGE, run);

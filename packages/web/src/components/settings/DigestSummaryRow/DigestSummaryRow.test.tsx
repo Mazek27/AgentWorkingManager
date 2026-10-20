@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { ProjectDigestSettings } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { DigestSummaryRow } from './DigestSummaryRow';
 
@@ -20,7 +20,9 @@ const settings: ProjectDigestSettings = {
 
 describe('DigestSummaryRow', () => {
   it('shows the schedule in words, the webhook, Edit and Send test', () => {
-    const html = renderStatic(<DigestSummaryRow projectId="p1" settings={settings} editing={false} onToggleEdit={() => {}} />);
+    const html = renderStatic(
+      <DigestSummaryRow projectId="p1" settings={settings} editing={false} onToggleEdit={() => {}} />,
+    );
     expect(html).toContain('Daily 08:00');
     expect(html).toContain('Recipients');
     expect(html).toContain('>chat<');
@@ -29,7 +31,14 @@ describe('DigestSummaryRow', () => {
   });
 
   it('Edit reads Close while the form is open; an unknown cron is shown as is', () => {
-    const html = renderStatic(<DigestSummaryRow projectId="p1" settings={{ ...settings, cron: '*/5 * * * *' }} editing onToggleEdit={() => {}} />);
+    const html = renderStatic(
+      <DigestSummaryRow
+        projectId="p1"
+        settings={{ ...settings, cron: '*/5 * * * *' }}
+        editing
+        onToggleEdit={() => {}}
+      />,
+    );
     expect(html).toContain('>Close</button>');
     expect(html).toContain('*/5 * * * *');
   });
@@ -39,7 +48,14 @@ describe('DigestSummaryRow', () => {
       { kind: 'webhook' as const, id: 'w1', name: 'chat' },
       { kind: 'user' as const, id: 'u1', name: 'Ann' },
     ];
-    const html = renderStatic(<DigestSummaryRow projectId="p1" settings={{ ...settings, recipients }} editing={false} onToggleEdit={() => {}} />);
+    const html = renderStatic(
+      <DigestSummaryRow
+        projectId="p1"
+        settings={{ ...settings, recipients }}
+        editing={false}
+        onToggleEdit={() => {}}
+      />,
+    );
     expect(html).toContain('>Recipients<');
     expect(html).toContain('aria-label="Digest recipients"');
     expect(html).toContain('>chat<');
@@ -48,7 +64,9 @@ describe('DigestSummaryRow', () => {
   });
 
   it('falls back to the webhook name without recipients', () => {
-    const html = renderStatic(<DigestSummaryRow projectId="p1" settings={settings} editing={false} onToggleEdit={() => {}} />);
+    const html = renderStatic(
+      <DigestSummaryRow projectId="p1" settings={settings} editing={false} onToggleEdit={() => {}} />,
+    );
     expect(html.match(/<li/g)).toHaveLength(1);
   });
 });

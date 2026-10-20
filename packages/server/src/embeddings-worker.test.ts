@@ -2,8 +2,8 @@ import type { ServerEvent } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startEmbeddingsWorker } from './embeddings-worker.js';
 import type { EventListener } from './events.js';
-import { Backoff, type EmbedMode } from './services/embeddings-client.js';
 import type { EmbeddingsStatus } from './services/embeddings.js';
+import { Backoff, type EmbedMode } from './services/embeddings-client.js';
 
 /** Fake embeddings service: `queue` docs are settled `batch` at a time; `up` drives probe / runOnce. */
 class FakeEmbeddings {

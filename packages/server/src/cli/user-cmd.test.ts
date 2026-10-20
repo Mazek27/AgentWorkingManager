@@ -74,8 +74,12 @@ describe('awm user grant / revoke / access', () => {
       return { lines: [], exitCode: 0 };
     });
 
-    expect(runServicesCommand(db, (s) => userGrant(s, 'ola', 'shop', 'member')).lines).toEqual(['granted Ola member on Shop']);
-    expect(runServicesCommand(db, (s) => userGrant(s, 'Ola', 'Shop', 'owner')).lines).toEqual(['granted Ola owner on Shop']);
+    expect(runServicesCommand(db, (s) => userGrant(s, 'ola', 'shop', 'member')).lines).toEqual([
+      'granted Ola member on Shop',
+    ]);
+    expect(runServicesCommand(db, (s) => userGrant(s, 'Ola', 'Shop', 'owner')).lines).toEqual([
+      'granted Ola owner on Shop',
+    ]);
     runServicesCommand(db, (s) => userGrant(s, 'Ewa', 'Shop', 'member'));
     expect(runServicesCommand(db, (s) => userAccess(s, 'Shop')).lines).toEqual([
       'Shop: open',
@@ -91,7 +95,10 @@ describe('awm user grant / revoke / access', () => {
     expect(demote.exitCode).toBe(1);
 
     expect(runServicesCommand(db, (s) => userRevoke(s, 'Ewa', 'Shop')).lines).toEqual(['revoked Ewa from Shop']);
-    expect(runServicesCommand(db, (s) => userAccess(s, 'Shop', 'open')).lines).toEqual(['Shop: open', 'Ola\towner\tmember']);
+    expect(runServicesCommand(db, (s) => userAccess(s, 'Shop', 'open')).lines).toEqual([
+      'Shop: open',
+      'Ola\towner\tmember',
+    ]);
   });
 
   it('unknown project / user exit 1; bad role / visibility throw', () => {
@@ -137,10 +144,14 @@ describe('awm user grant / revoke / access', () => {
 describe('awm user email', () => {
   it('add --email, set, clear and list', () => {
     const db = dbFile();
-    expect(runUserCommand(db, (u) => userAdd(u, 'Ola', 'member', 'http://x', 'Ola@Example.com')).lines[0]).toBe('added Ola (member) <ola@example.com>');
+    expect(runUserCommand(db, (u) => userAdd(u, 'Ola', 'member', 'http://x', 'Ola@Example.com')).lines[0]).toBe(
+      'added Ola (member) <ola@example.com>',
+    );
     expect(runUserCommand(db, (u) => userAdd(u, 'Bob', 'member', 'http://x', 'nope')).exitCode).toBe(2);
     expect(runUserCommand(db, (u) => userList(u)).lines[0]).toContain('ola@example.com');
-    expect(runUserCommand(db, (u) => userSetEmail(u, 'ola', 'new@example.com')).lines).toEqual(['Ola email: new@example.com']);
+    expect(runUserCommand(db, (u) => userSetEmail(u, 'ola', 'new@example.com')).lines).toEqual([
+      'Ola email: new@example.com',
+    ]);
     expect(runUserCommand(db, (u) => userSetEmail(u, 'Ola', 'bad')).exitCode).toBe(2);
     expect(runUserCommand(db, (u) => userSetEmail(u, 'Ola', 'none')).lines).toEqual(['Ola has no email']);
     expect(runUserCommand(db, (u) => userSetEmail(u, 'ghost', 'a@b.pl')).exitCode).toBe(1);

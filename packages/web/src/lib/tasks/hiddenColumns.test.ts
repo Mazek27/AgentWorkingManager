@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenColumnsKey, readHiddenColumns, writeHiddenColumns, type ColumnStorage } from './hiddenColumns';
+import { type ColumnStorage, hiddenColumnsKey, readHiddenColumns, writeHiddenColumns } from './hiddenColumns';
 
 const fake = (initial: Record<string, string> = {}): ColumnStorage & { data: Record<string, string> } => {
   const data = { ...initial };

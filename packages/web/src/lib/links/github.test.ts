@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
 import { formatGithubRef } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import {
-  GITHUB_SETUP_HINT,
   externalRefChip,
   externalRefLabel,
   externalRefUrl,
+  GITHUB_SETUP_HINT,
   githubUnavailableReason,
   importResultText,
   labelsParam,
@@ -36,7 +36,8 @@ describe('parseRepoInput', () => {
   });
 
   it('rejects anything else', () => {
-    for (const bad of ['', 'octo', 'octo/demo/x', 'https://gitlab.com/o/r', 'o r/x']) expect(parseRepoInput(bad)).toBeNull();
+    for (const bad of ['', 'octo', 'octo/demo/x', 'https://gitlab.com/o/r', 'o r/x'])
+      expect(parseRepoInput(bad)).toBeNull();
   });
 });
 
@@ -47,7 +48,9 @@ describe('other helpers', () => {
   });
 
   it('importResultText', () => {
-    expect(importResultText({ created: [{ number: 1, taskId: 'a' }], skipped: [], errors: [] })).toBe('Imported 1, skipped 0');
+    expect(importResultText({ created: [{ number: 1, taskId: 'a' }], skipped: [], errors: [] })).toBe(
+      'Imported 1, skipped 0',
+    );
     expect(
       importResultText({
         created: [],
@@ -63,7 +66,11 @@ describe('other helpers', () => {
   it('githubUnavailableReason', () => {
     expect(githubUnavailableReason(undefined)).toBeNull();
     expect(githubUnavailableReason({ enabled: true, configured: true, tokenSource: 'env', reason: null })).toBeNull();
-    expect(githubUnavailableReason({ enabled: true, configured: false, tokenSource: null, reason: 'x' })).toBe(GITHUB_SETUP_HINT);
-    expect(githubUnavailableReason({ enabled: false, configured: false, tokenSource: null, reason: 'off' })).toBe('off');
+    expect(githubUnavailableReason({ enabled: true, configured: false, tokenSource: null, reason: 'x' })).toBe(
+      GITHUB_SETUP_HINT,
+    );
+    expect(githubUnavailableReason({ enabled: false, configured: false, tokenSource: null, reason: 'off' })).toBe(
+      'off',
+    );
   });
 });

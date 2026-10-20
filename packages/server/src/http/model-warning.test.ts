@@ -14,7 +14,13 @@ beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus);
-  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  app = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   close = () => sqlite.close();
 });
 
@@ -39,14 +45,21 @@ describe('REST modelWarning (CONTRACT "Subtask model")', () => {
     });
     expect(t.status).toBe(201);
     expect(t.body.modelWarning).toContain('2 subtask(s) have no model (opus|sonnet|haiku): plain; sized.');
-    const all = await req('/api/tasks', 'POST', { projectId: p.id, title: 'U', subtasks: [{ title: 'a', model: 'opus' }] });
+    const all = await req('/api/tasks', 'POST', {
+      projectId: p.id,
+      title: 'U',
+      subtasks: [{ title: 'a', model: 'opus' }],
+    });
     expect(Object.keys(all.body)).not.toContain('modelWarning');
   });
 
   it('POST /api/projects/:id/tasks/bulk carries modelWarning', async () => {
     const p = services.projects.create({ name: 'demo' });
     const bulk = await req(`/api/projects/${p.id}/tasks/bulk`, 'POST', {
-      tasks: [{ title: 'A', subtasks: ['x'] }, { title: 'B', subtasks: [{ title: 'y', model: 'sonnet' }] }],
+      tasks: [
+        { title: 'A', subtasks: ['x'] },
+        { title: 'B', subtasks: [{ title: 'y', model: 'sonnet' }] },
+      ],
     });
     expect(bulk.status).toBe(201);
     expect(bulk.body.modelWarning).toContain('1 subtask(s) have no model');

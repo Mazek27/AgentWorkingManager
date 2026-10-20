@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bumpCounterValue, compareCounterValues, formatCounterValue, inferCounterShape, parseCounterValue } from './index.js';
+import {
+  bumpCounterValue,
+  compareCounterValues,
+  formatCounterValue,
+  inferCounterShape,
+  parseCounterValue,
+} from './index.js';
 
 describe('counter helpers', () => {
   it('parses by kind', () => {

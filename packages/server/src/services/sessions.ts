@@ -1,4 +1,4 @@
-import { TIMELINE_SESSION_TASKS_MAX, type ActivityType } from '@awm/shared';
+import { type ActivityType, TIMELINE_SESSION_TASKS_MAX } from '@awm/shared';
 
 /** One activity row as the session builder needs it. */
 export interface SessionRow {
@@ -103,8 +103,10 @@ export function buildSessions(rows: readonly SessionRow[], opts: SessionOptions)
   };
   const endSession = (s: State, end?: number) => {
     if (!s.cur) return;
-    if (s.cur.segments.length === 0) s.cur.segments.push({ taskId: null, start: s.cur.start, eventCount: s.cur.eventCount });
-    if (end !== undefined && end > s.cur.end && end - s.cur.end <= gapMs) s.cur.end = Math.max(s.cur.end, Math.min(end, now));
+    if (s.cur.segments.length === 0)
+      s.cur.segments.push({ taskId: null, start: s.cur.start, eventCount: s.cur.eventCount });
+    if (end !== undefined && end > s.cur.end && end - s.cur.end <= gapMs)
+      s.cur.end = Math.max(s.cur.end, Math.min(end, now));
     s.sessions.push(s.cur);
     s.cur = null;
   };

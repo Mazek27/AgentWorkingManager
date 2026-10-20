@@ -1,7 +1,7 @@
-import type { ComponentProps, ReactNode } from 'react';
 import { cva } from 'class-variance-authority';
-import { cn } from '@/lib/utils';
+import type { ComponentProps, ReactNode } from 'react';
 import { Tip } from '@/components/ui/Tooltip';
+import { cn } from '@/lib/utils';
 
 /**
  * A round count (sidebar, mobile top bar, project tabs): 18px tall, mono 11px 700, never a word, only a number.

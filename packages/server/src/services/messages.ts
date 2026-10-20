@@ -1,17 +1,17 @@
-import { and, count, desc, eq, gt, lt, notInArray, sql } from 'drizzle-orm';
-import { z } from 'zod';
 import {
-  MESSAGE_RETENTION,
-  READ_MESSAGES_DEFAULT_LIMIT,
   type InboxSummary,
   type MarkMessagesReadInput,
   type MarkMessagesReadResult,
+  MESSAGE_RETENTION,
   type Message,
   type MessageBrief,
   type PostMessageInput,
+  READ_MESSAGES_DEFAULT_LIMIT,
   type ReadMessagesInput,
   type ReadMessagesResult,
 } from '@awm/shared';
+import { and, count, desc, eq, gt, lt, notInArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { messageCursors, messages } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -192,9 +192,7 @@ export function createMessagesService(
         const floor = cursor?.m === 'u' && cursor.f !== undefined ? cursor.f : cursorOf(db, agent.id);
         const where = and(
           visibleTo(agent),
-          input.since
-            ? gt(messages.createdAt, new Date(input.since).toISOString())
-            : gt(messages.seq, floor),
+          input.since ? gt(messages.createdAt, new Date(input.since).toISOString()) : gt(messages.seq, floor),
           cursor ? lt(messages.seq, cursor.b) : undefined,
         );
         const total = db.select({ n: count() }).from(messages).where(where).get()?.n ?? 0;
@@ -215,9 +213,7 @@ export function createMessagesService(
           // A page-mode walk carries its floor on every later page (the read cursor has already moved past it).
           const keepFloor = input.markRead === 'page' || (cursor?.m === 'u' && cursor.f !== undefined);
           nextCursor = encodeMessageCursor(
-            mode === 'u'
-              ? { m: 'u', b: oldest, t: top, ...(keepFloor ? { f: floor } : {}) }
-              : { m: 's', b: oldest },
+            mode === 'u' ? { m: 'u', b: oldest, t: top, ...(keepFloor ? { f: floor } : {}) } : { m: 's', b: oldest },
           );
         }
         if (mode === 'u' && top !== undefined && (nextCursor === null || input.markRead)) {

@@ -1,11 +1,17 @@
-import { describe, expect, it } from 'vitest';
 import type { WorkerPhase } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { WorkerPhaseChip } from './WorkerPhaseChip';
 
 const NOW = Date.parse('2026-10-13T12:00:00.000Z');
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
-const run = (phase: WorkerPhase, over = {}) => ({ phase, phaseAt: ago(3), lastOutputAt: ago(1), outcome: null, ...over });
+const run = (phase: WorkerPhase, over = {}) => ({
+  phase,
+  phaseAt: ago(3),
+  lastOutputAt: ago(1),
+  outcome: null,
+  ...over,
+});
 
 describe('WorkerPhaseChip', () => {
   it('shows the phase and the time in it; only the dot pulses while the run is live', () => {

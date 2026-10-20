@@ -1,8 +1,16 @@
 import type { PrStatus } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
-import { cn } from '@/lib/utils';
 import { useTick } from '@/hooks/useTick';
-import { PR_CHECKS_TEXT, PR_CHECKS_TONE, PR_STATE_DOT, PR_STATE_TONE, prStatusCaption, prStatusTip, prStatusUnknown } from '@/lib/links/prStatus';
+import {
+  PR_CHECKS_TEXT,
+  PR_CHECKS_TONE,
+  PR_STATE_DOT,
+  PR_STATE_TONE,
+  prStatusCaption,
+  prStatusTip,
+  prStatusUnknown,
+} from '@/lib/links/prStatus';
+import { cn } from '@/lib/utils';
 
 /**
  * State of one linked pull request (CONTRACT "PR status"): `open` green, `draft` grey, `merged` purple, `closed` red,
@@ -14,7 +22,14 @@ export function PrStatusChip({ status }: { status: PrStatus }) {
   const tip = prStatusTip(status, now);
   if (prStatusUnknown(status)) {
     return (
-      <Badge tone="neutral" mono ring className="text-muted" tip={tip} aria-label={`PR #${status.number} status unknown`}>
+      <Badge
+        tone="neutral"
+        mono
+        ring
+        className="text-muted"
+        tip={tip}
+        aria-label={`PR #${status.number} status unknown`}
+      >
         unknown
       </Badge>
     );

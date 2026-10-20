@@ -1,7 +1,7 @@
 import {
+  type ActivityType,
   FORECAST_MIN_DATA_DAYS,
   FORECAST_VELOCITY_DAYS,
-  type ActivityType,
   type MilestoneForecast,
   type MilestoneForecastPoint,
   type MilestoneRisk,
@@ -33,7 +33,8 @@ export interface ForecastInput {
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const endOfDay = (date: string) => Date.parse(`${date}T23:59:59.999Z`);
 const addDays = (date: string, n: number) => dayOf(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS);
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
 interface Track {
   /** ms the task counts as part of the milestone */
@@ -85,7 +86,11 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
       else if (r.type === 'task.status_changed' && typeof r.payload.to === 'string') {
         if (firstFrom === undefined && typeof r.payload.from === 'string') firstFrom = r.payload.from;
         changes.push({ at, done: r.payload.to === 'done' });
-      } else if (r.type === 'task.updated' && Array.isArray(r.payload.changed) && r.payload.changed.includes('milestoneId')) {
+      } else if (
+        r.type === 'task.updated' &&
+        Array.isArray(r.payload.changed) &&
+        r.payload.changed.includes('milestoneId')
+      ) {
         const move = r.payload.milestoneId;
         if (move !== null && typeof move === 'object') {
           // `{from, to}` (milestone ids or null): joining starts the count, leaving ends it. A first row that
@@ -143,7 +148,13 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
 
   const open = nowCounts.open;
   const etaDate =
-    open === 0 ? (nowCounts.total > 0 ? today : null) : velocityPerDay > 0 ? addDays(today, Math.ceil(open / velocityPerDay)) : null;
+    open === 0
+      ? nowCounts.total > 0
+        ? today
+        : null
+      : velocityPerDay > 0
+        ? addDays(today, Math.ceil(open / velocityPerDay))
+        : null;
 
   const due = milestone.dueDate;
   let risk: MilestoneRisk = 'ok';
@@ -159,7 +170,13 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
   }
 
   const first = points[0]!;
-  const ideal = due && due >= first.date ? [{ date: first.date, open: first.open }, { date: due, open: 0 }] : null;
+  const ideal =
+    due && due >= first.date
+      ? [
+          { date: first.date, open: first.open },
+          { date: due, open: 0 },
+        ]
+      : null;
 
   return {
     milestoneId: milestone.id,

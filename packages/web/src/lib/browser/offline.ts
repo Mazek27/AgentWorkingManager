@@ -15,11 +15,15 @@ export interface OfflineState {
 export const ONLINE: OfflineState = { offline: false, since: null };
 
 /** The next state after a response (`header` = its X-AWM-Offline value, null for a fresh one) or a network error. */
-export function nextOfflineState(state: OfflineState, event: { kind: 'response'; header: string | null } | { kind: 'networkError' }): OfflineState {
+export function nextOfflineState(
+  state: OfflineState,
+  event: { kind: 'response'; header: string | null } | { kind: 'networkError' },
+): OfflineState {
   if (event.kind === 'networkError') return state.offline ? state : { offline: true, since: null };
   if (event.header === null) return state.offline ? ONLINE : state;
   const at = event.header && !Number.isNaN(Date.parse(event.header)) ? event.header : null;
-  const since = state.since && at ? (Date.parse(state.since) <= Date.parse(at) ? state.since : at) : (state.since ?? at);
+  const since =
+    state.since && at ? (Date.parse(state.since) <= Date.parse(at) ? state.since : at) : (state.since ?? at);
   return state.offline && state.since === since ? state : { offline: true, since };
 }
 

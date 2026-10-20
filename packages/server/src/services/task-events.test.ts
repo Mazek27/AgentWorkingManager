@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createContext } from './context.js';
@@ -8,16 +8,21 @@ import { emitTaskChanged, mergeTaskChanged } from './task-events.js';
 
 const P = 'p1';
 const T = 't1';
-const ev = (extra: Partial<ServerEvent> = {}): ServerEvent => ({ type: 'task.changed', projectId: P, taskId: T, ...extra });
+const ev = (extra: Partial<ServerEvent> = {}): ServerEvent => ({
+  type: 'task.changed',
+  projectId: P,
+  taskId: T,
+  ...extra,
+});
 
 describe('mergeTaskChanged', () => {
   it('keeps the latest status and the status before the first move', () => {
     expect(mergeTaskChanged(ev({ status: 'todo' }), ev({ status: 'in_progress', from: 'todo' }))).toEqual(
       ev({ status: 'in_progress', from: 'todo' }),
     );
-    expect(mergeTaskChanged(ev({ status: 'in_progress', from: 'todo' }), ev({ status: 'done', from: 'in_progress' }))).toEqual(
-      ev({ status: 'done', from: 'todo' }),
-    );
+    expect(
+      mergeTaskChanged(ev({ status: 'in_progress', from: 'todo' }), ev({ status: 'done', from: 'in_progress' })),
+    ).toEqual(ev({ status: 'done', from: 'todo' }));
     expect(mergeTaskChanged(ev({ status: 'in_progress', from: 'todo' }), ev({ status: 'in_progress' }))).toEqual(
       ev({ status: 'in_progress', from: 'todo' }),
     );
@@ -30,7 +35,9 @@ describe('mergeTaskChanged', () => {
   });
 
   it('drops from when the task ends where it started', () => {
-    expect(mergeTaskChanged(ev({ status: 'done', from: 'todo' }), ev({ status: 'todo', from: 'done' }))).toEqual(ev({ status: 'todo' }));
+    expect(mergeTaskChanged(ev({ status: 'done', from: 'todo' }), ev({ status: 'todo', from: 'done' }))).toEqual(
+      ev({ status: 'todo' }),
+    );
   });
 
   it('is unknown (no status, no from) when either one is unknown', () => {
@@ -68,7 +75,11 @@ describe('task.changed status in services', () => {
       ctx.emit(ev({ status: 'in_progress', from: 'todo' }));
       ctx.emit(ev({ taskId: 't2' }));
     });
-    expect(events).toEqual([ev({ status: 'in_progress', from: 'todo' }), { type: 'agent.changed', projectId: P }, ev({ taskId: 't2' })]);
+    expect(events).toEqual([
+      ev({ status: 'in_progress', from: 'todo' }),
+      { type: 'agent.changed', projectId: P },
+      ev({ taskId: 't2' }),
+    ]);
   });
 
   it('emitTaskChanged reads the status from the row; none for a missing row', () => {
@@ -90,7 +101,9 @@ describe('task.changed status in services', () => {
     events.length = 0;
     svc.subtasks.update(task.subtasks[0]!.id, { status: 'in_progress' }, { agentId: agent.id });
     expect(svc.tasks.mustGet(task.id).status).toBe('in_progress');
-    expect(taskChanged()).toEqual([{ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'in_progress', from: 'todo' }]);
+    expect(taskChanged()).toEqual([
+      { type: 'task.changed', projectId: project.id, taskId: task.id, status: 'in_progress', from: 'todo' },
+    ]);
   });
 
   it('pause / resume of an agent carries the status of each open task', () => {

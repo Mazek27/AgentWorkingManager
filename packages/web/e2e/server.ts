@@ -62,8 +62,23 @@ export async function startServer(): Promise<TestServer> {
   const start = async (): Promise<void> => {
     proc = spawn(
       process.execPath,
-      [CLI, 'serve', '--host', '127.0.0.1', '--port', String(port), '--token', token, '--db', join(home, 'awm.db'), '--no-push'],
-      { env: { ...process.env, HOME: home, AWM_HOME: home, AWM_AUTH: '', AWM_TOKEN: '', AWM_TOKEN_LOOPBACK: '1' }, stdio: 'ignore' },
+      [
+        CLI,
+        'serve',
+        '--host',
+        '127.0.0.1',
+        '--port',
+        String(port),
+        '--token',
+        token,
+        '--db',
+        join(home, 'awm.db'),
+        '--no-push',
+      ],
+      {
+        env: { ...process.env, HOME: home, AWM_HOME: home, AWM_AUTH: '', AWM_TOKEN: '', AWM_TOKEN_LOOPBACK: '1' },
+        stdio: 'ignore',
+      },
     );
     await waitHealthy(baseURL, proc);
   };

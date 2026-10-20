@@ -2,17 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   AGENT_FILTERS,
   agentInitials,
-  metricsAgentState,
   agentRowState,
-  agentsSummary,
   filterAgents,
   filterCounts,
   groupByProject,
   lastActiveAt,
+  metricsAgentState,
   sessionDuration,
+  sessionDurationMs,
   sortAgentRows,
   staleLast,
-  sessionDurationMs,
 } from './agents';
 
 describe('agentInitials', () => {
@@ -31,7 +30,11 @@ const NOW = Date.parse('2026-10-08T12:00:00Z');
 const MIN = 60_000;
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
 
-const agent = (name: string, seenAgo: number, extra: Partial<{ staleAt: string | null; registeredAt: string; projectId: string }> = {}) => ({
+const agent = (
+  name: string,
+  seenAgo: number,
+  extra: Partial<{ staleAt: string | null; registeredAt: string; projectId: string }> = {},
+) => ({
   id: `id-${name}`,
   name,
   projectId: 'p1',
@@ -144,7 +147,10 @@ describe('staleLast', () => {
 });
 
 describe('sortAgentRows', () => {
-  const row = (name: string, state: 'waiting' | 'live' | 'idle' | 'stale', lastSeenAt: string) => ({ state, agent: { name, lastSeenAt } });
+  const row = (name: string, state: 'waiting' | 'live' | 'idle' | 'stale', lastSeenAt: string) => ({
+    state,
+    agent: { name, lastSeenAt },
+  });
   it('orders waiting, live, idle, stale; newest seen first, then by name', () => {
     const rows = [
       row('z', 'stale', '2026-10-08T12:00:00Z'),

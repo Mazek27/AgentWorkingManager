@@ -1,13 +1,13 @@
-import { describe, expect, it } from 'vitest';
 import type { WebhookEnvelope } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import {
-  DISCORD_CONTENT_MAX,
-  NTFY_DIGEST_MAX,
-  SLACK_DIGEST_MAX,
   asciiHeader,
   clipEscaped,
+  DISCORD_CONTENT_MAX,
   detailText,
+  NTFY_DIGEST_MAX,
   renderBody,
+  SLACK_DIGEST_MAX,
   slackEscape,
   slackMarkdown,
   summaryLine,
@@ -30,22 +30,40 @@ const env = (over: Partial<WebhookEnvelope> = {}): WebhookEnvelope => ({
 describe('summaryLine', () => {
   it('describes status changes, subtasks, UI changes and pings', () => {
     expect(summaryLine(env())).toBe('awm: claude-code task "Fix login" in_progress → done');
-    expect(summaryLine(env({ agent: null, event: 'note.added', data: { text: 'hi' } }))).toBe('awm: UI added a note to task "Fix login"');
+    expect(summaryLine(env({ agent: null, event: 'note.added', data: { text: 'hi' } }))).toBe(
+      'awm: UI added a note to task "Fix login"',
+    );
     expect(
-      summaryLine(env({ event: 'subtask.status_changed', subtask: { id: 's1', title: 'Write tests', status: 'blocked' }, data: { from: 'todo', to: 'blocked' } })),
+      summaryLine(
+        env({
+          event: 'subtask.status_changed',
+          subtask: { id: 's1', title: 'Write tests', status: 'blocked' },
+          data: { from: 'todo', to: 'blocked' },
+        }),
+      ),
     ).toBe('awm: claude-code subtask "Write tests" of "Fix login" todo → blocked');
-    expect(summaryLine(env({ event: 'ping', task: null, agent: null, data: { message: 'AWM test' } }))).toBe('awm: AWM test message');
+    expect(summaryLine(env({ event: 'ping', task: null, agent: null, data: { message: 'AWM test' } }))).toBe(
+      'awm: AWM test message',
+    );
     expect(summaryLine(env({ event: 'document.attached', data: { name: 'spec.md', version: 2 } }))).toBe(
       'awm: claude-code attached document "spec.md" (v2) to task "Fix login"',
     );
     expect(
-      summaryLine(env({ event: 'document.deleted', subtask: { id: 's1', title: 'Write tests', status: 'todo' }, data: { name: 'spec.md' } })),
+      summaryLine(
+        env({
+          event: 'document.deleted',
+          subtask: { id: 's1', title: 'Write tests', status: 'todo' },
+          data: { name: 'spec.md' },
+        }),
+      ),
     ).toBe('awm: claude-code deleted document "spec.md" from subtask "Write tests" of "Fix login"');
     expect(summaryLine(env({ event: 'links.changed' }))).toBe('awm: claude-code links.changed task "Fix login"');
   });
 
   it('describes the review gate: in_review and a task sent back', () => {
-    expect(summaryLine(env({ data: { from: 'in_progress', to: 'in_review' } }))).toBe('awm: claude-code task "Fix login" in_progress → in_review');
+    expect(summaryLine(env({ data: { from: 'in_progress', to: 'in_review' } }))).toBe(
+      'awm: claude-code task "Fix login" in_progress → in_review',
+    );
     const returned = env({ agent: null, event: 'task.returned', data: { comment: 'Add tests', toAgentId: 'g1' } });
     expect(summaryLine(returned)).toBe('awm: UI sent task "Fix login" back from review');
     expect(renderBody('ntfy', returned).headers.Tags).toBe('leftwards_arrow_with_hook');
@@ -60,45 +78,81 @@ describe('comment summaries', () => {
     expect(summaryLine(added)).toBe('awm: claude-code commented on task "Fix login"');
     expect(renderBody('ntfy', added).headers.Tags).toBe('speech_balloon');
     expect(renderBody('ntfy', added).body).toContain('Looks good');
-    const mentioned = env({ event: 'comment.mentioned', data: { excerpt: 'hi', mentions: [{ kind: 'user', id: 'u', name: 'Ola' }] } });
+    const mentioned = env({
+      event: 'comment.mentioned',
+      data: { excerpt: 'hi', mentions: [{ kind: 'user', id: 'u', name: 'Ola' }] },
+    });
     expect(summaryLine(mentioned)).toBe('awm: claude-code mentioned @Ola in task "Fix login"');
     expect(summaryLine(env({ event: 'comment.edited' }))).toBe('awm: claude-code edited a comment on task "Fix login"');
-    expect(summaryLine(env({ event: 'comment.deleted' }))).toBe('awm: claude-code deleted a comment on task "Fix login"');
+    expect(summaryLine(env({ event: 'comment.deleted' }))).toBe(
+      'awm: claude-code deleted a comment on task "Fix login"',
+    );
   });
 });
 
 describe('summaryLine (task.gate_checked)', () => {
   it('names the result, the failed gates, the sha and the step; ntfy tags', () => {
-    const failed = env({ event: 'task.gate_checked', data: { ok: false, step: 'push', sha: 'abc1234', base: 'origin/main', failed: ['size', 'test'] } });
-    expect(summaryLine(failed)).toBe('awm: claude-code gates failed (size, test) on task "Fix login" at abc1234 (push)');
+    const failed = env({
+      event: 'task.gate_checked',
+      data: { ok: false, step: 'push', sha: 'abc1234', base: 'origin/main', failed: ['size', 'test'] },
+    });
+    expect(summaryLine(failed)).toBe(
+      'awm: claude-code gates failed (size, test) on task "Fix login" at abc1234 (push)',
+    );
     expect(renderBody('ntfy', failed).headers.Tags).toBe('no_entry');
-    const passed = env({ event: 'task.gate_checked', data: { ok: true, step: 'manual', sha: 'abc1234', base: 'origin/main', failed: [] } });
+    const passed = env({
+      event: 'task.gate_checked',
+      data: { ok: true, step: 'manual', sha: 'abc1234', base: 'origin/main', failed: [] },
+    });
     expect(summaryLine(passed)).toBe('awm: claude-code gates passed on task "Fix login" at abc1234 (manual)');
     expect(renderBody('ntfy', passed).headers.Tags).toBe('white_check_mark');
-    expect(summaryLine(env({ event: 'task.gate_checked', data: { ok: false } }))).toBe('awm: claude-code gates failed on task "Fix login"');
+    expect(summaryLine(env({ event: 'task.gate_checked', data: { ok: false } }))).toBe(
+      'awm: claude-code gates failed on task "Fix login"',
+    );
   });
 });
 
 describe('summaryLine (task.review_recorded)', () => {
   it('names the verdict, the confirmed count, the sha, focus and model; ntfy tags', () => {
-    const failed = env({ event: 'task.review_recorded', data: { verdict: 'fail', sha: 'abc1234', focus: 'security', model: 'opus', confirmed: 2, filed: 2 } });
-    expect(summaryLine(failed)).toBe('awm: claude-code review failed (2 confirmed) on task "Fix login" at abc1234 (security, opus)');
+    const failed = env({
+      event: 'task.review_recorded',
+      data: { verdict: 'fail', sha: 'abc1234', focus: 'security', model: 'opus', confirmed: 2, filed: 2 },
+    });
+    expect(summaryLine(failed)).toBe(
+      'awm: claude-code review failed (2 confirmed) on task "Fix login" at abc1234 (security, opus)',
+    );
     expect(renderBody('ntfy', failed).headers.Tags).toBe('no_entry');
-    const passed = env({ event: 'task.review_recorded', data: { verdict: 'pass', sha: 'abc1234', focus: 'any', model: 'sonnet', confirmed: 0, filed: 0 } });
+    const passed = env({
+      event: 'task.review_recorded',
+      data: { verdict: 'pass', sha: 'abc1234', focus: 'any', model: 'sonnet', confirmed: 0, filed: 0 },
+    });
     expect(summaryLine(passed)).toBe('awm: claude-code review passed on task "Fix login" at abc1234 (any, sonnet)');
     expect(renderBody('ntfy', passed).headers.Tags).toBe('white_check_mark');
   });
 });
 
 describe('due notifications', () => {
-  const due = (event: 'task.due_soon' | 'task.overdue', data: Record<string, unknown>) => env({ event, agent: null, data });
+  const due = (event: 'task.due_soon' | 'task.overdue', data: Record<string, unknown>) =>
+    env({ event, agent: null, data });
   it('summarises without an actor and tags ntfy with alarm_clock', () => {
-    expect(summaryLine(due('task.due_soon', { dueDate: '2026-10-15', daysLeft: 2 }))).toBe('awm: task "Fix login" is due soon (due 2026-10-15)');
-    expect(summaryLine(due('task.due_soon', { dueDate: '2026-10-13', daysLeft: 0 }))).toBe('awm: task "Fix login" is due today (due 2026-10-13)');
-    expect(summaryLine(due('task.due_soon', { dueDate: '2026-10-14', daysLeft: 1 }))).toBe('awm: task "Fix login" is due tomorrow (due 2026-10-14)');
-    expect(summaryLine(due('task.overdue', { dueDate: '2026-10-10', daysOverdue: 3 }))).toBe('awm: task "Fix login" is overdue by 3 days (due 2026-10-10)');
-    expect(summaryLine(due('task.overdue', { dueDate: '2026-10-12', daysOverdue: 1 }))).toBe('awm: task "Fix login" is overdue by 1 day (due 2026-10-12)');
-    expect(renderBody('ntfy', due('task.overdue', { dueDate: '2026-10-10', daysOverdue: 3 })).headers.Tags).toBe('alarm_clock');
+    expect(summaryLine(due('task.due_soon', { dueDate: '2026-10-15', daysLeft: 2 }))).toBe(
+      'awm: task "Fix login" is due soon (due 2026-10-15)',
+    );
+    expect(summaryLine(due('task.due_soon', { dueDate: '2026-10-13', daysLeft: 0 }))).toBe(
+      'awm: task "Fix login" is due today (due 2026-10-13)',
+    );
+    expect(summaryLine(due('task.due_soon', { dueDate: '2026-10-14', daysLeft: 1 }))).toBe(
+      'awm: task "Fix login" is due tomorrow (due 2026-10-14)',
+    );
+    expect(summaryLine(due('task.overdue', { dueDate: '2026-10-10', daysOverdue: 3 }))).toBe(
+      'awm: task "Fix login" is overdue by 3 days (due 2026-10-10)',
+    );
+    expect(summaryLine(due('task.overdue', { dueDate: '2026-10-12', daysOverdue: 1 }))).toBe(
+      'awm: task "Fix login" is overdue by 1 day (due 2026-10-12)',
+    );
+    expect(renderBody('ntfy', due('task.overdue', { dueDate: '2026-10-10', daysOverdue: 3 })).headers.Tags).toBe(
+      'alarm_clock',
+    );
   });
 });
 
@@ -106,14 +160,23 @@ describe('notification deliveries (personal webhooks)', () => {
   const n = env({
     event: 'notification',
     agent: null,
-    data: { kind: 'blocked', title: 'Task blocked', body: 'Fix login\nby claude', reason: 'watching', recipient: { id: 'u1', name: 'Ola' } },
+    data: {
+      kind: 'blocked',
+      title: 'Task blocked',
+      body: 'Fix login\nby claude',
+      reason: 'watching',
+      recipient: { id: 'u1', name: 'Ola' },
+    },
   });
   it('render as title: body with the link; ntfy rings a bell', () => {
     expect(summaryLine(n)).toBe('Task blocked: Fix login\nby claude');
     expect(JSON.parse(renderBody('slack', n).body).text).toContain('Task blocked: Fix login');
     expect(JSON.parse(renderBody('discord', n).body).content).toContain('Task blocked: Fix login');
     expect(renderBody('ntfy', n).headers.Tags).toBe('bell');
-    expect(JSON.parse(renderBody('json', n).body)).toMatchObject({ event: 'notification', data: { reason: 'watching' } });
+    expect(JSON.parse(renderBody('json', n).body)).toMatchObject({
+      event: 'notification',
+      data: { reason: 'watching' },
+    });
   });
 });
 
@@ -147,10 +210,18 @@ describe('summaryLine (task.relations_changed)', () => {
   const change = (relation: string) => ({ taskId: 't2', title: 'Login bug', relation });
 
   it('names a single change and counts several', () => {
-    expect(rel({ added: [change('duplicates')], removed: [] })).toBe('awm: claude-code marked task "Fix login" as duplicate of "Login bug"');
-    expect(rel({ added: [change('duplicatedBy')], removed: [] })).toBe('awm: claude-code marked "Login bug" as duplicate of task "Fix login"');
-    expect(rel({ added: [change('relates')], removed: [] })).toBe('awm: claude-code related task "Fix login" to "Login bug"');
-    expect(rel({ added: [], removed: [change('relates')] })).toBe('awm: claude-code removed the relation between task "Fix login" and "Login bug"');
+    expect(rel({ added: [change('duplicates')], removed: [] })).toBe(
+      'awm: claude-code marked task "Fix login" as duplicate of "Login bug"',
+    );
+    expect(rel({ added: [change('duplicatedBy')], removed: [] })).toBe(
+      'awm: claude-code marked "Login bug" as duplicate of task "Fix login"',
+    );
+    expect(rel({ added: [change('relates')], removed: [] })).toBe(
+      'awm: claude-code related task "Fix login" to "Login bug"',
+    );
+    expect(rel({ added: [], removed: [change('relates')] })).toBe(
+      'awm: claude-code removed the relation between task "Fix login" and "Login bug"',
+    );
     expect(rel({ added: [change('relates'), change('relates')], removed: [change('relates')] })).toBe(
       'awm: claude-code changed the relations of task "Fix login" (+2, -1)',
     );
@@ -169,12 +240,18 @@ describe('summaryLine (decisions)', () => {
     expect(d('decision.updated', {})).toBe('awm: claude-code updated decision ADR-3 "Use SQLite"');
     expect(d('decision.voted', { vote: 'for' })).toBe('awm: claude-code voted for decision ADR-3 "Use SQLite"');
     expect(d('decision.voted', { vote: 'against' })).toBe('awm: claude-code voted against decision ADR-3 "Use SQLite"');
-    expect(d('decision.voted', { vote: null })).toBe('awm: claude-code withdrew the vote on decision ADR-3 "Use SQLite"');
-    expect(d('decision.superseded', { byNumber: 5 })).toBe('awm: claude-code superseded decision ADR-3 "Use SQLite" by ADR-5');
+    expect(d('decision.voted', { vote: null })).toBe(
+      'awm: claude-code withdrew the vote on decision ADR-3 "Use SQLite"',
+    );
+    expect(d('decision.superseded', { byNumber: 5 })).toBe(
+      'awm: claude-code superseded decision ADR-3 "Use SQLite" by ADR-5',
+    );
   });
 
   it('falls back to ? for missing numbers and titles', () => {
-    expect(summaryLine(env({ event: 'decision.accepted', task: null, data: {} }))).toBe('awm: claude-code accepted decision ADR-? "?"');
+    expect(summaryLine(env({ event: 'decision.accepted', task: null, data: {} }))).toBe(
+      'awm: claude-code accepted decision ADR-? "?"',
+    );
     expect(summaryLine(env({ event: 'decision.superseded', task: null, data: { number: 1, title: 'x' } }))).toBe(
       'awm: claude-code superseded decision ADR-1 "x" by ADR-?',
     );
@@ -199,12 +276,21 @@ describe('renderBody', () => {
   });
 
   it('slack quotes the note text', () => {
-    const { text } = JSON.parse(renderBody('slack', env({ event: 'note.added', data: { text: 'line 1\nline 2' } })).body) as { text: string };
+    const { text } = JSON.parse(
+      renderBody('slack', env({ event: 'note.added', data: { text: 'line 1\nline 2' } })).body,
+    ) as { text: string };
     expect(text).toContain('\n> line 1\n> line 2');
   });
 
   it('discord sets allowed_mentions, neutralises @everyone and truncates to 2000', () => {
-    const r = renderBody('discord', env({ task: { id: 't1', title: '@everyone look', status: 'done' }, event: 'note.added', data: { text: 'x'.repeat(5000) } }));
+    const r = renderBody(
+      'discord',
+      env({
+        task: { id: 't1', title: '@everyone look', status: 'done' },
+        event: 'note.added',
+        data: { text: 'x'.repeat(5000) },
+      }),
+    );
     const body = JSON.parse(r.body) as { content: string; allowed_mentions: unknown };
     expect(body.allowed_mentions).toEqual({ parse: [] });
     expect(body.content).not.toMatch(/@everyone/);
@@ -216,7 +302,11 @@ describe('renderBody', () => {
   it('ntfy sends text/plain with an ASCII Title, Tags and Click', () => {
     const r = renderBody('ntfy', env({ project: { id: 'p1', name: 'Zażółć 🚀' } }));
     expect(r.contentType).toBe('text/plain; charset=utf-8');
-    expect(r.headers).toEqual({ Title: 'AWM: Zazo?c ?', Tags: 'white_check_mark', Click: 'http://localhost:4000/projects/p1/tasks/t1' });
+    expect(r.headers).toEqual({
+      Title: 'AWM: Zazo?c ?',
+      Tags: 'white_check_mark',
+      Click: 'http://localhost:4000/projects/p1/tasks/t1',
+    });
     expect(r.body).toBe('Zażółć 🚀: claude-code task "Fix login" in_progress → done');
     expect(renderBody('ntfy', env({ data: { from: 'todo', to: 'blocked' } })).headers.Tags).toBe('warning');
     const note = renderBody('ntfy', env({ event: 'note.added', url: null, data: { text: 'y'.repeat(900) } }));
@@ -231,7 +321,8 @@ describe('renderBody', () => {
 });
 
 describe('project.digest', () => {
-  const markdown = '# demo digest\n_2026-10-01 00:00 to 2026-10-08 00:00 UTC_\n\n**Board now:** todo 1\n\n## Closed (1)\n- **Ship <it>** — done & dusted @everyone';
+  const markdown =
+    '# demo digest\n_2026-10-01 00:00 to 2026-10-08 00:00 UTC_\n\n**Board now:** todo 1\n\n## Closed (1)\n- **Ship <it>** — done & dusted @everyone';
   const digest = (over: Partial<WebhookEnvelope> = {}): WebhookEnvelope =>
     env({
       event: 'project.digest',
@@ -273,7 +364,9 @@ describe('project.digest', () => {
     expect(text).toContain('*demo digest*');
     expect(text).toContain('• *Ship &lt;it&gt;* — done &amp; dusted');
     expect(text.endsWith('\n<http://localhost:4000/projects/p1|Open in AWM>')).toBe(true);
-    const long = JSON.parse(renderBody('slack', digest({ data: { markdown: 'x'.repeat(20_000) } })).body) as { text: string };
+    const long = JSON.parse(renderBody('slack', digest({ data: { markdown: 'x'.repeat(20_000) } })).body) as {
+      text: string;
+    };
     expect(long.text.length).toBeLessThanOrEqual(SLACK_DIGEST_MAX + 60);
   });
 
@@ -281,14 +374,20 @@ describe('project.digest', () => {
     const body = JSON.parse(renderBody('discord', digest()).body) as { content: string; allowed_mentions: unknown };
     expect(body.allowed_mentions).toEqual({ parse: [] });
     expect(body.content).not.toMatch(/@everyone/);
-    const long = JSON.parse(renderBody('discord', digest({ data: { markdown: 'y'.repeat(9000) } })).body) as { content: string };
+    const long = JSON.parse(renderBody('discord', digest({ data: { markdown: 'y'.repeat(9000) } })).body) as {
+      content: string;
+    };
     expect(long.content.length).toBeLessThanOrEqual(DISCORD_CONTENT_MAX);
     expect(long.content.endsWith('<http://localhost:4000/projects/p1>')).toBe(true);
   });
 
   it('ntfy and json', () => {
     const n = renderBody('ntfy', digest({ data: { markdown: 'z'.repeat(9000) } }));
-    expect(n.headers).toMatchObject({ Title: 'AWM: awm digest', Markdown: 'yes', Click: 'http://localhost:4000/projects/p1' });
+    expect(n.headers).toMatchObject({
+      Title: 'AWM: awm digest',
+      Markdown: 'yes',
+      Click: 'http://localhost:4000/projects/p1',
+    });
     expect(n.body).toHaveLength(NTFY_DIGEST_MAX);
     const e = digest();
     expect(JSON.parse(renderBody('json', e).body)).toEqual(e);

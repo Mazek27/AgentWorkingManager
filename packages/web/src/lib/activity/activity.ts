@@ -4,10 +4,10 @@
  */
 import type { Activity, Effort, Status } from '@awm/shared';
 import { absoluteTime, countLabel, formatBytes, truncate } from '@/lib/format';
-import { effortChipText, hasTokens } from '@/lib/tasks/effort';
 import { externalRefLabel } from '@/lib/links/github';
-import { statusLabel } from '@/lib/tasks/status';
 import { localToday, shortDate } from '@/lib/tasks/dueDate';
+import { effortChipText, hasTokens } from '@/lib/tasks/effort';
+import { statusLabel } from '@/lib/tasks/status';
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
@@ -21,7 +21,8 @@ function statusText(v: unknown): string {
 /** A measured-effort write: `subtask.updated {changed: ['effort'], effort: Effort | null}` (CONTRACT "Subtask effort"). */
 function isEffortWrite(p: Record<string, unknown>): boolean {
   const effort = p.effort;
-  const valid = effort === null || (typeof effort === 'object' && typeof (effort as { seconds?: unknown }).seconds === 'number');
+  const valid =
+    effort === null || (typeof effort === 'object' && typeof (effort as { seconds?: unknown }).seconds === 'number');
   return Array.isArray(p.changed) && p.changed.length === 1 && p.changed[0] === 'effort' && valid;
 }
 
@@ -48,7 +49,8 @@ function sprintCompletion(p: Record<string, unknown>): string {
   if (open > 0) {
     const tasks = countLabel(open, 'open task');
     if (s.openTasks === 'keep') carry = `, ${tasks} kept`;
-    else if (s.openTasks === 'move') carry = `, ${tasks} moved to ${str(p.toSprint) ? `"${str(p.toSprint)}"` : 'another sprint'}`;
+    else if (s.openTasks === 'move')
+      carry = `, ${tasks} moved to ${str(p.toSprint) ? `"${str(p.toSprint)}"` : 'another sprint'}`;
     else carry = `, ${tasks} moved to the backlog`;
   }
   return ` (${s.done}/${s.total} tasks done${carry})`;
@@ -70,7 +72,9 @@ function describe(a: Activity): string {
       const n = typeof p.subtaskCount === 'number' ? p.subtaskCount : 0;
       const from = str(p.template) ? ` from template "${str(p.template)}"` : '';
       if (str(p.externalRef)) return `imported task "${str(p.title)}" from ${externalRefLabel(str(p.externalRef))}`;
-      const schedule = str(p.schedule) ? ` (schedule "${str(p.schedule)}"${p.scheduleRun === 'manual' ? ', run now' : ''})` : '';
+      const schedule = str(p.schedule)
+        ? ` (schedule "${str(p.schedule)}"${p.scheduleRun === 'manual' ? ', run now' : ''})`
+        : '';
       return `created task "${str(p.title)}"${n > 0 ? ` with ${countLabel(n, 'subtask')}` : ''}${from}${schedule}`;
     }
     case 'task.linked':
@@ -87,7 +91,9 @@ function describe(a: Activity): string {
     case 'task.status_changed': {
       const dod = p.dod as { confirmed?: unknown; total?: unknown } | undefined;
       const dodText =
-        dod && typeof dod.confirmed === 'number' && typeof dod.total === 'number' ? ` · DoD ${dod.confirmed}/${dod.total}` : '';
+        dod && typeof dod.confirmed === 'number' && typeof dod.total === 'number'
+          ? ` · DoD ${dod.confirmed}/${dod.total}`
+          : '';
       const pos = p.position as { from?: unknown; to?: unknown } | undefined;
       const posText = pos && typeof pos.to === 'number' ? ` (position ${pos.to})` : '';
       return `moved task from ${statusText(p.from)} to ${statusText(p.to)}${posText}${dodText}`;
@@ -100,7 +106,10 @@ function describe(a: Activity): string {
       return `added subtask "${str(p.title)}"`;
     case 'subtask.updated':
       if (isMove(p)) return `moved subtask from position ${p.from} to ${p.to}`;
-      if (isEffortWrite(p)) return p.effort ? `recorded effort ${effortChipText(p.effort as Effort)}${hasTokens(p.effort as Effort) ? ' tok' : ''}` : 'cleared the effort';
+      if (isEffortWrite(p))
+        return p.effort
+          ? `recorded effort ${effortChipText(p.effort as Effort)}${hasTokens(p.effort as Effort) ? ' tok' : ''}`
+          : 'cleared the effort';
       return `updated subtask (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'subtask.status_changed':
       return `moved subtask from ${statusText(p.from)} to ${statusText(p.to)}`;
@@ -117,7 +126,8 @@ function describe(a: Activity): string {
     case 'criterion.updated': {
       const changed = Array.isArray(p.changed) ? p.changed : [];
       const text = `"${truncate(str(p.text))}"`;
-      if (changed.includes('done') && !changed.includes('text')) return `${p.done === true ? 'ticked' : 'unticked'} criterion ${text}`;
+      if (changed.includes('done') && !changed.includes('text'))
+        return `${p.done === true ? 'ticked' : 'unticked'} criterion ${text}`;
       return `edited criterion ${text}`;
     }
     case 'criterion.removed':
@@ -179,7 +189,8 @@ function describe(a: Activity): string {
       return `task orphaned: ${str(p.agentName) || 'its agent'} stopped responding`;
     case 'task.due_soon': {
       const days = Number(p.daysLeft);
-      const when = days === 0 ? 'today' : days === 1 ? 'tomorrow' : str(p.dueDate) ? shortDate(str(p.dueDate), localToday()) : '';
+      const when =
+        days === 0 ? 'today' : days === 1 ? 'tomorrow' : str(p.dueDate) ? shortDate(str(p.dueDate), localToday()) : '';
       return `due soon${when ? `: due ${when}` : ''}`;
     }
     case 'task.overdue': {
@@ -203,11 +214,18 @@ function describe(a: Activity): string {
     }
     case 'task.gate_checked': {
       const failed = Array.isArray(p.failed) ? p.failed.map(String) : [];
-      return p.ok ? `gates passed on ${str(p.sha)}` : `gates failed on ${str(p.sha)}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`;
+      return p.ok
+        ? `gates passed on ${str(p.sha)}`
+        : `gates failed on ${str(p.sha)}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`;
     }
     case 'task.relations_changed': {
       const list = (v: unknown): { title: string; relation: string }[] =>
-        Array.isArray(v) ? v.map((c) => ({ title: str((c as { title?: unknown })?.title), relation: str((c as { relation?: unknown })?.relation) })) : [];
+        Array.isArray(v)
+          ? v.map((c) => ({
+              title: str((c as { title?: unknown })?.title),
+              relation: str((c as { relation?: unknown })?.relation),
+            }))
+          : [];
       const added = list(p.added);
       const removed = list(p.removed);
       if (added.length + removed.length === 0) return 'changed relations';
@@ -225,7 +243,8 @@ function describe(a: Activity): string {
       return parts.join(', ');
     }
     case 'pr.merged': {
-      const pr = str(p.repo) && typeof p.number === 'number' ? `${str(p.repo)}#${p.number}` : str(p.url) || 'a linked PR';
+      const pr =
+        str(p.repo) && typeof p.number === 'number' ? `${str(p.repo)}#${p.number}` : str(p.url) || 'a linked PR';
       return `pull request ${pr} merged${str(p.movedTo) ? `; moved the task to ${statusText(p.movedTo)}` : ''}`;
     }
     case 'message.posted':
@@ -252,8 +271,12 @@ function describe(a: Activity): string {
     case 'comment.deleted':
       return p.byAdmin === true ? 'deleted a comment (as admin)' : 'deleted a comment';
     case 'comment.mentioned': {
-      const names = Array.isArray(p.mentions) ? p.mentions.map((m) => str((m as { name?: unknown })?.name)).filter(Boolean) : [];
-      return names.length > 0 ? `mentioned ${names.map((n) => `@${n}`).join(', ')}` : `mentioned someone in a comment: "${truncate(str(p.excerpt))}"`;
+      const names = Array.isArray(p.mentions)
+        ? p.mentions.map((m) => str((m as { name?: unknown })?.name)).filter(Boolean)
+        : [];
+      return names.length > 0
+        ? `mentioned ${names.map((n) => `@${n}`).join(', ')}`
+        : `mentioned someone in a comment: "${truncate(str(p.excerpt))}"`;
     }
     case 'project.member_added':
       return `added ${str(p.userName) || 'a user'} as ${str(p.role) || 'member'}`;
@@ -269,7 +292,11 @@ function describe(a: Activity): string {
       return `${str(p.userName) || 'someone'} accepted the invite`;
     case 'backup.completed': {
       const pruned = Number(p.pruned) || 0;
-      const extra = [pruned > 0 ? `pruned ${pruned}` : '', p.copied ? `copied to ${str(p.copied)}` : '', p.retentionError ? `retention failed: ${str(p.retentionError)}` : '']
+      const extra = [
+        pruned > 0 ? `pruned ${pruned}` : '',
+        p.copied ? `copied to ${str(p.copied)}` : '',
+        p.retentionError ? `retention failed: ${str(p.retentionError)}` : '',
+      ]
         .filter(Boolean)
         .join('; ');
       return `backed up the database (${formatBytes(Number(p.bytes) || 0)}${extra ? `; ${extra}` : ''})`;
@@ -278,7 +305,9 @@ function describe(a: Activity): string {
       return `database backup failed at ${str(p.stage) || 'backup'}: ${truncate(str(p.error))}`;
     case 'project.notes_updated':
       if (p.mode === 'append') return `added to project notes: ${truncate(str(p.excerpt))}`;
-      return Number(p.length) === 0 ? 'cleared the project notes' : `updated project notes (${Number(p.length) || 0} chars)`;
+      return Number(p.length) === 0
+        ? 'cleared the project notes'
+        : `updated project notes (${Number(p.length) || 0} chars)`;
     case 'template.created':
       return `created template "${str(p.name)}"`;
     case 'template.updated':
@@ -429,8 +458,12 @@ function describeFieldUpdate(p: Record<string, unknown>): string {
   const name = `"${str(p.name)}"`;
   const changed = Array.isArray(p.changed) ? p.changed.filter((c): c is string => typeof c === 'string') : [];
   const extras = [
-    typeof p.removedOptions === 'number' && p.removedOptions > 0 ? `removed ${countLabel(p.removedOptions, 'option')}` : '',
-    Array.isArray(p.removedOptions) && p.removedOptions.length > 0 ? `removed ${countLabel(p.removedOptions.length, 'option')}` : '',
+    typeof p.removedOptions === 'number' && p.removedOptions > 0
+      ? `removed ${countLabel(p.removedOptions, 'option')}`
+      : '',
+    Array.isArray(p.removedOptions) && p.removedOptions.length > 0
+      ? `removed ${countLabel(p.removedOptions.length, 'option')}`
+      : '',
     typeof p.detachedTasks === 'number' && p.detachedTasks > 0 ? `cleared ${countLabel(p.detachedTasks, 'task')}` : '',
   ].filter(Boolean);
   const rest = changed.filter((c) => c !== 'archived');

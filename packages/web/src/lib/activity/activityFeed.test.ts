@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Activity } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { ACTIVITY_PAGE, activityPageQuery, flattenActivity, nextActivityCursor } from './activityFeed';
 
 const entries = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ id: `a${from + i}` }) as Activity);

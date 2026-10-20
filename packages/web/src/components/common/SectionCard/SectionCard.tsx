@@ -1,7 +1,7 @@
-import { useId } from 'react';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
+import { useId } from 'react';
 import { cardVariants } from '@/components/ui/Card';
+import { cn } from '@/lib/utils';
 
 export type SectionCardPadding = 'none' | 'sm' | 'md' | 'lg';
 
@@ -64,7 +64,11 @@ export function SectionCard({
   );
   const introEl = intro && <p className="text-[13px] text-muted">{intro}</p>;
   return (
-    <section id={id} aria-labelledby={hId} className={cn(cardVariants(), 'flex scroll-mt-5 flex-col gap-3', PADDING[padding], className)}>
+    <section
+      id={id}
+      aria-labelledby={hId}
+      className={cn(cardVariants(), 'flex scroll-mt-5 flex-col gap-3', PADDING[padding], className)}
+    >
       {padding === 'none' ? (
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
           <div className="flex min-w-0 flex-col gap-0.5">

@@ -1,12 +1,14 @@
-import { describe, expect, it } from 'vitest';
 import type { CustomFieldWithCount } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { FieldForm } from './FieldForm';
 import { FieldsSection, fieldDeleteText, orderFields } from './FieldsSection';
 
 const T = '2026-10-08T00:00:00.000Z';
-const field = (over: Partial<CustomFieldWithCount> & Pick<CustomFieldWithCount, 'id' | 'name' | 'position'>): CustomFieldWithCount =>
+const field = (
+  over: Partial<CustomFieldWithCount> & Pick<CustomFieldWithCount, 'id' | 'name' | 'position'>,
+): CustomFieldWithCount =>
   ({
     projectId: 'p1',
     type: 'text',
@@ -35,7 +37,9 @@ const choice = field({
   optionCounts: { o1: 0, o2: 4 },
   taskCount: 4,
 });
-const seed = (fields: CustomFieldWithCount[]) => ({ data: [[keys.fieldsList('p1', true), fields]] as [readonly unknown[], unknown][] });
+const seed = (fields: CustomFieldWithCount[]) => ({
+  data: [[keys.fieldsList('p1', true), fields]] as [readonly unknown[], unknown][],
+});
 
 describe('FieldsSection', () => {
   it('is the #fields card with New field and a loading state', () => {
@@ -83,7 +87,9 @@ describe('FieldsSection', () => {
     const b = field({ id: 'b', name: 'B', position: 1, archivedAt: T });
     const c = field({ id: 'c', name: 'C', position: 2 });
     expect(orderFields([a, b, c]).map((f) => f.id)).toEqual(['c', 'a', 'b']);
-    expect(fieldDeleteText({ name: 'Size', taskCount: 4 })).toBe('Delete field "Size"? Its values on 4 tasks are removed.');
+    expect(fieldDeleteText({ name: 'Size', taskCount: 4 })).toBe(
+      'Delete field "Size"? Its values on 4 tasks are removed.',
+    );
   });
 });
 

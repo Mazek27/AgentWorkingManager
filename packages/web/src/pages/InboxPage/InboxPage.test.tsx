@@ -1,11 +1,11 @@
+import type { Agent, OverviewSummary, ProjectWithCounts, Question } from '@awm/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Agent, OverviewSummary, ProjectWithCounts, Question } from '@awm/shared';
+import { keys } from '@/api/keys';
 import type { TaskDetail } from '@/api/queries/taskDetail';
 import { sortQuestions } from '@/lib/inbox/inbox';
-import { keys } from '@/api/keys';
 import { InboxPage } from './InboxPage';
 
 const NOW = Date.now();
@@ -80,10 +80,19 @@ const task = {
 function seeded(questions: Question[], answered: Question[] = []) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(keys.projects(), [project]);
-  const withProject = (list: Question[]) => sortQuestions(list).map((q) => ({ ...q, projectName: project.name, taskKey: 'AWM-7', taskTitle: 'GitHub import: map labels to templates' }));
+  const withProject = (list: Question[]) =>
+    sortQuestions(list).map((q) => ({
+      ...q,
+      projectName: project.name,
+      taskKey: 'AWM-7',
+      taskTitle: 'GitHub import: map labels to templates',
+    }));
   qc.setQueryData(keys.questionsAcross('open'), withProject(questions));
   qc.setQueryData(keys.questionsAcross('answered'), withProject(answered));
-  qc.setQueryData(keys.overviewSummary(), { agents: [], tasks: [{ ...task, openQuestions: questions.length }] } as unknown as OverviewSummary);
+  qc.setQueryData(keys.overviewSummary(), {
+    agents: [],
+    tasks: [{ ...task, openQuestions: questions.length }],
+  } as unknown as OverviewSummary);
   qc.setQueryData(keys.agents(), [agent]);
   qc.setQueryData(keys.task('t1'), task);
   return qc;
@@ -91,7 +100,15 @@ function seeded(questions: Question[], answered: Question[] = []) {
 
 const signIn = (qc: QueryClient) =>
   qc.setQueryData(keys.me(), {
-    user: { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: iso(0), lastSeenAt: null, deactivatedAt: null },
+    user: {
+      id: 'u1',
+      name: 'Ola',
+      role: 'member',
+      isBootstrap: false,
+      createdAt: iso(0),
+      lastSeenAt: null,
+      deactivatedAt: null,
+    },
     authRequired: true,
     canManageUsers: false,
   });
@@ -153,20 +170,25 @@ describe('InboxPage', () => {
   it('header: purple count chip and the caption; the detail header has the question chip and waiting time', () => {
     const qc = seeded([question('old', iso(60 * 60_000)), question('new', iso(4 * 60_000))]);
     const html = render(qc, '/inbox?question=new');
-    expect(html).toMatch(/bg-purple-chip[^"]*font-semibold[^>]*><svg[^]*?<\/svg>2</);
+    expect(html).toMatch(/bg-purple-chip[^"]*font-semibold[^>]*><svg[\s\S]*?<\/svg>2</);
     expect(html).toContain('2 questions');
     expect(html).not.toContain('notifications');
-    expect(html).toMatch(/<svg[^]*?<\/svg>question<\/span>/);
+    expect(html).toMatch(/<svg[\s\S]*?<\/svg>question<\/span>/);
     expect(html).toContain('waiting <time');
     signIn(qc);
     expect(render(qc, '/inbox?question=new')).toContain('2 questions · 0 notifications');
   });
 
   it('an answered question flips to the green "answered" chip with who and when; cancelled is a Meta chip', () => {
-    const done = question('done', iso(60 * 60_000), { status: 'answered', answer: 'Yes', answeredByUserName: 'Ola', answeredAt: iso(5 * 60_000) });
+    const done = question('done', iso(60 * 60_000), {
+      status: 'answered',
+      answer: 'Yes',
+      answeredByUserName: 'Ola',
+      answeredAt: iso(5 * 60_000),
+    });
     const qc = seeded([], [done]);
     const html = render(qc, '/inbox?tab=answered&question=done');
-    expect(html).toMatch(/bg-green-chip[^"]*font-semibold[^>]*><svg[^]*?<\/svg>answered</);
+    expect(html).toMatch(/bg-green-chip[^"]*font-semibold[^>]*><svg[\s\S]*?<\/svg>answered</);
     expect(html).toContain('by Ola');
     const gone = seeded([], [question('gone', iso(60 * 60_000), { status: 'cancelled', answeredAt: iso(5 * 60_000) })]);
     expect(render(gone, '/inbox?tab=answered&question=gone')).toContain('cancelled by agent');
@@ -189,7 +211,15 @@ describe('InboxPage', () => {
     // Anonymous: no All / For me control, every question listed.
     expect(render(qc, '/inbox')).not.toContain('aria-label="Questions for"');
     qc.setQueryData(keys.me(), {
-      user: { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: iso(0), lastSeenAt: null, deactivatedAt: null },
+      user: {
+        id: 'u1',
+        name: 'Ola',
+        role: 'member',
+        isBootstrap: false,
+        createdAt: iso(0),
+        lastSeenAt: null,
+        deactivatedAt: null,
+      },
       authRequired: true,
       canManageUsers: false,
       canInvite: false,
@@ -224,7 +254,17 @@ describe('InboxPage', () => {
 
   it('adds the "To review" tab for tasks in review and shows the review pane', () => {
     const qc = seeded([]);
-    const review = { ...task, id: 't9', title: 'Fix login', status: 'in_review', projectName: 'AgentWorkingManager', openQuestions: 0, updatedAt: iso(5 * 60_000), assignedAgent: agent, subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 } };
+    const review = {
+      ...task,
+      id: 't9',
+      title: 'Fix login',
+      status: 'in_review',
+      projectName: 'AgentWorkingManager',
+      openQuestions: 0,
+      updatedAt: iso(5 * 60_000),
+      assignedAgent: agent,
+      subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 },
+    };
     qc.setQueryData(keys.overviewSummary(), { agents: [], tasks: [review] } as unknown as OverviewSummary);
     qc.setQueryData(keys.task('t9'), { ...review, summary: null, dodCheck: null });
     const open = render(qc, '/inbox');
@@ -254,10 +294,24 @@ describe('InboxPage', () => {
     const qc = seeded([question('q', iso(1000))]);
     signIn(qc);
     const notification = {
-      id: 'n1', projectId: 'p1', taskId: 't1', subtaskId: null, activityId: null, kind: 'blocked', reason: 'watching',
-      title: 'Task blocked', body: 'Fix login', url: '/projects/p1/tasks/t1', actorName: 'claude-code', createdAt: iso(60_000), readAt: null,
+      id: 'n1',
+      projectId: 'p1',
+      taskId: 't1',
+      subtaskId: null,
+      activityId: null,
+      kind: 'blocked',
+      reason: 'watching',
+      title: 'Task blocked',
+      body: 'Fix login',
+      url: '/projects/p1/tasks/t1',
+      actorName: 'claude-code',
+      createdAt: iso(60_000),
+      readAt: null,
     };
-    const page = { pages: [{ notifications: [notification], unreadCount: 1, nextBefore: null }], pageParams: [undefined] };
+    const page = {
+      pages: [{ notifications: [notification], unreadCount: 1, nextBefore: null }],
+      pageParams: [undefined],
+    };
     qc.setQueryData(keys.notificationFeed(false), page);
     qc.setQueryData(keys.notificationUnreadCount(), { unreadCount: 1 });
     const html = render(qc, '/inbox?tab=notifications');
@@ -269,7 +323,10 @@ describe('InboxPage', () => {
   it('?tab=notifications&kind=mentioned shows the Mentions view', () => {
     const qc = seeded([question('q', iso(1000))]);
     signIn(qc);
-    qc.setQueryData(keys.notificationFeed(false, 'mentioned'), { pages: [{ notifications: [], unreadCount: 0, nextBefore: null }], pageParams: [undefined] });
+    qc.setQueryData(keys.notificationFeed(false, 'mentioned'), {
+      pages: [{ notifications: [], unreadCount: 0, nextBefore: null }],
+      pageParams: [undefined],
+    });
     const html = render(qc, '/inbox?tab=notifications&kind=mentioned');
     expect(html).toContain('No mentions yet');
     expect(html).toMatch(/<button[^>]*aria-selected="true"[^>]*>Mentions<\/button>/);

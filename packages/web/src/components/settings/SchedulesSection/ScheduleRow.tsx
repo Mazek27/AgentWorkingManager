@@ -1,14 +1,14 @@
-import { Link } from 'react-router';
 import type { Schedule } from '@awm/shared';
+import { Link } from 'react-router';
 import { useRunSchedule } from '@/api/queries';
-import { taskPath } from '@/lib/nav/hrefs';
-import { formatRunTime, upcomingRuns } from '@/lib/projects/schedules';
+import { PauseIcon, WarningIcon } from '@/components/common/BadgeIcons';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
-import { PauseIcon, WarningIcon } from '@/components/common/BadgeIcons';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
+import { taskPath } from '@/lib/nav/hrefs';
+import { formatRunTime, upcomingRuns } from '@/lib/projects/schedules';
 
 /**
  * One schedule of the "Recurring tasks" section: name + `cron · zone` (click = edit), the next 3 runs (or "Paused"),

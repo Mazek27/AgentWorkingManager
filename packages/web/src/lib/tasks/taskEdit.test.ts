@@ -13,7 +13,10 @@ describe('task edit helpers', () => {
   it('sends only the changed fields', () => {
     expect(buildTaskEditPatch(base, { title: 'New', description: 'Body' })).toEqual({ title: 'New' });
     expect(buildTaskEditPatch(base, { title: 'Title', description: 'Other' })).toEqual({ description: 'Other' });
-    expect(buildTaskEditPatch(base, { title: 'New', description: 'Other' })).toEqual({ title: 'New', description: 'Other' });
+    expect(buildTaskEditPatch(base, { title: 'New', description: 'Other' })).toEqual({
+      title: 'New',
+      description: 'Other',
+    });
   });
 
   it('clears the description with null and trims the title', () => {

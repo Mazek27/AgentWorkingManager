@@ -1,11 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { defaultNotificationSettings } from '@awm/shared';
 import type { AuthMe, MyNotificationSettings } from '@awm/shared';
+import { defaultNotificationSettings } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { NotificationSettingsPage } from './NotificationSettingsPage';
 
-const user = { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: '', lastSeenAt: null, deactivatedAt: null };
+const user = {
+  id: 'u1',
+  name: 'Ola',
+  role: 'member',
+  isBootstrap: false,
+  createdAt: '',
+  lastSeenAt: null,
+  deactivatedAt: null,
+};
 const signedIn = { user, authRequired: true, canManageUsers: false } as unknown as AuthMe;
 const anonymous: AuthMe = { user: null, authRequired: false, canManageUsers: true, canInvite: false };
 const defaults = defaultNotificationSettings();

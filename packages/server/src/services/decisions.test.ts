@@ -1,18 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   DECISION_LINE_MAX,
   DECISIONS_SHORT_MIN,
+  decisionLine,
   PROJECT_NOTES_SHORT_MAX,
   RegisterAgentResultSchema,
-  decisionLine,
+  type ServerEvent,
   shortenNotesAndDecisions,
   shortenProjectNotes,
-  type ServerEvent,
 } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { createServices, registerAgentResult, runAsUser, type RequestUser, type Services } from './index.js';
+import { createServices, type RequestUser, registerAgentResult, runAsUser, type Services } from './index.js';
 
 let svc: Services;
 let events: ServerEvent[];
@@ -44,7 +44,7 @@ describe('shortenNotesAndDecisions', () => {
   const lines = (n: number, len = 100) => Array.from({ length: n }, (_, i) => `ADR-${n - i} `.padEnd(len, 'x'));
 
   it('no decisions: the notes short form is unchanged (shortenProjectNotes at the full budget)', () => {
-    const notes = 'a'.repeat(1400) + '\n' + 'b'.repeat(400);
+    const notes = `${'a'.repeat(1400)}\n${'b'.repeat(400)}`;
     expect(shortenNotesAndDecisions(notes, [])).toEqual({ notes: shortenProjectNotes(notes), decisions: null });
     expect(shortenNotesAndDecisions(null, [])).toEqual({ notes: null, decisions: null });
     expect(shortenNotesAndDecisions('', [])).toEqual({ notes: null, decisions: null });
@@ -79,7 +79,9 @@ describe('shortenNotesAndDecisions', () => {
   });
 
   it('decisionLine collapses whitespace and clips to DECISION_LINE_MAX', () => {
-    expect(decisionLine({ number: 3, title: 'Use  SQLite', decision: 'WAL mode,\n\nno server' })).toBe('ADR-3 Use SQLite: WAL mode, no server');
+    expect(decisionLine({ number: 3, title: 'Use  SQLite', decision: 'WAL mode,\n\nno server' })).toBe(
+      'ADR-3 Use SQLite: WAL mode, no server',
+    );
     const long = decisionLine({ number: 1, title: 't', decision: 'd'.repeat(1000) });
     expect(long).toHaveLength(DECISION_LINE_MAX);
     expect(long.endsWith('…')).toBe(true);
@@ -148,10 +150,16 @@ describe('decisions service', () => {
     const accepted = svc.decisions.update(a.id, { status: 'accepted' });
     expect(accepted).toMatchObject({ status: 'accepted' });
     expect(accepted.decidedAt).not.toBeNull();
-    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'decision.accepted', agentId: null, payload: { number: 1 } });
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'decision.accepted',
+      agentId: null,
+      payload: { number: 1 },
+    });
     expect(events).toContainEqual({ type: 'decision.changed', projectId: project.id });
     expect(svc.decisions.update(b.id, { status: 'rejected' })).toMatchObject({ status: 'rejected' });
-    expect(() => svc.decisions.update(a.id, { status: 'rejected' })).toThrow(/ADR-1 is accepted; only a proposed decision/);
+    expect(() => svc.decisions.update(a.id, { status: 'rejected' })).toThrow(
+      /ADR-1 is accepted; only a proposed decision/,
+    );
     expect(() => svc.decisions.update(b.id, { status: 'accepted' })).toThrow(ConflictError);
     // The same status again is a no-op.
     const before = svc.activity.listForProject(project.id, 50).length;
@@ -169,13 +177,19 @@ describe('decisions service', () => {
     expect(next).toMatchObject({ number: 2, supersedesId: old.id, supersedesNumber: 1, status: 'proposed' });
     expect(svc.decisions.get(old.id)).toMatchObject({ status: 'accepted', supersededById: null });
     svc.decisions.update(next.id, { status: 'accepted' });
-    expect(svc.decisions.get(old.id)).toMatchObject({ status: 'superseded', supersededById: next.id, supersededByNumber: 2 });
+    expect(svc.decisions.get(old.id)).toMatchObject({
+      status: 'superseded',
+      supersededById: next.id,
+      supersededByNumber: 2,
+    });
     expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
       type: 'decision.superseded',
       payload: { decisionId: old.id, number: 1, byId: next.id, byNumber: 2 },
     });
     // The rival proposal can no longer supersede ADR-1; nothing changes.
-    expect(() => svc.decisions.update(rival.id, { status: 'accepted' })).toThrow(/ADR-1 is superseded; only an accepted decision/);
+    expect(() => svc.decisions.update(rival.id, { status: 'accepted' })).toThrow(
+      /ADR-1 is superseded; only an accepted decision/,
+    );
     expect(svc.decisions.get(rival.id)!.status).toBe('proposed');
     // Proposals may only name an accepted decision, by number.
     expect(() => propose(project.id, 'x', { supersedes: 1 })).toThrow(ConflictError);
@@ -187,10 +201,20 @@ describe('decisions service', () => {
     const old = svc.decisions.create(project.id, { title: 'A', decision: 'a', status: 'accepted' });
     expect(old).toMatchObject({ number: 1, status: 'accepted' });
     expect(old.decidedAt).toBe(old.createdAt);
-    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'decision.accepted', payload: { created: true } });
-    const next = svc.decisions.create(project.id, { title: 'B', decision: 'b', status: 'accepted', supersedesId: old.id });
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'decision.accepted',
+      payload: { created: true },
+    });
+    const next = svc.decisions.create(project.id, {
+      title: 'B',
+      decision: 'b',
+      status: 'accepted',
+      supersedesId: old.id,
+    });
     expect(svc.decisions.get(old.id)).toMatchObject({ status: 'superseded', supersededByNumber: next.number });
-    expect(() => svc.decisions.create(project.id, { title: 'C', decision: 'c', supersedesId: 'nope' })).toThrow(NotFoundError);
+    expect(() => svc.decisions.create(project.id, { title: 'C', decision: 'c', supersedesId: 'nope' })).toThrow(
+      NotFoundError,
+    );
     expect(svc.decisions.create(project.id, { title: 'D', decision: 'd' }).status).toBe('proposed');
   });
 
@@ -216,7 +240,13 @@ describe('decisions service', () => {
     const { project, task } = setup();
     const d = propose(project.id, 'a');
     svc.decisions.update(d.id, { status: 'accepted', title: 'a2' });
-    for (const patch of [{ title: 'x' }, { context: 'c' }, { decision: 'y' }, { consequences: 'z' }, { taskId: task.id }]) {
+    for (const patch of [
+      { title: 'x' },
+      { context: 'c' },
+      { decision: 'y' },
+      { consequences: 'z' },
+      { taskId: task.id },
+    ]) {
       expect(() => svc.decisions.update(d.id, patch)).toThrow(/ADR-1 is accepted; supersede it to change/);
     }
     expect(() => svc.decisions.update(d.id, { title: 'x' })).toThrow(ConflictError);
@@ -248,7 +278,8 @@ describe('decisions service', () => {
 
   it('register_agent returns accepted decisions newest first next to the notes, sharing the short-form budget', () => {
     const { project } = setup();
-    const register = () => RegisterAgentResultSchema.parse(registerAgentResult(svc.agents.register({ name: 'bob', project: 'demo' })));
+    const register = () =>
+      RegisterAgentResultSchema.parse(registerAgentResult(svc.agents.register({ name: 'bob', project: 'demo' })));
     expect(register().decisions).toBeNull();
     const a = propose(project.id, 'Use SQLite');
     propose(project.id, 'Use Hono');
@@ -341,8 +372,12 @@ describe('decisions service', () => {
       svc.decisions.update(a.id, { status: 'accepted' });
       svc.decisions.update(b.id, { status: 'rejected' });
       expect(() => svc.decisions.setVote(a.id, 'against', actor)).toThrow(ConflictError);
-      expect(() => svc.decisions.setVote(a.id, 'against', actor)).toThrow('ADR-1 is accepted; only a proposed decision can be voted on');
-      expect(() => svc.decisions.setVote(b.id, 'for', actor)).toThrow('ADR-2 is rejected; only a proposed decision can be voted on');
+      expect(() => svc.decisions.setVote(a.id, 'against', actor)).toThrow(
+        'ADR-1 is accepted; only a proposed decision can be voted on',
+      );
+      expect(() => svc.decisions.setVote(b.id, 'for', actor)).toThrow(
+        'ADR-2 is rejected; only a proposed decision can be voted on',
+      );
       expect(() => svc.decisions.clearVote(a.id, actor)).toThrow(ConflictError);
       expect(svc.decisions.get(a.id, actor)!.votes).toEqual({ for: 1, against: 0, mine: 'for' });
       expect(() => svc.decisions.setVote('nope', 'for', actor)).toThrow(NotFoundError);

@@ -27,10 +27,14 @@ describe('LinkList', () => {
   it('opens editor links in the same tab and repository links in a new one', () => {
     const editor = renderToStaticMarkup(<LinkList {...links} project={project} />);
     expect(/<a[^>]*href="vscode:[^>]*>/.exec(editor)?.[0]).not.toContain('target=');
-    expect(/<a[^>]*href="https:\/\/github.com\/o\/r\/commit[^>]*>/.exec(editor)?.[0]).toContain('target="_blank" rel="noreferrer noopener"');
+    expect(/<a[^>]*href="https:\/\/github.com\/o\/r\/commit[^>]*>/.exec(editor)?.[0]).toContain(
+      'target="_blank" rel="noreferrer noopener"',
+    );
     setEditorPrefs({ editor: 'repo', customTemplate: '' });
     const repo = renderToStaticMarkup(<LinkList {...links} project={project} />);
-    expect(/<a[^>]*href="https:\/\/github.com\/o\/r\/blob\/HEAD\/src\/a.ts"[^>]*>/.exec(repo)?.[0]).toContain('target="_blank"');
+    expect(/<a[^>]*href="https:\/\/github.com\/o\/r\/blob\/HEAD\/src\/a.ts"[^>]*>/.exec(repo)?.[0]).toContain(
+      'target="_blank"',
+    );
   });
 
   it('follows the editor chosen in the settings', () => {
@@ -51,17 +55,21 @@ describe('LinkList', () => {
   it('renders plain text with the reason as tooltip when there is no link target', () => {
     const html = renderStatic(<LinkList files={['src/a.ts']} commits={['abcdef1234567']} project={undefined} />);
     expect(html).not.toContain('<a ');
-    expect(html).toContain('<span class="min-w-0 break-all" data-state="closed" data-tip="src/a.ts\nSet the project root path in Settings → General to open files in VS Code.">src/a.ts</span>');
+    expect(html).toContain(
+      '<span class="min-w-0 break-all" data-state="closed" data-tip="src/a.ts\nSet the project root path in Settings → General to open files in VS Code.">src/a.ts</span>',
+    );
     expect(html).toContain('abcdef1234567\nSet the Repository URL in Settings → General to link commits.');
   });
 
   it('links commits of a GitLab project and of a project with only a GitHub repo', () => {
-    expect(renderToStaticMarkup(<LinkList files={[]} commits={['abcdef1']} project={{ rootPath: null, repoUrl: 'https://gitlab.com/g/p' }} />)).toContain(
-      'href="https://gitlab.com/g/p/-/commit/abcdef1"',
-    );
-    expect(renderToStaticMarkup(<LinkList files={[]} commits={['abcdef1']} project={{ githubRepo: 'o/r' }} />)).toContain(
-      'href="https://github.com/o/r/commit/abcdef1"',
-    );
+    expect(
+      renderToStaticMarkup(
+        <LinkList files={[]} commits={['abcdef1']} project={{ rootPath: null, repoUrl: 'https://gitlab.com/g/p' }} />,
+      ),
+    ).toContain('href="https://gitlab.com/g/p/-/commit/abcdef1"');
+    expect(
+      renderToStaticMarkup(<LinkList files={[]} commits={['abcdef1']} project={{ githubRepo: 'o/r' }} />),
+    ).toContain('href="https://github.com/o/r/commit/abcdef1"');
   });
 
   it('adds unlink buttons and the Add links button when editable', () => {
@@ -74,29 +82,46 @@ describe('LinkList', () => {
   });
 
   it('shows only one kind, without the kind column, with that kind in the empty text and add button', () => {
-    const files = renderToStaticMarkup(<LinkList {...links} kind="files" project={project} onAdd={() => Promise.resolve()} />);
+    const files = renderToStaticMarkup(
+      <LinkList {...links} kind="files" project={project} onAdd={() => Promise.resolve()} />,
+    );
     expect(files).toContain('src/a.ts');
     expect(files).not.toContain('abcdef1');
     expect(files).not.toContain('>file<');
     expect(files).toContain('>Add files</button>');
-    const commits = renderToStaticMarkup(<LinkList {...links} kind="commits" project={project} onAdd={() => Promise.resolve()} />);
+    const commits = renderToStaticMarkup(
+      <LinkList {...links} kind="commits" project={project} onAdd={() => Promise.resolve()} />,
+    );
     expect(commits).toContain('abcdef1<');
     expect(commits).not.toContain('src/a.ts');
     expect(commits).not.toContain('>commit<');
     expect(commits).toContain('>Add commits</button>');
-    expect(renderToStaticMarkup(<LinkList files={[]} commits={['abcdef1']} kind="files" project={project} />)).toContain('No linked files.');
-    expect(renderToStaticMarkup(<LinkList files={['a']} commits={[]} kind="commits" project={project} />)).toContain('No linked commits.');
+    expect(
+      renderToStaticMarkup(<LinkList files={[]} commits={['abcdef1']} kind="files" project={project} />),
+    ).toContain('No linked files.');
+    expect(renderToStaticMarkup(<LinkList files={['a']} commits={[]} kind="commits" project={project} />)).toContain(
+      'No linked commits.',
+    );
   });
 
   it('says so when nothing is linked', () => {
-    expect(renderToStaticMarkup(<LinkList files={[]} commits={[]} project={project} />)).toContain('No linked files or commits.');
+    expect(renderToStaticMarkup(<LinkList files={[]} commits={[]} project={project} />)).toContain(
+      'No linked files or commits.',
+    );
   });
 });
 
 describe('LinkList addLabel', () => {
   it('replaces the default label of the add button', () => {
     const html = renderToStaticMarkup(
-      <LinkList files={['a']} commits={[]} kind="files" project={undefined} addLabel="Add" onAdd={() => Promise.resolve()} />,
+      <LinkList
+        files={['a']}
+        commits={[]}
+        kind="files"
+        project={undefined}
+        addLabel="Add"
+        onAdd={() => Promise.resolve()}
+      />,
     );
     expect(html).toContain('>Add</button>');
     expect(html).not.toContain('Add files');

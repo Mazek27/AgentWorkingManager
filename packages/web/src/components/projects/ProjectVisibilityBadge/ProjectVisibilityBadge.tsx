@@ -33,7 +33,11 @@ export function ProjectVisibilityBadge({
   if (!restricted) return null;
   return (
     <Tip content="Restricted: only members and admins see this project">
-      <span role="img" aria-label="Restricted project" className={cn('inline-flex shrink-0 items-center text-muted', className)}>
+      <span
+        role="img"
+        aria-label="Restricted project"
+        className={cn('inline-flex shrink-0 items-center text-muted', className)}
+      >
         <Icon name="lock" className="size-3.5" />
       </span>
     </Tip>

@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { ProjectWithCounts, TaskDetail, TaskWithCounts } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ProjectWithCounts, TaskDetail, TaskWithCounts } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -12,7 +12,18 @@ import { createServices, type Services } from '../services/index.js';
 import { type CliContext, CliError, createApi, resolveBaseUrl, resolveToken } from './client.js';
 import { pickProject, resolveProject, resolveTask } from './resolve.js';
 import { runStatus } from './status-cmd.js';
-import { inferImportSource, runCliCommand, taskClaim, taskDone, taskImport, taskList, taskMigrate, taskNote, taskRelease, taskShow } from './task-cmd.js';
+import {
+  inferImportSource,
+  runCliCommand,
+  taskClaim,
+  taskDone,
+  taskImport,
+  taskList,
+  taskMigrate,
+  taskNote,
+  taskRelease,
+  taskShow,
+} from './task-cmd.js';
 
 let app: Hono;
 let services: Services;
@@ -24,7 +35,13 @@ beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus);
-  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  app = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   sent = [];
   close = () => sqlite.close();
 });
@@ -37,7 +54,15 @@ interface Captured {
 }
 
 /** A CLI context whose fetch goes through `app.request` (no network). */
-function cli(opts: { cwd?: string; env?: Record<string, string>; stdin?: string; offline?: boolean; platform?: NodeJS.Platform } = {}): Captured {
+function cli(
+  opts: {
+    cwd?: string;
+    env?: Record<string, string>;
+    stdin?: string;
+    offline?: boolean;
+    platform?: NodeJS.Platform;
+  } = {},
+): Captured {
   let out = '';
   let err = '';
   const ctx: CliContext = {
@@ -96,7 +121,9 @@ describe('resolveBaseUrl', () => {
   it('precedence --url > AWM_URL > AWM_PORT default, strips trailing slash and /mcp', () => {
     expect(resolveBaseUrl({}, {})).toBe('http://127.0.0.1:4000');
     expect(resolveBaseUrl({}, { AWM_PORT: '4100' })).toBe('http://127.0.0.1:4100');
-    expect(resolveBaseUrl({}, { AWM_URL: 'http://127.0.0.1:5000/mcp', AWM_PORT: '4100' })).toBe('http://127.0.0.1:5000');
+    expect(resolveBaseUrl({}, { AWM_URL: 'http://127.0.0.1:5000/mcp', AWM_PORT: '4100' })).toBe(
+      'http://127.0.0.1:5000',
+    );
     expect(resolveBaseUrl({ url: 'http://h:1/' }, { AWM_URL: 'http://x' })).toBe('http://h:1');
   });
 });
@@ -115,7 +142,9 @@ describe('project resolution', () => {
     expect(pickProject([a], { cwd: '/work/repo2', env })).toBeUndefined();
     // folder name fallback (case-insensitive), only when no rootPath matches
     expect(pickProject([a, b, c], { cwd: '/elsewhere/pkg', env })?.id).toBe('c');
-    expect(pickProject([proj({ id: 'd', name: 'repo', rootPath: '/other' }), a], { cwd: '/work/repo', env })?.id).toBe('a');
+    expect(pickProject([proj({ id: 'd', name: 'repo', rootPath: '/other' }), a], { cwd: '/work/repo', env })?.id).toBe(
+      'a',
+    );
   });
 
   it('normalises Windows paths case-insensitively', () => {
@@ -144,20 +173,28 @@ describe('project resolution', () => {
     const folder = proj({ id: 'f', name: 'widget', rootPath: null });
     const origin = 'git@github.com:acme/widget.git';
     expect(pickProject([folder, gh], { cwd: '/x/widget', env, originUrl: origin })?.id).toBe('g');
-    expect(pickProject([folder, gh], { cwd: '/x/widget', env, originUrl: 'https://github.com/acme/widget.git' })?.id).toBe('g');
+    expect(
+      pickProject([folder, gh], { cwd: '/x/widget', env, originUrl: 'https://github.com/acme/widget.git' })?.id,
+    ).toBe('g');
     // root-path match beats origin
     const rooted = proj({ id: 'r', name: 'rooted', rootPath: '/x/widget' });
     expect(pickProject([gh, rooted], { cwd: '/x/widget/src', env, originUrl: origin })?.id).toBe('r');
     // no origin or a different repo: folder name as before
     expect(pickProject([folder, gh], { cwd: '/x/widget', env })?.id).toBe('f');
-    expect(pickProject([folder, gh], { cwd: '/x/widget', env, originUrl: 'git@github.com:acme/else.git' })?.id).toBe('f');
+    expect(pickProject([folder, gh], { cwd: '/x/widget', env, originUrl: 'git@github.com:acme/else.git' })?.id).toBe(
+      'f',
+    );
   });
 
   it('resolveProject asks git for the origin only when no root matched', async () => {
     const gh = proj({ id: 'g', name: 'other-name', rootPath: '/elsewhere', repoUrl: 'https://github.com/acme/widget' });
     const api = { call: async () => [gh] } as never;
     const calls: string[] = [];
-    const base = { cwd: '/x/widget', env: {}, gitOriginUrl: async (c: string) => (calls.push(c), 'git@github.com:acme/widget.git') } as never;
+    const base = {
+      cwd: '/x/widget',
+      env: {},
+      gitOriginUrl: async (c: string) => (calls.push(c), 'git@github.com:acme/widget.git'),
+    } as never;
     expect((await resolveProject(base, api))?.id).toBe('g');
     expect(calls).toEqual(['/x/widget']);
     const rooted = { ...(base as object), cwd: '/elsewhere/sub' } as never;
@@ -189,9 +226,13 @@ describe('resolveTask', () => {
     expect((await resolveTask(api, todo.id, async () => Promise.reject(new Error('unused')))).id).toBe(todo.id);
     // a task key (any case): looked up directly, any project
     const key = services.tasks.get(todo.id)!.key!;
-    expect((await resolveTask(api, key.toLowerCase(), async () => Promise.reject(new Error('unused')))).id).toBe(todo.id);
+    expect((await resolveTask(api, key.toLowerCase(), async () => Promise.reject(new Error('unused')))).id).toBe(
+      todo.id,
+    );
     await expect(resolveTask(api, 'abc', p)).rejects.toThrow('need at least 4 characters');
-    await expect(resolveTask(api, '~~~~', p)).rejects.toThrow('Task not found: no task id in project demo starts with "~~~~"');
+    await expect(resolveTask(api, '~~~~', p)).rejects.toThrow(
+      'Task not found: no task id in project demo starts with "~~~~"',
+    );
 
     // ambiguity: a stub API returning two ids with the same prefix
     const shared = 'Zz9Q';
@@ -278,7 +319,9 @@ describe('awm task', () => {
     const { todo, blocked, done } = seed();
     const c = cli({ cwd: '/work/demo' });
     expect(await runCliCommand(c.ctx, () => taskClaim(c.ctx, todo.id, {}))).toBe(0);
-    expect(c.out()).toBe(`started ${todo.id.slice(0, 8)} "Todo task" (unassigned; set AWM_AGENT_ID to claim as an agent)\n`);
+    expect(c.out()).toBe(
+      `started ${todo.id.slice(0, 8)} "Todo task" (unassigned; set AWM_AGENT_ID to claim as an agent)\n`,
+    );
     expect(writes()).toEqual([`PATCH /api/tasks/${todo.id}`]);
     expect(services.tasks.get(todo.id)).toMatchObject({ status: 'in_progress', assignedAgentId: null });
 
@@ -303,7 +346,12 @@ describe('awm task', () => {
     const a = cli({ cwd: '/work/demo' });
     expect(await runCliCommand(a.ctx, () => taskRelease(a.ctx, todo.id, { agent: agent.id, note: 'bye' }))).toBe(0);
     expect(a.out()).toBe(`released ${todo.id.slice(0, 8)} (todo)\n`);
-    expect(sent.at(-1)).toMatchObject({ method: 'POST', path: `/api/tasks/${todo.id}/release`, agent: agent.id, body: { note: 'bye' } });
+    expect(sent.at(-1)).toMatchObject({
+      method: 'POST',
+      path: `/api/tasks/${todo.id}/release`,
+      agent: agent.id,
+      body: { note: 'bye' },
+    });
     expect(services.tasks.get(todo.id)).toMatchObject({ status: 'todo', assignedAgentId: null });
     expect(services.tasks.get(todo.id)!.noteEntries.map((e) => e.body)).toEqual(['bye']);
   });
@@ -338,7 +386,10 @@ describe('awm task', () => {
     const s = cli({ cwd: '/work/demo', stdin: 'multi\nline "quoted"\n' });
     expect(await runCliCommand(s.ctx, () => taskNote(s.ctx, todo.id, '-', { subtask: sub.id }))).toBe(0);
     expect(sent.at(-1)!.body).toEqual({ text: 'multi\nline "quoted"', subtaskId: sub.id });
-    expect(services.tasks.get(todo.id)!.noteEntries.at(-1)).toMatchObject({ body: 'multi\nline "quoted"', subtaskId: sub.id });
+    expect(services.tasks.get(todo.id)!.noteEntries.at(-1)).toMatchObject({
+      body: 'multi\nline "quoted"',
+      subtaskId: sub.id,
+    });
 
     const e = cli({ cwd: '/work/demo', stdin: '  \n' });
     expect(await runCliCommand(e.ctx, () => taskNote(e.ctx, todo.id, '-', {}))).toBe(2);
@@ -386,7 +437,9 @@ describe('awm task import', () => {
     expect(c.out()).toContain('preview csv (awm) into demo: 2 rows, 2 tasks, 0 subtasks');
     expect(c.out()).toContain('new labels: ui, api');
     expect(c.out()).toContain('dry run: nothing written');
-    expect(sent.filter((r) => r.path.endsWith('/import')).every((r) => (r.body as { dryRun: boolean }).dryRun)).toBe(true);
+    expect(sent.filter((r) => r.path.endsWith('/import')).every((r) => (r.body as { dryRun: boolean }).dryRun)).toBe(
+      true,
+    );
     expect(titles(project.id)).not.toContain('Imported one');
   });
 
@@ -397,7 +450,10 @@ describe('awm task import', () => {
     expect(await runCliCommand(c.ctx, () => taskImport(c.ctx, csv, {}))).toBe(0);
     expect(c.out()).toContain('imported 2 tasks, 0 subtasks into demo (0 new labels, 0 new milestones)');
     expect(titles(project.id)).toEqual(expect.arrayContaining(['Imported one', 'Imported two']));
-    expect(sent.filter((r) => r.path.endsWith('/import')).map((r) => (r.body as { dryRun: boolean }).dryRun)).toEqual([true, false]);
+    expect(sent.filter((r) => r.path.endsWith('/import')).map((r) => (r.body as { dryRun: boolean }).dryRun)).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it('--map and --status-map override the detected columns and values', async () => {
@@ -484,7 +540,14 @@ describe('awm status', () => {
     expect(c.out()).toBe('awm demo: 1 in review, 1 todo, 1 blocked\n');
     const j = cli({ cwd: '/work/demo' });
     await runStatus(j.ctx, { json: true });
-    expect(JSON.parse(j.out())).toEqual({ project: 'demo', todo: 1, in_progress: 0, in_review: 1, blocked: 1, done: 1 });
+    expect(JSON.parse(j.out())).toEqual({
+      project: 'demo',
+      todo: 1,
+      in_progress: 0,
+      in_review: 1,
+      blocked: 1,
+      done: 1,
+    });
   });
 
   it('status prints nothing and exits 0 when server unreachable or project unknown', async () => {
@@ -564,9 +627,14 @@ describe('awm task import: migration flags', () => {
     const dir = mkdtempSync(join(tmpdir(), 'awm-import-'));
     try {
       const path = join(dir, 'tasks.csv');
-      writeFileSync(path, 'title,status,created_at,completed_at\nOld one,done,2026-01-01T00:00:00.000Z,2026-01-02T00:00:00.000Z\n');
+      writeFileSync(
+        path,
+        'title,status,created_at,completed_at\nOld one,done,2026-01-01T00:00:00.000Z,2026-01-02T00:00:00.000Z\n',
+      );
       const c = cli({ cwd: '/work/demo' });
-      expect(await runCliCommand(c.ctx, () => taskImport(c.ctx, path, { preserveTimestamps: true, mapAssignees: true }))).toBe(0);
+      expect(
+        await runCliCommand(c.ctx, () => taskImport(c.ctx, path, { preserveTimestamps: true, mapAssignees: true })),
+      ).toBe(0);
       const real = sent.filter((r) => r.path.endsWith('/import')).at(-1)!.body as { options: Record<string, unknown> };
       expect(real.options).toMatchObject({ preserveTimestamps: true, mapAssignees: true });
       const t = services.tasks.list(project.id, { includeDone: true }).find((x) => x.title === 'Old one')!;
@@ -587,11 +655,22 @@ describe('awm task migrate', () => {
       const u = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
       const headers = new Headers(init?.headers);
       headers.set('host', 'localhost:4000');
-      sent.push({ method: 'GET', path: `remote:${u.pathname}${u.search}`, agent: null, body: headers.get('authorization') });
+      sent.push({
+        method: 'GET',
+        path: `remote:${u.pathname}${u.search}`,
+        agent: null,
+        body: headers.get('authorization'),
+      });
       return app.request(u.pathname + u.search, { ...init, headers });
     };
     services = createServices(db, bus, { remoteImport: { fetch: remoteFetch } });
-    app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+    app = createApp({
+      services,
+      bus,
+      mcp: createMcpHandler(services),
+      port: 4000,
+      staticDir: '/nonexistent-awm-static-dir',
+    });
     close = () => sqlite.close();
   });
 
@@ -602,13 +681,21 @@ describe('awm task migrate', () => {
     services.tasks.create({ projectId: source.id, title: 'Still open', subtasks: ['s1'] });
     const c = cli({ cwd: '/work/demo', env: { AWM_REMOTE_TOKEN: 'remote-secret-token' } });
     const code = await runCliCommand(c.ctx, () =>
-      taskMigrate(c.ctx, 'http://10.0.0.9:4000/', 'source board', { preserveTimestamps: true, mapAssignees: true, scope: 'all', archived: false, documents: false }),
+      taskMigrate(c.ctx, 'http://10.0.0.9:4000/', 'source board', {
+        preserveTimestamps: true,
+        mapAssignees: true,
+        scope: 'all',
+        archived: false,
+        documents: false,
+      }),
     );
     expect(code).toBe(0);
     expect(c.out()).toContain(`pulled "Source Board" (${source.id}) from http://10.0.0.9:4000`);
     expect(c.out()).toContain('preview awm-json into demo: 2 rows, 2 tasks, 1 subtask');
     expect(c.out()).toContain('migrated 2 tasks, 1 subtask into demo (0 new labels, 0 new milestones)');
-    expect(services.tasks.list(project.id, { includeDone: true }).map((t) => t.title)).toEqual(expect.arrayContaining(['From afar', 'Still open']));
+    expect(services.tasks.list(project.id, { includeDone: true }).map((t) => t.title)).toEqual(
+      expect.arrayContaining(['From afar', 'Still open']),
+    );
     const posts = sent.filter((r) => r.path.endsWith('/import/remote'));
     expect(posts.map((r) => (r.body as { dryRun: boolean }).dryRun)).toEqual([true, false]);
     expect(posts[0]!.body).toEqual({
@@ -622,15 +709,25 @@ describe('awm task migrate', () => {
       documents: false,
     });
     // The server sent the remote token, not the CLI's own.
-    expect(sent.filter((r) => r.path.startsWith('remote:')).every((r) => r.body === 'Bearer remote-secret-token')).toBe(true);
-    expect(sent.some((r) => r.path.startsWith('remote:/api/projects/') && r.path.includes('/export/tasks?format=json&scope=all&includeArchived=false&documents=false'))).toBe(true);
+    expect(sent.filter((r) => r.path.startsWith('remote:')).every((r) => r.body === 'Bearer remote-secret-token')).toBe(
+      true,
+    );
+    expect(
+      sent.some(
+        (r) =>
+          r.path.startsWith('remote:/api/projects/') &&
+          r.path.includes('/export/tasks?format=json&scope=all&includeArchived=false&documents=false'),
+      ),
+    ).toBe(true);
   });
 
   it('--dry-run stops after the preview; a server error (unknown remote project) exits 1', async () => {
     seed();
     services.projects.create({ name: 'Source Board', rootPath: '/work/source' });
     const c = cli({ cwd: '/work/demo' });
-    expect(await runCliCommand(c.ctx, () => taskMigrate(c.ctx, 'http://10.0.0.9:4000', 'Source Board', { dryRun: true }))).toBe(0);
+    expect(
+      await runCliCommand(c.ctx, () => taskMigrate(c.ctx, 'http://10.0.0.9:4000', 'Source Board', { dryRun: true })),
+    ).toBe(0);
     expect(c.out()).toContain('dry run: nothing written');
     expect(sent.filter((r) => r.path.endsWith('/import/remote'))).toHaveLength(1);
     const bad = cli({ cwd: '/work/demo' });

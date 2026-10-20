@@ -1,9 +1,9 @@
 import {
   ESTIMATE_RATIO_BUCKETS,
+  type EstimateErrorGroup,
   METRICS_MAX_WINDOW_MS,
   METRICS_THROUGHPUT_WEEKS_DEFAULT,
   STATUSES,
-  type EstimateErrorGroup,
   type Status,
   type StatusMs,
   type ThroughputWeek,

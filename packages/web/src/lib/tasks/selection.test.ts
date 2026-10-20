@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_SELECTION, clickRow, selectAllState, toggleAll, visibleSelection, type Selection } from './selection';
+import { clickRow, EMPTY_SELECTION, type Selection, selectAllState, toggleAll, visibleSelection } from './selection';
 
 const order = ['a', 'b', 'c', 'd', 'e'];
 const ids = (s: Selection) => [...s.ids].sort();

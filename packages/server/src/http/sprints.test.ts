@@ -1,6 +1,6 @@
+import type { CompleteSprintResult, Sprint, SprintWithStats } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { CompleteSprintResult, Sprint, SprintWithStats } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -15,7 +15,13 @@ beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus);
-  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  app = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   close = () => sqlite.close();
 });
 
@@ -37,7 +43,15 @@ describe('REST sprints', () => {
     expect(s).toMatchObject({ name: 'Sprint 1', goal: 'ship', state: 'planned', projectId: p.id });
     expect(s.endDate >= s.startDate).toBe(true);
     expect((await req(`/api/projects/${p.id}/sprints`, 'POST', { name: 'sprint 1' })).status).toBe(409);
-    expect((await req(`/api/projects/${p.id}/sprints`, 'POST', { name: 'S', startDate: '2026-02-02', endDate: '2026-02-01' })).status).toBe(400);
+    expect(
+      (
+        await req(`/api/projects/${p.id}/sprints`, 'POST', {
+          name: 'S',
+          startDate: '2026-02-02',
+          endDate: '2026-02-01',
+        })
+      ).status,
+    ).toBe(400);
     expect((await req(`/api/projects/${p.id}/sprints`, 'POST', { name: 'backlog' })).status).toBe(400);
     expect((await req(`/api/projects/${p.id}/sprints`, 'POST', {})).status).toBe(400);
     expect((await req('/api/projects/nope/sprints', 'POST', { name: 'X' })).status).toBe(404);
@@ -45,7 +59,8 @@ describe('REST sprints', () => {
 
   it('GET /projects/:id/sprints lists active first, then planned by start date, then completed; 404 project', async () => {
     const p = services.projects.create({ name: 'demo' });
-    const mk = (name: string, startDate: string, endDate: string) => services.sprints.create(p.id, { name, startDate, endDate });
+    const mk = (name: string, startDate: string, endDate: string) =>
+      services.sprints.create(p.id, { name, startDate, endDate });
     const done = mk('Done', '2026-01-01', '2026-01-07');
     services.sprints.start(done.id);
     services.sprints.complete(done.id, { openTasks: 'backlog' });
@@ -105,7 +120,9 @@ describe('REST sprints', () => {
 
     expect((await req(`/api/sprints/${a.id}/complete`, 'POST', {})).status).toBe(400);
     expect((await req(`/api/sprints/${a.id}/complete`, 'POST', { openTasks: 'move' })).status).toBe(400);
-    expect((await req(`/api/sprints/${a.id}/complete`, 'POST', { openTasks: 'move', toSprintId: 'nope' })).status).toBe(404);
+    expect((await req(`/api/sprints/${a.id}/complete`, 'POST', { openTasks: 'move', toSprintId: 'nope' })).status).toBe(
+      404,
+    );
     expect((await req(`/api/sprints/${b.id}/complete`, 'POST', { openTasks: 'backlog' })).status).toBe(409);
 
     const res = await req(`/api/sprints/${a.id}/complete`, 'POST', { openTasks: 'move', toSprintId: b.id });
@@ -136,14 +153,19 @@ describe('REST sprints', () => {
   it('task routes accept sprintId and the sprint filter', async () => {
     const p = services.projects.create({ name: 'demo' });
     const a = services.sprints.create(p.id, { name: 'A' });
-    const t = (await (await req('/api/tasks', 'POST', { projectId: p.id, title: 'T', sprintId: a.id })).json()) as { id: string; sprintId: string };
+    const t = (await (await req('/api/tasks', 'POST', { projectId: p.id, title: 'T', sprintId: a.id })).json()) as {
+      id: string;
+      sprintId: string;
+    };
     expect(t.sprintId).toBe(a.id);
     const u = services.tasks.create({ projectId: p.id, title: 'U' });
     const bulk = await req(`/api/projects/${p.id}/tasks/bulk`, 'PATCH', { ids: [u.id], patch: { sprintId: a.id } });
     expect(bulk.status).toBe(200);
     expect(services.tasks.mustGet(u.id).sprintId).toBe(a.id);
     expect((await req(`/api/tasks/${u.id}`, 'PATCH', { sprintId: null })).status).toBe(200);
-    const inSprint = (await (await req(`/api/projects/${p.id}/tasks?sprint=${a.id}`, 'GET')).json()) as Array<{ id: string }>;
+    const inSprint = (await (await req(`/api/projects/${p.id}/tasks?sprint=${a.id}`, 'GET')).json()) as Array<{
+      id: string;
+    }>;
     expect(inSprint.map((x) => x.id)).toEqual([t.id]);
     const none = (await (await req(`/api/projects/${p.id}/tasks?sprint=none`, 'GET')).json()) as Array<{ id: string }>;
     expect(none.map((x) => x.id)).toEqual([u.id]);

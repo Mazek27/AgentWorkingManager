@@ -19,7 +19,9 @@ describe('LiveDot', () => {
     expect(idle).toContain('aria-label="Idle"');
     expect(idle).toContain('data-tip="Idle"');
     expect(renderToStaticMarkup(<LiveDot state="live" />)).toContain('aria-label="Live"');
-    expect(renderToStaticMarkup(<LiveDot state="stale" label="Stale since 5m" />)).toContain('aria-label="Stale since 5m"');
+    expect(renderToStaticMarkup(<LiveDot state="stale" label="Stale since 5m" />)).toContain(
+      'aria-label="Stale since 5m"',
+    );
     const legacy = renderToStaticMarkup(<LiveDot state="waiting" label="Waiting on 2 answers" />);
     expect(legacy).toContain('aria-label="Waiting on 2 answers"');
     expect(legacy).not.toContain('title=');

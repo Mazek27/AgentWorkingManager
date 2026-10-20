@@ -62,7 +62,8 @@ const isRawPill = (str: string) => ROUNDED_FULL.test(str) && CHIP_BG.test(str);
  * Never for pills: an allow-listed chip would defeat the guard.
  */
 const RAW_PILL_ALLOWED: Record<string, string> = {
-  'components/metrics/EstimateAccuracyCard/RatioBar.tsx': 'progress bar track (rounded-full overflow-hidden), not a label chip',
+  'components/metrics/EstimateAccuracyCard/RatioBar.tsx':
+    'progress bar track (rounded-full overflow-hidden), not a label chip',
 };
 
 /** Strings of `files` (outside `ui/Badge/` and the allow-list) that are a raw pill, as `file:line: string`. */
@@ -82,7 +83,8 @@ function rawPills(files: string[]): string[] {
 describe('no legacy UI (spec 10.4)', { timeout: 30_000 }, () => {
   it('src/lib/ui.ts and the transitional shims are gone', () => {
     expect(fs.existsSync(path.join(src, 'lib/ui.ts'))).toBe(false);
-    for (const shim of ['Modal', 'Chip', 'OutlinePill']) expect(fs.existsSync(path.join(src, 'components/ui', shim))).toBe(false);
+    for (const shim of ['Modal', 'Chip', 'OutlinePill'])
+      expect(fs.existsSync(path.join(src, 'components/ui', shim))).toBe(false);
   });
 
   it('nothing imports lib/ui, the shims or the old ui barrel', () => {
@@ -102,7 +104,11 @@ describe('no legacy UI (spec 10.4)', { timeout: 30_000 }, () => {
   });
 
   it('every component and page folder has an index.ts', () => {
-    const dirs = new Set(under(code, 'components', 'pages').filter((f) => f.endsWith('.tsx')).map((f) => path.dirname(f)));
+    const dirs = new Set(
+      under(code, 'components', 'pages')
+        .filter((f) => f.endsWith('.tsx'))
+        .map((f) => path.dirname(f)),
+    );
     const missing = [...dirs]
       .filter((d) => !/^(components\/[^/]+|pages\/project)$/.test(rel(d)))
       .filter((d) => !fs.existsSync(path.join(d, 'index.ts')))
@@ -115,7 +121,9 @@ describe('no legacy UI (spec 10.4)', { timeout: 30_000 }, () => {
     const loose = under(code, 'components', 'pages')
       .filter((f) => f.endsWith('.tsx'))
       .map(rel)
-      .filter((f) => /^(components\/[^/]+\.tsx|components\/[^/]+\/[^/]+\.tsx|pages\/[^/]+\.tsx|pages\/project\/[^/]+\.tsx)$/.test(f));
+      .filter((f) =>
+        /^(components\/[^/]+\.tsx|components\/[^/]+\/[^/]+\.tsx|pages\/[^/]+\.tsx|pages\/project\/[^/]+\.tsx)$/.test(f),
+      );
     expect(loose).toEqual([]);
   });
 
@@ -129,7 +137,8 @@ describe('no legacy UI (spec 10.4)', { timeout: 30_000 }, () => {
 
   it('no native <select>, window.confirm, <dialog> or DOM title= tooltips in app code', () => {
     const tsx = code.filter((f) => f.endsWith('.tsx'));
-    const codeLines = (files: string[], re: RegExp) => offenders(files, re).filter((l) => !/:\s*(\*|\/\/|\/\*)/.test(l));
+    const codeLines = (files: string[], re: RegExp) =>
+      offenders(files, re).filter((l) => !/:\s*(\*|\/\/|\/\*)/.test(l));
     expect(codeLines(tsx, NATIVE_SELECT)).toEqual([]);
     expect(codeLines(code, WINDOW_CONFIRM)).toEqual([]);
     expect(codeLines(code, NATIVE_DIALOG)).toEqual([]);

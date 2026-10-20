@@ -1,5 +1,5 @@
-import { and, desc, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import { NOTE_VERSIONS_PER_TARGET, type NoteVersion } from '@awm/shared';
+import { and, desc, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import { noteVersions, subtasks, tasks } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -19,9 +19,18 @@ export type NoteVersionsService = ReturnType<typeof createNoteVersionsService>;
  * values of `keys` in `cur`. Notes text never goes into the activity log: a replaced non-blank text is referenced as
  * `notesVersionId` (the version `snapshot` just wrote); a blank / null one is kept in `before.notes`.
  */
-export function undoData(cur: Record<string, unknown>, keys: readonly string[], notesVersionId: string | null): Record<string, unknown> {
-  const before = Object.fromEntries(keys.filter((k) => k !== 'notes' || notesVersionId === null).map((k) => [k, cur[k] ?? null]));
-  return { ...(Object.keys(before).length > 0 ? { before } : {}), ...(notesVersionId !== null ? { notesVersionId } : {}) };
+export function undoData(
+  cur: Record<string, unknown>,
+  keys: readonly string[],
+  notesVersionId: string | null,
+): Record<string, unknown> {
+  const before = Object.fromEntries(
+    keys.filter((k) => k !== 'notes' || notesVersionId === null).map((k) => [k, cur[k] ?? null]),
+  );
+  return {
+    ...(Object.keys(before).length > 0 ? { before } : {}),
+    ...(notesVersionId !== null ? { notesVersionId } : {}),
+  };
 }
 
 // rowid breaks ties between versions written in the same millisecond.
@@ -66,7 +75,9 @@ export function createNoteVersionsService(ctx: ServiceContext) {
         .where(targetWhere(target))
         .orderBy(...newestFirst)
         .limit(NOTE_VERSIONS_PER_TARGET);
-      db.delete(noteVersions).where(and(targetWhere(target), notInArray(noteVersions.id, keep))).run();
+      db.delete(noteVersions)
+        .where(and(targetWhere(target), notInArray(noteVersions.id, keep)))
+        .run();
       return id;
     },
 

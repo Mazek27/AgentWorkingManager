@@ -38,7 +38,10 @@ describe('credential changes', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   const answer = (status: number) =>
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(status === 204 ? null : '{"error":"x"}', { status })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(status === 204 ? null : '{"error":"x"}', { status })),
+    );
 
   it('dispatches awm:credentials-changed after a 2xx POST / DELETE /api/auth', async () => {
     answer(204);

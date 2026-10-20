@@ -1,4 +1,4 @@
-import { formatMinutes, type Effort, type SubtaskModel } from '@awm/shared';
+import { type Effort, formatMinutes, type SubtaskModel } from '@awm/shared';
 import { absoluteTime } from '@/lib/format';
 import { modelTier } from '@/lib/tasks/models';
 
@@ -57,7 +57,10 @@ export function effortChipText(e: Effort): string {
  * The tier a subtask actually ran on when it differs from the planned one (`opus` for a measured `claude-opus-4-1`
  * against a planned `sonnet`); null when either side is unknown or the tiers match.
  */
-export function effortRanOn(e: Pick<Effort, 'model'>, plannedModel: SubtaskModel | null | undefined): SubtaskModel | null {
+export function effortRanOn(
+  e: Pick<Effort, 'model'>,
+  plannedModel: SubtaskModel | null | undefined,
+): SubtaskModel | null {
   const measured = modelTier(e.model);
   return measured && plannedModel && measured !== plannedModel ? measured : null;
 }

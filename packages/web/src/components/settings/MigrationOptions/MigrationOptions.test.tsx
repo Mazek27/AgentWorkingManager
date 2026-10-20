@@ -11,14 +11,18 @@ describe('MigrationOptions', () => {
   });
 
   it('reflects the values', () => {
-    const html = renderStatic(<MigrationOptions value={{ preserveTimestamps: true, mapAssignees: false }} onChange={() => {}} />);
+    const html = renderStatic(
+      <MigrationOptions value={{ preserveTimestamps: true, mapAssignees: false }} onChange={() => {}} />,
+    );
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
   });
 });
 
 describe('migrationOptions', () => {
   it('keeps only the two migration options', () => {
-    expect(migrationOptions({ skipDuplicateTitles: true, preserveTimestamps: true, columns: [] })).toEqual({ preserveTimestamps: true });
+    expect(migrationOptions({ skipDuplicateTitles: true, preserveTimestamps: true, columns: [] })).toEqual({
+      preserveTimestamps: true,
+    });
     expect(migrationOptions({ mapAssignees: false })).toEqual({ mapAssignees: false });
     expect(migrationOptions({})).toEqual({});
   });

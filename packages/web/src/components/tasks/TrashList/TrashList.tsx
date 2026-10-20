@@ -1,7 +1,7 @@
 import type { Trash } from '@awm/shared';
-import { useTick } from '@/hooks/useTick';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Card } from '@/components/ui/Card';
+import { useTick } from '@/hooks/useTick';
 import { TrashSubtaskRow } from './TrashSubtaskRow';
 import { TrashTaskRow } from './TrashTaskRow';
 
@@ -12,7 +12,10 @@ export function TrashList({ projectId, trash }: { projectId: string; trash: Tras
   return (
     <div className="space-y-4">
       {empty ? (
-        <EmptyState title="Trash is empty" description="Deleted tasks and subtasks show up here until they are purged." />
+        <EmptyState
+          title="Trash is empty"
+          description="Deleted tasks and subtasks show up here until they are purged."
+        />
       ) : (
         <>
           {trash.tasks.length > 0 && (
@@ -42,7 +45,8 @@ export function TrashList({ projectId, trash }: { projectId: string; trash: Tras
         </>
       )}
       <p className="text-xs text-muted">
-        Deleted items are removed permanently with <code>awm purge</code> (for example <code>awm purge --older-than 30</code>).
+        Deleted items are removed permanently with <code>awm purge</code> (for example{' '}
+        <code>awm purge --older-than 30</code>).
       </p>
     </div>
   );

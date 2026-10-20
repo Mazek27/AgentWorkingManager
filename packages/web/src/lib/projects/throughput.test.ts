@@ -1,9 +1,26 @@
-import { describe, expect, it } from 'vitest';
 import type { ThroughputWeek } from '@awm/shared';
-import { barGeometry, lineGeometry, movingAverage, parseMetricsWeeks, throughputIsEmpty, weekLabel } from './throughput';
+import { describe, expect, it } from 'vitest';
+import {
+  barGeometry,
+  lineGeometry,
+  movingAverage,
+  parseMetricsWeeks,
+  throughputIsEmpty,
+  weekLabel,
+} from './throughput';
 
-const week = (weekStart: string, created: number, completed: number, partial = false): ThroughputWeek => ({ weekStart, created, completed, partial });
-const buckets = [week('2026-09-14', 2, 4), week('2026-09-21', 3, 2), week('2026-09-28', 0, 6), week('2026-10-05', 5, 0, true)];
+const week = (weekStart: string, created: number, completed: number, partial = false): ThroughputWeek => ({
+  weekStart,
+  created,
+  completed,
+  partial,
+});
+const buckets = [
+  week('2026-09-14', 2, 4),
+  week('2026-09-21', 3, 2),
+  week('2026-09-28', 0, 6),
+  week('2026-10-05', 5, 0, true),
+];
 
 describe('throughput helpers', () => {
   it('parses the weeks param with 8 as the default', () => {

@@ -1,7 +1,4 @@
-import { useCallback, useMemo } from 'react';
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  ProjectCounts,
   BulkTaskPatch,
   BulkTasksResult,
   CloneTaskInput,
@@ -9,13 +6,15 @@ import type {
   LinkTasksInput,
   LinkTasksResult,
   MoveTaskInput,
+  ProjectCounts,
   TaskFilter,
   TaskIndex,
   TaskRelationEdge,
   Trash,
   UpdateTaskInput,
 } from '@awm/shared';
-import type { TaskDetail } from './taskDetail';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys, taskListPrefixes, taskRowPrefixes } from '@/api/keys';
@@ -25,14 +24,15 @@ import {
   applyTaskMove,
   findCachedTask,
   flattenTaskPages,
-  nextTaskPageParam,
-  taskPageQueryString,
-  taskPagesTotal,
   type MaybeListView,
+  nextTaskPageParam,
   type TaskListItem,
   type TaskListPage,
   type TaskPageParams,
+  taskPageQueryString,
+  taskPagesTotal,
 } from '@/lib/tasks/taskPages';
+import type { TaskDetail } from './taskDetail';
 
 /**
  * Tasks of the project; with `filter`, the server-filtered list (CONTRACT "Task list filters"). The key
@@ -99,7 +99,9 @@ export function useTaskPages<V extends MaybeListView = undefined>(
   const q = useInfiniteQuery({
     queryKey: keys.taskPages(projectId, params),
     queryFn: ({ pageParam }) =>
-      apiFetch<TaskListPage<V>>(`/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(params, pageParam)}`),
+      apiFetch<TaskListPage<V>>(
+        `/api/projects/${encodeURIComponent(projectId)}/tasks/page${taskPageQueryString(params, pageParam)}`,
+      ),
     initialPageParam: null as string | null,
     getNextPageParam: (last: TaskListPage<V>) => nextTaskPageParam(last),
     placeholderData: keepPreviousData,

@@ -1,5 +1,5 @@
+import type { NotificationFeed as Feed, InAppNotification } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import type { InAppNotification, NotificationFeed as Feed } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { NotificationFeed } from './NotificationFeed';
@@ -31,7 +31,11 @@ const seeded = (page: Feed) =>
 describe('NotificationFeed', () => {
   it('lists the rows with the unread count and an enabled "Mark all read"', () => {
     const html = renderStatic(<NotificationFeed />, {
-      data: seeded({ notifications: [row('a'), row('b', { readAt: '2026-10-13T10:01:00.000Z' })], unreadCount: 1, nextBefore: null }),
+      data: seeded({
+        notifications: [row('a'), row('b', { readAt: '2026-10-13T10:01:00.000Z' })],
+        unreadCount: 1,
+        nextBefore: null,
+      }),
     });
     expect(html).toContain('Title a');
     expect(html).toContain('Title b');
@@ -43,7 +47,10 @@ describe('NotificationFeed', () => {
     const html = renderStatic(<NotificationFeed kind="mentioned" onKindChange={() => {}} />, {
       data: [
         [keys.me(), me],
-        [keys.notificationFeed(false, 'mentioned'), { pages: [{ notifications: [], unreadCount: 2, nextBefore: null }], pageParams: [undefined] }],
+        [
+          keys.notificationFeed(false, 'mentioned'),
+          { pages: [{ notifications: [], unreadCount: 2, nextBefore: null }], pageParams: [undefined] },
+        ],
       ],
     });
     expect(html).toContain('>All</button>');
@@ -52,7 +59,9 @@ describe('NotificationFeed', () => {
   });
 
   it('empty state, with Mark all read disabled', () => {
-    const html = renderStatic(<NotificationFeed />, { data: seeded({ notifications: [], unreadCount: 0, nextBefore: null }) });
+    const html = renderStatic(<NotificationFeed />, {
+      data: seeded({ notifications: [], unreadCount: 0, nextBefore: null }),
+    });
     expect(html).toContain('No notifications yet');
     expect(html).toContain('All caught up');
     expect(html).toMatch(/<button[^>]* disabled=""[^>]*>Mark all read<\/button>/);

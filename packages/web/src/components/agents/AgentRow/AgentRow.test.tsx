@@ -1,7 +1,7 @@
 import type { Agent, OverviewTask } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
-import { AgentRow, splitAgentName, splitNameTail, type AgentRowData } from './AgentRow';
+import { AgentRow, type AgentRowData, splitAgentName, splitNameTail } from './AgentRow';
 
 const NOW = Date.parse('2026-10-13T12:00:00.000Z');
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -59,7 +59,9 @@ describe('AgentRow', () => {
   });
 
   it('states idle and stale carry the real thresholds in the dot label', () => {
-    expect(render(row({ state: 'idle', agent: agent({ lastSeenAt: at(5 * 60_000) }) }))).toContain('Idle: 2–15 min silent');
+    expect(render(row({ state: 'idle', agent: agent({ lastSeenAt: at(5 * 60_000) }) }))).toContain(
+      'Idle: 2–15 min silent',
+    );
     const stale = render(row({ state: 'stale', agent: agent({ staleAt: at(60_000) }) }));
     expect(stale).toContain('Stale: over 15 min silent, its tasks are orphaned');
   });
@@ -92,7 +94,10 @@ describe('AgentRow', () => {
   });
 
   it('shows a subagent as its parent name with the sub id (and session label) on the mono second line', () => {
-    expect(splitAgentName('claude-code-7ae344/sub-aa204e5e')).toEqual({ name: 'claude-code-7ae344', sub: 'sub-aa204e5e' });
+    expect(splitAgentName('claude-code-7ae344/sub-aa204e5e')).toEqual({
+      name: 'claude-code-7ae344',
+      sub: 'sub-aa204e5e',
+    });
     expect(splitAgentName('impl-1')).toEqual({ name: 'impl-1', sub: null });
     expect(splitAgentName('/x')).toEqual({ name: '/x', sub: null });
     const html = render(row({ agent: agent({ name: 'claude-code-7ae344/sub-aa204e5e', sessionLabel: 'tab 2' }) }));

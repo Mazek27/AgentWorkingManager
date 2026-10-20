@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
-import { INVITE_TTL_MS } from '@awm/shared';
 import type { CreateInviteInput, Invite, InvitePreview, InviteStatus, UserRole } from '@awm/shared';
-import { escapeHtml } from '../mail/templates.js';
+import { INVITE_TTL_MS } from '@awm/shared';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { invites, projectMembers, projects, users } from '../db/schema.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
+import { escapeHtml } from '../mail/templates.js';
 import { newId } from '../util.js';
 import type { AccessService, Principal } from './access.js';
 import type { ActivityService } from './activity.js';
@@ -75,7 +75,11 @@ export function createInvitesService(
 
   const byId = (id: string): Row | undefined => db.select().from(invites).where(eq(invites.id, id)).get();
   const byToken = (token: string): Row | undefined =>
-    db.select().from(invites).where(eq(invites.tokenHash, hashToken(token))).get();
+    db
+      .select()
+      .from(invites)
+      .where(eq(invites.tokenHash, hashToken(token)))
+      .get();
 
   /** Unknown token: the message never echoes the token. */
   const mustByToken = (token: string): Row => {
@@ -104,7 +108,11 @@ export function createInvitesService(
   /** Still-existing projects of `ids` with their names, in the invite's order. */
   function existingProjects(ids: readonly string[]): Array<{ id: string; name: string }> {
     if (ids.length === 0) return [];
-    const rows = db.select({ id: projects.id, name: projects.name }).from(projects).where(inArray(projects.id, [...ids])).all();
+    const rows = db
+      .select({ id: projects.id, name: projects.name })
+      .from(projects)
+      .where(inArray(projects.id, [...ids]))
+      .all();
     const byPid = new Map(rows.map((r) => [r.id, r]));
     return ids.flatMap((id) => byPid.get(id) ?? []);
   }
@@ -300,7 +308,12 @@ export function createInvitesService(
           .update(invites)
           .set({ usedAt: iso(t), usedByUserId: issued.user.id })
           .where(
-            and(eq(invites.id, row.id), isNull(invites.usedAt), isNull(invites.revokedAt), gt(invites.expiresAt, iso(t))),
+            and(
+              eq(invites.id, row.id),
+              isNull(invites.usedAt),
+              isNull(invites.revokedAt),
+              gt(invites.expiresAt, iso(t)),
+            ),
           )
           .run().changes;
         if (changed === 0) throw new ConflictError(INVITE_CONFLICT.accepted);
@@ -331,7 +344,12 @@ export function createInvitesService(
         const row = mustManageable(id, p);
         const status = statusOf(row);
         if (status === 'accepted' || status === 'revoked') throw new ConflictError(INVITE_CONFLICT[status]);
-        if (!isAdmin(p)) assertMayInvite(p, row.role, existingProjects(row.projectIds).map((x) => x.id));
+        if (!isAdmin(p))
+          assertMayInvite(
+            p,
+            row.role,
+            existingProjects(row.projectIds).map((x) => x.id),
+          );
         const t = clock();
         const next = db
           .update(invites)
@@ -357,7 +375,12 @@ export function createInvitesService(
         const status = statusOf(row);
         if (status !== 'pending') throw new ConflictError(INVITE_CONFLICT[status]);
         const t = clock();
-        const next = db.update(invites).set({ revokedAt: iso(t) }).where(eq(invites.id, id)).returning().get()!;
+        const next = db
+          .update(invites)
+          .set({ revokedAt: iso(t) })
+          .where(eq(invites.id, id))
+          .returning()
+          .get()!;
         return toInvite(next, t);
       });
     },

@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest';
 import type { Agent, CustomField } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { EMPTY_FILTERS, type FilterCounts, type UiFilters } from '@/lib/tasks/taskFilters';
 import { renderStatic } from '@/test/renderStatic';
-import { TaskFilterBar, sortOptions } from './TaskFilterBar';
+import { sortOptions, TaskFilterBar } from './TaskFilterBar';
 
-const counts: FilterCounts = { all: 3, todo: 1, in_progress: 1, blocked: 0, done: 1, orphaned: 0, needsInput: 0, archived: 0 };
+const counts: FilterCounts = {
+  all: 3,
+  todo: 1,
+  in_progress: 1,
+  blocked: 0,
+  done: 1,
+  orphaned: 0,
+  needsInput: 0,
+  archived: 0,
+};
 const render = (filters: UiFilters, extra: { hideSort?: boolean } = {}) =>
   renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={[]} onChange={() => {}} {...extra} />);
 
@@ -18,7 +27,15 @@ describe('TaskFilterBar sprint', () => {
     expect(trigger(withUrl, 'Sprint')).toContain('Unknown sprint');
     expect(withUrl).toContain('>Clear filters<');
     const sprints = [{ id: 's1', name: 'S1', state: 'active', startDate: '2026-10-01' }] as never;
-    const html = renderStatic(<TaskFilterBar filters={{ ...EMPTY_FILTERS, sprint: 'none' }} counts={counts} agents={[]} sprints={sprints} onChange={() => {}} />);
+    const html = renderStatic(
+      <TaskFilterBar
+        filters={{ ...EMPTY_FILTERS, sprint: 'none' }}
+        counts={counts}
+        agents={[]}
+        sprints={sprints}
+        onChange={() => {}}
+      />,
+    );
     expect(trigger(html, 'Sprint')).toContain('Backlog (no sprint)');
   });
 });
@@ -111,7 +128,16 @@ describe('TaskFilterBar role', () => {
   });
 });
 
-const tabCounts: FilterCounts = { all: 4, todo: 1, in_progress: 1, blocked: 1, done: 1, orphaned: 0, needsInput: 0, archived: 0 };
+const tabCounts: FilterCounts = {
+  all: 4,
+  todo: 1,
+  in_progress: 1,
+  blocked: 1,
+  done: 1,
+  orphaned: 0,
+  needsInput: 0,
+  archived: 0,
+};
 const bar = (extra: Partial<Parameters<typeof TaskFilterBar>[0]> = {}) =>
   renderStatic(<TaskFilterBar filters={EMPTY_FILTERS} counts={tabCounts} agents={[]} onChange={() => {}} {...extra} />);
 
@@ -228,7 +254,6 @@ describe('TaskFilterBar epics', () => {
     expect(trigger(withEpics({ ...EMPTY_FILTERS, parent: 'gone' }, []), 'Epic')).toContain('Unknown epic');
     expect(withEpics({ ...EMPTY_FILTERS, epic: true }, [])).toContain('Epics only');
   });
-
 });
 
 describe('TaskFilterBar layout (V03)', () => {
@@ -246,11 +271,19 @@ describe('TaskFilterBar layout (V03)', () => {
     const row1 = rows[1];
     expect(row1).not.toContain('justify-between');
     expect(row1).not.toContain('ml-auto');
-    const order = ['aria-label="Task status"', 'Orphaned', 'Needs input', 'Show archived', 'Trash'].map((s) => row1.indexOf(s));
+    const order = ['aria-label="Task status"', 'Orphaned', 'Needs input', 'Show archived', 'Trash'].map((s) =>
+      row1.indexOf(s),
+    );
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     const row2 = rows[2];
-    const idx = ['aria-label="Agent"', 'aria-label="Priority"', 'aria-label="Due"', 'aria-label="Sort"', 'aria-label="Role"'].map((s) => row2.indexOf(s));
+    const idx = [
+      'aria-label="Agent"',
+      'aria-label="Priority"',
+      'aria-label="Due"',
+      'aria-label="Sort"',
+      'aria-label="Role"',
+    ].map((s) => row2.indexOf(s));
     expect(idx.every((i) => i >= 0)).toBe(true);
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);
   });

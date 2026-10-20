@@ -1,13 +1,13 @@
 import type { CustomFieldWithCount } from '@awm/shared';
 import { useDeleteField, useFields, useUpdateField } from '@/api/queries';
-import { countLabel } from '@/lib/format';
-import { useConfirm } from '@/hooks/useConfirm';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { EntityListSection } from '@/components/common/EntityListSection';
 import { MutationError } from '@/components/common/MutationError';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tip } from '@/components/ui/Tooltip';
+import { useConfirm } from '@/hooks/useConfirm';
+import { countLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { FieldForm } from './FieldForm';
 import { FIELD_FLAGS, FIELD_TYPE_LABELS } from './fieldTypes';
@@ -41,7 +41,8 @@ function FieldRow({
   const remove = useDeleteField();
   const confirm = useConfirm();
   const archived = field.archivedAt !== null;
-  const move = (to: CustomFieldWithCount) => update.mutate({ id: field.id, projectId, patch: { position: to.position } });
+  const move = (to: CustomFieldWithCount) =>
+    update.mutate({ id: field.id, projectId, patch: { position: to.position } });
   return (
     <li className={cn('flex flex-wrap items-center gap-2 px-3.5 py-2.5', archived && 'bg-bg text-muted')}>
       <Tip content="Edit field">
@@ -65,12 +66,22 @@ function FieldRow({
         {!archived && (
           <>
             <Tip content="Move up">
-              <Button size="xs" aria-label={`Move ${field.name} up`} disabled={!prev || update.isPending} onClick={() => prev && move(prev)}>
+              <Button
+                size="xs"
+                aria-label={`Move ${field.name} up`}
+                disabled={!prev || update.isPending}
+                onClick={() => prev && move(prev)}
+              >
                 Up
               </Button>
             </Tip>
             <Tip content="Move down">
-              <Button size="xs" aria-label={`Move ${field.name} down`} disabled={!next || update.isPending} onClick={() => next && move(next)}>
+              <Button
+                size="xs"
+                aria-label={`Move ${field.name} down`}
+                disabled={!next || update.isPending}
+                onClick={() => next && move(next)}
+              >
                 Down
               </Button>
             </Tip>

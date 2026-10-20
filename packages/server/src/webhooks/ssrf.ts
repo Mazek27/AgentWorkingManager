@@ -101,7 +101,8 @@ export function blockedReason(ip: string, port: number | null, policy: WebhookPo
 }
 
 const defaultPort = (u: URL) => (u.port ? Number(u.port) : u.protocol === 'https:' ? 443 : 80);
-const bareHost = (hostname: string) => (hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname);
+const bareHost = (hostname: string) =>
+  hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 
 /**
  * Static check of a webhook URL at save time: http(s) only, no credentials, IP-literal hosts and `localhost`
@@ -143,26 +144,34 @@ export type LookupAll = (
  * resolved address itself (pinned: no second resolution). IP-literal hosts never reach this (Node skips
  * `lookup` for them), so callers check those with `blockedReason` first.
  */
-export function guardedLookup(policy: WebhookPolicy, port: number, resolve: LookupAll = dns.lookup as LookupAll): LookupFunction {
+export function guardedLookup(
+  policy: WebhookPolicy,
+  port: number,
+  resolve: LookupAll = dns.lookup as LookupAll,
+): LookupFunction {
   return (hostname, options, callback) => {
-    resolve(hostname, { all: true, family: options.family ?? 0, ...(options.hints ? { hints: options.hints } : {}) }, (err, addresses) => {
-      if (err) {
-        callback(err, '', 0);
-        return;
-      }
-      if (addresses.length === 0) {
-        callback(Object.assign(new Error(`No address for ${hostname}`), { code: 'ENOTFOUND' }), '', 0);
-        return;
-      }
-      for (const a of addresses) {
-        const reason = blockedReason(a.address, port, policy);
-        if (reason) {
-          callback(new BlockedAddressError(`${reason} (resolved from ${hostname})`), '', 0);
+    resolve(
+      hostname,
+      { all: true, family: options.family ?? 0, ...(options.hints ? { hints: options.hints } : {}) },
+      (err, addresses) => {
+        if (err) {
+          callback(err, '', 0);
           return;
         }
-      }
-      if (options.all) callback(null, addresses);
-      else callback(null, addresses[0]!.address, addresses[0]!.family);
-    });
+        if (addresses.length === 0) {
+          callback(Object.assign(new Error(`No address for ${hostname}`), { code: 'ENOTFOUND' }), '', 0);
+          return;
+        }
+        for (const a of addresses) {
+          const reason = blockedReason(a.address, port, policy);
+          if (reason) {
+            callback(new BlockedAddressError(`${reason} (resolved from ${hostname})`), '', 0);
+            return;
+          }
+        }
+        if (options.all) callback(null, addresses);
+        else callback(null, addresses[0]!.address, addresses[0]!.family);
+      },
+    );
   };
 }

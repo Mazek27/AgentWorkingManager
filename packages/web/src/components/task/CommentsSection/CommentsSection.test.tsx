@@ -1,7 +1,7 @@
 import type { AuthMe, Comment } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
 import { CommentsSection, commentIdFromHash } from './CommentsSection';
 
@@ -21,7 +21,12 @@ const comment = (id: string, body: string): Comment => ({
 const task = (comments: Comment[], total = comments.length) =>
   ({ id: 't1', projectId: 'p1', comments, commentsTotal: total }) as unknown as TaskDetail;
 const me = (role: 'member' | 'viewer') =>
-  ({ user: { id: 'u1', name: 'Alice', role }, authRequired: true, canManageUsers: false, canInvite: false }) as unknown as AuthMe;
+  ({
+    user: { id: 'u1', name: 'Alice', role },
+    authRequired: true,
+    canManageUsers: false,
+    canInvite: false,
+  }) as unknown as AuthMe;
 const render = (t: TaskDetail, role: 'member' | 'viewer' = 'member', readOnly = false) =>
   renderStatic(<CommentsSection task={t} readOnly={readOnly} />, { data: [[keys.me(), me(role)]] });
 

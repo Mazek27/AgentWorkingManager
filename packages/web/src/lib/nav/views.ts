@@ -2,8 +2,8 @@
  * Saved views (CONTRACT "Saved views"): pure helpers. A view = a tab + the List / Board URL params, so its URL is
  * the tab's URL with those params; the active view is the one whose normalised params and tab equal the page's.
  */
-import { VIEW_QUERY_KEYS, type SavedView, type ViewQuery } from '@awm/shared';
-import { PROJECT_TABS, projectTabHref, type ProjectTab } from './nav';
+import { type SavedView, VIEW_QUERY_KEYS, type ViewQuery } from '@awm/shared';
+import { PROJECT_TABS, type ProjectTab, projectTabHref } from './nav';
 
 /** The stored part of a view (what `viewHref` / `sameView` read). */
 export type ViewLike = Pick<SavedView, 'tab' | 'query'>;
@@ -25,7 +25,8 @@ export function viewQueryFrom(params: URLSearchParams): ViewQuery {
 }
 
 /** A stored query in the same normal form as `viewQueryFrom` (so older / hand-written rows still match). */
-const normalized = (query: ViewQuery): ViewQuery => viewQueryFrom(new URLSearchParams(Object.entries(query) as [string, string][]));
+const normalized = (query: ViewQuery): ViewQuery =>
+  viewQueryFrom(new URLSearchParams(Object.entries(query) as [string, string][]));
 
 /** `/projects/:id[/list]` + `?params` of a view (no view id in the URL, so it stays shareable). */
 export function viewHref(projectId: string, view: ViewLike): string {
@@ -36,11 +37,17 @@ export function viewHref(projectId: string, view: ViewLike): string {
 /** The view opens exactly this tab with exactly these filter params. */
 export function sameView(view: ViewLike, tab: ProjectTab | null, params: URLSearchParams): boolean {
   if (view.tab !== tab) return false;
-  return JSON.stringify(Object.entries(normalized(view.query))) === JSON.stringify(Object.entries(viewQueryFrom(params)));
+  return (
+    JSON.stringify(Object.entries(normalized(view.query))) === JSON.stringify(Object.entries(viewQueryFrom(params)))
+  );
 }
 
 /** The first view equal to the page's tab + params, else undefined. */
-export function matchingView<V extends ViewLike>(views: readonly V[], tab: ProjectTab | null, params: URLSearchParams): V | undefined {
+export function matchingView<V extends ViewLike>(
+  views: readonly V[],
+  tab: ProjectTab | null,
+  params: URLSearchParams,
+): V | undefined {
   return views.find((v) => sameView(v, tab, params));
 }
 
@@ -76,7 +83,13 @@ export function sidebarViews(
   const current = matchingView(views, where.tab, new URLSearchParams(where.search));
   return {
     projectId,
-    items: views.map((v) => ({ id: v.id, name: v.name, label: `${PROJECT_TABS.find((t) => t.id === v.tab)?.label ?? v.tab} · ${v.name}`, href: viewHref(projectId, v), isDefault: v.isDefault, active: v.id === current?.id })),
+    items: views.map((v) => ({
+      id: v.id,
+      name: v.name,
+      label: `${PROJECT_TABS.find((t) => t.id === v.tab)?.label ?? v.tab} · ${v.name}`,
+      href: viewHref(projectId, v),
+      isDefault: v.isDefault,
+      active: v.id === current?.id,
+    })),
   };
 }
-
