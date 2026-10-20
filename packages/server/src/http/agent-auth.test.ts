@@ -36,7 +36,7 @@ interface Setup {
   services: Services;
   sqlite: ReturnType<typeof openDb>['sqlite'];
   events: unknown[];
-  lines: string[];
+  lines: Record<string, unknown>[];
   req: (
     path: string,
     init?: { method?: string; body?: unknown; headers?: Record<string, string> },
@@ -48,8 +48,10 @@ function makeApp(mode: AgentAuthMode, auth: AuthConfig = AUTH_OFF): Setup {
   const bus = new EventBus();
   const events: unknown[] = [];
   bus.subscribe((e) => events.push(e));
-  const lines: string[] = [];
-  const services = createServices(db, bus, { agentAuth: { mode, log: (l) => lines.push(l) } });
+  const lines: Record<string, unknown>[] = [];
+  const services = createServices(db, bus, {
+    agentAuth: { mode, log: { warn: (msg, fields) => lines.push({ msg, ...fields }) } },
+  });
   const mcp = createMcpHandler(services);
   const app = createApp({
     services,
@@ -225,10 +227,18 @@ describe('verification over REST', () => {
         .status,
     ).toBe(200);
     // the audit lines name agent, outcome, route and client IP
-    expect(s.lines).toContain(
-      `[awm] agent-auth: missing for agent ${id} "bot" via rest POST /api/tasks/${task.id}/claim (ip 192.0.2.5, user none, mode on)`,
-    );
-    expect(s.lines.join('\n')).not.toContain(secret);
+    expect(s.lines).toContainEqual({
+      msg: 'agent credential missing',
+      agentId: id,
+      agentName: 'bot',
+      outcome: 'missing',
+      transport: 'rest',
+      route: `POST /api/tasks/${task.id}/claim`,
+      ip: '192.0.2.5',
+      user: null,
+      mode: 'on',
+    });
+    expect(JSON.stringify(s.lines)).not.toContain(secret);
   });
 
   it('on: a legacy agent (no secret yet) is refused until it registers again', async () => {
@@ -240,7 +250,7 @@ describe('verification over REST', () => {
     const res = await claim({ 'x-awm-agent-id': id, 'x-awm-agent-secret': secret });
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: `Forbidden: agent credential required for ${id}` });
-    expect(s.lines[0]).toContain(`legacy for agent ${id}`);
+    expect(s.lines[0]).toMatchObject({ outcome: 'legacy', agentId: id });
     const again = await registerRest(s);
     expect(again.credential).toBe('issued');
     expect((await claim({ 'x-awm-agent-id': again.agentCredential! })).status).toBe(200);
@@ -259,8 +269,8 @@ describe('verification over REST', () => {
         .status,
     ).toBe(200);
     expect(s.lines).toHaveLength(2);
-    expect(s.lines[0]).toContain(`missing for agent ${id}`);
-    expect(s.lines[1]).toContain(`mismatch for agent ${id}`);
+    expect(s.lines[0]).toMatchObject({ outcome: 'missing', agentId: id });
+    expect(s.lines[1]).toMatchObject({ outcome: 'mismatch', agentId: id });
     const metrics = await (await s.req('/metrics')).text();
     expect(metrics).toContain('awm_agent_auth_total{outcome="missing"} 1');
     expect(metrics).toContain('awm_agent_auth_total{outcome="mismatch"} 1');
@@ -541,7 +551,17 @@ describe('MCP', () => {
     })) as CallToolResult;
     expect(res.isError).toBeFalsy();
     expect(s.lines).toEqual([
-      `[awm] agent-auth: missing for agent ${reg.agentId} "bot" via mcp list_tasks (ip 192.0.2.5, user none, mode warn)`,
+      {
+        msg: 'agent credential missing',
+        agentId: reg.agentId,
+        agentName: 'bot',
+        outcome: 'missing',
+        transport: 'mcp',
+        route: 'list_tasks',
+        ip: '192.0.2.5',
+        user: null,
+        mode: 'warn',
+      },
     ]);
   });
 });
