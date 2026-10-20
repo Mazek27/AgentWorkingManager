@@ -13,6 +13,15 @@ import { useConfirm } from '@/hooks/useConfirm';
 import { useTick } from '@/hooks/useTick';
 import { taskPath } from '@/lib/nav/hrefs';
 
+/** Release reasons as shown in the list (CONTRACT "Number reservations"). */
+const RELEASE_REASON_LABELS: Record<NonNullable<NumberReservation['releaseReason']>, string> = {
+  released: 'released',
+  superseded: 'superseded',
+  merged: 'merged',
+  task_done: 'task done',
+  task_deleted: 'task deleted',
+};
+
 function ReservationRow({
   r,
   projectId,
@@ -55,7 +64,7 @@ function ReservationRow({
       </td>
       <td className="py-1.5 text-right">
         {released ? (
-          <span className="text-xs">{r.releaseReason ?? 'released'}</span>
+          <span className="text-xs">{RELEASE_REASON_LABELS[r.releaseReason ?? 'released']}</span>
         ) : (
           onRelease && (
             <Button size="sm" variant="secondary" onClick={() => onRelease(r)}>

@@ -28,9 +28,9 @@ afterEach(() => {
 function setup(mode: AgentAuthMode = 'warn', clock = { t: 1_000_000 }) {
   const { sqlite, db } = openDb(':memory:');
   close = () => sqlite.close();
-  const lines: string[] = [];
+  const lines: Record<string, unknown>[] = [];
   const services = createServices(db, new EventBus(), {
-    agentAuth: { mode, log: (l) => lines.push(l), now: () => clock.t },
+    agentAuth: { mode, log: { warn: (msg, fields) => lines.push({ msg, ...fields }) }, now: () => clock.t },
   });
   const outcomes: string[] = [];
   services.agentAuth.onOutcome((o) => outcomes.push(o));
@@ -204,13 +204,21 @@ describe('agentAuth.verify / enforce', () => {
     call([]);
     call([{ secret: `${secret}x`, source: 'header' }]);
     call([{ secret: secret!, source: 'header' }]);
-    expect(lines).toEqual([
-      `[awm] agent-auth: missing for agent ${agent.id} "a1" via rest POST /api/tasks/x/claim (ip 10.0.0.7, user Ola, mode warn)`,
-      `[awm] agent-auth: mismatch for agent ${agent.id} "a1" via rest POST /api/tasks/x/claim (ip 10.0.0.7, user Ola, mode warn)`,
-    ]);
+    const record = (outcome: string) => ({
+      msg: `agent credential ${outcome}`,
+      agentId: agent.id,
+      agentName: 'a1',
+      outcome,
+      transport: 'rest',
+      route: 'POST /api/tasks/x/claim',
+      ip: '10.0.0.7',
+      user: 'Ola',
+      mode: 'warn',
+    });
+    expect(lines).toEqual([record('missing'), record('mismatch')]);
     clock.t += AGENT_AUTH_LOG_WINDOW_MS;
     call([]);
     expect(lines).toHaveLength(3);
-    expect(lines.join('\n')).not.toContain(secret!);
+    expect(JSON.stringify(lines)).not.toContain(secret!);
   });
 });

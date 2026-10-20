@@ -192,7 +192,8 @@ export function createCountersService(
     /**
      * reserve_number: the next free value of `input.counter` for `input.taskId` (see the file comment). The task's
      * own still-valid reservation comes back unchanged (`reused: true`, no activity); one that main passed
-     * (value <= floor) is released as 'superseded' and replaced. ConflictError on the first use without a `floor` and
+     * (value <= floor) is released as 'superseded' and replaced; other tasks' active values <= floor are released as
+     * 'merged'. ConflictError on the first use without a `floor` and
      * for an agent of another project; InvalidInputError for a floor that does not fit the counter kind;
      * NotFoundError for an unknown task.
      */
@@ -258,6 +259,14 @@ export function createCountersService(
         const { kind, width } = shape;
 
         let active = activeRows(projectId, input.counter, kind);
+        // A floor at or above another task's active value proves that value is on main: retire it ('merged') so the
+        // list shows only numbers still in flight. The caller's own one is handled below ('superseded').
+        const merged = active.filter((r) => r.taskId !== task.id && compareCounterValues(kind, r.value, floor) <= 0);
+        for (const r of merged) releaseRow(r, 'merged', actor, ts);
+        if (merged.length > 0) {
+          active = active.filter((r) => !merged.includes(r));
+          emitChanged(projectId);
+        }
         const own = active.find((r) => r.taskId === task.id);
         let superseded: NumberReservation | null = null;
         if (own) {
@@ -322,6 +331,39 @@ export function createCountersService(
         emitChanged(row.projectId);
         return { reservation: toReservations([released])[0]! };
       });
+    },
+
+    /**
+     * Releases the active reservations of a task that was finished (`task_done`) or trashed (`task_deleted`); must
+     * run inside the caller's `ctx.mutate` (the tasks service's update / delete). A finished task's values count as
+     * used: the counter floor is raised to them, so a later reserve with a stale floor never hands one out again. A
+     * trashed task's values are only freed. Returns the number released.
+     */
+    releaseForTask(
+      task: { id: string; projectId: string },
+      reason: 'task_done' | 'task_deleted',
+      actor: Actor,
+    ): number {
+      const rows = db
+        .select()
+        .from(numberReservations)
+        .where(and(eq(numberReservations.taskId, task.id), eq(numberReservations.status, 'active')))
+        .all();
+      if (rows.length === 0) return 0;
+      const ts = iso();
+      for (const r of rows) {
+        releaseRow(r, reason, actor, ts);
+        if (reason !== 'task_done') continue;
+        const c = counterRow(r.projectId, r.counter);
+        if (c && (c.floor === null || compareCounterValues(c.kind as CounterKind, r.value, c.floor) > 0)) {
+          db.update(projectCounters)
+            .set({ floor: r.value, updatedAt: ts })
+            .where(and(eq(projectCounters.projectId, r.projectId), eq(projectCounters.name, r.counter)))
+            .run();
+        }
+      }
+      emitChanged(task.projectId);
+      return rows.length;
     },
 
     /** One reservation by id (any status), or null. */
