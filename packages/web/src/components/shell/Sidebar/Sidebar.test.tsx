@@ -104,10 +104,16 @@ describe('Sidebar', () => {
     expect(linkOf(inbox, '/overview')).not.toContain('bg-accent-bg');
   });
 
-  it('shows "N live" on Agents, "+ New project" and the live-updates footer per live status', () => {
+  it('shows "N live" on Agents, the Projects header and the live-updates footer per live status', () => {
     const html = render('/overview', { liveCount: 2 });
     expect(linkOf(html, '/agents')).toContain('2 live');
-    expect(linkOf(html, '/?new=1')).toContain('+ New project');
+    expect(html).not.toContain('+ New project');
+    expect(html).toMatch(/Projects<\/span><span[^>]*>2<\/span>/);
+    expect(html).toMatch(
+      /<a[^>]*href="\/\?new=1"[^>]*aria-label="New project"[^>]*>|<a[^>]*aria-label="New project"[^>]*href="\/\?new=1"[^>]*>/,
+    );
+    expect(linkOf(html, '/?new=1')).toContain('size-[22px]');
+    expect(linkOf(html, '/', 'All projects')).toContain('border-dashed');
     expect(html).toContain('Live updates');
     expect(html).toContain('bg-green');
     expect(render('/', { status: 'connecting' })).toContain('Connecting');
@@ -175,5 +181,48 @@ describe('Sidebar', () => {
     expect(render('/', { controls: <button type="button">theme</button> })).toContain('>theme</button>');
     expect(render('/', { controls: <button type="button">theme</button> })).toContain('[&amp;_button]:size-6');
     expect(render('/')).not.toContain('theme');
+  });
+
+  it('renders project rows with tile, type glyph and counters, each hidden at 0', () => {
+    const rich = render('/', {
+      projects: [
+        {
+          id: 'p1',
+          name: 'Alpha',
+          key: 'AWM',
+          openQuestions: 2,
+          inProgress: 3,
+          orphaned: 1,
+          total: 9,
+          githubRepo: 'o/r',
+        },
+      ],
+    });
+    const row = linkOf(rich, '/projects/p1')!;
+    expect(row).toContain('>AW<');
+    expect(row).toContain('aria-label="GitHub project"');
+    expect(row).toContain('bg-purple text-white');
+    expect(row).toContain('data-tip="2 open questions"');
+    expect(row).toContain('data-tip="3 in progress"');
+    expect(row).toContain('bg-amber-chip text-amber-text');
+    expect(row).toContain('data-tip="1 orphaned task"');
+    expect(row).not.toContain('empty');
+
+    const quiet = linkOf(
+      render('/', { projects: [{ id: 'p1', name: 'Alpha', key: 'AWM', openQuestions: 0, total: 4 }] }),
+      '/projects/p1',
+    )!;
+    expect(quiet).toContain('aria-label="Local project"');
+    expect(quiet).not.toContain('rounded-full');
+  });
+
+  it('mutes an empty project and shows the empty caption instead of counters', () => {
+    const row = linkOf(
+      render('/', { projects: [{ id: 'p1', name: 'Alpha', key: 'AWM', openQuestions: 2, total: 0 }] }),
+      '/projects/p1',
+    )!;
+    expect(row).toContain('empty');
+    expect(row).toContain('text-muted');
+    expect(row).not.toContain('rounded-full');
   });
 });
