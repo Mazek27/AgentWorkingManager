@@ -14,9 +14,12 @@
 //    flock is not FIFO, so waiting acquires queue up in arrival order and only the first live one competes for the flock
 //    (plain flock users and older awm-lock.mjs versions still compete and exclude, unordered). Exit 3 parks the ticket:
 //    it keeps its place for --park seconds (default 120) and a re-run with the same --owner adopts it.
-// Fallback: a network error or HTTP 5xx that lasts ~20 s (env AWM_LOCK_RETRY_MS), or a board without leases (404 on
-// GET leases), makes acquire and status warn on stderr and use the file lock. An unknown agent or a 400 / 403 is an
-// error (exit 2). release / renew of a lease token never fall back.
+// Fallback: only when the board never answered in this run: a network error or HTTP 5xx that lasts ~20 s (env
+// AWM_LOCK_RETRY_MS) on the first calls, or a board without leases (404 on GET leases), makes acquire and status warn on
+// stderr (error and elapsed time) and use the file lock. Once the board has answered, a later network error / 5xx (e.g.
+// the proxy's 502 during a blue/green deploy) never yields a file lock, which would let two agents hold "the" lock:
+// acquire keeps retrying every 2 s until --wait and then exits 3 (re-run it; the queue place is kept by re-POSTing),
+// status exits 2. An unknown agent or a 400 / 403 is an error (exit 2). release / renew never fall back.
 // Between acquire and release, run git as plain Bash calls in your worktree (the worktree guard refuses git inside
 // `flock ... bash -c`), and MCP calls such as post_message. The holder exits by itself after --ttl seconds.
 // Exit 0 = done (acquired / released / renewed / status), 1 = bad usage or no `flock` binary (file mode), 2 = server
@@ -319,6 +322,12 @@ function status(args) {
 /** The board cannot be used for a lease right now (network / 5xx for the retry window, or no lease endpoints): file mode. */
 class Fallback extends Error {}
 
+/** A transient error (network / 5xx) after the board had answered in this run: never a file lock. */
+class BoardTransient extends Error {}
+
+/** Set when any REST call of this run got an answer. */
+let boardAnswered = false;
+
 const retryMs = () => {
   const n = Number(process.env.AWM_LOCK_RETRY_MS);
   return Number.isFinite(n) &&
@@ -329,19 +338,29 @@ const retryMs = () => {
     : 20000;
 };
 
-/** Runs a REST call; network errors and 5xx are retried every 2 s for the retry window, then become a Fallback. */
-async function call(fn) {
-  const until = Date.now() + retryMs();
+/**
+ * Runs a REST call; network errors and 5xx are retried every 2 s until `until` (default: the retry window). Then a
+ * Fallback when the board never answered in this run, else a BoardTransient.
+ */
+async function call(fn, { until = Date.now() + retryMs() } = {}) {
+  const start = Date.now();
   for (;;) {
     try {
-      return await fn();
+      const r = await fn();
+      boardAnswered = true;
+      return r;
     } catch (err) {
       const transient = !(err instanceof ApiError) || err.status >= 500;
-      if (!transient) throw err;
-      if (Date.now() + 2000 > until)
-        throw new Fallback(
-          err instanceof ApiError ? err.message : `AWM unreachable (${err && err.message ? err.message : err})`,
-        );
+      if (!transient) {
+        if (err instanceof ApiError) boardAnswered = true;
+        throw err;
+      }
+      if (Date.now() + 2000 > until) {
+        const why = err instanceof ApiError ? err.message : err && err.message ? err.message : String(err);
+        const secs = Math.round((Date.now() - start) / 1000);
+        if (boardAnswered) throw new BoardTransient(`AWM failing for ${secs} s after it had answered (${why})`);
+        throw new Fallback(`AWM unreachable for ${secs} s (${why})`);
+      }
       await sleep(2000);
     }
   }
@@ -373,9 +392,9 @@ async function projectOf(agent) {
 }
 
 /** GET leases; a 404 (a board without leases) is a Fallback. */
-async function listLeases(projectId) {
+async function listLeases(projectId, opts) {
   try {
-    return (await call(() => api(leasesPath(projectId)))).leases || [];
+    return (await call(() => api(leasesPath(projectId)), opts)).leases || [];
   } catch (err) {
     if (err instanceof ApiError && err.status === 404)
       throw new Fallback('this board has no project leases (HTTP 404)');
@@ -391,11 +410,17 @@ async function leaseAcquire(args, agent) {
   const waitSec = intArg(args.wait, 'wait', DEFAULT_WAIT_SEC, 0, MAX_WAIT_SEC);
   const ttlSec = clampLeaseTtl(intArg(args.ttl, 'ttl', DEFAULT_TTL_SEC, 1, 100000));
   const plain = plainAgentId(agent);
+  const deadline = Date.now() + waitSec * 1000;
+  const stillFailing = (err) =>
+    new NotHeld(`${err.message}; not acquired within ${waitSec}s, run acquire again (a queue place is kept ~3 min)`);
   const projectId = await projectOf(agent);
-  await listLeases(projectId); // an old board answers 404 here: Fallback, before anything is queued
+  try {
+    await listLeases(projectId, { until: deadline }); // an old board answers 404 here: Fallback, before anything is queued
+  } catch (err) {
+    throw err instanceof BoardTransient ? stillFailing(err) : err;
+  }
   const note = String(args.owner || basename(process.cwd())).slice(0, 500);
   const headers = leaseHeaders(agent);
-  const deadline = Date.now() + waitSec * 1000;
   let queued = false;
   let acquiredAt = null;
   const leave = async () => {
@@ -416,14 +441,22 @@ async function leaseAcquire(args, agent) {
       if (args.task) body.taskId = args.task;
       const t0 = Date.now();
       queued = true;
-      const r = await call(() =>
-        api(leasePath(projectId, name, 'acquire'), {
-          method: 'POST',
-          headers,
-          body,
-          timeoutMs: (timeoutSec + 15) * 1000,
-        }),
-      );
+      let r;
+      try {
+        r = await call(
+          () =>
+            api(leasePath(projectId, name, 'acquire'), {
+              method: 'POST',
+              headers,
+              body,
+              timeoutMs: (timeoutSec + 15) * 1000,
+            }),
+          { until: deadline },
+        );
+      } catch (err) {
+        // Keep the place: the server holds it ~180 s, and the next acquire re-POSTs.
+        throw err instanceof BoardTransient ? stillFailing(err) : err;
+      }
       if (r.acquired) {
         acquiredAt = r;
         queued = false;
