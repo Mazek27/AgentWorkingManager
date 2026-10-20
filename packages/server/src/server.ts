@@ -370,7 +370,11 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   let loops: { stop(): void }[] = [];
   const startLoops = () => {
     loops = [
-      startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs, onSweep: (r) => app.metrics.recordSweep(r) }),
+      startStaleSweeper(services.agents, {
+        staleAfterMs: services.agents.staleAfterMs,
+        leases: services.leases,
+        onSweep: (r) => app.metrics.recordSweep(r),
+      }),
       startArchiveSweeper(services.tasks, {
         afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
         ...(opts.quiet ? { log: () => {} } : {}),
