@@ -1121,6 +1121,21 @@ describe('agent staleness over REST', () => {
     expect(detail.assignedAgent.staleAt).toEqual(expect.any(String));
     expect(detail.activity[0]).toMatchObject({ type: 'task.orphaned', agentName: 'gone' });
   });
+
+  it('GET /api/projects carries orphanedCount (open tasks of stale agents only)', async () => {
+    const { agent, project } = services.agents.register({ name: 'lost', project: 'orph' });
+    services.tasks.create({ projectId: project.id, title: 'Open 1', agentId: agent.id });
+    services.tasks.create({ projectId: project.id, title: 'Open 2', agentId: agent.id, status: 'blocked' });
+    services.tasks.create({ projectId: project.id, title: 'Done', agentId: agent.id, status: 'done' });
+    services.tasks.create({ projectId: project.id, title: 'Unassigned' });
+    const count = async () =>
+      ((await (await app.request('/api/projects')).json()) as Array<{ id: string; orphanedCount: number }>).find(
+        (x) => x.id === project.id,
+      )?.orphanedCount;
+    expect(await count()).toBe(0);
+    markStale(agent.id);
+    expect(await count()).toBe(2);
+  });
 });
 
 describe('agent pause and stop over REST', () => {

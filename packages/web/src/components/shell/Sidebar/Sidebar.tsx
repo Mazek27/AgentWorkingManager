@@ -29,7 +29,7 @@ export interface SidebarProject {
   key?: string;
   /** Tasks in progress (neutral counter, hidden at 0). */
   inProgress?: number;
-  /** Orphaned tasks (amber counter, hidden at 0); not delivered per project yet. */
+  /** Orphaned tasks (amber counter, hidden at 0): `orphanedCount` of `GET /api/projects`. */
   orphaned?: number;
   repoUrl?: string | null;
   githubRepo?: string | null;

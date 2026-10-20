@@ -1,8 +1,8 @@
 /**
  * App-shell navigation helpers (pure): the project tab bar, which tab / project a pathname points at, the
- * legacy `/webhooks` redirect, and the sidebar counts (Inbox badge, "N live").
+ * legacy `/webhooks` redirect, the sidebar counts (Inbox badge, "N live") and the sidebar project rows.
  */
-import { type Agent, type Project, projectRoots } from '@awm/shared';
+import { type Agent, type Project, type ProjectWithCounts, projectRoots } from '@awm/shared';
 import { agentState } from '@/lib/agents/agents';
 import { isWindowsClient, rootFor } from '@/lib/links/editor';
 
@@ -85,6 +85,25 @@ export function activeProjectTab(pathname: string): ProjectTab | null {
 export function isNavActive(pathname: string, to: '/' | '/inbox' | '/overview' | '/agents' | '/users'): boolean {
   if (to === '/') return pathname === '/';
   return pathname === to || pathname.startsWith(`${to}/`);
+}
+
+/**
+ * `GET /api/projects` items as sidebar project rows (`SidebarProject`): open questions, in-progress and orphaned
+ * counters (`orphanedCount`, 0 from an older server that does not send it) and the task total.
+ */
+export function sidebarProjects(projects: ReadonlyArray<ProjectWithCounts>) {
+  return projects.map((p) => ({
+    id: p.id,
+    name: p.name,
+    openQuestions: p.openQuestions,
+    visibility: p.visibility,
+    key: p.key ?? undefined,
+    inProgress: p.taskCounts.in_progress,
+    orphaned: p.orphanedCount ?? 0,
+    total: p.taskCounts.total,
+    repoUrl: p.repoUrl,
+    githubRepo: p.githubRepo,
+  }));
 }
 
 /** Inbox badge: open questions across projects (hidden at 0 by the sidebar). */
