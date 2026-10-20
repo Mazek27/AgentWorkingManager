@@ -1,0 +1,21 @@
+# Hosts the awm worker sandbox may reach through the egress proxy.
+# One extended regular expression per line, matched against the whole host name
+# (anchor it: ^ and $; escape the dots). Blank lines and lines starting with # are ignored.
+# Restart the egress service after an edit.
+
+# GitHub: git over HTTPS, gh (pull requests), release downloads.
+^github\.com$
+^api\.github\.com$
+^codeload\.github\.com$
+^objects\.githubusercontent\.com$
+^raw\.githubusercontent\.com$
+
+# Claude API (the headless run) and its telemetry.
+^api\.anthropic\.com$
+^statsig\.anthropic\.com$
+
+# npm registry (pnpm install in --setup).
+^registry\.npmjs\.org$
+
+# The AWM board: add its LAN address, e.g. ^192\.168\.1\.22$
+# (a localhost board URL is not reachable from the internal sandbox network).
