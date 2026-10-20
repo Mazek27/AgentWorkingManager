@@ -201,7 +201,7 @@ describe('Sidebar', () => {
     const row = linkOf(rich, '/projects/p1')!;
     expect(row).toContain('>AW<');
     expect(row).toContain('aria-label="GitHub project"');
-    expect(row).toContain('bg-purple text-white');
+    expect(row).toContain('bg-purple-chip text-purple-text');
     expect(row).toContain('data-tip="2 open questions"');
     expect(row).toContain('data-tip="3 in progress"');
     expect(row).toContain('bg-amber-chip text-amber-text');
