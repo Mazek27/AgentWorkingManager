@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +24,7 @@ import {
   runBackup,
   startBackupScheduler,
 } from './backup-scheduler.js';
+import { createBackupCopy } from './backup-copy.js';
 import { openDb } from './db/index.js';
 import { claimDueAt, seedDueAt } from './leader.js';
 import { startServer } from './server.js';
@@ -142,6 +152,28 @@ describe('applyRetention', () => {
     ]);
   });
 
+  it('prunes raw .db and compressed .db.gz of one group together', () => {
+    touch('awm-20260101-030000.db', 50); // old raw backups from before compression
+    touch('awm-20260102-030000.db', 49);
+    touch('awm-20260620-030000.db.gz', 2);
+    touch('awm-20260621-030000-2.db.gz', 1);
+    touch('awm-deploy-20260101-000000.db', 50);
+    touch('awm-deploy-20260620-000000.db.gz', 1);
+    touch('awm-pre-import-20260101-030000.db.gz', 400);
+    const pruned = applyRetention(dir, { keep: 2, maxAgeDays: 30 }, now);
+    expect(pruned.sort()).toEqual([
+      'awm-20260101-030000.db',
+      'awm-20260102-030000.db',
+      'awm-deploy-20260101-000000.db',
+    ]);
+    expect(left()).toEqual([
+      'awm-20260620-030000.db.gz',
+      'awm-20260621-030000-2.db.gz',
+      'awm-deploy-20260620-000000.db.gz',
+      'awm-pre-import-20260101-030000.db.gz',
+    ]);
+  });
+
   it('counts -2 suffixed names in the scheduled group and tolerates a missing directory', () => {
     touch('awm-20260620-030000.db', 1);
     touch('awm-20260620-030000-2.db', 1);
@@ -160,12 +192,35 @@ describe('runBackup', () => {
     writeFileSync(join(bk, 'awm-20200102-000000.db'), 'old2');
     const r = await runBackup(sqlite, dbPath, { keep: 2, maxAgeDays: 0 }, { env: env() });
     expect(r.ok).toBe(true);
-    expect(r.file).toMatch(/^awm-\d{8}-\d{6}\.db$/);
+    expect(r.file).toMatch(/^awm-\d{8}-\d{6}\.db\.gz$/);
     expect(r.bytes).toBeGreaterThan(0);
     expect(r.pruned).toEqual(['awm-20200101-000000.db']);
     expect(existsSync(join(bk, r.file))).toBe(true);
     expect(readBackupState(bk)).toEqual(r);
     expect(readdirSync(bk).some((n) => n.includes('.tmp-'))).toBe(false);
+  });
+
+  it('AWM_BACKUP_COMPRESS=off writes a raw .db; an off-host directory copy gets the .db.gz and prunes old .db there', async () => {
+    const raw = await runBackup(
+      sqlite,
+      dbPath,
+      { keep: 0, maxAgeDays: 0 },
+      { env: { ...env(), AWM_BACKUP_COMPRESS: 'off' } },
+    );
+    expect(raw.file).toMatch(/^awm-\d{8}-\d{6}\.db$/);
+
+    const target = join(dir, 'offhost');
+    mkdirSync(target);
+    writeFileSync(join(target, 'awm-20200101-000000.db'), 'old');
+    writeFileSync(join(target, 'awm-20200102-000000.db'), 'old2');
+    const cfg = { keep: 2, maxAgeDays: 0 };
+    const copy = createBackupCopy({ AWM_BACKUP_COPY: target }, { prune: (d) => applyRetention(d, cfg) })!;
+    const r = await runBackup(sqlite, dbPath, cfg, { env: env(), copy });
+    expect(r).toMatchObject({ ok: true, copy: { ok: true, target } });
+    expect(r.file).toMatch(/\.db\.gz$/);
+    expect(readdirSync(target).sort()).toEqual(['awm-20200102-000000.db', r.file]);
+    const head = readFileSync(join(target, r.file)).subarray(0, 2);
+    expect([head[0], head[1]]).toEqual([0x1f, 0x8b]);
   });
 
   it('records a backup failure', async () => {
@@ -287,7 +342,7 @@ describe('startBackupScheduler', () => {
     release();
     await first;
     expect(log).toHaveBeenCalledWith(
-      expect.stringMatching(/^\[awm\] backup: wrote awm-\d{8}-\d{6}\.db \(.+\) in \d+\.\ds; pruned 0$/),
+      expect.stringMatching(/^\[awm\] backup: wrote awm-\d{8}-\d{6}\.db\.gz \(.+\) in \d+\.\ds; pruned 0$/),
       expect.objectContaining({ ok: true }),
     );
     s.stop();
