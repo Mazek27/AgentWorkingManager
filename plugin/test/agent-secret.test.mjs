@@ -223,7 +223,10 @@ describe('SessionStart context', () => {
     route({});
     const out = await runHook('session-start.mjs', { session_id: 'sctx2', cwd: '/w/x' });
     const ctx = out.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('(agentId aCtx, projectId p1)');
-    expect(ctx).not.toContain('credential');
+    // The protocol lines always explain agentCredential, so check the registration line only.
+    const line = ctx.split('\n').find((l) => l.includes('You are registered on the AWM board'));
+    expect(line).toContain('(agentId aCtx, projectId p1)');
+    expect(line).not.toContain('credential');
+    expect(ctx).not.toContain('aCtx.');
   });
 });
