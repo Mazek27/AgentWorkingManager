@@ -1100,6 +1100,81 @@ export type EffortInput = z.infer<typeof EffortInput>;
 export const EffortSchema = EffortInput.extend({ measuredAt: Timestamp, agentId: Id.nullable() });
 export type Effort = z.infer<typeof EffortSchema>;
 
+/** USD price of a model per 1M tokens; `cacheRead` absent = 0.1 x `input`. */
+export const ModelPriceSchema = z.object({
+  input: z.number().nonnegative(),
+  output: z.number().nonnegative(),
+  cacheRead: z.number().nonnegative().optional(),
+});
+export type ModelPrice = z.infer<typeof ModelPriceSchema>;
+
+/** Price table keyed by a model-id PREFIX (lower-case, e.g. `claude-sonnet-4`); the longest matching key wins. */
+export const ModelPricesSchema = z.record(z.string(), ModelPriceSchema);
+export type ModelPrices = z.infer<typeof ModelPricesSchema>;
+
+function deepFreezePrices(p: ModelPrices): Readonly<ModelPrices> {
+  for (const v of Object.values(p)) Object.freeze(v);
+  return Object.freeze(p);
+}
+
+/** Built-in USD per 1M tokens (input / output / cache read); `input` is also the base for cache creation. */
+export const DEFAULT_MODEL_PRICES: Readonly<ModelPrices> = deepFreezePrices({
+  'claude-fable-5-1': { input: 10, output: 50, cacheRead: 0.25 },
+  'claude-fable-5': { input: 10, output: 50, cacheRead: 1 },
+  'claude-mythos-5': { input: 10, output: 50, cacheRead: 1 },
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
+  'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-7': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-6': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-5': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4': { input: 15, output: 75, cacheRead: 1.5 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.2 },
+  'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2 },
+  'claude-sonnet-4': { input: 3, output: 15, cacheRead: 0.3 },
+  'claude-3-7-sonnet': { input: 3, output: 15, cacheRead: 0.3 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01 },
+  'claude-haiku-4-5': { input: 1, output: 5, cacheRead: 0.1 },
+  'claude-3-5-haiku': { input: 0.8, output: 4, cacheRead: 0.08 },
+});
+
+/** Model id as matched against the price keys: trimmed, lower-case, no `[1m]`-style suffix, no `anthropic.` / `us.anthropic.` prefix. */
+export function normalizeModelId(model: string): string {
+  return model
+    .trim()
+    .toLowerCase()
+    .replace(/\[[^\]]*\]\s*$/, '')
+    .replace(/^(?:[a-z]{2,4}\.)?anthropic\./, '')
+    .trim();
+}
+
+/** The price entry for `model`: the longest key that is a prefix of the normalized id; null when none (or no model). */
+export function priceForModel(
+  prices: Readonly<ModelPrices>,
+  model: string | null | undefined,
+): { key: string; price: ModelPrice } | null {
+  if (!model) return null;
+  const id = normalizeModelId(model);
+  let best: string | null = null;
+  for (const key of Object.keys(prices)) {
+    const k = key.trim().toLowerCase();
+    if (k && id.startsWith(k) && (best === null || k.length > best.length)) best = key;
+  }
+  return best === null ? null : { key: best.trim().toLowerCase(), price: prices[best]! };
+}
+
+/** USD cost of one effort entry (unrounded): input incl. cache creation at `input`, cache reads at `cacheRead` (default 0.1 x input). */
+export function effortCostUsd(
+  effort: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number },
+  price: ModelPrice,
+): number {
+  const cacheRead = price.cacheRead ?? price.input * 0.1;
+  return (
+    ((effort.inputTokens ?? 0) * price.input + (effort.outputTokens ?? 0) * price.output + (effort.cacheReadTokens ?? 0) * cacheRead) /
+    1_000_000
+  );
+}
+
 const Count = z.number().int().nonnegative();
 
 /** `TaskDetail.effort`: sums over the task's live subtasks with effort. */
@@ -1112,6 +1187,8 @@ export const EffortTotalsSchema = z.object({
   measured: Count,
   /** Of those, the ones with token counts. */
   withTokens: Count,
+  /** USD cost of the priced entries (4 decimals); null = none priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type EffortTotals = z.infer<typeof EffortTotalsSchema>;
 
@@ -1188,6 +1265,12 @@ export const UpdateCriterionInput = z
   .object({ text: CriterionText.optional(), done: z.boolean().optional() })
   .refine((v) => v.text !== undefined || v.done !== undefined, { message: 'Nothing to update: pass text and / or done' });
 export type UpdateCriterionInput = z.infer<typeof UpdateCriterionInput>;
+
+/** `POST /api/criteria/:id/move`: moves the criterion in front of sibling `beforeId` (`null`/omitted or stale = end). */
+export const MoveCriterionInput = z.object({
+  beforeId: Id.nullable().optional(),
+});
+export type MoveCriterionInput = z.infer<typeof MoveCriterionInput>;
 
 export const SubtaskCountsSchema = z.object({
   total: z.number().int(),
@@ -5065,6 +5148,8 @@ export const AgentEffortSchema = z.object({
   avgSeconds: z.number().nonnegative(),
   avgInputTokens: z.number().nonnegative().nullable(),
   avgOutputTokens: z.number().nonnegative().nullable(),
+  /** USD cost of the priced entries; null = none priced. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type AgentEffort = z.infer<typeof AgentEffortSchema>;
 
@@ -5081,6 +5166,8 @@ export const ModelEffortSchema = z.object({
   inputTokens: Count,
   outputTokens: Count,
   cacheReadTokens: Count,
+  /** USD cost of the entries with tokens; null = the model has no price (or is unknown). */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type ModelEffort = z.infer<typeof ModelEffortSchema>;
 
@@ -5142,6 +5229,20 @@ export const ProjectMetricsSchema = z.object({
     agents: z.array(AgentEffortSchema),
     /** Most output tokens first; the unknown model (null) last. */
     models: z.array(ModelEffortSchema),
+    /** Cost in USD from the captured tokens and the price table (absent in older servers). */
+    cost: z
+      .object({
+        totalUsd: z.number().nonnegative(),
+        pricedEntries: Count,
+        /** Entries with tokens whose model has no price or is unknown. */
+        unpricedEntries: Count,
+        /** Top 10 tasks by cost, highest first. */
+        tasks: z.array(z.object({ taskId: Id, taskKey: z.string().nullable(), title: z.string(), costUsd: z.number().nonnegative() })),
+        /** The effective table (defaults + env), sorted by model key. */
+        prices: z.array(z.object({ model: z.string(), input: z.number().nonnegative(), output: z.number().nonnegative(), cacheRead: z.number().nonnegative() })),
+        source: z.enum(['default', 'env']),
+      })
+      .optional(),
   }),
   /**
    * Estimate error of the tasks completed in the window (CONTRACT "Estimates and actual time"): all of them, per template
@@ -5556,6 +5657,8 @@ export const ChangelogEntrySchema = z.object({
   subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
   /** The task's due date `YYYY-MM-DD`, else null. */
   dueDate: DueDate.nullable(),
+  /** USD cost of the task's measured subtask effort (4 decimals, estimate); null = nothing priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
 
@@ -5568,6 +5671,8 @@ export const ProjectChangelogSchema = z.object({
   generatedAt: Timestamp,
   total: z.number().int().nonnegative(),
   entries: z.array(ChangelogEntrySchema),
+  /** Sum of the entries' `costUsd`; null = no entry priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type ProjectChangelog = z.infer<typeof ProjectChangelogSchema>;
 
@@ -6428,6 +6533,8 @@ export const ProjectDigestSchema = z.object({
   since: Timestamp,
   until: Timestamp,
   generatedAt: Timestamp,
+  /** USD cost (4 decimals, estimate) of the subtask effort measured in the window; null = nothing priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
   /** Live, non-archived tasks per status at generation time. */
   statusCounts: z.record(StatusSchema, z.number().int().nonnegative()),
   /** Tasks that reached `done` in the window (handoff `changed` as summary). */
@@ -7223,8 +7330,8 @@ export const ImportOptionsSchema = z.object({
   listStatus: z.record(z.string(), StatusSchema).optional(),
   /** Trello: include archived cards and lists (default false). */
   includeClosed: z.boolean().optional(),
-  /** Trello: checklists become subtasks (default) or acceptance criteria. */
-  checklists: z.enum(['subtasks', 'criteria']).optional(),
+  /** Trello: `auto` (default) = checklists named like acceptance / criteria become criteria, the rest subtasks; or all `subtasks` / all `criteria`. */
+  checklists: z.enum(['auto', 'subtasks', 'criteria']).optional(),
   /** Skip tasks whose title already exists in the project (default false). */
   skipDuplicateTitles: z.boolean().optional(),
   /** Default true. */
