@@ -437,7 +437,17 @@ const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A tiny in-memory AWM: agents A / B in project PROJ1, one lease holder, a request log. */
 function startFake() {
-  const fake = { requests: [], holder: null, leases404: false, acquireDelayMs: 200, port: 0, server: null };
+  const fake = {
+    requests: [],
+    holder: null,
+    leases404: false,
+    acquire502: 0,
+    leases502: false,
+    all502: false,
+    acquireDelayMs: 200,
+    port: 0,
+    server: null,
+  };
   const stateOf = () => ({ name: 'merge-deploy', holder: fake.holder, queue: [] });
   const mkHolder = (agentId, body = {}) => ({
     agentId,
@@ -459,9 +469,12 @@ function startFake() {
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(obj));
       };
+      if (fake.all502) return send(502, { error: 'bad gateway' });
       const am = /^\/api\/agents\/([^/]+)$/.exec(req.url);
       if (req.method === 'GET' && am)
         return am[1] === 'GHOST' ? send(404, { error: 'agent not found' }) : send(200, { id: am[1], projectId: PID });
+      if (req.method === 'GET' && req.url === `/api/projects/${PID}/leases` && fake.leases502)
+        return send(502, { error: 'bad gateway' });
       if (req.method === 'GET' && req.url === `/api/projects/${PID}/leases`)
         return fake.leases404
           ? send(404, { error: 'not found' })
@@ -470,6 +483,10 @@ function startFake() {
       if (req.method === 'POST' && lm) {
         const mine = fake.holder && fake.holder.agentId === agent;
         if (lm[2] === 'acquire') {
+          if (fake.acquire502 > 0) {
+            fake.acquire502--;
+            return send(502, { error: 'bad gateway' });
+          }
           if (!fake.holder || mine) {
             fake.holder = mkHolder(agent, body);
             return send(200, { acquired: true, state: stateOf(), position: 0 });
@@ -532,6 +549,9 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
     fake.requests.length = 0;
     fake.holder = null;
     fake.leases404 = false;
+    fake.acquire502 = 0;
+    fake.leases502 = false;
+    fake.all502 = false;
     fake.acquireDelayMs = 200;
   };
   const posts = (action) => fake.requests.filter((r) => r.method === 'POST' && r.path.endsWith(`/${action}`));
@@ -653,8 +673,55 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
     expect(posts('release')[0].agent).toBe('A');
   }, 15000);
 
+  it('a 502 burst on the acquire after the board answered: retried, then granted, no file lock', async () => {
+    reset();
+    fake.acquire502 = 2;
+    const r = await runL(['acquire', '--agent', 'A', '--ttl', '60', '--json'], { env: { AWM_LOCK_RETRY_MS: '1000' } });
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stderr).not.toContain('falling back');
+    const held = JSON.parse(r.stdout);
+    expect(held).toMatchObject({ held: true, mode: 'lease', token: TOKEN });
+    expect(posts('acquire')).toHaveLength(3);
+    expect((await runL(['release', '--token', held.token])).code).toBe(0);
+  }, 15000);
+
+  it('the board answers, then only 502: acquire --wait 3 exits 3 naming the 502, no file lock', async () => {
+    reset();
+    fake.acquire502 = Number.POSITIVE_INFINITY;
+    const r = await runL(['acquire', '--agent', 'A', '--wait', '3'], { env: { AWM_LOCK_RETRY_MS: '1000' } });
+    expect(r.code).toBe(3);
+    expect(r.stderr).toContain('502');
+    expect(r.stderr).toContain('not acquired within 3s');
+    expect(r.stderr).not.toContain('falling back');
+    expect(r.stdout).not.toContain('held');
+  }, 15000);
+
+  it('status after the board answered, then 502: exit 2, no file lock', async () => {
+    reset();
+    fake.leases502 = true;
+    const r = await runL(['status', '--agent', 'A'], { env: { AWM_LOCK_RETRY_MS: '1000' } });
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('502');
+    expect(r.stderr).not.toContain('falling back');
+  }, 15000);
+
   describe.skipIf(!hasFlock)('fallback to the file lock', () => {
     const fileLock = join(dir, 'fb.lock');
+
+    it('a board that never answers (502 from the start): acquire falls back to the file lock after the retry window', async () => {
+      reset();
+      fake.all502 = true;
+      const lock = join(dir, 'never.lock');
+      const a = await runL(['acquire', '--agent', 'A', '--lock', lock, '--ttl', '60', '--json'], {
+        env: { AWM_LOCK_RETRY_MS: '1000' },
+      });
+      expect(a.code, a.stderr).toBe(0);
+      expect(a.stderr).toContain('unreachable for');
+      expect(a.stderr).toContain('falling back');
+      const held = JSON.parse(a.stdout);
+      expect(held).toMatchObject({ held: true, mode: 'file', lock });
+      expect((await runL(['release', '--lock', lock, '--token', held.token])).code).toBe(0);
+    }, 20000);
 
     it('a board without leases (404): acquire warns, uses the file lock, release by its token', async () => {
       reset();
