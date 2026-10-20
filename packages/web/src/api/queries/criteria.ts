@@ -4,6 +4,7 @@ import type { TaskDetail } from './taskDetail';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateTask } from '@/api/queries/invalidation';
+import { moveBefore } from '@/lib/tasks/reorder';
 
 export interface AddCriteriaVars {
   taskId: string;
@@ -67,6 +68,39 @@ export interface RemoveCriterionVars {
   id: string;
   taskId: string;
   projectId: string;
+}
+
+/** `POST /api/criteria/:id/move`: puts the criterion in front of sibling `beforeId` (null = end). */
+export function moveCriterion(id: string, beforeId: string | null): Promise<Criterion> {
+  return apiFetch<Criterion>(`/api/criteria/${encodeURIComponent(id)}/move`, { method: 'POST', ...jsonBody({ beforeId }) });
+}
+
+export interface MoveCriterionVars {
+  id: string;
+  beforeId: string | null;
+  taskId: string;
+  projectId: string;
+}
+
+/** Optimistic reorder of the task detail's criteria (via `moveCriterion`), rolled back on error. */
+export function useMoveCriterion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, beforeId }: MoveCriterionVars) => moveCriterion(id, beforeId),
+    onMutate: async (vars) => {
+      const key = keys.task(vars.taskId);
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<TaskDetail>(key);
+      if (previous) {
+        qc.setQueryData<TaskDetail>(key, { ...previous, criteria: moveBefore(previous.criteria, vars.id, vars.beforeId) });
+      }
+      return { previous };
+    },
+    onError: (_err, vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(keys.task(vars.taskId), ctx.previous);
+    },
+    onSettled: (_data, _err, vars) => invalidateTask(qc, vars.projectId, vars.taskId),
+  });
 }
 
 /** `DELETE /api/criteria/:id`. */

@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1.7
+# Egress allowlist proxy of the awm worker sandbox (deploy/docker-compose.worker-sandbox.yml).
+# The sandbox network is internal: the worker reaches the outside only through this proxy,
+# which forwards a request only when its host matches a line of worker-egress-allow.txt.
+# Build (context = deploy/):  docker build -f deploy/Dockerfile.worker-egress -t awm-worker-egress:local deploy
+# Allowlist edits need no rebuild: restart the service (docker compose -f deploy/docker-compose.worker-sandbox.yml restart egress).
+
+ARG ALPINE_VERSION=3.20
+FROM alpine:${ALPINE_VERSION}
+
+RUN apk add --no-cache tinyproxy
+
+COPY worker-egress-tinyproxy.conf /etc/tinyproxy/tinyproxy.conf
+
+EXPOSE 8888
+
+# -d: foreground, log to stderr (docker logs awm-worker-egress).
+CMD ["tinyproxy", "-d", "-c", "/etc/tinyproxy/tinyproxy.conf"]
