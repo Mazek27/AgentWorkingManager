@@ -67,6 +67,8 @@ The graph has two gaps, fill them by hand:
 
 A changed test file runs on its own. Only docs or config changed: no tests.
 
+Optional before merging a web change (kanban, palette, task page, login, live updates): `pnpm e2e` (builds, then runs the Playwright specs in `packages/web/e2e` against a throwaway server, Chromium only; README "Browser tests"). It is not part of `vitest related` and there is no CI.
+
 ## Conventions
 
 - ESM everywhere; relative imports in TS use the `.js` suffix (`import { x } from './x.js'`).

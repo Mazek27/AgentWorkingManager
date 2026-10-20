@@ -694,7 +694,23 @@ Recovering a board from Windows' Docker Desktop volume on Linux: the volume live
 pnpm test        # server + plugin tests (vitest)
 pnpm typecheck   # tsc in all packages
 pnpm build       # shared -> server -> web (sequential)
+pnpm e2e         # build, then Playwright browser tests (Chromium) against a throwaway server
 ```
+
+### Browser tests (Playwright)
+
+The web unit tests render components to static markup in Node, so nothing there clicks, drags or keeps a WebSocket open. `packages/web/e2e` covers those paths in a real Chromium:
+
+- `login`: the token form, a wrong token, the `awm_token` cookie, staying logged in after a reload.
+- `create-task`: the project header's "New task" dialog, checked over REST and on the board.
+- `palette`: search, a status action and "Open task" in the command palette.
+- `kanban-dnd`: dragging a card to another column by its handle; the new status is checked over REST.
+- `task-page`: adding a note on the task page.
+- `ws-reconnect`: the server stops and starts again; the client reconnects, resyncs and shows a change made while it was offline.
+
+`pnpm e2e` (repo root) builds everything and runs the specs. Each run starts the built server (`packages/server/dist/cli.js serve`) on 127.0.0.1 with a random port, a random `--token`, `AWM_TOKEN_LOOPBACK=1` (so the login form is used) and a database in a temp dir, and deletes the temp dir afterwards; your `~/.awm` is never touched. `pnpm --filter @awm/web e2e` reruns the specs without building (rebuild the web package after changing `src`). Extra arguments go to `playwright test`, e.g. `pnpm e2e -- e2e/login.spec.ts` or `--repeat-each=3`.
+
+Playwright is pinned to 1.49.1 (Chromium build 1148). If that browser is missing, run `pnpm --filter @awm/web exec playwright install chromium` once. On a failure the trace and screenshot are kept in `packages/web/test-results` (`pnpm --filter @awm/web exec playwright show-trace <trace.zip>`). There is no CI: run `pnpm e2e` locally as an optional check before merging web changes.
 
 ```
 packages/
