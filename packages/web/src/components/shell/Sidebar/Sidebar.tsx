@@ -217,7 +217,7 @@ export function Sidebar({
                       <>
                         {p.openQuestions > 0 && (
                           <Counter
-                            tone="inbox"
+                            tone="purple"
                             count={p.openQuestions}
                             tip={countLabel(p.openQuestions, 'open question')}
                           />
