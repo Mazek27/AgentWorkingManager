@@ -26,6 +26,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, runAsUser, type Services } from '../services/index.js';
+import { GUIDE_URI, MCP_GUIDE } from './guide.js';
 import { createMcpHandler, type McpHandler } from './index.js';
 import { MCP_TASK_NOTE_ENTRIES_LIMIT } from './results.js';
 import { MARKDOWN_TEXT, REVIEW_HANDOFF_HINT } from './tools.js';
@@ -79,6 +80,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
   it('exposes the server instructions and 46 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
+    expect(client.getInstructions()?.length).toBeLessThanOrEqual(6000);
     expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
     expect(client.getInstructions()).toContain('agent name unique to this session');
     expect(client.getInstructions()).toContain('ask_human');
@@ -90,8 +92,10 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(client.getInstructions()).toContain('Read projectNotes');
     expect(client.getInstructions()).toContain('set_project_notes mode "append"');
     expect(client.getInstructions()).toContain('Read projectNotes and decisions');
-    expect(client.getInstructions()).toContain('propose it with propose_decision');
-    expect(client.getInstructions()).toContain('pass template: "<name>" to create_task');
+    expect(client.getInstructions()).toContain('propose_decision');
+    expect(client.getInstructions()).toContain(GUIDE_URI);
+    expect(MCP_GUIDE).toContain('propose it with propose_decision');
+    expect(MCP_GUIDE).toContain('pass template: "<name>" to create_task');
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
@@ -651,21 +655,27 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   it('instructions cover priority order, priority and labels on create, and wipWarning (since protocol 22)', () => {
     const text = client.getInstructions() ?? '';
-    expect(text).toContain('claimableTasks lists your own tasks first, then the others by priority');
-    expect(text).toContain('take the highest-priority ready task');
-    expect(text).toContain('create_task, create_tasks and update_task take priority (default p2)');
-    expect(text).toContain("labels: names from register_agent's labels");
-    expect(text).toContain("update_task labels replaces the task's whole set");
-    expect(text).toContain('Never invent a label (an unknown name fails); call set_label only when the user asks.');
-    expect(text).toMatch(/^13\. WIP limit: claim_task may return wipWarning .*release_task/m);
+    expect(text).toContain('take the highest-priority ready one');
+    expect(text).toContain('claim_task may return wipWarning');
+    // the long form lives in the awm://guide resource
+    expect(MCP_GUIDE).toContain('claimableTasks lists your own tasks first, then the others by priority');
+    expect(MCP_GUIDE).toContain('take the highest-priority ready task');
+    expect(MCP_GUIDE).toContain('create_task, create_tasks and update_task take priority (default p2)');
+    expect(MCP_GUIDE).toContain("labels: names from register_agent's labels");
+    expect(MCP_GUIDE).toContain("update_task labels replaces the task's whole set");
+    expect(MCP_GUIDE).toContain(
+      'Never invent a label (an unknown name fails); call set_label only when the user asks.',
+    );
+    expect(MCP_GUIDE).toMatch(/^13\. WIP limit: claim_task may return wipWarning .*release_task/m);
   });
 
   it('instructions cover the optional role and delegation through /awm:awm-delegate (since protocol 24)', async () => {
     const text = client.getInstructions() ?? '';
-    expect(text).toMatch(
+    expect(MCP_GUIDE).toMatch(
       /^14\. Roles and delegation: register_agent takes an optional role \(planner \| implementer \| reviewer \| other/m,
     );
-    expect(text).toContain('/awm:awm-delegate');
+    expect(MCP_GUIDE).toContain('/awm:awm-delegate');
+    expect(MCP_GUIDE).toContain('"AWM-Delegate: task=<id> [subtask=<id>] role=<role>"');
     expect(text).toContain('"AWM-Delegate: task=<id> [subtask=<id>] role=<role>"');
     const { tools } = await client.listTools();
     const reg = tools.find((t) => t.name === 'register_agent');
@@ -3201,7 +3211,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const props = (name: string) => Object.keys(tools.find((t) => t.name === name)?.inputSchema.properties ?? {});
       expect(props('update_task')).toContain('archived');
       expect(props('list_tasks')).toContain('includeArchived');
-      expect(client.getInstructions()).toContain('pass includeArchived: true to list_tasks');
+      expect(MCP_GUIDE).toContain('pass includeArchived: true to list_tasks');
 
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
         name: 'arch',
@@ -3480,7 +3490,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
     it('restore_task restores a deleted task and, with subtaskId, a deleted subtask', async () => {
       const { agentId, task } = await setup('sd-restore');
-      expect(client.getInstructions()).toContain('restore_task brings one back');
+      expect(MCP_GUIDE).toContain('restore_task brings one back');
+      expect(client.getInstructions()).toContain('"not found (deleted)": stop working on it');
       services.tasks.delete(task.id);
       const restored = await call<TaskDetail & { definitionOfDone: unknown[] }>('restore_task', {
         taskId: task.id,
@@ -3664,6 +3675,16 @@ describe('MCP resources', () => {
     expect(caps?.resources?.subscribe).toBeFalsy();
     expect(client.getInstructions()).toContain('awm://task/{taskId}');
     expect(client.getInstructions()).toContain('awm://project/{projectId}/tasks');
+    expect(client.getInstructions()).toContain('awm://guide');
+  });
+
+  it('lists and reads the awm://guide resource (the long form of the protocol)', async () => {
+    const { resources } = await client.listResources();
+    expect(resources.find((r) => r.uri === GUIDE_URI)).toMatchObject({ name: 'guide', mimeType: 'text/markdown' });
+    const read = await client.readResource({ uri: GUIDE_URI });
+    expect(read.contents[0]).toMatchObject({ uri: GUIDE_URI, mimeType: 'text/markdown', text: MCP_GUIDE });
+    expect(MCP_GUIDE.startsWith(`AWM agent protocol v${AWM_PROTOCOL_VERSION}`)).toBe(true);
+    expect(MCP_GUIDE).toContain('AWM_INBOX_BACKLOG_MINUTES');
   });
 
   it('lists the two resource templates', async () => {
@@ -3681,7 +3702,7 @@ describe('MCP resources', () => {
     expect(uris).toContain(`awm://project/${projectId}/tasks`);
     expect(uris).toContain(`awm://task/${open.id}`);
     expect(uris).not.toContain(`awm://task/${done.id}`);
-    expect(resources.every((r) => r.mimeType === 'application/json')).toBe(true);
+    expect(resources.filter((r) => r.uri !== GUIDE_URI).every((r) => r.mimeType === 'application/json')).toBe(true);
     expect(resources.find((r) => r.uri === `awm://task/${open.id}`)).toMatchObject({
       name: 'Readable',
       description: `[todo] resources-mcp #${open.id}`,
