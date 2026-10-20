@@ -20,7 +20,7 @@ Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `
 Take every task from the start to the deployed board yourself. Don't stop at an open PR or leave the merge or the deploy to the user:
 
 1. Commit on a feature branch, push, and open the PR (`gh pr create`).
-2. Merge it yourself (`gh pr merge --merge`, the repo uses merge commits). Before merging, `git pull` main and check that nobody has merged the same protocol version or migration number since you claimed it (board messages). If they have, renumber, re-run the related tests, then merge. Do this in the same session, without asking.
+2. Merge it yourself (`gh pr merge --merge --delete-branch --repo Mazek27/AgentWorkingManager`, the repo uses merge commits; `--repo` makes gh delete only the remote branch; then delete your merged local branch, and remove finished worktrees from outside them, e.g. with `node scripts/cleanup-worktrees.mjs --apply`). Before merging, `git pull` main and check that nobody has merged the same protocol version or migration number since you claimed it (board messages). If they have, renumber, re-run the related tests, then merge. After the pull, run `pnpm check` (`scripts/check-consistency.mjs`: migration numbers, protocol version vs fingerprints and plugin version, plugin version files, hooks.json form) and fix every `error:` before `gh pr merge`; when several agents merge in parallel this runs under the merge lock. Do this in the same session, without asking.
 3. Redeploy the board from the updated `main` on the host that serves it (see "Updating the board container" below: on the board host `node scripts/deploy.mjs`, from any other machine ship the image over SSH and run `deploy.mjs --no-build` there). `post_message` first, then deploy, then check `<board>/api/health` (and `protocolVersion` after a protocol bump). Docs-only changes need no deploy.
 4. Only then finish the task (`update_task` done + summary) and `post_message` what was merged and deployed. The handoff `remaining` lists only real follow-up work, never "review / merge / deploy".
 
@@ -64,6 +64,7 @@ The graph has two gaps, fill them by hand:
 
 - `@awm/shared` resolves to its `dist`, so `related` on `packages/shared/src` finds nothing. Run `pnpm --filter @awm/shared build`, then `vitest related` in `server` / `web` on the files that use the changed schema or type (grep for the symbol).
 - Plugin tests run hook and CLI scripts as child processes, not imports. For a changed `plugin/hooks/scripts/*.mjs` or `plugin/scripts/*.mjs`, also pass the test files that spawn it (grep `plugin/test` for the script name), e.g. `vitest run test/hooks.test.mjs`.
+- Root `scripts/*.mjs` tests use `node:test`: run the changed one with `node --test scripts/<name>.test.mjs`. `pnpm test:scripts` runs all of them and is fine when only `scripts/` changed.
 
 A changed test file runs on its own. Only docs or config changed: no tests.
 
@@ -76,5 +77,5 @@ The server, web and plugin vitest configs set `retry: 1` because their timer-bas
 - Every state change goes through the services (which write the activity log and emit bus events); REST and MCP are thin layers over them.
 - Domain errors: `NotFoundError`/`ConflictError` -> 404/409, `UpstreamError` (external service such as GitHub failed / is unavailable) -> 502/503 over REST, `isError` results over MCP.
 - Changes to the CLAUDE.md block written by `awm init` live in `packages/server/src/cli/claude-md-block.ts`; this file does not contain that block.
-- `plugin/hooks/hooks.json` is also the template for `awm init --hooks` (`packages/server/src/cli/hooks.ts`): keep every command in the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` (a plugin test and a server test enforce it). Hook scripts must stay dependency-free and go through `main()` in `lib.mjs` (dedupe + fail-open).
+- `plugin/hooks/hooks.json` is also the template for `awm init --hooks` (`packages/server/src/cli/hooks.ts`): keep every command in the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` (a plugin test and a server test enforce it, and `pnpm check` too). Hook scripts must stay dependency-free and go through `main()` in `lib.mjs` (dedupe + fail-open).
 - Protocol text change (MCP instructions, CLAUDE.md block, plugin `protocolLines`, skills) → decide on an `AWM_PROTOCOL_VERSION` bump (agent behaviour changes = bump, together with the plugin's `PROTOCOL_VERSION` and a plugin minor version), then update the fingerprints in `packages/server/src/protocol.test.ts`. See docs/CONTRACT.md "Protocol versioning".

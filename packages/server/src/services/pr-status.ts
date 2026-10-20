@@ -10,6 +10,7 @@ import { emitTaskChanged } from './task-events.js';
 import { normalizePrUrl } from './links.js';
 import type { ProjectsService } from './projects.js';
 import type { TasksService } from './tasks.js';
+import { logger } from '../log.js';
 
 // Status of linked pull requests (CONTRACT "PR status"): a cache table keyed by the PR URL, filled by a leader-only
 // poller (`refreshDue`) and on demand (`refreshTask`). GitHub is called first, outside any transaction; the results
@@ -55,7 +56,7 @@ export interface PrPollResult {
 export interface PrStatusConfig {
   /** Clock (epoch ms; injectable for tests). */
   now?: () => number;
-  /** Info sink for state changes of the poller (no token, rate limit); default console.log. */
+  /** Info sink for state changes of the poller (no token, rate limit); default logger. */
   log?: (message: string) => void;
 }
 
@@ -81,7 +82,7 @@ export function createPrStatusService(
 ) {
   const { db } = ctx;
   const clock = config.now ?? (() => Date.now());
-  const log = config.log ?? ((message: string) => console.log(message));
+  const log = config.log ?? ((message: string) => logger('github').info(message));
   /** Last manual fetch per URL (cooldown). */
   const lastManual = new Map<string, number>();
   /** Closed PRs already re-checked once (in memory: a restart allows one more check). */
@@ -200,7 +201,7 @@ export function createPrStatusService(
             try {
               deps.tasks.update(t.id, { status: movedTo }, undefined);
             } catch (err) {
-              log(`[awm] PR merge action on task ${t.id} failed: ${err instanceof Error ? err.message : String(err)}`);
+              log(`PR merge action on task ${t.id} failed: ${err instanceof Error ? err.message : String(err)}`);
             }
           }
         }
@@ -241,8 +242,8 @@ export function createPrStatusService(
   }
 
   const skip = (reason: string | null) => {
-    if (reason !== lastSkipReason && reason) log(`[awm] PR status polling paused: ${reason}`);
-    if (reason !== lastSkipReason && !reason && lastSkipReason) log('[awm] PR status polling resumed');
+    if (reason !== lastSkipReason && reason) log(`PR status polling paused: ${reason}`);
+    if (reason !== lastSkipReason && !reason && lastSkipReason) log('PR status polling resumed');
     lastSkipReason = reason;
   };
 
@@ -277,7 +278,7 @@ export function createPrStatusService(
             stopped = err.code;
             if (err.code === 'rate_limit') {
               const until = pause.pause(err, nowMs);
-              log(`[awm] PR status polling paused until ${new Date(until).toISOString()}: ${err.message}`);
+              log(`PR status polling paused until ${new Date(until).toISOString()}: ${err.message}`);
             }
             break;
           }
@@ -326,7 +327,7 @@ export function createPrStatusService(
       } catch (err) {
         if (err instanceof GitHubError && err.code === 'rate_limit') {
           const until = pause.pause(err, nowMs);
-          log(`[awm] PR status polling paused until ${new Date(until).toISOString()}: ${err.message}`);
+          log(`PR status polling paused until ${new Date(until).toISOString()}: ${err.message}`);
         }
         throw err;
       } finally {

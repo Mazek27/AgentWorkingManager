@@ -82,13 +82,13 @@ describe('recurringTasksJob', () => {
     expect(job.name).toBe('recurring-tasks');
     job.run(at);
     expect(runDue).toHaveBeenCalledWith(at);
-    expect(log).toHaveBeenCalledWith('[awm] created 1 recurring task(s)');
+    expect(log).toHaveBeenCalledWith('created 1 recurring task(s)');
     expect(onError).toHaveBeenCalledWith(
-      '[awm] schedule "Nightly" (s2) failed to run (failure 3 in a row; retried after a backoff)',
+      'schedule "Nightly" (s2) failed to run (failure 3 in a row; retried after a backoff)',
       result.failed[0]!.error,
     );
     expect(onError).toHaveBeenCalledWith(
-      '[awm] schedule "Weekly" (s3) failed to run; disabled after 10 failures in a row',
+      'schedule "Weekly" (s3) failed to run; disabled after 10 failures in a row',
       result.failed[1]!.error,
     );
     runDue.mockReturnValue({ created: [], failed: [] });
@@ -113,10 +113,10 @@ describe('projectDigestJob', () => {
     expect(job.name).toBe('project-digest');
     job.run(at);
     expect(runDue).toHaveBeenCalledWith(at);
-    expect(log).toHaveBeenCalledWith('[awm] queued 1 project digest(s)');
-    expect(log).toHaveBeenCalledWith('[awm] queued 2 project digest mail(s)');
-    expect(log).toHaveBeenCalledWith('[awm] project digest of p2 skipped: webhook disabled');
-    expect(onError).toHaveBeenCalledWith('[awm] project digest of p3 failed', result.failed[0]!.error);
+    expect(log).toHaveBeenCalledWith('queued 1 project digest(s)');
+    expect(log).toHaveBeenCalledWith('queued 2 project digest mail(s)');
+    expect(log).toHaveBeenCalledWith('project digest of p2 skipped: webhook disabled');
+    expect(onError).toHaveBeenCalledWith('project digest of p3 failed', result.failed[0]!.error);
     runDue.mockReturnValue({ sent: [], mailed: [], skipped: [], failed: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(3);
@@ -137,8 +137,8 @@ describe('projectReviewJob', () => {
     expect(job.name).toBe('project-review');
     job.run(at);
     expect(runDue).toHaveBeenCalledWith(at);
-    expect(log).toHaveBeenCalledWith('[awm] ran 1 board review(s)');
-    expect(onError).toHaveBeenCalledWith('[awm] board review of p3 failed; turned off after 10 failures in a row', result.failed[0]!.error);
+    expect(log).toHaveBeenCalledWith('ran 1 board review(s)');
+    expect(onError).toHaveBeenCalledWith('board review of p3 failed; turned off after 10 failures in a row', result.failed[0]!.error);
     runDue.mockReturnValue({ ran: [], failed: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(1);
@@ -154,7 +154,7 @@ describe('dueNotificationsJob', () => {
     expect(job.name).toBe('due-notifications');
     job.run(at);
     expect(runDue).toHaveBeenCalledWith(at);
-    expect(log).toHaveBeenCalledWith('[awm] due notifications: 2 due soon, 1 overdue');
+    expect(log).toHaveBeenCalledWith('due notifications: 2 due soon, 1 overdue');
     runDue.mockReturnValue({ soon: [], overdue: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(1);
@@ -178,7 +178,7 @@ describe('prKeySyncJob', () => {
     expect(syncAll).toHaveBeenCalledTimes(1);
     release();
     await flush();
-    expect(log).toHaveBeenCalledWith('[awm] linked 2 pull request(s) to tasks by key');
+    expect(log).toHaveBeenCalledWith('linked 2 pull request(s) to tasks by key');
     job.run(new Date(t0.getTime() + 60_000)); // too early
     expect(syncAll).toHaveBeenCalledTimes(1);
     job.run(new Date(t0.getTime() + PR_KEY_SYNC_INTERVAL_MS));
@@ -193,10 +193,10 @@ describe('prKeySyncJob', () => {
     const job = prKeySyncJob({ syncAll }, { log: vi.fn(), onError });
     job.run(t0);
     await flush();
-    expect(onError).toHaveBeenCalledWith('[awm] PR key sync failed', boom);
+    expect(onError).toHaveBeenCalledWith('PR key sync failed', boom);
     job.run(new Date(t0.getTime() + PR_KEY_SYNC_INTERVAL_MS));
     await flush();
-    expect(onError).toHaveBeenCalledWith('[awm] PR key sync of project p1 failed: bad', 'bad');
+    expect(onError).toHaveBeenCalledWith('PR key sync of project p1 failed: bad', 'bad');
   });
 
   it('stop() (scheduler stop) aborts the run in flight', () => {
@@ -228,13 +228,13 @@ describe('prStatusJob', () => {
     expect(refreshDue).toHaveBeenCalledWith(at, { signal: expect.any(AbortSignal) });
     release({ fetched: 2, stopped: null });
     await job.idle();
-    expect(log).toHaveBeenCalledWith('[awm] refreshed 2 linked PR status(es)');
+    expect(log).toHaveBeenCalledWith('refreshed 2 linked PR status(es)');
     const err = new Error('boom');
     refreshDue.mockImplementationOnce(() => Promise.reject(err));
     job.run(at);
     await job.idle();
     expect(refreshDue).toHaveBeenCalledTimes(2);
-    expect(onError).toHaveBeenCalledWith('[awm] PR status poll failed', err);
+    expect(onError).toHaveBeenCalledWith('PR status poll failed', err);
   });
 
   it('stop() (scheduler stop) aborts the round in flight', () => {
@@ -266,11 +266,11 @@ describe('commitMetaJob', () => {
     expect(refreshDue).toHaveBeenCalledWith(at, { signal: expect.any(AbortSignal) });
     release({ fetched: 3, stopped: null });
     await job.idle();
-    expect(log).toHaveBeenCalledWith('[awm] fetched metadata of 3 linked commit(s)');
+    expect(log).toHaveBeenCalledWith('fetched metadata of 3 linked commit(s)');
     const err = new Error('boom');
     refreshDue.mockImplementationOnce(() => Promise.reject(err));
     job.run(at);
     await job.idle();
-    expect(onError).toHaveBeenCalledWith('[awm] commit metadata fetch failed', err);
+    expect(onError).toHaveBeenCalledWith('commit metadata fetch failed', err);
   });
 });

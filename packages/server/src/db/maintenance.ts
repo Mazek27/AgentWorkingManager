@@ -377,7 +377,7 @@ export function runMaintenance(
 
 /** One log line for a maintenance pass. */
 export function maintenanceSummary(r: MaintenanceResult): string {
-  if (!r.ok) return `[awm] maintenance failed: ${r.error ?? 'unknown error'}`;
+  if (!r.ok) return `maintenance failed: ${r.error ?? 'unknown error'}`;
   const parts = ['optimize', `checkpoint ${r.checkpoint}${r.busy ? ' (TRUNCATE was busy)' : ''}`];
   if (r.vacuumed) {
     const mb = (n?: number) => (n === undefined ? '?' : `${(n / 1024 / 1024).toFixed(1)} MB`);
@@ -385,5 +385,5 @@ export function maintenanceSummary(r: MaintenanceResult): string {
   } else {
     parts.push(`no vacuum (${r.freePages ?? 0}/${r.pageCount ?? 0} pages free)`);
   }
-  return `[awm] maintenance: ${parts.join(', ')}`;
+  return `maintenance: ${parts.join(', ')}`;
 }
