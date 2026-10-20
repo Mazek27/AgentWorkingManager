@@ -1659,4 +1659,13 @@ CREATE TABLE IF NOT EXISTS project_lease_waiters (
 CREATE INDEX IF NOT EXISTS idx_project_lease_waiters_queue ON project_lease_waiters(project_id, name, enqueued_at);
 `,
   },
+  {
+    // Agent credentials (CONTRACT "Agent credentials"): the sha256 hex of the agent's secret, issued on registration.
+    // Nullable, no backfill (NULL = a legacy agent registered before this release; its next registration issues one).
+    // Additive (expand-safe): an old server ignores the column and its inserts leave it NULL.
+    id: '0073_agent_secret',
+    sql: `
+ALTER TABLE agents ADD COLUMN secret_hash TEXT;
+`,
+  },
 ];

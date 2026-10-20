@@ -17,6 +17,9 @@ import {
   loadSubagent,
   main,
   normalizeControl,
+  plainAgentId,
+  secretOfCredential,
+  secretPatch,
   rememberControl,
   saveState,
   saveSubagent,
@@ -44,6 +47,7 @@ const SESSION_ONLY_KEYS = [
   'followUpsDue',
   'agentId',
   'agentName',
+  'agentSecret',
   'projectId',
   'projectName',
   'gates',
@@ -131,17 +135,23 @@ await main(async (input) => {
   const state = loadState(sessionId);
   const patch = {};
 
-  if (args.agentId && !state.agentId) patch.agentId = args.agentId;
+  // The model passes its credential `<agentId>.<secret>` as agentId: the state keeps the plain id and the secret apart.
+  if (typeof args.agentId === 'string' && args.agentId && !state.agentId) {
+    patch.agentId = plainAgentId(args.agentId);
+    const secret = secretOfCredential(args.agentId);
+    if (secret) patch.agentSecret = secret;
+  }
 
   // The pause gate's cache: register_agent's flags, else the result's agentControl (absent = normal).
   if (tool === 'register_agent' && result && typeof result.agentId === 'string' && 'paused' in result) {
     rememberControl(sessionId, result.agentId, normalizeControl(result));
   } else if (result && typeof args.agentId === 'string' && args.agentId) {
-    rememberControl(sessionId, args.agentId, normalizeControl(result.agentControl));
+    rememberControl(sessionId, plainAgentId(args.agentId), normalizeControl(result.agentControl));
   }
 
   if (tool === 'register_agent' && result && result.agentId) {
     patch.agentId = result.agentId;
+    Object.assign(patch, secretPatch(result));
     patch.projectId = result.projectId;
     patch.projectName = result.projectName;
     // The project's gate settings (push-gate's fallback when it cannot fetch the project); older servers send none.

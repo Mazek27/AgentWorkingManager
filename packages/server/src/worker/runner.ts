@@ -18,6 +18,7 @@ import { createInterface } from 'node:readline';
 import type { ChildProcess } from 'node:child_process';
 import {
   type AgentControl,
+  agentCredentialOf,
   type TaskDetail,
   type UpdateWorkerRunInput,
   WORKER_COUNTED_OUTCOMES,
@@ -445,7 +446,9 @@ class Attempt {
     const args = claudeArgs(docker ? { ...opts, pluginDir } : opts, { prompt, system, sessionId: this.sessionId, resume });
     const env: Record<string, string | undefined> = {
       ...deps.env,
-      AWM_AGENT_ID: this.slot.agentId,
+      // The compound credential `<agentId>.<secret>` (CONTRACT "Agent credentials"): the session passes it as its agentId.
+      AWM_AGENT_ID: this.slot.agentSecret ? agentCredentialOf(this.slot.agentId, this.slot.agentSecret) : this.slot.agentId,
+      ...(this.slot.agentSecret ? { AWM_AGENT_SECRET: this.slot.agentSecret } : {}),
       AWM_PROJECT_ID: this.slot.projectId,
       AWM_AGENT_NAME: this.slot.agentName,
       AWM_URL: this.api.baseUrl,

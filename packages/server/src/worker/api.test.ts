@@ -66,6 +66,38 @@ describe('createWorkerApi', () => {
     expect(api.baseUrl).toBe('http://awm.test');
   });
 
+  it('sends a remembered slot secret as x-awm-agent-secret on that slot\'s calls only; rotates as a human', async () => {
+    const secrets: Array<[string, string | null, string | null]> = [];
+    const ctx: CliContext = {
+      fetch: async (url, init = {}) => {
+        const headers = new Headers(init.headers);
+        secrets.push([new URL(url).pathname, headers.get('x-awm-agent-id'), headers.get('x-awm-agent-secret')]);
+        return Response.json({ agentId: 'A1', agentSecret: 'new', agentCredential: 'A1.new' });
+      },
+      cwd: '/w',
+      env: { AWM_HOME: '/nonexistent-awm-home', AWM_AGENT_SECRET: 'leaked' },
+      stdout: () => {},
+      stderr: () => {},
+      readStdin: async () => '',
+    };
+    const api = createWorkerApi(ctx, { url: 'http://awm.test' });
+    await api.claim('A1', 'T1');
+    api.useAgentSecret!('A1', 's1');
+    await api.claim('A1', 'T1');
+    await api.heartbeat('A1');
+    await api.claim('A2', 'T2');
+    await api.listTasks('P1', 'L1');
+    expect((await api.rotateAgentSecret!('A1')).agentSecret).toBe('new');
+    expect(secrets).toEqual([
+      ['/api/tasks/T1/claim', 'A1', null],
+      ['/api/tasks/T1/claim', 'A1', 's1'],
+      ['/api/agents/A1/heartbeat', 'A1', 's1'],
+      ['/api/tasks/T2/claim', 'A2', null],
+      ['/api/projects/P1/tasks', null, null],
+      ['/api/agents/A1/secret', null, null],
+    ]);
+  });
+
   it('maps a 204 heartbeat to null and a 200 to the AgentControl', async () => {
     const control = { paused: true, pauseReason: null, pausedBy: null, pausedAt: null, stopRequested: false, stopReason: null, stopRequestedAt: null };
     let status = 204;

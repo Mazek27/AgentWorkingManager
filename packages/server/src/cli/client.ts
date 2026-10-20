@@ -54,7 +54,10 @@ export function resolveBaseUrl(opts: Pick<CommonOptions, 'url'>, env: CliContext
   return raw.replace(/\/+$/, '').replace(/\/mcp$/, '');
 }
 
-/** `--agent` > `AWM_AGENT_ID`; undefined when neither is set (a human). */
+/**
+ * `--agent` > `AWM_AGENT_ID`; undefined when neither is set (a human). Either may be the compound credential
+ * `<agentId>.<secret>` (CONTRACT "Agent credentials"), sent as is in `x-awm-agent-id`.
+ */
 export function resolveAgentId(opts: Pick<CommonOptions, 'agent'>, env: CliContext['env']): string | undefined {
   const id = (opts.agent ?? env.AWM_AGENT_ID ?? '').trim();
   return id || undefined;
@@ -74,11 +77,18 @@ export function resolveToken(opts: Pick<CommonOptions, 'token'>, env: CliContext
   }
 }
 
+/** `AWM_AGENT_SECRET`: the acting agent's secret, sent as `x-awm-agent-secret` (CONTRACT "Agent credentials"). */
+export function resolveAgentSecret(env: CliContext['env']): string | undefined {
+  return (env.AWM_AGENT_SECRET ?? '').trim() || undefined;
+}
+
 export interface ApiRequest {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
   body?: unknown;
   agentId?: string;
+  /** Secret of `agentId`, sent as `x-awm-agent-secret`. */
+  agentSecret?: string;
   token?: string;
   timeoutMs?: number;
 }
@@ -93,23 +103,27 @@ export interface Api {
 export function createApi(ctx: CliContext, opts: CommonOptions, timeoutMs = DEFAULT_TIMEOUT_MS): Api {
   const baseUrl = resolveBaseUrl(opts, ctx.env);
   const agentId = resolveAgentId(opts, ctx.env);
+  // Only with a bound agent: requests that name another agent (the worker's slots) pass their own secret.
+  const agentSecret = agentId ? resolveAgentSecret(ctx.env) : undefined;
   const token = resolveToken(opts, ctx.env);
   return {
     baseUrl,
     agentId,
-    call: <T>(req: ApiRequest) => apiCall<T>(ctx, baseUrl, { timeoutMs, agentId, token, ...req }),
+    call: <T>(req: ApiRequest) =>
+      apiCall<T>(ctx, baseUrl, { timeoutMs, agentId, token, ...(agentSecret && req.agentId === undefined ? { agentSecret } : {}), ...req }),
   };
 }
 
 /**
  * One JSON request. Network failures and timeouts -> `CliError(..., 2)` with a start hint; HTTP errors ->
  * `CliError(<server error text>, 1)` (401 -> a hint to set the token). Sends `x-awm-agent-id` when an agent id
- * is set and `Authorization: Bearer` when a token is.
+ * is set (with `x-awm-agent-secret` when its secret is), and `Authorization: Bearer` when a token is.
  */
 export async function apiCall<T>(ctx: CliContext, baseUrl: string, req: ApiRequest): Promise<T> {
   const headers: Record<string, string> = {};
   if (req.body !== undefined) headers['content-type'] = 'application/json';
   if (req.agentId) headers['x-awm-agent-id'] = req.agentId;
+  if (req.agentId && req.agentSecret) headers['x-awm-agent-secret'] = req.agentSecret;
   if (req.token) headers.authorization = `Bearer ${req.token}`;
   let res: Response;
   try {

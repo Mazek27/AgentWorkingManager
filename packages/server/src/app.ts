@@ -8,6 +8,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
+import { agentCredentialsMiddleware } from './http/agent-credentials.js';
 import { type LoopbackPeerCheck, authRoutes, createAuthGuard, createMetricsGuard, isPublicInviteRequest } from './http/auth.js';
 import { type PeerAddress, type ProxyConfig, createClientResolver } from './http/client-ip.js';
 import { createOriginGuards } from './http/csrf.js';
@@ -173,6 +174,8 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   metrics.setWsClients(() => wsHub.size);
   if (opts.dbPath !== undefined) metrics.setDbPath(opts.dbPath);
   metrics.setServices(services);
+  // Every verification of an acting agent is counted (`awm_agent_auth_total{outcome}`, CONTRACT "Agent credentials").
+  services.agentAuth.onOutcome((outcome) => metrics.recordAgentAuth(outcome));
   // Before the guards, so the time includes them. The long-lived WebSocket upgrade and `/metrics` are skipped.
   app.use('*', async (c, next) => {
     const path = c.req.path;
@@ -240,6 +243,11 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.
   app.use('/api/*', authGuard);
   app.use('/mcp', authGuard);
+  // After the auth guard (it splits a Bearer agent credential): the request's presented agent credentials and client
+  // IP in request scope, for the acting-agent verification and registration (CONTRACT "Agent credentials").
+  const agentCredentials = agentCredentialsMiddleware({ clientIp });
+  app.use('/api/*', agentCredentials);
+  app.use('/mcp', agentCredentials);
   // Prometheus scrape endpoint at the app root: no rate limit, no body limit, no Origin guard (the Host guard above
   // still applies); see CONTRACT "Metrics endpoint".
   app.get('/metrics', createMetricsGuard(opts.metricsToken, authGuard), (c) => {
@@ -248,7 +256,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     return c.body(metrics.render());
   });
 
-  const features = { ws: wsEnabled, wsReads: wsEnabled, email: opts.mail !== undefined };
+  const features = { ws: wsEnabled, wsReads: wsEnabled, email: opts.mail !== undefined, agentAuth: services.agentAuth.mode };
   const api = new Hono();
   // Project access (CONTRACT "Project access"): hidden projects' resources answer 404 on every id-addressed route.
   api.use('*', projectAccessGuard(services));

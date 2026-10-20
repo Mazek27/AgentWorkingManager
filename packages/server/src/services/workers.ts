@@ -3,6 +3,7 @@ import {
   WORKER_COUNTED_OUTCOMES,
   WORKER_RECENT_RUNS,
   formatTaskKey,
+  type Agent,
   type RegisterWorkerInput,
   type RegisterWorkerResult,
   type StartWorkerRunInput,
@@ -16,6 +17,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import { credentialFields } from './protocol.js';
 import type { ServiceContext } from './context.js';
 import { emitTaskChanged } from './task-events.js';
 import type { LabelsService } from './labels.js';
@@ -176,6 +178,8 @@ export function createWorkersService(
     register(input: RegisterWorkerInput): RegisterWorkerResult {
       return ctx.mutate(() => {
         const byId = deps.projects.get(input.project);
+        // A slot whose process reported its exit (`stoppedAt`) has no secret in memory any more: it gets a new one.
+        const canRotate = (agent: Agent) => getWorker(agent.id)?.stoppedAt != null;
         const reg = deps.agents.register({
           name: workerAgentName(input.host, input.slot),
           project: byId?.name ?? input.project,
@@ -183,7 +187,7 @@ export function createWorkersService(
           ...(input.rootPath !== undefined ? { rootPath: input.rootPath } : {}),
           ...(input.repoUrl !== undefined ? { repoUrl: input.repoUrl } : {}),
           ...(input.protocolVersion !== undefined ? { protocolVersion: input.protocolVersion } : {}),
-        });
+        }, { canRotate });
         const { agent, project } = reg;
         const label = input.label !== undefined ? deps.labels.mustGetByName(project.id, input.label) : null;
         const row = {
@@ -215,6 +219,7 @@ export function createWorkersService(
           projectId: project.id,
           reviewRequired: project.reviewRequired,
           labelId: label?.id ?? null,
+          ...credentialFields(reg),
         };
       });
     },

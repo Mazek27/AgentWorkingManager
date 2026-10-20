@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { Hono } from 'hono';
-import { AWM_PROTOCOL_VERSION, type BackupStatus, type EmbeddingsHealth, type HealthDetails, type Meta } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, type AgentAuthMode, type BackupStatus, type EmbeddingsHealth, type HealthDetails, type Meta } from '@awm/shared';
 import type { ErrorCapture } from '../../error-capture.js';
 import { canManageUsers } from '../auth.js';
 import type { ServerLifecycle } from '../../lifecycle.js';
@@ -12,6 +12,8 @@ export interface MetaFeatures {
   wsReads?: boolean;
   /** SMTP is configured (`AWM_SMTP_URL`, CONTRACT "Email"). */
   email?: boolean;
+  /** Agent identity verification mode (`AWM_AGENT_AUTH`, CONTRACT "Agent credentials"). */
+  agentAuth?: AgentAuthMode;
 }
 
 const metaBody = (features: MetaFeatures = { ws: true, wsReads: true }): Meta => ({

@@ -7,6 +7,7 @@
 import {
   ApiError,
   OPEN_STATUSES,
+  agentCredentialOf,
   agentHeaders,
   agentLiveness,
   agentName,
@@ -96,20 +97,23 @@ const STATUS_ORDER = { in_progress: 0, blocked: 1, todo: 2 };
 function resumeLine(state, agentId, onBoard) {
   if (state.taskId) {
     const title = state.taskTitle ? ` '${state.taskTitle}'` : '';
-    const agent = agentId ? ` as agent ${agentId}` : '';
+    const agent = agentId ? ` as agent ${agentCredentialOf(agentId)}` : '';
     return `You were working on task #${state.taskId}${title}${agent} — continue from there (reuse that agentId).`;
   }
-  if (agentId && !onBoard) return `You are already registered as agent ${agentId} — reuse that agentId.`;
+  if (agentId && !onBoard) return `You are already registered as agent ${agentCredentialOf(agentId)} — reuse that agentId.`;
   return '';
 }
 
 /** The line telling the model which agent the plugin registered (or kept) for it. */
 function registeredLine(reg) {
-  const who = reg.agentName ? `"${reg.agentName}" (agentId ${reg.agentId}` : `(agentId ${reg.agentId}`;
+  // With a credential the agentId is `<agentId>.<secret>` (agent auth): the model passes it to every AWM call.
+  const id = agentCredentialOf(reg.agentId);
+  const who = reg.agentName ? `"${reg.agentName}" (agentId ${id}` : `(agentId ${id}`;
   const project = reg.projectId ? `, projectId ${reg.projectId})` : ')';
+  const secret = id !== reg.agentId ? ' This agentId is your credential: never share it with other agents.' : '';
   return (
     `You are registered on the AWM board as agent ${who}${project} by the AWM plugin: reuse this agentId and projectId ` +
-    '(pass agentId to every AWM call) and skip register_agent unless an AWM call says the agent is unknown.'
+    `(pass agentId to every AWM call) and skip register_agent unless an AWM call says the agent is unknown.${secret}`
   );
 }
 
@@ -284,7 +288,7 @@ await main(async (input) => {
 
   // "call read_messages", or the awm:inbox-digest subagent above the inboxDigestMin threshold.
   const inboxHint = (unread) => {
-    const advice = inboxAdvice(unread, inboxDigestMin(cwd), agentId, state.taskId);
+    const advice = inboxAdvice(unread, inboxDigestMin(cwd), agentCredentialOf(agentId), state.taskId);
     return advice.startsWith('Call') ? 'call read_messages' : advice.charAt(0).toLowerCase() + advice.slice(1);
   };
   const resume = resumeLine(state, agentId, onBoard);
