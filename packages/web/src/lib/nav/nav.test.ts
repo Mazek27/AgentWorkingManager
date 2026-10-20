@@ -1,3 +1,4 @@
+import type { ProjectWithCounts } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import {
   activeProjectTab,
@@ -11,6 +12,7 @@ import {
   projectSublineTip,
   projectTabHref,
   repoDisplay,
+  sidebarProjects,
   webhooksRedirect,
 } from './nav';
 
@@ -119,6 +121,34 @@ describe('sidebar counts', () => {
         { id: 'c', openQuestions: 1 },
       ]),
     ).toBe(3);
+  });
+
+  it('sidebar rows carry open questions, in progress, orphaned (0 without orphanedCount) and the total', () => {
+    const base = {
+      id: 'p1',
+      name: 'Alpha',
+      key: 'AWM',
+      visibility: 'public',
+      repoUrl: null,
+      githubRepo: 'o/r',
+      openQuestions: 2,
+      taskCounts: { total: 9, todo: 1, in_progress: 3, in_review: 0, done: 5, blocked: 0 },
+    } as unknown as ProjectWithCounts;
+    expect(sidebarProjects([{ ...base, orphanedCount: 4 }])).toEqual([
+      {
+        id: 'p1',
+        name: 'Alpha',
+        key: 'AWM',
+        visibility: 'public',
+        repoUrl: null,
+        githubRepo: 'o/r',
+        openQuestions: 2,
+        inProgress: 3,
+        orphaned: 4,
+        total: 9,
+      },
+    ]);
+    expect(sidebarProjects([base])[0]?.orphaned).toBe(0);
   });
 
   it('live count follows agentState: recent and not stale', () => {

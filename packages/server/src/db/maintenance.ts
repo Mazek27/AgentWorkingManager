@@ -1,5 +1,18 @@
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  closeSync,
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { createGunzip, createGzip } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { runMigrations } from './migrate.js';
 import { MIGRATIONS, type Migration } from './migrations.js';
@@ -74,19 +87,59 @@ export function backupDir(dbPath: string, env: NodeJS.ProcessEnv = process.env):
   return env.AWM_BACKUP_DIR || join(dirname(dbPath), 'backups');
 }
 
-/** `<backupDir>/awm-YYYYMMDD-HHmmss.db`. */
+/** gzip level of compressed backups. */
+const GZIP_LEVEL = 6;
+const COMPRESS_OFF = new Set(['off', 'none', '0', 'false', 'no']);
+
+/** Backups are gzip-compressed (`.db.gz`) unless `AWM_BACKUP_COMPRESS` is `off` (or `none` / `0` / `false` / `no`). */
+export function backupCompress(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = env.AWM_BACKUP_COMPRESS?.trim().toLowerCase();
+  return !raw || !COMPRESS_OFF.has(raw);
+}
+
+/** File extension of new backups: `.db.gz`, or `.db` with `AWM_BACKUP_COMPRESS=off`. */
+export function backupExt(env: NodeJS.ProcessEnv = process.env): '.db' | '.db.gz' {
+  return backupCompress(env) ? '.db.gz' : '.db';
+}
+
+/** A path ending in `.gz` names a gzip-compressed backup (what `backupDb` writes). */
+export function isGzipPath(path: string): boolean {
+  return path.toLowerCase().endsWith('.gz');
+}
+
+/**
+ * True when `path` starts with the gzip magic bytes. Reading decides, not the name: a raw SQLite file named `.db.gz`
+ * (written by an AWM before compression, e.g. the first deploy backup taken by the old colour) is used as it is.
+ * A missing or unreadable file is false (the caller reports it).
+ */
+export function isGzipFile(path: string): boolean {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, 'r');
+    const head = Buffer.alloc(2);
+    return readSync(fd, head, 0, 2, 0) === 2 && head[0] === 0x1f && head[1] === 0x8b;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+/** `<backupDir>/awm-YYYYMMDD-HHmmss.db.gz` (`.db` with `AWM_BACKUP_COMPRESS=off`). */
 export function defaultBackupPath(
   dbPath: string,
   now: Date = new Date(),
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  return join(backupDir(dbPath, env), `awm-${timestampForFile(now)}.db`);
+  return join(backupDir(dbPath, env), `awm-${timestampForFile(now)}${backupExt(env)}`);
 }
 
-/** `base.db`, else `base-2.db`, `base-3.db`, ... (first one that does not exist). */
+/** `base.db`, else `base-2.db`, `base-3.db`, ... (first one that does not exist); `.db.gz` keeps its double suffix. */
 export function uniquePath(path: string): string {
   if (!existsSync(path)) return path;
-  const dot = path.toLowerCase().endsWith('.db') ? path.length - 3 : path.length;
+  const lower = path.toLowerCase();
+  const suffix = lower.endsWith('.db.gz') ? 6 : lower.endsWith('.db') ? 3 : 0;
+  const dot = path.length - suffix;
   for (let i = 2; ; i++) {
     const candidate = `${path.slice(0, dot)}-${i}${path.slice(dot)}`;
     if (!existsSync(candidate)) return candidate;
@@ -117,11 +170,44 @@ function integrityOk(sqlite: Database.Database): string | null {
   return msgs.length === 1 && msgs[0] === 'ok' ? null : msgs.slice(0, 3).join('; ');
 }
 
+/** Streams `src` through gzip into `dest` (level 6). */
+export async function gzipFile(src: string, dest: string): Promise<void> {
+  await pipeline(createReadStream(src), createGzip({ level: GZIP_LEVEL }), createWriteStream(dest));
+}
+
+/** Streams the gzip file `src` uncompressed into `dest`. */
+export async function gunzipFile(src: string, dest: string): Promise<void> {
+  await pipeline(createReadStream(src), createGunzip(), createWriteStream(dest));
+}
+
+/**
+ * Runs `fn` with a plain SQLite path for `file`: the file itself, or, for a gzip file (by its magic bytes, see
+ * `isGzipFile`), a gunzipped temp copy in `tmpDir` (`<name>.gunzip-<pid>`, removed afterwards). A corrupt gzip
+ * stream fails with a one-line reason.
+ */
+export async function withPlainBackup<T>(file: string, tmpDir: string, fn: (plain: string) => Promise<T>): Promise<T> {
+  if (!isGzipFile(file)) return fn(file);
+  mkdirSync(tmpDir, { recursive: true });
+  const plain = join(tmpDir, `${basename(file).replace(/\.gz$/i, '')}.gunzip-${process.pid}`);
+  removeQuietly(plain);
+  try {
+    try {
+      await gunzipFile(file, plain);
+    } catch (err) {
+      throw new Error(`Cannot decompress ${file}: ${errText(err)}`);
+    }
+    return await fn(plain);
+  } finally {
+    removeQuietly(plain);
+  }
+}
+
 /**
  * Consistent online snapshot of `sqlite` (any connection, read-only is enough) into `outPath`: written to
  * `<out>.tmp-<pid>` with the SQLite backup API (reads through the WAL), switched to `journal_mode=DELETE`
- * (one self-contained file), checked with `integrity_check`, then renamed into place. Any failure removes the
- * temp file and leaves no partial `outPath`. Refuses an existing `outPath` unless `force`.
+ * (one self-contained file), checked with `integrity_check`, then renamed into place. An `outPath` ending in `.gz`
+ * is gzip-compressed (streamed into `<out>.tmp-<pid>.gz`) before the rename; `bytes` is then the compressed size.
+ * Any failure removes the temp files and leaves no partial `outPath`. Refuses an existing `outPath` unless `force`.
  */
 export async function backupDb(
   sqlite: Database.Database,
@@ -135,7 +221,9 @@ export async function backupDb(
     throw new Error(`Backup file already exists: ${outPath} (use --force to overwrite)`);
   mkdirSync(dirname(outPath), { recursive: true });
   const tmp = `${outPath}.tmp-${process.pid}`;
+  const tmpGz = `${tmp}.gz`;
   removeQuietly(tmp);
+  removeQuietly(tmpGz);
   try {
     await sqlite.backup(tmp, { progress: () => BACKUP_PAGES_PER_STEP });
     const copy = new Database(tmp, { fileMustExist: true });
@@ -150,10 +238,17 @@ export async function backupDb(
     } finally {
       copy.close();
     }
-    renameSync(tmp, outPath);
+    if (isGzipPath(outPath)) {
+      await gzipFile(tmp, tmpGz);
+      renameSync(tmpGz, outPath);
+      removeQuietly(tmp);
+    } else {
+      renameSync(tmp, outPath);
+    }
     return { path: outPath, bytes: statSync(outPath).size, projects, tasks };
   } catch (err) {
     removeQuietly(tmp);
+    removeQuietly(tmpGz);
     throw err;
   }
 }
@@ -226,6 +321,8 @@ export interface RestoreOptions {
   /** Known migrations (tests inject a set; default MIGRATIONS). */
   migrations?: Migration[];
   now?: Date;
+  /** Environment of the safety copy's name (`AWM_BACKUP_COMPRESS`); default process.env. */
+  env?: NodeJS.ProcessEnv;
 }
 
 const LOCKED_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
@@ -233,16 +330,19 @@ const LOCKED_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 /**
  * Replaces the database at `dbPath` with the backup `file` (a full replace). The live file is untouched until
  * the final rename:
+ * 0. a gzip backup (magic bytes, whatever its name) is first gunzipped to a temp file next to the live DB (removed afterwards);
  * 1. `inspectBackup` (refuses non-AWM / corrupt / newer backups);
  * 2. refuses when a server answers on `port`;
  * 3. copies the backup next to the live DB (`<db>.import-<pid>`, same volume), runs pending migrations on the
  *    copy, switches it to WAL and checks it;
- * 4. writes a safety copy of the live DB (if any) to `<backupDir>/awm-pre-import-<ts>.db`;
+ * 4. writes a safety copy of the live DB (if any) to `<backupDir>/awm-pre-import-<ts>.db.gz` (`.db` with
+ *    `AWM_BACKUP_COMPRESS=off`);
  * 5. removes the live `-wal` / `-shm` (a stale WAL applied to the restored file would corrupt it) and renames
  *    the copy over the live DB. A locked file (Windows) is reported as "is the server still running?".
  */
 export async function restoreDb(file: string, dbPath: string, opts: RestoreOptions = {}): Promise<RestoreResult> {
   if (dbPath === ':memory:') throw new Error('Cannot import into an in-memory database.');
+  if (isGzipFile(file)) return withPlainBackup(file, dirname(dbPath), (plain) => restoreDb(plain, dbPath, opts));
   const migrations = opts.migrations ?? MIGRATIONS;
   const info = inspectBackup(file, migrations);
 
@@ -281,7 +381,7 @@ export async function restoreDb(file: string, dbPath: string, opts: RestoreOptio
     let safetyCopy: string | null = null;
     if (existsSync(dbPath)) {
       const target = uniquePath(
-        join(opts.backupDir ?? backupDir(dbPath), `awm-pre-import-${timestampForFile(opts.now)}.db`),
+        join(opts.backupDir ?? backupDir(dbPath), `awm-pre-import-${timestampForFile(opts.now)}${backupExt(opts.env)}`),
       );
       let live: Database.Database;
       try {

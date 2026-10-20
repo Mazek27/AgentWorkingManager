@@ -136,13 +136,14 @@ export function resolveBackupConfig(
 // Retention
 // ---------------------------------------------------------------------------
 
-const SCHEDULED_RE = /^awm-(\d{8}-\d{6})(?:-\d+)?\.db$/;
-const DEPLOY_RE = /^awm-deploy-(\d{8}-\d{6})(?:-\d+)?\.db$/;
+// `.db` (older backups, `AWM_BACKUP_COMPRESS=off`) and `.db.gz` share a group, so both age out together.
+const SCHEDULED_RE = /^awm-(\d{8}-\d{6})(?:-\d+)?\.db(?:\.gz)?$/;
+const DEPLOY_RE = /^awm-deploy-(\d{8}-\d{6})(?:-\d+)?\.db(?:\.gz)?$/;
 const DAY_MS = 86_400_000;
 
 /**
- * Prunes `dir`: the scheduled / manual default names (`awm-<stamp>[-n].db`) and the deploy backups
- * (`awm-deploy-<stamp>.db`) are separate groups. Per group, newest first by the stamp in the name (mtime breaks ties),
+ * Prunes `dir`: the scheduled / manual default names (`awm-<stamp>[-n].db[.gz]`) and the deploy backups
+ * (`awm-deploy-<stamp>.db[.gz]`) are separate groups; raw and compressed files of one group are pruned together. Per group, newest first by the stamp in the name (mtime breaks ties),
  * the newest `keep` stay (`0` = all) and files older than `maxAgeDays` (`0` = never) go, but the newest file of a group
  * is never deleted. `awm-pre-import-*`, `awm-pre-restore-*` and every other file are untouched. Returns the deleted names.
  */
@@ -258,7 +259,7 @@ export function backupSummary(r: BackupLastRun): string {
 }
 
 /**
- * One backup: `backupDb` to a fresh `awm-<stamp>.db` in the backup directory, retention, then the optional off-host
+ * One backup: `backupDb` to a fresh `awm-<stamp>.db.gz` (`.db` with `AWM_BACKUP_COMPRESS=off`) in the backup directory, retention, then the optional off-host
  * `copy`. Never throws; writes the state file (a failing write is logged, not fatal) and returns the state.
  * A retention failure keeps `ok: true` and records `stage: 'retention'` + `error`; a failed copy is `ok: false`,
  * `stage: 'copy'` (the local file exists and stays).
