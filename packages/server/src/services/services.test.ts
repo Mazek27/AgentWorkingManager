@@ -2053,6 +2053,24 @@ describe('messages', () => {
   };
   const texts = (r: { messages: { text: string }[] }) => r.messages.map((m) => m.text);
 
+  it('pruneAgentBroadcasts deletes old agent broadcasts in every project, keeps human, direct and recent ones', () => {
+    const { project, alice, bob } = setup();
+    const other = register('dave', 'other-project');
+    svc.messages.post({ projectId: project.id, text: 'agent broadcast', agentId: alice.id });
+    svc.messages.post({ projectId: project.id, text: 'human note' });
+    svc.messages.post({ projectId: project.id, text: 'direct', agentId: alice.id, toAgentId: bob.id });
+    svc.messages.post({ projectId: other.project.id, text: 'other broadcast', agentId: other.agent.id });
+    const dayMs = 24 * 60 * 60 * 1000;
+    // nothing is old enough yet
+    expect(svc.messages.pruneAgentBroadcasts(1)).toEqual({ deleted: 0 });
+    expect(svc.messages.pruneAgentBroadcasts(30, Date.now() + 10 * dayMs)).toEqual({ deleted: 0 });
+    expect(svc.messages.pruneAgentBroadcasts(30, Date.now() + 40 * dayMs)).toEqual({ deleted: 2 });
+    const left = svc.messages.listForProject(project.id).map((m) => m.text);
+    expect(left).toEqual(expect.arrayContaining(['human note', 'direct']));
+    expect(left).not.toContain('agent broadcast');
+    expect(svc.messages.listForProject(other.project.id)).toHaveLength(0);
+  });
+
   it('post stores a broadcast, records message.posted (truncated text) and emits message.changed + activity.added', () => {
     const { project, alice } = setup();
     const long = 'x'.repeat(300);

@@ -58,6 +58,9 @@ x-awm: &awm
     AWM_LOG_LEVEL: ${AWM_LOG_LEVEL:-info}
     # Model price table for the cost cards (JSON, USD per 1M tokens, keyed by model-id prefix; merged over the defaults).
     AWM_MODEL_PRICES: ${AWM_MODEL_PRICES:-}
+    # Inbox: backlog window for a newly registered agent (minutes, default 60, 0 = none) and the message retention sweep (days, default 14, `off` or 0 disables).
+    AWM_INBOX_BACKLOG_MINUTES: ${AWM_INBOX_BACKLOG_MINUTES:-}
+    AWM_MESSAGE_RETENTION_DAYS: ${AWM_MESSAGE_RETENTION_DAYS:-}
     # AWM_LOG: "1"                # access log of every request at info (else at debug)
   volumes:
     - awm-data:/data

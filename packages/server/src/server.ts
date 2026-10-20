@@ -36,6 +36,7 @@ import { createMailDispatcher } from './mail/dispatcher.js';
 import { createMailTransport, type MailTransport } from './mail/transport.js';
 import { maintenanceIntervalMs, startMaintenance } from './maintenance-sweeper.js';
 import { createMcpHandler } from './mcp/index.js';
+import { messageRetentionDays, startMessageRetentionSweeper } from './message-retention-sweeper.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import { startNotificationSweeper } from './notification-sweeper.js';
 import { createPushSender, type PushSender, pushChannelAdapter, webPushSend } from './push/sender.js';
@@ -78,6 +79,11 @@ export interface StartServerOptions {
    * hourly archive sweep off (CONTRACT "Archiving").
    */
   archiveAfterDays?: number;
+  /**
+   * Delete agent broadcast messages older than this many days (default env `AWM_MESSAGE_RETENTION_DAYS`, else 14);
+   * `0` turns the hourly sweep off. Human and direct messages are kept.
+   */
+  messageRetentionDays?: number;
   /**
    * Allow webhooks to loopback / private / CGNAT addresses (default env `AWM_WEBHOOK_ALLOW_PRIVATE=1`).
    * Link-local / metadata addresses and AWM's own port stay blocked (CONTRACT "Webhooks").
@@ -455,6 +461,10 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       }),
       startArchiveSweeper(services.tasks, {
         afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
+        ...(opts.quiet ? { log: () => {} } : {}),
+      }),
+      startMessageRetentionSweeper(services.messages, {
+        days: opts.messageRetentionDays ?? messageRetentionDays(process.env.AWM_MESSAGE_RETENTION_DAYS),
         ...(opts.quiet ? { log: () => {} } : {}),
       }),
       startNotificationSweeper(services.notifications),
