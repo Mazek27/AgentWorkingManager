@@ -230,7 +230,8 @@ export type Subsystem =
   | 'webhooks'
   | 'mail'
   | 'push'
-  | 'github';
+  | 'github'
+  | 'agent-auth';
 
 const subsystemLoggers = new Map<string, Logger>();
 
