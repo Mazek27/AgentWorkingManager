@@ -5,6 +5,7 @@ import type { Services } from '../services/index.js';
 import type { RequestUser } from '../services/request-user.js';
 import { serverVersion } from '../util.js';
 import { registerResources } from './resources.js';
+import { slimToolList } from './slim.js';
 import { registerTools } from './tools.js';
 
 /** Short form of the agent protocol (<= 6000 chars, the client limit); the long form is MCP_GUIDE (awm://guide). */
@@ -39,6 +40,7 @@ export interface McpServerOptions {
 export function createMcpServer(services: Services, opts: McpServerOptions = {}): McpServer {
   const server = new McpServer({ name: 'awm', version: serverVersion() }, { instructions: MCP_INSTRUCTIONS });
   registerTools(server, services, opts);
+  slimToolList(server);
   registerResources(server, services, opts.user ?? null);
   return server;
 }
