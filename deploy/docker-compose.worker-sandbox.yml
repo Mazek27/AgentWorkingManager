@@ -1,0 +1,25 @@
+# Egress allowlist for `awm worker --sandbox docker`.
+# Up:    docker compose -f deploy/docker-compose.worker-sandbox.yml up -d
+# Worker: awm worker --sandbox docker --sandbox-network awm-sandbox --sandbox-proxy http://awm-worker-egress:8888
+# Allowlist: deploy/worker-egress-allow.txt (edit, then restart the egress service).
+name: awm-worker-sandbox
+
+services:
+  egress:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker-egress
+    image: awm-worker-egress:local
+    container_name: awm-worker-egress
+    restart: unless-stopped
+    volumes:
+      - ./worker-egress-allow.txt:/etc/tinyproxy/worker-egress-allow.txt:ro
+    networks:
+      - awm-sandbox
+      - default
+
+networks:
+  # Internal: no route out for the sandbox containers except through the egress proxy.
+  awm-sandbox:
+    name: awm-sandbox
+    internal: true

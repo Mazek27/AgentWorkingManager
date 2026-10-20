@@ -4,6 +4,7 @@
  * All commands of one process go through a mutex: slots share the main checkout's `.git`, and concurrent
  * `worktree add` / `fetch` calls race on its lock files.
  */
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { ExecFn, ExecResult } from './types.js';
 
@@ -66,6 +67,16 @@ export interface WorkerGit {
   addWorktree(root: string, wtPath: string, branch: string, base: string): Promise<void>;
   /** `git worktree remove --force` (no-op when it is not a worktree any more), then prune. */
   removeWorktree(root: string, wtPath: string): Promise<void>;
+  /**
+   * Docker sandbox: `git fetch origin <base>` in `root`, then a `git clone --shared --no-checkout` of `root` at `wtPath`
+   * with origin set to root's origin, `refs/remotes/origin/<base>` at root's fetched sha and `branch` checked out
+   * there. An old worktree / directory at `wtPath` is removed first. The clone's `.git` is the container's afterwards.
+   */
+  addClone(root: string, wtPath: string, branch: string, base: string): Promise<void>;
+  /** Removes a clone made by `addClone` (`worktree remove` first when `wtPath` happens to be a registered worktree), then `rm -rf`. */
+  removeClone(root: string, wtPath: string): Promise<void>;
+  /** Directories `<root>/.claude/worktrees/awm-worker-*` (registered worktrees or not). */
+  listWorkerDirs(root: string): Promise<string[]>;
   prune(root: string): Promise<void>;
   listWorktrees(root: string): Promise<WorktreeInfo[]>;
   /** Commits on HEAD of `dir` that `origin/<base>` does not have. */
@@ -124,6 +135,34 @@ export function createGit(exec: ExecFn, env: Record<string, string | undefined> 
       if (await isWorktree(root, wtPath)) await run(root, ['worktree', 'remove', '--force', wtPath]);
       await run(root, ['worktree', 'prune']);
       await run(root, ['worktree', 'add', '--no-track', '-B', branch, wtPath, `origin/${base}`]);
+    },
+    addClone: async (root, wtPath, branch, base) => {
+      await run(root, ['fetch', '--quiet', 'origin', base]);
+      if (await isWorktree(root, wtPath)) await run(root, ['worktree', 'remove', '--force', wtPath]);
+      await run(root, ['worktree', 'prune']);
+      rmSync(wtPath, { recursive: true, force: true });
+      mkdirSync(path.dirname(wtPath), { recursive: true });
+      const sha = (await run(root, ['rev-parse', `refs/remotes/origin/${base}`])).trim();
+      const origin = (await raw(root, ['remote', 'get-url', 'origin'])).stdout.trim();
+      await run(root, ['clone', '--shared', '--no-checkout', '--quiet', root, wtPath]);
+      if (origin) await run(wtPath, ['remote', 'set-url', 'origin', origin]);
+      await run(wtPath, ['update-ref', `refs/remotes/origin/${base}`, sha]);
+      await run(wtPath, ['checkout', '--quiet', '--no-track', '-B', branch, `refs/remotes/origin/${base}`]);
+    },
+    removeClone: async (root, wtPath) => {
+      if (await isWorktree(root, wtPath)) await run(root, ['worktree', 'remove', '--force', wtPath]);
+      rmSync(wtPath, { recursive: true, force: true });
+      await run(root, ['worktree', 'prune']);
+    },
+    listWorkerDirs: async (root) => {
+      const dir = path.join(root, WORKTREE_DIR);
+      try {
+        return readdirSync(dir, { withFileTypes: true })
+          .filter((e) => e.isDirectory() && e.name.startsWith(WORKTREE_PREFIX) && e.name.length > WORKTREE_PREFIX.length)
+          .map((e) => path.join(dir, e.name));
+      } catch {
+        return [];
+      }
     },
     removeWorktree: async (root, wtPath) => {
       if (await isWorktree(root, wtPath)) await run(root, ['worktree', 'remove', '--force', wtPath]);
