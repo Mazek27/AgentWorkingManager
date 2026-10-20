@@ -20,7 +20,7 @@ type Icon24Name =
 /** Nav glyphs on a 14px grid (sidebar of the refactorUI mockup). */
 type Icon14Name = 'inbox' | 'overview' | 'agents' | 'users' | 'board' | 'list' | 'flag' | 'clock' | 'chart';
 /** Small inline glyphs on a 12px grid. */
-type Icon12Name = 'person';
+type Icon12Name = 'person' | 'github' | 'git-branch' | 'folder';
 export type IconName = Icon24Name | Icon14Name | Icon12Name;
 
 /** 24x24 stroke paths (bell / menu / close copied from NotificationSettings and MobileTopBar; git-pull-request, copy and notes after Lucide). */
@@ -147,6 +147,29 @@ const PATHS_12: Record<Icon12Name, ReactNode> = {
       <circle cx="6" cy="4" r="2.2" />
       <path d="M1.8 10.8c.3-2 2.1-3.1 4.2-3.1s3.9 1.1 4.2 3.1" strokeLinecap="round" />
     </>
+  ),
+  /** Pull-request style mark (stroke only, no brand fill). */
+  github: (
+    <>
+      <circle cx="3" cy="2.8" r="1.4" />
+      <circle cx="3" cy="9.2" r="1.4" />
+      <circle cx="9" cy="9.2" r="1.4" />
+      <path d="M3 4.2v3.6M9 7.8V5a1.8 1.8 0 0 0-1.8-1.8H5.5" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'git-branch': (
+    <>
+      <circle cx="3.5" cy="2.8" r="1.4" />
+      <circle cx="3.5" cy="9.2" r="1.4" />
+      <circle cx="8.5" cy="4" r="1.4" />
+      <path d="M3.5 4.2v3.6M8.5 5.4c0 1.8-1.6 2.2-5 2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  folder: (
+    <path
+      d="M1.5 3.2c0-.5.4-.9.9-.9h2.4l1.1 1.3h3.7c.5 0 .9.4.9.9v4.8c0 .5-.4.9-.9.9H2.4a.9.9 0 0 1-.9-.9z"
+      strokeLinejoin="round"
+    />
   ),
 };
 
