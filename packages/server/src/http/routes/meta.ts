@@ -1,5 +1,8 @@
+import { statSync } from 'node:fs';
 import { Hono } from 'hono';
-import { AWM_PROTOCOL_VERSION, type AgentAuthMode, type EmbeddingsHealth, type Meta } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, type AgentAuthMode, type BackupStatus, type EmbeddingsHealth, type HealthDetails, type Meta } from '@awm/shared';
+import type { ErrorCapture } from '../../error-capture.js';
+import { canManageUsers } from '../auth.js';
 import type { ServerLifecycle } from '../../lifecycle.js';
 import { serverVersion } from '../../util.js';
 
@@ -64,6 +67,74 @@ export function healthRoutes(
     c.header('Cache-Control', 'no-store');
     if (c.req.query('ready') === '1' && lifecycle?.isDraining()) return c.json({ status: 'draining' as const, ...metaBody(features) }, 503);
     return c.json({ status: 'ok' as const, ...metaBody(features), ...publicEmbeddingsBody(embeddings) });
+  });
+  return app;
+}
+
+export interface HealthDetailsDeps {
+  lifecycle?: Pick<ServerLifecycle, 'isDraining'> | undefined;
+  errors: ErrorCapture;
+  startedAt: Date;
+  isLeader: () => boolean;
+  dbPath?: string | undefined;
+  /** Applied / latest / unknown migration ids; absent = unknown (zeros). */
+  migrations?: (() => HealthDetails['db']['migrations']) | undefined;
+  queues: { mail: () => { pending: number; failed: number }; webhooks: () => { pending: number; failed: number } };
+  embeddings?: (() => EmbeddingsHealth) | undefined;
+  emailEnabled: boolean;
+  /** Scheduled-backup status (CONTRACT "Scheduled backups"); absent = the `backup` key is left out. */
+  backup?: (() => BackupStatus) | undefined;
+}
+
+const soft = <T>(fn: (() => T) | undefined, fallback: T): T => {
+  try {
+    return fn ? fn() : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const fileBytes = (p: string | undefined): number => {
+  if (!p || p === ':memory:') return 0;
+  try {
+    return statSync(p).size;
+  } catch {
+    return 0;
+  }
+};
+
+/**
+ * `GET /api/health/details` (CONTRACT "Health details"): admin only (an admin or the anonymous local owner, 403
+ * otherwise), never cached. Behind the auth guard and the rate limiter (only the exact `/api/health` is public). Every
+ * part fails soft: a broken source gives zeros / null for that part, never a 500.
+ */
+export function healthDetailsRoutes(d: HealthDetailsDeps) {
+  const app = new Hono();
+  app.get('/', (c) => {
+    c.header('Cache-Control', 'no-store');
+    if (!canManageUsers()) return c.json({ error: 'Forbidden: only an admin can read the health details' }, 403);
+    const none = { pending: 0, failed: 0 };
+    const errors = soft(() => d.errors.snapshot(), { total: 0, bySource: { http: 0, unhandledRejection: 0, uncaughtException: 0 }, recent: [] });
+    const body: HealthDetails = {
+      status: soft(() => d.lifecycle?.isDraining(), false) ? 'draining' : 'ok',
+      serverVersion: soft(serverVersion, 'unknown'),
+      protocolVersion: AWM_PROTOCOL_VERSION,
+      startedAt: d.startedAt.toISOString(),
+      uptimeSec: Math.max(0, Math.round((Date.now() - d.startedAt.getTime()) / 1000)),
+      leader: soft(d.isLeader, false),
+      db: {
+        sizeBytes: fileBytes(d.dbPath),
+        walBytes: fileBytes(d.dbPath ? `${d.dbPath}-wal` : undefined),
+        migrations: soft(d.migrations, { applied: 0, latest: null, unknown: [] }),
+      },
+      outbox: { mail: soft(d.queues.mail, none), webhooks: soft(d.queues.webhooks, none) },
+      embeddings: soft(d.embeddings, null),
+      email: { enabled: d.emailEnabled },
+      errors,
+    };
+    const backup = soft(d.backup, undefined);
+    if (backup) body.backup = backup;
+    return c.json(body);
   });
   return app;
 }

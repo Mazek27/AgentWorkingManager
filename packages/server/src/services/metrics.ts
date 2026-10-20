@@ -8,7 +8,9 @@ import {
   SESSION_GAP_MS,
   StatusSchema,
   estimateMinutes,
+  effortCostUsd,
   estimateRatioBucket,
+  priceForModel,
   type ActivityType,
   type AgentEffort,
   type AgentOpenDone,
@@ -27,6 +29,7 @@ import {
 import { activity, agents, subtasks, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
+import { getModelPrices, type EffectiveModelPrices } from './model-prices.js';
 import { actorKey, buildSessions } from './sessions.js';
 import { computeThroughput, throughputSpanStart } from './throughput.js';
 
@@ -48,6 +51,8 @@ export interface MetricsInput {
   tasks: Array<{
     id: string;
     title: string;
+    /** `AWM-12`, for the cost block's task list (absent / null = none). */
+    taskKey?: string | null;
     status: Status;
     createdAt: string;
     archivedAt: string | null;
@@ -527,7 +532,7 @@ export function computeMetrics(input: MetricsInput): ProjectMetrics {
     },
     tasks: listed,
     agents: agentList,
-    effort: computeEffort(input.subtasks, input.agents, fromMs, toMs),
+    effort: computeEffort(input.subtasks, input.agents, fromMs, toMs, input.tasks),
     estimates: computeEstimates(input, [...taskTracks.values()].filter(completedInWindow)),
     ...computeThroughputAndAgents(input, taskTracks),
   };
@@ -687,7 +692,26 @@ export function computeEffort(
   agentRows: MetricsInput['agents'],
   fromMs: number,
   toMs: number,
-): { steps: StepEffort[]; agents: AgentEffort[]; models: ModelEffort[] } {
+  taskRows: MetricsInput['tasks'] = [],
+  priceTable: EffectiveModelPrices = getModelPrices(),
+): { steps: StepEffort[]; agents: AgentEffort[]; models: ModelEffort[]; cost: NonNullable<ProjectMetrics['effort']['cost']> } {
+  const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
+  const sums = new Map<string, { usd: number; n: number }>();
+  const addCost = (key: string, usd: number) => {
+    const c = sums.get(key) ?? { usd: 0, n: 0 };
+    c.usd += usd;
+    c.n++;
+    sums.set(key, c);
+  };
+  const costOf = (key: string) => {
+    const c = sums.get(key);
+    return c ? round4(c.usd) : null;
+  };
+  let totalUsd = 0;
+  let pricedEntries = 0;
+  let unpricedEntries = 0;
+  const taskUsd = new Map<string, number>();
+  const taskById = new Map(taskRows.map((t) => [t.id, t]));
   const steps = new Map<string, EffortGroup>();
   const byModel = new Map<string | null, Omit<ModelEffort, 'avgSeconds'>>();
   const byAgent = new Map<string, EffortGroup & { agentId: string | null }>();
@@ -720,6 +744,18 @@ export function computeEffort(
     if (!agent) byAgent.set(agentKey, (agent = { ...empty('', e.measuredAt), agentId: e.agentId }));
     add(agent, e);
     const modelKey = e.model ?? null;
+    const hasTokens = e.inputTokens !== undefined || e.outputTokens !== undefined || e.cacheReadTokens !== undefined;
+    if (hasTokens) {
+      const p = priceForModel(priceTable.prices, e.model);
+      if (p) {
+        const usd = effortCostUsd(e, p.price);
+        totalUsd += usd;
+        pricedEntries++;
+        addCost(`a:${agentKey}`, usd);
+        addCost(`m:${modelKey ?? ''}`, usd);
+        taskUsd.set(sub.taskId, (taskUsd.get(sub.taskId) ?? 0) + usd);
+      } else unpricedEntries++;
+    }
     let model = byModel.get(modelKey);
     if (!model) {
       model = { model: modelKey, count: 0, totalSeconds: 0, withTokens: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
@@ -746,11 +782,12 @@ export function computeEffort(
           agentId: g.agentId,
           name: g.agentId ? (names.get(g.agentId) ?? g.agentId) : METRICS_UI_AGENT_NAME,
           ...averages(g),
+          costUsd: costOf(`a:${actorKey(g.agentId)}`),
         }),
       )
       .sort((a, b) => b.totalSeconds - a.totalSeconds || a.name.localeCompare(b.name)),
     models: [...byModel.values()]
-      .map((g): ModelEffort => ({ ...g, avgSeconds: Math.round(g.totalSeconds / g.count) }))
+      .map((g): ModelEffort => ({ ...g, avgSeconds: Math.round(g.totalSeconds / g.count), costUsd: costOf(`m:${g.model ?? ''}`) }))
       .sort(
         (a, b) =>
           Number(a.model === null) - Number(b.model === null) ||
@@ -758,6 +795,20 @@ export function computeEffort(
           b.totalSeconds - a.totalSeconds ||
           (a.model ?? '').localeCompare(b.model ?? ''),
       ),
+    cost: {
+      totalUsd: round4(totalUsd),
+      pricedEntries,
+      unpricedEntries,
+      tasks: [...taskUsd]
+        .map(([taskId, usd]) => ({ taskId, usd, row: taskById.get(taskId) }))
+        .sort((x, y) => y.usd - x.usd || x.taskId.localeCompare(y.taskId))
+        .slice(0, 10)
+        .map((t) => ({ taskId: t.taskId, taskKey: t.row?.taskKey ?? null, title: t.row?.title ?? t.taskId, costUsd: round4(t.usd) })),
+      prices: Object.entries(priceTable.prices)
+        .sort(([x], [y]) => x.localeCompare(y))
+        .map(([model, p]) => ({ model, input: p.input, output: p.output, cacheRead: p.cacheRead ?? p.input * 0.1 })),
+      source: priceTable.source,
+    },
   };
 }
 
@@ -806,6 +857,7 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
           archivedAt: tasks.archivedAt,
           estimate: tasks.estimate,
           assignedAgentId: tasks.assignedAgentId,
+          taskKey: sql<string | null>`(SELECT p.key FROM projects p WHERE p.id = ${tasks.projectId}) || '-' || ${tasks.number}`,
         })
         .from(tasks)
         .where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt)))

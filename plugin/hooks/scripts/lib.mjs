@@ -25,7 +25,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 37;
+export const PROTOCOL_VERSION = 38;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -1121,6 +1121,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     "14. claim_task may return wipWarning (you now hold more in_progress tasks than the project's WIP limit; never blocks): finish or release_task one before claiming more; tell the user if you cannot.",
     '15. Roles and delegation: register_agent takes an optional role (planner | implementer | reviewer | other; omitted = keep the stored one). Hand work to a subagent with /awm:awm-delegate (its own task or a subtask of yours, a role and a brief; read its handoff with get_task when it is done; a subtask\'s subagent runs on the subtask\'s model). A whole planned task can go to one awm:orchestrator agent that runs a subagent per subtask. Delegated to you (an "AWM-Delegate:" line in your prompt): work only on that task or subtask and finish it as your brief says.',
     '16. Pause and stop: a human can pause you or ask you to stop on the board. Results of calls with your agentId then carry agentControl (an "AWM: PAUSED" / "AWM: STOP requested" line in the context too) and the plugin denies every non-AWM tool. Paused: finish the current call, start no new work, claim nothing, tell the user and wait for a human to resume you. Stop requested: record your state (update_subtask / add_note), release_task with a note and end your turn.',
+    '17. Leases: work that must not run twice at once across agents and machines (merge + deploy) takes a project lease: acquire_lease name "merge-deploy" + wait: true (timeoutSec up to 120); while acquired is false call it again (your queue position holds only if you call again within 3 min); then do the work, renew_lease if it outlasts the TTL (default 30 min) and release_lease right away, also when a step failed. A stale agent\'s lease or one past its TTL is released by the server.',
   ];
 }
 

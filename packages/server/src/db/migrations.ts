@@ -1627,10 +1627,43 @@ CREATE INDEX IF NOT EXISTS idx_worker_runs_finished ON worker_runs(agent_id, fin
 `,
   },
   {
+    // Project leases (CONTRACT "Project leases"): named, TTL-bound mutexes per project (e.g. `merge-deploy`) with a FIFO
+    // waiter queue. Not the leader `leases` table of 0024. Additive (expand-safe): two new tables and an index; an
+    // older server ignores them.
+    id: '0072_project_leases',
+    sql: `
+CREATE TABLE IF NOT EXISTS project_leases (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  holder_agent_id TEXT NOT NULL,
+  task_id TEXT,
+  note TEXT,
+  ttl_seconds INTEGER NOT NULL,
+  acquired_at TEXT NOT NULL,
+  renewed_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, name)
+);
+CREATE TABLE IF NOT EXISTS project_lease_waiters (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  task_id TEXT,
+  note TEXT,
+  ttl_seconds INTEGER NOT NULL,
+  enqueued_at TEXT NOT NULL,
+  seen_at TEXT NOT NULL,
+  UNIQUE (project_id, name, agent_id)
+);
+CREATE INDEX IF NOT EXISTS idx_project_lease_waiters_queue ON project_lease_waiters(project_id, name, enqueued_at);
+`,
+  },
+  {
     // Agent credentials (CONTRACT "Agent credentials"): the sha256 hex of the agent's secret, issued on registration.
     // Nullable, no backfill (NULL = a legacy agent registered before this release; its next registration issues one).
     // Additive (expand-safe): an old server ignores the column and its inserts leave it NULL.
-    id: '0072_agent_secret',
+    id: '0073_agent_secret',
     sql: `
 ALTER TABLE agents ADD COLUMN secret_hash TEXT;
 `,
