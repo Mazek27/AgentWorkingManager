@@ -80,6 +80,7 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { CommentsService } from './comments.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
+import type { CountersService } from './counters.js';
 import type { DocumentsService } from './documents.js';
 import type { FieldsService } from './fields.js';
 import type { LabelsService } from './labels.js';
@@ -452,6 +453,7 @@ export function createTasksService(
     comments: CommentsService;
     documents: DocumentsService;
     messages: MessagesService;
+    counters: CountersService;
   },
 ) {
   const { db } = ctx;
@@ -885,16 +887,15 @@ export function createTasksService(
   /**
    * First cycle the edges `task -> ids` would close, as a path starting and ending at `task.id`, or null.
    * Walks every edge in the task's project (edges of deleted tasks too, so a restore can never close a cycle),
-   * with the task's own live edges replaced by `ids`. `edges` = a caller-kept `projectEdges` map (bulk create).
+   * starting from `ids` only. The task's own current edges need no replacing: the walk ends when it reaches
+   * `task.id`, so it never follows them, and a cycle through them that skips `ids` would already exist (each edge
+   * is checked when added). `edges` = a caller-kept `projectEdges` map (bulk create).
    */
   const findCycle = (
     task: Task,
     ids: string[],
     edges: Map<string, string[]> = projectEdges(task.projectId),
   ): string[] | null => {
-    const live = new Set(prerequisiteIds(task.id));
-    // biome-ignore lint/correctness/noUnusedVariables: suspected bug, `own` is computed but never read by the cycle walk
-    const own = [...(edges.get(task.id) ?? []).filter((to) => !live.has(to)), ...ids];
     const visited = new Set<string>();
     const path = [task.id];
     const walk = (node: string): boolean => {
@@ -1308,6 +1309,7 @@ export function createTasksService(
     const assignedAgentId = patch.assignedAgentId !== undefined ? patch.assignedAgentId : cur.assignedAgentId;
     if (statusChanged && input.status === 'done') {
       deps.questions.cancelOpenForTask(cur, actor, 'task_done');
+      deps.counters.releaseForTask(cur, 'task_done', actor);
       deps.agents.removeAfterTaskDone({ id, projectId: cur.projectId, assignedAgentId });
     } else if (
       assignedAgentId &&
@@ -1371,6 +1373,7 @@ export function createTasksService(
       });
       emitTask(row.projectId, row.id, row.status);
       deps.questions.emitOpenForTask(row);
+      deps.counters.releaseForTask(row, 'task_deleted', actor);
       emitDependents(row);
     }
     emitParent(cur.projectId, cur.parentId);

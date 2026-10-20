@@ -6441,7 +6441,12 @@ export const COUNTER_PRESETS: Record<string, { kind: CounterKind; width: number 
 
 export const ReservationStatusSchema = z.enum(['active', 'released']);
 export type ReservationStatus = z.infer<typeof ReservationStatusSchema>;
-export const ReservationReleaseReasonSchema = z.enum(['released', 'superseded']);
+/**
+ * Why a reservation was released: `released` = release_reservation; `superseded` = main passed the task's own value
+ * and it was replaced; `merged` = a reserve with a floor at or above another task's value (that value is on main);
+ * `task_done` / `task_deleted` = its task was finished / trashed (CONTRACT "Number reservations").
+ */
+export const ReservationReleaseReasonSchema = z.enum(['released', 'superseded', 'merged', 'task_done', 'task_deleted']);
 export type ReservationReleaseReason = z.infer<typeof ReservationReleaseReasonSchema>;
 
 export const NumberReservationSchema = z.object({
