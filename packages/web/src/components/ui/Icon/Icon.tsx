@@ -18,7 +18,18 @@ type Icon24Name =
   | 'refresh'
   | 'external';
 /** Nav glyphs on a 14px grid (sidebar of the refactorUI mockup). */
-type Icon14Name = 'inbox' | 'overview' | 'agents' | 'users' | 'board' | 'list' | 'flag' | 'clock' | 'chart';
+type Icon14Name =
+  | 'inbox'
+  | 'overview'
+  | 'agents'
+  | 'users'
+  | 'board'
+  | 'list'
+  | 'flag'
+  | 'clock'
+  | 'chart'
+  | 'plus'
+  | 'grid';
 /** Small inline glyphs on a 12px grid. */
 type Icon12Name = 'person' | 'github' | 'git-branch' | 'folder';
 export type IconName = Icon24Name | Icon14Name | Icon12Name;
@@ -138,6 +149,15 @@ const PATHS_14: Record<Icon14Name, ReactNode> = {
     </>
   ),
   chart: <path d="M2 11l3-4 3 2 4-6" strokeLinecap="round" strokeLinejoin="round" />,
+  plus: <path d="M7 2.5v9M2.5 7h9" strokeLinecap="round" />,
+  grid: (
+    <>
+      <rect x="1.5" y="1.5" width="4.2" height="4.2" rx="1" />
+      <rect x="8.3" y="1.5" width="4.2" height="4.2" rx="1" />
+      <rect x="1.5" y="8.3" width="4.2" height="4.2" rx="1" />
+      <rect x="8.3" y="8.3" width="4.2" height="4.2" rx="1" />
+    </>
+  ),
 };
 
 /** 12x12 stroke paths (stroke-width 1.3). */
