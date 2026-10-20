@@ -9,6 +9,8 @@
     "dev": "pnpm --filter @awm/shared build && pnpm -r --parallel dev",
     "test": "pnpm -r --workspace-concurrency=1 test",
     "typecheck": "pnpm -r typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
     "check": "node scripts/check-consistency.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
     "serve": "pnpm --filter @awm/server start",
@@ -20,6 +22,7 @@
     "e2e": "pnpm build && pnpm --filter @awm/web exec playwright test"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.5.15",
     "typescript": "^5.9.0"
   },
   "engines": {
