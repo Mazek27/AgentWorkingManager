@@ -46,6 +46,7 @@ import {
   VoteDecisionInput,
   READ_MESSAGES_DEFAULT_LIMIT,
   READ_MESSAGES_MAX_LIMIT,
+  MarkMessagesReadInput,
   ReadMessagesInput,
   RegisterAgentInput,
   ReleaseTaskInput,
@@ -1028,17 +1029,32 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update acceptance criterion',
       description:
-        'Ticks (done: true) or unticks an acceptance criterion, or edits its text. Tick only criteria you verified. ' +
-        'Returns the criterion {id, text, done}.',
+        'Ticks (done: true) or unticks an acceptance criterion, edits its text or moves it (position, 1-based). ' +
+        'Tick only criteria you verified. Returns the criterion {id, text, done}.',
       inputSchema: {
         criterionId: Id,
         text: CriterionText.optional().describe('New text (max 500 chars).'),
         done: z.boolean().optional().describe('true ticks, false unticks.'),
+        position: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Move to this 1-based place in the task's criteria list (larger than the count = last)."),
         ...agentIdField,
       },
     },
-    ({ criterionId, agentId, ...rest }) =>
-      run(() => ({ ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actorOf(agentId))) })),
+    ({ criterionId, agentId, position, ...rest }) =>
+      run(() => {
+        const actor = actorOf(agentId);
+        if (position === undefined) return { ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor)) };
+        // Position alone must not trip the text / done refine; parse those only when given.
+        let current: Criterion | undefined;
+        if (rest.text !== undefined || rest.done !== undefined) current = criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor);
+        const siblings = criteria.listOf((current ?? criteria.get(criterionId)).taskId).filter((c) => c.id !== criterionId);
+        const moved = criteria.move(criterionId, { beforeId: siblings[position - 1]?.id ?? null }, actor);
+        return { ...leanCriterion(moved) };
+      }),
   );
 
   register(
@@ -2065,7 +2081,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'fromName null = the human (UI). Pass since (ISO) to re-read the history instead (marks nothing read). ' +
         'Returns { messages, skipped, nextCursor }: skipped counts older matches; while nextCursor is non-null call again with ' +
         'cursor: nextCursor (same agentId/since/limit) to get the older ones. Unread messages are marked read only once the walk ' +
-        'reaches the oldest unread one.',
+        'reaches the oldest unread one, unless you pass markRead (for an inbox too large to walk).',
       inputSchema: {
         agentId: ReadMessagesInput.shape.agentId.describe('Your agentId from register_agent (required).'),
         since: ReadMessagesInput.shape.since.describe(
@@ -2077,8 +2093,30 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         cursor: ReadMessagesInput.shape.cursor.describe(
           'nextCursor of the previous page (same agentId/since/limit) to get the next older page.',
         ),
+        markRead: ReadMessagesInput.shape.markRead.describe(
+          'Unread mode only (not with since). "page": mark the whole inbox up to this page\'s newest message read now and keep ' +
+            'nextCursor for the older pages; "all": the same without nextCursor. Default: marked read only when the walk reaches the oldest unread one.',
+        ),
       },
     },
     (args) => run(() => ({ ...messages.read(ReadMessagesInput.parse(args)) })),
+  );
+
+  register(
+    'mark_messages_read',
+    {
+      title: 'Mark messages read',
+      description:
+        'Marks your unread project messages read without returning them: up to upTo (a message id from read_messages) or, ' +
+        'omitted, everything visible now. Use it for an inbox too large to read: read the newest page, then mark the rest read. ' +
+        'Returns { marked, unread }.',
+      inputSchema: {
+        agentId: MarkMessagesReadInput.shape.agentId.describe('Your agentId from register_agent (required).'),
+        upTo: MarkMessagesReadInput.shape.upTo.describe(
+          'Message id (from read_messages): it and everything older is marked read. Omit to mark everything visible now.',
+        ),
+      },
+    },
+    (args) => run(() => ({ ...messages.markRead(MarkMessagesReadInput.parse(args)) })),
   );
 }

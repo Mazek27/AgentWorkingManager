@@ -89,6 +89,58 @@ describe('criteria service', () => {
     expect(() => svc.criteria.update('nope', { done: true }, actor)).toThrow(NotFoundError);
   });
 
+  it('moves in front of a sibling (front / middle / end), stale beforeId = end, records position activity', () => {
+    const { project, task, actor } = setup();
+    const [a, b, c, d] = svc.criteria.add(task.id, { texts: ['A', 'B', 'C', 'D'] }, actor) as [Criterion, Criterion, Criterion, Criterion];
+    const order = () => svc.criteria.listOf(task.id).map((x) => x.text).join('');
+    sqlite.prepare("UPDATE tasks SET updated_at = '2000-01-01T00:00:00.000Z' WHERE id = ?").run(task.id);
+    events.length = 0;
+    expect(svc.criteria.move(d.id, { beforeId: a.id }, actor).text).toBe('D');
+    expect(order()).toBe('DABC');
+    expect(svc.criteria.listOf(task.id).map((x) => x.position)).toEqual([1, 2, 3, 4]);
+    expect(listItem(project.id, task.id)!.updatedAt > '2000-01-01T00:00:00.000Z').toBe(true);
+    expect(events.filter((e) => e.type === 'task.changed')).toHaveLength(1);
+    svc.criteria.move(d.id, { beforeId: c.id }, actor);
+    expect(order()).toBe('ABDC');
+    svc.criteria.move(a.id, { beforeId: null }, actor);
+    expect(order()).toBe('BDCA');
+    svc.criteria.move(b.id, { beforeId: 'nope' }, actor);
+    expect(order()).toBe('DCAB');
+    svc.criteria.move(d.id, {}, actor);
+    expect(order()).toBe('CABD');
+    expect(criterionActivity(task.id).slice(-1)).toEqual([
+      ['criterion.updated', { criterionId: d.id, text: 'D', changed: ['position'], from: 1, to: 4 }],
+    ]);
+  });
+
+  it('a no-op move writes, records and emits nothing; stale beforeId from another task = end', () => {
+    const { task, actor } = setup();
+    const other = svc.tasks.create({ projectId: task.projectId, title: 'O' });
+    const [a, b] = svc.criteria.add(task.id, { texts: ['A', 'B'] }, actor) as [Criterion, Criterion];
+    const [o] = svc.criteria.add(other.id, { texts: ['O'] }, actor) as [Criterion];
+    const before = sqlite.prepare('SELECT updated_at FROM tasks WHERE id = ?').get(task.id);
+    const activityCount = svc.activity.listForTask(task.id, 50).length;
+    events.length = 0;
+    expect(svc.criteria.move(b.id, { beforeId: null }, actor).id).toBe(b.id);
+    expect(svc.criteria.move(a.id, { beforeId: b.id }, actor).id).toBe(a.id);
+    expect(svc.activity.listForTask(task.id, 50)).toHaveLength(activityCount);
+    expect(sqlite.prepare('SELECT updated_at FROM tasks WHERE id = ?').get(task.id)).toEqual(before);
+    expect(events).toEqual([]);
+    svc.criteria.move(a.id, { beforeId: o.id }, actor);
+    expect(svc.criteria.listOf(task.id).map((x) => x.text)).toEqual(['B', 'A']);
+  });
+
+  it('moves on a done task; a deleted task or unknown criterion is NotFound', () => {
+    const { task, actor } = setup();
+    const [a, b] = svc.criteria.add(task.id, { texts: ['A', 'B'] }, actor) as [Criterion, Criterion];
+    svc.tasks.update(task.id, { status: 'done' }, actor);
+    svc.criteria.move(b.id, { beforeId: a.id }, actor);
+    expect(svc.tasks.get(task.id)!.status).toBe('done');
+    expect(() => svc.criteria.move('nope', {}, actor)).toThrow(NotFoundError);
+    svc.tasks.delete(task.id, actor);
+    expect(() => svc.criteria.move(a.id, {}, actor)).toThrow(NotFoundError);
+  });
+
   it('removes for good with the text in the activity row', () => {
     const { task, actor } = setup();
     const [c] = svc.criteria.add(task.id, { texts: ['Gone'] }, actor) as [Criterion];
@@ -162,6 +214,14 @@ describe('criteria REST', () => {
       ['A', true],
       ['B', false],
     ]);
+
+    const [c] = (await (await req(`/api/tasks/${task.id}/criteria`, 'POST', { texts: ['C'] })).json()) as Criterion[];
+    const moved = await req(`/api/criteria/${c!.id}/move`, 'POST', { beforeId: a!.id });
+    expect(moved.status).toBe(200);
+    expect(((await moved.json()) as Criterion).id).toBe(c!.id);
+    expect(svc.criteria.listOf(task.id).map((x) => x.text)).toEqual(['C', 'A', 'B']);
+    expect((await req(`/api/criteria/${a!.id}/move`, 'POST', { beforeId: 5 })).status).toBe(400);
+    expect((await req('/api/criteria/nope/move', 'POST', {})).status).toBe(404);
 
     expect((await req(`/api/criteria/${a!.id}`, 'DELETE')).status).toBe(204);
     expect((await req(`/api/criteria/${a!.id}`, 'DELETE')).status).toBe(404);

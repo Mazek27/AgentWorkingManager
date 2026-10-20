@@ -7,6 +7,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetLogger } from './log.js';
+import { captureLogs } from './testing/log-capture.js';
+
+afterEach(() => resetLogger());
 import WebSocket from 'ws';
 import { AWM_WS_PROTOCOL, type Meta, type RegisterAgentResult, type TaskDetail, WS_CLOSE_SERVICE_RESTART } from '@awm/shared';
 import { msFromEnv, startServer, type RunningServer, type StartServerOptions } from './server.js';
@@ -62,11 +66,11 @@ describe('msFromEnv', () => {
     expect(msFromEnv('X', ' ', 7)).toBe(7);
     expect(msFromEnv('X', '0', 7)).toBe(0);
     expect(msFromEnv('X', '3000', 7)).toBe(3000);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     expect(msFromEnv('X', '-1', 7)).toBe(7);
     expect(msFromEnv('X', '1.5', 7)).toBe(7);
     expect(msFromEnv('X', 'soon', 7)).toBe(7);
-    expect(warn).toHaveBeenCalledTimes(3);
+    expect(logs.records.filter((r) => r.level === 'warn')).toHaveLength(3);
   });
 });
 
@@ -109,7 +113,7 @@ describe('graceful shutdown', () => {
   });
 
   it('closes open WebSockets with 1012 on drain and counts them in the report', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logs = captureLogs();
     const server = await start({ quiet: false });
     const ws = new WebSocket(`ws://localhost:${server.port}/api/ws`, [AWM_WS_PROTOCOL]);
     ws.on('error', () => {});
@@ -117,7 +121,7 @@ describe('graceful shutdown', () => {
     const closed = new Promise<number>((resolve) => ws.once('close', (code) => resolve(code)));
     await server.close();
     expect(await closed).toBe(WS_CLOSE_SERVICE_RESTART);
-    expect(log.mock.calls.map((c) => String(c[0]))).toContain('[awm] drained (0 in-flight request(s) finished, 1 WebSocket(s) closed)');
+    expect(logs.msgs()).toContain('drained (0 in-flight request(s) finished, 1 WebSocket(s) closed)');
   });
 
   it('reports features.ws in /api/meta and refuses the upgrade with ws: false (AWM_WS=off)', async () => {
@@ -213,9 +217,9 @@ describe('startup on a database migrated by a newer release', () => {
     const raw = new Database(join(dir, 'awm.db'));
     raw.prepare('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)').run('9999_future', new Date().toISOString());
     raw.close();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const server = await start({}, dir);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('9999_future'));
+    expect(logs.records.some((r) => r.level === 'warn' && String(r.msg).includes('9999_future'))).toBe(true);
     expect((await fetch(`${server.url}/api/health`)).status).toBe(200);
   });
 });

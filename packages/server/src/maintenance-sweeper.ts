@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { type MaintenanceResult, maintenanceSummary, runMaintenance } from './db/maintenance.js';
 import { claimDue, processHolderId, seedDue } from './leader.js';
+import { logger } from './log.js';
 
 export const DEFAULT_MAINTENANCE_HOURS = 24;
 /** `leases` row holding the next maintenance due time (CONTRACT "Leader lease"). */
@@ -16,7 +17,7 @@ export interface MaintenanceOptions {
   everyMs: number;
   /** Holder id written with each claimed pass (default `processHolderId()`). */
   holder?: string;
-  /** Sink for the per-pass summary line (default console.log; failures go to console.error). */
+  /** Sink for the per-pass summary line (default logger; failures too). */
   log?: (message: string, result: MaintenanceResult) => void;
   /** The pass itself (default `runMaintenance`; tests inject a fake). */
   run?: (sqlite: Database.Database) => MaintenanceResult;
@@ -27,7 +28,7 @@ export function maintenanceIntervalMs(value: string | undefined): number {
   if (value === undefined || value.trim() === '') return DEFAULT_MAINTENANCE_HOURS * 3_600_000;
   const hours = Number(value);
   if (!Number.isFinite(hours) || hours < 0) {
-    console.warn(`[awm] ignoring AWM_MAINTENANCE_HOURS=${value} (not a number >= 0); using ${DEFAULT_MAINTENANCE_HOURS}`);
+    logger('sweeper').warn(`ignoring AWM_MAINTENANCE_HOURS=${value} (not a number >= 0); using ${DEFAULT_MAINTENANCE_HOURS}`, { sweeper: 'maintenance' });
     return DEFAULT_MAINTENANCE_HOURS * 3_600_000;
   }
   return Math.round(hours * 3_600_000);
@@ -44,10 +45,10 @@ export function startMaintenance(sqlite: Database.Database, opts: MaintenanceOpt
   const run = opts.run ?? ((db: Database.Database) => runMaintenance(db));
   const log =
     opts.log ??
-    ((message: string, result: MaintenanceResult) => (result.ok ? console.log(message) : console.error(message)));
+    ((message: string, result: MaintenanceResult) => (result.ok ? logger('sweeper').info(message, { sweeper: 'maintenance' }) : logger('sweeper').error(message, { sweeper: 'maintenance' })));
   const everyMs = opts.everyMs;
   const holder = opts.holder ?? processHolderId();
-  const checkFailed = (err: unknown) => console.error('[awm] maintenance due check failed', err);
+  const checkFailed = (err: unknown) => logger('sweeper').error('maintenance due check failed', { sweeper: 'maintenance', err });
   try {
     seedDue(sqlite, MAINTENANCE_DUE_NAME, holder, everyMs); // a fresh DB: first pass one interval from now
   } catch (err) {

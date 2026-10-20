@@ -4,6 +4,7 @@ import { Loading } from '@/components/common/Loading';
 import { AgentsCard } from '@/components/metrics/AgentsCard';
 import { MetricsTiles } from '@/components/metrics/MetricsTiles';
 import { EstimateAccuracyCard } from '@/components/metrics/EstimateAccuracyCard';
+import { CostCard } from '@/components/metrics/CostCard';
 import { StepEffortCard } from '@/components/metrics/StepEffortCard';
 import { TimeInStatusCard } from '@/components/metrics/TimeInStatusCard';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
@@ -72,6 +73,7 @@ export function MetricsPage() {
             <StepEffortCard effort={data.effort} />
             <EstimateAccuracyCard estimates={data.estimates} projectId={project.id} />
           </div>
+          {data.effort.cost && <CostCard effort={data.effort} projectId={project.id} />}
         </>
       )}
     </div>

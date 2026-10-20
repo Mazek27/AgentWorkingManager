@@ -3,7 +3,7 @@
  * the protocol-mismatch chip of `agent.registered` (`protocolChip`) and the colour of its dot (`activityTone`).
  */
 import type { Activity, Effort, Status } from '@awm/shared';
-import { absoluteTime, countLabel, truncate } from '@/lib/format';
+import { absoluteTime, countLabel, formatBytes, truncate } from '@/lib/format';
 import { effortChipText, hasTokens } from '@/lib/tasks/effort';
 import { externalRefLabel } from '@/lib/links/github';
 import { statusLabel } from '@/lib/tasks/status';
@@ -267,6 +267,15 @@ function describe(a: Activity): string {
       return `invited ${str(p.email) || 'someone'} as ${str(p.role) || 'member'}`;
     case 'invite.accepted':
       return `${str(p.userName) || 'someone'} accepted the invite`;
+    case 'backup.completed': {
+      const pruned = Number(p.pruned) || 0;
+      const extra = [pruned > 0 ? `pruned ${pruned}` : '', p.copied ? `copied to ${str(p.copied)}` : '', p.retentionError ? `retention failed: ${str(p.retentionError)}` : '']
+        .filter(Boolean)
+        .join('; ');
+      return `backed up the database (${formatBytes(Number(p.bytes) || 0)}${extra ? `; ${extra}` : ''})`;
+    }
+    case 'backup.failed':
+      return `database backup failed at ${str(p.stage) || 'backup'}: ${truncate(str(p.error))}`;
     case 'project.notes_updated':
       if (p.mode === 'append') return `added to project notes: ${truncate(str(p.excerpt))}`;
       return Number(p.length) === 0 ? 'cleared the project notes' : `updated project notes (${Number(p.length) || 0} chars)`;
@@ -477,6 +486,8 @@ export function actorLabel(a: Activity): string {
     a.type === 'digest.disabled' ||
     a.type === 'review.disabled' ||
     a.type === 'trash.purged' ||
+    a.type === 'backup.completed' ||
+    a.type === 'backup.failed' ||
     a.type === 'task.due_soon' ||
     a.type === 'task.overdue'
     ? 'AWM'

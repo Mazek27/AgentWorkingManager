@@ -3,6 +3,8 @@ import {
   canonicalTimeZone,
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
+  effortCostUsd,
+  priceForModel,
   SCHEDULE_AUTO_DISABLE_AFTER,
   STATUSES,
   daysBetween,
@@ -34,6 +36,7 @@ import type { ProjectsService } from './projects.js';
 import type { ReviewService } from './review.js';
 import { orphanedTasks } from './orphaned.js';
 import { daysLeftUtc, type SprintsService } from './sprints.js';
+import { getModelPrices } from './model-prices.js';
 import { parseSummary } from './task-queries.js';
 import type { WebhooksService } from './webhooks.js';
 
@@ -171,6 +174,7 @@ export function createDigestService(
         since,
         until,
         generatedAt: new Date(nowMs).toISOString(),
+        costUsd: costSection(projectId, since, until),
         statusCounts,
         closed,
         opened,
@@ -185,6 +189,27 @@ export function createDigestService(
         review: deps.review.hasSettings(projectId) ? deps.review.build(projectId, {}, nowMs) : null,
       };
     })();
+  }
+
+  /** USD of the live subtask effort measured in `[since, until)` (4 decimals); null when none is priced. */
+  function costSection(projectId: string, since: string, until: string): number | null {
+    const prices = getModelPrices().prices;
+    const rows = db
+      .select({ effort: subtasks.effort })
+      .from(subtasks)
+      .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
+      .where(and(live(projectId), isNull(subtasks.deletedAt), isNotNull(subtasks.effort)))
+      .all();
+    let total = 0;
+    let priced = 0;
+    for (const { effort } of rows) {
+      if (!effort || effort.measuredAt < since || effort.measuredAt >= until) continue;
+      const p = priceForModel(prices, effort.model);
+      if (!p) continue;
+      total += effortCostUsd(effort, p.price);
+      priced++;
+    }
+    return priced > 0 ? Math.round(total * 10_000) / 10_000 : null;
   }
 
   /** Active sprint now and the sprints completed in `[since, until)` (CONTRACT "Project digest"). */
