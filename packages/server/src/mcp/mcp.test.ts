@@ -4176,7 +4176,7 @@ describe('MCP reservation tools', () => {
     const r2 = await call<Res>('reserve_number', { counter: 'migration', taskId: t2.id, agentId: a.agentId });
     expect(r2.reservation.value).toBe('0074');
 
-    // main passed t1's value: renumbered
+    // main passed t1's value: renumbered; t2's 0074 is on main too: retired as merged
     const renum = await call<Res>('reserve_number', {
       counter: 'migration',
       taskId: t1.id,
@@ -4191,16 +4191,19 @@ describe('MCP reservation tools', () => {
 
     const listed = await call<Listed>('list_reservations', { agentId: a.agentId, counter: 'migration' });
     expect(listed.counters).toHaveLength(1);
-    expect(listed.counters[0]!.reservations.map((r) => r.value)).toEqual(['0074', '0075']);
+    expect(listed.counters[0]!.reservations.map((r) => r.value)).toEqual(['0075']);
 
     expect(await call('release_reservation', { reservationId: r2.reservation.id, agentId: a.agentId })).toMatchObject({
-      reservation: { status: 'released', releaseReason: 'released' },
+      reservation: { status: 'released', releaseReason: 'merged' },
     });
-    expect(await call('release_reservation', { reservationId: r2.reservation.id, agentId: a.agentId })).toMatchObject({
-      reservation: { status: 'released' },
-    });
+    expect(
+      await call('release_reservation', { reservationId: renum.reservation.id, agentId: a.agentId }),
+    ).toMatchObject({ reservation: { status: 'released', releaseReason: 'released' } });
+    expect(
+      await call('release_reservation', { reservationId: renum.reservation.id, agentId: a.agentId }),
+    ).toMatchObject({ reservation: { status: 'released' } });
     const after = await call<Listed>('list_reservations', { agentId: a.agentId });
-    expect(after.counters[0]!.reservations.map((r) => r.value)).toEqual(['0075']);
+    expect(after.counters[0]!.reservations).toEqual([]);
 
     // semver counter
     const v = await call<Res>('reserve_number', {
