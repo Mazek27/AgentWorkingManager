@@ -1,4 +1,12 @@
 import type { AgentsService } from './services/index.js';
+import { logger } from './log.js';
+
+/** What one sweeper tick did (for metrics): each step's result, `null` when skipped or thrown, `failed` when a step threw. */
+export interface SweepReport {
+  stale: { agentIds: string[]; taskIds: string[] } | null;
+  removed: { agentIds: string[] } | null;
+  failed: boolean;
+}
 
 export const STALE_SWEEP_INTERVAL_MS = 60_000;
 
@@ -7,8 +15,10 @@ export interface StaleSweeperOptions {
   staleAfterMs: number;
   /** Time between sweeps (default 60 s). The first sweep runs after one interval, not at start. */
   intervalMs?: number;
-  /** Error sink (default console.error). */
+  /** Error sink (default logger). */
   onError?: (err: unknown) => void;
+  /** Called after every tick with its outcome (metrics); a throwing callback is ignored. */
+  onSweep?: (report: SweepReport) => void;
 }
 
 /**
@@ -20,19 +30,27 @@ export function startStaleSweeper(
   agents: Pick<AgentsService, 'sweepStale' | 'sweepRemoved'>,
   opts: StaleSweeperOptions,
 ): { stop(): void } {
-  const onError = opts.onError ?? ((err: unknown) => console.error('[awm] agent sweep failed', err));
+  const onError = opts.onError ?? ((err: unknown) => logger('sweeper').error('agent sweep failed', { sweeper: 'stale', err }));
   const timer = setInterval(() => {
+    const report: SweepReport = { stale: null, removed: null, failed: false };
     if (opts.staleAfterMs > 0) {
       try {
-        agents.sweepStale(opts.staleAfterMs);
+        report.stale = agents.sweepStale(opts.staleAfterMs);
       } catch (err) {
+        report.failed = true;
         onError(err);
       }
     }
     try {
-      agents.sweepRemoved();
+      report.removed = agents.sweepRemoved();
     } catch (err) {
+      report.failed = true;
       onError(err);
+    }
+    try {
+      opts.onSweep?.(report);
+    } catch {
+      // metrics must never break the sweep
     }
   }, opts.intervalMs ?? STALE_SWEEP_INTERVAL_MS);
   timer.unref?.();

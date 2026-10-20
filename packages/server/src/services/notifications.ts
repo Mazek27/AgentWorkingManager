@@ -26,6 +26,7 @@ import type { ActivityService, RecordActivityOptions } from './activity.js';
 import type { ServiceContext } from './context.js';
 import { currentUser } from './request-user.js';
 import type { WatchersService } from './watchers.js';
+import { logger } from '../log.js';
 
 export type { NotificationReason } from '@awm/shared';
 
@@ -199,14 +200,14 @@ export function createNotificationsService(
             try {
               ctx.mutate(() => adapter.deliver(r, event, notificationId));
             } catch (err) {
-              console.error(`[awm] notification channel ${adapter.channel} failed:`, err);
+              logger('outbox').error('notification channel failed', { channel: adapter.channel, err });
             }
           }
         }
         return recipients;
       });
     } catch (err) {
-      console.error('[awm] notification routing failed:', err);
+      logger('outbox').error('notification routing failed', { err });
       return [];
     }
   }
@@ -235,7 +236,7 @@ export function createNotificationsService(
         actor: { agentId: row.agentId, agentName: row.agentName, userId: row.userId, userName: row.userName },
       });
     } catch (err) {
-      console.error('[awm] notification producer failed:', err);
+      logger('outbox').error('notification producer failed', { err });
     }
   }
 

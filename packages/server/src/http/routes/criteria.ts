@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { UpdateCriterionInput } from '@awm/shared';
+import { MoveCriterionInput, UpdateCriterionInput } from '@awm/shared';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseBody } from '../validate.js';
@@ -12,6 +12,12 @@ export function criteriaRoutes(s: Services) {
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateCriterionInput);
     return c.json(s.criteria.update(c.req.param('id'), input, actorFrom(c, s)));
+  });
+
+  /** Moves a criterion in front of a sibling (`beforeId`, null / stale = end); 404 when unknown or its task is deleted. */
+  app.post('/:id/move', async (c) => {
+    const input = await parseBody(c, MoveCriterionInput);
+    return c.json(s.criteria.move(c.req.param('id'), input, actorFrom(c, s)));
   });
 
   /** Removes a criterion for good (no trash); 404 when unknown or its task is deleted. */

@@ -363,3 +363,23 @@ describe('renderChangelogMarkdown', () => {
     expect(md).toContain('_Completed (all time) · 1 task_');
   });
 });
+
+describe('changelog cost', () => {
+  it('prices each entry from its subtask effort, totals them and shows cost in Markdown only when priced', () => {
+    const { project } = setup();
+    const priced = svc.tasks.create({ projectId: project.id, title: 'Priced', subtasks: ['a'] });
+    const plain = svc.tasks.create({ projectId: project.id, title: 'Plain' });
+    svc.subtasks.update(priced.subtasks[0]!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'claude-haiku-4-5' } });
+    svc.tasks.update(priced.id, { status: 'done' });
+    svc.tasks.update(plain.id, { status: 'done' });
+    const log = ProjectChangelogSchema.parse(svc.changelog.build(project.id));
+    expect(log.entries.find((e) => e.taskId === priced.id)!.costUsd).toBe(1);
+    expect(log.entries.find((e) => e.taskId === plain.id)!.costUsd).toBeNull();
+    expect(log.costUsd).toBe(1);
+    const md = renderChangelogMarkdown(log);
+    expect(md).toContain('_Cost: ~$1.00_');
+    expect(md.match(/_Cost:/g)).toHaveLength(1);
+    expect(md).toContain('2 tasks · ~$1.00_');
+    expect(renderChangelogMarkdown({ ...log, costUsd: null, entries: log.entries.map((e) => ({ ...e, costUsd: null })) })).not.toContain('Cost');
+  });
+});

@@ -10,6 +10,7 @@ import type { InvitesService } from '../services/invites.js';
 import { maskUser, type UsersService } from '../services/users.js';
 import { isWebSocketUpgrade } from './csrf.js';
 import { isHealthRequest } from './routes/meta.js';
+import { isSecureRequest } from './client-ip.js';
 import { parseBody } from './validate.js';
 
 /** Path of the WebSocket endpoint (CONTRACT "WebSocket"). */
@@ -87,6 +88,20 @@ export function isPublicInviteRequest(method: string, path: string): boolean {
   return (method === 'GET' && PUBLIC_INVITE_PREVIEW.test(path)) || (method === 'POST' && PUBLIC_INVITE_ACCEPT.test(path));
 }
 
+/**
+ * Guard of `GET /metrics`: `Authorization: Bearer <metricsToken>` (constant-time compare) passes; anything else goes
+ * through `authGuard` (server token, user token, loopback peer unless `requireLoopback`; else 401 + `WWW-Authenticate`).
+ * The metrics token grants nothing but this one read-only route. Never log or echo it.
+ */
+export function createMetricsGuard(metricsToken: string | null | undefined, authGuard: MiddlewareHandler): MiddlewareHandler {
+  const expected = metricsToken ? digest(metricsToken) : null;
+  return async (c, next) => {
+    const presented = bearerToken(c.req.header('authorization'));
+    if (expected !== null && presented !== undefined && tokenMatches(presented, expected)) return next();
+    return authGuard(c, next);
+  };
+}
+
 /** True for the requests a `viewer` may not make: writes on `/api/*` (except `/api/auth`, `/api/push`, `/api/me`, task watch) and anything on `/mcp`. */
 function viewerForbidden(method: string, path: string): boolean {
   if (path === '/mcp' || path.startsWith('/mcp/')) return true;
@@ -142,6 +157,7 @@ export function createAuthGuard(
     if (user?.role === 'viewer' && viewerForbidden(c.req.method, p)) {
       return c.json({ error: 'Forbidden: viewers have read-only access' }, 403);
     }
+    if (user !== null) c.set('userId', user.id); // for the access log (http/request-id.ts)
     return runAsUser(user, () => next());
   };
 }
@@ -161,7 +177,7 @@ export function setAuthCookie(c: Context, value: string): void {
     sameSite: 'Strict',
     path: '/api',
     maxAge: AUTH_COOKIE_MAX_AGE_S,
-    secure: new URL(c.req.url).protocol === 'https:',
+    secure: isSecureRequest(c),
   });
 }
 
@@ -184,7 +200,7 @@ export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator, invites?:
     return c.body(null, 204);
   });
   app.delete('/', (c) => {
-    deleteCookie(c, AUTH_COOKIE, { path: '/api', secure: new URL(c.req.url).protocol === 'https:' });
+    deleteCookie(c, AUTH_COOKIE, { path: '/api', secure: isSecureRequest(c) });
     return c.body(null, 204);
   });
   app.get('/me', (c) => {

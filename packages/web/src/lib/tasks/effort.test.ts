@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Effort } from '@awm/shared';
 import { absoluteTime } from '@/lib/format';
 import { formatMinutes } from '@awm/shared';
-import { avgTokensText, effortChipText, effortRanOn, effortTip, formatDuration, formatEffortTime, formatTokens, hasTokens, modelLabel } from './effort';
+import { avgTokensText, effortChipText, effortRanOn, effortTip, formatDuration, formatEffortTime, formatTokens, formatUsd, hasTokens, modelLabel } from './effort';
 
 const effort = (over: Partial<Effort> = {}): Effort => ({
   seconds: 754,
@@ -97,5 +97,13 @@ describe('effortRanOn', () => {
     expect(effortRanOn(effort({ model: 'mystery-1' }), 'sonnet')).toBeNull();
     expect(effortRanOn(effort({ model: 'claude-opus-4-1' }), null)).toBeNull();
     expect(effortRanOn(effort({ model: 'claude-opus-4-1' }), undefined)).toBeNull();
+  });
+});
+
+describe('formatUsd', () => {
+  it('uses four decimals under $1 and two from $1', () => {
+    expect(formatUsd(0)).toBe('$0.00');
+    expect(formatUsd(0.0123)).toBe('$0.0123');
+    expect(formatUsd(12.345)).toBe('$12.35');
   });
 });
