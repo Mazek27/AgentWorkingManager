@@ -95,7 +95,7 @@ function NavLink({
 
 /**
  * Left navigation (spec 2.1): brand, Inbox / Overview / Agents / Users, the projects group with purple dots for open
- * questions and "+ New project", the signed-in user (`account`) and the live-updates footer. Pure: every count arrives as a prop.
+ * questions and the "+" new-project button, the signed-in user (`account`) and the live-updates footer. Pure: every count arrives as a prop.
  */
 export function Sidebar({
   projects,
@@ -166,8 +166,28 @@ export function Sidebar({
       </div>
 
       <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
-        <Eyebrow className="px-2.5 pb-1.5">Projects</Eyebrow>
+        <div className="flex items-center justify-between gap-2 pb-1.5 pl-2.5">
+          <Eyebrow className="flex min-w-0 items-baseline gap-1.5">
+            <span>Projects</span>
+            <span className="font-normal normal-case tracking-normal">{projects.length}</span>
+          </Eyebrow>
+          <Tip content="New project">
+            <Link
+              to="/?new=1"
+              aria-label="New project"
+              className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-md text-muted hover:bg-chip hover:text-fg"
+            >
+              <Icon name="plus" className="size-3.5" />
+            </Link>
+          </Tip>
+        </div>
         <NavLink to="/" active={isNavActive(pathname, '/')}>
+          <span
+            aria-hidden="true"
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-[5px] border border-dashed border-line-input text-muted"
+          >
+            <Icon name="grid" className="size-3" />
+          </span>
           All projects
         </NavLink>
         <ul className="flex flex-col gap-0.5">
@@ -235,9 +255,6 @@ export function Sidebar({
             );
           })}
         </ul>
-        <Link to="/?new=1" className={navItemVariants({ className: cn(ROW, 'text-muted hover:text-fg') })}>
-          + New project
-        </Link>
       </div>
 
       {/* Account caption + live-updates row: one bottom group, 10px apart (V02 footer). */}
