@@ -9,6 +9,7 @@ import { startArchiveSweeper } from './archive-sweeper.js';
 import { startEmbeddingsWorker } from './embeddings-worker.js';
 import { startNotificationSweeper } from './notification-sweeper.js';
 import { createApp } from './app.js';
+import { createErrorCapture, installProcessHandlers } from './error-capture.js';
 import { type AuthConfig, resolveAuth, validateToken } from './auth/config.js';
 import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
@@ -290,7 +291,13 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       : undefined;
   const metricsToken = (opts.metricsToken ?? process.env.AWM_METRICS_TOKEN ?? '').trim();
   if (metricsToken) validateToken(metricsToken, 'AWM_METRICS_TOKEN');
+  const errors = createErrorCapture();
+  // Log + count unhandled rejections / exceptions without exiting, so the blue/green drain keeps running.
+  const uninstallErrorHandlers = installProcessHandlers(errors);
   const app = createApp({
+    errors,
+    sqlite,
+    startedAt: new Date(),
     services,
     bus,
     mcp,
@@ -463,6 +470,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       await mailDispatcher?.stop().catch((err) => log.error('mail dispatcher stop failed', { err }));
       stopLoops();
       sqlite.close();
+      uninstallErrorHandlers(); // last: errors during the drain are still caught
       if (!opts.quiet) {
         if (finished) log.info(`drained (${pending} in-flight request(s) finished, ${sockets} WebSocket(s) closed)`, { pending, sockets });
         else log.warn(`drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut, ${sockets} WebSocket(s) closed`, { drainTimeoutMs, cut, sockets });

@@ -74,6 +74,58 @@ export const HealthSchema = MetaSchema.extend({
 });
 export type Health = z.infer<typeof HealthSchema>;
 
+/** Where an unhandled error was caught: a route handler (`http`) or the process-level handlers. */
+export const UnhandledErrorSourceSchema = z.enum(['http', 'unhandledRejection', 'uncaughtException']);
+export type UnhandledErrorSource = z.infer<typeof UnhandledErrorSourceSchema>;
+
+/** One captured unhandled error (no request body or headers; `stack` is the server's own). */
+export const UnhandledErrorSchema = z.object({
+  at: z.string(),
+  source: UnhandledErrorSourceSchema,
+  name: z.string(),
+  message: z.string(),
+  stack: z.string().optional(),
+  requestId: z.string().optional(),
+  method: z.string().optional(),
+  path: z.string().optional(),
+});
+export type UnhandledError = z.infer<typeof UnhandledErrorSchema>;
+
+const OutboxCountsSchema = z.object({ pending: z.number().int(), failed: z.number().int() });
+
+/** `GET /api/health/details` (admin only, never cached): the operator's view of one server instance. */
+export const HealthDetailsSchema = z.object({
+  status: z.enum(['ok', 'draining']),
+  serverVersion: z.string(),
+  protocolVersion: z.number().int(),
+  startedAt: z.string(),
+  uptimeSec: z.number(),
+  /** This instance holds the leader lease (runs the background loops). */
+  leader: z.boolean(),
+  db: z.object({
+    sizeBytes: z.number().int(),
+    walBytes: z.number().int(),
+    migrations: z.object({
+      applied: z.number().int(),
+      /** Highest applied migration id, null when none could be read. */
+      latest: z.string().nullable(),
+      /** Applied ids this build does not know (DB migrated by a newer release). */
+      unknown: z.array(z.string()),
+    }),
+  }),
+  outbox: z.object({ mail: OutboxCountsSchema, webhooks: OutboxCountsSchema }),
+  embeddings: EmbeddingsHealthSchema.nullable(),
+  email: z.object({ enabled: z.boolean() }),
+  errors: z.object({
+    /** Since this process started. */
+    total: z.number().int(),
+    bySource: z.object({ http: z.number().int(), unhandledRejection: z.number().int(), uncaughtException: z.number().int() }),
+    /** Newest first, at most 20. */
+    recent: z.array(UnhandledErrorSchema),
+  }),
+});
+export type HealthDetails = z.infer<typeof HealthDetailsSchema>;
+
 // ---------------------------------------------------------------------------
 // Statuses
 // ---------------------------------------------------------------------------
