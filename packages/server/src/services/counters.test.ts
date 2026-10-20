@@ -139,6 +139,62 @@ describe('counters service', () => {
     expect(released[0]!.payload).toMatchObject({ value: '0073', reason: 'superseded' });
   });
 
+  it("retires other tasks' active values at or below the new floor as merged", () => {
+    const a = agent('alice');
+    const t1 = task(a.projectId);
+    const t2 = task(a.projectId);
+    const t3 = task(a.projectId);
+    const r1 = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t1, floor: '0072' });
+    const r2 = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t2 });
+    expect([r1.reservation.value, r2.reservation.value]).toEqual(['0073', '0074']);
+    // t1's 0073 is on main now: t3 sees floor 0073
+    events.length = 0;
+    const r3 = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t3, floor: '0073' });
+    expect(r3.reservation.value).toBe('0075');
+    expect(r3.counter.reservations.map((r) => r.value)).toEqual(['0074', '0075']);
+    expect(svc.counters.get(r1.reservation.id)).toMatchObject({ status: 'released', releaseReason: 'merged' });
+    expect(svc.counters.get(r2.reservation.id)).toMatchObject({ status: 'active' });
+    const released = activityOf(a.projectId, 'reservation.released');
+    expect(released).toHaveLength(1);
+    expect(released[0]!).toMatchObject({ taskId: t1, payload: { value: '0073', reason: 'merged' } });
+    expect(reservationEvents().length).toBeGreaterThanOrEqual(1);
+    // a reused own reservation still retires the merged ones of others
+    const again = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t3, floor: '0074' });
+    expect(again.reused).toBe(true);
+    expect(svc.counters.get(r2.reservation.id)).toMatchObject({ status: 'released', releaseReason: 'merged' });
+    expect(again.counter.reservations.map((r) => r.value)).toEqual(['0075']);
+  });
+
+  it('releases the reservations of a task when it is done (raising the floor) or deleted', () => {
+    const a = agent('alice');
+    const done = task(a.projectId);
+    const trashed = task(a.projectId);
+    const other = task(a.projectId);
+    const d = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: done, floor: '0072' });
+    const p = svc.counters.reserve({ agentId: a.id }, { counter: 'plugin-version', taskId: done, floor: '0.68.0' });
+    const del = svc.counters.reserve({ agentId: a.id }, { counter: 'protocol', taskId: trashed, floor: '40' });
+    events.length = 0;
+    svc.tasks.update(done, { status: 'done' });
+    expect(svc.counters.get(d.reservation.id)).toMatchObject({ status: 'released', releaseReason: 'task_done' });
+    expect(svc.counters.get(p.reservation.id)).toMatchObject({ status: 'released', releaseReason: 'task_done' });
+    expect(reservationEvents()).toHaveLength(1);
+    const mig = svc.counters.list(a.projectId, { counter: 'migration' }).counters[0]!;
+    expect(mig).toMatchObject({ floor: '0073', current: '0073', next: '0074', reservations: [] });
+    expect(svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: other }).reservation.value).toBe(
+      '0074',
+    );
+
+    svc.tasks.delete(trashed);
+    expect(svc.counters.get(del.reservation.id)).toMatchObject({ status: 'released', releaseReason: 'task_deleted' });
+    // a trashed task's value is only freed, not counted as used
+    const proto = svc.counters.list(a.projectId, { counter: 'protocol' }).counters[0]!;
+    expect(proto).toMatchObject({ floor: '40', next: '41', reservations: [] });
+    const reasons = activityOf(a.projectId, 'reservation.released').map(
+      (x) => (x.payload as { reason: string }).reason,
+    );
+    expect(reasons).toEqual(['task_done', 'task_done', 'task_deleted']);
+  });
+
   it('a lower floor never lowers the counter', () => {
     const a = agent('alice');
     svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: task(a.projectId), floor: '0072' });

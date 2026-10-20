@@ -214,6 +214,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     comments,
     documents,
     messages,
+    counters,
   });
   const gates = createGatesService(ctx, { activity, agents, noteEntries });
   // Built after tasks: completing a sprint carries its open tasks over through the tasks service.

@@ -80,6 +80,7 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { CommentsService } from './comments.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
+import type { CountersService } from './counters.js';
 import type { DocumentsService } from './documents.js';
 import type { FieldsService } from './fields.js';
 import type { LabelsService } from './labels.js';
@@ -452,6 +453,7 @@ export function createTasksService(
     comments: CommentsService;
     documents: DocumentsService;
     messages: MessagesService;
+    counters: CountersService;
   },
 ) {
   const { db } = ctx;
@@ -1308,6 +1310,7 @@ export function createTasksService(
     const assignedAgentId = patch.assignedAgentId !== undefined ? patch.assignedAgentId : cur.assignedAgentId;
     if (statusChanged && input.status === 'done') {
       deps.questions.cancelOpenForTask(cur, actor, 'task_done');
+      deps.counters.releaseForTask(cur, 'task_done', actor);
       deps.agents.removeAfterTaskDone({ id, projectId: cur.projectId, assignedAgentId });
     } else if (
       assignedAgentId &&
@@ -1371,6 +1374,7 @@ export function createTasksService(
       });
       emitTask(row.projectId, row.id, row.status);
       deps.questions.emitOpenForTask(row);
+      deps.counters.releaseForTask(row, 'task_deleted', actor);
       emitDependents(row);
     }
     emitParent(cur.projectId, cur.parentId);
