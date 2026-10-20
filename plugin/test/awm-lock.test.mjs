@@ -5,7 +5,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { createServer } from 'node:http';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_PARK_SEC,
   DEFAULT_TTL_SEC,
@@ -15,6 +16,12 @@ import {
   QUEUE_STALE_SEC,
   TICKET_RE,
   cleanOwner,
+  clampLeaseTtl,
+  describeLeaseBusy,
+  describeLeaseHolder,
+  describeLeaseQueue,
+  formatLeaseToken,
+  parseLeaseToken,
   describeOwner,
   describeQueue,
   formatTicket,
@@ -325,5 +332,264 @@ describe.skipIf(!hasFlock)('awm-lock.mjs', () => {
 
   it('defaults to the shared merge + deploy lock', () => {
     expect(DEFAULT_LOCK).toBe('/tmp/awm-merge-deploy.lock');
+  });
+});
+
+describe('lock.mjs lease helpers (pure)', () => {
+  it('formatLeaseToken / parseLeaseToken round trip; file tokens and junk are not lease tokens', () => {
+    const t = formatLeaseToken({ projectId: 'P1', agentId: 'A_b-c', name: 'merge-deploy' });
+    expect(t).toBe('lease:P1:A_b-c:merge-deploy');
+    expect(parseLeaseToken(t)).toEqual({ projectId: 'P1', agentId: 'A_b-c', name: 'merge-deploy' });
+    for (const bad of ['a1b2c3d4e5f6', '', undefined, null, 'lease:P1:A', 'lease:P1:A:Bad Name', 'lease:P1:A:UPPER', 'lease::A:x', 'xlease:P:A:n']) {
+      expect(parseLeaseToken(bad), String(bad)).toBeNull();
+    }
+  });
+
+  it('clampLeaseTtl: 10..7200, default 1800 on junk', () => {
+    expect(clampLeaseTtl(1)).toBe(10);
+    expect(clampLeaseTtl(60)).toBe(60);
+    expect(clampLeaseTtl(99999)).toBe(7200);
+    expect(clampLeaseTtl('90')).toBe(90);
+    expect(clampLeaseTtl(12.9)).toBe(12);
+    for (const junk of ['abc', undefined, NaN, Infinity]) expect(clampLeaseTtl(junk), String(junk)).toBe(1800);
+  });
+
+  it('describeLeaseHolder / describeLeaseQueue / describeLeaseBusy', () => {
+    expect(describeLeaseHolder(null)).toBe('nobody');
+    const holder = { agentId: 'A', agent: { name: 'alice' }, taskKey: 'AWM-1', note: 'T', acquiredAt: '2026-01-01T00:00:00Z', expiresAt: '2026-01-01T00:30:00Z' };
+    expect(describeLeaseHolder(holder)).toBe('agent=alice task=AWM-1 note=T since=2026-01-01T00:00:00Z expires=2026-01-01T00:30:00Z');
+    expect(describeLeaseHolder({ agentId: 'B', acquiredAt: 's', expiresAt: 'e' })).toBe('agent=B since=s expires=e');
+    expect(describeLeaseQueue([])).toBe('empty');
+    expect(describeLeaseQueue(undefined)).toBe('empty');
+    expect(describeLeaseQueue([{ position: 1, agentId: 'B', taskKey: 'AWM-2', enqueuedAt: 'x' }, { position: 2, agent: { name: 'carol' }, enqueuedAt: 'y' }])).toBe('1. B task=AWM-2 since=x; 2. carol since=y');
+    const msg = describeLeaseBusy({ name: 'merge-deploy', holder, queue: [{}, {}] }, 2, 5);
+    expect(msg).toContain('not acquired within 5s');
+    expect(msg).toContain('agent=alice');
+    expect(msg).toContain('queue position 2 of 2');
+    expect(msg).toContain('within 180s');
+    expect(describeLeaseBusy({ name: 'n', holder: null, queue: [] }, 0, 1)).toContain('not queued');
+  });
+});
+
+// --- awm-lock.mjs lease mode against a fake AWM REST server ---
+
+const PID = 'PROJ1';
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A tiny in-memory AWM: agents A / B in project PROJ1, one lease holder, a request log. */
+function startFake() {
+  const fake = { requests: [], holder: null, leases404: false, acquireDelayMs: 200, port: 0, server: null };
+  const stateOf = () => ({ name: 'merge-deploy', holder: fake.holder, queue: [] });
+  const mkHolder = (agentId, body = {}) => ({ agentId, agent: { name: `agent-${agentId}` }, taskKey: body.taskId || null, note: body.note || null, acquiredAt: '2026-01-01T00:00:00Z', expiresAt: '2026-01-01T00:30:00Z', ttlSeconds: body.ttlSeconds || 1800 });
+  fake.server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : null;
+      const agent = req.headers['x-awm-agent-id'];
+      fake.requests.push({ method: req.method, path: req.url, body, agent });
+      const send = (status, obj) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(obj));
+      };
+      const am = /^\/api\/agents\/([^/]+)$/.exec(req.url);
+      if (req.method === 'GET' && am) return am[1] === 'GHOST' ? send(404, { error: 'agent not found' }) : send(200, { id: am[1], projectId: PID });
+      if (req.method === 'GET' && req.url === `/api/projects/${PID}/leases`) return fake.leases404 ? send(404, { error: 'not found' }) : send(200, { leases: fake.holder ? [stateOf()] : [] });
+      const lm = new RegExp(`^/api/projects/${PID}/leases/([^/]+)/(acquire|renew|release)$`).exec(req.url);
+      if (req.method === 'POST' && lm) {
+        const mine = fake.holder && fake.holder.agentId === agent;
+        if (lm[2] === 'acquire') {
+          if (!fake.holder || mine) {
+            fake.holder = mkHolder(agent, body);
+            return send(200, { acquired: true, state: stateOf(), position: 0 });
+          }
+          return setTimeout(() => send(200, { acquired: false, state: { ...stateOf(), queue: [{ position: 1, agentId: agent, enqueuedAt: 'x' }] }, position: 1 }), fake.acquireDelayMs);
+        }
+        if (lm[2] === 'renew') {
+          if (!mine) return send(409, { error: 'lease not held by you' });
+          fake.holder = { ...fake.holder, ttlSeconds: body.ttlSeconds || fake.holder.ttlSeconds };
+          return send(200, { state: stateOf() });
+        }
+        if (mine) fake.holder = null;
+        return send(200, { released: Boolean(mine), state: stateOf() });
+      }
+      send(404, { error: 'not found' });
+    });
+  });
+  return new Promise((r) => fake.server.listen(0, '127.0.0.1', () => ((fake.port = fake.server.address().port), r(fake))));
+}
+
+describe('awm-lock.mjs lease mode (fake AWM server)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'awm-lock-lease-'));
+  let fake;
+  let url;
+
+  beforeAll(async () => {
+    fake = await startFake();
+    url = `http://127.0.0.1:${fake.port}`;
+  });
+  afterAll(async () => {
+    await new Promise((r) => fake.server.close(r));
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Async child run (the fake lives in this process). */
+  function runL(args, { awmUrl = url, env = {}, onChild } = {}) {
+    return new Promise((resolve) => {
+      const e = { ...process.env, AWM_URL: awmUrl, AWM_HOME: dir, AWM_LOCK_RETRY_MS: '0', ...env };
+      for (const k of ['AWM_MCP_URL', 'AWM_TOKEN', 'AWM_AGENT_ID', 'AWM_AGENT_SECRET']) if (!(k in env)) delete e[k];
+      const child = spawn(process.execPath, [SCRIPT, ...args], { env: e, cwd: dir });
+      if (onChild) onChild(child);
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (d) => (stdout += d));
+      child.stderr.on('data', (d) => (stderr += d));
+      child.on('close', (code) => resolve({ code, stdout, stderr }));
+    });
+  }
+  const reset = () => {
+    fake.requests.length = 0;
+    fake.holder = null;
+    fake.leases404 = false;
+    fake.acquireDelayMs = 200;
+  };
+  const posts = (action) => fake.requests.filter((r) => r.method === 'POST' && r.path.endsWith(`/${action}`));
+  const TOKEN = formatLeaseToken({ projectId: PID, agentId: 'A', name: 'merge-deploy' });
+
+  it('acquire: lease token, wait body, agent header, then release frees it', async () => {
+    reset();
+    const a = await runL(['acquire', '--agent', 'A', '--task', 'AWM-1', '--owner', 'T', '--ttl', '60', '--json']);
+    expect(a.code, a.stderr).toBe(0);
+    const held = JSON.parse(a.stdout);
+    expect(held).toMatchObject({ held: true, mode: 'lease', projectId: PID, agentId: 'A', name: 'merge-deploy', token: TOKEN });
+    const [req] = posts('acquire');
+    expect(req.agent).toBe('A');
+    expect(req.path).toBe(`/api/projects/${PID}/leases/merge-deploy/acquire`);
+    expect(req.body).toMatchObject({ wait: true, ttlSeconds: 60, taskId: 'AWM-1', note: 'T' });
+    expect(req.body.timeoutSec).toBeGreaterThan(0);
+    expect(req.body.timeoutSec).toBeLessThanOrEqual(120);
+
+    const rel = await runL(['release', '--token', held.token]);
+    expect(rel.code, rel.stderr).toBe(0);
+    expect(rel.stdout).toContain('released lease merge-deploy');
+    expect(fake.holder).toBeNull();
+    expect(posts('release')[0].agent).toBe('A');
+  }, 15000);
+
+  it('busy lease: acquire --wait 1 exits 3 naming the holder and 180s, stays queued (no release)', async () => {
+    reset();
+    fake.holder = { agentId: 'B', agent: { name: 'bob' }, taskKey: 'AWM-9', acquiredAt: 'a', expiresAt: 'b', ttlSeconds: 60 };
+    const r = await runL(['acquire', '--agent', 'A', '--wait', '1']);
+    expect(r.code).toBe(3);
+    expect(r.stderr).toContain('agent=bob');
+    expect(r.stderr).toContain('180s');
+    expect(posts('acquire').length).toBeGreaterThanOrEqual(1);
+    expect(posts('release')).toHaveLength(0);
+  }, 15000);
+
+  it('renew: sends ttlSeconds, 409 -> exit 3, file-style token -> exit 1', async () => {
+    reset();
+    fake.holder = { agentId: 'A', agent: { name: 'a' }, acquiredAt: 'a', expiresAt: 'b', ttlSeconds: 60 };
+    const ok = await runL(['renew', '--token', TOKEN, '--ttl', '90', '--json']);
+    expect(ok.code, ok.stderr).toBe(0);
+    expect(JSON.parse(ok.stdout)).toMatchObject({ renewed: true, mode: 'lease', ttl: 90 });
+    expect(posts('renew')[0].body).toEqual({ ttlSeconds: 90 });
+    expect(posts('renew')[0].agent).toBe('A');
+
+    fake.holder = null;
+    const lost = await runL(['renew', '--token', TOKEN]);
+    expect(lost.code).toBe(3);
+
+    const file = await runL(['renew', '--token', 'a1b2c3d4e5f6']);
+    expect(file.code).toBe(1);
+    expect(file.stderr).toContain('not renewable');
+  }, 15000);
+
+  it('release: released false -> exit 3', async () => {
+    reset();
+    const r = await runL(['release', '--token', TOKEN]);
+    expect(r.code).toBe(3);
+    expect(r.stderr).toContain('not held by token');
+    expect(posts('release')).toHaveLength(1);
+  });
+
+  it('status prints the holder (and queue when there is one)', async () => {
+    reset();
+    const free = await runL(['status', '--agent', 'A']);
+    expect(free.code, free.stderr).toBe(0);
+    expect(free.stdout).toContain('free lease merge-deploy');
+    fake.holder = { agentId: 'B', agent: { name: 'bob' }, taskKey: 'AWM-9', acquiredAt: 'a', expiresAt: 'b', ttlSeconds: 60 };
+    const held = await runL(['status', '--agent', 'A']);
+    expect(held.stdout).toContain('held lease merge-deploy by agent=bob task=AWM-9');
+    const json = JSON.parse((await runL(['status', '--agent', 'A', '--json'])).stdout);
+    expect(json).toMatchObject({ mode: 'lease', free: false, queue: [] });
+    expect(json.holder.agentId).toBe('B');
+  }, 15000);
+
+  it('bad --name exits 1; unknown agent exits 2 without falling back', async () => {
+    reset();
+    const bad = await runL(['acquire', '--agent', 'A', '--name', 'Bad Name']);
+    expect(bad.code).toBe(1);
+    expect(fake.requests).toHaveLength(0);
+    const ghost = await runL(['acquire', '--agent', 'GHOST']);
+    expect(ghost.code).toBe(2);
+    expect(ghost.stderr).toContain('unknown agent GHOST');
+    expect(ghost.stderr).not.toContain('falling back');
+  });
+
+  it('SIGINT while queued sends a release POST and exits 130', async () => {
+    reset();
+    fake.holder = { agentId: 'B', agent: { name: 'bob' }, acquiredAt: 'a', expiresAt: 'b', ttlSeconds: 60 };
+    let child;
+    const done = runL(['acquire', '--agent', 'A', '--wait', '30'], { onChild: (c) => (child = c) });
+    for (let i = 0; i < 100 && !posts('acquire').length; i++) await sleepMs(50);
+    expect(posts('acquire').length).toBeGreaterThanOrEqual(1);
+    child.kill('SIGINT');
+    const r = await done;
+    expect(r.code).toBe(130);
+    expect(posts('release')).toHaveLength(1);
+    expect(posts('release')[0].agent).toBe('A');
+  }, 15000);
+
+  describe.skipIf(!hasFlock)('fallback to the file lock', () => {
+    const fileLock = join(dir, 'fb.lock');
+
+    it('a board without leases (404): acquire warns, uses the file lock, release by its token', async () => {
+      reset();
+      fake.leases404 = true;
+      const a = await runL(['acquire', '--agent', 'A', '--lock', fileLock, '--ttl', '60', '--json']);
+      expect(a.code, a.stderr).toBe(0);
+      expect(a.stderr).toContain('falling back');
+      const held = JSON.parse(a.stdout);
+      expect(held).toMatchObject({ held: true, mode: 'file', lock: fileLock });
+      expect(posts('acquire')).toHaveLength(0);
+      const rel = await runL(['release', '--lock', fileLock, '--token', held.token]);
+      expect(rel.code, rel.stderr).toBe(0);
+      expect(rel.stdout).toContain('released');
+    }, 20000);
+
+    it('an unreachable board: status falls back to the file lock', async () => {
+      const closed = createServer();
+      await new Promise((r) => closed.listen(0, '127.0.0.1', r));
+      const port = closed.address().port;
+      await new Promise((r) => closed.close(r));
+      const r = await runL(['status', '--agent', 'A', '--lock', fileLock, '--json'], { awmUrl: `http://127.0.0.1:${port}` });
+      expect(r.code, r.stderr).toBe(0);
+      expect(r.stderr).toContain('falling back');
+      expect(JSON.parse(r.stdout)).toMatchObject({ mode: 'file', lock: fileLock, free: true });
+    }, 15000);
+
+    it('--local uses the file lock without contacting the server', async () => {
+      reset();
+      const a = await runL(['acquire', '--agent', 'A', '--local', '--lock', fileLock, '--json']);
+      expect(a.code, a.stderr).toBe(0);
+      const held = JSON.parse(a.stdout);
+      expect(held.mode).toBe('file');
+      const s = await runL(['status', '--agent', 'A', '--local', '--lock', fileLock]);
+      expect(s.stdout).toContain(`held ${fileLock}`);
+      const rel = await runL(['release', '--lock', fileLock, '--token', held.token]);
+      expect(rel.code, rel.stderr).toBe(0);
+      expect(fake.requests).toHaveLength(0);
+    }, 20000);
   });
 });
