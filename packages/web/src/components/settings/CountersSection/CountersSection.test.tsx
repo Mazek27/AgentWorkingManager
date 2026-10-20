@@ -75,6 +75,28 @@ describe('CounterList', () => {
     expect(html).toContain('superseded');
     expect(html).toContain('>Release<');
   });
+  it('labels the merged and task release reasons', () => {
+    const released = counter.reservations[1]!;
+    const html = renderStatic(
+      <CounterList
+        counters={[
+          {
+            ...counter,
+            reservations: [
+              { ...released, id: 'm', releaseReason: 'merged' },
+              { ...released, id: 'd', releaseReason: 'task_done' },
+              { ...released, id: 'x', releaseReason: 'task_deleted' },
+            ],
+          },
+        ]}
+        projectId="p1"
+        now={NOW}
+      />,
+    );
+    expect(html).toContain('>merged<');
+    expect(html).toContain('>task done<');
+    expect(html).toContain('>task deleted<');
+  });
   it('hides Release without onRelease', () => {
     expect(renderStatic(<CounterList counters={[counter]} projectId="p1" now={NOW} />)).not.toContain('>Release<');
   });

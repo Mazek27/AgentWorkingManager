@@ -1368,6 +1368,21 @@ describe('task dependencies', () => {
     expect(svc.tasks.get(c.id)!.blockedBy.sort()).toEqual([a.id, b.id].sort());
   });
 
+  it('a cycle through a deleted task is refused; the hidden and replaced edges of the task itself are not', () => {
+    const { project, a, b } = setup();
+    const c = svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [a.id] });
+    svc.tasks.update(a.id, { blockedBy: [b.id] });
+    svc.tasks.delete(a.id);
+    // C -> A (hidden) -> B: B blocked by C would close a cycle once A is restored.
+    expect(() => svc.tasks.update(b.id, { blockedBy: [c.id] })).toThrow(
+      `Dependency cycle: #${b.id} -> #${c.id} -> #${a.id} -> #${b.id}`,
+    );
+    // C's own hidden edge to A and the live edges it replaces never count as a cycle.
+    svc.tasks.update(c.id, { blockedBy: [b.id] });
+    svc.tasks.update(c.id, { blockedBy: [] });
+    expect(svc.tasks.get(c.id)?.blockedBy).toEqual([]);
+  });
+
   it('register lists only ready tasks in claimableTasks and counts the rest in otherOpenCount', () => {
     const { project, a } = setup();
     svc.tasks.create({ projectId: project.id, title: 'C', blockedBy: [a.id] });
