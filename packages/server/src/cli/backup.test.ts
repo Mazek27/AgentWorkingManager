@@ -1,4 +1,13 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -7,7 +16,7 @@ import { openDb } from '../db/index.js';
 import { runMigrations } from '../db/migrate.js';
 import { EventBus } from '../events.js';
 import { createServices } from '../services/index.js';
-import { type BackupIo, formatBytes, runBackupCommand, runImportCommand } from './backup.js';
+import { type BackupIo, formatBytes, runBackupCommand, runBackupPruneCommand, runImportCommand } from './backup.js';
 
 let dir: string;
 let dbPath: string;
@@ -175,5 +184,39 @@ describe('formatBytes', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(2048)).toBe('2.0 KB');
     expect(formatBytes(1.5 * 1024 * 1024)).toBe('1.5 MB');
+  });
+});
+
+describe('runBackupPruneCommand', () => {
+  const touch = (d: string, name: string, ageDays: number) => {
+    mkdirSync(d, { recursive: true });
+    const f = join(d, name);
+    writeFileSync(f, 'x');
+    const t = new Date(Date.now() - ageDays * 86_400_000);
+    utimesSync(f, t, t);
+  };
+
+  it('applies AWM_BACKUP_KEEP / AWM_BACKUP_MAX_AGE_DAYS to the backup dir, keeps other files', () => {
+    const bdir = join(dir, 'backups');
+    touch(bdir, 'awm-deploy-20260101-000001.db', 3);
+    touch(bdir, 'awm-deploy-20260101-000002.db.gz', 2);
+    touch(bdir, 'awm-deploy-20260101-000003.db.gz', 1);
+    touch(bdir, 'awm-pre-import-20260101-000000.db', 99);
+    const t = io();
+    const env = { AWM_BACKUP_KEEP: '2', AWM_BACKUP_MAX_AGE_DAYS: '0' };
+    expect(runBackupPruneCommand({ dbPath, env }, t.io)).toBe(0);
+    expect(readdirSync(bdir).sort()).toEqual([
+      'awm-deploy-20260101-000002.db.gz',
+      'awm-deploy-20260101-000003.db.gz',
+      'awm-pre-import-20260101-000000.db',
+    ]);
+    expect(t.out[0]).toMatch(/^Pruned 1 backup in .*awm-deploy-20260101-000001\.db/);
+  });
+
+  it('uses --dir / AWM_BACKUP_DIR and reports nothing to prune for a missing directory', () => {
+    const t = io();
+    const other = join(dir, 'nope');
+    expect(runBackupPruneCommand({ dbPath, dir: other, env: {} }, t.io)).toBe(0);
+    expect(t.out[0]).toMatch(/^Nothing to prune in .*nope \(keep 14, max age 30 days\)\.$/);
   });
 });
