@@ -1,5 +1,5 @@
 import { AGENT_LIVE_WINDOW_MS, type AgentRef, type Message } from '@awm/shared';
-import { and, count, desc, eq, gt, isNull, ne, or, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, lt, max, ne, or, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { agents, messageCursors, messages } from '../db/schema.js';
 
@@ -38,6 +38,20 @@ export function cursorOf(db: Db, agentId: string): number {
     db.select({ seq: messageCursors.lastReadSeq }).from(messageCursors).where(eq(messageCursors.agentId, agentId)).get()
       ?.seq ?? 0
   );
+}
+
+/**
+ * Seeds the read cursor of a brand-new agent: messages of the project created before `beforeIso` count as read.
+ * Inserts a row only when such a message exists (a missing row means 0). Call on first registration only.
+ */
+export function seedReadCursor(db: Db, agentId: string, projectId: string, beforeIso: string): void {
+  const seq = db
+    .select({ seq: max(messages.seq) })
+    .from(messages)
+    .where(and(eq(messages.projectId, projectId), lt(messages.createdAt, beforeIso)))
+    .get()?.seq;
+  if (seq == null) return;
+  db.insert(messageCursors).values({ agentId, lastReadSeq: seq }).onConflictDoNothing().run();
 }
 
 /** Condition for the agent's unread messages (visible and newer than its cursor). */

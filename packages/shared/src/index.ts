@@ -16,7 +16,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 40 as const;
+export const AWM_PROTOCOL_VERSION = 41 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -3897,49 +3897,21 @@ export type ReleaseTaskBody = z.infer<typeof ReleaseTaskBody>;
 export const ListTasksInput = z.object({
   projectId: Id,
   status: StatusSchema.optional(),
-  includeArchived: z
-    .boolean()
-    .optional()
-    .describe('Include archived (old done) tasks (implies includeDone). Default false.'),
-  includeDone: z
-    .boolean()
-    .optional()
-    .describe('Include done tasks (hidden by default unless status is "done"). Default false.'),
-  deleted: z
-    .boolean()
-    .optional()
-    .describe('true = list only deleted tasks (the trash), newest deleted first. Default false.'),
-  milestone: z
-    .string()
-    .trim()
-    .min(1)
-    .max(50)
-    .optional()
-    .describe('Only tasks of this milestone (by name, case-insensitive), or "none" for tasks without one.'),
-  priority: PrioritySchema.optional().describe('Only tasks with this priority.'),
-  label: z
-    .string()
-    .trim()
-    .min(1)
-    .max(40)
-    .optional()
-    .describe('Only tasks carrying this label (by name, case-insensitive), or "none" for tasks without labels.'),
-  role: AgentRoleSchema.optional().describe("Only tasks whose assigned agent has this role (register_agent's role)."),
+  includeArchived: z.boolean().optional().describe('Include archived (old done) tasks.'),
+  includeDone: z.boolean().optional().describe('Include done tasks.'),
+  deleted: z.boolean().optional().describe('true = only deleted tasks (the trash).'),
+  milestone: z.string().trim().min(1).max(50).optional().describe('Milestone name, or "none".'),
+  priority: PrioritySchema.optional(),
+  label: z.string().trim().min(1).max(40).optional().describe('Label name, or "none".'),
+  role: AgentRoleSchema.optional().describe('Role of the assigned agent.'),
   parentId: z
     .string()
     .trim()
     .min(1)
     .max(50)
     .optional()
-    .describe(
-      'Only the direct children of this parent task (task id or task key AWM-12), or "none" for top-level tasks.',
-    ),
-  due: z
-    .enum(['overdue', 'soon', 'none', 'any'])
-    .optional()
-    .describe(
-      'Due-date filter: "overdue" (open, past due), "soon" (open, due today or within 2 days), "none" (no due date), "any" (has one). Today = the UTC date.',
-    ),
+    .describe('Direct children of this parent task (id or key), or "none" for top-level tasks.'),
+  due: z.enum(['overdue', 'soon', 'none', 'any']).optional().describe('"soon" = open, due within 2 days (UTC dates).'),
   fields: z
     .record(
       z.string().trim().min(1).max(60),
@@ -3952,12 +3924,8 @@ export const ListTasksInput = z.object({
     )
     .refine((r) => Object.keys(r).length <= FIELD_FILTER_MAX, { message: `at most ${FIELD_FILTER_MAX} field filters` })
     .optional()
-    .describe(
-      'Custom field filter {"<field name>": <expr>} (ANDed, names any case): "none" | "any"; choice: option name or [names]; boolean: true | false; number / date: "min..max" (or an exact number / "YYYY-MM-DD").',
-    ),
-  sprint: SprintRef.optional().describe(
-    'Only tasks of this sprint (by name, case-insensitive), "active" for the active sprint, or "none" for the backlog (tasks in no sprint).',
-  ),
+    .describe('Field filters {name: expr}, ANDed: "none" | "any", option name(s), true | false, "min..max".'),
+  sprint: SprintRef.optional().describe('Sprint name, "active", or "none" (backlog).'),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 
