@@ -4,7 +4,16 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -15,6 +24,7 @@ const skip = process.platform === 'win32' ? 'fake docker needs a POSIX shebang' 
 
 let tmp;
 let logFile;
+let plainRoot;
 
 const FAKE_DOCKER = `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -35,20 +45,32 @@ before(() => {
   writeFileSync(p, FAKE_DOCKER);
   chmodSync(p, 0o755);
   logFile = join(tmp, 'docker.log');
+  plainRoot = fakeRepo('plain');
 });
+
+/**
+ * A copy of deploy.mjs in `<tmp>/<name>/scripts/`, so the script's repo root is that dir and not this checkout
+ * (whose `.env` / linked-worktree `.git` would otherwise change the compose lines). Returns the root.
+ */
+function fakeRepo(name) {
+  const dir = join(tmp, name);
+  mkdirSync(join(dir, 'scripts'), { recursive: true });
+  copyFileSync(join(root, 'scripts', 'deploy.mjs'), join(dir, 'scripts', 'deploy.mjs'));
+  return dir;
+}
 
 after(() => {
   if (tmp) rmSync(tmp, { recursive: true, force: true });
 });
 
 /** Runs deploy.mjs with the fake docker; returns output lines and the docker calls it saw. */
-function run(args, env = {}) {
+function run(args, env = {}, cwd = plainRoot) {
   rmSync(logFile, { force: true });
   const e = { ...process.env, PATH: `${join(tmp, 'bin')}${delimiter}${process.env.PATH}`, FAKE_LOG: logFile, ...env };
   for (const k of ['AWM_LLM_PORT', 'AWM_EMBED_MODEL', 'AWM_PORT', 'AWM_DEPLOY_MIN_FREE_GB', 'AWM_DEPLOY_WARN_FREE_GB'])
     if (!(k in env)) delete e[k];
   const r = spawnSync(process.execPath, ['scripts/deploy.mjs', ...args], {
-    cwd: root,
+    cwd,
     env: e,
     encoding: 'utf8',
     timeout: 20_000,
@@ -348,4 +370,56 @@ test('--no-build tags awm:previous only when awm:local no longer is the image th
   assert.ok(!unknown.dry.some((l) => l.includes('awm:previous')), unknown.stdout);
   const test = run(['--dry-run', '--no-build', '-p', 'awm471test'], { ...env, FAKE_LOCAL_ID: 'sha256:l0aded' });
   assert.ok(!test.dry.some((l) => l.includes('awm:previous')), test.stdout);
+});
+
+/** `<tmp>/<name>/main` (a main checkout with `.git/worktrees/wt`) and its linked worktree `<tmp>/<name>/wt`. */
+function fakeWorktree(name, { mainEnv = false, wtEnv = false, commondir = true } = {}) {
+  const base = join(tmp, name);
+  const main = join(base, 'main');
+  const gitdir = join(main, '.git', 'worktrees', 'wt');
+  mkdirSync(gitdir, { recursive: true });
+  if (commondir) writeFileSync(join(gitdir, 'commondir'), '../..\n');
+  const wt = fakeRepo(join(name, 'wt'));
+  writeFileSync(join(wt, '.git'), `gitdir: ${gitdir}\n`);
+  if (mainEnv) writeFileSync(join(main, '.env'), 'AWM_AUTH=off\n');
+  if (wtEnv) writeFileSync(join(wt, '.env'), 'AWM_AUTH=off\n');
+  return { main, wt };
+}
+
+const RUNNING = { ...ROOMY, FAKE_PS: '{"Service":"awm-green","State":"running"}' };
+
+test('env file: a .env in the repo root wins; compose reads it itself, no --env-file', { skip }, () => {
+  const { wt } = fakeWorktree('env-own', { mainEnv: true, wtEnv: true });
+  const r = run(['--dry-run', '--no-build'], RUNNING, wt);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(
+    r.lines.some((l) => l === `[deploy] env file: ${join(wt, '.env')} (repo root)`),
+    r.stdout,
+  );
+  assert.ok(!r.stdout.includes('--env-file'), r.stdout);
+});
+
+test('env file: a linked worktree without .env passes the main checkout .env to every compose call', { skip }, () => {
+  for (const commondir of [true, false]) {
+    const { main, wt } = fakeWorktree(`env-main-${commondir}`, { mainEnv: true, commondir });
+    const r = run(['--dry-run', '--no-build'], RUNNING, wt);
+    assert.equal(r.status, 0, r.stderr);
+    const envPath = join(main, '.env');
+    assert.match(r.stdout, /env file: .*main checkout of this linked worktree, via --env-file/);
+    const calls = r.calls.filter((c) => c[0] === 'compose');
+    const dry = composeLines(r.dry);
+    assert.ok(calls.length > 0 && dry.length > 1, r.stdout);
+    for (const c of calls) assert.deepEqual(c.slice(1, 3), ['--env-file', envPath]);
+    for (const l of dry) assert.ok(l.includes(`docker compose --env-file ${envPath} `), l);
+  }
+});
+
+test('env file: none anywhere logs that compose defaults apply and passes no --env-file', { skip }, () => {
+  const { wt } = fakeWorktree('env-none');
+  const r = run(['--dry-run', '--no-build'], RUNNING, wt);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /env file: none in this worktree nor in the main checkout; compose defaults apply/);
+  assert.ok(!r.stdout.includes('--env-file'), r.stdout);
+  const plain = run(['--dry-run', '--no-build'], RUNNING);
+  assert.match(plain.stdout, /env file: none; compose defaults apply/);
 });

@@ -19,11 +19,14 @@
 // images first; under AWM_DEPLOY_MIN_FREE_GB (default 3) it refuses to build (--skip-disk-check only warns). Before the
 // build the image the active colour runs is tagged awm:previous (rollback); after a successful deploy this project's
 // dangling images plus build cache older than 7 days are pruned (--no-prune skips it). Tagged images are never pruned.
+// Host env: compose reads `.env` from the repo root. Run from a linked git worktree (`.git` is a file) that has none,
+// the main checkout's `.env` is passed with `--env-file` instead, so a worktree deploy keeps AWM_AUTH, AWM_RATE_LIMIT,
+// AWM_ALLOWED_HOSTS and the rest; with no `.env` anywhere it logs that compose defaults apply.
 // Dependency-free; works on Windows, Linux and macOS.
 
 import { spawnSync } from 'node:child_process';
-import { fstatSync, statfsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, fstatSync, readFileSync, statfsSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const COLOURS = ['awm-blue', 'awm-green'];
@@ -54,7 +57,13 @@ const llmComposeArgs = [
   'gpu',
   ...(llmOverrides.length ? ['-f', 'docker-compose.yml', ...llmOverrides] : []),
 ];
-const composeBase = ['compose', ...(opts.project ? ['-p', opts.project] : []), ...(opts.llm ? llmComposeArgs : [])];
+const envFile = resolveEnvFile(repoRoot);
+const composeBase = [
+  'compose',
+  ...(envFile.pass ? ['--env-file', envFile.path] : []),
+  ...(opts.project ? ['-p', opts.project] : []),
+  ...(opts.llm ? llmComposeArgs : []),
+];
 const started = Date.now();
 
 const log = (msg) => console.log(`[deploy] ${msg}`);
@@ -89,6 +98,47 @@ function parseArgs(argv) {
   }
   if (o.cpu && !o.llm) usage('--cpu only applies to --llm');
   return o;
+}
+
+/**
+ * The main checkout of a linked git worktree, or null when `root` is not one. `<root>/.git` is then a file
+ * `gitdir: <main>/.git/worktrees/<name>`; that dir's `commondir` (usually `../..`) names `<main>/.git`.
+ * Read from the files, no git call (the worktree guard forbids git on the main checkout).
+ */
+function mainCheckoutOf(root) {
+  try {
+    const dotGit = join(root, '.git');
+    if (!statSync(dotGit).isFile()) return null;
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(dotGit, 'utf8'));
+    if (!m) return null;
+    const gitdir = isAbsolute(m[1]) ? m[1] : resolve(root, m[1]);
+    let common = null;
+    try {
+      const c = readFileSync(join(gitdir, 'commondir'), 'utf8').trim();
+      if (c) common = isAbsolute(c) ? c : resolve(gitdir, c);
+    } catch {}
+    if (!common && basename(dirname(gitdir)) === 'worktrees') common = dirname(dirname(gitdir));
+    if (!common || basename(common) !== '.git') return null;
+    const main = dirname(common);
+    return resolve(main) === resolve(root) ? null : main;
+  } catch {
+    return null;
+  }
+}
+
+/** The env file compose gets: the repo root's own `.env`, else the main checkout's (with --env-file), else none. */
+function resolveEnvFile(root) {
+  const own = join(root, '.env');
+  if (existsSync(own)) return { path: own, pass: false, source: 'repo root' };
+  const main = mainCheckoutOf(root);
+  if (main && existsSync(join(main, '.env')))
+    return { path: join(main, '.env'), pass: true, source: 'main checkout of this linked worktree, via --env-file' };
+  return { path: null, pass: false, source: main ? 'none in this worktree nor in the main checkout' : 'none' };
+}
+
+function logEnvFile() {
+  if (envFile.path) log(`env file: ${envFile.path} (${envFile.source})`);
+  else log(`env file: ${envFile.source}; compose defaults apply (AWM_AUTH, AWM_RATE_LIMIT, AWM_ALLOWED_HOSTS unset)`);
 }
 
 function usage(msg) {
@@ -454,6 +504,7 @@ async function deployLlm() {
 }
 
 async function main() {
+  logEnvFile();
   if (opts.llm) return deployLlm();
   log(`project ${opts.project || '(from docker-compose.yml)'}, port ${port}${opts.dryRun ? ', DRY RUN' : ''}`);
   const legacy = legacyExists();
