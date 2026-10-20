@@ -24,7 +24,7 @@ import { defaultDbPath, openDb } from './db/index.js';
 import { unknownMigrations } from './db/migrate.js';
 import { startEmbeddingsWorker } from './embeddings-worker.js';
 import { createErrorCapture, installProcessHandlers } from './error-capture.js';
-import { attachOutbox, eventRelayEnabled } from './event-relay.js';
+import { attachOutbox, eventRelayEnabled, startEventRelay } from './event-relay.js';
 import { EventBus } from './events.js';
 import { createGitHubClient } from './github/client.js';
 import { loadProxyConfig, type ProxyConfig, proxyLogLines } from './http/client-ip.js';
@@ -523,6 +523,10 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   app.metrics.setLeader(() => lease.isLeader());
   if (!lease.isLeader() && !opts.quiet)
     log.info('another instance holds the leader lease: background loops wait for it');
+  // Cross-process live updates: rows other processes wrote to the outbox reach this hub; the leader prunes them.
+  const eventRelay = eventRelayEnabled()
+    ? startEventRelay(bus, sqlite, { origin: eventOrigin, isLeader: () => lease.isLeader() })
+    : undefined;
   dispatcher?.start();
   pushSender?.start();
   mailDispatcher?.start();
@@ -569,6 +573,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       await pushSender?.stop().catch((err) => log.error('push sender stop failed', { err }));
       await mailDispatcher?.stop().catch((err) => log.error('mail dispatcher stop failed', { err }));
       stopLoops();
+      eventRelay?.stop();
       sqlite.close();
       uninstallErrorHandlers(); // last: errors during the drain are still caught
       if (!opts.quiet) {
