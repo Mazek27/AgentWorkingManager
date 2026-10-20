@@ -7,6 +7,9 @@ import {
   type Agent,
   AWM_PROTOCOL_VERSION,
   AcquireLeaseInputSchema,
+  ListReservationsInputSchema,
+  ReleaseReservationInputSchema,
+  ReserveNumberInputSchema,
   LEASE_TTL_DEFAULT_SECONDS,
   LEASE_TTL_MAX_SECONDS,
   LEASE_TTL_MIN_SECONDS,
@@ -348,7 +351,7 @@ const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
 export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const server = controlAwareServer(mcpServer, services);
-  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations, criteria, comments, leases } =
+  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations, criteria, comments, leases, counters } =
     services;
   /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
   const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
@@ -1371,6 +1374,74 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ agentId, ...rest }) => run(() => ({ ...leases.release(agentId, ReleaseLeaseInputSchema.parse(rest)) })),
+  );
+
+  register(
+    'reserve_number',
+    {
+      title: 'Reserve number',
+      description:
+        'Reserves the next free value of a project counter for your task, so parallel PRs never take the same migration number or ' +
+        'plugin / protocol version. counter: a name such as "migration" (zero-padded int), "protocol" (int) or "plugin-version" (x.y.z). ' +
+        'floor: the highest value on the freshly pulled main branch (git pull first, read it from the repo); it seeds and raises the counter ' +
+        'and is required the first time. Returns { reservation: { value, ... }, reused, superseded, counter }: use reservation.value. ' +
+        'Calling again for the same task returns the same value while it is still above the floor (reused: true); when main has passed it ' +
+        '(someone merged that value), the old reservation is released as superseded and a new value is returned (renumber your files). ' +
+        'Call it again at merge time, inside the merge-deploy lease, with a fresh floor. bump (semver counters only): major | minor | patch ' +
+        '(default patch). Release it with release_reservation when the work is abandoned.',
+      inputSchema: {
+        counter: ReserveNumberInputSchema.shape.counter.describe('Counter name: "migration", "protocol", "plugin-version" or your own (lowercase letters, digits, -).'),
+        taskId: ReserveNumberInputSchema.shape.taskId.describe('The task the number is reserved for (id or key).'),
+        floor: ReserveNumberInputSchema.shape.floor.describe('Highest value currently on the main branch (e.g. "0072", "38", "0.66.0"). Required the first time.'),
+        bump: ReserveNumberInputSchema.shape.bump.describe('Semver counters: which part to bump (default patch).'),
+        note: ReserveNumberInputSchema.shape.note.describe('Short free text shown on the board (optional, max 500 chars).'),
+        agentId: Id.describe('Your agentId from register_agent.'),
+      },
+    },
+    ({ agentId, ...rest }) => run(() => ({ ...counters.reserve({ agentId }, ReserveNumberInputSchema.parse(rest)) })),
+  );
+
+  register(
+    'list_reservations',
+    {
+      title: 'List reservations',
+      description:
+        'Lists the counters of your project with floor, current value, next value and the active reservations (value, task, agent). ' +
+        'includeReleased: true adds the newest released ones. counter narrows it to one counter.',
+      inputSchema: {
+        counter: ListReservationsInputSchema.shape.counter.describe('Only this counter (optional).'),
+        includeReleased: ListReservationsInputSchema.shape.includeReleased.describe('true = also the newest released reservations.'),
+        agentId: Id.describe('Your agentId from register_agent.'),
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const agent = agents.get(agentId);
+        if (!agent) throw new NotFoundError('Agent', agentId);
+        return { ...counters.list(agent.projectId, ListReservationsInputSchema.parse(rest)) };
+      }),
+  );
+
+  register(
+    'release_reservation',
+    {
+      title: 'Release reservation',
+      description:
+        'Releases an active reservation (its value becomes free again for the next reserve_number) when the work is abandoned. ' +
+        'Idempotent. reservationId comes from reserve_number or list_reservations. Returns { reservation }.',
+      inputSchema: {
+        reservationId: ReleaseReservationInputSchema.shape.reservationId.describe('The reservation id.'),
+        agentId: Id.describe('Your agentId from register_agent.'),
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const { reservationId } = ReleaseReservationInputSchema.parse(rest);
+        const agent = agents.get(agentId);
+        if (!agent) throw new NotFoundError('Agent', agentId);
+        if (counters.get(reservationId)?.projectId !== agent.projectId) throw new NotFoundError('Reservation', reservationId);
+        return { ...counters.release({ agentId }, reservationId) };
+      }),
   );
 
   register(

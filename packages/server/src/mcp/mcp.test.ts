@@ -76,7 +76,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 43 tools', async () => {
+  it('exposes the server instructions and 46 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
@@ -129,6 +129,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'list_projects',
         'list_milestones',
         'list_sprints',
+        'list_reservations',
         'list_schedules',
         'propose_decision',
         'vote_decision',
@@ -141,7 +142,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'register_agent',
         'release_lease',
         'renew_lease',
+        'release_reservation',
         'release_task',
+        'reserve_number',
         'restore_task',
         'run_schedule',
         'set_field',
@@ -3144,5 +3147,53 @@ describe('MCP lease tools', () => {
 
     const badName = (await client.callTool({ name: 'acquire_lease', arguments: { name: 'Bad Name', agentId: a.agentId } })) as CallToolResult;
     expect(badName.isError).toBe(true);
+  });
+});
+
+describe('MCP reservation tools', () => {
+  type Res = { reservation: { id: string; value: string; status: string; releaseReason: string | null }; reused: boolean; superseded: { value: string; releaseReason: string | null } | null };
+  type Listed = { counters: { name: string; floor: string | null; reservations: { value: string }[] }[] };
+  const fails = async (name: string, args: Record<string, unknown>) =>
+    ((await client.callTool({ name, arguments: args })) as CallToolResult).isError === true;
+
+  it('reserve_number / reuse / renumber / list_reservations / release_reservation round trip and isError cases', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'res-a', project: 'res-proj' });
+    const other = await call<RegisterAgentResult>('register_agent', { name: 'res-x', project: 'res-other' });
+    const t1 = await call<{ id: string }>('create_task', { title: 'one', projectId: a.projectId, agentId: a.agentId });
+    const t2 = await call<{ id: string }>('create_task', { title: 'two', projectId: a.projectId, agentId: a.agentId });
+
+    expect(await fails('reserve_number', { counter: 'migration', taskId: t1.id, agentId: a.agentId })).toBe(true); // no floor yet
+    const r1 = await call<Res>('reserve_number', { counter: 'migration', taskId: t1.id, floor: '0072', agentId: a.agentId });
+    expect(r1).toMatchObject({ reused: false, superseded: null, reservation: { value: '0073', status: 'active' } });
+    const again = await call<Res>('reserve_number', { counter: 'migration', taskId: t1.id, agentId: a.agentId });
+    expect(again).toMatchObject({ reused: true, reservation: { id: r1.reservation.id, value: '0073' } });
+    const r2 = await call<Res>('reserve_number', { counter: 'migration', taskId: t2.id, agentId: a.agentId });
+    expect(r2.reservation.value).toBe('0074');
+
+    // main passed t1's value: renumbered
+    const renum = await call<Res>('reserve_number', { counter: 'migration', taskId: t1.id, floor: '0074', agentId: a.agentId });
+    expect(renum).toMatchObject({ reused: false, superseded: { value: '0073', releaseReason: 'superseded' }, reservation: { value: '0075' } });
+
+    const listed = await call<Listed>('list_reservations', { agentId: a.agentId, counter: 'migration' });
+    expect(listed.counters).toHaveLength(1);
+    expect(listed.counters[0]!.reservations.map((r) => r.value)).toEqual(['0074', '0075']);
+
+    expect(await call('release_reservation', { reservationId: r2.reservation.id, agentId: a.agentId })).toMatchObject({
+      reservation: { status: 'released', releaseReason: 'released' },
+    });
+    expect(await call('release_reservation', { reservationId: r2.reservation.id, agentId: a.agentId })).toMatchObject({ reservation: { status: 'released' } });
+    const after = await call<Listed>('list_reservations', { agentId: a.agentId });
+    expect(after.counters[0]!.reservations.map((r) => r.value)).toEqual(['0075']);
+
+    // semver counter
+    const v = await call<Res>('reserve_number', { counter: 'plugin-version', taskId: t1.id, floor: '0.66.0', bump: 'minor', agentId: a.agentId });
+    expect(v.reservation.value).toBe('0.67.0');
+
+    // errors: bad floor, unknown task, other project's agent, foreign reservation, unknown agent
+    expect(await fails('reserve_number', { counter: 'protocol', taskId: t1.id, floor: 'abc', agentId: a.agentId })).toBe(true);
+    expect(await fails('reserve_number', { counter: 'migration', taskId: 'nope', agentId: a.agentId })).toBe(true);
+    expect(await fails('reserve_number', { counter: 'migration', taskId: t1.id, agentId: other.agentId })).toBe(true);
+    expect(await fails('release_reservation', { reservationId: renum.reservation.id, agentId: other.agentId })).toBe(true);
+    expect(await fails('list_reservations', { agentId: 'nope' })).toBe(true);
   });
 });

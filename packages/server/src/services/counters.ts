@@ -295,6 +295,12 @@ export function createCountersService(ctx: ServiceContext, deps: { activity: Act
       });
     },
 
+    /** One reservation by id (any status), or null. */
+    get(reservationId: string): NumberReservation | null {
+      const row = db.select().from(numberReservations).where(eq(numberReservations.id, reservationId)).get();
+      return row ? toReservations([row])[0]! : null;
+    },
+
     /** Every counter of the project (sorted by name; `counter` narrows it), with active reservations by value. */
     list(projectId: string, opts: { counter?: string; includeReleased?: boolean } = {}): ListReservationsResult {
       const rows = db
