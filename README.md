@@ -129,7 +129,19 @@ AWM_EMBED_TIMEOUT_MS=120000
 AWM_EMBED_BATCH=4
 ```
 
-The backfill of an existing board (about 1000 documents) then takes some 15-20 minutes on 16 cores; new documents are embedded as they come. Every later `--llm` run on that host needs `--cpu` too: a plain `--llm` stops at the nvidia runtime check. The board host 192.168.1.22 (GTX 1650, no container toolkit) runs the `llm` service this way since AWM-499; once the toolkit is installed there, a plain `node scripts/deploy.mjs --llm` moves it to the GPU (same volume, no re-download).
+The backfill of an existing board (about 1000 documents) then takes some 15-20 minutes on 16 cores; new documents are embedded as they come.
+
+Measured on the board host (Ryzen 7 2700X, 8 cores / 16 threads, Ollama 0.35.0 on the CPU, AWM-527): one request of 4 real board texts (median about 300 characters, p90 about 2000), and a full re-embed of the 10758 embedded documents of the live board. Quality is a quick offline check: 100 sampled documents, each title as the query against all 100 bodies (cosine), top-1 hit rate and MRR for the Polish and the English ones.
+
+| Model | Dims | p50 / p95 per request | Docs/s | Full re-embed | Top-1 | MRR PL / EN |
+| --- | --- | --- | --- | --- | --- | --- |
+| `bge-m3` (fp16, default) | 1024 | 3.3 s / 9.7 s | 1.1 | ~2.7 h | 0.71 | 0.86 / 0.63 |
+| `hf.co/gpustack/bge-m3-GGUF:Q8_0` | 1024 | 2.5 s / 8.5 s | 1.35 | ~2.2 h | 0.71 | 0.86 / 0.63 |
+| `snowflake-arctic-embed2` | 1024 | 2.9 s / 8.7 s | 1.25 | ~2.4 h | 0.71 | 0.89 / 0.61 |
+| `qwen3-embedding:0.6b` | 1024 | 5.0 s / 14.8 s | 0.7 | ~4.2 h | 0.66 | 0.81 / 0.57 |
+| `paraphrase-multilingual` | 768 | 0.4 s / 0.6 s | 10 | ~18 min | 0.56 | 0.67 / 0.58 |
+
+The host was moderately loaded (load average 9-16); under heavy load (26-42, parallel builds) bge-m3 dropped to about 0.5 docs/s with a p95 of 28 s per request of 4, which is why the timeout above is 120 s. The request size barely changes throughput (batch 1-16 all gave about 0.5 docs/s under that load), and `num_thread` 16 is slower than Ollama's default of 8 (one per physical core), so `OLLAMA_NUM_THREAD` stays unset. `paraphrase-multilingual` is fast because it reads only the first 128 tokens of a document. The Ollama library has no quantized `bge-m3` tag; the Q8_0 build above comes from Hugging Face and gives the same ranking. Any change of `AWM_EMBED_MODEL` re-embeds every document (the content hash includes the model), so a switch costs the full re-embed time above. The board host keeps `bge-m3` for now (a switch waits on a decision, AWM-535): the faster candidates gain 15-20% at equal quality, and the backfill is a one-off. Every later `--llm` run on that host needs `--cpu` too: a plain `--llm` stops at the nvidia runtime check. The board host 192.168.1.22 (GTX 1650, no container toolkit) runs the `llm` service this way since AWM-499; once the toolkit is installed there, a plain `node scripts/deploy.mjs --llm` moves it to the GPU (same volume, no re-download).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
