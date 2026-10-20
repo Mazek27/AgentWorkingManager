@@ -85,6 +85,8 @@ interface FakeSetup {
   workersRoute404?: boolean;
   exec?: (cmd: string, args: string[]) => { code: number | null; stdout?: string; stderr?: string };
   registry?: string | null;
+  /** `deps.fs.exists` (default: everything exists). */
+  exists?: (p: string) => boolean;
   workers?: Worker[];
   git?: Partial<WorkerGit>;
   getTask?: (id: string) => TaskDetail;
@@ -196,7 +198,7 @@ function fake(setup: FakeSetup = {}): Fake {
     version: '0.1.0',
     homedir: HOME,
     fs: {
-      exists: () => true,
+      exists: setup.exists ?? (() => true),
       readText: (p) =>
         p === installedPluginsPath({}, HOME) ? (setup.registry === undefined ? REGISTRY : setup.registry) : null,
     },
@@ -485,6 +487,11 @@ describe('preflight', () => {
       expect(await failure(run(f, sb))).toMatch(
         /image awm-worker:local not found.*docker build -f deploy\/Dockerfile\.worker -t awm-worker:local deploy/,
       );
+    });
+
+    it('fails early when --root is a linked worktree (.git is a file, no .git/objects to mount)', async () => {
+      const f = dockerFake({ exists: (p) => !p.endsWith('objects') });
+      expect(await failure(run(f, sb))).toMatch(/--root .* has no \.git\/objects.*main checkout/);
     });
 
     it('needs no GitHub token with --pr none and checks --sandbox-image / --docker-bin', async () => {
