@@ -109,10 +109,12 @@ export interface RateLimiterOptions {
   windowMs: number;
   /** Separate counters per group; `invite` = the public invite routes (REST-shaped 429). */
   group: 'api' | 'mcp' | 'invite';
-  /** Rate-limit loopback peers too (default false: they pass untouched). */
+  /** Rate-limit local (loopback / `AWM_LOCAL_PEERS`) clients too (default false: they pass untouched). */
   limitLoopback?: boolean;
   now?: () => number;
   ipOf?: ClientIp;
+  /** Whether a client IP is local, i.e. exempt unless `limitLoopback` (default: loopback only; `AWM_LOCAL_PEERS` adds more). */
+  isLocalIp?: (ip: string) => boolean;
 }
 
 export type RateLimiter = MiddlewareHandler & {
@@ -130,6 +132,7 @@ export function createRateLimiter(opts: RateLimiterOptions): RateLimiter {
   const { limit, windowMs, group } = opts;
   const now = opts.now ?? Date.now;
   const ipOf = opts.ipOf ?? clientIp;
+  const isLocalIp = opts.isLocalIp ?? isLoopbackAddress;
   const windows = new Map<string, { start: number; count: number }>();
   let sinceSweep = 0;
 
@@ -142,7 +145,7 @@ export function createRateLimiter(opts: RateLimiterOptions): RateLimiter {
     if (group === 'api' && c.req.method === 'GET' && LIVE_PATHS.has(c.req.path)) return next();
     if (group === 'api' && isHealthRequest(c.req.method, c.req.path)) return next();
     const ip = ipOf(c);
-    if (!opts.limitLoopback && isLoopbackAddress(ip)) return next();
+    if (!opts.limitLoopback && isLocalIp(ip)) return next();
 
     const t = now();
     if (++sinceSweep >= SWEEP_EVERY) {

@@ -42,6 +42,11 @@ describe('parseWorkerOptions', () => {
       pluginDir: undefined,
       claudeBin: 'claude',
       ghBin: 'gh',
+      sandbox: 'none',
+      sandboxImage: 'awm-worker:local',
+      sandboxNetwork: undefined,
+      sandboxProxy: undefined,
+      dockerBin: 'docker',
       once: false,
       dryRun: false,
       setReviewGate: false,
@@ -107,6 +112,36 @@ describe('parseWorkerOptions', () => {
 
   it('parses a numeric max budget', () => {
     expect(parseWorkerOptions({ maxBudgetUsd: '2.5' }, null, {}, CWD).maxBudgetUsd).toBe(2.5);
+  });
+});
+
+describe('sandbox options', () => {
+  it('defaults to none and awm-worker:local', () => {
+    const o = parseWorkerOptions({}, null, {}, CWD);
+    expect([o.sandbox, o.sandboxImage, o.sandboxNetwork, o.sandboxProxy, o.dockerBin]).toEqual(['none', 'awm-worker:local', undefined, undefined, 'docker']);
+  });
+
+  it('precedence: flag > .claude/awm.json worker > env > default', () => {
+    const env = { AWM_WORKER_SANDBOX: 'docker', AWM_WORKER_SANDBOX_IMAGE: 'env-img', AWM_WORKER_SANDBOX_NETWORK: 'env-net', AWM_WORKER_SANDBOX_PROXY: 'http://env:1' };
+    const fromEnv = parseWorkerOptions({}, null, env, CWD);
+    expect([fromEnv.sandbox, fromEnv.sandboxImage, fromEnv.sandboxNetwork, fromEnv.sandboxProxy]).toEqual(['docker', 'env-img', 'env-net', 'http://env:1']);
+    const settings = { worker: { sandbox: 'none', sandboxImage: 'set-img', sandboxNetwork: 'set-net', dockerBin: 'podman' } };
+    const fromSettings = parseWorkerOptions({}, settings, env, CWD);
+    expect([fromSettings.sandbox, fromSettings.sandboxImage, fromSettings.sandboxNetwork, fromSettings.sandboxProxy, fromSettings.dockerBin]).toEqual(['none', 'set-img', 'set-net', 'http://env:1', 'podman']);
+    const fromFlags = parseWorkerOptions({ sandbox: 'docker', sandboxImage: 'flag-img', dockerBin: '/usr/bin/docker' }, settings, env, CWD);
+    expect([fromFlags.sandbox, fromFlags.sandboxImage, fromFlags.sandboxNetwork, fromFlags.dockerBin]).toEqual(['docker', 'flag-img', 'set-net', '/usr/bin/docker']);
+  });
+
+  it('rejects an invalid mode (flag, settings, env) as a usage error', () => {
+    expect(usageError(() => parseWorkerOptions({ sandbox: 'vm' }, null, {}, CWD)).message).toMatch(/--sandbox must be one of none, docker/);
+    expect(usageError(() => parseWorkerOptions({}, { worker: { sandbox: 'vm' } }, {}, CWD)).message).toMatch(/worker\.sandbox/);
+    expect(usageError(() => parseWorkerOptions({}, null, { AWM_WORKER_SANDBOX: 'vm' }, CWD)).message).toMatch(/AWM_WORKER_SANDBOX must be one of/);
+  });
+
+  it('displayConfig shows the mode only', () => {
+    const cfg = displayConfig(parseWorkerOptions({ sandbox: 'docker', sandboxImage: 'secret-img', sandboxProxy: 'http://p' }, null, {}, CWD));
+    expect(cfg.sandbox).toBe('docker');
+    expect(JSON.stringify(cfg)).not.toMatch(/secret-img|http:\/\/p/);
   });
 });
 

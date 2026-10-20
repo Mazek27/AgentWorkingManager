@@ -16,7 +16,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 37 as const;
+export const AWM_PROTOCOL_VERSION = 38 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -73,6 +73,48 @@ export const HealthSchema = MetaSchema.extend({
   embeddings: EmbeddingsHealthPublicSchema.optional(),
 });
 export type Health = z.infer<typeof HealthSchema>;
+
+/** Outcome of the off-host copy step of a scheduled backup (CONTRACT "Scheduled backups"). */
+export const BackupCopyResultSchema = z.object({
+  ok: z.boolean(),
+  /** Where the copy went (a path or a redacted URL), when known. */
+  target: z.string().optional(),
+  error: z.string().optional(),
+});
+export type BackupCopyResult = z.infer<typeof BackupCopyResultSchema>;
+
+/** `<backupDir>/awm-backup-state.json`: the last scheduled backup run. */
+export const BackupLastRunSchema = z.object({
+  lastRunAt: z.string(),
+  ok: z.boolean(),
+  /** Stage that failed (absent when everything worked). A retention failure keeps `ok: true`. */
+  stage: z.enum(['backup', 'retention', 'copy']).optional(),
+  /** Basename of the backup file (empty when the backup itself failed). */
+  file: z.string(),
+  bytes: z.number().int().nonnegative(),
+  durationMs: z.number().nonnegative(),
+  error: z.string().optional(),
+  pruned: z.array(z.string()),
+  copy: BackupCopyResultSchema.optional(),
+});
+export type BackupLastRun = z.infer<typeof BackupLastRunSchema>;
+
+/** `GET /api/health/details` `backup`: schedule, retention and the last run of the scheduled backups. */
+export const BackupStatusSchema = z.object({
+  enabled: z.boolean(),
+  cron: z.string(),
+  timeZone: z.string(),
+  keep: z.number().int().nonnegative(),
+  maxAgeDays: z.number().nonnegative(),
+  dir: z.string(),
+  nextRunAt: z.string().nullable(),
+  last: BackupLastRunSchema.nullable(),
+});
+export type BackupStatus = z.infer<typeof BackupStatusSchema>;
+
+/** `GET /api/health/details` (authenticated). */
+export const HealthDetailsSchema = z.object({ backup: BackupStatusSchema });
+export type HealthDetails = z.infer<typeof HealthDetailsSchema>;
 
 // ---------------------------------------------------------------------------
 // Statuses
@@ -1100,6 +1142,81 @@ export type EffortInput = z.infer<typeof EffortInput>;
 export const EffortSchema = EffortInput.extend({ measuredAt: Timestamp, agentId: Id.nullable() });
 export type Effort = z.infer<typeof EffortSchema>;
 
+/** USD price of a model per 1M tokens; `cacheRead` absent = 0.1 x `input`. */
+export const ModelPriceSchema = z.object({
+  input: z.number().nonnegative(),
+  output: z.number().nonnegative(),
+  cacheRead: z.number().nonnegative().optional(),
+});
+export type ModelPrice = z.infer<typeof ModelPriceSchema>;
+
+/** Price table keyed by a model-id PREFIX (lower-case, e.g. `claude-sonnet-4`); the longest matching key wins. */
+export const ModelPricesSchema = z.record(z.string(), ModelPriceSchema);
+export type ModelPrices = z.infer<typeof ModelPricesSchema>;
+
+function deepFreezePrices(p: ModelPrices): Readonly<ModelPrices> {
+  for (const v of Object.values(p)) Object.freeze(v);
+  return Object.freeze(p);
+}
+
+/** Built-in USD per 1M tokens (input / output / cache read); `input` is also the base for cache creation. */
+export const DEFAULT_MODEL_PRICES: Readonly<ModelPrices> = deepFreezePrices({
+  'claude-fable-5-1': { input: 10, output: 50, cacheRead: 0.25 },
+  'claude-fable-5': { input: 10, output: 50, cacheRead: 1 },
+  'claude-mythos-5': { input: 10, output: 50, cacheRead: 1 },
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
+  'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-7': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-6': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-5': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4': { input: 15, output: 75, cacheRead: 1.5 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.2 },
+  'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2 },
+  'claude-sonnet-4': { input: 3, output: 15, cacheRead: 0.3 },
+  'claude-3-7-sonnet': { input: 3, output: 15, cacheRead: 0.3 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01 },
+  'claude-haiku-4-5': { input: 1, output: 5, cacheRead: 0.1 },
+  'claude-3-5-haiku': { input: 0.8, output: 4, cacheRead: 0.08 },
+});
+
+/** Model id as matched against the price keys: trimmed, lower-case, no `[1m]`-style suffix, no `anthropic.` / `us.anthropic.` prefix. */
+export function normalizeModelId(model: string): string {
+  return model
+    .trim()
+    .toLowerCase()
+    .replace(/\[[^\]]*\]\s*$/, '')
+    .replace(/^(?:[a-z]{2,4}\.)?anthropic\./, '')
+    .trim();
+}
+
+/** The price entry for `model`: the longest key that is a prefix of the normalized id; null when none (or no model). */
+export function priceForModel(
+  prices: Readonly<ModelPrices>,
+  model: string | null | undefined,
+): { key: string; price: ModelPrice } | null {
+  if (!model) return null;
+  const id = normalizeModelId(model);
+  let best: string | null = null;
+  for (const key of Object.keys(prices)) {
+    const k = key.trim().toLowerCase();
+    if (k && id.startsWith(k) && (best === null || k.length > best.length)) best = key;
+  }
+  return best === null ? null : { key: best.trim().toLowerCase(), price: prices[best]! };
+}
+
+/** USD cost of one effort entry (unrounded): input incl. cache creation at `input`, cache reads at `cacheRead` (default 0.1 x input). */
+export function effortCostUsd(
+  effort: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number },
+  price: ModelPrice,
+): number {
+  const cacheRead = price.cacheRead ?? price.input * 0.1;
+  return (
+    ((effort.inputTokens ?? 0) * price.input + (effort.outputTokens ?? 0) * price.output + (effort.cacheReadTokens ?? 0) * cacheRead) /
+    1_000_000
+  );
+}
+
 const Count = z.number().int().nonnegative();
 
 /** `TaskDetail.effort`: sums over the task's live subtasks with effort. */
@@ -1112,6 +1229,8 @@ export const EffortTotalsSchema = z.object({
   measured: Count,
   /** Of those, the ones with token counts. */
   withTokens: Count,
+  /** USD cost of the priced entries (4 decimals); null = none priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type EffortTotals = z.infer<typeof EffortTotalsSchema>;
 
@@ -1188,6 +1307,12 @@ export const UpdateCriterionInput = z
   .object({ text: CriterionText.optional(), done: z.boolean().optional() })
   .refine((v) => v.text !== undefined || v.done !== undefined, { message: 'Nothing to update: pass text and / or done' });
 export type UpdateCriterionInput = z.infer<typeof UpdateCriterionInput>;
+
+/** `POST /api/criteria/:id/move`: moves the criterion in front of sibling `beforeId` (`null`/omitted or stale = end). */
+export const MoveCriterionInput = z.object({
+  beforeId: Id.nullable().optional(),
+});
+export type MoveCriterionInput = z.infer<typeof MoveCriterionInput>;
 
 export const SubtaskCountsSchema = z.object({
   total: z.number().int(),
@@ -1903,6 +2028,9 @@ export const ACTIVITY_TYPES = [
   'decision.superseded',
   'decision.updated',
   'decision.voted',
+  'lease.acquired',
+  'lease.released',
+  'lease.queued',
   'project.restored',
   'label.created',
   'label.updated',
@@ -1943,6 +2071,17 @@ export const ACTIVITY_TYPES = [
   // Payloads: `task.due_soon` {dueDate, daysLeft}; `task.overdue` {dueDate, daysOverdue}.
   'task.due_soon',
   'task.overdue',
+  /**
+   * Scheduled database backups (CONTRACT "Scheduled backups"): one row of each type per run in EVERY project (no task,
+   * no agent, no user; the UI shows "AWM"). Never an absolute local path.
+   * `backup.completed {file, bytes, durationMs, pruned, copied?, retentionError?}`: `file` = basename, `pruned` = number
+   * of files retention deleted, `copied` = off-host target (cut to 200 chars) when the copy succeeded, `retentionError` =
+   * why retention failed (the backup exists).
+   * `backup.failed {stage, file?, error, copyTarget?}`: `stage` = `backup` | `copy`, `file` = basename when one was
+   * written, `error` cut to 500 chars, `copyTarget` (cut to 200 chars) when the off-host copy failed.
+   */
+  'backup.completed',
+  'backup.failed',
   'worker.started',
   'worker.stopped',
   'worker.phase',
@@ -5065,6 +5204,8 @@ export const AgentEffortSchema = z.object({
   avgSeconds: z.number().nonnegative(),
   avgInputTokens: z.number().nonnegative().nullable(),
   avgOutputTokens: z.number().nonnegative().nullable(),
+  /** USD cost of the priced entries; null = none priced. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type AgentEffort = z.infer<typeof AgentEffortSchema>;
 
@@ -5081,6 +5222,8 @@ export const ModelEffortSchema = z.object({
   inputTokens: Count,
   outputTokens: Count,
   cacheReadTokens: Count,
+  /** USD cost of the entries with tokens; null = the model has no price (or is unknown). */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type ModelEffort = z.infer<typeof ModelEffortSchema>;
 
@@ -5142,6 +5285,20 @@ export const ProjectMetricsSchema = z.object({
     agents: z.array(AgentEffortSchema),
     /** Most output tokens first; the unknown model (null) last. */
     models: z.array(ModelEffortSchema),
+    /** Cost in USD from the captured tokens and the price table (absent in older servers). */
+    cost: z
+      .object({
+        totalUsd: z.number().nonnegative(),
+        pricedEntries: Count,
+        /** Entries with tokens whose model has no price or is unknown. */
+        unpricedEntries: Count,
+        /** Top 10 tasks by cost, highest first. */
+        tasks: z.array(z.object({ taskId: Id, taskKey: z.string().nullable(), title: z.string(), costUsd: z.number().nonnegative() })),
+        /** The effective table (defaults + env), sorted by model key. */
+        prices: z.array(z.object({ model: z.string(), input: z.number().nonnegative(), output: z.number().nonnegative(), cacheRead: z.number().nonnegative() })),
+        source: z.enum(['default', 'env']),
+      })
+      .optional(),
   }),
   /**
    * Estimate error of the tasks completed in the window (CONTRACT "Estimates and actual time"): all of them, per template
@@ -5556,6 +5713,8 @@ export const ChangelogEntrySchema = z.object({
   subtasks: z.array(z.object({ title: z.string(), status: SubtaskStatusSchema })).optional(),
   /** The task's due date `YYYY-MM-DD`, else null. */
   dueDate: DueDate.nullable(),
+  /** USD cost of the task's measured subtask effort (4 decimals, estimate); null = nothing priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
 
@@ -5568,6 +5727,8 @@ export const ProjectChangelogSchema = z.object({
   generatedAt: Timestamp,
   total: z.number().int().nonnegative(),
   entries: z.array(ChangelogEntrySchema),
+  /** Sum of the entries' `costUsd`; null = no entry priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
 });
 export type ProjectChangelog = z.infer<typeof ProjectChangelogSchema>;
 
@@ -5884,6 +6045,95 @@ export const ActivityHintSchema = z.object({
 });
 export type ActivityHint = z.infer<typeof ActivityHintSchema>;
 
+// --- Project leases (CONTRACT "Project leases") ---
+export const LEASE_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+export const LeaseNameSchema = z.string().regex(LEASE_NAME_RE);
+export type LeaseName = z.infer<typeof LeaseNameSchema>;
+export const LEASE_TTL_DEFAULT_SECONDS = 1800;
+export const LEASE_TTL_MIN_SECONDS = 10;
+export const LEASE_TTL_MAX_SECONDS = 7200;
+export const LEASE_WAIT_MAX_SECONDS = 120;
+/** A waiter that has not called acquire again for this long leaves the queue. */
+export const LEASE_WAITER_TTL_SECONDS = 180;
+
+export const LeaseAgentRefSchema = z.object({ id: Id, name: z.string(), staleAt: z.string().nullable() });
+export type LeaseAgentRef = z.infer<typeof LeaseAgentRefSchema>;
+
+export const LeaseHolderSchema = z.object({
+  agentId: Id,
+  agent: LeaseAgentRefSchema.nullable(),
+  taskId: Id.nullable(),
+  taskKey: z.string().nullable(),
+  note: z.string().nullable(),
+  ttlSeconds: z.number().int(),
+  acquiredAt: z.string(),
+  renewedAt: z.string(),
+  expiresAt: z.string(),
+});
+export type LeaseHolder = z.infer<typeof LeaseHolderSchema>;
+
+export const LeaseWaiterSchema = z.object({
+  agentId: Id,
+  agent: LeaseAgentRefSchema.nullable(),
+  taskId: Id.nullable(),
+  taskKey: z.string().nullable(),
+  note: z.string().nullable(),
+  enqueuedAt: z.string(),
+  seenAt: z.string(),
+  position: z.number().int().min(1),
+});
+export type LeaseWaiter = z.infer<typeof LeaseWaiterSchema>;
+
+export const LeaseStateSchema = z.object({
+  projectId: Id,
+  name: LeaseNameSchema,
+  holder: LeaseHolderSchema.nullable(),
+  queue: z.array(LeaseWaiterSchema),
+});
+export type LeaseState = z.infer<typeof LeaseStateSchema>;
+
+/** Every name with a live holder or live waiters, sorted by name. */
+export const ListLeasesResultSchema = z.object({ leases: z.array(LeaseStateSchema) });
+export type ListLeasesResult = z.infer<typeof ListLeasesResultSchema>;
+
+const LeaseTtlSchema = z.number().int().min(LEASE_TTL_MIN_SECONDS).max(LEASE_TTL_MAX_SECONDS);
+
+export const AcquireLeaseInputSchema = z.object({
+  name: LeaseNameSchema,
+  ttlSeconds: LeaseTtlSchema.optional(),
+  wait: z.boolean().default(false),
+  timeoutSec: z.number().int().min(0).max(LEASE_WAIT_MAX_SECONDS).default(0),
+  /** Task id or key the lease is held for. */
+  taskId: z.string().min(1).optional(),
+  note: z.string().max(500).optional(),
+});
+export type AcquireLeaseInput = z.input<typeof AcquireLeaseInputSchema>;
+
+export const AcquireLeaseResultSchema = z.object({
+  acquired: z.boolean(),
+  state: LeaseStateSchema,
+  /** 1-based queue position while waiting; null when acquired or not queued. */
+  position: z.number().int().min(1).nullable(),
+});
+export type AcquireLeaseResult = z.infer<typeof AcquireLeaseResultSchema>;
+
+export const RenewLeaseInputSchema = z.object({ name: LeaseNameSchema, ttlSeconds: LeaseTtlSchema.optional() });
+export type RenewLeaseInput = z.infer<typeof RenewLeaseInputSchema>;
+export const RenewLeaseResultSchema = z.object({ state: LeaseStateSchema });
+export type RenewLeaseResult = z.infer<typeof RenewLeaseResultSchema>;
+
+export const ReleaseLeaseInputSchema = z.object({ name: LeaseNameSchema });
+export type ReleaseLeaseInput = z.infer<typeof ReleaseLeaseInputSchema>;
+export const LEASE_RELEASE_REASONS = ['released', 'expired', 'stale', 'forced'] as const;
+export type LeaseReleaseReason = (typeof LEASE_RELEASE_REASONS)[number];
+export const ReleaseLeaseResultSchema = z.object({
+  released: z.boolean(),
+  /** The caller left the queue (it was a waiter). */
+  left: z.boolean(),
+  state: LeaseStateSchema,
+});
+export type ReleaseLeaseResult = z.infer<typeof ReleaseLeaseResultSchema>;
+
 export const ServerEventSchema = z.object({
   type: z.enum([
     'project.changed',
@@ -5907,6 +6157,7 @@ export const ServerEventSchema = z.object({
     'watchers.changed',
     'comment.changed',
     'worker.changed',
+    'lease.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -5926,6 +6177,8 @@ export const ServerEventSchema = z.object({
   webhookId: Id.optional(),
   /** Set on `notification.changed`: the user whose feed or settings changed (sent only to that user's sockets). */
   userId: Id.optional(),
+  /** Set on `lease.changed`: the project lease name whose holder or queue changed. */
+  name: LeaseNameSchema.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
@@ -6428,6 +6681,8 @@ export const ProjectDigestSchema = z.object({
   since: Timestamp,
   until: Timestamp,
   generatedAt: Timestamp,
+  /** USD cost (4 decimals, estimate) of the subtask effort measured in the window; null = nothing priced; absent in older servers. */
+  costUsd: z.number().nonnegative().nullable().optional(),
   /** Live, non-archived tasks per status at generation time. */
   statusCounts: z.record(StatusSchema, z.number().int().nonnegative()),
   /** Tasks that reached `done` in the window (handoff `changed` as summary). */
@@ -7223,8 +7478,8 @@ export const ImportOptionsSchema = z.object({
   listStatus: z.record(z.string(), StatusSchema).optional(),
   /** Trello: include archived cards and lists (default false). */
   includeClosed: z.boolean().optional(),
-  /** Trello: checklists become subtasks (default) or acceptance criteria. */
-  checklists: z.enum(['subtasks', 'criteria']).optional(),
+  /** Trello: `auto` (default) = checklists named like acceptance / criteria become criteria, the rest subtasks; or all `subtasks` / all `criteria`. */
+  checklists: z.enum(['auto', 'subtasks', 'criteria']).optional(),
   /** Skip tasks whose title already exists in the project (default false). */
   skipDuplicateTitles: z.boolean().optional(),
   /** Default true. */

@@ -1300,6 +1300,47 @@ export const workers = sqliteTable('workers', {
   stoppedAt: text('stopped_at'),
 });
 
+/** Named TTL-bound mutex per project (CONTRACT "Project leases"); not the leader `leases` table. */
+export const projectLeases = sqliteTable(
+  'project_leases',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    holderAgentId: text('holder_agent_id').notNull(),
+    taskId: text('task_id'),
+    note: text('note'),
+    ttlSeconds: integer('ttl_seconds').notNull(),
+    acquiredAt: text('acquired_at').notNull(),
+    renewedAt: text('renewed_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.name] })],
+);
+
+/** FIFO queue of agents waiting for a project lease (CONTRACT "Project leases"); `seenAt` = waiter liveness. */
+export const projectLeaseWaiters = sqliteTable(
+  'project_lease_waiters',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    agentId: text('agent_id').notNull(),
+    taskId: text('task_id'),
+    note: text('note'),
+    ttlSeconds: integer('ttl_seconds').notNull(),
+    enqueuedAt: text('enqueued_at').notNull(),
+    seenAt: text('seen_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('project_lease_waiters_agent_uq').on(t.projectId, t.name, t.agentId),
+    index('idx_project_lease_waiters_queue').on(t.projectId, t.name, t.enqueuedAt),
+  ],
+);
+
 /**
  * One attempt of a worker on a task (CONTRACT "Workers"). `phase` / `outcome` are validated by zod only (no CHECK in
  * the DDL); `outcome` null = the run is open (at most one open run per agent, enforced by the workers service).

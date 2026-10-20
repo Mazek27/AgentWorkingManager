@@ -147,9 +147,11 @@ program
     }) => {
       const port = opts.port ?? (process.env.AWM_PORT ? parsePort(process.env.AWM_PORT) : 4000);
       const hostname = opts.host ?? (process.env.AWM_HOST || '127.0.0.1');
-      // Fail fast (exit 1) on an invalid AWM_MAX_BODY_BYTES / AWM_RATE_LIMIT / AWM_RATE_WINDOW_MS.
+      // Fail fast (exit 1) on an invalid AWM_MAX_BODY_BYTES / AWM_RATE_LIMIT / AWM_RATE_WINDOW_MS / AWM_TRUST_PROXY / AWM_LOCAL_PEERS.
       const { loadLimits } = await import('./http/limits.js');
       const limits = loadLimits(process.env);
+      const { loadProxyConfig } = await import('./http/client-ip.js');
+      const proxy = loadProxyConfig(process.env);
       const { defaultDbPath } = await import('./db/index.js');
       const { startServer } = await import('./server.js');
       const dbPath = opts.db ?? defaultDbPath();
@@ -169,6 +171,7 @@ program
         ...(opts.push === false ? { push: false } : {}),
         dbPath,
         limits,
+        proxy,
         ...(staleAfterMs === undefined ? {} : { staleAfterMs }),
         ...(archiveAfterDays === undefined ? {} : { archiveAfterDays }),
         ...(opts.token === undefined ? {} : { token: opts.token }),
@@ -724,6 +727,11 @@ withCommon(
     .option('--plugin-dir <dir>', 'AWM plugin directory (default: the installed awm@awm plugin)')
     .option('--claude-bin <path>', 'Claude Code binary (default claude)')
     .option('--gh-bin <path>', 'GitHub CLI binary (default gh)')
+    .option('--sandbox <mode>', 'none (default) or docker: run claude and --setup in a disposable container (env AWM_WORKER_SANDBOX)')
+    .option('--sandbox-image <ref>', 'image of the sandbox container (default awm-worker:local; env AWM_WORKER_SANDBOX_IMAGE)')
+    .option('--sandbox-network <name>', 'docker network of the sandbox container (default: docker bridge; env AWM_WORKER_SANDBOX_NETWORK)')
+    .option('--sandbox-proxy <url>', 'egress proxy for the container, set as HTTP(S)_PROXY (env AWM_WORKER_SANDBOX_PROXY)')
+    .option('--docker-bin <path>', 'docker binary (default docker)')
     .option('--once', 'take one task, run it and exit (0 when it reached in_review, else 1)')
     .option('--dry-run', 'run the checks, print the candidate tasks and exit (writes nothing)')
     .option('--set-review-gate', "turn the project's review gate on if it is off (as a human)")

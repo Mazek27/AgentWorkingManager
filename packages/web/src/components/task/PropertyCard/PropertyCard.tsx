@@ -21,6 +21,8 @@ import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { liveFields, valueOf } from '@/lib/fields/fields';
+import { formatUsd } from '@/lib/tasks/effort';
+import { Tip } from '@/components/ui/Tooltip';
 import { dueLabel, dueState, localToday, shortDate } from '@/lib/tasks/dueDate';
 import { labelOptions } from '@/lib/tasks/labels';
 import { modelMix } from '@/lib/tasks/modelMix';
@@ -223,6 +225,16 @@ export function PropertyCard({
             <span className="font-mono text-[12px]">{formatMinutes(task.actualMinutes)}</span>
             <span className="text-[12px] text-muted">{task.actualSource === 'effort' ? 'measured effort' : 'in progress'}</span>
           </span>
+        </PropertyRow>
+      )}
+
+      {task.effort?.costUsd != null && (
+        <PropertyRow label={label('Cost')}>
+          <Tip content="Estimate from the captured tokens and the price table (cache writes are priced as input)">
+            <span className="font-mono text-[12px]" data-testid="task-cost">
+              {formatUsd(task.effort.costUsd)}
+            </span>
+          </Tip>
         </PropertyRow>
       )}
 
