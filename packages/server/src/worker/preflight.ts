@@ -158,6 +158,12 @@ async function sandboxChecks(opts: WorkerOptions, deps: WorkerDeps, problems: st
       );
     }
   }
+  // The sandbox mounts <root>/.git/objects (the clone's alternates): a linked worktree has a .git file instead.
+  if (!deps.fs.exists(path.join(opts.root, '.git', 'objects'))) {
+    problems.push(
+      `--root ${opts.root} has no .git/objects (a linked worktree or a bare repo?): the docker sandbox needs the main checkout, pass --root <main checkout>`,
+    );
+  }
   if (!deps.env.ANTHROPIC_API_KEY?.trim() && !deps.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) {
     problems.push(
       'the sandbox needs a Claude credential: set ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN (run "claude setup-token")',
