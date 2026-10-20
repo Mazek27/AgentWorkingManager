@@ -121,7 +121,14 @@ It waits until the server is healthy and until the model is pulled. The first ru
 node scripts/deploy.mjs --llm --cpu        # adds deploy/docker-compose.llm-cpu.yml (drops `runtime: nvidia`), skips the nvidia check
 ```
 
-Embedding with bge-m3 on a multi-core CPU is fast enough for a board (the backfill of an existing database takes a few minutes, new documents are embedded as they come). Every later `--llm` run on that host needs `--cpu` too: a plain `--llm` stops at the nvidia runtime check. The board host 192.168.1.20 (GTX 1650, no container toolkit) runs the `llm` service this way since AWM-499; once the toolkit is installed there, a plain `node scripts/deploy.mjs --llm` moves it to the GPU (same volume, no re-download).
+On the CPU one request of 16 long documents can take 20-30 s, close to the default `AWM_EMBED_TIMEOUT_MS` of 30 s: a batch that keeps timing out stalls the backfill (the log alternates `timed out after 30000 ms` and `is back; resuming`). So on a CPU host also set, in the `.env` next to `docker-compose.yml` (passed to the board container), then redeploy the board (`node scripts/deploy.mjs`):
+
+```bash
+AWM_EMBED_TIMEOUT_MS=120000
+AWM_EMBED_BATCH=4
+```
+
+The backfill of an existing board (about 1000 documents) then takes some 15-20 minutes on 16 cores; new documents are embedded as they come. Every later `--llm` run on that host needs `--cpu` too: a plain `--llm` stops at the nvidia runtime check. The board host 192.168.1.20 (GTX 1650, no container toolkit) runs the `llm` service this way since AWM-499; once the toolkit is installed there, a plain `node scripts/deploy.mjs --llm` moves it to the GPU (same volume, no re-download).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
