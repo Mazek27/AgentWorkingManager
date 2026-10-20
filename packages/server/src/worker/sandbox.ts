@@ -4,7 +4,7 @@
  * the container; the worker itself (board API, git worktree handling, preflight) stays on the host.
  *
  * The task checkout is a `git clone --shared` (see `WorkerGit.addClone`), not a worktree: the container owns the
- * clone's `.git`, reads `<root>/.git/objects` (alternates) read-only and has no write access to the host repo.
+ * clone's `.git`, reads the repo's object database (`<git common dir>/objects`, alternates; `--root` may be a linked worktree) read-only and has no write access to the host repo.
  *
  * Secrets never appear in argv: they are passed as `-e NAME` and their values live in the docker CLI's environment
  * (`SandboxCommand.env`). Only an allowlist reaches the container, never the whole host environment.
@@ -58,6 +58,8 @@ export interface SandboxRunInput {
   /** Session variables of the runner (`RUNNER_ENV_KEYS` and `AWM_TOKEN`); ignored for a setup run. */
   runnerEnv?: Record<string, string | undefined>;
   ghToken?: string;
+  /** The host repo's object database (`WorkerGit.objectsDir`), mounted read-only at the same path for the clone's alternates. */
+  gitObjects: string;
   /** Session only: the plugin dir, mounted read-only at the same path. */
   pluginDir?: string;
   /** Command and arguments after the image name. */
@@ -111,7 +113,7 @@ export function gitConfigEnv(): Record<string, string> {
 export function buildDockerRun(input: SandboxRunInput): SandboxCommand {
   const { opts, taskId, hostEnv } = input;
   const name = containerName(taskId, input.attempt, input.n);
-  const objects = path.join(opts.root, '.git', 'objects');
+  const objects = input.gitObjects;
   const args = [
     'run',
     '--rm',
