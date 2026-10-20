@@ -20,6 +20,7 @@ import { startLeaderLease } from './leader.js';
 import { parseMailConfig, redactedSummary } from './mail/config.js';
 import { createMailDispatcher } from './mail/dispatcher.js';
 import { createMailTransport, type MailTransport } from './mail/transport.js';
+import { logger } from './log.js';
 import { createLifecycle } from './lifecycle.js';
 import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
@@ -128,12 +129,14 @@ export interface StartServerOptions {
 export const DEFAULT_DRAIN_DELAY_MS = 0;
 export const DEFAULT_DRAIN_TIMEOUT_MS = 25_000;
 
+const log = logger('server');
+
 /** A duration env var: a whole number of ms >= 0; unset / empty = `fallback`, invalid = `fallback` with a warning. */
 export function msFromEnv(name: string, value: string | undefined, fallback: number): number {
   if (value === undefined || value.trim() === '') return fallback;
   const ms = Number(value);
   if (!Number.isInteger(ms) || ms < 0) {
-    console.warn(`[awm] ignoring ${name}=${value} (not a whole number of ms >= 0); using ${fallback}`);
+    log.warn(`ignoring ${name}=${value} (not a whole number of ms >= 0); using ${fallback}`, { name, value, fallback });
     return fallback;
   }
   return ms;
@@ -176,7 +179,7 @@ function publicUrlFrom(value: string | undefined): string | undefined {
   } catch {
     // fall through
   }
-  console.warn(`[awm] ignoring AWM_PUBLIC_URL / publicUrl (not an http(s) URL): ${value}`);
+  log.warn('ignoring AWM_PUBLIC_URL / publicUrl (not an http(s) URL)', { value });
   return undefined;
 }
 
@@ -187,7 +190,7 @@ export function allowedHostsFromEnv(value: string | undefined): string[] {
     const h = raw.trim().toLowerCase();
     if (!h) continue;
     if (/^[a-z0-9.-]+$/.test(h) && !h.startsWith('.') && !h.endsWith('.')) hosts.push(h);
-    else console.warn(`[awm] ignoring AWM_ALLOWED_HOSTS entry ${JSON.stringify(raw.trim())} (a host name without scheme or port)`);
+    else log.warn('ignoring AWM_ALLOWED_HOSTS entry (a host name without scheme or port)', { entry: raw.trim() });
   }
   return hosts;
 }
@@ -223,7 +226,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const unknown = unknownMigrations(sqlite);
   if (unknown.length > 0) {
     // Rollback to an older image: the newer release's migrations stay applied (CONTRACT "Migrations: expand/contract").
-    console.warn(`[awm] the database has migrations this server version does not know: ${unknown.join(', ')}; running anyway`);
+    log.warn(`the database has migrations this server version does not know: ${unknown.join(', ')}; running anyway`, { migrations: unknown });
   }
   const bus = new EventBus();
   const lifecycle = createLifecycle();
@@ -272,7 +275,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       // Signed-in users' subscriptions get what the notification router sends them (CONTRACT "Web Push").
       services.notifications.registerChannel(pushChannelAdapter(pushSender, services.notifications.afterCommit));
     } catch (err) {
-      console.error('[awm] Web Push is off: could not load or create the VAPID keys', err);
+      log.error('Web Push is off: could not load or create the VAPID keys', { err });
     }
   }
   const dispatcher = opts.webhooks === false ? undefined : createWebhookDispatcher(services.webhooks, bus, { policy });
@@ -368,7 +371,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       startEmbeddingsWorker(services.embeddings, bus, opts.quiet ? { log: () => {}, warn: () => {} } : {}),
       startMaintenance(sqlite, {
         everyMs: maintenanceEveryMs,
-        ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : console.error(message)) } : {}),
+        ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : log.error(message)) } : {}),
       }),
       startScheduler(
         [
@@ -402,17 +405,17 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     ...(opts.leaderLease?.ttlMs === undefined ? {} : { ttlMs: opts.leaderLease.ttlMs }),
     ...(opts.leaderLease?.renewMs === undefined ? {} : { renewMs: opts.leaderLease.renewMs }),
     onAcquire() {
-      if (started && !opts.quiet) console.log('[awm] leader lease acquired: running the background loops');
+      if (started && !opts.quiet) log.info('leader lease acquired: running the background loops');
       startLoops();
     },
     onLose() {
-      if (!lifecycle.isDraining() && !opts.quiet) console.log('[awm] leader lease lost: background loops stopped');
+      if (!lifecycle.isDraining() && !opts.quiet) log.info('leader lease lost: background loops stopped');
       stopLoops();
     },
   });
   started = true;
   app.metrics.setLeader(() => lease.isLeader());
-  if (!lease.isLeader() && !opts.quiet) console.log('[awm] another instance holds the leader lease: background loops wait for it');
+  if (!lease.isLeader() && !opts.quiet) log.info('another instance holds the leader lease: background loops wait for it');
   dispatcher?.start();
   pushSender?.start();
   mailDispatcher?.start();
@@ -440,7 +443,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       process.off('SIGTERM', onSignal);
       lifecycle.startDraining();
       lease.release(); // stops the loops; the other instance takes them over on its next renew
-      if (!opts.quiet) console.log(`[awm] draining: /api/health answers 503; closing the listener in ${drainDelayMs} ms`);
+      if (!opts.quiet) log.info('draining: /api/health answers 503; closing the listener', { drainDelayMs });
       if (drainDelayMs > 0) await new Promise((r) => setTimeout(r, drainDelayMs));
       const listenerClosed = new Promise<void>((resolve) => httpServer.close(() => resolve()));
       lifecycle.stop(); // ends wait_for_answer long polls
@@ -454,18 +457,15 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       httpServer.closeAllConnections();
       await listenerClosed;
       app.ws.hub.dispose();
-      await mcp.close().catch((err) => console.error('[awm] mcp close failed', err));
-      await dispatcher?.stop().catch((err) => console.error('[awm] webhook dispatcher stop failed', err));
-      await pushSender?.stop().catch((err) => console.error('[awm] push sender stop failed', err));
-      await mailDispatcher?.stop().catch((err) => console.error('[awm] mail dispatcher stop failed', err));
+      await mcp.close().catch((err) => log.error('mcp close failed', { err }));
+      await dispatcher?.stop().catch((err) => log.error('webhook dispatcher stop failed', { err }));
+      await pushSender?.stop().catch((err) => log.error('push sender stop failed', { err }));
+      await mailDispatcher?.stop().catch((err) => log.error('mail dispatcher stop failed', { err }));
       stopLoops();
       sqlite.close();
       if (!opts.quiet) {
-        console.log(
-          finished
-            ? `[awm] drained (${pending} in-flight request(s) finished, ${sockets} WebSocket(s) closed)`
-            : `[awm] drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut, ${sockets} WebSocket(s) closed`,
-        );
+        if (finished) log.info(`drained (${pending} in-flight request(s) finished, ${sockets} WebSocket(s) closed)`, { pending, sockets });
+        else log.warn(`drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut, ${sockets} WebSocket(s) closed`, { drainTimeoutMs, cut, sockets });
       }
     })();
     return closing;
@@ -483,19 +483,19 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   }
 
   if (!opts.quiet) {
-    console.log(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`);
-    for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? console.warn : console.log)(line);
-    console.log(limitsLogLine(limits));
+    log.info(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`, { url, db: dbPath });
+    for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? log.warn(line) : log.info(line));
+    log.info(limitsLogLine(limits));
     const proxyLines = proxyLogLines(proxy);
-    for (const line of proxyLines.lines) console.log(line);
-    for (const line of proxyLines.warnings) console.warn(line);
-    console.log(pushSender ? 'push: Web Push on (VAPID keys loaded)' : 'push: Web Push off');
-    console.log(mailConfig ? `mail: SMTP on (${redactedSummary(mailConfig)}, from ${mailConfig.from})` : 'mail: off');
+    for (const line of proxyLines.lines) log.info(line);
+    for (const line of proxyLines.warnings) log.warn(line);
+    log.info(pushSender ? 'push: Web Push on (VAPID keys loaded)' : 'push: Web Push off');
+    log.info(mailConfig ? `mail: SMTP on (${redactedSummary(mailConfig)}, from ${mailConfig.from})` : 'mail: off');
   }
   // Checks the SMTP connection and login in the background: a failure only warns (mail stays on, sends retry).
   if (mailTransport && mailConfig && !opts.quiet) {
     mailTransport.verify().catch((err: unknown) =>
-      console.warn(`[awm] mail: SMTP check of ${redactedSummary(mailConfig)} failed: ${err instanceof Error ? err.message : String(err)}`),
+      log.warn(`mail: SMTP check of ${redactedSummary(mailConfig)} failed`, { err }),
     );
   }
   return { port, url, authSource: auth.source, close };

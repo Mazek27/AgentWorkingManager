@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import * as sqliteVec from 'sqlite-vec';
+import { logger } from '../log.js';
 
 // sqlite-vec (`vec0` virtual tables) for semantic search over `search_docs` (CONTRACT "Search").
 //
@@ -26,7 +27,7 @@ let warned = false;
 function warnOnce(msg: string): void {
   if (warned) return;
   warned = true;
-  console.warn(msg);
+  logger('embeddings').warn(msg);
 }
 
 /** True when `AWM_EMBED` switches embeddings off (`off`, `0`, `false`). */

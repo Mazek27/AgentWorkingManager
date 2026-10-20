@@ -2,6 +2,7 @@ import type { MailDelivery, MailNotificationItem, ProjectDigest } from '@awm/sha
 import type { MailAttemptResult, MailJob, MailService } from '../services/index.js';
 import { renderDigestMail, renderMessageMail, renderNotificationMail, renderTestMail, type MailContext } from './templates.js';
 import { isPermanentMailError, type MailMessage, type MailTransport } from './transport.js';
+import { logger } from '../log.js';
 
 export const MAIL_DISPATCH_MAX_IDLE_MS = 30_000;
 /** Longer than the transport's worst case (connect + greeting + socket timeouts of 15 s each). */
@@ -23,7 +24,7 @@ export interface MailDispatcherOptions {
   leaseMs?: number;
   /** Clock in ms (tests). */
   now?: () => number;
-  /** Error sink (default console.error). */
+  /** Error sink (default logger). */
   onError?: (err: unknown) => void;
 }
 
@@ -70,7 +71,7 @@ export function createMailDispatcher(
   const concurrency = opts.concurrency ?? 2;
   const leaseMs = opts.leaseMs ?? MAIL_LEASE_MS;
   const clock = opts.now ?? Date.now;
-  const onError = opts.onError ?? ((err: unknown) => console.error('[awm] mail dispatcher', err));
+  const onError = opts.onError ?? ((err: unknown) => logger('mail').error('mail dispatcher failed', { err }));
 
   let running = false;
   /** Set once `stop()` gave up waiting: late results are dropped (the DB may be closed). */
