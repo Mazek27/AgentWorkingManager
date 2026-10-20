@@ -113,7 +113,9 @@ describe('findDuplicates', () => {
     }));
     const start = performance.now();
     const r = findDuplicates(items, 0.8, 1000);
-    expect(performance.now() - start).toBeLessThan(1000);
+    // A guard against a quadratic blow-up, not a benchmark: unloaded this takes well under 1 s, but under a CPU hog
+    // (load ~50, AWM-536) it took 2.5-3.1 s and failed a 1 s budget every time.
+    expect(performance.now() - start).toBeLessThan(10_000);
     expect(Array.isArray(r)).toBe(true);
   });
 });
