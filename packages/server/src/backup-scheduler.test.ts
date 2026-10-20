@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createBackupCopy } from './backup-copy.js';
 import {
   applyRetention,
   BACKUP_DUE_NAME,
@@ -24,7 +25,6 @@ import {
   runBackup,
   startBackupScheduler,
 } from './backup-scheduler.js';
-import { createBackupCopy } from './backup-copy.js';
 import { openDb } from './db/index.js';
 import { claimDueAt, seedDueAt } from './leader.js';
 import { startServer } from './server.js';
