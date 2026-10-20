@@ -2,8 +2,10 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import Database from 'better-sqlite3';
+import { applyRetention, parseBackupEnv } from '../backup-scheduler.js';
 import {
   backupDb,
+  backupDir,
   defaultBackupPath,
   inspectBackup,
   isServerRunning,
@@ -74,6 +76,38 @@ export async function runBackupCommand(opts: BackupCommandOptions, io: BackupIo)
     } finally {
       sqlite.close();
     }
+    return 0;
+  } catch (err) {
+    io.err(err instanceof Error ? err.message : String(err));
+    return 1;
+  }
+}
+
+export interface BackupPruneCommandOptions {
+  /** Directory to prune (default `AWM_BACKUP_DIR`, else `<db dir>/backups`). */
+  dir?: string;
+  dbPath: string;
+  /** Environment for `AWM_BACKUP_KEEP` / `AWM_BACKUP_MAX_AGE_DAYS` (default `process.env`). */
+  env?: NodeJS.ProcessEnv;
+  now?: Date;
+}
+
+/**
+ * `awm backup-prune`: the retention of the scheduled backup (`applyRetention` with `AWM_BACKUP_KEEP` /
+ * `AWM_BACKUP_MAX_AGE_DAYS`) on the backup directory, run by `scripts/deploy.mjs` after its own backup.
+ * Never touches the database. Returns the exit code (0 ok, 1 error).
+ */
+export function runBackupPruneCommand(opts: BackupPruneCommandOptions, io: BackupIo): number {
+  try {
+    const env = opts.env ?? process.env;
+    const dir = resolve(opts.dir ?? backupDir(opts.dbPath, env));
+    const { keep, maxAgeDays } = parseBackupEnv(env, (m) => io.err(m));
+    const pruned = applyRetention(dir, { keep, maxAgeDays }, (opts.now ?? new Date()).getTime());
+    io.out(
+      pruned.length
+        ? `Pruned ${plural(pruned.length, 'backup')} in ${dir} (keep ${keep}, max age ${maxAgeDays} days): ${pruned.join(', ')}`
+        : `Nothing to prune in ${dir} (keep ${keep}, max age ${maxAgeDays} days).`,
+    );
     return 0;
   } catch (err) {
     io.err(err instanceof Error ? err.message : String(err));
