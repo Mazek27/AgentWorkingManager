@@ -175,6 +175,23 @@ describe('createGit (real git, temp repo + bare origin)', () => {
     expect(await git.listWorkerDirs(root)).not.toContain(wt);
   });
 
+  it('objectsDir: the common object database for a main checkout and a linked worktree; null outside a repo', async () => {
+    const objects = path.join(root, '.git', 'objects');
+    expect(await git.objectsDir(root)).toBe(objects);
+    expect(await git.objectsDir(tmp)).toBeNull();
+    const linked = path.join(tmp, 'linked-wt');
+    await sh(root, 'worktree', 'add', '--quiet', '--detach', linked, 'main');
+    expect(await git.objectsDir(linked)).toBe(objects);
+    // addClone from a linked worktree borrows the common objects through alternates
+    const wt = path.join(tmp, 'clone-from-linked');
+    await git.addClone(linked, wt, 'awm/from-linked', 'main');
+    expect(readFileSync(path.join(wt, '.git', 'objects', 'info', 'alternates'), 'utf8')).toContain(objects);
+    expect(await sh(wt, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('awm/from-linked');
+    expect(await git.aheadCount(wt, 'main')).toBe(0);
+    await git.removeClone(linked, wt);
+    await sh(root, 'worktree', 'remove', '--force', linked);
+  });
+
   it('replaces an existing worktree at the same path (next attempt) and removes it', async () => {
     const wt = worktreePath(root, 'task2');
     await git.addWorktree(root, wt, 'awm/task2', 'main');

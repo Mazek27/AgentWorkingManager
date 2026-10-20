@@ -48,6 +48,7 @@ function input(over: Partial<SandboxRunInput> = {}): SandboxRunInput {
       AWM_TOKEN: 'awm-token-secret',
     },
     ghToken: 'ghp_secret',
+    gitObjects: `${ROOT}/.git/objects`,
     pluginDir: '/plugins/awm',
     command: ['claude', '-p', 'hello'],
     kind: 'session',

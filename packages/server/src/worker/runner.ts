@@ -304,6 +304,10 @@ class Attempt {
     }
   }
 
+  private gitObjects(): string {
+    return this.ctx.gitObjects ?? path.join(this.ctx.opts.root, '.git', 'objects');
+  }
+
   /** Commits ahead of `origin/<base>`: on the host, or (docker) in a throwaway container: the host never runs git in the clone. */
   private async aheadCount(): Promise<number> {
     const { opts } = this.ctx;
@@ -316,6 +320,7 @@ class Attempt {
       worktree: this.wt,
       ...sandboxIds(this.deps),
       sandboxDir: this.sbDir,
+      gitObjects: this.gitObjects(),
       hostEnv: this.deps.env,
       command: ['git', 'rev-list', '--count', `origin/${opts.base}..HEAD`],
       kind: 'ahead',
@@ -346,6 +351,7 @@ class Attempt {
       worktree: this.wt,
       ...sandboxIds(this.deps),
       sandboxDir: this.sbDir,
+      gitObjects: this.gitObjects(),
       hostEnv: this.deps.env,
       ghToken: this.ctx.ghToken,
       command: ['sh', '-c', setup],
@@ -512,6 +518,7 @@ class Attempt {
         worktree: this.wt,
         ...sandboxIds(deps),
         sandboxDir: this.sbDir,
+        gitObjects: this.gitObjects(),
         hostEnv: deps.env,
         runnerEnv: env,
         ghToken: this.ctx.ghToken,
