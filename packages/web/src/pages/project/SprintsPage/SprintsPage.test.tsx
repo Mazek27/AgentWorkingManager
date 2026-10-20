@@ -72,7 +72,7 @@ const task = (id: string, title: string, over: Partial<TaskWithCounts> = {}): Ta
   ({
     id,
     projectId: 'p1',
-    key: 'AWM-' + id,
+    key: `AWM-${id}`,
     title,
     status: 'todo',
     priority: 'p2',

@@ -81,7 +81,7 @@ describe('buildDockerRun (session)', () => {
 
   it('mounts the worktree, .git/objects read-only, HOME and the read-only plugin at identical paths; no config / hooks / .git mounts', () => {
     const { args } = buildDockerRun(input());
-    const mounts = args.filter((a, i) => args[i - 1] === '-v');
+    const mounts = args.filter((_a, i) => args[i - 1] === '-v');
     expect(mounts).toEqual([
       `${WT}:${WT}`,
       `${ROOT}/.git/objects:${ROOT}/.git/objects:ro`,
@@ -204,7 +204,7 @@ describe('buildDockerRun (ahead check)', () => {
     expect(name).toBe('awm-worker-T1-2-4');
     expect(args[args.indexOf('--network') + 1]).toBe('none');
     expect(args.filter((a) => a === '--network')).toHaveLength(1);
-    expect(args.filter((a, i) => args[i - 1] === '-v')).toEqual([
+    expect(args.filter((_a, i) => args[i - 1] === '-v')).toEqual([
       `${WT}:${WT}:ro`,
       `${ROOT}/.git/objects:${ROOT}/.git/objects:ro`,
     ]);

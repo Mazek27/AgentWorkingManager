@@ -1,5 +1,5 @@
 import type { SavedView, ViewTab } from '@awm/shared';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useDeleteView, useUpdateView, useViews } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';

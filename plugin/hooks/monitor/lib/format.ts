@@ -55,7 +55,7 @@ export function clip(text: string, width: number): string {
   const chars = Array.from(text);
   if (chars.length <= w) return text;
   if (w === 0) return '';
-  return chars.slice(0, w - 1).join('') + '…';
+  return `${chars.slice(0, w - 1).join('')}…`;
 }
 
 /** Clip, then pad with spaces to exactly `width` columns. */

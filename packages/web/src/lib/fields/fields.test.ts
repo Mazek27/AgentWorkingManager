@@ -2,13 +2,13 @@ import type { CustomField } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import {
   fieldsFor,
+  fieldValueOf,
   fieldValueText,
   formatFieldDate,
   isEmptyValue,
   liveFields,
   missingRequired,
   pickedOptions,
-  valueOf,
 } from './fields';
 
 const ts = '2026-10-08T00:00:00.000Z';
@@ -23,7 +23,7 @@ const base = {
   updatedAt: ts,
 };
 
-export const severity: CustomField = {
+const severity: CustomField = {
   ...base,
   id: 'f1',
   name: 'Severity',
@@ -110,12 +110,12 @@ describe('fieldValueText', () => {
   });
 });
 
-describe('pickedOptions / valueOf', () => {
+describe('pickedOptions / fieldValueOf', () => {
   it('keeps option order and drops unknown ids', () => {
     expect(pickedOptions(tags, ['a2', 'a1', 'zz']).map((o) => o.name)).toEqual(['api', 'ui']);
-    expect(valueOf({ f5: false }, flag)).toBe(false);
-    expect(valueOf({ f1: '' }, severity)).toBeNull();
-    expect(valueOf(undefined, severity)).toBeNull();
+    expect(fieldValueOf({ f5: false }, flag)).toBe(false);
+    expect(fieldValueOf({ f1: '' }, severity)).toBeNull();
+    expect(fieldValueOf(undefined, severity)).toBeNull();
   });
 });
 

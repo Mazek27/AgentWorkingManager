@@ -603,7 +603,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
       expect(res.isError, name).toBe(true);
       expect(res.content[0], name).toMatchObject({
-        text: expect.stringContaining('is waiting on: #' + a.id + " 'A' (todo)"),
+        text: expect.stringContaining(`is waiting on: #${a.id} 'A' (todo)`),
       });
     }
     const unknown = (await client.callTool({
@@ -1062,7 +1062,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       });
       const task = await call<TaskDetail>('create_task', {
         projectId: reg.projectId,
-        title: 'Q task ' + name,
+        title: `Q task ${name}`,
         subtasks: ['step'],
         agentId: reg.agentId,
       });
@@ -1157,8 +1157,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const cancelled = await ask('withdrawn');
       await call<QResult>('cancel_question', { questionId: cancelled.questionId, agentId });
       for (let i = 0; i < 12; i++) {
-        const q = await ask('q' + i);
-        if (i < 10) services.questions.answer(q.questionId, { answer: 'a' + i });
+        const q = await ask(`q${i}`);
+        if (i < 10) services.questions.answer(q.questionId, { answer: `a${i}` });
       }
       const detail = await call<TaskDetail>('get_task', { taskId: task.id, agentId });
       expect(detail.openQuestions).toBe(2);

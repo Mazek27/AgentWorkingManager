@@ -65,7 +65,7 @@ export function renderNotificationMail(
     return [it.title, it.body, meta, link].filter((x): x is string => !!x).join('\n');
   });
   if (more > 0) textParts.push(`+${more} more`);
-  const text = textParts.join('\n\n') + '\n' + footerText(ctx);
+  const text = `${textParts.join('\n\n')}\n${footerText(ctx)}`;
 
   const rows = shown
     .map((it) => {
@@ -120,7 +120,7 @@ function htmlSection<T>(
 
 export function renderDigestMail(d: ProjectDigest, ctx: MailContext): { subject: string; text: string; html: string } {
   const subject = subjectLine(`AWM: ${d.project.name} digest`);
-  const text = renderDigestMarkdown(d) + '\n' + footerText(ctx);
+  const text = `${renderDigestMarkdown(d)}\n${footerText(ctx)}`;
   const count = (st: string) => (d.statusCounts as Record<string, number | undefined>)[st] ?? 0;
   const board = Object.keys(STATUS_LABEL)
     .filter((st) => st !== 'in_review' || count(st) > 0)
@@ -223,7 +223,7 @@ export function renderTestMail(ctx: MailContext, toEmail: string): { subject: st
   const line = `This is a test mail from AWM (${base(ctx)}). Email notifications for ${toEmail} are working.`;
   return {
     subject: 'AWM: test mail',
-    text: line + '\n' + footerText(ctx),
+    text: `${line}\n${footerText(ctx)}`,
     html: shell(ctx, 'Test mail', `<p style="margin:0">${e(line)}</p>`),
   };
 }

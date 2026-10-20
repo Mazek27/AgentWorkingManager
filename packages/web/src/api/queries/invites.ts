@@ -12,7 +12,7 @@ import { keys } from '@/api/keys';
 import { useServerFeatures } from '@/api/queries/meta';
 import { SHORT_STALE_MS } from '@/api/staleTime';
 
-const invitePath = (token: string) => '/api/invites/' + encodeURIComponent(token);
+const invitePath = (token: string) => `/api/invites/${encodeURIComponent(token)}`;
 
 /** Public preview of an invite link (`GET /api/invites/:token`, no credentials); an unknown token fails with 404. */
 export function useInvitePreview(token: string) {
@@ -28,7 +28,7 @@ export function useInvitePreview(token: string) {
 export function useAcceptInvite(token: string) {
   return useMutation({
     mutationFn: (input: AcceptInviteInput) =>
-      apiFetch<AcceptInviteResult>(invitePath(token) + '/accept', { method: 'POST', ...jsonBody(input) }),
+      apiFetch<AcceptInviteResult>(`${invitePath(token)}/accept`, { method: 'POST', ...jsonBody(input) }),
   });
 }
 

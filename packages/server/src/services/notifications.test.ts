@@ -179,7 +179,7 @@ describe('notification router: resolution', () => {
 
 describe('notification router: mentions', () => {
   it('a mention notifies only the mentioned users (direct), not watchers, all-scope subscribers or the author', () => {
-    const { project, ola, bo, task, actor } = setup();
+    const { project, ola, bo, task } = setup();
     const eve = asUser(svc.users.create({ name: 'Eve', role: 'member' }).user);
     runAsUser(bo, () => svc.watchers.watch(task.id));
     runAsUser(eve, () =>

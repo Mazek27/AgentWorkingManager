@@ -104,7 +104,7 @@ async function run(argv) {
     const body = { step, sha, base: base.ref, dirty, mode: gates.mode, results, commands: gateCommands(gates) };
     if (Object.keys(outputs).length > 0) body.outputs = outputs;
     try {
-      await api('/api/tasks/' + encodeURIComponent(args.task) + '/gate-check', {
+      await api(`/api/tasks/${encodeURIComponent(args.task)}/gate-check`, {
         method: 'POST',
         body,
         headers: agentHeaders(agentId),

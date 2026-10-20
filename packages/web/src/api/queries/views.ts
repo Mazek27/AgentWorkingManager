@@ -8,7 +8,7 @@ import { invalidateViews } from '@/api/queries/invalidation';
 export function useViews(projectId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: keys.views(projectId),
-    queryFn: () => apiFetch<SavedView[]>('/api/projects/' + encodeURIComponent(projectId) + '/views'),
+    queryFn: () => apiFetch<SavedView[]>(`/api/projects/${encodeURIComponent(projectId)}/views`),
     enabled: enabled && projectId !== '',
   });
 }
@@ -18,7 +18,7 @@ export function useCreateView(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateViewInput) =>
-      apiFetch<SavedView>('/api/projects/' + encodeURIComponent(projectId) + '/views', {
+      apiFetch<SavedView>(`/api/projects/${encodeURIComponent(projectId)}/views`, {
         method: 'POST',
         ...jsonBody(input),
       }),

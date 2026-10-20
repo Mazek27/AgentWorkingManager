@@ -208,7 +208,7 @@ describe('taskFilters: custom fields', () => {
     expect(toApiQuery(f)).toEqual({ fields: f.fields });
     expect(toPageFilter(f).fields).toEqual(f.fields);
     expect(taskFilterQueryString(toApiQuery(f))).toBe(
-      '?fields=' + encodeURIComponent('f1:o1,o2;f2:true;f3:1..5;f4:none'),
+      `?fields=${encodeURIComponent('f1:o1,o2;f2:true;f3:1..5;f4:none')}`,
     );
     expect(hasActiveFilters(f)).toBe(true);
   });
@@ -223,7 +223,7 @@ describe('taskFilters: custom fields', () => {
   });
 
   it('Clear filters drops the clauses', () => {
-    const next = applyFilterPatch(new URLSearchParams(url + '&archived=1'), clearFiltersPatch());
+    const next = applyFilterPatch(new URLSearchParams(`${url}&archived=1`), clearFiltersPatch());
     expect(next.toString()).toBe('archived=1');
   });
 });

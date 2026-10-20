@@ -51,20 +51,20 @@ describe('QuestionListRow', () => {
   it('line 1 says asked <age>; line 3 has the mono task key before the title and the project', () => {
     const html = render('live');
     expect(html).toContain('asked');
-    expect(html).toMatch(/font-mono[^>]*>AWM-12<[^]*Import labels/);
+    expect(html).toMatch(/font-mono[^>]*>AWM-12<[\s\S]*Import labels/);
     expect(html).toContain('AWM');
     expect(html).toContain('text-[13.5px]');
   });
 
   it('idle asker: amber Alert chip with the pause icon', () => {
     const html = render('idle');
-    expect(html).toMatch(/bg-amber-chip[^"]*font-semibold[^>]*><svg[^]*?<\/svg>agent idle</);
+    expect(html).toMatch(/bg-amber-chip[^"]*font-semibold[^>]*><svg[\s\S]*?<\/svg>agent idle</);
     expect(html).not.toContain('answer may be moot');
   });
 
   it('stale asker: red Alert chip with the dashed-circle icon and the Meta "answer may be moot"', () => {
     const html = render('stale');
-    expect(html).toMatch(/bg-red-bg[^"]*font-semibold[^>]*><svg[^]*?<\/svg>agent stale</);
+    expect(html).toMatch(/bg-red-bg[^"]*font-semibold[^>]*><svg[\s\S]*?<\/svg>agent stale</);
     expect(html).toContain('answer may be moot');
   });
 

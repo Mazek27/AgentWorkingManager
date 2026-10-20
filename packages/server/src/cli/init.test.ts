@@ -259,6 +259,7 @@ describe('runInit', () => {
 describe('runInit token header', () => {
   const TOKEN = 'init-token-0123456789';
   const mcpJson = async () =>
+    // biome-ignore lint/suspicious/noExplicitAny: test reads arbitrary server entries
     JSON.parse(await readFile(path.join(dir, '.mcp.json'), 'utf8')) as { mcpServers: Record<string, any> };
 
   it('init --token writes literal Authorization header (and warns)', async () => {

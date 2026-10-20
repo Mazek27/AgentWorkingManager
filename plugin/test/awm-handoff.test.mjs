@@ -114,7 +114,7 @@ describe('buildHandoffDraft', () => {
     const hint = buildHandoffDraft(input({ commits })).draft.changedHint;
     expect(hint.length).toBe(500);
     expect(hint.endsWith('…')).toBe(true);
-    expect(hint.startsWith('a'.repeat(400) + '; ')).toBe(true);
+    expect(hint.startsWith(`${'a'.repeat(400)}; `)).toBe(true);
   });
 
   it('openSubtasks: todo/in_progress/blocked in board order with the first note line (<=160 chars); done ones are left out', () => {

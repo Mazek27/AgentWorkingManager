@@ -30,7 +30,7 @@ describe('ProjectHeader (responsive, V18 mobile board)', () => {
     const html = renderStatic(<ProjectHeader project={project} agents={[agent]} showActions onNewTask={() => {}} />);
     expect(html).toMatch(/<div class="[^"]*\bmax-md:hidden\b[^"]*" aria-label="Agents">/);
     expect(html).toContain('New task');
-    expect(html).not.toMatch(/New task[^]*max-md:hidden/);
+    expect(html).not.toMatch(/New task[\s\S]*max-md:hidden/);
   });
 
   it('keeps the presence pill on one line: two names, the rest as +N with a tooltip', () => {

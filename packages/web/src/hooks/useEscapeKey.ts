@@ -13,6 +13,7 @@ function inTextField(target: EventTarget | null): boolean {
  * while an overlay is open (it handles Esc itself) and while typing in a field. `onEscape` returns `false` when it
  * had nothing to cancel, and the key then keeps its default behaviour; the latest handler is used on every press.
  */
+// biome-ignore lint/suspicious/noConfusingVoidType: `false` means "nothing to cancel", `void` means handled
 export function useEscapeKey(onEscape: () => void | false): void {
   const latest = useRef(onEscape);
   latest.current = onEscape;

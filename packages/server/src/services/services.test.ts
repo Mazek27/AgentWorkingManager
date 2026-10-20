@@ -1823,7 +1823,7 @@ describe('questions', () => {
     );
     const done = svc.tasks.create({ projectId: project.id, title: 'D', status: 'done' });
     expect(() => svc.questions.ask(done.id, { question: 'q' }, actor)).toThrow(ConflictError);
-    for (let i = 0; i < 5; i++) svc.questions.ask(task.id, { question: 'q' + i }, actor);
+    for (let i = 0; i < 5; i++) svc.questions.ask(task.id, { question: `q${i}` }, actor);
     expect(() => svc.questions.ask(task.id, { question: 'one too many' }, actor)).toThrow(/5 open questions/);
   });
 
@@ -3673,6 +3673,7 @@ describe('definition of done', () => {
     const t = svc.tasks.create({ projectId: p.id, title: 'x' });
     svc.tasks.update(t.id, { status: 'done', dodConfirmed: [id] });
     expect(svc.tasks.update(t.id, { status: 'in_progress' }).dodCheck).toBeNull();
+    // biome-ignore lint/suspicious/noNonNullAssertedOptionalChain: test; a missing dodCheck must fail the assertion
     expect(svc.tasks.update(t.id, { status: 'done' }).dodCheck?.items[0]!.confirmed).toBe(false);
     expect(dodActivity(t.id).map(([, payload]) => payload)).toEqual([
       { from: 'todo', to: 'done', dod: { confirmed: 1, total: 1 } },

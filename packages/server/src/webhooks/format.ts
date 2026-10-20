@@ -16,13 +16,13 @@ export const NTFY_DIGEST_MAX = 3500;
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /**
- * Cuts `raw` (to `max` after `escape`) before escaping, so the cut never lands inside an escaped entity such as
+ * Cuts `raw` (to `max` after `escapeText`) before escaping, so the cut never lands inside an escaped entity such as
  * `&amp;`; the escaped result is at most `max` characters.
  */
-export function clipEscaped(raw: string, escape: (text: string) => string, max: number): string {
+export function clipEscaped(raw: string, escapeText: (text: string) => string, max: number): string {
   let keep = Math.min(raw.length, max);
   for (;;) {
-    const out = escape(clip(raw, keep));
+    const out = escapeText(clip(raw, keep));
     if (out.length <= max || keep <= 1) return out;
     keep -= Math.max(1, out.length - max);
   }

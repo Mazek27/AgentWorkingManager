@@ -328,7 +328,7 @@ describe('laneState', () => {
 
 describe('sessionParts / partLabel', () => {
   const seg = (taskId: string | null, a: number, b: number) => ({ taskId, start: iso(a), end: iso(b), eventCount: 3 });
-  const keys = new Map([['t1', 'AWM-277']]);
+  const _keys = new Map([['t1', 'AWM-277']]);
   it('splits a session with 2+ segments (the last one inherits open), else nothing', () => {
     expect(sessionParts({ open: true })).toEqual([]);
     expect(sessionParts({ open: true, segments: [seg('t1', local(12), local(13))] })).toEqual([]);

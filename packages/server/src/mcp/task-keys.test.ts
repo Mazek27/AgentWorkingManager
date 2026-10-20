@@ -65,6 +65,7 @@ describe('MCP task keys', () => {
     expect(JSON.stringify(missing.content)).toContain('AWM-9');
     const { tools } = await client.listTools();
     const getTask = tools.find((t) => t.name === 'get_task')!;
+    // biome-ignore lint/correctness/noUnsafeOptionalChaining: test; throws (fails) if the schema is missing
     expect((getTask.inputSchema.properties?.taskId as { description?: string }).description).toContain('AWM-12');
   });
 });

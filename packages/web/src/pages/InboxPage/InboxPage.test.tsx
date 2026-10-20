@@ -170,10 +170,10 @@ describe('InboxPage', () => {
   it('header: purple count chip and the caption; the detail header has the question chip and waiting time', () => {
     const qc = seeded([question('old', iso(60 * 60_000)), question('new', iso(4 * 60_000))]);
     const html = render(qc, '/inbox?question=new');
-    expect(html).toMatch(/bg-purple-chip[^"]*font-semibold[^>]*><svg[^]*?<\/svg>2</);
+    expect(html).toMatch(/bg-purple-chip[^"]*font-semibold[^>]*><svg[\s\S]*?<\/svg>2</);
     expect(html).toContain('2 questions');
     expect(html).not.toContain('notifications');
-    expect(html).toMatch(/<svg[^]*?<\/svg>question<\/span>/);
+    expect(html).toMatch(/<svg[\s\S]*?<\/svg>question<\/span>/);
     expect(html).toContain('waiting <time');
     signIn(qc);
     expect(render(qc, '/inbox?question=new')).toContain('2 questions · 0 notifications');
@@ -188,7 +188,7 @@ describe('InboxPage', () => {
     });
     const qc = seeded([], [done]);
     const html = render(qc, '/inbox?tab=answered&question=done');
-    expect(html).toMatch(/bg-green-chip[^"]*font-semibold[^>]*><svg[^]*?<\/svg>answered</);
+    expect(html).toMatch(/bg-green-chip[^"]*font-semibold[^>]*><svg[\s\S]*?<\/svg>answered</);
     expect(html).toContain('by Ola');
     const gone = seeded([], [question('gone', iso(60 * 60_000), { status: 'cancelled', answeredAt: iso(5 * 60_000) })]);
     expect(render(gone, '/inbox?tab=answered&question=gone')).toContain('cancelled by agent');

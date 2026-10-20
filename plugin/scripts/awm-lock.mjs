@@ -409,7 +409,6 @@ async function leaseAcquire(args, agent) {
   process.on('SIGINT', abort);
   process.on('SIGTERM', abort);
   try {
-    let last = null;
     for (;;) {
       const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       const timeoutSec = Math.min(LEASE_POLL_MAX_SEC, left);
@@ -425,7 +424,6 @@ async function leaseAcquire(args, agent) {
           timeoutMs: (timeoutSec + 15) * 1000,
         }),
       );
-      last = r;
       if (r.acquired) {
         acquiredAt = r;
         queued = false;

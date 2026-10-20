@@ -201,7 +201,7 @@ async function apply(argv) {
   }
 
   const headers = agentHeaders(agentId);
-  const taskPath = '/api/tasks/' + encodeURIComponent(args.task);
+  const taskPath = `/api/tasks/${encodeURIComponent(args.task)}`;
   const post = (path, body) => api(taskPath + path, { method: 'POST', body, headers, timeoutMs: 10000 });
 
   const task = await fetchTask(args.task);

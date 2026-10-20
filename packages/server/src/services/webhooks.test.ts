@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetLogger } from '../log.js';
 import { captureLogs } from '../testing/log-capture.js';
 

@@ -17,7 +17,7 @@ export function useMailStatus(enabled = true) {
 export function useMailDeliveries(status?: MailDeliveryStatus, enabled = true) {
   return useQuery({
     queryKey: keys.mailDeliveries(status),
-    queryFn: () => apiFetch<MailDeliveriesPage>('/api/mail/deliveries' + (status ? `?status=${status}` : '')),
+    queryFn: () => apiFetch<MailDeliveriesPage>(`/api/mail/deliveries${status ? `?status=${status}` : ''}`),
     enabled,
     refetchInterval: enabled ? 10_000 : false,
   });
@@ -28,7 +28,7 @@ export function useRetryMailDelivery() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
-      apiFetch<MailDelivery>('/api/mail/deliveries/' + encodeURIComponent(id) + '/retry', { method: 'POST' }),
+      apiFetch<MailDelivery>(`/api/mail/deliveries/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.mail() }),
   });
 }

@@ -77,7 +77,7 @@ describe('findDuplicates', () => {
       0.8,
       1000,
     );
-    expect(r.map((p) => p.taskId + ':' + p.otherTaskId)).toEqual(['b:a', 'd:c']);
+    expect(r.map((p) => `${p.taskId}:${p.otherTaskId}`)).toEqual(['b:a', 'd:c']);
     expect(r.every((p) => p.score >= 0.8)).toBe(true);
   });
 

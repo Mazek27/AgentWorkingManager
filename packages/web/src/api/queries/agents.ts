@@ -51,7 +51,7 @@ export function usePauseAgent() {
   const invalidate = useInvalidateAgentControl();
   return useMutation({
     mutationFn: ({ id, paused, reason }: { id: string; paused: boolean; reason?: string | null }) =>
-      apiFetch<Agent>('/api/agents/' + encodeURIComponent(id), {
+      apiFetch<Agent>(`/api/agents/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         ...jsonBody(paused ? { paused, reason: reason?.trim() || null } : { paused }),
       }),
@@ -87,7 +87,7 @@ export function useUpdateAgentRole() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, role }: { id: string } & UpdateAgentInput) =>
-      apiFetch<Agent>('/api/agents/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody({ role }) }),
+      apiFetch<Agent>(`/api/agents/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody({ role }) }),
     onSettled: () => Promise.all(agentListPrefixes().map((queryKey) => qc.invalidateQueries({ queryKey }))),
   });
 }
