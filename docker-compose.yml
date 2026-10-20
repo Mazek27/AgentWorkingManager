@@ -90,7 +90,8 @@ services:
 
   # Optional GPU LLM (Ollama on CUDA) for embeddings; reached as http://llm:11434 on the compose network.
   # Start/update with `node scripts/deploy.mjs --llm`. Profile `gpu`: plain `up` / deploy.mjs never start it.
-  # Needs an nvidia GPU and nvidia-container-toolkit on the host. Host port only via deploy/docker-compose.llm-port.yml.
+  # Needs an nvidia GPU and nvidia-container-toolkit on the host (`--llm --cpu` runs it on the CPU instead, via
+  # deploy/docker-compose.llm-cpu.yml). Host port only via deploy/docker-compose.llm-port.yml.
   llm:
     profiles: ["gpu"]
     build:
