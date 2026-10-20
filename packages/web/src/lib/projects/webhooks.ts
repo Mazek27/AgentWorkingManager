@@ -53,8 +53,9 @@ const GROUP_OF: Record<string, string> = {
   field: 'Project',
   user: 'Users',
   invite: 'Users',
+  backup: 'System',
 };
-const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Comments', 'Notes & links', 'Agent', 'Project', 'Users', 'Other'];
+const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Comments', 'Notes & links', 'Agent', 'Project', 'Users', 'System', 'Other'];
 
 /** WEBHOOK_EVENT_TYPES (the shared activity enum minus webhook.*) grouped for the picker, in enum order. */
 export function groupWebhookEvents(types: readonly WebhookEventType[] = WEBHOOK_EVENT_TYPES): Array<{ label: string; types: WebhookEventType[] }> {

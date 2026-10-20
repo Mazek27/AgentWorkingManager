@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetLogger } from './log.js';
+import { captureLogs } from './testing/log-capture.js';
+
+afterEach(() => resetLogger());
 import { openDb } from './db/index.js';
 import {
   DEFAULT_MAINTENANCE_HOURS,
@@ -38,7 +42,7 @@ describe('startMaintenance', () => {
     vi.advanceTimersByTime(2500);
     expect(run).toHaveBeenCalledTimes(2);
     expect(run).toHaveBeenCalledWith(db);
-    expect(log.mock.calls[0]![0]).toBe('[awm] maintenance: optimize, checkpoint TRUNCATE, no vacuum (0/10 pages free)');
+    expect(log.mock.calls[0]![0]).toBe('maintenance: optimize, checkpoint TRUNCATE, no vacuum (0/10 pages free)');
     m.stop();
     vi.advanceTimersByTime(5000);
     expect(run).toHaveBeenCalledTimes(2);
@@ -65,9 +69,9 @@ describe('startMaintenance', () => {
     const m = startMaintenance(db, { everyMs: 1000, run, log });
     vi.advanceTimersByTime(3000);
     expect(log.mock.calls.map((c) => c[0])).toEqual([
-      '[awm] maintenance failed: database is locked',
-      '[awm] maintenance failed: boom',
-      '[awm] maintenance: optimize, checkpoint PASSIVE (TRUNCATE was busy), vacuum 4.0 MB -> 1.0 MB',
+      'maintenance failed: database is locked',
+      'maintenance failed: boom',
+      'maintenance: optimize, checkpoint PASSIVE (TRUNCATE was busy), vacuum 4.0 MB -> 1.0 MB',
     ]);
     m.stop();
   });
@@ -117,12 +121,12 @@ describe('startMaintenance', () => {
 
   it('a failing due check is logged and skipped', () => {
     vi.useFakeTimers();
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logs = captureLogs();
     const run = vi.fn(okResult);
     const m = startMaintenance({} as Database.Database, { everyMs: 1000, run, log: () => {} });
     vi.advanceTimersByTime(1000);
     expect(run).not.toHaveBeenCalled();
-    expect(errors.mock.calls[0]![0]).toBe('[awm] maintenance due check failed');
+    expect(logs.records[0]).toMatchObject({ level: 'error', subsystem: 'sweeper', sweeper: 'maintenance', msg: 'maintenance due check failed' });
     m.stop();
   });
 });
@@ -133,16 +137,18 @@ describe('maintenanceIntervalMs', () => {
     expect(maintenanceIntervalMs('')).toBe(DEFAULT_MAINTENANCE_HOURS * 3_600_000);
     expect(maintenanceIntervalMs('0')).toBe(0);
     expect(maintenanceIntervalMs('0.5')).toBe(1_800_000);
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     expect(maintenanceIntervalMs('-1')).toBe(DEFAULT_MAINTENANCE_HOURS * 3_600_000);
     expect(maintenanceIntervalMs('soon')).toBe(DEFAULT_MAINTENANCE_HOURS * 3_600_000);
+    expect(logs.records.filter((r) => r.level === 'warn')).toHaveLength(2);
   });
 });
 
 describe('startServer maintenance', () => {
   it('runs on the server connection and close() stops it', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'awm-maint-srv-'));
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logs = captureLogs();
+    const errors = () => logs.records.filter((r) => r.level === 'error');
     try {
       const server = await startServer({
         port: 0,
@@ -156,11 +162,11 @@ describe('startServer maintenance', () => {
       });
       expect(statSync(join(dir, 'awm.db-wal')).size).toBeGreaterThan(0); // migrations at open
       await new Promise((r) => setTimeout(r, 80)); // a few passes on the open DB: no failures
-      expect(errors).not.toHaveBeenCalled();
+      expect(errors()).toEqual([]);
       expect(statSync(join(dir, 'awm.db-wal')).size).toBe(0); // checkpoint(TRUNCATE) ran
       await server.close();
       await new Promise((r) => setTimeout(r, 80)); // a tick after close would fail on the closed DB
-      expect(errors).not.toHaveBeenCalled();
+      expect(errors()).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

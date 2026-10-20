@@ -364,6 +364,26 @@ describe('digest.build', () => {
   });
 });
 
+describe('digest cost', () => {
+  it('prices the effort measured in the window and prints one Markdown line only when priced', () => {
+    const { project } = setup();
+    at('2026-10-01T09:00:00Z');
+    const t = svc.tasks.create({ projectId: project.id, title: 'Costly', subtasks: ['a', 'b', 'c'] });
+    const [a, b, c] = t.subtasks;
+    svc.subtasks.update(a!.id, { effort: { seconds: 1, inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 1_000_000, model: 'claude-sonnet-5' } });
+    svc.subtasks.update(b!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'unknown-model' } });
+    at('2026-09-01T09:00:00Z');
+    svc.subtasks.update(c!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'claude-haiku-4-5' } });
+    at('2026-10-05T08:00:00Z');
+    const digest = svc.digest.build(project.id, { since: '2026-09-29', until: '2026-10-05' });
+    expect(ProjectDigestSchema.parse(digest).costUsd).toBe(3.2);
+    expect(renderDigestMarkdown(digest)).toContain('**Cost:** ~$3.20');
+    const empty = svc.digest.build(project.id, { since: '2026-08-01', until: '2026-08-05' });
+    expect(empty.costUsd).toBeNull();
+    expect(renderDigestMarkdown(empty)).not.toContain('Cost:');
+  });
+});
+
 describe('renderDigestMarkdown', () => {
   it('renders sections in order and leaves empty ones out', () => {
     const { project } = seedWeek();

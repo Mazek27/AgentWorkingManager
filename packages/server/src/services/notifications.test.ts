@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetLogger } from '../log.js';
+import { captureLogs } from '../testing/log-capture.js';
+
+afterEach(() => resetLogger());
 import { MAIL_LIMITS, type ServerEvent } from '@awm/shared';
 import { CreateWebhookInput, UpdateWebhookInput } from '@awm/shared';
 import { openDb } from '../db/index.js';
@@ -190,7 +194,7 @@ describe('notification router: delivery', () => {
     expect(() => svc.notifications.registerChannel({ channel: 'push', deliver: () => {} })).toThrow('already registered');
     expect(() => svc.notifications.registerChannel({ channel: 'webhook', deliver: () => {} })).toThrow('already registered');
     expect(() => svc.notifications.registerChannel({ channel: 'inApp', deliver: () => {} })).toThrow('built in');
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    captureLogs();
 
     const recipients = (opened.db.$client.transaction(() => svc.notifications.notify(event(project.id, task.id))) as () => unknown)();
     expect(recipients).toMatchObject([{ userId: ola.id, reason: 'watching' }]);
@@ -223,7 +227,7 @@ describe('notification router: delivery', () => {
   it('a routing error never fails the producer write', () => {
     const { ola, task, actor } = setup();
     runAsUser(ola, () => svc.watchers.watch(task.id));
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    captureLogs();
     opened.sqlite.exec('DROP TABLE notifications');
     expect(svc.tasks.update(task.id, { status: 'blocked' }, actor).status).toBe('blocked');
   });

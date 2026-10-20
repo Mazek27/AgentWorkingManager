@@ -405,3 +405,14 @@ describe('describeActivity (workers)', () => {
     );
   });
 });
+
+describe('describeActivity (backups)', () => {
+  it('describes backup.completed and backup.failed as AWM rows', () => {
+    expect(describeActivity(row('backup.completed', { file: 'a.db', bytes: 12_900_000, durationMs: 5, pruned: 2, copied: '/mnt/nas' }))).toBe(
+      'backed up the database (12 MB; pruned 2; copied to /mnt/nas)',
+    );
+    expect(describeActivity(row('backup.completed', { file: 'a.db', bytes: 2048, durationMs: 5, pruned: 0 }))).toBe('backed up the database (2 KB)');
+    expect(describeActivity(row('backup.failed', { stage: 'copy', error: 'no route' }))).toBe('database backup failed at copy: no route');
+    expect(actorLabel(row('backup.failed', { stage: 'backup', error: 'x' }))).toBe('AWM');
+  });
+});
