@@ -41,7 +41,7 @@ Take every task from the start to the deployed board yourself. Don't stop at an 
 - `CLAUDE.local.md` template (git-ignored; one per machine): the board host's name and LAN IP, the SSH user and `~/.ssh/config` alias, the repo path on the host, and anything else that is true only for this machine (remote-desktop profile, snap Docker).
 - Disk: the script refuses to build under 3 GB free (`AWM_DEPLOY_MIN_FREE_GB`; it prunes old build cache and dangling images first under 10 GB) and prunes this project's dangling images and week-old build cache after a successful deploy, keeping the previous image as `awm:previous`. If it refuses, free space (README "Disk space": `docker builder prune -f`, stale worktrees) rather than reaching for `--skip-disk-check`.
 - `deploy/Caddyfile` is baked into the `awm-proxy:local` image; Caddyfile changes need `node scripts/deploy.mjs --proxy` (~1 s gap).
-- The optional GPU LLM (`llm`, Ollama, compose profile `gpu`) is deployed separately with `node scripts/deploy.mjs --llm`; a plain deploy never touches it (README "Local LLM (GPU)").
+- The optional GPU LLM (`llm`, Ollama, compose profile `gpu`) is deployed separately with `node scripts/deploy.mjs --llm` (`--llm --cpu` on a host without the nvidia container runtime, such as the board host); a plain deploy never touches it (README "Local LLM (GPU)").
 - Migrations must be expand/contract (old and new server run on one DB for a moment; see docs/CONTRACT.md). A migration that rebuilds, drops or renames a table needs a planned stop/start deploy, noted in the PR.
 
 ## Layout
