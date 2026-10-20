@@ -110,6 +110,8 @@ export interface RunTaskContext {
   refreshControl: () => Promise<AgentControl | null>;
   /** Docker sandbox only: the GitHub token resolved once at startup (preflight), injected as GH_TOKEN. */
   ghToken?: string;
+  /** Docker sandbox only: the host repo's object database, resolved once at startup (preflight). */
+  gitObjects?: string;
 }
 
 /** How one task run ended, as seen by the slot loop. */
