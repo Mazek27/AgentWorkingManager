@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Zero-downtime update of the AWM board container (blue/green behind the Caddy proxy).
 //
-//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm]
+//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]]
 //                           [--no-prune] [--skip-disk-check]
 //
 // --llm starts/updates ONLY the optional GPU LLM service (Ollama, compose profile `gpu`) and waits until it is healthy
 // and the embedding model (AWM_EMBED_MODEL, default bge-m3) is pulled; no blue/green, backup or proxy. Honours
 // AWM_LLM_PORT (publish on 127.0.0.1), AWM_LLM_VOLUME, AWM_LLM_PULL_TIMEOUT_S (default 1800). Plain deploys never touch it.
+// --llm --cpu runs the same service on the CPU (deploy/docker-compose.llm-cpu.yml drops `runtime: nvidia`) and skips the
+// nvidia runtime check: for hosts without a GPU or without nvidia-container-toolkit.
 // --proxy rebuilds and recreates the Caddy proxy (the only way to apply Caddyfile changes; ~1 s gap).
 // Run from the repo root. Honours AWM_PORT and AWM_VOLUME (see docker-compose.yml); --project maps to
 // `docker compose -p` (a throwaway test project, e.g. `-p awm-zdtest` with AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data).
@@ -41,9 +43,13 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const opts = parseArgs(process.argv.slice(2));
 const port = process.env.AWM_PORT || '4000';
 const llmPort = process.env.AWM_LLM_PORT || '';
-// --llm only: the `gpu` profile enables the llm service; the port override file is added only when a host port is asked
-// for (the first -f must then be docker-compose.yml itself, as the default file lookup is off once -f is given)
-const llmComposeArgs = ['--profile', 'gpu', ...(llmPort ? ['-f', 'docker-compose.yml', '-f', 'deploy/docker-compose.llm-port.yml'] : [])];
+// --llm only: the `gpu` profile enables the llm service; the override files are added only when asked for (--cpu, a host
+// port); the first -f must then be docker-compose.yml itself, as the default file lookup is off once -f is given
+const llmOverrides = [
+  ...(opts.cpu ? ['-f', 'deploy/docker-compose.llm-cpu.yml'] : []),
+  ...(llmPort ? ['-f', 'deploy/docker-compose.llm-port.yml'] : []),
+];
+const llmComposeArgs = ['--profile', 'gpu', ...(llmOverrides.length ? ['-f', 'docker-compose.yml', ...llmOverrides] : [])];
 const composeBase = ['compose', ...(opts.project ? ['-p', opts.project] : []), ...(opts.llm ? llmComposeArgs : [])];
 const started = Date.now();
 
@@ -51,7 +57,7 @@ const log = (msg) => console.log(`[deploy] ${msg}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { project: '', build: true, backup: true, dryRun: false, migrateLegacy: false, proxy: false, llm: false, prune: true, diskCheck: true };
+  const o = { project: '', build: true, backup: true, dryRun: false, migrateLegacy: false, proxy: false, llm: false, cpu: false, prune: true, diskCheck: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--project' || a === '-p') o.project = argv[++i] ?? usage('--project needs a name');
@@ -61,17 +67,19 @@ function parseArgs(argv) {
     else if (a === '--migrate-legacy') o.migrateLegacy = true;
     else if (a === '--proxy') o.proxy = true;
     else if (a === '--llm') o.llm = true;
+    else if (a === '--cpu') o.cpu = true;
     else if (a === '--no-prune') o.prune = false;
     else if (a === '--skip-disk-check') o.diskCheck = false;
     else usage(`unknown argument ${a}`);
   }
+  if (o.cpu && !o.llm) usage('--cpu only applies to --llm');
   return o;
 }
 
 function usage(msg) {
   console.error(`[deploy] ${msg}`);
   console.error(
-    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm] [--no-prune] [--skip-disk-check]',
+    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]] [--no-prune] [--skip-disk-check]',
   );
   process.exit(2);
 }
@@ -376,8 +384,9 @@ async function waitModel(model) {
 async function deployLlm() {
   const model = (process.env.AWM_EMBED_MODEL ?? 'bge-m3').trim();
   const skipModel = model === '' || model.toLowerCase() === 'none';
-  log(`llm: project ${opts.project || '(from docker-compose.yml)'}, model ${skipModel ? '(none)' : model}${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}${opts.dryRun ? ', DRY RUN' : ''}`);
-  checkNvidiaRuntime();
+  log(`llm: project ${opts.project || '(from docker-compose.yml)'}, ${opts.cpu ? 'CPU' : 'GPU'}, model ${skipModel ? '(none)' : model}${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}${opts.dryRun ? ', DRY RUN' : ''}`);
+  if (opts.cpu) log('--cpu: no nvidia runtime needed, Ollama runs on the CPU');
+  else checkNvidiaRuntime();
   if (opts.build) checkDiskSpace();
   if (opts.build) compose(['build', LLM_SERVICE], { inherit: true });
   else log('skipping build (--no-build)');

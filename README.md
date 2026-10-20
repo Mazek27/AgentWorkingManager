@@ -115,6 +115,14 @@ node scripts/deploy.mjs --llm --no-build   # reuse the image
 
 It waits until the server is healthy and until the model is pulled. The first run downloads the model (about 1.2 GB for bge-m3). The board is not touched: no blue/green switch, no backup, no proxy. `-p <project>` works as usual.
 
+**CPU only.** On a host without an nvidia GPU, or without nvidia-container-toolkit (installing it needs sudo), run the same service on the CPU:
+
+```bash
+node scripts/deploy.mjs --llm --cpu        # adds deploy/docker-compose.llm-cpu.yml (drops `runtime: nvidia`), skips the nvidia check
+```
+
+Embedding with bge-m3 on a multi-core CPU is fast enough for a board (the backfill of an existing database takes a few minutes, new documents are embedded as they come). Every later `--llm` run on that host needs `--cpu` too: a plain `--llm` stops at the nvidia runtime check. The board host 192.168.1.22 (GTX 1650, no container toolkit) runs the `llm` service this way since AWM-499; once the toolkit is installed there, a plain `node scripts/deploy.mjs --llm` moves it to the GPU (same volume, no re-download).
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `AWM_EMBED_MODEL` | `bge-m3` | Model pulled at start (multilingual), also the model the board embeds with (see "Semantic search"). `nomic-embed-text` is a lighter alternative; `none` skips the pull. |

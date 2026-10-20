@@ -52,6 +52,8 @@ function run(args, env = {}) {
 }
 
 const mutatingCalls = (calls) => calls.filter((c) => c.includes('build') || c.includes('up'));
+// compose calls only: under ~10 GB free the pre-build prune adds `docker image prune -f` lines (not compose, no -f file)
+const composeLines = (dry) => dry.filter((l) => l.includes('(dry-run) docker compose '));
 
 test('--llm --dry-run prints build/up for the gpu profile only', { skip }, () => {
   const r = run(['--llm', '--dry-run']);
@@ -68,13 +70,13 @@ test('--llm with -p and AWM_LLM_PORT adds the port override file', { skip }, () 
   assert.equal(r.status, 0, r.stderr);
   const want = '-p awm-llmtest --profile gpu -f docker-compose.yml -f deploy/docker-compose.llm-port.yml';
   assert.ok(r.dry.length >= 2);
-  for (const l of r.dry) assert.ok(l.includes(want), l);
+  for (const l of composeLines(r.dry)) assert.ok(l.includes(want), l);
   assert.match(r.lines.at(-1), /127\.0\.0\.1:11500/);
 });
 
 test('--llm without AWM_LLM_PORT uses no -f', { skip }, () => {
   const r = run(['--llm', '--dry-run']);
-  for (const l of r.dry) assert.doesNotMatch(l, / -f /);
+  for (const l of composeLines(r.dry)) assert.doesNotMatch(l, / -f /);
 });
 
 test('--llm fails without an nvidia runtime', { skip }, () => {
@@ -82,6 +84,25 @@ test('--llm fails without an nvidia runtime', { skip }, () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /nvidia-container-toolkit/);
   assert.deepEqual(r.dry, []);
+});
+
+test('--llm --cpu adds the cpu override and needs no nvidia runtime', { skip }, () => {
+  const r = run(['--llm', '--cpu', '--dry-run'], { FAKE_RUNTIMES: '{"runc":{}}' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.dry.length >= 2);
+  for (const l of composeLines(r.dry)) assert.ok(l.includes('--profile gpu -f docker-compose.yml -f deploy/docker-compose.llm-cpu.yml '), l);
+  assert.ok(r.dry.some((l) => l.includes('up -d --no-deps llm')), r.stdout);
+  assert.match(r.stdout, /llm: .*, CPU, model bge-m3/);
+  assert.ok(!r.calls.some((c) => c[0] === 'info' && c.includes('{{json .Runtimes}}')), JSON.stringify(r.calls));
+  const p = run(['--llm', '--cpu', '--dry-run'], { AWM_LLM_PORT: '11500' });
+  for (const l of composeLines(p.dry)) assert.ok(l.includes('-f docker-compose.yml -f deploy/docker-compose.llm-cpu.yml -f deploy/docker-compose.llm-port.yml'), l);
+});
+
+test('--cpu without --llm is rejected', { skip }, () => {
+  const r = run(['--cpu', '--dry-run']);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--cpu only applies to --llm/);
+  assert.deepEqual(r.calls, []);
 });
 
 test('--llm --no-build prints no build line', { skip }, () => {
@@ -129,6 +150,12 @@ test('llm port override only publishes loopback AWM_LLM_PORT', () => {
   assert.match(t, /services:\s*\n\s+llm:/);
 });
 
+test('llm cpu override only resets the nvidia runtime', () => {
+  const t = readFileSync(join(root, 'deploy/docker-compose.llm-cpu.yml'), 'utf8')
+    .split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).map((l) => l.trim());
+  assert.deepEqual(t, ['services:', 'llm:', 'runtime: !reset null']);
+});
+
 const hasCompose = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
 test('docker compose config: llm only with --profile gpu', { skip: skip || (!hasCompose && 'docker compose unavailable') }, () => {
   const cfg = (profile) => {
@@ -138,6 +165,16 @@ test('docker compose config: llm only with --profile gpu', { skip: skip || (!has
   };
   assert.ok(!cfg(false).includes('llm'));
   assert.ok(cfg(true).includes('llm'));
+});
+
+test('docker compose config: the cpu override drops runtime nvidia', { skip: skip || (!hasCompose && 'docker compose unavailable') }, () => {
+  const llm = (files) => {
+    const r = spawnSync('docker', ['compose', '--profile', 'gpu', ...files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'], { cwd: root, encoding: 'utf8', timeout: 20_000 });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout).services.llm;
+  };
+  assert.equal(llm(['docker-compose.yml']).runtime, 'nvidia');
+  assert.equal(llm(['docker-compose.yml', 'deploy/docker-compose.llm-cpu.yml']).runtime, undefined);
 });
 
 // Disk hygiene: free-space check before a build, prune after a deploy. Huge thresholds force the low-space paths.
