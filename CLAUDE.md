@@ -20,7 +20,7 @@ Every session in this repo works through the AWM plugin (`awm@awm`, MCP server `
 Take every task from the start to the deployed board yourself. Don't stop at an open PR or leave the merge or the deploy to the user:
 
 1. Commit on a feature branch, push, and open the PR (`gh pr create`).
-2. Merge it yourself (`gh pr merge --merge --delete-branch --repo Mazek27/AgentWorkingManager`, the repo uses merge commits; `--repo` makes gh delete only the remote branch; then delete your merged local branch, and remove finished worktrees from outside them, e.g. with `node scripts/cleanup-worktrees.mjs --apply`). Before merging, `git pull` main and check that nobody has merged the same protocol version or migration number since you claimed it (board messages). If they have, renumber, re-run the related tests, then merge. Do this in the same session, without asking.
+2. Merge it yourself (`gh pr merge --merge --delete-branch --repo Mazek27/AgentWorkingManager`, the repo uses merge commits; `--repo` makes gh delete only the remote branch; then delete your merged local branch, and remove finished worktrees from outside them, e.g. with `node scripts/cleanup-worktrees.mjs --apply`). Before merging, `git pull` main and check that nobody has merged the same protocol version or migration number since you claimed it (board messages). If they have, renumber, re-run the related tests, then merge. After the pull, run `pnpm check` (`scripts/check-consistency.mjs`: migration numbers, protocol version vs fingerprints and plugin version, plugin version files, hooks.json form) and fix every `error:` before `gh pr merge`; when several agents merge in parallel this runs under the merge lock. Do this in the same session, without asking.
 3. Redeploy the board from the updated `main` on the host that serves it (see "Updating the board container" below: on the board host `node scripts/deploy.mjs`, from any other machine ship the image over SSH and run `deploy.mjs --no-build` there). `post_message` first, then deploy, then check `<board>/api/health` (and `protocolVersion` after a protocol bump). Docs-only changes need no deploy.
 4. Only then finish the task (`update_task` done + summary) and `post_message` what was merged and deployed. The handoff `remaining` lists only real follow-up work, never "review / merge / deploy".
 
@@ -41,7 +41,7 @@ Take every task from the start to the deployed board yourself. Don't stop at an 
 - `CLAUDE.local.md` template (git-ignored; one per machine): the board host's name and LAN IP, the SSH user and `~/.ssh/config` alias, the repo path on the host, and anything else that is true only for this machine (remote-desktop profile, snap Docker).
 - Disk: the script refuses to build under 3 GB free (`AWM_DEPLOY_MIN_FREE_GB`; it prunes old build cache and dangling images first under 10 GB) and prunes this project's dangling images and week-old build cache after a successful deploy, keeping the previous image as `awm:previous`. If it refuses, free space (README "Disk space": `docker builder prune -f`, stale worktrees) rather than reaching for `--skip-disk-check`.
 - `deploy/Caddyfile` is baked into the `awm-proxy:local` image; Caddyfile changes need `node scripts/deploy.mjs --proxy` (~1 s gap).
-- The optional GPU LLM (`llm`, Ollama, compose profile `gpu`) is deployed separately with `node scripts/deploy.mjs --llm`; a plain deploy never touches it (README "Local LLM (GPU)").
+- The optional GPU LLM (`llm`, Ollama, compose profile `gpu`) is deployed separately with `node scripts/deploy.mjs --llm` (`--llm --cpu` on a host without the nvidia container runtime, such as the board host); a plain deploy never touches it (README "Local LLM (GPU)").
 - Migrations must be expand/contract (old and new server run on one DB for a moment; see docs/CONTRACT.md). A migration that rebuilds, drops or renames a table needs a planned stop/start deploy, noted in the PR.
 
 ## Layout
@@ -64,8 +64,13 @@ The graph has two gaps, fill them by hand:
 
 - `@awm/shared` resolves to its `dist`, so `related` on `packages/shared/src` finds nothing. Run `pnpm --filter @awm/shared build`, then `vitest related` in `server` / `web` on the files that use the changed schema or type (grep for the symbol).
 - Plugin tests run hook and CLI scripts as child processes, not imports. For a changed `plugin/hooks/scripts/*.mjs` or `plugin/scripts/*.mjs`, also pass the test files that spawn it (grep `plugin/test` for the script name), e.g. `vitest run test/hooks.test.mjs`.
+- Root `scripts/*.mjs` tests use `node:test`: run the changed one with `node --test scripts/<name>.test.mjs`. `pnpm test:scripts` runs all of them and is fine when only `scripts/` changed.
 
 A changed test file runs on its own. Only docs or config changed: no tests.
+
+The server, web and plugin vitest configs set `retry: 1` because their timer-based tests can miss a timing window on a loaded machine (rationale in each config). A test that passes only on its retry is reported as passed, so don't lean on it: a test you see fail once, fix or file as flaky.
+
+Optional before merging a web change (kanban, palette, task page, login, live updates): `pnpm e2e` (builds, then runs the Playwright specs in `packages/web/e2e` against a throwaway server, Chromium only; README "Browser tests"). It is not part of `vitest related` and there is no CI.
 
 ## Conventions
 
@@ -74,5 +79,5 @@ A changed test file runs on its own. Only docs or config changed: no tests.
 - Every state change goes through the services (which write the activity log and emit bus events); REST and MCP are thin layers over them.
 - Domain errors: `NotFoundError`/`ConflictError` -> 404/409, `UpstreamError` (external service such as GitHub failed / is unavailable) -> 502/503 over REST, `isError` results over MCP.
 - Changes to the CLAUDE.md block written by `awm init` live in `packages/server/src/cli/claude-md-block.ts`; this file does not contain that block.
-- `plugin/hooks/hooks.json` is also the template for `awm init --hooks` (`packages/server/src/cli/hooks.ts`): keep every command in the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` (a plugin test and a server test enforce it). Hook scripts must stay dependency-free and go through `main()` in `lib.mjs` (dedupe + fail-open).
+- `plugin/hooks/hooks.json` is also the template for `awm init --hooks` (`packages/server/src/cli/hooks.ts`): keep every command in the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` (a plugin test and a server test enforce it, and `pnpm check` too). Hook scripts must stay dependency-free and go through `main()` in `lib.mjs` (dedupe + fail-open).
 - Protocol text change (MCP instructions, CLAUDE.md block, plugin `protocolLines`, skills) → decide on an `AWM_PROTOCOL_VERSION` bump (agent behaviour changes = bump, together with the plugin's `PROTOCOL_VERSION` and a plugin minor version), then update the fingerprints in `packages/server/src/protocol.test.ts`. See docs/CONTRACT.md "Protocol versioning".

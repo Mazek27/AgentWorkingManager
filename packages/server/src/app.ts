@@ -35,6 +35,7 @@ import { mailRoutes, meMailRoutes, type MailRuntime } from './http/routes/mail.j
 import { healthDetailsRoutes, healthRoutes, metaRoutes } from './http/routes/meta.js';
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
+import { leaseRoutes } from './http/routes/leases.js';
 import { pushRoutes, type PushRuntime } from './http/routes/push.js';
 import { meRoutes } from './http/routes/me.js';
 import { questionRoutes } from './http/routes/questions.js';
@@ -55,6 +56,7 @@ import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
 import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
 import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
+import type { BackupStatus } from '@awm/shared';
 import type { ServerLifecycle } from './lifecycle.js';
 import { type AppMetrics, METRICS_CONTENT_TYPE, createAppMetrics, routeLabel } from './metrics/index.js';
 import type { McpHandler } from './mcp/index.js';
@@ -106,6 +108,8 @@ export interface CreateAppOptions {
   mail?: MailRuntime;
   /** Graceful shutdown state: health 503 while draining (absent = never draining). */
   lifecycle?: ServerLifecycle;
+  /** Scheduled-backup status for `GET /api/health/details` `backup` (absent = the key is left out). */
+  backupStatus?: () => BackupStatus;
   /** WebSocket hub tuning (heartbeat, socket cap, resume buffer); injectable for tests. */
   ws?: WsHubOptions;
   /** Mount `GET /api/ws` and report `features.ws` / `features.wsReads` in `/api/meta` (default true; env `AWM_WS=off` via `startServer`). */
@@ -270,6 +274,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
       queues: { mail: () => services.mail.queueCounts(), webhooks: () => services.webhooks.queueCounts() },
       embeddings: embeddingsHealth,
       emailEnabled: opts.mail !== undefined,
+      backup: opts.backupStatus,
       ...(sqliteDb
         ? {
             migrations: () => {
@@ -282,6 +287,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   );
   api.route('/meta', metaRoutes(features, embeddingsHealth));
   api.route('/projects', projectRoutes(services));
+  api.route('/projects', leaseRoutes(services));
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));
   api.route('/criteria', criteriaRoutes(services));

@@ -70,6 +70,8 @@ const SWEEP_ROWS = new Set<ActivityType>([
   'agent.stop_acknowledged',
   'task.due_soon',
   'task.overdue',
+  'backup.completed',
+  'backup.failed',
 ]);
 
 /** Key of an actor in the builder's result: the agent id, `''` for the UI. */

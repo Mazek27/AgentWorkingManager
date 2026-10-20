@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { Hono } from 'hono';
-import { AWM_PROTOCOL_VERSION, type EmbeddingsHealth, type HealthDetails, type Meta } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, type BackupStatus, type EmbeddingsHealth, type HealthDetails, type Meta } from '@awm/shared';
 import type { ErrorCapture } from '../../error-capture.js';
 import { canManageUsers } from '../auth.js';
 import type { ServerLifecycle } from '../../lifecycle.js';
@@ -80,6 +80,8 @@ export interface HealthDetailsDeps {
   queues: { mail: () => { pending: number; failed: number }; webhooks: () => { pending: number; failed: number } };
   embeddings?: (() => EmbeddingsHealth) | undefined;
   emailEnabled: boolean;
+  /** Scheduled-backup status (CONTRACT "Scheduled backups"); absent = the `backup` key is left out. */
+  backup?: (() => BackupStatus) | undefined;
 }
 
 const soft = <T>(fn: (() => T) | undefined, fallback: T): T => {
@@ -128,6 +130,8 @@ export function healthDetailsRoutes(d: HealthDetailsDeps) {
       email: { enabled: d.emailEnabled },
       errors,
     };
+    const backup = soft(d.backup, undefined);
+    if (backup) body.backup = backup;
     return c.json(body);
   });
   return app;
