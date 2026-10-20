@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ServerEvent, User } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { canManage, canSee, isVisible } from './access.js';
-import { createServices, runAsUser, type RequestUser, type Services } from './index.js';
+import { createServices, type RequestUser, runAsUser, type Services } from './index.js';
 
 let svc: Services;
 let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -39,7 +39,12 @@ function restrictedSetup() {
 }
 
 describe('access rules (pure)', () => {
-  const user = (role: User['role'], projectScope?: string[]): RequestUser => ({ id: 'u', name: 'U', role, projectScope });
+  const user = (role: User['role'], projectScope?: string[]): RequestUser => ({
+    id: 'u',
+    name: 'U',
+    role,
+    projectScope,
+  });
   const open = { id: 'p1', visibility: 'open' as const };
   const restricted = { id: 'p2', visibility: 'restricted' as const };
 
@@ -79,7 +84,9 @@ describe('access service', () => {
   it('the named creator becomes owner; anonymous creation adds no member', () => {
     const olga = mkUser('Olga');
     const p = runAsUser(asUser(olga), () => svc.projects.create({ name: 'mine' }));
-    expect(svc.access.get(p.id).members).toMatchObject([{ userId: olga.id, userName: 'Olga', role: 'owner', active: true }]);
+    expect(svc.access.get(p.id).members).toMatchObject([
+      { userId: olga.id, userName: 'Olga', role: 'owner', active: true },
+    ]);
     const anon = svc.projects.create({ name: 'anon' });
     expect(svc.access.get(anon.id).members).toEqual([]);
     expect(anon.visibility).toBe('open');
@@ -87,7 +94,9 @@ describe('access service', () => {
     const wiktor = mkUser('Wiktor', 'viewer');
     const v = runAsUser(asUser(wiktor), () => svc.projects.create({ name: 'viewer-made' }));
     expect(svc.access.get(v.id).members[0]?.role).toBe('member');
-    const ghost = runAsUser({ id: 'ghost', name: 'Ghost', role: 'member' }, () => svc.projects.create({ name: 'ghost' }));
+    const ghost = runAsUser({ id: 'ghost', name: 'Ghost', role: 'member' }, () =>
+      svc.projects.create({ name: 'ghost' }),
+    );
     expect(svc.access.get(ghost.id).members).toEqual([]);
   });
 
@@ -153,7 +162,9 @@ describe('access service', () => {
     // A task key (`KEY-N`, any case) resolves like the id.
     const key = `${svc.projects.get(project.id)!.key}-${svc.tasks.get(task.id)!.number}`;
     expect(svc.access.projectOf('task', key.toLowerCase())).toBe(project.id);
-    runAsUser(asUser(outsider), () => expect(() => svc.access.assertResource('task', key)).toThrow(`Task not found: ${key}`));
+    runAsUser(asUser(outsider), () =>
+      expect(() => svc.access.assertResource('task', key)).toThrow(`Task not found: ${key}`),
+    );
     expect(svc.access.projectOf('project', project.id)).toBe(project.id);
     expect(svc.access.projectOf('label', 'x')).toBeNull();
   });
@@ -161,7 +172,11 @@ describe('access service', () => {
   it('manage access: owner and admin may, members get 403, outsiders 404', () => {
     const { member, outsider, admin, project, owner } = restrictedSetup();
     runAsUser(asUser(member), () => {
-      expect(svc.access.get(project.id)).toMatchObject({ myRole: 'member', canManage: false, visibility: 'restricted' });
+      expect(svc.access.get(project.id)).toMatchObject({
+        myRole: 'member',
+        canManage: false,
+        visibility: 'restricted',
+      });
       expect(() => svc.access.setVisibility(project.id, 'open')).toThrow(ForbiddenError);
       expect(() => svc.access.setMember(project.id, outsider.id, 'member')).toThrow(ForbiddenError);
       expect(() => svc.access.removeMember(project.id, owner.id)).toThrow(ForbiddenError);
@@ -263,6 +278,8 @@ describe('access service', () => {
     expect(svc.access.memberships(asUser(outsider))).toEqual([
       { userId: owner.id, projectId: open.id, projectName: 'aaa-open', role: 'owner' },
     ]);
-    expect(runAsUser(asUser(member), () => svc.access.memberships()).some((m) => m.projectId === project.id)).toBe(true);
+    expect(runAsUser(asUser(member), () => svc.access.memberships()).some((m) => m.projectId === project.id)).toBe(
+      true,
+    );
   });
 });

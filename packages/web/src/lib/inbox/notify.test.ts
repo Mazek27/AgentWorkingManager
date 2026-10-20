@@ -1,38 +1,41 @@
-import { describe, expect, it, vi } from 'vitest';
+import type { Activity, ActivityHint, InAppNotification, ServerEvent } from '@awm/shared';
 import {
-  NOTIFY_KIND_META,
-  NOTIFY_RULES,
-  NotificationSettingsSchema,
-  ProjectNotificationOverrideSchema,
   defaultNotificationSettings,
   effectiveNotificationSetting,
   kindAllowsChannel,
+  NOTIFY_KIND_META,
+  NOTIFY_RULES,
+  NotificationSettingsSchema,
   notificationFromActivity,
+  ProjectNotificationOverrideSchema,
   parseStoredNotificationSettings,
 } from '@awm/shared';
-import type { Activity, ActivityHint, InAppNotification, ServerEvent } from '@awm/shared';
+import { describe, expect, it, vi } from 'vitest';
+import type { NotificationSpec, PrefsStorage } from './notify';
 import {
   BROWSER_NOTIFY_KINDS,
-  DEFAULT_PREFS,
-  NOTIFY_KINDS,
-  MERGED_ITEMS_MAX,
-  NOTIFY_PREFS_KEY,
   classify,
   createCoalescer,
+  DEFAULT_PREFS,
   loadPrefs,
+  MERGED_ITEMS_MAX,
   mergeSpecs,
-  notifySupport,
+  NOTIFY_KINDS,
+  NOTIFY_PREFS_KEY,
   notificationTag,
-  shouldShowRouted,
-  specFromNotification,
-  takeNewNotifications,
+  notifySupport,
   parsePrefs,
   savePrefs,
   shouldShow,
+  shouldShowRouted,
+  specFromNotification,
+  takeNewNotifications,
 } from './notify';
-import type { NotificationSpec, PrefsStorage } from './notify';
 
-const ev = (activity: Partial<ActivityHint> & Pick<ActivityHint, 'type'>, extra: Partial<ServerEvent> = {}): ServerEvent => ({
+const ev = (
+  activity: Partial<ActivityHint> & Pick<ActivityHint, 'type'>,
+  extra: Partial<ServerEvent> = {},
+): ServerEvent => ({
   type: 'activity.added',
   projectId: 'p1',
   taskId: 't1',
@@ -42,7 +45,9 @@ const ev = (activity: Partial<ActivityHint> & Pick<ActivityHint, 'type'>, extra:
 
 describe('classify', () => {
   it('task -> blocked', () => {
-    expect(classify(ev({ type: 'task.status_changed', from: 'in_progress', status: 'blocked', title: 'Fix login' }))).toMatchObject({
+    expect(
+      classify(ev({ type: 'task.status_changed', from: 'in_progress', status: 'blocked', title: 'Fix login' })),
+    ).toMatchObject({
       kind: 'blocked',
       title: 'Task blocked',
       body: 'Fix login\nby claude',
@@ -54,9 +59,17 @@ describe('classify', () => {
 
   it('subtask -> blocked shows task / subtask', () => {
     const spec = classify(
-      ev({ type: 'subtask.status_changed', status: 'blocked', title: 'Fix login', subtaskTitle: 'Write test' }, { subtaskId: 's1' }),
+      ev(
+        { type: 'subtask.status_changed', status: 'blocked', title: 'Fix login', subtaskTitle: 'Write test' },
+        { subtaskId: 's1' },
+      ),
     );
-    expect(spec).toMatchObject({ kind: 'blocked', title: 'Subtask blocked', body: 'Fix login / Write test\nby claude', item: 'Write test' });
+    expect(spec).toMatchObject({
+      kind: 'blocked',
+      title: 'Subtask blocked',
+      body: 'Fix login / Write test\nby claude',
+      item: 'Write test',
+    });
   });
 
   it('task -> in_review is a "ready for review" notification, not for subtasks', () => {
@@ -65,7 +78,9 @@ describe('classify', () => {
       title: 'Ready for review',
       body: 'T\nby claude',
     });
-    expect(classify(ev({ type: 'subtask.status_changed', status: 'in_review', title: 'T', subtaskTitle: 's' }))).toBeNull();
+    expect(
+      classify(ev({ type: 'subtask.status_changed', status: 'in_review', title: 'T', subtaskTitle: 's' })),
+    ).toBeNull();
   });
 
   it('task -> done, but never subtask -> done or other statuses', () => {
@@ -86,13 +101,21 @@ describe('classify', () => {
 
   it('agent.registered only when isNew; links to the project', () => {
     const fresh = classify(ev({ type: 'agent.registered', isNew: true }, { taskId: undefined }));
-    expect(fresh).toMatchObject({ kind: 'agentRegistered', body: 'claude joined', url: '/projects/p1', groupKey: 'agentRegistered|p1' });
+    expect(fresh).toMatchObject({
+      kind: 'agentRegistered',
+      body: 'claude joined',
+      url: '/projects/p1',
+      groupKey: 'agentRegistered|p1',
+    });
     expect(classify(ev({ type: 'agent.registered', isNew: false }, { taskId: undefined }))).toBeNull();
     expect(classify(ev({ type: 'agent.registered' }, { taskId: undefined }))).toBeNull();
   });
 
   it('task.orphaned and agent.stale', () => {
-    expect(classify(ev({ type: 'task.orphaned', title: 'Held' }))).toMatchObject({ kind: 'orphaned', body: 'Held\nclaude went stale' });
+    expect(classify(ev({ type: 'task.orphaned', title: 'Held' }))).toMatchObject({
+      kind: 'orphaned',
+      body: 'Held\nclaude went stale',
+    });
     expect(classify(ev({ type: 'agent.stale' }, { taskId: undefined }))).toMatchObject({
       kind: 'agentStale',
       body: 'claude stopped responding',
@@ -100,7 +123,9 @@ describe('classify', () => {
   });
 
   it('adds the project name when known', () => {
-    expect(classify(ev({ type: 'task.status_changed', status: 'done', title: 'T' }), { projectName: 'AWM' })?.body).toBe('T\nby claude · AWM');
+    expect(
+      classify(ev({ type: 'task.status_changed', status: 'done', title: 'T' }), { projectName: 'AWM' })?.body,
+    ).toBe('T\nby claude · AWM');
   });
 
   it('UI-originated changes (agentName null), events without a hint and other types give null', () => {
@@ -115,19 +140,32 @@ describe('classify', () => {
     expect(classify(ev({ type: 'task.status_changed', from: 'blocked', status: 'todo', title: 'T' }))).toBeNull();
     expect(BROWSER_NOTIFY_KINDS).not.toContain('statusChanged');
     expect(BROWSER_NOTIFY_KINDS).not.toContain('due');
-    expect(BROWSER_NOTIFY_KINDS).toEqual(NOTIFY_KINDS.filter((k) => k !== 'statusChanged' && k !== 'mentioned' && k !== 'due' && k !== 'projectDigest'));
+    expect(BROWSER_NOTIFY_KINDS).toEqual(
+      NOTIFY_KINDS.filter((k) => k !== 'statusChanged' && k !== 'mentioned' && k !== 'due' && k !== 'projectDigest'),
+    );
   });
 
   it('the projectDigest pseudo-kind has no rule: never classified, router only, email only', () => {
     expect(BROWSER_NOTIFY_KINDS).not.toContain('projectDigest');
     expect(NOTIFY_RULES.some((r) => r.kind === 'projectDigest')).toBe(false);
-    expect(NOTIFY_KIND_META.projectDigest).toMatchObject({ taskScoped: false, defaultChannels: [], allowedChannels: ['email'] });
+    expect(NOTIFY_KIND_META.projectDigest).toMatchObject({
+      taskScoped: false,
+      defaultChannels: [],
+      allowedChannels: ['email'],
+    });
     expect(kindAllowsChannel('projectDigest', 'email')).toBe(true);
     expect(kindAllowsChannel('projectDigest', 'inApp')).toBe(false);
     expect(kindAllowsChannel('done', 'email')).toBe(true);
-    expect(effectiveNotificationSetting('projectDigest', { kinds: { projectDigest: { channels: ['push', 'email'] } } }).channels).toEqual(['email']);
-    expect(NotificationSettingsSchema.safeParse({ kinds: { projectDigest: { channels: ['inApp'] } } }).success).toBe(false);
-    expect(NotificationSettingsSchema.safeParse({ kinds: { projectDigest: { channels: ['email'] } } }).success).toBe(true);
+    expect(
+      effectiveNotificationSetting('projectDigest', { kinds: { projectDigest: { channels: ['push', 'email'] } } })
+        .channels,
+    ).toEqual(['email']);
+    expect(NotificationSettingsSchema.safeParse({ kinds: { projectDigest: { channels: ['inApp'] } } }).success).toBe(
+      false,
+    );
+    expect(NotificationSettingsSchema.safeParse({ kinds: { projectDigest: { channels: ['email'] } } }).success).toBe(
+      true,
+    );
   });
 });
 
@@ -147,31 +185,68 @@ describe('notificationFromActivity (router path)', () => {
   });
 
   it('matches classify for the existing kinds (same text, tag and url)', () => {
-    const draft = notificationFromActivity(row({ type: 'task.status_changed', payload: { from: 'in_progress', to: 'blocked' } }), {
-      taskTitle: 'Fix login',
-      projectName: 'AWM',
+    const draft = notificationFromActivity(
+      row({ type: 'task.status_changed', payload: { from: 'in_progress', to: 'blocked' } }),
+      {
+        taskTitle: 'Fix login',
+        projectName: 'AWM',
+      },
+    );
+    const spec = classify(
+      ev({ type: 'task.status_changed', from: 'in_progress', status: 'blocked', title: 'Fix login' }),
+      { projectName: 'AWM' },
+    );
+    expect(draft).toEqual({
+      kind: 'blocked',
+      title: spec?.title,
+      body: spec?.body,
+      tag: spec?.tag,
+      url: spec?.url,
+      status: 'blocked',
     });
-    const spec = classify(ev({ type: 'task.status_changed', from: 'in_progress', status: 'blocked', title: 'Fix login' }), { projectName: 'AWM' });
-    expect(draft).toEqual({ kind: 'blocked', title: spec?.title, body: spec?.body, tag: spec?.tag, url: spec?.url, status: 'blocked' });
   });
 
   it('includes router-only statusChanged and UI changes (actor = the user, else none)', () => {
     expect(
       notificationFromActivity(
-        row({ type: 'task.status_changed', agentId: null, agentName: null, userId: 'u1', userName: 'Karol', payload: { from: 'todo', to: 'in_progress' } }),
+        row({
+          type: 'task.status_changed',
+          agentId: null,
+          agentName: null,
+          userId: 'u1',
+          userName: 'Karol',
+          payload: { from: 'todo', to: 'in_progress' },
+        }),
         { taskTitle: 'T' },
       ),
-    ).toEqual({ kind: 'statusChanged', title: 'Status changed', body: 'T -> In progress\nby Karol', tag: 'awm-a1', url: '/projects/p1/tasks/t1', status: 'in_progress' });
+    ).toEqual({
+      kind: 'statusChanged',
+      title: 'Status changed',
+      body: 'T -> In progress\nby Karol',
+      tag: 'awm-a1',
+      url: '/projects/p1/tasks/t1',
+      status: 'in_progress',
+    });
     expect(
-      notificationFromActivity(row({ type: 'task.status_changed', agentId: null, agentName: null, payload: { to: 'done' } }), { taskTitle: 'T' })?.body,
+      notificationFromActivity(
+        row({ type: 'task.status_changed', agentId: null, agentName: null, payload: { to: 'done' } }),
+        { taskTitle: 'T' },
+      )?.body,
     ).toBe('T');
-    expect(notificationFromActivity(row({ type: 'subtask.status_changed', payload: { to: 'in_progress' } }))).toBeNull();
+    expect(
+      notificationFromActivity(row({ type: 'subtask.status_changed', payload: { to: 'in_progress' } })),
+    ).toBeNull();
   });
 
   it('question.asked to a user carries directUserIds; agent.registered needs isNew; other rows give null', () => {
-    const asked = notificationFromActivity(row({ type: 'question.asked', payload: { question: 'Which DB?', toUserId: 'u2' } }), { taskTitle: 'T' });
+    const asked = notificationFromActivity(
+      row({ type: 'question.asked', payload: { question: 'Which DB?', toUserId: 'u2' } }),
+      { taskTitle: 'T' },
+    );
     expect(asked).toMatchObject({ kind: 'needsInput', body: 'T: Which DB?\nasked by claude', directUserIds: ['u2'] });
-    expect(notificationFromActivity(row({ type: 'question.asked', payload: { question: 'Q' } }))).not.toHaveProperty('directUserIds');
+    expect(notificationFromActivity(row({ type: 'question.asked', payload: { question: 'Q' } }))).not.toHaveProperty(
+      'directUserIds',
+    );
     expect(notificationFromActivity(row({ type: 'agent.registered', taskId: null }), { isNew: false })).toBeNull();
     expect(notificationFromActivity(row({ type: 'agent.registered', taskId: null }), { isNew: true })).toMatchObject({
       kind: 'agentRegistered',
@@ -184,17 +259,33 @@ describe('notificationFromActivity (router path)', () => {
 
 describe('notification settings', () => {
   it('effectiveNotificationSetting: override entry > global entry > default, per kind; muted from the override', () => {
-    expect(effectiveNotificationSetting('blocked')).toEqual({ channels: ['inApp', 'push'], scope: 'watched', muted: false });
-    const global = { kinds: { blocked: { channels: ['webhook' as const], scope: 'all' as const }, done: { channels: [] } } };
-    expect(effectiveNotificationSetting('blocked', global)).toEqual({ channels: ['webhook'], scope: 'all', muted: false });
+    expect(effectiveNotificationSetting('blocked')).toEqual({
+      channels: ['inApp', 'push'],
+      scope: 'watched',
+      muted: false,
+    });
+    const global = {
+      kinds: { blocked: { channels: ['webhook' as const], scope: 'all' as const }, done: { channels: [] } },
+    };
+    expect(effectiveNotificationSetting('blocked', global)).toEqual({
+      channels: ['webhook'],
+      scope: 'all',
+      muted: false,
+    });
     // An entry without scope falls back to the default scope, not to the global entry's.
     expect(effectiveNotificationSetting('done', global)).toEqual({ channels: [], scope: 'watched', muted: false });
     const override = { kinds: { blocked: { channels: ['inApp' as const] } }, muted: true };
-    expect(effectiveNotificationSetting('blocked', global, override)).toEqual({ channels: ['inApp'], scope: 'watched', muted: true });
+    expect(effectiveNotificationSetting('blocked', global, override)).toEqual({
+      channels: ['inApp'],
+      scope: 'watched',
+      muted: true,
+    });
     // A kind the override leaves out keeps the global entry.
     expect(effectiveNotificationSetting('done', global, override)).toMatchObject({ channels: [], muted: true });
     // Project-level kinds always resolve to scope all.
-    expect(effectiveNotificationSetting('agentStale', { kinds: { agentStale: { channels: ['inApp'], scope: 'watched' } } })).toEqual({
+    expect(
+      effectiveNotificationSetting('agentStale', { kinds: { agentStale: { channels: ['inApp'], scope: 'watched' } } }),
+    ).toEqual({
       channels: ['inApp'],
       scope: 'all',
       muted: false,
@@ -223,7 +314,11 @@ describe('notification settings', () => {
       muted: true,
     });
     expect(parseStoredNotificationSettings(stored)).toEqual({
-      kinds: { blocked: { channels: ['push'] }, projectDigest: { channels: ['email'] }, inReview: { channels: ['inApp'], scope: 'all' } },
+      kinds: {
+        blocked: { channels: ['push'] },
+        projectDigest: { channels: ['email'] },
+        inReview: { channels: ['inApp'], scope: 'all' },
+      },
       muted: true,
     });
     // The strict input schema rejects what the lenient reader drops.
@@ -260,7 +355,9 @@ describe('prefs', () => {
     expect(parsePrefs('{nope')).toEqual(DEFAULT_PREFS);
     expect(parsePrefs('[1,2]')).toEqual(DEFAULT_PREFS);
     expect(parsePrefs('"x"')).toEqual(DEFAULT_PREFS);
-    const p = parsePrefs(JSON.stringify({ enabled: true, sound: 'yes', extra: 1, kinds: { done: false, bogus: true } }));
+    const p = parsePrefs(
+      JSON.stringify({ enabled: true, sound: 'yes', extra: 1, kinds: { done: false, bogus: true } }),
+    );
     expect(p).toEqual({ ...DEFAULT_PREFS, enabled: true, kinds: { ...DEFAULT_PREFS.kinds, done: false } });
     expect(p).not.toHaveProperty('extra');
   });
@@ -322,7 +419,11 @@ describe('coalescing', () => {
   it('mergeSpecs: one spec unchanged; several -> plural title, list body, first tag', () => {
     const one = spec(1);
     expect(mergeSpecs([one])).toBe(one);
-    expect(mergeSpecs([spec(1), spec(2), spec(3)])).toMatchObject({ title: '3 subtasks blocked', body: 's1\ns2\ns3', tag: 'awm-a1' });
+    expect(mergeSpecs([spec(1), spec(2), spec(3)])).toMatchObject({
+      title: '3 subtasks blocked',
+      body: 's1\ns2\ns3',
+      tag: 'awm-a1',
+    });
     const many = Array.from({ length: MERGED_ITEMS_MAX + 2 }, (_, i) => spec(i));
     expect(mergeSpecs(many).body.endsWith('\n…and 2 more')).toBe(true);
   });

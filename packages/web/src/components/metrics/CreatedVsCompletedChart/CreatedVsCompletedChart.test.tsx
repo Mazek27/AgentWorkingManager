@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { ThroughputWeek } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { CreatedVsCompletedChart } from './CreatedVsCompletedChart';
 

@@ -1,5 +1,5 @@
+import { addDays, daysBetween, TaskFilterSchema, TaskPageQuerySchema, utcDay } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TaskFilterSchema, TaskPageQuerySchema, addDays, daysBetween, utcDay } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { InvalidInputError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -41,7 +41,8 @@ describe('date helpers', () => {
 describe('due filter', () => {
   it('overdue / soon / none / any (UTC today by default, `today` overrides)', () => {
     const project = setup();
-    const mk = (title: string, dueDate?: string) => svc.tasks.create({ projectId: project.id, title, ...(dueDate ? { dueDate } : {}) });
+    const mk = (title: string, dueDate?: string) =>
+      svc.tasks.create({ projectId: project.id, title, ...(dueDate ? { dueDate } : {}) });
     mk('past', '2026-10-12');
     mk('today', '2026-10-13');
     mk('in2', '2026-10-15');
@@ -91,7 +92,8 @@ describe('sort=due paging', () => {
       ['d01', '2026-10-01'],
       ['n3', undefined],
     ];
-    for (const [title, dueDate] of specs) svc.tasks.create({ projectId: project.id, title, ...(dueDate ? { dueDate } : {}) });
+    for (const [title, dueDate] of specs)
+      svc.tasks.create({ projectId: project.id, title, ...(dueDate ? { dueDate } : {}) });
     const expected = ['d01', 'd15a', 'd15b', 'd20', 'n1', 'n2', 'n3'];
     for (const limit of [1, 2, 3, 4, 10]) {
       const seen: string[] = [];

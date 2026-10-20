@@ -16,7 +16,11 @@ export interface MovePlan<T extends OrderedRow> {
  * Plans moving `id` within `rows` (CONTRACT "Reordering"): `pickIndex` gets the other rows and returns the index to
  * insert at (`rest.length` = end). Returns null when `id` is not in `rows`.
  */
-export function planMove<T extends OrderedRow>(rows: T[], id: string, pickIndex: (rest: T[]) => number): MovePlan<T> | null {
+export function planMove<T extends OrderedRow>(
+  rows: T[],
+  id: string,
+  pickIndex: (rest: T[]) => number,
+): MovePlan<T> | null {
   const from = rows.findIndex((r) => r.id === id);
   if (from < 0) return null;
   const rest = rows.filter((r) => r.id !== id);
@@ -25,7 +29,11 @@ export function planMove<T extends OrderedRow>(rows: T[], id: string, pickIndex:
 }
 
 /** Index of `beforeId` among `rest` when it passes `accept`, else `rest.length` (a stale hint appends at the end). */
-export function beforeIndex<T extends OrderedRow>(rest: T[], beforeId: string | null | undefined, accept: (row: T) => boolean = () => true): number {
+export function beforeIndex<T extends OrderedRow>(
+  rest: T[],
+  beforeId: string | null | undefined,
+  accept: (row: T) => boolean = () => true,
+): number {
   if (!beforeId) return rest.length;
   const i = rest.findIndex((r) => r.id === beforeId);
   return i >= 0 && accept(rest[i]) ? i : rest.length;

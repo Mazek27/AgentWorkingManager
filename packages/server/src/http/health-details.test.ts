@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
 import { HealthDetailsSchema } from '@awm/shared';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { AUTH_OFF, type AuthConfig } from '../auth/config.js';
 import { openDb } from '../db/index.js';
@@ -25,13 +25,24 @@ function makeApp(auth: AuthConfig = AUTH_OFF) {
   const bus = new EventBus();
   const services = createServices(db, bus);
   const mcp = createMcpHandler(services);
-  const app = createApp({ services, bus, mcp, port: 4000, staticDir: '/nonexistent-awm-static-dir', auth, dbPath, sqlite, isLoopbackPeer: () => auth.token === null });
+  const app = createApp({
+    services,
+    bus,
+    mcp,
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+    auth,
+    dbPath,
+    sqlite,
+    isLoopbackPeer: () => auth.token === null,
+  });
   cleanup.push(async () => {
     await mcp.close();
     sqlite.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  const get = (p: string, token?: string) => app.request(p, { headers: { host: 'localhost:4000', ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+  const get = (p: string, token?: string) =>
+    app.request(p, { headers: { host: 'localhost:4000', ...(token ? { authorization: `Bearer ${token}` } : {}) } });
   return { app, services, get };
 }
 
@@ -48,7 +59,11 @@ describe('GET /api/health/details', () => {
     expect(body.db.migrations.latest).toBeTruthy();
     expect(body.db.migrations.unknown).toEqual([]);
     expect(body.email).toEqual({ enabled: false });
-    expect(body.errors).toEqual({ total: 0, bySource: { http: 0, unhandledRejection: 0, uncaughtException: 0 }, recent: [] });
+    expect(body.errors).toEqual({
+      total: 0,
+      bySource: { http: 0, unhandledRejection: 0, uncaughtException: 0 },
+      recent: [],
+    });
   });
 
   it('member and viewer get 403, admin 200, unauthenticated 401 with auth on', async () => {
@@ -77,7 +92,13 @@ describe('GET /api/health/details', () => {
     const body = HealthDetailsSchema.parse(await (await get('/api/health/details')).json());
     expect(body.errors.total).toBe(1);
     expect(body.errors.bySource.http).toBe(1);
-    expect(body.errors.recent[0]).toMatchObject({ source: 'http', message: 'kaboom', requestId, method: 'GET', path: '/api/boom' });
+    expect(body.errors.recent[0]).toMatchObject({
+      source: 'http',
+      message: 'kaboom',
+      requestId,
+      method: 'GET',
+      path: '/api/boom',
+    });
     expect(app.metrics.render()).toContain('awm_unhandled_errors_total{source="http"} 1');
   });
 });

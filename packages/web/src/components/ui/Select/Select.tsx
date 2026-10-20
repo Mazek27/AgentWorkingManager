@@ -1,10 +1,10 @@
-import type { ComponentProps, ReactNode } from 'react';
 import { Select as SelectPrimitive } from 'radix-ui';
-import { cn } from '@/lib/utils';
-import { Icon } from '@/components/ui/Icon';
-import { inputVariants, type InputSize } from '@/components/ui/Input';
+import type { ComponentProps, ReactNode } from 'react';
 import { buttonVariants } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { type InputSize, inputVariants } from '@/components/ui/Input';
 import { popoverPanelClass } from '@/components/ui/Popover';
+import { cn } from '@/lib/utils';
 
 /**
  * Radix forbids `value=""` on items, but "All / None / Everyone" options use `''` everywhere: the `Select` wrapper
@@ -23,9 +23,12 @@ export type SelectVariant = 'input' | 'button' | 'link';
 const NATIVE_13PX_LEADING = 'leading-[19px]';
 
 /** Trigger look: `input` = a text field with a chevron; `button` = secondary button (BoardFilters); `link` = `btnLink`. */
-export function selectTriggerVariants(opts: { variant?: SelectVariant; size?: InputSize; className?: string } = {}): string {
+export function selectTriggerVariants(
+  opts: { variant?: SelectVariant; size?: InputSize; className?: string } = {},
+): string {
   const { variant = 'input', size = 'default', className } = opts;
-  if (variant === 'link') return buttonVariants({ variant: 'link', className: cn('cursor-pointer focus-visible:outline-none', className) });
+  if (variant === 'link')
+    return buttonVariants({ variant: 'link', className: cn('cursor-pointer focus-visible:outline-none', className) });
   if (variant === 'button') {
     return cn(
       'inline-flex cursor-pointer items-center gap-1.5 rounded-ctl border border-line-input bg-surface px-3 py-[7px] text-[13px] font-medium text-fg hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50',
@@ -66,7 +69,13 @@ export function SelectTrigger({
   );
 }
 
-export function SelectContent({ className, children, position = 'popper', sideOffset = 4, ...props }: ComponentProps<typeof SelectPrimitive.Content>) {
+export function SelectContent({
+  className,
+  children,
+  position = 'popper',
+  sideOffset = 4,
+  ...props
+}: ComponentProps<typeof SelectPrimitive.Content>) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content

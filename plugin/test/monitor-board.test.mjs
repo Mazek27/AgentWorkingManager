@@ -17,7 +17,14 @@ const detail = (over = {}, agent = {}) => ({
   priority: 'p1',
   subtaskCounts: { total: 3, todo: 1, in_progress: 1, done: 1, blocked: 0 },
   openQuestions: 1,
-  assignedAgent: { id: 'A1', name: 'claude-code-abc', staleAt: '2026-10-13T10:00:00.000Z', pausedAt: null, stopRequestedAt: null, ...agent },
+  assignedAgent: {
+    id: 'A1',
+    name: 'claude-code-abc',
+    staleAt: '2026-10-13T10:00:00.000Z',
+    pausedAt: null,
+    stopRequestedAt: null,
+    ...agent,
+  },
   subtasks: [
     { id: 's1', title: 'first', status: 'done' },
     { id: 's2', title: 'second', status: 'in_progress' },
@@ -116,10 +123,16 @@ describe('reduceSnapshot', () => {
   it('sets control flags, stopping wins over paused', () => {
     expect(reduceSnapshot(null, { taskJson: detail({}, { pausedAt: 'x' }) }, 1).control).toBe('paused');
     expect(reduceSnapshot(null, { taskJson: detail({}, { stopRequestedAt: 'x' }) }, 1).control).toBe('stopping');
-    expect(reduceSnapshot(null, { taskJson: detail({}, { pausedAt: 'x', stopRequestedAt: 'y' }) }, 1).control).toBe('stopping');
+    expect(reduceSnapshot(null, { taskJson: detail({}, { pausedAt: 'x', stopRequestedAt: 'y' }) }, 1).control).toBe(
+      'stopping',
+    );
   });
   it('is defensive about missing fields and unassigned tasks', () => {
-    const s = reduceSnapshot(null, { taskJson: { id: 'T9', assignedAgent: null, subtasks: [null, 5, { title: 't' }] }, inboxJson: 'junk' }, 1);
+    const s = reduceSnapshot(
+      null,
+      { taskJson: { id: 'T9', assignedAgent: null, subtasks: [null, 5, { title: 't' }] }, inboxJson: 'junk' },
+      1,
+    );
     expect(s.task).toMatchObject({ id: 'T9', taskKey: 'T9', title: '', openQuestions: 0, assignedAgent: { name: '' } });
     expect(s.task.subtasks).toEqual([{ title: 't', status: 'todo' }]);
     expect(s.inboxUnread).toBeUndefined();

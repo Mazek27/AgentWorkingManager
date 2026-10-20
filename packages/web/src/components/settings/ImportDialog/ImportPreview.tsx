@@ -1,6 +1,6 @@
 import type { ImportIssue, ImportResult } from '@awm/shared';
-import { LabelChip } from '@/components/labels/LabelChip';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { LabelChip } from '@/components/labels/LabelChip';
 import { Badge } from '@/components/ui/Badge';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Eyebrow } from '@/components/ui/Eyebrow';
@@ -9,7 +9,17 @@ import { assigneesText, capIssues, describeCounts, issueText } from '@/lib/proje
 
 const ISSUE_CAP = 10;
 
-function IssueList({ title, tone, items, total }: { title: string; tone: 'red' | 'amber'; items: ImportIssue[]; total: number }) {
+function IssueList({
+  title,
+  tone,
+  items,
+  total,
+}: {
+  title: string;
+  tone: 'red' | 'amber';
+  items: ImportIssue[];
+  total: number;
+}) {
   if (total === 0) return null;
   const { shown, more } = capIssues(items, total, ISSUE_CAP);
   return (
@@ -53,7 +63,9 @@ export function ImportPreview({
         )}
       </p>
 
-      {(c.assigneesMapped ?? 0) > 0 && <p className="text-[13px] text-fg-body">{assigneesText(c.assigneesMapped ?? 0, result.dryRun)}</p>}
+      {(c.assigneesMapped ?? 0) > 0 && (
+        <p className="text-[13px] text-fg-body">{assigneesText(c.assigneesMapped ?? 0, result.dryRun)}</p>
+      )}
 
       {(c.labelsNew.length > 0 || c.milestonesNew.length > 0) && (
         <div className="space-y-1.5">
@@ -79,7 +91,8 @@ export function ImportPreview({
       {(c.duplicateTitles > 0 || skipDuplicateTitles) && (
         <div className="space-y-1">
           <p className="text-[13px] text-fg-body">
-            {c.duplicateTitles} {c.duplicateTitles === 1 ? 'task has a title' : 'tasks have titles'} that already exist in this project.
+            {c.duplicateTitles} {c.duplicateTitles === 1 ? 'task has a title' : 'tasks have titles'} that already exist
+            in this project.
           </p>
           <Label variant="inline">
             <Checkbox

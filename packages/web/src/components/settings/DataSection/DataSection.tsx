@@ -1,22 +1,22 @@
+import { EXPORT_SCOPES, EXPORT_TASK_FORMATS, type ExportScope, type ExportTaskFormat, type Project } from '@awm/shared';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useMutation } from '@tanstack/react-query';
-import { EXPORT_SCOPES, EXPORT_TASK_FORMATS, type ExportScope, type ExportTaskFormat, type Project } from '@awm/shared';
 import { downloadTasksExport, useProjectCounts } from '@/api/queries';
-import { useDisclosure } from '@/hooks/useDisclosure';
-import { archivedTasksHref, trashHref } from '@/lib/nav/hrefs';
-import { DEFAULT_EXPORT_OPTIONS, type TasksExportOptions } from '@/lib/projects/importExport';
-import { exportCountsText } from '@/lib/projects/settings';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
+import { ExportModal } from '@/components/settings/ExportModal';
+import { ImportDialog } from '@/components/settings/ImportDialog';
+import { RemoteImportCard } from '@/components/settings/RemoteImportCard';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Label } from '@/components/ui/Label';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
-import { ExportModal } from '@/components/settings/ExportModal';
-import { ImportDialog } from '@/components/settings/ImportDialog';
-import { RemoteImportCard } from '@/components/settings/RemoteImportCard';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { archivedTasksHref, trashHref } from '@/lib/nav/hrefs';
+import { DEFAULT_EXPORT_OPTIONS, type TasksExportOptions } from '@/lib/projects/importExport';
+import { exportCountsText } from '@/lib/projects/settings';
 
 const FORMAT_OPTIONS = EXPORT_TASK_FORMATS.map((f) => ({ value: f, label: f === 'json' ? 'JSON' : 'CSV' }));
 const SCOPE_LABELS: Record<ExportScope, string> = { all: 'All tasks', open: 'Open tasks', done: 'Done tasks' };
@@ -31,7 +31,9 @@ export function DataSection({ project }: { project: Project }) {
   const changelogDialog = useDisclosure();
   const importDialog = useDisclosure();
   const [opts, setOpts] = useState<TasksExportOptions>(DEFAULT_EXPORT_OPTIONS);
-  const exportTasks = useMutation({ mutationFn: (o: TasksExportOptions) => downloadTasksExport(project.id, project.name, o) });
+  const exportTasks = useMutation({
+    mutationFn: (o: TasksExportOptions) => downloadTasksExport(project.id, project.name, o),
+  });
   const archived = counts.data?.archived ?? 0;
   const inTrash = counts.data?.trash ?? { tasks: 0, subtasks: 0 };
   const set = (patch: Partial<TasksExportOptions>) => setOpts((o) => ({ ...o, ...patch }));
@@ -42,7 +44,8 @@ export function DataSection({ project }: { project: Project }) {
         <div className="flex flex-col gap-2">
           <span className="font-medium">Export all tasks</span>
           <span className="text-[13px] text-muted">
-            Every task with its subtasks, notes, labels, milestone and dependencies. JSON restores everything; CSV opens in a spreadsheet.
+            Every task with its subtasks, notes, labels, milestone and dependencies. JSON restores everything; CSV opens
+            in a spreadsheet.
           </span>
           <div className="flex flex-wrap items-center gap-3">
             <Select
@@ -51,7 +54,12 @@ export function DataSection({ project }: { project: Project }) {
               options={FORMAT_OPTIONS}
               onValueChange={(format: ExportTaskFormat) => set({ format })}
             />
-            <Select aria-label="Export scope" value={opts.scope} options={SCOPE_OPTIONS} onValueChange={(scope: ExportScope) => set({ scope })} />
+            <Select
+              aria-label="Export scope"
+              value={opts.scope}
+              options={SCOPE_OPTIONS}
+              onValueChange={(scope: ExportScope) => set({ scope })}
+            />
             <Label variant="inline">
               <Checkbox
                 checked={opts.includeArchived}

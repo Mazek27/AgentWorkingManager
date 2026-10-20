@@ -1,8 +1,8 @@
 import type { Schedule } from '@awm/shared';
 import { useSchedules } from '@/api/queries';
-import { useTick } from '@/hooks/useTick';
 import { EntityListSection } from '@/components/common/EntityListSection';
 import { ScheduleForm } from '@/components/settings/ScheduleForm';
+import { useTick } from '@/hooks/useTick';
 import { ScheduleRow } from './ScheduleRow';
 
 /**

@@ -1,6 +1,6 @@
+import type { Agent } from '@awm/shared';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import type { Agent } from '@awm/shared';
 import { keys } from './keys';
 import { installAgentPatching, patchAgentCaches, patchAgentsIn, patchTimelineLanes } from './patchAgents';
 
@@ -74,7 +74,12 @@ describe('patchAgentsIn', () => {
       stopRequestedAt: '2026-01-01T00:22:00.000Z',
     });
     const out = patchAgentsIn(row('t1', agent()), byId(stale));
-    expect(out.assignedAgent).toMatchObject({ staleAt: stale.staleAt, pausedAt: stale.pausedAt, pauseReason: 'x', stopRequestedAt: stale.stopRequestedAt });
+    expect(out.assignedAgent).toMatchObject({
+      staleAt: stale.staleAt,
+      pausedAt: stale.pausedAt,
+      pauseReason: 'x',
+      stopRequestedAt: stale.stopRequestedAt,
+    });
     expect(out.orphaned).toBe(true);
     const back = patchAgentsIn(out, byId(fresh));
     expect(back.assignedAgent!.staleAt).toBeNull();
@@ -84,7 +89,11 @@ describe('patchAgentsIn', () => {
   it('patches a slim view=card assignee (TaskAgentRef) and keeps its shape', () => {
     const slim = { id: 'a1', name: 'agent', lastSeenAt: '2026-01-01T00:00:10.000Z', staleAt: null };
     const rows = [{ id: 't1', status: 'in_progress', assignedAgent: slim, orphaned: false }];
-    const stale = agent({ lastSeenAt: '2026-01-01T00:05:00.000Z', staleAt: '2026-01-01T00:20:00.000Z', pausedAt: '2026-01-01T00:04:00.000Z' });
+    const stale = agent({
+      lastSeenAt: '2026-01-01T00:05:00.000Z',
+      staleAt: '2026-01-01T00:20:00.000Z',
+      pausedAt: '2026-01-01T00:04:00.000Z',
+    });
     const next = patchAgentsIn(rows, byId(stale));
     expect(next[0]!.assignedAgent).toEqual({ ...slim, lastSeenAt: stale.lastSeenAt, staleAt: stale.staleAt });
     expect(next[0]!.orphaned).toBe(true);
@@ -97,7 +106,16 @@ describe('patchAgentsIn', () => {
 });
 
 describe('patchTimelineLanes', () => {
-  const lane = (agentId: string | null, lastSeenAt: string | null) => ({ agentId, name: 'x', live: true, lastSeenAt, staleAt: null, eventCount: 1, sessions: [], markers: [] });
+  const lane = (agentId: string | null, lastSeenAt: string | null) => ({
+    agentId,
+    name: 'x',
+    live: true,
+    lastSeenAt,
+    staleAt: null,
+    eventCount: 1,
+    sessions: [],
+    markers: [],
+  });
 
   it('copies a newer lastSeenAt / staleAt into the agent lanes, never rolls back, keeps the rest', () => {
     const tl = { from: 'f', lanes: [lane(fresh.id, agent().lastSeenAt), lane(null, null), lane('other', null)] };
@@ -124,11 +142,22 @@ describe('patchAgentCaches', () => {
     qc.setQueryData(keys.overview(), { agents: [], tasks: [row('t1', agent())], throughput: [] });
     qc.setQueryData(keys.workers('p'), [{ agent: agent() }]);
     qc.setQueryData(keys.taskIndex('p', false), [{ id: 't1', assignedAgent: agent() }]);
-    qc.setQueryData(keys.timelineFor('p', 'today'), { lanes: [{ agentId: fresh.id, lastSeenAt: agent().lastSeenAt, staleAt: null, sessions: [] }] });
+    qc.setQueryData(keys.timelineFor('p', 'today'), {
+      lanes: [{ agentId: fresh.id, lastSeenAt: agent().lastSeenAt, staleAt: null, sessions: [] }],
+    });
     const before = qc.getQueryState(keys.tasks('p'))!.dataUpdatedAt;
     patchAgentCaches(qc, [fresh]);
     const seen = (k: readonly unknown[]) => JSON.stringify(qc.getQueryData(k)).includes(fresh.lastSeenAt);
-    for (const k of [keys.tasks('p'), pagesKey, keys.sprintPlan('p', 's', 'todo'), keys.milestoneTasks('p', 'm'), keys.task('t1'), keys.overview(), keys.workers('p'), keys.timelineFor('p', 'today')]) {
+    for (const k of [
+      keys.tasks('p'),
+      pagesKey,
+      keys.sprintPlan('p', 's', 'todo'),
+      keys.milestoneTasks('p', 'm'),
+      keys.task('t1'),
+      keys.overview(),
+      keys.workers('p'),
+      keys.timelineFor('p', 'today'),
+    ]) {
       expect(seen(k), JSON.stringify(k)).toBe(true);
     }
     expect(seen(keys.taskIndex('p', false))).toBe(false);

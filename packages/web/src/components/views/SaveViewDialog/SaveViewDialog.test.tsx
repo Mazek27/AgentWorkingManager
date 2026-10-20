@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { SavedView } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { SaveViewDialog } from './SaveViewDialog';
 import { SaveViewForm } from './SaveViewForm';
@@ -17,7 +17,9 @@ const existing: SavedView = {
 
 describe('SaveViewForm', () => {
   it('saving: empty name field (required, 60 chars), "Open by default" and a disabled "Save view" until named', () => {
-    const html = renderStatic(<SaveViewForm projectId="p1" tab="list" query={{ q: 'x' }} view={null} onDone={() => {}} />);
+    const html = renderStatic(
+      <SaveViewForm projectId="p1" tab="list" query={{ q: 'x' }} view={null} onDone={() => {}} />,
+    );
     expect(html).toContain('id="view-name"');
     expect(html).toContain('maxLength="60"');
     expect(html).toContain('aria-pressed="false"');
@@ -36,6 +38,10 @@ describe('SaveViewForm', () => {
 
 describe('SaveViewDialog', () => {
   it('renders nothing while closed (the dialog is portalled)', () => {
-    expect(renderStatic(<SaveViewDialog projectId="p1" tab="board" query={{}} view={null} open={false} onOpenChange={() => {}} />)).toBe('');
+    expect(
+      renderStatic(
+        <SaveViewDialog projectId="p1" tab="board" query={{}} view={null} open={false} onOpenChange={() => {}} />,
+      ),
+    ).toBe('');
   });
 });

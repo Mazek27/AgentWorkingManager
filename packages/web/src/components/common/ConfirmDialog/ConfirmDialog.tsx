@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
+import { MutationError } from '@/components/common/MutationError';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent } from '@/components/ui/AlertDialog';
 import { Button } from '@/components/ui/Button';
-import { MutationError } from '@/components/common/MutationError';
 
 /** The bits of a TanStack mutation the dialog reads (`useMutation()` result). */
 export interface MutationLike {
@@ -57,10 +57,7 @@ export function ConfirmDialog({
   }, [open]);
 
   return (
-    <AlertDialog
-      open={open}
-      onOpenChange={onOpenChange}
-    >
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent title={title}>
         <div className="space-y-4">
           <div className="text-sm text-fg-body">{children}</div>

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { GitHubError, type GitHubClient } from '../github/client.js';
+import { type GitHubClient, GitHubError } from '../github/client.js';
 import { createServices, type Services } from './index.js';
 
 // One GitHub rate-limit pause shared by the PR status poller / refresh and the PR key sync.
@@ -45,7 +45,10 @@ beforeEach(() => {
   calls.get = 0;
   const opened = openDb(':memory:');
   sqlite = opened.sqlite;
-  svc = createServices(opened.db, new EventBus(), { github: fakeClient(), prStatus: { now: () => now, log: () => {} } });
+  svc = createServices(opened.db, new EventBus(), {
+    github: fakeClient(),
+    prStatus: { now: () => now, log: () => {} },
+  });
 });
 afterEach(() => sqlite.close());
 

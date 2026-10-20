@@ -1,8 +1,3 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import type { Hono } from 'hono';
-import { afterEach, describe, expect, it } from 'vitest';
 import {
   AGENT_SECRET_RE,
   type AgentAuthMode,
@@ -11,6 +6,11 @@ import {
   type RegisterWorkerResult,
   type RotateAgentSecretResult,
 } from '@awm/shared';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { Hono } from 'hono';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { AUTH_OFF, type AuthConfig } from '../auth/config.js';
 import { apiCall, type CliContext } from '../cli/client.js';
@@ -37,7 +37,10 @@ interface Setup {
   sqlite: ReturnType<typeof openDb>['sqlite'];
   events: unknown[];
   lines: string[];
-  req: (path: string, init?: { method?: string; body?: unknown; headers?: Record<string, string> }) => Promise<Response>;
+  req: (
+    path: string,
+    init?: { method?: string; body?: unknown; headers?: Record<string, string> },
+  ) => Promise<Response>;
 }
 
 function makeApp(mode: AgentAuthMode, auth: AuthConfig = AUTH_OFF): Setup {
@@ -77,7 +80,11 @@ function makeApp(mode: AgentAuthMode, auth: AuthConfig = AUTH_OFF): Setup {
   return { app, services, sqlite, events, lines, req };
 }
 
-const registerRest = async (s: Setup, name = 'bot', headers: Record<string, string> = {}): Promise<RegisterAgentResult> => {
+const registerRest = async (
+  s: Setup,
+  name = 'bot',
+  headers: Record<string, string> = {},
+): Promise<RegisterAgentResult> => {
   const res = await s.req('/api/agents/register', { body: { name, project: 'demo' }, headers });
   expect(res.status).toBe(200);
   return (await res.json()) as RegisterAgentResult;
@@ -118,8 +125,12 @@ describe('REST register: issue / keep / withhold', () => {
     expect(kept.credential).toBe('kept');
     expect(kept).not.toHaveProperty('agentSecret');
     expect(kept).not.toHaveProperty('agentCredential');
-    expect((await registerRest(s, 'bot', { ...auth, 'x-awm-agent-id': first.agentCredential! })).credential).toBe('kept');
-    expect((await registerRest(s, 'bot', { authorization: `Bearer ${TOKEN}.${first.agentCredential}` })).credential).toBe('kept');
+    expect((await registerRest(s, 'bot', { ...auth, 'x-awm-agent-id': first.agentCredential! })).credential).toBe(
+      'kept',
+    );
+    expect(
+      (await registerRest(s, 'bot', { authorization: `Bearer ${TOKEN}.${first.agentCredential}` })).credential,
+    ).toBe('kept');
 
     const withheld = await registerRest(s, 'bot', auth);
     expect(withheld.credential).toBe('withheld');
@@ -159,7 +170,8 @@ describe('verification over REST', () => {
 
   it('on: 403 without / with a wrong credential; header, compound header pass; humans and unknown ids unaffected', async () => {
     const { s, task, secret, id } = await setup('on');
-    const claim = (headers: Record<string, string>) => s.req(`/api/tasks/${task.id}/claim`, { method: 'POST', headers });
+    const claim = (headers: Record<string, string>) =>
+      s.req(`/api/tasks/${task.id}/claim`, { method: 'POST', headers });
 
     const missing = await claim({ 'x-awm-agent-id': id });
     expect(missing.status).toBe(403);
@@ -171,7 +183,10 @@ describe('verification over REST', () => {
     expect(s.services.tasks.mustGet(task.id).assignedAgentId).toBeNull();
 
     expect((await claim({ 'x-awm-agent-id': id, 'x-awm-agent-secret': secret })).status).toBe(200);
-    const released = await s.req(`/api/tasks/${task.id}/release`, { method: 'POST', headers: { 'x-awm-agent-id': `${id}.${secret}` } });
+    const released = await s.req(`/api/tasks/${task.id}/release`, {
+      method: 'POST',
+      headers: { 'x-awm-agent-id': `${id}.${secret}` },
+    });
     expect(released.status).toBe(200);
     // the compound header resolves to the plain agent id
     const claimed = await claim({ 'x-awm-agent-id': `${id}.${secret}` });
@@ -183,14 +198,32 @@ describe('verification over REST', () => {
       expect((await s.req(path, { method: 'POST', headers: { 'x-awm-agent-secret': secret } })).status).toBe(200);
     }
     expect((await s.req(`/api/agents/${id}/stop-ack`, { body: { releasedTaskIds: [] } })).status).toBe(403);
-    expect((await s.req(`/api/agents/${id}/stop-ack`, { body: { releasedTaskIds: [] }, headers: { 'x-awm-agent-secret': secret } })).status).toBe(204);
+    expect(
+      (
+        await s.req(`/api/agents/${id}/stop-ack`, {
+          body: { releasedTaskIds: [] },
+          headers: { 'x-awm-agent-secret': secret },
+        })
+      ).status,
+    ).toBe(204);
 
     // a human (no header) and an unknown agent id keep working, attributed to the UI
     expect((await s.req(`/api/tasks/${task.id}`, { method: 'PATCH', body: { title: 'U' } })).status).toBe(200);
-    expect((await s.req(`/api/tasks/${task.id}`, { method: 'PATCH', body: { title: 'V' }, headers: { 'x-awm-agent-id': 'unknown-agent' } })).status).toBe(200);
+    expect(
+      (
+        await s.req(`/api/tasks/${task.id}`, {
+          method: 'PATCH',
+          body: { title: 'V' },
+          headers: { 'x-awm-agent-id': 'unknown-agent' },
+        })
+      ).status,
+    ).toBe(200);
     // human routes on an agent are not checked
     expect((await s.req(`/api/agents/${id}`, { method: 'PATCH', body: { paused: true } })).status).toBe(200);
-    expect((await s.req(`/api/agents/${id}/heartbeat`, { method: 'POST', headers: { 'x-awm-agent-secret': secret } })).status).toBe(200);
+    expect(
+      (await s.req(`/api/agents/${id}/heartbeat`, { method: 'POST', headers: { 'x-awm-agent-secret': secret } }))
+        .status,
+    ).toBe(200);
     // the audit lines name agent, outcome, route and client IP
     expect(s.lines).toContain(
       `[awm] agent-auth: missing for agent ${id} "bot" via rest POST /api/tasks/${task.id}/claim (ip 192.0.2.5, user none, mode on)`,
@@ -202,7 +235,8 @@ describe('verification over REST', () => {
     const { s, task, id, secret } = await setup('on');
     // an agent registered before the migration has no secret_hash
     s.sqlite.prepare('UPDATE agents SET secret_hash = NULL WHERE id = ?').run(id);
-    const claim = (headers: Record<string, string>) => s.req(`/api/tasks/${task.id}/claim`, { method: 'POST', headers });
+    const claim = (headers: Record<string, string>) =>
+      s.req(`/api/tasks/${task.id}/claim`, { method: 'POST', headers });
     const res = await claim({ 'x-awm-agent-id': id, 'x-awm-agent-secret': secret });
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: `Forbidden: agent credential required for ${id}` });
@@ -214,9 +248,16 @@ describe('verification over REST', () => {
 
   it('warn: never rejects, logs and counts (awm_agent_auth_total)', async () => {
     const { s, task, secret, id } = await setup('warn');
-    expect((await s.req(`/api/tasks/${task.id}/claim`, { method: 'POST', headers: { 'x-awm-agent-id': id } })).status).toBe(200);
-    expect((await s.req(`/api/agents/${id}/heartbeat`, { method: 'POST', headers: { 'x-awm-agent-secret': 'bad' } })).status).toBe(200);
-    expect((await s.req(`/api/agents/${id}/heartbeat`, { method: 'POST', headers: { 'x-awm-agent-secret': secret } })).status).toBe(200);
+    expect(
+      (await s.req(`/api/tasks/${task.id}/claim`, { method: 'POST', headers: { 'x-awm-agent-id': id } })).status,
+    ).toBe(200);
+    expect(
+      (await s.req(`/api/agents/${id}/heartbeat`, { method: 'POST', headers: { 'x-awm-agent-secret': 'bad' } })).status,
+    ).toBe(200);
+    expect(
+      (await s.req(`/api/agents/${id}/heartbeat`, { method: 'POST', headers: { 'x-awm-agent-secret': secret } }))
+        .status,
+    ).toBe(200);
     expect(s.lines).toHaveLength(2);
     expect(s.lines[0]).toContain(`missing for agent ${id}`);
     expect(s.lines[1]).toContain(`mismatch for agent ${id}`);
@@ -229,7 +270,14 @@ describe('verification over REST', () => {
 
   it('off: nothing is verified, logged or counted', async () => {
     const { s, task, id } = await setup('off');
-    expect((await s.req(`/api/tasks/${task.id}/claim`, { method: 'POST', headers: { 'x-awm-agent-id': id, 'x-awm-agent-secret': 'bad' } })).status).toBe(200);
+    expect(
+      (
+        await s.req(`/api/tasks/${task.id}/claim`, {
+          method: 'POST',
+          headers: { 'x-awm-agent-id': id, 'x-awm-agent-secret': 'bad' },
+        })
+      ).status,
+    ).toBe(200);
     expect(s.lines).toEqual([]);
     expect(await (await s.req('/metrics')).text()).toContain('awm_agent_auth_total{outcome="mismatch"} 0');
   });
@@ -238,7 +286,11 @@ describe('verification over REST', () => {
 describe('Bearer <token>.<agentId>.<secret>', () => {
   it('splits only a suffix of a nanoid id and a 22-char secret, from the right', () => {
     const secret = 'A'.repeat(22);
-    expect(splitBearerAgentCredential(`tok.with.dots.agent_1.${secret}`)).toEqual({ token: 'tok.with.dots', agentId: 'agent_1', secret });
+    expect(splitBearerAgentCredential(`tok.with.dots.agent_1.${secret}`)).toEqual({
+      token: 'tok.with.dots',
+      agentId: 'agent_1',
+      secret,
+    });
     expect(splitBearerAgentCredential(`tok.agent.${'A'.repeat(21)}`)).toBeNull();
     expect(splitBearerAgentCredential(`agent.${secret}`)).toBeNull();
     expect(splitBearerAgentCredential(TOKEN)).toBeNull();
@@ -253,7 +305,13 @@ describe('Bearer <token>.<agentId>.<secret>', () => {
       headers: { authorization: `Bearer ${TOKEN}.${reg.agentCredential}`, 'x-awm-agent-id': reg.agentId },
     });
     expect(ok.status).toBe(200);
-    expect((await s.req('/api/projects', { headers: { authorization: `Bearer wrong-token-0123456789.${reg.agentCredential}` } })).status).toBe(401);
+    expect(
+      (
+        await s.req('/api/projects', {
+          headers: { authorization: `Bearer wrong-token-0123456789.${reg.agentCredential}` },
+        })
+      ).status,
+    ).toBe(401);
     // a suffix for another agent does not verify this one
     const other = await registerRest(s, 'other', { authorization: `Bearer ${TOKEN}` });
     const res = await s.req(`/api/agents/${other.agentId}/heartbeat`, {
@@ -269,7 +327,9 @@ describe('Bearer <token>.<agentId>.<secret>', () => {
     expect((await s.req('/api/projects', { headers: { authorization: `Bearer ${dotted}` } })).status).toBe(200);
     const user = s.services.users.create({ name: 'Ola', role: 'member' });
     const reg = await registerRest(s, 'bot', { authorization: `Bearer ${dotted}` });
-    const me = await s.req('/api/auth/me', { headers: { authorization: `Bearer ${user.token}.${reg.agentCredential}` } });
+    const me = await s.req('/api/auth/me', {
+      headers: { authorization: `Bearer ${user.token}.${reg.agentCredential}` },
+    });
     expect(me.status).toBe(200);
     expect(((await me.json()) as { user: { name: string } | null }).user?.name).toBe('Ola');
     const beat = await s.req(`/api/agents/${reg.agentId}/heartbeat`, {
@@ -290,16 +350,27 @@ describe('POST /api/agents/:id/secret', () => {
     expect(rotated.agentId).toBe(reg.agentId);
     expect(rotated.agentSecret).toMatch(AGENT_SECRET_RE);
     expect(rotated.agentCredential).toBe(`${reg.agentId}.${rotated.agentSecret}`);
-    const beat = (secret: string) => s.req(`/api/agents/${reg.agentId}/heartbeat`, { method: 'POST', headers: { 'x-awm-agent-secret': secret } });
+    const beat = (secret: string) =>
+      s.req(`/api/agents/${reg.agentId}/heartbeat`, { method: 'POST', headers: { 'x-awm-agent-secret': secret } });
     expect((await beat(reg.agentSecret!)).status).toBe(403);
     expect((await beat(rotated.agentSecret)).status).toBe(200);
 
     const member = s.services.users.create({ name: 'Mo', role: 'member' });
     const admin = s.services.users.create({ name: 'Ad', role: 'admin' });
-    const denied = await s.req(`/api/agents/${reg.agentId}/secret`, { method: 'POST', headers: { authorization: `Bearer ${member.token}` } });
+    const denied = await s.req(`/api/agents/${reg.agentId}/secret`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${member.token}` },
+    });
     expect(denied.status).toBe(403);
     expect(await denied.json()).toEqual({ error: 'Forbidden: only an admin can issue an agent secret' });
-    expect((await s.req(`/api/agents/${reg.agentId}/secret`, { method: 'POST', headers: { authorization: `Bearer ${admin.token}` } })).status).toBe(200);
+    expect(
+      (
+        await s.req(`/api/agents/${reg.agentId}/secret`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${admin.token}` },
+        })
+      ).status,
+    ).toBe(200);
     expect((await s.req('/api/agents/nope/secret', { method: 'POST' })).status).toBe(404);
   });
 });
@@ -308,7 +379,9 @@ describe('workers', () => {
   it('register issues the slot secret; worker routes verify it; a stopped slot gets a new one, a live one is withheld', async () => {
     const s = makeApp('on');
     const register = async () => {
-      const res = await s.req('/api/workers/register', { body: { project: 'demo', host: 'box', slot: 1, version: '1.0.0' } });
+      const res = await s.req('/api/workers/register', {
+        body: { project: 'demo', host: 'box', slot: 1, version: '1.0.0' },
+      });
       expect(res.status).toBe(200);
       return (await res.json()) as RegisterWorkerResult;
     };
@@ -317,18 +390,36 @@ describe('workers', () => {
     expect(w.agentCredential).toBe(`${w.agentId}.${w.agentSecret}`);
     const task = s.services.tasks.create({ projectId: w.projectId, title: 'T' });
     s.services.tasks.claim(task.id, w.agentId);
-    const run = (headers: Record<string, string>) => s.req(`/api/workers/${w.agentId}/runs`, { body: { taskId: task.id }, headers });
+    const run = (headers: Record<string, string>) =>
+      s.req(`/api/workers/${w.agentId}/runs`, { body: { taskId: task.id }, headers });
     expect((await run({ 'x-awm-agent-id': w.agentId })).status).toBe(403);
     const opened = await run({ 'x-awm-agent-id': w.agentId, 'x-awm-agent-secret': w.agentSecret! });
     expect(opened.status).toBe(201);
     const runId = ((await opened.json()) as { id: string }).id;
-    expect((await s.req(`/api/worker-runs/${runId}`, { method: 'PATCH', body: { phase: 'agent' }, headers: { 'x-awm-agent-id': w.agentId } })).status).toBe(403);
     expect(
-      (await s.req(`/api/worker-runs/${runId}`, { method: 'PATCH', body: { phase: 'agent' }, headers: { 'x-awm-agent-id': w.agentCredential! } })).status,
+      (
+        await s.req(`/api/worker-runs/${runId}`, {
+          method: 'PATCH',
+          body: { phase: 'agent' },
+          headers: { 'x-awm-agent-id': w.agentId },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await s.req(`/api/worker-runs/${runId}`, {
+          method: 'PATCH',
+          body: { phase: 'agent' },
+          headers: { 'x-awm-agent-id': w.agentCredential! },
+        })
+      ).status,
     ).toBe(200);
 
     expect((await register()).credential).toBe('withheld');
-    const stopped = await s.req(`/api/workers/${w.agentId}/stopped`, { body: { reason: 'bye' }, headers: { 'x-awm-agent-id': w.agentCredential! } });
+    const stopped = await s.req(`/api/workers/${w.agentId}/stopped`, {
+      body: { reason: 'bye' },
+      headers: { 'x-awm-agent-id': w.agentCredential! },
+    });
     expect(stopped.status).toBe(204);
     const again = await register();
     expect(again.credential).toBe('issued');
@@ -344,7 +435,10 @@ describe('MCP', () => {
       h.set('host', 'localhost:4000');
       return Promise.resolve(s.app.request(url, { ...init, headers: h }));
     };
-    const transport = new StreamableHTTPClientTransport(new URL('http://localhost:4000/mcp'), { requestInit: { headers }, fetch: fetchViaApp });
+    const transport = new StreamableHTTPClientTransport(new URL('http://localhost:4000/mcp'), {
+      requestInit: { headers },
+      fetch: fetchViaApp,
+    });
     const c = new Client({ name: 'awm-agent-auth-test', version: '0.0.0' });
     cleanup.push(() => c.close());
     return { c, connect: () => c.connect(transport) };
@@ -355,21 +449,36 @@ describe('MCP', () => {
     const s = makeApp('on');
     const { c, connect } = client(s);
     await connect();
-    const reg = (await c.callTool({ name: 'register_agent', arguments: { name: 'mcp-bot', project: 'demo' } })) as CallToolResult;
+    const reg = (await c.callTool({
+      name: 'register_agent',
+      arguments: { name: 'mcp-bot', project: 'demo' },
+    })) as CallToolResult;
     const result = reg.structuredContent as RegisterAgentResult;
     expect(result.credential).toBe('issued');
     const credential = result.agentCredential!;
     // a second register_agent without proof: withheld (the agent is live)
-    const again = (await c.callTool({ name: 'register_agent', arguments: { name: 'mcp-bot', project: 'demo' } })) as CallToolResult;
+    const again = (await c.callTool({
+      name: 'register_agent',
+      arguments: { name: 'mcp-bot', project: 'demo' },
+    })) as CallToolResult;
     expect((again.structuredContent as RegisterAgentResult).credential).toBe('withheld');
 
-    const plain = (await c.callTool({ name: 'list_tasks', arguments: { projectId: result.projectId, agentId: result.agentId } })) as CallToolResult;
+    const plain = (await c.callTool({
+      name: 'list_tasks',
+      arguments: { projectId: result.projectId, agentId: result.agentId },
+    })) as CallToolResult;
     expect(plain.isError).toBe(true);
     expect(text(plain)).toBe(`Forbidden: agent credential required for ${result.agentId}`);
-    const bad = (await c.callTool({ name: 'list_tasks', arguments: { projectId: result.projectId, agentId: `${result.agentId}.bad` } })) as CallToolResult;
+    const bad = (await c.callTool({
+      name: 'list_tasks',
+      arguments: { projectId: result.projectId, agentId: `${result.agentId}.bad` },
+    })) as CallToolResult;
     expect(text(bad)).toBe(`Forbidden: invalid agent credential for ${result.agentId}`);
 
-    const created = (await c.callTool({ name: 'create_task', arguments: { projectId: result.projectId, agentId: credential, title: 'T', subtasks: [] } })) as CallToolResult;
+    const created = (await c.callTool({
+      name: 'create_task',
+      arguments: { projectId: result.projectId, agentId: credential, title: 'T', subtasks: [] },
+    })) as CallToolResult;
     expect(created.isError).toBeFalsy();
     const task = created.structuredContent as { id: string; assignedAgentId: string };
     // services and results see the plain id
@@ -380,13 +489,21 @@ describe('MCP', () => {
     const other = s.services.agents.register({ name: 'peer', project: 'demo' });
     const posted = (await c.callTool({
       name: 'post_message',
-      arguments: { projectId: result.projectId, agentId: credential, toAgentId: `${other.agent.id}.${other.secret}`, text: 'hi' },
+      arguments: {
+        projectId: result.projectId,
+        agentId: credential,
+        toAgentId: `${other.agent.id}.${other.secret}`,
+        text: 'hi',
+      },
     })) as CallToolResult;
     expect(posted.isError).toBeFalsy();
     const id = (posted.structuredContent as { id: string }).id;
     expect(s.sqlite.prepare('SELECT to_agent_id FROM messages WHERE id = ?').pluck().get(id)).toBe(other.agent.id);
     // an unknown agent keeps its old answer (not found), not 403
-    const unknown = (await c.callTool({ name: 'get_task', arguments: { taskId: task.id, agentId: 'nobody' } })) as CallToolResult;
+    const unknown = (await c.callTool({
+      name: 'get_task',
+      arguments: { taskId: task.id, agentId: 'nobody' },
+    })) as CallToolResult;
     expect(text(unknown)).not.toContain('Forbidden');
   });
 
@@ -399,10 +516,16 @@ describe('MCP', () => {
     ]) {
       const { c, connect } = client(s, headers);
       await connect();
-      const res = (await c.callTool({ name: 'list_tasks', arguments: { projectId: reg.projectId, agentId: reg.agentId } })) as CallToolResult;
+      const res = (await c.callTool({
+        name: 'list_tasks',
+        arguments: { projectId: reg.projectId, agentId: reg.agentId },
+      })) as CallToolResult;
       expect(res.isError).toBeFalsy();
       // register_agent over MCP with the header secret keeps it
-      const again = (await c.callTool({ name: 'register_agent', arguments: { name: 'bot', project: 'demo' } })) as CallToolResult;
+      const again = (await c.callTool({
+        name: 'register_agent',
+        arguments: { name: 'bot', project: 'demo' },
+      })) as CallToolResult;
       expect((again.structuredContent as RegisterAgentResult).credential).toBe('kept');
     }
   });
@@ -412,9 +535,14 @@ describe('MCP', () => {
     const reg = await registerRest(s);
     const { c, connect } = client(s);
     await connect();
-    const res = (await c.callTool({ name: 'list_tasks', arguments: { projectId: reg.projectId, agentId: reg.agentId } })) as CallToolResult;
+    const res = (await c.callTool({
+      name: 'list_tasks',
+      arguments: { projectId: reg.projectId, agentId: reg.agentId },
+    })) as CallToolResult;
     expect(res.isError).toBeFalsy();
-    expect(s.lines).toEqual([`[awm] agent-auth: missing for agent ${reg.agentId} "bot" via mcp list_tasks (ip 192.0.2.5, user none, mode warn)`]);
+    expect(s.lines).toEqual([
+      `[awm] agent-auth: missing for agent ${reg.agentId} "bot" via mcp list_tasks (ip 192.0.2.5, user none, mode warn)`,
+    ]);
   });
 });
 

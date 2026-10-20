@@ -1,16 +1,16 @@
-import { describe, expect, it } from 'vitest';
 import { TIMELINE_MAX_WINDOW_MS } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
+import { formatClock, formatWindowTime } from '@/lib/format';
 import {
+  axisTicks,
   BAR_TONE_CLASSES,
   BAR_TONE_LABELS,
-  DEFAULT_TIMELINE_RANGE,
-  LANE_STATE_WORD,
-  TIMELINE_RANGES,
-  axisTicks,
   barLabel,
   barLayout,
   barTone,
   chartWindow,
+  DEFAULT_TIMELINE_RANGE,
+  LANE_STATE_WORD,
   laneKey,
   laneState,
   laneSummary,
@@ -20,19 +20,19 @@ import {
   rangeFromMs,
   sessionLabel,
   sessionParts,
-  subtractSpans,
-  uncoveredWaiting,
-  waitingLabel,
-  waitingSpans,
   sessionSubline,
   sessionTaskNotes,
-  settleOpenSessions,
   sessionTitle,
+  settleOpenSessions,
+  subtractSpans,
+  TIMELINE_RANGES,
   tickStep,
   timelineSearch,
   toPercent,
+  uncoveredWaiting,
+  waitingLabel,
+  waitingSpans,
 } from './timeline';
-import { formatClock, formatWindowTime } from '@/lib/format';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -129,7 +129,9 @@ describe('settleOpenSessions', () => {
   it('keeps a live agent open (it grows with nowMs) and returns the same object', () => {
     const tl = { lanes: [lane(iso(NOW - MIN))] };
     expect(settleOpenSessions(tl, NOW)).toBe(tl);
-    expect(barLayout(open, { fromMs: 0, toMs: 20 * HOUR, nowMs: NOW + 10 * MIN }).width).toBeCloseTo((70 / (20 * 60)) * 100);
+    expect(barLayout(open, { fromMs: 0, toMs: 20 * HOUR, nowMs: NOW + 10 * MIN }).width).toBeCloseTo(
+      (70 / (20 * 60)) * 100,
+    );
   });
 
   it('closes the open session at lastSeenAt once the agent is no longer live, last segment with it', () => {
@@ -168,7 +170,17 @@ describe('axisTicks', () => {
 
     // Today at 17:20: a 2-hour step from midnight.
     const today = axisTicks(local(0), local(17, 20));
-    expect(today.map((t) => t.label)).toEqual(['Thu 15', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00']);
+    expect(today.map((t) => t.label)).toEqual([
+      'Thu 15',
+      '02:00',
+      '04:00',
+      '06:00',
+      '08:00',
+      '10:00',
+      '12:00',
+      '14:00',
+      '16:00',
+    ]);
     expect(today[0]!.left).toBe(0);
 
     const day = axisTicks(local(20), local(20, 0, 16));
@@ -233,7 +245,13 @@ describe('session panel text', () => {
   });
 
   it('derives per-task notes from the markers inside the session', () => {
-    const marker = (h: number, m: number, kind: 'done' | 'blocked' | 'question' | 'in_review', taskId: string | null, subtaskId: string | null = null) => ({
+    const marker = (
+      h: number,
+      m: number,
+      kind: 'done' | 'blocked' | 'question' | 'in_review',
+      taskId: string | null,
+      subtaskId: string | null = null,
+    ) => ({
       at: iso(local(h, m)),
       kind,
       taskId,
@@ -259,7 +277,10 @@ describe('session panel text', () => {
       ['t6', { text: 'ready for review', tone: 'purple' }],
     ]);
     // An open session extends to now, so a later marker counts.
-    expect(sessionTaskNotes(lane, { ...s, open: true }, day.nowMs).get('t4')).toEqual({ text: 'marked done', tone: 'green' });
+    expect(sessionTaskNotes(lane, { ...s, open: true }, day.nowMs).get('t4')).toEqual({
+      text: 'marked done',
+      tone: 'green',
+    });
   });
 });
 
@@ -267,7 +288,9 @@ describe('sessionLabel', () => {
   it('describes span, duration and events', () => {
     const s = { start: iso(local(14, 2)), end: iso(local(14, 37)), open: false, eventCount: 12 };
     expect(sessionLabel('alice', s, local(15))).toBe('alice, 14:02-14:37 (35m), 12 events');
-    expect(sessionLabel('bob', { ...s, end: s.start, eventCount: 1 }, local(15))).toBe('bob, 14:02-14:02 (<1m), 1 event');
+    expect(sessionLabel('bob', { ...s, end: s.start, eventCount: 1 }, local(15))).toBe(
+      'bob, 14:02-14:02 (<1m), 1 event',
+    );
     expect(sessionLabel('carol', { ...s, open: true }, local(15))).toBe('carol, 14:02-now (58m), 12 events');
     expect(formatClock(local(9, 7))).toBe('09:07');
   });
@@ -282,14 +305,22 @@ describe('laneState', () => {
     expect(laneState({ agentId: 'a', lastSeenAt: null, staleAt: null }, now)).toBe('idle');
     expect(laneState({ agentId: 'a', lastSeenAt: null, staleAt: iso(now - HOUR) }, now)).toBe('stale');
     expect(laneState({ agentId: 'a', lastSeenAt: iso(now - MIN), staleAt: iso(now - MIN) }, now)).toBe('stale');
-    expect(LANE_STATE_WORD).toEqual({ live: 'Live', idle: 'Idle', stale: 'Stale', ui: 'UI edits', waiting: 'Waiting on you' });
+    expect(LANE_STATE_WORD).toEqual({
+      live: 'Live',
+      idle: 'Idle',
+      stale: 'Stale',
+      ui: 'UI edits',
+      waiting: 'Waiting on you',
+    });
   });
 
   it('is waiting on a waitingOnHuman lane: ui > stale > waiting > live / idle', () => {
     const seen = iso(now - MIN);
     expect(laneState({ agentId: 'a', lastSeenAt: seen, staleAt: null, waitingOnHuman: true }, now)).toBe('waiting');
     expect(laneState({ agentId: 'a', lastSeenAt: null, staleAt: null, waitingOnHuman: true }, now)).toBe('waiting');
-    expect(laneState({ agentId: 'a', lastSeenAt: seen, staleAt: iso(now - MIN), waitingOnHuman: true }, now)).toBe('stale');
+    expect(laneState({ agentId: 'a', lastSeenAt: seen, staleAt: iso(now - MIN), waitingOnHuman: true }, now)).toBe(
+      'stale',
+    );
     expect(laneState({ agentId: null, lastSeenAt: null, staleAt: null, waitingOnHuman: true }, now)).toBe('ui');
     expect(laneState({ agentId: 'a', lastSeenAt: seen, staleAt: null, waitingOnHuman: false }, now)).toBe('live');
   });
@@ -301,21 +332,34 @@ describe('sessionParts / partLabel', () => {
   it('splits a session with 2+ segments (the last one inherits open), else nothing', () => {
     expect(sessionParts({ open: true })).toEqual([]);
     expect(sessionParts({ open: true, segments: [seg('t1', local(12), local(13))] })).toEqual([]);
-    const parts = sessionParts({ open: true, segments: [seg('t1', local(12), local(13)), seg(null, local(13), local(14))] });
+    const parts = sessionParts({
+      open: true,
+      segments: [seg('t1', local(12), local(13)), seg(null, local(13), local(14))],
+    });
     expect(parts.map((p) => p.open)).toEqual([false, true]);
-    expect(sessionParts({ open: false, segments: [seg('t1', 0, HOUR), seg('t2', HOUR, 2 * HOUR)] }).map((p) => p.open)).toEqual([false, false]);
+    expect(
+      sessionParts({ open: false, segments: [seg('t1', 0, HOUR), seg('t2', HOUR, 2 * HOUR)] }).map((p) => p.open),
+    ).toEqual([false, false]);
   });
 
   it('folds sub-minute segments into a neighbour and falls back to one bar when only one part is left', () => {
     // 20s blip on t2 between two t1 stretches: folded, the t1 stretches join into one part, so one bar.
-    const blip = [seg('t1', local(12), local(12, 30)), seg('t2', local(12, 30), local(12, 30) + 20_000), seg('t1', local(12, 30) + 20_000, local(13))];
+    const blip = [
+      seg('t1', local(12), local(12, 30)),
+      seg('t2', local(12, 30), local(12, 30) + 20_000),
+      seg('t1', local(12, 30) + 20_000, local(13)),
+    ];
     expect(sessionParts({ open: false, segments: blip })).toEqual([]);
     // every segment under a minute: nothing to split
     expect(sessionParts({ open: false, segments: [seg('t1', 0, 10_000), seg('t2', 10_000, 30_000)] })).toEqual([]);
     // short segments in between long ones keep the long parts, with the events summed
     const parts = sessionParts({
       open: false,
-      segments: [seg('t1', local(12), local(13)), seg('t2', local(13), local(13) + 30_000), seg('t3', local(13) + 30_000, local(14))],
+      segments: [
+        seg('t1', local(12), local(13)),
+        seg('t2', local(13), local(13) + 30_000),
+        seg('t3', local(13) + 30_000, local(14)),
+      ],
     });
     expect(parts.map((p) => [p.taskId, p.eventCount])).toEqual([
       ['t1', 6],
@@ -326,7 +370,10 @@ describe('sessionParts / partLabel', () => {
   });
 
   it('keeps the growing last segment of an open session even when it just started', () => {
-    const parts = sessionParts({ open: true, segments: [seg('t1', local(12), local(13)), seg('t2', local(13), local(13))] });
+    const parts = sessionParts({
+      open: true,
+      segments: [seg('t1', local(12), local(13)), seg('t2', local(13), local(13))],
+    });
     expect(parts.map((p) => [p.taskId, p.open])).toEqual([
       ['t1', false],
       ['t2', true],
@@ -335,20 +382,39 @@ describe('sessionParts / partLabel', () => {
 });
 
 describe('mergeShortParts', () => {
-  const part = (taskId: string | null, a: number, b: number, open = false) => ({ taskId, start: iso(a), end: iso(b), eventCount: 1, open });
+  const part = (taskId: string | null, a: number, b: number, open = false) => ({
+    taskId,
+    start: iso(a),
+    end: iso(b),
+    eventCount: 1,
+    open,
+  });
   it('folds into the longer neighbour (the earlier one on a tie), shortest first', () => {
-    const merged = mergeShortParts([part('a', 0, 5 * MIN), part('b', 5 * MIN, 5 * MIN + 1_000), part('c', 5 * MIN + 1_000, 15 * MIN)]);
+    const merged = mergeShortParts([
+      part('a', 0, 5 * MIN),
+      part('b', 5 * MIN, 5 * MIN + 1_000),
+      part('c', 5 * MIN + 1_000, 15 * MIN),
+    ]);
     expect(merged.map((p) => [p.taskId, p.start, p.end, p.eventCount])).toEqual([
       ['a', iso(0), iso(5 * MIN), 1],
       ['c', iso(5 * MIN), iso(15 * MIN), 2],
     ]);
-    const tie = mergeShortParts([part('a', 0, 2 * MIN), part('b', 2 * MIN, 2 * MIN + 1_000), part('c', 2 * MIN + 1_000, 4 * MIN + 1_000)]);
+    const tie = mergeShortParts([
+      part('a', 0, 2 * MIN),
+      part('b', 2 * MIN, 2 * MIN + 1_000),
+      part('c', 2 * MIN + 1_000, 4 * MIN + 1_000),
+    ]);
     expect(tie.map((p) => p.taskId)).toEqual(['a', 'c']);
     expect(tie[0]!.end).toBe(iso(2 * MIN + 1_000));
   });
 
   it('folds a run of blips at the edges and leaves long parts and a lone part alone', () => {
-    const merged = mergeShortParts([part('x', 0, 5_000), part('y', 5_000, 10_000), part('a', 10_000, 10 * MIN), part('b', 10 * MIN, 20 * MIN)]);
+    const merged = mergeShortParts([
+      part('x', 0, 5_000),
+      part('y', 5_000, 10_000),
+      part('a', 10_000, 10 * MIN),
+      part('b', 10 * MIN, 20 * MIN),
+    ]);
     expect(merged.map((p) => [p.taskId, p.start, p.eventCount])).toEqual([
       ['a', iso(0), 3],
       ['b', iso(10 * MIN), 1],
@@ -374,10 +440,28 @@ describe('sessionParts labels', () => {
 
 describe('waiting spans', () => {
   const now = local(15);
-  const w = (a: number, b: number | null) => ({ questionId: 'q', taskId: 't', subtaskId: null, start: iso(a), end: b === null ? null : iso(b) });
-  const sess = (a: number, b: number, open = false) => ({ start: iso(a), end: iso(b), open, eventCount: 1, taskIds: [] });
+  const w = (a: number, b: number | null) => ({
+    questionId: 'q',
+    taskId: 't',
+    subtaskId: null,
+    start: iso(a),
+    end: b === null ? null : iso(b),
+  });
+  const sess = (a: number, b: number, open = false) => ({
+    start: iso(a),
+    end: iso(b),
+    open,
+    eventCount: 1,
+    taskIds: [],
+  });
   it('subtractSpans removes covered parts', () => {
-    expect(subtractSpans({ from: 0, to: 10 }, [{ from: 2, to: 4 }, { from: 3, to: 6 }, { from: 12, to: 14 }])).toEqual([
+    expect(
+      subtractSpans({ from: 0, to: 10 }, [
+        { from: 2, to: 4 },
+        { from: 3, to: 6 },
+        { from: 12, to: 14 },
+      ]),
+    ).toEqual([
       { from: 0, to: 2 },
       { from: 6, to: 10 },
     ]);
@@ -387,14 +471,16 @@ describe('waiting spans', () => {
   it('runs an open span to now and keeps only the parts no session covers', () => {
     expect(waitingSpans({ waiting: [w(local(13), null)] }, now)).toEqual([{ from: local(13), to: now }]);
     expect(waitingSpans({}, now)).toEqual([]);
-    const lane = { waiting: [w(local(12), local(14)), w(local(14, 30), null)], sessions: [sess(local(11), local(12, 30)), sess(local(14, 45), local(15), true)] };
+    const lane = {
+      waiting: [w(local(12), local(14)), w(local(14, 30), null)],
+      sessions: [sess(local(11), local(12, 30)), sess(local(14, 45), local(15), true)],
+    };
     expect(uncoveredWaiting(lane, now)).toEqual([
       { from: local(12, 30), to: local(14) },
       { from: local(14, 30), to: local(14, 45) },
     ]);
     expect(waitingLabel({ from: local(12, 30), to: local(15, 15) })).toBe('waiting on human · 2h45');
   });
-
 });
 
 describe('barLabel', () => {
@@ -423,7 +509,10 @@ describe('barTone', () => {
     taskId,
     subtaskId: null,
   });
-  const lane = (markers: ReturnType<typeof marker>[], extra: Partial<{ agentId: string | null; staleAt: string | null }> = {}) => ({
+  const lane = (
+    markers: ReturnType<typeof marker>[],
+    extra: Partial<{ agentId: string | null; staleAt: string | null }> = {},
+  ) => ({
     agentId: 'a',
     lastSeenAt: iso(now - MIN),
     staleAt: null,

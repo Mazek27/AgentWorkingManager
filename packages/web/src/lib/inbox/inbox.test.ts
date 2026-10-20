@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  answerMayBeMoot,
   answeredOption,
+  answerMayBeMoot,
   composeAnswer,
   latestNoteParagraph,
   latestNoteText,
@@ -12,7 +12,11 @@ import {
   sortQuestions,
 } from './inbox';
 
-const q = (id: string, createdAt: string, extra: Partial<{ taskId: string; askedByAgentId: string | null; answeredAt: string | null }> = {}) => ({
+const q = (
+  id: string,
+  createdAt: string,
+  extra: Partial<{ taskId: string; askedByAgentId: string | null; answeredAt: string | null }> = {},
+) => ({
   id,
   createdAt,
   taskId: 't1',

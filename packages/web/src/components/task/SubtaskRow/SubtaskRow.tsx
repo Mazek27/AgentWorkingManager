@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { Project, Subtask, SubtaskStatus } from '@awm/shared';
+import { useState } from 'react';
 import { DragHandle } from '@/components/common/DragHandle';
 import { InlineText } from '@/components/common/InlineText';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
@@ -52,7 +52,9 @@ export function SubtaskRow({
   const done = status === 'done';
   const inProgress = status === 'in_progress';
   const linkCount = linkCountText(subtask);
-  const contents = [entryCount > 0 ? countLabel(entryCount, 'note entry', 'note entries') : '', linkCount].filter(Boolean).join(' · ');
+  const contents = [entryCount > 0 ? countLabel(entryCount, 'note entry', 'note entries') : '', linkCount]
+    .filter(Boolean)
+    .join(' · ');
   const detailsId = `sub-${subtask.id}-details`;
   const detailsTip = expanded ? 'Hide details' : `Status, notes and links${contents ? ` (${contents})` : ''}`;
 
@@ -105,7 +107,10 @@ export function SubtaskRow({
             onClick={() => setExpanded((v) => !v)}
             aria-expanded={expanded}
             aria-controls={detailsId}
-            className={cn('shrink-0 text-xs hover:text-fg', subtask.notes || contents ? 'text-accent-text' : 'text-muted')}
+            className={cn(
+              'shrink-0 text-xs hover:text-fg',
+              subtask.notes || contents ? 'text-accent-text' : 'text-muted',
+            )}
           >
             {expanded ? 'Hide' : 'Details'}
           </button>

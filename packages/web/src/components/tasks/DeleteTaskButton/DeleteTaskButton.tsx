@@ -1,7 +1,7 @@
 import { useDeleteTask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
-import { Tip } from '@/components/ui/Tooltip';
 import type { ChipTask } from '@/components/tasks/TaskChips';
+import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
 import { deleteTaskText } from '@/lib/tasks/trash';
 

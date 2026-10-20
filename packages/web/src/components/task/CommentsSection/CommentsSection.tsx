@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
 import type { Comment } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useAddComment, useCommentPages, useMe } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { CommentComposer } from '@/components/task/CommentComposer';
 import { CommentItem, commentAnchorId } from '@/components/task/CommentItem';
 import { TaskSection } from '@/components/task/TaskSection';
@@ -87,7 +87,11 @@ export function CommentsSection({ task, readOnly = false }: { task: TaskDetail; 
       ) : (
         <p className="text-sm text-muted">No comments yet.</p>
       )}
-      {pages.error && <p role="alert" className="text-sm text-red-text">Could not load older comments.</p>}
+      {pages.error && (
+        <p role="alert" className="text-sm text-red-text">
+          Could not load older comments.
+        </p>
+      )}
       {canWrite && (
         <CommentComposer
           key={composerKey}

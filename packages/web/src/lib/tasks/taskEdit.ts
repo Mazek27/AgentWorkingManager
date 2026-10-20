@@ -36,7 +36,8 @@ export function buildTaskEditPatch(
   const next = normalizeDraft(draft);
   const patch: TaskEditPatch = {};
   if (next.title !== base.title) patch.title = next.title;
-  if (next.description !== (base.description ?? '')) patch.description = next.description === '' ? null : next.description;
+  if (next.description !== (base.description ?? ''))
+    patch.description = next.description === '' ? null : next.description;
   return Object.keys(patch).length > 0 ? patch : null;
 }
 

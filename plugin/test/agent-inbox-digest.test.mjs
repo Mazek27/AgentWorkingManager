@@ -20,7 +20,10 @@ describe('agents/inbox-digest.md', () => {
   });
 
   it('allows only read_messages and get_task, under both MCP prefixes', () => {
-    const tools = field('tools').split(',').map((t) => t.trim()).sort();
+    const tools = field('tools')
+      .split(',')
+      .map((t) => t.trim())
+      .sort();
     expect(tools).toEqual([
       'mcp__awm__get_task',
       'mcp__awm__read_messages',

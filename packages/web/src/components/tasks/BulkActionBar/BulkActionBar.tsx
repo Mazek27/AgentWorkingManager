@@ -1,4 +1,15 @@
-import { STATUSES, type Agent, type BulkTaskPatch, type CustomField, type FieldValue, type Label, type Milestone, type Priority, type SprintWithStats, type Status } from '@awm/shared';
+import {
+  type Agent,
+  type BulkTaskPatch,
+  type CustomField,
+  type FieldValue,
+  type Label,
+  type Milestone,
+  type Priority,
+  type SprintWithStats,
+  STATUSES,
+  type Status,
+} from '@awm/shared';
 import { useState } from 'react';
 import { useBulkDeleteTasks, useBulkUpdateTasks } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -9,12 +20,12 @@ import { Input } from '@/components/ui/Input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
-import { sprintOptions } from '@/lib/sprints/sprints';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { isEmptyValue } from '@/lib/fields/fields';
-import type { EpicOption } from '@/lib/tasks/projectTasks';
+import { sprintOptions } from '@/lib/sprints/sprints';
 import { priorityOptions } from '@/lib/tasks/priority';
+import type { EpicOption } from '@/lib/tasks/projectTasks';
 import { statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
 
@@ -75,9 +86,15 @@ export function BulkActionBar({
   const allDone = tasks.every((t) => t.status === 'done');
   const allArchived = tasks.every((t) => t.archivedAt !== null);
 
-  const statusOptions = STATUSES.filter((s) => showReview || s !== 'in_review').map((s) => ({ value: s, label: statusLabel(s) }));
+  const statusOptions = STATUSES.filter((s) => showReview || s !== 'in_review').map((s) => ({
+    value: s,
+    label: statusLabel(s),
+  }));
   const agentOptions = [{ value: NONE, label: 'Unassigned' }, ...agents.map((a) => ({ value: a.id, label: a.name }))];
-  const milestoneOptions = [{ value: NONE, label: 'No milestone' }, ...milestones.map((m) => ({ value: m.id, label: m.name }))];
+  const milestoneOptions = [
+    { value: NONE, label: 'No milestone' },
+    ...milestones.map((m) => ({ value: m.id, label: m.name })),
+  ];
   const sprintChoices = [{ value: NONE, label: 'Backlog (no sprint)' }, ...sprintOptions(sprints)];
   const selected = new Set(ids);
   const epicOptions = [
@@ -100,8 +117,20 @@ export function BulkActionBar({
         <span className="mr-1 text-[13px] font-semibold" aria-live="polite">
           {taskCount(n)} selected
         </span>
-        <Select<string> aria-label="Set status" placeholder="Status" options={statusOptions} onValueChange={(v) => apply({ status: v as Status })} {...common} />
-        <Select<string> aria-label="Set priority" placeholder="Priority" options={PRIORITY_OPTIONS} onValueChange={(v) => apply({ priority: v as Priority })} {...common} />
+        <Select<string>
+          aria-label="Set status"
+          placeholder="Status"
+          options={statusOptions}
+          onValueChange={(v) => apply({ status: v as Status })}
+          {...common}
+        />
+        <Select<string>
+          aria-label="Set priority"
+          placeholder="Priority"
+          options={PRIORITY_OPTIONS}
+          onValueChange={(v) => apply({ priority: v as Priority })}
+          {...common}
+        />
         <Select
           aria-label="Set assignee"
           placeholder="Assignee"
@@ -177,11 +206,28 @@ export function BulkActionBar({
         )}
         {labelOptions.length > 0 && (
           <>
-            <Select aria-label="Add label" placeholder="+ Label" options={labelOptions} onValueChange={(id) => apply({ addLabelIds: [id] })} {...common} />
-            <Select aria-label="Remove label" placeholder="- Label" options={labelOptions} onValueChange={(id) => apply({ removeLabelIds: [id] })} {...common} />
+            <Select
+              aria-label="Add label"
+              placeholder="+ Label"
+              options={labelOptions}
+              onValueChange={(id) => apply({ addLabelIds: [id] })}
+              {...common}
+            />
+            <Select
+              aria-label="Remove label"
+              placeholder="- Label"
+              options={labelOptions}
+              onValueChange={(id) => apply({ removeLabelIds: [id] })}
+              {...common}
+            />
           </>
         )}
-        <Tip content={allDone ? 'Hide the tasks from the list and from agents (reversible)' : 'Only done tasks can be archived'} wrap={!allDone}>
+        <Tip
+          content={
+            allDone ? 'Hide the tasks from the list and from agents (reversible)' : 'Only done tasks can be archived'
+          }
+          wrap={!allDone}
+        >
           <Button size="sm" disabled={busy || !allDone} onClick={() => apply({ archived: !allArchived })}>
             {allDone && allArchived ? 'Unarchive' : 'Archive'}
           </Button>
@@ -266,10 +312,17 @@ export function BulkFieldForm({
           setDraft(fields.find((f) => f.id === id)?.type === 'boolean' ? false : null);
         }}
       />
-      {field && <FieldValueEditor key={field.id} id="bulk-field-value" field={field} value={draft} onChange={setDraft} />}
+      {field && (
+        <FieldValueEditor key={field.id} id="bulk-field-value" field={field} value={draft} onChange={setDraft} />
+      )}
       <div className="flex items-center gap-2">
         {/* Enabled with an empty draft on purpose: a typed input commits on blur, which runs before this click. */}
-        <Button size="sm" variant="primary" disabled={!field} onClick={() => field && draft !== null && !isEmptyValue(draft) && onSet(field.id, draft)}>
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={!field}
+          onClick={() => field && draft !== null && !isEmptyValue(draft) && onSet(field.id, draft)}
+        >
           Set
         </Button>
         {field && !field.required && (

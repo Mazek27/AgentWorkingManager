@@ -1,23 +1,30 @@
-import { useState } from 'react';
 import { SCHEDULE_TITLE_MAX, type Schedule } from '@awm/shared';
-import { useCreateSchedule, useDeleteSchedule, useLabels, useMilestones, useTemplates, useUpdateSchedule } from '@/api/queries';
+import { useState } from 'react';
+import {
+  useCreateSchedule,
+  useDeleteSchedule,
+  useLabels,
+  useMilestones,
+  useTemplates,
+  useUpdateSchedule,
+} from '@/api/queries';
+import { FormField } from '@/components/common/FormField';
+import { NamedEntityForm } from '@/components/common/NamedEntityForm';
+import { NameField } from '@/components/common/NameField';
+import { Input } from '@/components/ui/Input';
+import { MultiSelect } from '@/components/ui/MultiSelect';
+import { Select, type SelectOption } from '@/components/ui/Select';
+import { Textarea } from '@/components/ui/Textarea';
 import {
   browserTimeZone,
   canSubmitSchedule,
   emptyScheduleForm,
   previewRuns,
+  type ScheduleFormState,
   scheduleFormFrom,
   toCreateScheduleInput,
   toScheduleUpdatePatch,
-  type ScheduleFormState,
 } from '@/lib/projects/schedules';
-import { FormField } from '@/components/common/FormField';
-import { NameField } from '@/components/common/NameField';
-import { NamedEntityForm } from '@/components/common/NamedEntityForm';
-import { Input } from '@/components/ui/Input';
-import { MultiSelect } from '@/components/ui/MultiSelect';
-import { Select, type SelectOption } from '@/components/ui/Select';
-import { Textarea } from '@/components/ui/Textarea';
 import { NextRunsPreview } from './NextRunsPreview';
 
 export interface ScheduleFormProps {
@@ -27,7 +34,8 @@ export interface ScheduleFormProps {
   onDone: () => void;
 }
 
-const CRON_HINT = 'minute hour day-of-month month day-of-week, e.g. 0 9 * * 1 = Mondays 09:00; also @daily, @weekly, @monthly.';
+const CRON_HINT =
+  'minute hour day-of-month month day-of-week, e.g. 0 9 * * 1 = Mondays 09:00; also @daily, @weekly, @monthly.';
 
 /**
  * Create / edit / delete form of a recurring-task schedule (Settings tab, "Recurring tasks"; 409 on a taken name
@@ -40,7 +48,9 @@ export function ScheduleForm({ projectId, schedule, onDone }: ScheduleFormProps)
   const templates = useTemplates(projectId);
   const milestones = useMilestones(projectId);
   const projectLabels = useLabels(projectId).data ?? [];
-  const [s, setState] = useState<ScheduleFormState>(() => (schedule ? scheduleFormFrom(schedule) : emptyScheduleForm(browserTimeZone())));
+  const [s, setState] = useState<ScheduleFormState>(() =>
+    schedule ? scheduleFormFrom(schedule) : emptyScheduleForm(browserTimeZone()),
+  );
   const set = (patch: Partial<ScheduleFormState>) => setState((prev) => ({ ...prev, ...patch }));
   const preview = previewRuns(s.cron, s.timezone, new Date());
   const error = create.error ?? update.error ?? remove.error;
@@ -49,11 +59,17 @@ export function ScheduleForm({ projectId, schedule, onDone }: ScheduleFormProps)
   const options = (names: string[] | undefined, current: string): Array<SelectOption> => {
     const all = new Set(names ?? []);
     if (current) all.add(current);
-    return [{ value: '', label: 'None' }, ...[...all].sort((a, b) => a.localeCompare(b)).map((n) => ({ value: n, label: n }))];
+    return [
+      { value: '', label: 'None' },
+      ...[...all].sort((a, b) => a.localeCompare(b)).map((n) => ({ value: n, label: n })),
+    ];
   };
 
   // Labels (names); a stored one stays listed even before the list loads.
-  const labelOptions = [...new Set([...projectLabels.map((l) => l.name), ...s.labels])].map((n) => ({ value: n, label: n }));
+  const labelOptions = [...new Set([...projectLabels.map((l) => l.name), ...s.labels])].map((n) => ({
+    value: n,
+    label: n,
+  }));
 
   const submit = () => {
     if (schedule) {
@@ -93,9 +109,22 @@ export function ScheduleForm({ projectId, schedule, onDone }: ScheduleFormProps)
           : undefined
       }
     >
-      <NameField id="sch-name" value={s.name} onChange={(name) => set({ name })} maxLength={80} placeholder="Dependency update" error={error} />
+      <NameField
+        id="sch-name"
+        value={s.name}
+        onChange={(name) => set({ name })}
+        maxLength={80}
+        placeholder="Dependency update"
+        error={error}
+      />
       <FormField id="sch-title" label="Task title" hint="Each run appends its date, e.g. Dependency update 2026-10-13.">
-        <Input id="sch-title" value={s.title} onChange={(e) => set({ title: e.target.value })} maxLength={SCHEDULE_TITLE_MAX} required />
+        <Input
+          id="sch-title"
+          value={s.title}
+          onChange={(e) => set({ title: e.target.value })}
+          maxLength={SCHEDULE_TITLE_MAX}
+          required
+        />
       </FormField>
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr]">
         <FormField id="sch-cron" label="Cron" hint={CRON_HINT} error={preview.error ?? undefined}>
@@ -111,12 +140,24 @@ export function ScheduleForm({ projectId, schedule, onDone }: ScheduleFormProps)
           />
         </FormField>
         <FormField id="sch-tz" label="Time zone" hint="IANA name, e.g. UTC or Europe/Warsaw.">
-          <Input id="sch-tz" value={s.timezone} onChange={(e) => set({ timezone: e.target.value })} maxLength={64} required />
+          <Input
+            id="sch-tz"
+            value={s.timezone}
+            onChange={(e) => set({ timezone: e.target.value })}
+            maxLength={64}
+            required
+          />
         </FormField>
       </div>
       <NextRunsPreview runs={preview.runs} timeZone={s.timezone} enabled={s.enabled} />
       <FormField id="sch-desc" label="Task description (optional)">
-        <Textarea id="sch-desc" rows={3} value={s.description} onChange={(e) => set({ description: e.target.value })} maxLength={10000} />
+        <Textarea
+          id="sch-desc"
+          rows={3}
+          value={s.description}
+          onChange={(e) => set({ description: e.target.value })}
+          maxLength={10000}
+        />
       </FormField>
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr]">
         <FormField id="sch-template" label="Template (steps)">
@@ -124,7 +165,10 @@ export function ScheduleForm({ projectId, schedule, onDone }: ScheduleFormProps)
             id="sch-template"
             value={s.template}
             onValueChange={(template) => set({ template })}
-            options={options(templates.data?.map((t) => t.name), s.template)}
+            options={options(
+              templates.data?.map((t) => t.name),
+              s.template,
+            )}
           />
         </FormField>
         <FormField id="sch-milestone" label="Milestone">
@@ -132,12 +176,19 @@ export function ScheduleForm({ projectId, schedule, onDone }: ScheduleFormProps)
             id="sch-milestone"
             value={s.milestone}
             onValueChange={(milestone) => set({ milestone })}
-            options={options(milestones.data?.map((m) => m.name), s.milestone)}
+            options={options(
+              milestones.data?.map((m) => m.name),
+              s.milestone,
+            )}
           />
         </FormField>
       </div>
       {labelOptions.length > 0 && (
-        <FormField id="sch-labels" label="Labels (optional)" hint="Added to every task this schedule creates (with the template's labels).">
+        <FormField
+          id="sch-labels"
+          label="Labels (optional)"
+          hint="Added to every task this schedule creates (with the template's labels)."
+        >
           <MultiSelect
             id="sch-labels"
             aria-label="Schedule labels"

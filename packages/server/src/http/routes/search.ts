@@ -1,5 +1,5 @@
-import { Hono } from 'hono';
 import { SearchQuery } from '@awm/shared';
+import { Hono } from 'hono';
 import type { Services } from '../../services/index.js';
 import { parseQuery } from '../validate.js';
 
@@ -12,7 +12,9 @@ export function searchRoutes(s: Services) {
   app.get('/', async (c) => {
     const query = parseQuery(c, SearchQuery);
     const visible = s.access.visibleProjectIds();
-    return c.json(query.mode === 'hybrid' ? await s.search.searchHybrid(query, visible) : s.search.search(query, visible));
+    return c.json(
+      query.mode === 'hybrid' ? await s.search.searchHybrid(query, visible) : s.search.search(query, visible),
+    );
   });
   return app;
 }

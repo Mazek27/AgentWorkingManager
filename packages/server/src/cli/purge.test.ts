@@ -44,7 +44,10 @@ function seed(): { alpha: string; beta: string; trashed: string[] } {
 function count(sql: string, ...params: unknown[]): number {
   const { sqlite } = openDb(dbPath);
   try {
-    return sqlite.prepare(sql).pluck().get(...params) as number;
+    return sqlite
+      .prepare(sql)
+      .pluck()
+      .get(...params) as number;
   } finally {
     sqlite.close();
   }
@@ -57,8 +60,16 @@ describe('parsePurgeArgs', () => {
     expect(() => parsePurgeArgs({ olderThan: '-1' })).toThrow(PurgeError);
     expect(() => parsePurgeArgs({ olderThan: '1.5' })).toThrow(/whole number of days/);
     expect(() => parsePurgeArgs({ olderThan: 'x' })).toThrow(PurgeError);
-    expect(parsePurgeArgs({ olderThan: '30', project: 'demo' })).toEqual({ olderThanDays: 30, project: 'demo', dryRun: false });
-    expect(parsePurgeArgs({ all: true, dryRun: true })).toEqual({ olderThanDays: undefined, project: undefined, dryRun: true });
+    expect(parsePurgeArgs({ olderThan: '30', project: 'demo' })).toEqual({
+      olderThanDays: 30,
+      project: 'demo',
+      dryRun: false,
+    });
+    expect(parsePurgeArgs({ all: true, dryRun: true })).toEqual({
+      olderThanDays: undefined,
+      project: undefined,
+      dryRun: true,
+    });
   });
 });
 
@@ -88,7 +99,9 @@ describe('runPurge', () => {
 
   it('scopes to a project by name or id; unknown project and missing database are errors', () => {
     const { beta } = seed();
-    expect(() => runPurge({ dbPath, project: 'gamma', dryRun: false })).toThrow('Project not found: gamma (available: Alpha, Beta)');
+    expect(() => runPurge({ dbPath, project: 'gamma', dryRun: false })).toThrow(
+      'Project not found: gamma (available: Alpha, Beta)',
+    );
     expect(runPurge({ dbPath, project: 'beta', dryRun: true }).projects.map((p) => p.projectName)).toEqual(['Beta']);
     expect(runPurge({ dbPath, project: beta, dryRun: false }).projects).toEqual([
       { projectId: beta, projectName: 'Beta', tasks: 1, subtasks: 2 },

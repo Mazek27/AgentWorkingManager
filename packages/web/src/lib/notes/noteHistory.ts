@@ -13,7 +13,11 @@ export function notePreview(
   lines: number = PREVIEW_LINES,
   chars: number = PREVIEW_CHARS,
 ): { text: string; truncated: boolean } {
-  const all = body.trim().split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim() !== '');
+  const all = body
+    .trim()
+    .split(/\r?\n/)
+    .map((l) => l.trimEnd())
+    .filter((l) => l.trim() !== '');
   let text = all.slice(0, lines).join('\n');
   let truncated = all.length > lines;
   if (text.length > chars) {

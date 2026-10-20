@@ -1,5 +1,5 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
 import { RelationsValue } from './RelationsValue';
 
@@ -14,7 +14,13 @@ const rel = (id: string, title: string, relation: 'relates' | 'duplicates' | 'du
 
 function html(relations: TaskDetail['relations'], candidates = [{ id: 'c1', title: 'Cand', status: 'todo' as const }]) {
   return renderStatic(
-    <RelationsValue task={{ projectId: 'p1', status: 'todo', relations }} candidates={candidates} pending={false} onAdd={noop} onRemove={noop} />,
+    <RelationsValue
+      task={{ projectId: 'p1', status: 'todo', relations }}
+      candidates={candidates}
+      pending={false}
+      onAdd={noop}
+      onRemove={noop}
+    />,
   );
 }
 
@@ -37,7 +43,9 @@ describe('RelationsValue', () => {
     const out = html([{ ...rel('a', 'Alpha', 'relates'), status: 'in_progress' }]);
     expect(out).toMatch(/<span class="[^"]*text-muted[^"]*"[^>]*>relates to<\/span>/);
     expect(out).toMatch(/relates to<\/span>.*In progress<\/span>/);
-    expect(out).toMatch(/<span class="[^"]*font-semibold[^"]*"[^>]*><span aria-hidden="true"[^>]*><\/span>In progress<\/span>/);
+    expect(out).toMatch(
+      /<span class="[^"]*font-semibold[^"]*"[^>]*><span aria-hidden="true"[^>]*><\/span>In progress<\/span>/,
+    );
   });
 
   it('shows the task key as the link with the title in the tooltip, and falls back to the title', () => {

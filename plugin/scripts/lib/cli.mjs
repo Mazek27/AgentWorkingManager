@@ -61,10 +61,12 @@ export async function runCli(name, usage, fn) {
 }
 
 /** `GET /api/tasks/:id` without the embedded activity (the task detail: subtasks, commits, summary, ...). */
-export const fetchTask = (id, timeoutMs = 10000) => api('/api/tasks/' + encodeURIComponent(id) + '?activityLimit=0', { timeoutMs });
+export const fetchTask = (id, timeoutMs = 10000) =>
+  api('/api/tasks/' + encodeURIComponent(id) + '?activityLimit=0', { timeoutMs });
 
 /** `GET /api/projects/:id` (the project, with its `definitionOfDone`: `[{ id, text }]`). */
 export const fetchProject = (id, timeoutMs = 10000) => api('/api/projects/' + encodeURIComponent(id), { timeoutMs });
 
 /** `GET /api/tasks/:id/activity`: the task's and its subtasks' activity rows, newest first (limit 1..200). */
-export const fetchTaskActivity = (id, limit = 200) => api(`/api/tasks/${encodeURIComponent(id)}/activity?limit=${limit}`, { timeoutMs: 10000 });
+export const fetchTaskActivity = (id, limit = 200) =>
+  api(`/api/tasks/${encodeURIComponent(id)}/activity?limit=${limit}`, { timeoutMs: 10000 });

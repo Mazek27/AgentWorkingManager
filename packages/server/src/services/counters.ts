@@ -1,22 +1,22 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import {
-  ReserveNumberInputSchema,
+  type Agent,
   bumpCounterValue,
+  type CounterKind,
+  type CounterState,
   compareCounterValues,
   formatCounterValue,
   inferCounterShape,
-  parseCounterValue,
-  parseTaskKey,
-  type Agent,
-  type CounterKind,
-  type CounterState,
   type ListReservationsResult,
   type NumberReservation,
+  parseCounterValue,
+  parseTaskKey,
   type ReleaseReservationResult,
   type ReservationReleaseReason,
   type ReserveNumberInput,
+  ReserveNumberInputSchema,
   type ReserveNumberResult,
 } from '@awm/shared';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { agents, numberReservations, projectCounters, projects, tasks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId } from '../util.js';
@@ -45,7 +45,11 @@ type ReservationRow = typeof numberReservations.$inferSelect;
  * unique index (project_id, counter, value) WHERE status = 'active' is the last guard. The server never reads the
  * repo: the caller's `floor` (highest value on the freshly pulled main branch) seeds and raises the counter.
  */
-export function createCountersService(ctx: ServiceContext, deps: { activity: ActivityService }, config: CountersConfig = {}) {
+export function createCountersService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService },
+  config: CountersConfig = {},
+) {
   const { db } = ctx;
   const iso = () => new Date(config.now?.() ?? Date.now()).toISOString();
 
@@ -75,7 +79,8 @@ export function createCountersService(ctx: ServiceContext, deps: { activity: Act
   /** Highest of the floor and the active values; null when both are absent. */
   const currentOf = (c: CounterRow, active: ReservationRow[]): string | null => {
     let cur = c.floor;
-    for (const r of active) if (cur === null || compareCounterValues(c.kind as CounterKind, r.value, cur) > 0) cur = r.value;
+    for (const r of active)
+      if (cur === null || compareCounterValues(c.kind as CounterKind, r.value, cur) > 0) cur = r.value;
     return cur;
   };
 
@@ -143,7 +148,11 @@ export function createCountersService(ctx: ServiceContext, deps: { activity: Act
   /** A task id or key of a live task, with its project. NotFoundError when unknown. */
   const resolveTask = (ref: string): { id: string; projectId: string } => {
     const live = isNull(tasks.deletedAt);
-    const byId = db.select({ id: tasks.id, projectId: tasks.projectId }).from(tasks).where(and(eq(tasks.id, ref), live)).get();
+    const byId = db
+      .select({ id: tasks.id, projectId: tasks.projectId })
+      .from(tasks)
+      .where(and(eq(tasks.id, ref), live))
+      .get();
     if (byId) return byId;
     const key = parseTaskKey(ref);
     const byKey = key
@@ -158,8 +167,16 @@ export function createCountersService(ctx: ServiceContext, deps: { activity: Act
     return byKey;
   };
 
-  const releaseRow = (row: ReservationRow, reason: ReservationReleaseReason, actor: Actor, ts: string): ReservationRow => {
-    db.update(numberReservations).set({ status: 'released', releaseReason: reason, releasedAt: ts }).where(eq(numberReservations.id, row.id)).run();
+  const releaseRow = (
+    row: ReservationRow,
+    reason: ReservationReleaseReason,
+    actor: Actor,
+    ts: string,
+  ): ReservationRow => {
+    db.update(numberReservations)
+      .set({ status: 'released', releaseReason: reason, releasedAt: ts })
+      .where(eq(numberReservations.id, row.id))
+      .run();
     deps.activity.record({
       projectId: row.projectId,
       taskId: row.taskId,
@@ -186,7 +203,11 @@ export function createCountersService(ctx: ServiceContext, deps: { activity: Act
         const task = resolveTask(input.taskId);
         const projectId = task.projectId;
         if (actor?.agentId) {
-          const agent = db.select({ projectId: agents.projectId }).from(agents).where(eq(agents.id, actor.agentId)).get();
+          const agent = db
+            .select({ projectId: agents.projectId })
+            .from(agents)
+            .where(eq(agents.id, actor.agentId))
+            .get();
           if (!agent) throw new NotFoundError('Agent', actor.agentId);
           if (agent.projectId !== projectId) throw new ConflictError('The task belongs to another project');
         }
@@ -217,7 +238,15 @@ export function createCountersService(ctx: ServiceContext, deps: { activity: Act
 
         if (!counter) {
           db.insert(projectCounters)
-            .values({ projectId, name: input.counter, kind: shape.kind, width: shape.width, floor, createdAt: ts, updatedAt: ts })
+            .values({
+              projectId,
+              name: input.counter,
+              kind: shape.kind,
+              width: shape.width,
+              floor,
+              createdAt: ts,
+              updatedAt: ts,
+            })
             .run();
         } else if (floor !== counter.floor) {
           db.update(projectCounters)

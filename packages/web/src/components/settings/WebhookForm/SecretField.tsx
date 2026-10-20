@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import type { Webhook } from '@awm/shared';
-import { copyText } from '@/lib/browser/clipboard';
-import { generateSecret } from '@/lib/projects/webhooks';
+import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { copyText } from '@/lib/browser/clipboard';
+import { generateSecret } from '@/lib/projects/webhooks';
 import { legendClass, type WebhookFieldProps } from './fieldProps';
 
 const MODE_LABEL = { set: 'Replace', clear: 'Clear' } as const;
@@ -22,7 +22,12 @@ export function SecretField({ s, set, webhook }: WebhookFieldProps & { webhook?:
         <div className="mb-2 flex flex-wrap gap-3 text-sm">
           {(['keep', 'set', 'clear'] as const).map((m) => (
             <label key={m} className="inline-flex items-center gap-1.5">
-              <input type="radio" name="wh-secret-mode" checked={s.secretMode === m} onChange={() => set({ secretMode: m, secret: '' })} />
+              <input
+                type="radio"
+                name="wh-secret-mode"
+                checked={s.secretMode === m}
+                onChange={() => set({ secretMode: m, secret: '' })}
+              />
               {m === 'keep' ? (webhook.hasSecret ? 'Keep current' : 'None') : MODE_LABEL[m]}
             </label>
           ))}

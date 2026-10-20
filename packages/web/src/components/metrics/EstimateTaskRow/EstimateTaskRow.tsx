@@ -1,8 +1,8 @@
+import { type Estimate, estimateMinutes, formatEstimate, formatMinutes } from '@awm/shared';
 import { Link } from 'react-router';
-import { estimateMinutes, formatEstimate, formatMinutes, type Estimate } from '@awm/shared';
+import { MetricsRow } from '@/components/metrics/MetricsRow';
 import { Badge } from '@/components/ui/Badge';
 import { Tip } from '@/components/ui/Tooltip';
-import { MetricsRow } from '@/components/metrics/MetricsRow';
 import { taskPath } from '@/lib/nav/hrefs';
 
 /**

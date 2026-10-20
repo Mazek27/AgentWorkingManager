@@ -1,5 +1,5 @@
-import type { ReactElement } from 'react';
 import type { OverviewAgent, OverviewTask } from '@awm/shared';
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -65,7 +65,11 @@ const render = (node: ReactElement) => renderToStaticMarkup(<MemoryRouter>{node}
 describe('OverviewTaskList', () => {
   it('renders the heading with the count and the section anchor, nothing when empty', () => {
     const html = render(
-      <OverviewTaskList group="blocked" tasks={[task({ status: 'blocked' }), task({ id: 't2', status: 'blocked' })]} now={NOW} />,
+      <OverviewTaskList
+        group="blocked"
+        tasks={[task({ status: 'blocked' }), task({ id: 't2', status: 'blocked' })]}
+        now={NOW}
+      />,
     );
     expect(html).toContain('id="blocked"');
     expect(html).toContain('Blocked · 2');

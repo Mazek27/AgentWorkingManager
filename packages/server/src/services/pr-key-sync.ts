@@ -1,8 +1,15 @@
+import {
+  effectiveGithubRepo,
+  findTaskKeys,
+  formatTaskKey,
+  LINK_LIMITS,
+  type PrMatchedIn,
+  type SyncPrsResult,
+} from '@awm/shared';
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { LINK_LIMITS, effectiveGithubRepo, findTaskKeys, formatTaskKey, type PrMatchedIn, type SyncPrsResult } from '@awm/shared';
 import { projects, taskPrSources } from '../db/schema.js';
 import { ConflictError } from '../errors.js';
-import { GitHubError, type GhPullListItem, type GitHubClient } from '../github/client.js';
+import { type GhPullListItem, type GitHubClient, GitHubError } from '../github/client.js';
 import type { RateLimitPause } from '../github/rate-limit.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
@@ -78,7 +85,8 @@ export function createPrKeySyncService(
     const etag =
       opts.conditional === false
         ? undefined
-        : (db.select({ etag: projects.prSyncEtag }).from(projects).where(eq(projects.id, projectId)).get()?.etag ?? undefined);
+        : (db.select({ etag: projects.prSyncEtag }).from(projects).where(eq(projects.id, projectId)).get()?.etag ??
+          undefined);
 
     let list;
     try {

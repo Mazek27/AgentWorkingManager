@@ -9,7 +9,12 @@ describe('parseMailConfig', () => {
   });
   it('defaults ports and from', () => {
     expect(parseMailConfig({ AWM_SMTP_URL: 'smtp://mail.example.com' })).toEqual({
-      host: 'mail.example.com', port: 587, secure: false, user: null, pass: null, from: 'AWM <awm@localhost>',
+      host: 'mail.example.com',
+      port: 587,
+      secure: false,
+      user: null,
+      pass: null,
+      from: 'AWM <awm@localhost>',
     });
     const s = parseMailConfig({ AWM_SMTP_URL: 'smtps://mail.example.com', AWM_MAIL_FROM: 'Board <b@x.io>' })!;
     expect(s).toMatchObject({ port: 465, secure: true, from: 'Board <b@x.io>' });
@@ -20,7 +25,12 @@ describe('parseMailConfig', () => {
     expect(redactedSummary(c)).toBe('h.io:2525');
   });
   it('rejects bad values without echoing the password', () => {
-    for (const url of ['http://u:secretpw@h.io', 'smtp://u:secretpw@h.io:99999', 'not a url secretpw', 'smtp://u:%E0%A4%A@h.io']) {
+    for (const url of [
+      'http://u:secretpw@h.io',
+      'smtp://u:secretpw@h.io:99999',
+      'not a url secretpw',
+      'smtp://u:%E0%A4%A@h.io',
+    ]) {
       let msg = '';
       try {
         parseMailConfig({ AWM_SMTP_URL: url });
@@ -32,7 +42,9 @@ describe('parseMailConfig', () => {
     }
   });
   it('rejects a multi-line from', () => {
-    expect(() => parseMailConfig({ AWM_SMTP_URL: 'smtp://h.io', AWM_MAIL_FROM: 'a\r\nBcc: x' })).toThrow('AWM_MAIL_FROM');
+    expect(() => parseMailConfig({ AWM_SMTP_URL: 'smtp://h.io', AWM_MAIL_FROM: 'a\r\nBcc: x' })).toThrow(
+      'AWM_MAIL_FROM',
+    );
   });
 });
 

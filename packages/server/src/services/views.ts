@@ -1,11 +1,11 @@
-import { and, asc, count, eq, ne } from 'drizzle-orm';
 import {
-  MAX_VIEWS_PER_PROJECT,
   type CreateViewInput,
+  MAX_VIEWS_PER_PROJECT,
   type SavedView,
   type UpdateViewInput,
   type ViewQuery,
 } from '@awm/shared';
+import { and, asc, count, eq, ne } from 'drizzle-orm';
 import { views } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -38,7 +38,10 @@ function mapUnique<T>(name: string, fn: () => T): T {
  * (setting a new one clears the old in the same transaction). Every mutation records `view.*` activity (taskId
  * null) and emits `view.changed {projectId}` after commit; views carry no undo data.
  */
-export function createViewsService(ctx: ServiceContext, deps: { activity: ActivityService; projects: ProjectsService }) {
+export function createViewsService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService; projects: ProjectsService },
+) {
   const { db } = ctx;
 
   const emit = (projectId: string) => ctx.emit({ type: 'view.changed', projectId });

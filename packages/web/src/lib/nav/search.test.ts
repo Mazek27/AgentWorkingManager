@@ -1,5 +1,11 @@
+import {
+  type Agent,
+  SEARCH_MARK_END as E,
+  type ProjectWithCounts,
+  SEARCH_MARK_START as S,
+  type SearchHit,
+} from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, type Agent, type ProjectWithCounts, type SearchHit } from '@awm/shared';
 import {
   alertSource,
   filterActions,
@@ -79,12 +85,15 @@ describe('matchProjects / paletteGroups', () => {
     expect(matchProjects(projects, '', 2)).toHaveLength(2);
   });
   it('lists projects first, then hits by kind in a fixed order, keeping the rank order inside a group', () => {
-    const groups = paletteGroups([projects[0]!], [
-      hit({ kind: 'message', id: 'm1', taskId: null }),
-      hit({ id: 't2' }),
-      hit({ kind: 'subtask', id: 's1' }),
-      hit({ id: 't1' }),
-    ]);
+    const groups = paletteGroups(
+      [projects[0]!],
+      [
+        hit({ kind: 'message', id: 'm1', taskId: null }),
+        hit({ id: 't2' }),
+        hit({ kind: 'subtask', id: 's1' }),
+        hit({ id: 't1' }),
+      ],
+    );
     expect(groups.map((g) => [g.label, g.items.map((i) => i.key)])).toEqual([
       ['Projects', ['project:p1']],
       ['Tasks', ['task:t2', 'task:t1']],
@@ -96,8 +105,14 @@ describe('matchProjects / paletteGroups', () => {
 
 describe('itemTask / moveCursor', () => {
   it('has a task for task-bound hits only', () => {
-    expect(itemTask({ type: 'hit', key: 'k', hit: hit({ kind: 'note', id: 'n1', title: '' }) })).toEqual({ taskId: 't1', projectId: 'p1', title: 'Deploy' });
-    expect(itemTask({ type: 'hit', key: 'k', hit: hit({ kind: 'message', taskId: null, taskTitle: null }) })).toBeNull();
+    expect(itemTask({ type: 'hit', key: 'k', hit: hit({ kind: 'note', id: 'n1', title: '' }) })).toEqual({
+      taskId: 't1',
+      projectId: 'p1',
+      title: 'Deploy',
+    });
+    expect(
+      itemTask({ type: 'hit', key: 'k', hit: hit({ kind: 'message', taskId: null, taskTitle: null }) }),
+    ).toBeNull();
     expect(itemTask({ type: 'project', key: 'k', project: project('p1', 'x') })).toBeNull();
     expect(itemTask(undefined)).toBeNull();
   });
@@ -142,7 +157,9 @@ describe('taskActions', () => {
     expect(actions.find((a) => a.key === 'label:l1')).toMatchObject({ on: true });
     expect(actions.find((a) => a.key === 'label:l2')).toMatchObject({ on: false });
     expect(taskActions({ ...ctx, showReview: true }).some((a) => a.key === 'status:in_review')).toBe(true);
-    expect(taskActions({ ...ctx, task: { ...ctx.task, milestoneId: null } }).some((a) => a.key === 'milestone:none')).toBe(false);
+    expect(
+      taskActions({ ...ctx, task: { ...ctx.task, milestoneId: null } }).some((a) => a.key === 'milestone:none'),
+    ).toBe(false);
   });
   it('filters by every word and toggles labels', () => {
     expect(filterActions(taskActions(ctx), 'stat do').map((a) => a.key)).toEqual(['status:todo', 'status:done']);
@@ -157,7 +174,14 @@ describe('firstAlert', () => {
   const live = { lastSeenAt: '2026-10-13T11:59:30Z', staleAt: null };
   const idle = { lastSeenAt: '2026-10-13T10:00:00Z', staleAt: null };
   const task = (over: Partial<Parameters<typeof firstAlert>[0]> = {}) =>
-    ({ openQuestions: 0, orphaned: false, dueDate: null, status: 'in_progress', assignedAgent: null, ...over }) as Parameters<typeof firstAlert>[0];
+    ({
+      openQuestions: 0,
+      orphaned: false,
+      dueDate: null,
+      status: 'in_progress',
+      assignedAgent: null,
+      ...over,
+    }) as Parameters<typeof firstAlert>[0];
   const agent = (a: typeof live) => a as unknown as NonNullable<Parameters<typeof firstAlert>[0]['assignedAgent']>;
 
   it('is null when nothing applies', () => {
@@ -174,12 +198,15 @@ describe('firstAlert', () => {
     expect(firstAlert(task(all), TODAY, NOW)).toBe('needs_input');
     expect(firstAlert(task({ ...all, openQuestions: 0 }), TODAY, NOW)).toBe('orphaned');
     expect(firstAlert(task({ ...all, openQuestions: 0, orphaned: false }), TODAY, NOW)).toBe('overdue');
-    expect(firstAlert(task({ ...all, openQuestions: 0, orphaned: false, dueDate: null }), TODAY, NOW)).toBe('agent_idle');
+    expect(firstAlert(task({ ...all, openQuestions: 0, orphaned: false, dueDate: null }), TODAY, NOW)).toBe(
+      'agent_idle',
+    );
   });
 });
 
 describe('matchAgents / agent items', () => {
-  const agent = (id: string, name: string) => ({ id, name, lastSeenAt: '2026-10-13T12:00:00Z', staleAt: null }) as Agent;
+  const agent = (id: string, name: string) =>
+    ({ id, name, lastSeenAt: '2026-10-13T12:00:00Z', staleAt: null }) as Agent;
   const agents = [agent('a1', 'claude-code-cc0d5a'), agent('a2', 'Zoë reviewer'), agent('a3', 'claude-code-7ae344')];
 
   it('matches every word, folds diacritics, lists none for an empty query and caps the list', () => {
@@ -212,9 +239,23 @@ describe('semanticFallback', () => {
 });
 
 describe('alertSource', () => {
-  const base = { kind: 'task', id: 't1', projectId: 'p1', projectName: 'P', taskId: 't1', taskStatus: 'todo', archived: false } as unknown as SearchHit;
+  const base = {
+    kind: 'task',
+    id: 't1',
+    projectId: 'p1',
+    projectName: 'P',
+    taskId: 't1',
+    taskStatus: 'todo',
+    archived: false,
+  } as unknown as SearchHit;
   it('maps the hit data', () => {
-    expect(alertSource({ ...base, openQuestions: 0, orphaned: true, dueDate: '2020-01-01' })).toMatchObject({ openQuestions: 0, orphaned: true, dueDate: '2020-01-01', status: 'todo', assignedAgent: null });
+    expect(alertSource({ ...base, openQuestions: 0, orphaned: true, dueDate: '2020-01-01' })).toMatchObject({
+      openQuestions: 0,
+      orphaned: true,
+      dueDate: '2020-01-01',
+      status: 'todo',
+      assignedAgent: null,
+    });
   });
   it('has no alert for a hit without alert data', () => {
     expect(alertSource(base)).toBeUndefined();

@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DOCUMENT_VERSIONS_KEPT, type ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -36,7 +36,15 @@ describe('documents service', () => {
     const { project, task, actor } = setup();
     const before = svc.tasks.get(task.id)!.updatedAt;
     const meta = svc.documents.attach(task.id, { name: 'spec.md', content: '# Spec ł' }, actor);
-    expect(meta).toMatchObject({ taskId: task.id, subtaskId: null, name: 'spec.md', size: 9, version: 1, agentName: 'alice', unchanged: false });
+    expect(meta).toMatchObject({
+      taskId: task.id,
+      subtaskId: null,
+      name: 'spec.md',
+      size: 9,
+      version: 1,
+      agentName: 'alice',
+      unchanged: false,
+    });
     expect(meta).not.toHaveProperty('content');
     expect(svc.activity.listForTask(task.id, 1)[0]).toMatchObject({
       type: 'document.attached',
@@ -57,7 +65,11 @@ describe('documents service', () => {
     expect(v2).toMatchObject({ id: v1.id, version: 2, agentId: null, unchanged: false });
     const activityBefore = svc.activity.listForTask(task.id, 50).length;
     events.length = 0;
-    expect(svc.documents.attach(task.id, { name: 'spec.md', content: 'two' })).toMatchObject({ id: v1.id, version: 2, unchanged: true });
+    expect(svc.documents.attach(task.id, { name: 'spec.md', content: 'two' })).toMatchObject({
+      id: v1.id,
+      version: 2,
+      unchanged: true,
+    });
     expect(svc.activity.listForTask(task.id, 50)).toHaveLength(activityBefore);
     expect(events).toEqual([]);
     expect(svc.documents.get(v1.id)).toMatchObject({ version: 2, content: 'two' });
@@ -71,7 +83,8 @@ describe('documents service', () => {
   it(`keeps the newest ${DOCUMENT_VERSIONS_KEPT} previous versions`, () => {
     const { task } = setup();
     let id = '';
-    for (let i = 1; i <= DOCUMENT_VERSIONS_KEPT + 3; i++) id = svc.documents.attach(task.id, { name: 'log.md', content: `v${i}` }).id;
+    for (let i = 1; i <= DOCUMENT_VERSIONS_KEPT + 3; i++)
+      id = svc.documents.attach(task.id, { name: 'log.md', content: `v${i}` }).id;
     expect(rows('document_versions')).toBe(DOCUMENT_VERSIONS_KEPT);
     const versions = svc.documents.versions(id).map((v) => v.version);
     expect(versions).toHaveLength(DOCUMENT_VERSIONS_KEPT + 1);
@@ -93,18 +106,27 @@ describe('documents service', () => {
       [null, 'a.md'],
       [null, 'spec.md'],
     ]);
-    expect(all.slice(2).map((d) => d.subtaskId).sort()).toEqual([a!.id, b!.id].sort());
+    expect(
+      all
+        .slice(2)
+        .map((d) => d.subtaskId)
+        .sort(),
+    ).toEqual([a!.id, b!.id].sort());
     expect(svc.documents.list(task.id, a!.id).map((d) => [d.name, d.version])).toEqual([['spec.md', 1]]);
   });
 
   it('NotFound for a foreign subtask and a deleted task; done and archived tasks accept documents', () => {
     const { project, task } = setup();
     const other = svc.tasks.create({ projectId: project.id, title: 'Other', subtasks: ['x'] });
-    expect(() => svc.documents.attach(task.id, { name: 'a.md', content: 'x', subtaskId: other.subtasks[0]!.id })).toThrow(/^Subtask not found/);
+    expect(() =>
+      svc.documents.attach(task.id, { name: 'a.md', content: 'x', subtaskId: other.subtasks[0]!.id }),
+    ).toThrow(/^Subtask not found/);
     svc.tasks.update(task.id, { status: 'done', archived: true });
     expect(svc.documents.attach(task.id, { name: 'handoff.md', content: 'done' }).version).toBe(1);
     svc.tasks.delete(other.id);
-    expect(() => svc.documents.attach(other.id, { name: 'a.md', content: 'x' })).toThrow(/^Task not found: .* \(deleted; restore_task to undo\)$/);
+    expect(() => svc.documents.attach(other.id, { name: 'a.md', content: 'x' })).toThrow(
+      /^Task not found: .* \(deleted; restore_task to undo\)$/,
+    );
     expect(() => svc.documents.list(other.id)).toThrow(NotFoundError);
     expect(() => svc.documents.get('nope')).toThrow(/^Document not found: nope$/);
   });

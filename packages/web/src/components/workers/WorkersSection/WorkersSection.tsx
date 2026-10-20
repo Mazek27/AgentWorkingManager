@@ -27,7 +27,9 @@ export function WorkersSection({ now }: { now: number }) {
       <div className="flex flex-wrap items-center gap-2 border-b border-divider px-4 py-3">
         <h2 id="workers-heading" className="flex items-center gap-2 text-[13px] font-bold">
           Workers
-          <span className="font-mono text-[11px] font-normal text-muted">{busy} running · {runs} runs</span>
+          <span className="font-mono text-[11px] font-normal text-muted">
+            {busy} running · {runs} runs
+          </span>
         </h2>
         {stopped > 0 && (
           <span className="ml-auto">

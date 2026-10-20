@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  PROJECT_KEY_RE,
-  ProjectKeySchema,
   deriveProjectKey,
   findTaskKeys,
   formatTaskKey,
+  PROJECT_KEY_RE,
+  ProjectKeySchema,
   parseTaskKey,
 } from './index.js';
 

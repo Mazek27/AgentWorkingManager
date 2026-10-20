@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { SESSION_GAP_MS, TIMELINE_SESSION_TASKS_MAX } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { actorKey, buildSessions, isActorActivity, type SessionRow } from './sessions.js';
 
 const T0 = Date.parse('2026-01-01T00:00:00.000Z');
@@ -8,7 +8,12 @@ const at = (min: number) => new Date(T0 + min * MIN).toISOString();
 const A = { agentId: 'a1', agentName: 'alice' };
 const UI = { agentId: null, agentName: null };
 
-const row = (min: number, type: SessionRow['type'], who: typeof A | typeof UI, extra: Partial<SessionRow> = {}): SessionRow => ({
+const row = (
+  min: number,
+  type: SessionRow['type'],
+  who: typeof A | typeof UI,
+  extra: Partial<SessionRow> = {},
+): SessionRow => ({
   type,
   taskId: null,
   payload: {},
@@ -18,7 +23,9 @@ const row = (min: number, type: SessionRow['type'], who: typeof A | typeof UI, e
 });
 const opts = { gapMs: 10 * MIN, now: T0 + 24 * 60 * MIN };
 const spans = (rows: SessionRow[], o: Parameters<typeof buildSessions>[1] = opts, key = 'a1') =>
-  buildSessions(rows, o).get(key)?.sessions.map((s) => [(s.start - T0) / MIN, (s.end - T0) / MIN, s.eventCount]);
+  buildSessions(rows, o)
+    .get(key)
+    ?.sessions.map((s) => [(s.start - T0) / MIN, (s.end - T0) / MIN, s.eventCount]);
 
 describe('buildSessions (shared by metrics and timeline)', () => {
   it('groups rows within the gap into one session', () => {
@@ -26,7 +33,12 @@ describe('buildSessions (shared by metrics and timeline)', () => {
   });
 
   it('splits on a gap over gapMs and on agent.registered', () => {
-    const rows = [row(0, 'note.added', A), row(15, 'note.added', A), row(16, 'agent.registered', A), row(17, 'note.added', A)];
+    const rows = [
+      row(0, 'note.added', A),
+      row(15, 'note.added', A),
+      row(16, 'agent.registered', A),
+      row(17, 'note.added', A),
+    ];
     expect(spans(rows)).toEqual([
       [0, 0, 1],
       [15, 15, 1],
@@ -59,7 +71,11 @@ describe('buildSessions (shared by metrics and timeline)', () => {
       [10, 10, 1],
     ]);
     // Due notifications are system rows without an actor: no UI session, not counted for the agent either.
-    const due = [row(0, 'note.added', A), row(1, 'task.due_soon', UI, { taskId: 't1' }), row(2, 'task.overdue', UI, { taskId: 't1' })];
+    const due = [
+      row(0, 'note.added', A),
+      row(1, 'task.due_soon', UI, { taskId: 't1' }),
+      row(2, 'task.overdue', UI, { taskId: 't1' }),
+    ];
     expect(spans(due)).toEqual([[0, 0, 1]]);
     expect(spans(due, opts, '')).toBeUndefined();
     expect(isActorActivity(due[1]!)).toBe(false);
@@ -72,7 +88,9 @@ describe('buildSessions (shared by metrics and timeline)', () => {
   });
 
   it('keeps distinct task ids, most recent first, capped', () => {
-    const rows = Array.from({ length: TIMELINE_SESSION_TASKS_MAX + 2 }, (_, i) => row(i * 0.1, 'note.added', A, { taskId: `t${i}` }));
+    const rows = Array.from({ length: TIMELINE_SESSION_TASKS_MAX + 2 }, (_, i) =>
+      row(i * 0.1, 'note.added', A, { taskId: `t${i}` }),
+    );
     rows.push(row(2, 'note.added', A, { taskId: 't3' }));
     const ids = buildSessions(rows, opts).get('a1')!.sessions[0]!.taskIds;
     expect(ids).toHaveLength(TIMELINE_SESSION_TASKS_MAX);

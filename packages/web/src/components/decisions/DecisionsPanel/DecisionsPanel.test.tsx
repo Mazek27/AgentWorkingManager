@@ -6,7 +6,11 @@ import { DecisionsPanel, emptyDecisionsText } from './DecisionsPanel';
 
 describe('DecisionsPanel', () => {
   it('lists the decisions newest first with the status filter, counts and Propose decision', () => {
-    const data = [dec(1, 'superseded', { supersededByNumber: 3 }), dec(2, 'proposed'), dec(3, 'accepted', { supersedesNumber: 1 })];
+    const data = [
+      dec(1, 'superseded', { supersededByNumber: 3 }),
+      dec(2, 'proposed'),
+      dec(3, 'accepted', { supersedesNumber: 1 }),
+    ];
     const html = renderStatic(<DecisionsPanel projectId="p1" />, { data: [[keys.decisionsFor('p1'), data]] });
     expect(html).toContain('id="decisions"');
     expect(html).toContain('>Decisions</h2>');

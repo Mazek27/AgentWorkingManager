@@ -6,7 +6,13 @@ import type { Status } from '@awm/shared';
 import type { BadgeTone, DotTone } from '@/lib/common/tones';
 
 /** Display order of the statuses: kanban columns, stacked status bars, metrics legends. */
-export const STATUS_ORDER = ['todo', 'in_progress', 'blocked', 'in_review', 'done'] as const satisfies readonly Status[];
+export const STATUS_ORDER = [
+  'todo',
+  'in_progress',
+  'blocked',
+  'in_review',
+  'done',
+] as const satisfies readonly Status[];
 
 /**
  * The board's columns: every status, `in_review` only when `showReview` (the project's review gate is on, or tasks are

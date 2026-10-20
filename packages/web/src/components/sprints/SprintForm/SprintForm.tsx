@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { SPRINT_DEFAULT_DAYS, type SprintWithStats } from '@awm/shared';
+import { useState } from 'react';
 import { useCreateSprint, useUpdateSprint } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
-import { NameField } from '@/components/common/NameField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';
+import { NameField } from '@/components/common/NameField';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 
@@ -33,11 +33,30 @@ export function SprintForm({ projectId, sprint, onDone }: SprintFormProps) {
     const g = goal.trim();
     if (sprint) {
       update.mutate(
-        { id: sprint.id, projectId, patch: { name: n, goal: g || null, ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}), capacityHours: capacityNum } },
+        {
+          id: sprint.id,
+          projectId,
+          patch: {
+            name: n,
+            goal: g || null,
+            ...(startDate ? { startDate } : {}),
+            ...(endDate ? { endDate } : {}),
+            capacityHours: capacityNum,
+          },
+        },
         { onSuccess: onDone },
       );
     } else {
-      create.mutate({ name: n, ...(g ? { goal: g } : {}), ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}), ...(capacityNum !== null ? { capacityHours: capacityNum } : {}) }, { onSuccess: onDone });
+      create.mutate(
+        {
+          name: n,
+          ...(g ? { goal: g } : {}),
+          ...(startDate ? { startDate } : {}),
+          ...(endDate ? { endDate } : {}),
+          ...(capacityNum !== null ? { capacityHours: capacityNum } : {}),
+        },
+        { onSuccess: onDone },
+      );
     }
   };
 
@@ -55,7 +74,11 @@ export function SprintForm({ projectId, sprint, onDone }: SprintFormProps) {
         <Textarea id="sp-goal" value={goal} onChange={(e) => setGoal(e.target.value)} maxLength={2000} rows={2} />
       </FormField>
       <div className="grid gap-3 sm:grid-cols-2">
-        <FormField id="sp-start" label="Start date" hint={sprint ? undefined : 'Default: today, or after the last open sprint.'}>
+        <FormField
+          id="sp-start"
+          label="Start date"
+          hint={sprint ? undefined : 'Default: today, or after the last open sprint.'}
+        >
           <Input id="sp-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </FormField>
         <FormField
@@ -64,7 +87,13 @@ export function SprintForm({ projectId, sprint, onDone }: SprintFormProps) {
           hint={sprint ? undefined : `Default: ${SPRINT_DEFAULT_DAYS} days after the start.`}
           error={datesOk ? undefined : 'The end date cannot be before the start date.'}
         >
-          <Input id="sp-end" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
+          <Input
+            id="sp-end"
+            type="date"
+            value={endDate}
+            min={startDate || undefined}
+            onChange={(e) => setEndDate(e.target.value)}
+          />
         </FormField>
       </div>
       <FormField
@@ -73,7 +102,15 @@ export function SprintForm({ projectId, sprint, onDone }: SprintFormProps) {
         hint="Shown as the target in sprint planning."
         error={capacityOk ? undefined : 'Enter a number of hours above 0 (max 10000).'}
       >
-        <Input id="sp-capacity" type="number" min={0} max={10000} step="any" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+        <Input
+          id="sp-capacity"
+          type="number"
+          min={0}
+          max={10000}
+          step="any"
+          value={capacity}
+          onChange={(e) => setCapacity(e.target.value)}
+        />
       </FormField>
     </NamedEntityForm>
   );

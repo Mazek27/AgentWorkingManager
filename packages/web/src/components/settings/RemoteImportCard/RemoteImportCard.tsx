@@ -1,6 +1,12 @@
+import {
+  EXPORT_SCOPES,
+  type ExportScope,
+  type ImportOptions,
+  REMOTE_IMPORT_URL_MAX,
+  type RemoteImportResult,
+} from '@awm/shared';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
-import { EXPORT_SCOPES, REMOTE_IMPORT_URL_MAX, type ExportScope, type ImportOptions, type RemoteImportResult } from '@awm/shared';
 import { type RemoteImportVars, usePreviewRemoteImport, useRunRemoteImport } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
@@ -24,7 +30,8 @@ const SCOPE_OPTIONS = EXPORT_SCOPES.map((s) => ({ value: s, label: SCOPE_LABELS[
 export function RemoteSource({ remote, now }: { remote: RemoteImportResult['remote']; now: number }) {
   return (
     <p className="text-[13px] text-muted">
-      From <strong className="text-fg">{remote.project.name}</strong> at <span className="font-mono text-xs">{remote.url}</span>
+      From <strong className="text-fg">{remote.project.name}</strong> at{' '}
+      <span className="font-mono text-xs">{remote.url}</span>
       {remote.exportedAt && (
         <>
           , exported <RelativeTime iso={remote.exportedAt} now={now} />
@@ -125,7 +132,13 @@ export function RemoteImportCard({ projectId }: { projectId: string }) {
             />
           </FormField>
           <FormField id={`${id}-project`} label="Remote project" hint="Its name or id on that board">
-            <Input id={`${id}-project`} autoComplete="off" maxLength={200} value={remoteProject} onChange={(e) => setRemoteProject(e.target.value)} />
+            <Input
+              id={`${id}-project`}
+              autoComplete="off"
+              maxLength={200}
+              value={remoteProject}
+              onChange={(e) => setRemoteProject(e.target.value)}
+            />
           </FormField>
           <FormField id={`${id}-scope`} label="Tasks">
             <Select
@@ -147,7 +160,11 @@ export function RemoteImportCard({ projectId }: { projectId: string }) {
             Include archived
           </Label>
           <Label variant="inline">
-            <Checkbox checked={documents} onCheckedChange={(v) => setDocuments(v === true)} aria-label="Include remote task documents" />
+            <Checkbox
+              checked={documents}
+              onCheckedChange={(v) => setDocuments(v === true)}
+              aria-label="Include remote task documents"
+            />
             Include documents
           </Label>
         </div>
@@ -156,7 +173,12 @@ export function RemoteImportCard({ projectId }: { projectId: string }) {
           <Button type="submit" disabled={!filled || preview.isPending}>
             {preview.isPending ? 'Loading preview...' : 'Preview'}
           </Button>
-          <Button type="button" variant="primary" disabled={!result?.ok || stale || preview.isPending || run.isPending} onClick={doImport}>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={!result?.ok || stale || preview.isPending || run.isPending}
+            onClick={doImport}
+          >
             {run.isPending ? 'Importing...' : result ? `Import ${result.counts.tasks} tasks` : 'Import'}
           </Button>
         </div>
@@ -168,7 +190,11 @@ export function RemoteImportCard({ projectId }: { projectId: string }) {
       {result && (
         <div className="space-y-2 border-t border-divider pt-3">
           <RemoteSource remote={result.remote} now={now} />
-          {stale && <p className="text-[13px] text-amber-text">The form changed since this preview: preview again before importing.</p>}
+          {stale && (
+            <p className="text-[13px] text-amber-text">
+              The form changed since this preview: preview again before importing.
+            </p>
+          )}
           <ImportPreview
             result={result}
             stale={stale || preview.isPending}

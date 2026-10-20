@@ -11,7 +11,13 @@ describe('SegmentedControl', () => {
 
   it('is a Radix tablist whose active tab is aria-selected (one element: no extra Tabs root wrapper)', () => {
     const html = renderToStaticMarkup(
-      <SegmentedControl options={options} value="answered" onChange={() => {}} aria-label="Questions" className="self-start" />,
+      <SegmentedControl
+        options={options}
+        value="answered"
+        onChange={() => {}}
+        aria-label="Questions"
+        className="self-start"
+      />,
     );
     expect(html).toMatch(/^<div[^>]*role="tablist"/);
     expect(html).toContain('aria-label="Questions"');
@@ -27,7 +33,9 @@ describe('SegmentedControl', () => {
   });
 
   it('an option tip becomes a tooltip (data-tip), never title=', () => {
-    const html = renderToStaticMarkup(<SegmentedControl options={options} value="open" onChange={() => {}} aria-label="Questions" />);
+    const html = renderToStaticMarkup(
+      <SegmentedControl options={options} value="open" onChange={() => {}} aria-label="Questions" />,
+    );
     expect(html).toContain('data-tip="Answered questions (a)"');
     expect(html).not.toContain('title=');
   });

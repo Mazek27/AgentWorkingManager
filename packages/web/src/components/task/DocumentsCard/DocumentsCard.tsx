@@ -1,6 +1,6 @@
 import type { DocumentMeta } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useDeleteDocument } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { TaskSection } from '@/components/task/TaskSection';
 import { Card } from '@/components/ui/Card';
@@ -18,7 +18,15 @@ export function deleteDocumentText(name: string): string {
  * version, size, author and age; Preview opens the rendered content with a version picker, Download saves the raw
  * Markdown (`?raw=1`), Delete removes it with its versions after a confirmation. Hidden while there are none.
  */
-export function DocumentsCard({ task, readOnly = false, now = Date.now() }: { task: TaskDetail; readOnly?: boolean; now?: number }) {
+export function DocumentsCard({
+  task,
+  readOnly = false,
+  now = Date.now(),
+}: {
+  task: TaskDetail;
+  readOnly?: boolean;
+  now?: number;
+}) {
   const del = useDeleteDocument();
   const deleting = useConfirm<DocumentMeta>();
   if (task.documents.length === 0) return null;

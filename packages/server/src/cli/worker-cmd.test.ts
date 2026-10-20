@@ -40,7 +40,9 @@ describe('workerCommand', () => {
   it('merges .claude/awm.json worker settings under the flags and runs the loop', async () => {
     const { ctx } = cli();
     const l = loader(0);
-    const readText = vi.fn((p: string) => (p === SETTINGS ? JSON.stringify({ project: 'AWM', worker: { label: 'go', poll: 5 } }) : null));
+    const readText = vi.fn((p: string) =>
+      p === SETTINGS ? JSON.stringify({ project: 'AWM', worker: { label: 'go', poll: 5 } }) : null,
+    );
     const code = await workerCommand(ctx, { poll: '9', url: 'http://h:1', token: 't' }, { readText, load: l.load });
     expect(code).toBe(0);
     const opts = l.runWorker.mock.calls[0]![0];
@@ -73,7 +75,13 @@ describe('workerCommand', () => {
 
   it('maps a preflight CliError to its exit code and other errors to 1', async () => {
     const a = cli();
-    expect(await workerCommand(a.ctx, {}, { readText: () => null, load: loader(new CliError('Label "x" does not exist', 2)).load })).toBe(2);
+    expect(
+      await workerCommand(
+        a.ctx,
+        {},
+        { readText: () => null, load: loader(new CliError('Label "x" does not exist', 2)).load },
+      ),
+    ).toBe(2);
     expect(a.err()).toMatch(/Label "x" does not exist/);
     const b = cli();
     expect(await workerCommand(b.ctx, {}, { readText: () => null, load: loader(new Error('boom')).load })).toBe(1);

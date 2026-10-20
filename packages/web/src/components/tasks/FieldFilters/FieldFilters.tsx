@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
 import type { CustomField, FieldFilterClause } from '@awm/shared';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Label } from '@/components/ui/Label';
+import { MultiSelect } from '@/components/ui/MultiSelect';
+import { Select } from '@/components/ui/Select';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import {
   boolClause,
@@ -14,11 +19,6 @@ import {
   withClause,
 } from '@/lib/fields/fieldFilters';
 import type { FilterChange } from '@/lib/tasks/taskFilters';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Label } from '@/components/ui/Label';
-import { MultiSelect } from '@/components/ui/MultiSelect';
-import { Select } from '@/components/ui/Select';
 
 const FILTER_SELECT = 'w-auto max-w-48 cursor-pointer';
 
@@ -149,7 +149,9 @@ export function FieldFilters({
             );
           case 'number':
           case 'date':
-            return <RangeFilter key={field.id} field={field} clause={clause} onClause={(next) => set(field.id, next)} />;
+            return (
+              <RangeFilter key={field.id} field={field} clause={clause} onClause={(next) => set(field.id, next)} />
+            );
           default:
             return null;
         }

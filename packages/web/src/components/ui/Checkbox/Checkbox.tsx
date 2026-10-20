@@ -1,11 +1,12 @@
-import type { ComponentProps } from 'react';
 import { Checkbox as CheckboxPrimitive } from 'radix-ui';
-import { cn } from '@/lib/utils';
+import type { ComponentProps } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { cn } from '@/lib/utils';
 
 export type CheckedState = boolean | 'indeterminate';
 
-export interface CheckboxProps extends Omit<ComponentProps<typeof CheckboxPrimitive.Root>, 'checked' | 'defaultChecked'> {
+export interface CheckboxProps
+  extends Omit<ComponentProps<typeof CheckboxPrimitive.Root>, 'checked' | 'defaultChecked'> {
   /** Controlled: `'indeterminate'` shows a dash (`aria-checked="mixed"`), e.g. a partly selected "select all". */
   checked: CheckedState;
 }

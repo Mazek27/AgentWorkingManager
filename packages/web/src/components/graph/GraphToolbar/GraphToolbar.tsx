@@ -29,7 +29,17 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * The Graph tab's controls: milestone filter (All / No milestone / each), "Show done" (off by default), the counts
  * and the legend below them.
  */
-export function GraphToolbar({ milestones, milestone, onMilestoneChange, showDone, onShowDoneChange, showRelations = true, onShowRelationsChange, hasRelations = false, counts }: GraphToolbarProps) {
+export function GraphToolbar({
+  milestones,
+  milestone,
+  onMilestoneChange,
+  showDone,
+  onShowDoneChange,
+  showRelations = true,
+  onShowRelationsChange,
+  hasRelations = false,
+  counts,
+}: GraphToolbarProps) {
   const options = [
     { value: '', label: 'all' },
     { value: 'none', label: 'none' },
@@ -38,17 +48,31 @@ export function GraphToolbar({ milestones, milestone, onMilestoneChange, showDon
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Select aria-label="Milestone" triggerPrefix="Milestone: " variant="button" fit="content" className="py-1.5 text-xs" value={milestone} onValueChange={onMilestoneChange} options={options} />
+        <Select
+          aria-label="Milestone"
+          triggerPrefix="Milestone: "
+          variant="button"
+          fit="content"
+          className="py-1.5 text-xs"
+          value={milestone}
+          onValueChange={onMilestoneChange}
+          options={options}
+        />
         <Toggle pressed={showDone} onPressedChange={onShowDoneChange} className={cn(TOGGLE, showDone && TOGGLE_ON)}>
           Show done
         </Toggle>
         {hasRelations && onShowRelationsChange && (
-          <Toggle pressed={showRelations} onPressedChange={onShowRelationsChange} className={cn(TOGGLE, showRelations && TOGGLE_ON)}>
+          <Toggle
+            pressed={showRelations}
+            onPressedChange={onShowRelationsChange}
+            className={cn(TOGGLE, showRelations && TOGGLE_ON)}
+          >
             Show relations
           </Toggle>
         )}
         <span className="ml-auto text-xs text-muted">
-          {plural(counts.tasks, 'task', 'tasks')} · {plural(counts.dependencies, 'dependency', 'dependencies')} · {counts.unlinked} unlinked
+          {plural(counts.tasks, 'task', 'tasks')} · {plural(counts.dependencies, 'dependency', 'dependencies')} ·{' '}
+          {counts.unlinked} unlinked
         </span>
       </div>
       <GraphLegend showRelations={hasRelations && showRelations} />

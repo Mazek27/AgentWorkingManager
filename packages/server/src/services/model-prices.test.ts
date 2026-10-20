@@ -11,7 +11,9 @@ describe('parseModelPrices', () => {
   });
 
   it('merges valid entries over the defaults (override and add), keys lower-cased', () => {
-    const r = parseModelPrices('{"claude-opus-5":{"input":1,"output":2},"My-Model":{"input":3,"output":4,"cacheRead":0.5}}');
+    const r = parseModelPrices(
+      '{"claude-opus-5":{"input":1,"output":2},"My-Model":{"input":3,"output":4,"cacheRead":0.5}}',
+    );
     expect(r.source).toBe('env');
     expect(r.prices['claude-opus-5']).toEqual({ input: 1, output: 2 });
     expect(r.prices['my-model']).toEqual({ input: 3, output: 4, cacheRead: 0.5 });

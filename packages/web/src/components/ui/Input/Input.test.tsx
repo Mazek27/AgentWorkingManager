@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { input, inputMono } from '@/test/referenceClasses';
 import { Textarea } from '@/components/ui/Textarea';
 import { cn } from '@/lib/utils';
+import { input, inputMono } from '@/test/referenceClasses';
 import { Input, inputVariants } from './Input';
 
 const set = (s: string) => new Set(s.split(/\s+/).filter(Boolean));

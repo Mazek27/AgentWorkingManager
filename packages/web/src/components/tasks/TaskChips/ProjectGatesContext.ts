@@ -1,5 +1,5 @@
-import { createContext } from 'react';
 import type { ProjectGates } from '@awm/shared';
+import { createContext } from 'react';
 
 /**
  * The project's gate settings for the cards of a page (provided by the Board / List pages from the loaded project):

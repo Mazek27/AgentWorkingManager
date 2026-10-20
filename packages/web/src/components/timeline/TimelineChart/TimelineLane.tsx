@@ -1,7 +1,17 @@
 import type { TimelineLane as TimelineLaneData } from '@awm/shared';
 import { LaneLabel } from '@/components/timeline/LaneLabel';
 import { IdleGap, SessionBar, WaitingSpan } from '@/components/timeline/SessionBar';
-import { laneKey, laneState, sessionEnd, subtractSpans, uncoveredWaiting, waitingSpans, type ActiveSession, type Span, type Win } from '@/lib/activity/timeline';
+import {
+  type ActiveSession,
+  laneKey,
+  laneState,
+  type Span,
+  sessionEnd,
+  subtractSpans,
+  uncoveredWaiting,
+  type Win,
+  waitingSpans,
+} from '@/lib/activity/timeline';
 import { cn } from '@/lib/utils';
 import { TimelineMarker } from './TimelineMarker';
 
@@ -37,16 +47,23 @@ export function TimelineLane({
   const sessions = [...lane.sessions].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const rawGaps: Span[] = [];
   if (lane.agentId !== null) {
-    for (let i = 1; i < sessions.length; i++) rawGaps.push({ from: sessionEnd(sessions[i - 1]!, win.nowMs), to: Date.parse(sessions[i]!.start) });
+    for (let i = 1; i < sessions.length; i++)
+      rawGaps.push({ from: sessionEnd(sessions[i - 1]!, win.nowMs), to: Date.parse(sessions[i]!.start) });
     const tail = sessions[sessions.length - 1];
-    if (tail && !tail.open && laneState(lane, win.nowMs) === 'idle') rawGaps.push({ from: sessionEnd(tail, win.nowMs), to: win.nowMs });
+    if (tail && !tail.open && laneState(lane, win.nowMs) === 'idle')
+      rawGaps.push({ from: sessionEnd(tail, win.nowMs), to: win.nowMs });
   }
   const waits = waitingSpans(lane, win.nowMs);
   const gaps = rawGaps.flatMap((g) => subtractSpans(g, waits));
   const waitingBars = uncoveredWaiting({ waiting: lane.waiting, sessions }, win.nowMs);
 
   return (
-    <div className={cn('grid h-11 grid-cols-[200px_minmax(0,1fr)] items-center gap-x-2.5', !last && 'border-b border-divider')}>
+    <div
+      className={cn(
+        'grid h-11 grid-cols-[200px_minmax(0,1fr)] items-center gap-x-2.5',
+        !last && 'border-b border-divider',
+      )}
+    >
       <LaneLabel lane={lane} nowMs={win.nowMs} />
       <div
         className="relative h-7"
@@ -72,11 +89,15 @@ export function TimelineLane({
             onPreview={() => {
               if (!active?.pinned) setActive({ lane: key, session: s.start, pinned: false });
             }}
-            onToggle={() => setActive(mine?.session === s.start && mine.pinned ? null : { lane: key, session: s.start, pinned: true })}
+            onToggle={() =>
+              setActive(mine?.session === s.start && mine.pinned ? null : { lane: key, session: s.start, pinned: true })
+            }
           />
         ))}
         {showMarkers &&
-          lane.markers.map((m, i) => <TimelineMarker key={`${m.at}-${i}`} marker={m} win={win} projectId={projectId} titles={titles} />)}
+          lane.markers.map((m, i) => (
+            <TimelineMarker key={`${m.at}-${i}`} marker={m} win={win} projectId={projectId} titles={titles} />
+          ))}
       </div>
     </div>
   );

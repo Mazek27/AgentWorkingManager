@@ -4,7 +4,16 @@ import { renderStatic } from '@/test/renderStatic';
 import { FieldChips, FieldValue } from './FieldValue';
 
 const ts = '2026-10-08T00:00:00.000Z';
-const base = { projectId: 'p1', onCard: true, inList: true, filterable: false, required: false, archivedAt: null, createdAt: ts, updatedAt: ts };
+const base = {
+  projectId: 'p1',
+  onCard: true,
+  inList: true,
+  filterable: false,
+  required: false,
+  archivedAt: null,
+  createdAt: ts,
+  updatedAt: ts,
+};
 const severity: CustomField = {
   ...base,
   id: 'f1',

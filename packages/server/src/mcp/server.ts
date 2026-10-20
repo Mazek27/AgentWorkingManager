@@ -1,8 +1,8 @@
 import { AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { Services } from '../services/index.js';
-import { type RequestUser } from '../services/request-user.js';
 import type { AgentRequestContext } from '../services/agent-credentials.js';
+import type { Services } from '../services/index.js';
+import type { RequestUser } from '../services/request-user.js';
 import { serverVersion } from '../util.js';
 import { registerResources } from './resources.js';
 import { registerTools } from './tools.js';

@@ -1,7 +1,7 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Mock } from 'vitest';
 import type { InAppNotification, ServerEvent } from '@awm/shared';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { Mock } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Node-only tests (no jsdom): effects do not run in a static render, so `useEffect` is replaced by a synchronous
 // runner and the hook's collaborators (me, api client, live event bus, Notification API) are stubbed.
@@ -24,7 +24,8 @@ vi.mock('react', async (importOriginal) => ({
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({
-    getQueryData: (key: readonly unknown[]) => (key[0] === 'notifications' && key[1] === 'toasts' && h.rows ? { notifications: h.rows } : undefined),
+    getQueryData: (key: readonly unknown[]) =>
+      key[0] === 'notifications' && key[1] === 'toasts' && h.rows ? { notifications: h.rows } : undefined,
     getQueryCache: () => ({
       subscribe: (l: (ev: unknown) => void) => {
         h.cacheListeners.add(l);
@@ -74,7 +75,12 @@ function stubEnv(prefs: Record<string, unknown> = { enabled: true, onlyWhenHidde
     close() {}
   }
   vi.stubGlobal('Notification', FakeNotification);
-  vi.stubGlobal('window', { isSecureContext: true, addEventListener: () => {}, removeEventListener: () => {}, focus: () => {} });
+  vi.stubGlobal('window', {
+    isSecureContext: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    focus: () => {},
+  });
   vi.stubGlobal('document', { visibilityState: 'visible', hasFocus: () => true });
   vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(prefs), setItem: () => {} });
 }
@@ -96,7 +102,8 @@ async function mount(userId: string | null, feed: { rows: InAppNotification[] })
     // `notification.changed` refetches the toast feed query: its cache entry updates with the new rows.
     if (ev.type === 'notification.changed') {
       h.rows = feed.rows;
-      for (const l of [...h.cacheListeners]) l({ type: 'updated', action: { type: 'success' }, query: { queryKey: ['notifications', 'toasts'] } });
+      for (const l of [...h.cacheListeners])
+        l({ type: 'updated', action: { type: 'success' }, query: { queryKey: ['notifications', 'toasts'] } });
     }
     await vi.advanceTimersByTimeAsync(1000); // fetch chain + 500 ms coalescer
   };
@@ -150,7 +157,8 @@ describe('useNotifier, signed in', () => {
     const feed = { rows: [] as InAppNotification[] };
     const emit = await mount('u1', feed);
     h.rows = [row('x')];
-    for (const l of [...h.cacheListeners]) l({ type: 'updated', action: { type: 'success' }, query: { queryKey: ['notifications', 'settings'] } });
+    for (const l of [...h.cacheListeners])
+      l({ type: 'updated', action: { type: 'success' }, query: { queryKey: ['notifications', 'settings'] } });
     await emit({ type: 'activity.added' });
     expect(shown).toEqual([]);
   });
@@ -162,7 +170,6 @@ describe('useNotifier, signed in', () => {
     feed.rows = [row('quiet')];
     await emit({ type: 'notification.changed', userId: 'u1' });
     expect(shown).toEqual([]);
-
   });
 
   it('respects onlyWhenHidden while the tab is focused, and beeps when sound is on', async () => {

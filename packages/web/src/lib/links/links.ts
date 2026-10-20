@@ -1,24 +1,28 @@
-import { PrUrlSchema, type Links } from '@awm/shared';
-import { DEFAULT_EDITOR_PREFS, fileLink } from './editor';
-import type { EditorPrefs } from './editor';
+import { type Links, PrUrlSchema } from '@awm/shared';
 import { countLabel, splitLines } from '@/lib/format';
-import { commitHref } from './repo';
+import type { EditorPrefs } from './editor';
+import { DEFAULT_EDITOR_PREFS, fileLink } from './editor';
 import type { LinkProject } from './repo';
+import { commitHref } from './repo';
 
 /** Same rule as the server's CommitShaSchema (checked client-side before submit). */
 export const SHA_RE = /^[0-9a-fA-F]{7,40}$/;
 
 export const shortSha = (sha: string) => sha.slice(0, 7);
 
+export type { LinkProject } from './repo';
 /** Repository helpers (host-aware commit / blob URLs, see `repo.ts`). */
 export { blobHref, commitHref, repoBase, repoHost } from './repo';
-export type { LinkProject } from './repo';
 
 /**
  * Link target of a linked file for the chosen editor (see `editor.ts`): an editor URL, the repository's blob view,
  * a custom template result, or null (plain text) with `fileLink` giving the reason.
  */
-export function fileHref(path: string, project: LinkProject | undefined, prefs: EditorPrefs = DEFAULT_EDITOR_PREFS): string | null {
+export function fileHref(
+  path: string,
+  project: LinkProject | undefined,
+  prefs: EditorPrefs = DEFAULT_EDITOR_PREFS,
+): string | null {
   return fileLink(path, project, prefs).href;
 }
 
@@ -35,13 +39,20 @@ export interface LinkRow {
 export const NO_COMMIT_LINK_REASON = 'Set the Repository URL in Settings → General to link commits.';
 
 /** Link target of a commit and the reason it has none. */
-export function commitLink(sha: string, project: LinkProject | undefined): { href: string | null; reason: string | null } {
+export function commitLink(
+  sha: string,
+  project: LinkProject | undefined,
+): { href: string | null; reason: string | null } {
   const href = commitHref(sha, project);
   return { href, reason: href ? null : NO_COMMIT_LINK_REASON };
 }
 
 /** Files first, then commits, each with its link target (null = plain text). */
-export function linkRows({ files, commits }: Links, project: LinkProject | undefined, prefs: EditorPrefs = DEFAULT_EDITOR_PREFS): LinkRow[] {
+export function linkRows(
+  { files, commits }: Links,
+  project: LinkProject | undefined,
+  prefs: EditorPrefs = DEFAULT_EDITOR_PREFS,
+): LinkRow[] {
   return [
     ...files.map((f): LinkRow => ({ kind: 'files', value: f, text: f, ...fileLink(f, project, prefs) })),
     ...commits.map((c): LinkRow => ({ kind: 'commits', value: c, text: shortSha(c), ...commitLink(c, project) })),

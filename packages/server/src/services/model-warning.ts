@@ -1,4 +1,4 @@
-import { SUBTASK_MODELS, subtaskSpecOf, type SubtaskSpec } from '@awm/shared';
+import { SUBTASK_MODELS, type SubtaskSpec, subtaskSpecOf } from '@awm/shared';
 
 /**
  * Soft warning on a create / add / sync result (MCP and REST) when new steps have no `model` (never blocks), e.g.
@@ -14,7 +14,10 @@ export function modelWarning(titles: string[]): string | undefined {
 
 /** Titles of the explicit `subtasks` input items without a model (template steps are not in the input). */
 export const unmodelled = (specs: SubtaskSpec[] | undefined): string[] =>
-  (specs ?? []).map(subtaskSpecOf).filter((s) => s.model === null).map((s) => s.title);
+  (specs ?? [])
+    .map(subtaskSpecOf)
+    .filter((s) => s.model === null)
+    .map((s) => s.title);
 
 /** `{ modelWarning }` to spread into a result, or `{}` when every step has a model. */
 export const withModelWarning = (titles: string[]): { modelWarning?: string } => {

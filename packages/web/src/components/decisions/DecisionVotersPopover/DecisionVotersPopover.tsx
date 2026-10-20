@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { Decision } from '@awm/shared';
+import { useState } from 'react';
 import { useDecisionVoters } from '@/api/queries';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
@@ -13,7 +13,13 @@ import { voteChipText, voterLabel, voteTip, voteTone } from '@/lib/projects/deci
  * oldest vote first) from `GET /api/decisions/:id/votes`. The list is fetched only while the popover is open and
  * refreshes with `decision.changed` (its query key sits under the project's decisions prefix).
  */
-export function DecisionVotersPopover({ decision: d, now }: { decision: Pick<Decision, 'id' | 'projectId' | 'votes'>; now: number }) {
+export function DecisionVotersPopover({
+  decision: d,
+  now,
+}: {
+  decision: Pick<Decision, 'id' | 'projectId' | 'votes'>;
+  now: number;
+}) {
   const [open, setOpen] = useState(false);
   const tip = voteTip(d);
   return (
@@ -39,7 +45,13 @@ export function DecisionVotersPopover({ decision: d, now }: { decision: Pick<Dec
 }
 
 /** Body of the voters popover: one row per voter (name, For / Against chip, when). Exported for tests. */
-export function DecisionVoterList({ decision: d, now }: { decision: Pick<Decision, 'id' | 'projectId' | 'votes'>; now: number }) {
+export function DecisionVoterList({
+  decision: d,
+  now,
+}: {
+  decision: Pick<Decision, 'id' | 'projectId' | 'votes'>;
+  now: number;
+}) {
   const total = d.votes.for + d.votes.against;
   const voters = useDecisionVoters(d.projectId, d.id, total > 0);
   return (

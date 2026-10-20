@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Webhook } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { WebhookForm } from './WebhookForm';
@@ -29,7 +29,9 @@ describe('WebhookForm', () => {
   it('create: URL field, the format Select showing JSON, secret input, Enabled and "Add webhook"', () => {
     const html = renderStatic(<WebhookForm projectId="p1" onDone={() => {}} />);
     expect(html).toMatch(/<label[^>]*for="wh-url"[^>]*>URL<\/label>/);
-    expect(html).toMatch(/<button[^>]*role="combobox"[^>]*id="wh-format"|<button[^>]*id="wh-format"[^>]*role="combobox"/);
+    expect(html).toMatch(
+      /<button[^>]*role="combobox"[^>]*id="wh-format"|<button[^>]*id="wh-format"[^>]*role="combobox"/,
+    );
     expect(html).toContain('JSON (AWM envelope)');
     expect(html).toContain('placeholder="At least 16 characters"');
     expect(html).toContain('>Generate</button>');
@@ -62,7 +64,9 @@ describe('WebhookForm', () => {
     const me = { user: { id: 'u1', name: 'Ola', role: 'member' }, authRequired: true, canManageUsers: false };
 
     it('anonymous: no Personal toggle', () => {
-      expect(renderStatic(<WebhookForm projectId="p1" onDone={() => {}} />)).not.toContain('Personal (only my notifications)');
+      expect(renderStatic(<WebhookForm projectId="p1" onDone={() => {}} />)).not.toContain(
+        'Personal (only my notifications)',
+      );
     });
 
     it('signed in on create: an unpressed toggle above the events picker', () => {
@@ -72,10 +76,16 @@ describe('WebhookForm', () => {
     });
 
     it('signed in on edit: no toggle; a personal webhook hides the events picker', () => {
-      const edit = renderStatic(<WebhookForm projectId="p1" webhook={hook} onDone={() => {}} />, { data: [[keys.me(), me]] });
+      const edit = renderStatic(<WebhookForm projectId="p1" webhook={hook} onDone={() => {}} />, {
+        data: [[keys.me(), me]],
+      });
       expect(edit).not.toContain('Personal (only my notifications)');
       const personal = renderStatic(
-        <WebhookForm projectId="p1" webhook={{ ...hook, events: [], toStatuses: null, userId: 'u1', userName: 'Ola' }} onDone={() => {}} />,
+        <WebhookForm
+          projectId="p1"
+          webhook={{ ...hook, events: [], toStatuses: null, userId: 'u1', userName: 'Ola' }}
+          onDone={() => {}}
+        />,
         { data: [[keys.me(), me]] },
       );
       expect(personal).not.toContain('Events (');

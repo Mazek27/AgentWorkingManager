@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROJECT_GATES, type Project } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ProjectKeyForm, projectKeyProblem } from './ProjectKeyForm';
 

@@ -1,6 +1,6 @@
 import type { Project } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
 import { ReviewPanel, reviewDodItems } from './ReviewPanel';
 
@@ -74,7 +74,9 @@ describe('ReviewPanel', () => {
         { gate: 'protectedPaths', status: 'fail', detail: 'touches protected paths: deploy/x' },
       ],
     };
-    const html = renderStatic(<ReviewPanel task={{ ...task('in_review'), gateCheck } as TaskDetail} project={project} />);
+    const html = renderStatic(
+      <ReviewPanel task={{ ...task('in_review'), gateCheck } as TaskDetail} project={project} />,
+    );
     expect(html).toContain('gates 1 failed');
     expect(html).toContain('Protected paths');
     expect(html).toContain('touches protected paths: deploy/x');

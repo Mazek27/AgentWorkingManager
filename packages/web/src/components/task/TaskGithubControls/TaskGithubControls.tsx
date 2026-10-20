@@ -1,6 +1,6 @@
 import { effectiveGithubRepo, type Project } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useExportTaskToGithub, useGithubStatus, useUnlinkExternalRef } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { XS_LEADING } from '@/components/task/linkLeading';
 import { Button } from '@/components/ui/Button';
@@ -28,13 +28,23 @@ export function TaskGithubControls({ task, project }: { task: TaskDetail; projec
     return (
       <span className="flex min-w-0 items-center gap-2">
         {url ? (
-          <a href={url} target="_blank" rel="noopener noreferrer" className="truncate font-mono text-xs text-accent-text hover:underline">
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="truncate font-mono text-xs text-accent-text hover:underline"
+          >
             {text}
           </a>
         ) : (
           <span className="truncate font-mono text-xs">{text}</span>
         )}
-        <Button variant="link" className={cn('text-muted', XS_LEADING)} disabled={unlink.isPending} onClick={() => confirmUnlink.ask()}>
+        <Button
+          variant="link"
+          className={cn('text-muted', XS_LEADING)}
+          disabled={unlink.isPending}
+          onClick={() => confirmUnlink.ask()}
+        >
           Unlink
         </Button>
         <ConfirmDialog
@@ -52,11 +62,18 @@ export function TaskGithubControls({ task, project }: { task: TaskDetail; projec
     );
   }
 
-  const reason = !repo ? 'Set the project’s GitHub repository first (Settings > GitHub)' : githubUnavailableReason(status.data);
+  const reason = !repo
+    ? 'Set the project’s GitHub repository first (Settings > GitHub)'
+    : githubUnavailableReason(status.data);
   return (
     <span className="flex items-center gap-2">
       <Tip content={reason ?? `Create an issue in ${repo} from this task and link it`} wrap={!!reason}>
-        <Button variant="link" className={XS_LEADING} disabled={!!reason || exportTask.isPending} onClick={() => confirmExport.ask()}>
+        <Button
+          variant="link"
+          className={XS_LEADING}
+          disabled={!!reason || exportTask.isPending}
+          onClick={() => confirmExport.ask()}
+        >
           {exportTask.isPending ? 'Creating issue...' : 'Create GitHub issue'}
         </Button>
       </Tip>

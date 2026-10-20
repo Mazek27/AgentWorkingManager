@@ -1,4 +1,3 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   MarkNotificationsReadInput,
   MyNotificationSettings,
@@ -7,6 +6,7 @@ import type {
   NotifyKind,
   ProjectNotificationOverrideInput,
 } from '@awm/shared';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { useMe } from '@/api/queries/users';
@@ -104,8 +104,9 @@ export function useSaveNotificationSettings() {
 
 /** Replaces the user's override for one project (settings + `muted`). */
 export function useSaveProjectOverride() {
-  return useSettingsMutation(({ projectId, override }: { projectId: string; override: ProjectNotificationOverrideInput }) =>
-    apiFetch<MyNotificationSettings>(projectOverridePath(projectId), { method: 'PUT', ...jsonBody(override) }),
+  return useSettingsMutation(
+    ({ projectId, override }: { projectId: string; override: ProjectNotificationOverrideInput }) =>
+      apiFetch<MyNotificationSettings>(projectOverridePath(projectId), { method: 'PUT', ...jsonBody(override) }),
   );
 }
 

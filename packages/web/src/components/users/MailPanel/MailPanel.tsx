@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { MailDelivery, MailDeliveryStatus } from '@awm/shared';
+import { useState } from 'react';
 import { useMailDeliveries, useMailStatus, useRetryMailDelivery } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -37,15 +37,23 @@ export function MailPanel({ now, defaultOpen = false }: { now: number; defaultOp
             ) : (
               <p className="text-sm text-muted">Email is off: set AWM_SMTP_URL</p>
             ))}
-          <MutationError error={status.error ?? deliveries.error ?? retry.error} conflict="Only a failed delivery can be retried." />
+          <MutationError
+            error={status.error ?? deliveries.error ?? retry.error}
+            conflict="Only a failed delivery can be retried."
+          />
           {rows.length > 0 && (
             <ul aria-label="Recent deliveries" className="flex flex-col">
               {rows.map((d) => (
-                <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-2 text-sm first:border-t-0">
+                <li
+                  key={d.id}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-2 text-sm first:border-t-0"
+                >
                   <span className="flex min-w-0 basis-full flex-col sm:basis-auto sm:flex-1">
                     <span className="truncate">{d.subject}</span>
                     {/* A `message` to an address that is not a user has no user name: the address only. */}
-                    <span className="truncate text-xs text-muted">{d.userName ? `${d.userName} · ${d.toEmail}` : d.toEmail}</span>
+                    <span className="truncate text-xs text-muted">
+                      {d.userName ? `${d.userName} · ${d.toEmail}` : d.toEmail}
+                    </span>
                   </span>
                   <Badge>{d.kind}</Badge>
                   <Badge tone={STATUS_TONE[d.status]} semantic tip={d.error}>
@@ -63,7 +71,9 @@ export function MailPanel({ now, defaultOpen = false }: { now: number; defaultOp
               ))}
             </ul>
           )}
-          {s?.enabled && deliveries.data && rows.length === 0 && <p className="text-sm text-muted">No mail sent yet.</p>}
+          {s?.enabled && deliveries.data && rows.length === 0 && (
+            <p className="text-sm text-muted">No mail sent yet.</p>
+          )}
         </div>
       )}
     </SectionCard>

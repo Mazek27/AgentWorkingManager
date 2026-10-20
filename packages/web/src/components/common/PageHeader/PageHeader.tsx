@@ -29,7 +29,9 @@ export function PageHeader({
   );
   if (!actions) return <header className={cn('flex flex-col gap-0.5', className)}>{heading}</header>;
   return (
-    <header className={cn('flex flex-wrap justify-between gap-4', align === 'end' ? 'items-end' : 'items-center', className)}>
+    <header
+      className={cn('flex flex-wrap justify-between gap-4', align === 'end' ? 'items-end' : 'items-center', className)}
+    >
       <div className="flex min-w-0 flex-col gap-0.5">{heading}</div>
       {actions}
     </header>

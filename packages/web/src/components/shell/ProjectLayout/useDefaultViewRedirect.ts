@@ -1,12 +1,16 @@
+import type { SavedView } from '@awm/shared';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import type { SavedView } from '@awm/shared';
 import type { ProjectTab } from '@/lib/nav/nav';
 import { defaultViewRedirect } from '@/lib/nav/views';
 import { boardGroupRestoreHref, readBoardGroup } from '@/lib/tasks/boardGroupPref';
 
 /** True once the views are loaded and this project's entry has not been decided yet (a ref holds the decided id). */
-export function shouldDecide(decidedFor: string | null, projectId: string, views: readonly SavedView[] | undefined): boolean {
+export function shouldDecide(
+  decidedFor: string | null,
+  projectId: string,
+  views: readonly SavedView[] | undefined,
+): boolean {
   return views !== undefined && decidedFor !== projectId;
 }
 
@@ -31,7 +35,12 @@ export function useDefaultViewRedirect(
     decidedFor.current = projectId;
     const href =
       defaultViewRedirect(projectId, views, { tab, search }) ??
-      boardGroupRestoreHref(projectId, views.some((v) => v.isDefault), { tab, search }, readBoardGroup(projectId));
+      boardGroupRestoreHref(
+        projectId,
+        views.some((v) => v.isDefault),
+        { tab, search },
+        readBoardGroup(projectId),
+      );
     if (href) navigate(href, { replace: true });
   }, [projectId, views, tab, search, navigate]);
 }

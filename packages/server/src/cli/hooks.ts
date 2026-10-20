@@ -109,16 +109,24 @@ export function loadHookTemplate(pluginDir: string): HookTemplate[] {
   for (const [event, groups] of Object.entries(json.hooks)) {
     if (!Array.isArray(groups)) throw new Error(`${file}: hooks.${event} must be an array`);
     for (const group of groups) {
-      if (!isObject(group) || !Array.isArray(group.hooks)) throw new Error(`${file}: hooks.${event} has a group without "hooks"`);
+      if (!isObject(group) || !Array.isArray(group.hooks))
+        throw new Error(`${file}: hooks.${event} has a group without "hooks"`);
       const matcher = typeof group.matcher === 'string' ? group.matcher : undefined;
       for (const h of group.hooks) {
         const command = isObject(h) && h.type === 'command' && typeof h.command === 'string' ? h.command : '';
         const m = TEMPLATE_COMMAND_RE.exec(command);
         if (!m) {
-          throw new Error(`${file}: hooks.${event} command not in the template form node "\${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs": ${command || JSON.stringify(h)}`);
+          throw new Error(
+            `${file}: hooks.${event} command not in the template form node "\${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs": ${command || JSON.stringify(h)}`,
+          );
         }
         const timeout = isObject(h) && typeof h.timeout === 'number' ? h.timeout : undefined;
-        out.push({ event, ...(matcher === undefined ? {} : { matcher }), script: m[1]!, ...(timeout === undefined ? {} : { timeout }) });
+        out.push({
+          event,
+          ...(matcher === undefined ? {} : { matcher }),
+          script: m[1]!,
+          ...(timeout === undefined ? {} : { timeout }),
+        });
       }
     }
   }
@@ -134,7 +142,10 @@ export function selectHooks(template: HookTemplate[], sets: readonly HookSet[]):
 
 /** REST origin for `--awm-url`: the MCP URL without a trailing slash or /mcp. */
 export function hooksOrigin(mcpUrl: string): string {
-  return mcpUrl.trim().replace(/\/+$/, '').replace(/\/mcp$/, '');
+  return mcpUrl
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/mcp$/, '');
 }
 
 /**
@@ -234,7 +245,8 @@ export function removeAwmHooks(settings: Settings): Settings {
  * Pure and idempotent: applying it to its own output with the same entries yields the same JSON.
  */
 export function upsertAwmHooks(settings: Settings, entries: HookEntry[]): Settings {
-  if (settings.hooks !== undefined && !isObject(settings.hooks)) throw new Error('"hooks" in the settings file must be an object');
+  if (settings.hooks !== undefined && !isObject(settings.hooks))
+    throw new Error('"hooks" in the settings file must be an object');
   const { next, emptied } = stripAwm(settings);
   if (entries.length > 0) {
     if (!isObject(next.hooks)) next.hooks = {};

@@ -1,6 +1,6 @@
 import { projectRoots } from '@awm/shared';
-import { blobHref, repoBase } from './repo';
 import type { LinkProject } from './repo';
+import { blobHref, repoBase } from './repo';
 
 /**
  * "Open linked files in my editor": per-browser preference (like `lib/notify.ts`), the preset table and the pure
@@ -93,7 +93,13 @@ export const EDITOR_PRESETS = [
     hint: 'Opens the file on the repository host (GitHub, GitLab, Bitbucket, Codeberg/Gitea/Forgejo, recognised by hostname); needs the Repository URL in Settings → General and a path inside the project root.',
     spec: { kind: 'repo' },
   },
-  { id: 'none', label: 'None (plain text)', group: 'Other', hint: 'Files are shown as plain text, without a link.', spec: { kind: 'none' } },
+  {
+    id: 'none',
+    label: 'None (plain text)',
+    group: 'Other',
+    hint: 'Files are shown as plain text, without a link.',
+    spec: { kind: 'none' },
+  },
   {
     id: 'custom',
     label: 'Custom URL template',
@@ -126,7 +132,8 @@ export const DEFAULT_EDITOR_PREFS: EditorPrefs = { editor: 'vscode', customTempl
 
 export const MAX_TEMPLATE_LENGTH = 500;
 
-const isEditorId = (v: unknown): v is EditorId => typeof v === 'string' && (EDITOR_IDS as readonly string[]).includes(v);
+const isEditorId = (v: unknown): v is EditorId =>
+  typeof v === 'string' && (EDITOR_IDS as readonly string[]).includes(v);
 
 /** Parses stored prefs: invalid JSON / unknown editor id -> defaults, a mistyped template -> ''. */
 export function parseEditorPrefs(raw: string | null | undefined): EditorPrefs {
@@ -353,11 +360,17 @@ export function fileLink(
     case 'jetbrains':
       if (r.project === null) return plain(`${ROOT_HINT} to open files in ${preset.label}.`);
       if (r.rel === null) return plain(`${preset.label} needs a path inside the project root, but ${OUTSIDE}.`);
-      return ok(`jetbrains://${spec.tool}/navigate/reference?project=${encodeURIComponent(r.project)}&path=${encodePath(r.rel)}`);
+      return ok(
+        `jetbrains://${spec.tool}/navigate/reference?project=${encodeURIComponent(r.project)}&path=${encodePath(r.rel)}`,
+      );
     case 'repo': {
       if (!repoBase(project)) return plain(`${REPO_HINT} to link files to the repository.`);
       if (r.rel === null) {
-        return plain(project?.rootPath ? `Repository links need a path inside the project root, but ${OUTSIDE}.` : `${ROOT_HINT} to link files to the repository.`);
+        return plain(
+          project?.rootPath
+            ? `Repository links need a path inside the project root, but ${OUTSIDE}.`
+            : `${ROOT_HINT} to link files to the repository.`,
+        );
       }
       const href = blobHref(r.rel, project);
       return href ? ok(href) : plain(`${REPO_HINT} to link files to the repository.`);

@@ -12,8 +12,8 @@ import {
   resolveGhToken,
   resolvePluginDir,
   rewriteLoopbackUrl,
-  sandboxDir,
   type SandboxRunInput,
+  sandboxDir,
 } from './sandbox.js';
 
 const ROOT = '/repo';
@@ -30,7 +30,13 @@ function input(over: Partial<SandboxRunInput> = {}): SandboxRunInput {
     uid: 1000,
     gid: 100,
     sandboxDir: SB,
-    hostEnv: { PATH: '/bin', HOME: '/home/u', ANTHROPIC_API_KEY: 'sk-ant-secret', CLAUDE_CODE_OAUTH_TOKEN: 'oauth-secret', UNRELATED: 'leak' },
+    hostEnv: {
+      PATH: '/bin',
+      HOME: '/home/u',
+      ANTHROPIC_API_KEY: 'sk-ant-secret',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-secret',
+      UNRELATED: 'leak',
+    },
     runnerEnv: {
       AWM_AGENT_ID: 'A1',
       AWM_PROJECT_ID: 'P1',
@@ -58,14 +64,30 @@ describe('buildDockerRun (session)', () => {
     expect(containerName('T1', 2, 3)).toBe(name);
     expect(args.slice(0, 5)).toEqual(['run', '--rm', '--init', '--name', name]);
     expect(args).toEqual(
-      expect.arrayContaining(['--label', 'awm.worker.task=T1', '--user', '1000:100', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '4096']),
+      expect.arrayContaining([
+        '--label',
+        'awm.worker.task=T1',
+        '--user',
+        '1000:100',
+        '--cap-drop',
+        'ALL',
+        '--security-opt',
+        'no-new-privileges',
+        '--pids-limit',
+        '4096',
+      ]),
     );
   });
 
   it('mounts the worktree, .git/objects read-only, HOME and the read-only plugin at identical paths; no config / hooks / .git mounts', () => {
     const { args } = buildDockerRun(input());
     const mounts = args.filter((a, i) => args[i - 1] === '-v');
-    expect(mounts).toEqual([`${WT}:${WT}`, `${ROOT}/.git/objects:${ROOT}/.git/objects:ro`, `${SB}/home:/home/awm`, '/plugins/awm:/plugins/awm:ro']);
+    expect(mounts).toEqual([
+      `${WT}:${WT}`,
+      `${ROOT}/.git/objects:${ROOT}/.git/objects:ro`,
+      `${SB}/home:/home/awm`,
+      '/plugins/awm:/plugins/awm:ro',
+    ]);
     expect(args[args.indexOf('-w') + 1]).toBe(WT);
     expect(envArgs(args)).toContain('HOME=/home/awm');
   });
@@ -80,10 +102,25 @@ describe('buildDockerRun (session)', () => {
     const text = args.join('\n');
     expect(text).not.toMatch(/sk-ant-secret|oauth-secret|awm-token-secret|ghp_secret|leak/);
     const names = envArgs(args);
-    for (const n of ['AWM_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN']) expect(names).toContain(n);
-    expect(env).toMatchObject({ AWM_TOKEN: 'awm-token-secret', ANTHROPIC_API_KEY: 'sk-ant-secret', CLAUDE_CODE_OAUTH_TOKEN: 'oauth-secret', GH_TOKEN: 'ghp_secret', PATH: '/bin' });
+    for (const n of ['AWM_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN'])
+      expect(names).toContain(n);
+    expect(env).toMatchObject({
+      AWM_TOKEN: 'awm-token-secret',
+      ANTHROPIC_API_KEY: 'sk-ant-secret',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-secret',
+      GH_TOKEN: 'ghp_secret',
+      PATH: '/bin',
+    });
     expect(names.some((n) => n.startsWith('UNRELATED') || n === 'PATH')).toBe(false);
-    expect(names).toEqual(expect.arrayContaining(['AWM_AGENT_ID=A1', 'AWM_PROJECT_ID=P1', 'AWM_WORKER_RUN=R1', 'AWM_TASK_ID=T1', 'AWM_URL=http://awm.test']));
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'AWM_AGENT_ID=A1',
+        'AWM_PROJECT_ID=P1',
+        'AWM_WORKER_RUN=R1',
+        'AWM_TASK_ID=T1',
+        'AWM_URL=http://awm.test',
+      ]),
+    );
   });
 
   it('skips credentials that are not set', () => {
@@ -106,7 +143,9 @@ describe('buildDockerRun (session)', () => {
   });
 
   it('rewrites a loopback board URL to host.docker.internal and adds the host entry', () => {
-    const { args } = buildDockerRun(input({ runnerEnv: { AWM_URL: 'http://localhost:4000', AWM_MCP_URL: 'http://127.0.0.1:4000/mcp' } }));
+    const { args } = buildDockerRun(
+      input({ runnerEnv: { AWM_URL: 'http://localhost:4000', AWM_MCP_URL: 'http://127.0.0.1:4000/mcp' } }),
+    );
     const names = envArgs(args);
     expect(names).toContain('AWM_URL=http://host.docker.internal:4000');
     expect(names).toContain('AWM_MCP_URL=http://host.docker.internal:4000/mcp');
@@ -120,7 +159,16 @@ describe('buildDockerRun (session)', () => {
   });
 
   it('adds --network and the proxy env when set', () => {
-    const { args, env } = buildDockerRun(input({ opts: { root: ROOT, sandboxImage: 'img', sandboxNetwork: 'awm-sandbox', sandboxProxy: 'http://awm-worker-egress:8888' } }));
+    const { args, env } = buildDockerRun(
+      input({
+        opts: {
+          root: ROOT,
+          sandboxImage: 'img',
+          sandboxNetwork: 'awm-sandbox',
+          sandboxProxy: 'http://awm-worker-egress:8888',
+        },
+      }),
+    );
     expect(args[args.indexOf('--network') + 1]).toBe('awm-sandbox');
     const names = envArgs(args);
     for (const n of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy']) {
@@ -145,13 +193,21 @@ describe('buildDockerRun (ahead check)', () => {
         kind: 'ahead',
         n: 4,
         command: ['git', 'rev-list', '--count', 'origin/main..HEAD'],
-        opts: { root: ROOT, sandboxImage: 'awm-worker:local', sandboxNetwork: 'awm-sandbox', sandboxProxy: 'http://p:1' },
+        opts: {
+          root: ROOT,
+          sandboxImage: 'awm-worker:local',
+          sandboxNetwork: 'awm-sandbox',
+          sandboxProxy: 'http://p:1',
+        },
       }),
     );
     expect(name).toBe('awm-worker-T1-2-4');
     expect(args[args.indexOf('--network') + 1]).toBe('none');
     expect(args.filter((a) => a === '--network')).toHaveLength(1);
-    expect(args.filter((a, i) => args[i - 1] === '-v')).toEqual([`${WT}:${WT}:ro`, `${ROOT}/.git/objects:${ROOT}/.git/objects:ro`]);
+    expect(args.filter((a, i) => args[i - 1] === '-v')).toEqual([
+      `${WT}:${WT}:ro`,
+      `${ROOT}/.git/objects:${ROOT}/.git/objects:ro`,
+    ]);
     const names = envArgs(args);
     expect(names).toEqual(['HOME=/home/awm']);
     expect(args.slice(-5)).toEqual(['awm-worker:local', 'git', 'rev-list', '--count', 'origin/main..HEAD']);
@@ -177,9 +233,18 @@ describe('buildDockerRun (setup)', () => {
 
 describe('rewriteLoopbackUrl', () => {
   it('rewrites localhost, 127.0.0.1 and [::1]; keeps path and port', () => {
-    expect(rewriteLoopbackUrl('http://localhost:4000')).toEqual({ url: 'http://host.docker.internal:4000', rewritten: true });
-    expect(rewriteLoopbackUrl('http://127.0.0.1:4000/mcp')).toEqual({ url: 'http://host.docker.internal:4000/mcp', rewritten: true });
-    expect(rewriteLoopbackUrl('http://[::1]:4000/')).toEqual({ url: 'http://host.docker.internal:4000/', rewritten: true });
+    expect(rewriteLoopbackUrl('http://localhost:4000')).toEqual({
+      url: 'http://host.docker.internal:4000',
+      rewritten: true,
+    });
+    expect(rewriteLoopbackUrl('http://127.0.0.1:4000/mcp')).toEqual({
+      url: 'http://host.docker.internal:4000/mcp',
+      rewritten: true,
+    });
+    expect(rewriteLoopbackUrl('http://[::1]:4000/')).toEqual({
+      url: 'http://host.docker.internal:4000/',
+      rewritten: true,
+    });
   });
   it('leaves other hosts and invalid URLs', () => {
     expect(rewriteLoopbackUrl('http://awm.test:4000')).toEqual({ url: 'http://awm.test:4000', rewritten: false });
@@ -195,7 +260,9 @@ describe('sandbox dir', () => {
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
   it('lives under $AWM_HOME/worker/sandbox/<taskId>, default ~/.awm', () => {
-    expect(sandboxDir({ env: { AWM_HOME: '/h' }, homedir: '/u' }, 'T1')).toBe(path.join('/h', 'worker', 'sandbox', 'T1'));
+    expect(sandboxDir({ env: { AWM_HOME: '/h' }, homedir: '/u' }, 'T1')).toBe(
+      path.join('/h', 'worker', 'sandbox', 'T1'),
+    );
     expect(sandboxDir({ env: {}, homedir: '/u' }, 'T1')).toBe(path.join('/u', '.awm', 'worker', 'sandbox', 'T1'));
   });
 
@@ -231,6 +298,8 @@ describe('helpers', () => {
     const deps = { env: {}, homedir: '/u', fs: { exists: () => true, readText: () => registry } };
     expect(resolvePluginDir({ pluginDir: '/x' }, deps)).toBe('/x');
     expect(resolvePluginDir({ pluginDir: undefined }, deps)).toBe('/inst/awm');
-    expect(resolvePluginDir({ pluginDir: undefined }, { ...deps, fs: { exists: () => true, readText: () => null } })).toBeNull();
+    expect(
+      resolvePluginDir({ pluginDir: undefined }, { ...deps, fs: { exists: () => true, readText: () => null } }),
+    ).toBeNull();
   });
 });

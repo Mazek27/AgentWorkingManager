@@ -1,5 +1,5 @@
-export { TaskChips, type ChipTask } from './TaskChips';
-export { MilestoneNamesContext } from './MilestoneNamesContext';
-export { waitingOn } from './waitingOn';
 export { FieldDefsContext, NO_FIELDS } from './FieldDefsContext';
+export { MilestoneNamesContext } from './MilestoneNamesContext';
 export { ProjectGatesContext } from './ProjectGatesContext';
+export { type ChipTask, TaskChips } from './TaskChips';
+export { waitingOn } from './waitingOn';

@@ -1,5 +1,5 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { COMMENT_BODY_MAX, type Mentionable } from '@awm/shared';
+import { type KeyboardEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMentionables } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
@@ -179,13 +179,22 @@ export function CommentComposer({
           className="max-h-60 w-[min(22rem,calc(100vw-2rem))] overflow-y-auto"
         >
           {options.map((m, i) => (
-            <MentionOption key={`${m.kind}-${m.id}`} m={m} id={`${baseId}-opt-${i}`} active={i === active} onPick={() => pick(m)} />
+            <MentionOption
+              key={`${m.kind}-${m.id}`}
+              m={m}
+              id={`${baseId}-opt-${i}`}
+              active={i === active}
+              onPick={() => pick(m)}
+            />
           ))}
         </PopoverContent>
       </Popover>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {showCounter && (
-          <span className={cn('mr-auto text-xs', length > COMMENT_BODY_MAX ? 'text-red-text' : 'text-muted')} aria-live="polite">
+          <span
+            className={cn('mr-auto text-xs', length > COMMENT_BODY_MAX ? 'text-red-text' : 'text-muted')}
+            aria-live="polite"
+          >
             {length.toLocaleString('en-US')} / {COMMENT_BODY_MAX.toLocaleString('en-US')}
           </span>
         )}

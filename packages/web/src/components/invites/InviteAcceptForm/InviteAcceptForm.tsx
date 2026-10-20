@@ -1,6 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { USER_NAME_MAX, UserNameSchema, type InvitePreview } from '@awm/shared';
-import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { type InvitePreview, USER_NAME_MAX, UserNameSchema } from '@awm/shared';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Brand } from '@/components/shell/Brand';
@@ -8,7 +7,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { ROLE_LABELS, inviteSummary } from '@/lib/agents/users';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { inviteSummary, ROLE_LABELS } from '@/lib/agents/users';
 
 const DEAD: Record<Exclude<InvitePreview['status'], 'pending'>, string> = {
   expired: 'This invite has expired.',
@@ -29,7 +29,14 @@ export interface InviteAcceptViewProps {
 }
 
 /** Presentational invite card: who invited, role, projects, a name field and Join; dead statuses show a message only. */
-export function InviteAcceptView({ preview, error, pending = false, loginUrl, onOpenBoard, onAccept }: InviteAcceptViewProps) {
+export function InviteAcceptView({
+  preview,
+  error,
+  pending = false,
+  loginUrl,
+  onOpenBoard,
+  onAccept,
+}: InviteAcceptViewProps) {
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const { copied, copy } = useCopyFeedback();
@@ -51,10 +58,17 @@ export function InviteAcceptView({ preview, error, pending = false, loginUrl, on
       <Card as="section" aria-label="Invite accepted" className="flex w-full max-w-[440px] flex-col gap-3 p-6">
         <h1 className="text-lg font-semibold">Welcome to AWM</h1>
         <p className="text-[13px] text-muted">
-          Save this link: it signs you in again on another browser or after the cookie expires (30 days). Shown only now.
+          Save this link: it signs you in again on another browser or after the cookie expires (30 days). Shown only
+          now.
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Input readOnly value={loginUrl} aria-label="Login link" className="min-w-0 flex-1 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+          <Input
+            readOnly
+            value={loginUrl}
+            aria-label="Login link"
+            className="min-w-0 flex-1 font-mono text-xs"
+            onFocus={(e) => e.currentTarget.select()}
+          />
           <Button size="sm" onClick={() => copy(loginUrl)}>
             Copy
           </Button>
@@ -110,7 +124,13 @@ export function InviteAcceptView({ preview, error, pending = false, loginUrl, on
             {nameError}
           </p>
         )}
-        <Button type="submit" variant="primary" size="lg" className="w-full text-[13px]" disabled={pending || name.trim() === ''}>
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          className="w-full text-[13px]"
+          disabled={pending || name.trim() === ''}
+        >
           {pending ? 'Accepting…' : 'Accept invite'}
         </Button>
         <MutationError error={error} conflict="This name is taken or the invite is no longer valid." />

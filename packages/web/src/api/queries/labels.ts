@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateLabelInput, Label, LabelWithCount, UpdateLabelInput } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -18,7 +18,10 @@ export function useCreateLabel(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateLabelInput) =>
-      apiFetch<Label>('/api/projects/' + encodeURIComponent(projectId) + '/labels', { method: 'POST', ...jsonBody(input) }),
+      apiFetch<Label>('/api/projects/' + encodeURIComponent(projectId) + '/labels', {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
     onSettled: () => invalidateLabels(qc, projectId),
   });
 }

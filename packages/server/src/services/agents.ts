@@ -1,40 +1,45 @@
-import { and, desc, eq, isNull, lt, notInArray } from 'drizzle-orm';
 import {
   AGENT_STALE_AFTER_MS,
+  type Agent,
+  type AgentControl,
+  type AgentCredentialState,
+  type AgentRef,
+  type AgentRole,
   AWM_PROTOCOL_VERSION,
   DEFAULT_AGENT_CLEANUP,
-  PRIORITIES,
-  NOT_ORPHANABLE_STATUSES,
-  REGISTER_HANDOFF_LIMIT,
+  type DodItem,
+  type FieldBrief,
+  type HandoffBrief,
   isAgentStale,
   isTaskClaimableBy,
-  protocolStatus,
-  type Agent,
-  type AgentRef,
-  type DodItem,
-  type HandoffBrief,
+  NOT_ORPHANABLE_STATUSES,
+  PRIORITIES,
   type Project,
   type ProjectDecisionsShort,
   type ProjectNotesShort,
   type ProtocolStatus,
-  type Status,
-  type AgentControl,
-  type AgentRole,
-  type AgentCredentialState,
+  protocolStatus,
+  REGISTER_HANDOFF_LIMIT,
   type RegisterAgentInput,
+  type Status,
   type TaskWithCounts,
-  type FieldBrief,
 } from '@awm/shared';
+import { and, desc, eq, isNull, lt, notInArray } from 'drizzle-orm';
 import { agentSecrets, agents, projects, tasks } from '../db/schema.js';
-import { generateAgentSecret, hashAgentSecret, presentedAgentCredentials, presentsValidSecret } from './agent-credentials.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
-import { isAgentActor, type Actor, type ServiceContext } from './context.js';
-import { emitTaskChanged } from './task-events.js';
-import { currentUser } from './request-user.js';
-import type { ProjectsService } from './projects.js';
+import {
+  generateAgentSecret,
+  hashAgentSecret,
+  presentedAgentCredentials,
+  presentsValidSecret,
+} from './agent-credentials.js';
+import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import { liveAgentsOf, unreadCountFor } from './message-queries.js';
+import type { ProjectsService } from './projects.js';
+import { currentUser } from './request-user.js';
+import { emitTaskChanged } from './task-events.js';
 import {
   activeUserNames,
   fieldBriefsOf,
@@ -152,12 +157,16 @@ export function createAgentsService(
 
   /** The stored sha256 hex of the agent's secret; null = none issued (legacy agent) or unknown agent. */
   const secretHashOf = (id: string): string | null =>
-    db.select({ secretHash: agentSecrets.secretHash }).from(agentSecrets).where(eq(agentSecrets.id, id)).get()?.secretHash ?? null;
+    db.select({ secretHash: agentSecrets.secretHash }).from(agentSecrets).where(eq(agentSecrets.id, id)).get()
+      ?.secretHash ?? null;
 
   /** Issues a new secret for the agent (the old one stops working); returns it in clear, once. */
   const issueSecret = (id: string): string => {
     const secret = generateAgentSecret();
-    db.update(agentSecrets).set({ secretHash: hashAgentSecret(secret) }).where(eq(agentSecrets.id, id)).run();
+    db.update(agentSecrets)
+      .set({ secretHash: hashAgentSecret(secret) })
+      .where(eq(agentSecrets.id, id))
+      .run();
     return secret;
   };
 
@@ -170,7 +179,13 @@ export function createAgentsService(
     db
       .select({ id: tasks.id, status: tasks.status })
       .from(tasks)
-      .where(and(eq(tasks.assignedAgentId, agentId), notInArray(tasks.status, [...NOT_ORPHANABLE_STATUSES]), isNull(tasks.deletedAt)))
+      .where(
+        and(
+          eq(tasks.assignedAgentId, agentId),
+          notInArray(tasks.status, [...NOT_ORPHANABLE_STATUSES]),
+          isNull(tasks.deletedAt),
+        ),
+      )
       .all();
   const openTaskIds = (agentId: string): string[] => openTasks(agentId).map((r) => r.id);
 
@@ -303,7 +318,9 @@ export function createAgentsService(
             if (presentsValidSecret(presentedAgentCredentials(), existing.id, hash)) credential = 'kept';
             else {
               const rotatable =
-                existing.removedAt !== null || isAgentStale(existing, Date.now(), staleAfterMs) || (opts.canRotate?.(existing) ?? false);
+                existing.removedAt !== null ||
+                isAgentStale(existing, Date.now(), staleAfterMs) ||
+                (opts.canRotate?.(existing) ?? false);
               credential = rotatable ? 'issued' : 'withheld';
             }
           }
@@ -712,7 +729,10 @@ export function createAgentsService(
         .select()
         .from(agents)
         .where(
-          and(projectId ? eq(agents.projectId, projectId) : undefined, opts.includeRemoved ? undefined : isNull(agents.removedAt)),
+          and(
+            projectId ? eq(agents.projectId, projectId) : undefined,
+            opts.includeRemoved ? undefined : isNull(agents.removedAt),
+          ),
         )
         .orderBy(desc(agents.lastSeenAt))
         .all();

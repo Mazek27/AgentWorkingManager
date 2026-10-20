@@ -1,27 +1,27 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ACTIVITY_HINT_TEXT_MAX,
   AWM_PROTOCOL_VERSION,
   NOTE_VERSIONS_PER_TARGET,
+  OverviewSchema,
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
-  OverviewSchema,
-  TaskPageQuerySchema,
+  READ_MESSAGES_CURSOR_MAX,
+  type ServerEvent,
   ServerEventSchema,
+  shortenProjectNotes,
+  TaskPageQuerySchema,
   UpdateSubtaskInput,
   UpdateTaskInput,
-  READ_MESSAGES_CURSOR_MAX,
-  shortenProjectNotes,
-  type ServerEvent,
 } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { listItem } from '../mcp/results.js';
 import { createActivityService } from './activity.js';
 import { createContext } from './context.js';
-import { computeMilestoneForecast } from './milestone-forecast.js';
 import { createServices, type Services } from './index.js';
+import { computeMilestoneForecast } from './milestone-forecast.js';
 
 let svc: Services;
 let events: ServerEvent[];
@@ -60,7 +60,14 @@ describe('projects', () => {
     svc.tasks.create({ projectId: p.id, title: 'b', status: 'done' });
     svc.tasks.create({ projectId: p.id, title: 'c', status: 'done' });
     const list = svc.projects.list();
-    expect(list.find((x) => x.id === p.id)?.taskCounts).toEqual({ total: 3, todo: 1, in_progress: 0, in_review: 0, done: 2, blocked: 0 });
+    expect(list.find((x) => x.id === p.id)?.taskCounts).toEqual({
+      total: 3,
+      todo: 1,
+      in_progress: 0,
+      in_review: 0,
+      done: 2,
+      blocked: 0,
+    });
     expect(list.find((x) => x.name === 'empty')?.taskCounts.total).toBe(0);
   });
 
@@ -113,7 +120,11 @@ describe('agents', () => {
     events.length = 0;
     expect(svc.agents.updateRole(agent.id, 'planner').role).toBe('planner');
     const row = svc.activity.listForProject(project.id, 1)[0];
-    expect(row).toMatchObject({ type: 'agent.role_changed', agentId: null, payload: { agentId: agent.id, name: 'alice', from: null, to: 'planner' } });
+    expect(row).toMatchObject({
+      type: 'agent.role_changed',
+      agentId: null,
+      payload: { agentId: agent.id, name: 'alice', from: null, to: 'planner' },
+    });
     expect(events).toContainEqual({ type: 'agent.changed', projectId: project.id });
 
     events.length = 0;
@@ -216,7 +227,10 @@ describe('agents', () => {
     svc.tasks.create({ projectId, title: 'by plain', agentId: none.agent.id });
     svc.tasks.create({ projectId, title: 'unassigned' });
     const titles = (role?: 'implementer' | 'reviewer' | 'planner') =>
-      svc.tasks.list(projectId, { role }).map((t) => t.title).sort();
+      svc.tasks
+        .list(projectId, { role })
+        .map((t) => t.title)
+        .sort();
     expect(titles('implementer')).toEqual(['by impl']);
     expect(titles('reviewer')).toEqual(['by rev']);
     expect(titles('planner')).toEqual([]);
@@ -287,7 +301,11 @@ describe('agents', () => {
       svc.activity.listForProject(projectId, 50).filter((a) => a.type === 'project.updated');
 
     it('a different folder name with the same origin resolves to the same project and appends the new rootPath', () => {
-      const p = svc.projects.create({ name: 'AgentWorkingManager', rootPath: '/home/me/AgentWorkingManager', repoUrl: HTTPS });
+      const p = svc.projects.create({
+        name: 'AgentWorkingManager',
+        rootPath: '/home/me/AgentWorkingManager',
+        repoUrl: HTTPS,
+      });
       events.length = 0;
       const r = svc.agents.register({ name: 'alice', project: 'awm-copy', rootPath: '/srv/awm-copy', repoUrl: SSH });
       expect(r.project.id).toBe(p.id);
@@ -300,7 +318,11 @@ describe('agents', () => {
     it('ssh, ssh:// and https forms of one remote match, case-insensitively, and win over a name match', () => {
       const p = svc.projects.create({ name: 'repo', repoUrl: 'http://GitHub.com/me/Repo.git/' });
       const other = svc.projects.create({ name: 'by-name' });
-      for (const repoUrl of ['git@github.com:me/repo.git', 'ssh://git@github.com:22/me/REPO', 'https://www.github.com/me/repo/']) {
+      for (const repoUrl of [
+        'git@github.com:me/repo.git',
+        'ssh://git@github.com:22/me/REPO',
+        'https://www.github.com/me/repo/',
+      ]) {
         expect(svc.projects.resolveProject({ name: 'by-name', repoUrl }).id).toBe(p.id);
       }
       expect(svc.projects.get(other.id)!.repoUrl).toBeNull();
@@ -346,9 +368,9 @@ describe('agents', () => {
 
     it('create and update reject a repository already linked to another project (409); own value and null pass', () => {
       const a = svc.projects.create({ name: 'a', repoUrl: HTTPS });
-      expect(() => svc.projects.create({ name: 'b', repoUrl: 'https://github.com/mazek27/agentworkingmanager.git' })).toThrow(
-        `Repository already linked to project "a": https://github.com/mazek27/agentworkingmanager`,
-      );
+      expect(() =>
+        svc.projects.create({ name: 'b', repoUrl: 'https://github.com/mazek27/agentworkingmanager.git' }),
+      ).toThrow(`Repository already linked to project "a": https://github.com/mazek27/agentworkingmanager`);
       const b = svc.projects.create({ name: 'b' });
       expect(() => svc.projects.update(b.id, { repoUrl: `${HTTPS}/` })).toThrow(ConflictError);
       expect(svc.projects.get(b.id)!.repoUrl).toBeNull();
@@ -427,7 +449,11 @@ describe('tasks', () => {
     const types = t.activity.map((a) => a.type).sort();
     expect(types).toEqual(['subtask.created', 'subtask.created', 'task.created']);
     const created = t.activity.find((a) => a.type === 'task.created');
-    expect(created).toMatchObject({ agentId: agent.id, agentName: 'alice', payload: { title: 'Build', subtaskCount: 2 } });
+    expect(created).toMatchObject({
+      agentId: agent.id,
+      agentName: 'alice',
+      payload: { title: 'Build', subtaskCount: 2 },
+    });
     expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id, status: 'todo' });
     expect(events).toContainEqual({ type: 'activity.added', projectId: project.id, taskId: t.id });
     // subtask.created rows are written without their own events: one activity.added (task.created) per create.
@@ -442,7 +468,10 @@ describe('tasks', () => {
 
   it('list items carry hasNotes instead of the notes text; the detail keeps the notes', () => {
     const { agent, project } = register();
-    const withNotes = svc.tasks.create({ projectId: project.id, title: 'Noted', agentId: agent.id }, { agentId: agent.id });
+    const withNotes = svc.tasks.create(
+      { projectId: project.id, title: 'Noted', agentId: agent.id },
+      { agentId: agent.id },
+    );
     svc.tasks.update(withNotes.id, { notes: 'long scratchpad' }, { agentId: agent.id });
     const blank = svc.tasks.create({ projectId: project.id, title: 'Blank' });
     svc.tasks.update(blank.id, { notes: '   ' }, {});
@@ -450,9 +479,15 @@ describe('tasks', () => {
 
     const list = svc.tasks.list(project.id);
     for (const t of list) expect(t).not.toHaveProperty('notes');
-    expect(Object.fromEntries(list.map((t) => [t.title, t.hasNotes]))).toEqual({ Noted: true, Blank: false, Bare: false });
+    expect(Object.fromEntries(list.map((t) => [t.title, t.hasNotes]))).toEqual({
+      Noted: true,
+      Blank: false,
+      Bare: false,
+    });
     expect(svc.tasks.page(project.id, { limit: 10 }).items.map((t) => 'notes' in t)).toEqual([false, false, false]);
-    expect(svc.agents.register({ name: 'alice', project: 'demo' }).claimableTasks.every((t) => !('notes' in t))).toBe(true);
+    expect(svc.agents.register({ name: 'alice', project: 'demo' }).claimableTasks.every((t) => !('notes' in t))).toBe(
+      true,
+    );
 
     expect(svc.tasks.get(withNotes.id)).toMatchObject({ notes: 'long scratchpad', hasNotes: true });
     expect(svc.tasks.get(bare.id)).toMatchObject({ notes: null, hasNotes: false });
@@ -499,7 +534,11 @@ describe('tasks', () => {
     svc.tasks.update(t.id, { status: 'in_progress' });
     const after = svc.tasks.update(t.id, { title: 'T2', description: 'd' });
     const [latest, statusRow] = after.activity;
-    expect(latest).toMatchObject({ type: 'task.updated', payload: { changed: ['title', 'description'] }, agentId: null });
+    expect(latest).toMatchObject({
+      type: 'task.updated',
+      payload: { changed: ['title', 'description'] },
+      agentId: null,
+    });
     expect(statusRow).toMatchObject({ type: 'task.status_changed', payload: { from: 'todo', to: 'in_progress' } });
     expect(svc.tasks.list(project.id, { status: ['in_progress'] }).map((x) => x.id)).toEqual([t.id]);
     expect(svc.tasks.list(project.id, { status: ['todo'] })).toEqual([]);
@@ -538,7 +577,10 @@ describe('tasks', () => {
     expect(svc.tasks.get(t.id)).toBeNull();
     expect(svc.tasks.get(t.id, { includeDeleted: true })?.deletedAt).toEqual(expect.any(String));
     expect(sqlite.prepare('SELECT count(*) FROM subtasks WHERE deleted_at IS NULL').pluck().get()).toBe(2);
-    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'task.deleted', payload: { title: 'Doomed' } });
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'task.deleted',
+      payload: { title: 'Doomed' },
+    });
   });
 
   it('throws NotFoundError for unknown ids', () => {
@@ -568,7 +610,10 @@ describe('subtasks', () => {
     expect(d.subtaskCounts).toMatchObject({ total: 2, done: 1, todo: 1 });
     const types = d.activity.map((a) => a.type);
     expect(types).toContain('subtask.status_changed');
-    expect(d.activity.find((a) => a.type === 'task.status_changed')?.payload).toEqual({ from: 'todo', to: 'in_progress' });
+    expect(d.activity.find((a) => a.type === 'task.status_changed')?.payload).toEqual({
+      from: 'todo',
+      to: 'in_progress',
+    });
     expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['subtask.changed', 'task.changed']));
 
     // all done does NOT auto-complete the task
@@ -596,7 +641,10 @@ describe('subtasks', () => {
 describe('subtask model', () => {
   it('round-trips on create / add / sync, update sets and clears it, activity carries it', () => {
     const { project, agent } = register();
-    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', { title: 'b', model: 'haiku' }] }, { agentId: agent.id });
+    const t = svc.tasks.create(
+      { projectId: project.id, title: 'T', subtasks: ['a', { title: 'b', model: 'haiku' }] },
+      { agentId: agent.id },
+    );
     expect(t.subtasks.map((s) => s.model)).toEqual([null, 'haiku']);
     expect(t.activity.filter((a) => a.type === 'subtask.created').map((a) => a.payload)).toEqual(
       expect.arrayContaining([expect.objectContaining({ title: 'b', model: 'haiku' })]),
@@ -613,7 +661,12 @@ describe('subtask model', () => {
     expect(svc.subtasks.update(sub.id, { model: null }).model).toBeNull();
     expect(() => UpdateSubtaskInput.parse({ model: 'gpt' })).toThrow();
 
-    const synced = svc.subtasks.sync(t.id, { items: [{ title: 'a', status: 'todo', model: 'haiku' }, { title: 'd', status: 'todo', model: 'opus' }] });
+    const synced = svc.subtasks.sync(t.id, {
+      items: [
+        { title: 'a', status: 'todo', model: 'haiku' },
+        { title: 'd', status: 'todo', model: 'opus' },
+      ],
+    });
     expect(synced.subtasks.find((s) => s.title === 'a')!.model).toBe('haiku');
     expect(synced.subtasks.find((s) => s.title === 'd')!.model).toBe('opus');
   });
@@ -674,7 +727,10 @@ describe('due dates', () => {
 
     const updated = svc.tasks.update(t.id, { dueDate: '2026-11-01' }, { agentId: agent.id });
     expect(updated.dueDate).toBe('2026-11-01');
-    expect(updated.activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['dueDate'], before: { dueDate: '2026-10-20' } } });
+    expect(updated.activity[0]).toMatchObject({
+      type: 'task.updated',
+      payload: { changed: ['dueDate'], before: { dueDate: '2026-10-20' } },
+    });
     const count = updated.activity.length;
     expect(svc.tasks.update(t.id, { dueDate: '2026-11-01' }).activity).toHaveLength(count);
     const cleared = svc.tasks.update(t.id, { dueDate: null });
@@ -691,14 +747,20 @@ describe('estimates and actual time', () => {
 
   it('stores estimates on create (task and {title, estimate} steps) and update; null clears; logged in activity', () => {
     const { project, agent } = register();
-    const t = svc.tasks.create({ projectId: project.id, title: 'T', estimate: 'M', subtasks: ['a', { title: 'b', estimate: 45 }] }, { agentId: agent.id });
+    const t = svc.tasks.create(
+      { projectId: project.id, title: 'T', estimate: 'M', subtasks: ['a', { title: 'b', estimate: 45 }] },
+      { agentId: agent.id },
+    );
     expect(t.estimate).toBe('M');
     expect(t.subtasks.map((s) => s.estimate)).toEqual([null, 45]);
     expect(t.activity.find((a) => a.type === 'task.created')?.payload).toMatchObject({ estimate: 'M' });
 
     const updated = svc.tasks.update(t.id, { estimate: 90 }, { agentId: agent.id });
     expect(updated.estimate).toBe(90);
-    expect(updated.activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['estimate'], before: { estimate: 'M' } } });
+    expect(updated.activity[0]).toMatchObject({
+      type: 'task.updated',
+      payload: { changed: ['estimate'], before: { estimate: 'M' } },
+    });
     expect(svc.tasks.update(t.id, { estimate: null }).estimate).toBeNull();
 
     const sub = svc.subtasks.update(t.subtasks[0]!.id, { estimate: 'XL' });
@@ -755,19 +817,38 @@ describe('subtask effort', () => {
     const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b'] });
     const subId = t.subtasks[0]!.id;
     events.length = 0;
-    const sub = svc.subtasks.update(subId, { effort: { seconds: 90, inputTokens: 1200, outputTokens: 300 } }, { agentId: agent.id });
-    const effort = { seconds: 90, inputTokens: 1200, outputTokens: 300, measuredAt: '2026-05-01T10:00:00.000Z', agentId: agent.id };
+    const sub = svc.subtasks.update(
+      subId,
+      { effort: { seconds: 90, inputTokens: 1200, outputTokens: 300 } },
+      { agentId: agent.id },
+    );
+    const effort = {
+      seconds: 90,
+      inputTokens: 1200,
+      outputTokens: 300,
+      measuredAt: '2026-05-01T10:00:00.000Z',
+      agentId: agent.id,
+    };
     expect(sub.effort).toEqual(effort);
     expect(sub.status).toBe('todo');
     const d = svc.tasks.get(t.id)!;
     // A todo parent is not promoted: an effort write is no status change.
     expect(d.status).toBe('todo');
     expect(d.activity.map((a) => a.type)).not.toContain('subtask.status_changed');
-    expect(d.activity[0]).toMatchObject({ type: 'subtask.updated', subtaskId: subId, agentId: agent.id, payload: { changed: ['effort'], effort } });
+    expect(d.activity[0]).toMatchObject({
+      type: 'subtask.updated',
+      subtaskId: subId,
+      agentId: agent.id,
+      payload: { changed: ['effort'], effort },
+    });
     expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(['subtask.changed']));
 
     // Without an actor (UI / REST without the header) the agent is null.
-    expect(svc.subtasks.update(subId, { effort: { seconds: 5 } }).effort).toEqual({ seconds: 5, measuredAt: expect.any(String), agentId: null });
+    expect(svc.subtasks.update(subId, { effort: { seconds: 5 } }).effort).toEqual({
+      seconds: 5,
+      measuredAt: expect.any(String),
+      agentId: null,
+    });
   });
 
   it('null clears (activity with effort null); clearing an unmeasured subtask writes nothing', () => {
@@ -783,7 +864,10 @@ describe('subtask effort', () => {
     svc.subtasks.update(subId, { effort: { seconds: 10 } });
     const cleared = svc.subtasks.update(subId, { effort: null });
     expect(cleared.effort).toBeNull();
-    expect(svc.tasks.get(t.id)!.activity[0]).toMatchObject({ type: 'subtask.updated', payload: { changed: ['effort'], effort: null } });
+    expect(svc.tasks.get(t.id)!.activity[0]).toMatchObject({
+      type: 'subtask.updated',
+      payload: { changed: ['effort'], effort: null },
+    });
   });
 
   it('effort and a status change in one PATCH: both rows, the parent promoted by the status only', () => {
@@ -792,7 +876,9 @@ describe('subtask effort', () => {
     svc.subtasks.update(t.subtasks[0]!.id, { status: 'done', effort: { seconds: 3 } }, { agentId: agent.id });
     const d = svc.tasks.get(t.id)!;
     expect(d.status).toBe('in_progress');
-    expect(d.activity.map((a) => a.type)).toEqual(expect.arrayContaining(['subtask.status_changed', 'subtask.updated', 'task.status_changed']));
+    expect(d.activity.map((a) => a.type)).toEqual(
+      expect.arrayContaining(['subtask.status_changed', 'subtask.updated', 'task.status_changed']),
+    );
   });
 
   it('TaskDetail.effort sums the live subtasks (null when none is measured)', () => {
@@ -820,7 +906,15 @@ describe('subtask effort', () => {
     const { project } = register();
     const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c'] });
     const [a, b, c] = t.subtasks;
-    svc.subtasks.update(a!.id, { effort: { seconds: 1, inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 1_000_000, model: 'claude-sonnet-5' } });
+    svc.subtasks.update(a!.id, {
+      effort: {
+        seconds: 1,
+        inputTokens: 1_000_000,
+        outputTokens: 100_000,
+        cacheReadTokens: 1_000_000,
+        model: 'claude-sonnet-5',
+      },
+    });
     svc.subtasks.update(b!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'unknown-model' } });
     svc.subtasks.update(c!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'claude-haiku-4-5' } });
     expect(svc.tasks.get(t.id)!.effort?.costUsd).toBe(4.2);
@@ -909,7 +1003,12 @@ describe('subtasks.sync', () => {
     const before = activityCount(t.id);
     const d = svc.subtasks.sync(
       t.id,
-      { items: [{ title: 'a', status: 'todo' }, { title: 'b', status: 'todo' }] },
+      {
+        items: [
+          { title: 'a', status: 'todo' },
+          { title: 'b', status: 'todo' },
+        ],
+      },
       { agentId: agent.id },
     );
     expect(d.activity).toHaveLength(before);
@@ -1059,7 +1158,10 @@ describe('tasks.claim/release', () => {
     expect(d.noteEntries).toEqual([expect.objectContaining({ body: 'Stopped after step 2.', agentId: a.id })]);
     const acts = svc.activity.listForTask(task.id, 3);
     expect(acts.map((x) => x.type).sort()).toEqual(['note.added', 'task.released', 'task.status_changed']);
-    expect(acts.find((x) => x.type === 'task.released')?.payload).toEqual({ statusFrom: 'in_progress', statusTo: 'todo' });
+    expect(acts.find((x) => x.type === 'task.released')?.payload).toEqual({
+      statusFrom: 'in_progress',
+      statusTo: 'todo',
+    });
     expect(events.filter((e) => e.type === 'task.changed')).toEqual([
       { type: 'task.changed', projectId: project.id, taskId: task.id, status: 'todo', from: 'in_progress' },
     ]);
@@ -1286,7 +1388,9 @@ describe('task dependencies', () => {
       { id: b.id, key: expect.any(String), title: 'B', status: 'todo' },
       { id: c.id, key: expect.any(String), title: 'C', status: 'todo' },
     ]);
-    expect(svc.tasks.get(c.id)?.blockedByTasks).toEqual([{ id: a.id, key: expect.any(String), title: 'A', status: 'done' }]);
+    expect(svc.tasks.get(c.id)?.blockedByTasks).toEqual([
+      { id: a.id, key: expect.any(String), title: 'A', status: 'done' },
+    ]);
   });
 });
 
@@ -1326,12 +1430,20 @@ describe('tasks.createMany (bulk create)', () => {
     expect(one.subtasks.map((s) => s.title)).toEqual(['a', 'b', 'Write tests']);
     expect(res.tasks[0]!.subtaskIds).toEqual(one.subtasks.map((s) => s.id));
     expect(one).toMatchObject({ assignedAgentId: agent.id });
-    expect(one.activity.map((a) => a.type).sort()).toEqual(['subtask.created', 'subtask.created', 'subtask.created', 'task.created']);
+    expect(one.activity.map((a) => a.type).sort()).toEqual([
+      'subtask.created',
+      'subtask.created',
+      'subtask.created',
+      'task.created',
+    ]);
     expect(one.activity.find((a) => a.type === 'task.created')).toMatchObject({
       agentName: 'alice',
       payload: { title: 'One', subtaskCount: 3, status: 'todo', template: 'feature' },
     });
-    expect(svc.tasks.mustGet(res.tasks[1]!.id)).toMatchObject({ description: 'second', milestoneId: expect.any(String) });
+    expect(svc.tasks.mustGet(res.tasks[1]!.id)).toMatchObject({
+      description: 'second',
+      milestoneId: expect.any(String),
+    });
     expect(svc.tasks.mustGet(res.tasks[2]!.id).dodCheck).toBeNull();
     expect(svc.tasks.list(project.id).map((t) => t.title)).toEqual(['Existing', 'One', 'Two', 'Three']);
   });
@@ -1395,7 +1507,10 @@ describe('tasks.createMany (bulk create)', () => {
     const before = counts();
     events.length = 0;
     const attempt = (tasks: Parameters<typeof svc.tasks.createMany>[0]['tasks'], agentId?: string) =>
-      svc.tasks.createMany({ projectId: project.id, tasks, ...(agentId ? { agentId } : {}) }, agentId ? { agentId } : undefined);
+      svc.tasks.createMany(
+        { projectId: project.id, tasks, ...(agentId ? { agentId } : {}) },
+        agentId ? { agentId } : undefined,
+      );
 
     expect(() => attempt([{ title: 'A' }, { title: 'B', blockedBy: ['missing'] }])).toThrow(NotFoundError);
     expect(() => attempt([{ key: 'a', title: 'A', blockedBy: ['a'] }])).toThrow(/cannot depend on itself/);
@@ -1570,7 +1685,12 @@ describe('stale agents', () => {
     const r = register('alice');
     expect(r.agent.staleAt).toBeNull();
     expect(r.claimableTasks.find((t) => t.id === t1.id)?.orphaned).toBe(false);
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t1.id, status: 'in_progress' });
+    expect(events).toContainEqual({
+      type: 'task.changed',
+      projectId: project.id,
+      taskId: t1.id,
+      status: 'in_progress',
+    });
     expect(projectTypes(project.id)[0]).toBe('agent.registered');
   });
 
@@ -1630,7 +1750,13 @@ describe('stale threshold config', () => {
 describe('questions', () => {
   const setup = () => {
     const { agent, project } = register();
-    const task = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['s1'], agentId: agent.id, status: 'in_progress' });
+    const task = svc.tasks.create({
+      projectId: project.id,
+      title: 'T',
+      subtasks: ['s1'],
+      agentId: agent.id,
+      status: 'in_progress',
+    });
     events.length = 0;
     return { agent, project, task, actor: { agentId: agent.id } };
   };
@@ -1652,8 +1778,18 @@ describe('questions', () => {
       answeredByAgentId: null,
       answeredAt: null,
     });
-    expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q.id });
-    expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'in_progress' });
+    expect(events).toContainEqual({
+      type: 'question.changed',
+      projectId: project.id,
+      taskId: task.id,
+      questionId: q.id,
+    });
+    expect(events).toContainEqual({
+      type: 'task.changed',
+      projectId: project.id,
+      taskId: task.id,
+      status: 'in_progress',
+    });
     const detail = svc.tasks.get(task.id)!;
     expect(detail.status).toBe('in_progress');
     expect(detail.activity[0]).toMatchObject({
@@ -1698,7 +1834,12 @@ describe('questions', () => {
     const a = svc.questions.answer(q.id, { answer: 'yes' });
     expect(a).toMatchObject({ status: 'answered', answer: 'yes', answeredByAgentId: null });
     expect(a.answeredAt).toBeTruthy();
-    expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q.id });
+    expect(events).toContainEqual({
+      type: 'question.changed',
+      projectId: project.id,
+      taskId: task.id,
+      questionId: q.id,
+    });
     expect(svc.tasks.get(task.id)!.activity[0]).toMatchObject({
       type: 'question.answered',
       agentId: null,
@@ -1716,7 +1857,10 @@ describe('questions', () => {
     const c = svc.questions.cancel(q.id, actor);
     expect(c).toMatchObject({ status: 'cancelled', answer: null });
     expect(c.answeredAt).toBeTruthy();
-    expect(svc.tasks.get(task.id)!.activity[0]).toMatchObject({ type: 'question.cancelled', payload: { reason: 'cancelled' } });
+    expect(svc.tasks.get(task.id)!.activity[0]).toMatchObject({
+      type: 'question.cancelled',
+      payload: { reason: 'cancelled' },
+    });
     const q2 = svc.questions.ask(task.id, { question: 'Again?' }, actor);
     svc.questions.answer(q2.id, { answer: 'ok' });
     expect(() => svc.questions.cancel(q2.id)).toThrow(/already answered/);
@@ -1754,7 +1898,12 @@ describe('questions', () => {
     expect(done.activity.find((a) => a.type === 'question.cancelled')).toMatchObject({
       payload: { questionId: q2.id, reason: 'task_done' },
     });
-    expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q2.id });
+    expect(events).toContainEqual({
+      type: 'question.changed',
+      projectId: project.id,
+      taskId: task.id,
+      questionId: q2.id,
+    });
     expect(inTx.every((v) => !v)).toBe(true);
     // Re-opening keeps cancelled questions cancelled.
     svc.tasks.update(task.id, { status: 'in_progress' });
@@ -1767,7 +1916,12 @@ describe('questions', () => {
     events.length = 0;
     svc.tasks.delete(task.id);
     expect(svc.questions.get(q.id)).toMatchObject({ status: 'open' });
-    expect(events).toContainEqual({ type: 'question.changed', projectId: project.id, taskId: task.id, questionId: q.id });
+    expect(events).toContainEqual({
+      type: 'question.changed',
+      projectId: project.id,
+      taskId: task.id,
+      questionId: q.id,
+    });
     expect(svc.questions.listForProject(project.id)).toEqual([]);
     expect(svc.projects.list().find((p) => p.id === project.id)?.openQuestions).toBe(0);
     expect(() => svc.questions.answer(q.id, { answer: 'x' })).toThrow(/Task not found: .* \(deleted/);
@@ -1791,7 +1945,10 @@ describe('questions', () => {
   it('waitForAnswer resolves immediately for answered/cancelled questions and polls with timeout 0', async () => {
     const { task, actor } = setup();
     const q = svc.questions.ask(task.id, { question: 'a' }, actor);
-    await expect(svc.questions.waitForAnswer(q.id, 0)).resolves.toMatchObject({ timedOut: true, question: { status: 'open' } });
+    await expect(svc.questions.waitForAnswer(q.id, 0)).resolves.toMatchObject({
+      timedOut: true,
+      question: { status: 'open' },
+    });
     svc.questions.answer(q.id, { answer: 'x' });
     await expect(svc.questions.waitForAnswer(q.id, 60_000)).resolves.toMatchObject({
       timedOut: false,
@@ -1799,7 +1956,9 @@ describe('questions', () => {
     });
     const q2 = svc.questions.ask(task.id, { question: 'b' }, actor);
     svc.questions.cancel(q2.id);
-    await expect(svc.questions.waitForAnswer(q2.id, 60_000)).resolves.toMatchObject({ question: { status: 'cancelled' } });
+    await expect(svc.questions.waitForAnswer(q2.id, 60_000)).resolves.toMatchObject({
+      question: { status: 'cancelled' },
+    });
     await expect(svc.questions.waitForAnswer('nope', 1000)).rejects.toThrow(NotFoundError);
   });
 
@@ -1882,7 +2041,14 @@ describe('messages', () => {
     const { project, alice } = setup();
     const long = 'x'.repeat(300);
     const m = svc.messages.post({ projectId: project.id, text: long, agentId: alice.id });
-    expect(m).toMatchObject({ projectId: project.id, fromAgentId: alice.id, fromName: 'alice', toAgentId: null, toName: null, text: long });
+    expect(m).toMatchObject({
+      projectId: project.id,
+      fromAgentId: alice.id,
+      fromName: 'alice',
+      toAgentId: null,
+      toName: null,
+      text: long,
+    });
     expect(events).toEqual(
       expect.arrayContaining([
         { type: 'message.changed', projectId: project.id },
@@ -1890,7 +2056,13 @@ describe('messages', () => {
       ]),
     );
     const act = svc.activity.listForProject(project.id, 1)[0]!;
-    expect(act).toMatchObject({ type: 'message.posted', agentId: alice.id, agentName: 'alice', taskId: null, subtaskId: null });
+    expect(act).toMatchObject({
+      type: 'message.posted',
+      agentId: alice.id,
+      agentName: 'alice',
+      taskId: null,
+      subtaskId: null,
+    });
     expect(act.payload).toMatchObject({ messageId: m.id, toAgentId: null, toName: null });
     expect(act.payload.text).toHaveLength(200);
     expect(String(act.payload.text).endsWith('…')).toBe(true);
@@ -1898,7 +2070,10 @@ describe('messages', () => {
 
   it('post direct message denormalizes from/to names; UI post has null sender', () => {
     const { project, alice, bob } = setup();
-    const direct = svc.messages.post({ projectId: project.id, text: 'hi bob', toAgentId: bob.id }, { agentId: alice.id });
+    const direct = svc.messages.post(
+      { projectId: project.id, text: 'hi bob', toAgentId: bob.id },
+      { agentId: alice.id },
+    );
     expect(direct).toMatchObject({ fromName: 'alice', toAgentId: bob.id, toName: 'bob' });
     const ui = svc.messages.post({ projectId: project.id, text: 'from the human' });
     expect(ui).toMatchObject({ fromAgentId: null, fromName: null });
@@ -1915,9 +2090,9 @@ describe('messages', () => {
     expect(() => svc.messages.post({ projectId: project.id, text: 'x', toAgentId: 'ghost' })).toThrow(NotFoundError);
     expect(() => svc.messages.post({ projectId: project.id, text: 'x', toAgentId: other.id })).toThrow(ConflictError);
     expect(() => svc.messages.post({ projectId: project.id, text: 'x', agentId: other.id })).toThrow(ConflictError);
-    expect(() => svc.messages.post({ projectId: project.id, text: 'x', agentId: alice.id, toAgentId: alice.id })).toThrow(
-      /Cannot message yourself/,
-    );
+    expect(() =>
+      svc.messages.post({ projectId: project.id, text: 'x', agentId: alice.id, toAgentId: alice.id }),
+    ).toThrow(/Cannot message yourself/);
     expect(events).toEqual([]);
     expect(svc.messages.listForProject(project.id)).toEqual([]);
   });
@@ -1982,7 +2157,8 @@ describe('messages', () => {
   it('cursor never moves backwards (interleaved reads on one agent)', () => {
     const { project, alice, bob } = setup();
     const cursor = () =>
-      (sqlite.prepare('SELECT last_read_seq FROM message_cursors WHERE agent_id = ?').pluck().get(bob.id) as number) ?? 0;
+      (sqlite.prepare('SELECT last_read_seq FROM message_cursors WHERE agent_id = ?').pluck().get(bob.id) as number) ??
+      0;
     const seen: number[] = [];
     for (const t of ['a', 'b', 'c']) svc.messages.post({ projectId: project.id, text: t, agentId: alice.id });
     // Walk the unread messages one page at a time; the cursor moves when the last page is read.
@@ -2035,7 +2211,8 @@ describe('messages', () => {
     const maxSeq = () => sqlite.prepare('SELECT MAX(seq) FROM messages').pluck().get() as number;
     const seqBefore = maxSeq();
     const posted = svc.messages.post({ projectId: project.id, text: 'newest', agentId: alice.id });
-    const count = (pid: string) => sqlite.prepare('SELECT COUNT(*) FROM messages WHERE project_id = ?').pluck().get(pid);
+    const count = (pid: string) =>
+      sqlite.prepare('SELECT COUNT(*) FROM messages WHERE project_id = ?').pluck().get(pid);
     expect(count(project.id)).toBe(1000);
     expect(count(other.project.id)).toBe(1);
     const ids = sqlite.prepare('SELECT id FROM messages WHERE project_id = ?').pluck().all(project.id);
@@ -2232,14 +2409,18 @@ describe('messages', () => {
 
     it('with upTo marks up to that message; the rest stays unread', () => {
       const { project, alice, bob } = setup();
-      const ids = ['a', 'b', 'c', 'd'].map((t) => svc.messages.post({ projectId: project.id, text: t, agentId: alice.id }).id);
+      const ids = ['a', 'b', 'c', 'd'].map(
+        (t) => svc.messages.post({ projectId: project.id, text: t, agentId: alice.id }).id,
+      );
       expect(svc.messages.markRead({ agentId: bob.id, upTo: ids[1]! })).toEqual({ marked: 2, unread: 2 });
       expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['c', 'd']);
     });
 
     it('never moves backwards', () => {
       const { project, alice, bob } = setup();
-      const ids = ['a', 'b', 'c'].map((t) => svc.messages.post({ projectId: project.id, text: t, agentId: alice.id }).id);
+      const ids = ['a', 'b', 'c'].map(
+        (t) => svc.messages.post({ projectId: project.id, text: t, agentId: alice.id }).id,
+      );
       expect(svc.messages.markRead({ agentId: bob.id, upTo: ids[2]! })).toEqual({ marked: 3, unread: 0 });
       expect(svc.messages.markRead({ agentId: bob.id, upTo: ids[0]! })).toEqual({ marked: 0, unread: 0 });
       expect(svc.messages.unreadCount(bob.id)).toBe(0);
@@ -2247,7 +2428,12 @@ describe('messages', () => {
 
     it('rejects an unknown, invisible or other-project upTo and unknown agents', () => {
       const { project, alice, bob, carol } = setup();
-      const direct = svc.messages.post({ projectId: project.id, text: 'to carol', agentId: alice.id, toAgentId: carol.id });
+      const direct = svc.messages.post({
+        projectId: project.id,
+        text: 'to carol',
+        agentId: alice.id,
+        toAgentId: carol.id,
+      });
       const other = register('dave', 'other');
       const foreign = svc.messages.post({ projectId: other.project.id, text: 'x', agentId: other.agent.id });
       expect(() => svc.messages.markRead({ agentId: bob.id, upTo: 'nope' })).toThrow(NotFoundError);
@@ -2275,7 +2461,13 @@ describe('tasks.summary', () => {
   it('stores summary with author and timestamp and records task.handoff', () => {
     const { agent, task, actor } = setup();
     const d = svc.tasks.update(task.id, { summary: handoff('Did it', ['a.ts'], 'tests') }, actor);
-    expect(d.summary).toMatchObject({ changed: 'Did it', files: ['a.ts'], remaining: 'tests', agentId: agent.id, agentName: 'alice' });
+    expect(d.summary).toMatchObject({
+      changed: 'Did it',
+      files: ['a.ts'],
+      remaining: 'tests',
+      agentId: agent.id,
+      agentName: 'alice',
+    });
     expect(Date.parse(d.summary!.createdAt)).not.toBeNaN();
     expect(d.activity[0]).toMatchObject({
       type: 'task.handoff',
@@ -2418,12 +2610,17 @@ describe('tasks.summary', () => {
 
 describe('links', () => {
   const setup = (rootPath?: string) => {
-    const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo', ...(rootPath ? { rootPath } : {}) });
+    const { agent, project } = svc.agents.register({
+      name: 'alice',
+      project: 'demo',
+      ...(rootPath ? { rootPath } : {}),
+    });
     const task = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['s1', 's2'] });
     events.length = 0;
     return { agent, project, task, sub: task.subtasks[0]!, actor: { agentId: agent.id } };
   };
-  const linkActivity = (taskId: string) => svc.activity.listForTask(taskId, 50).filter((a) => a.type === 'links.changed');
+  const linkActivity = (taskId: string) =>
+    svc.activity.listForTask(taskId, 50).filter((a) => a.type === 'links.changed');
 
   it('add appends de-duplicated files and commits to a task and records links.changed', () => {
     const { agent, task, actor } = setup();
@@ -2458,11 +2655,20 @@ describe('links', () => {
     expect(r).toMatchObject({ subtaskId: sub.id, files: ['x.ts'], commits: ['deadbeef'] });
     const d = svc.tasks.get(task.id)!;
     expect(d.files).toEqual([]);
-    expect(d.subtasks.find((s) => s.id === sub.id)).toMatchObject({ files: ['x.ts'], commits: ['deadbeef'], status: 'todo' });
+    expect(d.subtasks.find((s) => s.id === sub.id)).toMatchObject({
+      files: ['x.ts'],
+      commits: ['deadbeef'],
+      status: 'todo',
+    });
     expect(d.updatedAt).toBe('2026-01-01T01:00:00.000Z');
     expect(d.status).toBe('todo');
     expect(linkActivity(task.id)[0]).toMatchObject({ subtaskId: sub.id, payload: { subtaskId: sub.id } });
-    expect(events).toContainEqual({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: sub.id });
+    expect(events).toContainEqual({
+      type: 'subtask.changed',
+      projectId: task.projectId,
+      taskId: task.id,
+      subtaskId: sub.id,
+    });
     expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id, status: 'todo' });
   });
 
@@ -2476,14 +2682,15 @@ describe('links', () => {
 
   it('keeps absolute paths outside rootPath and when rootPath is null', () => {
     const { task } = setup('/home/me/repo');
-    expect(svc.tasks.addLinks(task.id, { files: ['/home/me/other/x.ts', '/home/me/repo/y.ts', '/HOME/me/repo/z.ts'] }).files).toEqual([
-      '/home/me/other/x.ts',
-      'y.ts',
-      '/HOME/me/repo/z.ts',
-    ]);
+    expect(
+      svc.tasks.addLinks(task.id, { files: ['/home/me/other/x.ts', '/home/me/repo/y.ts', '/HOME/me/repo/z.ts'] }).files,
+    ).toEqual(['/home/me/other/x.ts', 'y.ts', '/HOME/me/repo/z.ts']);
     const p2 = svc.projects.create({ name: 'noroot' });
     const t2 = svc.tasks.create({ projectId: p2.id, title: 't' });
-    expect(svc.tasks.addLinks(t2.id, { files: ['/abs/a.ts', 'C:\\x\\y.ts'] }).files).toEqual(['/abs/a.ts', 'C:/x/y.ts']);
+    expect(svc.tasks.addLinks(t2.id, { files: ['/abs/a.ts', 'C:\\x\\y.ts'] }).files).toEqual([
+      '/abs/a.ts',
+      'C:/x/y.ts',
+    ]);
   });
 
   it('lowercases commits and keeps the longer of prefix-matching SHAs', () => {
@@ -2586,7 +2793,12 @@ describe('links', () => {
       removed: { files: [], commits: ['abc1234'] },
       before: { files: [], commits: ['abc1234', 'def5678'] },
     });
-    expect(events).toContainEqual({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: sub.id });
+    expect(events).toContainEqual({
+      type: 'subtask.changed',
+      projectId: task.projectId,
+      taskId: task.id,
+      subtaskId: sub.id,
+    });
     expect(events).toContainEqual({ type: 'task.changed', projectId: task.projectId, taskId: task.id, status: 'todo' });
   });
 
@@ -2604,7 +2816,12 @@ describe('links', () => {
     const { agent, project, task, actor } = setup();
     const pr = 'https://github.com/o/r/pull/7';
     const r = svc.tasks.addLinks(task.id, { prs: [`${pr}/`] }, actor);
-    expect(r).toMatchObject({ taskId: task.id, subtaskId: null, prs: [pr], added: { files: [], commits: [], prs: [pr] } });
+    expect(r).toMatchObject({
+      taskId: task.id,
+      subtaskId: null,
+      prs: [pr],
+      added: { files: [], commits: [], prs: [pr] },
+    });
     expect(linkActivity(task.id)[0]).toMatchObject({
       agentId: agent.id,
       payload: {
@@ -2639,9 +2856,9 @@ describe('links', () => {
 
   it('rejects prs together with subtaskId (task-level only), without writing', () => {
     const { task, sub, actor } = setup();
-    expect(() => svc.tasks.addLinks(task.id, { subtaskId: sub.id, prs: ['https://github.com/o/r/pull/1'] }, actor)).toThrow(
-      new InvalidInputError('prs are task-level: omit subtaskId'),
-    );
+    expect(() =>
+      svc.tasks.addLinks(task.id, { subtaskId: sub.id, prs: ['https://github.com/o/r/pull/1'] }, actor),
+    ).toThrow(new InvalidInputError('prs are task-level: omit subtaskId'));
     expect(svc.tasks.get(task.id)!.prs).toEqual([]);
     expect(linkActivity(task.id)).toHaveLength(0);
   });
@@ -2687,7 +2904,10 @@ describe('links', () => {
     svc.projects.update(p.id, { repoUrl: 'https://gitlab.com/me/r.git/' });
     expect(events).toEqual([]);
     expect(svc.projects.update(p.id, { repoUrl: null }).repoUrl).toBeNull();
-    expect(svc.activity.listForProject(p.id, 5)[0]).toMatchObject({ type: 'project.updated', payload: { changed: ['repoUrl'] } });
+    expect(svc.activity.listForProject(p.id, 5)[0]).toMatchObject({
+      type: 'project.updated',
+      payload: { changed: ['repoUrl'] },
+    });
   });
 });
 
@@ -2697,7 +2917,13 @@ describe('project notes', () => {
 
   it('getNotes returns version 0 and null notes for a project without notes; NotFoundError for unknown id', () => {
     const p = svc.projects.create({ name: 'demo' });
-    expect(svc.projects.getNotes(p.id)).toEqual({ projectId: p.id, notes: null, version: 0, updatedAt: null, updatedByName: null });
+    expect(svc.projects.getNotes(p.id)).toEqual({
+      projectId: p.id,
+      notes: null,
+      version: 0,
+      updatedAt: null,
+      updatedByName: null,
+    });
     expect(() => svc.projects.getNotes('nope')).toThrow(NotFoundError);
     expect(() => svc.projects.setNotes('nope', { text: 'x' })).toThrow(NotFoundError);
   });
@@ -2717,7 +2943,10 @@ describe('project notes', () => {
     expect(notesActivity(p.id)[0]!.payload).not.toHaveProperty('excerpt');
     expect(events).toContainEqual({ type: 'project.changed', projectId: p.id });
     expect(events).toContainEqual({ type: 'activity.added', projectId: p.id });
-    expect(svc.projects.setNotes(p.id, { text: 'Second', mode: 'replace' })).toMatchObject({ notes: 'Second', version: 2 });
+    expect(svc.projects.setNotes(p.id, { text: 'Second', mode: 'replace' })).toMatchObject({
+      notes: 'Second',
+      version: 2,
+    });
   });
 
   it('a rejected write emits nothing', () => {
@@ -2783,7 +3012,10 @@ describe('project notes', () => {
     expect(n).toMatchObject({ notes: null, version: 2 });
     expect(svc.projects.getNotes(p.id)).toMatchObject({ notes: null, version: 2 });
     expect(notesActivity(p.id)[0]!.payload).toMatchObject({ mode: 'replace', version: 2, length: 0, prevLength: 5 });
-    expect(svc.projects.setNotes(p.id, { text: 'Again', mode: 'append' })).toMatchObject({ notes: 'Again', version: 3 });
+    expect(svc.projects.setNotes(p.id, { text: 'Again', mode: 'append' })).toMatchObject({
+      notes: 'Again',
+      version: 3,
+    });
   });
 
   it('records updatedByName from the actor and null for UI writes', () => {
@@ -2896,7 +3128,12 @@ describe('templates', () => {
       created: false,
       template: { id: first.template.id, name: 'Feature', description: 'v1', subtasks: ['Only step'] },
     });
-    const cleared = svc.templates.upsertByName({ projectId: p.id, name: 'FEATURE', description: null, subtasks: ['Only step'] });
+    const cleared = svc.templates.upsertByName({
+      projectId: p.id,
+      name: 'FEATURE',
+      description: null,
+      subtasks: ['Only step'],
+    });
     expect(cleared.template.description).toBeNull();
     expect(svc.templates.list(p.id)).toHaveLength(1);
     expect(templateActivity(p.id).map((a) => a.payload)).toEqual([
@@ -2912,7 +3149,9 @@ describe('templates', () => {
     expect(() => svc.templates.deleteByName(p.id, 'feature')).toThrow('Template not found: feature (none defined)');
     svc.templates.create(p.id, { name: 'feature', subtasks: steps });
     svc.templates.create(p.id, { name: 'bugfix', subtasks: steps });
-    expect(() => svc.templates.deleteByName(p.id, 'chore')).toThrow('Template not found: chore (available: bugfix, feature)');
+    expect(() => svc.templates.deleteByName(p.id, 'chore')).toThrow(
+      'Template not found: chore (available: bugfix, feature)',
+    );
     expect(svc.templates.deleteByName(p.id, 'BUGFIX').name).toBe('bugfix');
     expect(svc.templates.list(p.id).map((t) => t.name)).toEqual(['feature']);
   });
@@ -2920,7 +3159,12 @@ describe('templates', () => {
   it('tasks.create with template: explicit subtasks first, then template steps, positions 1..n, all todo', () => {
     const p = svc.projects.create({ name: 'demo' });
     svc.templates.create(p.id, { name: 'feature', subtasks: steps });
-    const task = svc.tasks.create({ projectId: p.id, title: 'Add X', subtasks: ['Implement X', 'Run tests'], template: 'Feature' });
+    const task = svc.tasks.create({
+      projectId: p.id,
+      title: 'Add X',
+      subtasks: ['Implement X', 'Run tests'],
+      template: 'Feature',
+    });
     expect(task.subtasks.map((s) => [s.position, s.title, s.status])).toEqual([
       [1, 'Implement X', 'todo'],
       [2, 'Run tests', 'todo'],
@@ -2952,7 +3196,14 @@ describe('templates', () => {
     const a = svc.tasks.create({ projectId: p.id, title: 'A', subtasks: ['x'], template: 'feature' });
     const b = svc.tasks.create({ projectId: p.id, title: 'B', subtasks: ['x'] });
     const created = (id: string) => svc.activity.listForTask(id).find((x) => x.type === 'task.created')!.payload;
-    expect(created(a.id)).toEqual({ title: 'A', key: 'DEM-1', subtaskCount: 4, status: 'todo', priority: 'p2', template: 'Feature' });
+    expect(created(a.id)).toEqual({
+      title: 'A',
+      key: 'DEM-1',
+      subtaskCount: 4,
+      status: 'todo',
+      priority: 'p2',
+      template: 'Feature',
+    });
     expect(created(b.id)).toEqual({ title: 'B', key: 'DEM-2', subtaskCount: 1, status: 'todo', priority: 'p2' });
   });
 
@@ -3027,7 +3278,9 @@ describe('milestones', () => {
     expect(svc.milestones.create(other.id, { name: 'v1.0' }).name).toBe('v1.0');
     const b = svc.milestones.create(other.id, { name: 'beta' });
     expect(() => svc.milestones.update(b.id, { name: 'V1.0' })).toThrow(ConflictError);
-    expect(() => svc.milestones.deleteByName(project.id, 'chore')).toThrow('Milestone not found: chore (available: v1.0)');
+    expect(() => svc.milestones.deleteByName(project.id, 'chore')).toThrow(
+      'Milestone not found: chore (available: v1.0)',
+    );
     expect(() => svc.milestones.deleteByName(svc.projects.create({ name: 'empty' }).id, 'x')).toThrow(
       'Milestone not found: x (none defined)',
     );
@@ -3039,7 +3292,10 @@ describe('milestones', () => {
     const first = svc.milestones.upsertByName({ projectId: p.id, name: 'v1.0', description: 'First' });
     expect(first.created).toBe(true);
     const second = svc.milestones.upsertByName({ projectId: p.id, name: 'V1.0', dueDate: '2026-12-01' });
-    expect(second).toMatchObject({ created: false, milestone: { id: first.milestone.id, name: 'v1.0', description: 'First', dueDate: '2026-12-01' } });
+    expect(second).toMatchObject({
+      created: false,
+      milestone: { id: first.milestone.id, name: 'v1.0', description: 'First', dueDate: '2026-12-01' },
+    });
     const third = svc.milestones.upsertByName({ projectId: p.id, name: 'v1.0' });
     expect(third.milestone).toEqual(second.milestone);
     expect(svc.milestones.list(p.id)).toHaveLength(1);
@@ -3075,7 +3331,9 @@ describe('milestones', () => {
     const nowMs = Date.now() + 3 * 86_400_000;
 
     const ids = [a.id, b.id];
-    const all = ids.flatMap((id) => svc.activity.listForTask(id)).filter((r) => ['task.created', 'task.status_changed', 'task.updated'].includes(r.type));
+    const all = ids
+      .flatMap((id) => svc.activity.listForTask(id))
+      .filter((r) => ['task.created', 'task.status_changed', 'task.updated'].includes(r.type));
     all.sort((x, y) => x.createdAt.localeCompare(y.createdAt));
     const expected = computeMilestoneForecast({
       milestone: m,
@@ -3108,7 +3366,8 @@ describe('milestones', () => {
       priority: 'p2',
       milestone: 'v1.0',
     });
-    const titles = (filter: Parameters<Services['tasks']['list']>[1]) => svc.tasks.list(p.id, filter).map((t) => t.title);
+    const titles = (filter: Parameters<Services['tasks']['list']>[1]) =>
+      svc.tasks.list(p.id, filter).map((t) => t.title);
     expect(titles({ milestone: v1.id })).toEqual(['A', 'B']);
     expect(titles({ milestone: v2.id })).toEqual([]);
     expect(titles({ milestone: 'none' })).toEqual(['C']);
@@ -3146,14 +3405,18 @@ describe('milestones', () => {
     svc.milestones.create(p.id, { name: 'v1.0' });
     events.length = 0;
     const acts = svc.activity.listForProject(p.id, 50).length;
-    expect(() => svc.tasks.create({ projectId: p.id, title: 'X', milestone: 'v3' })).toThrow('Milestone not found: v3 (available: v1.0)');
+    expect(() => svc.tasks.create({ projectId: p.id, title: 'X', milestone: 'v3' })).toThrow(
+      'Milestone not found: v3 (available: v1.0)',
+    );
     expect(() => svc.tasks.create({ projectId: p.id, title: 'X', milestoneId: 'nope' })).toThrow(NotFoundError);
     expect(() => svc.tasks.create({ projectId: p.id, title: 'X', milestoneId: foreign.id })).toThrow(ConflictError);
     expect(svc.tasks.list(p.id)).toEqual([]);
     expect(svc.activity.listForProject(p.id, 50)).toHaveLength(acts);
     expect(events).toEqual([]);
     const t = svc.tasks.create({ projectId: p.id, title: 'T' });
-    expect(() => svc.tasks.update(t.id, { milestoneId: foreign.id })).toThrow('Milestone theirs belongs to another project');
+    expect(() => svc.tasks.update(t.id, { milestoneId: foreign.id })).toThrow(
+      'Milestone theirs belongs to another project',
+    );
     expect(svc.tasks.get(t.id)!.milestoneId).toBeNull();
   });
 
@@ -3167,7 +3430,10 @@ describe('milestones', () => {
     svc.milestones.delete(m.id);
     expect(svc.tasks.get(a.id)!.milestoneId).toBeNull();
     expect(svc.tasks.get(d.id, { includeDeleted: true })!.milestoneId).toBeNull();
-    expect(milestoneActivity(p.id)[0]).toMatchObject({ type: 'milestone.deleted', payload: { name: 'v1.0', detachedTasks: 1 } });
+    expect(milestoneActivity(p.id)[0]).toMatchObject({
+      type: 'milestone.deleted',
+      payload: { name: 'v1.0', detachedTasks: 1 },
+    });
     expect(events).toContainEqual({ type: 'milestone.changed', projectId: p.id });
     expect(events).toContainEqual({ type: 'task.changed', projectId: p.id });
     expect(svc.tasks.list(p.id, { milestone: 'none' }).map((t) => t.title)).toEqual(['A']);
@@ -3193,7 +3459,8 @@ describe('task sprints', () => {
       .run(id, projectId, name, '2026-10-01', '2026-10-14', state, ts, ts);
     return id;
   };
-  const lastUpdated = (taskId: string) => svc.tasks.mustGet(taskId).activity.find((a) => a.type === 'task.updated')?.payload;
+  const lastUpdated = (taskId: string) =>
+    svc.tasks.mustGet(taskId).activity.find((a) => a.type === 'task.updated')?.payload;
   const setup = () => {
     const { project } = register();
     const planned = insertSprint(project.id, 'sp-planned', 'Sprint 2', 'planned');
@@ -3210,7 +3477,9 @@ describe('task sprints', () => {
     expect(c.sprintId).toBe(planned);
     expect(svc.tasks.create({ projectId: project.id, title: 'D', sprint: 'ACTIVE' }).sprintId).toBe(active);
     // `sprint` wins over `sprintId`.
-    expect(svc.tasks.create({ projectId: project.id, title: 'E', sprintId: planned, sprint: 'active' }).sprintId).toBe(active);
+    expect(svc.tasks.create({ projectId: project.id, title: 'E', sprintId: planned, sprint: 'active' }).sprintId).toBe(
+      active,
+    );
     expect(c.activity.find((a) => a.type === 'task.created')?.payload).toMatchObject({ sprint: 'Sprint 2' });
     const many = svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'F', sprint: 'active' }] });
     expect(svc.tasks.mustGet(many.tasks[0]!.id).sprintId).toBe(active);
@@ -3221,7 +3490,11 @@ describe('task sprints', () => {
     const t = svc.tasks.create({ projectId: project.id, title: 'A' });
     events.length = 0;
     expect(svc.tasks.update(t.id, { sprint: 'Sprint 2' }).sprintId).toBe(planned);
-    expect(lastUpdated(t.id)).toEqual({ changed: ['sprintId'], sprintId: { from: null, to: planned }, before: { sprintId: null } });
+    expect(lastUpdated(t.id)).toEqual({
+      changed: ['sprintId'],
+      sprintId: { from: null, to: planned },
+      before: { sprintId: null },
+    });
     expect(events.some((e) => e.type === 'task.changed' && e.taskId === t.id)).toBe(true);
     expect(svc.tasks.update(t.id, { sprintId: active }).sprintId).toBe(active);
     expect(lastUpdated(t.id)).toMatchObject({ sprintId: { from: planned, to: active }, before: { sprintId: planned } });
@@ -3233,15 +3506,19 @@ describe('task sprints', () => {
     expect(svc.tasks.mustGet(t.id).activity.length).toBe(n);
   });
 
-  it('rejects an unknown sprint, a missing active one, another project\'s and a completed (read-only) target', () => {
+  it("rejects an unknown sprint, a missing active one, another project's and a completed (read-only) target", () => {
     const { project, completed } = setup();
     const t = svc.tasks.create({ projectId: project.id, title: 'A' });
-    expect(() => svc.tasks.update(t.id, { sprint: 'nope' })).toThrow('Sprint not found: nope (available: Sprint 1, Sprint 2)');
+    expect(() => svc.tasks.update(t.id, { sprint: 'nope' })).toThrow(
+      'Sprint not found: nope (available: Sprint 1, Sprint 2)',
+    );
     expect(() => svc.tasks.update(t.id, { sprintId: 'missing' })).toThrow(NotFoundError);
     const other = register('bob', 'other').project;
     const foreign = insertSprint(other.id, 'sp-other', 'Foreign', 'planned');
     expect(() => svc.tasks.update(t.id, { sprintId: foreign })).toThrow('Sprint Foreign belongs to another project');
-    expect(() => svc.tasks.create({ projectId: other.id, title: 'X', sprint: 'active' })).toThrow('No active sprint in this project');
+    expect(() => svc.tasks.create({ projectId: other.id, title: 'X', sprint: 'active' })).toThrow(
+      'No active sprint in this project',
+    );
     expect(() => svc.tasks.update(t.id, { sprintId: completed })).toThrow(ConflictError);
     expect(() => svc.tasks.update(t.id, { sprint: 'sprint 0' })).toThrow('Sprint Sprint 0 is completed (read-only)');
     expect(() => svc.tasks.create({ projectId: project.id, title: 'B', sprintId: completed })).toThrow(ConflictError);
@@ -3263,14 +3540,19 @@ describe('task sprints', () => {
     svc.tasks.create({ projectId: project.id, title: 'now', sprintId: active });
     svc.tasks.create({ projectId: project.id, title: 'next', sprintId: planned });
     const titles = (filter: Parameters<Services['tasks']['list']>[1]) =>
-      svc.tasks.list(project.id, filter).map((t) => t.title).sort();
+      svc.tasks
+        .list(project.id, filter)
+        .map((t) => t.title)
+        .sort();
     expect(titles({ sprint: 'none' })).toEqual(['backlog']);
     expect(titles({ sprint: 'active' })).toEqual(['now']);
     expect(titles({ sprint: planned })).toEqual(['next']);
     expect(titles({})).toEqual(['backlog', 'next', 'now']);
     sqlite.prepare("UPDATE sprints SET state = 'completed' WHERE id = ?").run(active);
     expect(titles({ sprint: 'active' })).toEqual([]);
-    expect(svc.tasks.page(project.id, TaskPageQuerySchema.parse({ sprint: 'none' })).items.map((t) => t.title)).toEqual(['backlog']);
+    expect(svc.tasks.page(project.id, TaskPageQuerySchema.parse({ sprint: 'none' })).items.map((t) => t.title)).toEqual(
+      ['backlog'],
+    );
   });
 });
 
@@ -3331,7 +3613,9 @@ describe('definition of done', () => {
     ]);
     expect(done.dodCheck?.checkedAt).toEqual(expect.any(String));
     expect(svc.tasks.list(p.id)[0]!.dodCheck).toEqual(done.dodCheck);
-    expect(dodActivity(t.id)).toEqual([['task.status_changed', { from: 'todo', to: 'done', dod: { confirmed: 2, total: 3 } }]]);
+    expect(dodActivity(t.id)).toEqual([
+      ['task.status_changed', { from: 'todo', to: 'done', dod: { confirmed: 2, total: 3 } }],
+    ]);
   });
 
   it('tasks.update to done without dodConfirmed succeeds (no hard block) with all items unconfirmed', () => {
@@ -3461,7 +3745,11 @@ describe('task list filters', () => {
 
   it('tasks.list q matches subtask title/notes and returns unfiltered subtaskCounts', () => {
     const p = svc.projects.create({ name: 'demo' });
-    const t = svc.tasks.create({ projectId: p.id, title: 'Parent', subtasks: ['write migration', 'other step', 'third'] });
+    const t = svc.tasks.create({
+      projectId: p.id,
+      title: 'Parent',
+      subtasks: ['write migration', 'other step', 'third'],
+    });
     svc.subtasks.update(t.subtasks[1]!.id, { status: 'done', notes: 'see zebra.md' });
     svc.tasks.create({ projectId: p.id, title: 'Sibling', subtasks: ['unrelated'] });
     const [byTitle] = svc.tasks.list(p.id, { q: 'MIGRATION' });
@@ -3487,11 +3775,11 @@ describe('task list filters', () => {
     svc.tasks.create({ projectId: p.id, title: 'snake_case' });
     svc.tasks.create({ projectId: p.id, title: 'snakeXcase' });
     svc.tasks.create({ projectId: p.id, title: 'C:\temp' });
-    svc.tasks.create({ projectId: p.id, title: "it's \"quoted\"" });
+    svc.tasks.create({ projectId: p.id, title: 'it\'s "quoted"' });
     expect(titles(p.id, { q: '0%' })).toEqual(['100% done']);
     expect(titles(p.id, { q: 'e_c' })).toEqual(['snake_case']);
     expect(titles(p.id, { q: ':\t' })).toEqual(['C:\temp']);
-    expect(titles(p.id, { q: "'s \"quoted" })).toEqual(["it's \"quoted\""]);
+    expect(titles(p.id, { q: '\'s "quoted' })).toEqual(['it\'s "quoted"']);
     expect(titles(p.id, { q: '%' })).toEqual(['100% done']);
   });
 
@@ -3519,9 +3807,9 @@ describe('task list filters', () => {
     svc.tasks.create({ projectId: p.id, title: 'jan3' });
     expect(titles(p.id, { updatedFrom: '2026-01-02T10:00:00.000Z' })).toEqual(['jan2', 'jan3']);
     expect(titles(p.id, { updatedTo: '2026-01-02T10:00:00.000Z' })).toEqual(['jan1', 'jan2']);
-    expect(
-      titles(p.id, { updatedFrom: '2026-01-02T10:00:00.000Z', updatedTo: '2026-01-02T10:00:00.000Z' }),
-    ).toEqual(['jan2']);
+    expect(titles(p.id, { updatedFrom: '2026-01-02T10:00:00.000Z', updatedTo: '2026-01-02T10:00:00.000Z' })).toEqual([
+      'jan2',
+    ]);
     expect(titles(p.id, { updatedFrom: '2026-01-04T00:00:00.000Z' })).toEqual([]);
   });
 
@@ -3549,7 +3837,9 @@ describe('archiving', () => {
   const DAY = 24 * 60 * 60 * 1000;
   /** Sets a task's updatedAt to `days` days ago (bypassing the services). */
   const age = (taskId: string, days: number) =>
-    sqlite.prepare('UPDATE tasks SET updated_at = ? WHERE id = ?').run(new Date(Date.now() - days * DAY).toISOString(), taskId);
+    sqlite
+      .prepare('UPDATE tasks SET updated_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - days * DAY).toISOString(), taskId);
   const types = (taskId: string) => svc.activity.listForTask(taskId, 50).map((a) => a.type);
 
   it('update archived:true archives a done task, records task.archived, emits task.changed', () => {
@@ -3558,7 +3848,11 @@ describe('archiving', () => {
     events = [];
     const d = svc.tasks.update(t.id, { archived: true });
     expect(d.archivedAt).not.toBeNull();
-    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'task.archived', payload: { auto: false }, agentId: null });
+    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({
+      type: 'task.archived',
+      payload: { auto: false },
+      agentId: null,
+    });
     expect(events).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: t.id, status: 'done' });
     expect(events).toContainEqual({ type: 'activity.added', projectId: p.id, taskId: t.id });
     // Same value again: no-op.
@@ -3597,7 +3891,10 @@ describe('archiving', () => {
     svc.tasks.update(t.id, { archived: true });
     const d = svc.tasks.update(t.id, { status: 'in_progress' });
     expect(d).toMatchObject({ status: 'in_progress', archivedAt: null });
-    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'task.unarchived', payload: { reason: 'reopened' } });
+    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({
+      type: 'task.unarchived',
+      payload: { reason: 'reopened' },
+    });
   });
 
   it('archived:false unarchives (manual) and bumps updatedAt; repeated value is a no-op', () => {
@@ -3608,7 +3905,10 @@ describe('archiving', () => {
     const d = svc.tasks.update(t.id, { archived: false });
     expect(d).toMatchObject({ status: 'done', archivedAt: null });
     expect(Date.now() - Date.parse(d.updatedAt)).toBeLessThan(DAY);
-    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'task.unarchived', payload: { reason: 'manual' } });
+    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({
+      type: 'task.unarchived',
+      payload: { reason: 'manual' },
+    });
     const before = types(t.id).length;
     svc.tasks.update(t.id, { archived: false });
     expect(types(t.id)).toHaveLength(before);
@@ -3700,7 +4000,9 @@ describe('archiving', () => {
     const ids = [1, 2, 3].map((i) => svc.tasks.create({ projectId: p.id, title: `T${i}`, status: 'done' }).id);
     const agent = register('alice', 'demo');
     events = [];
-    expect(svc.tasks.archiveDone({ projectId: p.id, olderThanDays: 0 }, { agentId: agent.agent.id })).toEqual({ archived: 3 });
+    expect(svc.tasks.archiveDone({ projectId: p.id, olderThanDays: 0 }, { agentId: agent.agent.id })).toEqual({
+      archived: 3,
+    });
     expect(events.filter((e) => e.type === 'task.changed')).toEqual([{ type: 'task.changed', projectId: p.id }]);
     expect(events.filter((e) => e.type === 'activity.added')).toEqual([{ type: 'activity.added', projectId: p.id }]);
     const rows = svc.activity.listForProject(p.id, 50).filter((a) => a.type === 'task.archived');
@@ -3717,7 +4019,10 @@ describe('archiving', () => {
     );
     for (let i = 0; i < n; i++) insert.run(`bulk${i}`, p.id, `T${i}`, i, ts, ts);
     expect(svc.tasks.archiveDone({ olderThanDays: 14, auto: true })).toEqual({ archived: n });
-    expect(svc.projects.list().find((x) => x.id === p.id)).toMatchObject({ archivedCount: n, taskCounts: { total: 0 } });
+    expect(svc.projects.list().find((x) => x.id === p.id)).toMatchObject({
+      archivedCount: n,
+      taskCounts: { total: 0 },
+    });
   });
 
   it('archiveDone on unknown project throws NotFoundError', () => {
@@ -3786,7 +4091,9 @@ describe('tasks.move', () => {
       agentId: null,
       payload: { changed: ['position'], from: 1, to: 3 },
     });
-    expect(events.filter((e) => e.type === 'task.changed')).toEqual([{ type: 'task.changed', projectId: p.id, taskId: ts[0].id, status: 'todo' }]);
+    expect(events.filter((e) => e.type === 'task.changed')).toEqual([
+      { type: 'task.changed', projectId: p.id, taskId: ts[0].id, status: 'todo' },
+    ]);
     // Renumbered siblings get no activity.
     expect(svc.activity.listForTask(ts[1].id, 50).map((a) => a.type)).toEqual(['task.created']);
   });
@@ -3864,7 +4171,10 @@ describe('tasks.move', () => {
     svc.tasks.create({ projectId: p.id, title: 'b' });
     svc.tasks.move(a.id, { status: 'todo' });
     expect(order(p.id)).toEqual(['x', 'b', 'a']);
-    expect(svc.activity.listForTask(a.id, 1)[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['position'] } });
+    expect(svc.activity.listForTask(a.id, 1)[0]).toMatchObject({
+      type: 'task.updated',
+      payload: { changed: ['position'] },
+    });
   });
 
   it('status: goes through the update rules (DoD snapshot, question cancel, unarchive, readiness)', () => {
@@ -3879,12 +4189,17 @@ describe('tasks.move', () => {
     svc.tasks.update(t.id, { archived: true });
     const reopened = svc.tasks.move(t.id, { status: 'todo' });
     expect(reopened).toMatchObject({ status: 'todo', archivedAt: null, dodCheck: null });
-    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'task.unarchived', payload: { reason: 'reopened' } });
+    expect(svc.activity.listForTask(t.id, 1)[0]).toMatchObject({
+      type: 'task.unarchived',
+      payload: { reason: 'reopened' },
+    });
 
     const pre = svc.tasks.create({ projectId: project.id, title: 'pre' });
     const dep = svc.tasks.create({ projectId: project.id, title: 'dep', blockedBy: [pre.id] });
     const positionsBefore = positions(project.id);
-    expect(() => svc.tasks.move(dep.id, { status: 'in_progress', beforeId: t.id }, { agentId: agent.id })).toThrow(ConflictError);
+    expect(() => svc.tasks.move(dep.id, { status: 'in_progress', beforeId: t.id }, { agentId: agent.id })).toThrow(
+      ConflictError,
+    );
     expect(svc.tasks.get(dep.id)).toMatchObject({ status: 'todo' });
     expect(positions(project.id)).toEqual(positionsBefore);
   });
@@ -3991,7 +4306,14 @@ describe('overview', () => {
     const pa = a.project.id;
     const pb = b.project.id;
     at('2026-01-01T00:00:01Z');
-    const ip1 = svc.tasks.create({ projectId: pa, title: 'ip1', status: 'in_progress', agentId: a.agent.id, description: 'd', subtasks: ['s'] });
+    const ip1 = svc.tasks.create({
+      projectId: pa,
+      title: 'ip1',
+      status: 'in_progress',
+      agentId: a.agent.id,
+      description: 'd',
+      subtasks: ['s'],
+    });
     at('2026-01-01T00:00:02Z');
     const blocked = svc.tasks.create({ projectId: pb, title: 'blocked', status: 'blocked' });
     at('2026-01-01T00:00:03Z');
@@ -4042,14 +4364,29 @@ describe('overview', () => {
     register('carol', 'alpha');
     const live = svc.overview.get().agents;
     expect(live[0]).toMatchObject({ name: 'carol', projectName: 'alpha' });
-    expect(live.map((x) => [x.name, x.projectName]).slice(1).sort()).toEqual([
+    expect(
+      live
+        .map((x) => [x.name, x.projectName])
+        .slice(1)
+        .sort(),
+    ).toEqual([
       ['alice', 'alpha'],
       ['bob', 'beta'],
     ]);
-    expect(live.map((x) => x.lastSeenAt)).toEqual(live.map((x) => x.lastSeenAt).sort().reverse());
+    expect(live.map((x) => x.lastSeenAt)).toEqual(
+      live
+        .map((x) => x.lastSeenAt)
+        .sort()
+        .reverse(),
+    );
     // Past the live window: carol holds nothing and drops out; alice and bob stay as assignees.
     vi.setSystemTime(Date.now() + 3 * MIN);
-    expect(svc.overview.get().agents.map((x) => x.name).sort()).toEqual(['alice', 'bob']);
+    expect(
+      svc.overview
+        .get()
+        .agents.map((x) => x.name)
+        .sort(),
+    ).toEqual(['alice', 'bob']);
     // Stale sweep: bob's task is orphaned and bob carries staleAt.
     lastSeen(b.id, 20);
     svc.agents.sweepStale(15 * MIN);
@@ -4251,7 +4588,13 @@ describe('note versions', () => {
     svc.tasks.update(t.id, { notes: 'second' }, { agentId: agent.id });
     const versions = svc.noteVersions.list(t.id);
     expect(versions).toHaveLength(1);
-    expect(versions[0]).toMatchObject({ taskId: t.id, subtaskId: null, body: 'first', agentId: agent.id, agentName: 'alice' });
+    expect(versions[0]).toMatchObject({
+      taskId: t.id,
+      subtaskId: null,
+      body: 'first',
+      agentId: agent.id,
+      agentName: 'alice',
+    });
     expect(svc.tasks.get(t.id)!.notes).toBe('second');
     svc.tasks.update(t.id, { notes: 'third' });
     expect(svc.noteVersions.list(t.id).map((v) => [v.body, v.agentName])).toEqual([
@@ -4365,7 +4708,6 @@ describe('note versions', () => {
     expect(countVersions()).toBe(0);
   });
 
-
   it('failing update rolls back the snapshot', () => {
     const { project } = register();
     const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a'] });
@@ -4476,7 +4818,9 @@ describe('soft delete', () => {
     svc.tasks.delete(t.id);
     expect(sqlite.prepare('SELECT COUNT(*) FROM subtasks WHERE task_id = ?').pluck().get(t.id)).toBe(2);
     const acts = svc.activity.listForProject(project.id, 50).filter((a) => a.taskId === t.id);
-    expect(acts.map((a) => a.type)).toEqual(expect.arrayContaining(['task.deleted', 'task.created', 'subtask.created']));
+    expect(acts.map((a) => a.type)).toEqual(
+      expect.arrayContaining(['task.deleted', 'task.created', 'subtask.created']),
+    );
     expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id, status: 'todo' });
   });
 
@@ -4506,7 +4850,12 @@ describe('soft delete', () => {
     svc.tasks.delete(t.id);
     events.length = 0;
     const restored = svc.tasks.restore(t.id);
-    expect(restored).toMatchObject({ deletedAt: null, status: 'in_progress', notes: 'keep me', assignedAgentId: agent.id });
+    expect(restored).toMatchObject({
+      deletedAt: null,
+      status: 'in_progress',
+      notes: 'keep me',
+      assignedAgentId: agent.id,
+    });
     expect(restored.subtasks.map((s) => s.title)).toEqual(['a', 'b']);
     expect(restored.activity[0]).toMatchObject({ type: 'task.restored', payload: { title: 'Doomed' }, agentId: null });
     expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: t.id, status: 'in_progress' });
@@ -4605,7 +4954,9 @@ describe('soft delete', () => {
       ['Third', 0],
       ['Doomed', 2],
     ]);
-    expect(trash.subtasks).toEqual([expect.objectContaining({ title: 'x', taskTitle: 'Other', deletedAt: expect.any(String) })]);
+    expect(trash.subtasks).toEqual([
+      expect.objectContaining({ title: 'x', taskTitle: 'Other', deletedAt: expect.any(String) }),
+    ]);
     expect(() => svc.tasks.trash('nope')).toThrow(NotFoundError);
   });
 
@@ -4647,7 +4998,9 @@ describe('soft delete', () => {
     expect(sqlite.prepare('SELECT COUNT(*) FROM subtasks WHERE task_id = ?').pluck().get(t.id)).toBe(0);
     expect(svc.tasks.get(fresh.id, { includeDeleted: true })).not.toBeNull();
     expect(sqlite.prepare('SELECT COUNT(*) FROM activity WHERE task_id = ?').pluck().get(t.id)).toBe(0);
-    expect(sqlite.prepare('SELECT COUNT(*) FROM activity WHERE subtask_id = ?').pluck().get(other.subtasks[0]!.id)).toBe(0);
+    expect(
+      sqlite.prepare('SELECT COUNT(*) FROM activity WHERE subtask_id = ?').pluck().get(other.subtasks[0]!.id),
+    ).toBe(0);
     const feed = svc.activity.listForProject(project.id, 100);
     expect(feed.filter((a) => a.type === 'task.deleted' && a.taskId === null)).toHaveLength(1);
     expect(feed[0]).toMatchObject({
@@ -4694,7 +5047,9 @@ describe('soft delete', () => {
     expect(svc.metrics.forProject(project.id, window, now).tasks.find((x) => x.id === t.id)?.deleted).toBe(true);
     svc.tasks.restore(t.id);
     expect(svc.changelog.build(project.id).entries.map((e) => e.taskId)).toEqual([t.id]);
-    expect(svc.metrics.forProject(project.id, window, now + 1000).tasks.find((x) => x.id === t.id)?.deleted).toBe(false);
+    expect(svc.metrics.forProject(project.id, window, now + 1000).tasks.find((x) => x.id === t.id)?.deleted).toBe(
+      false,
+    );
   });
 });
 
@@ -4724,7 +5079,8 @@ describe('priority and WIP', () => {
     svc.tasks.create({ projectId: p.id, title: 'B', priority: 'p0', status: 'done', milestoneId: m.id });
     svc.tasks.create({ projectId: p.id, title: 'C', priority: 'p1', milestoneId: m.id });
     svc.tasks.create({ projectId: p.id, title: 'D' });
-    const titles = (filter: Parameters<Services['tasks']['list']>[1]) => svc.tasks.list(p.id, filter).map((t) => t.title);
+    const titles = (filter: Parameters<Services['tasks']['list']>[1]) =>
+      svc.tasks.list(p.id, filter).map((t) => t.title);
     expect(titles({ priority: ['p0'] })).toEqual(['A', 'B']);
     expect(titles({ priority: ['p0', 'p1'] })).toEqual(['A', 'B', 'C']);
     expect(titles({ priority: ['p0'], status: ['todo'] })).toEqual(['A']);
@@ -4780,7 +5136,14 @@ describe('priority and WIP', () => {
     svc.tasks.create({ projectId: p, title: 'urgent-2', priority: 'p0' });
     svc.tasks.create({ projectId: p, title: 'own-high', agentId: agent.id, priority: 'p1' });
     const r = register('alice');
-    expect(r.claimableTasks.map((t) => t.title)).toEqual(['own-high', 'own-normal', 'urgent', 'urgent-2', 'normal', 'low']);
+    expect(r.claimableTasks.map((t) => t.title)).toEqual([
+      'own-high',
+      'own-normal',
+      'urgent',
+      'urgent-2',
+      'normal',
+      'low',
+    ]);
   });
 
   it('wipWarning: off at limit 0, quiet at count == limit, text above it; archived / deleted / other agents never count', () => {
@@ -4833,8 +5196,20 @@ describe('priority and WIP', () => {
     const { agent, project } = register('alice');
     const p = project.id;
     svc.projects.update(p, { reviewRequired: true, wipLimit: 1 });
-    const done1 = svc.tasks.create({ projectId: p, title: 'review-low', priority: 'p3', agentId: agent.id, status: 'in_progress' });
-    const done2 = svc.tasks.create({ projectId: p, title: 'review-urgent', priority: 'p0', agentId: agent.id, status: 'in_progress' });
+    const done1 = svc.tasks.create({
+      projectId: p,
+      title: 'review-low',
+      priority: 'p3',
+      agentId: agent.id,
+      status: 'in_progress',
+    });
+    const done2 = svc.tasks.create({
+      projectId: p,
+      title: 'review-urgent',
+      priority: 'p0',
+      agentId: agent.id,
+      status: 'in_progress',
+    });
     svc.tasks.update(done1.id, { status: 'in_review' });
     svc.tasks.update(done2.id, { status: 'in_review' });
     svc.tasks.create({ projectId: p, title: 'todo-high', priority: 'p1' });
@@ -4848,7 +5223,9 @@ describe('priority and WIP', () => {
       ['review-urgent', 'p0'],
       ['review-low', 'p3'],
     ]);
-    expect(svc.tasks.list(p, { priority: ['p0'], status: ['in_review'] }).map((t) => t.title)).toEqual(['review-urgent']);
+    expect(svc.tasks.list(p, { priority: ['p0'], status: ['in_review'] }).map((t) => t.title)).toEqual([
+      'review-urgent',
+    ]);
     // Sent back: in_progress again, so it counts toward the WIP limit.
     svc.tasks.returnFromReview(done2.id, { comment: 'Needs a test' });
     expect(svc.tasks.wipWarning(agent.id)).toMatch(/you now have 2 tasks in progress \(limit 1\)/);
@@ -4876,7 +5253,9 @@ describe('task.changed carries status / from (CONTRACT "Events")', () => {
     ]);
     events.length = 0;
     svc.tasks.update(t.id, { title: 'Renamed' });
-    expect(events.filter((e) => e.type === 'task.changed')).toEqual([{ type: 'task.changed', projectId: p.id, taskId: t.id, status: 'blocked' }]);
+    expect(events.filter((e) => e.type === 'task.changed')).toEqual([
+      { type: 'task.changed', projectId: p.id, taskId: t.id, status: 'blocked' },
+    ]);
   });
 
   it('a move to another column sends both statuses; the parent gets its own status', () => {
@@ -4886,7 +5265,13 @@ describe('task.changed carries status / from (CONTRACT "Events")', () => {
     events.length = 0;
     svc.tasks.move(t.id, { status: 'done', beforeId: null });
     const changed = events.filter((e) => e.type === 'task.changed');
-    expect(changed).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: t.id, status: 'done', from: 'todo' });
+    expect(changed).toContainEqual({
+      type: 'task.changed',
+      projectId: p.id,
+      taskId: t.id,
+      status: 'done',
+      from: 'todo',
+    });
     expect(changed).toContainEqual({ type: 'task.changed', projectId: p.id, taskId: parent.id, status: 'in_progress' });
   });
 });

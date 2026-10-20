@@ -20,13 +20,19 @@ export function AgentPresence({ agents, className }: { agents: ReadonlyArray<Age
   const rest = ordered.slice(PRESENCE_MAX);
   return (
     <div
-      className={cn('flex max-w-full items-center gap-x-2.5 overflow-hidden whitespace-nowrap rounded-ctl border border-line bg-surface px-3 py-1.5 text-[13px]', className)}
+      className={cn(
+        'flex max-w-full items-center gap-x-2.5 overflow-hidden whitespace-nowrap rounded-ctl border border-line bg-surface px-3 py-1.5 text-[13px]',
+        className,
+      )}
       aria-label="Agents"
     >
       {shown.map((a) => {
         const state = agentState(a, now);
         return (
-          <span key={a.id} className={`inline-flex min-w-0 items-center gap-1.5 ${state === 'live' ? 'text-fg' : 'text-muted'}`}>
+          <span
+            key={a.id}
+            className={`inline-flex min-w-0 items-center gap-1.5 ${state === 'live' ? 'text-fg' : 'text-muted'}`}
+          >
             <Dot tone={PRESENCE_TONE[state]} label={agentStateTitle(a, now)} />
             <span className="truncate">{a.name}</span>
           </span>

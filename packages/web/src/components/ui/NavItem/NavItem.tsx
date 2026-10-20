@@ -21,6 +21,8 @@ const navItemCva = cva('flex items-center justify-between gap-2 rounded-ctl px-2
 });
 
 /** Class of a navigation row link (Sidebar `navItemClass`, SettingsNav item). cva only: the element is a `Link`. */
-export function navItemVariants(opts: { active?: boolean; tone?: 'accent' | 'neutral'; className?: string } = {}): string {
+export function navItemVariants(
+  opts: { active?: boolean; tone?: 'accent' | 'neutral'; className?: string } = {},
+): string {
   return cn(navItemCva({ active: opts.active ?? false, tone: opts.tone }), opts.className);
 }

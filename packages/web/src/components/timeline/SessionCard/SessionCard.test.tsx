@@ -29,7 +29,13 @@ const titles = new Map([
   ['t2', 'Trash view with restore'],
 ]);
 
-type Extra = { pinned?: boolean; model?: string; tokens?: number | null; defaultTasksOpen?: boolean; lane?: TimelineLane };
+type Extra = {
+  pinned?: boolean;
+  model?: string;
+  tokens?: number | null;
+  defaultTasksOpen?: boolean;
+  lane?: TimelineLane;
+};
 const render = (extra: Extra = {}) =>
   renderStatic(
     <SessionCard
@@ -49,7 +55,15 @@ const render = (extra: Extra = {}) =>
 describe('SessionCard', () => {
   it('explains how to select without a session', () => {
     const html = renderStatic(
-      <SessionCard lane={null} session={null} win={win} projectId="p1" titles={titles} pinned={false} onClose={() => {}} />,
+      <SessionCard
+        lane={null}
+        session={null}
+        win={win}
+        projectId="p1"
+        titles={titles}
+        pinned={false}
+        onClose={() => {}}
+      />,
     );
     expect(html).toContain('aria-label="Selected session"');
     expect(html).toContain('Hover, focus or tap a bar');
@@ -83,7 +97,15 @@ describe('SessionCard', () => {
   it('uses the session end as the last call of a closed session', () => {
     const closed = { ...session, end: iso(now - 2 * 3_600_000), open: false };
     const html = renderStatic(
-      <SessionCard lane={lane} session={closed} win={win} projectId="p1" titles={titles} pinned={false} onClose={() => {}} />,
+      <SessionCard
+        lane={lane}
+        session={closed}
+        win={win}
+        projectId="p1"
+        titles={titles}
+        pinned={false}
+        onClose={() => {}}
+      />,
     );
     expect(html).toContain('Session started 09:20, last call 2h ago.');
   });

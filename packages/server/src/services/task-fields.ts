@@ -1,16 +1,16 @@
-import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
 import {
-  GROUPABLE_FIELD_TYPES,
-  formatFieldValue,
-  isChoiceFieldType,
-  isFieldDate,
-  parseFieldValue,
   type CustomField,
   type FieldFilterClause,
   type FieldType,
   type FieldValue,
+  formatFieldValue,
+  GROUPABLE_FIELD_TYPES,
+  isChoiceFieldType,
+  isFieldDate,
+  parseFieldValue,
 } from '@awm/shared';
+import { and, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import type { Db } from '../db/index.js';
 import { customFields, taskFieldValues, tasks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
@@ -60,7 +60,11 @@ export function sameFieldValue(a: FieldValue | null, b: FieldValue | null): bool
  * swimlanes group by them), `'group'` = only the choice and boolean fields (`GROUPABLE_FIELD_TYPES`, the task index),
  * `'all'` = every live field (the detail).
  */
-export function fieldValuesByTask(db: Db, scope: SQL, mode: 'list' | 'group' | 'all'): Map<string, Record<string, FieldValue>> {
+export function fieldValuesByTask(
+  db: Db,
+  scope: SQL,
+  mode: 'list' | 'group' | 'all',
+): Map<string, Record<string, FieldValue>> {
   const groupable = inArray(customFields.type, [...GROUPABLE_FIELD_TYPES]);
   const rows = db
     .select({
@@ -98,7 +102,11 @@ export function fieldValuesByTask(db: Db, scope: SQL, mode: 'list' | 'group' | '
 }
 
 /** Every stored value of the task (archived fields included), by field id. */
-export function storedFieldValues(db: Db, taskId: string, fieldIds?: string[]): Map<string, ValueRow & { fieldId: string }> {
+export function storedFieldValues(
+  db: Db,
+  taskId: string,
+  fieldIds?: string[],
+): Map<string, ValueRow & { fieldId: string }> {
   if (fieldIds && fieldIds.length === 0) return new Map();
   const rows = db
     .select({
@@ -160,24 +168,35 @@ export function resolveFieldInput(
     const field = lookup.get(id);
     if (!field) {
       const names = lookup.liveOf(projectId).map((f) => `${f.id} (${f.name})`);
-      throw notFoundWith('Field', id, `Field not found: ${id} (${names.length ? `available: ${names.join(', ')}` : 'none defined'})`);
+      throw notFoundWith(
+        'Field',
+        id,
+        `Field not found: ${id} (${names.length ? `available: ${names.join(', ')}` : 'none defined'})`,
+      );
     }
     if (field.projectId !== projectId) throw new ConflictError(`Field ${field.name} belongs to another project`);
     accept(field, raw, 'id');
   }
-  for (const [name, raw] of Object.entries(input.fields ?? {})) accept(lookup.mustGetByName(projectId, name), raw, 'name');
+  for (const [name, raw] of Object.entries(input.fields ?? {}))
+    accept(lookup.mustGetByName(projectId, name), raw, 'name');
   return out;
 }
 
 /** `Name (type)` or `Name (choice: a, b)`, for the required-fields message. */
 const describeField = (f: CustomField): string =>
-  isChoiceFieldType(f.type) ? `${f.name} (${f.type}: ${f.options.map((o) => o.name).join(', ')})` : `${f.name} (${f.type})`;
+  isChoiceFieldType(f.type)
+    ? `${f.name} (${f.type}: ${f.options.map((o) => o.name).join(', ')})`
+    : `${f.name} (${f.type})`;
 
 /**
  * ConflictError `Required fields missing: A (choice: x, y), B (date)` when a live required field of `live` has no
  * value in `resolved` (CONTRACT "Custom fields", required); `prefix` names the item of a bulk create.
  */
-export function assertRequiredFields(live: CustomField[], resolved: Map<string, ResolvedFieldValue> | undefined, prefix = ''): void {
+export function assertRequiredFields(
+  live: CustomField[],
+  resolved: Map<string, ResolvedFieldValue> | undefined,
+  prefix = '',
+): void {
   const missing = live.filter((f) => f.required && (resolved?.get(f.id)?.value ?? null) === null);
   if (missing.length === 0) return;
   throw new ConflictError(`${prefix}Required fields missing: ${missing.map(describeField).join(', ')}`);
@@ -215,9 +234,14 @@ export function planFieldChanges(
 }
 
 /** `task.updated` `fields` payload: `{<name>: {from, to}}` in display form (option names; null = unset). */
-export function fieldDiffPayload(changes: readonly FieldChange[]): Record<string, { from: FieldValue | null; to: FieldValue | null }> {
+export function fieldDiffPayload(
+  changes: readonly FieldChange[],
+): Record<string, { from: FieldValue | null; to: FieldValue | null }> {
   return Object.fromEntries(
-    changes.map((c) => [c.field.name, { from: formatFieldValue(c.field, c.from), to: formatFieldValue(c.field, c.to) }]),
+    changes.map((c) => [
+      c.field.name,
+      { from: formatFieldValue(c.field, c.from), to: formatFieldValue(c.field, c.to) },
+    ]),
   );
 }
 
@@ -232,7 +256,10 @@ export function applyFieldChanges(db: Db, taskId: string, changes: FieldChange[]
     const cols = encodeFieldValue(field.type, to);
     db.insert(taskFieldValues)
       .values({ taskId, fieldId: field.id, ...cols, updatedAt: ts })
-      .onConflictDoUpdate({ target: [taskFieldValues.taskId, taskFieldValues.fieldId], set: { ...cols, updatedAt: ts } })
+      .onConflictDoUpdate({
+        target: [taskFieldValues.taskId, taskFieldValues.fieldId],
+        set: { ...cols, updatedAt: ts },
+      })
       .run();
   }
 }
@@ -240,14 +267,20 @@ export function applyFieldChanges(db: Db, taskId: string, changes: FieldChange[]
 /** Copies every value row of `fromTaskId` (archived fields included) to `toTaskId` (clone). */
 export function copyFieldValues(db: Db, fromTaskId: string, toTaskId: string, ts: string): void {
   const rows = db.select().from(taskFieldValues).where(eq(taskFieldValues.taskId, fromTaskId)).all();
-  for (const r of rows) db.insert(taskFieldValues).values({ ...r, taskId: toTaskId, updatedAt: ts }).run();
+  for (const r of rows)
+    db.insert(taskFieldValues)
+      .values({ ...r, taskId: toTaskId, updatedAt: ts })
+      .run();
 }
 
 /**
  * Values by field id in portable / display form by field name (`{<name>: value}`, option names): only the fields of
  * `fields` with a value, in `fields` order (CONTRACT "Custom fields", export shape). Used by activity, export, MCP.
  */
-export function namedFieldValues(fields: readonly CustomField[], values: Record<string, FieldValue> | undefined): Record<string, FieldValue> {
+export function namedFieldValues(
+  fields: readonly CustomField[],
+  values: Record<string, FieldValue> | undefined,
+): Record<string, FieldValue> {
   const out: Record<string, FieldValue> = {};
   if (!values) return out;
   for (const f of fields) {
@@ -304,12 +337,17 @@ const matchCf = alias(customFields, MATCH_CF);
 const hasValue = (fieldId: string, extra?: SQL): SQL =>
   sql`EXISTS (SELECT 1 FROM ${taskFieldValues} AS ${sql.identifier(MATCH_FIELD)} WHERE ${matchField.taskId} = ${tasks.id} AND ${matchField.fieldId} = ${fieldId}${extra ? sql` AND ${extra}` : sql``})`;
 
-const listOf = (values: readonly string[]): SQL => sql.join(values.map((v) => sql`${v}`), sql`, `);
+const listOf = (values: readonly string[]): SQL =>
+  sql.join(
+    values.map((v) => sql`${v}`),
+    sql`, `,
+  );
 
 /** A finite number from a range bound; InvalidInputError otherwise. */
 function numberBound(raw: string, field: CustomField): number {
   const n = Number(raw);
-  if (raw.trim() === '' || !Number.isFinite(n)) throw new InvalidInputError(`fields filter on ${field.name} (number): "${raw}" is not a number`);
+  if (raw.trim() === '' || !Number.isFinite(n))
+    throw new InvalidInputError(`fields filter on ${field.name} (number): "${raw}" is not a number`);
   return n;
 }
 
@@ -319,16 +357,21 @@ function numberBound(raw: string, field: CustomField): number {
  */
 export function fieldClauseMatch(clause: FieldFilterClause, field: CustomField | undefined): SQL {
   if (!field) return sql`0`;
-  const bad = (expr: string) => new InvalidInputError(`fields filter on ${field.name} (${field.type}): ${expr} is not valid for this type`);
+  const bad = (expr: string) =>
+    new InvalidInputError(`fields filter on ${field.name} (${field.type}): ${expr} is not valid for this type`);
   switch (clause.op) {
     case 'none':
       return sql`NOT ${hasValue(field.id)}`;
     case 'any':
       return hasValue(field.id);
     case 'in':
-      if (field.type === 'choice') return hasValue(field.id, sql`${matchField.valueText} IN (${listOf(clause.values)})`);
+      if (field.type === 'choice')
+        return hasValue(field.id, sql`${matchField.valueText} IN (${listOf(clause.values)})`);
       if (field.type === 'multi_choice') {
-        return hasValue(field.id, sql`EXISTS (SELECT 1 FROM json_each(${matchField.valueJson}) AS je WHERE je.value IN (${listOf(clause.values)}))`);
+        return hasValue(
+          field.id,
+          sql`EXISTS (SELECT 1 FROM json_each(${matchField.valueJson}) AS je WHERE je.value IN (${listOf(clause.values)}))`,
+        );
       }
       throw bad('option ids');
     case 'bool': {
@@ -352,7 +395,8 @@ export function fieldClauseMatch(clause: FieldFilterClause, field: CustomField |
       }
       if (field.type === 'date') {
         for (const b of [clause.min, clause.max]) {
-          if (b !== undefined && !isFieldDate(b)) throw new InvalidInputError(`fields filter on ${field.name} (date): "${b}" is not a date YYYY-MM-DD`);
+          if (b !== undefined && !isFieldDate(b))
+            throw new InvalidInputError(`fields filter on ${field.name} (date): "${b}" is not a date YYYY-MM-DD`);
         }
         return hasValue(
           field.id,

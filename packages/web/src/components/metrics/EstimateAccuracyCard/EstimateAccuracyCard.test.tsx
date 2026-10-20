@@ -15,7 +15,15 @@ const group = (over: Partial<EstimateErrorGroup>): EstimateErrorGroup => ({
   ...over,
 });
 const estimates = {
-  total: group({ key: null, name: 'All', count: 3, medianRatio: 1, estimateMinutes: 210, actualMinutes: 280, buckets: [1, 0, 1, 0, 1] }),
+  total: group({
+    key: null,
+    name: 'All',
+    count: 3,
+    medianRatio: 1,
+    estimateMinutes: 210,
+    actualMinutes: 280,
+    buckets: [1, 0, 1, 0, 1],
+  }),
   templates: [group({}), group({ key: null, name: 'No template', count: 1, buckets: [1, 0, 0, 0, 0] })],
   agents: [group({ key: 'a1', name: 'alice' })],
 };
@@ -56,9 +64,17 @@ describe('EstimateAccuracyCard', () => {
   });
 
   it('shows an empty state without estimated completions', () => {
-    const empty = group({ key: null, name: 'All', count: 0, medianRatio: 0, estimateMinutes: 0, actualMinutes: 0, buckets: [0, 0, 0, 0, 0] });
-    expect(renderStatic(<EstimateAccuracyCard projectId="p1" estimates={{ total: empty, templates: [], agents: [] }} />)).toContain(
-      'No estimated tasks completed in this window',
-    );
+    const empty = group({
+      key: null,
+      name: 'All',
+      count: 0,
+      medianRatio: 0,
+      estimateMinutes: 0,
+      actualMinutes: 0,
+      buckets: [0, 0, 0, 0, 0],
+    });
+    expect(
+      renderStatic(<EstimateAccuracyCard projectId="p1" estimates={{ total: empty, templates: [], agents: [] }} />),
+    ).toContain('No estimated tasks completed in this window');
   });
 });

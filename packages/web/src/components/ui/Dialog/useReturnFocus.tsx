@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
+import { useRef, useState } from 'react';
 
 type FocusEventHandler = (event: Event) => void;
 

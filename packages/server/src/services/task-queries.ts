@@ -1,63 +1,83 @@
-import { and, asc, count, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/sqlite-core';
-import { z } from 'zod';
 import {
-  DUE_SOON_DAYS,
-  HANDOFF_BRIEF_TEXT_MAX,
-  addDays,
-  utcDay,
-  MAX_TASK_DEPTH,
-  PrioritySchema,
-  NOT_ORPHANABLE_STATUSES,
-  TASK_FILTER_MAX_TERMS,
-  TaskSummarySchema,
-  decisionLine,
-  isChoiceFieldType,
-  shortenNotesAndDecisions,
-  isTaskOrphaned,
   type ActivityType,
   type ActualSource,
+  addDays,
+  type ChildCounts,
   type CommitMeta,
   type CommitMetaSource,
-  type Criterion,
-  shaMatches,
   type CriteriaCounts,
+  type Criterion,
   type CustomField,
+  type DeletedSubtask,
+  DUE_SOON_DAYS,
   type DueFilter,
-  type ChildCounts,
+  decisionLine,
   type EffortTotals,
-  type ModelPrices,
   effortCostUsd,
-  priceForModel,
   type FieldBrief,
+  HANDOFF_BRIEF_TEXT_MAX,
   type HandoffBrief,
+  isChoiceFieldType,
+  isTaskOrphaned,
   type Links,
+  MAX_TASK_DEPTH,
+  type ModelPrices,
+  NOT_ORPHANABLE_STATUSES,
   type PrChecks,
+  PrioritySchema,
   type ProjectCounts,
   type PrSource,
   type PrState,
   type PrStatus,
+  priceForModel,
   type Question,
   type QuestionStatus,
   type Status,
-  type DeletedSubtask,
   type Subtask,
   type SubtaskModelCounts,
+  shaMatches,
+  shortenNotesAndDecisions,
+  TASK_FILTER_MAX_TERMS,
   type Task,
+  type TaskCard,
   type TaskFilter,
+  type TaskGraphNode,
   type TaskIndex,
   type TaskLabelRef,
+  type TaskListView,
   type TaskPage,
   type TaskRef,
   type TaskRelationEdge,
   type TaskRelationRef,
   type TaskRelationSide,
   type TaskSummary,
-  type TaskCard,
-  type TaskGraphNode,
-  type TaskListView,
+  TaskSummarySchema,
   type TaskWithCounts,
+  utcDay,
 } from '@awm/shared';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  or,
+  type SQL,
+  type SQLWrapper,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { z } from 'zod';
 import type { Db } from '../db/index.js';
 import {
   activity,
@@ -76,10 +96,10 @@ import {
   taskDependencies,
   taskDocuments,
   taskLabels,
-  taskRelations,
   taskPrSources,
-  taskTemplates,
+  taskRelations,
   tasks,
+  taskTemplates,
   users,
 } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
@@ -87,8 +107,14 @@ import { emptyCounts, emptyModelCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
 import { getModelPrices } from './model-prices.js';
-import { fieldFilterMatch, fieldSortKey, fieldValuesByTask, textFieldTermMatch, type SortField } from './task-fields.js';
 import { humanUserColumns } from './request-user.js';
+import {
+  fieldFilterMatch,
+  fieldSortKey,
+  fieldValuesByTask,
+  type SortField,
+  textFieldTermMatch,
+} from './task-fields.js';
 
 // Read helpers shared by the tasks and agents services (avoids a service dependency cycle).
 
@@ -353,7 +379,9 @@ const {
  * The task key (`AWM-12`, CONTRACT "Task keys"): the project's key + the task's number; NULL while either is missing
  * (a row an older server wrote, until the boot heal). Correlated on the outer `tasks` row.
  */
-export const taskKeySql = sql<string | null>`(SELECT p.key FROM projects p WHERE p.id = ${tasks.projectId}) || '-' || ${tasks.number}`;
+export const taskKeySql = sql<
+  string | null
+>`(SELECT p.key FROM projects p WHERE p.id = ${tasks.projectId}) || '-' || ${tasks.number}`;
 
 const listColumns = {
   ...taskColumns,
@@ -400,7 +428,11 @@ export function taskLinksOf(db: Db, taskId: string): Links & { prs: string[] } {
 /** Cached status of each URL in `prs` that has a `pr_statuses` row, in `prs` order (TaskDetail.prStatuses). */
 export function prStatusesOf(db: Db, prs: readonly string[]): PrStatus[] {
   if (prs.length === 0) return [];
-  const rows = db.select().from(prStatuses).where(inArray(prStatuses.url, [...prs])).all();
+  const rows = db
+    .select()
+    .from(prStatuses)
+    .where(inArray(prStatuses.url, [...prs]))
+    .all();
   const byUrl = new Map(rows.map((r) => [r.url, r]));
   return prs.flatMap((url) => {
     const r = byUrl.get(url);
@@ -469,8 +501,18 @@ export function prSourcesOf(db: Db, taskId: string, prs: string[]): PrSource[] {
  * `fields`: `'list'` (default) = values of the live fields shown on cards or rows, `'all'` = every live field (detail).
  * `view: 'card'`: `TaskCard` items straight from SQL (no `description` read, only the assignee's `TaskAgentRef` columns).
  */
-export function queryTasks(db: Db, where: SQL | undefined, order?: 'board' | 'deleted', opts?: { fields?: 'list' | 'all'; view?: undefined }): TaskWithCounts[];
-export function queryTasks(db: Db, where: SQL | undefined, order: 'board' | 'deleted', opts: { fields?: 'list' | 'all'; view: 'card' }): TaskCard[];
+export function queryTasks(
+  db: Db,
+  where: SQL | undefined,
+  order?: 'board' | 'deleted',
+  opts?: { fields?: 'list' | 'all'; view?: undefined },
+): TaskWithCounts[];
+export function queryTasks(
+  db: Db,
+  where: SQL | undefined,
+  order: 'board' | 'deleted',
+  opts: { fields?: 'list' | 'all'; view: 'card' },
+): TaskCard[];
 export function queryTasks(
   db: Db,
   where: SQL | undefined,
@@ -502,12 +544,21 @@ export function queryTasks(
           .orderBy(...listOrderBy(order))
           .all();
   if (rows.length === 0) return [];
-  const scope = where ?? inArray(tasks.id, rows.map((r) => r.task.id));
+  const scope =
+    where ??
+    inArray(
+      tasks.id,
+      rows.map((r) => r.task.id),
+    );
   const counts = subtaskCounts(db, scope);
   const deps = dependencyState(db, scope);
   const open = openQuestionCounts(db, scope);
   const labelMap = labelsByTask(db, scope);
-  const actual = actualByTask(db, scope, rows.map((r) => r.task));
+  const actual = actualByTask(
+    db,
+    scope,
+    rows.map((r) => r.task),
+  );
   const criteria = criteriaCountsByTask(db, scope);
   const fieldMap = fieldValuesByTask(db, scope, opts.fields ?? 'list');
   const children = childCounts(db, scope);
@@ -559,7 +610,12 @@ export function queryTaskGraph(db: Db, where: SQL | undefined, order: 'board' | 
     .orderBy(...listOrderBy(order))
     .all();
   if (rows.length === 0) return [];
-  const scope = where ?? inArray(tasks.id, rows.map((r) => r.id));
+  const scope =
+    where ??
+    inArray(
+      tasks.id,
+      rows.map((r) => r.id),
+    );
   const deps = dependencyState(db, scope);
   const open = openQuestionCounts(db, scope);
   return rows.map((r) => ({
@@ -586,7 +642,12 @@ export function queryTaskList<V extends TaskListView | undefined = undefined>(
   order: 'board' | 'deleted' = 'board',
   view?: V,
 ): TaskListItemOf<V>[] {
-  const items = view === 'graph' ? queryTaskGraph(db, where, order) : view === 'card' ? queryTasks(db, where, order, { view: 'card' }) : queryTasks(db, where, order);
+  const items =
+    view === 'graph'
+      ? queryTaskGraph(db, where, order)
+      : view === 'card'
+        ? queryTasks(db, where, order, { view: 'card' })
+        : queryTasks(db, where, order);
   return items as TaskListItemOf<V>[];
 }
 
@@ -599,7 +660,14 @@ export function actualOfTask(
 }
 
 /** Activity types the task-level status replay of the actual time reads (CONTRACT "Estimates and actual time"). */
-const TASK_TIME_TYPES: ActivityType[] = ['task.created', 'task.status_changed', 'task.claimed', 'task.released', 'task.deleted', 'task.restored'];
+const TASK_TIME_TYPES: ActivityType[] = [
+  'task.created',
+  'task.status_changed',
+  'task.claimed',
+  'task.released',
+  'task.deleted',
+  'task.restored',
+];
 
 const timeRowColumns = {
   type: activity.type,
@@ -661,8 +729,16 @@ export function subtaskActuals(db: Db, taskId: string, subs: readonly Subtask[])
           .where(
             and(
               eq(activity.taskId, taskId),
-              inArray(activity.subtaskId, unmeasured.map((s) => s.id)),
-              inArray(activity.type, ['subtask.created', 'subtask.status_changed', 'subtask.deleted', 'subtask.restored']),
+              inArray(
+                activity.subtaskId,
+                unmeasured.map((s) => s.id),
+              ),
+              inArray(activity.type, [
+                'subtask.created',
+                'subtask.status_changed',
+                'subtask.deleted',
+                'subtask.restored',
+              ]),
             ),
           )
           .orderBy(asc(activity.createdAt), asc(sql`${activity}.rowid`))
@@ -681,7 +757,12 @@ const answeredByUsers = alias(users, 'answered_by_users');
 
 export function queryQuestions(db: Db, where: SQL | undefined, limit?: number): Question[] {
   const q = db
-    .select({ question: questions, askedByName: agents.name, toUserName: toUsers.name, answeredByUserName: answeredByUsers.name })
+    .select({
+      question: questions,
+      askedByName: agents.name,
+      toUserName: toUsers.name,
+      answeredByUserName: answeredByUsers.name,
+    })
     .from(questions)
     .leftJoin(agents, eq(agents.id, questions.askedByAgentId))
     .leftJoin(toUsers, eq(toUsers.id, questions.toUserId))
@@ -790,7 +871,8 @@ export function projectRelations(db: Db, projectId: string): TaskRelationEdge[] 
 export function ancestorsOf(db: Db, taskId: string): TaskRef[] {
   const chain: TaskRef[] = [];
   const seen = new Set([taskId]);
-  let parentId = db.select({ parentId: tasks.parentId }).from(tasks).where(eq(tasks.id, taskId)).get()?.parentId ?? null;
+  let parentId =
+    db.select({ parentId: tasks.parentId }).from(tasks).where(eq(tasks.id, taskId)).get()?.parentId ?? null;
   while (parentId && !seen.has(parentId) && chain.length < MAX_TASK_DEPTH) {
     seen.add(parentId);
     const row = db
@@ -861,7 +943,12 @@ export function assertReady(db: Db, task: Pick<Task, 'id'>, actor: Actor): void 
 }
 
 /** Live tasks of a project (optionally only `statuses`); archived tasks only with `includeArchived`. */
-export function tasksInProject(db: Db, projectId: string, statuses?: Status[], includeArchived = false): TaskWithCounts[] {
+export function tasksInProject(
+  db: Db,
+  projectId: string,
+  statuses?: Status[],
+  includeArchived = false,
+): TaskWithCounts[] {
   return queryTasks(
     db,
     and(
@@ -900,7 +987,12 @@ export function projectCounts(db: Db, projectId: string): ProjectCounts {
     .groupBy(tasks.status)
     .all();
   for (const r of rows) byStatus[r.status as keyof typeof byStatus] = r.n;
-  const trashTasks = db.select({ n: count() }).from(tasks).where(and(eq(tasks.projectId, projectId), isNotNull(tasks.deletedAt))).get()?.n ?? 0;
+  const trashTasks =
+    db
+      .select({ n: count() })
+      .from(tasks)
+      .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.deletedAt)))
+      .get()?.n ?? 0;
   const trashSubtasks =
     db
       .select({ n: count() })
@@ -909,7 +1001,11 @@ export function projectCounts(db: Db, projectId: string): ProjectCounts {
       .where(and(eq(tasks.projectId, projectId), liveTask, isNotNull(subtasks.deletedAt)))
       .get()?.n ?? 0;
   const archived =
-    db.select({ n: count() }).from(tasks).where(and(eq(tasks.projectId, projectId), isNotNull(tasks.archivedAt), liveTask)).get()?.n ?? 0;
+    db
+      .select({ n: count() })
+      .from(tasks)
+      .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.archivedAt), liveTask))
+      .get()?.n ?? 0;
   return { trash: { tasks: trashTasks, subtasks: trashSubtasks }, archived, byStatus };
 }
 
@@ -987,7 +1083,11 @@ export function dueMatch(due: DueFilter, today: string = utcDay()): SQL {
  * unknown field id matches nothing, an expression the field's type does not take is an InvalidInputError (400).
  * Values are bound parameters.
  */
-export function taskFilterWhere(projectId: string, filter: TaskFilter = {}, fieldDefs: readonly CustomField[] = []): SQL {
+export function taskFilterWhere(
+  projectId: string,
+  filter: TaskFilter = {},
+  fieldDefs: readonly CustomField[] = [],
+): SQL {
   const terms = (filter.q ?? '').split(/\s+/).filter(Boolean).slice(0, TASK_FILTER_MAX_TERMS);
   return and(
     eq(tasks.projectId, projectId),
@@ -1195,7 +1295,15 @@ export function queryTaskPage<V extends TaskListView | undefined = undefined>(
         )
       : null;
   if (page.length === 0) return { items: [], nextCursor, total };
-  const rows: Array<TaskListItemOf<V>> = queryTaskList(db, inArray(tasks.id, page.map((k) => k.id)), 'board', opts.view);
+  const rows: Array<TaskListItemOf<V>> = queryTaskList(
+    db,
+    inArray(
+      tasks.id,
+      page.map((k) => k.id),
+    ),
+    'board',
+    opts.view,
+  );
   const byId = new Map(rows.map((t) => [t.id, t]));
   return { items: page.flatMap((k) => byId.get(k.id) ?? []), nextCursor, total };
 }
@@ -1230,7 +1338,17 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
   const scope = and(eq(tasks.projectId, projectId), liveTask, includeArchived ? undefined : isNull(tasks.archivedAt))!;
   const labelsOf = labelsByTask(db, scope);
   const fieldsOf = fieldValuesByTask(db, scope, 'group') as Map<string, Record<string, string | boolean>>;
-  const counts = { all: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0, orphaned: 0, needsInput: 0, archived: 0 };
+  const counts = {
+    all: 0,
+    todo: 0,
+    in_progress: 0,
+    in_review: 0,
+    blocked: 0,
+    done: 0,
+    orphaned: 0,
+    needsInput: 0,
+    archived: 0,
+  };
   for (const r of rows) {
     counts.all += 1;
     counts[r.status] += 1;
@@ -1239,20 +1357,22 @@ export function taskIndexOf(db: Db, projectId: string, includeArchived = false):
     if (r.archivedAt) counts.archived += 1;
   }
   return {
-    tasks: rows.map(({ id, key, title, status, archivedAt, priority, assignedAgentId, parentId, milestoneId, sprintId }) => ({
-      id,
-      key,
-      title,
-      status,
-      archivedAt,
-      priority,
-      assignedAgentId,
-      parentId: parentId ?? null,
-      milestoneId: milestoneId ?? null,
-      sprintId: sprintId ?? null,
-      labelIds: (labelsOf.get(id) ?? []).map((l) => l.id),
-      fields: fieldsOf.get(id) ?? {},
-    })),
+    tasks: rows.map(
+      ({ id, key, title, status, archivedAt, priority, assignedAgentId, parentId, milestoneId, sprintId }) => ({
+        id,
+        key,
+        title,
+        status,
+        archivedAt,
+        priority,
+        assignedAgentId,
+        parentId: parentId ?? null,
+        milestoneId: milestoneId ?? null,
+        sprintId: sprintId ?? null,
+        labelIds: (labelsOf.get(id) ?? []).map((l) => l.id),
+        fields: fieldsOf.get(id) ?? {},
+      }),
+    ),
     counts,
   };
 }
@@ -1272,14 +1392,22 @@ export function effortTotals(
   subs: readonly Pick<Subtask, 'effort'>[],
   prices: Readonly<ModelPrices> = getModelPrices().prices,
 ): EffortTotals | null {
-  const totals: EffortTotals = { seconds: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, measured: 0, withTokens: 0 };
+  const totals: EffortTotals = {
+    seconds: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    measured: 0,
+    withTokens: 0,
+  };
   let cost = 0;
   let priced = 0;
   for (const { effort } of subs) {
     if (!effort) continue;
     totals.measured++;
     totals.seconds += effort.seconds;
-    const hasTokens = effort.inputTokens !== undefined || effort.outputTokens !== undefined || effort.cacheReadTokens !== undefined;
+    const hasTokens =
+      effort.inputTokens !== undefined || effort.outputTokens !== undefined || effort.cacheReadTokens !== undefined;
     if (!hasTokens) continue;
     totals.withTokens++;
     totals.inputTokens += effort.inputTokens ?? 0;
@@ -1429,7 +1557,9 @@ export function upsertCommitMeta(
         .where(and(eq(commitMeta.projectId, projectId), eq(commitMeta.sha, sha)))
         .run();
     } else {
-      db.insert(commitMeta).values({ projectId, sha, ...next, source, fetchedAt: now }).run();
+      db.insert(commitMeta)
+        .values({ projectId, sha, ...next, source, fetchedAt: now })
+        .run();
     }
     changed.push(sha);
   }

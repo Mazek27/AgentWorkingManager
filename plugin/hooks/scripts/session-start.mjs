@@ -4,36 +4,38 @@
 // the project gates line, a warning on `awm init --hooks` entries with an outdated timeout, the plugin/server versions + the agent protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
 // checkout, so worktrees share it. Records the first start's versions as the baseline of the Stop hook's
 // version check (awm-update), and the project's gate settings (`gates`) for push-gate's fallback.
+
+import { inboxAdvice } from './agent-types.mjs';
 import {
   ApiError,
-  OPEN_STATUSES,
   agentCredentialOf,
   agentHeaders,
   agentLiveness,
   agentName,
   api,
-  controlLine,
-  heartbeatControl,
-  initHookTimeoutLine,
-  isStale,
   baseUrl,
+  controlLine,
   DOC_SCRIPT_PATH,
-  GATE_SCRIPT_PATH,
   debug,
   dodLines,
   emit,
   ensureRegistered,
-  findProject,
-  gatesLine,
-  inbox,
-  inReviewLine,
-  labelsLine,
   fieldsLine,
+  findProject,
+  GATE_SCRIPT_PATH,
+  gatesLine,
+  heartbeatControl,
+  inbox,
+  initHookTimeoutLine,
+  inReviewLine,
+  isStale,
+  labelsLine,
   loadState,
-  messagePreview,
   main,
+  messagePreview,
   metaFromSettled,
   normalizeControl,
+  OPEN_STATUSES,
   pluginVersion,
   priorityRank,
   projectIdentity,
@@ -48,7 +50,6 @@ import {
   templatesLine,
   versionsLine,
 } from './lib.mjs';
-import { inboxAdvice } from './agent-types.mjs';
 import { autoClaimLine, inboxDigestMin, loadSettings, pickAutoClaimTask, settingsWarnings } from './settings.mjs';
 
 const MAX_TASKS = 15;
@@ -85,13 +86,15 @@ function notesLines(notes) {
  */
 function decisionsLines(decisions) {
   if (!decisions || typeof decisions.text !== 'string' || decisions.text.trim() === '') return [];
-  const lines = [`Accepted decisions (${decisions.count}; follow them, propose changes with propose_decision):`, decisions.text];
+  const lines = [
+    `Accepted decisions (${decisions.count}; follow them, propose changes with propose_decision):`,
+    decisions.text,
+  ];
   if (decisions.truncated === true) lines.push('… (more: list_decisions)');
   return lines;
 }
 
 const STATUS_ORDER = { in_progress: 0, blocked: 1, todo: 2 };
-
 
 /** `agentId` = the session's agent after registration; `onBoard` = the registered line already names it. */
 function resumeLine(state, agentId, onBoard) {
@@ -100,7 +103,8 @@ function resumeLine(state, agentId, onBoard) {
     const agent = agentId ? ` as agent ${agentCredentialOf(agentId)}` : '';
     return `You were working on task #${state.taskId}${title}${agent} — continue from there (reuse that agentId).`;
   }
-  if (agentId && !onBoard) return `You are already registered as agent ${agentCredentialOf(agentId)} — reuse that agentId.`;
+  if (agentId && !onBoard)
+    return `You are already registered as agent ${agentCredentialOf(agentId)} — reuse that agentId.`;
   return '';
 }
 
@@ -126,7 +130,8 @@ const heldByOther = (t, myAgentId) => {
 
 /** Open tasks this agent could start now: todo/in_progress, ready, not held by a live other agent. */
 const readyCount = (open, myAgentId) =>
-  open.filter((t) => (t.status === 'todo' || t.status === 'in_progress') && !notReady(t) && !heldByOther(t, myAgentId)).length;
+  open.filter((t) => (t.status === 'todo' || t.status === 'in_progress') && !notReady(t) && !heldByOther(t, myAgentId))
+    .length;
 
 /**
  * `- [status] [p0] title (done/total subtasks) #id` (the priority mark only for `p0` urgent / `p1` high tasks),
@@ -139,7 +144,10 @@ function taskLine(t, myAgentId) {
   const counts = c && c.total > 0 ? ` (${c.done}/${c.total} subtasks)` : '';
   const a = t.assignedAgent;
   const held = heldByOther(t, myAgentId) ? ` (held by ${a.name})` : '';
-  const orphan = orphaned(t) && (!a || a.id !== myAgentId) ? ' (orphaned: its agent stopped responding; claim_task to take over)' : '';
+  const orphan =
+    orphaned(t) && (!a || a.id !== myAgentId)
+      ? ' (orphaned: its agent stopped responding; claim_task to take over)'
+      : '';
   const deps = Array.isArray(t.blockedBy) ? t.blockedBy : [];
   const waiting = notReady(t) && deps.length > 0 ? ` waiting on ${deps.map((id) => `#${id}`).join(', ')}` : '';
   const input = t.openQuestions > 0 ? ` [needs input: ${t.openQuestions}]` : '';
@@ -156,7 +164,11 @@ await main(async (input) => {
   const identity = projectIdentity(cwd);
 
   // The heartbeat (resume after idle) settles before the task list is read, so our own tasks are not orphaned.
-  const [projectsRes, metaRes, liveRes] = await Promise.allSettled([api('/api/projects'), api('/api/meta'), agentLiveness(state.agentId)]);
+  const [projectsRes, metaRes, liveRes] = await Promise.allSettled([
+    api('/api/projects'),
+    api('/api/meta'),
+    agentLiveness(state.agentId),
+  ]);
   if (projectsRes.status === 'rejected') {
     const needsToken = projectsRes.reason instanceof ApiError && projectsRes.reason.status === 401;
     emit({
@@ -178,7 +190,9 @@ await main(async (input) => {
   const reg = await ensureRegistered(input, state, { projects, liveness: liveRes.value });
   const result = reg.status === 'registered' ? reg.result : null;
   const agentId = reg.agentId;
-  const onBoard = Boolean(agentId) && (reg.status === 'registered' || (reg.status === 'kept' && (reg.adopted || liveRes.value === 'live')));
+  const onBoard =
+    Boolean(agentId) &&
+    (reg.status === 'registered' || (reg.status === 'kept' && (reg.adopted || liveRes.value === 'live')));
   const project = result
     ? {
         ...(projects.find((p) => p.id === result.projectId) || {}),
@@ -200,7 +214,8 @@ await main(async (input) => {
   const control = result ? normalizeControl(result) : heartbeatControl(agentId);
   if (agentId && control !== undefined) rememberControl(input.session_id, agentId, control);
   if (control) lines.push(controlLine(control));
-  if (result && result.protocolNotice) lines.push(`Protocol notice (relay it to the user once): ${result.protocolNotice}`);
+  if (result && result.protocolNotice)
+    lines.push(`Protocol notice (relay it to the user once): ${result.protocolNotice}`);
   let templates = '';
   let labels = '';
   let fields = '';
@@ -246,7 +261,10 @@ await main(async (input) => {
     ready = readyCount(open, agentId);
     // A checkout whose folder name differs from the board project (found by its origin remote): say so.
     const viaOrigin =
-      !identity.fromSettings && identity.repoUrl && identity.name && String(project.name || '').toLowerCase() !== identity.name.toLowerCase()
+      !identity.fromSettings &&
+      identity.repoUrl &&
+      identity.name &&
+      String(project.name || '').toLowerCase() !== identity.name.toLowerCase()
         ? ` (matched by origin remote; folder "${identity.name}")`
         : '';
     lines[0] += ` — project "${project.name}" (projectId ${project.id})${viaOrigin}`;
@@ -274,7 +292,16 @@ await main(async (input) => {
           // The open-task list above was printed before the claim: re-render the claimed task as ours.
           const idx = lines.indexOf(taskLine(t, agentId));
           if (idx >= 0) {
-            lines[idx] = taskLine({ ...t, status: 'in_progress', assignedAgentId: agentId, assignedAgent: { id: agentId, name: '', lastSeenAt: new Date().toISOString() }, orphaned: false }, agentId);
+            lines[idx] = taskLine(
+              {
+                ...t,
+                status: 'in_progress',
+                assignedAgentId: agentId,
+                assignedAgent: { id: agentId, name: '', lastSeenAt: new Date().toISOString() },
+                orphaned: false,
+              },
+              agentId,
+            );
           }
           lines.push(autoClaimLine(t));
         } catch (err) {
@@ -294,7 +321,8 @@ await main(async (input) => {
   const resume = resumeLine(state, agentId, onBoard);
   if (resume) lines.push(resume);
   if (result) {
-    if (result.unreadMessages > 0) lines.push(`Inbox: ${result.unreadMessages} unread AWM message(s) — ${inboxHint(result.unreadMessages)}.`);
+    if (result.unreadMessages > 0)
+      lines.push(`Inbox: ${result.unreadMessages} unread AWM message(s) — ${inboxHint(result.unreadMessages)}.`);
   } else if (agentId) {
     const box = await inbox(agentId).catch(() => null);
     if (box && box.unread > 0) {
@@ -310,7 +338,11 @@ await main(async (input) => {
   // Baseline for the Stop hook's version check after a finished task (awm-update): the first start wins.
   if (input.session_id && !state.versionBaseline) {
     saveState(input.session_id, {
-      versionBaseline: { pluginVersion: running, serverVersion: meta ? meta.serverVersion : '', serverProtocol: meta ? meta.protocolVersion : null },
+      versionBaseline: {
+        pluginVersion: running,
+        serverVersion: meta ? meta.serverVersion : '',
+        serverProtocol: meta ? meta.protocolVersion : null,
+      },
     });
   }
   if (templates) lines.push(templates);
@@ -323,7 +355,8 @@ await main(async (input) => {
   const initTimeouts = initHookTimeoutLine(cwd);
   if (initTimeouts) lines.push(initTimeouts);
   const settingsWarn = settingsWarnings(cwd);
-  if (settingsWarn.length > 0) lines.push(`AWM: .claude/awm.json has invalid values (defaults used): ${settingsWarn.join('; ')}.`);
+  if (settingsWarn.length > 0)
+    lines.push(`AWM: .claude/awm.json has invalid values (defaults used): ${settingsWarn.join('; ')}.`);
   lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));
 
   // User-visible one-liner; neutral (no "registered") when the server could not register the agent.

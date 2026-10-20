@@ -1,17 +1,23 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  type Effort,
   METRICS_UI_AGENT_NAME,
+  type ServerEvent,
   TIMELINE_MAX_ROWS,
   TIMELINE_SESSION_SEGMENTS_MAX,
   TimelineSchema,
-  type Effort,
-  type ServerEvent,
 } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
-import { buildTimeline, type TimelineAgent, type TimelineOptions, type TimelineQuestion, type TimelineRow } from './timeline.js';
+import {
+  buildTimeline,
+  type TimelineAgent,
+  type TimelineOptions,
+  type TimelineQuestion,
+  type TimelineRow,
+} from './timeline.js';
 
 const T0 = Date.parse('2026-01-01T00:00:00.000Z');
 const MIN = 60_000;
@@ -56,7 +62,10 @@ const build = (rows: TimelineRow[], agents: TimelineAgent[] = [], over: Partial<
 
 describe('buildTimeline', () => {
   it('groups events within gap into one session', () => {
-    const t = build([row(0, 'note.added', A), row(2, 'note.added', A), row(4, 'note.added', A)], [agent('a1', 'alice', 4)]);
+    const t = build(
+      [row(0, 'note.added', A), row(2, 'note.added', A), row(4, 'note.added', A)],
+      [agent('a1', 'alice', 4)],
+    );
     expect(t.lanes).toHaveLength(1);
     expect(t.lanes[0]).toMatchObject({ name: 'alice', eventCount: 3, live: false });
     expect(t.lanes[0]!.sessions).toEqual([
@@ -82,7 +91,12 @@ describe('buildTimeline', () => {
 
   it('separate lane per agent and one for UI, ordered last', () => {
     const t = build(
-      [row(0, 'task.created', UI, { taskId: 't1' }), row(50, 'note.added', UI), row(1, 'note.added', A), row(30, 'note.added', B)],
+      [
+        row(0, 'task.created', UI, { taskId: 't1' }),
+        row(50, 'note.added', UI),
+        row(1, 'note.added', A),
+        row(30, 'note.added', B),
+      ],
       [agent('a1', 'alice', 1), agent('b1', 'bob', 30)],
     );
     expect(t.lanes.map((l) => [l.agentId, l.name])).toEqual([
@@ -204,7 +218,10 @@ describe('buildTimeline', () => {
     });
 
     it('the last segment runs to the extended end of an open session', () => {
-      const t = build([row(110, 'note.added', A, { taskId: 't1' }), row(115, 'note.added', A, { taskId: 't2' })], [agent('a1', 'alice', 119)]);
+      const t = build(
+        [row(110, 'note.added', A, { taskId: 't1' }), row(115, 'note.added', A, { taskId: 't2' })],
+        [agent('a1', 'alice', 119)],
+      );
       expect(segs(t)).toEqual([
         ['t1', at(110), at(115), 1],
         ['t2', at(115), at(120), 1],
@@ -212,7 +229,11 @@ describe('buildTimeline', () => {
     });
 
     it('are clipped to the window like the session', () => {
-      const rows = [row(-5, 'note.added', A, { taskId: 't1' }), row(-2, 'note.added', A, { taskId: 't2' }), row(3, 'note.added', A, { taskId: 't3' })];
+      const rows = [
+        row(-5, 'note.added', A, { taskId: 't1' }),
+        row(-2, 'note.added', A, { taskId: 't2' }),
+        row(3, 'note.added', A, { taskId: 't3' }),
+      ];
       const t = build(rows, [], { to: at(2) });
       // The session -5..3 is clipped to 0..2: t2 is in effect at 0, t3 starts after the window.
       expect(t.lanes[0]!.sessions[0]).toMatchObject({ start: at(0), end: at(2) });
@@ -231,7 +252,12 @@ describe('buildTimeline', () => {
   });
 
   describe('effort', () => {
-    const effort = (min: number, over: Partial<Effort> = {}): Effort => ({ seconds: 60, measuredAt: at(min), agentId: 'a1', ...over });
+    const effort = (min: number, over: Partial<Effort> = {}): Effort => ({
+      seconds: 60,
+      measuredAt: at(min),
+      agentId: 'a1',
+      ...over,
+    });
 
     it('sums the efforts measured in a session (and within the gap after it), tokens over those that have them', () => {
       const rows = [row(0, 'note.added', A), row(5, 'note.added', A), row(40, 'note.added', A)];
@@ -246,7 +272,14 @@ describe('buildTimeline', () => {
       });
       TimelineSchema.parse(t);
       const [first, second] = t.lanes[0]!.sessions;
-      expect(first!.effort).toEqual({ steps: 3, seconds: 150, inputTokens: 100, outputTokens: 55, cacheReadTokens: 1000, model: 'sonnet' });
+      expect(first!.effort).toEqual({
+        steps: 3,
+        seconds: 150,
+        inputTokens: 100,
+        outputTokens: 55,
+        cacheReadTokens: 1000,
+        model: 'sonnet',
+      });
       expect(second!.effort).toBeNull();
     });
 
@@ -296,17 +329,29 @@ describe('buildTimeline', () => {
 
     it('an open question in a window ending before now ends at the window end; no open question = not waiting', () => {
       const t = buildTimeline([], [], opts({ to: at(60) }), {
-        questions: [q('q1', { createdAt: at(50) }), q('q2', { askedByAgentId: 'b1', status: 'answered', answeredAt: at(20), updatedAt: at(20) })],
+        questions: [
+          q('q1', { createdAt: at(50) }),
+          q('q2', { askedByAgentId: 'b1', status: 'answered', answeredAt: at(20), updatedAt: at(20) }),
+        ],
       });
       TimelineSchema.parse(t);
       // Lanes for agents that only waited in the window (no activity, never seen).
       const byId = new Map(t.lanes.map((l) => [l.agentId, l]));
-      expect(byId.get('a1')).toMatchObject({ name: 'a1', waitingOnHuman: true, waiting: [{ questionId: 'q1', start: at(50), end: at(60) }] });
-      expect(byId.get('b1')).toMatchObject({ waitingOnHuman: false, waiting: [{ questionId: 'q2', start: at(10), end: at(20) }] });
+      expect(byId.get('a1')).toMatchObject({
+        name: 'a1',
+        waitingOnHuman: true,
+        waiting: [{ questionId: 'q1', start: at(50), end: at(60) }],
+      });
+      expect(byId.get('b1')).toMatchObject({
+        waitingOnHuman: false,
+        waiting: [{ questionId: 'q2', start: at(10), end: at(20) }],
+      });
     });
 
     it('an open question created after the window sets the flag without a span or a lane of its own', () => {
-      const t = buildTimeline([row(0, 'note.added', A)], [], opts({ to: at(60) }), { questions: [q('q1', { createdAt: at(90) })] });
+      const t = buildTimeline([row(0, 'note.added', A)], [], opts({ to: at(60) }), {
+        questions: [q('q1', { createdAt: at(90) })],
+      });
       expect(t.lanes).toHaveLength(1);
       expect(t.lanes[0]).toMatchObject({ waiting: [], waitingOnHuman: true });
     });
@@ -371,7 +416,14 @@ describe('timeline service', () => {
     const tl = svc.timeline.get(project.id, window(Date.now() + 1000));
     TimelineSchema.parse(tl);
     const lane = tl.lanes.find((l) => l.agentId === a.id)!;
-    expect(lane.sessions[0]!.effort).toEqual({ steps: 1, seconds: 40, inputTokens: 0, outputTokens: 40, cacheReadTokens: 0, model: 'opus' });
+    expect(lane.sessions[0]!.effort).toEqual({
+      steps: 1,
+      seconds: 40,
+      inputTokens: 0,
+      outputTokens: 40,
+      cacheReadTokens: 0,
+      model: 'opus',
+    });
     expect(lane.sessions[0]!.segments!.map((s) => s.taskId)).toEqual([t.id, gone.id]);
     expect(lane.waiting!.map((w) => [w.questionId, w.subtaskId, w.end === null])).toEqual([
       [answered.id, null, false],
@@ -388,7 +440,8 @@ describe('timeline service', () => {
     const base = Date.now() - 60 * MIN;
     const n = TIMELINE_MAX_ROWS + 5;
     sqlite.transaction(() => {
-      for (let i = 0; i < n; i++) insert.run(`r${i}`, project.id, 'a1', 'alice', 'note.added', '{}', iso(base + i * 100));
+      for (let i = 0; i < n; i++)
+        insert.run(`r${i}`, project.id, 'a1', 'alice', 'note.added', '{}', iso(base + i * 100));
     })();
     const tl = svc.timeline.get(project.id, window());
     expect(tl.truncated).toBe(true);

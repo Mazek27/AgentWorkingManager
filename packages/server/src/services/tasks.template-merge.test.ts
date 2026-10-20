@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MAX_CRITERIA_PER_TASK } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -29,7 +29,8 @@ const setup = () => {
   return { project, actor: { agentId: agent.id } };
 };
 const textsOf = (taskId: string) => svc.tasks.mustGet(taskId).criteria.map((c) => c.text);
-const createdPayload = (taskId: string) => svc.activity.listForTask(taskId, 50).find((a) => a.type === 'task.created')?.payload;
+const createdPayload = (taskId: string) =>
+  svc.activity.listForTask(taskId, 50).find((a) => a.type === 'task.created')?.payload;
 const taskCount = () => (sqlite.prepare('SELECT COUNT(*) AS n FROM tasks').get() as { n: number }).n;
 const criteriaCount = () => (sqlite.prepare('SELECT COUNT(*) AS n FROM task_criteria').get() as { n: number }).n;
 
@@ -61,7 +62,12 @@ describe('template description, priority and estimate', () => {
       subtasks: [{ title: 'Design', estimate: 'S', model: 'opus' }, 'Ship', { title: 'Test', model: 'haiku' }],
     });
     const t = svc.tasks.create(
-      { projectId: project.id, title: 'R', template: 'rich', subtasks: [{ title: 'Own', estimate: 15, model: 'sonnet' }] },
+      {
+        projectId: project.id,
+        title: 'R',
+        template: 'rich',
+        subtasks: [{ title: 'Own', estimate: 15, model: 'sonnet' }],
+      },
       actor,
     );
     expect(t.subtasks.map(({ title, estimate, model }) => ({ title, estimate, model }))).toEqual([
@@ -86,7 +92,10 @@ describe('template description, priority and estimate', () => {
 describe('template criteria', () => {
   it('appends the template criteria after the explicit ones, unticked; criteriaCount counts both', () => {
     const { project, actor } = setup();
-    const t = svc.tasks.create({ projectId: project.id, title: 'C', template: 'bug', criteria: ['Works on mobile'] }, actor);
+    const t = svc.tasks.create(
+      { projectId: project.id, title: 'C', template: 'bug', criteria: ['Works on mobile'] },
+      actor,
+    );
     expect(t.criteria.map((c) => [c.text, c.done, c.position])).toEqual([
       ['Works on mobile', false, 1],
       ['Regression test added', false, 2],
@@ -111,7 +120,8 @@ describe('template criteria', () => {
     const { project, actor } = setup();
     const before = { tasks: taskCount(), criteria: criteriaCount() };
     const many = Array.from({ length: MAX_CRITERIA_PER_TASK - 1 }, (_, i) => `c${i}`);
-    const create = () => svc.tasks.create({ projectId: project.id, title: 'F', template: 'bug', criteria: many }, actor);
+    const create = () =>
+      svc.tasks.create({ projectId: project.id, title: 'F', template: 'bug', criteria: many }, actor);
     expect(create).toThrow(ConflictError);
     expect(create).toThrow(`Too many acceptance criteria (max ${MAX_CRITERIA_PER_TASK}) including the template's`);
     expect({ tasks: taskCount(), criteria: criteriaCount() }).toEqual(before);
@@ -127,15 +137,20 @@ describe('template criteria', () => {
     const { project, actor } = setup();
     svc.projects.update(project.id, { requireCriteria: true });
     const before = taskCount();
-    expect(() => svc.tasks.create({ projectId: project.id, title: 'H', template: 'bug', status: 'done' }, actor)).toThrow(
-      /requires acceptance criteria: 2\/2 not ticked/,
-    );
     expect(() =>
-      svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'I', template: 'bug', status: 'in_review' }] }, actor),
+      svc.tasks.create({ projectId: project.id, title: 'H', template: 'bug', status: 'done' }, actor),
+    ).toThrow(/requires acceptance criteria: 2\/2 not ticked/);
+    expect(() =>
+      svc.tasks.createMany(
+        { projectId: project.id, tasks: [{ title: 'I', template: 'bug', status: 'in_review' }] },
+        actor,
+      ),
     ).toThrow(ConflictError);
     expect(taskCount()).toBe(before);
     // A human (no agent actor) passes, as before.
-    expect(svc.tasks.create({ projectId: project.id, title: 'J', template: 'bug', status: 'done' }).status).toBe('done');
+    expect(svc.tasks.create({ projectId: project.id, title: 'J', template: 'bug', status: 'done' }).status).toBe(
+      'done',
+    );
   });
 });
 
@@ -173,7 +188,11 @@ describe('template merge on other create paths', () => {
     const { project, actor } = setup();
     svc.schedules.create(project.id, { name: 'Weekly', cron: '@daily', title: 'Triage', template: 'bug' }, actor);
     const run = svc.schedules.runNowByName(project.id, 'Weekly', actor);
-    expect(svc.tasks.mustGet(run.taskId)).toMatchObject({ description: '## Repro steps', priority: 'p1', estimate: 'M' });
+    expect(svc.tasks.mustGet(run.taskId)).toMatchObject({
+      description: '## Repro steps',
+      priority: 'p1',
+      estimate: 'M',
+    });
     expect(textsOf(run.taskId)).toEqual(['Regression test added', 'Changelog updated']);
 
     svc.schedules.create(

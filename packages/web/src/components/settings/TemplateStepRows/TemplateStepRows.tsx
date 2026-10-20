@@ -1,8 +1,8 @@
-import { TEMPLATE_STEPS_MAX, type Estimate, type SubtaskModel, type TaskTemplate } from '@awm/shared';
+import { type Estimate, type SubtaskModel, type TaskTemplate, TEMPLATE_STEPS_MAX } from '@awm/shared';
+import { SubtaskModelSelect } from '@/components/task/SubtaskRow/SubtaskModelSelect';
+import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { EstimateSelect } from '@/components/tasks/EstimateSelect';
-import { SubtaskModelSelect } from '@/components/task/SubtaskRow/SubtaskModelSelect';
 
 export interface StepRow {
   title: string;
@@ -11,9 +11,12 @@ export interface StepRow {
 }
 
 /** The editable rows of a template: `template.steps`, else (server without steps) the plain `subtasks` titles. */
-export function stepRowsOf(template: (Pick<TaskTemplate, 'subtasks'> & Partial<Pick<TaskTemplate, 'steps'>>) | null): StepRow[] {
+export function stepRowsOf(
+  template: (Pick<TaskTemplate, 'subtasks'> & Partial<Pick<TaskTemplate, 'steps'>>) | null,
+): StepRow[] {
   if (!template) return [];
-  if (template.steps) return template.steps.map((s) => ({ title: s.title, estimate: s.estimate ?? null, model: s.model ?? null }));
+  if (template.steps)
+    return template.steps.map((s) => ({ title: s.title, estimate: s.estimate ?? null, model: s.model ?? null }));
   return template.subtasks.map((title) => ({ title, estimate: null, model: null }));
 }
 

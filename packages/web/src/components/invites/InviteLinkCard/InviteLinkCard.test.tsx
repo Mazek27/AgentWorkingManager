@@ -17,7 +17,15 @@ describe('InviteLinkCard', () => {
   });
 
   it('shows why the e-mail failed', () => {
-    const html = renderStatic(<InviteLinkCard url="http://x/invite/abc" emailed={false} emailError="Invalid email address" email="a@b.co" onDismiss={() => {}} />);
+    const html = renderStatic(
+      <InviteLinkCard
+        url="http://x/invite/abc"
+        emailed={false}
+        emailError="Invalid email address"
+        email="a@b.co"
+        onDismiss={() => {}}
+      />,
+    );
     expect(html).toContain('E-mail failed: Invalid email address');
     expect(html).not.toContain('Sent to');
   });

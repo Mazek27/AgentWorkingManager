@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
 import type { Project } from '@awm/shared';
 import { DEFAULT_PROJECT_GATES } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { AgentCleanupSection, parseIdleMinutes } from './AgentCleanupSection';
 
@@ -29,7 +29,9 @@ const tag = (html: string, id: string) => new RegExp(`<input[^>]*id="${id}"[^>]*
 
 describe('AgentCleanupSection', () => {
   it('is the #agents section; when off the minutes and task-done controls are disabled', () => {
-    const html = renderStatic(<AgentCleanupSection project={project({ enabled: false, idleMinutes: 45, onTaskDone: true })} />);
+    const html = renderStatic(
+      <AgentCleanupSection project={project({ enabled: false, idleMinutes: 45, onTaskDone: true })} />,
+    );
     expect(html).toContain('id="agents"');
     expect(html).toContain('Automatically clean up the agent list');
     expect(tag(html, 'ac-enabled')).not.toContain('checked=""');
@@ -40,7 +42,9 @@ describe('AgentCleanupSection', () => {
   });
 
   it('enabled: controls are editable and reflect the project settings', () => {
-    const html = renderStatic(<AgentCleanupSection project={project({ enabled: true, idleMinutes: 30, onTaskDone: false })} />);
+    const html = renderStatic(
+      <AgentCleanupSection project={project({ enabled: true, idleMinutes: 30, onTaskDone: false })} />,
+    );
     expect(tag(html, 'ac-enabled')).toContain('checked=""');
     expect(tag(html, 'ac-minutes')).not.toContain('disabled=""');
     expect(tag(html, 'ac-minutes')).toContain('min="1"');

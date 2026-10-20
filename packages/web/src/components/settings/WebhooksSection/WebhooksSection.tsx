@@ -1,9 +1,9 @@
 import type { Webhook } from '@awm/shared';
 import { useWebhooks } from '@/api/queries';
-import { countLabel } from '@/lib/format';
 import { EntityListSection } from '@/components/common/EntityListSection';
-import { WebhookRow } from '@/components/settings/WebhookRow';
 import { WebhookForm } from '@/components/settings/WebhookForm';
+import { WebhookRow } from '@/components/settings/WebhookRow';
+import { countLabel } from '@/lib/format';
 
 /**
  * "Webhooks" section of the Settings tab (CONTRACT "Webhooks"): a hairline list, one `WebhookRow` per webhook
@@ -19,7 +19,9 @@ export function WebhooksSection({ projectId }: { projectId: string }) {
       title={
         <>
           Webhooks
-          {count !== undefined && <span className="ml-2.5 font-mono text-xs font-normal text-muted">{countLabel(count, 'hook')}</span>}
+          {count !== undefined && (
+            <span className="ml-2.5 font-mono text-xs font-normal text-muted">{countLabel(count, 'hook')}</span>
+          )}
         </>
       }
       newLabel="Add webhook"

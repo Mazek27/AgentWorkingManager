@@ -40,7 +40,11 @@ describe('templatePrefill', () => {
     expect(templatePrefill(null, A, blank)).toEqual({ description: 'Desc A', priority: 'p1', estimate: 'M' });
   });
   it('switching A -> B replaces untouched fields', () => {
-    expect(templatePrefill(A, B, templateDefaults(A))).toEqual({ description: 'Desc B', priority: 'p3', estimate: 'XL' });
+    expect(templatePrefill(A, B, templateDefaults(A))).toEqual({
+      description: 'Desc B',
+      priority: 'p3',
+      estimate: 'XL',
+    });
   });
   it('keeps user-edited fields on switch', () => {
     const edited = { description: 'mine', priority: 'p0' as const, estimate: 30 };

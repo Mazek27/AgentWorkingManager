@@ -1,11 +1,19 @@
 import path from 'node:path';
+import type {
+  AgentControl,
+  ClaimTaskResult,
+  LabelWithCount,
+  ProjectWithCounts,
+  TaskDetail,
+  TaskWithCounts,
+  Worker,
+} from '@awm/shared';
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentControl, ClaimTaskResult, LabelWithCount, ProjectWithCounts, TaskDetail, TaskWithCounts, Worker } from '@awm/shared';
 import { CliError } from '../cli/client.js';
 import type { WorkerApi } from './api.js';
-import { worktreePath, type WorkerGit } from './git.js';
-import { HEARTBEAT_MS, cleanupWorktrees, runWorker, shortHostname } from './loop.js';
-import { type WorkerFlags, parseWorkerOptions } from './options.js';
+import { type WorkerGit, worktreePath } from './git.js';
+import { cleanupWorktrees, HEARTBEAT_MS, runWorker, shortHostname } from './loop.js';
+import { parseWorkerOptions, type WorkerFlags } from './options.js';
 import { installedPluginsPath, preflight, registryHasAwm } from './preflight.js';
 import type { RunTask, RunTaskResult, WorkerDeps, WorkerOptions } from './types.js';
 
@@ -22,8 +30,19 @@ const NORMAL: AgentControl = {
   stopReason: null,
   stopRequestedAt: null,
 };
-const PAUSED: AgentControl = { ...NORMAL, paused: true, pausedBy: 'Karol', pausedAt: '2026-01-01T00:00:00.000Z', pauseReason: 'lunch' };
-const STOP: AgentControl = { ...NORMAL, stopRequested: true, stopReason: 'enough', stopRequestedAt: '2026-01-01T00:00:00.000Z' };
+const PAUSED: AgentControl = {
+  ...NORMAL,
+  paused: true,
+  pausedBy: 'Karol',
+  pausedAt: '2026-01-01T00:00:00.000Z',
+  pauseReason: 'lunch',
+};
+const STOP: AgentControl = {
+  ...NORMAL,
+  stopRequested: true,
+  stopReason: 'enough',
+  stopRequestedAt: '2026-01-01T00:00:00.000Z',
+};
 
 function task(id: string, over: Partial<TaskWithCounts> = {}): TaskWithCounts {
   return {
@@ -78,7 +97,14 @@ function fake(setup: FakeSetup = {}): Fake {
   const intervals: Fake['intervals'] = [];
   let signalHandler: (sig: NodeJS.Signals) => void = () => {};
   const controls = [...(setup.controls ?? [NORMAL])];
-  const project = { id: 'P1', name: 'proj', rootPath: ROOT, rootPaths: [], reviewRequired: true, ...setup.project } as ProjectWithCounts;
+  const project = {
+    id: 'P1',
+    name: 'proj',
+    rootPath: ROOT,
+    rootPaths: [],
+    reviewRequired: true,
+    ...setup.project,
+  } as ProjectWithCounts;
   const api = {
     baseUrl: 'http://awm.test',
     token: undefined,
@@ -88,10 +114,21 @@ function fake(setup: FakeSetup = {}): Fake {
       return setup.workers ?? [];
     }),
     projects: vi.fn(async () => [project]),
-    labels: vi.fn(async () => setup.labels ?? [{ id: 'L1', projectId: 'P1', name: 'ready-for-agent', color: 'green', taskCount: 1 } as LabelWithCount]),
+    labels: vi.fn(
+      async () =>
+        setup.labels ?? [
+          { id: 'L1', projectId: 'P1', name: 'ready-for-agent', color: 'green', taskCount: 1 } as LabelWithCount,
+        ],
+    ),
     setReviewGate: vi.fn(async () => ({ ...project, reviewRequired: true })),
     register: vi.fn(async (input: { slot: number; host: string }) => {
-      return { agentId: `A${input.slot}`, agentName: `worker-${input.host}-${input.slot}`, projectId: 'P1', reviewRequired: true, labelId: 'L1' };
+      return {
+        agentId: `A${input.slot}`,
+        agentName: `worker-${input.host}-${input.slot}`,
+        projectId: 'P1',
+        reviewRequired: true,
+        labelId: 'L1',
+      };
     }),
     stopped: vi.fn(async () => undefined),
     heartbeat: vi.fn(async () => (controls.length > 1 ? controls.shift()! : controls[0]!)),
@@ -102,7 +139,9 @@ function fake(setup: FakeSetup = {}): Fake {
       throw new CliError('Task not found', 1, 404);
     }),
     claim: vi.fn(async (agentId: string, taskId: string) =>
-      setup.claim ? setup.claim(agentId, taskId) : ({ ...task(taskId), assignedAgentId: agentId, status: 'in_progress' } as unknown as ClaimTaskResult),
+      setup.claim
+        ? setup.claim(agentId, taskId)
+        : ({ ...task(taskId), assignedAgentId: agentId, status: 'in_progress' } as unknown as ClaimTaskResult),
     ),
     release: vi.fn(async (_a: string, taskId: string) => ({ ...task(taskId) }) as unknown as TaskDetail),
     addNote: vi.fn(async () => undefined),
@@ -158,7 +197,8 @@ function fake(setup: FakeSetup = {}): Fake {
     homedir: HOME,
     fs: {
       exists: () => true,
-      readText: (p) => (p === installedPluginsPath({}, HOME) ? (setup.registry === undefined ? REGISTRY : setup.registry) : null),
+      readText: (p) =>
+        p === installedPluginsPath({}, HOME) ? (setup.registry === undefined ? REGISTRY : setup.registry) : null,
     },
     onSignal: (handler) => {
       signalHandler = handler;
@@ -187,7 +227,16 @@ describe('runWorker --once', () => {
     const code = await runWorker(opts({ once: true, concurrency: '3' }), f.deps);
     expect(code).toBe(0);
     expect(f.api.register).toHaveBeenCalledTimes(1);
-    expect(f.api.register.mock.calls[0]![0]).toMatchObject({ project: 'P1', host: 'box', slot: 1, pid: 42, version: '0.1.0', label: 'ready-for-agent', rootPath: ROOT, repoUrl: 'git@github.com:o/r.git' });
+    expect(f.api.register.mock.calls[0]![0]).toMatchObject({
+      project: 'P1',
+      host: 'box',
+      slot: 1,
+      pid: 42,
+      version: '0.1.0',
+      label: 'ready-for-agent',
+      rootPath: ROOT,
+      repoUrl: 'git@github.com:o/r.git',
+    });
     expect(f.api.claim.mock.calls.map((c) => c[1])).toEqual(['t1', 't2']);
     expect(runTask).toHaveBeenCalledTimes(1);
     const [slot, claimed, ctx] = runTask.mock.calls[0]!;
@@ -211,7 +260,11 @@ describe('runWorker --once', () => {
       throw new Error('POST /api/workers/A1/runs: 409 open run exists');
     };
     expect(await runWorker(opts({ once: true }), f.deps)).toBe(1);
-    expect(f.api.release).toHaveBeenCalledWith('A1', 't1', expect.stringContaining('the run failed before it finished: POST /api/workers/A1/runs'));
+    expect(f.api.release).toHaveBeenCalledWith(
+      'A1',
+      't1',
+      expect.stringContaining('the run failed before it finished: POST /api/workers/A1/runs'),
+    );
     expect(f.api.stopped).toHaveBeenCalledWith('A1', '--once: failed');
   });
 
@@ -243,7 +296,10 @@ describe('runWorker control', () => {
   });
 
   it('on a stop request releases what the slot holds, acknowledges and exits', async () => {
-    const f = fake({ controls: [STOP], tasks: [task('held', { assignedAgentId: 'A1', status: 'in_progress' }), task('free')] });
+    const f = fake({
+      controls: [STOP],
+      tasks: [task('held', { assignedAgentId: 'A1', status: 'in_progress' }), task('free')],
+    });
     const runTask = vi.fn<RunTask>();
     f.deps.runTask = runTask;
     expect(await runWorker(opts(), f.deps)).toBe(0);
@@ -296,7 +352,10 @@ describe('runWorker control', () => {
 
 describe('runWorker --dry-run', () => {
   it('prints the candidates of this host and writes nothing', async () => {
-    const workers = [{ host: 'box', agent: { id: 'A1' } }, { host: 'other', agent: { id: 'B1' } }] as unknown as Worker[];
+    const workers = [
+      { host: 'box', agent: { id: 'A1' } },
+      { host: 'other', agent: { id: 'B1' } },
+    ] as unknown as Worker[];
     const f = fake({
       workers,
       project: { reviewRequired: false },
@@ -355,7 +414,10 @@ describe('preflight', () => {
   it('collects the local problems into one message', async () => {
     const f = fake({
       git: { remoteHasBranch: async () => false },
-      exec: (cmd) => (cmd === 'claude' ? { code: null, stderr: 'spawn claude ENOENT' } : { code: 1, stderr: 'You are not logged into any GitHub hosts.' }),
+      exec: (cmd) =>
+        cmd === 'claude'
+          ? { code: null, stderr: 'spawn claude ENOENT' }
+          : { code: 1, stderr: 'You are not logged into any GitHub hosts.' },
       registry: null,
     });
     const msg = await failure(run(f));
@@ -386,7 +448,11 @@ describe('preflight', () => {
       Object.assign(f.deps.env, { ANTHROPIC_API_KEY: 'k' });
       const res = await run(f, sb);
       expect(res.ghToken).toBe('tok');
-      expect(calls).toEqual([['docker', 'version'], ['docker', 'image', 'inspect', 'awm-worker:local'], ['gh', 'auth', 'token']]);
+      expect(calls).toEqual([
+        ['docker', 'version'],
+        ['docker', 'image', 'inspect', 'awm-worker:local'],
+        ['gh', 'auth', 'token'],
+      ]);
     });
 
     it('takes GH_TOKEN from the environment without calling gh', async () => {
@@ -399,7 +465,12 @@ describe('preflight', () => {
     });
 
     it('collects docker, image, Claude credential and GitHub token problems', async () => {
-      const f = fake({ exec: (cmd) => ({ code: cmd === 'gh' ? 1 : 1, stderr: cmd === 'docker' ? 'Cannot connect to the Docker daemon' : 'nope' }) });
+      const f = fake({
+        exec: (cmd) => ({
+          code: cmd === 'gh' ? 1 : 1,
+          stderr: cmd === 'docker' ? 'Cannot connect to the Docker daemon' : 'nope',
+        }),
+      });
       const msg = await failure(run(f, sb));
       expect(msg).toMatch(/"docker version" failed: Cannot connect to the Docker daemon/);
       expect(msg).toMatch(/needs a Claude credential.*claude setup-token/);
@@ -408,15 +479,21 @@ describe('preflight', () => {
     });
 
     it('names the build command when the image is missing', async () => {
-      const f = dockerFake({ exec: (cmd, args) => (cmd === 'docker' && args[0] === 'image' ? { code: 1 } : { code: 0, stdout: 'tok' }) });
-      expect(await failure(run(f, sb))).toMatch(/image awm-worker:local not found.*docker build -f deploy\/Dockerfile\.worker -t awm-worker:local deploy/);
+      const f = dockerFake({
+        exec: (cmd, args) => (cmd === 'docker' && args[0] === 'image' ? { code: 1 } : { code: 0, stdout: 'tok' }),
+      });
+      expect(await failure(run(f, sb))).toMatch(
+        /image awm-worker:local not found.*docker build -f deploy\/Dockerfile\.worker -t awm-worker:local deploy/,
+      );
     });
 
     it('needs no GitHub token with --pr none and checks --sandbox-image / --docker-bin', async () => {
       const calls: string[][] = [];
       const f = fake({ exec: (cmd, args) => (calls.push([cmd, ...args]), cmd === 'gh' ? { code: 1 } : { code: 0 }) });
       Object.assign(f.deps.env, { ANTHROPIC_API_KEY: 'k' });
-      expect((await run(f, { sandbox: 'docker', pr: 'none', sandboxImage: 'my/img', dockerBin: 'podman' })).ghToken).toBeUndefined();
+      expect(
+        (await run(f, { sandbox: 'docker', pr: 'none', sandboxImage: 'my/img', dockerBin: 'podman' })).ghToken,
+      ).toBeUndefined();
       expect(calls[0]).toEqual(['podman', 'version']);
       expect(calls[1]).toEqual(['podman', 'image', 'inspect', 'my/img']);
     });
@@ -425,7 +502,10 @@ describe('preflight', () => {
       const f = dockerFake();
       const runTask = vi.fn<RunTask>(async () => ({ outcome: 'in_review' }));
       f.deps.runTask = runTask;
-      f.deps.api.claim = vi.fn(async (agentId: string, taskId: string) => ({ ...task(taskId), assignedAgentId: agentId }) as unknown as ClaimTaskResult);
+      f.deps.api.claim = vi.fn(
+        async (agentId: string, taskId: string) =>
+          ({ ...task(taskId), assignedAgentId: agentId }) as unknown as ClaimTaskResult,
+      );
       f.api.listTasks.mockResolvedValue([task('t1')]);
       expect(await runWorker(opts({ once: true, ...sb }), f.deps)).toBe(0);
       expect(runTask.mock.calls[0]![2].ghToken).toBe('ghp_from_gh');
@@ -440,7 +520,9 @@ describe('preflight', () => {
     expect(registryHasAwm(REGISTRY)).toBe(true);
     expect(registryHasAwm('{"plugins":{}}')).toBe(false);
     expect(registryHasAwm('not json')).toBe(false);
-    expect(installedPluginsPath({ CLAUDE_CONFIG_DIR: '/cfg' }, HOME)).toBe(path.join('/cfg', 'plugins', 'installed_plugins.json'));
+    expect(installedPluginsPath({ CLAUDE_CONFIG_DIR: '/cfg' }, HOME)).toBe(
+      path.join('/cfg', 'plugins', 'installed_plugins.json'),
+    );
   });
 });
 
@@ -456,7 +538,14 @@ describe('cleanupWorktrees', () => {
     };
     const f = fake({
       git: {
-        listWorktrees: async () => [{ path: ROOT, branch: 'main' }, wt('held'), wt('blocked'), wt('done'), wt('other'), wt('gone')],
+        listWorktrees: async () => [
+          { path: ROOT, branch: 'main' },
+          wt('held'),
+          wt('blocked'),
+          wt('done'),
+          wt('other'),
+          wt('gone'),
+        ],
         removeWorktree: async (_root, p) => {
           removed.push(path.basename(p));
         },
@@ -484,7 +573,10 @@ describe('cleanupWorktrees (docker sandbox)', () => {
     };
     const f = fake({
       git: {
-        listWorktrees: async () => [{ path: ROOT, branch: 'main' }, { path: worktreePath(ROOT, 'reg'), branch: 'awm/reg' }],
+        listWorktrees: async () => [
+          { path: ROOT, branch: 'main' },
+          { path: worktreePath(ROOT, 'reg'), branch: 'awm/reg' },
+        ],
         listWorkerDirs: async () => dirs,
         removeClone: async (_r, p) => {
           removedClones.push(path.basename(p));
@@ -521,21 +613,27 @@ describe('shortHostname', () => {
 describe('runWorker: slot credentials', () => {
   it('keeps an issued secret, asks for a new one when registration withheld it, and hands it to the slot', async () => {
     for (const credential of ['issued', 'withheld', 'withheld-denied'] as const) {
-      const f = fake({ tasks: [task('t1')], claim: (agentId, taskId) => ({ ...task(taskId), assignedAgentId: agentId }) as unknown as ClaimTaskResult });
+      const f = fake({
+        tasks: [task('t1')],
+        claim: (agentId, taskId) => ({ ...task(taskId), assignedAgentId: agentId }) as unknown as ClaimTaskResult,
+      });
       f.api.register.mockImplementation(async () => ({
         agentId: 'A1',
         agentName: 'worker-box-1',
         projectId: 'P1',
         reviewRequired: true,
         labelId: 'L1',
-        ...(credential === 'issued' ? { credential, agentSecret: 'S1', agentCredential: 'A1.S1' } : { credential: 'withheld' }),
+        ...(credential === 'issued'
+          ? { credential, agentSecret: 'S1', agentCredential: 'A1.S1' }
+          : { credential: 'withheld' }),
       }));
       const used: Array<[string, string]> = [];
       (f.api as WorkerApi).useAgentSecret = (agentId, secret) => {
         used.push([agentId, secret]);
       };
       (f.api as WorkerApi).rotateAgentSecret = vi.fn(async (agentId: string) => {
-        if (credential === 'withheld-denied') throw new CliError('Forbidden: only an admin can issue an agent secret', 1, 403);
+        if (credential === 'withheld-denied')
+          throw new CliError('Forbidden: only an admin can issue an agent secret', 1, 403);
         return { agentId, agentSecret: 'S2', agentCredential: `${agentId}.S2` };
       });
       const runTask = vi.fn<RunTask>(async () => ({ outcome: 'in_review' }));
@@ -552,7 +650,9 @@ describe('runWorker: slot credentials', () => {
       } else {
         expect(slot.agentSecret).toBeUndefined();
         expect(used).toEqual([]);
-        expect(f.logs.join('\n')).toContain('worker-box-1: the board withheld the agent secret and issuing a new one failed: Forbidden');
+        expect(f.logs.join('\n')).toContain(
+          'worker-box-1: the board withheld the agent secret and issuing a new one failed: Forbidden',
+        );
       }
     }
   });

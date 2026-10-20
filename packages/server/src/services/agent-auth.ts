@@ -1,6 +1,11 @@
 import type { AgentAuthMode, AgentAuthOutcome } from '@awm/shared';
 import { ForbiddenError } from '../errors.js';
-import { currentAgentRequest, presentedAgentCredentials, presentsValidSecret, type PresentedAgentCredential } from './agent-credentials.js';
+import {
+  currentAgentRequest,
+  type PresentedAgentCredential,
+  presentedAgentCredentials,
+  presentsValidSecret,
+} from './agent-credentials.js';
 import type { AgentsService } from './agents.js';
 import { currentUser } from './request-user.js';
 
@@ -31,7 +36,10 @@ export type AgentAuthService = ReturnType<typeof createAgentAuthService>;
  * nothing; `warn` and `on` count every outcome and log a non-`ok` one (rate limited); `enforce` in mode `on` throws
  * ForbiddenError for a non-`ok` outcome. Unknown agents are not verified (the callers keep their behaviour).
  */
-export function createAgentAuthService(deps: { agents: Pick<AgentsService, 'get' | 'secretHashOf'> }, config: AgentAuthConfig = {}) {
+export function createAgentAuthService(
+  deps: { agents: Pick<AgentsService, 'get' | 'secretHashOf'> },
+  config: AgentAuthConfig = {},
+) {
   const mode: AgentAuthMode = config.mode ?? 'off';
   const log = config.log ?? ((line: string) => console.warn(line));
   const clock = config.now ?? Date.now;
@@ -52,14 +60,26 @@ export function createAgentAuthService(deps: { agents: Pick<AgentsService, 'get'
     );
   };
 
-  const verify = (agentId: string, where: AgentAuthWhere, extra: PresentedAgentCredential[] = []): AgentAuthOutcome | null => {
+  const verify = (
+    agentId: string,
+    where: AgentAuthWhere,
+    extra: PresentedAgentCredential[] = [],
+  ): AgentAuthOutcome | null => {
     if (mode === 'off') return null;
     const agent = deps.agents.get(agentId);
     if (!agent) return null;
     const hash = deps.agents.secretHashOf(agentId);
-    const candidates = [...extra, ...presentedAgentCredentials()].filter((c) => c.agentId === undefined || c.agentId === agentId);
+    const candidates = [...extra, ...presentedAgentCredentials()].filter(
+      (c) => c.agentId === undefined || c.agentId === agentId,
+    );
     const outcome: AgentAuthOutcome =
-      hash === null ? 'legacy' : candidates.length === 0 ? 'missing' : presentsValidSecret(candidates, agentId, hash) ? 'ok' : 'mismatch';
+      hash === null
+        ? 'legacy'
+        : candidates.length === 0
+          ? 'missing'
+          : presentsValidSecret(candidates, agentId, hash)
+            ? 'ok'
+            : 'mismatch';
     for (const l of listeners) l(outcome);
     if (outcome !== 'ok') audit(agentId, agent.name, outcome, where);
     return outcome;

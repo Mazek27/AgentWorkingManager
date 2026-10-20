@@ -28,12 +28,15 @@ export function clipEscaped(raw: string, escape: (text: string) => string, max: 
   }
 }
 
-const str = (data: Record<string, unknown>, key: string): string | null => (typeof data[key] === 'string' ? (data[key] as string) : null);
+const str = (data: Record<string, unknown>, key: string): string | null =>
+  typeof data[key] === 'string' ? (data[key] as string) : null;
 
 /** Names of the mentions of a `comment.mentioned` payload (`@a, @b`). */
 function mentionNames(d: Record<string, unknown>): string {
   const names = Array.isArray(d.mentions)
-    ? d.mentions.flatMap((m: unknown) => (m && typeof (m as { name?: unknown }).name === 'string' ? [`@${(m as { name: string }).name}`] : []))
+    ? d.mentions.flatMap((m: unknown) =>
+        m && typeof (m as { name?: unknown }).name === 'string' ? [`@${(m as { name: string }).name}`] : [],
+      )
     : [];
   return names.length ? names.join(', ') : 'someone';
 }
@@ -151,7 +154,12 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'decision.accepted':
     case 'decision.rejected':
     case 'decision.updated': {
-      const verb = { 'decision.proposed': 'proposed', 'decision.accepted': 'accepted', 'decision.rejected': 'rejected', 'decision.updated': 'updated' }[env.event];
+      const verb = {
+        'decision.proposed': 'proposed',
+        'decision.accepted': 'accepted',
+        'decision.rejected': 'rejected',
+        'decision.updated': 'updated',
+      }[env.event];
       what = `${verb} decision ADR-${typeof d.number === 'number' ? d.number : '?'} "${str(d, 'title') ?? '?'}"`;
       break;
     }
@@ -233,7 +241,8 @@ function dueText(env: WebhookEnvelope, d: Record<string, unknown>): string {
  */
 function reviewRecordedText(d: Record<string, unknown>, on: string): string {
   const confirmed = typeof d.confirmed === 'number' ? d.confirmed : null;
-  const result = d.verdict === 'fail' ? `review failed${confirmed !== null ? ` (${confirmed} confirmed)` : ''}` : 'review passed';
+  const result =
+    d.verdict === 'fail' ? `review failed${confirmed !== null ? ` (${confirmed} confirmed)` : ''}` : 'review passed';
   const sha = str(d, 'sha');
   const how = [str(d, 'focus'), str(d, 'model')].filter(Boolean).join(', ');
   return `${result} on${on}${sha ? ` at ${sha}` : ''}${how ? ` (${how})` : ''}`;
@@ -257,11 +266,14 @@ function gateCheckedText(d: Record<string, unknown>, on: string): string {
  */
 function relationsText(d: Record<string, unknown>, target: string): string {
   const list = (key: string) =>
-    Array.isArray(d[key]) ? (d[key] as unknown[]).filter((c): c is Record<string, unknown> => !!c && typeof c === 'object') : [];
+    Array.isArray(d[key])
+      ? (d[key] as unknown[]).filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+      : [];
   const added = list('added');
   const removed = list('removed');
   const subject = target || 'a task';
-  if (added.length + removed.length !== 1) return `changed the relations of ${subject} (+${added.length}, -${removed.length})`;
+  if (added.length + removed.length !== 1)
+    return `changed the relations of ${subject} (+${added.length}, -${removed.length})`;
   const change = added[0] ?? removed[0]!;
   const other = `"${str(change, 'title') ?? '?'}"`;
   if (removed.length === 1) return `removed the relation between ${subject} and ${other}`;
@@ -278,7 +290,11 @@ function relationsText(d: Record<string, unknown>, target: string): string {
 /** `Tasks: "A", "B" and 3 more` of a `project.restored` envelope; null without affected tasks. */
 function restoredDetail(d: Record<string, unknown>): string | null {
   const list = Array.isArray(d.affectedTasks) ? d.affectedTasks : [];
-  const titles = list.flatMap((t) => (t && typeof t === 'object' && typeof (t as { title?: unknown }).title === 'string' ? [`"${(t as { title: string }).title}"`] : []));
+  const titles = list.flatMap((t) =>
+    t && typeof t === 'object' && typeof (t as { title?: unknown }).title === 'string'
+      ? [`"${(t as { title: string }).title}"`]
+      : [],
+  );
   if (titles.length === 0) return null;
   const total = typeof d.affectedTasksTotal === 'number' ? d.affectedTasksTotal : titles.length;
   const more = total - titles.length;
@@ -417,7 +433,11 @@ function renderDigest(format: WebhookFormat, env: WebhookEnvelope): RenderedBody
       };
     }
     case 'ntfy': {
-      const headers: Record<string, string> = { Title: asciiHeader(`AWM: ${env.project.name} digest`), Markdown: 'yes', Tags: 'bar_chart' };
+      const headers: Record<string, string> = {
+        Title: asciiHeader(`AWM: ${env.project.name} digest`),
+        Markdown: 'yes',
+        Tags: 'bar_chart',
+      };
       if (env.url) headers.Click = env.url;
       return { contentType: 'text/plain; charset=utf-8', body: clip(markdown, NTFY_DIGEST_MAX), headers };
     }

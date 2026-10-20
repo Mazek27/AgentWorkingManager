@@ -10,7 +10,9 @@ describe('DeletedTaskBanner', () => {
   it('says how long the task has been in the trash as a RelativeTime, with Restore', () => {
     const html = renderStatic(<DeletedTaskBanner task={task('2026-10-08T10:00:00.000Z')} now={NOW} />);
     expect(html).toContain('role="status"');
-    expect(html).toMatch(/In the trash since <time dateTime="2026-10-08T10:00:00.000Z"[^>]*>2h ago<\/time>\. It is hidden from the board/);
+    expect(html).toMatch(
+      /In the trash since <time dateTime="2026-10-08T10:00:00.000Z"[^>]*>2h ago<\/time>\. It is hidden from the board/,
+    );
     expect(html).toContain('>Restore</button>');
   });
 

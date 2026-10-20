@@ -26,7 +26,9 @@ const render = (pages: Activity[][] | null, includeDeleted = false) =>
 describe('ActivityCard', () => {
   it('renders the activity timeline inside a card under the Activity heading', () => {
     const html = render([[entry(0)]]);
-    expect(html).toMatch(/<section class="[^"]*rounded-card[^"]*px-4 py-3" aria-labelledby="task-activity-heading"><h2 id="task-activity-heading" class="mb-1 text-sm font-semibold">Activity<\/h2><ol class="flex flex-col">/);
+    expect(html).toMatch(
+      /<section class="[^"]*rounded-card[^"]*px-4 py-3" aria-labelledby="task-activity-heading"><h2 id="task-activity-heading" class="mb-1 text-sm font-semibold">Activity<\/h2><ol class="flex flex-col">/,
+    );
     expect(html).toContain('line-clamp-2');
     expect(html).toContain('<strong class="font-medium">worktree-ui</strong> claimed the task');
     // Task-level feed: entries do not link to their task.

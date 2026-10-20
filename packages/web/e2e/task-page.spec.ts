@@ -11,6 +11,8 @@ test('adding a note on the task page renders it and stores it', async ({ page, s
 
   await expect(page.getByText(text, { exact: true })).toBeVisible();
   await expect
-    .poll(async () => (await server.api<{ noteEntries: { body: string }[] }>(`/api/tasks/${task.id}`)).noteEntries.map((n) => n.body))
+    .poll(async () =>
+      (await server.api<{ noteEntries: { body: string }[] }>(`/api/tasks/${task.id}`)).noteEntries.map((n) => n.body),
+    )
     .toContain(text);
 });

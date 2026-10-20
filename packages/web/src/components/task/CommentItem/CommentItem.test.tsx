@@ -18,12 +18,19 @@ const base: Comment = {
   mentions: [],
 };
 const user = (id: string, role: 'admin' | 'member' | 'viewer') =>
-  ({ user: { id, name: id, role }, authRequired: true, canManageUsers: role === 'admin', canInvite: false }) as unknown as AuthMe;
+  ({
+    user: { id, name: id, role },
+    authRequired: true,
+    canManageUsers: role === 'admin',
+    canInvite: false,
+  }) as unknown as AuthMe;
 const anon = { user: null, authRequired: false, canManageUsers: true, canInvite: true } as AuthMe;
 const now = Date.parse('2026-01-01T10:05:00.000Z');
 
 function render(comment: Comment, me: AuthMe, extra: { readOnly?: boolean } = {}) {
-  return renderStatic(<CommentItem comment={comment} projectId="p1" taskId="t1" now={now} {...extra} />, { data: [[keys.me(), me]] });
+  return renderStatic(<CommentItem comment={comment} projectId="p1" taskId="t1" now={now} {...extra} />, {
+    data: [[keys.me(), me]],
+  });
 }
 
 describe('CommentItem', () => {

@@ -1,8 +1,8 @@
 import type { ServerEvent } from '@awm/shared';
 import type { EventListener } from './events.js';
-import { Backoff } from './services/embeddings-client.js';
-import { EMBED_EVENT_TYPES, type EmbeddingsService } from './services/embeddings.js';
 import { logger } from './log.js';
+import { EMBED_EVENT_TYPES, type EmbeddingsService } from './services/embeddings.js';
+import { Backoff } from './services/embeddings-client.js';
 
 export const EMBED_DEBOUNCE_MS = 500;
 export const EMBED_POLL_MS = 5000;
@@ -129,7 +129,8 @@ export function startEmbeddingsWorker(
         nextProgress += EMBED_PROGRESS_EVERY;
       }
     }
-    if (logged && !stopped) log(`embeddings: backfill done, ${done} doc(s) in ${((now() - started) / 1000).toFixed(1)} s`);
+    if (logged && !stopped)
+      log(`embeddings: backfill done, ${done} doc(s) in ${((now() - started) / 1000).toFixed(1)} s`);
   }
 
   async function tick() {

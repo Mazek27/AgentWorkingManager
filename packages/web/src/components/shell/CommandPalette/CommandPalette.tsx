@@ -1,21 +1,30 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import type { SearchKind } from '@awm/shared';
+import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAgents, useProjects, useSearch } from '@/api/queries';
-import type { SearchKind } from '@awm/shared';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useSearchModePref } from '@/hooks/useSearchModePref';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { MutationError } from '@/components/common/MutationError';
-import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
+import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
-import { Tip } from '@/components/ui/Tooltip';
 import { Keycap } from '@/components/ui/Keycap';
-import { itemHref, semanticFallback, itemTask, matchAgents, matchProjects, moveCursor, paletteGroups, type PaletteItem } from '@/lib/nav/search';
+import { Tip } from '@/components/ui/Tooltip';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useSearchModePref } from '@/hooks/useSearchModePref';
+import {
+  itemHref,
+  itemTask,
+  matchAgents,
+  matchProjects,
+  moveCursor,
+  type PaletteItem,
+  paletteGroups,
+  semanticFallback,
+} from '@/lib/nav/search';
 import { optionId, PaletteResults } from './PaletteResults';
 import { SearchOptions } from './SearchOptions';
-import { TaskActionsView, type PaletteTask, type TaskActionsHandle, type TaskActionsState } from './TaskActionsView';
+import { type PaletteTask, type TaskActionsHandle, type TaskActionsState, TaskActionsView } from './TaskActionsView';
 
 /** Delay between typing and the search request. */
 const SEARCH_DEBOUNCE_MS = 150;
@@ -31,7 +40,10 @@ const MOVES: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 export function PaletteInputRow({ children }: { children: ReactNode }) {
   return (
     <div className="relative">
-      <Icon name="search" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" />
+      <Icon
+        name="search"
+        className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted"
+      />
       {children}
       <Keycap className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 max-sm:hidden">esc</Keycap>
     </div>
@@ -82,7 +94,12 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   };
   const back = () => {
     setTarget(null);
-    setCursor(Math.max(items.findIndex((i) => itemTask(i)?.taskId === target?.taskId), 0));
+    setCursor(
+      Math.max(
+        items.findIndex((i) => itemTask(i)?.taskId === target?.taskId),
+        0,
+      ),
+    );
   };
 
   const count = target ? actionsState.count : items.length;
@@ -215,11 +232,24 @@ function PaletteBody({ onClose }: { onClose(): void }) {
           <>
             {/* Not on placeholder data: right after a mode switch the previous (keyword) result is still shown. */}
             {q.trim() && !search.isPlaceholderData && semanticFallback(mode, search.data) && (
-              <p className="px-2.5 pb-1 text-xs text-muted">Semantic search is unavailable (embeddings off or the model is down); showing keyword results.</p>
+              <p className="px-2.5 pb-1 text-xs text-muted">
+                Semantic search is unavailable (embeddings off or the model is down); showing keyword results.
+              </p>
             )}
-            <PaletteResults groups={groups} activeKey={active?.key ?? null} onPick={open} onHover={(key) => setCursor(items.findIndex((i) => i.key === key))} />
-            {!q.trim() && <p className="px-2.5 py-1 text-sm text-muted">Type to search tasks, handoffs, subtasks, notes and messages across all projects.</p>}
-            {q.trim() && search.isFetching && hits.length === 0 && <p className="px-2.5 py-1 text-sm text-muted">Searching…</p>}
+            <PaletteResults
+              groups={groups}
+              activeKey={active?.key ?? null}
+              onPick={open}
+              onHover={(key) => setCursor(items.findIndex((i) => i.key === key))}
+            />
+            {!q.trim() && (
+              <p className="px-2.5 py-1 text-sm text-muted">
+                Type to search tasks, handoffs, subtasks, notes and messages across all projects.
+              </p>
+            )}
+            {q.trim() && search.isFetching && hits.length === 0 && (
+              <p className="px-2.5 py-1 text-sm text-muted">Searching…</p>
+            )}
             {q.trim() && !search.isFetching && search.isSuccess && items.length === 0 && (
               <p className="px-2.5 py-1 text-sm text-muted">No results for “{q.trim()}”.</p>
             )}
@@ -260,7 +290,11 @@ export interface CommandPaletteProps {
  * time.
  */
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
-  return <Dialog open={open} onOpenChange={onOpenChange}>{open && <PaletteBody onClose={() => onOpenChange(false)} />}</Dialog>;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open && <PaletteBody onClose={() => onOpenChange(false)} />}
+    </Dialog>
+  );
 }
 
 /** The sidebar / navigation-sheet button that opens the palette. */

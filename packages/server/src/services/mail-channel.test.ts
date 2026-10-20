@@ -17,7 +17,10 @@ const event = (extra: Partial<NotificationEvent> = {}): NotificationEvent => ({
 
 const make = () => {
   const enqueueNotification = vi.fn((): null => null);
-  const adapter = mailChannelAdapter({ enqueueNotification }, { projectName: (id) => (id === 'p1' ? 'demo' : undefined) });
+  const adapter = mailChannelAdapter(
+    { enqueueNotification },
+    { projectName: (id) => (id === 'p1' ? 'demo' : undefined) },
+  );
   return { adapter, enqueueNotification };
 };
 
@@ -46,7 +49,11 @@ describe('mailChannelAdapter', () => {
     expect([...IMMEDIATE_MAIL_KINDS].sort()).toEqual(['mentioned', 'needsInput']);
     adapter.deliver(
       { ...recipient, reason: 'direct' },
-      event({ kind: 'needsInput', projectId: 'p2', actor: { agentId: null, agentName: null, userId: 'u2', userName: 'Bo' } }),
+      event({
+        kind: 'needsInput',
+        projectId: 'p2',
+        actor: { agentId: null, agentName: null, userId: 'u2', userName: 'Bo' },
+      }),
       null,
     );
     expect(enqueueNotification).toHaveBeenCalledWith(

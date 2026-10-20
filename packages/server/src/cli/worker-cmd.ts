@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { type WorkerFlags, parseWorkerOptions } from '../worker/options.js';
+import { parseWorkerOptions, type WorkerFlags } from '../worker/options.js';
 import { type CliContext, CliError, type CommonOptions } from './client.js';
 import { REPO_SETTINGS_FILE } from './repo-settings.js';
 

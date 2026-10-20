@@ -24,10 +24,14 @@ describe('users helpers', () => {
     expect(inviteSummary({ invitedBy: 'Karol', projects: [{ name: 'Alpha' }, { name: 'Beta' }], role: 'member' })).toBe(
       'Karol invited you to Alpha, Beta as a member.',
     );
-    expect(inviteSummary({ invitedBy: 'Karol', projects: [{ name: 'Alpha' }], role: 'admin' })).toBe('Karol invited you to Alpha as an admin.');
+    expect(inviteSummary({ invitedBy: 'Karol', projects: [{ name: 'Alpha' }], role: 'admin' })).toBe(
+      'Karol invited you to Alpha as an admin.',
+    );
   });
 
   it('inviteSummary: no inviter, no projects', () => {
-    expect(inviteSummary({ invitedBy: null, projects: [], role: 'viewer' })).toBe('You were invited to the board as a viewer.');
+    expect(inviteSummary({ invitedBy: null, projects: [], role: 'viewer' })).toBe(
+      'You were invited to the board as a viewer.',
+    );
   });
 });

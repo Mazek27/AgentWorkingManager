@@ -5,7 +5,14 @@ import { isIP } from 'node:net';
 import { WEBHOOK_LIMITS, webhookHeaderNameError } from '@awm/shared';
 import type { AttemptResult, DeliveryJob } from '../services/webhooks.js';
 import { renderBody } from './format.js';
-import { BlockedAddressError, blockedReason, guardedLookup, targetOf, type LookupAll, type WebhookPolicy } from './ssrf.js';
+import {
+  BlockedAddressError,
+  blockedReason,
+  guardedLookup,
+  type LookupAll,
+  targetOf,
+  type WebhookPolicy,
+} from './ssrf.js';
 
 /** A fully built webhook request (rendered body, signature and custom headers included). */
 export interface OutgoingRequest {
@@ -153,7 +160,13 @@ export const httpSend: SendFn = (req, opts) =>
       const done = () => {
         const retryAfter = res.headers['retry-after'];
         const snippet = Buffer.concat(chunks).subarray(0, WEBHOOK_LIMITS.responseReadBytes).toString('utf8');
-        finish(() => resolve({ status: res.statusCode ?? 0, retryAfter: typeof retryAfter === 'string' ? retryAfter : null, snippet }));
+        finish(() =>
+          resolve({
+            status: res.statusCode ?? 0,
+            retryAfter: typeof retryAfter === 'string' ? retryAfter : null,
+            snippet,
+          }),
+        );
         res.destroy();
         request.destroy();
       };
@@ -183,7 +196,8 @@ const RETRYABLE_STATUSES = new Set([408, 425, 429]);
 export function classifyResponse(res: TransportResponse, durationMs: number, nowMs: number): AttemptResult {
   const base = { responseStatus: res.status, snippet: res.snippet || null, durationMs };
   if (res.status >= 200 && res.status < 300) return { ...base, ok: true, retryable: false };
-  if (res.status >= 300 && res.status < 400) return { ...base, ok: false, retryable: false, error: 'redirect not followed' };
+  if (res.status >= 300 && res.status < 400)
+    return { ...base, ok: false, retryable: false, error: 'redirect not followed' };
   const retryable = RETRYABLE_STATUSES.has(res.status) || res.status >= 500;
   const result: AttemptResult = { ...base, ok: false, retryable, error: `HTTP ${res.status}` };
   if (res.status === 429 || res.status === 503) {

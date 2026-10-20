@@ -1,5 +1,5 @@
 import { Tip } from '@/components/ui/Tooltip';
-import { BAR_TONE_CLASSES, toPercent, waitingLabel, type Span, type Win } from '@/lib/activity/timeline';
+import { BAR_TONE_CLASSES, type Span, toPercent, type Win, waitingLabel } from '@/lib/activity/timeline';
 import { formatClock } from '@/lib/format';
 import { cn } from '@/lib/utils';
 

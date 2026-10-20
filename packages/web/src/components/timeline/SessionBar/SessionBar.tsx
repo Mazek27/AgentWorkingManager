@@ -1,6 +1,15 @@
 import type { TimelineLane, TimelineSession } from '@awm/shared';
 import { Tip } from '@/components/ui/Tooltip';
-import { BAR_TONE_CLASSES, barLabel, barLayout, barTone, partLabel, sessionLabel, sessionParts, type Win } from '@/lib/activity/timeline';
+import {
+  BAR_TONE_CLASSES,
+  barLabel,
+  barLayout,
+  barTone,
+  partLabel,
+  sessionLabel,
+  sessionParts,
+  type Win,
+} from '@/lib/activity/timeline';
 import { cn } from '@/lib/utils';
 
 /**

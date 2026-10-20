@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { THEME_COLORS, THEME_KEY, nextTheme, parseThemePref, readThemePref, resolveTheme, writeThemePref } from './theme';
+import {
+  nextTheme,
+  parseThemePref,
+  readThemePref,
+  resolveTheme,
+  THEME_COLORS,
+  THEME_KEY,
+  writeThemePref,
+} from './theme';
 
 const memory = () => {
   const data = new Map<string, string>();

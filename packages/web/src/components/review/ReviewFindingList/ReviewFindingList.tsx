@@ -1,9 +1,9 @@
-import { Link } from 'react-router';
 import type { ReviewFinding, ReviewReport } from '@awm/shared';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
 import { cardVariants } from '@/components/ui/Card';
 import { taskPath } from '@/lib/nav/hrefs';
-import { REVIEW_KIND_LABELS, REVIEW_KIND_TONES, groupReviewFindings } from '@/lib/projects/review';
+import { groupReviewFindings, REVIEW_KIND_LABELS, REVIEW_KIND_TONES } from '@/lib/projects/review';
 
 function FindingRow({ projectId, finding }: { projectId: string; finding: ReviewFinding }) {
   const title = finding.taskId ? (
@@ -41,7 +41,13 @@ function FindingRow({ projectId, finding }: { projectId: string; finding: Review
  * Findings of a board review grouped by kind, each group with a count badge; rows link to the task (duplicates show
  * both titles). A kind with more findings than the report lists ends with "... and N more".
  */
-export function ReviewFindingList({ projectId, report }: { projectId: string; report: Pick<ReviewReport, 'counts' | 'findings'> }) {
+export function ReviewFindingList({
+  projectId,
+  report,
+}: {
+  projectId: string;
+  report: Pick<ReviewReport, 'counts' | 'findings'>;
+}) {
   const groups = groupReviewFindings(report);
   if (groups.length === 0) return <p className="text-sm text-muted">No findings.</p>;
   return (

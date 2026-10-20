@@ -1,6 +1,6 @@
-import type { ComponentProps } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Slot } from 'radix-ui';
+import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
 const base =
@@ -27,7 +27,8 @@ const buttonCva = cva('', {
       /** `btnIcon`: 28px icon button (sidebar footer). */
       icon: 'inline-flex size-7 items-center justify-center rounded-ctl text-muted transition-colors hover:bg-bg hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
       /** Compact bordered button (note history, "Edit notes"). */
-      subtle: 'rounded border border-line-input px-1.5 py-0.5 text-xs text-fg-body hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50',
+      subtle:
+        'rounded border border-line-input px-1.5 py-0.5 text-xs text-fg-body hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50',
     },
     size: {
       default: '',
@@ -57,7 +58,9 @@ export type ButtonTone = NonNullable<VariantProps<typeof buttonCva>['tone']>;
 export type ButtonSize = NonNullable<VariantProps<typeof buttonCva>['size']>;
 
 /** Class string of a button look, for links and other elements (`<Link className={buttonVariants({ variant: 'primary' })}>`). */
-export function buttonVariants(opts: { variant?: ButtonVariant | null; size?: ButtonSize | null; tone?: ButtonTone | null; className?: string } = {}): string {
+export function buttonVariants(
+  opts: { variant?: ButtonVariant | null; size?: ButtonSize | null; tone?: ButtonTone | null; className?: string } = {},
+): string {
   return cn(buttonCva({ variant: opts.variant, size: opts.size, tone: opts.tone }), opts.className);
 }
 

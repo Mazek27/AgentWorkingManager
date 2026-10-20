@@ -1,5 +1,5 @@
-import type { ComponentProps } from 'react';
 import { Tabs as TabsPrimitive } from 'radix-ui';
+import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
 export type TabsVariant = 'segmented' | 'underline';
@@ -36,7 +36,9 @@ export function tabsListVariants(opts: { variant?: TabsVariant; className?: stri
  * Class of a tab. With `active` the state classes are explicit (links of ProjectTabs, controlled tabs); without it
  * they follow `aria-selected` (Radix triggers). Not `data-state`: a `Tip` around a trigger overwrites `data-state`.
  */
-export function tabsTriggerVariants(opts: { variant?: TabsVariant; active?: boolean; className?: string } = {}): string {
+export function tabsTriggerVariants(
+  opts: { variant?: TabsVariant; active?: boolean; className?: string } = {},
+): string {
   const t = TRIGGER[opts.variant ?? 'segmented'];
   const state = opts.active === undefined ? t.aria : opts.active ? t.on : t.off;
   return cn(t.base, state, opts.className);
@@ -45,7 +47,11 @@ export function tabsTriggerVariants(opts: { variant?: TabsVariant; active?: bool
 export const Tabs = TabsPrimitive.Root;
 export const TabsContent = TabsPrimitive.Content;
 
-export function TabsList({ variant, className, ...props }: ComponentProps<typeof TabsPrimitive.List> & { variant?: TabsVariant }) {
+export function TabsList({
+  variant,
+  className,
+  ...props
+}: ComponentProps<typeof TabsPrimitive.List> & { variant?: TabsVariant }) {
   return <TabsPrimitive.List className={tabsListVariants({ variant, className })} {...props} />;
 }
 

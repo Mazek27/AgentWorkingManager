@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  METRICS_RANGES,
   barTitle,
   donePerWeek,
   estimateAccuracyPct,
   formatDays,
+  METRICS_RANGES,
   metricsSearch,
   parseMetricsRange,
   proportionPct,

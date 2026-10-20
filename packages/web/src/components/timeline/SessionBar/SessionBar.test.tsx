@@ -10,8 +10,26 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const now = local(15);
 const win = { fromMs: local(9), toMs: local(17), nowMs: now };
 const session = { start: iso(local(12)), end: iso(local(14, 14)), open: false, eventCount: 5, taskIds: ['t1'] };
-const lane: TimelineLane = { agentId: 'a1', name: 'main', live: true, lastSeenAt: iso(now), staleAt: null, eventCount: 5, sessions: [session], markers: [] };
-const props = { lane, session, win, keys: new Map([['t1', 'AWM-277']]), selected: false, pinned: false, onPreview: () => {}, onToggle: () => {} };
+const lane: TimelineLane = {
+  agentId: 'a1',
+  name: 'main',
+  live: true,
+  lastSeenAt: iso(now),
+  staleAt: null,
+  eventCount: 5,
+  sessions: [session],
+  markers: [],
+};
+const props = {
+  lane,
+  session,
+  win,
+  keys: new Map([['t1', 'AWM-277']]),
+  selected: false,
+  pinned: false,
+  onPreview: () => {},
+  onToggle: () => {},
+};
 
 describe('SessionBar', () => {
   it('shows the task key and duration inside a toned bar', () => {

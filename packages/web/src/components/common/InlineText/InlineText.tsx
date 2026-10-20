@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ElementType, ReactNode } from 'react';
 import { clsx } from 'clsx';
-import { editorKeyDown } from '@/lib/browser/editorKeys';
+import type { ElementType, ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { inputVariants } from '@/components/ui/Input';
 import { Tip } from '@/components/ui/Tooltip';
+import { editorKeyDown } from '@/lib/browser/editorKeys';
 
 /**
  * Click-to-edit text. Single line: Enter saves. Multiline: blur saves (Enter is a new line). Esc cancels.

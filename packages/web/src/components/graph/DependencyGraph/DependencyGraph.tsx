@@ -8,7 +8,16 @@ const ARROW_BLOCKED = 'awm-graph-arrow-blocked';
 /** Small arrowhead (6 x 9 px in user space, whatever the stroke width), tip on the end of the path. */
 function Arrowhead({ id, className }: { id: string; className: string }) {
   return (
-    <marker id={id} viewBox="0 0 6 9" refX={6} refY={4.5} markerWidth={6} markerHeight={9} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+    <marker
+      id={id}
+      viewBox="0 0 6 9"
+      refX={6}
+      refY={4.5}
+      markerWidth={6}
+      markerHeight={9}
+      markerUnits="userSpaceOnUse"
+      orient="auto-start-reverse"
+    >
       <path d="M0 0l6 4.5L0 9z" className={className} />
     </marker>
   );
@@ -35,7 +44,14 @@ export interface DependencyGraphProps {
  * blocked chain (`blockedChain`), dashed for an unplaced cycle. Task relations are drawn first, under the dependency
  * edges: `relates` dashed without an arrow, `duplicates` dotted with an arrow to the original.
  */
-function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, pickFrom = null, pickFromKey = null, onPick }: DependencyGraphProps) {
+function DependencyGraphView({
+  layout,
+  dropTarget = null,
+  onHandlePointerDown,
+  pickFrom = null,
+  pickFromKey = null,
+  onPick,
+}: DependencyGraphProps) {
   return (
     <div className="overflow-auto">
       <div
@@ -45,7 +61,12 @@ function DependencyGraphView({ layout, dropTarget = null, onHandlePointerDown, p
         className="relative select-none"
         style={{ width: layout.width, height: layout.height }}
       >
-        <svg aria-hidden="true" width={layout.width} height={layout.height} className="pointer-events-none absolute inset-0 block">
+        <svg
+          aria-hidden="true"
+          width={layout.width}
+          height={layout.height}
+          className="pointer-events-none absolute inset-0 block"
+        >
           <defs>
             <Arrowhead id={ARROW} className="fill-dot-idle" />
             <Arrowhead id={ARROW_BLOCKED} className="fill-red" />

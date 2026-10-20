@@ -9,7 +9,7 @@
 import { realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizePath, projectIdentity, stateDir } from '../hooks/scripts/lib.mjs';
-import { UsageError, fetchTask, parseArgs, runCli } from './lib/cli.mjs';
+import { fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import { git, linkedCommitsOf, repoRoot } from './lib/git.mjs';
 import { LIMITS, latestSessionTask, nextStep, pickFilesToOpen, renderResume } from './lib/resume.mjs';
 
@@ -20,7 +20,10 @@ const SHA_RE = /^[0-9a-f]{4,64}$/i;
 function showCommit(sha, cwd) {
   if (!SHA_RE.test(sha)) return null;
   try {
-    return git(['show', '--no-color', '--no-show-signature', '--stat', '--format=%h %s (%an, %ar)', sha, '--'], { cwd, timeoutMs: 5000 }).replace(/\s+$/, '');
+    return git(['show', '--no-color', '--no-show-signature', '--stat', '--format=%h %s (%an, %ar)', sha, '--'], {
+      cwd,
+      timeoutMs: 5000,
+    }).replace(/\s+$/, '');
   } catch {
     return null;
   }
@@ -36,7 +39,10 @@ function orderByCommitTime(shas, cwd) {
   // Printed full sha -> commit time, keyed by the `%H` git printed (never by output position).
   const timesOf = (list) => {
     try {
-      const out = git(['show', '-s', '--no-color', '--no-show-signature', '--format=%H%x09%ct', ...list, '--'], { cwd, timeoutMs: 5000 });
+      const out = git(['show', '-s', '--no-color', '--no-show-signature', '--format=%H%x09%ct', ...list, '--'], {
+        cwd,
+        timeoutMs: 5000,
+      });
       return new Map([...out.matchAll(/^([0-9a-f]{40,64})\t(\d+)$/gm)].map((m) => [m[1], Number(m[2])]));
     } catch {
       return null;

@@ -1,6 +1,6 @@
 import type { Estimate } from '@awm/shared';
-import { Select } from '@/components/ui/Select';
 import type { InputSize } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { estimateOptions, estimateValue, parseEstimateValue } from '@/lib/tasks/estimate';
 
 export interface EstimateSelectProps {

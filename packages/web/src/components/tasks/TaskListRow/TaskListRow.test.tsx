@@ -1,11 +1,11 @@
 import type { CustomField } from '@awm/shared';
-import { FieldDefsContext } from '@/components/tasks/TaskChips';
+import { type Agent, addDays } from '@awm/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { addDays, type Agent } from '@awm/shared';
-import { localToday } from '@/lib/tasks/dueDate';
 import type { ChipTask } from '@/components/tasks/TaskChips';
+import { FieldDefsContext } from '@/components/tasks/TaskChips';
+import { localToday } from '@/lib/tasks/dueDate';
 import { TaskListRow } from './TaskListRow';
 
 const NOW = Date.now();
@@ -69,7 +69,11 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
 
 const render = (
   t: ChipTask,
-  props: { reorderable?: boolean; reorderHint?: string; selection?: { selected: boolean; onToggle: (shift: boolean) => void } } = {},
+  props: {
+    reorderable?: boolean;
+    reorderHint?: string;
+    selection?: { selected: boolean; onToggle: (shift: boolean) => void };
+  } = {},
 ) =>
   renderToStaticMarkup(
     <MemoryRouter>
@@ -134,7 +138,13 @@ describe('TaskListRow', () => {
   });
 
   it('renders done tasks in the body colour without the agent dot, and links straight to an open question', () => {
-    const done = render(task({ status: 'done', assignedAgent: agent('main'), subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 } }));
+    const done = render(
+      task({
+        status: 'done',
+        assignedAgent: agent('main'),
+        subtaskCounts: { total: 0, todo: 0, in_progress: 0, blocked: 0, done: 0 },
+      }),
+    );
     expect(done).toContain('text-fg-body');
     expect(done).toContain('main');
     expect(done).not.toContain('animate-ping');
@@ -146,7 +156,9 @@ describe('TaskListRow', () => {
     // Outside a SortableList the real handle renders nothing; the placeholder only shows when reordering is off.
     expect(render(task(), { reorderable: false })).toContain('Clear the filters to reorder');
     expect(render(task())).not.toContain('Clear the filters to reorder');
-    expect(render(task(), { reorderable: false, reorderHint: 'Sort by board order to reorder' })).toContain('Sort by board order to reorder');
+    expect(render(task(), { reorderable: false, reorderHint: 'Sort by board order to reorder' })).toContain(
+      'Sort by board order to reorder',
+    );
   });
 });
 
@@ -165,8 +177,27 @@ const sevField: CustomField = {
     { id: 'o2', name: 'high', color: 'red' },
   ],
 };
-const dueField: CustomField = { ...fbase, id: 'f3', name: 'Due', type: 'text', position: 2, onCard: false, inList: true, options: [] };
-const reqField: CustomField = { ...fbase, id: 'f4', name: 'Points', type: 'number', position: 3, required: true, onCard: false, inList: false, options: [] };
+const dueField: CustomField = {
+  ...fbase,
+  id: 'f3',
+  name: 'Due',
+  type: 'text',
+  position: 2,
+  onCard: false,
+  inList: true,
+  options: [],
+};
+const reqField: CustomField = {
+  ...fbase,
+  id: 'f4',
+  name: 'Points',
+  type: 'number',
+  position: 3,
+  required: true,
+  onCard: false,
+  inList: false,
+  options: [],
+};
 
 describe('TaskListRow custom fields', () => {
   it('shows the values of inList fields only', () => {

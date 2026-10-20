@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Agent } from '@awm/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePostMessage, useProjectMessages } from '@/api/queries';
-import { useTick } from '@/hooks/useTick';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
-import { MessageItem } from '@/components/notes/MessageItem';
 import { MessageComposer } from '@/components/notes/MessageComposer';
+import { MessageItem } from '@/components/notes/MessageItem';
+import { useTick } from '@/hooks/useTick';
 
 /**
  * Project messages (oldest at the top, list kept scrolled to the newest) with a composer for the human:

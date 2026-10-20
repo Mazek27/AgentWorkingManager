@@ -1,5 +1,12 @@
+import {
+  CreateWebhookInput,
+  DIGEST_LIMITS,
+  type ProjectDigest,
+  ProjectDigestSchema,
+  type ServerEvent,
+  SetReviewSettingsInput,
+} from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CreateWebhookInput, DIGEST_LIMITS, ProjectDigestSchema, SetReviewSettingsInput, type ProjectDigest, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -24,7 +31,10 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-05T08:00:00Z'));
   clockNow = new Date('2026-10-05T08:00:00Z'); // a Monday
-  svc = createServices(opened.db, bus, { digest: { clock: () => clockNow }, webhooks: { publicUrl: 'http://awm.test' } });
+  svc = createServices(opened.db, bus, {
+    digest: { clock: () => clockNow },
+    webhooks: { publicUrl: 'http://awm.test' },
+  });
 });
 
 afterEach(() => {
@@ -39,7 +49,10 @@ const setup = () => {
 };
 const URL = 'https://hooks.example.com/services/T000/B000/secretTokenXYZ1';
 const hook = (projectId: string, over: Partial<CreateWebhookInput> = {}) =>
-  svc.webhooks.create(projectId, CreateWebhookInput.parse({ name: 'digest-hook', url: URL, events: ['task.status_changed'], ...over }));
+  svc.webhooks.create(
+    projectId,
+    CreateWebhookInput.parse({ name: 'digest-hook', url: URL, events: ['task.status_changed'], ...over }),
+  );
 const sqlRows = <T>(sql: string, ...args: unknown[]) => sqlite.prepare(sql).all(...args) as T[];
 
 /** A week of synthetic history in project "demo", all before `2026-10-05T08:00Z`. */
@@ -54,7 +67,11 @@ function seedWeek() {
   svc.tasks.claim(shipped.id, agent.id);
   svc.tasks.addLinks(shipped.id, { commits: ['abc1234', 'def5678'] }, actor);
   at('2026-10-02T09:00:00Z');
-  svc.tasks.update(shipped.id, { status: 'done', summary: { changed: 'Login shipped.', files: [], remaining: 'docs' } }, actor);
+  svc.tasks.update(
+    shipped.id,
+    { status: 'done', summary: { changed: 'Login shipped.', files: [], remaining: 'docs' } },
+    actor,
+  );
   at('2026-10-03T09:00:00Z');
   const blocked = svc.tasks.create({ projectId: project.id, title: 'Migrate DB', subtasks: ['dump', 'restore'] });
   svc.tasks.claim(blocked.id, bob.id);
@@ -201,7 +218,9 @@ describe('digest.build', () => {
     expect(day.until).toBe('2026-10-03T00:00:00.000Z');
     expect(day.opened.items.map((t) => t.title)).toEqual(['Late']);
     // since === until is an empty window, not an error.
-    expect(svc.digest.build(project.id, { since: '2026-10-01T00:00:00Z', until: '2026-10-01T00:00:00Z' }).opened.total).toBe(0);
+    expect(
+      svc.digest.build(project.id, { since: '2026-10-01T00:00:00Z', until: '2026-10-01T00:00:00Z' }).opened.total,
+    ).toBe(0);
   });
 
   it('a task closed exactly at until is not in that window but in the next one', () => {
@@ -209,8 +228,12 @@ describe('digest.build', () => {
     at('2026-10-03T00:00:00Z');
     const t = svc.tasks.create({ projectId: project.id, title: 'Done on the edge' });
     svc.tasks.update(t.id, { status: 'done' });
-    expect(svc.digest.build(project.id, { since: '2026-09-26T00:00:00Z', until: '2026-10-03T00:00:00Z' }).closed.total).toBe(0);
-    expect(svc.digest.build(project.id, { since: '2026-10-03T00:00:00Z', until: '2026-10-10T00:00:00Z' }).closed.total).toBe(1);
+    expect(
+      svc.digest.build(project.id, { since: '2026-09-26T00:00:00Z', until: '2026-10-03T00:00:00Z' }).closed.total,
+    ).toBe(0);
+    expect(
+      svc.digest.build(project.id, { since: '2026-10-03T00:00:00Z', until: '2026-10-10T00:00:00Z' }).closed.total,
+    ).toBe(1);
   });
 
   it('is read-only (no activity, no events) and rejects since after until / unknown projects', () => {
@@ -232,7 +255,11 @@ describe('digest.build', () => {
       at(`2026-10-0${1 + (i % 3)}T0${i % 10}:00:00Z`);
       const t = svc.tasks.create({ projectId: project.id, title: `Review ${i}` });
       svc.tasks.claim(t.id, agent.id);
-      svc.tasks.update(t.id, { status: 'in_review', summary: { changed: `Built feature ${i}.`, files: [], remaining: '' } }, actor);
+      svc.tasks.update(
+        t.id,
+        { status: 'in_review', summary: { changed: `Built feature ${i}.`, files: [], remaining: '' } },
+        actor,
+      );
       ids.push(t.id);
     }
     // The agent goes stale: its tasks in review are finished work, not orphaned.
@@ -241,7 +268,10 @@ describe('digest.build', () => {
     const d = ProjectDigestSchema.parse(svc.digest.build(project.id));
     expect(d.inReview.total).toBe(DIGEST_LIMITS.listMax + 2);
     expect(d.inReview.items).toHaveLength(DIGEST_LIMITS.listMax);
-    expect(d.inReview.items[0]).toMatchObject({ agentName: 'alice', summary: expect.stringMatching(/^Built feature \d+\.$/) });
+    expect(d.inReview.items[0]).toMatchObject({
+      agentName: 'alice',
+      summary: expect.stringMatching(/^Built feature \d+\.$/),
+    });
     // Longest waiting first.
     const waited = d.inReview.items.map((i) => i.updatedAt);
     expect(waited).toEqual([...waited].sort());
@@ -285,9 +315,17 @@ describe('digest.build', () => {
     at('2026-10-05T08:00:00Z');
 
     const d = ProjectDigestSchema.parse(svc.digest.build(project.id, { since: '2026-10-02', until: '2026-10-04' }));
-    expect(d.closed.items).toEqual([expect.objectContaining({ title: 'Gated', completedAt: '2026-10-02T10:00:00.000Z', completedBy: 'alice' })]);
+    expect(d.closed.items).toEqual([
+      expect.objectContaining({ title: 'Gated', completedAt: '2026-10-02T10:00:00.000Z', completedBy: 'alice' }),
+    ]);
     expect(d.agents.items).toContainEqual({ agentId: agent.id, name: 'alice', changes: 0, tasksClosed: 1, commits: 0 });
-    expect(d.inReview.items).toEqual([expect.objectContaining({ title: 'Waiting', waitingSince: '2026-10-01T10:00:00.000Z', updatedAt: '2026-10-03T10:00:00.000Z' })]);
+    expect(d.inReview.items).toEqual([
+      expect.objectContaining({
+        title: 'Waiting',
+        waitingSince: '2026-10-01T10:00:00.000Z',
+        updatedAt: '2026-10-03T10:00:00.000Z',
+      }),
+    ]);
     expect(renderDigestMarkdown(d)).toContain('waiting since 2026-10-01 10:00');
     expect(d.blocked).toEqual({ total: 0, items: [] });
     // Sent back: the step's blocker shows again.
@@ -331,7 +369,8 @@ describe('digest.build', () => {
 
   it('lists overdue open tasks, most overdue first, capped with a true total; Markdown and delivery counts', () => {
     const { project, agent } = setup();
-    const mk = (title: string, dueDate?: string) => svc.tasks.create({ projectId: project.id, title, ...(dueDate ? { dueDate } : {}) });
+    const mk = (title: string, dueDate?: string) =>
+      svc.tasks.create({ projectId: project.id, title, ...(dueDate ? { dueDate } : {}) });
     const a = mk('Late A', '2026-10-01');
     svc.tasks.claim(a.id, agent.id);
     mk('Later B', '2026-10-04');
@@ -370,7 +409,15 @@ describe('digest cost', () => {
     at('2026-10-01T09:00:00Z');
     const t = svc.tasks.create({ projectId: project.id, title: 'Costly', subtasks: ['a', 'b', 'c'] });
     const [a, b, c] = t.subtasks;
-    svc.subtasks.update(a!.id, { effort: { seconds: 1, inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 1_000_000, model: 'claude-sonnet-5' } });
+    svc.subtasks.update(a!.id, {
+      effort: {
+        seconds: 1,
+        inputTokens: 1_000_000,
+        outputTokens: 100_000,
+        cacheReadTokens: 1_000_000,
+        model: 'claude-sonnet-5',
+      },
+    });
     svc.subtasks.update(b!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'unknown-model' } });
     at('2026-09-01T09:00:00Z');
     svc.subtasks.update(c!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'claude-haiku-4-5' } });
@@ -407,7 +454,10 @@ describe('renderDigestMarkdown', () => {
 
   it('escapes user text so a title cannot break the bold, link or mention', () => {
     const { project } = setup();
-    svc.tasks.update(svc.tasks.create({ projectId: project.id, title: '**Pwn** [click](http://evil.example) <@123> a_b' }).id, { status: 'blocked' });
+    svc.tasks.update(
+      svc.tasks.create({ projectId: project.id, title: '**Pwn** [click](http://evil.example) <@123> a_b' }).id,
+      { status: 'blocked' },
+    );
     clockNow = new Date('2026-10-05T08:00:01Z');
     const md = renderDigestMarkdown(svc.digest.build(project.id));
     expect(md).toContain('- **\\*\\*Pwn\\*\\* \\[click\\](http://evil.example) \\<@123\\> a\\_b**');
@@ -419,7 +469,13 @@ describe('renderDigestMarkdown', () => {
     const { project } = setup();
     const empty = svc.digest.build(project.id, { since: '2026-01-01', until: '2026-01-02' });
     expect(renderDigestMarkdown(empty)).toContain('_Nothing to report for this period._');
-    const big = { ...empty, closed: { total: 1, items: Array.from({ length: 1 }, () => ({ ...base(), title: 'x'.repeat(DIGEST_LIMITS.markdownMax * 2) })) } };
+    const big = {
+      ...empty,
+      closed: {
+        total: 1,
+        items: Array.from({ length: 1 }, () => ({ ...base(), title: 'x'.repeat(DIGEST_LIMITS.markdownMax * 2) })),
+      },
+    };
     const md = renderDigestMarkdown(big);
     expect(md.length).toBeLessThanOrEqual(DIGEST_LIMITS.markdownMax);
     expect(md.endsWith('fetch the full digest from AWM._')).toBe(true);
@@ -443,10 +499,16 @@ describe('digest settings', () => {
     const w = hook(project.id);
     const foreign = hook(other.id);
     expect(svc.digest.getSettings(project.id)).toBeNull();
-    expect(() => svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: foreign.id })).toThrow(InvalidInputError);
+    expect(() => svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: foreign.id })).toThrow(
+      InvalidInputError,
+    );
     expect(() => svc.digest.setSettings(project.id, { cron: '0 9 * * 1', webhookId: 'nope' })).toThrow(NotFoundError);
     events.length = 0;
-    const s = svc.digest.setSettings(project.id, { cron: '0 9 * * 1', timezone: 'europe/warsaw' /* stored canonical */, webhookId: w.id }, actor);
+    const s = svc.digest.setSettings(
+      project.id,
+      { cron: '0 9 * * 1', timezone: 'europe/warsaw' /* stored canonical */, webhookId: w.id },
+      actor,
+    );
     expect(s).toMatchObject({
       projectId: project.id,
       cron: '0 9 * * 1',
@@ -458,7 +520,10 @@ describe('digest settings', () => {
       nextRunAt: '2026-10-12T07:00:00.000Z',
     });
     expect(events.map((e) => e.type)).toContain('project.changed');
-    expect(svc.activity.listForProject(project.id, 5)[0]).toMatchObject({ type: 'project.updated', payload: { changed: ['digest'] } });
+    expect(svc.activity.listForProject(project.id, 5)[0]).toMatchObject({
+      type: 'project.updated',
+      payload: { changed: ['digest'] },
+    });
 
     // Identical call: no-op. Changed cron keeps the window start.
     const n = svc.activity.listForProject(project.id, 50).length;
@@ -466,7 +531,11 @@ describe('digest settings', () => {
     expect(svc.activity.listForProject(project.id, 50)).toHaveLength(n);
     clockNow = new Date('2026-10-06T08:00:00Z');
     const again = svc.digest.setSettings(project.id, { cron: '0 8 * * *', webhookId: w.id });
-    expect(again).toMatchObject({ lastRunAt: '2026-10-05T08:00:00.000Z', timezone: 'Europe/Warsaw', nextRunAt: '2026-10-07T06:00:00.000Z' });
+    expect(again).toMatchObject({
+      lastRunAt: '2026-10-05T08:00:00.000Z',
+      timezone: 'Europe/Warsaw',
+      nextRunAt: '2026-10-07T06:00:00.000Z',
+    });
   });
 
   it('is removed by clearSettings and with its webhook; unknown project is 404', () => {
@@ -518,7 +587,10 @@ describe('digest delivery', () => {
       event: 'project.digest',
       project: { id: project.id, name: 'demo' },
       url: `http://awm.test/projects/${project.id}`,
-      data: { since: '2026-09-29T00:00:00.000Z', counts: { closed: 1, opened: 4, blocked: 2, openQuestions: 1, orphaned: 1 } },
+      data: {
+        since: '2026-09-29T00:00:00.000Z',
+        counts: { closed: 1, opened: 4, blocked: 2, openQuestions: 1, orphaned: 1 },
+      },
     });
     expect(String(detail.envelope.data.markdown)).toContain('## Closed (1)');
     expect(events.some((e) => e.type === 'webhook.changed' && e.webhookId === w.id)).toBe(true);
@@ -527,16 +599,22 @@ describe('digest delivery', () => {
   it('sendNow with an explicit since / until reports exactly that window (date-only until = the whole day)', () => {
     const { project } = seedWeek();
     const w = hook(project.id);
-    const data = (since: string, until: string) => svc.webhooks.getDelivery(svc.digest.sendNow(project.id, { webhookId: w.id, since, until }).id).envelope.data;
+    const data = (since: string, until: string) =>
+      svc.webhooks.getDelivery(svc.digest.sendNow(project.id, { webhookId: w.id, since, until }).id).envelope.data;
     expect(data('2026-09-28', '2026-10-01')).toMatchObject({
       since: '2026-09-28T00:00:00.000Z',
       until: '2026-10-02T00:00:00.000Z',
       counts: { closed: 1, opened: 2 },
     });
     // An instant `until` is exclusive: "Ship login" closed at 2026-10-02T09:00 falls into the next window.
-    expect(data('2026-10-01T00:00:00Z', '2026-10-02T09:00:00Z')).toMatchObject({ until: '2026-10-02T09:00:00.000Z', counts: { closed: 0, opened: 1 } });
+    expect(data('2026-10-01T00:00:00Z', '2026-10-02T09:00:00Z')).toMatchObject({
+      until: '2026-10-02T09:00:00.000Z',
+      counts: { closed: 0, opened: 1 },
+    });
     expect(data('2026-10-02T09:00:00Z', '2026-10-02T09:00:01Z')).toMatchObject({ counts: { closed: 1, opened: 0 } });
-    expect(() => svc.digest.sendNow(project.id, { webhookId: w.id, since: '2026-10-03', until: '2026-10-01' })).toThrow(InvalidInputError);
+    expect(() => svc.digest.sendNow(project.id, { webhookId: w.id, since: '2026-10-03', until: '2026-10-01' })).toThrow(
+      InvalidInputError,
+    );
   });
 
   it('an empty digest stays whole in the envelope (capSize keeps data)', () => {
@@ -553,7 +631,11 @@ describe('digest delivery', () => {
   it('a scheduled run changes only the run bookkeeping, so the open settings form keeps its unsaved edits', () => {
     const { project } = setup();
     const w = hook(project.id);
-    const before = svc.digest.setSettings(project.id, { cron: '0 9 * * *', timezone: 'Europe/Warsaw', webhookId: w.id });
+    const before = svc.digest.setSettings(project.id, {
+      cron: '0 9 * * *',
+      timezone: 'Europe/Warsaw',
+      webhookId: w.id,
+    });
     expect(svc.digest.runDue(new Date('2026-10-06T07:30:00Z')).sent).toHaveLength(1);
     const after = svc.digest.getSettings(project.id)!;
     expect(after.lastRunAt).not.toBe(before.lastRunAt);
@@ -578,7 +660,12 @@ describe('digest delivery', () => {
     const { project } = seedWeek();
     const w = hook(project.id);
     svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id }); // daily 09:00 UTC, window starts 2026-10-05T08:00
-    expect(svc.digest.runDue(new Date('2026-10-05T08:59:00Z'))).toEqual({ sent: [], mailed: [], skipped: [], failed: [] });
+    expect(svc.digest.runDue(new Date('2026-10-05T08:59:00Z'))).toEqual({
+      sent: [],
+      mailed: [],
+      skipped: [],
+      failed: [],
+    });
 
     at('2026-10-05T09:00:20Z');
     svc.tasks.create({ projectId: project.id, title: 'Fresh' });
@@ -587,7 +674,10 @@ describe('digest delivery', () => {
     expect(r.failed).toEqual([]);
     expect(r.sent).toHaveLength(1);
     const delivery = svc.webhooks.getDelivery(r.sent[0]!.deliveryId);
-    expect(delivery.envelope.data).toMatchObject({ since: '2026-10-05T08:00:00.000Z', until: '2026-10-05T09:00:00.000Z' });
+    expect(delivery.envelope.data).toMatchObject({
+      since: '2026-10-05T08:00:00.000Z',
+      until: '2026-10-05T09:00:00.000Z',
+    });
     expect(svc.digest.getSettings(project.id)).toMatchObject({
       lastRunAt: '2026-10-05T09:00:00.000Z',
       nextRunAt: '2026-10-06T09:00:00.000Z',
@@ -617,7 +707,12 @@ describe('digest delivery', () => {
     svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
     svc.webhooks.update(w.id, { enabled: false });
     const r = svc.digest.runDue(new Date('2026-10-05T09:30:00Z'));
-    expect(r).toEqual({ sent: [], mailed: [], skipped: [{ projectId: project.id, reason: 'webhook disabled' }], failed: [] });
+    expect(r).toEqual({
+      sent: [],
+      mailed: [],
+      skipped: [{ projectId: project.id, reason: 'webhook disabled' }],
+      failed: [],
+    });
     expect(svc.digest.getSettings(project.id)!.nextRunAt).toBe('2026-10-06T09:00:00.000Z');
     expect(sqlRows("SELECT id FROM webhook_deliveries WHERE event = 'project.digest'")).toEqual([]);
   });
@@ -629,7 +724,9 @@ describe('digest delivery', () => {
     const wb = hook(b.id);
     svc.digest.setSettings(a.id, { cron: '0 9 * * *', webhookId: wa.id });
     svc.digest.setSettings(b.id, { cron: '0 9 * * *', webhookId: wb.id });
-    sqlite.exec(`CREATE TRIGGER boom BEFORE INSERT ON webhook_deliveries WHEN NEW.webhook_id = '${wa.id}' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    sqlite.exec(
+      `CREATE TRIGGER boom BEFORE INSERT ON webhook_deliveries WHEN NEW.webhook_id = '${wa.id}' BEGIN SELECT RAISE(ABORT, 'boom'); END`,
+    );
     const r = svc.digest.runDue(new Date('2026-10-05T09:30:00Z'));
     expect(r.sent.map((s) => s.projectId)).toEqual([b.id]);
     expect(r.failed.map((f) => f.projectId)).toEqual([a.id]);
@@ -640,7 +737,9 @@ describe('digest delivery', () => {
 
   describe('failure backoff and auto-disable', () => {
     const boom = (projectId: string, webhookId: string) => {
-      sqlite.exec(`CREATE TRIGGER boom BEFORE INSERT ON webhook_deliveries WHEN NEW.webhook_id = '${webhookId}' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+      sqlite.exec(
+        `CREATE TRIGGER boom BEFORE INSERT ON webhook_deliveries WHEN NEW.webhook_id = '${webhookId}' BEGIN SELECT RAISE(ABORT, 'boom'); END`,
+      );
       return projectId;
     };
 
@@ -651,15 +750,28 @@ describe('digest delivery', () => {
       boom(project.id, w.id);
       const r1 = svc.digest.runDue(new Date('2026-10-05T09:00:30Z'));
       expect(r1.failed).toMatchObject([{ projectId: project.id, failures: 1, disabled: false }]);
-      expect(svc.digest.getSettings(project.id)).toMatchObject({ consecutiveFailures: 1, lastError: expect.stringContaining('boom'), lastFailedAt: '2026-10-05T09:00:30.000Z' });
+      expect(svc.digest.getSettings(project.id)).toMatchObject({
+        consecutiveFailures: 1,
+        lastError: expect.stringContaining('boom'),
+        lastFailedAt: '2026-10-05T09:00:30.000Z',
+      });
       // within the 1 min backoff: not attempted
-      expect(svc.digest.runDue(new Date('2026-10-05T09:01:00Z'))).toEqual({ sent: [], mailed: [], skipped: [], failed: [] });
+      expect(svc.digest.runDue(new Date('2026-10-05T09:01:00Z'))).toEqual({
+        sent: [],
+        mailed: [],
+        skipped: [],
+        failed: [],
+      });
       // after it: attempted again, 2nd failure waits 2 min
       expect(svc.digest.runDue(new Date('2026-10-05T09:01:30Z')).failed).toMatchObject([{ failures: 2 }]);
       expect(svc.digest.runDue(new Date('2026-10-05T09:03:00Z')).failed).toEqual([]);
       sqlite.exec('DROP TRIGGER boom');
       expect(svc.digest.runDue(new Date('2026-10-05T09:03:30Z')).sent).toHaveLength(1);
-      expect(svc.digest.getSettings(project.id)).toMatchObject({ consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+      expect(svc.digest.getSettings(project.id)).toMatchObject({
+        consecutiveFailures: 0,
+        lastError: null,
+        lastFailedAt: null,
+      });
     });
 
     it('switches the digest off at the 10th failure in a row (activity digest.disabled) and saving re-enables it', () => {
@@ -675,7 +787,11 @@ describe('digest delivery', () => {
       }
       expect(last!.failed).toMatchObject([{ failures: 10, disabled: true }]);
       expect(svc.digest.getSettings(project.id)).toMatchObject({ nextRunAt: null, consecutiveFailures: 10 });
-      expect(sqlRows<{ payload: string }>("SELECT payload FROM activity WHERE type = 'digest.disabled'").map((r) => JSON.parse(r.payload))).toMatchObject([{ failures: 10, error: expect.stringContaining('boom') }]);
+      expect(
+        sqlRows<{ payload: string }>("SELECT payload FROM activity WHERE type = 'digest.disabled'").map((r) =>
+          JSON.parse(r.payload),
+        ),
+      ).toMatchObject([{ failures: 10, error: expect.stringContaining('boom') }]);
       expect(svc.digest.runDue(new Date(t))).toEqual({ sent: [], mailed: [], skipped: [], failed: [] });
       sqlite.exec('DROP TRIGGER boom');
       // an identical PUT re-enables
@@ -721,11 +837,20 @@ describe('digest by email', () => {
     expect(r.failed).toEqual([]);
     expect(r.sent).toHaveLength(1);
     const mails = digestMails();
-    expect(mails.map((m) => [m.userId, m.toEmail, m.projectId, m.status])).toEqual([[ola.id, 'ola@example.com', project.id, 'pending']]);
+    expect(mails.map((m) => [m.userId, m.toEmail, m.projectId, m.status])).toEqual([
+      [ola.id, 'ola@example.com', project.id, 'pending'],
+    ]);
     expect(r.mailed).toEqual([{ projectId: project.id, deliveryIds: [mails[0]!.id] }]);
     const digest = ProjectDigestSchema.parse(JSON.parse(mails[0]!.payload));
-    expect(digest).toMatchObject({ project: { id: project.id, name: 'demo' }, since: '2026-10-05T08:00:00.000Z', until: '2026-10-05T09:00:00.000Z' });
-    expect(svc.webhooks.getDelivery(r.sent[0]!.deliveryId).envelope.data).toMatchObject({ since: digest.since, until: digest.until });
+    expect(digest).toMatchObject({
+      project: { id: project.id, name: 'demo' },
+      since: '2026-10-05T08:00:00.000Z',
+      until: '2026-10-05T09:00:00.000Z',
+    });
+    expect(svc.webhooks.getDelivery(r.sent[0]!.deliveryId).envelope.data).toMatchObject({
+      since: digest.since,
+      until: digest.until,
+    });
   });
 
   it('a disabled webhook with mail recipients is not skipped: mails only, the schedule advances', () => {
@@ -752,7 +877,12 @@ describe('digest by email', () => {
     svc.digest.setSettings(project.id, { cron: '0 9 * * *', webhookId: w.id });
     svc.webhooks.update(w.id, { enabled: false });
     const r = svc.digest.runDue(new Date('2026-10-05T09:30:00Z'));
-    expect(r).toEqual({ sent: [], mailed: [], skipped: [{ projectId: project.id, reason: 'webhook disabled' }], failed: [] });
+    expect(r).toEqual({
+      sent: [],
+      mailed: [],
+      skipped: [{ projectId: project.id, reason: 'webhook disabled' }],
+      failed: [],
+    });
     expect(digestMails()).toEqual([]);
   });
 
@@ -797,7 +927,10 @@ describe('digest by email', () => {
     expect(d).toMatchObject({ event: 'project.digest', status: 'pending' });
     const mails = digestMails();
     expect(mails.map((m) => m.userId)).toEqual([ola.id]);
-    expect(JSON.parse(mails[0]!.payload)).toMatchObject({ since: '2026-09-29T00:00:00.000Z', until: '2026-10-05T00:00:00.000Z' });
+    expect(JSON.parse(mails[0]!.payload)).toMatchObject({
+      since: '2026-09-29T00:00:00.000Z',
+      until: '2026-10-05T00:00:00.000Z',
+    });
     svc.digest.sendNow(project.id, { webhookId: w.id, email: false });
     expect(digestMails()).toHaveLength(1);
     // A disabled webhook still fails the whole "Send now" (409), mails included.

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Webhook } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { WebhookRow } from './WebhookRow';
 

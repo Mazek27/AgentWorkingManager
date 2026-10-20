@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { errorMessage, isConflict } from '@/lib/common/errors';
-import { Input } from '@/components/ui/Input';
 import { FormField } from '@/components/common/FormField';
+import { Input } from '@/components/ui/Input';
+import { errorMessage, isConflict } from '@/lib/common/errors';
 
 /**
  * Required, auto-focused name input of a named entity (milestone, template) with the server's 409 ("name taken")

@@ -11,12 +11,23 @@ import { taskPath } from '@/lib/nav/hrefs';
  * agent's handoff and the review actions (`ReviewPanel`: approve with the DoD items, or send back with a comment).
  * `onResolved` runs after an approval or a send-back (the Inbox moves on to the next task).
  */
-export function ReviewDetail({ taskId, projectId, onResolved }: { taskId: string; projectId: string; onResolved?: () => void }) {
+export function ReviewDetail({
+  taskId,
+  projectId,
+  onResolved,
+}: {
+  taskId: string;
+  projectId: string;
+  onResolved?: () => void;
+}) {
   const task = useTask(taskId);
   const project = useProject(projectId);
   const t = task.data;
   return (
-    <section aria-label="Selected task in review" className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7">
+    <section
+      aria-label="Selected task in review"
+      className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7"
+    >
       <div className="flex w-full max-w-[640px] flex-col gap-4">
         {task.isPending && <Loading />}
         <MutationError error={task.error} />

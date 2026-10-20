@@ -1,5 +1,5 @@
-import { renderToStaticMarkup } from 'react-dom/server';
 import type { GateCheck } from '@awm/shared';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GateChip } from './GateChip';
 
@@ -26,7 +26,9 @@ describe('GateChip', () => {
   };
 
   it('is a green State chip "gates ok" when nothing failed', () => {
-    const html = renderToStaticMarkup(<GateChip check={gateCheck([{ gate: 'size', status: 'pass', detail: '10 lines, 1 file' }])} />);
+    const html = renderToStaticMarkup(
+      <GateChip check={gateCheck([{ gate: 'size', status: 'pass', detail: '10 lines, 1 file' }])} />,
+    );
     expect(html).toContain('gates ok');
     expectState(html, 'bg-green-chip', 'bg-green');
     expect(html).toContain('abcdef1 vs origin/main');
@@ -48,7 +50,9 @@ describe('GateChip', () => {
   });
 
   it('is a neutral State chip when every gate was skipped, nothing without a check', () => {
-    const html = renderToStaticMarkup(<GateChip check={gateCheck([{ gate: 'build', status: 'skip', detail: 'disabled' }])} />);
+    const html = renderToStaticMarkup(
+      <GateChip check={gateCheck([{ gate: 'build', status: 'skip', detail: 'disabled' }])} />,
+    );
     expect(html).toContain('gates skipped');
     expectState(html, 'bg-chip', 'bg-col-todo');
     expect(renderToStaticMarkup(<GateChip check={null} />)).toBe('');
@@ -63,7 +67,11 @@ describe('GateChip', () => {
     expect(html).toContain('gates stale');
     expectState(html, 'bg-amber-chip', 'bg-amber');
     expect(html).toContain('The build command changed since the gate check at abcdef1');
-    expect(renderToStaticMarkup(<GateChip check={passed} gates={{ buildCommand: 'pnpm build', testCommand: 'pnpm test' }} />)).toContain('gates ok');
+    expect(
+      renderToStaticMarkup(
+        <GateChip check={passed} gates={{ buildCommand: 'pnpm build', testCommand: 'pnpm test' }} />,
+      ),
+    ).toContain('gates ok');
     expect(renderToStaticMarkup(<GateChip check={passed} />)).toContain('gates ok');
     const failed = gateCheck([{ gate: 'build', status: 'fail', detail: 'exit 1' }], { commands });
     expect(renderToStaticMarkup(<GateChip check={failed} gates={gates} />)).toContain('gates 1 failed');

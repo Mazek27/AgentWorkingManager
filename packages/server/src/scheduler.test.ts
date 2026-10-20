@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { commitMetaJob, dueNotificationsJob, PR_KEY_SYNC_INTERVAL_MS, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler, type SchedulerJob } from './scheduler.js';
+import {
+  commitMetaJob,
+  dueNotificationsJob,
+  PR_KEY_SYNC_INTERVAL_MS,
+  prKeySyncJob,
+  projectDigestJob,
+  projectReviewJob,
+  prStatusJob,
+  recurringTasksJob,
+  type SchedulerJob,
+  startScheduler,
+} from './scheduler.js';
 import type { DigestRunResult, ReviewRunResult, RunDueResult } from './services/index.js';
 
 afterEach(() => {
@@ -12,7 +23,10 @@ describe('startScheduler', () => {
     const calls: string[] = [];
     let n = 0;
     const clock = () => new Date(Date.UTC(2026, 9, 9, 10, n++));
-    const job = (name: string): SchedulerJob => ({ name, run: (at) => calls.push(`${name}@${at.toISOString().slice(11, 16)}`) });
+    const job = (name: string): SchedulerJob => ({
+      name,
+      run: (at) => calls.push(`${name}@${at.toISOString().slice(11, 16)}`),
+    });
     const scheduler = startScheduler([job('a'), job('b')], { intervalMs: 1000, now: clock });
     expect(calls).toEqual(['a@10:00', 'b@10:00']); // at start, both jobs see the same tick time
     vi.advanceTimersByTime(2000);
@@ -58,7 +72,9 @@ describe('startScheduler', () => {
 
   it('does not keep the process alive (unref)', () => {
     const unref = vi.fn();
-    const spy = vi.spyOn(globalThis, 'setInterval').mockReturnValue({ unref } as unknown as ReturnType<typeof setInterval>);
+    const spy = vi
+      .spyOn(globalThis, 'setInterval')
+      .mockReturnValue({ unref } as unknown as ReturnType<typeof setInterval>);
     startScheduler([], { intervalMs: 1000 });
     expect(unref).toHaveBeenCalled();
     spy.mockRestore();
@@ -138,7 +154,10 @@ describe('projectReviewJob', () => {
     job.run(at);
     expect(runDue).toHaveBeenCalledWith(at);
     expect(log).toHaveBeenCalledWith('ran 1 board review(s)');
-    expect(onError).toHaveBeenCalledWith('board review of p3 failed; turned off after 10 failures in a row', result.failed[0]!.error);
+    expect(onError).toHaveBeenCalledWith(
+      'board review of p3 failed; turned off after 10 failures in a row',
+      result.failed[0]!.error,
+    );
     runDue.mockReturnValue({ ran: [], failed: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(1);
@@ -189,7 +208,10 @@ describe('prKeySyncJob', () => {
     const t0 = new Date('2026-10-12T07:00:00.000Z');
     const onError = vi.fn();
     const boom = new Error('boom');
-    const syncAll = vi.fn().mockRejectedValueOnce(boom).mockResolvedValueOnce({ ...result, linked: 0, failed: [{ projectId: 'p1', message: 'bad' }] });
+    const syncAll = vi
+      .fn()
+      .mockRejectedValueOnce(boom)
+      .mockResolvedValueOnce({ ...result, linked: 0, failed: [{ projectId: 'p1', message: 'bad' }] });
     const job = prKeySyncJob({ syncAll }, { log: vi.fn(), onError });
     job.run(t0);
     await flush();

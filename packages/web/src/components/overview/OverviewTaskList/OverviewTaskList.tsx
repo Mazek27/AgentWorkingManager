@@ -1,6 +1,6 @@
 import type { OverviewGroup, OverviewTask } from '@awm/shared';
-import { cardVariants } from '@/components/ui/Card';
 import { OverviewTaskRow, type RowQuestion } from '@/components/overview/OverviewTaskRow';
+import { cardVariants } from '@/components/ui/Card';
 import { overviewGroupLabel } from '@/lib/projects/overview';
 
 /** Section anchors: the stat tiles link to `#blocked` / `#progress`. */

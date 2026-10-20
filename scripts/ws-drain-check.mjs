@@ -4,6 +4,7 @@
 //   node scripts/ws-drain-check.mjs [url]   (default ws://127.0.0.1:$AWM_PORT/api/ws)
 // Needs the `ws` package (resolved from packages/server, so run `pnpm install` first).
 import { createRequire } from 'node:module';
+
 const require = createRequire(new URL('../packages/server/package.json', import.meta.url));
 const { WebSocket } = require('ws');
 
@@ -24,7 +25,9 @@ function connect() {
 }
 
 const first = await connect();
-log(`hello #1 instanceId=${first.hello.instanceId} (subprotocol ${first.ws.protocol}); waiting for close (run deploy.mjs now)`);
+log(
+  `hello #1 instanceId=${first.hello.instanceId} (subprotocol ${first.ws.protocol}); waiting for close (run deploy.mjs now)`,
+);
 const code = await new Promise((r) => first.ws.once('close', (c) => r(c)));
 log(`closed with ${code}`);
 let second;

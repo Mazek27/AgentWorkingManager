@@ -1,12 +1,12 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import { DEFAULT_PRIORITY, type Estimate, type FieldValue, type Priority } from '@awm/shared';
+import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { useCreateTask, useFields, useLabels, useMilestones, useTaskIndex, useTemplates } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
-import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { MutationError } from '@/components/common/MutationError';
-import { EstimateSelect } from '@/components/tasks/EstimateSelect';
+import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { DueDateInput } from '@/components/tasks/DueDateInput';
+import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
 import { TemplatePreview } from '@/components/tasks/TemplatePreview';
 import { Button } from '@/components/ui/Button';
@@ -14,8 +14,8 @@ import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
-import { countLabel, splitLines } from '@/lib/format';
 import { isEmptyValue, liveFields, missingRequired } from '@/lib/fields/fields';
+import { countLabel, splitLines } from '@/lib/format';
 import { labelOptions } from '@/lib/tasks/labels';
 import { templatePrefill } from '@/lib/tasks/templatePrefill';
 
@@ -112,7 +112,14 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   return (
     <form onSubmit={submit} className="space-y-3">
       <FormField id="t-title" label="Title">
-        <Input id="t-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus required maxLength={300} />
+        <Input
+          id="t-title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          autoFocus
+          required
+          maxLength={300}
+        />
       </FormField>
       {templates.data && templates.data.length > 0 && (
         <FormField id="t-template" label="Template">
@@ -122,7 +129,10 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
             onValueChange={selectTemplate}
             options={[
               { value: '', label: 'None' },
-              ...templates.data.map((t) => ({ value: t.name, label: `${t.name} (${countLabel(t.subtasks.length, 'step')})` })),
+              ...templates.data.map((t) => ({
+                value: t.name,
+                label: `${t.name} (${countLabel(t.subtasks.length, 'step')})`,
+              })),
             ]}
           />
         </FormField>

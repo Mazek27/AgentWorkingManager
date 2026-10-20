@@ -1,8 +1,8 @@
 import { Link } from 'react-router';
 import { Counter } from '@/components/ui/Counter';
-import { countLabel } from '@/lib/format/text';
 import { tabsListVariants, tabsTriggerVariants } from '@/components/ui/Tabs';
-import { PROJECT_TABS, projectTabHref, type ProjectTab } from '@/lib/nav/nav';
+import { countLabel } from '@/lib/format/text';
+import { PROJECT_TABS, type ProjectTab, projectTabHref } from '@/lib/nav/nav';
 
 /**
  * Board · List · Milestones · Timeline · Metrics · Notes · Settings (spec 2.3) with two slots that pages fill via
@@ -51,15 +51,28 @@ export function ProjectTabs({
             >
               {t.label}
               {t.id === 'board' && orphanedCount > 0 && (
-                <Counter tone="red" count={orphanedCount} className="ml-1.5" tip={countLabel(orphanedCount, 'orphaned task')} />
+                <Counter
+                  tone="red"
+                  count={orphanedCount}
+                  className="ml-1.5"
+                  tip={countLabel(orphanedCount, 'orphaned task')}
+                />
               )}
               {t.id === 'milestones' && atRiskMilestones > 0 && (
-                <Counter tone="amber" count={atRiskMilestones} className="ml-1.5" tip={countLabel(atRiskMilestones, 'milestone') + ' at risk'} />
+                <Counter
+                  tone="amber"
+                  count={atRiskMilestones}
+                  className="ml-1.5"
+                  tip={countLabel(atRiskMilestones, 'milestone') + ' at risk'}
+                />
               )}
             </Link>
           ))}
         </div>
-        <div ref={inlineSlotRef} className="ml-auto flex shrink-0 items-center gap-2 pb-1 empty:hidden max-md:order-first max-md:basis-full max-md:justify-end max-md:pb-2.5" />
+        <div
+          ref={inlineSlotRef}
+          className="ml-auto flex shrink-0 items-center gap-2 pb-1 empty:hidden max-md:order-first max-md:basis-full max-md:justify-end max-md:pb-2.5"
+        />
       </div>
       <div ref={slotRef} className="flex max-w-full flex-wrap items-center justify-end gap-2 pt-2.5 empty:hidden" />
     </div>

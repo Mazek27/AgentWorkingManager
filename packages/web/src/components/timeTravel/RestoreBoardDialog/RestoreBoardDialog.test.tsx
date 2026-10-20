@@ -42,7 +42,14 @@ describe('RestorePlanSummary', () => {
 describe('RestoreBoardDialog', () => {
   it('renders nothing inline (the dialog lives in a portal)', () => {
     const html = renderStatic(
-      <RestoreBoardDialog projectId="p1" at={AT} plan={ttBoard().restore} open onOpenChange={() => {}} onRestored={() => {}} />,
+      <RestoreBoardDialog
+        projectId="p1"
+        at={AT}
+        plan={ttBoard().restore}
+        open
+        onOpenChange={() => {}}
+        onRestored={() => {}}
+      />,
     );
     expect(html).not.toContain('This writes back');
   });

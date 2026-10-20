@@ -1,6 +1,6 @@
 import { CRITERION_TEXT_MAX } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useAddCriteria, useMoveCriterion, useRemoveCriterion, useUpdateCriterion } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MutationError } from '@/components/common/MutationError';
 import { SortableList } from '@/components/common/SortableList';
 import { CriterionRow } from '@/components/task/CriteriaSection/CriterionRow';
@@ -37,11 +37,17 @@ export function CriteriaSection({ task, readOnly = false }: { task: TaskDetail; 
         </>
       }
       headerClassName="flex-nowrap gap-4"
-      actions={total > 0 ? <ProgressBar counts={{ total, done, todo: total - done, in_progress: 0, blocked: 0 }} className="w-[200px]" /> : null}
+      actions={
+        total > 0 ? (
+          <ProgressBar counts={{ total, done, todo: total - done, in_progress: 0, blocked: 0 }} className="w-[200px]" />
+        ) : null
+      }
     >
       <Card className="overflow-hidden">
         {task.criteria.length === 0 ? (
-          <p className={cn('px-4 py-[11px] text-sm text-muted', !readOnly && 'border-b border-divider')}>No acceptance criteria yet.</p>
+          <p className={cn('px-4 py-[11px] text-sm text-muted', !readOnly && 'border-b border-divider')}>
+            No acceptance criteria yet.
+          </p>
         ) : (
           <SortableList
             items={task.criteria}

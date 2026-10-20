@@ -1,24 +1,39 @@
 // Tests for scripts/cleanup-worktrees.mjs. Run: node --test scripts/cleanup-worktrees.test.mjs
-import { test } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync, rmSync, realpathSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname, resolve, delimiter } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parseWorktreePorcelain, parseLockPid, planCleanup, parseArgs } from './cleanup-worktrees.mjs';
+import { parseArgs, parseLockPid, parseWorktreePorcelain, planCleanup } from './cleanup-worktrees.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), 'cleanup-worktrees.mjs');
 const NOW = 1_000_000_000_000;
 const OLD = NOW - 48 * 3_600_000;
 const alive = (pid) => pid === 111;
 
-const wt = (over) => ({ path: '/w/x', branch: null, locked: false, prunable: false, exists: true, merged: true, dirty: false, mtimeMs: OLD, isMain: false, isCurrent: false, ...over });
-const plan = (worktrees, extra = {}) => planCleanup({ worktrees, local: [], remote: [], openPrHeads: new Set(), now: NOW, isAlive: alive, ...extra });
+const wt = (over) => ({
+  path: '/w/x',
+  branch: null,
+  locked: false,
+  prunable: false,
+  exists: true,
+  merged: true,
+  dirty: false,
+  mtimeMs: OLD,
+  isMain: false,
+  isCurrent: false,
+  ...over,
+});
+const plan = (worktrees, extra = {}) =>
+  planCleanup({ worktrees, local: [], remote: [], openPrHeads: new Set(), now: NOW, isAlive: alive, ...extra });
 const reasonOf = (p, path) => p.worktrees.keep.find((w) => w.path === path)?.reason;
 
 test('parseWorktreePorcelain', () => {
-  const t = 'worktree /r\nHEAD aaa\nbranch refs/heads/main\n\nworktree /r/.claude/worktrees/agent-1\nHEAD bbb\nbranch refs/heads/worktree-agent-1\nlocked claude agent agent-1 (pid 5 start 9)\n\nworktree /w\nHEAD ccc\ndetached\nlocked\nprunable gitdir file points to non-existent location\n';
+  const t =
+    'worktree /r\nHEAD aaa\nbranch refs/heads/main\n\nworktree /r/.claude/worktrees/agent-1\nHEAD bbb\nbranch refs/heads/worktree-agent-1\nlocked claude agent agent-1 (pid 5 start 9)\n\nworktree /w\nHEAD ccc\ndetached\nlocked\nprunable gitdir file points to non-existent location\n';
   const l = parseWorktreePorcelain(t);
   assert.equal(l.length, 3);
   assert.equal(l[0].branch, 'main');
@@ -72,7 +87,17 @@ test('local branch rules', () => {
     wt({ path: '/r/agent-gone', branch: 'worktree-agent-gone' }),
     wt({ path: '/k', branch: 'feat/in-kept', dirty: true }),
   ];
-  const names = ['main', 'master', 'HEAD', 'feat/merged', 'feat/unmerged', 'feat/in-kept', 'worktree-agent-keep', 'worktree-agent-gone', 'feat/pr'];
+  const names = [
+    'main',
+    'master',
+    'HEAD',
+    'feat/merged',
+    'feat/unmerged',
+    'feat/in-kept',
+    'worktree-agent-keep',
+    'worktree-agent-gone',
+    'feat/pr',
+  ];
   const local = names.map((name) => ({ name, merged: name !== 'feat/unmerged' }));
   const p = plan(worktrees, { local, openPrHeads: new Set(['feat/pr']) });
   assert.deepEqual(p.localBranches.delete.sort(), ['feat/merged', 'worktree-agent-gone']);
@@ -85,12 +110,20 @@ test('local branch rules', () => {
 });
 
 test('worktree-agent branch of a kept agent worktree is kept even when not checked out', () => {
-  const p = plan([wt({ path: '/r/agent-z', branch: 'other', dirty: true })], { local: [{ name: 'worktree-agent-z', merged: true }] });
+  const p = plan([wt({ path: '/r/agent-z', branch: 'other', dirty: true })], {
+    local: [{ name: 'worktree-agent-z', merged: true }],
+  });
   assert.equal(p.localBranches.keep[0].reason, 'branch of a kept worktree');
 });
 
 test('base branch name is protected, remote rules', () => {
-  const remote = [{ name: 'main', merged: true }, { name: 'develop', merged: true }, { name: 'a', merged: true }, { name: 'b', merged: false }, { name: 'pr', merged: true }];
+  const remote = [
+    { name: 'main', merged: true },
+    { name: 'develop', merged: true },
+    { name: 'a', merged: true },
+    { name: 'b', merged: false },
+    { name: 'pr', merged: true },
+  ];
   const p = plan([], { base: 'origin/develop', remote, openPrHeads: new Set(['pr']) });
   assert.deepEqual(p.remoteBranches.delete, ['a']);
   const g = plan([], { remote, openPrHeads: null });
@@ -102,8 +135,27 @@ test('base branch name is protected, remote rules', () => {
 });
 
 test('parseArgs', () => {
-  const o = parseArgs(['--apply', '--remote', '--base', 'up/dev', '--remote-name', 'up', '--min-age-hours', '2', '--no-fetch', '--json']);
-  assert.deepEqual(o, { apply: true, remote: true, base: 'up/dev', remoteName: 'up', minAgeHours: 2, fetch: false, json: true });
+  const o = parseArgs([
+    '--apply',
+    '--remote',
+    '--base',
+    'up/dev',
+    '--remote-name',
+    'up',
+    '--min-age-hours',
+    '2',
+    '--no-fetch',
+    '--json',
+  ]);
+  assert.deepEqual(o, {
+    apply: true,
+    remote: true,
+    base: 'up/dev',
+    remoteName: 'up',
+    minAgeHours: 2,
+    fetch: false,
+    json: true,
+  });
   assert.throws(() => parseArgs(['--nope']));
   assert.throws(() => parseArgs(['--base']));
   assert.throws(() => parseArgs(['--min-age-hours', 'x']));
@@ -120,7 +172,14 @@ test('e2e: dry run changes nothing, --apply --remote removes exactly the merged 
     mkdirSync(bin);
     writeFileSync(join(bin, 'gh'), '#!/usr/bin/env node\nconsole.log("[]");\n');
     chmodSync(join(bin, 'gh'), 0o755);
-    const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+    const env = {
+      ...process.env,
+      PATH: `${bin}${delimiter}${process.env.PATH}`,
+      GIT_AUTHOR_NAME: 't',
+      GIT_AUTHOR_EMAIL: 't@t',
+      GIT_COMMITTER_NAME: 't',
+      GIT_COMMITTER_EMAIL: 't@t',
+    };
     const sh = (cwd, ...args) => {
       const r = spawnSync('git', args, { cwd, env, encoding: 'utf8' });
       assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
@@ -131,11 +190,19 @@ test('e2e: dry run changes nothing, --apply --remote removes exactly the merged 
     sh(tmp, 'init', '--bare', '-b', 'main', origin);
     sh(tmp, 'clone', origin, repo);
     sh(repo, 'checkout', '-B', 'main');
-    const commit = (cwd, file, msg) => { writeFileSync(join(cwd, file), msg); sh(cwd, 'add', file); sh(cwd, 'commit', '-m', msg); };
+    const commit = (cwd, file, msg) => {
+      writeFileSync(join(cwd, file), msg);
+      sh(cwd, 'add', file);
+      sh(cwd, 'commit', '-m', msg);
+    };
     commit(repo, 'a.txt', 'a');
     sh(repo, 'push', '-u', 'origin', 'main');
     const wtDir = join(tmp, 'wt');
-    const add = (name) => { const p = join(wtDir, name.replace('/', '-')); sh(repo, 'worktree', 'add', '-b', name, p, 'main'); return p; };
+    const add = (name) => {
+      const p = join(wtDir, name.replace('/', '-'));
+      sh(repo, 'worktree', 'add', '-b', name, p, 'main');
+      return p;
+    };
     const merged = add('feat/merged');
     commit(merged, 'm.txt', 'm');
     sh(repo, 'merge', '--no-ff', '-m', 'merge m', 'feat/merged');
@@ -147,8 +214,17 @@ test('e2e: dry run changes nothing, --apply --remote removes exactly the merged 
     sh(repo, 'worktree', 'lock', '--reason', `claude agent agent-live (pid ${process.pid} start 1)`, live);
     sh(repo, 'push', 'origin', 'main', 'feat/merged', 'feat/unmerged');
 
-    const run = (...a) => spawnSync(process.execPath, [script, '--no-fetch', '--min-age-hours', '0', ...a], { cwd: repo, env, encoding: 'utf8' });
-    const state = () => ({ wts: sh(repo, 'worktree', 'list', '--porcelain'), br: sh(repo, 'branch', '--list'), rem: sh(repo, 'branch', '-r') });
+    const run = (...a) =>
+      spawnSync(process.execPath, [script, '--no-fetch', '--min-age-hours', '0', ...a], {
+        cwd: repo,
+        env,
+        encoding: 'utf8',
+      });
+    const state = () => ({
+      wts: sh(repo, 'worktree', 'list', '--porcelain'),
+      br: sh(repo, 'branch', '--list'),
+      rem: sh(repo, 'branch', '-r'),
+    });
 
     const before = state();
     const dry = run();
@@ -158,7 +234,10 @@ test('e2e: dry run changes nothing, --apply --remote removes exactly the merged 
     assert.match(dry.stdout, /--apply --remote deletes them/);
 
     const json = JSON.parse(run('--json').stdout);
-    assert.deepEqual(json.plan.worktrees.remove.map((w) => w.branch), ['feat/merged']);
+    assert.deepEqual(
+      json.plan.worktrees.remove.map((w) => w.branch),
+      ['feat/merged'],
+    );
     const kept = Object.fromEntries(json.plan.worktrees.keep.map((w) => [w.branch, w.reason]));
     assert.equal(kept['feat/unmerged'], 'unmerged');
     assert.equal(kept['feat/dirty'], 'dirty');

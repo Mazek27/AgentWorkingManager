@@ -46,16 +46,35 @@ const everything = () => ({ size: 10 });
 
 describe('LIMITS', () => {
   it('has the documented limits', () => {
-    expect(LIMITS).toEqual({ files: 15, filesListed: 50, commits: 10, commitLines: 40, taskNotes: 2000, noteEntries: 10, noteEntry: 600, subtaskNote: 400 });
+    expect(LIMITS).toEqual({
+      files: 15,
+      filesListed: 50,
+      commits: 10,
+      commitLines: 40,
+      taskNotes: 2000,
+      noteEntries: 10,
+      noteEntry: 600,
+      subtaskNote: 400,
+    });
   });
 });
 
 describe('pickFilesToOpen', () => {
   it('orders in-progress subtask files, handoff files, task files, then the other subtasks', () => {
     const t = task({
-      summary: { changed: 'x', remaining: '', files: ['h1.ts', 'h2.ts'], agentName: null, createdAt: '2026-01-02T00:00:00.000Z' },
+      summary: {
+        changed: 'x',
+        remaining: '',
+        files: ['h1.ts', 'h2.ts'],
+        agentName: null,
+        createdAt: '2026-01-02T00:00:00.000Z',
+      },
       files: ['t1.ts'],
-      subtasks: [sub('s1', 'a', 'done', { files: ['d1.ts'] }), sub('s2', 'b', 'in_progress', { files: ['p1.ts', 'p2.ts'] }), sub('s3', 'c', 'todo', { files: ['o1.ts'] })],
+      subtasks: [
+        sub('s1', 'a', 'done', { files: ['d1.ts'] }),
+        sub('s2', 'b', 'in_progress', { files: ['p1.ts', 'p2.ts'] }),
+        sub('s3', 'c', 'todo', { files: ['o1.ts'] }),
+      ],
     });
     const { open, rest } = pickFilesToOpen(t, { exists: everything });
     expect(open).toEqual(['p1.ts', 'p2.ts', 'h1.ts', 'h2.ts', 't1.ts', 'd1.ts', 'o1.ts']);
@@ -71,12 +90,26 @@ describe('pickFilesToOpen', () => {
   });
 
   it('drops absolute paths, parent-directory paths and blanks', () => {
-    const t = task({ files: ['/etc/passwd', 'C:\\Windows\\x.ts', 'c:/x.ts', '\\\\server\\share\\x.ts', '../outside.ts', 'a/../../b.ts', '', 'ok.ts'] });
+    const t = task({
+      files: [
+        '/etc/passwd',
+        'C:\\Windows\\x.ts',
+        'c:/x.ts',
+        '\\\\server\\share\\x.ts',
+        '../outside.ts',
+        'a/../../b.ts',
+        '',
+        'ok.ts',
+      ],
+    });
     expect(pickFilesToOpen(t, { exists: everything }).open).toEqual(['ok.ts']);
   });
 
   it('de-duplicates case-insensitively, keeping the first spelling', () => {
-    const t = task({ summary: { changed: 'x', remaining: '', files: ['Src/A.ts'], agentName: null, createdAt: 'x' }, files: ['src/a.ts', 'SRC/A.TS', 'src/b.ts'] });
+    const t = task({
+      summary: { changed: 'x', remaining: '', files: ['Src/A.ts'], agentName: null, createdAt: 'x' },
+      files: ['src/a.ts', 'SRC/A.TS', 'src/b.ts'],
+    });
     expect(pickFilesToOpen(t, { exists: everything }).open).toEqual(['Src/A.ts', 'src/b.ts']);
   });
 
@@ -92,8 +125,28 @@ describe('pickFilesToOpen', () => {
   });
 
   it('drops binary and lock files, case-insensitively', () => {
-    const bins = ['png', 'jpg', 'jpeg', 'gif', 'ico', 'webp', 'pdf', 'zip', 'gz', 'tgz', 'woff', 'woff2', 'ttf', 'exe', 'dll', 'db', 'sqlite'].map((e) => `f.${e}`);
-    const t = task({ files: [...bins, 'IMG.PNG', 'x.lock', 'pnpm-lock.yaml', 'sub/package-lock.json', 'keep.ts', 'locks.md'] });
+    const bins = [
+      'png',
+      'jpg',
+      'jpeg',
+      'gif',
+      'ico',
+      'webp',
+      'pdf',
+      'zip',
+      'gz',
+      'tgz',
+      'woff',
+      'woff2',
+      'ttf',
+      'exe',
+      'dll',
+      'db',
+      'sqlite',
+    ].map((e) => `f.${e}`);
+    const t = task({
+      files: [...bins, 'IMG.PNG', 'x.lock', 'pnpm-lock.yaml', 'sub/package-lock.json', 'keep.ts', 'locks.md'],
+    });
     expect(pickFilesToOpen(t, { exists: everything }).open).toEqual(['keep.ts', 'locks.md']);
   });
 
@@ -117,7 +170,12 @@ describe('pickFilesToOpen', () => {
   });
 
   it('ignores deleted subtasks and tolerates missing fields', () => {
-    const t = { subtasks: [sub('s1', 'x', 'in_progress', { files: ['gone.ts'], deletedAt: '2026-01-01T00:00:00.000Z' }), { id: 's2', status: 'todo' }] };
+    const t = {
+      subtasks: [
+        sub('s1', 'x', 'in_progress', { files: ['gone.ts'], deletedAt: '2026-01-01T00:00:00.000Z' }),
+        { id: 's2', status: 'todo' },
+      ],
+    };
     expect(pickFilesToOpen(t, { exists: everything })).toEqual({ open: [], rest: [] });
     expect(pickFilesToOpen({}, { exists: everything })).toEqual({ open: [], rest: [] });
   });
@@ -152,10 +210,33 @@ describe('latestSessionTask', () => {
   const put = (name, obj) => writeFileSync(join(dir, name), typeof obj === 'string' ? obj : JSON.stringify(obj));
 
   it('returns the newest matching session, project compared case-insensitively', () => {
-    put('a.json', { taskId: 'old', taskTitle: 'Old', projectName: 'Proj', agentName: 'ag-a', updatedAt: '2026-01-01T00:00:00.000Z' });
-    put('b.json', { taskId: 'new', taskTitle: 'New', projectName: 'PROJ', agentName: 'ag-b', updatedAt: '2026-02-01T00:00:00.000Z' });
-    put('c.json', { taskId: 'other', taskTitle: 'Other', projectName: 'Different', agentName: 'ag-c', updatedAt: '2026-03-01T00:00:00.000Z' });
-    expect(latestSessionTask(dir, 'proj')).toEqual({ taskId: 'new', taskTitle: 'New', updatedAt: '2026-02-01T00:00:00.000Z', agentName: 'ag-b' });
+    put('a.json', {
+      taskId: 'old',
+      taskTitle: 'Old',
+      projectName: 'Proj',
+      agentName: 'ag-a',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    put('b.json', {
+      taskId: 'new',
+      taskTitle: 'New',
+      projectName: 'PROJ',
+      agentName: 'ag-b',
+      updatedAt: '2026-02-01T00:00:00.000Z',
+    });
+    put('c.json', {
+      taskId: 'other',
+      taskTitle: 'Other',
+      projectName: 'Different',
+      agentName: 'ag-c',
+      updatedAt: '2026-03-01T00:00:00.000Z',
+    });
+    expect(latestSessionTask(dir, 'proj')).toEqual({
+      taskId: 'new',
+      taskTitle: 'New',
+      updatedAt: '2026-02-01T00:00:00.000Z',
+      agentName: 'ag-b',
+    });
   });
 
   it('ignores sessions without a task, corrupt files, non-json files and bad timestamps', () => {
@@ -165,7 +246,12 @@ describe('latestSessionTask', () => {
     put('d.txt', JSON.stringify({ taskId: 'txt', projectName: 'proj', updatedAt: '2026-06-01T00:00:00.000Z' }));
     put('e.json', { taskId: 'nots', projectName: 'proj' });
     put('f.json', { taskId: 'good', taskTitle: 'Good', projectName: 'proj', updatedAt: '2026-01-01T00:00:00.000Z' });
-    expect(latestSessionTask(dir, 'proj')).toEqual({ taskId: 'good', taskTitle: 'Good', updatedAt: '2026-01-01T00:00:00.000Z', agentName: null });
+    expect(latestSessionTask(dir, 'proj')).toEqual({
+      taskId: 'good',
+      taskTitle: 'Good',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      agentName: null,
+    });
   });
 
   it('returns null when nothing matches or the folder does not exist', () => {
@@ -179,14 +265,33 @@ describe('renderResume', () => {
   const full = () =>
     task({
       notes: 'Task note line',
-      summary: { changed: 'Added the parser', remaining: 'Wire the UI', files: ['src/a.ts', 'src/b.ts'], agentName: 'claude-code-old', createdAt: '2026-01-02T00:00:00.000Z' },
-      subtasks: [sub('s1', 'Parser', 'done'), sub('s2', 'UI', 'in_progress', { notes: 'half done' }), sub('s3', 'Docs', 'todo'), sub('s4', 'Deploy', 'blocked')],
+      summary: {
+        changed: 'Added the parser',
+        remaining: 'Wire the UI',
+        files: ['src/a.ts', 'src/b.ts'],
+        agentName: 'claude-code-old',
+        createdAt: '2026-01-02T00:00:00.000Z',
+      },
+      subtasks: [
+        sub('s1', 'Parser', 'done'),
+        sub('s2', 'UI', 'in_progress', { notes: 'half done' }),
+        sub('s3', 'Docs', 'todo'),
+        sub('s4', 'Deploy', 'blocked'),
+      ],
       questions: [
         { id: 'q1', question: 'Which format?', status: 'answered', answer: 'JSON', options: null },
         { id: 'q2', question: 'Ship it?', status: 'open', answer: null, options: null },
         { id: 'q3', question: 'Nevermind?', status: 'cancelled', answer: null, options: null },
       ],
-      noteEntries: [{ id: 'n1', subtaskId: null, body: 'Entry body', agentName: 'claude-code-abc123', createdAt: '2026-01-03T00:00:00.000Z' }],
+      noteEntries: [
+        {
+          id: 'n1',
+          subtaskId: null,
+          body: 'Entry body',
+          agentName: 'claude-code-abc123',
+          createdAt: '2026-01-03T00:00:00.000Z',
+        },
+      ],
     });
   const digest = (over = {}) => ({
     task: full(),
@@ -202,7 +307,18 @@ describe('renderResume', () => {
 
   it('renders every section in order', () => {
     const md = renderResume(digest());
-    const order = ['# Resume #t1', 'Holder:', '## Handoff', '## Subtasks (1/4)', 'Next step:', '## Notes', '## Questions', '## Files to open (1)', '## Other linked files (2)', '## Commits (2)'];
+    const order = [
+      '# Resume #t1',
+      'Holder:',
+      '## Handoff',
+      '## Subtasks (1/4)',
+      'Next step:',
+      '## Notes',
+      '## Questions',
+      '## Files to open (1)',
+      '## Other linked files (2)',
+      '## Commits (2)',
+    ];
     let from = 0;
     for (const marker of order) {
       const at = md.indexOf(marker, from);
@@ -244,15 +360,34 @@ describe('renderResume', () => {
   });
 
   it('marks a stale or orphaned holder and an unassigned task', () => {
-    const stale = renderResume(digest({ task: task({ assignedAgent: { name: 'x1', staleAt: '2026-01-01T00:00:00.000Z' } }) }));
+    const stale = renderResume(
+      digest({ task: task({ assignedAgent: { name: 'x1', staleAt: '2026-01-01T00:00:00.000Z' } }) }),
+    );
     expect(stale).toContain('Holder: x1 (stale)');
-    expect(renderResume(digest({ task: task({ assignedAgent: null, assignedAgentId: null }) }))).toContain('Holder: unassigned');
+    expect(renderResume(digest({ task: task({ assignedAgent: null, assignedAgentId: null }) }))).toContain(
+      'Holder: unassigned',
+    );
   });
 
   it('omits sections with no content', () => {
-    const md = renderResume({ task: task(), files: { open: [], rest: [] }, commits: [], commitsTotal: 0, picked: null });
+    const md = renderResume({
+      task: task(),
+      files: { open: [], rest: [] },
+      commits: [],
+      commitsTotal: 0,
+      picked: null,
+    });
     expect(md).toBe("# Resume #t1 'Fix login' [in_progress]\nHolder: claude-code-abc123 (live)");
-    for (const h of ['## Handoff', '## Subtasks', 'Next step', '## Notes', '## Questions', '## Files to open', '## Other linked files', '## Commits']) {
+    for (const h of [
+      '## Handoff',
+      '## Subtasks',
+      'Next step',
+      '## Notes',
+      '## Questions',
+      '## Files to open',
+      '## Other linked files',
+      '## Commits',
+    ]) {
       expect(md).not.toContain(h);
     }
   });
@@ -271,14 +406,28 @@ describe('renderResume', () => {
   });
 
   it('adds the picked-from-session-state line', () => {
-    const md = renderResume(digest({ picked: { updatedAt: '2026-04-01T10:00:00.000Z', agentName: 'claude-code-zzz' } }));
-    expect(md).toContain('Picked from session state (last updated 2026-04-01T10:00:00.000Z; agent claude-code-zzz): confirm with the user.');
+    const md = renderResume(
+      digest({ picked: { updatedAt: '2026-04-01T10:00:00.000Z', agentName: 'claude-code-zzz' } }),
+    );
+    expect(md).toContain(
+      'Picked from session state (last updated 2026-04-01T10:00:00.000Z; agent claude-code-zzz): confirm with the user.',
+    );
     expect(md.indexOf('Picked from')).toBeLessThan(md.indexOf('## Handoff'));
   });
 
   it('truncates task notes (2000), note entries (last 10, 600 each), subtask notes (400) and commit output (40 lines)', () => {
-    const entries = Array.from({ length: 13 }, (_, i) => ({ id: `n${i}`, subtaskId: null, body: i === 12 ? 'z'.repeat(900) : `entry-${i}`, agentName: 'ag', createdAt: '2026-01-03T00:00:00.000Z' }));
-    const t = task({ notes: 'N'.repeat(3000), noteEntries: entries, subtasks: [sub('s1', 'Long', 'todo', { notes: 'w'.repeat(1000) })] });
+    const entries = Array.from({ length: 13 }, (_, i) => ({
+      id: `n${i}`,
+      subtaskId: null,
+      body: i === 12 ? 'z'.repeat(900) : `entry-${i}`,
+      agentName: 'ag',
+      createdAt: '2026-01-03T00:00:00.000Z',
+    }));
+    const t = task({
+      notes: 'N'.repeat(3000),
+      noteEntries: entries,
+      subtasks: [sub('s1', 'Long', 'todo', { notes: 'w'.repeat(1000) })],
+    });
     const lines = Array.from({ length: 100 }, (_, i) => `line-${i}`).join('\n');
     const md = renderResume(digest({ task: t, commits: [{ sha: 'abcdef1234567', text: lines }], commitsTotal: 1 }));
     expect((md.match(/N+/g) ?? []).sort((x, y) => y.length - x.length)[0].length).toBeLessThanOrEqual(2000);
@@ -301,7 +450,15 @@ describe('renderResume', () => {
   });
 
   it('uses a fence longer than any backtick run in the git output', () => {
-    const md = renderResume(digest({ commits: [{ sha: 'abcdef1234567', text: 'abcdef1 x\n```\nescaped ````` run\n```' }, { sha: 'bbbbbb1234567', text: 'bbbbbb1 plain' }], commitsTotal: 2 }));
+    const md = renderResume(
+      digest({
+        commits: [
+          { sha: 'abcdef1234567', text: 'abcdef1 x\n```\nescaped ````` run\n```' },
+          { sha: 'bbbbbb1234567', text: 'bbbbbb1 plain' },
+        ],
+        commitsTotal: 2,
+      }),
+    );
     const lines = md.split('\n');
     const open = lines.indexOf('``````'); // 5 backticks in the output -> 6
     expect(open).toBeGreaterThan(-1);
@@ -410,8 +567,17 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     const ghost = 'deadbeef1234567890deadbeef1234567890dead';
     const t = task({
       commits: [ghost],
-      summary: { changed: 'Added a', remaining: 'Wire b', files: ['src\\a.ts', 'src/missing.ts', 'src/big.ts', 'img/logo.png'], agentName: 'claude-code-old', createdAt: '2026-01-02T00:00:00.000Z' },
-      subtasks: [sub('s1', 'Do a', 'in_progress', { notes: 'working', files: ['./src/a.ts'], commits: [sha] }), sub('s2', 'Do b', 'todo')],
+      summary: {
+        changed: 'Added a',
+        remaining: 'Wire b',
+        files: ['src\\a.ts', 'src/missing.ts', 'src/big.ts', 'img/logo.png'],
+        agentName: 'claude-code-old',
+        createdAt: '2026-01-02T00:00:00.000Z',
+      },
+      subtasks: [
+        sub('s1', 'Do a', 'in_progress', { notes: 'working', files: ['./src/a.ts'], commits: [sha] }),
+        sub('s2', 'Do b', 'todo'),
+      ],
     });
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, t];
     return { repo, sha, ghost };
@@ -422,7 +588,14 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     const r = await runResume(['--task', 't1'], { cwd: repo.repo });
     expect(r.stderr).toBe('');
     expect(r.code).toBe(0);
-    for (const h of ["# Resume #t1 'Fix login' [in_progress]", '## Handoff', '## Subtasks (0/2)', "Next step: 'Do a' #s1", '## Files to open (1)', '## Commits (2)']) {
+    for (const h of [
+      "# Resume #t1 'Fix login' [in_progress]",
+      '## Handoff',
+      '## Subtasks (0/2)',
+      "Next step: 'Do a' #s1",
+      '## Files to open (1)',
+      '## Commits (2)',
+    ]) {
       expect(r.stdout, h).toContain(h);
     }
     const opened = /## Files to open[^\n]*\n((?:- .*\n?)*)/.exec(r.stdout)[1];
@@ -457,23 +630,65 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     const { repo } = setup();
     const sessions = join(dir, 'sessions');
     mkdirSync(sessions, { recursive: true });
-    writeFileSync(join(sessions, 'one.json'), JSON.stringify({ taskId: 'zzz', projectName: 'repo ż', updatedAt: '2026-01-01T00:00:00.000Z', agentName: 'ag-old' }));
-    writeFileSync(join(sessions, 'two.json'), JSON.stringify({ taskId: 't1', projectName: 'REPO Ż', updatedAt: '2026-03-01T12:00:00.000Z', agentName: 'ag-new' }));
-    writeFileSync(join(sessions, 'three.json'), JSON.stringify({ taskId: 'other', projectName: 'elsewhere', updatedAt: '2026-04-01T00:00:00.000Z', agentName: 'ag-x' }));
+    writeFileSync(
+      join(sessions, 'one.json'),
+      JSON.stringify({
+        taskId: 'zzz',
+        projectName: 'repo ż',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        agentName: 'ag-old',
+      }),
+    );
+    writeFileSync(
+      join(sessions, 'two.json'),
+      JSON.stringify({
+        taskId: 't1',
+        projectName: 'REPO Ż',
+        updatedAt: '2026-03-01T12:00:00.000Z',
+        agentName: 'ag-new',
+      }),
+    );
+    writeFileSync(
+      join(sessions, 'three.json'),
+      JSON.stringify({
+        taskId: 'other',
+        projectName: 'elsewhere',
+        updatedAt: '2026-04-01T00:00:00.000Z',
+        agentName: 'ag-x',
+      }),
+    );
     const r = await runResume(['--latest'], { cwd: repo.repo });
     expect(r.stderr).toBe('');
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('Picked from session state (last updated 2026-03-01T12:00:00.000Z; agent ag-new): confirm with the user.');
+    expect(r.stdout).toContain(
+      'Picked from session state (last updated 2026-03-01T12:00:00.000Z; agent ag-new): confirm with the user.',
+    );
     expect(r.stdout).toContain("# Resume #t1 'Fix login'");
     expect(requests.map((q) => q.url)).toEqual(['/api/tasks/t1?activityLimit=0']);
   });
 
   it('--latest on a task held by another agent still prints the digest (read-only, holder shown)', async () => {
     const { repo } = setup();
-    routes['GET /api/tasks/t9?activityLimit=0'] = () => [200, task({ id: 't9', title: 'Foreign', assignedAgentId: 'other', assignedAgent: { id: 'other', name: 'claude-code-other', staleAt: null } })];
+    routes['GET /api/tasks/t9?activityLimit=0'] = () => [
+      200,
+      task({
+        id: 't9',
+        title: 'Foreign',
+        assignedAgentId: 'other',
+        assignedAgent: { id: 'other', name: 'claude-code-other', staleAt: null },
+      }),
+    ];
     const sessions = join(dir, 'sessions');
     mkdirSync(sessions, { recursive: true });
-    writeFileSync(join(sessions, 'foreign.json'), JSON.stringify({ taskId: 't9', projectName: 'REPO Ż', updatedAt: '2026-05-01T00:00:00.000Z', agentName: 'claude-code-other' }));
+    writeFileSync(
+      join(sessions, 'foreign.json'),
+      JSON.stringify({
+        taskId: 't9',
+        projectName: 'REPO Ż',
+        updatedAt: '2026-05-01T00:00:00.000Z',
+        agentName: 'claude-code-other',
+      }),
+    );
     const r = await runResume(['--latest'], { cwd: repo.repo });
     expect(r.stderr).toBe('');
     expect(r.code).toBe(0);
@@ -502,7 +717,10 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     } catch {
       // no privilege to create file symlinks: only the folder case runs
     }
-    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ files: ['linkdir/secret.txt', 'docs-link.txt', 'inside-link.ts', 'src/a.ts'] })];
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [
+      200,
+      task({ files: ['linkdir/secret.txt', 'docs-link.txt', 'inside-link.ts', 'src/a.ts'] }),
+    ];
     const r = await runResume(['--task', 't1', '--json'], { cwd: repo.repo });
     expect(r.code).toBe(0);
     const { files } = JSON.parse(r.stdout);
@@ -526,7 +744,10 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     // task-level: the newest (12) and the oldest (1); subtask-level: 3..11 in reverse; plus a commit this clone lacks
     const t = task({
       commits: [ghost, shas[11], shas[0]],
-      subtasks: [sub('s1', 'one', 'todo', { commits: [shas[10], shas[9], shas[8], shas[7], shas[6]] }), sub('s2', 'two', 'todo', { commits: [shas[5], shas[4], shas[3], shas[2], shas[1]] })],
+      subtasks: [
+        sub('s1', 'one', 'todo', { commits: [shas[10], shas[9], shas[8], shas[7], shas[6]] }),
+        sub('s2', 'two', 'todo', { commits: [shas[5], shas[4], shas[3], shas[2], shas[1]] }),
+      ],
     });
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, t];
     const r = await runResume(['--task', 't1', '--json'], { cwd: repo.repo });
@@ -536,9 +757,16 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     // 12 real commits newest first, cut to 10; the one this clone lacks would come after them
     expect(out.commits.map((c) => c.sha)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2].map((n) => shas[n]));
     // with fewer commits the unknown one is listed last
-    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ commits: [ghost, shas[0]], subtasks: [sub('s1', 'one', 'todo', { commits: [shas[11]] })] })];
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [
+      200,
+      task({ commits: [ghost, shas[0]], subtasks: [sub('s1', 'one', 'todo', { commits: [shas[11]] })] }),
+    ];
     const r2 = await runResume(['--task', 't1', '--json'], { cwd: repo.repo });
-    expect(JSON.parse(r2.stdout).commits.map((c) => [c.sha, c.text === null])).toEqual([[shas[11], false], [shas[0], false], [ghost, true]]);
+    expect(JSON.parse(r2.stdout).commits.map((c) => [c.sha, c.text === null])).toEqual([
+      [shas[11], false],
+      [shas[0], false],
+      [ghost, true],
+    ]);
   }, 60000);
 
   it('matches commit times by the printed sha: abbreviated and repeated references of one commit both get its time', async () => {
@@ -551,7 +779,10 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
     // git show prints a commit named twice only once, so its output lines do not line up with the input list
     const abbrevOld = shas[0].slice(0, 10);
     const abbrevMid = shas[1].slice(0, 7).toUpperCase();
-    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ commits: [abbrevOld, shas[2]], subtasks: [sub('s1', 'one', 'todo', { commits: [shas[0], abbrevMid] })] })];
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [
+      200,
+      task({ commits: [abbrevOld, shas[2]], subtasks: [sub('s1', 'one', 'todo', { commits: [shas[0], abbrevMid] })] }),
+    ];
     const r = await runResume(['--task', 't1', '--json'], { cwd: repo.repo });
     expect(r.code).toBe(0);
     const { commits } = JSON.parse(r.stdout);
@@ -560,7 +791,10 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
   });
 
   it('outside a repository the files are checked against the cwd and every commit is not in this clone', async () => {
-    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ files: ['here.ts', 'nope.ts'], commits: ['abcdef1234567'] })];
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [
+      200,
+      task({ files: ['here.ts', 'nope.ts'], commits: ['abcdef1234567'] }),
+    ];
     writeFileSync(join(dir, 'here.ts'), 'x');
     const r = await runResume(['--task', 't1'], { cwd: dir });
     expect(r.code).toBe(0);

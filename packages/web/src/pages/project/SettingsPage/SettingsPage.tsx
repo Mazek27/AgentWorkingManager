@@ -1,29 +1,29 @@
 import { Navigate, useLocation } from 'react-router';
 import { useWebhooks } from '@/api/queries';
-import { hashTarget, useScrollToHash } from '@/hooks/useScrollToHash';
+import { LazyMount } from '@/components/common/LazyMount';
 import { AccessSection } from '@/components/settings/AccessSection';
 import { AgentCleanupSection } from '@/components/settings/AgentCleanupSection';
 import { BoardReviewSection } from '@/components/settings/BoardReviewSection';
+import { CountersSection } from '@/components/settings/CountersSection';
+import { CriteriaGateSection } from '@/components/settings/CriteriaGateSection';
+import { DataSection } from '@/components/settings/DataSection';
 import { DigestSection } from '@/components/settings/DigestSection';
 import { DodSection } from '@/components/settings/DodSection';
 import { EditorSection } from '@/components/settings/EditorSection';
-import { DataSection } from '@/components/settings/DataSection';
+import { FieldsSection } from '@/components/settings/FieldsSection';
 import { GatesSection } from '@/components/settings/GatesSection';
 import { GeneralSection } from '@/components/settings/GeneralSection';
 import { GithubSection } from '@/components/settings/GithubSection';
-import { FieldsSection } from '@/components/settings/FieldsSection';
 import { LabelsSection } from '@/components/settings/LabelsSection';
-import { CountersSection } from '@/components/settings/CountersSection';
 import { NotificationsSection } from '@/components/settings/NotificationsSection';
 import { PrMergeSection } from '@/components/settings/PrMergeSection';
-import { SchedulesSection } from '@/components/settings/SchedulesSection';
 import { ReviewSection } from '@/components/settings/ReviewSection';
-import { CriteriaGateSection } from '@/components/settings/CriteriaGateSection';
-import { SettingsNav, activeSettingsSection } from '@/components/settings/SettingsNav';
+import { SchedulesSection } from '@/components/settings/SchedulesSection';
+import { activeSettingsSection, SettingsNav } from '@/components/settings/SettingsNav';
 import { TemplatesSection } from '@/components/settings/TemplatesSection';
 import { WebhooksSection } from '@/components/settings/WebhooksSection';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
-import { LazyMount } from '@/components/common/LazyMount';
+import { hashTarget, useScrollToHash } from '@/hooks/useScrollToHash';
 import { legacySettingsRedirect } from '@/lib/nav/nav';
 import { disabledCount } from '@/lib/projects/webhooks';
 
@@ -59,18 +59,42 @@ export function SettingsPage() {
         <CriteriaGateSection project={project} />
         <GatesSection key={`gates-${project.id}`} project={project} />
         <AgentCleanupSection key={`cleanup-${project.id}`} project={project} />
-        <LazyMount id="templates" force={target === 'templates'}><TemplatesSection projectId={project.id} /></LazyMount>
-        <LazyMount id="labels" force={target === 'labels'}><LabelsSection projectId={project.id} /></LazyMount>
-        <LazyMount id="counters" force={target === 'counters'}><CountersSection projectId={project.id} /></LazyMount>
-        <LazyMount id="fields" force={target === 'fields'}><FieldsSection projectId={project.id} /></LazyMount>
-        <LazyMount id="schedules" force={target === 'schedules'}><SchedulesSection projectId={project.id} /></LazyMount>
-        <LazyMount id="webhooks" force={target === 'webhooks'}><WebhooksSection projectId={project.id} /></LazyMount>
-        <LazyMount id="notifications" force={target === 'notifications'}><NotificationsSection projectId={project.id} /></LazyMount>
-        <LazyMount id="digest" force={target === 'digest'}><DigestSection project={project} /></LazyMount>
-        <LazyMount id="board-review" force={target === 'board-review'}><BoardReviewSection project={project} /></LazyMount>
-        <LazyMount id="github" force={target === 'github'}><GithubSection project={project} /></LazyMount>
-        <LazyMount id="pull-requests" force={target === 'pull-requests'}><PrMergeSection project={project} /></LazyMount>
-        <LazyMount id="data" force={target === 'data' || target === 'export' || target === 'import-remote'}><DataSection project={project} /></LazyMount>
+        <LazyMount id="templates" force={target === 'templates'}>
+          <TemplatesSection projectId={project.id} />
+        </LazyMount>
+        <LazyMount id="labels" force={target === 'labels'}>
+          <LabelsSection projectId={project.id} />
+        </LazyMount>
+        <LazyMount id="counters" force={target === 'counters'}>
+          <CountersSection projectId={project.id} />
+        </LazyMount>
+        <LazyMount id="fields" force={target === 'fields'}>
+          <FieldsSection projectId={project.id} />
+        </LazyMount>
+        <LazyMount id="schedules" force={target === 'schedules'}>
+          <SchedulesSection projectId={project.id} />
+        </LazyMount>
+        <LazyMount id="webhooks" force={target === 'webhooks'}>
+          <WebhooksSection projectId={project.id} />
+        </LazyMount>
+        <LazyMount id="notifications" force={target === 'notifications'}>
+          <NotificationsSection projectId={project.id} />
+        </LazyMount>
+        <LazyMount id="digest" force={target === 'digest'}>
+          <DigestSection project={project} />
+        </LazyMount>
+        <LazyMount id="board-review" force={target === 'board-review'}>
+          <BoardReviewSection project={project} />
+        </LazyMount>
+        <LazyMount id="github" force={target === 'github'}>
+          <GithubSection project={project} />
+        </LazyMount>
+        <LazyMount id="pull-requests" force={target === 'pull-requests'}>
+          <PrMergeSection project={project} />
+        </LazyMount>
+        <LazyMount id="data" force={target === 'data' || target === 'export' || target === 'import-remote'}>
+          <DataSection project={project} />
+        </LazyMount>
       </div>
     </div>
   );

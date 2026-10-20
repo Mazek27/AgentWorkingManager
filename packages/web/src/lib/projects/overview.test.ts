@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Overview } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import {
   agentStateWord,
   currentTaskByAgent,
@@ -17,7 +17,11 @@ const agent = (seenAgo: number, staleAt: string | null = null) => ({ lastSeenAt:
 
 describe('agentStateWord', () => {
   it('says the agent is waiting whenever it has an open question', () => {
-    expect(agentStateWord(agent(5_000), true, NOW)).toEqual({ state: 'waiting', word: 'Waiting on you', duration: null });
+    expect(agentStateWord(agent(5_000), true, NOW)).toEqual({
+      state: 'waiting',
+      word: 'Waiting on you',
+      duration: null,
+    });
     expect(agentStateWord(agent(40 * MIN), [{ id: 'q' }], NOW).word).toBe('Waiting on you');
   });
 
@@ -33,7 +37,10 @@ describe('agentStateWord', () => {
 });
 
 describe('overviewTileCounts', () => {
-  const task = (status: 'todo' | 'in_progress' | 'blocked' | 'done', openQuestions: number) => ({ status, openQuestions });
+  const task = (status: 'todo' | 'in_progress' | 'blocked' | 'done', openQuestions: number) => ({
+    status,
+    openQuestions,
+  });
 
   it('counts tasks by overview group and agents by live state', () => {
     const overview = {
@@ -48,7 +55,13 @@ describe('overviewTileCounts', () => {
       agents: [agent(5_000), agent(30_000), agent(10 * MIN), agent(5_000, at(MIN))],
       atRiskMilestones: [{}, {}],
     } as unknown as Pick<Overview, 'tasks' | 'agents' | 'atRiskMilestones'>;
-    expect(overviewTileCounts(overview, NOW)).toEqual({ needsInput: 2, blocked: 1, inProgress: 2, agentsLive: 2, milestonesAtRisk: 2 });
+    expect(overviewTileCounts(overview, NOW)).toEqual({
+      needsInput: 2,
+      blocked: 1,
+      inProgress: 2,
+      agentsLive: 2,
+      milestonesAtRisk: 2,
+    });
   });
 
   it('is all zeros for an empty overview', () => {

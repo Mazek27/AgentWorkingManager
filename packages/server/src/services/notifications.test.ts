@@ -3,11 +3,11 @@ import { resetLogger } from '../log.js';
 import { captureLogs } from '../testing/log-capture.js';
 
 afterEach(() => resetLogger());
-import { MAIL_LIMITS, type ServerEvent } from '@awm/shared';
-import { CreateWebhookInput, UpdateWebhookInput } from '@awm/shared';
+
+import { CreateWebhookInput, MAIL_LIMITS, type ServerEvent, UpdateWebhookInput } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { createServices, runAsUser, type NotificationEvent, type Services } from './index.js';
+import { createServices, type NotificationEvent, runAsUser, type Services } from './index.js';
 
 let svc: Services;
 let events: ServerEvent[];
@@ -40,7 +40,11 @@ const setup = () => {
 const feedOf = (userId: string) => svc.notifications.feed(userId).notifications;
 const kinds = (userId: string) => feedOf(userId).map((n) => n.kind);
 
-const event = (projectId: string, taskId: string | null, extra: Partial<NotificationEvent> = {}): NotificationEvent => ({
+const event = (
+  projectId: string,
+  taskId: string | null,
+  extra: Partial<NotificationEvent> = {},
+): NotificationEvent => ({
   kind: 'blocked',
   projectId,
   taskId,
@@ -59,7 +63,14 @@ describe('notification router: resolution', () => {
     events.length = 0;
     svc.tasks.update(task.id, { status: 'in_progress' }, actor);
     expect(feedOf(ola.id)).toMatchObject([
-      { kind: 'statusChanged', reason: 'watching', taskId: task.id, actorName: 'bot', readAt: null, url: `/projects/${project.id}/tasks/${task.id}` },
+      {
+        kind: 'statusChanged',
+        reason: 'watching',
+        taskId: task.id,
+        actorName: 'bot',
+        readAt: null,
+        url: `/projects/${project.id}/tasks/${task.id}`,
+      },
     ]);
     expect(kinds(bo.id)).toEqual([]);
     expect(events).toContainEqual({ type: 'notification.changed', projectId: project.id, userId: ola.id });
@@ -74,7 +85,9 @@ describe('notification router: resolution', () => {
     expect(feedOf(bo.id)).toMatchObject([{ kind: 'needsInput', reason: 'subscribed' }]);
 
     // Bo narrows needsInput to watched tasks; a question addressed to him still reaches him (direct).
-    runAsUser(bo, () => svc.notifications.setGlobal(bo.id, { kinds: { needsInput: { channels: ['inApp'], scope: 'watched' } } }));
+    runAsUser(bo, () =>
+      svc.notifications.setGlobal(bo.id, { kinds: { needsInput: { channels: ['inApp'], scope: 'watched' } } }),
+    );
     svc.questions.ask(task.id, { question: 'C?', toUser: 'Bo' }, actor);
     expect(feedOf(bo.id)[0]).toMatchObject({ kind: 'needsInput', reason: 'direct' });
 
@@ -84,22 +97,33 @@ describe('notification router: resolution', () => {
     runAsUser(ola, () => svc.tasks.update(task.id, { status: 'blocked' }));
     expect(kinds(ola.id)).not.toContain('blocked');
     expect(feedOf(bo.id)[0]).toMatchObject({ kind: 'blocked', reason: 'watching', actorName: 'Ola' });
-    expect(svc.notifications.resolve(event(project.id, task.id, { actor: { agentId: null, agentName: null, userId: bo.id, userName: 'Bo' } }))).toMatchObject([
-      { userId: ola.id },
-    ]);
+    expect(
+      svc.notifications.resolve(
+        event(project.id, task.id, { actor: { agentId: null, agentName: null, userId: bo.id, userName: 'Bo' } }),
+      ),
+    ).toMatchObject([{ userId: ola.id }]);
   });
 
   it('override replaces global per kind; muted projects, deactivated users, no channels and trashed tasks drop out', () => {
     const { project, ola, bo, task } = setup();
     runAsUser(ola, () => svc.watchers.watch(task.id));
     runAsUser(bo, () => svc.watchers.watch(task.id));
-    const ids = () => svc.notifications.resolve(event(project.id, task.id)).map((r) => r.userId).sort();
+    const ids = () =>
+      svc.notifications
+        .resolve(event(project.id, task.id))
+        .map((r) => r.userId)
+        .sort();
     expect(ids()).toEqual([ola.id, bo.id].sort());
 
     svc.notifications.setGlobal(ola.id, { kinds: { blocked: { channels: [] } } });
     expect(ids()).toEqual([bo.id]);
-    svc.notifications.setProjectOverride(ola.id, project.id, { kinds: { blocked: { channels: ['push'] } }, muted: false });
-    expect(svc.notifications.resolve(event(project.id, task.id)).find((r) => r.userId === ola.id)).toMatchObject({ channels: ['push'] });
+    svc.notifications.setProjectOverride(ola.id, project.id, {
+      kinds: { blocked: { channels: ['push'] } },
+      muted: false,
+    });
+    expect(svc.notifications.resolve(event(project.id, task.id)).find((r) => r.userId === ola.id)).toMatchObject({
+      channels: ['push'],
+    });
     svc.notifications.setProjectOverride(ola.id, project.id, { kinds: {}, muted: true });
     expect(ids()).toEqual([bo.id]);
     svc.notifications.deleteProjectOverride(ola.id, project.id);
@@ -126,8 +150,13 @@ describe('notification router: resolution', () => {
     runAsUser(ola, () => svc.watchers.watch(task.id));
     opened.sqlite
       .prepare("INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, '*', ?, 'x')")
-      .run(ola.id, JSON.stringify({ kinds: { future: { channels: ['inApp'] }, blocked: { channels: ['sms', 'push'] } } }));
-    expect(svc.notifications.resolve(event(project.id, task.id))).toMatchObject([{ userId: ola.id, channels: ['push'] }]);
+      .run(
+        ola.id,
+        JSON.stringify({ kinds: { future: { channels: ['inApp'] }, blocked: { channels: ['sms', 'push'] } } }),
+      );
+    expect(svc.notifications.resolve(event(project.id, task.id))).toMatchObject([
+      { userId: ola.id, channels: ['push'] },
+    ]);
     expect(svc.notifications.getSettings(ola.id).global).toEqual({ kinds: { blocked: { channels: ['push'] } } });
   });
 
@@ -141,7 +170,9 @@ describe('notification router: resolution', () => {
     opened.sqlite
       .prepare("INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, '*', ?, 'x')")
       .run(bo.id, JSON.stringify({ kinds: { projectDigest: { channels: ['inApp'] } } }));
-    expect(svc.notifications.resolve(digest)).toEqual([{ userId: ola.id, userName: 'Ola', reason: 'subscribed', channels: ['email'] }]);
+    expect(svc.notifications.resolve(digest)).toEqual([
+      { userId: ola.id, userName: 'Ola', reason: 'subscribed', channels: ['email'] },
+    ]);
     expect(svc.notifications.getSettings(ola.id).global).toEqual({ kinds: { projectDigest: { channels: ['email'] } } });
   });
 });
@@ -151,10 +182,18 @@ describe('notification router: mentions', () => {
     const { project, ola, bo, task, actor } = setup();
     const eve = asUser(svc.users.create({ name: 'Eve', role: 'member' }).user);
     runAsUser(bo, () => svc.watchers.watch(task.id));
-    runAsUser(eve, () => svc.notifications.setGlobal(eve.id, { kinds: { mentioned: { channels: ['inApp'], scope: 'all' } } }));
+    runAsUser(eve, () =>
+      svc.notifications.setGlobal(eve.id, { kinds: { mentioned: { channels: ['inApp'], scope: 'all' } } }),
+    );
     const { comment } = runAsUser(ola, () => svc.comments.add(task.id, { body: 'ping @Eve please look' }));
     expect(feedOf(eve.id)).toMatchObject([
-      { kind: 'mentioned', reason: 'direct', taskId: task.id, actorName: 'Ola', url: `/projects/${project.id}/tasks/${task.id}#comment-${comment.id}` },
+      {
+        kind: 'mentioned',
+        reason: 'direct',
+        taskId: task.id,
+        actorName: 'Ola',
+        url: `/projects/${project.id}/tasks/${task.id}#comment-${comment.id}`,
+      },
     ]);
     expect(feedOf(eve.id)[0]!.body).toContain('Ola: ');
     expect(kinds(bo.id)).not.toContain('mentioned');
@@ -191,12 +230,18 @@ describe('notification router: delivery', () => {
         if (fail) throw new Error('boom');
       },
     });
-    expect(() => svc.notifications.registerChannel({ channel: 'push', deliver: () => {} })).toThrow('already registered');
-    expect(() => svc.notifications.registerChannel({ channel: 'webhook', deliver: () => {} })).toThrow('already registered');
+    expect(() => svc.notifications.registerChannel({ channel: 'push', deliver: () => {} })).toThrow(
+      'already registered',
+    );
+    expect(() => svc.notifications.registerChannel({ channel: 'webhook', deliver: () => {} })).toThrow(
+      'already registered',
+    );
     expect(() => svc.notifications.registerChannel({ channel: 'inApp', deliver: () => {} })).toThrow('built in');
     captureLogs();
 
-    const recipients = (opened.db.$client.transaction(() => svc.notifications.notify(event(project.id, task.id))) as () => unknown)();
+    const recipients = (
+      opened.db.$client.transaction(() => svc.notifications.notify(event(project.id, task.id))) as () => unknown
+    )();
     expect(recipients).toMatchObject([{ userId: ola.id, reason: 'watching' }]);
     expect(sent).toEqual([`push:${ola.id}:blocked:row`]);
     expect(feedOf(ola.id)).toHaveLength(1);
@@ -254,7 +299,9 @@ describe('notification router: email channel', () => {
     const { project, ola, task } = setup();
     svc.users.update(ola.id, { email: 'ola@example.com' });
     svc.notifications.setGlobal(ola.id, { kinds: { blocked: { channels: ['inApp', 'email'], scope: 'all' } } });
-    expect(svc.notifications.notify(event(project.id, task.id))).toMatchObject([{ userId: ola.id, channels: ['inApp', 'email'] }]);
+    expect(svc.notifications.notify(event(project.id, task.id))).toMatchObject([
+      { userId: ola.id, channels: ['inApp', 'email'] },
+    ]);
     expect(feedOf(ola.id)).toHaveLength(1);
     expect(mailRows()).toEqual([]);
   });
@@ -263,12 +310,17 @@ describe('notification router: email channel', () => {
     opened.sqlite.close();
     opened = openDb(':memory:');
     svc = createServices(opened.db, new EventBus(), { mail: { enabled: true } });
-    expect(() => svc.notifications.registerChannel({ channel: 'email', deliver: () => {} })).toThrow('already registered');
+    expect(() => svc.notifications.registerChannel({ channel: 'email', deliver: () => {} })).toThrow(
+      'already registered',
+    );
     const { project, ola, bo, task } = setup();
     svc.users.update(ola.id, { email: 'ola@example.com' });
     for (const u of [ola, bo]) {
       svc.notifications.setGlobal(u.id, {
-        kinds: { blocked: { channels: ['email'], scope: 'all' }, needsInput: { channels: ['inApp', 'email'], scope: 'all' } },
+        kinds: {
+          blocked: { channels: ['email'], scope: 'all' },
+          needsInput: { channels: ['inApp', 'email'], scope: 'all' },
+        },
       });
     }
     svc.notifications.notify(event(project.id, task.id, { title: 'Blocked: Fix login' }));
@@ -362,7 +414,9 @@ describe('notification feed and settings', () => {
     const withOverride = svc.notifications.setProjectOverride(ola.id, project.id, { kinds: {}, muted: true });
     expect(withOverride.global.kinds.done).toEqual({ channels: ['inApp', 'push'], scope: 'all' });
     expect(withOverride.projects).toEqual([{ projectId: project.id, override: { kinds: {}, muted: true } }]);
-    expect(() => svc.notifications.setProjectOverride(ola.id, 'nope', { kinds: {}, muted: false })).toThrow('Project not found');
+    expect(() => svc.notifications.setProjectOverride(ola.id, 'nope', { kinds: {}, muted: false })).toThrow(
+      'Project not found',
+    );
     expect(svc.notifications.deleteProjectOverride(ola.id, project.id).projects).toEqual([]);
   });
 
@@ -371,7 +425,15 @@ describe('notification feed and settings', () => {
     const other = svc.projects.create({ name: 'other' });
     const hidden = svc.projects.create({ name: 'hidden' });
     const mk = (projectId: string, extra: Record<string, unknown> = {}) =>
-      svc.webhooks.create(projectId, CreateWebhookInput.parse({ name: 'h', url: 'https://example.com/h', ...(extra.personal ? {} : { events: ['task.status_changed'] }), ...extra }));
+      svc.webhooks.create(
+        projectId,
+        CreateWebhookInput.parse({
+          name: 'h',
+          url: 'https://example.com/h',
+          ...(extra.personal ? {} : { events: ['task.status_changed'] }),
+          ...extra,
+        }),
+      );
     expect(svc.notifications.getSettings(ola.id).personalWebhookProjectIds).toEqual([]);
 
     mk(project.id); // project-wide webhook: does not count
@@ -403,7 +465,14 @@ describe('notification feed and settings', () => {
     const nowMs = Date.parse('2026-06-01T00:00:00.000Z');
     insert.run('old-read', ola.id, project.id, '2026-04-01T00:00:00.000Z', '2026-04-02T00:00:00.000Z');
     insert.run('old-unread', ola.id, project.id, '2026-04-01T00:00:00.000Z', null);
-    for (let i = 0; i < 501; i++) insert.run(`n${String(i).padStart(3, '0')}`, ola.id, project.id, `2026-05-30T00:00:00.${String(i).padStart(3, '0')}Z`, null);
+    for (let i = 0; i < 501; i++)
+      insert.run(
+        `n${String(i).padStart(3, '0')}`,
+        ola.id,
+        project.id,
+        `2026-05-30T00:00:00.${String(i).padStart(3, '0')}Z`,
+        null,
+      );
     expect(svc.notifications.prune(nowMs)).toBe(3); // old-read by age, then old-unread + n000 over the cap
     const ids = (opened.sqlite.prepare('SELECT id FROM notifications').all() as { id: string }[]).map((r) => r.id);
     expect(ids).toHaveLength(500);

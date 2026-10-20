@@ -24,7 +24,15 @@ export interface MutationErrorProps {
  * The red error line under a form or list (`role="alert"`, `text-sm text-red-text`), replacing the hand-written
  * `{x.error && <p className="text-sm text-red-text">{x.error.message}</p>}` blocks.
  */
-export function MutationError({ error, size = 'sm', prefix = '', conflict, unavailable, detailed = false, className }: MutationErrorProps) {
+export function MutationError({
+  error,
+  size = 'sm',
+  prefix = '',
+  conflict,
+  unavailable,
+  detailed = false,
+  className,
+}: MutationErrorProps) {
   if (error === null || error === undefined || error === false) return null;
   const cls = cn(SIZES[size], 'text-red-text', className);
   if (detailed) {

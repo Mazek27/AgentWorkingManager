@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { QuestionWithProject } from '@/api/queries';
 import { QuestionIcon } from '@/components/common/BadgeIcons';
-import { Badge } from '@/components/ui/Badge';
-import { countLabel } from '@/lib/format';
 import { Loading } from '@/components/common/Loading';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
-import { QuestionListRow } from '@/components/inbox/QuestionListRow';
 import { MutationError } from '@/components/common/MutationError';
+import { QuestionListRow } from '@/components/inbox/QuestionListRow';
+import { Badge } from '@/components/ui/Badge';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import type { AgentState } from '@/lib/agents/agents';
+import { countLabel } from '@/lib/format';
 
 export type InboxTab = 'open' | 'answered' | 'review';
 
@@ -66,7 +66,10 @@ export function QuestionList({
   ];
   const reviewing = tab === 'review' && review;
   return (
-    <section aria-label="Questions" className="flex min-w-0 shrink-0 basis-full flex-col border-line md:w-[420px] md:basis-auto md:border-r">
+    <section
+      aria-label="Questions"
+      className="flex min-w-0 shrink-0 basis-full flex-col border-line md:w-[420px] md:basis-auto md:border-r"
+    >
       <header className="flex flex-col gap-3 px-5 pb-3.5 pt-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-bold tracking-[-0.01em]">Inbox</h1>
@@ -106,7 +109,9 @@ export function QuestionList({
       )}
       {!reviewing && <MutationError error={error} className="px-5 py-3" />}
       {!reviewing && !isPending && !error && questions.length === 0 && (
-        <p className="px-5 py-3 text-sm text-muted">{tab === 'open' ? 'No open questions.' : 'No answered questions yet.'}</p>
+        <p className="px-5 py-3 text-sm text-muted">
+          {tab === 'open' ? 'No open questions.' : 'No answered questions yet.'}
+        </p>
       )}
       {!reviewing && questions.length > 0 && (
         <div>

@@ -34,7 +34,10 @@ export const GROUPS = [
   ['finished', 'Finished (done / in review)'],
 ];
 
-const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+const clean = (text) =>
+  String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
 const quoted = (text) => `"${clean(text).replace(/"/g, "'")}"`;
 const childTotal = (t) => (t && t.childCounts && Number.isInteger(t.childCounts.total) ? t.childCounts.total : 0);
 
@@ -124,7 +127,8 @@ function ticketLine(task, key, byId) {
   const parts = [`- \`${task.id}\` ${quoted(task.title)}`];
   if (task.priority && task.priority !== 'p2') parts.push(task.priority);
   if (task.estimate !== undefined && task.estimate !== null) parts.push(`estimate ${task.estimate}`);
-  if (key !== 'finished' && task.assignedAgent && task.assignedAgent.name) parts.push(`agent ${task.assignedAgent.name}`);
+  if (key !== 'finished' && task.assignedAgent && task.assignedAgent.name)
+    parts.push(`agent ${task.assignedAgent.name}`);
   if (key === 'waiting') {
     const open = openBlockers(task, byId);
     if (open.length) parts.push(`waits on ${open.map((id) => `\`${id}\``).join(', ')}`);
@@ -137,7 +141,11 @@ function ticketLine(task, key, byId) {
 
 /** The Markdown status of a wave (`plan` from planWave, `scope` = a short label such as `milestone "v1"`). */
 export function renderStatus(plan, scope) {
-  const byId = new Map(Object.values(plan.groups).flat().map((t) => [t.id, t]));
+  const byId = new Map(
+    Object.values(plan.groups)
+      .flat()
+      .map((t) => [t.id, t]),
+  );
   const lines = [
     `# Orchestration status: ${scope}`,
     '',
@@ -151,7 +159,8 @@ export function renderStatus(plan, scope) {
     if (!list.length) continue;
     lines.push('', `## ${heading}`, '', ...list.map((t) => ticketLine(t, key, byId)));
   }
-  if (plan.total > 0 && plan.counts.finished === plan.total) lines.push('', 'All tickets are finished: run the consolidation step.');
+  if (plan.total > 0 && plan.counts.finished === plan.total)
+    lines.push('', 'All tickets are finished: run the consolidation step.');
   return lines.join('\n');
 }
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
 import { Tip } from '@/components/ui/Tooltip';
+import { cn } from '@/lib/utils';
 
 export interface RemoveButtonProps {
   /** Accessible name (`Unlink <path>`, `Remove dependency <title>`). */

@@ -1,5 +1,5 @@
-import { Sheet, SheetContent } from '@/components/ui/Sheet';
 import { Sidebar, type SidebarProps } from '@/components/shell/Sidebar';
+import { Sheet, SheetContent } from '@/components/ui/Sheet';
 
 /**
  * The navigation below `md`: the Sidebar in a left `Sheet`. Radix closes it on Esc and on the overlay;

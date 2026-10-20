@@ -53,7 +53,9 @@ export function loadVec(sqlite: Database.Database, env: NodeJS.ProcessEnv = proc
     loaded.add(sqlite);
     return true;
   } catch (err) {
-    warnOnce(`AWM: sqlite-vec not loaded, semantic search disabled (${err instanceof Error ? err.message : String(err)})`);
+    warnOnce(
+      `AWM: sqlite-vec not loaded, semantic search disabled (${err instanceof Error ? err.message : String(err)})`,
+    );
     return false;
   }
 }
@@ -65,9 +67,10 @@ export function vecLoaded(sqlite: Database.Database): boolean {
 
 /** Dimension of the existing `search_vec` table (parsed from its DDL), or null when there is none. */
 export function searchVecDims(sqlite: Database.Database): number | null {
-  const sql = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_vec'").pluck().get() as
-    | string
-    | undefined;
+  const sql = sqlite
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_vec'")
+    .pluck()
+    .get() as string | undefined;
   if (!sql) return null;
   const m = /float\[\s*(\d+)\s*\]/i.exec(sql);
   return m ? Number(m[1]) : null;
@@ -109,7 +112,9 @@ export function ensureVecTable(
     tableDims.set(sqlite, actual);
     return true;
   } catch (err) {
-    warnOnce(`AWM: cannot create search_vec, semantic search disabled (${err instanceof Error ? err.message : String(err)})`);
+    warnOnce(
+      `AWM: cannot create search_vec, semantic search disabled (${err instanceof Error ? err.message : String(err)})`,
+    );
     tableDims.delete(sqlite);
     return false;
   }

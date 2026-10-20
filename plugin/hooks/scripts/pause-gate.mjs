@@ -5,7 +5,16 @@
 // and capture-state refresh the cache too). A subagent is gated by its own agentId (a subagent the plugin gave an
 // agent); an unknown one, a session without an agent, an unreachable board or any error: no output (fail-open).
 // `"hooks": {"pauseGate": false}` in .claude/awm.json turns it off.
-import { agentControlOf, controlDenyReason, emit, isAwmTool, loadState, loadSubagent, main, sessionActor } from './lib.mjs';
+import {
+  agentControlOf,
+  controlDenyReason,
+  emit,
+  isAwmTool,
+  loadState,
+  loadSubagent,
+  main,
+  sessionActor,
+} from './lib.mjs';
 import { hookEnabled } from './settings.mjs';
 
 await main(async (input) => {

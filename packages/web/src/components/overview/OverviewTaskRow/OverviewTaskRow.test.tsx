@@ -1,5 +1,5 @@
-import type { ReactElement } from 'react';
 import type { OverviewAgent, OverviewTask } from '@awm/shared';
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +10,6 @@ const NOW = Date.parse('2026-10-08T12:00:00Z');
 const MIN = 60_000;
 
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
-
 
 function agent(over: Partial<OverviewAgent> = {}): OverviewAgent {
   return {
@@ -33,7 +32,6 @@ function agent(over: Partial<OverviewAgent> = {}): OverviewAgent {
   };
 }
 
-
 function task(over: Partial<OverviewTask> = {}): OverviewTask {
   return {
     id: 't1',
@@ -54,7 +52,6 @@ function task(over: Partial<OverviewTask> = {}): OverviewTask {
   } as OverviewTask;
 }
 
-
 const question = {
   id: 'q1',
   question: 'Should unmapped labels be skipped?',
@@ -63,14 +60,17 @@ const question = {
   createdAt: at(4 * MIN),
 };
 
-
 const render = (node: ReactElement) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
-
 
 describe('OverviewTaskRow', () => {
   it('shows key, linked title and bar; the needs-input chip links to the question; no project, quote or Answer', () => {
     const html = render(
-      <OverviewTaskRow task={task({ key: 'AWM-12', openQuestions: 1 })} group="needs_input" question={question} now={NOW} />,
+      <OverviewTaskRow
+        task={task({ key: 'AWM-12', openQuestions: 1 })}
+        group="needs_input"
+        question={question}
+        now={NOW}
+      />,
     );
     expect(html).toContain('AWM-12');
     expect(html).toContain('font-mono');
@@ -108,23 +108,46 @@ describe('OverviewTaskRow', () => {
 
   it('flags an idle assignee with the amber "agent idle" chip on blocked rows only', () => {
     const idle = agent({ name: 'reviewer', lastSeenAt: at(38 * MIN) });
-    const html = render(<OverviewTaskRow task={task({ status: 'blocked', assignedAgent: idle })} group="blocked" now={NOW} />);
-    expect(html).toMatch(/<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*data-tip="reviewer has not called the server for 38m"[^>]*><svg/);
-    expect(render(<OverviewTaskRow task={task({ assignedAgent: idle })} group="in_progress" now={NOW} />)).not.toContain('agent idle');
+    const html = render(
+      <OverviewTaskRow task={task({ status: 'blocked', assignedAgent: idle })} group="blocked" now={NOW} />,
+    );
+    expect(html).toMatch(
+      /<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*data-tip="reviewer has not called the server for 38m"[^>]*><svg/,
+    );
+    expect(
+      render(<OverviewTaskRow task={task({ assignedAgent: idle })} group="in_progress" now={NOW} />),
+    ).not.toContain('agent idle');
   });
 
   it('shows at most one Alert per row: orphaned beats needs input beats agent idle, then the PR rollup chip', () => {
-    const both = render(<OverviewTaskRow task={task({ openQuestions: 1, orphaned: true })} group="needs_input" question={question} now={NOW} />);
+    const both = render(
+      <OverviewTaskRow
+        task={task({ openQuestions: 1, orphaned: true })}
+        group="needs_input"
+        question={question}
+        now={NOW}
+      />,
+    );
     expect(both).toContain('orphaned');
     expect(both).not.toContain('needs input');
-    const input = render(<OverviewTaskRow task={task({ openQuestions: 1 })} group="needs_input" question={question} now={NOW} />);
+    const input = render(
+      <OverviewTaskRow task={task({ openQuestions: 1 })} group="needs_input" question={question} now={NOW} />,
+    );
     expect(input).toContain('needs input');
     expect(input).not.toContain('orphaned');
     const idle = agent({ lastSeenAt: at(38 * MIN) });
-    const blocked = render(<OverviewTaskRow task={task({ status: 'blocked', orphaned: true, assignedAgent: idle })} group="blocked" now={NOW} />);
+    const blocked = render(
+      <OverviewTaskRow
+        task={task({ status: 'blocked', orphaned: true, assignedAgent: idle })}
+        group="blocked"
+        now={NOW}
+      />,
+    );
     expect(blocked).toContain('orphaned');
     expect(blocked).not.toContain('agent idle');
-    const pr = render(<OverviewTaskRow task={task({ prCount: 1, prState: 'open', prChecks: null })} group="in_progress" now={NOW} />);
+    const pr = render(
+      <OverviewTaskRow task={task({ prCount: 1, prState: 'open', prChecks: null })} group="in_progress" now={NOW} />,
+    );
     expect(pr).toContain('open');
   });
 });

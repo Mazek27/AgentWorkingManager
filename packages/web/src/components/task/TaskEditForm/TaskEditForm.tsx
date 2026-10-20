@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { TaskDetail } from '@/api/queries/taskDetail';
+import { useEffect, useRef, useState } from 'react';
 import { useUpdateTask } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { editorKeyDown } from '@/lib/browser/editorKeys';
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, buildTaskEditPatch, canSaveDraft } from '@/lib/tasks/taskEdit';
+import { buildTaskEditPatch, canSaveDraft, DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH } from '@/lib/tasks/taskEdit';
 
 /**
  * Edit mode of the task page header: title input + description textarea with Save / Cancel. The draft and the base

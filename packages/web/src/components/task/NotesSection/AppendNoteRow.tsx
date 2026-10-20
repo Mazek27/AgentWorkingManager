@@ -1,5 +1,5 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useAddNote } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { QuickAddForm } from '@/components/task/QuickAddForm';
 
 /** "Add a note for the agent" input + Add note (POST add-note; writes one note entry). */

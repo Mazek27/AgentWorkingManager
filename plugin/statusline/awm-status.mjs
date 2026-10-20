@@ -17,7 +17,8 @@ const CACHE_TTL_MS = 10 * 1000;
 const API_TIMEOUT_MS = 800;
 
 const cacheDir = () => join(process.env.AWM_HOME || join(homedir(), '.awm'), 'statusline');
-const cacheFile = (sessionId) => join(cacheDir(), `${String(sessionId).replace(/[^A-Za-z0-9_.-]/g, '_') || 'unknown'}.json`);
+const cacheFile = (sessionId) =>
+  join(cacheDir(), `${String(sessionId).replace(/[^A-Za-z0-9_.-]/g, '_') || 'unknown'}.json`);
 
 /** The cached entry when it is fresh and for `taskId`, else null. */
 function readCache(sessionId, taskId, now) {
@@ -80,7 +81,12 @@ async function run() {
     writeCache(sessionId, entry);
   }
   if (entry.down) return '';
-  return formatSegment({ task: entry.task, agentId: state.agentId, now: Date.now(), ascii: process.env.AWM_STATUSLINE_ASCII === '1' });
+  return formatSegment({
+    task: entry.task,
+    agentId: state.agentId,
+    now: Date.now(),
+    ascii: process.env.AWM_STATUSLINE_ASCII === '1',
+  });
 }
 
 try {

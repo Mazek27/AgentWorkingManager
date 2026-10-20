@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import { PROJECT_KEY_RE, type Project } from '@awm/shared';
+import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { useUpdateProject } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
@@ -93,5 +93,9 @@ export function ProjectKeyForm({ project, embedded = false }: { project: Project
       </div>
     );
   }
-  return <SectionCard id="project-key" title="Project key">{form}</SectionCard>;
+  return (
+    <SectionCard id="project-key" title="Project key">
+      {form}
+    </SectionCard>
+  );
 }

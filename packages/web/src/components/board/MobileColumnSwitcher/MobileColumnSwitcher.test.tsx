@@ -3,7 +3,10 @@ import { renderStatic } from '@/test/renderStatic';
 import { MobileColumnSwitcher } from './MobileColumnSwitcher';
 
 const totals = { todo: 12, in_progress: 5, blocked: 1, done: 40 };
-const render = (hidden: Parameters<typeof MobileColumnSwitcher>[0]['hidden'] = [], value: 'todo' | 'blocked' = 'todo') =>
+const render = (
+  hidden: Parameters<typeof MobileColumnSwitcher>[0]['hidden'] = [],
+  value: 'todo' | 'blocked' = 'todo',
+) =>
   renderStatic(
     <MobileColumnSwitcher
       statuses={['todo', 'in_progress', 'blocked', 'done']}

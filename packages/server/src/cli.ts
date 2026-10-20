@@ -1,27 +1,25 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { Command, type CommanderError, InvalidArgumentError } from 'commander';
-import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS, AWM_PROTOCOL_VERSION, DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
-import { type CommonOptions, defaultCliContext } from './cli/client.js';
-import { parseHookSets } from './cli/hooks.js';
 import {
-  DEFAULT_MCP_URL,
-  InitRefusedError,
-  type TokenHeaderOption,
-  runCheck,
-  runInit,
-  runRemove,
-} from './cli/init.js';
+  AGENT_LIVE_WINDOW_MS,
+  AGENT_STALE_AFTER_MS,
+  AWM_PROTOCOL_VERSION,
+  DEFAULT_ARCHIVE_AFTER_DAYS,
+} from '@awm/shared';
+import { Command, type CommanderError, InvalidArgumentError } from 'commander';
+import { type CommonOptions, defaultCliContext } from './cli/client.js';
 import { gitHookLines, installGitHook, removeGitHook } from './cli/git-hook.js';
-import { taskLinkCommit } from './cli/link-commit.js';
+import { parseHookSets } from './cli/hooks.js';
+import { DEFAULT_MCP_URL, InitRefusedError, runCheck, runInit, runRemove, type TokenHeaderOption } from './cli/init.js';
 import { checkLines, initLines, removeLines } from './cli/init-output.js';
+import { taskLinkCommit } from './cli/link-commit.js';
 import { runStatus } from './cli/status-cmd.js';
 import { parseStatusLineMode } from './cli/statusline.js';
 import {
-  runCliCommand,
   type ImportCliOptions,
   type MigrateCliOptions,
+  runCliCommand,
   taskClaim,
   taskDone,
   taskImport,
@@ -35,7 +33,10 @@ import { type WorkerCmdFlags, workerCommand } from './cli/worker-cmd.js';
 import { serverVersion } from './util.js';
 
 /** `awm init --token [value]` / `--token-env [var]` / `--no-token` -> the token header option (at most one). */
-function tokenOption(token: string | boolean | undefined, tokenEnv: string | true | undefined): TokenHeaderOption | undefined {
+function tokenOption(
+  token: string | boolean | undefined,
+  tokenEnv: string | true | undefined,
+): TokenHeaderOption | undefined {
   if (token !== undefined && tokenEnv !== undefined) {
     throw new InitRefusedError('Use only one of --token, --token-env and --no-token.');
   }
@@ -58,10 +59,13 @@ function parsePort(value: string): number {
  */
 function parseStaleAfter(value: string): number {
   const min = Number(value);
-  if (!Number.isFinite(min) || min < 0) throw new InvalidArgumentError('Stale threshold must be a number of minutes >= 0.');
+  if (!Number.isFinite(min) || min < 0)
+    throw new InvalidArgumentError('Stale threshold must be a number of minutes >= 0.');
   const ms = Math.round(min * 60_000);
   if (ms !== 0 && ms < AGENT_LIVE_WINDOW_MS) {
-    throw new InvalidArgumentError(`Stale threshold must be 0 (off) or at least ${AGENT_LIVE_WINDOW_MS / 60_000} minutes.`);
+    throw new InvalidArgumentError(
+      `Stale threshold must be 0 (off) or at least ${AGENT_LIVE_WINDOW_MS / 60_000} minutes.`,
+    );
   }
   return ms;
 }
@@ -107,7 +111,10 @@ async function appliedMigrationIds(dbPath: string): Promise<Set<string>> {
 // Heavy modules (server, database, MCP SDK) are imported inside the actions that need them, so the REST-client
 // commands (`awm status` in a shell prompt, `awm task ...`) start fast.
 const program = new Command();
-program.name('awm').description('AgentWorkingManager: a local task board for Claude Code agents').version(`${serverVersion()} (protocol ${AWM_PROTOCOL_VERSION})`);
+program
+  .name('awm')
+  .description('AgentWorkingManager: a local task board for Claude Code agents')
+  .version(`${serverVersion()} (protocol ${AWM_PROTOCOL_VERSION})`);
 
 program
   .command('serve')
@@ -125,8 +132,14 @@ program
     `archive done tasks untouched for this many days; 0 disables (env AWM_ARCHIVE_AFTER_DAYS, default ${DEFAULT_ARCHIVE_AFTER_DAYS})`,
     parseArchiveAfterDays,
   )
-  .option('--token <token>', 'API token for /api and /mcp (env AWM_TOKEN, else ~/.awm/token; generated there for a non-loopback --host)')
-  .option('--no-auth', 'turn token authentication off (env AWM_AUTH=off); anyone who can reach the port gets full access')
+  .option(
+    '--token <token>',
+    'API token for /api and /mcp (env AWM_TOKEN, else ~/.awm/token; generated there for a non-loopback --host)',
+  )
+  .option(
+    '--no-auth',
+    'turn token authentication off (env AWM_AUTH=off); anyone who can reach the port gets full access',
+  )
   .option('--tls-cert <file>', 'serve HTTPS with this PEM certificate (env AWM_TLS_CERT; needs --tls-key)')
   .option('--tls-key <file>', 'PEM private key for --tls-cert (env AWM_TLS_KEY)')
   .option('--no-push', 'turn Web Push off (env AWM_PUSH=off)')
@@ -156,7 +169,8 @@ program
       const { startServer } = await import('./server.js');
       const dbPath = opts.db ?? defaultDbPath();
       const staleAfterMs =
-        opts.staleAfter ?? (process.env.AWM_STALE_AFTER_MIN ? parseStaleAfter(process.env.AWM_STALE_AFTER_MIN) : undefined);
+        opts.staleAfter ??
+        (process.env.AWM_STALE_AFTER_MIN ? parseStaleAfter(process.env.AWM_STALE_AFTER_MIN) : undefined);
       const archiveAfterDays =
         opts.archiveAfterDays ??
         (process.env.AWM_ARCHIVE_AFTER_DAYS ? parseArchiveAfterDays(process.env.AWM_ARCHIVE_AFTER_DAYS) : undefined);
@@ -214,13 +228,28 @@ program
   .argument('[targetDir]', 'project directory', '.')
   .option('--url <url>', 'MCP endpoint URL', DEFAULT_MCP_URL)
   .option('--hooks [sets]', 'install AWM hooks: stop (default), pretool, all (comma-separated), or none to remove them')
-  .option('--statusline [mode]', 'install the AWM statusline segment into .claude/settings.local.json ("none" removes it)')
-  .option('--plugin-dir <path>', 'AWM plugin directory with the hook and statusline scripts (env AWM_PLUGIN_DIR; default: this checkout)')
-  .option('--git-hook', 'install a git post-commit hook that links commits by [awm:<id>] / [KEY-12] / branch key (with --remove: remove only that hook)')
+  .option(
+    '--statusline [mode]',
+    'install the AWM statusline segment into .claude/settings.local.json ("none" removes it)',
+  )
+  .option(
+    '--plugin-dir <path>',
+    'AWM plugin directory with the hook and statusline scripts (env AWM_PLUGIN_DIR; default: this checkout)',
+  )
+  .option(
+    '--git-hook',
+    'install a git post-commit hook that links commits by [awm:<id>] / [KEY-12] / branch key (with --remove: remove only that hook)',
+  )
   .option('--remove', 'undo awm init: remove mcpServers.awm, the CLAUDE.md block, the AWM hooks and the AWM statusline')
-  .option('--check', 'only report the CLAUDE.md block, hooks and statusline state (exit 0 current, 1 awm init would fix it, 2 newer/corrupt)')
+  .option(
+    '--check',
+    'only report the CLAUDE.md block, hooks and statusline state (exit 0 current, 1 awm init would fix it, 2 newer/corrupt)',
+  )
   .option('--force', 'replace a block written by a newer awm (protocol downgrade)')
-  .option('--token [value]', 'send this API token from .mcp.json (default: the ~/.awm/token file); plain text, prefer --token-env')
+  .option(
+    '--token [value]',
+    'send this API token from .mcp.json (default: the ~/.awm/token file); plain text, prefer --token-env',
+  )
   .option('--token-env [var]', 'send the token from an env variable: Authorization "Bearer ${VAR}" (default AWM_TOKEN)')
   .option('--no-token', 'remove the Authorization header from mcpServers.awm')
   .option('--no-repo-settings', 'do not create .claude/awm.json with the AWM plugin defaults')
@@ -243,7 +272,9 @@ program
     ) => {
       if (opts.gitHook) {
         try {
-          const res = opts.remove ? await removeGitHook({ targetDir }) : await installGitHook({ targetDir, url: hookUrl(opts.url) });
+          const res = opts.remove
+            ? await removeGitHook({ targetDir })
+            : await installGitHook({ targetDir, url: hookUrl(opts.url) });
           for (const line of gitHookLines(res)) console.log(line);
         } catch (err) {
           console.error(err instanceof Error ? err.message : String(err));
@@ -329,7 +360,8 @@ program
       const { defaultDbPath } = await import('./db/index.js');
       if (opts.all) {
         if (opts.format === 'md') throw new ExportError('--all exports json or csv, not md');
-        if (opts.since || opts.until || opts.subtasks) throw new ExportError('--since, --until and --subtasks belong to the changelog export, not --all');
+        if (opts.since || opts.until || opts.subtasks)
+          throw new ExportError('--since, --until and --subtasks belong to the changelog export, not --all');
         const full = await runFullExport({
           project,
           format: opts.format,
@@ -339,7 +371,10 @@ program
           out: opts.out,
           dbPath: opts.db ?? defaultDbPath(),
         });
-        if (full.outPath) console.error(`Wrote ${full.tasks} task(s) and ${full.subtasks} subtask(s) of ${full.projectName} to ${full.outPath}`);
+        if (full.outPath)
+          console.error(
+            `Wrote ${full.tasks} task(s) and ${full.subtasks} subtask(s) of ${full.projectName} to ${full.outPath}`,
+          );
         else process.stdout.write(full.output);
         return;
       }
@@ -379,7 +414,9 @@ program
 
 program
   .command('import')
-  .description('Replace the database with a backup (full replace; stop the server first). Writes a safety copy of the current database')
+  .description(
+    'Replace the database with a backup (full replace; stop the server first). Writes a safety copy of the current database',
+  )
   .argument('<file>', 'backup file written by awm backup')
   .option('--db <path>', 'SQLite database file to replace (env AWM_DB_PATH, default ~/.awm/awm.db)')
   .option('-p, --port <n>', 'port of awm serve to check for a running server (env AWM_PORT, default 4000)', parsePort)
@@ -427,7 +464,13 @@ program
   });
 
 /** `awm user ...`: run on the database file, print the lines, exit with the command's code. */
-async function runUser(dbOpt: string | undefined, fn: (m: typeof import('./cli/user-cmd.js'), users: import('./services/index.js').UsersService) => import('./cli/user-cmd.js').UserCmdResult) {
+async function runUser(
+  dbOpt: string | undefined,
+  fn: (
+    m: typeof import('./cli/user-cmd.js'),
+    users: import('./services/index.js').UsersService,
+  ) => import('./cli/user-cmd.js').UserCmdResult,
+) {
   const m = await import('./cli/user-cmd.js');
   const { defaultDbPath } = await import('./db/index.js');
   const result = m.runUserCommand(dbOpt ?? defaultDbPath(), (users) => fn(m, users));
@@ -436,7 +479,8 @@ async function runUser(dbOpt: string | undefined, fn: (m: typeof import('./cli/u
 }
 
 /** Base URL of printed login links: `--url`, `AWM_PUBLIC_URL`, else http://localhost:$AWM_PORT. */
-const boardUrl = (url?: string) => url ?? process.env.AWM_PUBLIC_URL ?? `http://localhost:${process.env.AWM_PORT || 4000}`;
+const boardUrl = (url?: string) =>
+  url ?? process.env.AWM_PUBLIC_URL ?? `http://localhost:${process.env.AWM_PORT || 4000}`;
 
 const user = program
   .command('user')
@@ -481,7 +525,9 @@ user
       process.exitCode = 2;
       return;
     }
-    await runAccess(opts.db, (mod, s) => mod.userInvite(s, { role, projects: opts.project ?? [], email: opts.email }, boardUrl(opts.url)));
+    await runAccess(opts.db, (mod, s) =>
+      mod.userInvite(s, { role, projects: opts.project ?? [], email: opts.email }, boardUrl(opts.url)),
+    );
   });
 
 user
@@ -496,7 +542,9 @@ user
   .argument('<name>', 'user name')
   .argument('<address>', 'email address, or none')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
-  .action(async (name: string, address: string, opts: { db?: string }) => runUser(opts.db, (m, users) => m.userSetEmail(users, name, address)));
+  .action(async (name: string, address: string, opts: { db?: string }) =>
+    runUser(opts.db, (m, users) => m.userSetEmail(users, name, address)),
+  );
 
 user
   .command('link')
@@ -504,7 +552,9 @@ user
   .argument('<name>', 'user name')
   .option('--url <url>', 'board URL for the login link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
-  .action(async (name: string, opts: { url?: string; db?: string }) => runUser(opts.db, (m, users) => m.userLink(users, name, boardUrl(opts.url))));
+  .action(async (name: string, opts: { url?: string; db?: string }) =>
+    runUser(opts.db, (m, users) => m.userLink(users, name, boardUrl(opts.url))),
+  );
 
 for (const [cmd, active] of [
   ['deactivate', false],
@@ -515,11 +565,19 @@ for (const [cmd, active] of [
     .description(active ? 'Reactivate a user' : 'Deactivate a user (the token is refused; the name stays in history)')
     .argument('<name>', 'user name')
     .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
-    .action(async (name: string, opts: { db?: string }) => runUser(opts.db, (m, users) => m.userSetActive(users, name, active)));
+    .action(async (name: string, opts: { db?: string }) =>
+      runUser(opts.db, (m, users) => m.userSetActive(users, name, active)),
+    );
 }
 
 /** Runs an access command (grant / revoke / access) on the database file. */
-async function runAccess(dbOpt: string | undefined, fn: (m: typeof import('./cli/user-cmd.js'), s: import('./services/index.js').Services) => import('./cli/user-cmd.js').UserCmdResult) {
+async function runAccess(
+  dbOpt: string | undefined,
+  fn: (
+    m: typeof import('./cli/user-cmd.js'),
+    s: import('./services/index.js').Services,
+  ) => import('./cli/user-cmd.js').UserCmdResult,
+) {
   const m = await import('./cli/user-cmd.js');
   const { defaultDbPath } = await import('./db/index.js');
   const result = m.runServicesCommand(dbOpt ?? defaultDbPath(), (s) => fn(m, s));
@@ -552,18 +610,21 @@ user
   .argument('<name>', 'user name')
   .argument('<project>', 'project name')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
-  .action(async (name: string, project: string, opts: { db?: string }) => runAccess(opts.db, (m, s) => m.userRevoke(s, name, project)));
+  .action(async (name: string, project: string, opts: { db?: string }) =>
+    runAccess(opts.db, (m, s) => m.userRevoke(s, name, project)),
+  );
 
 user
   .command('access')
-  .description('Show a project\'s visibility and members; --visibility switches it')
+  .description("Show a project's visibility and members; --visibility switches it")
   .argument('<project>', 'project name')
   .option('--visibility <visibility>', 'open | restricted')
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
   .action(async (project: string, opts: { visibility?: string; db?: string }) => {
     let visibility: import('@awm/shared').ProjectVisibility | undefined;
     try {
-      if (opts.visibility !== undefined) visibility = (await import('./cli/user-cmd.js')).parseVisibility(opts.visibility);
+      if (opts.visibility !== undefined)
+        visibility = (await import('./cli/user-cmd.js')).parseVisibility(opts.visibility);
     } catch (err) {
       console.error((err as Error).message);
       process.exitCode = 2;
@@ -579,7 +640,10 @@ const usageExit = (err: CommanderError) => process.exit(err.exitCode === 0 ? 0 :
 function withCommon(cmd: Command, agent = true): Command {
   cmd
     .option('--url <url>', 'AWM server URL (env AWM_URL, default http://localhost:$AWM_PORT or 4000)')
-    .option('--project <name|id>', 'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)')
+    .option(
+      '--project <name|id>',
+      'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)',
+    )
     .option('--token <token>', 'API token of a server that requires one (env AWM_TOKEN, else ~/.awm/token)');
   if (agent) {
     cmd.option(
@@ -608,7 +672,9 @@ withCommon(
     .option('--all', 'every status (archived tasks excluded)')
     .option('--json', 'print the raw TaskWithCounts[] JSON'),
   false,
-).action((opts: CommonOptions & { status?: string; all?: boolean; json?: boolean }) => runTask((ctx) => taskList(ctx, opts)));
+).action((opts: CommonOptions & { status?: string; all?: boolean; json?: boolean }) =>
+  runTask((ctx) => taskList(ctx, opts)),
+);
 
 withCommon(
   task
@@ -649,15 +715,22 @@ withCommon(
     .argument('<id>', 'task id or unique prefix (at least 4 characters)')
     .argument('<text>', 'note text, or - to read it from stdin')
     .option('--subtask <subtaskId>', 'add the note to this subtask (full id) instead'),
-).action((id: string, text: string, opts: CommonOptions & { subtask?: string }) => runTask((ctx) => taskNote(ctx, id, text, opts)));
+).action((id: string, text: string, opts: CommonOptions & { subtask?: string }) =>
+  runTask((ctx) => taskNote(ctx, id, text, opts)),
+);
 
 withCommon(
   task
     .command('import')
-    .description('Import tasks from an AWM JSON export, a CSV file (AWM, Jira, Asana, Trello or any, with --map) or a Trello board JSON; previews first')
+    .description(
+      'Import tasks from an AWM JSON export, a CSV file (AWM, Jira, Asana, Trello or any, with --map) or a Trello board JSON; previews first',
+    )
     .argument('<file>', 'file to import')
     .option('--format <format>', 'awm-json | csv | trello (default: inferred from the extension and content)')
-    .option('--map <pairs>', 'CSV column mapping "Column=field,..." (field: title, status, labels, ... field:<name> or ignore); detected columns otherwise')
+    .option(
+      '--map <pairs>',
+      'CSV column mapping "Column=field,..." (field: title, status, labels, ... field:<name> or ignore); detected columns otherwise',
+    )
     .option('--status-map <pairs>', 'file status value -> AWM status, "Doing=in_progress,Shipped=done"')
     .option('--delimiter <char>', 'CSV delimiter: "," ";" or tab (default: detected)')
     .option('--skip-duplicates', 'leave out tasks whose title already exists in the project')
@@ -669,7 +742,9 @@ withCommon(
 withCommon(
   task
     .command('migrate')
-    .description('Pull a project from another AWM (its URL and project name or id) into the current project; previews first')
+    .description(
+      'Pull a project from another AWM (its URL and project name or id) into the current project; previews first',
+    )
     .argument('<url>', 'the other AWM, e.g. http://192.168.1.20:4000')
     .argument('<project>', 'its project: name (case-insensitive) or id')
     .option('--remote-token <token>', "the other AWM's token (env AWM_REMOTE_TOKEN); --token stays this server's")
@@ -680,12 +755,16 @@ withCommon(
     .option('--preserve-timestamps', 'keep the original created / completed times instead of the import time')
     .option('--map-assignees', "assign open tasks to this project's agents by the original assignee name")
     .option('--dry-run', 'only print the preview; write nothing'),
-).action((url: string, project: string, opts: MigrateCliOptions) => runTask((ctx) => taskMigrate(ctx, url, project, opts)));
+).action((url: string, project: string, opts: MigrateCliOptions) =>
+  runTask((ctx) => taskMigrate(ctx, url, project, opts)),
+);
 
 withCommon(
   task
     .command('link-commit')
-    .description('Link a git commit to the task named by [awm:<id>] / [KEY-12] in its message (else the key in the branch name); used by the post-commit hook, always exits 0')
+    .description(
+      'Link a git commit to the task named by [awm:<id>] / [KEY-12] in its message (else the key in the branch name); used by the post-commit hook, always exits 0',
+    )
     .option('--rev <rev>', 'commit to link (default HEAD)'),
   false,
 ).action((opts: CommonOptions & { rev?: string }) =>
@@ -696,9 +775,14 @@ withCommon(
 
 program
   .command('status')
-  .description('One-line task summary of the current project for a shell prompt; prints nothing when the server is down')
+  .description(
+    'One-line task summary of the current project for a shell prompt; prints nothing when the server is down',
+  )
   .option('--url <url>', 'AWM server URL (env AWM_URL, default http://localhost:$AWM_PORT or 4000)')
-  .option('--project <name|id>', 'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)')
+  .option(
+    '--project <name|id>',
+    'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)',
+  )
   .option('--token <token>', 'API token of a server that requires one (env AWM_TOKEN, else ~/.awm/token)')
   .option('--json', 'print {project, todo, in_progress, in_review (review gate only), blocked, done}')
   .option('--verbose', 'print why nothing was printed (stderr) and exit non-zero')
@@ -720,7 +804,10 @@ withCommon(
     .option('--model <model>', 'Claude model of the headless run')
     .option('--permission-mode <mode>', 'auto (default), acceptEdits, default, plan, dontAsk or bypassPermissions')
     .option('--allowed-tools <list>', 'comma list passed as --allowedTools (default: none)')
-    .option('--disallowed-tools <list>', 'comma list passed as --disallowedTools (default: Bash(gh pr merge:*),Bash(node scripts/deploy.mjs:*))')
+    .option(
+      '--disallowed-tools <list>',
+      'comma list passed as --disallowedTools (default: Bash(gh pr merge:*),Bash(node scripts/deploy.mjs:*))',
+    )
     .option('--max-turns <n>', 'max agent turns per run (default 200)')
     .option('--max-budget-usd <usd>', 'max spend per run')
     .option('--max-attempts <n>', 'failed attempts before the task is escalated to blocked (default 3)')
@@ -732,10 +819,22 @@ withCommon(
     .option('--plugin-dir <dir>', 'AWM plugin directory (default: the installed awm@awm plugin)')
     .option('--claude-bin <path>', 'Claude Code binary (default claude)')
     .option('--gh-bin <path>', 'GitHub CLI binary (default gh)')
-    .option('--sandbox <mode>', 'none (default) or docker: run claude and --setup in a disposable container (env AWM_WORKER_SANDBOX)')
-    .option('--sandbox-image <ref>', 'image of the sandbox container (default awm-worker:local; env AWM_WORKER_SANDBOX_IMAGE)')
-    .option('--sandbox-network <name>', 'docker network of the sandbox container (default: docker bridge; env AWM_WORKER_SANDBOX_NETWORK)')
-    .option('--sandbox-proxy <url>', 'egress proxy for the container, set as HTTP(S)_PROXY (env AWM_WORKER_SANDBOX_PROXY)')
+    .option(
+      '--sandbox <mode>',
+      'none (default) or docker: run claude and --setup in a disposable container (env AWM_WORKER_SANDBOX)',
+    )
+    .option(
+      '--sandbox-image <ref>',
+      'image of the sandbox container (default awm-worker:local; env AWM_WORKER_SANDBOX_IMAGE)',
+    )
+    .option(
+      '--sandbox-network <name>',
+      'docker network of the sandbox container (default: docker bridge; env AWM_WORKER_SANDBOX_NETWORK)',
+    )
+    .option(
+      '--sandbox-proxy <url>',
+      'egress proxy for the container, set as HTTP(S)_PROXY (env AWM_WORKER_SANDBOX_PROXY)',
+    )
     .option('--docker-bin <path>', 'docker binary (default docker)')
     .option('--once', 'take one task, run it and exit (0 when it reached in_review, else 1)')
     .option('--dry-run', 'run the checks, print the candidate tasks and exit (writes nothing)')

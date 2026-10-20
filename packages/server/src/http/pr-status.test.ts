@@ -1,6 +1,6 @@
+import { ProjectSchema, TaskDetailSchema, TaskWithCountsSchema } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ProjectSchema, TaskDetailSchema, TaskWithCountsSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -23,12 +23,22 @@ const github = (url: string) => {
   const path = new URL(url).pathname;
   if (path === '/repos/octo/demo/pulls/7') {
     return jsonRes(
-      { number: 7, title: 'Seven', state: 'open', draft: false, merged: false, merged_at: null, html_url: PR, head: { sha: 'abc' } },
+      {
+        number: 7,
+        title: 'Seven',
+        state: 'open',
+        draft: false,
+        merged: false,
+        merged_at: null,
+        html_url: PR,
+        head: { sha: 'abc' },
+      },
       200,
       { etag: '"e7"' },
     );
   }
-  if (path === '/repos/octo/demo/commits/abc/check-runs') return jsonRes({ check_runs: [{ status: 'completed', conclusion: 'failure' }] });
+  if (path === '/repos/octo/demo/commits/abc/check-runs')
+    return jsonRes({ check_runs: [{ status: 'completed', conclusion: 'failure' }] });
   if (path === '/repos/octo/demo/commits/abc/status') return jsonRes({ state: 'pending', statuses: [] });
   return jsonRes({ message: 'Not Found' }, 404);
 };
@@ -38,9 +48,20 @@ function setup(opts: GitHubClientOptions = {}) {
   sqlite = opened.sqlite;
   const bus = new EventBus();
   const fetchFn = vi.fn(async (input: string | URL | Request) => github(String(input))) as unknown as typeof fetch;
-  const client = createGitHubClient({ fetch: fetchFn, env: { AWM_GITHUB_TOKEN: TOKEN }, ghToken: async () => null, ...opts });
+  const client = createGitHubClient({
+    fetch: fetchFn,
+    env: { AWM_GITHUB_TOKEN: TOKEN },
+    ghToken: async () => null,
+    ...opts,
+  });
   const services: Services = createServices(opened.db, bus, { github: client });
-  const app: Hono = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  const app: Hono = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   const request = (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     if (!headers.has('host')) headers.set('host', 'localhost:4000');
@@ -74,7 +95,15 @@ describe('POST /api/tasks/:id/prs/refresh', () => {
     expect(res.status).toBe(200);
     const detail = TaskDetailSchema.parse(await res.json());
     expect(detail.prStatuses).toEqual([
-      expect.objectContaining({ url: PR, repo: 'octo/demo', number: 7, title: 'Seven', state: 'open', checks: 'failure', error: null }),
+      expect.objectContaining({
+        url: PR,
+        repo: 'octo/demo',
+        number: 7,
+        title: 'Seven',
+        state: 'open',
+        checks: 'failure',
+        error: null,
+      }),
     ]);
     const list = (await (await request(`/api/projects/${projectId}/tasks`)).json()) as unknown[];
     expect(TaskWithCountsSchema.parse(list[0])).toMatchObject({ prState: 'open', prChecks: 'failure' });
@@ -96,7 +125,9 @@ describe('POST /api/tasks/:id/prs/refresh', () => {
   });
 
   it('502 when GitHub fails; the token never reaches the body', async () => {
-    const { request, services } = setup({ fetch: (async () => jsonRes({ message: `boom ${TOKEN}` }, 500)) as unknown as typeof fetch });
+    const { request, services } = setup({
+      fetch: (async () => jsonRes({ message: `boom ${TOKEN}` }, 500)) as unknown as typeof fetch,
+    });
     const { taskId } = taskWithPrs(services, [PR]);
     const res = await request(`/api/tasks/${taskId}/prs/refresh`, { method: 'POST' });
     expect(res.status).toBe(502);
@@ -113,13 +144,18 @@ describe('PATCH /api/projects/:id prMergeAction', () => {
     const done = await request(`/api/projects/${p.id}`, json('PATCH', { prMergeAction: 'done' }));
     expect(done.status).toBe(200);
     expect(ProjectSchema.parse(await done.json()).prMergeAction).toBe('done');
-    expect(services.activity.listForProject(p.id).find((a) => a.type === 'project.updated')?.payload).toEqual({ changed: ['prMergeAction'] });
+    expect(services.activity.listForProject(p.id).find((a) => a.type === 'project.updated')?.payload).toEqual({
+      changed: ['prMergeAction'],
+    });
 
     const off = await request(`/api/projects/${p.id}`, json('PATCH', { prMergeAction: 'in_review' }));
     expect(off.status).toBe(409);
     expect(JSON.stringify(await off.json())).toContain('no review gate');
 
-    const on = await request(`/api/projects/${p.id}`, json('PATCH', { reviewRequired: true, prMergeAction: 'in_review' }));
+    const on = await request(
+      `/api/projects/${p.id}`,
+      json('PATCH', { reviewRequired: true, prMergeAction: 'in_review' }),
+    );
     expect(on.status).toBe(200);
     expect(ProjectSchema.parse(await on.json())).toMatchObject({ reviewRequired: true, prMergeAction: 'in_review' });
 

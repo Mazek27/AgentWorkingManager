@@ -2,11 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ModelMixChip } from './ModelMixChip';
 
-const mix = (o: Partial<Record<'opus' | 'sonnet' | 'haiku' | 'none', number>>) => ({ opus: 0, sonnet: 0, haiku: 0, none: 0, ...o });
+const mix = (o: Partial<Record<'opus' | 'sonnet' | 'haiku' | 'none', number>>) => ({
+  opus: 0,
+  sonnet: 0,
+  haiku: 0,
+  none: 0,
+  ...o,
+});
 
 describe('ModelMixChip', () => {
   it('renders segments in order opus, sonnet, haiku with counts and a +N segment', () => {
-    const html = renderStatic(<ModelMixChip models={mix({ haiku: 1, opus: 2, sonnet: 3, none: 1 })} status="in_progress" />);
+    const html = renderStatic(
+      <ModelMixChip models={mix({ haiku: 1, opus: 2, sonnet: 3, none: 1 })} status="in_progress" />,
+    );
     const o = html.indexOf('bg-opus-chip');
     const s = html.indexOf('bg-sonnet-chip');
     const h = html.indexOf('bg-haiku-chip');

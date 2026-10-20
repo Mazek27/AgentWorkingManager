@@ -4,7 +4,9 @@ import { useCallback, useMemo, useState } from 'react';
 export type EditTarget<T> = null | 'new' | T;
 
 /** Derived state of an edit target (pure, for tests). `key` remounts the form when the target changes. */
-export function editDialogState<T extends { id: string }>(target: EditTarget<T>): { item: T | null; isNew: boolean; key: string; open: boolean } {
+export function editDialogState<T extends { id: string }>(
+  target: EditTarget<T>,
+): { item: T | null; isNew: boolean; key: string; open: boolean } {
   if (target === null) return { item: null, isNew: false, key: '', open: false };
   if (target === 'new') return { item: null, isNew: true, key: 'new', open: true };
   return { item: target, isNew: false, key: target.id, open: true };

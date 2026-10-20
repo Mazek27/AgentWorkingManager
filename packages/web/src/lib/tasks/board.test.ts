@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { STATUS_ORDER, boardStatuses } from './status';
 import {
+  type BoardColumns,
   boardMove,
   columnOf,
   groupByStatus,
@@ -9,8 +9,8 @@ import {
   pickMobileColumn,
   placeIn,
   safeDrop,
-  type BoardColumns,
 } from './board';
+import { boardStatuses, STATUS_ORDER } from './status';
 
 const tasks = [
   { id: 'd1', status: 'done' as const },
@@ -95,8 +95,16 @@ describe('keyboardMove', () => {
     const withReview = groupByStatus([...tasks, { id: 'r1', status: 'in_review' as const }]);
     expect(keyboardMove(withReview, 'b1', 'ArrowRight')).toEqual({ id: 'b1', status: 'in_review', beforeId: null });
     expect(keyboardMove(withReview, 'r1', 'ArrowRight')).toEqual({ id: 'r1', status: 'done', beforeId: null });
-    expect(keyboardMove(cols, 'b1', 'ArrowRight', undefined, boardStatuses(false))).toEqual({ id: 'b1', status: 'done', beforeId: null });
-    expect(keyboardMove(cols, 'd1', 'ArrowLeft', undefined, boardStatuses(false))).toEqual({ id: 'd1', status: 'blocked', beforeId: null });
+    expect(keyboardMove(cols, 'b1', 'ArrowRight', undefined, boardStatuses(false))).toEqual({
+      id: 'b1',
+      status: 'done',
+      beforeId: null,
+    });
+    expect(keyboardMove(cols, 'd1', 'ArrowLeft', undefined, boardStatuses(false))).toEqual({
+      id: 'd1',
+      status: 'blocked',
+      beforeId: null,
+    });
   });
 
   it('Up / Down swap with the neighbour within the column, null at the ends', () => {
@@ -107,7 +115,13 @@ describe('keyboardMove', () => {
   });
 
   describe('in a partly loaded column', () => {
-    const big: BoardColumns = { todo: ['a', 'b', 'c'], in_progress: ['p1', 'p2'], in_review: [], blocked: [], done: [] };
+    const big: BoardColumns = {
+      todo: ['a', 'b', 'c'],
+      in_progress: ['p1', 'p2'],
+      in_review: [],
+      blocked: [],
+      done: [],
+    };
     const partial = (s: string) => s === 'todo' || s === 'in_progress';
 
     it('never sends beforeId null (the real end) for one place down', () => {

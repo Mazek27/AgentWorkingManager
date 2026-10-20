@@ -1,9 +1,9 @@
+import { type GithubStatus, LINK_LIMITS, type ServerEvent, TaskDetailSchema } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LINK_LIMITS, TaskDetailSchema, type GithubStatus, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { GitHubError, type GhPullListItem, type GitHubClient } from '../github/client.js';
+import { type GhPullListItem, type GitHubClient, GitHubError } from '../github/client.js';
 import { createServices, type Services } from './index.js';
 import { prKeyMatches } from './pr-key-sync.js';
 
@@ -72,7 +72,11 @@ const setPrs = (...prs: GhPullListItem[]) => gh.state.prs.set(REPO, prs);
 const setup = (n = 3, over: { key?: string; githubRepo?: string | null; name?: string } = {}) => {
   const key = over.key ?? 'AWM';
   const githubRepo = over.githubRepo === undefined ? REPO : over.githubRepo;
-  const project = svc.projects.create({ name: over.name ?? key.toLowerCase(), key, ...(githubRepo ? { githubRepo } : {}) });
+  const project = svc.projects.create({
+    name: over.name ?? key.toLowerCase(),
+    key,
+    ...(githubRepo ? { githubRepo } : {}),
+  });
   const tasks = Array.from({ length: n }, (_, i) => svc.tasks.create({ projectId: project.id, title: `T${i + 1}` }));
   return { project, tasks };
 };
@@ -98,7 +102,11 @@ describe('prKeySync.syncProject', () => {
     setPrs(pr(7, 'feat/awm-1-login', 'Login page'));
     events.length = 0;
     const res = await svc.prKeySync.syncProject(project.id);
-    expect(res).toEqual({ checked: 1, linked: [{ taskId: tasks[0]!.id, key: 'AWM-1', url: prUrl(7), matchedIn: 'branch' }], skipped: 0 });
+    expect(res).toEqual({
+      checked: 1,
+      linked: [{ taskId: tasks[0]!.id, key: 'AWM-1', url: prUrl(7), matchedIn: 'branch' }],
+      skipped: 0,
+    });
     const detail = TaskDetailSchema.parse(svc.tasks.get(tasks[0]!.id));
     expect(detail.prs).toEqual([prUrl(7)]);
     expect(detail.prSources).toEqual([
@@ -154,7 +162,7 @@ describe('prKeySync.syncProject', () => {
     expect(svc.tasks.get(tasks[5]!.id)?.prs).toEqual([]);
   });
 
-  it("skips tasks of another project, trashed tasks and unknown keys", async () => {
+  it('skips tasks of another project, trashed tasks and unknown keys', async () => {
     const { project, tasks } = setup(2);
     const other = setup(1, { key: 'OTH', githubRepo: 'octo/other' });
     svc.tasks.delete(tasks[1]!.id);
@@ -191,7 +199,12 @@ describe('prKeySync.syncProject', () => {
     expect(svc.tasks.get(id)?.prs).toEqual([]);
 
     svc.tasks.addLinks(id, { prs: [prUrl(13)] });
-    expect(sourceRow(id, prUrl(13))).toMatchObject({ source: 'manual', matched_key: null, matched_in: null, removed_at: null });
+    expect(sourceRow(id, prUrl(13))).toMatchObject({
+      source: 'manual',
+      matched_key: null,
+      matched_in: null,
+      removed_at: null,
+    });
     expect(svc.tasks.get(id)?.prSources).toEqual([
       { url: prUrl(13), source: 'manual', matchedKey: null, matchedIn: null, linkedAt: expect.any(String) },
     ]);
@@ -212,7 +225,9 @@ describe('prKeySync.syncProject', () => {
   it('respects the per-task PR cap (skipped)', async () => {
     const { project, tasks } = setup();
     const id = tasks[0]!.id;
-    svc.tasks.addLinks(id, { prs: Array.from({ length: LINK_LIMITS.prsPerEntity }, (_, i) => prUrl(100 + i, 'octo/else')) });
+    svc.tasks.addLinks(id, {
+      prs: Array.from({ length: LINK_LIMITS.prsPerEntity }, (_, i) => prUrl(100 + i, 'octo/else')),
+    });
     setPrs(pr(15, 'awm-1'));
     const res = await svc.prKeySync.syncProject(project.id);
     expect(res).toEqual({ checked: 1, linked: [], skipped: 1 });
@@ -268,7 +283,10 @@ describe('prKeySync.syncAll', () => {
     svc.projects.update(off.project.id, { prKeyMatch: false });
     setup(1, { key: 'NOR', githubRepo: null });
     const broken = setup(1, { key: 'BRK', githubRepo: 'octo/broken' });
-    gh.state.fail.set('octo/broken', new GitHubError('Repository or issue not found (or token lacks access): octo/broken', 'not_found'));
+    gh.state.fail.set(
+      'octo/broken',
+      new GitHubError('Repository or issue not found (or token lacks access): octo/broken', 'not_found'),
+    );
     const late = setup(1, { key: 'LAT', githubRepo: 'octo/late' });
     gh.state.prs.set('octo/late', [pr(2, 'lat-1', 'x', 'octo/late')]);
 
@@ -299,7 +317,10 @@ describe('prKeySync.syncAll', () => {
     setPrs(pr(1, 'awm-1'));
     const ac = new AbortController();
     ac.abort();
-    expect(await svc.prKeySync.syncAll(Date.now(), { signal: ac.signal })).toMatchObject({ synced: 0, stopped: 'aborted' });
+    expect(await svc.prKeySync.syncAll(Date.now(), { signal: ac.signal })).toMatchObject({
+      synced: 0,
+      stopped: 'aborted',
+    });
     expect(gh.client.listPullRequests).not.toHaveBeenCalled();
     expect(svc.tasks.get(a.tasks[0]!.id)?.prs).toEqual([]);
   });

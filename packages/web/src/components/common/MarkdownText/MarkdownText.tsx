@@ -1,5 +1,5 @@
-import { Suspense, lazy } from 'react';
 import type { MentionRef } from '@awm/shared';
+import { lazy, Suspense } from 'react';
 import { useMarkdownRaw } from '@/hooks/useMarkdownRaw';
 
 // The Markdown renderer (react-markdown + remark) is a separate chunk, loaded on first use.
@@ -10,7 +10,15 @@ function RawText({ source, className }: { source: string; className: string }) {
 }
 
 /** Text of a task / project field shown as Markdown, or as the exact stored source when the Raw view is chosen. */
-export function MarkdownText({ source, className = '', mentions }: { source: string; className?: string; mentions?: readonly MentionRef[] }) {
+export function MarkdownText({
+  source,
+  className = '',
+  mentions,
+}: {
+  source: string;
+  className?: string;
+  mentions?: readonly MentionRef[];
+}) {
   const [raw] = useMarkdownRaw();
   const fallback = <RawText source={source} className={className} />;
   if (raw) return fallback;
@@ -20,4 +28,3 @@ export function MarkdownText({ source, className = '', mentions }: { source: str
     </Suspense>
   );
 }
-

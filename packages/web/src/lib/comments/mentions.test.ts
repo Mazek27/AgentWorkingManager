@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Mentionable, MentionRef } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { commentsQuery, nextCommentsParam } from './comments';
 import { activeMentionQuery, filterMentionables, insertMention, mentionSpans } from './mentions';
 

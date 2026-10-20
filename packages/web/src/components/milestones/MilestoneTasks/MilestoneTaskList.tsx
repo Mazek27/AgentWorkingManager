@@ -1,6 +1,6 @@
+import type { MilestoneWithCounts } from '@awm/shared';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import type { MilestoneWithCounts } from '@awm/shared';
 import { useMilestoneTasks } from '@/api/queries';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
@@ -15,7 +15,15 @@ import { flattenTaskPages } from '@/lib/tasks/taskPages';
  * The inline tasks panel of an expanded milestone row: "Tasks (N)" header with a List link, one `MilestoneTaskRow` per
  * task, a "N more tasks" footer with "Load more" while there is a next cursor, and the burn-down disclosure.
  */
-export function MilestoneTaskList({ id, projectId, milestone }: { id: string; projectId: string; milestone: MilestoneWithCounts }) {
+export function MilestoneTaskList({
+  id,
+  projectId,
+  milestone,
+}: {
+  id: string;
+  projectId: string;
+  milestone: MilestoneWithCounts;
+}) {
   const tasks = useMilestoneTasks(projectId, milestone.id, true);
   const items = useMemo(() => flattenTaskPages(tasks.data?.pages), [tasks.data]);
   const total = milestone.taskCounts.total;
@@ -25,7 +33,10 @@ export function MilestoneTaskList({ id, projectId, milestone }: { id: string; pr
       <div className="flex items-center justify-between gap-2 border-b border-divider px-3.5 py-2 text-xs font-semibold text-muted">
         <span>Tasks ({total})</span>
         <Tip content="Open the List tab filtered by this milestone">
-          <Link to={milestoneTasksHref(projectId, milestone.id)} className="font-normal text-accent-text underline-offset-2 hover:underline">
+          <Link
+            to={milestoneTasksHref(projectId, milestone.id)}
+            className="font-normal text-accent-text underline-offset-2 hover:underline"
+          >
             Open in List
           </Link>
         </Tip>
@@ -49,7 +60,11 @@ export function MilestoneTaskList({ id, projectId, milestone }: { id: string; pr
           <span>
             {more} more {more === 1 ? 'task' : 'tasks'} on page {(tasks.data?.pages.length ?? 1) + 1} of the milestone
           </span>
-          <Button variant="link" disabled={tasks.isFetchingNextPage} onClick={() => void tasks.fetchNextPage({ cancelRefetch: false })}>
+          <Button
+            variant="link"
+            disabled={tasks.isFetchingNextPage}
+            onClick={() => void tasks.fetchNextPage({ cancelRefetch: false })}
+          >
             {tasks.isFetchingNextPage ? 'Loading...' : 'Load more'}
           </Button>
         </div>

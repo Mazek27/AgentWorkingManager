@@ -34,7 +34,12 @@ export function IssueFilters({
         <Select id="github-state" value={state} onValueChange={onStateChange} options={STATE_OPTIONS} />
       </FormField>
       <FormField id="github-labels" label="Labels (comma-separated, all must match)" className="min-w-[10rem] flex-1">
-        <Input id="github-labels" value={labels} placeholder="bug, p1" onChange={(e) => onLabelsChange(e.target.value)} />
+        <Input
+          id="github-labels"
+          value={labels}
+          placeholder="bug, p1"
+          onChange={(e) => onLabelsChange(e.target.value)}
+        />
       </FormField>
       <Button disabled={fetching} onClick={onRefresh}>
         {fetching ? 'Loading...' : 'Refresh'}

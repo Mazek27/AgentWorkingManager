@@ -16,6 +16,8 @@ describe('Popover', () => {
   });
 
   it('panel class uses AWM tokens only', () => {
-    expect(popoverPanelClass).toBe('z-50 rounded-ctl border border-line bg-surface p-1 text-sm text-fg shadow-md outline-none');
+    expect(popoverPanelClass).toBe(
+      'z-50 rounded-ctl border border-line bg-surface p-1 text-sm text-fg shadow-md outline-none',
+    );
   });
 });

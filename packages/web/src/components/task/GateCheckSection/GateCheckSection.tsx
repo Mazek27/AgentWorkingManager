@@ -1,4 +1,11 @@
-import { staleCommandGates, type GateCheck, type GateCheckStep, type GateResult, type Project, type ReviewRecord } from '@awm/shared';
+import {
+  type GateCheck,
+  type GateCheckStep,
+  type GateResult,
+  type Project,
+  type ReviewRecord,
+  staleCommandGates,
+} from '@awm/shared';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LinkAnchor } from '@/components/task/LinkAnchor';
 import { TaskSection } from '@/components/task/TaskSection';
@@ -45,7 +52,9 @@ function ResultRow({ result }: { result: GateResult }) {
         <ResultIcon status={result.status} />
       </span>
       <span className="shrink-0 font-medium">{gateLabel(result.gate)}</span>
-      <span className={cn('min-w-0 break-words', result.status === 'fail' ? 'text-red-text' : 'text-muted')}>{result.detail}</span>
+      <span className={cn('min-w-0 break-words', result.status === 'fail' ? 'text-red-text' : 'text-muted')}>
+        {result.detail}
+      </span>
     </li>
   );
 }
@@ -64,7 +73,12 @@ function ReviewRow({ review, project, now }: { review: ReviewRecord; project?: L
       <span className={cn('min-w-0 break-words', pass ? 'text-muted' : 'text-red-text')}>
         {review.counts.confirmed} confirmed, {review.counts.uncertain} uncertain
       </span>
-      <LinkAnchor href={commitHref(review.sha, project)} tip={review.sha} className="font-mono text-xs leading-5 text-muted" linkClassName="text-accent-text hover:underline">
+      <LinkAnchor
+        href={commitHref(review.sha, project)}
+        tip={review.sha}
+        className="font-mono text-xs leading-5 text-muted"
+        linkClassName="text-accent-text hover:underline"
+      >
         {review.sha.slice(0, 7)}
       </LinkAnchor>
       <RelativeTime iso={review.reviewedAt} now={now} />
@@ -103,8 +117,12 @@ export function GateCheckSection({
   if (!hasResults && !review) return null;
   const gates = project?.gates;
   const stale = staleCommandGates(check, gates);
-  const staleNote = stale.length > 0 && <span className="text-amber-text">{staleCommandsText(stale)} changed since this check</span>;
-  const reviewChip = <ReviewVerdictChip check={check} latestCommitSha={latestCommitSha} openReviewCount={openReviewCount} />;
+  const staleNote = stale.length > 0 && (
+    <span className="text-amber-text">{staleCommandsText(stale)} changed since this check</span>
+  );
+  const reviewChip = (
+    <ReviewVerdictChip check={check} latestCommitSha={latestCommitSha} openReviewCount={openReviewCount} />
+  );
   if (compact) {
     const failed = check.results.filter((r) => r.status === 'fail');
     return (
@@ -153,19 +171,24 @@ export function GateCheckSection({
         {review && <ReviewRow review={review} project={project} now={now} />}
       </ul>
       {hasResults && (
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <span>
-          HEAD{' '}
-          <LinkAnchor href={href} tip={check.sha} className="font-mono" linkClassName="text-accent-text hover:underline">
-            {sha7}
-          </LinkAnchor>
-        </span>
-        <span>vs {check.base}</span>
-        <span>{STEP_LABELS[check.step] ?? check.step}</span>
-        <RelativeTime iso={check.checkedAt} now={now} />
-        {check.dirty && <span className="text-amber-text">uncommitted changes</span>}
-        {staleNote}
-      </p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          <span>
+            HEAD{' '}
+            <LinkAnchor
+              href={href}
+              tip={check.sha}
+              className="font-mono"
+              linkClassName="text-accent-text hover:underline"
+            >
+              {sha7}
+            </LinkAnchor>
+          </span>
+          <span>vs {check.base}</span>
+          <span>{STEP_LABELS[check.step] ?? check.step}</span>
+          <RelativeTime iso={check.checkedAt} now={now} />
+          {check.dirty && <span className="text-amber-text">uncommitted changes</span>}
+          {staleNote}
+        </p>
       )}
     </TaskSection>
   );

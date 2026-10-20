@@ -1,5 +1,5 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { NotifyKind, PushSubscribeInput, PushSubscriptionInfo } from '@awm/shared';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { pushSubscriptions } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -54,7 +54,15 @@ export function createPushService(ctx: ServiceContext) {
         })
         .onConflictDoUpdate({
           target: pushSubscriptions.endpoint,
-          set: { p256dh: input.keys.p256dh, auth: input.keys.auth, kinds, userId, updatedAt: ts, lastError: null, consecutiveFailures: 0 },
+          set: {
+            p256dh: input.keys.p256dh,
+            auth: input.keys.auth,
+            kinds,
+            userId,
+            updatedAt: ts,
+            lastError: null,
+            consecutiveFailures: 0,
+          },
         })
         .run();
       return toInfo(byEndpoint(input.endpoint)!);
@@ -113,7 +121,10 @@ export function createPushService(ctx: ServiceContext) {
         return;
       }
       db.update(pushSubscriptions)
-        .set({ lastError: error.slice(0, ERROR_MAX), consecutiveFailures: sql`${pushSubscriptions.consecutiveFailures} + 1` })
+        .set({
+          lastError: error.slice(0, ERROR_MAX),
+          consecutiveFailures: sql`${pushSubscriptions.consecutiveFailures} + 1`,
+        })
         .where(eq(pushSubscriptions.id, id))
         .run();
     },

@@ -1,5 +1,3 @@
-import type { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ServerEventSchema,
   WEBHOOK_LIMITS,
@@ -7,7 +5,9 @@ import {
   WebhookDeliverySchema,
   WebhookSchema,
 } from '@awm/shared';
-import { createApp, type CreateAppOptions } from '../app.js';
+import type { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type CreateAppOptions, createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
@@ -111,17 +111,22 @@ describe('webhooks over REST', () => {
     const blocked = await post(hookBody({ url: 'http://169.254.169.254/latest' }));
     expect(blocked.status).toBe(400);
     expect(((await blocked.json()) as { error: string }).error).toMatch(/blocked address/);
-    expect((await app.request(`/api/webhooks/${hook.id}`, json('PATCH', { url: 'http://10.0.0.1/' }))).status).toBe(400);
+    expect((await app.request(`/api/webhooks/${hook.id}`, json('PATCH', { url: 'http://10.0.0.1/' }))).status).toBe(
+      400,
+    );
     expect((await app.request('/api/projects/nope/webhooks', json('POST', hookBody()))).status).toBe(404);
     expect((await app.request('/api/projects/nope/webhooks')).status).toBe(404);
     expect((await app.request('/api/webhooks/nope')).status).toBe(404);
     expect((await app.request('/api/webhooks/nope', json('PATCH', { name: 'x' }))).status).toBe(404);
-    for (let i = 1; i < WEBHOOK_LIMITS.maxPerProject; i++) expect((await post(hookBody({ name: `h${i}` }))).status).toBe(201);
+    for (let i = 1; i < WEBHOOK_LIMITS.maxPerProject; i++)
+      expect((await post(hookBody({ name: `h${i}` }))).status).toBe(201);
     expect((await post(hookBody())).status).toBe(409);
 
     expect((await app.request(`/api/webhooks/${hook.id}`, { method: 'DELETE' })).status).toBe(204);
     expect((await app.request(`/api/webhooks/${hook.id}`, { method: 'DELETE' })).status).toBe(404);
-    const activity = (await (await app.request(`/api/projects/${p.id}/activity?limit=100`)).json()) as Array<{ type: string }>;
+    const activity = (await (await app.request(`/api/projects/${p.id}/activity?limit=100`)).json()) as Array<{
+      type: string;
+    }>;
     expect(activity.filter((a) => a.type === 'webhook.deleted')).toHaveLength(1);
     expect(activity.filter((a) => a.type === 'webhook.created')).toHaveLength(WEBHOOK_LIMITS.maxPerProject);
     expect(JSON.stringify(activity)).not.toContain('abcdefSECRET');
@@ -140,14 +145,18 @@ describe('webhooks over REST', () => {
 
   it('deliveries list / detail / retry; retry 409 unless failed', async () => {
     const p = await createProject();
-    const hook = WebhookSchema.parse(await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody({ toStatuses: null })))).json());
+    const hook = WebhookSchema.parse(
+      await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody({ toStatuses: null })))).json(),
+    );
     const task = services.tasks.create({ projectId: p.id, title: 'Deliver me' });
     services.tasks.update(task.id, { status: 'in_progress' });
     const listRes = await app.request(`/api/webhooks/${hook.id}/deliveries?limit=5`);
     expect(listRes.status).toBe(200);
     const [d] = (await listRes.json()) as Array<{ id: string; status: string }>;
     expect(d).toMatchObject({ status: 'pending', event: 'task.status_changed' });
-    const detail = WebhookDeliveryDetailSchema.parse(await (await app.request(`/api/webhook-deliveries/${d!.id}`)).json());
+    const detail = WebhookDeliveryDetailSchema.parse(
+      await (await app.request(`/api/webhook-deliveries/${d!.id}`)).json(),
+    );
     expect(detail.envelope).toMatchObject({
       task: { title: 'Deliver me' },
       data: { to: 'in_progress' },
@@ -172,7 +181,9 @@ describe('webhooks over REST', () => {
 
   it('POST /test returns the pending ping without a dispatcher, and the first attempt with one', async () => {
     const p = await createProject();
-    const hook = WebhookSchema.parse(await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody()))).json());
+    const hook = WebhookSchema.parse(
+      await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody()))).json(),
+    );
     const res = await app.request(`/api/webhooks/${hook.id}/test`, { method: 'POST' });
     expect(res.status).toBe(200);
     expect(WebhookDeliverySchema.parse(await res.json())).toMatchObject({ event: 'ping', status: 'pending' });
@@ -204,7 +215,9 @@ describe('webhooks over REST', () => {
     const p = await createProject();
     const events: unknown[] = [];
     const off = bus.subscribe((e) => events.push(e));
-    const hook = (await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody()))).json()) as { id: string };
+    const hook = (await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody()))).json()) as {
+      id: string;
+    };
     off();
     const ev = events.map((e) => ServerEventSchema.parse(e)).find((e) => e.type === 'webhook.changed');
     expect(ev).toEqual({ type: 'webhook.changed', projectId: p.id, webhookId: hook.id });
@@ -214,9 +227,19 @@ describe('webhooks over REST', () => {
 describe('personal webhooks over REST', () => {
   it('personal: true needs a signed-in user (409 anonymous) and stores the owner; no events needed', async () => {
     const p = await createProject();
-    const anon = await app.request(`/api/projects/${p.id}/webhooks`, json('POST', { name: 'Mine', url: hookBody().url, personal: true }));
+    const anon = await app.request(
+      `/api/projects/${p.id}/webhooks`,
+      json('POST', { name: 'Mine', url: hookBody().url, personal: true }),
+    );
     expect(anon.status).toBe(409);
-    expect((await app.request(`/api/projects/${p.id}/webhooks`, json('POST', { name: 'No events', url: hookBody().url, events: [] }))).status).toBe(400);
+    expect(
+      (
+        await app.request(
+          `/api/projects/${p.id}/webhooks`,
+          json('POST', { name: 'No events', url: hookBody().url, events: [] }),
+        )
+      ).status,
+    ).toBe(400);
     const user = services.users.create({ name: 'Ola', role: 'member' });
     const init = json('POST', { name: 'Mine', url: hookBody().url, format: 'ntfy', personal: true });
     const res = await app.request(`/api/projects/${p.id}/webhooks`, {

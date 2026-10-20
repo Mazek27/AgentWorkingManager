@@ -1,8 +1,8 @@
 import {
-  SEARCH_MARK_END,
-  SEARCH_MARK_START,
   isTaskOrphaned,
   parseTaskKey,
+  SEARCH_MARK_END,
+  SEARCH_MARK_START,
   type SearchHit,
   type SearchKind,
   type SearchQuery,
@@ -273,7 +273,11 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
     const idMatch = ID_RE.exec(query.q);
     const keyMatch = taskKeyOf(query.q);
     return [
-      ...(keyMatch ? (sqlite.prepare(byKey).all({ key: keyMatch.projectKey, number: keyMatch.number, projectId, visible: vis }) as HitRow[]) : []),
+      ...(keyMatch
+        ? (sqlite
+            .prepare(byKey)
+            .all({ key: keyMatch.projectKey, number: keyMatch.number, projectId, visible: vis }) as HitRow[])
+        : []),
       ...(idMatch ? (sqlite.prepare(byId).all({ id: idMatch[1], projectId, visible: vis }) as HitRow[]) : []),
     ];
   }
@@ -295,9 +299,7 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
   function withAlerts(hits: SearchHit[]): SearchHit[] {
     const ids = [...new Set(hits.flatMap((h) => (h.taskId ? [h.taskId] : [])))];
     if (!ids.length) return hits;
-    const rows = new Map(
-      (alertRows.all(JSON.stringify(ids)) as AlertRow[]).map((r) => [r.id, r] as const),
-    );
+    const rows = new Map((alertRows.all(JSON.stringify(ids)) as AlertRow[]).map((r) => [r.id, r] as const));
     return hits.map((h) => {
       const r = h.taskId ? rows.get(h.taskId) : undefined;
       if (!r) return h;
@@ -317,10 +319,10 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
   /** The exact task hit first, its own hit (if any) not repeated. */
   const withExact = (exact: HitRow[], rest: SearchHit[], limit: number): SearchHit[] =>
     withAlerts(
-      [
-        ...exact.map(toHit),
-        ...rest.filter((h) => !exact.some((e) => h.kind === 'task' && h.id === e.id)),
-      ].slice(0, limit),
+      [...exact.map(toHit), ...rest.filter((h) => !exact.some((e) => h.kind === 'task' && h.id === e.id))].slice(
+        0,
+        limit,
+      ),
     );
 
   /**
@@ -408,10 +410,15 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
         const nearest = nearestDocs(qvec, f);
         const near = nearest.map((r) => r.docId);
         const pairs = near.map(splitDocId).filter((p): p is [string, string] => p !== null);
-        const rows = pairs.length ? (sqlite.prepare(byDocs).all({ ...f, pairs: JSON.stringify(pairs) }) as HitRow[]) : [];
+        const rows = pairs.length
+          ? (sqlite.prepare(byDocs).all({ ...f, pairs: JSON.stringify(pairs) }) as HitRow[])
+          : [];
         const rowByKey = new Map(rows.map((r) => [docKey(r), r]));
         // KNN ranks count only the docs that passed the filters, in distance order.
-        const knnRows = near.map((id) => rowByKey.get(id)).filter((r): r is HitRow => r !== undefined).slice(0, HYBRID_CANDIDATES);
+        const knnRows = near
+          .map((id) => rowByKey.get(id))
+          .filter((r): r is HitRow => r !== undefined)
+          .slice(0, HYBRID_CANDIDATES);
 
         // Query similarity of every candidate (absent: the doc has no vector yet, so it is never "far").
         const cosine = new Map(nearest.map((r) => [r.docId, 1 - r.distance]));
@@ -426,9 +433,12 @@ export function createSearchService(ctx: ServiceContext, deps: SearchServiceDeps
         const best = Math.max(...candidates.map((key) => cosine.get(key) ?? -Infinity));
         // Docs holding every word are lexical answers: never far. One word: every bm25 candidate holds it.
         const andMatch = ftsQuery(query.q, 'AND');
-        const allWordRows: Ref[] = andMatch === orMatch || !fts.length
-          ? fts
-          : (sqlite.prepare(allWords).all({ match: andMatch, pairs: JSON.stringify(fts.map((r) => [r.kind, r.id])) }) as Ref[]);
+        const allWordRows: Ref[] =
+          andMatch === orMatch || !fts.length
+            ? fts
+            : (sqlite
+                .prepare(allWords)
+                .all({ match: andMatch, pairs: JSON.stringify(fts.map((r) => [r.kind, r.id])) }) as Ref[]);
         const lexical = new Set(allWordRows.map(docKey));
         const isFar = (key: string) => {
           const c = cosine.get(key);

@@ -1,18 +1,18 @@
-import { projectRoots, type Agent } from '@awm/shared';
-import { DashedCircleIcon } from '@/components/common/BadgeIcons';
+import { type Agent, projectRoots } from '@awm/shared';
 import { Link } from 'react-router';
 import type { ProjectWithCounts } from '@/api/queries';
-import { agentsSummary, lastActiveAt } from '@/lib/agents/agents';
-import { taskCountsRow } from '@/lib/projects/projects';
+import { DashedCircleIcon } from '@/components/common/BadgeIcons';
 import { ProjectVisibilityBadge } from '@/components/projects/ProjectVisibilityBadge';
 import { Badge } from '@/components/ui/Badge';
 import { cardVariants } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
 import { Tip } from '@/components/ui/Tooltip';
-import { isWindowsClient, rootFor } from '@/lib/links/editor';
-import { countLabel, timeAgo } from '@/lib/format';
+import { agentsSummary, lastActiveAt } from '@/lib/agents/agents';
 import type { DotTone } from '@/lib/common/tones';
+import { countLabel, timeAgo } from '@/lib/format';
+import { isWindowsClient, rootFor } from '@/lib/links/editor';
+import { taskCountsRow } from '@/lib/projects/projects';
 
 /** Footer dot of the agents line: green when any agent is live, amber (attention) when only idle ones remain. */
 const SUMMARY_TONE: Record<'live' | 'idle', DotTone> = { live: 'live', idle: 'idle-attention' };
@@ -57,7 +57,12 @@ export function ProjectCard({
         {(project.openQuestions > 0 || orphaned > 0) && (
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
             {project.openQuestions > 0 && (
-              <Badge tone="purple" semantic className="shrink-0 px-2.5" tip="Open questions from agents waiting for your answer">
+              <Badge
+                tone="purple"
+                semantic
+                className="shrink-0 px-2.5"
+                tip="Open questions from agents waiting for your answer"
+              >
                 {project.openQuestions} waiting
               </Badge>
             )}
@@ -108,7 +113,12 @@ export function ProjectCard({
           </Badge>
         )}
         {open > 0 && (
-          <Badge mono ring className={`shrink-0 ${project.memberCount === undefined ? 'ml-auto' : ''}`} tip="Tasks that are not done yet">
+          <Badge
+            mono
+            ring
+            className={`shrink-0 ${project.memberCount === undefined ? 'ml-auto' : ''}`}
+            tip="Tasks that are not done yet"
+          >
             {open} open
           </Badge>
         )}
@@ -121,7 +131,9 @@ export function ProjectCard({
             <Tip content={summary.names.join(', ')}>
               <span className="inline-flex min-w-0 items-center gap-1.5">
                 <Dot tone={SUMMARY_TONE[summary.state]} />
-                <span className={`truncate font-semibold ${summary.state === 'live' ? 'text-green-text' : 'text-amber-text'}`}>
+                <span
+                  className={`truncate font-semibold ${summary.state === 'live' ? 'text-green-text' : 'text-amber-text'}`}
+                >
                   {countLabel(summary.names.length, 'agent')} {summary.state}
                 </span>
               </span>

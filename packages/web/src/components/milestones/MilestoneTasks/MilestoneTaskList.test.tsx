@@ -1,6 +1,6 @@
+import type { MilestoneWithCounts, TaskWithCounts } from '@awm/shared';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import type { MilestoneWithCounts, TaskWithCounts } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { MilestoneTaskList } from './MilestoneTaskList';

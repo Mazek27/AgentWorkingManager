@@ -1,5 +1,5 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
 import { ChildTasksSection, openChildrenWarning } from './ChildTasksSection';
 
@@ -42,7 +42,9 @@ describe('ChildTasksSection', () => {
   it('warns only when the task is done / in review with open children', () => {
     expect(render(task({ status: 'done' }))).toContain('2 child tasks are still open.');
     expect(render(task({ status: 'in_review' }))).toContain('role="status"');
-    expect(render(task({ status: 'done', children: [{ id: 'c1', title: 'A', status: 'done' }] }))).not.toContain('role="status"');
+    expect(render(task({ status: 'done', children: [{ id: 'c1', title: 'A', status: 'done' }] }))).not.toContain(
+      'role="status"',
+    );
     expect(openChildrenWarning(1)).toBe('1 child task is still open.');
   });
 

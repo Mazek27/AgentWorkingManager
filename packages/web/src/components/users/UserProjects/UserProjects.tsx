@@ -1,5 +1,5 @@
-import { Link } from 'react-router';
 import type { User, UserMembership } from '@awm/shared';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
 
 /** Chips shown before the "+N" overflow chip. */

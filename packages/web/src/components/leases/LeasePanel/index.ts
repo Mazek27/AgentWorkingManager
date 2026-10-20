@@ -1,1 +1,1 @@
-export { LeasePanel, LeaseList } from './LeasePanel';
+export { LeaseList, LeasePanel } from './LeasePanel';

@@ -14,7 +14,13 @@ export const taskStatusOf = (db: Db, taskId: string): Status | undefined =>
  * `from` = the status before, sent only when it differs. Every service that emits a task-scoped `task.changed` goes
  * through this, so the event carries the status after the change.
  */
-export const emitTaskChanged = (ctx: ServiceContext, projectId: string, taskId: string, status?: Status, from?: Status): void => {
+export const emitTaskChanged = (
+  ctx: ServiceContext,
+  projectId: string,
+  taskId: string,
+  status?: Status,
+  from?: Status,
+): void => {
   const current = status ?? taskStatusOf(ctx.db, taskId);
   ctx.emit({
     type: 'task.changed',

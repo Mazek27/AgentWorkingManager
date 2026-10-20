@@ -61,6 +61,8 @@ export function pickLabelFilter(prev: string[] | 'none', next: string[]): string
 }
 
 /** MultiSelect options for the project's labels (value = id), in the given order (the API sorts by name). */
-export function labelOptions(labels: readonly Pick<Label, 'id' | 'name'>[]): { value: string; label: string; textValue: string }[] {
+export function labelOptions(
+  labels: readonly Pick<Label, 'id' | 'name'>[],
+): { value: string; label: string; textValue: string }[] {
   return labels.map((l) => ({ value: l.id, label: l.name, textValue: l.name }));
 }

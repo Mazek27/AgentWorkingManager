@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
 import type { PrChecks, PrMergeAction, ServerEvent, Status } from '@awm/shared';
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
-import { prStatuses, projects } from '../db/schema.js';
+import { projects, prStatuses } from '../db/schema.js';
 import { EventBus } from '../events.js';
-import { GitHubError, type GhPullRequest, type GitHubClient } from '../github/client.js';
+import { type GhPullRequest, type GitHubClient, GitHubError } from '../github/client.js';
 import { createServices, type Services } from './index.js';
 import { effectiveMergeAction, PR_POLL_BUDGET, PR_POLL_INTERVAL_MS, PR_REFRESH_COOLDOWN_MS } from './pr-status.js';
 
@@ -49,7 +49,12 @@ function fakeGitHub() {
     }),
   };
   const setPr = (number: number, s: GhPullRequest['state'], over: Partial<GhPullRequest> = {}) =>
-    prs.set(number, { title: `PR ${number}`, state: s, mergedAt: s === 'merged' ? new Date(clock.now).toISOString() : null, ...over });
+    prs.set(number, {
+      title: `PR ${number}`,
+      state: s,
+      mergedAt: s === 'merged' ? new Date(clock.now).toISOString() : null,
+      ...over,
+    });
   return { client, setPr, checks, state, calls };
 }
 
@@ -157,7 +162,13 @@ describe('pr-status poller', () => {
     expect((await poll()).fetched).toBe(1);
     expect(gh.calls).toEqual(['pr 1', 'checks sha1']);
     expect(gh.client.getPullRequest).toHaveBeenLastCalledWith('octo/demo', 1, { etag: '"1-open-PR 1"' });
-    expect(db.select().from(prStatuses).where(eq(prStatuses.url, url(1))).get()).toMatchObject({ checks: 'pending', error: null });
+    expect(
+      db
+        .select()
+        .from(prStatuses)
+        .where(eq(prStatuses.url, url(1)))
+        .get(),
+    ).toMatchObject({ checks: 'pending', error: null });
     expect(events.filter((e) => e.type === 'task.changed')).toHaveLength(1);
     advance(PR_POLL_INTERVAL_MS);
     events.length = 0;
@@ -187,7 +198,11 @@ describe('pr-status poller', () => {
     const t = task(p.id, [url(1), url(2)]);
     await poll();
     const [s1, s2] = svc.tasks.mustGet(t.id).prStatuses;
-    expect(s1).toMatchObject({ number: 1, checkedAt: null, error: 'Pull request not found (or token lacks access): octo/demo#1' });
+    expect(s1).toMatchObject({
+      number: 1,
+      checkedAt: null,
+      error: 'Pull request not found (or token lacks access): octo/demo#1',
+    });
     expect(s2).toMatchObject({ number: 2, state: 'open', error: null });
     // never checked rows do not count in the rollup
     expect(svc.tasks.list(p.id)[0]).toMatchObject({ prState: 'open' });
@@ -217,7 +232,12 @@ describe('pr-status poller', () => {
 });
 
 describe('pr.merged and the merge action', () => {
-  const mergeAfterOpen = async (opts: { action?: PrMergeAction; review?: boolean; status?: Status; second?: 'open' | 'merged' }) => {
+  const mergeAfterOpen = async (opts: {
+    action?: PrMergeAction;
+    review?: boolean;
+    status?: Status;
+    second?: 'open' | 'merged';
+  }) => {
     const p = project(opts);
     gh.setPr(1, 'open');
     if (opts.second) gh.setPr(2, opts.second === 'open' ? 'open' : 'open');
@@ -234,7 +254,12 @@ describe('pr.merged and the merge action', () => {
     const t = await mergeAfterOpen({});
     const merged = mergedActivity(t.id);
     expect(merged).toHaveLength(1);
-    expect(merged[0]!.payload).toEqual({ url: url(1), repo: 'octo/demo', number: 1, mergedAt: new Date(T0).toISOString() });
+    expect(merged[0]!.payload).toEqual({
+      url: url(1),
+      repo: 'octo/demo',
+      number: 1,
+      mergedAt: new Date(T0).toISOString(),
+    });
     expect(t.status).toBe('in_progress');
     advance(PR_POLL_INTERVAL_MS * 3);
     await poll();
@@ -249,12 +274,15 @@ describe('pr.merged and the merge action', () => {
     { action: 'in_review', review: false, status: 'in_progress', expected: 'in_progress' },
     { action: 'none', review: false, status: 'in_progress', expected: 'in_progress' },
     { action: 'done', review: false, status: 'blocked', expected: 'done' },
-  ] as const)('action $action, gate $review, from $status -> $expected', async ({ action, review, status, expected }) => {
-    const t = await mergeAfterOpen({ action, review, status });
-    expect(t.status).toBe(expected);
-    const payload = mergedActivity(t.id)[0]!.payload as { movedTo?: string };
-    expect(payload.movedTo).toBe(expected === status ? undefined : expected);
-  });
+  ] as const)(
+    'action $action, gate $review, from $status -> $expected',
+    async ({ action, review, status, expected }) => {
+      const t = await mergeAfterOpen({ action, review, status });
+      expect(t.status).toBe(expected);
+      const payload = mergedActivity(t.id)[0]!.payload as { movedTo?: string };
+      expect(payload.movedTo).toBe(expected === status ? undefined : expected);
+    },
+  );
 
   it('does not move while another linked PR is still open; moves when the last one merges', async () => {
     const t = await mergeAfterOpen({ action: 'done', second: 'open' });
@@ -268,7 +296,9 @@ describe('pr.merged and the merge action', () => {
   it('moves once when both PRs merge in the same tick', async () => {
     const t = await mergeAfterOpen({ action: 'done', second: 'merged' });
     expect(t.status).toBe('done');
-    expect(mergedActivity(t.id).map((a) => (a.payload as { movedTo?: string }).movedTo)).toEqual(expect.arrayContaining(['done', undefined]));
+    expect(mergedActivity(t.id).map((a) => (a.payload as { movedTo?: string }).movedTo)).toEqual(
+      expect.arrayContaining(['done', undefined]),
+    );
   });
 
   it('never touches in_review tasks', async () => {
@@ -300,7 +330,9 @@ describe('refreshTask', () => {
     advance(1000);
     expect((await svc.prStatus.refreshTask(t.id)).prStatuses[0]).toMatchObject({ state: 'open' }); // cooldown
     advance(PR_REFRESH_COOLDOWN_MS);
-    expect((await svc.prStatus.refreshTask(t.id, { url: `${url(1)}/` })).prStatuses[0]).toMatchObject({ state: 'closed' });
+    expect((await svc.prStatus.refreshTask(t.id, { url: `${url(1)}/` })).prStatuses[0]).toMatchObject({
+      state: 'closed',
+    });
   });
 
   it('400 for an unlinked URL, 409 without a github.com PR, 503 without a token, 404 for an unknown task', async () => {

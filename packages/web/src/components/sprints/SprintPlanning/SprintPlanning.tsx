@@ -1,27 +1,27 @@
-import { useMemo, useState } from 'react';
-import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { useQueryClient } from '@tanstack/react-query';
 import type { SprintWithStats } from '@awm/shared';
-import { useBulkUpdateTasks, useUpdateTask } from '@/api/queries/tasks';
-import { useSprintTasks } from '@/api/queries/sprints';
+import { DndContext, type DragEndEvent, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { invalidateSprints } from '@/api/queries/invalidation';
-import { useSearchParamState } from '@/hooks/useSearchParamState';
+import { useSprintTasks } from '@/api/queries/sprints';
+import { useBulkUpdateTasks, useUpdateTask } from '@/api/queries/tasks';
 import { MutationError } from '@/components/common/MutationError';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { countLabel } from '@/lib/format';
 import {
   BACKLOG_STATUSES,
   dropMove,
   filterPlanningTasks,
+  type PlanningPanelId,
   pickPlanningSprint,
   planningLoad,
   selectableSprints,
   selectedIds,
   sortPlanningTasks,
   toggleSelected,
-  type PlanningPanelId,
 } from '@/lib/sprints/planning';
 import { daysLeft, formatHours } from '@/lib/sprints/sprints';
 import { PlanningPanel } from './PlanningPanel';
@@ -48,7 +48,10 @@ export function SprintPlanning({ projectId, sprints }: SprintPlanningProps) {
 
   const backlogQuery = useSprintTasks(projectId, { sprint: 'none', statuses: BACKLOG_STATUSES });
   const sprintQuery = useSprintTasks(projectId, { sprint: sprintId }, { enabled: sprintId !== '' });
-  const backlog = useMemo(() => filterPlanningTasks(sortPlanningTasks(backlogQuery.data ?? []), query), [backlogQuery.data, query]);
+  const backlog = useMemo(
+    () => filterPlanningTasks(sortPlanningTasks(backlogQuery.data ?? []), query),
+    [backlogQuery.data, query],
+  );
   const inSprint = useMemo(() => sortPlanningTasks(sprintQuery.data ?? []), [sprintQuery.data]);
   const load = planningLoad(inSprint);
 
@@ -56,7 +59,10 @@ export function SprintPlanning({ projectId, sprints }: SprintPlanningProps) {
   const bulk = useBulkUpdateTasks(projectId);
   const settle = () => invalidateSprints(qc, projectId);
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor),
+  );
 
   const move = (id: string, to: string | null) => {
     update.mutate({ id, projectId, patch: { sprintId: to } }, { onSettled: settle });
@@ -75,7 +81,10 @@ export function SprintPlanning({ projectId, sprints }: SprintPlanningProps) {
 
   const backlogSelected = selectedIds(selected, backlog);
   const sprintSelected = selectedIds(selected, inSprint);
-  const options = selectableSprints(sprints).map((s) => ({ value: s.id, label: s.state === 'active' ? `${s.name} (active)` : `${s.name} (planned)` }));
+  const options = selectableSprints(sprints).map((s) => ({
+    value: s.id,
+    label: s.state === 'active' ? `${s.name} (active)` : `${s.name} (planned)`,
+  }));
   const capacityMinutes = target?.capacityHours != null ? Math.round(target.capacityHours * 60) : null;
   const overCapacity = capacityMinutes !== null && load.estimatedMinutes > capacityMinutes;
   const length = target ? daysLeft(target.endDate, target.startDate) + 1 : 0;
@@ -115,18 +124,25 @@ export function SprintPlanning({ projectId, sprints }: SprintPlanningProps) {
             title={target ? target.name : 'Sprint'}
             controls={
               options.length > 0 && (
-                <Select aria-label="Target sprint" size="sm" value={sprintId} onValueChange={setRequested} options={options} />
+                <Select
+                  aria-label="Target sprint"
+                  size="sm"
+                  value={sprintId}
+                  onValueChange={setRequested}
+                  options={options}
+                />
               )
             }
-            summary={
-              target
-                ? `${countLabel(load.count, 'task')} in ${countLabel(length, 'day')}`
-                : NO_SPRINT_TEXT
-            }
+            summary={target ? `${countLabel(load.count, 'task')} in ${countLabel(length, 'day')}` : NO_SPRINT_TEXT}
             footer={
               target && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={overCapacity ? 'amber' : 'neutral'} mono ring tip={overCapacity ? 'Planned work exceeds the sprint capacity' : undefined}>
+                  <Badge
+                    tone={overCapacity ? 'amber' : 'neutral'}
+                    mono
+                    ring
+                    tip={overCapacity ? 'Planned work exceeds the sprint capacity' : undefined}
+                  >
                     Planned: {formatHours(load.estimatedMinutes)}
                     {capacityMinutes !== null && ` of ${formatHours(capacityMinutes)}`}
                   </Badge>

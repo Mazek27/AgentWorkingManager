@@ -18,7 +18,9 @@ afterEach(async () => {
 function seed() {
   const { sqlite } = openDb(dbPath);
   const now = new Date().toISOString();
-  sqlite.prepare('INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES (?,?,?,?,?)').run('p', 'P', '/repo', now, now);
+  sqlite
+    .prepare('INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES (?,?,?,?,?)')
+    .run('p', 'P', '/repo', now, now);
   sqlite
     .prepare('INSERT INTO tasks (id, project_id, title, files, summary, created_at, updated_at) VALUES (?,?,?,?,?,?,?)')
     .run(

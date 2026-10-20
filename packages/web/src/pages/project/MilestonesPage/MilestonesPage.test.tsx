@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
 import type { MilestoneWithCounts, Project } from '@awm/shared';
 import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';

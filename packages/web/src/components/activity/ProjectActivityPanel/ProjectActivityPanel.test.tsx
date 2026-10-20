@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Activity } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { ACTIVITY_PAGE } from '@/lib/activity/activityFeed';
 import { renderStatic } from '@/test/renderStatic';
@@ -22,7 +22,12 @@ const entry = (i: number): Activity => ({
 const render = (n: number) =>
   renderStatic(<ProjectActivityPanel projectId="p1" />, {
     // One loaded page of the paged feed (useProjectActivity).
-    data: [[[...keys.activity('p1'), 'pages'], { pages: [Array.from({ length: n }, (_, i) => entry(i))], pageParams: [undefined] }]],
+    data: [
+      [
+        [...keys.activity('p1'), 'pages'],
+        { pages: [Array.from({ length: n }, (_, i) => entry(i))], pageParams: [undefined] },
+      ],
+    ],
   });
 
 describe('ProjectActivityPanel', () => {

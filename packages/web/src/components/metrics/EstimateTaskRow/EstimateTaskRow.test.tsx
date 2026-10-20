@@ -3,7 +3,16 @@ import { renderStatic } from '@/test/renderStatic';
 import { EstimateTaskRow } from './EstimateTaskRow';
 
 const row = (actualMinutes: number) =>
-  renderStatic(<EstimateTaskRow projectId="p1" taskId="t1" taskKey="AWM-12" title="Do it" estimate="M" actualMinutes={actualMinutes} />);
+  renderStatic(
+    <EstimateTaskRow
+      projectId="p1"
+      taskId="t1"
+      taskKey="AWM-12"
+      title="Do it"
+      estimate="M"
+      actualMinutes={actualMinutes}
+    />,
+  );
 
 describe('EstimateTaskRow', () => {
   it('shows key, linked title, estimate size, estimated and actual time', () => {

@@ -1,6 +1,13 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
-import { parseTaskKey, projectRoots, sameRepoUrl, type ProjectWithCounts, type TaskDetail, type TaskWithCounts } from '@awm/shared';
+import {
+  type ProjectWithCounts,
+  parseTaskKey,
+  projectRoots,
+  sameRepoUrl,
+  type TaskDetail,
+  type TaskWithCounts,
+} from '@awm/shared';
 import { type Api, type CliContext, CliError } from './client.js';
 
 /** Length of server-generated ids (`nanoid(12)`); a ref this long is looked up directly. */
@@ -60,7 +67,11 @@ export function gitOriginUrl(cwd: string): Promise<string> {
  * Pure part of `resolveProject` (undefined when nothing matches). `ctx.originUrl` is cwd's origin remote (optional);
  * it is matched against `repoUrl` after the root-path match and before the folder name.
  */
-export function pickProject(projects: ProjectWithCounts[], ctx: Pick<CliContext, 'cwd' | 'env' | 'platform'> & { originUrl?: string }, opt?: string): ProjectWithCounts | undefined {
+export function pickProject(
+  projects: ProjectWithCounts[],
+  ctx: Pick<CliContext, 'cwd' | 'env' | 'platform'> & { originUrl?: string },
+  opt?: string,
+): ProjectWithCounts | undefined {
   const wanted = (opt ?? ctx.env.AWM_PROJECT ?? '').trim();
   if (wanted) {
     const lower = wanted.toLowerCase();
@@ -98,7 +109,8 @@ export async function resolveTask(
   project: () => Promise<ProjectWithCounts>,
 ): Promise<TaskWithCounts | TaskDetail> {
   const id = ref.trim();
-  if (id.length >= FULL_ID_LENGTH || parseTaskKey(id)) return api.call<TaskDetail>({ path: `/api/tasks/${encodeURIComponent(id)}` });
+  if (id.length >= FULL_ID_LENGTH || parseTaskKey(id))
+    return api.call<TaskDetail>({ path: `/api/tasks/${encodeURIComponent(id)}` });
   if (id.length < MIN_PREFIX_LENGTH) {
     throw new CliError(`Task id "${id}" is too short: need at least ${MIN_PREFIX_LENGTH} characters`);
   }
@@ -111,5 +123,7 @@ export async function resolveTask(
     .slice(0, AMBIGUOUS_LIST_MAX)
     .map((t) => t.id)
     .join(', ');
-  throw new CliError(`Ambiguous id "${id}": ${listed}${hits.length > AMBIGUOUS_LIST_MAX ? ` (+${hits.length - AMBIGUOUS_LIST_MAX} more)` : ''}`);
+  throw new CliError(
+    `Ambiguous id "${id}": ${listed}${hits.length > AMBIGUOUS_LIST_MAX ? ` (+${hits.length - AMBIGUOUS_LIST_MAX} more)` : ''}`,
+  );
 }

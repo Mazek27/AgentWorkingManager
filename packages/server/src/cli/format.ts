@@ -25,7 +25,11 @@ export const agentLabel = (task: Pick<TaskWithCounts, 'assignedAgent'>): string 
 export function taskLine(task: TaskWithCounts, columns = DEFAULT_COLUMNS, agentWidth = 0): string {
   const counts = `${task.subtaskCounts.done}/${task.subtaskCounts.total}`;
   const agent = agentLabel(task).padEnd(agentWidth);
-  const flags = [task.orphaned ? 'orphaned' : '', task.isReady ? '' : 'waiting', task.openQuestions > 0 ? 'question' : '']
+  const flags = [
+    task.orphaned ? 'orphaned' : '',
+    task.isReady ? '' : 'waiting',
+    task.openQuestions > 0 ? 'question' : '',
+  ]
     .filter(Boolean)
     .map((f) => `[${f}]`)
     .join(' ');
@@ -57,7 +61,9 @@ export function taskDetailText(task: TaskDetail): string {
   ];
   if (task.archivedAt) lines.push(`archived: ${task.archivedAt}`);
   if (task.blockedByTasks.length) {
-    lines.push(`blocked by: ${task.blockedByTasks.map((t) => `${t.key ?? shortId(t.id)} (${t.status}) ${oneLine(t.title)}`).join('; ')}`);
+    lines.push(
+      `blocked by: ${task.blockedByTasks.map((t) => `${t.key ?? shortId(t.id)} (${t.status}) ${oneLine(t.title)}`).join('; ')}`,
+    );
   }
   if (task.openQuestions > 0) lines.push(`open questions: ${task.openQuestions}`);
   if (task.description) lines.push('', task.description.trim());
@@ -71,7 +77,9 @@ export function taskDetailText(task: TaskDetail): string {
   if (shown.length) {
     lines.push(
       '',
-      task.noteEntriesTotal > shown.length ? `Note entries (newest ${shown.length} of ${task.noteEntriesTotal}):` : 'Note entries:',
+      task.noteEntriesTotal > shown.length
+        ? `Note entries (newest ${shown.length} of ${task.noteEntriesTotal}):`
+        : 'Note entries:',
     );
     for (const e of shown) lines.push(`  [${e.createdAt}] ${e.agentName ?? 'human'}: ${oneLine(e.body)}`);
   }

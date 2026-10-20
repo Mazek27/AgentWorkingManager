@@ -3,18 +3,18 @@ import {
   CreateUserInput,
   PROJECT_MEMBER_ROLES,
   PROJECT_VISIBILITIES,
-  SetMyEmailInput,
-  USER_ROLES,
   type ProjectAccess,
   type ProjectMemberRole,
   type ProjectVisibility,
+  SetMyEmailInput,
+  USER_ROLES,
   type User,
   type UserRole,
 } from '@awm/shared';
 import { z } from 'zod';
 import { openDb } from '../db/index.js';
-import { EventBus } from '../events.js';
 import { NotFoundError } from '../errors.js';
+import { EventBus } from '../events.js';
 import { createServices, type IssuedToken, type Services, type UsersService } from '../services/index.js';
 
 /** A user command's outcome: the lines to print and the exit code. */
@@ -41,16 +41,26 @@ const issuedLines = (issued: IssuedToken, baseUrl: string): string[] => [
 
 export function parseRole(value: string): UserRole {
   const role = value.trim().toLowerCase();
-  if (!(USER_ROLES as readonly string[]).includes(role)) throw new Error(`Role must be one of: ${USER_ROLES.join(', ')}.`);
+  if (!(USER_ROLES as readonly string[]).includes(role))
+    throw new Error(`Role must be one of: ${USER_ROLES.join(', ')}.`);
   return role as UserRole;
 }
 
 /** `awm user add <name> --role <r>`: creates the user and prints its token and login link. */
-export function userAdd(users: UsersService, name: string, role: UserRole, baseUrl: string, email?: string): UserCmdResult {
+export function userAdd(
+  users: UsersService,
+  name: string,
+  role: UserRole,
+  baseUrl: string,
+  email?: string,
+): UserCmdResult {
   const input = CreateUserInput.safeParse({ name, role, email });
   if (!input.success) return { lines: [z.prettifyError(input.error)], exitCode: 2 };
   const issued = users.create(input.data);
-  return ok([`added ${issued.user.name} (${issued.user.role})${issued.user.email ? ` <${issued.user.email}>` : ''}`, ...issuedLines(issued, baseUrl)]);
+  return ok([
+    `added ${issued.user.name} (${issued.user.role})${issued.user.email ? ` <${issued.user.email}>` : ''}`,
+    ...issuedLines(issued, baseUrl),
+  ]);
 }
 
 /** `awm user email <name> <addr|none>`: sets or clears (`none`) the user's email address. */

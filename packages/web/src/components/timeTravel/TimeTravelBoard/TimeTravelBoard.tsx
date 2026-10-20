@@ -1,5 +1,5 @@
+import type { TimeTravelBoard as Board, Status, TimeTravelTask } from '@awm/shared';
 import { Link } from 'react-router';
-import type { Status, TimeTravelBoard as Board, TimeTravelTask } from '@awm/shared';
 import { CheckIcon, DashedCircleIcon, WarningIcon } from '@/components/common/BadgeIcons';
 import { LabelChips } from '@/components/labels/LabelChips';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
@@ -10,8 +10,8 @@ import { Dot } from '@/components/ui/Dot';
 import { countLabel } from '@/lib/format';
 import { taskPath } from '@/lib/nav/hrefs';
 import { STATUS_STYLE } from '@/lib/tasks/status';
-import { cn } from '@/lib/utils';
 import { fieldsText, timeTravelColumns, timeTravelStatusLabel } from '@/lib/tasks/timeTravel';
+import { cn } from '@/lib/utils';
 
 /** `2/3 subtasks done` from per-status counts; null without subtasks. */
 function subtaskText(counts: Record<string, number>): string | null {
@@ -50,7 +50,12 @@ function TimeTravelCard({ projectId, task }: { projectId: string; task: TimeTrav
             </Badge>
           )}
           {task.change === 'changed' && (
-            <Badge tone="amber" semantic icon={<WarningIcon />} tip={`Different now: ${fieldsText(task.changedFields)}`}>
+            <Badge
+              tone="amber"
+              semantic
+              icon={<WarningIcon />}
+              tip={`Different now: ${fieldsText(task.changedFields)}`}
+            >
               changed: {fieldsText(task.changedFields)}
             </Badge>
           )}
@@ -85,7 +90,12 @@ export function TimeTravelBoard({ projectId, board }: { projectId: string; board
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {columns.map((col) => (
-          <section key={col.status} aria-label={`${col.label} (${col.tasks.length})`} data-column={col.status} className="flex min-w-0 flex-col gap-2">
+          <section
+            key={col.status}
+            aria-label={`${col.label} (${col.tasks.length})`}
+            data-column={col.status}
+            className="flex min-w-0 flex-col gap-2"
+          >
             <header className="flex items-center justify-between gap-2 px-1 pb-1">
               <span className="flex items-center gap-2 text-sm font-semibold">
                 <Dot tone={col.status in STATUS_STYLE ? STATUS_STYLE[col.status as Status].dot : 'neutral'} square />

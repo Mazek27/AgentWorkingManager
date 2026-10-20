@@ -19,7 +19,10 @@ export function versionOptions(
   if (!versions?.length) return [{ value: String(doc.version), label: `v${doc.version} · current` }];
   return versions.map((v) => ({
     value: String(v.version),
-    label: v.version === doc.version ? `v${v.version} · current` : `v${v.version} · ${v.agentName ?? v.userName ?? 'You'} · ${timeAgo(v.createdAt, now)}`,
+    label:
+      v.version === doc.version
+        ? `v${v.version} · current`
+        : `v${v.version} · ${v.agentName ?? v.userName ?? 'You'} · ${timeAgo(v.createdAt, now)}`,
   }));
 }
 

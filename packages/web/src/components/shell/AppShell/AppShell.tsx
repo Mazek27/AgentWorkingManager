@@ -2,20 +2,20 @@ import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAgents, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
+import { AccountFooter } from '@/components/shell/AccountFooter';
+import { CommandPalette, SearchButton } from '@/components/shell/CommandPalette';
+import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
+import { MobileTopBar } from '@/components/shell/MobileTopBar';
+import { NotificationSettings } from '@/components/shell/NotificationSettings';
+import { OfflineBanner } from '@/components/shell/OfflineBanner';
+import { Sidebar } from '@/components/shell/Sidebar';
+import { ThemeToggle } from '@/components/shell/ThemeToggle';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
 import { usePushSync } from '@/hooks/usePush';
 import { useTick } from '@/hooks/useTick';
 import { activeProjectTab, idleCount, inboxCount, liveCount, projectIdFromPath } from '@/lib/nav/nav';
 import { sidebarViews } from '@/lib/nav/views';
-import { CommandPalette, SearchButton } from '@/components/shell/CommandPalette';
-import { NotificationSettings } from '@/components/shell/NotificationSettings';
-import { OfflineBanner } from '@/components/shell/OfflineBanner';
-import { ThemeToggle } from '@/components/shell/ThemeToggle';
-import { MobileTopBar } from '@/components/shell/MobileTopBar';
-import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
-import { Sidebar } from '@/components/shell/Sidebar';
-import { AccountFooter } from '@/components/shell/AccountFooter';
 import { useShellOverlays } from './useShellOverlays';
 
 /**

@@ -1,5 +1,5 @@
-import { GithubRepoSchema, githubRepoFromUrl, parseExternalRef } from '@awm/shared';
 import type { GithubStatus, ImportGithubIssuesResult } from '@awm/shared';
+import { GithubRepoSchema, githubRepoFromUrl, parseExternalRef } from '@awm/shared';
 import { countLabel } from '@/lib/format';
 
 /** `owner/repo#123` for a task's `externalRef`; the raw value for an unknown format; null when unlinked. */
@@ -34,7 +34,14 @@ export function parseRepoInput(text: string): string | null {
 
 /** Comma-separated labels as the API takes them (trimmed, empty entries dropped, de-duplicated). */
 export function labelsParam(text: string): string {
-  return [...new Set(text.split(',').map((l) => l.trim()).filter(Boolean))].join(',');
+  return [
+    ...new Set(
+      text
+        .split(',')
+        .map((l) => l.trim())
+        .filter(Boolean),
+    ),
+  ].join(',');
 }
 
 /** "Imported 3, skipped 1, 1 error". */

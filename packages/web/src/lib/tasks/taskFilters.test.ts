@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { localToday } from './dueDate';
 import {
-  EMPTY_FILTERS,
   applyFilterPatch,
   clearFiltersPatch,
+  EMPTY_FILTERS,
   effectiveGroup,
   effectiveSort,
   hasActiveFilters,
@@ -12,7 +13,6 @@ import {
   toPageFilter,
   toSearchParams,
 } from './taskFilters';
-import { localToday } from './dueDate';
 
 describe('taskFilters: sprint', () => {
   it('round-trips the sprint id / active / none through the URL and the API query', () => {
@@ -69,7 +69,9 @@ describe('taskFilters: group', () => {
     expect(toApiQuery({ ...EMPTY_FILTERS, group: 'agent' })).toBeUndefined();
     expect(toPageFilter(f)).toEqual({ status: ['todo'] });
     expect(clearFiltersPatch()).not.toHaveProperty('group');
-    expect(applyFilterPatch(new URLSearchParams('group=agent&q=x'), clearFiltersPatch()).toString()).toBe('group=agent');
+    expect(applyFilterPatch(new URLSearchParams('group=agent&q=x'), clearFiltersPatch()).toString()).toBe(
+      'group=agent',
+    );
   });
 
   it('group=sprint parses, round-trips and is kept by effectiveGroup', () => {
@@ -114,7 +116,9 @@ describe('taskFilters: due date', () => {
     expect(hasActiveFilters(f)).toBe(true);
     expect(toSearchParams(f).toString()).toBe('due=overdue');
     expect(toApiQuery(f)).toEqual({ due: 'overdue', today: localToday() });
-    expect(taskFilterQueryString(toApiQuery({ ...EMPTY_FILTERS, due: 'none' }))).toBe(`?due=none&today=${localToday()}`);
+    expect(taskFilterQueryString(toApiQuery({ ...EMPTY_FILTERS, due: 'none' }))).toBe(
+      `?due=none&today=${localToday()}`,
+    );
     expect(applyFilterPatch(new URLSearchParams('due=soon&sort=due'), clearFiltersPatch()).toString()).toBe('sort=due');
   });
 
@@ -124,7 +128,11 @@ describe('taskFilters: due date', () => {
     expect(hasActiveFilters(f)).toBe(false);
     expect(toSearchParams(f).toString()).toBe('sort=due');
     expect(toPageFilter(f)).toEqual({ sort: 'due' });
-    expect(toPageFilter({ ...EMPTY_FILTERS, due: 'soon', sort: 'due' })).toEqual({ due: 'soon', today: localToday(), sort: 'due' });
+    expect(toPageFilter({ ...EMPTY_FILTERS, due: 'soon', sort: 'due' })).toEqual({
+      due: 'soon',
+      today: localToday(),
+      sort: 'due',
+    });
   });
 });
 
@@ -136,7 +144,10 @@ describe('taskFilters: labels', () => {
     expect(hasActiveFilters({ ...EMPTY_FILTERS, label: 'none' })).toBe(true);
     expect(toSearchParams(f).toString()).toBe('priority=p0&label=l1%2Cl2');
     expect(toApiQuery(f)).toEqual({ priority: ['p0'], label: ['l1', 'l2'] });
-    expect(toPageFilter({ ...EMPTY_FILTERS, label: 'none', sort: 'priority' })).toEqual({ label: 'none', sort: 'priority' });
+    expect(toPageFilter({ ...EMPTY_FILTERS, label: 'none', sort: 'priority' })).toEqual({
+      label: 'none',
+      sort: 'priority',
+    });
     expect(taskFilterQueryString({ label: ['l1', 'l2'], priority: ['p1'] })).toBe('?priority=p1&label=l1%2Cl2');
     expect(taskFilterQueryString({ label: 'none' })).toBe('?label=none');
   });
@@ -165,7 +176,9 @@ describe('taskFilters: role', () => {
 
 describe('taskFilters: Clear filters', () => {
   it('resets every narrowing filter but keeps the view options (archived, sort) and other params of the URL', () => {
-    expect(applyFilterPatch(new URLSearchParams('label=l1&sort=priority'), clearFiltersPatch()).toString()).toBe('sort=priority');
+    expect(applyFilterPatch(new URLSearchParams('label=l1&sort=priority'), clearFiltersPatch()).toString()).toBe(
+      'sort=priority',
+    );
     const prev = new URLSearchParams('sort=priority&archived=1&priority=p0&q=x&milestone=m1&trash=1');
     expect(applyFilterPatch(prev, clearFiltersPatch()).toString()).toBe('trash=1&archived=1&sort=priority');
   });
@@ -194,12 +207,17 @@ describe('taskFilters: custom fields', () => {
     expect(toSearchParams(f).get('fields')).toBe('f1:o1,o2;f2:true;f3:1..5;f4:none');
     expect(toApiQuery(f)).toEqual({ fields: f.fields });
     expect(toPageFilter(f).fields).toEqual(f.fields);
-    expect(taskFilterQueryString(toApiQuery(f))).toBe('?fields=' + encodeURIComponent('f1:o1,o2;f2:true;f3:1..5;f4:none'));
+    expect(taskFilterQueryString(toApiQuery(f))).toBe(
+      '?fields=' + encodeURIComponent('f1:o1,o2;f2:true;f3:1..5;f4:none'),
+    );
     expect(hasActiveFilters(f)).toBe(true);
   });
 
   it('ignores an invalid fields param and keeps other params', () => {
-    expect(parseFilters(new URLSearchParams('fields=garbage&status=todo'))).toEqual({ ...EMPTY_FILTERS, status: 'todo' });
+    expect(parseFilters(new URLSearchParams('fields=garbage&status=todo'))).toEqual({
+      ...EMPTY_FILTERS,
+      status: 'todo',
+    });
     expect(parseFilters(new URLSearchParams('fields=a:1;b:1;c:1;d:1;e:1;f:1')).fields).toEqual([]);
     expect(toSearchParams(EMPTY_FILTERS).has('fields')).toBe(false);
   });
@@ -238,7 +256,9 @@ describe('taskFilters: sort by a custom field', () => {
     expect(toPageFilter(f)).toEqual({ sort: 'field:abc_-1' });
     expect(parseFilters(new URLSearchParams('sort=field:')).sort).toBe('position');
     expect(parseFilters(new URLSearchParams('sort=field:a b')).sort).toBe('position');
-    expect(applyFilterPatch(new URLSearchParams('due=soon&sort=field:x'), clearFiltersPatch()).get('sort')).toBe('field:x');
+    expect(applyFilterPatch(new URLSearchParams('due=soon&sort=field:x'), clearFiltersPatch()).get('sort')).toBe(
+      'field:x',
+    );
   });
 
   it('effectiveSort ignores a field sort whose field is unknown, archived or multi_choice', () => {
@@ -260,10 +280,17 @@ describe('taskFilters: sort by a custom field', () => {
     expect(hasActiveFilters(f)).toBe(false);
     expect(parseFilters(new URLSearchParams('group=field:')).group).toBe('none');
     const def = (id: string, type: string, archivedAt: string | null = null) => ({ id, type, archivedAt }) as never;
-    const fields = [def('c', 'choice'), def('b', 'boolean'), def('t', 'text'), def('m', 'multi_choice'), def('x', 'choice', '2026-01-01T00:00:00.000Z')];
+    const fields = [
+      def('c', 'choice'),
+      def('b', 'boolean'),
+      def('t', 'text'),
+      def('m', 'multi_choice'),
+      def('x', 'choice', '2026-01-01T00:00:00.000Z'),
+    ];
     expect(effectiveGroup('field:c', fields)).toBe('field:c');
     expect(effectiveGroup('field:b', fields)).toBe('field:b');
-    for (const g of ['field:t', 'field:m', 'field:x', 'field:zzz'] as const) expect(effectiveGroup(g, fields)).toBe('none');
+    for (const g of ['field:t', 'field:m', 'field:x', 'field:zzz'] as const)
+      expect(effectiveGroup(g, fields)).toBe('none');
     expect(effectiveGroup('field:zzz', undefined)).toBe('field:zzz');
     expect(effectiveGroup('label', fields)).toBe('label');
   });

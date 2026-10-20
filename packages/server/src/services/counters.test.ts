@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -63,7 +63,10 @@ describe('counters service', () => {
     expect(m.reservation.value).toBe('0.66.0');
     const b = agent('bob');
     const t3 = task(b.projectId);
-    const q = svc.counters.reserve({ agentId: b.id }, { counter: 'other-ver', taskId: t3, floor: '0.65.0', bump: 'minor' });
+    const q = svc.counters.reserve(
+      { agentId: b.id },
+      { counter: 'other-ver', taskId: t3, floor: '0.65.0', bump: 'minor' },
+    );
     expect(q.reservation.value).toBe('0.66.0');
     expect(q.counter.kind).toBe('semver');
   });
@@ -74,13 +77,13 @@ describe('counters service', () => {
     expect(() => svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t, floor: '1.2.3' })).toThrow(
       InvalidInputError,
     );
-    expect(() => svc.counters.reserve({ agentId: a.id }, { counter: 'plugin-version', taskId: t, floor: '12' })).toThrow(
-      InvalidInputError,
-    );
+    expect(() =>
+      svc.counters.reserve({ agentId: a.id }, { counter: 'plugin-version', taskId: t, floor: '12' }),
+    ).toThrow(InvalidInputError);
     svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t, floor: '0072' });
-    expect(() => svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: task(a.projectId), floor: 'x' })).toThrow(
-      InvalidInputError,
-    );
+    expect(() =>
+      svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: task(a.projectId), floor: 'x' }),
+    ).toThrow(InvalidInputError);
   });
 
   it('gives two tasks distinct consecutive values; the same task again gets its value back', () => {
@@ -102,11 +105,20 @@ describe('counters service', () => {
     const b = agent('bob', 'elsewhere');
     const t = task(a.projectId);
     const key = svc.tasks.mustGet(t).key!;
-    expect(svc.counters.reserve({ agentId: a.id }, { counter: 'protocol', taskId: key, floor: '38' }).reservation.value).toBe('39');
-    expect(() => svc.counters.reserve({ agentId: a.id }, { counter: 'protocol', taskId: 'nope', floor: '38' })).toThrow(NotFoundError);
-    expect(() => svc.counters.reserve({ agentId: b.id }, { counter: 'protocol', taskId: t, floor: '38' })).toThrow(ConflictError);
+    expect(
+      svc.counters.reserve({ agentId: a.id }, { counter: 'protocol', taskId: key, floor: '38' }).reservation.value,
+    ).toBe('39');
+    expect(() => svc.counters.reserve({ agentId: a.id }, { counter: 'protocol', taskId: 'nope', floor: '38' })).toThrow(
+      NotFoundError,
+    );
+    expect(() => svc.counters.reserve({ agentId: b.id }, { counter: 'protocol', taskId: t, floor: '38' })).toThrow(
+      ConflictError,
+    );
     // a human (no agent) may reserve for any task
-    expect(svc.counters.reserve(undefined, { counter: 'protocol', taskId: task(a.projectId), floor: '38' }).reservation.value).toBe('40');
+    expect(
+      svc.counters.reserve(undefined, { counter: 'protocol', taskId: task(a.projectId), floor: '38' }).reservation
+        .value,
+    ).toBe('40');
   });
 
   it('supersedes the task value when the floor overtakes it', () => {
@@ -117,7 +129,11 @@ describe('counters service', () => {
     const next = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t, floor: '0073' });
     expect(next.reused).toBe(false);
     expect(next.reservation.value).toBe('0074');
-    expect(next.superseded).toMatchObject({ id: first.reservation.id, status: 'released', releaseReason: 'superseded' });
+    expect(next.superseded).toMatchObject({
+      id: first.reservation.id,
+      status: 'released',
+      releaseReason: 'superseded',
+    });
     const released = activityOf(a.projectId, 'reservation.released');
     expect(released).toHaveLength(1);
     expect(released[0]!.payload).toMatchObject({ value: '0073', reason: 'superseded' });
@@ -126,7 +142,10 @@ describe('counters service', () => {
   it('a lower floor never lowers the counter', () => {
     const a = agent('alice');
     svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: task(a.projectId), floor: '0072' });
-    const r = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: task(a.projectId), floor: '0010' });
+    const r = svc.counters.reserve(
+      { agentId: a.id },
+      { counter: 'migration', taskId: task(a.projectId), floor: '0010' },
+    );
     expect(r.reservation.value).toBe('0074');
     expect(r.counter.floor).toBe('0072');
   });
@@ -151,7 +170,10 @@ describe('counters service', () => {
     const a = agent('alice');
     const t = task(a.projectId);
     events.length = 0;
-    const r = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t, floor: '0072', note: 'schema' });
+    const r = svc.counters.reserve(
+      { agentId: a.id },
+      { counter: 'migration', taskId: t, floor: '0072', note: 'schema' },
+    );
     expect(reservationEvents()).toHaveLength(1);
     expect(reservationEvents()[0]!.projectId).toBe(a.projectId);
     const created = activityOf(a.projectId, 'reservation.created');
@@ -210,8 +232,12 @@ describe('counters: atomicity', () => {
         const t1 = s1.tasks.create({ projectId: a.projectId, title: `a${i}` }).id;
         const t2 = s2.tasks.create({ projectId: a.projectId, title: `b${i}` }).id;
         // each instance reads the base inside its own IMMEDIATE transaction, so the floor passed by both is the same stale one
-        seen.push(s1.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t1, floor: '0072' }).reservation.value);
-        seen.push(s2.counters.reserve({ agentId: b.id }, { counter: 'migration', taskId: t2, floor: '0072' }).reservation.value);
+        seen.push(
+          s1.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t1, floor: '0072' }).reservation.value,
+        );
+        seen.push(
+          s2.counters.reserve({ agentId: b.id }, { counter: 'migration', taskId: t2, floor: '0072' }).reservation.value,
+        );
       }
       expect(new Set(seen).size).toBe(20);
       expect(seen[19]).toBe('0092');

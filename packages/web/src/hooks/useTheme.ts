@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import {
-  DARK_QUERY,
-  THEME_KEY,
   applyTheme,
+  DARK_QUERY,
+  type ResolvedTheme,
   readThemePref,
   resolveTheme,
   systemPrefersDark,
-  writeThemePref,
-  type ResolvedTheme,
+  THEME_KEY,
   type ThemePref,
+  writeThemePref,
 } from '@/lib/browser/theme';
 
 /**

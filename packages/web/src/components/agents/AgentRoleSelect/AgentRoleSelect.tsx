@@ -1,8 +1,8 @@
 import { AGENT_ROLES, type Agent, type AgentRole } from '@awm/shared';
 import { useUpdateAgentRole } from '@/api/queries';
-import { AGENT_ROLE_UI } from '@/lib/agents/agentRoles';
 import { MutationError } from '@/components/common/MutationError';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { AGENT_ROLE_UI } from '@/lib/agents/agentRoles';
 
 /** Role control tag (canvas): 1px border, 6px radius, regular weight. A control, not a Badge, so no chip classes. */
 const ROLE_TAG_CLASS = 'inline-block rounded-md border border-line-input px-2 py-px text-xs font-normal text-fg-body';

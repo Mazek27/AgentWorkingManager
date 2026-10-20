@@ -1,7 +1,7 @@
-import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 
 /**
  * The one-time login link of a user (after Add user / New login link): the board shows it only now, the server keeps
@@ -16,7 +16,13 @@ export function LoginLinkCard({ name, url, onDismiss }: { name: string; url: str
         Send it to {name} privately. It is shown only once; a new link replaces it and signs out the old sessions.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Input readOnly value={url} aria-label="Login link" className="min-w-0 flex-1 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+        <Input
+          readOnly
+          value={url}
+          aria-label="Login link"
+          className="min-w-0 flex-1 font-mono text-xs"
+          onFocus={(e) => e.currentTarget.select()}
+        />
         <Button size="sm" onClick={() => copy(url)}>
           Copy
         </Button>

@@ -24,7 +24,8 @@ export function NotificationSettingsPage() {
       {me.isPending && <Loading />}
       {!me.isPending && !signedIn && (
         <p role="note" className="rounded-ctl border border-line bg-surface px-3 py-2 text-sm text-muted">
-          Sign in as a user to choose notifications per kind. Without an account, only this browser&apos;s desktop notifications below apply.
+          Sign in as a user to choose notifications per kind. Without an account, only this browser&apos;s desktop
+          notifications below apply.
         </p>
       )}
       {signedIn && settings.isPending && <Loading />}
@@ -39,7 +40,11 @@ export function NotificationSettingsPage() {
         <BrowserNotificationSettings
           showKinds={!signedIn}
           variant="card"
-          intro={signedIn ? 'Desktop notifications, sound and Web Push on this device. Which events notify is chosen above.' : undefined}
+          intro={
+            signedIn
+              ? 'Desktop notifications, sound and Web Push on this device. Which events notify is chosen above.'
+              : undefined
+          }
         />
       )}
       {signedIn && <EmailAddressCard />}

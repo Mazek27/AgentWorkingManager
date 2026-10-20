@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { MilestoneWithCounts } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { forecastFixture as forecast } from '@/test/forecastFixture';
 import { renderStatic } from '@/test/renderStatic';
 import { MilestoneRiskChip } from './MilestoneRiskChip';
@@ -18,7 +18,9 @@ const milestone = (over: Partial<MilestoneWithCounts> = {}): MilestoneWithCounts
 
 describe('MilestoneRiskChip', () => {
   it('shows the risk of the passed forecast, with a ? when uncertain', () => {
-    const html = renderStatic(<MilestoneRiskChip milestone={milestone()} forecast={forecast({ risk: 'late', uncertain: true })} />);
+    const html = renderStatic(
+      <MilestoneRiskChip milestone={milestone()} forecast={forecast({ risk: 'late', uncertain: true })} />,
+    );
     expect(html).toContain('data-risk="late"');
     expect(html).toContain('Late<span class="opacity-60"> ?</span>');
     expect(html).toContain('font-semibold');

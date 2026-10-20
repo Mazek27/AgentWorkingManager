@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { PRIORITIES, type TaskIndexEntry } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { PRIORITY_STYLE, priorityOptions, wipStatus } from './priority';
 
 const entry = (over: Partial<TaskIndexEntry>): TaskIndexEntry => ({

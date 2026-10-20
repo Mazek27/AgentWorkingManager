@@ -1,5 +1,5 @@
-import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
+import { createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 
@@ -30,7 +30,13 @@ export function resolveTabBarPlacement(placement: TabBarSlotPlacement, wide: boo
  * inline for the Timeline range control, inline-wide for the Metrics and Sprints toolbars. A page mounts it anywhere in
  * its tree; nothing renders while no slot exists (outside ProjectLayout, or in static server rendering).
  */
-export function TabBarSlot({ children, placement = 'below' }: { children: ReactNode; placement?: TabBarSlotPlacement }) {
+export function TabBarSlot({
+  children,
+  placement = 'below',
+}: {
+  children: ReactNode;
+  placement?: TabBarSlotPlacement;
+}) {
   const below = useContext(TabBarSlotContext);
   const inline = useContext(TabBarInlineSlotContext);
   const wide = useMediaQuery(TAB_BAR_WIDE_QUERY);

@@ -1,6 +1,6 @@
+import { Tip } from '@/components/ui/Tooltip';
 import { untilText } from '@/lib/agents/invites';
 import { absoluteTime, compactAgo, shortAgo, timeAgo } from '@/lib/format';
-import { Tip } from '@/components/ui/Tooltip';
 
 export type RelativeTimeFormat = 'ago' | 'short' | 'compact' | 'until';
 

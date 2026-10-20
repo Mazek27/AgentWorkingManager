@@ -1,5 +1,5 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { SearchKind, SearchMode, SearchResult } from '@awm/shared';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 import { SHORT_STALE_MS } from '@/api/staleTime';
@@ -10,7 +10,10 @@ import { searchUrl } from '@/lib/nav/search';
  * while the next query loads, so the list does not flash empty between keystrokes. `mode` `fts` = keyword, `hybrid` =
  * keyword and semantic; no `kinds` = every kind.
  */
-export function useSearch(q: string, { mode = 'fts', kinds = [] }: { mode?: SearchMode; kinds?: readonly SearchKind[] } = {}) {
+export function useSearch(
+  q: string,
+  { mode = 'fts', kinds = [] }: { mode?: SearchMode; kinds?: readonly SearchKind[] } = {},
+) {
   const query = q.trim();
   return useQuery({
     queryKey: keys.search(query, mode, kinds),

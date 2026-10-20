@@ -13,7 +13,12 @@ export function OrphanedPill({
 }) {
   if (!task.orphaned) return null;
   return (
-    <Badge tone="red" semantic icon={<DashedCircleIcon />} tip={`${task.assignedAgent?.name ?? 'The assigned agent'} stopped responding; another agent may claim this task.`}>
+    <Badge
+      tone="red"
+      semantic
+      icon={<DashedCircleIcon />}
+      tip={`${task.assignedAgent?.name ?? 'The assigned agent'} stopped responding; another agent may claim this task.`}
+    >
       orphaned
     </Badge>
   );

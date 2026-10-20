@@ -1,8 +1,7 @@
-import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
-import { sql } from 'drizzle-orm';
 import {
   ACTIVITY_TYPES,
   AGENT_ROLES,
+  type AgentCleanup,
   COMMIT_META_SOURCES,
   DECISION_STATUSES,
   DECISION_VOTER_KINDS,
@@ -10,51 +9,62 @@ import {
   DEFAULT_AGENT_CLEANUP,
   DEFAULT_PROJECT_GATES,
   DELIVERY_STATUSES,
+  type DodCheck,
+  type DodItem,
+  type Effort,
+  type Estimate,
   FIELD_TYPES,
+  type FieldOption,
+  type GateCheck,
   LABEL_COLORS,
   MAIL_KINDS,
   MAIL_STATUSES,
   MENTION_KINDS,
-  PRIORITIES,
-  PROJECT_MEMBER_ROLES,
-  PROJECT_VISIBILITIES,
+  type NotificationReason,
+  type NotifyKind,
   PR_CHECKS,
   PR_LINK_SOURCES,
   PR_MATCHED_IN,
   PR_MERGE_ACTIONS,
   PR_STATES,
+  PRIORITIES,
+  PROJECT_MEMBER_ROLES,
+  PROJECT_VISIBILITIES,
+  type ProjectGates,
   QUESTION_KINDS,
   QUESTION_STATUSES,
+  type ReviewReport,
+  SPRINT_STATES,
+  type SprintCompletedStats,
   STATUSES,
-  USER_ROLES,
-  VIEW_TABS,
+  type Status,
   SUBTASK_MODELS,
   SUBTASK_STATUSES,
-  SPRINT_STATES,
   TASK_RELATION_KINDS,
-  WEBHOOK_FORMATS,
-  WATCH_SOURCES,
-  WORKER_OUTCOMES,
-  WORKER_PHASES,
-  type AgentCleanup,
-  type DodCheck,
-  type DodItem,
-  type GateCheck,
-  type ProjectGates,
-  type Effort,
-  type Estimate,
   type TemplateStep,
-  type FieldOption,
-  type NotificationReason,
-  type NotifyKind,
-  type ReviewReport,
-  type SprintCompletedStats,
-  type Status,
+  USER_ROLES,
+  VIEW_TABS,
   type ViewQuery,
+  WATCH_SOURCES,
+  WEBHOOK_FORMATS,
   type WebhookDeliveryEvent,
   type WebhookEnvelope,
   type WebhookEventType,
+  WORKER_OUTCOMES,
+  WORKER_PHASES,
 } from '@awm/shared';
+import { sql } from 'drizzle-orm';
+import {
+  type AnySQLiteColumn,
+  check,
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 // Runtime DDL lives in ./migrations.ts; keep both in sync.
 // Note: projects.name is UNIQUE COLLATE NOCASE in the DDL (not expressible here).
@@ -71,14 +81,20 @@ export const projects = sqliteTable('projects', {
   nextTaskNumber: integer('next_task_number').notNull().default(1),
   rootPath: text('root_path'),
   /** Other checkout roots besides rootPath: JSON string[] (CONTRACT "Root paths"); '[]' = none. */
-  rootPaths: text('root_paths', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+  rootPaths: text('root_paths', { mode: 'json' })
+    .$type<string[]>()
+    .notNull()
+    .$defaultFn(() => []),
   /** Web URL of the repository (http/https, no trailing `/` or `.git`); null = unknown. */
   repoUrl: text('repo_url'),
   /** GitHub repository `owner/repo` for issue import / export; null = derive from a github.com repoUrl. */
   githubRepo: text('github_repo'),
   description: text('description'),
   /** Definition of Done: JSON DodItem[] in order (CONTRACT "Definition of done"); '[]' = none. */
-  definitionOfDone: text('definition_of_done', { mode: 'json' }).$type<DodItem[]>().notNull().$defaultFn(() => []),
+  definitionOfDone: text('definition_of_done', { mode: 'json' })
+    .$type<DodItem[]>()
+    .notNull()
+    .$defaultFn(() => []),
   /** Agent cleanup setting: JSON AgentCleanup (CONTRACT "Agent cleanup"); the DDL default is DEFAULT_AGENT_CLEANUP. */
   agentCleanup: text('agent_cleanup', { mode: 'json' })
     .$type<AgentCleanup>()
@@ -139,13 +155,22 @@ export const taskTemplates = sqliteTable(
      * The steps with estimate and model (JSON TemplateStep[]): the only step storage since migration 0070 (which
      * dropped the old `subtasks` titles column); NOT NULL, default `[]`.
      */
-    steps: text('steps', { mode: 'json' }).$type<TemplateStep[]>().notNull().$defaultFn(() => []),
+    steps: text('steps', { mode: 'json' })
+      .$type<TemplateStep[]>()
+      .notNull()
+      .$defaultFn(() => []),
     /** Label ids applied on create-from-template (JSON string[]); ids of labels deleted since are skipped. */
-    labelIds: text('label_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    labelIds: text('label_ids', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
     /** Markdown description copied into tasks created from the template; null = none. */
     taskDescription: text('task_description'),
     /** Acceptance criteria texts (JSON string[]) added unticked to tasks created from the template. */
-    criteria: text('criteria', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    criteria: text('criteria', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
     /** Priority of tasks created from the template; null = the default (p2) or the caller's. */
     priority: text('priority', { enum: PRIORITIES }),
     /** Estimate of tasks created from the template (JSON size string or minutes); null = none. */
@@ -244,7 +269,10 @@ export const customFields = sqliteTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     type: text('type', { enum: FIELD_TYPES }).notNull(),
-    options: text('options', { mode: 'json' }).$type<FieldOption[]>().notNull().$defaultFn(() => []),
+    options: text('options', { mode: 'json' })
+      .$type<FieldOption[]>()
+      .notNull()
+      .$defaultFn(() => []),
     onCard: integer('on_card', { mode: 'boolean' }).notNull().default(false),
     inList: integer('in_list', { mode: 'boolean' }).notNull().default(false),
     filterable: integer('filterable', { mode: 'boolean' }).notNull().default(false),
@@ -360,7 +388,10 @@ export const invites = sqliteTable(
     id: text('id').primaryKey(),
     tokenHash: text('token_hash').notNull(),
     role: text('role', { enum: USER_ROLES }).notNull(),
-    projectIds: text('project_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    projectIds: text('project_ids', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
     email: text('email'),
     createdBy: text('created_by').references(() => users.id),
     createdAt: text('created_at').notNull(),
@@ -410,10 +441,19 @@ export const tasks = sqliteTable(
      */
     summary: text('summary'),
     /** Linked files / commits (JSON arrays, CONTRACT "Links"). Never selected for task lists. */
-    files: text('files', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
-    commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    files: text('files', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
+    commits: text('commits', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
     /** Linked pull request URLs (JSON array, CONTRACT "Links"; task-level only). Lists select only `prCount`. */
-    prs: text('prs', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    prs: text('prs', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
     /** DoD snapshot taken when the task became done (JSON DodCheck); null = none recorded. */
     dodCheck: text('dod_check', { mode: 'json' }).$type<DodCheck>(),
     /** When the task was archived (CONTRACT "Archiving"); null = not archived. Archived implies status done. */
@@ -451,7 +491,9 @@ export const tasks = sqliteTable(
     index('tasks_project_priority_idx').on(t.projectId, t.priority, t.position),
     index('tasks_project_archived_idx').on(t.projectId, t.archivedAt),
     index('tasks_project_deleted_idx').on(t.projectId, t.deletedAt),
-    uniqueIndex('tasks_project_external_ref_uq').on(t.projectId, t.externalRef).where(sql`${t.externalRef} IS NOT NULL`),
+    uniqueIndex('tasks_project_external_ref_uq')
+      .on(t.projectId, t.externalRef)
+      .where(sql`${t.externalRef} IS NOT NULL`),
     uniqueIndex('tasks_project_number_uq').on(t.projectId, t.number).where(sql`${t.number} IS NOT NULL`),
     index('tasks_project_due_idx').on(t.projectId, t.dueDate).where(sql`${t.dueDate} IS NOT NULL`),
   ],
@@ -519,8 +561,14 @@ export const subtasks = sqliteTable(
     position: integer('position').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
-    files: text('files', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
-    commits: text('commits', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    files: text('files', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
+    commits: text('commits', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
     /** When the subtask was moved to the trash; null = live (visible only while its task is live too). */
     deletedAt: text('deleted_at'),
     /** Measured effort (CONTRACT "Subtask effort"); null = not measured. */
@@ -732,7 +780,10 @@ export const decisions = sqliteTable(
     /** When it was accepted or rejected; null while proposed. */
     decidedAt: text('decided_at'),
   },
-  (t) => [uniqueIndex('decisions_project_number_uq').on(t.projectId, t.number), index('decisions_task_idx').on(t.taskId)],
+  (t) => [
+    uniqueIndex('decisions_project_number_uq').on(t.projectId, t.number),
+    index('decisions_task_idx').on(t.taskId),
+  ],
 );
 
 /**
@@ -1159,7 +1210,10 @@ export const schedules = sqliteTable(
     templateId: text('template_id').references(() => taskTemplates.id, { onDelete: 'set null' }),
     milestoneId: text('milestone_id').references(() => milestones.id, { onDelete: 'set null' }),
     /** Labels each run's task gets, as label ids (rename-safe; ids of labels deleted since are skipped). */
-    labelIds: text('label_ids', { mode: 'json' }).$type<string[]>().notNull().$defaultFn(() => []),
+    labelIds: text('label_ids', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
     enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
     /** Scheduled runs that failed in a row (backoff / auto-disable); reset by a successful run or re-enabling. */
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
@@ -1388,9 +1442,7 @@ export const numberReservations = sqliteTable(
     releasedAt: text('released_at'),
   },
   (t) => [
-    uniqueIndex('number_reservations_active_uq')
-      .on(t.projectId, t.counter, t.value)
-      .where(sql`status = 'active'`),
+    uniqueIndex('number_reservations_active_uq').on(t.projectId, t.counter, t.value).where(sql`status = 'active'`),
     index('idx_number_reservations_counter').on(t.projectId, t.counter, t.status),
   ],
 );

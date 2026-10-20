@@ -1,36 +1,56 @@
 import { readFileSync } from 'node:fs';
-import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
+import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
+import {
+  AGENT_AUTH_MODES,
+  type AgentAuthMode,
+  DEFAULT_ARCHIVE_AFTER_DAYS,
+  WS_CLOSE_SERVICE_RESTART,
+} from '@awm/shared';
 import { serve } from '@hono/node-server';
-import { AGENT_AUTH_MODES, DEFAULT_ARCHIVE_AFTER_DAYS, WS_CLOSE_SERVICE_RESTART, type AgentAuthMode } from '@awm/shared';
-import { startArchiveSweeper } from './archive-sweeper.js';
-import { startEmbeddingsWorker } from './embeddings-worker.js';
-import { startNotificationSweeper } from './notification-sweeper.js';
 import { createApp } from './app.js';
-import { createErrorCapture, installProcessHandlers } from './error-capture.js';
+import { startArchiveSweeper } from './archive-sweeper.js';
 import { type AuthConfig, resolveAuth, validateToken } from './auth/config.js';
-import { createGitHubClient } from './github/client.js';
+import {
+  type BackupScheduleOptions,
+  backupActivity,
+  readBackupStatus,
+  resolveBackupConfig,
+  startBackupScheduler,
+} from './backup-scheduler.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { unknownMigrations } from './db/migrate.js';
+import { startEmbeddingsWorker } from './embeddings-worker.js';
+import { createErrorCapture, installProcessHandlers } from './error-capture.js';
 import { EventBus } from './events.js';
-import { type ProxyConfig, loadProxyConfig, proxyLogLines } from './http/client-ip.js';
+import { createGitHubClient } from './github/client.js';
+import { loadProxyConfig, type ProxyConfig, proxyLogLines } from './http/client-ip.js';
 import { importBodyMax, type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
 import { startLeaderLease } from './leader.js';
+import { createLifecycle } from './lifecycle.js';
+import { logger } from './log.js';
 import { parseMailConfig, redactedSummary } from './mail/config.js';
 import { createMailDispatcher } from './mail/dispatcher.js';
 import { createMailTransport, type MailTransport } from './mail/transport.js';
-import { logger } from './log.js';
-import { createLifecycle } from './lifecycle.js';
+import { maintenanceIntervalMs, startMaintenance } from './maintenance-sweeper.js';
 import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
-import { createPushSender, pushChannelAdapter, webPushSend, type PushSender } from './push/sender.js';
+import { startNotificationSweeper } from './notification-sweeper.js';
+import { createPushSender, type PushSender, pushChannelAdapter, webPushSend } from './push/sender.js';
 import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
+import {
+  commitMetaJob,
+  dueNotificationsJob,
+  prKeySyncJob,
+  projectDigestJob,
+  projectReviewJob,
+  prStatusJob,
+  recurringTasksJob,
+  startScheduler,
+} from './scheduler.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
-import { startMaintenance, maintenanceIntervalMs } from './maintenance-sweeper.js';
-import { type BackupScheduleOptions, backupActivity, readBackupStatus, resolveBackupConfig, startBackupScheduler } from './backup-scheduler.js';
-import { commitMetaJob, dueNotificationsJob, prKeySyncJob, projectDigestJob, projectReviewJob, prStatusJob, recurringTasksJob, startScheduler } from './scheduler.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
 import type { WebhookPolicy } from './webhooks/ssrf.js';
@@ -149,8 +169,10 @@ export function agentAuthModeFromEnv(value: string | undefined): AgentAuthMode {
 
 /** The startup log line of the agent identity verification mode. */
 export function agentAuthLogLine(mode: AgentAuthMode): string {
-  if (mode === 'on') return 'agent auth: on (AWM_AGENT_AUTH): calls acting as an agent without its valid credential are rejected (403 / isError)';
-  if (mode === 'warn') return 'agent auth: warn (AWM_AGENT_AUTH): agent credentials are verified; failures are logged and counted, not rejected';
+  if (mode === 'on')
+    return 'agent auth: on (AWM_AGENT_AUTH): calls acting as an agent without its valid credential are rejected (403 / isError)';
+  if (mode === 'warn')
+    return 'agent auth: warn (AWM_AGENT_AUTH): agent credentials are verified; failures are logged and counted, not rejected';
   return 'WARNING agent auth: off (AWM_AGENT_AUTH=off): agent ids are taken on trust (credentials are still issued)';
 }
 
@@ -173,16 +195,26 @@ export function msFromEnv(name: string, value: string | undefined, fallback: num
 export { isLoopbackHost } from './net.js';
 
 /** Startup log lines about authentication (the token itself only when it was just generated). */
-export function authLogLines(auth: AuthConfig, host: string, port: number, scheme: 'http' | 'https' = 'http'): string[] {
+export function authLogLines(
+  auth: AuthConfig,
+  host: string,
+  port: number,
+  scheme: 'http' | 'https' = 'http',
+): string[] {
   if (auth.source === 'disabled') {
     return isLoopbackHost(host)
       ? ['auth: off (--no-auth)']
-      : ['WARNING auth: off (--no-auth / AWM_AUTH=off): anyone who can reach this port can read and change every task.'];
+      : [
+          'WARNING auth: off (--no-auth / AWM_AUTH=off): anyone who can reach this port can read and change every task.',
+        ];
   }
   if (auth.token === null) return ['auth: off (loopback only)'];
   const who = auth.requireLoopback ? 'every client (AWM_TOKEN_LOOPBACK=1)' : 'non-loopback clients';
-  const lines = [`auth: token required for ${who} (source: ${auth.source}${auth.filePath ? `, ${auth.filePath}` : ''})`];
-  if (isLoopbackHost(host) && !auth.requireLoopback) lines.push('auth: bound to loopback, so the token is not checked (set AWM_TOKEN_LOOPBACK=1 to require it)');
+  const lines = [
+    `auth: token required for ${who} (source: ${auth.source}${auth.filePath ? `, ${auth.filePath}` : ''})`,
+  ];
+  if (isLoopbackHost(host) && !auth.requireLoopback)
+    lines.push('auth: bound to loopback, so the token is not checked (set AWM_TOKEN_LOOPBACK=1 to require it)');
   if (auth.source === 'generated') {
     const lan = isWildcardHost(host) ? interfaceHosts(networkInterfaces()) : [];
     const lanHost = isWildcardHost(host)
@@ -248,15 +280,20 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const proxy = opts.proxy ?? loadProxyConfig(process.env);
   // An invalid AWM_SMTP_URL / AWM_MAIL_FROM stops the start before the database is opened (the error never echoes the URL).
   const mailConfig = parseMailConfig(process.env);
-  const drainDelayMs = opts.drainDelayMs ?? msFromEnv('AWM_DRAIN_DELAY_MS', process.env.AWM_DRAIN_DELAY_MS, DEFAULT_DRAIN_DELAY_MS);
-  const drainTimeoutMs = opts.drainTimeoutMs ?? msFromEnv('AWM_DRAIN_TIMEOUT_MS', process.env.AWM_DRAIN_TIMEOUT_MS, DEFAULT_DRAIN_TIMEOUT_MS);
+  const drainDelayMs =
+    opts.drainDelayMs ?? msFromEnv('AWM_DRAIN_DELAY_MS', process.env.AWM_DRAIN_DELAY_MS, DEFAULT_DRAIN_DELAY_MS);
+  const drainTimeoutMs =
+    opts.drainTimeoutMs ??
+    msFromEnv('AWM_DRAIN_TIMEOUT_MS', process.env.AWM_DRAIN_TIMEOUT_MS, DEFAULT_DRAIN_TIMEOUT_MS);
   const dbPath = opts.dbPath ?? defaultDbPath();
   const host = opts.hostname ?? '127.0.0.1';
   const { sqlite, db } = openDb(dbPath);
   const unknown = unknownMigrations(sqlite);
   if (unknown.length > 0) {
     // Rollback to an older image: the newer release's migrations stay applied (CONTRACT "Migrations: expand/contract").
-    log.warn(`the database has migrations this server version does not know: ${unknown.join(', ')}; running anyway`, { migrations: unknown });
+    log.warn(`the database has migrations this server version does not know: ${unknown.join(', ')}; running anyway`, {
+      migrations: unknown,
+    });
   }
   const backupCfg = resolveBackupConfig(dbPath, opts.backup);
   const bus = new EventBus();
@@ -268,7 +305,11 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     selfPort: requestedPort || null,
   };
   const configuredPublicUrl = publicUrlFrom(opts.publicUrl ?? process.env.AWM_PUBLIC_URL);
-  const webhookConfig: WebhooksConfig = { allowPrivate: policy.allowPrivate, selfPort: policy.selfPort, publicUrl: configuredPublicUrl ?? null };
+  const webhookConfig: WebhooksConfig = {
+    allowPrivate: policy.allowPrivate,
+    selfPort: policy.selfPort,
+    publicUrl: configuredPublicUrl ?? null,
+  };
   const auth = resolveAuth({
     hostname: host,
     ...(opts.token === undefined ? {} : { token: opts.token }),
@@ -276,7 +317,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     ...(opts.awmHome === undefined ? {} : { home: opts.awmHome }),
   });
   // Every request that reaches the GitHub routes is from a loopback peer or authenticated once a token is set.
-  const githubEnabled = isLoopbackHost(host) || auth.token !== null || (opts.githubRemote ?? process.env.AWM_GITHUB_REMOTE === '1');
+  const githubEnabled =
+    isLoopbackHost(host) || auth.token !== null || (opts.githubRemote ?? process.env.AWM_GITHUB_REMOTE === '1');
   const services = createServices(db, bus, {
     ...(opts.staleAfterMs === undefined ? {} : { staleAfterMs: opts.staleAfterMs }),
     webhooks: webhookConfig,
@@ -292,7 +334,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   // The server token becomes the bootstrap admin (CONTRACT "Users"); idempotent, so both blue/green colours run it.
   if (auth.token !== null) services.users.ensureBootstrap(auth.token);
   const mcp = createMcpHandler(services, { shutdown: lifecycle.shutdown });
-  const pushOn = (opts.push ?? process.env.AWM_PUSH !== 'off') && (dbPath !== ':memory:' || !!(process.env.AWM_VAPID_PUBLIC_KEY && process.env.AWM_VAPID_PRIVATE_KEY));
+  const pushOn =
+    (opts.push ?? process.env.AWM_PUSH !== 'off') &&
+    (dbPath !== ':memory:' || !!(process.env.AWM_VAPID_PUBLIC_KEY && process.env.AWM_VAPID_PRIVATE_KEY));
   let pushSender: PushSender | undefined;
   let pushPublicKey: string | undefined;
   if (pushOn) {
@@ -414,7 +458,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       startEmbeddingsWorker(services.embeddings, bus, opts.quiet ? { log: () => {}, warn: () => {} } : {}),
       startMaintenance(sqlite, {
         everyMs: maintenanceEveryMs,
-        ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : log.error(message)) } : {}),
+        ...(opts.quiet
+          ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : log.error(message)) }
+          : {}),
       }),
       startBackupScheduler(sqlite, dbPath, backupCfg, {
         ...(opts.backup || {}),
@@ -471,7 +517,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   });
   started = true;
   app.metrics.setLeader(() => lease.isLeader());
-  if (!lease.isLeader() && !opts.quiet) log.info('another instance holds the leader lease: background loops wait for it');
+  if (!lease.isLeader() && !opts.quiet)
+    log.info('another instance holds the leader lease: background loops wait for it');
   dispatcher?.start();
   pushSender?.start();
   mailDispatcher?.start();
@@ -521,8 +568,16 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       sqlite.close();
       uninstallErrorHandlers(); // last: errors during the drain are still caught
       if (!opts.quiet) {
-        if (finished) log.info(`drained (${pending} in-flight request(s) finished, ${sockets} WebSocket(s) closed)`, { pending, sockets });
-        else log.warn(`drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut, ${sockets} WebSocket(s) closed`, { drainTimeoutMs, cut, sockets });
+        if (finished)
+          log.info(`drained (${pending} in-flight request(s) finished, ${sockets} WebSocket(s) closed)`, {
+            pending,
+            sockets,
+          });
+        else
+          log.warn(
+            `drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut, ${sockets} WebSocket(s) closed`,
+            { drainTimeoutMs, cut, sockets },
+          );
       }
     })();
     return closing;
@@ -541,7 +596,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
 
   if (!opts.quiet) {
     log.info(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`, { url, db: dbPath });
-    for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? log.warn(line) : log.info(line));
+    for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http'))
+      line.startsWith('WARNING') ? log.warn(line) : log.info(line);
     log.info(limitsLogLine(limits));
     const agentAuthLine = agentAuthLogLine(agentAuthMode);
     if (agentAuthLine.startsWith('WARNING')) log.warn(agentAuthLine);
@@ -554,9 +610,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   }
   // Checks the SMTP connection and login in the background: a failure only warns (mail stays on, sends retry).
   if (mailTransport && mailConfig && !opts.quiet) {
-    mailTransport.verify().catch((err: unknown) =>
-      log.warn(`mail: SMTP check of ${redactedSummary(mailConfig)} failed`, { err }),
-    );
+    mailTransport
+      .verify()
+      .catch((err: unknown) => log.warn(`mail: SMTP check of ${redactedSummary(mailConfig)} failed`, { err }));
   }
   return { port, url, authSource: auth.source, close };
 }

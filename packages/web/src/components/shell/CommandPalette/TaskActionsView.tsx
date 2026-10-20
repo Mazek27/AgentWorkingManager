@@ -1,16 +1,16 @@
-import { useImperativeHandle, useLayoutEffect, type Ref } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
 import type { UpdateTaskInput } from '@awm/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import { type Ref, useImperativeHandle, useLayoutEffect } from 'react';
+import { useNavigate } from 'react-router';
 import { keys } from '@/api/keys';
 import { useLabels, useMilestones, useProject, useTask, useUpdateTask } from '@/api/queries';
-import { useCopyFeedback } from '@/hooks/useCopyFeedback';
-import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { MutationError } from '@/components/common/MutationError';
 import { selectedRowClass } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
+import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import { taskPath } from '@/lib/nav/hrefs';
-import { filterActions, taskActions, toggleLabel, type TaskAction } from '@/lib/nav/search';
+import { filterActions, type TaskAction, taskActions, toggleLabel } from '@/lib/nav/search';
 import { cn } from '@/lib/utils';
 import { optionId } from './PaletteResults';
 
@@ -33,9 +33,20 @@ export interface TaskActionsState {
 }
 
 /** An action is "set" when it describes the task's current state (shown with a check). */
-const isSet = (a: TaskAction) => (a.kind === 'status' || a.kind === 'milestone' ? a.current : a.kind === 'label' ? a.on : false);
+const isSet = (a: TaskAction) =>
+  a.kind === 'status' || a.kind === 'milestone' ? a.current : a.kind === 'label' ? a.on : false;
 
-function ActionRow({ action, active, onPick, onHover }: { action: TaskAction; active: boolean; onPick(): void; onHover(): void }) {
+function ActionRow({
+  action,
+  active,
+  onPick,
+  onHover,
+}: {
+  action: TaskAction;
+  active: boolean;
+  onPick(): void;
+  onHover(): void;
+}) {
   const ref = useScrollIntoViewWhen<HTMLDivElement>(active);
   return (
     <div
@@ -47,9 +58,14 @@ function ActionRow({ action, active, onPick, onHover }: { action: TaskAction; ac
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPick}
       onMouseMove={onHover}
-      className={cn('flex cursor-pointer items-center gap-2 rounded-ctl px-2.5 py-1.5 text-sm', active && cn('bg-bg', selectedRowClass))}
+      className={cn(
+        'flex cursor-pointer items-center gap-2 rounded-ctl px-2.5 py-1.5 text-sm',
+        active && cn('bg-bg', selectedRowClass),
+      )}
     >
-      <span className="w-4 shrink-0 text-green-text">{isSet(action) && <Icon name="check" className="size-3.5" />}</span>
+      <span className="w-4 shrink-0 text-green-text">
+        {isSet(action) && <Icon name="check" className="size-3.5" />}
+      </span>
       <span className="min-w-0 flex-1 truncate">{action.label}</span>
     </div>
   );
@@ -134,7 +150,9 @@ export function TaskActionsView({ target, q, cursor, onHover, onDone, handleRef,
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="truncate px-2.5 text-[11px] font-semibold tracking-wide text-muted uppercase">Actions: {target.title}</div>
+      <div className="truncate px-2.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
+        Actions: {target.title}
+      </div>
       <div id="palette-results" role="listbox" aria-label={`Actions for ${target.title}`}>
         {actions.map((a, i) => (
           <ActionRow key={a.key} action={a} active={i === cursor} onPick={() => run(a)} onHover={() => onHover(i)} />

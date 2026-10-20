@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { inputVariants, type InputVariantProps } from '@/components/ui/Input';
+import { type InputVariantProps, inputVariants } from '@/components/ui/Input';
 
 export interface TextareaProps extends ComponentProps<'textarea'>, InputVariantProps {}
 

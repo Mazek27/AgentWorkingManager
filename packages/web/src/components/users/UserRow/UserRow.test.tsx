@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { User } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { UserRow } from './UserRow';
 
@@ -20,7 +20,15 @@ const NOW = Date.parse('2026-10-03T00:00:00.000Z');
 const render = (u: User, isMe = false, canManage = false) =>
   renderStatic(
     <ul>
-      <UserRow user={u} isMe={isMe} canManage={canManage} now={NOW} projects={[]} onToken={() => {}} onDeactivate={() => {}} />
+      <UserRow
+        user={u}
+        isMe={isMe}
+        canManage={canManage}
+        now={NOW}
+        projects={[]}
+        onToken={() => {}}
+        onDeactivate={() => {}}
+      />
     </ul>,
   );
 

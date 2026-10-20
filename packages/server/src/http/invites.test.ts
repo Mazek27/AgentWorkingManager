@@ -1,6 +1,15 @@
+import {
+  AUTH_COOKIE,
+  type AuthMe,
+  INVITE_TTL_MS,
+  type Invite,
+  type InvitePreview,
+  type InviteResult,
+  type User,
+  type UserTokenResult,
+} from '@awm/shared';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTH_COOKIE, INVITE_TTL_MS, type AuthMe, type Invite, type InvitePreview, type InviteResult, type User, type UserTokenResult } from '@awm/shared';
-import { createApp, type AwmApp } from '../app.js';
+import { type AwmApp, createApp } from '../app.js';
 import type { AuthConfig } from '../auth/config.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -81,13 +90,16 @@ function seed(services: Services) {
   const admin = mk('Ada', 'admin');
   const member = mk('Marek');
   const viewer = mk('Wiktor', 'viewer');
-  const secret = runAsUser({ id: owner.user.id, name: 'Olga', role: 'member' }, () => services.projects.create({ name: 'secret' }));
+  const secret = runAsUser({ id: owner.user.id, name: 'Olga', role: 'member' }, () =>
+    services.projects.create({ name: 'secret' }),
+  );
   services.access.setVisibility(secret.id, 'restricted');
   const open = services.projects.create({ name: 'public' });
   return { owner, admin, member, viewer, secret, open };
 }
 
-const create = (app: AwmApp, token: string, body: unknown) => call(app, '/api/invites', { method: 'POST', token, body });
+const create = (app: AwmApp, token: string, body: unknown) =>
+  call(app, '/api/invites', { method: 'POST', token, body });
 const accept = (app: AwmApp, token: string, name: unknown, init: Init = {}) =>
   call(app, `/api/invites/${token}/accept`, { ...init, method: 'POST', body: { name } });
 
@@ -95,10 +107,18 @@ describe('public invite routes', () => {
   it('preview and accept work without credentials; accept sets the cookie that signs the new user in', async () => {
     const { app, services } = makeStack();
     const s = seed(services);
-    const res = await create(app, s.owner.token, { role: 'viewer', projectIds: [s.secret.id], email: 'nowy@example.com' });
+    const res = await create(app, s.owner.token, {
+      role: 'viewer',
+      projectIds: [s.secret.id],
+      email: 'nowy@example.com',
+    });
     expect(res.status).toBe(201);
     const created = (await res.json()) as InviteResult;
-    expect(created).toMatchObject({ emailed: false, linkPath: `/invite/${created.token}`, invite: { status: 'pending', role: 'viewer' } });
+    expect(created).toMatchObject({
+      emailed: false,
+      linkPath: `/invite/${created.token}`,
+      invite: { status: 'pending', role: 'viewer' },
+    });
 
     const preview = await call(app, `/api/invites/${created.token}`);
     expect(preview.status).toBe(200);
@@ -179,7 +199,10 @@ describe('public invite routes', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'This invite has expired' });
 
-    const resent = await call(app, `/api/invites/${created.invite.id}/resend`, { method: 'POST', token: s.admin.token });
+    const resent = await call(app, `/api/invites/${created.invite.id}/resend`, {
+      method: 'POST',
+      token: s.admin.token,
+    });
     expect(resent.status).toBe(200);
     const fresh = (await resent.json()) as InviteResult;
     expect(fresh).toMatchObject({ emailed: false, invite: { id: created.invite.id, status: 'pending' } });
@@ -231,8 +254,13 @@ describe('managing invites', () => {
     // Newest first (same clock: the later insert first).
     expect(all.map((i) => i.id)).toEqual([adminInvite.invite.id, ownList[0]!.id]);
     // Someone else's invite is hidden from an owner.
-    expect((await call(app, `/api/invites/${adminInvite.invite.id}`, { method: 'DELETE', token: s.owner.token })).status).toBe(404);
-    expect((await call(app, `/api/invites/${adminInvite.invite.id}/resend`, { method: 'POST', token: s.owner.token })).status).toBe(404);
+    expect(
+      (await call(app, `/api/invites/${adminInvite.invite.id}`, { method: 'DELETE', token: s.owner.token })).status,
+    ).toBe(404);
+    expect(
+      (await call(app, `/api/invites/${adminInvite.invite.id}/resend`, { method: 'POST', token: s.owner.token }))
+        .status,
+    ).toBe(404);
   });
 
   it('revoke: pending only; the link then answers revoked / 409', async () => {
@@ -248,7 +276,9 @@ describe('managing invites', () => {
     const res = await accept(app, created.token, 'Nikt');
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'This invite was revoked' });
-    expect((await call(app, `/api/invites/${created.invite.id}/resend`, { method: 'POST', token: s.owner.token })).status).toBe(409);
+    expect(
+      (await call(app, `/api/invites/${created.invite.id}/resend`, { method: 'POST', token: s.owner.token })).status,
+    ).toBe(409);
     expect((await call(app, '/api/invites/unknown-id', { method: 'DELETE', token: s.admin.token })).status).toBe(404);
   });
 
@@ -258,7 +288,9 @@ describe('managing invites', () => {
     const created = await json<InviteResult>(create(app, TOKEN, {}));
     expect(created.invite.createdBy).toBeNull();
     expect((await accept(app, created.token, 'Ktos')).status).toBe(201);
-    expect((await call(app, `/api/invites/${created.invite.id}/resend`, { method: 'POST', token: s.admin.token })).status).toBe(409);
+    expect(
+      (await call(app, `/api/invites/${created.invite.id}/resend`, { method: 'POST', token: s.admin.token })).status,
+    ).toBe(409);
   });
 });
 
@@ -277,7 +309,10 @@ describe('invite rate limit', () => {
     const limited = await accept(app, token, 'Za-duzo');
     expect(limited.status).toBe(429);
     expect(limited.headers.get('retry-after')).toBe(String(INVITE_RATE_WINDOW_MS / 1000));
-    expect(await limited.json()).toEqual({ error: 'Too many requests', details: { retryAfterSec: INVITE_RATE_WINDOW_MS / 1000 } });
+    expect(await limited.json()).toEqual({
+      error: 'Too many requests',
+      details: { retryAfterSec: INVITE_RATE_WINDOW_MS / 1000 },
+    });
     expect((await call(app, `/api/invites/${token}`)).status).toBe(429);
 
     // List / create share only the global /api budget.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_CHANGELOG_PARAMS, changelogFileName, changelogSearch, isChangelogRangeInvalid } from './changelog';
+import { changelogFileName, changelogSearch, EMPTY_CHANGELOG_PARAMS, isChangelogRangeInvalid } from './changelog';
 
 describe('changelogSearch', () => {
   it('always asks for markdown and adds only the set params', () => {
@@ -7,7 +7,9 @@ describe('changelogSearch', () => {
     expect(changelogSearch({ since: '2026-03-01', until: '2026-03-31', includeSubtasks: true })).toBe(
       '?format=md&since=2026-03-01&until=2026-03-31&includeSubtasks=true',
     );
-    expect(changelogSearch({ since: '', until: '2026-03-31', includeSubtasks: false })).toBe('?format=md&until=2026-03-31');
+    expect(changelogSearch({ since: '', until: '2026-03-31', includeSubtasks: false })).toBe(
+      '?format=md&until=2026-03-31',
+    );
   });
 });
 

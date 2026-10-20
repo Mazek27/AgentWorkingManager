@@ -1,5 +1,5 @@
-import type BetterSqlite3 from 'better-sqlite3';
 import { deriveProjectKey } from '@awm/shared';
+import type BetterSqlite3 from 'better-sqlite3';
 
 /**
  * Gives every project without a key a derived one, and every task without a number the next numbers of its project
@@ -23,10 +23,14 @@ export function healTaskKeys(sqlite: BetterSqlite3.Database): { projects: number
     let projects = 0;
     let tasks = 0;
     const taken = new Set(
-      (sqlite.prepare('SELECT key FROM projects WHERE key IS NOT NULL').pluck().all() as string[]).map((k) => k.toUpperCase()),
+      (sqlite.prepare('SELECT key FROM projects WHERE key IS NOT NULL').pluck().all() as string[]).map((k) =>
+        k.toUpperCase(),
+      ),
     );
     const setKey = sqlite.prepare('UPDATE projects SET key = ? WHERE id = ?');
-    const unkeyed = sqlite.prepare('SELECT id, name FROM projects WHERE key IS NULL ORDER BY created_at, rowid').all() as {
+    const unkeyed = sqlite
+      .prepare('SELECT id, name FROM projects WHERE key IS NULL ORDER BY created_at, rowid')
+      .all() as {
       id: string;
       name: string;
     }[];

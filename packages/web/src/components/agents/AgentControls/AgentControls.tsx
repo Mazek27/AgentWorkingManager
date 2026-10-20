@@ -1,5 +1,5 @@
-import { useId, useState } from 'react';
 import type { Agent } from '@awm/shared';
+import { useId, useState } from 'react';
 import { useCancelStop, usePauseAgent, useStopAgent } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
@@ -23,7 +23,15 @@ const SUBAGENTS_NOTE = 'Subagents it started have their own agents and are not a
  * ConfirmDialog with an optional reason; Resume and Cancel stop act at once. Pause is disabled while a stop is
  * pending. Nothing for a removed agent. `compact`: the small buttons of the task page's assignee row.
  */
-export function AgentControls({ agent, compact = false, className }: { agent: ControlledAgent; compact?: boolean; className?: string }) {
+export function AgentControls({
+  agent,
+  compact = false,
+  className,
+}: {
+  agent: ControlledAgent;
+  compact?: boolean;
+  className?: string;
+}) {
   const pause = usePauseAgent();
   const stop = useStopAgent();
   const cancel = useCancelStop();
@@ -77,7 +85,11 @@ export function AgentControls({ agent, compact = false, className }: { agent: Co
         </Tip>
       )}
       {dialog === null && (
-        <MutationError error={pause.error ?? cancel.error ?? stop.error} size="xs" prefix="Could not change the agent: " />
+        <MutationError
+          error={pause.error ?? cancel.error ?? stop.error}
+          size="xs"
+          prefix="Could not change the agent: "
+        />
       )}
       <ConfirmDialog
         open={dialog === 'pause'}
@@ -102,8 +114,8 @@ export function AgentControls({ agent, compact = false, className }: { agent: Co
         mutation={stop}
         onConfirm={() => stop.mutate({ id: agent.id, reason }, { onSuccess: close })}
       >
-        It records its state, releases its task with a note and ends its turn. The board cannot kill a running
-        process: the stop takes effect at its next tool call. {SUBAGENTS_NOTE}
+        It records its state, releases its task with a note and ends its turn. The board cannot kill a running process:
+        the stop takes effect at its next tool call. {SUBAGENTS_NOTE}
         {reasonField}
       </ConfirmDialog>
     </span>

@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
 import type { Comment, CommentsPage, Mentionable, User } from '@awm/shared';
-import { createApp, type AwmApp } from '../app.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { type AwmApp, createApp } from '../app.js';
 import type { AuthConfig } from '../auth/config.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -74,7 +74,10 @@ describe('comments REST', () => {
     const { app, services } = makeStack();
     const s = seed(services);
     const karol = requester(app, s.karol.token);
-    const res = await karol(`/api/tasks/${s.task.id}/comments`, { method: 'POST', body: { body: 'hi @reviewer @nobody' } });
+    const res = await karol(`/api/tasks/${s.task.id}/comments`, {
+      method: 'POST',
+      body: { body: 'hi @reviewer @nobody' },
+    });
     expect(res.status).toBe(201);
     const comment = (await res.json()) as Comment & { unresolved?: unknown };
     expect(comment).toMatchObject({ taskId: s.task.id, body: 'hi @reviewer @nobody', userName: 'Karol' });
@@ -85,7 +88,9 @@ describe('comments REST', () => {
     const page = (await (await karol(`/api/tasks/${s.task.id}/comments?limit=1`)).json()) as CommentsPage;
     expect(page.total).toBe(2);
     expect(page.comments.map((c) => c.body)).toEqual(['second']);
-    const older = (await (await karol(`/api/tasks/${s.task.id}/comments?beforeId=${page.comments[0]!.id}`)).json()) as CommentsPage;
+    const older = (await (
+      await karol(`/api/tasks/${s.task.id}/comments?beforeId=${page.comments[0]!.id}`)
+    ).json()) as CommentsPage;
     expect(older.comments.map((c) => c.id)).toEqual([comment.id]);
     expect((await karol(`/api/tasks/${s.task.id}/comments?limit=0`)).status).toBe(400);
   });
@@ -107,7 +112,9 @@ describe('comments REST', () => {
     const karol = requester(app, s.karol.token);
     const ola = requester(app, s.ola.token);
     const admin = requester(app, s.admin.token);
-    const c = (await (await karol(`/api/tasks/${s.task.id}/comments`, { method: 'POST', body: { body: 'one' } })).json()) as Comment;
+    const c = (await (
+      await karol(`/api/tasks/${s.task.id}/comments`, { method: 'POST', body: { body: 'one' } })
+    ).json()) as Comment;
 
     const edited = await karol(`/api/comments/${c.id}`, { method: 'PATCH', body: { body: 'two' } });
     expect(edited.status).toBe(200);
@@ -141,7 +148,9 @@ describe('comments REST', () => {
     const c = services.comments.add(s.task.id, { body: 'x' }, { agentId: s.agent.id }).comment;
     const viewer = requester(app, s.viewer.token);
     expect((await viewer(`/api/tasks/${s.task.id}/comments`)).status).toBe(200);
-    expect((await viewer(`/api/tasks/${s.task.id}/comments`, { method: 'POST', body: { body: 'y' } })).status).toBe(403);
+    expect((await viewer(`/api/tasks/${s.task.id}/comments`, { method: 'POST', body: { body: 'y' } })).status).toBe(
+      403,
+    );
     expect((await viewer(`/api/comments/${c.id}`, { method: 'PATCH', body: { body: 'y' } })).status).toBe(403);
     expect((await viewer(`/api/comments/${c.id}`, { method: 'DELETE' })).status).toBe(403);
   });
@@ -159,7 +168,9 @@ describe('comments REST', () => {
       [`/api/projects/${s.p.id}/mentionables`, 'GET'],
     ];
     for (const [path, method, body] of cases) {
-      expect((await z(path, { method, ...(body !== undefined ? { body } : {}) })).status, `${method} ${path}`).toBe(404);
+      expect((await z(path, { method, ...(body !== undefined ? { body } : {}) })).status, `${method} ${path}`).toBe(
+        404,
+      );
     }
     expect(services.comments.get(c.id).deletedAt).toBeNull();
   });

@@ -6,7 +6,9 @@ describe('MetricsRegistry', () => {
     const r = new MetricsRegistry();
     r.counter('c_total', 'A counter.').inc({ a: 'x' }, 2);
     r.gauge('g', 'A gauge.', () => 3);
-    expect(r.render()).toBe('# HELP c_total A counter.\n# TYPE c_total counter\nc_total{a="x"} 2\n# HELP g A gauge.\n# TYPE g gauge\ng 3\n');
+    expect(r.render()).toBe(
+      '# HELP c_total A counter.\n# TYPE c_total counter\nc_total{a="x"} 2\n# HELP g A gauge.\n# TYPE g gauge\ng 3\n',
+    );
   });
 
   it('escapes label values', () => {

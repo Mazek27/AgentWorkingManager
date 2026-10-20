@@ -1,16 +1,16 @@
-import { useEffect, useState } from 'react';
 import type { Agent, CustomField, Label, Milestone, SprintWithStats } from '@awm/shared';
+import { useEffect, useState } from 'react';
 import { GroupSelect } from '@/components/board/GroupSelect';
-import { moreFiltersCount, type EpicOption } from '@/lib/tasks/projectTasks';
-import type { FilterChange, FilterCounts, UiFilters } from '@/lib/tasks/taskFilters';
-import { SprintProgressChip } from '@/components/sprints/SprintProgressChip';
-import { todayLocal } from '@/lib/sprints/sprints';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
+import { SprintProgressChip } from '@/components/sprints/SprintProgressChip';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
+import { todayLocal } from '@/lib/sprints/sprints';
+import { type EpicOption, moreFiltersCount } from '@/lib/tasks/projectTasks';
+import type { FilterChange, FilterCounts, UiFilters } from '@/lib/tasks/taskFilters';
 
 /** Id of the "More filters" panel (`aria-controls` of its toggle). */
 export const BOARD_MORE_FILTERS_ID = 'board-more-filters';

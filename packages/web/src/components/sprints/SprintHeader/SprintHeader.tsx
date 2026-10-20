@@ -1,8 +1,8 @@
 import type { SprintWithStats } from '@awm/shared';
-import { Button } from '@/components/ui/Button';
-import { cardVariants } from '@/components/ui/Card';
 import { SprintBars } from '@/components/sprints/SprintBars';
 import { SprintProgressChip } from '@/components/sprints/SprintProgressChip';
+import { Button } from '@/components/ui/Button';
+import { cardVariants } from '@/components/ui/Card';
 import { formatSprintRange } from '@/lib/sprints/sprints';
 
 export interface SprintHeaderProps {

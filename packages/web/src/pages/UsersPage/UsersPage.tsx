@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
 import type { User, UserMembership, UserTokenResult } from '@awm/shared';
+import { useMemo, useState } from 'react';
 import { useMe, useMemberships, useUpdateUser, useUsers } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -9,9 +9,9 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { SectionCard } from '@/components/common/SectionCard';
 import { InvitesSection } from '@/components/invites/InvitesSection';
 import { AddUserForm } from '@/components/users/AddUserForm';
+import { LoginLinkCard } from '@/components/users/LoginLinkCard';
 import { MailPanel } from '@/components/users/MailPanel';
 import { StatusPanel } from '@/components/users/StatusPanel';
-import { LoginLinkCard } from '@/components/users/LoginLinkCard';
 import { UserRow } from '@/components/users/UserRow';
 import { UsersTable } from '@/components/users/UsersTable';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -45,17 +45,18 @@ export function UsersPage() {
 
   return (
     <div className="flex max-w-[860px] flex-col gap-5">
-      <PageHeader
-        title="Users"
-        subtitle="People who can sign in to this board, their roles and project access."
-      />
+      <PageHeader title="Users" subtitle="People who can sign in to this board, their roles and project access." />
       {canManage && (
         <SectionCard title="Add user">
           <AddUserForm onCreated={setIssued} />
         </SectionCard>
       )}
       {issued && (
-        <LoginLinkCard name={issued.user.name} url={loginUrl(window.location.origin, issued.loginPath)} onDismiss={() => setIssued(null)} />
+        <LoginLinkCard
+          name={issued.user.name}
+          url={loginUrl(window.location.origin, issued.loginPath)}
+          onDismiss={() => setIssued(null)}
+        />
       )}
       <InvitesSection />
       {users.isPending && <Loading />}
@@ -96,7 +97,8 @@ export function UsersPage() {
         danger
         mutation={update}
         onConfirm={() => {
-          if (deactivate.target) update.mutate({ id: deactivate.target.id, patch: { active: false } }, { onSuccess: deactivate.close });
+          if (deactivate.target)
+            update.mutate({ id: deactivate.target.id, patch: { active: false } }, { onSuccess: deactivate.close });
         }}
       >
         Their login link stops working at once. Their name stays on what they wrote; you can reactivate them later.

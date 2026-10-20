@@ -1,9 +1,21 @@
+import type {
+  ImportOptions,
+  ImportRequest,
+  ImportResult,
+  ImportSource,
+  RemoteImportRequest,
+  RemoteImportResult,
+} from '@awm/shared';
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ImportOptions, ImportRequest, ImportResult, ImportSource, RemoteImportRequest, RemoteImportResult } from '@awm/shared';
 import { ApiError, apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { download } from '@/lib/browser/download';
-import { exportFileName, exportQuery, fileNameFromDisposition, type TasksExportOptions } from '@/lib/projects/importExport';
+import {
+  exportFileName,
+  exportQuery,
+  fileNameFromDisposition,
+  type TasksExportOptions,
+} from '@/lib/projects/importExport';
 
 // ---------------------------------------------------------------------------
 // Task export / import (CONTRACT "Export and import")
@@ -16,7 +28,10 @@ export interface ImportVars {
 }
 
 const post = (projectId: string, body: ImportRequest) =>
-  apiFetch<ImportResult>(`/api/projects/${encodeURIComponent(projectId)}/import`, { method: 'POST', ...jsonBody(body) });
+  apiFetch<ImportResult>(`/api/projects/${encodeURIComponent(projectId)}/import`, {
+    method: 'POST',
+    ...jsonBody(body),
+  });
 
 /**
  * Dry run: the full import pipeline rolled back. A mutation (not a query) because the body is the whole file; the
@@ -54,7 +69,10 @@ function invalidateAfterImport(qc: QueryClient, projectId: string) {
 export type RemoteImportVars = Omit<RemoteImportRequest, 'dryRun'>;
 
 const postRemote = (projectId: string, body: RemoteImportRequest) =>
-  apiFetch<RemoteImportResult>(`/api/projects/${encodeURIComponent(projectId)}/import/remote`, { method: 'POST', ...jsonBody(body) });
+  apiFetch<RemoteImportResult>(`/api/projects/${encodeURIComponent(projectId)}/import/remote`, {
+    method: 'POST',
+    ...jsonBody(body),
+  });
 
 /** Dry run of a remote import: the server pulls the other board's export and previews the import (rolled back). */
 export function usePreviewRemoteImport(projectId: string) {
@@ -73,7 +91,11 @@ export function useRunRemoteImport(projectId: string) {
 }
 
 /** Fetches the task export and saves it (name from `Content-Disposition`, else `exportFileName`). Throws ApiError. */
-export async function downloadTasksExport(projectId: string, projectName: string, opts: TasksExportOptions): Promise<string> {
+export async function downloadTasksExport(
+  projectId: string,
+  projectName: string,
+  opts: TasksExportOptions,
+): Promise<string> {
   const path = `/api/projects/${encodeURIComponent(projectId)}/export/tasks${exportQuery(opts)}`;
   let res: Response;
   try {
@@ -91,7 +113,8 @@ export async function downloadTasksExport(projectId: string, projectName: string
     }
     throw new ApiError(res.status, message);
   }
-  const name = fileNameFromDisposition(res.headers.get('Content-Disposition')) ?? exportFileName(projectName, opts.format);
+  const name =
+    fileNameFromDisposition(res.headers.get('Content-Disposition')) ?? exportFileName(projectName, opts.format);
   download(await res.text(), name, opts.format === 'json' ? 'application/json' : 'text/csv');
   return name;
 }

@@ -1,7 +1,13 @@
-import { AWM_WS_PROTOCOL, WS_CLOSE_SERVICE_RESTART, WS_CLOSE_UNAUTHORIZED, WS_HEARTBEAT_MS, WsServerMessageSchema } from '@awm/shared';
 import type { WsClientMessage, WsServerMessage } from '@awm/shared';
-import { createBackoff } from './transport';
+import {
+  AWM_WS_PROTOCOL,
+  WS_CLOSE_SERVICE_RESTART,
+  WS_CLOSE_UNAUTHORIZED,
+  WS_HEARTBEAT_MS,
+  WsServerMessageSchema,
+} from '@awm/shared';
 import type { LiveSubscription, LiveTransport, TransportHandlers } from './transport';
+import { createBackoff } from './transport';
 
 /** The part of the browser WebSocket the transport uses (a fake one in tests). */
 export interface WebSocketLike {
@@ -68,7 +74,10 @@ function sameSubscription(a: LiveSubscription, b: LiveSubscription): boolean {
  * `subscribe` on open, `seq` tracking, `resync` -> full refetch, app-level `ping` every 25 s with a 60 s silence
  * watchdog, backoff 1-30 s with jitter, immediate reconnect on 1012 / 1001, 4401 -> `onUnauthorized` and stop.
  */
-export function createWsTransport(handlers: TransportHandlers, options: WsTransportOptions): LiveTransport & WsReadChannel {
+export function createWsTransport(
+  handlers: TransportHandlers,
+  options: WsTransportOptions,
+): LiveTransport & WsReadChannel {
   const heartbeatMs = options.heartbeatMs ?? WS_HEARTBEAT_MS;
   const silenceMs = options.silenceMs ?? WS_SILENCE_MS;
   const backoff = createBackoff(options.random);

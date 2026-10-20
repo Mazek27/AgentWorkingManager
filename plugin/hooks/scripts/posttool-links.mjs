@@ -17,6 +17,7 @@
 //   exits 1, `gh pr view` still says MERGED) adds no second note: the links response (TaskDetail) already has a
 //   `Merged PR #<n>` note entry.
 import { execFileSync } from 'node:child_process';
+import { findTaskKeys } from '../../scripts/lib/taskKey.mjs';
 import {
   ApiError,
   commitMarker,
@@ -35,7 +36,6 @@ import {
   sendOrQueue,
   sessionActor,
 } from './lib.mjs';
-import { findTaskKeys } from '../../scripts/lib/taskKey.mjs';
 import { hookEnabled } from './settings.mjs';
 
 // Per-call / per-entry caps of AddLinksInput (LINK_LIMITS in @awm/shared; keep in sync).
@@ -67,7 +67,16 @@ function gitCommit(sha, cwd) {
   try {
     const out = execFileSync(
       'git',
-      ['-c', 'core.quotepath=off', 'show', '--no-color', '--name-only', '--format=%H%x1f%s%x1f%an%x1f%aI%x1f%B%x1e', sha, '--'],
+      [
+        '-c',
+        'core.quotepath=off',
+        'show',
+        '--no-color',
+        '--name-only',
+        '--format=%H%x1f%s%x1f%an%x1f%aI%x1f%B%x1e',
+        sha,
+        '--',
+      ],
       { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
     );
     const [head, rest = ''] = out.split('\x1e');
@@ -78,7 +87,14 @@ function gitCommit(sha, cwd) {
       .split(/\r?\n/)
       .map((f) => f.trim())
       .filter((f) => f && f.length <= MAX_PATH);
-    return { sha: full.trim(), subject: subject.trim(), author: author.trim(), committedAt: committedAt.trim(), message, files: [...new Set(files)].slice(0, MAX_FILES) };
+    return {
+      sha: full.trim(),
+      subject: subject.trim(),
+      author: author.trim(),
+      committedAt: committedAt.trim(),
+      message,
+      files: [...new Set(files)].slice(0, MAX_FILES),
+    };
   } catch (err) {
     debug(`git show ${sha} failed: ${err && err.message ? err.message : String(err)}`);
     return null;
@@ -96,7 +112,13 @@ function ghPrView(arg, repo, cwd) {
   const repoArg = REPO_RE.test(repo) ? [`--repo=${repo}`] : [];
   const args = [...pre, 'pr', 'view', ...(arg ? [arg] : []), ...repoArg, '--json', 'number,url,state,mergeCommit'];
   try {
-    const out = execFileSync(file, args, { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync(file, args, {
+      cwd,
+      encoding: 'utf8',
+      timeout: GH_TIMEOUT_MS,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
     const pr = JSON.parse(out);
     return pr && typeof pr === 'object' ? pr : null;
   } catch (err) {
@@ -190,7 +212,11 @@ async function linkCommit(input, command, actor) {
   if (!short) return ''; // nothing committed (or -q / failed)
 
   const commit = gitCommit(short, input.cwd || process.cwd());
-  const taskId = commitMarker(commit && commit.message) || commitMarker(command) || actor.taskId || keyFromContext(input, command)?.key;
+  const taskId =
+    commitMarker(commit && commit.message) ||
+    commitMarker(command) ||
+    actor.taskId ||
+    keyFromContext(input, command)?.key;
   if (!taskId) return '';
   // The subagent's subtask only when the commit goes to its task (a marker for another task drops it).
   const subtaskId = actor.subtaskId && taskId === actor.taskId ? actor.subtaskId : null;
@@ -199,12 +225,21 @@ async function linkCommit(input, command, actor) {
   const files = commit ? commit.files : [];
   const path = `/api/tasks/${encodeURIComponent(taskId)}/links`;
   const send = (links) =>
-    sendOrQueue(path, { method: 'POST', body: subtaskId ? { subtaskId, ...links } : links, agentId: actor.agentId, sessionId: input.session_id });
+    sendOrQueue(path, {
+      method: 'POST',
+      body: subtaskId ? { subtaskId, ...links } : links,
+      agentId: actor.agentId,
+      sessionId: input.session_id,
+    });
   let linkedFiles = files.length;
   let sent;
   const meta = commitMetaOf(commit);
   try {
-    sent = await send({ commits: [sha], ...(files.length > 0 ? { files } : {}), ...(meta ? { commitMeta: [meta] } : {}) });
+    sent = await send({
+      commits: [sha],
+      ...(files.length > 0 ? { files } : {}),
+      ...(meta ? { commitMeta: [meta] } : {}),
+    });
   } catch (err) {
     // A file path or metadata the server rejects must not lose the commit link: retry with the SHA only.
     if (!(err instanceof ApiError && err.status === 400 && (files.length > 0 || meta))) throw err;
@@ -245,7 +280,9 @@ async function linkCreatedPr(input, command, actor) {
 /** True when the task (a TaskDetail) already has a note entry for this merge (`Merged PR #12`, `Merged PR #12 (abc1234)`). */
 function hasMergeNote(detail, label) {
   const entries = detail && Array.isArray(detail.noteEntries) ? detail.noteEntries : [];
-  return entries.some((e) => e && typeof e.body === 'string' && (e.body === `Merged ${label}` || e.body.startsWith(`Merged ${label} (`)));
+  return entries.some(
+    (e) => e && typeof e.body === 'string' && (e.body === `Merged ${label}` || e.body.startsWith(`Merged ${label} (`)),
+  );
 }
 
 async function recordMergedPr(input, command, actor) {
@@ -300,7 +337,11 @@ async function recordMergedPr(input, command, actor) {
   }
   const note = `Merged ${label}${sha ? ` (${sha.slice(0, 7)})` : ''}`;
   track(await sendOrQueue(`${base}/notes`, { ...opts, body: { text: note } }));
-  if (queued.length > 0) return queuedText(`the merge of ${label}`, queued.every((r) => r === 'behind'));
+  if (queued.length > 0)
+    return queuedText(
+      `the merge of ${label}`,
+      queued.every((r) => r === 'behind'),
+    );
   return sha
     ? `AWM: linked merged ${label} and its merge commit ${sha.slice(0, 7)} to ${taskLabel(taskId)}.`
     : `AWM: noted the merge of ${label} on ${taskLabel(taskId)}.`;
@@ -313,7 +354,11 @@ await main(async (input) => {
   if (!input.session_id || typeof command !== 'string') return;
   // A failed command: only what may have happened before the failure (a commit, a merge on GitHub).
   const create = !failedCommand(input) && isGhPrCreate(command);
-  const steps = [isGitCommit(command) && linkCommit, create && linkCreatedPr, isGhPrMerge(command) && recordMergedPr].filter(Boolean);
+  const steps = [
+    isGitCommit(command) && linkCommit,
+    create && linkCreatedPr,
+    isGhPrMerge(command) && recordMergedPr,
+  ].filter(Boolean);
   if (steps.length === 0) return;
   const actor = sessionActor(input, loadState(input.session_id));
   const lines = [];

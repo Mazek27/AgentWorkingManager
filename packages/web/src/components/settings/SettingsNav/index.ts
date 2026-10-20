@@ -1,2 +1,2 @@
 export * from './SettingsNav';
-export { SETTINGS_SECTIONS, activeSettingsSection, type SettingsSectionId } from './sections';
+export { activeSettingsSection, SETTINGS_SECTIONS, type SettingsSectionId } from './sections';

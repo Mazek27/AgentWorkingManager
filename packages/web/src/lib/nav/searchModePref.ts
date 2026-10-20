@@ -1,4 +1,4 @@
-import { SearchModeSchema, type SearchMode } from '@awm/shared';
+import { type SearchMode, SearchModeSchema } from '@awm/shared';
 
 /** The slice of `Storage` the preference needs (so tests can pass a fake or a throwing one). */
 export type SearchModeStorage = Pick<Storage, 'getItem' | 'setItem'>;

@@ -1,15 +1,15 @@
-import { Link } from 'react-router';
 import type { Agent, OverviewSummaryTask, Question } from '@awm/shared';
-import { agentRowStateTitle, sessionDuration, type AgentRowState } from '@/lib/agents/agents';
+import { Link } from 'react-router';
 import { AgentControls } from '@/components/agents/AgentControls';
 import { AgentPauseBadge } from '@/components/agents/AgentPauseBadge';
 import { AgentRoleSelect } from '@/components/agents/AgentRoleSelect';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
-import { Badge } from '@/components/ui/Badge';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
+import { Badge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { type AgentRowState, agentRowStateTitle, sessionDuration } from '@/lib/agents/agents';
 import { timeAgo } from '@/lib/format';
 import { inboxQuestionHref, taskPath } from '@/lib/nav/hrefs';
 
@@ -88,9 +88,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
     <div
       className={`${AGENT_GRID} group relative items-center border-b border-divider py-3 transition-colors last:border-b-0 hover:bg-accent-row ${
         removed ? 'opacity-60' : ''
-      } ${
-        stale || removed ? 'text-muted' : ''
-      }`}
+      } ${stale || removed ? 'text-muted' : ''}`}
     >
       <Link to={agentRowHref(row)} aria-label={`Open ${agent.name}`} className="absolute inset-0" />
       <span className="min-w-0">

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { PrStatus } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { PrRollupChip } from '@/components/tasks/PrRollupChip';
 import { prStatusTip } from '@/lib/links/prStatus';
 import { renderStatic } from '@/test/renderStatic';
@@ -26,7 +26,9 @@ describe('PrStatusChip', () => {
   it('colours the state: open green, draft grey, merged purple, closed red', () => {
     expect(renderStatic(<PrStatusChip status={status()} />)).toContain('bg-green-chip text-green-text');
     expect(renderStatic(<PrStatusChip status={status({ state: 'draft' })} />)).toContain('bg-chip text-fg-body');
-    expect(renderStatic(<PrStatusChip status={status({ state: 'merged' })} />)).toContain('bg-purple-chip text-purple-text');
+    expect(renderStatic(<PrStatusChip status={status({ state: 'merged' })} />)).toContain(
+      'bg-purple-chip text-purple-text',
+    );
     const closed = renderStatic(<PrStatusChip status={status({ state: 'closed' })} />);
     expect(closed).toContain('bg-red-bg text-red-text');
     expect(closed).toContain('>closed</span>');
@@ -41,18 +43,26 @@ describe('PrStatusChip', () => {
     expect(pending).toContain('bg-amber');
     expect(pending).toContain('outline-1 outline-offset-[1.5px] outline-amber');
     expect(failed).not.toContain('outline-1');
-    expect(renderStatic(<PrStatusChip status={status({ checks: 'success' })} />)).toContain('aria-label="PR #12 open, checks passed"');
+    expect(renderStatic(<PrStatusChip status={status({ checks: 'success' })} />)).toContain(
+      'aria-label="PR #12 open, checks passed"',
+    );
     const none = renderStatic(<PrStatusChip status={status()} />);
     expect(none).toContain('aria-label="PR #12 open"');
     // no CI result: the dot takes the state's own colour, never ringed
     expect(none).toContain('rounded-full bg-green');
     expect(none).not.toContain('outline-1');
     // merged: no CI dot even with a stored result
-    expect(renderStatic(<PrStatusChip status={status({ state: 'merged', checks: 'failure' })} />)).toContain('aria-label="PR #12 merged"');
+    expect(renderStatic(<PrStatusChip status={status({ state: 'merged', checks: 'failure' })} />)).toContain(
+      'aria-label="PR #12 merged"',
+    );
   });
 
   it('is a muted "unknown" with the error as tooltip when never fetched successfully', () => {
-    const html = renderStatic(<PrStatusChip status={status({ checkedAt: null, error: 'Pull request not found (or token lacks access): o/r#12' })} />);
+    const html = renderStatic(
+      <PrStatusChip
+        status={status({ checkedAt: null, error: 'Pull request not found (or token lacks access): o/r#12' })}
+      />,
+    );
     expect(html).toContain('>unknown</span>');
     expect(html).toContain('aria-label="PR #12 status unknown"');
     expect(html).toContain('data-tip="Last refresh failed: Pull request not found (or token lacks access): o/r#12"');
@@ -63,7 +73,9 @@ describe('PrStatusChip', () => {
   });
 
   it('keeps the last good state and adds the error to the tooltip', () => {
-    expect(prStatusTip(status({ state: 'merged', error: 'boom' }), NOW)).toBe('Merged, updated 3m ago\nLast refresh failed: boom');
+    expect(prStatusTip(status({ state: 'merged', error: 'boom' }), NOW)).toBe(
+      'Merged, updated 3m ago\nLast refresh failed: boom',
+    );
   });
 });
 
@@ -94,6 +106,8 @@ describe('PrStatusCaption', () => {
     const merged = renderStatic(<PrStatusCaption status={status({ state: 'merged', checks: 'failure' })} />);
     expect(merged).toContain('>updated 3m ago<');
     expect(merged).not.toContain('text-red-text');
-    expect(renderStatic(<PrStatusCaption status={status({ checkedAt: null, error: 'not found' })} />)).toContain('>not found<');
+    expect(renderStatic(<PrStatusCaption status={status({ checkedAt: null, error: 'not found' })} />)).toContain(
+      '>not found<',
+    );
   });
 });

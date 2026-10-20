@@ -111,14 +111,38 @@ export const HOLDER_SCRIPT = [
 
 /** One line, no control characters, at most 200 chars: safe in the owner file. */
 export function cleanOwner(text) {
-  const s = String(text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const s = String(text ?? '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   return s.slice(0, 200);
 }
 
 /** argv for `flock` (after the command name) that starts the holder of one acquisition. */
-export function holderArgs({ lock, token, waitSec = DEFAULT_WAIT_SEC, ttlSec = DEFAULT_TTL_SEC, owner = '', waiterPid = '' }) {
+export function holderArgs({
+  lock,
+  token,
+  waitSec = DEFAULT_WAIT_SEC,
+  ttlSec = DEFAULT_TTL_SEC,
+  owner = '',
+  waiterPid = '',
+}) {
   const { owner: ownerFile, release } = lockPaths(lock, token);
-  return ['-w', String(waitSec), lock, 'sh', '-c', HOLDER_SCRIPT, 'awm-lock', ownerFile, release, token, String(ttlSec), cleanOwner(owner), String(waiterPid ?? '')];
+  return [
+    '-w',
+    String(waitSec),
+    lock,
+    'sh',
+    '-c',
+    HOLDER_SCRIPT,
+    'awm-lock',
+    ownerFile,
+    release,
+    token,
+    String(ttlSec),
+    cleanOwner(owner),
+    String(waiterPid ?? ''),
+  ];
 }
 
 /** Parses the owner file (`key=value` lines) into {token, pid, owner, since, ttl}; null for empty / unreadable text. */
@@ -142,13 +166,20 @@ export function parseOwner(text) {
 /** `1. owner=<label> waiting since=<iso>; 2. ...` for status / messages; 'empty' without live tickets. */
 export function describeQueue(queue) {
   if (!queue || !queue.length) return 'empty';
-  return queue.map((e) => `${e.position}. ${e.owner ? `owner=${e.owner} ` : ''}${e.state}${e.since ? ` since=${e.since}` : ''}`).join('; ');
+  return queue
+    .map((e) => `${e.position}. ${e.owner ? `owner=${e.owner} ` : ''}${e.state}${e.since ? ` since=${e.since}` : ''}`)
+    .join('; ');
 }
 
 /** `owner=<label> pid=<n> since=<iso>` for messages. */
 export function describeOwner(o) {
   if (!o) return 'a plain flock user (no owner file)';
-  return [o.owner ? `owner=${o.owner}` : null, o.pid ? `pid=${o.pid}` : null, o.since ? `since=${o.since}` : null, `token=${o.token}`]
+  return [
+    o.owner ? `owner=${o.owner}` : null,
+    o.pid ? `pid=${o.pid}` : null,
+    o.since ? `since=${o.since}` : null,
+    `token=${o.token}`,
+  ]
     .filter(Boolean)
     .join(' ');
 }
@@ -188,7 +219,13 @@ const refName = (e) => (e.agent && e.agent.name) || e.agentId;
 /** `agent=<name> task=<key> note=<text> since=<iso> expires=<iso>` for a LeaseHolder; 'nobody' for null. */
 export function describeLeaseHolder(holder) {
   if (!holder) return 'nobody';
-  return [`agent=${refName(holder)}`, holder.taskKey ? `task=${holder.taskKey}` : null, holder.note ? `note=${holder.note}` : null, `since=${holder.acquiredAt}`, `expires=${holder.expiresAt}`]
+  return [
+    `agent=${refName(holder)}`,
+    holder.taskKey ? `task=${holder.taskKey}` : null,
+    holder.note ? `note=${holder.note}` : null,
+    `since=${holder.acquiredAt}`,
+    `expires=${holder.expiresAt}`,
+  ]
     .filter(Boolean)
     .join(' ');
 }
@@ -196,7 +233,9 @@ export function describeLeaseHolder(holder) {
 /** `1. <agent> [task] since=<iso>; 2. ...` for the waiters of a LeaseState; 'empty' without any. */
 export function describeLeaseQueue(queue) {
   if (!queue || !queue.length) return 'empty';
-  return queue.map((w) => `${w.position}. ${refName(w)}${w.taskKey ? ` task=${w.taskKey}` : ''} since=${w.enqueuedAt}`).join('; ');
+  return queue
+    .map((w) => `${w.position}. ${refName(w)}${w.taskKey ? ` task=${w.taskKey}` : ''} since=${w.enqueuedAt}`)
+    .join('; ');
 }
 
 /** The message of an acquire that ran out of --wait, naming the holder and the queue position. */

@@ -205,7 +205,8 @@ interface RawIssue {
 
 function labelName(l: unknown): string | null {
   if (typeof l === 'string') return l;
-  if (l && typeof l === 'object' && typeof (l as { name?: unknown }).name === 'string') return (l as { name: string }).name;
+  if (l && typeof l === 'object' && typeof (l as { name?: unknown }).name === 'string')
+    return (l as { name: string }).name;
   return null;
 }
 
@@ -224,7 +225,15 @@ function toIssue(raw: RawIssue, repo: string): GhIssue {
 }
 
 function toPullListItem(data: unknown): GhPullListItem {
-  const raw = data as { number?: unknown; title?: unknown; html_url?: unknown; head?: { ref?: unknown } | null; state?: unknown; merged_at?: unknown; draft?: unknown } | null;
+  const raw = data as {
+    number?: unknown;
+    title?: unknown;
+    html_url?: unknown;
+    head?: { ref?: unknown } | null;
+    state?: unknown;
+    merged_at?: unknown;
+    draft?: unknown;
+  } | null;
   if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.number)) throw invalidResponse();
   return {
     number: raw.number as number,
@@ -370,7 +379,13 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
     }
   }
 
-  async function send(method: string, path: string, tok: string, body?: unknown, extra?: Record<string, string>): Promise<Response> {
+  async function send(
+    method: string,
+    path: string,
+    tok: string,
+    body?: unknown,
+    extra?: Record<string, string>,
+  ): Promise<Response> {
     try {
       return await doFetch(`${GITHUB_API_URL}${path}`, {
         method,
@@ -447,7 +462,10 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
       if (labels && labels.length > 0) q.set('labels', labels.join(','));
       const data = await request('GET', `/repos/${repoPath(repo)}/issues?${q}`, repo);
       if (!Array.isArray(data)) throw invalidResponse();
-      return data.map(asIssue).filter((raw) => !isPullRequest(raw)).map((raw) => toIssue(raw, repo));
+      return data
+        .map(asIssue)
+        .filter((raw) => !isPullRequest(raw))
+        .map((raw) => toIssue(raw, repo));
     },
 
     async getIssue(repo, number) {
@@ -459,7 +477,12 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
     async listPullRequests(repo, { etag, limit }) {
       const perPage = Math.min(100, Math.max(1, Math.trunc(limit) || 1));
       const q = new URLSearchParams({ state: 'all', sort: 'updated', direction: 'desc', per_page: String(perPage) });
-      const { res, tok } = await call('GET', `/repos/${repoPath(repo)}/pulls?${q}`, undefined, etag ? { 'If-None-Match': etag } : undefined);
+      const { res, tok } = await call(
+        'GET',
+        `/repos/${repoPath(repo)}/pulls?${q}`,
+        undefined,
+        etag ? { 'If-None-Match': etag } : undefined,
+      );
       if (res.status === 304) return { notModified: true };
       if (!res.ok) throw await errorFor(res, repo, tok);
       const data = await json(res);
@@ -472,13 +495,20 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
     },
 
     async getPullRequest(repo, number, opts = {}) {
-      const { res, tok } = await call('GET', `/repos/${repoPath(repo)}/pulls/${number}`, undefined, opts.etag ? { 'If-None-Match': opts.etag } : undefined);
+      const { res, tok } = await call(
+        'GET',
+        `/repos/${repoPath(repo)}/pulls/${number}`,
+        undefined,
+        opts.etag ? { 'If-None-Match': opts.etag } : undefined,
+      );
       if (res.status === 304) return { notModified: true };
-      if (res.status === 404) throw new GitHubError(`Pull request not found (or token lacks access): ${repo}#${number}`, 'not_found');
+      if (res.status === 404)
+        throw new GitHubError(`Pull request not found (or token lacks access): ${repo}#${number}`, 'not_found');
       if (!res.ok) throw await errorFor(res, repo, tok);
       const raw = (await json(res)) as RawPull | null;
       const headSha = raw?.head?.sha;
-      if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.number) || typeof headSha !== 'string') throw invalidResponse();
+      if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.number) || typeof headSha !== 'string')
+        throw invalidResponse();
       return {
         number: raw.number as number,
         title: typeof raw.title === 'string' ? raw.title : '',
@@ -493,14 +523,22 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
 
     async getCommit(repo, sha) {
       const { res, tok } = await call('GET', `/repos/${repoPath(repo)}/commits/${encodeURIComponent(sha)}`);
-      if (res.status === 404) throw new GitHubError(`Commit not found (or token lacks access): ${repo}@${sha.slice(0, 12)}`, 'not_found');
+      if (res.status === 404)
+        throw new GitHubError(`Commit not found (or token lacks access): ${repo}@${sha.slice(0, 12)}`, 'not_found');
       if (!res.ok) throw await errorFor(res, repo, tok);
       const raw = (await json(res)) as {
         sha?: unknown;
         commit?: { message?: unknown; author?: { name?: unknown; date?: unknown } | null } | null;
         author?: { login?: unknown } | null;
       } | null;
-      if (!raw || typeof raw !== 'object' || typeof raw.sha !== 'string' || !raw.commit || typeof raw.commit !== 'object') throw invalidResponse();
+      if (
+        !raw ||
+        typeof raw !== 'object' ||
+        typeof raw.sha !== 'string' ||
+        !raw.commit ||
+        typeof raw.commit !== 'object'
+      )
+        throw invalidResponse();
       const message = typeof raw.commit.message === 'string' ? raw.commit.message : '';
       const a = raw.commit.author;
       return {
@@ -521,8 +559,12 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
         state?: unknown;
         statuses?: unknown;
       } | null;
-      if (!runs || !Array.isArray(runs.check_runs) || !combined || typeof combined !== 'object') throw invalidResponse();
-      return worstChecks(checksOfRuns(runs.check_runs as { status?: unknown; conclusion?: unknown }[]), checksOfStatus(combined));
+      if (!runs || !Array.isArray(runs.check_runs) || !combined || typeof combined !== 'object')
+        throw invalidResponse();
+      return worstChecks(
+        checksOfRuns(runs.check_runs as { status?: unknown; conclusion?: unknown }[]),
+        checksOfStatus(combined),
+      );
     },
   };
 }

@@ -103,7 +103,9 @@ describe('awm-doc.mjs', () => {
   it('--name, --subtask, the --flag=value form, the AWM_AGENT_ID fallback and a dropped UTF-8 BOM', async () => {
     routes['POST /api/tasks/t1/documents'] = () => [200, meta({ name: 'plan.md', version: 2, unchanged: true })];
     const p = file('draft.md', '\uFEFF# Plan');
-    const r = await runDoc(['--task=t1', '--file', p, '--name', 'plan.md', '--subtask', 's1'], { env: { AWM_AGENT_ID: 'a9' } });
+    const r = await runDoc(['--task=t1', '--file', p, '--name', 'plan.md', '--subtask', 's1'], {
+      env: { AWM_AGENT_ID: 'a9' },
+    });
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout)).toEqual({ documentId: 'd1', name: 'plan.md', version: 2, unchanged: true });
     expect(requests[0].body).toEqual({ name: 'plan.md', content: '# Plan', subtaskId: 's1' });
@@ -111,12 +113,25 @@ describe('awm-doc.mjs', () => {
   });
 
   it('--as note posts the file to /notes and prints the entry id', async () => {
-    routes['POST /api/tasks/t1/notes'] = (body) => [200, { id: 't1', noteEntries: [{ id: 'e0', body: 'older' }, { id: 'e1', body: body.text }] }];
+    routes['POST /api/tasks/t1/notes'] = (body) => [
+      200,
+      {
+        id: 't1',
+        noteEntries: [
+          { id: 'e0', body: 'older' },
+          { id: 'e1', body: body.text },
+        ],
+      },
+    ];
     const p = file('note.md', 'Progress: done step 2');
     const r = await runDoc(['--agent', 'a1', '--task', 't1', '--file', p, '--as', 'note']);
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout)).toEqual({ entryId: 'e1' });
-    expect(requests[0]).toMatchObject({ method: 'POST', url: '/api/tasks/t1/notes', body: { text: 'Progress: done step 2' } });
+    expect(requests[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/tasks/t1/notes',
+      body: { text: 'Progress: done step 2' },
+    });
   });
 
   it('exit 1 without any request: no agent / task, missing, binary, empty or oversized file, bad --as, unknown flag', async () => {
@@ -127,11 +142,20 @@ describe('awm-doc.mjs', () => {
       [['--agent', 'a1', '--task', 't1'], /--file is required/],
       [['--agent', 'a1', '--task', 't1', '--file', join(dir, 'missing.md')], /cannot read/],
       [['--agent', 'a1', '--task', 't1', '--file', file('bin.md', Buffer.from([0x23, 0x00, 0x41]))], /NUL byte/],
-      [['--agent', 'a1', '--task', 't1', '--file', file('le.md', Buffer.from([0xff, 0xfe, 0x23, 0x00, 0x41, 0x00]))], /UTF-16 file: save it as UTF-8/],
-      [['--agent', 'a1', '--task', 't1', '--file', file('be.md', Buffer.from([0xfe, 0xff, 0x00, 0x23, 0x00, 0x41]))], /UTF-16 file: save it as UTF-8/],
+      [
+        ['--agent', 'a1', '--task', 't1', '--file', file('le.md', Buffer.from([0xff, 0xfe, 0x23, 0x00, 0x41, 0x00]))],
+        /UTF-16 file: save it as UTF-8/,
+      ],
+      [
+        ['--agent', 'a1', '--task', 't1', '--file', file('be.md', Buffer.from([0xfe, 0xff, 0x00, 0x23, 0x00, 0x41]))],
+        /UTF-16 file: save it as UTF-8/,
+      ],
       [['--agent', 'a1', '--task', 't1', '--file', file('empty.md', ' \n')], /is empty/],
       [['--agent', 'a1', '--task', 't1', '--file', file('big.md', 'x'.repeat(262_145))], /at most 262144/],
-      [['--agent', 'a1', '--task', 't1', '--file', file('long.md', 'x'.repeat(20_001)), '--as', 'note'], /at most 20000/],
+      [
+        ['--agent', 'a1', '--task', 't1', '--file', file('long.md', 'x'.repeat(20_001)), '--as', 'note'],
+        /at most 20000/,
+      ],
       [['--agent', 'a1', '--task', 't1', '--file', ok, '--as', 'doc'], /--as accepts only "note"/],
       [['--agent', 'a1', '--task', 't1', '--file', ok, '--force'], /unknown argument --force/],
     ];

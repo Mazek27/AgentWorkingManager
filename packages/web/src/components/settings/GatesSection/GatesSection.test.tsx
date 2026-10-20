@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROJECT_GATES, DEFAULT_REVIEW_GATE, type Project } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { GatesForm, GatesSection } from './GatesSection';
 import { buildGatesPatch, gatesToForm, parseGlobs } from './gatesForm';
@@ -43,14 +43,28 @@ describe('GatesSection', () => {
 
   it('renders the Review group with its defaults', () => {
     const html = renderStatic(<GatesSection project={project} />);
-    for (const text of ['Require a second-model review', 'Security', 'Correctness', 'Anything', 'Auto (by diff size)', 'Tolerated severity', 'Highest severity of a confirmed finding that still passes', 'The agent runs /awm:awm-review']) {
+    for (const text of [
+      'Require a second-model review',
+      'Security',
+      'Correctness',
+      'Anything',
+      'Auto (by diff size)',
+      'Tolerated severity',
+      'Highest severity of a confirmed finding that still passes',
+      'The agent runs /awm:awm-review',
+    ]) {
       expect(html).toContain(text);
     }
   });
 
   it('shows a save error (403) through MutationError', () => {
     const html = renderStatic(
-      <GatesForm project={project} pending={false} error={new Error('Forbidden: only an admin can change gate commands')} onSave={() => {}} />,
+      <GatesForm
+        project={project}
+        pending={false}
+        error={new Error('Forbidden: only an admin can change gate commands')}
+        onSave={() => {}}
+      />,
     );
     expect(html).toContain('role="alert"');
     expect(html).toContain('Forbidden: only an admin can change gate commands');
@@ -63,7 +77,11 @@ describe('buildGatesPatch', () => {
   });
 
   it('sends only the edited keys (max lines + protected paths)', () => {
-    const { patch, problems } = buildGatesPatch(DEFAULT_PROJECT_GATES, { ...base, maxLines: '600', protectedPaths: ' deploy/** \n\n' });
+    const { patch, problems } = buildGatesPatch(DEFAULT_PROJECT_GATES, {
+      ...base,
+      maxLines: '600',
+      protectedPaths: ' deploy/** \n\n',
+    });
     expect(problems).toEqual({});
     expect(patch).toEqual({ maxLines: 600, protectedPaths: ['deploy/**'] });
   });
@@ -86,7 +104,9 @@ describe('buildGatesPatch', () => {
   });
 
   it('steps and mode', () => {
-    expect(buildGatesPatch(DEFAULT_PROJECT_GATES, { ...base, mode: 'block', steps: ['pr-merge', 'push'] }).patch).toEqual({
+    expect(
+      buildGatesPatch(DEFAULT_PROJECT_GATES, { ...base, mode: 'block', steps: ['pr-merge', 'push'] }).patch,
+    ).toEqual({
       mode: 'block',
       steps: ['push', 'pr-merge'],
     });
@@ -97,16 +117,30 @@ describe('buildGatesPatch', () => {
   });
 
   it('review: sends the complete object when any part changed', () => {
-    const { patch } = buildGatesPatch(DEFAULT_PROJECT_GATES, { ...base, reviewEnabled: true, reviewFocus: 'security', reviewModel: 'opus' });
+    const { patch } = buildGatesPatch(DEFAULT_PROJECT_GATES, {
+      ...base,
+      reviewEnabled: true,
+      reviewFocus: 'security',
+      reviewModel: 'opus',
+    });
     expect(patch).toEqual({
       review: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'low', steps: ['pr-merge'] },
     });
   });
 
   it('review: Auto model is null and steps keep the canonical order', () => {
-    const cur = { ...DEFAULT_PROJECT_GATES, review: { ...DEFAULT_REVIEW_GATE, enabled: true, model: 'haiku' as const } };
+    const cur = {
+      ...DEFAULT_PROJECT_GATES,
+      review: { ...DEFAULT_REVIEW_GATE, enabled: true, model: 'haiku' as const },
+    };
     const { patch } = buildGatesPatch(cur, { ...gatesToForm(cur), reviewModel: '', reviewSteps: ['pr-merge', 'push'] });
-    expect(patch.review).toEqual({ enabled: true, focus: 'any', model: null, maxFindingsSeverity: 'low', steps: ['push', 'pr-merge'] });
+    expect(patch.review).toEqual({
+      enabled: true,
+      focus: 'any',
+      model: null,
+      maxFindingsSeverity: 'low',
+      steps: ['push', 'pr-merge'],
+    });
   });
 
   it('parseGlobs trims and drops blank lines', () => {

@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
 import type { ProjectMetrics } from '@awm/shared';
+import { useMemo, useState } from 'react';
 import { useTaskIndex } from '@/api/queries';
-import { METRICS_TOP_TASKS, sortByTotal, topN, type MetricsRange } from '@/lib/projects/metrics';
 import { SectionCard } from '@/components/common/SectionCard';
-import { Button } from '@/components/ui/Button';
 import { TaskStatusRow } from '@/components/metrics/TaskStatusRow';
+import { Button } from '@/components/ui/Button';
+import { METRICS_TOP_TASKS, type MetricsRange, sortByTotal, topN } from '@/lib/projects/metrics';
 
 /**
  * "Time in status" card: the tasks longest first (top 5, "Show all" lists every task of the response), each row
@@ -12,7 +12,14 @@ import { TaskStatusRow } from '@/components/metrics/TaskStatusRow';
  * (absent = title only).
  * `range` is accepted for the page's call signature but unused.
  */
-export function TimeInStatusCard({ projectId, data }: { projectId: string; range?: MetricsRange; data: ProjectMetrics }) {
+export function TimeInStatusCard({
+  projectId,
+  data,
+}: {
+  projectId: string;
+  range?: MetricsRange;
+  data: ProjectMetrics;
+}) {
   const [showAll, setShowAll] = useState(false);
   const index = useTaskIndex(projectId, true);
   const keys = useMemo(() => new Map((index.data?.tasks ?? []).map((t) => [t.id, t.key ?? null])), [index.data]);

@@ -7,7 +7,11 @@ const buttonsOf = (html: string) => [...html.matchAll(/<button[^>]*>/g)].map((m)
 describe('OptionButtons', () => {
   it('marks the selected option with aria-pressed and the purple border', () => {
     const html = renderToStaticMarkup(
-      <OptionButtons options={['Skip unmapped labels', 'Create the task']} selected="Create the task" onSelect={() => {}} />,
+      <OptionButtons
+        options={['Skip unmapped labels', 'Create the task']}
+        selected="Create the task"
+        onSelect={() => {}}
+      />,
     );
     const buttons = buttonsOf(html);
     expect(buttons).toHaveLength(2);

@@ -15,7 +15,13 @@ function Swatch({ className, dash }: { className?: string; dash?: string }) {
  * SVG on `currentColor`; the numbers are also in the `aria-label`. `compact` is the smaller variant (shorter, fewer
  * week labels) for the Overview.
  */
-export function CreatedVsCompletedChart({ buckets, compact = false }: { buckets: ThroughputWeek[]; compact?: boolean }) {
+export function CreatedVsCompletedChart({
+  buckets,
+  compact = false,
+}: {
+  buckets: ThroughputWeek[];
+  compact?: boolean;
+}) {
   const g = lineGeometry(buckets, { compact });
   const { width, height, pad } = g.size;
   const label = `Created vs completed tasks per week. Created: ${seriesText(buckets, (b) => b.created) || 'no data'}. Completed: ${seriesText(buckets, (b) => b.completed) || 'no data'}`;
@@ -30,10 +36,31 @@ export function CreatedVsCompletedChart({ buckets, compact = false }: { buckets:
             </text>
           </g>
         ))}
-        <polyline data-series="completed" points={g.completed} fill="none" className="text-green" stroke="currentColor" strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" />
-        <polyline data-series="created" points={g.created} fill="none" className="text-accent" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" />
-        {g.lastCompleted && <circle cx={g.lastCompleted.x} cy={g.lastCompleted.y} r={3.5} className="text-green" fill="currentColor" />}
-        {g.lastCreated && <circle cx={g.lastCreated.x} cy={g.lastCreated.y} r={3.5} className="text-accent" fill="currentColor" />}
+        <polyline
+          data-series="completed"
+          points={g.completed}
+          fill="none"
+          className="text-green"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeDasharray="5 4"
+          strokeLinejoin="round"
+        />
+        <polyline
+          data-series="created"
+          points={g.created}
+          fill="none"
+          className="text-accent"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        {g.lastCompleted && (
+          <circle cx={g.lastCompleted.x} cy={g.lastCompleted.y} r={3.5} className="text-green" fill="currentColor" />
+        )}
+        {g.lastCreated && (
+          <circle cx={g.lastCreated.x} cy={g.lastCreated.y} r={3.5} className="text-accent" fill="currentColor" />
+        )}
         {g.xLabels.map((l) => (
           <text key={l.x} x={l.x} y={height - 8} fontSize={10} textAnchor="middle" fill="currentColor">
             {l.text}

@@ -1,8 +1,8 @@
 import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
-import { TaskKey } from '@/components/tasks/TaskKey';
 import { TaskEditForm } from '@/components/task/TaskEditForm';
+import { TaskKey } from '@/components/tasks/TaskKey';
 
 /** Title and description, read-only; edited through the form that the top "Edit" button opens. */
 export function TaskHeading({ task, editing, onClose }: { task: TaskDetail; editing: boolean; onClose: () => void }) {

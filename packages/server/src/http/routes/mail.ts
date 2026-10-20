@@ -1,5 +1,5 @@
-import { type Context, Hono } from 'hono';
 import { MailDeliveriesQuery } from '@awm/shared';
+import { type Context, Hono } from 'hono';
 import { ConflictError, UpstreamError } from '../../errors.js';
 import type { MailConfig } from '../../mail/config.js';
 import type { MailDispatcher } from '../../mail/dispatcher.js';

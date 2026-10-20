@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { defaultNotificationSettings } from '@awm/shared';
 import type { MyNotificationSettings } from '@awm/shared';
+import { defaultNotificationSettings } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { GlobalNotificationCard } from './GlobalNotificationCard';
 
-const settings: MyNotificationSettings = { global: { kinds: {} }, defaults: defaultNotificationSettings(), projects: [] };
+const settings: MyNotificationSettings = {
+  global: { kinds: {} },
+  defaults: defaultNotificationSettings(),
+  projects: [],
+};
 
 describe('GlobalNotificationCard', () => {
   it('Everywhere title, grid, muted Web Push chip and Save / Reset in the footer', () => {

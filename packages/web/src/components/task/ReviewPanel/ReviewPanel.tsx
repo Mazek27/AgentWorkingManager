@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { type DodItem, openReviewSubtaskCount, type Project, RETURN_COMMENT_MAX } from '@awm/shared';
 import type { FormEvent } from 'react';
-import { openReviewSubtaskCount, RETURN_COMMENT_MAX, type DodItem, type Project } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
+import { useState } from 'react';
 import { useReturnTask, useUpdateTask } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MutationError } from '@/components/common/MutationError';
 import { GateCheckSection } from '@/components/task/GateCheckSection';
 import { Button } from '@/components/ui/Button';
@@ -16,7 +16,10 @@ export type ReviewDodItem = DodItem & { confirmed: boolean };
  * The Definition-of-Done items of an approval: the project's current list, ticked where the agent's check (recorded
  * when it set `in_review`) confirmed them. Empty while the project has no DoD (or is not loaded yet).
  */
-export function reviewDodItems(task: Pick<TaskDetail, 'dodCheck'>, project?: Pick<Project, 'definitionOfDone'>): ReviewDodItem[] {
+export function reviewDodItems(
+  task: Pick<TaskDetail, 'dodCheck'>,
+  project?: Pick<Project, 'definitionOfDone'>,
+): ReviewDodItem[] {
   const confirmed = new Set((task.dodCheck?.items ?? []).filter((i) => i.confirmed).map((i) => i.id));
   return (project?.definitionOfDone ?? []).map(({ id, text }) => ({ id, text, confirmed: confirmed.has(id) }));
 }
@@ -27,7 +30,15 @@ export function reviewDodItems(task: Pick<TaskDetail, 'dodCheck'>, project?: Pic
  * with a comment (`POST /api/tasks/:id/return`: `in_progress`, a note entry and a direct message to the agent).
  * Renders nothing for a task that is not in review. `onResolved` runs after either succeeded.
  */
-export function ReviewPanel({ task, project, onResolved }: { task: TaskDetail; project?: Project; onResolved?: () => void }) {
+export function ReviewPanel({
+  task,
+  project,
+  onResolved,
+}: {
+  task: TaskDetail;
+  project?: Project;
+  onResolved?: () => void;
+}) {
   const update = useUpdateTask();
   const sendBack = useReturnTask();
   const items = reviewDodItems(task, project);
@@ -40,12 +51,17 @@ export function ReviewPanel({ task, project, onResolved }: { task: TaskDetail; p
 
   const pending = update.isPending || sendBack.isPending;
   const ids = { id: task.id, projectId: task.projectId };
-  const toggle = (id: string, on: boolean) =>
-    setOverrides((cur) => new Map(cur).set(id, on));
+  const toggle = (id: string, on: boolean) => setOverrides((cur) => new Map(cur).set(id, on));
   const approve = () =>
     update.mutate(
       // Without a loaded DoD the server keeps the agent's confirmations.
-      { ...ids, patch: { status: 'done', ...(items.length > 0 ? { dodConfirmed: items.filter(isTicked).map((i) => i.id) } : {}) } },
+      {
+        ...ids,
+        patch: {
+          status: 'done',
+          ...(items.length > 0 ? { dodConfirmed: items.filter(isTicked).map((i) => i.id) } : {}),
+        },
+      },
       { onSuccess: () => onResolved?.() },
     );
   const submitReturn = (e: FormEvent) => {
@@ -57,14 +73,18 @@ export function ReviewPanel({ task, project, onResolved }: { task: TaskDetail; p
   const agent = task.assignedAgent?.name;
 
   return (
-    <Card as="section" aria-labelledby={`review-${task.id}`} className="flex flex-col gap-3 border-purple-border bg-purple-panel p-4">
+    <Card
+      as="section"
+      aria-labelledby={`review-${task.id}`}
+      className="flex flex-col gap-3 border-purple-border bg-purple-panel p-4"
+    >
       <div className="flex flex-col gap-1">
         <h2 id={`review-${task.id}`} className="text-base font-semibold text-purple-text">
           Waiting for your review
         </h2>
         <p className="text-sm text-fg-body">
-          {agent ? `${agent} finished this task.` : 'This task is finished.'} Approve it to mark it done, or send it back with
-          a comment{agent ? ` (${agent} gets it as a message)` : ''}.
+          {agent ? `${agent} finished this task.` : 'This task is finished.'} Approve it to mark it done, or send it
+          back with a comment{agent ? ` (${agent} gets it as a message)` : ''}.
         </p>
       </div>
       <GateCheckSection

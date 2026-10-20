@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Schedule } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import {
   canSubmitSchedule,
   describeCron,
@@ -64,9 +64,9 @@ describe('upcomingRuns', () => {
       '2026-10-19T07:00:00.000Z',
       '2026-10-26T08:00:00.000Z',
     ]);
-    expect(upcomingRuns({ ...schedule, nextRunAt: '2026-10-05T07:00:00.000Z' }, 1).map((d) => d.toISOString())).toEqual([
-      '2026-10-05T07:00:00.000Z',
-    ]);
+    expect(upcomingRuns({ ...schedule, nextRunAt: '2026-10-05T07:00:00.000Z' }, 1).map((d) => d.toISOString())).toEqual(
+      ['2026-10-05T07:00:00.000Z'],
+    );
     expect(upcomingRuns({ ...schedule, enabled: false, nextRunAt: null })).toEqual([]);
   });
 
@@ -91,8 +91,16 @@ describe('formatRunTime', () => {
 describe('schedule form mapping', () => {
   it('create input trims and omits empty optionals', () => {
     const s = { ...emptyScheduleForm('UTC'), name: ' Deps ', title: ' Update ', description: '  ' };
-    expect(toCreateScheduleInput(s)).toEqual({ name: 'Deps', cron: '0 9 * * 1', timezone: 'UTC', title: 'Update', enabled: true });
-    expect(toCreateScheduleInput({ ...s, template: 'chore', milestone: 'Q4', description: 'x', labels: ['ops'] })).toMatchObject({
+    expect(toCreateScheduleInput(s)).toEqual({
+      name: 'Deps',
+      cron: '0 9 * * 1',
+      timezone: 'UTC',
+      title: 'Update',
+      enabled: true,
+    });
+    expect(
+      toCreateScheduleInput({ ...s, template: 'chore', milestone: 'Q4', description: 'x', labels: ['ops'] }),
+    ).toMatchObject({
       template: 'chore',
       milestone: 'Q4',
       description: 'x',

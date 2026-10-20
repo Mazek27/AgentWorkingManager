@@ -12,15 +12,13 @@ export function TaskCardFooter({ task, now, board = false }: { task: CardTask; n
           <AgentDot agent={agent} now={now} />
           <span className="truncate">{agent.name}</span>
         </span>
+      ) : board ? (
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="size-2 rounded-full bg-dot-idle" />
+          unassigned
+        </span>
       ) : (
-        board ? (
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2 rounded-full bg-dot-idle" />
-            unassigned
-          </span>
-        ) : (
-          <span>Unassigned</span>
-        )
+        <span>Unassigned</span>
       )}
       <RelativeTime iso={task.updatedAt} now={now} className="shrink-0" />
     </div>

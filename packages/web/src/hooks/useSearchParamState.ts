@@ -2,7 +2,12 @@ import { useCallback } from 'react';
 import { useSearchParams } from 'react-router';
 
 /** The search params after setting `key` to `value`: removed when `value` is the default, else set. Pure. */
-export function withSearchParam(params: URLSearchParams, key: string, value: string, defaultValue: string): URLSearchParams {
+export function withSearchParam(
+  params: URLSearchParams,
+  key: string,
+  value: string,
+  defaultValue: string,
+): URLSearchParams {
   const next = new URLSearchParams(params);
   if (value === defaultValue) next.delete(key);
   else next.set(key, value);

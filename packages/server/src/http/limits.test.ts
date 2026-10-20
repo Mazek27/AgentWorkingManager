@@ -1,11 +1,11 @@
 import type { AddressInfo } from 'node:net';
-import { serve, type ServerType } from '@hono/node-server';
+import { AWM_PROTOCOL_VERSION } from '@awm/shared';
+import { type ServerType, serve } from '@hono/node-server';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -13,14 +13,14 @@ import { createMcpHandler } from '../mcp/index.js';
 import { startServer } from '../server.js';
 import { createServices, type Services } from '../services/index.js';
 import {
-  DEFAULT_LIMITS,
-  type LimitsConfig,
-  MAX_RATE_KEYS,
   createRateLimiter,
+  DEFAULT_LIMITS,
   importBodyMax,
   isImportRequest,
+  type LimitsConfig,
   limitsLogLine,
   loadLimits,
+  MAX_RATE_KEYS,
 } from './limits.js';
 
 let cleanup: Array<() => void | Promise<void>> = [];
@@ -107,7 +107,13 @@ describe('loadLimits', () => {
 
   it('reads valid values and accepts 0 to disable', () => {
     expect(
-      loadLimits({ AWM_MAX_BODY_BYTES: '0', AWM_IMPORT_MAX_BYTES: '0', AWM_RATE_LIMIT: '0', AWM_RATE_WINDOW_MS: '1000', AWM_RATE_LIMIT_LOOPBACK: '1' }),
+      loadLimits({
+        AWM_MAX_BODY_BYTES: '0',
+        AWM_IMPORT_MAX_BYTES: '0',
+        AWM_RATE_LIMIT: '0',
+        AWM_RATE_WINDOW_MS: '1000',
+        AWM_RATE_LIMIT_LOOPBACK: '1',
+      }),
     ).toEqual({
       maxBodyBytes: 0,
       importMaxBytes: 0,
@@ -137,9 +143,15 @@ describe('loadLimits', () => {
     expect(limitsLogLine(DEFAULT_LIMITS)).toBe(
       'limits: body <= 1048576 bytes (import <= 10485760 bytes), 600 requests / 60 s per IP for /api and /mcp each (loopback exempt)',
     );
-    expect(limitsLogLine({ ...DEFAULT_LIMITS, maxBodyBytes: 0, rateLimit: 0 })).toBe('limits: body unlimited, rate unlimited');
-    expect(limitsLogLine({ ...DEFAULT_LIMITS, importMaxBytes: 0, rateLimit: 0 })).toBe('limits: body <= 1048576 bytes (import unlimited), rate unlimited');
-    expect(limitsLogLine({ ...DEFAULT_LIMITS, importMaxBytes: 1000, rateLimit: 0 })).toBe('limits: body <= 1048576 bytes, rate unlimited');
+    expect(limitsLogLine({ ...DEFAULT_LIMITS, maxBodyBytes: 0, rateLimit: 0 })).toBe(
+      'limits: body unlimited, rate unlimited',
+    );
+    expect(limitsLogLine({ ...DEFAULT_LIMITS, importMaxBytes: 0, rateLimit: 0 })).toBe(
+      'limits: body <= 1048576 bytes (import unlimited), rate unlimited',
+    );
+    expect(limitsLogLine({ ...DEFAULT_LIMITS, importMaxBytes: 1000, rateLimit: 0 })).toBe(
+      'limits: body <= 1048576 bytes, rate unlimited',
+    );
   });
 
   it('importBodyMax: the larger cap for the import path, 0 when either is off', () => {
@@ -156,9 +168,9 @@ describe('loadLimits', () => {
 
   it('startServer rejects an invalid env value before opening the database', async () => {
     vi.stubEnv('AWM_RATE_LIMIT', 'abc');
-    await expect(startServer({ dbPath: ':memory:', port: 0, quiet: true, handleSignals: false, webhooks: false })).rejects.toThrow(
-      'Invalid AWM_RATE_LIMIT="abc"',
-    );
+    await expect(
+      startServer({ dbPath: ':memory:', port: 0, quiet: true, handleSignals: false, webhooks: false }),
+    ).rejects.toThrow('Invalid AWM_RATE_LIMIT="abc"');
   });
 });
 
@@ -222,7 +234,11 @@ describe('rate limit (REST)', () => {
   it('sends RateLimit-* headers that decrease, also on errors', async () => {
     const { app, clock } = makeApp({ rateLimit: 5, rateWindowMs: 60_000 });
     const a = await app.request('/api/projects');
-    expect([a.headers.get('ratelimit-limit'), a.headers.get('ratelimit-remaining'), a.headers.get('ratelimit-reset')]).toEqual(['5', '4', '60']);
+    expect([
+      a.headers.get('ratelimit-limit'),
+      a.headers.get('ratelimit-remaining'),
+      a.headers.get('ratelimit-reset'),
+    ]).toEqual(['5', '4', '60']);
     clock.t += 30_000;
     const b = await app.request('/api/tasks/nope');
     expect(b.status).toBe(404);
@@ -248,7 +264,11 @@ describe('rate limit (REST)', () => {
     const res = await app.request('/mcp');
     expect(res.status).toBe(429);
     expect(res.headers.get('retry-after')).toBe('60');
-    expect(await res.json()).toEqual({ jsonrpc: '2.0', error: { code: -32000, message: 'Rate limit exceeded; retry in 60s.' }, id: null });
+    expect(await res.json()).toEqual({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: 'Rate limit exceeded; retry in 60s.' },
+      id: null,
+    });
     expect((await app.request('/api/projects')).status).toBe(200);
     expect((await app.request('/api/projects')).status).toBe(200);
     expect((await app.request('/api/projects')).status).toBe(429);
@@ -292,7 +312,15 @@ describe('rate limit (REST)', () => {
     const { app } = makeApp({ rateLimit: 1 });
     for (let i = 0; i < 3; i++) {
       expect((await app.request('/api/projects', { headers: { host: 'evil.example:4000' } })).status).toBe(403);
-      expect((await app.request('/api/projects', { method: 'POST', headers: { ...json, origin: 'http://evil.example' }, body: '{}' })).status).toBe(403);
+      expect(
+        (
+          await app.request('/api/projects', {
+            method: 'POST',
+            headers: { ...json, origin: 'http://evil.example' },
+            body: '{}',
+          })
+        ).status,
+      ).toBe(403);
     }
     expect((await app.request('/api/projects')).status).toBe(200);
   });
@@ -309,7 +337,13 @@ describe('rate limit (REST)', () => {
   it('keeps the client map bounded', async () => {
     let n = 0;
     const clock = { t: 0 };
-    const limiter = createRateLimiter({ limit: 5, windowMs: 60_000, group: 'api', now: () => clock.t, ipOf: () => `10.0.${n >> 8}.${n & 255}` });
+    const limiter = createRateLimiter({
+      limit: 5,
+      windowMs: 60_000,
+      group: 'api',
+      now: () => clock.t,
+      ipOf: () => `10.0.${n >> 8}.${n & 255}`,
+    });
     const app = new Hono();
     app.use('*', limiter);
     app.get('/x', (c) => c.text('ok'));
@@ -331,11 +365,18 @@ describe('limits on /mcp', () => {
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: 'register_agent', arguments: { name: 'a', project: 'big', rootPath: 'x'.repeat(2000), protocolVersion: AWM_PROTOCOL_VERSION } },
+      params: {
+        name: 'register_agent',
+        arguments: { name: 'a', project: 'big', rootPath: 'x'.repeat(2000), protocolVersion: AWM_PROTOCOL_VERSION },
+      },
     };
     const res = await app.request('/mcp', { method: 'POST', headers: mcpHeaders, body: JSON.stringify(call) });
     expect(res.status).toBe(413);
-    expect(await res.json()).toEqual({ jsonrpc: '2.0', error: { code: -32000, message: 'Payload too large (max 1000 bytes).' }, id: null });
+    expect(await res.json()).toEqual({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: 'Payload too large (max 1000 bytes).' },
+      id: null,
+    });
     expect(services.projects.list()).toHaveLength(0);
   });
 
@@ -356,7 +397,10 @@ describe('limits over a real socket', () => {
     let app: Hono | undefined;
     let server: ServerType | undefined;
     const port = await new Promise<number>((resolve) => {
-      server = serve({ fetch: (req, env) => app!.fetch(req, env), port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) => resolve(info.port));
+      server = serve(
+        { fetch: (req, env) => app!.fetch(req, env), port: 0, hostname: '127.0.0.1' },
+        (info: AddressInfo) => resolve(info.port),
+      );
     });
     app = createApp({
       services,
@@ -382,13 +426,24 @@ describe('limits over a real socket', () => {
     cleanup.push(() => client.close());
     const reg = (await client.callTool({
       name: 'register_agent',
-      arguments: { name: 'limits-agent', project: 'limits', rootPath: '/tmp/limits', protocolVersion: AWM_PROTOCOL_VERSION },
+      arguments: {
+        name: 'limits-agent',
+        project: 'limits',
+        rootPath: '/tmp/limits',
+        protocolVersion: AWM_PROTOCOL_VERSION,
+      },
     })) as CallToolResult;
     expect(reg.isError).toBeFalsy();
     const { agentId, projectId } = reg.structuredContent as { agentId: string; projectId: string };
     const created = (await client.callTool({
       name: 'create_task',
-      arguments: { projectId, agentId, title: 'T', description: 'd'.repeat(10_000), subtasks: Array.from({ length: 50 }, (_, i) => `s${i}`) },
+      arguments: {
+        projectId,
+        agentId,
+        title: 'T',
+        description: 'd'.repeat(10_000),
+        subtasks: Array.from({ length: 50 }, (_, i) => `s${i}`),
+      },
     })) as CallToolResult;
     expect(created.isError).toBeFalsy();
     expect(services.projects.list().map((p) => p.name)).toEqual(['limits']);
@@ -399,7 +454,11 @@ describe('limits over a real socket', () => {
     const a = await fetch(`${url}/api/projects`);
     expect(a.status).toBe(200);
     expect(a.headers.get('ratelimit-remaining')).toBe('4');
-    const b = await fetch(`${url}/api/projects`, { method: 'POST', headers: json, body: JSON.stringify({ name: 'p' }) });
+    const b = await fetch(`${url}/api/projects`, {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({ name: 'p' }),
+    });
     expect(b.status).toBe(201);
     expect([b.headers.get('ratelimit-limit'), b.headers.get('ratelimit-remaining')]).toEqual(['5', '3']);
     const m = await fetch(`${url}/mcp`);
@@ -413,11 +472,18 @@ describe('limits over a real socket', () => {
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: 'register_agent', arguments: { name: 'a', project: 'big', rootPath: 'x'.repeat(5000), protocolVersion: AWM_PROTOCOL_VERSION } },
+      params: {
+        name: 'register_agent',
+        arguments: { name: 'a', project: 'big', rootPath: 'x'.repeat(5000), protocolVersion: AWM_PROTOCOL_VERSION },
+      },
     };
     const res = await fetch(`${url}/mcp`, streamInit(JSON.stringify(call), mcpHeaders));
     expect(res.status).toBe(413);
-    expect(await res.json()).toEqual({ jsonrpc: '2.0', error: { code: -32000, message: 'Payload too large (max 1000 bytes).' }, id: null });
+    expect(await res.json()).toEqual({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: 'Payload too large (max 1000 bytes).' },
+      id: null,
+    });
     expect(services.projects.list()).toHaveLength(0);
   });
 
@@ -436,9 +502,19 @@ describe('limits over a real socket', () => {
     let app: Hono | undefined;
     let server: ServerType | undefined;
     const port = await new Promise<number>((resolve) => {
-      server = serve({ fetch: (req, env) => app!.fetch(req, env), port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) => resolve(info.port));
+      server = serve(
+        { fetch: (req, env) => app!.fetch(req, env), port: 0, hostname: '127.0.0.1' },
+        (info: AddressInfo) => resolve(info.port),
+      );
     });
-    app = createApp({ services, bus: new EventBus(), mcp, port, staticDir: '/nonexistent-awm-static-dir', limits: { ...DEFAULT_LIMITS, rateLimit: 1 } });
+    app = createApp({
+      services,
+      bus: new EventBus(),
+      mcp,
+      port,
+      staticDir: '/nonexistent-awm-static-dir',
+      limits: { ...DEFAULT_LIMITS, rateLimit: 1 },
+    });
     cleanup.push(async () => {
       await mcp.close();
       await new Promise<void>((resolve) => server!.close(() => resolve()));

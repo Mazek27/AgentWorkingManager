@@ -5,17 +5,20 @@ import { resetLogger } from '../log.js';
 import { captureLogs } from '../testing/log-capture.js';
 
 afterEach(() => resetLogger());
+
 import { DEFAULT_AGENT_CLEANUP, DEFAULT_PROJECT_GATES } from '@awm/shared';
-import { openDb, schema, type Db } from './index.js';
-import { runMigrations, unknownMigrations } from './migrate.js';
-import { MIGRATIONS } from './migrations.js';
 import { EventBus } from '../events.js';
 import { createServices } from '../services/index.js';
+import { type Db, openDb, schema } from './index.js';
+import { runMigrations, unknownMigrations } from './migrate.js';
+import { MIGRATIONS } from './migrations.js';
 
 describe('openDb / migrations', () => {
   it('0041_subtask_model adds a nullable subtasks.model column', () => {
     const { sqlite } = openDb(':memory:');
-    const col = (sqlite.pragma('table_info(subtasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'model');
+    const col = (sqlite.pragma('table_info(subtasks)') as { name: string; notnull: number }[]).find(
+      (c) => c.name === 'model',
+    );
     expect(col).toMatchObject({ name: 'model', notnull: 0 });
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0041_subtask_model')).toBeTruthy();
   });
@@ -34,8 +37,14 @@ describe('openDb / migrations', () => {
     sqlite
       .prepare('INSERT INTO task_criteria (id, task_id, text, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('c1', 't1', 'export works offline', ts, ts);
-    expect(sqlite.prepare('SELECT done, position FROM task_criteria WHERE id = ?').get('c1')).toEqual({ done: 0, position: 0 });
-    const idx = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_criteria'").pluck().all();
+    expect(sqlite.prepare('SELECT done, position FROM task_criteria WHERE id = ?').get('c1')).toEqual({
+      done: 0,
+      position: 0,
+    });
+    const idx = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_criteria'")
+      .pluck()
+      .all();
     expect(idx).toContain('task_criteria_task_idx');
     sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t1');
     expect(sqlite.prepare('SELECT COUNT(*) FROM task_criteria').pluck().get()).toBe(0);
@@ -44,11 +53,18 @@ describe('openDb / migrations', () => {
   it('0062_template_task_fields adds task_templates.task_description / criteria / priority / estimate to a DB with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0062'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0062'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        'INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
       .run('old', 'p', 'Bug', '["Fix"]', ts, ts);
 
     const upTo0062 = MIGRATIONS.filter((m) => m.id < '0063');
@@ -60,11 +76,15 @@ describe('openDb / migrations', () => {
       expect(cols.find((c) => c.name === name)).toBeTruthy();
     }
     const blank = { task_description: null, criteria: '[]', priority: null, estimate: null };
-    const read = sqlite.prepare('SELECT task_description, criteria, priority, estimate FROM task_templates WHERE id = ?');
+    const read = sqlite.prepare(
+      'SELECT task_description, criteria, priority, estimate FROM task_templates WHERE id = ?',
+    );
     expect(read.get('old')).toEqual(blank);
     // An insert that leaves the new columns out (an old server) reads as not set.
     sqlite
-      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
       .run('new', 'p', 'Feature', '["Build"]', ts, ts);
     expect(read.get('new')).toEqual(blank);
   });
@@ -72,9 +92,14 @@ describe('openDb / migrations', () => {
   it('0063_template_steps adds a nullable task_templates.steps to a DB with data; old-server inserts leave it NULL; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0063'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0063'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const insertOld = sqlite.prepare(
       'INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
     );
@@ -84,7 +109,9 @@ describe('openDb / migrations', () => {
     expect(runMigrations(sqlite, upTo0063)).toEqual(['0063_template_steps']);
     expect(runMigrations(sqlite, upTo0063)).toEqual([]);
 
-    const col = (sqlite.pragma('table_info(task_templates)') as { name: string; notnull: number }[]).find((c) => c.name === 'steps');
+    const col = (sqlite.pragma('table_info(task_templates)') as { name: string; notnull: number }[]).find(
+      (c) => c.name === 'steps',
+    );
     expect(col).toMatchObject({ name: 'steps', notnull: 0 });
     const read = sqlite.prepare('SELECT subtasks, steps FROM task_templates WHERE id = ?');
     expect(read.get('old')).toEqual({ subtasks: '["Fix"]', steps: null });
@@ -96,11 +123,18 @@ describe('openDb / migrations', () => {
   it('0067_decision_votes adds decision_votes (one vote per voter, CHECKs, cascade with the decision) to a DB with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0067'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0067'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO decisions (id, project_id, number, title, decision, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        'INSERT INTO decisions (id, project_id, number, title, decision, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('d1', 'p', 1, 'One', 'do one', 'proposed', ts, ts);
 
     const upTo0067 = MIGRATIONS.filter((m) => m.id < '0068');
@@ -126,9 +160,14 @@ describe('openDb / migrations', () => {
   it('0064_template_steps_backfill derives steps from subtasks where NULL / invalid / diverging; leaves consistent rows; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0064'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0064'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const insert = sqlite.prepare(
       'INSERT INTO task_templates (id, project_id, name, subtasks, steps, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
@@ -184,7 +223,8 @@ describe('openDb / migrations', () => {
 
   describe('0070_template_drop_subtasks', () => {
     const ts = '2026-01-01T00:00:00.000Z';
-    const KEPT = 'id, project_id, name, description, created_at, updated_at, label_ids, task_description, criteria, priority, estimate';
+    const KEPT =
+      'id, project_id, name, description, created_at, updated_at, label_ids, task_description, criteria, priority, estimate';
     const upTo0070 = MIGRATIONS.filter((m) => m.id < '0071');
     const drop = MIGRATIONS.find((m) => m.id === '0070_template_drop_subtasks')!;
 
@@ -192,8 +232,13 @@ describe('openDb / migrations', () => {
     function seedAt0063() {
       const sqlite = new Database(':memory:');
       sqlite.pragma('foreign_keys = ON');
-      runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0064'));
-      sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+      runMigrations(
+        sqlite,
+        MIGRATIONS.filter((m) => m.id < '0064'),
+      );
+      sqlite
+        .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+        .run('p', 'demo', ts, ts);
       const insert = sqlite.prepare(
         `INSERT INTO task_templates (id, project_id, name, description, subtasks, steps, created_at, updated_at, label_ids,
            task_description, criteria, priority, estimate) VALUES (?, 'p', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -202,11 +247,37 @@ describe('openDb / migrations', () => {
       insert.run('null', 'Bug', null, '["Fix","Test"]', null, ts, ts, '[]', null, '[]', null, null);
       // Every column set, steps consistent with subtasks (kept byte for byte).
       const rich = '[{"model":"haiku","title":"A","estimate":null},{"title":"B","estimate":"M","model":null}]';
-      insert.run('rich', 'Feature', 'desc', '["A","B"]', rich, ts, '2026-02-02T00:00:00.000Z', '["l1"]', '## Do', '["c1"]', 'p1', '"M"');
+      insert.run(
+        'rich',
+        'Feature',
+        'desc',
+        '["A","B"]',
+        rich,
+        ts,
+        '2026-02-02T00:00:00.000Z',
+        '["l1"]',
+        '## Do',
+        '["c1"]',
+        'p1',
+        '"M"',
+      );
       // subtasks unusable and steps NULL: nothing to derive from.
       insert.run('broken', 'Broken', null, '{not json', null, ts, ts, '[]', null, '[]', null, null);
       // A template a schedule points at (ON DELETE SET NULL must not fire on the rebuild).
-      insert.run('sched', 'Weekly', null, '["Run"]', '[{"title":"Run","estimate":5,"model":"sonnet"}]', ts, ts, '[]', null, '[]', null, null);
+      insert.run(
+        'sched',
+        'Weekly',
+        null,
+        '["Run"]',
+        '[{"title":"Run","estimate":5,"model":"sonnet"}]',
+        ts,
+        ts,
+        '[]',
+        null,
+        '[]',
+        null,
+        null,
+      );
       sqlite
         .prepare(
           "INSERT INTO schedules (id, project_id, name, cron, title, template_id, created_at, updated_at) VALUES ('s', 'p', 'weekly', '0 9 * * 1', 'Weekly', 'sched', ?, ?)",
@@ -220,7 +291,12 @@ describe('openDb / migrations', () => {
 
     it('rebuilds task_templates without subtasks and with steps NOT NULL; keeps rows, the unique index and schedule FKs; idempotent', () => {
       const sqlite = seedAt0063();
-      expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0065'))).toEqual(['0064_template_steps_backfill']);
+      expect(
+        runMigrations(
+          sqlite,
+          MIGRATIONS.filter((m) => m.id < '0065'),
+        ),
+      ).toEqual(['0064_template_steps_backfill']);
       // An old colour's insert after 0064 (steps NULL again): 0070 derives it too.
       sqlite
         .prepare(
@@ -231,9 +307,20 @@ describe('openDb / migrations', () => {
       const richSteps = sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'rich'").pluck().get();
       const schedSteps = sqlite.prepare("SELECT steps FROM task_templates WHERE id = 'sched'").pluck().get();
 
-      expect(runMigrations(sqlite, upTo0070)).toEqual(['0065_sprint_capacity', '0066_worker_run_exit_code', '0067_decision_votes', '0068_question_kind', '0069_commit_meta', '0070_template_drop_subtasks']);
+      expect(runMigrations(sqlite, upTo0070)).toEqual([
+        '0065_sprint_capacity',
+        '0066_worker_run_exit_code',
+        '0067_decision_votes',
+        '0068_question_kind',
+        '0069_commit_meta',
+        '0070_template_drop_subtasks',
+      ]);
 
-      const cols = sqlite.pragma('table_info(task_templates)') as { name: string; notnull: number; dflt_value: unknown }[];
+      const cols = sqlite.pragma('table_info(task_templates)') as {
+        name: string;
+        notnull: number;
+        dflt_value: unknown;
+      }[];
       expect(cols.map((c) => c.name)).toEqual([...KEPT.split(', '), 'steps']);
       expect(cols.find((c) => c.name === 'steps')).toMatchObject({ notnull: 1, dflt_value: "'[]'" });
       expect(sqlite.pragma('foreign_key_list(task_templates)')).toMatchObject([
@@ -256,7 +343,12 @@ describe('openDb / migrations', () => {
       expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
 
       // The unique index is back and still case-insensitive (column collation).
-      const idx = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_templates' AND sql IS NOT NULL").pluck().all();
+      const idx = sqlite
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_templates' AND sql IS NOT NULL",
+        )
+        .pluck()
+        .all();
       expect(idx).toEqual(['task_templates_project_name_uq']);
       const insertNew = sqlite.prepare(
         "INSERT INTO task_templates (id, project_id, name, created_at, updated_at) VALUES (?, 'p', ?, ?, ?)",
@@ -270,11 +362,16 @@ describe('openDb / migrations', () => {
       expect(sqlite.prepare("SELECT template_id FROM schedules WHERE id = 's'").pluck().get()).toBeNull();
 
       // Rerun: the runner skips it, and the step itself leaves the schema and rows as they are.
-      const schemaSql = sqlite.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name").pluck().all();
+      const schemaSql = sqlite
+        .prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name")
+        .pluck()
+        .all();
       const rows = sqlite.prepare('SELECT * FROM task_templates ORDER BY id').all();
       expect(runMigrations(sqlite, upTo0070)).toEqual([]);
       drop.run!(sqlite);
-      expect(sqlite.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name").pluck().all()).toEqual(schemaSql);
+      expect(
+        sqlite.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'task_templates' ORDER BY name").pluck().all(),
+      ).toEqual(schemaSql);
       expect(sqlite.prepare('SELECT * FROM task_templates ORDER BY id').all()).toEqual(rows);
       sqlite.prepare("DELETE FROM projects WHERE id = 'p'").run();
       expect(sqlite.prepare('SELECT COUNT(*) FROM task_templates').pluck().get()).toBe(0);
@@ -283,8 +380,17 @@ describe('openDb / migrations', () => {
     it('is safe on a DB that never ran 0064: derives the missing steps itself', () => {
       const sqlite = seedAt0063();
       const without0064 = upTo0070.filter((m) => m.id !== '0064_template_steps_backfill');
-      expect(runMigrations(sqlite, without0064)).toEqual(['0065_sprint_capacity', '0066_worker_run_exit_code', '0067_decision_votes', '0068_question_kind', '0069_commit_meta', '0070_template_drop_subtasks']);
-      expect((sqlite.pragma('table_info(task_templates)') as { name: string }[]).some((c) => c.name === 'subtasks')).toBe(false);
+      expect(runMigrations(sqlite, without0064)).toEqual([
+        '0065_sprint_capacity',
+        '0066_worker_run_exit_code',
+        '0067_decision_votes',
+        '0068_question_kind',
+        '0069_commit_meta',
+        '0070_template_drop_subtasks',
+      ]);
+      expect(
+        (sqlite.pragma('table_info(task_templates)') as { name: string }[]).some((c) => c.name === 'subtasks'),
+      ).toBe(false);
       expect(steps(sqlite, 'null')).toEqual([
         { title: 'Fix', estimate: null, model: null },
         { title: 'Test', estimate: null, model: null },
@@ -301,7 +407,14 @@ describe('openDb / migrations', () => {
     const ts = '2026-01-01T00:00:00.000Z';
     db.insert(schema.projects).values({ id: 'p', name: 'demo', createdAt: ts, updatedAt: ts }).run();
     db.insert(schema.taskTemplates)
-      .values({ id: 'a', projectId: 'p', name: 'Bare', steps: [{ title: 'x', estimate: null, model: null }], createdAt: ts, updatedAt: ts })
+      .values({
+        id: 'a',
+        projectId: 'p',
+        name: 'Bare',
+        steps: [{ title: 'x', estimate: null, model: null }],
+        createdAt: ts,
+        updatedAt: ts,
+      })
       .run();
     db.insert(schema.taskTemplates)
       .values({
@@ -318,7 +431,12 @@ describe('openDb / migrations', () => {
       })
       .run();
     const rows = db.select().from(schema.taskTemplates).all();
-    expect(rows.find((r) => r.id === 'a')).toMatchObject({ taskDescription: null, criteria: [], priority: null, estimate: null });
+    expect(rows.find((r) => r.id === 'a')).toMatchObject({
+      taskDescription: null,
+      criteria: [],
+      priority: null,
+      estimate: null,
+    });
     expect(rows.find((r) => r.id === 'b')).toMatchObject({
       taskDescription: '## Steps',
       criteria: ['works offline'],
@@ -331,9 +449,14 @@ describe('openDb / migrations', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
     const mine = MIGRATIONS.find((m) => m.id.endsWith('_agent_pause_stop'))!;
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m !== mine),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
       .run('a', 'alice', 'p', ts, ts);
@@ -360,30 +483,39 @@ describe('openDb / migrations', () => {
   it('0044_task_due_date adds a nullable tasks.due_date column and a partial index to a DB with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0044'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0044'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
 
     const upTo0044 = MIGRATIONS.filter((m) => m.id < '0045');
     expect(runMigrations(sqlite, upTo0044)).toEqual(['0044_task_due_date']);
     expect(runMigrations(sqlite, upTo0044)).toEqual([]);
-    const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'due_date');
+    const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find(
+      (c) => c.name === 'due_date',
+    );
     expect(col).toMatchObject({ name: 'due_date', notnull: 0 });
     expect(sqlite.prepare('SELECT due_date FROM tasks WHERE id = ?').get('t0')).toEqual({ due_date: null });
-    const idx = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'tasks_project_due_idx'").pluck().get();
+    const idx = sqlite
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'tasks_project_due_idx'")
+      .pluck()
+      .get();
     expect(idx).toMatch(/WHERE due_date IS NOT NULL/);
     sqlite.close();
   });
 
   it('creates all tables, enables foreign keys and is idempotent', () => {
     const { sqlite } = openDb(':memory:');
-    const tables = sqlite
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
-      .pluck()
-      .all();
+    const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").pluck().all();
     expect(tables).toEqual(
       expect.arrayContaining([
         '_migrations',
@@ -466,20 +598,32 @@ describe('migration 0046_task_relations', () => {
   it('adds task_relations to a DB at 0045 with its checks, and cascades on task delete; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0046'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0046'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
-    const addTask = sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    const addTask = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    );
     addTask.run('a', 'p', 'A', ts, ts);
     addTask.run('b', 'p', 'B', ts, ts);
     addTask.run('c', 'p', 'C', ts, ts);
 
     const upTo0046 = MIGRATIONS.filter((m) => m.id < '0047');
     expect(runMigrations(sqlite, upTo0046)).toEqual(['0046_task_relations']);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_relations'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_relations'")
+      .pluck()
+      .all();
     expect(indexes).toContain('task_relations_related_idx');
 
-    const addRelation = sqlite.prepare('INSERT INTO task_relations (task_id, related_task_id, kind, created_at) VALUES (?, ?, ?, ?)');
+    const addRelation = sqlite.prepare(
+      'INSERT INTO task_relations (task_id, related_task_id, kind, created_at) VALUES (?, ?, ?, ?)',
+    );
     addRelation.run('a', 'b', 'relates', ts);
     addRelation.run('c', 'a', 'duplicates', ts);
     expect(() => addRelation.run('a', 'b', 'duplicates', ts)).toThrow(/UNIQUE|PRIMARY/);
@@ -500,13 +644,18 @@ describe('migration <n>_sprints', () => {
     const sprintsId = MIGRATIONS.find((m) => m.id.endsWith('_sprints'))!.id;
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < sprintsId));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < sprintsId),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
     addProject.run('p', 'demo', ts, ts);
     addProject.run('q', 'other', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
 
     const upToSprints = MIGRATIONS.filter((m) => m.id <= sprintsId);
@@ -547,10 +696,15 @@ describe('migration <n>_sprints', () => {
     expect(() => add.run('s7', 'nope', 'x', '2026-01-01', '2026-01-14', 'planned', ts, ts)).toThrow(/FOREIGN KEY/);
 
     sqlite.prepare('UPDATE tasks SET sprint_id = ? WHERE id = ?').run('s5', 't0');
-    expect(() => sqlite.prepare('UPDATE tasks SET sprint_id = ? WHERE id = ?').run('nope', 't0')).toThrow(/FOREIGN KEY/);
+    expect(() => sqlite.prepare('UPDATE tasks SET sprint_id = ? WHERE id = ?').run('nope', 't0')).toThrow(
+      /FOREIGN KEY/,
+    );
     sqlite.prepare('DELETE FROM sprints WHERE id = ?').run('s5');
     expect(sqlite.prepare('SELECT sprint_id FROM tasks WHERE id = ?').pluck().get('t0')).toBeNull();
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'")
+      .pluck()
+      .all();
     expect(indexes).toContain('tasks_project_sprint_idx');
     sqlite.prepare('DELETE FROM projects WHERE id = ?').run('q');
     expect(sqlite.prepare('SELECT id FROM sprints WHERE project_id = ?').pluck().all('q')).toEqual([]);
@@ -573,9 +727,21 @@ describe('migration <n>_sprints', () => {
       toSprintId: null,
     };
     db.insert(schema.sprints)
-      .values({ id: 's', projectId: 'p', name: 'S1', startDate: '2026-01-01', endDate: '2026-01-14', state: 'completed', completedStats, createdAt: ts, updatedAt: ts })
+      .values({
+        id: 's',
+        projectId: 'p',
+        name: 'S1',
+        startDate: '2026-01-01',
+        endDate: '2026-01-14',
+        state: 'completed',
+        completedStats,
+        createdAt: ts,
+        updatedAt: ts,
+      })
       .run();
-    db.insert(schema.tasks).values({ id: 't', projectId: 'p', title: 'T', createdAt: ts, updatedAt: ts, sprintId: 's' }).run();
+    db.insert(schema.tasks)
+      .values({ id: 't', projectId: 'p', title: 'T', createdAt: ts, updatedAt: ts, sprintId: 's' })
+      .run();
     expect(db.select().from(schema.sprints).get()).toMatchObject({ state: 'completed', goal: null, completedStats });
     expect(db.select({ sprintId: schema.tasks.sprintId }).from(schema.tasks).get()).toEqual({ sprintId: 's' });
   });
@@ -587,9 +753,14 @@ describe('migration <n>_user_email_mail', () => {
     const mine = MIGRATIONS.find((m) => m.id.endsWith('_user_email_mail'))!;
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < mine.id));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < mine.id),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare("INSERT INTO users (id, name, token_hash, role, created_at) VALUES ('u', 'karol', 'h', 'member', ?)").run(ts);
+    sqlite
+      .prepare("INSERT INTO users (id, name, token_hash, role, created_at) VALUES ('u', 'karol', 'h', 'member', ?)")
+      .run(ts);
 
     const upTo = MIGRATIONS.filter((m) => m.id <= mine.id);
     expect(runMigrations(sqlite, upTo)).toEqual([mine.id]);
@@ -618,7 +789,10 @@ describe('migration <n>_user_email_mail', () => {
       'created_at',
       'sent_at',
     ]);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'mail_deliveries'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'mail_deliveries'")
+      .pluck()
+      .all();
     expect(indexes).toEqual(expect.arrayContaining(['mail_deliveries_due_idx', 'mail_deliveries_user_idx']));
 
     const add = sqlite.prepare(
@@ -640,17 +814,44 @@ describe('migration <n>_user_email_mail', () => {
   it('round-trips users.email and a mail delivery through the drizzle schema (payload as JSON)', () => {
     const { db } = openDb(':memory:');
     const ts = '2026-01-01T00:00:00.000Z';
-    db.insert(schema.users).values({ id: 'u', name: 'karol', tokenHash: 'h', role: 'member', createdAt: ts, email: 'k@example.com' }).run();
+    db.insert(schema.users)
+      .values({ id: 'u', name: 'karol', tokenHash: 'h', role: 'member', createdAt: ts, email: 'k@example.com' })
+      .run();
     db.insert(schema.users).values({ id: 'v', name: 'other', tokenHash: 'h2', role: 'member', createdAt: ts }).run();
-    expect(db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users).orderBy(schema.users.id).all()).toEqual([
+    expect(
+      db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users).orderBy(schema.users.id).all(),
+    ).toEqual([
       { id: 'u', email: 'k@example.com' },
       { id: 'v', email: null },
     ]);
-    const payload = { title: 'Task done', body: 'T', url: '/projects/p', kind: 'done', reason: 'watching', projectName: null, actorName: null };
+    const payload = {
+      title: 'Task done',
+      body: 'T',
+      url: '/projects/p',
+      kind: 'done',
+      reason: 'watching',
+      projectName: null,
+      actorName: null,
+    };
     db.insert(schema.mailDeliveries)
-      .values({ id: 'm', userId: 'u', toEmail: 'k@example.com', kind: 'notification', payload, status: 'pending', sendAfter: ts, createdAt: ts })
+      .values({
+        id: 'm',
+        userId: 'u',
+        toEmail: 'k@example.com',
+        kind: 'notification',
+        payload,
+        status: 'pending',
+        sendAfter: ts,
+        createdAt: ts,
+      })
       .run();
-    expect(db.select().from(schema.mailDeliveries).get()).toMatchObject({ kind: 'notification', status: 'pending', attempts: 0, payload, batchId: null });
+    expect(db.select().from(schema.mailDeliveries).get()).toMatchObject({
+      kind: 'notification',
+      status: 'pending',
+      attempts: 0,
+      payload,
+      batchId: null,
+    });
   });
 });
 
@@ -660,15 +861,24 @@ describe('migration _workers', () => {
     sqlite.pragma('foreign_keys = ON');
     const mine = MIGRATIONS.find((m) => m.id.endsWith('_workers'))!;
     // 0066 / 0071 alter worker_runs, so they are held back with the table's own migration.
-    const later = MIGRATIONS.filter((m) => m.id === '0066_worker_run_exit_code' || m.id.endsWith('_worker_runs_finished_idx'));
+    const later = MIGRATIONS.filter(
+      (m) => m.id === '0066_worker_run_exit_code' || m.id.endsWith('_worker_runs_finished_idx'),
+    );
     expect(later).toHaveLength(2);
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m !== mine && !later.includes(m)));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m !== mine && !later.includes(m)),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
       .run('a', 'worker-host-1', 'p', ts, ts);
-    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
 
     expect(runMigrations(sqlite, [mine])).toEqual([mine.id]);
     expect(runMigrations(sqlite, later)).toEqual(later.map((m) => m.id));
@@ -681,20 +891,50 @@ describe('migration _workers', () => {
       .all() as string[];
     expect(tableSql).toHaveLength(2);
     for (const s of tableSql) expect(s).not.toMatch(/CHECK/);
-    const idx = (name: string) => sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?").pluck().get(name);
+    const idx = (name: string) =>
+      sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?").pluck().get(name);
     expect(idx('idx_worker_runs_task')).toMatch(/worker_runs\s*\(\s*task_id\s*,\s*started_at\s*\)/);
     expect(idx('idx_worker_runs_open')).toMatch(/\(\s*agent_id\s*\)\s*WHERE outcome IS NULL/);
-    expect(idx('idx_worker_runs_finished')).toMatch(/\(\s*agent_id\s*,\s*finished_at\s*,\s*started_at\s*\)\s*WHERE outcome IS NOT NULL/);
+    expect(idx('idx_worker_runs_finished')).toMatch(
+      /\(\s*agent_id\s*,\s*finished_at\s*,\s*started_at\s*\)\s*WHERE outcome IS NOT NULL/,
+    );
 
     const db = drizzle(sqlite, { schema }) as Db;
-    db.insert(schema.workers).values({ agentId: 'a', projectId: 'p', host: 'host', slot: 1, version: '1.0.0', startedAt: ts }).run();
+    db.insert(schema.workers)
+      .values({ agentId: 'a', projectId: 'p', host: 'host', slot: 1, version: '1.0.0', startedAt: ts })
+      .run();
     db.insert(schema.workerRuns)
-      .values({ id: 'r1', agentId: 'a', projectId: 'p', taskId: 't', attempt: 1, phase: 'claim', phaseAt: ts, startedAt: ts })
+      .values({
+        id: 'r1',
+        agentId: 'a',
+        projectId: 'p',
+        taskId: 't',
+        attempt: 1,
+        phase: 'claim',
+        phaseAt: ts,
+        startedAt: ts,
+      })
       .run();
     expect(db.select().from(schema.workers).all()).toEqual([
-      { agentId: 'a', projectId: 'p', host: 'host', slot: 1, pid: null, version: '1.0.0', labelId: null, config: {}, startedAt: ts, stoppedAt: null },
+      {
+        agentId: 'a',
+        projectId: 'p',
+        host: 'host',
+        slot: 1,
+        pid: null,
+        version: '1.0.0',
+        labelId: null,
+        config: {},
+        startedAt: ts,
+        stoppedAt: null,
+      },
     ]);
-    expect(db.select().from(schema.workerRuns).all()[0]).toMatchObject({ outcome: null, escalated: false, lastOutputAt: null, prUrl: null });
+    expect(db.select().from(schema.workerRuns).all()[0]).toMatchObject({
+      outcome: null,
+      escalated: false,
+      lastOutputAt: null,
+      prUrl: null,
+    });
     // Any phase string is accepted by the DB (zod validates).
     sqlite.prepare("UPDATE worker_runs SET phase = 'future_phase' WHERE id = 'r1'").run();
 
@@ -709,12 +949,17 @@ describe('migration _workers', () => {
 describe('migration 0024_leases', () => {
   it('adds the leases table to a DB at 0023; idempotent', () => {
     const sqlite = new Database(':memory:');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0024'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0024'),
+    );
     sqlite.prepare("INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'kept', 'x', 'x')").run();
     const upTo0024 = MIGRATIONS.filter((m) => m.id < '0025');
     expect(runMigrations(sqlite, upTo0024)).toEqual(['0024_leases']);
     sqlite.prepare("INSERT INTO leases (name, holder, expires_at) VALUES ('leader', 'h', 'x')").run();
-    expect(() => sqlite.prepare("INSERT INTO leases (name, holder, expires_at) VALUES ('leader', 'h2', 'x')").run()).toThrow(/UNIQUE/);
+    expect(() =>
+      sqlite.prepare("INSERT INTO leases (name, holder, expires_at) VALUES ('leader', 'h2', 'x')").run(),
+    ).toThrow(/UNIQUE/);
     expect(sqlite.prepare('SELECT name FROM projects').pluck().all()).toEqual(['kept']);
     expect(runMigrations(sqlite, upTo0024)).toEqual([]);
   });
@@ -724,17 +969,31 @@ describe('migration 0001_task_dependencies', () => {
   it('adds task_dependencies to a DB at 0000 and cascades on task delete', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id === '0000_init'))).toEqual(['0000_init']);
+    expect(
+      runMigrations(
+        sqlite,
+        MIGRATIONS.filter((m) => m.id === '0000_init'),
+      ),
+    ).toEqual(['0000_init']);
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const addTask = sqlite.prepare(
       'INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
     );
     addTask.run('a', 'p', 'A', ts, ts);
     addTask.run('b', 'p', 'B', ts, ts);
 
-    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0002'))).toEqual(['0001_task_dependencies']);
-    const addEdge = sqlite.prepare('INSERT INTO task_dependencies (task_id, depends_on_task_id, created_at) VALUES (?, ?, ?)');
+    expect(
+      runMigrations(
+        sqlite,
+        MIGRATIONS.filter((m) => m.id < '0002'),
+      ),
+    ).toEqual(['0001_task_dependencies']);
+    const addEdge = sqlite.prepare(
+      'INSERT INTO task_dependencies (task_id, depends_on_task_id, created_at) VALUES (?, ?, ?)',
+    );
     addEdge.run('b', 'a', ts);
     expect(() => addEdge.run('a', 'a', ts)).toThrow(/CHECK/);
     expect(() => addEdge.run('b', 'a', ts)).toThrow(/UNIQUE|PRIMARY/);
@@ -748,17 +1007,30 @@ describe('migration 0002_agent_stale_at', () => {
   it('adds agents.stale_at and silently backfills long-idle agents', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0002'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0002'),
+    );
     const ts = new Date().toISOString();
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const addAgent = sqlite.prepare(
       'INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
     );
     addAgent.run('old', 'old', 'p', ts, new Date(Date.now() - 60 * 60_000).toISOString());
     addAgent.run('fresh', 'fresh', 'p', ts, new Date(Date.now() - 60_000).toISOString());
 
-    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0003'))).toEqual(['0002_agent_stale_at']);
-    const rows = sqlite.prepare('SELECT id, stale_at FROM agents ORDER BY id').all() as { id: string; stale_at: string | null }[];
+    expect(
+      runMigrations(
+        sqlite,
+        MIGRATIONS.filter((m) => m.id < '0003'),
+      ),
+    ).toEqual(['0002_agent_stale_at']);
+    const rows = sqlite.prepare('SELECT id, stale_at FROM agents ORDER BY id').all() as {
+      id: string;
+      stale_at: string | null;
+    }[];
     expect(rows.find((r) => r.id === 'fresh')?.stale_at).toBeNull();
     const staleAt = rows.find((r) => r.id === 'old')?.stale_at;
     expect(staleAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
@@ -772,15 +1044,27 @@ describe('migration 0003_questions', () => {
   it('adds questions to a DB at 0002; cascades on task delete, sets subtask null, checks status', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0003'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0003'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
-    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
     sqlite
       .prepare('INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('s', 't', 'S', ts, ts);
 
-    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0004'))).toEqual(['0003_questions']);
+    expect(
+      runMigrations(
+        sqlite,
+        MIGRATIONS.filter((m) => m.id < '0004'),
+      ),
+    ).toEqual(['0003_questions']);
     const addQ = sqlite.prepare(
       'INSERT INTO questions (id, project_id, task_id, subtask_id, question, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     );
@@ -798,9 +1082,14 @@ describe('migration 0004_messages', () => {
   it('adds messages + message_cursors to a DB at 0003 with existing agents; seq is never reused; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0004'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0004'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const addAgent = sqlite.prepare(
       'INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
     );
@@ -827,10 +1116,17 @@ describe('migration 0005_task_summary', () => {
   it('adds tasks.summary to a DB at 0004: existing rows NULL, JSON round-trips, idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0005'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0005'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
-    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
 
     const upTo0005 = MIGRATIONS.filter((m) => m.id < '0006');
     expect(runMigrations(sqlite, upTo0005)).toEqual(['0005_task_summary']);
@@ -846,10 +1142,17 @@ describe('migration 0006_links', () => {
   it('adds files/commits to tasks and subtasks and projects.repo_url: existing rows get [] and NULL; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0006'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0006'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
-    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
     sqlite
       .prepare('INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('s', 't', 'S', ts, ts);
@@ -868,15 +1171,22 @@ describe('migration 0007_project_notes', () => {
   it('adds project_notes to a DB at 0006 without backfill; cascades on project delete; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0007'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0007'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
 
     const upTo0007 = MIGRATIONS.filter((m) => m.id < '0008');
     expect(runMigrations(sqlite, upTo0007)).toEqual(['0007_project_notes']);
     expect(runMigrations(sqlite, upTo0007)).toEqual([]);
     expect(sqlite.prepare('SELECT COUNT(*) FROM project_notes').pluck().get()).toBe(0);
-    const addNotes = sqlite.prepare('INSERT INTO project_notes (project_id, text, version, updated_at) VALUES (?, ?, ?, ?)');
+    const addNotes = sqlite.prepare(
+      'INSERT INTO project_notes (project_id, text, version, updated_at) VALUES (?, ?, ?, ?)',
+    );
     addNotes.run('p', 'Use pnpm.', 1, ts);
     expect(() => addNotes.run('p', 'again', 2, ts)).toThrow(/UNIQUE|PRIMARY/);
     expect(() => addNotes.run('nope', 'x', 1, ts)).toThrow(/FOREIGN KEY/);
@@ -890,13 +1200,18 @@ describe('migration 0008_task_templates', () => {
   it('adds task_templates to a DB at 0007, keeps existing rows; NOCASE unique per project; cascades; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0008'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0008'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
     addProject.run('p', 'demo', ts, ts);
     addProject.run('q', 'other', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t', 'p', 'Existing', 'todo', 1, ts, ts);
 
     const upTo0008 = MIGRATIONS.filter((m) => m.id < '0009');
@@ -922,11 +1237,18 @@ describe('migration 0009_definition_of_done', () => {
   it('adds projects.definition_of_done ([]) and tasks.dod_check (NULL) to a DB at 0008, keeps rows; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0009'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0009'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t', 'p', 'Finished earlier', 'done', 1, ts, ts);
 
     const upTo0009 = MIGRATIONS.filter((m) => m.id < '0010');
@@ -934,8 +1256,12 @@ describe('migration 0009_definition_of_done', () => {
     expect(runMigrations(sqlite, upTo0009)).toEqual([]);
     expect(sqlite.prepare('SELECT definition_of_done FROM projects WHERE id = ?').pluck().get('p')).toBe('[]');
     expect(sqlite.prepare('SELECT dod_check FROM tasks WHERE id = ?').pluck().get('t')).toBeNull();
-    expect(sqlite.prepare('SELECT title, status FROM tasks').all()).toEqual([{ title: 'Finished earlier', status: 'done' }]);
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'new', ts, ts);
+    expect(sqlite.prepare('SELECT title, status FROM tasks').all()).toEqual([
+      { title: 'Finished earlier', status: 'done' },
+    ]);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('q', 'new', ts, ts);
     expect(sqlite.prepare('SELECT definition_of_done FROM projects WHERE id = ?').pluck().get('q')).toBe('[]');
     sqlite.close();
   });
@@ -945,19 +1271,31 @@ describe('migration 0010_task_archived_at', () => {
   it('adds tasks.archived_at (NULL) and its index to a DB at 0009 without data loss; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0010'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0010'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t', 'p', 'Finished long ago', 'done', 1, ts, ts);
 
     const upTo0010 = MIGRATIONS.filter((m) => m.id < '0011');
     expect(runMigrations(sqlite, upTo0010)).toEqual(['0010_task_archived_at']);
     expect(runMigrations(sqlite, upTo0010)).toEqual([]);
     expect(sqlite.prepare('SELECT archived_at FROM tasks WHERE id = ?').pluck().get('t')).toBeNull();
-    expect(sqlite.prepare('SELECT title, status FROM tasks').all()).toEqual([{ title: 'Finished long ago', status: 'done' }]);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    expect(sqlite.prepare('SELECT title, status FROM tasks').all()).toEqual([
+      { title: 'Finished long ago', status: 'done' },
+    ]);
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'")
+      .pluck()
+      .all();
     expect(indexes).toContain('tasks_project_archived_idx');
     sqlite.close();
   });
@@ -967,16 +1305,23 @@ describe('migration 0011_note_versions', () => {
   it('adds note_versions to a DB at 0010, keeps existing rows; cascades on task and subtask delete; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0011'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0011'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const addTask = sqlite.prepare(
       'INSERT INTO tasks (id, project_id, title, status, notes, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     );
     addTask.run('t', 'p', 'Existing', 'in_progress', 'old notes', 1, ts, ts);
     addTask.run('u', 'p', 'Other', 'todo', null, 2, ts, ts);
     sqlite
-      .prepare('INSERT INTO subtasks (id, task_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO subtasks (id, task_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('s', 'u', 'Step', 'todo', 1, ts, ts);
 
     const upTo0011 = MIGRATIONS.filter((m) => m.id < '0012');
@@ -984,7 +1329,9 @@ describe('migration 0011_note_versions', () => {
     expect(runMigrations(sqlite, upTo0011)).toEqual([]);
     expect(sqlite.prepare('SELECT notes FROM tasks WHERE id = ?').pluck().get('t')).toBe('old notes');
     expect(sqlite.prepare('SELECT COUNT(*) FROM note_versions').pluck().get()).toBe(0);
-    const add = sqlite.prepare('INSERT INTO note_versions (id, task_id, subtask_id, body, created_at) VALUES (?, ?, ?, ?, ?)');
+    const add = sqlite.prepare(
+      'INSERT INTO note_versions (id, task_id, subtask_id, body, created_at) VALUES (?, ?, ?, ?, ?)',
+    );
     add.run('v1', 't', null, 'a', ts);
     add.run('v2', 'u', 's', 'b', ts);
     add.run('v3', 'u', null, 'c', ts);
@@ -993,7 +1340,10 @@ describe('migration 0011_note_versions', () => {
     expect(sqlite.prepare('SELECT id FROM note_versions ORDER BY id').pluck().all()).toEqual(['v1', 'v3']);
     sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t');
     expect(sqlite.prepare('SELECT id FROM note_versions').pluck().all()).toEqual(['v3']);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'note_versions'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'note_versions'")
+      .pluck()
+      .all();
     expect(indexes).toContain('note_versions_target_idx');
     sqlite.close();
   });
@@ -1003,7 +1353,10 @@ describe('migration 0012_activity_project_created_idx', () => {
   it('adds the (project_id, created_at) index to a DB at 0011 with activity rows; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0012'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0012'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite
       .prepare('INSERT INTO activity (id, project_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -1012,11 +1365,16 @@ describe('migration 0012_activity_project_created_idx', () => {
     const upTo0012 = MIGRATIONS.filter((m) => m.id < '0013');
     expect(runMigrations(sqlite, upTo0012)).toEqual(['0012_activity_project_created_idx']);
     expect(runMigrations(sqlite, upTo0012)).toEqual([]);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'activity'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'activity'")
+      .pluck()
+      .all();
     expect(indexes).toEqual(expect.arrayContaining(['activity_project_idx', 'activity_project_created_idx']));
     expect(sqlite.prepare('SELECT id FROM activity').pluck().all()).toEqual(['a1']);
     const plan = sqlite
-      .prepare("EXPLAIN QUERY PLAN SELECT * FROM activity WHERE project_id = 'p' AND created_at >= ? ORDER BY created_at DESC")
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT * FROM activity WHERE project_id = 'p' AND created_at >= ? ORDER BY created_at DESC",
+      )
       .all(ts) as Array<{ detail: string }>;
     expect(plan.map((r) => r.detail).join(' ')).toContain('activity_project_created_idx');
     sqlite.close();
@@ -1027,11 +1385,18 @@ describe('migration 0013_webhooks', () => {
   it('adds webhooks + webhook_deliveries to a DB at 0012 with data; FK cascades project -> webhook -> deliveries; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0013'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0013'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t', 'p', 'Existing', 'todo', 1, ts, ts);
 
     const upTo0013 = MIGRATIONS.filter((m) => m.id < '0014');
@@ -1040,7 +1405,9 @@ describe('migration 0013_webhooks', () => {
     expect(sqlite.prepare('SELECT title FROM tasks').pluck().all()).toEqual(['Existing']);
 
     sqlite
-      .prepare('INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('w', 'p', 'hook', 'https://example.com/h', '["note.added"]', ts, ts);
     expect(sqlite.prepare('SELECT format, enabled, consecutive_failures FROM webhooks').get()).toEqual({
       format: 'json',
@@ -1049,7 +1416,9 @@ describe('migration 0013_webhooks', () => {
     });
     expect(() =>
       sqlite
-        .prepare("INSERT INTO webhooks (id, project_id, name, url, format, events, created_at, updated_at) VALUES ('x', 'p', 'n', 'u', 'xml', '[]', ?, ?)")
+        .prepare(
+          "INSERT INTO webhooks (id, project_id, name, url, format, events, created_at, updated_at) VALUES ('x', 'p', 'n', 'u', 'xml', '[]', ?, ?)",
+        )
         .run(ts, ts),
     ).toThrow(/CHECK/);
     const addDelivery = sqlite.prepare(
@@ -1058,13 +1427,20 @@ describe('migration 0013_webhooks', () => {
     addDelivery.run('d1', 'w', 'p', 'note.added', '{}', 'pending', ts, ts);
     expect(() => addDelivery.run('d2', 'w', 'p', 'note.added', '{}', 'bogus', ts, ts)).toThrow(/CHECK/);
     expect(() => addDelivery.run('d3', 'nope', 'p', 'note.added', '{}', 'pending', ts, ts)).toThrow(/FOREIGN KEY/);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name LIKE 'webhook%'").pluck().all();
-    expect(indexes).toEqual(expect.arrayContaining(['webhooks_project_idx', 'webhook_deliveries_due_idx', 'webhook_deliveries_hook_idx']));
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name LIKE 'webhook%'")
+      .pluck()
+      .all();
+    expect(indexes).toEqual(
+      expect.arrayContaining(['webhooks_project_idx', 'webhook_deliveries_due_idx', 'webhook_deliveries_hook_idx']),
+    );
 
     sqlite.prepare('DELETE FROM webhooks WHERE id = ?').run('w');
     expect(sqlite.prepare('SELECT COUNT(*) FROM webhook_deliveries').pluck().get()).toBe(0);
     sqlite
-      .prepare('INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('w2', 'p', 'hook', 'https://example.com/h', '[]', ts, ts);
     addDelivery.run('d4', 'w2', 'p', 'ping', '{}', 'success', ts, ts);
     sqlite.prepare('DELETE FROM tasks').run();
@@ -1079,7 +1455,10 @@ describe('migration 0014_github_issues', () => {
   it('adds projects.github_repo + tasks.external_ref to a DB at 0013 with data; unique per project, NULLs allowed; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0014'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0014'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
     addProject.run('p', 'demo', ts, ts);
@@ -1092,7 +1471,10 @@ describe('migration 0014_github_issues', () => {
     const upTo0014 = MIGRATIONS.filter((m) => m.id < '0015');
     expect(runMigrations(sqlite, upTo0014)).toEqual(['0014_github_issues']);
     expect(runMigrations(sqlite, upTo0014)).toEqual([]);
-    expect(sqlite.prepare('SELECT title, external_ref FROM tasks').get()).toEqual({ title: 'Existing', external_ref: null });
+    expect(sqlite.prepare('SELECT title, external_ref FROM tasks').get()).toEqual({
+      title: 'Existing',
+      external_ref: null,
+    });
     expect(sqlite.prepare('SELECT github_repo FROM projects WHERE id = ?').get('p')).toEqual({ github_repo: null });
 
     addTask.run('t1', 'p', 'Second', 'todo', 2, ts, ts);
@@ -1105,7 +1487,10 @@ describe('migration 0014_github_issues', () => {
     addTask.run('t4', 'q', 'Other project', 'todo', 1, ts, ts);
     link.run('github:o/r#1', 't4');
     expect(sqlite.prepare('SELECT COUNT(*) FROM tasks WHERE external_ref IS NULL').pluck().get()).toBe(2);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'")
+      .pluck()
+      .all();
     expect(indexes).toContain('tasks_project_external_ref_uq');
     sqlite.close();
   });
@@ -1115,17 +1500,27 @@ describe('migration 0017_tasks_project_position_idx', () => {
   it('adds the (project_id, position) index to a DB at 0016 with data; max(position) uses it; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0017'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0017'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t0', 'p', 'Existing', 'todo', 7, ts, ts);
 
     const upTo0017 = MIGRATIONS.filter((m) => m.id < '0018');
     expect(runMigrations(sqlite, upTo0017)).toEqual(['0017_tasks_project_position_idx']);
     expect(runMigrations(sqlite, upTo0017)).toEqual([]);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'")
+      .pluck()
+      .all();
     expect(indexes).toContain('tasks_project_position_idx');
     const plan = sqlite
       .prepare('EXPLAIN QUERY PLAN SELECT max(position) FROM tasks WHERE project_id = ?')
@@ -1142,29 +1537,44 @@ describe('migration 0016_milestones', () => {
   it('adds milestones and tasks.milestone_id to a DB at 0015 with data; NOCASE unique per project; delete detaches; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0016'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0016'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
     addProject.run('p', 'demo', ts, ts);
     addProject.run('q', 'other', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
 
     const upTo0016 = MIGRATIONS.filter((m) => m.id < '0017');
     expect(runMigrations(sqlite, upTo0016)).toEqual(['0016_milestones']);
     expect(runMigrations(sqlite, upTo0016)).toEqual([]);
-    expect(sqlite.prepare('SELECT title, milestone_id FROM tasks').get()).toEqual({ title: 'Existing', milestone_id: null });
-    const add = sqlite.prepare('INSERT INTO milestones (id, project_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
+    expect(sqlite.prepare('SELECT title, milestone_id FROM tasks').get()).toEqual({
+      title: 'Existing',
+      milestone_id: null,
+    });
+    const add = sqlite.prepare(
+      'INSERT INTO milestones (id, project_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    );
     add.run('m1', 'p', 'v1.0', ts, ts);
     expect(() => add.run('m2', 'p', 'V1.0', ts, ts)).toThrow(/UNIQUE/);
     add.run('m3', 'q', 'v1.0', ts, ts);
     expect(() => add.run('m4', 'nope', 'x', ts, ts)).toThrow(/FOREIGN KEY/);
     sqlite.prepare('UPDATE tasks SET milestone_id = ? WHERE id = ?').run('m1', 't0');
-    expect(() => sqlite.prepare('UPDATE tasks SET milestone_id = ? WHERE id = ?').run('nope', 't0')).toThrow(/FOREIGN KEY/);
+    expect(() => sqlite.prepare('UPDATE tasks SET milestone_id = ? WHERE id = ?').run('nope', 't0')).toThrow(
+      /FOREIGN KEY/,
+    );
     sqlite.prepare('DELETE FROM milestones WHERE id = ?').run('m1');
     expect(sqlite.prepare('SELECT milestone_id FROM tasks WHERE id = ?').pluck().get('t0')).toBeNull();
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'")
+      .pluck()
+      .all();
     expect(indexes).toContain('tasks_project_milestone_idx');
     sqlite.prepare('DELETE FROM projects WHERE id = ?').run('q');
     expect(sqlite.prepare('SELECT id FROM milestones').pluck().all()).toEqual([]);
@@ -1176,22 +1586,37 @@ describe('migration 0015_soft_delete', () => {
   it('adds deleted_at to tasks and subtasks of a DB at 0014 with data; existing rows stay live; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0015'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0015'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
     sqlite
-      .prepare('INSERT INTO subtasks (id, task_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO subtasks (id, task_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('s0', 't0', 'Step', 'todo', 1, ts, ts);
 
     const upTo0015 = MIGRATIONS.filter((m) => m.id < '0016');
     expect(runMigrations(sqlite, upTo0015)).toEqual(['0015_soft_delete']);
     expect(runMigrations(sqlite, upTo0015)).toEqual([]);
-    expect(sqlite.prepare('SELECT title, deleted_at FROM tasks').get()).toEqual({ title: 'Existing', deleted_at: null });
+    expect(sqlite.prepare('SELECT title, deleted_at FROM tasks').get()).toEqual({
+      title: 'Existing',
+      deleted_at: null,
+    });
     expect(sqlite.prepare('SELECT title, deleted_at FROM subtasks').get()).toEqual({ title: 'Step', deleted_at: null });
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'")
+      .pluck()
+      .all();
     expect(indexes).toContain('tasks_project_deleted_idx');
     sqlite.close();
   });
@@ -1201,27 +1626,38 @@ describe('migration 0018_note_entries_documents', () => {
   it('adds note_entries, task_documents and document_versions to a DB at 0017 with notes intact; unique name per target; cascades; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0018'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0018'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const addTask = sqlite.prepare(
       'INSERT INTO tasks (id, project_id, title, status, notes, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     );
     addTask.run('t', 'p', 'Existing', 'in_progress', '[2026-01-01T00:00:00Z] old note', 1, ts, ts);
     addTask.run('u', 'p', 'Other', 'todo', null, 2, ts, ts);
     sqlite
-      .prepare('INSERT INTO subtasks (id, task_id, title, status, notes, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO subtasks (id, task_id, title, status, notes, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('s', 'u', 'Step', 'todo', 'sub notes', 1, ts, ts);
 
     const upTo0018 = MIGRATIONS.filter((m) => m.id < '0019');
     expect(runMigrations(sqlite, upTo0018)).toEqual(['0018_note_entries_documents']);
     expect(runMigrations(sqlite, upTo0018)).toEqual([]);
     // No backfill: the old notes text stays where it was.
-    expect(sqlite.prepare('SELECT notes FROM tasks WHERE id = ?').pluck().get('t')).toBe('[2026-01-01T00:00:00Z] old note');
+    expect(sqlite.prepare('SELECT notes FROM tasks WHERE id = ?').pluck().get('t')).toBe(
+      '[2026-01-01T00:00:00Z] old note',
+    );
     expect(sqlite.prepare('SELECT notes FROM subtasks WHERE id = ?').pluck().get('s')).toBe('sub notes');
     expect(sqlite.prepare('SELECT COUNT(*) FROM note_entries').pluck().get()).toBe(0);
 
-    const entry = sqlite.prepare('INSERT INTO note_entries (id, task_id, subtask_id, body, created_at) VALUES (?, ?, ?, ?, ?)');
+    const entry = sqlite.prepare(
+      'INSERT INTO note_entries (id, task_id, subtask_id, body, created_at) VALUES (?, ?, ?, ?, ?)',
+    );
     entry.run('e1', 't', null, 'a', ts);
     entry.run('e2', 'u', 's', 'b', ts);
     expect(() => entry.run('e3', 'nope', null, 'x', ts)).toThrow(/FOREIGN KEY/);
@@ -1236,11 +1672,15 @@ describe('migration 0018_note_entries_documents', () => {
     expect(() => doc.run('d5', 'p', 'u', 's', 'spec.md', 'dup', 3, ts, ts)).toThrow(/UNIQUE/);
     expect(sqlite.prepare('SELECT version FROM task_documents WHERE id = ?').pluck().get('d1')).toBe(1);
     sqlite
-      .prepare('INSERT INTO document_versions (id, document_id, version, content, size, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO document_versions (id, document_id, version, content, size, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
       .run('v1', 'd2', 1, 'old', 3, ts);
     expect(() =>
       sqlite
-        .prepare('INSERT INTO document_versions (id, document_id, version, content, size, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .prepare(
+          'INSERT INTO document_versions (id, document_id, version, content, size, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
         .run('v2', 'd2', 1, 'again', 5, ts),
     ).toThrow(/UNIQUE/);
 
@@ -1259,16 +1699,27 @@ describe('migration 0019_schedules', () => {
   it('adds schedules to a DB at 0018; unique name per project (any case); references are cleared on delete; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0019'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0019'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t', 'p', 'Deps 2026-01-01', 'todo', 1, ts, ts);
     sqlite
-      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
       .run('tpl', 'p', 'chore', '["Update"]', ts, ts);
-    sqlite.prepare('INSERT INTO milestones (id, project_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('m', 'p', 'Q4', ts, ts);
+    sqlite
+      .prepare('INSERT INTO milestones (id, project_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('m', 'p', 'Q4', ts, ts);
 
     const upTo0019 = MIGRATIONS.filter((m) => m.id < '0020');
     expect(runMigrations(sqlite, upTo0019)).toEqual(['0019_schedules']);
@@ -1290,7 +1741,10 @@ describe('migration 0019_schedules', () => {
       milestone_id: null,
       last_task_id: null,
     });
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'schedules'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'schedules'")
+      .pluck()
+      .all();
     expect(indexes).toContain('schedules_due_idx');
     sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
     expect(sqlite.prepare('SELECT COUNT(*) FROM schedules').pluck().get()).toBe(0);
@@ -1302,19 +1756,26 @@ describe('migration 0020_decisions', () => {
   it('adds the decisions table to a DB at 0018; unique number per project, status CHECK, cascades and SET NULL; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0020'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0020'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
     addProject.run('p', 'demo', ts, ts);
     addProject.run('q', 'other', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t', 'p', 'Task', 'todo', 1, ts, ts);
 
     const upTo0020 = MIGRATIONS.filter((m) => m.id < '0021');
     expect(runMigrations(sqlite, upTo0020)).toEqual(['0020_decisions']);
     expect(runMigrations(sqlite, upTo0020)).toEqual([]);
-    expect(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'decisions'").pluck().get()).toBe('decisions');
+    expect(
+      sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'decisions'").pluck().get(),
+    ).toBe('decisions');
 
     const add = sqlite.prepare(
       'INSERT INTO decisions (id, project_id, number, title, decision, status, supersedes_id, task_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -1346,11 +1807,18 @@ describe('migration 0022_project_digest', () => {
   it('adds project_digests to a DB at 0021; one row per project; removed with the webhook or the project; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0022'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0022'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare("INSERT INTO webhooks (id, project_id, name, url, format, events, created_at, updated_at) VALUES (?, ?, ?, ?, 'json', '[]', ?, ?)")
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        "INSERT INTO webhooks (id, project_id, name, url, format, events, created_at, updated_at) VALUES (?, ?, ?, ?, 'json', '[]', ?, ?)",
+      )
       .run('w', 'p', 'hook', 'https://example.com/h', ts, ts);
 
     const upTo0022 = MIGRATIONS.filter((m) => m.id < '0023');
@@ -1373,24 +1841,43 @@ describe('migration 0023_review_gate', () => {
   const upTo0023 = MIGRATIONS.filter((m) => m.id < '0024');
   const tableInfo = (sqlite: Database.Database) => sqlite.pragma('table_info(tasks)');
   const indexSql = (sqlite: Database.Database) =>
-    sqlite.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks' ORDER BY name").all();
+    sqlite
+      .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks' ORDER BY name")
+      .all();
   const fkList = (sqlite: Database.Database) => sqlite.pragma('foreign_key_list(tasks)');
 
   it('adds projects.review_required and lets tasks (not subtasks) hold in_review, keeping rows, columns, indexes and FKs', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0023'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0023'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare("INSERT INTO tasks (id, project_id, title, status, files, created_at, updated_at) VALUES ('t', 'p', 'T', 'done', '[\"a.ts\"]', ?, ?)")
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        "INSERT INTO tasks (id, project_id, title, status, files, created_at, updated_at) VALUES ('t', 'p', 'T', 'done', '[\"a.ts\"]', ?, ?)",
+      )
       .run(ts, ts);
-    sqlite.prepare("INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES ('u', 'p', 'U', ?, ?)").run(ts, ts);
-    sqlite.prepare("INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES ('v', 'p', 'V', ?, ?)").run(ts, ts);
-    sqlite.prepare("INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES ('s', 't', 'S', ?, ?)").run(ts, ts);
-    sqlite.prepare("INSERT INTO task_dependencies (task_id, depends_on_task_id, created_at) VALUES ('u', 't', ?)").run(ts);
     sqlite
-      .prepare("INSERT INTO schedules (id, project_id, name, cron, title, last_task_id, created_at, updated_at) VALUES ('sc', 'p', 'Weekly', '0 9 * * 1', 'W', 'v', ?, ?)")
+      .prepare("INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES ('u', 'p', 'U', ?, ?)")
+      .run(ts, ts);
+    sqlite
+      .prepare("INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES ('v', 'p', 'V', ?, ?)")
+      .run(ts, ts);
+    sqlite
+      .prepare("INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES ('s', 't', 'S', ?, ?)")
+      .run(ts, ts);
+    sqlite
+      .prepare("INSERT INTO task_dependencies (task_id, depends_on_task_id, created_at) VALUES ('u', 't', ?)")
+      .run(ts);
+    sqlite
+      .prepare(
+        "INSERT INTO schedules (id, project_id, name, cron, title, last_task_id, created_at, updated_at) VALUES ('sc', 'p', 'Weekly', '0 9 * * 1', 'W', 'v', ?, ?)",
+      )
       .run(ts, ts);
     // The full shape of the table before the rebuild: every column (order, type, NOT NULL, default, pk), every index
     // (name + SQL: uniqueness, partial WHERE) and every outbound FK.
@@ -1422,7 +1909,9 @@ describe('migration 0023_review_gate', () => {
     expect(sqlite.prepare("SELECT last_task_id FROM schedules WHERE id = 'sc'").pluck().get()).toBeNull();
     // So do the FKs of tables added by earlier migrations (decisions.task_id ON DELETE SET NULL).
     sqlite
-      .prepare("INSERT INTO decisions (id, project_id, number, title, decision, status, task_id, created_at, updated_at) VALUES ('d', 'p', 1, 'D', 'x', 'proposed', 'u', ?, ?)")
+      .prepare(
+        "INSERT INTO decisions (id, project_id, number, title, decision, status, task_id, created_at, updated_at) VALUES ('d', 'p', 1, 'D', 'x', 'proposed', 'u', ?, ?)",
+      )
       .run(ts, ts);
     sqlite.prepare("DELETE FROM tasks WHERE id = 'u'").run();
     expect(sqlite.prepare("SELECT task_id FROM decisions WHERE id = 'd'").pluck().get()).toBeNull();
@@ -1443,7 +1932,10 @@ describe('migration 0023_review_gate', () => {
 
   it('does not fail on a foreign-key violation that was already there before the rebuild', () => {
     const sqlite = new Database(':memory:');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0023'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0023'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite.pragma('foreign_keys = OFF');
     sqlite.prepare("INSERT INTO messages (id, project_id, text, created_at) VALUES ('m', 'gone', 'x', ?)").run(ts);
@@ -1458,9 +1950,14 @@ describe('migration 0025_task_priority_wip', () => {
   it('adds tasks.priority (default p2, CHECKed) and projects.wip_limit (default 0) to a DB at 0024 (after the review-gate rebuild) with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0025'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0025'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const addTask = sqlite.prepare(
       'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
@@ -1476,14 +1973,22 @@ describe('migration 0025_task_priority_wip', () => {
     sqlite.prepare('UPDATE tasks SET priority = ? WHERE id = ?').run('p0', 't1');
     expect(() => sqlite.prepare('UPDATE tasks SET priority = ? WHERE id = ?').run('p9', 't1')).toThrow(/CHECK/);
     expect(sqlite.prepare('SELECT priority FROM tasks WHERE id = ?').pluck().get('t1')).toBe('p0');
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'")
+      .pluck()
+      .all();
     expect(indexes).toContain('tasks_project_priority_idx');
     // Added after 0023_review_gate's rebuild: the stored DDL keeps the widened status CHECK and gains the priority column.
-    const tasksDdl = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").pluck().get() as string;
+    const tasksDdl = sqlite
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tasks'")
+      .pluck()
+      .get() as string;
     expect(tasksDdl).toContain("'in_review'");
     expect(tasksDdl).toMatch(/priority TEXT NOT NULL DEFAULT 'p2' CHECK \(priority IN \('p0', 'p1', 'p2', 'p3'\)\)/);
     sqlite.prepare("UPDATE tasks SET status = 'in_review', priority = 'p1' WHERE id = 't0'").run();
-    expect(sqlite.prepare("SELECT status || ':' || priority FROM tasks WHERE id = 't0'").pluck().get()).toBe('in_review:p1');
+    expect(sqlite.prepare("SELECT status || ':' || priority FROM tasks WHERE id = 't0'").pluck().get()).toBe(
+      'in_review:p1',
+    );
     sqlite.close();
   });
 });
@@ -1492,17 +1997,26 @@ describe('migration 0026_labels', () => {
   it('adds labels, task_labels and task_templates.label_ids to a DB at 0025 with data; NOCASE unique; cascades; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0026'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0026'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'other', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('q', 'other', ts, ts);
     const addTask = sqlite.prepare(
       'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
     addTask.run('t0', 'p', 'Existing', 'todo', 1, ts, ts);
     addTask.run('t1', 'p', 'Second', 'todo', 2, ts, ts);
     sqlite
-      .prepare('INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO task_templates (id, project_id, name, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
       .run('tpl', 'p', 'Bug', '["Fix"]', ts, ts);
 
     const upTo0026 = MIGRATIONS.filter((m) => m.id < '0027');
@@ -1529,7 +2043,10 @@ describe('migration 0026_labels', () => {
     expect(count.get()).toBe(2);
     sqlite.prepare("DELETE FROM tasks WHERE id = 't1'").run(); // purge cascades
     expect(sqlite.prepare('SELECT task_id || label_id FROM task_labels').pluck().all()).toEqual(['t0l1']);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_labels'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task_labels'")
+      .pluck()
+      .all();
     expect(indexes).toContain('task_labels_label_idx');
     sqlite.close();
   });
@@ -1539,10 +2056,17 @@ describe('migration 0027_views', () => {
   it('adds views to a DB at 0026; NOCASE name unique per project; one default per project; tab CHECK; cascades; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0027'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0027'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'other', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('q', 'other', ts, ts);
 
     const upTo0027 = MIGRATIONS.filter((m) => m.id < '0028');
     expect(runMigrations(sqlite, upTo0027)).toEqual(['0027_views']);
@@ -1585,9 +2109,14 @@ describe('migration 0021_agent_cleanup', () => {
   it('adds projects.agent_cleanup (existing projects read as DEFAULT_AGENT_CLEANUP) and agents.removed_at; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0021'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0021'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
       .run('a', 'alice', 'p', ts, ts);
@@ -1613,9 +2142,14 @@ describe('migration 0058_gates', () => {
   it('adds projects.gates (existing projects read as DEFAULT_PROJECT_GATES) and tasks.gate_check (NULL); idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0058'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0058'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('t', 'p', 'Task', ts, ts);
@@ -1627,7 +2161,9 @@ describe('migration 0058_gates', () => {
     expect(JSON.parse(raw)).toEqual(DEFAULT_PROJECT_GATES);
     expect(sqlite.prepare('SELECT gate_check FROM tasks WHERE id = ?').pluck().get('t')).toBeNull();
     // An old server's INSERT (without the column) gets the default too.
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p2', 'old', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p2', 'old', ts, ts);
     expect(JSON.parse(sqlite.prepare('SELECT gates FROM projects WHERE id = ?').pluck().get('p2') as string)).toEqual(
       DEFAULT_PROJECT_GATES,
     );
@@ -1644,21 +2180,25 @@ describe('migration 0028_task_prs', () => {
   it('adds tasks.prs after the 0023_review_gate rebuild (existing tasks read as [] and prCount 0); idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0023'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0023'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('t', 'p', 'T', ts, ts);
 
     // The review gate rebuilds `tasks` first; prs comes after it.
-    expect(runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0028'))).toEqual([
-      '0023_review_gate',
-      '0024_leases',
-      '0025_task_priority_wip',
-      '0026_labels',
-      '0027_views',
-    ]);
+    expect(
+      runMigrations(
+        sqlite,
+        MIGRATIONS.filter((m) => m.id < '0028'),
+      ),
+    ).toEqual(['0023_review_gate', '0024_leases', '0025_task_priority_wip', '0026_labels', '0027_views']);
     const upTo0028 = MIGRATIONS.filter((m) => m.id < '0029');
     expect(runMigrations(sqlite, upTo0028)).toEqual(['0028_task_prs']);
     expect(runMigrations(sqlite, upTo0028)).toEqual([]);
@@ -1682,16 +2222,25 @@ describe('migration 0028_task_prs', () => {
     const ids = MIGRATIONS.map((m) => m.id);
     expect(ids.indexOf('0028_task_prs')).toBeGreaterThan(ids.indexOf('0023_review_gate'));
     expect(ids.indexOf('0029_subtask_effort')).toBe(ids.indexOf('0030_schedule_labels_failures') - 1);
-    const cols = (table: string) => (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    const cols = (table: string) =>
+      (sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
     expect(cols('tasks')).toContain('prs');
     expect(cols('subtasks')).toContain('effort');
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
     sqlite
-      .prepare("INSERT INTO tasks (id, project_id, title, status, prs, created_at, updated_at) VALUES (?, ?, ?, 'in_review', ?, ?, ?)")
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare(
+        "INSERT INTO tasks (id, project_id, title, status, prs, created_at, updated_at) VALUES (?, ?, ?, 'in_review', ?, ?, ?)",
+      )
       .run('t', 'p', 'T', '["https://github.com/o/r/pull/1"]', ts, ts);
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
-    expect(services.tasks.get('t')).toMatchObject({ status: 'in_review', prs: ['https://github.com/o/r/pull/1'], prCount: 1 });
+    expect(services.tasks.get('t')).toMatchObject({
+      status: 'in_review',
+      prs: ['https://github.com/o/r/pull/1'],
+      prCount: 1,
+    });
     sqlite.close();
   });
 });
@@ -1700,9 +2249,14 @@ describe('migration 0029_subtask_effort', () => {
   it('adds subtasks.effort (existing subtasks read as null, the detail has no effort); idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0029'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0029'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('t', 'p', 'T', ts, ts);
@@ -1728,16 +2282,23 @@ describe('migration 0030_schedule_labels_failures', () => {
   it('adds the schedule label / failure columns (existing rows: no labels, healthy) and canonicalises time zones; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0030'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0030'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const insert = sqlite.prepare(
       'INSERT INTO schedules (id, project_id, name, cron, timezone, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     );
     insert.run('s1', 'p', 'a', '@daily', 'europe/warsaw', 'A', ts, ts);
     insert.run('s2', 'p', 'b', '@daily', 'UTC', 'B', ts, ts);
     sqlite
-      .prepare("INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES ('w', 'p', 'w', 'https://x.test', '[]', ?, ?)")
+      .prepare(
+        "INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES ('w', 'p', 'w', 'https://x.test', '[]', ?, ?)",
+      )
       .run(ts, ts);
     sqlite
       .prepare(
@@ -1748,15 +2309,33 @@ describe('migration 0030_schedule_labels_failures', () => {
     const upTo0030 = MIGRATIONS.filter((m) => m.id < '0031');
     expect(runMigrations(sqlite, upTo0030)).toEqual(['0030_schedule_labels_failures']);
     expect(runMigrations(sqlite, upTo0030)).toEqual([]);
-    expect(sqlite.prepare('SELECT id, timezone, label_ids, consecutive_failures, last_error, last_failed_at FROM schedules ORDER BY id').all()).toEqual([
-      { id: 's1', timezone: 'Europe/Warsaw', label_ids: '[]', consecutive_failures: 0, last_error: null, last_failed_at: null },
+    expect(
+      sqlite
+        .prepare(
+          'SELECT id, timezone, label_ids, consecutive_failures, last_error, last_failed_at FROM schedules ORDER BY id',
+        )
+        .all(),
+    ).toEqual([
+      {
+        id: 's1',
+        timezone: 'Europe/Warsaw',
+        label_ids: '[]',
+        consecutive_failures: 0,
+        last_error: null,
+        last_failed_at: null,
+      },
       { id: 's2', timezone: 'UTC', label_ids: '[]', consecutive_failures: 0, last_error: null, last_failed_at: null },
     ]);
     expect(sqlite.prepare('SELECT timezone FROM project_digests').pluck().get()).toBe('America/New_York');
 
     runMigrations(sqlite, MIGRATIONS); // the current code reads later columns too
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
-    expect(services.schedules.get('s1')).toMatchObject({ labels: [], consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+    expect(services.schedules.get('s1')).toMatchObject({
+      labels: [],
+      consecutiveFailures: 0,
+      lastError: null,
+      lastFailedAt: null,
+    });
     sqlite.close();
   });
 });
@@ -1765,9 +2344,14 @@ describe('migration 0031_agent_role', () => {
   it('adds agents.role (existing agents read as null, CHECKed to the roles); additive and idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0031'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0031'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?)')
       .run('a', 'old', 'p', ts, ts);
@@ -1795,7 +2379,10 @@ describe('migration 0032_project_root_paths', () => {
   it('adds projects.root_paths (existing projects read as []); additive and idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0032'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0032'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite
       .prepare('INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
@@ -1827,15 +2414,22 @@ describe('migration 0054_project_reviews', () => {
     expect(migration).toBeDefined();
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < migration.id));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < migration.id),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
 
     const upTo = MIGRATIONS.filter((m) => m.id <= migration.id);
     expect(runMigrations(sqlite, upTo)).toEqual([migration.id]);
     expect(runMigrations(sqlite, upTo)).toEqual([]);
 
-    const add = sqlite.prepare('INSERT INTO project_reviews (project_id, cron, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    const add = sqlite.prepare(
+      'INSERT INTO project_reviews (project_id, cron, created_at, updated_at) VALUES (?, ?, ?, ?)',
+    );
     add.run('p', '0 8 * * 1-5', ts, ts);
     expect(() => add.run('p', '0 9 * * 1', ts, ts)).toThrow(/UNIQUE|PRIMARY/);
     expect(sqlite.prepare('SELECT * FROM project_reviews').get()).toMatchObject({
@@ -1854,7 +2448,10 @@ describe('migration 0054_project_reviews', () => {
       last_error: null,
       last_failed_at: null,
     });
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'project_reviews'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'project_reviews'")
+      .pluck()
+      .all();
     expect(indexes).toContain('project_reviews_due_idx');
     sqlite.prepare('DELETE FROM projects WHERE id = ?').run('p');
     expect(sqlite.prepare('SELECT COUNT(*) FROM project_reviews').pluck().get()).toBe(0);
@@ -1864,9 +2461,13 @@ describe('migration 0054_project_reviews', () => {
   it('a fresh DB has the table and the drizzle mirror reads a row (booleans, real, JSON last_result)', () => {
     const { sqlite } = openDb(':memory:');
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const db = drizzle(sqlite, { schema });
-    db.insert(schema.projectReviews).values({ projectId: 'p', cron: '0 8 * * 1-5', createdAt: ts, updatedAt: ts }).run();
+    db.insert(schema.projectReviews)
+      .values({ projectId: 'p', cron: '0 8 * * 1-5', createdAt: ts, updatedAt: ts })
+      .run();
     expect(db.select().from(schema.projectReviews).get()).toMatchObject({
       enabled: false,
       postMessage: true,
@@ -1882,9 +2483,14 @@ describe('migration 0042_task_parent', () => {
   it('adds tasks.parent_id (existing tasks top-level) + its index to a DB at 0041; FK to tasks ON DELETE SET NULL; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0042'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0042'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const addTask = sqlite.prepare(
       'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
@@ -1895,17 +2501,29 @@ describe('migration 0042_task_parent', () => {
     expect(runMigrations(sqlite, upTo0042)).toEqual([]);
     expect(sqlite.prepare('SELECT title, parent_id FROM tasks').get()).toEqual({ title: 'Existing', parent_id: null });
 
-    const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find((c) => c.name === 'parent_id');
+    const col = (sqlite.pragma('table_info(tasks)') as { name: string; notnull: number }[]).find(
+      (c) => c.name === 'parent_id',
+    );
     expect(col).toMatchObject({ name: 'parent_id', notnull: 0 });
-    const fks = sqlite.pragma('foreign_key_list(tasks)') as { table: string; from: string; to: string; on_delete: string }[];
+    const fks = sqlite.pragma('foreign_key_list(tasks)') as {
+      table: string;
+      from: string;
+      to: string;
+      on_delete: string;
+    }[];
     expect(fks.find((f) => f.from === 'parent_id')).toMatchObject({ table: 'tasks', to: 'id', on_delete: 'SET NULL' });
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'")
+      .pluck()
+      .all();
     expect(indexes).toContain('tasks_parent_idx');
 
     // The old server's INSERT (no parent_id column) still works during a blue/green overlap.
     addTask.run('t1', 'p', 'Older code', 'todo', 2, ts, ts);
     sqlite.prepare('UPDATE tasks SET parent_id = ? WHERE id = ?').run('t0', 't1');
-    expect(() => sqlite.prepare('UPDATE tasks SET parent_id = ? WHERE id = ?').run('nope', 't1')).toThrow(/FOREIGN KEY/);
+    expect(() => sqlite.prepare('UPDATE tasks SET parent_id = ? WHERE id = ?').run('nope', 't1')).toThrow(
+      /FOREIGN KEY/,
+    );
     // Purging the parent clears its children's parent_id.
     sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('t0');
     expect(sqlite.prepare('SELECT parent_id FROM tasks WHERE id = ?').pluck().get('t1')).toBeNull();
@@ -1917,7 +2535,10 @@ describe('migration 0042_task_parent', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0042_task_parent')).toBeTruthy();
     const fks = sqlite.pragma('foreign_key_list(tasks)') as { table: string; from: string; on_delete: string }[];
     expect(fks.find((f) => f.from === 'parent_id')).toMatchObject({ table: 'tasks', on_delete: 'SET NULL' });
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks'")
+      .pluck()
+      .all();
     expect(indexes).toContain('tasks_parent_idx');
   });
 });
@@ -1926,9 +2547,14 @@ describe('migration 0045_project_access', () => {
   it('adds projects.visibility (default open, CHECKed) and project_members (PK, role CHECK, cascades); additive and idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0045'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0045'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     sqlite
       .prepare('INSERT INTO users (id, name, token_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
       .run('u', 'alice', 'hash-u', 'member', ts);
@@ -1938,7 +2564,9 @@ describe('migration 0045_project_access', () => {
     expect(runMigrations(sqlite, upTo0045)).toEqual([]);
     expect(sqlite.prepare('SELECT visibility FROM projects WHERE id = ?').pluck().get('p')).toBe('open');
     // The old server's INSERT (no visibility column) still works during a blue/green overlap.
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'older-code', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('q', 'older-code', ts, ts);
     expect(sqlite.prepare('SELECT visibility FROM projects WHERE id = ?').pluck().get('q')).toBe('open');
     expect(() => sqlite.prepare("UPDATE projects SET visibility = 'secret' WHERE id = 'p'").run()).toThrow(/CHECK/);
     sqlite.prepare("UPDATE projects SET visibility = 'restricted' WHERE id = 'p'").run();
@@ -1973,7 +2601,10 @@ describe('migration 0049_invites', () => {
   it('adds the invites table (role CHECK, unique token_hash, project_ids default []) to a DB with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0049'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0049'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite
       .prepare('INSERT INTO users (id, name, token_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -2004,7 +2635,10 @@ describe('migration 0049_invites', () => {
     expect(() => insert.run('i3', 'hash-1', 'viewer', null, ts, ts)).toThrow(/UNIQUE/);
     expect(() => insert.run('i4', 'hash-4', 'viewer', 'nobody', ts, ts)).toThrow(/FOREIGN KEY/);
     insert.run('i5', 'hash-5', 'admin', null, ts, ts);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'invites'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'invites'")
+      .pluck()
+      .all();
     expect(indexes).toContain('invites_token_hash_uq');
     sqlite.close();
   });
@@ -2014,7 +2648,12 @@ describe('migration 0049_invites', () => {
     expect(sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').get('0049_invites')).toBeTruthy();
     const ts = '2026-01-01T00:00:00.000Z';
     db.insert(schema.invites).values({ id: 'i', tokenHash: 'h', role: 'viewer', createdAt: ts, expiresAt: ts }).run();
-    expect(db.select().from(schema.invites).get()).toMatchObject({ id: 'i', projectIds: [], email: null, createdBy: null });
+    expect(db.select().from(schema.invites).get()).toMatchObject({
+      id: 'i',
+      projectIds: [],
+      email: null,
+      createdBy: null,
+    });
     sqlite.close();
   });
 });
@@ -2023,15 +2662,24 @@ describe('migration 0050_watch_notifications', () => {
   it('adds task_watchers, user_notification_settings, notifications and webhooks.user_id to a DB at 0049 with data; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0050'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0050'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
-    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
     sqlite
       .prepare("INSERT INTO users (id, name, token_hash, role, created_at) VALUES ('u', 'karol', 'h', 'member', ?)")
       .run(ts);
     sqlite
-      .prepare('INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO webhooks (id, project_id, name, url, events, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('w', 'p', 'hook', 'https://example.com/h', '["note.added"]', ts, ts);
 
     const upTo0050 = MIGRATIONS.filter((m) => m.id < '0051');
@@ -2049,11 +2697,19 @@ describe('migration 0050_watch_notifications', () => {
     );
     watch.run('t', 'u', 'p', 'creator', ts);
     expect(() => watch.run('t', 'u', 'p', 'manual', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
-    expect(() => sqlite.prepare("INSERT INTO task_watchers (task_id, user_id, project_id, source, created_at) VALUES ('t', 'u2', 'p', 'x', ?)").run(ts)).toThrow();
+    expect(() =>
+      sqlite
+        .prepare(
+          "INSERT INTO task_watchers (task_id, user_id, project_id, source, created_at) VALUES ('t', 'u2', 'p', 'x', ?)",
+        )
+        .run(ts),
+    ).toThrow();
     expect(sqlite.prepare('SELECT unwatched_at FROM task_watchers').pluck().get()).toBeNull();
 
     // user_notification_settings: one row per (user, scope).
-    const setting = sqlite.prepare('INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, ?, ?, ?)');
+    const setting = sqlite.prepare(
+      'INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, ?, ?, ?)',
+    );
     setting.run('u', '*', '{"kinds":{}}', ts);
     setting.run('u', 'p', '{"kinds":{},"muted":true}', ts);
     expect(() => setting.run('u', '*', '{}', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
@@ -2064,9 +2720,14 @@ describe('migration 0050_watch_notifications', () => {
         "INSERT INTO notifications (id, user_id, project_id, task_id, kind, reason, title, body, url, created_at) VALUES ('n', 'u', 'p', 't', 'blocked', 'watching', 'Task blocked', 'T', '/projects/p/tasks/t', ?)",
       )
       .run(ts);
-    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notifications'").pluck().all();
+    const indexes = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notifications'")
+      .pluck()
+      .all();
     expect(indexes).toEqual(expect.arrayContaining(['notifications_user_idx', 'notifications_unread_idx']));
-    expect(sqlite.prepare('SELECT count(*) FROM notifications WHERE user_id = ? AND read_at IS NULL').pluck().get('u')).toBe(1);
+    expect(
+      sqlite.prepare('SELECT count(*) FROM notifications WHERE user_id = ? AND read_at IS NULL').pluck().get('u'),
+    ).toBe(1);
 
     sqlite.prepare('DELETE FROM tasks').run();
     expect(sqlite.prepare('SELECT count(*) FROM task_watchers').pluck().get()).toBe(0);
@@ -2087,10 +2748,17 @@ describe('migration 0060_task_comments', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
     const mine = MIGRATIONS.find((m) => m.id.endsWith('_task_comments'))!;
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < mine.id));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < mine.id),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
-    sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t', 'p', 'T', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('t', 'p', 'T', ts, ts);
 
     const upToMine = MIGRATIONS.filter((m) => m.id <= mine.id);
     expect(runMigrations(sqlite, upToMine)).toEqual([mine.id]);
@@ -2101,11 +2769,15 @@ describe('migration 0060_task_comments', () => {
     expect(indexes).toEqual(expect.arrayContaining(['task_comments_task_idx', 'comment_mentions_target_idx']));
 
     // Insert: indexed as kind `comment` with the task's project.
-    const comment = sqlite.prepare('INSERT INTO task_comments (id, task_id, body, user_id, user_name, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+    const comment = sqlite.prepare(
+      'INSERT INTO task_comments (id, task_id, body, user_id, user_name, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
     comment.run('c1', 't', 'hello @karol about the zebra', 'u', 'karol', ts);
     comment.run('c2', 't', 'second', null, null, ts);
     const doc = (id: string) =>
-      sqlite.prepare("SELECT project_id, task_id, title, body FROM search_docs WHERE kind = 'comment' AND ref_id = ?").get(id);
+      sqlite
+        .prepare("SELECT project_id, task_id, title, body FROM search_docs WHERE kind = 'comment' AND ref_id = ?")
+        .get(id);
     expect(doc('c1')).toEqual({ project_id: 'p', task_id: 't', title: '', body: 'hello @karol about the zebra' });
 
     // Edit: the doc follows the body.
@@ -2155,9 +2827,16 @@ describe('migration 0051_custom_fields', () => {
   const setup = () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < ID));
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('q', 'other', ts, ts);
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < ID),
+    );
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('q', 'other', ts, ts);
     const addTask = sqlite.prepare(
       'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
@@ -2202,7 +2881,9 @@ describe('migration 0051_custom_fields', () => {
     const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all();
     expect(tables).toEqual(expect.arrayContaining(['custom_fields', 'task_field_values']));
     const indexes = sqlite
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('custom_fields', 'task_field_values')")
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('custom_fields', 'task_field_values')",
+      )
       .pluck()
       .all();
     expect(indexes).toEqual(
@@ -2223,9 +2904,13 @@ describe('migration 0051_custom_fields', () => {
     expect(() => addField('f2', 'p', 'SEVERITY', 'text', 2)).toThrow(/UNIQUE/);
     addField('f3', 'q', 'severity', 'text', 1); // another project: fine
     expect(() => addField('f4', 'p', 'Bad', 'json', 3)).toThrow(/CHECK/);
-    expect(sqlite.prepare("SELECT id FROM custom_fields WHERE project_id = 'p' AND name = 'sEvErItY'").pluck().get()).toBe('f1');
     expect(
-      sqlite.prepare("SELECT on_card, in_list, filterable, required, archived_at FROM custom_fields WHERE id = 'f1'").get(),
+      sqlite.prepare("SELECT id FROM custom_fields WHERE project_id = 'p' AND name = 'sEvErItY'").pluck().get(),
+    ).toBe('f1');
+    expect(
+      sqlite
+        .prepare("SELECT on_card, in_list, filterable, required, archived_at FROM custom_fields WHERE id = 'f1'")
+        .get(),
     ).toEqual({ on_card: 0, in_list: 0, filterable: 0, required: 0, archived_at: null });
     setValue('t0', 'f1', { text: 'o1' });
     expect(() =>
@@ -2253,7 +2938,9 @@ describe('migration 0051_custom_fields', () => {
     setValue('t0', 'fm', { json: '["oy"]' });
     setValue('t0', 'fb', { num: 1 });
     // Only the text field is indexed (never number / date / choice / multi-choice / boolean values).
-    expect(fieldDocs()).toEqual([{ ref: 'ft:t0', project: 'p', task: 't0', title: '', body: 'flaky checkout pipeline' }]);
+    expect(fieldDocs()).toEqual([
+      { ref: 'ft:t0', project: 'p', task: 't0', title: '', body: 'flaky checkout pipeline' },
+    ]);
     expect(hits('flaky')).toEqual(['ft:t0']);
 
     setValue('t0', 'ft', { text: 'stable release train' });
@@ -2334,7 +3021,10 @@ describe('migration 0052_pr_statuses', () => {
   it('adds pr_statuses and projects.pr_merge_action (existing projects read as none) to a DB at 0051; additive and idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0052'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0052'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite
       .prepare('INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
@@ -2351,11 +3041,9 @@ describe('migration 0052_pr_statuses', () => {
       (c) => c.name === 'pr_merge_action',
     );
     expect(col).toMatchObject({ notnull: 1, dflt_value: "'none'" });
-    const cols = (sqlite.pragma('table_info(pr_statuses)') as { name: string; notnull: number; pk: number }[]).map((c) => [
-      c.name,
-      c.notnull,
-      c.pk,
-    ]);
+    const cols = (sqlite.pragma('table_info(pr_statuses)') as { name: string; notnull: number; pk: number }[]).map(
+      (c) => [c.name, c.notnull, c.pk],
+    );
     expect(cols).toEqual([
       ['url', 0, 1],
       ['repo', 1, 0],
@@ -2399,11 +3087,16 @@ describe('migration 0056_pr_link_sources', () => {
   it('adds task_pr_sources and projects.pr_key_match / pr_sync_etag to a DB at 0055 with data; additive and idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0056'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0056'),
+    );
     const addProject = sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
     addProject.run('p', 'demo', ts, ts);
     sqlite
-      .prepare('INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
       .run('t', 'p', 'Existing', 'todo', 1, ts, ts);
 
     const upTo0056 = MIGRATIONS.filter((m) => m.id < '0057');
@@ -2415,9 +3108,9 @@ describe('migration 0056_pr_link_sources', () => {
       pr_key_match: 1,
       pr_sync_etag: null,
     });
-    const cols = (sqlite.pragma('table_info(projects)') as { name: string; notnull: number; dflt_value: string | null }[]).filter(
-      (c) => c.name === 'pr_key_match' || c.name === 'pr_sync_etag',
-    );
+    const cols = (
+      sqlite.pragma('table_info(projects)') as { name: string; notnull: number; dflt_value: string | null }[]
+    ).filter((c) => c.name === 'pr_key_match' || c.name === 'pr_sync_etag');
     expect(cols).toEqual([
       expect.objectContaining({ name: 'pr_key_match', notnull: 1, dflt_value: '1' }),
       expect.objectContaining({ name: 'pr_sync_etag', notnull: 0 }),
@@ -2426,11 +3119,9 @@ describe('migration 0056_pr_link_sources', () => {
     addProject.run('p2', 'older', ts, ts);
     expect(sqlite.prepare('SELECT pr_key_match FROM projects WHERE id = ?').pluck().get('p2')).toBe(1);
 
-    const srcCols = (sqlite.pragma('table_info(task_pr_sources)') as { name: string; notnull: number; pk: number }[]).map((c) => [
-      c.name,
-      c.notnull,
-      c.pk,
-    ]);
+    const srcCols = (
+      sqlite.pragma('table_info(task_pr_sources)') as { name: string; notnull: number; pk: number }[]
+    ).map((c) => [c.name, c.notnull, c.pk]);
     expect(srcCols).toEqual([
       ['task_id', 1, 1],
       ['url', 1, 2],
@@ -2440,7 +3131,12 @@ describe('migration 0056_pr_link_sources', () => {
       ['linked_at', 1, 0],
       ['removed_at', 0, 0],
     ]);
-    const fks = sqlite.pragma('foreign_key_list(task_pr_sources)') as { table: string; from: string; to: string; on_delete: string }[];
+    const fks = sqlite.pragma('foreign_key_list(task_pr_sources)') as {
+      table: string;
+      from: string;
+      to: string;
+      on_delete: string;
+    }[];
     expect(fks).toEqual([expect.objectContaining({ table: 'tasks', from: 'task_id', to: 'id', on_delete: 'CASCADE' })]);
 
     const addSource = sqlite.prepare(
@@ -2470,7 +3166,14 @@ describe('migration 0056_pr_link_sources', () => {
     const task = services.tasks.create({ projectId: project.id, title: 'T' });
     expect(services.tasks.get(task.id)?.prSources).toEqual([]);
     db.insert(schema.taskPrSources)
-      .values({ taskId: task.id, url: prUrl, source: 'key-match', matchedKey: 'DEMO-1', matchedIn: 'title', linkedAt: ts })
+      .values({
+        taskId: task.id,
+        url: prUrl,
+        source: 'key-match',
+        matchedKey: 'DEMO-1',
+        matchedIn: 'title',
+        linkedAt: ts,
+      })
       .run();
     services.tasks.delete(task.id);
     // The trash keeps the row (a restore brings the link source back); only the purge removes it.
@@ -2485,9 +3188,14 @@ describe('migration 0057_search_embeddings', () => {
   it('adds search_embeddings + a search_docs delete trigger to a DB at 0056 with data; additive and idempotent; no vec0', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
-    runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < '0057'));
+    runMigrations(
+      sqlite,
+      MIGRATIONS.filter((m) => m.id < '0057'),
+    );
     const ts = '2026-01-01T00:00:00.000Z';
-    sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p', 'demo', ts, ts);
+    sqlite
+      .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run('p', 'demo', ts, ts);
     const insertTask = sqlite.prepare(
       'INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
@@ -2502,9 +3210,9 @@ describe('migration 0057_search_embeddings', () => {
     // The vec0 table is created at runtime (db/vec.ts), never by a migration: a process without sqlite-vec migrates.
     expect(mine.sql).not.toMatch(/vec0|search_vec/);
 
-    const cols = (sqlite.pragma('table_info(search_embeddings)') as { name: string; notnull: number; pk: number }[]).map(
-      (c) => [c.name, c.notnull, c.pk],
-    );
+    const cols = (
+      sqlite.pragma('table_info(search_embeddings)') as { name: string; notnull: number; pk: number }[]
+    ).map((c) => [c.name, c.notnull, c.pk]);
     expect(cols).toEqual([
       ['doc_id', 1, 1],
       ['model', 1, 0],
@@ -2515,7 +3223,9 @@ describe('migration 0057_search_embeddings', () => {
     const docIds = () =>
       sqlite.prepare("SELECT kind || ':' || ref_id FROM search_docs ORDER BY 1").pluck().all() as string[];
     expect(docIds()).toEqual(['task:t0', 'task:t1']);
-    const embed = sqlite.prepare('INSERT INTO search_embeddings (doc_id, model, content_hash, embedded_at) VALUES (?, ?, ?, ?)');
+    const embed = sqlite.prepare(
+      'INSERT INTO search_embeddings (doc_id, model, content_hash, embedded_at) VALUES (?, ?, ?, ?)',
+    );
     for (const id of docIds()) embed.run(id, 'bge-m3', 'h', ts);
     expect(() => embed.run('task:t0', 'bge-m3', 'h2', ts)).toThrow(/UNIQUE|PRIMARY KEY/);
     const embedded = () => sqlite.prepare('SELECT doc_id FROM search_embeddings ORDER BY doc_id').pluck().all();
@@ -2532,7 +3242,9 @@ describe('migration 0057_search_embeddings', () => {
 
   it('a fresh DB has search_embeddings and the trigger', () => {
     const { sqlite } = openDb(':memory:');
-    expect(sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_embeddings'").get()).toBeTruthy();
+    expect(
+      sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_embeddings'").get(),
+    ).toBeTruthy();
     expect(
       sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'search_docs_embeddings_ad'").get(),
     ).toBeTruthy();

@@ -1,5 +1,5 @@
-import type { ComponentProps } from 'react';
 import { Collapsible as CollapsiblePrimitive } from 'radix-ui';
+import type { ComponentProps } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { cn } from '@/lib/utils';
 
@@ -9,7 +9,11 @@ export function Collapsible({ className, ...props }: ComponentProps<typeof Colla
 }
 
 /** The toggle button; a chevron rotates on `data-state=open`. */
-export function CollapsibleTrigger({ className, children, ...props }: ComponentProps<typeof CollapsiblePrimitive.Trigger>) {
+export function CollapsibleTrigger({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof CollapsiblePrimitive.Trigger>) {
   return (
     <CollapsiblePrimitive.Trigger
       data-slot="collapsible-trigger"
@@ -20,7 +24,10 @@ export function CollapsibleTrigger({ className, children, ...props }: ComponentP
       {...props}
     >
       {children}
-      <Icon name="chevron-down" className="size-3.5 shrink-0 text-muted transition-transform group-data-[state=open]:rotate-180" />
+      <Icon
+        name="chevron-down"
+        className="size-3.5 shrink-0 text-muted transition-transform group-data-[state=open]:rotate-180"
+      />
     </CollapsiblePrimitive.Trigger>
   );
 }

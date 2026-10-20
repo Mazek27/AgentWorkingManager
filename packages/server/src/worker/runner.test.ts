@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentControl, TaskDetail, UpdateWorkerRunInput, WorkerRun } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkerApi } from './api.js';
 import type { WorkerGit } from './git.js';
 import { parseWorkerOptions } from './options.js';
@@ -40,11 +40,25 @@ class FakeChild extends EventEmitter {
     this.stdout.write(`${JSON.stringify(obj)}\n`);
   }
   bash(id: string, command: string, output: string, isError = false): void {
-    this.line({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } });
-    this.line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output, is_error: isError }] } });
+    this.line({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] },
+    });
+    this.line({
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: id, content: output, is_error: isError }] },
+    });
   }
   result(text: string, isError = false, extra: Record<string, unknown> = {}): void {
-    this.line({ type: 'result', subtype: isError ? 'error_during_execution' : 'success', is_error: isError, result: text, total_cost_usd: 0.5, num_turns: 3, ...extra });
+    this.line({
+      type: 'result',
+      subtype: isError ? 'error_during_execution' : 'success',
+      is_error: isError,
+      result: text,
+      total_cost_usd: 0.5,
+      num_turns: 3,
+      ...extra,
+    });
   }
   private exited = false;
   exit(code: number | null, stderr = ''): void {
@@ -66,7 +80,11 @@ interface Harness {
   git: Record<keyof WorkerGit, ReturnType<typeof vi.fn>>;
   patches: UpdateWorkerRunInput[];
   notes: string[];
-  spawns: Array<{ cmd: string; args: string[]; opts: { cwd: string; env: Record<string, string | undefined>; detached: boolean } }>;
+  spawns: Array<{
+    cmd: string;
+    args: string[];
+    opts: { cwd: string; env: Record<string, string | undefined>; detached: boolean };
+  }>;
   children: FakeChild[];
   task: TaskDetail & { status: string };
   control: { value: AgentControl | null };
@@ -83,7 +101,10 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(logDir, { recursive: true, force: true }));
 
-function harness(scripts: Script[], setup: { attempt?: number; opts?: Partial<WorkerOptions>; runs?: WorkerRun[]; ahead?: number } = {}): Harness {
+function harness(
+  scripts: Script[],
+  setup: { attempt?: number; opts?: Partial<WorkerOptions>; runs?: WorkerRun[]; ahead?: number } = {},
+): Harness {
   let now = T0;
   const ticks: Array<() => void> = [];
   const patches: UpdateWorkerRunInput[] = [];
@@ -92,7 +113,15 @@ function harness(scripts: Script[], setup: { attempt?: number; opts?: Partial<Wo
   const children: FakeChild[] = [];
   const waiters: Array<{ n: number; resolve: (c: FakeChild) => void }> = [];
   const control = { value: { ...NORMAL } as AgentControl | null };
-  const task = { id: 'T1', key: null, title: 'Do it', status: 'in_progress', assignedAgentId: 'A1', openQuestions: 0, prs: [] as string[] } as unknown as Harness['task'];
+  const task = {
+    id: 'T1',
+    key: null,
+    title: 'Do it',
+    status: 'in_progress',
+    assignedAgentId: 'A1',
+    openQuestions: 0,
+    prs: [] as string[],
+  } as unknown as Harness['task'];
   const run: WorkerRun = {
     id: 'R1',
     agentId: 'A1',
@@ -239,7 +268,10 @@ describe('runTask', () => {
     let hh: Harness;
     const h = (hh = harness([success(() => hh)]));
     await go(h, { ...SLOT, agentSecret: 'S'.repeat(22) });
-    expect(h.spawns[0]!.opts.env).toMatchObject({ AWM_AGENT_ID: `A1.${'S'.repeat(22)}`, AWM_AGENT_SECRET: 'S'.repeat(22) });
+    expect(h.spawns[0]!.opts.env).toMatchObject({
+      AWM_AGENT_ID: `A1.${'S'.repeat(22)}`,
+      AWM_AGENT_SECRET: 'S'.repeat(22),
+    });
   });
 
   it('success: run start note, worktree, claude args + env, phases, finish in_review with PR, no release', async () => {
@@ -247,25 +279,59 @@ describe('runTask', () => {
     const h = (hh = harness([success(() => hh)]));
     const res = await go(h);
     expect(res).toMatchObject({ outcome: 'in_review', runId: 'R1', prUrl: 'https://github.com/o/r/pull/7' });
-    expect(h.notes[0]).toBe('Worker worker-box-1 started attempt 1/3 on `awm/T1` (worktree `' + path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1') + '`).');
-    expect(h.git.addWorktree).toHaveBeenCalledWith(ROOT, path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1'), 'awm/T1', 'main');
+    expect(h.notes[0]).toBe(
+      'Worker worker-box-1 started attempt 1/3 on `awm/T1` (worktree `' +
+        path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1') +
+        '`).',
+    );
+    expect(h.git.addWorktree).toHaveBeenCalledWith(
+      ROOT,
+      path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1'),
+      'awm/T1',
+      'main',
+    );
     const { cmd, args, opts } = h.spawns[0]!;
     expect(cmd).toBe('claude');
     expect(args.slice(0, 2)).toEqual(['-p', expect.stringMatching(/^AWM-Delegate: task=T1 role=implementer/)]);
-    expect(args).toEqual(expect.arrayContaining(['--output-format', 'stream-json', '--verbose', '--session-id', '--permission-mode', 'auto']));
+    expect(args).toEqual(
+      expect.arrayContaining([
+        '--output-format',
+        'stream-json',
+        '--verbose',
+        '--session-id',
+        '--permission-mode',
+        'auto',
+      ]),
+    );
     expect(args.at(-1)).toMatch(/# AWM worker rules/);
     expect(opts.detached).toBe(true);
     expect(opts.cwd).toBe(path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1'));
-    expect(opts.env).toMatchObject({ AWM_AGENT_ID: 'A1', AWM_PROJECT_ID: 'P1', AWM_AGENT_NAME: 'worker-box-1', AWM_URL: 'http://awm.test', AWM_MCP_URL: 'http://awm.test/mcp', AWM_TOKEN: 'tok', AWM_WORKER_RUN: 'R1', PATH: '/bin' });
+    expect(opts.env).toMatchObject({
+      AWM_AGENT_ID: 'A1',
+      AWM_PROJECT_ID: 'P1',
+      AWM_AGENT_NAME: 'worker-box-1',
+      AWM_URL: 'http://awm.test',
+      AWM_MCP_URL: 'http://awm.test/mcp',
+      AWM_TOKEN: 'tok',
+      AWM_WORKER_RUN: 'R1',
+      PATH: '/bin',
+    });
     expect(opts.env.CLAUDECODE).toBeUndefined();
     expect(opts.env.AWM_AGENT_SECRET).toBeUndefined();
     const phases = h.patches.map((p) => p.phase).filter(Boolean);
     expect(phases).toEqual(['worktree', 'agent', 'gates', 'push', 'pr', 'review']);
     expect(h.patches[0]).toMatchObject({ branch: 'awm/T1' });
     expect(h.patches.find((p) => p.phase === 'agent')?.sessionId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(h.patches.at(-1)).toEqual({ outcome: 'in_review', phase: 'review', exitCode: 0, prUrl: 'https://github.com/o/r/pull/7' });
+    expect(h.patches.at(-1)).toEqual({
+      outcome: 'in_review',
+      phase: 'review',
+      exitCode: 0,
+      prUrl: 'https://github.com/o/r/pull/7',
+    });
     expect(h.patches.some((p) => p.lastOutputAt)).toBe(true);
-    expect(h.notes.at(-1)).toMatch(/attempt 1\/3: \*\*in_review\*\*.*\nPR: https:\/\/github.com\/o\/r\/pull\/7\nCost: \$0\.50, turns: 3\.\nLog: `.*T1-1\.jsonl`/s);
+    expect(h.notes.at(-1)).toMatch(
+      /attempt 1\/3: \*\*in_review\*\*.*\nPR: https:\/\/github.com\/o\/r\/pull\/7\nCost: \$0\.50, turns: 3\.\nLog: `.*T1-1\.jsonl`/s,
+    );
     expect(h.api.release).not.toHaveBeenCalled();
     expect(h.git.removeWorktree).toHaveBeenCalled();
     expect(readFileSync(path.join(logDir, 'T1-1.jsonl'), 'utf8').split('\n').filter(Boolean)).toHaveLength(7);
@@ -275,11 +341,19 @@ describe('runTask', () => {
     const h = harness([], { opts: { setup: 'pnpm install' } });
     (h.deps.exec as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ code: 1, stdout: '', stderr: 'boom' });
     const res = await go(h);
-    expect(h.deps.exec).toHaveBeenCalledWith('sh', ['-c', 'pnpm install'], expect.objectContaining({ cwd: path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1') }));
+    expect(h.deps.exec).toHaveBeenCalledWith(
+      'sh',
+      ['-c', 'pnpm install'],
+      expect.objectContaining({ cwd: path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1') }),
+    );
     expect(res).toMatchObject({ outcome: 'failed', error: 'setup "pnpm install" failed (exit 1): boom' });
     expect(h.spawns).toHaveLength(0);
     expect(h.patches.at(-1)).toEqual({ outcome: 'failed', error: 'setup "pnpm install" failed (exit 1): boom' });
-    expect(h.api.release).toHaveBeenCalledWith('A1', 'T1', expect.stringMatching(/attempt 1\/3 failed: setup .*; requeued/));
+    expect(h.api.release).toHaveBeenCalledWith(
+      'A1',
+      'T1',
+      expect.stringMatching(/attempt 1\/3 failed: setup .*; requeued/),
+    );
   });
 
   it('step timeout: no progress for --step-timeout -> SIGTERM, SIGKILL after the grace, outcome timeout', async () => {
@@ -295,7 +369,11 @@ describe('runTask', () => {
     const res = await p;
     expect(child.signals).toEqual(['SIGTERM', 'SIGKILL']);
     expect(res).toMatchObject({ outcome: 'timeout', error: 'step timeout: no progress for 30 min' });
-    expect(h.patches.at(-1)).toEqual({ outcome: 'timeout', exitCode: null, error: 'step timeout: no progress for 30 min' });
+    expect(h.patches.at(-1)).toEqual({
+      outcome: 'timeout',
+      exitCode: null,
+      error: 'step timeout: no progress for 30 min',
+    });
     expect(h.api.release).toHaveBeenCalledWith('A1', 'T1', expect.stringMatching(/attempt 1\/3 timeout/));
   });
 
@@ -355,12 +433,23 @@ describe('runTask', () => {
     const h = harness([(c) => c.exit(2, 'bad')], { attempt: 3, runs });
     const res = await go(h);
     expect(res).toMatchObject({ outcome: 'failed', error: 'claude exited with code 2: bad' });
-    expect(h.patches.at(-1)).toEqual({ outcome: 'failed', exitCode: 2, error: 'claude exited with code 2: bad', escalated: true });
+    expect(h.patches.at(-1)).toEqual({
+      outcome: 'failed',
+      exitCode: 2,
+      error: 'claude exited with code 2: bad',
+      escalated: true,
+    });
     expect(h.api.updateTask).toHaveBeenCalledWith('A1', 'T1', { status: 'blocked' });
     const escalation = h.notes.find((n) => n.startsWith('**Escalated:**'))!;
-    expect(escalation).toContain('- attempt 1 (failed): first\n- attempt 2 (timeout): step timeout\n- attempt 3 (failed): claude exited with code 2: bad');
+    expect(escalation).toContain(
+      '- attempt 1 (failed): first\n- attempt 2 (timeout): step timeout\n- attempt 3 (failed): claude exited with code 2: bad',
+    );
     expect(escalation).toContain('awm-worker-T1');
-    expect(h.api.release).toHaveBeenCalledWith('A1', 'T1', 'awm worker worker-box-1: escalated after 3 attempts; blocked for a human');
+    expect(h.api.release).toHaveBeenCalledWith(
+      'A1',
+      'T1',
+      'awm worker worker-box-1: escalated after 3 attempts; blocked for a human',
+    );
     expect(h.git.removeWorktree).not.toHaveBeenCalled();
   });
 
@@ -402,20 +491,35 @@ describe('runTask', () => {
     const second = h.spawns[1]!.args;
     expect(second[1]).toMatch(/question was answered/);
     expect(second.slice(5, 7)).toEqual(['--resume', h.spawns[0]!.args[6]]);
-    expect(h.patches.map((p) => p.phase).filter(Boolean)).toEqual(['worktree', 'agent', 'waiting', 'agent', 'gates', 'push', 'pr', 'review']);
+    expect(h.patches.map((p) => p.phase).filter(Boolean)).toEqual([
+      'worktree',
+      'agent',
+      'waiting',
+      'agent',
+      'gates',
+      'push',
+      'pr',
+      'review',
+    ]);
   });
 
   it('wait_for_answer inside the session: phase waiting and the clocks stop', async () => {
     const h = harness([() => {}]);
     const p = go(h);
     const child = await h.spawned(1);
-    child.line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w', name: 'mcp__awm__wait_for_answer', input: {} }] } });
+    child.line({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', id: 'w', name: 'mcp__awm__wait_for_answer', input: {} }] },
+    });
     await flush();
     expect(h.patches.at(-1)).toEqual({ phase: 'waiting' });
     h.advance(10 * 60 * 60_000);
     h.tick();
     expect(child.signals).toEqual([]);
-    child.line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w', content: 'answered' }] } });
+    child.line({
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: 'w', content: 'answered' }] },
+    });
     await flush();
     expect(h.patches.at(-1)).toEqual({ phase: 'agent' });
     h.task.status = 'in_review';
@@ -426,7 +530,7 @@ describe('runTask', () => {
 
   it('paused after the session: phase paused until resumed, then --resume', async () => {
     let hh: Harness;
-    const h = (hh = harness([(c) => (hh.control.value = { ...NORMAL, paused: true }, c.exit(0)), success(() => hh)]));
+    const h = (hh = harness([(c) => ((hh.control.value = { ...NORMAL, paused: true }), c.exit(0)), success(() => hh)]));
     h.deps.sleep = vi.fn(async () => {
       hh.control.value = { ...NORMAL };
     });
@@ -463,7 +567,10 @@ describe('runTask', () => {
     let hh: Harness;
     const h = (hh = harness([(c) => ((hh.task.status = 'in_review'), c.exit(0))], { opts: { pr: 'none' } }));
     expect((await go(h)).outcome).toBe('in_review');
-    expect(h.git.remoteHasBranch).toHaveBeenCalledWith(path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1'), 'awm/T1');
+    expect(h.git.remoteHasBranch).toHaveBeenCalledWith(
+      path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1'),
+      'awm/T1',
+    );
   });
 
   it('stop requested during the session: SIGTERM, outcome stopped, release, stop-ack, exitWorker', async () => {
@@ -520,14 +627,33 @@ describe('runTask in the docker sandbox', () => {
   });
   afterEach(() => rmSync(awmHome, { recursive: true, force: true }));
 
-  const dockerHarness = (scripts: Script[], opts: Partial<WorkerOptions> = {}, setup: { attempt?: number; ahead?: number } = {}): Harness => {
-    const h = harness(scripts, { ...setup, opts: { sandbox: 'docker', sandboxImage: 'awm-worker:local', pluginDir: '/plugins/awm', setup: undefined, ...opts } });
-    Object.assign(h.deps.env, { AWM_HOME: awmHome, ANTHROPIC_API_KEY: 'sk-ant-secret', GH_TOKEN: 'host-gh', UNRELATED: 'leak' });
+  const dockerHarness = (
+    scripts: Script[],
+    opts: Partial<WorkerOptions> = {},
+    setup: { attempt?: number; ahead?: number } = {},
+  ): Harness => {
+    const h = harness(scripts, {
+      ...setup,
+      opts: {
+        sandbox: 'docker',
+        sandboxImage: 'awm-worker:local',
+        pluginDir: '/plugins/awm',
+        setup: undefined,
+        ...opts,
+      },
+    });
+    Object.assign(h.deps.env, {
+      AWM_HOME: awmHome,
+      ANTHROPIC_API_KEY: 'sk-ant-secret',
+      GH_TOKEN: 'host-gh',
+      UNRELATED: 'leak',
+    });
     h.deps.ids = () => ({ uid: 1000, gid: 1001 });
     h.ctx.ghToken = 'ghp_resolved';
     return h;
   };
-  const rms = (h: Harness) => (h.deps.exec as ReturnType<typeof vi.fn>).mock.calls.filter((c) => c[0] === 'docker' && c[1][0] === 'rm');
+  const rms = (h: Harness) =>
+    (h.deps.exec as ReturnType<typeof vi.fn>).mock.calls.filter((c) => c[0] === 'docker' && c[1][0] === 'rm');
 
   it('none (default) is unchanged: claude is spawned directly, no docker calls', async () => {
     let hh: Harness;
@@ -622,8 +748,10 @@ describe('runTask in the docker sandbox', () => {
 
   it('aheadCount runs in a container with --network none and docker rm -f; the nudge uses its result', async () => {
     const h = dockerHarness([(c) => c.exit(0), (c) => c.exit(1)]);
-    const calls = (h.deps.exec as ReturnType<typeof vi.fn>);
-    calls.mockImplementation(async (_b: string, args: string[]) => (args[0] === 'run' ? { code: 0, stdout: '3\n', stderr: '' } : { code: 0, stdout: '', stderr: '' }));
+    const calls = h.deps.exec as ReturnType<typeof vi.fn>;
+    calls.mockImplementation(async (_b: string, args: string[]) =>
+      args[0] === 'run' ? { code: 0, stdout: '3\n', stderr: '' } : { code: 0, stdout: '', stderr: '' },
+    );
     await go(h);
     const run = calls.mock.calls.find((c) => c[1][0] === 'run')!;
     expect(run[1]).toContain('none');

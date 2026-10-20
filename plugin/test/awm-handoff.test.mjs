@@ -72,7 +72,14 @@ describe('buildHandoffDraft', () => {
   it('files: sorted unique union of diff files and untracked, capped at 50 with filesTruncated', () => {
     const tracked = Array.from({ length: 48 }, (_, i) => numstat(`src/f${String(i).padStart(2, '0')}.ts`));
     const d = buildHandoffDraft(
-      input({ diff: diff({ files: [...tracked, numstat('a.txt')], untracked: ['new.txt', 'a.txt', 'z ł.txt', 'new.txt'], insertions: 49, deletions: 0 }) }),
+      input({
+        diff: diff({
+          files: [...tracked, numstat('a.txt')],
+          untracked: ['new.txt', 'a.txt', 'z ł.txt', 'new.txt'],
+          insertions: 49,
+          deletions: 0,
+        }),
+      }),
     );
     // 48 + a.txt + new.txt + z ł.txt = 51 unique paths
     expect(d.files).toHaveLength(50);
@@ -85,7 +92,9 @@ describe('buildHandoffDraft', () => {
   });
 
   it('files: under the cap nothing is truncated', () => {
-    const d = buildHandoffDraft(input({ diff: diff({ files: [numstat('b.txt'), numstat('a.txt')], untracked: ['c.txt'] }) }));
+    const d = buildHandoffDraft(
+      input({ diff: diff({ files: [numstat('b.txt'), numstat('a.txt')], untracked: ['c.txt'] }) }),
+    );
     expect(d.files).toEqual(['a.txt', 'b.txt', 'c.txt']);
     expect(d.filesTruncated).toBe(0);
   });
@@ -131,9 +140,15 @@ describe('buildHandoffDraft', () => {
   });
 
   it('remaining: "- title (status)" plus ": note" per open subtask, joined with newlines; none -> ""', () => {
-    const d = buildHandoffDraft(input({ task: task({ subtasks: [sub('s1', 'Wire UI', 'in_progress', 'half done'), sub('s2', 'Docs', 'todo')] }) }));
+    const d = buildHandoffDraft(
+      input({
+        task: task({ subtasks: [sub('s1', 'Wire UI', 'in_progress', 'half done'), sub('s2', 'Docs', 'todo')] }),
+      }),
+    );
     expect(d.draft.remaining).toBe('- Wire UI (in_progress): half done\n- Docs (todo)');
-    expect(buildHandoffDraft(input({ task: task({ subtasks: [sub('s1', 'Done one', 'done')] }) })).draft.remaining).toBe('');
+    expect(
+      buildHandoffDraft(input({ task: task({ subtasks: [sub('s1', 'Done one', 'done')] }) })).draft.remaining,
+    ).toBe('');
   });
 
   it('dod: the task first, then the project, else []', () => {
@@ -235,7 +250,10 @@ describe('awm-handoff.mjs', () => {
         { id: 'x1', type: 'task.claimed', agentId: 'a1', createdAt: '2026-01-02T00:00:00.000Z' },
       ],
     ];
-    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', name: 'x', definitionOfDone: [{ id: 'd1', text: 'Tests pass' }] }];
+    routes['GET /api/projects/p1'] = () => [
+      200,
+      { id: 'p1', name: 'x', definitionOfDone: [{ id: 'd1', text: 'Tests pass' }] },
+    ];
     const r = await runHandoff(['--task', 't1', '--cwd', repo]);
     expect(r.stderr).toBe('');
     expect(r.code).toBe(0);
@@ -256,32 +274,45 @@ describe('awm-handoff.mjs', () => {
     expect(out.files).toEqual(['a.txt', 'new ł.txt']);
     expect(out.diff).toEqual({ files: 1, insertions: 2, deletions: 0 });
     expect(out.openSubtasks).toEqual([{ id: 's1', title: 'Open step', status: 'todo', note: 'note line' }]);
-    expect(out.draft).toMatchObject({ changed: '', changedHint: 'feat: second ł', files: ['a.txt', 'new ł.txt'], remaining: '- Open step (todo): note line' });
+    expect(out.draft).toMatchObject({
+      changed: '',
+      changedHint: 'feat: second ł',
+      files: ['a.txt', 'new ł.txt'],
+      remaining: '- Open step (todo): note line',
+    });
     // read-only: GETs only
     expect(requests.map((q) => q.method)).toEqual(['GET', 'GET', 'GET']);
     expect(requests.map((q) => q.url)).toContain('/api/projects/p1');
   });
 
-  it.skipIf(!HAS_GIT)('reviewGate: required only with gates.enabled && gates.review.enabled; state from the recorded review', async () => {
-    const { repo, commit } = makeRepo();
-    writeFileSync(join(repo, 'a.txt'), 'one\n');
-    const c1 = commit('2026-01-01T10:00:00Z', 'first');
-    routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
-    const gates = { enabled: true, review: { enabled: true, steps: ['push'] } };
-    const run = async (gatesValue, over = {}) => {
-      routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task(over)];
-      routes['GET /api/projects/p1'] = () => [200, { id: 'p1', ...(gatesValue ? { gates: gatesValue } : {}) }];
-      const r = await runHandoff(['--task', 't1', '--cwd', repo]);
-      expect(r.code).toBe(0);
-      return JSON.parse(r.stdout).reviewGate;
-    };
-    expect(await run(gates)).toEqual({ required: true, state: 'none' });
-    expect(await run(gates, { gateCheck: { review: { verdict: 'pass', sha: c1, dirty: false } } })).toEqual({ required: true, state: 'ok' });
-    expect(await run(gates, { gateCheck: { review: { verdict: 'pass', sha: 'b'.repeat(40), dirty: false } } })).toEqual({ required: true, state: 'stale' });
-    expect(await run({ enabled: true, review: { enabled: false } })).toMatchObject({ required: false });
-    expect(await run({ enabled: false, review: { enabled: true } })).toMatchObject({ required: false });
-    expect(await run(undefined)).toMatchObject({ required: false });
-  });
+  it.skipIf(!HAS_GIT)(
+    'reviewGate: required only with gates.enabled && gates.review.enabled; state from the recorded review',
+    async () => {
+      const { repo, commit } = makeRepo();
+      writeFileSync(join(repo, 'a.txt'), 'one\n');
+      const c1 = commit('2026-01-01T10:00:00Z', 'first');
+      routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
+      const gates = { enabled: true, review: { enabled: true, steps: ['push'] } };
+      const run = async (gatesValue, over = {}) => {
+        routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task(over)];
+        routes['GET /api/projects/p1'] = () => [200, { id: 'p1', ...(gatesValue ? { gates: gatesValue } : {}) }];
+        const r = await runHandoff(['--task', 't1', '--cwd', repo]);
+        expect(r.code).toBe(0);
+        return JSON.parse(r.stdout).reviewGate;
+      };
+      expect(await run(gates)).toEqual({ required: true, state: 'none' });
+      expect(await run(gates, { gateCheck: { review: { verdict: 'pass', sha: c1, dirty: false } } })).toEqual({
+        required: true,
+        state: 'ok',
+      });
+      expect(
+        await run(gates, { gateCheck: { review: { verdict: 'pass', sha: 'b'.repeat(40), dirty: false } } }),
+      ).toEqual({ required: true, state: 'stale' });
+      expect(await run({ enabled: true, review: { enabled: false } })).toMatchObject({ required: false });
+      expect(await run({ enabled: false, review: { enabled: true } })).toMatchObject({ required: false });
+      expect(await run(undefined)).toMatchObject({ required: false });
+    },
+  );
 
   it.skipIf(!HAS_GIT)('a failing project fetch gives dod [] and still exits 0', async () => {
     const { repo, commit } = makeRepo();
@@ -315,7 +346,11 @@ describe('awm-handoff.mjs', () => {
     // created before every commit: the claim time finds nothing, so the linked commits decide
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [
       200,
-      task({ createdAt: '2025-01-01T00:00:00.000Z', commits: [], subtasks: [{ ...sub('s1', 'Step', 'done'), commits: [c2, c2] }] }),
+      task({
+        createdAt: '2025-01-01T00:00:00.000Z',
+        commits: [],
+        subtasks: [{ ...sub('s1', 'Step', 'done'), commits: [c2, c2] }],
+      }),
     ];
     routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
     const r = await runHandoff(['--task', 't1', '--cwd', repo]);
@@ -323,32 +358,35 @@ describe('awm-handoff.mjs', () => {
     expect(JSON.parse(r.stdout).base).toMatchObject({ sha: c1, source: 'linked' });
   });
 
-  it.skipIf(!HAS_GIT)('a resumed task: files cover the earlier sessions\' linked commits, not only the latest claim', async () => {
-    const { repo, commit } = makeRepo();
-    writeFileSync(join(repo, 'base.txt'), 'b\n');
-    const c0 = commit('2026-01-01T10:00:00Z', 'before the task');
-    writeFileSync(join(repo, 'one.txt'), '1\n');
-    const c1 = commit('2026-01-02T10:00:00Z', 'session 1');
-    writeFileSync(join(repo, 'two.txt'), '2\n');
-    commit('2026-01-04T10:00:00Z', 'session 2');
-    // session 1 (agent a0) claimed on 01-01 12:00 and linked c1; session 2 (agent a1, the assignee) claimed on 01-03.
-    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ commits: [c1] })];
-    routes['GET /api/tasks/t1/activity?limit=200'] = () => [
-      200,
-      [
-        { id: 'x2', type: 'task.claimed', agentId: 'a1', createdAt: '2026-01-03T00:00:00.000Z' },
-        { id: 'x1', type: 'task.claimed', agentId: 'a0', createdAt: '2026-01-01T12:00:00.000Z' },
-      ],
-    ];
-    routes['GET /api/projects/p1'] = () => [200, { definitionOfDone: [] }];
-    const r = await runHandoff(['--task', 't1', '--cwd', repo]);
-    expect(r.code).toBe(0);
-    const out = JSON.parse(r.stdout);
-    expect(out.claimedAt).toBe('2026-01-03T00:00:00.000Z');
-    expect(out.base).toEqual({ ref: c0, sha: c0, source: 'linked' });
-    expect(out.files).toEqual(['one.txt', 'two.txt']);
-    expect(out.commits.map((c) => c.subject)).toEqual(['session 2', 'session 1']);
-  });
+  it.skipIf(!HAS_GIT)(
+    "a resumed task: files cover the earlier sessions' linked commits, not only the latest claim",
+    async () => {
+      const { repo, commit } = makeRepo();
+      writeFileSync(join(repo, 'base.txt'), 'b\n');
+      const c0 = commit('2026-01-01T10:00:00Z', 'before the task');
+      writeFileSync(join(repo, 'one.txt'), '1\n');
+      const c1 = commit('2026-01-02T10:00:00Z', 'session 1');
+      writeFileSync(join(repo, 'two.txt'), '2\n');
+      commit('2026-01-04T10:00:00Z', 'session 2');
+      // session 1 (agent a0) claimed on 01-01 12:00 and linked c1; session 2 (agent a1, the assignee) claimed on 01-03.
+      routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ commits: [c1] })];
+      routes['GET /api/tasks/t1/activity?limit=200'] = () => [
+        200,
+        [
+          { id: 'x2', type: 'task.claimed', agentId: 'a1', createdAt: '2026-01-03T00:00:00.000Z' },
+          { id: 'x1', type: 'task.claimed', agentId: 'a0', createdAt: '2026-01-01T12:00:00.000Z' },
+        ],
+      ];
+      routes['GET /api/projects/p1'] = () => [200, { definitionOfDone: [] }];
+      const r = await runHandoff(['--task', 't1', '--cwd', repo]);
+      expect(r.code).toBe(0);
+      const out = JSON.parse(r.stdout);
+      expect(out.claimedAt).toBe('2026-01-03T00:00:00.000Z');
+      expect(out.base).toEqual({ ref: c0, sha: c0, source: 'linked' });
+      expect(out.files).toEqual(['one.txt', 'two.txt']);
+      expect(out.commits.map((c) => c.subject)).toEqual(['session 2', 'session 1']);
+    },
+  );
 
   it.skipIf(!HAS_GIT)('--base overrides the claim time; a bad --base is exit 1', async () => {
     const { repo, commit } = makeRepo();
@@ -421,7 +459,13 @@ describe('awm-handoff skill', () => {
   it('has the frontmatter, LF endings and the trigger phrases', () => {
     expect(text).toMatch(/^---\nname: awm-handoff\ndescription: .+\n---\n/);
     expect(text).not.toContain('\r');
-    for (const phrase of ['awm handoff', 'write the handoff', 'wrap up this task', 'finish the AWM task', 'close the task with a summary']) {
+    for (const phrase of [
+      'awm handoff',
+      'write the handoff',
+      'wrap up this task',
+      'finish the AWM task',
+      'close the task with a summary',
+    ]) {
       expect(text).toContain(`"${phrase}"`);
     }
   });

@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { BulkActionBar, BulkDueDateForm, BulkFieldForm, taskCount } from './BulkActionBar';
 
-const t = (id: string, status: 'todo' | 'done' = 'todo', archivedAt: string | null = null) => ({ id, status, archivedAt });
+const t = (id: string, status: 'todo' | 'done' = 'todo', archivedAt: string | null = null) => ({
+  id,
+  status,
+  archivedAt,
+});
 const render = (
   tasks: ReturnType<typeof t>[],
   labels = [{ id: 'l1', name: 'bug' }],
@@ -34,7 +38,15 @@ describe('BulkActionBar', () => {
 
   it('offers status, priority, assignee, milestone and label actions, trash and clear', () => {
     const html = render([t('a')]);
-    for (const label of ['Set status', 'Set priority', 'Set assignee', 'Set milestone', 'Set due date', 'Add label', 'Remove label']) {
+    for (const label of [
+      'Set status',
+      'Set priority',
+      'Set assignee',
+      'Set milestone',
+      'Set due date',
+      'Add label',
+      'Remove label',
+    ]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
     expect(html).toContain('Move to trash');
@@ -55,10 +67,20 @@ describe('BulkActionBar sprints', () => {
   it('offers "Set sprint" only when the project has sprints', () => {
     const bar = (sprints: never[]) =>
       renderStatic(
-        <BulkActionBar projectId="p1" tasks={[t('a')]} agents={[]} milestones={[]} labels={[]} sprints={sprints} onClear={() => {}} />,
+        <BulkActionBar
+          projectId="p1"
+          tasks={[t('a')]}
+          agents={[]}
+          milestones={[]}
+          labels={[]}
+          sprints={sprints}
+          onClear={() => {}}
+        />,
       );
     expect(bar([])).not.toContain('aria-label="Set sprint"');
-    expect(bar([{ id: 's1', name: 'S1', state: 'active', startDate: '2026-10-01' }] as never)).toContain('aria-label="Set sprint"');
+    expect(bar([{ id: 's1', name: 'S1', state: 'active', startDate: '2026-10-01' }] as never)).toContain(
+      'aria-label="Set sprint"',
+    );
   });
 });
 

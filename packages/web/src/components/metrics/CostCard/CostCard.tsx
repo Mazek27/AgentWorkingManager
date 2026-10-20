@@ -1,5 +1,5 @@
-import { Link } from 'react-router';
 import type { ProjectMetrics } from '@awm/shared';
+import { Link } from 'react-router';
 import { SectionCard } from '@/components/common/SectionCard';
 import { MetricsRow } from '@/components/metrics/MetricsRow';
 import { ModelEffortTable } from '@/components/metrics/StepEffortCard/ModelEffortTable';
@@ -70,7 +70,8 @@ export function CostCard({ effort, projectId }: { effort: Effort; projectId: str
         </div>
       )}
       <p className="mt-2 text-[11px] text-muted" data-testid="cost-footnote">
-        {cost.pricedEntries} priced, {cost.unpricedEntries} unpriced entries · prices: {cost.source === 'env' ? 'custom (environment)' : 'built-in defaults'}
+        {cost.pricedEntries} priced, {cost.unpricedEntries} unpriced entries · prices:{' '}
+        {cost.source === 'env' ? 'custom (environment)' : 'built-in defaults'}
       </p>
       <Collapsible className="mt-1.5 border-t border-line pt-2">
         <CollapsibleTrigger className="self-start">Price table (USD per 1M tokens)</CollapsibleTrigger>

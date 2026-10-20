@@ -1,6 +1,13 @@
-import { and, asc, eq } from 'drizzle-orm';
+import type {
+  CreateTemplateInput,
+  SetTemplateInput,
+  TaskTemplate,
+  TemplateStep,
+  TemplateStepSpec,
+  UpdateTemplateInput,
+} from '@awm/shared';
 import { templateStepOf } from '@awm/shared';
-import type { CreateTemplateInput, SetTemplateInput, TaskTemplate, TemplateStep, TemplateStepSpec, UpdateTemplateInput } from '@awm/shared';
+import { and, asc, eq } from 'drizzle-orm';
 import { labels, taskTemplates } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -12,11 +19,22 @@ import type { ProjectsService } from './projects.js';
 
 export type TemplatesService = ReturnType<typeof createTemplatesService>;
 
-const UPDATABLE = ['name', 'description', 'subtasks', 'labels', 'taskDescription', 'criteria', 'priority', 'estimate'] as const;
+const UPDATABLE = [
+  'name',
+  'description',
+  'subtasks',
+  'labels',
+  'taskDescription',
+  'criteria',
+  'priority',
+  'estimate',
+] as const;
 
 const sameSteps = (a: string[], b: string[]) => a.length === b.length && a.every((s, i) => s === b[i]);
-const sameStep = (a: TemplateStep, b: TemplateStep) => a.title === b.title && a.estimate === b.estimate && a.model === b.model;
-const sameRichSteps = (a: TemplateStep[], b: TemplateStep[]) => a.length === b.length && a.every((s, i) => sameStep(s, b[i]!));
+const sameStep = (a: TemplateStep, b: TemplateStep) =>
+  a.title === b.title && a.estimate === b.estimate && a.model === b.model;
+const sameRichSteps = (a: TemplateStep[], b: TemplateStep[]) =>
+  a.length === b.length && a.every((s, i) => sameStep(s, b[i]!));
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** A task_templates row: label ids internally (rename-safe), names on the wire. */
@@ -77,7 +95,11 @@ export function createTemplatesService(
     const { labelIds: _ids, steps: _steps, ...rest } = row;
     const steps = rowSteps(row);
     // `subtasks` (the titles) is derived from the steps, kept on the wire for older clients.
-    return { ...rest, subtasks: steps.map((s) => s.title), steps, labels: liveLabelIds(row, names)
+    return {
+      ...rest,
+      subtasks: steps.map((s) => s.title),
+      steps,
+      labels: liveLabelIds(row, names)
         .map((id) => names.get(id)!)
         .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0)),
     };
@@ -169,14 +191,18 @@ export function createTemplatesService(
     return ctx.mutate(() => {
       const cur = mustGetRow(id);
       const patch: Partial<
-        Pick<TemplateRow, 'name' | 'description' | 'steps' | 'labelIds' | 'taskDescription' | 'criteria' | 'priority' | 'estimate'>
+        Pick<
+          TemplateRow,
+          'name' | 'description' | 'steps' | 'labelIds' | 'taskDescription' | 'criteria' | 'priority' | 'estimate'
+        >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
         const other = getRowByName(cur.projectId, input.name);
         if (other && other.id !== cur.id) throw new ConflictError(`Template name already exists: ${input.name}`);
         patch.name = input.name;
       }
-      if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
+      if (input.description !== undefined && input.description !== cur.description)
+        patch.description = input.description;
       if (input.subtasks !== undefined) {
         // Compares title + estimate + model, so a model-only change counts ('subtasks' in `changed`).
         const next = stepColumns(input.subtasks);
@@ -192,7 +218,9 @@ export function createTemplatesService(
       if (input.criteria !== undefined && !sameSteps(input.criteria, cur.criteria)) patch.criteria = input.criteria;
       if (input.priority !== undefined && input.priority !== cur.priority) patch.priority = input.priority;
       if (input.estimate !== undefined && input.estimate !== cur.estimate) patch.estimate = input.estimate;
-      const changed = UPDATABLE.filter((k) => (k === 'labels' ? 'labelIds' in patch : k === 'subtasks' ? 'steps' in patch : k in patch));
+      const changed = UPDATABLE.filter((k) =>
+        k === 'labels' ? 'labelIds' in patch : k === 'subtasks' ? 'steps' in patch : k in patch,
+      );
       if (changed.length === 0) return toTemplate(cur);
       const row = mapUnique(patch.name ?? cur.name, () =>
         db
@@ -268,7 +296,8 @@ export function createTemplatesService(
      * Diffs the fields (`labels` as a set; replaces, `[]` clears); a no-op writes no activity and emits nothing.
      * Rename conflict: ConflictError; unknown label name: NotFoundError.
      */
-    update: (id: string, input: UpdateTemplateInput, actor?: Actor) => withTouch(actor, () => updateIn(id, input, actor)),
+    update: (id: string, input: UpdateTemplateInput, actor?: Actor) =>
+      withTouch(actor, () => updateIn(id, input, actor)),
 
     /**
      * MCP `set_template`: replaces the steps (and the description / labels unless omitted) of the template with

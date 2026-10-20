@@ -13,13 +13,17 @@ describe('commitHref / fileHref', () => {
 
   it('opens files in the default editor (VS Code), whatever the repo', () => {
     expect(fileHref('src/a b.ts', project)).toBeNull();
-    expect(fileHref('src/a.ts', { rootPath: 'C:\\repo', repoUrl: 'https://github.com/o/r' })).toBe('vscode://file/C:/repo/src/a.ts');
+    expect(fileHref('src/a.ts', { rootPath: 'C:\\repo', repoUrl: 'https://github.com/o/r' })).toBe(
+      'vscode://file/C:/repo/src/a.ts',
+    );
     expect(fileHref('src/a.ts', undefined)).toBeNull();
   });
 
   it('follows the chosen editor', () => {
     const p = { rootPath: '/home/me/repo', repoUrl: 'https://github.com/o/r' };
-    expect(fileHref('src/a.ts', p, { editor: 'repo', customTemplate: '' })).toBe('https://github.com/o/r/blob/HEAD/src/a.ts');
+    expect(fileHref('src/a.ts', p, { editor: 'repo', customTemplate: '' })).toBe(
+      'https://github.com/o/r/blob/HEAD/src/a.ts',
+    );
     expect(fileHref('src/a.ts', p, { editor: 'none', customTemplate: '' })).toBeNull();
   });
 });
@@ -30,15 +34,28 @@ describe('linkRows', () => {
   it('lists files first, then commits with short SHAs', () => {
     expect(linkRows({ files: ['a.ts'], commits: ['abcdef1234'] }, p)).toEqual([
       { kind: 'files', value: 'a.ts', text: 'a.ts', href: 'vscode://file/home/me/repo/a.ts', reason: null },
-      { kind: 'commits', value: 'abcdef1234', text: 'abcdef1', href: 'https://github.com/o/r/commit/abcdef1234', reason: null },
+      {
+        kind: 'commits',
+        value: 'abcdef1234',
+        text: 'abcdef1',
+        href: 'https://github.com/o/r/commit/abcdef1234',
+        reason: null,
+      },
     ]);
     expect(linkRows({ files: [], commits: [] }, undefined)).toEqual([]);
   });
 
   it('passes the editor prefs through and explains missing links', () => {
-    const rows = linkRows({ files: ['a.ts'], commits: ['abcdef1'] }, { rootPath: '/r' }, { editor: 'repo', customTemplate: '' });
+    const rows = linkRows(
+      { files: ['a.ts'], commits: ['abcdef1'] },
+      { rootPath: '/r' },
+      { editor: 'repo', customTemplate: '' },
+    );
     expect(rows[0]).toMatchObject({ href: null, reason: expect.stringContaining('Repository URL') as string });
-    expect(rows[1]).toMatchObject({ href: null, reason: 'Set the Repository URL in Settings → General to link commits.' });
+    expect(rows[1]).toMatchObject({
+      href: null,
+      reason: 'Set the Repository URL in Settings → General to link commits.',
+    });
   });
 });
 
@@ -62,12 +79,18 @@ describe('removeLinkPatch', () => {
 
 describe('parseLinkInput', () => {
   it('splits the fields into files and commits', () => {
-    expect(parseLinkInput(' a.ts \n\nb.ts', 'abcdef1\n')).toEqual({ links: { files: ['a.ts', 'b.ts'], commits: ['abcdef1'], prs: [] }, error: null });
+    expect(parseLinkInput(' a.ts \n\nb.ts', 'abcdef1\n')).toEqual({
+      links: { files: ['a.ts', 'b.ts'], commits: ['abcdef1'], prs: [] },
+      error: null,
+    });
     expect(parseLinkInput('', '  ')).toEqual({ links: { files: [], commits: [], prs: [] }, error: null });
   });
 
   it('rejects anything that is not a commit SHA', () => {
-    expect(parseLinkInput('a.ts', 'abcdef1\nnope\n123')).toEqual({ links: null, error: 'Not a commit SHA (7-40 hex chars): nope, 123' });
+    expect(parseLinkInput('a.ts', 'abcdef1\nnope\n123')).toEqual({
+      links: null,
+      error: 'Not a commit SHA (7-40 hex chars): nope, 123',
+    });
   });
 
   it('reads pull request URLs and rejects what PrUrlSchema rejects', () => {
@@ -85,7 +108,9 @@ describe('parseLinkInput', () => {
 
 describe('removePrPatch', () => {
   it('drops one URL from the task PRs', () => {
-    expect(removePrPatch(['https://a/pull/1', 'https://a/pull/2'], 'https://a/pull/1')).toEqual({ prs: ['https://a/pull/2'] });
+    expect(removePrPatch(['https://a/pull/1', 'https://a/pull/2'], 'https://a/pull/1')).toEqual({
+      prs: ['https://a/pull/2'],
+    });
     expect(removePrPatch(['https://a/pull/1'], 'https://zzz')).toEqual({ prs: ['https://a/pull/1'] });
   });
 });

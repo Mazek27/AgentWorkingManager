@@ -21,8 +21,27 @@
 //   the tests FOR the orchestrator: it has no subagent file, so the run is attributed to the session's current
 //   task (sessionActor), and it records lastTestRun / dodEvidence and adds the context like the orchestrator would.
 import { lightAgentType } from './agent-types.mjs';
-import { api, debug, emit, loadState, loadSubtaskTimers, main, outputText, readRepoSettings, saveState, sendOrQueue, sessionActor } from './lib.mjs';
-import { detectRunner, formatNote, formatSummary, isGreen, parseCompileFailure, parseTestOutput } from './test-parsers.mjs';
+import {
+  api,
+  debug,
+  emit,
+  loadState,
+  loadSubtaskTimers,
+  main,
+  outputText,
+  readRepoSettings,
+  saveState,
+  sendOrQueue,
+  sessionActor,
+} from './lib.mjs';
+import {
+  detectRunner,
+  formatNote,
+  formatSummary,
+  isGreen,
+  parseCompileFailure,
+  parseTestOutput,
+} from './test-parsers.mjs';
 
 const EVENTS = new Set(['PostToolUse', 'PostToolUseFailure']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -91,7 +110,9 @@ function matchDodItems(items, keywords) {
   const res = keywords
     .filter((k) => typeof k === 'string' && k)
     .map((k) => new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(k)}`, 'iu'));
-  return items.filter((i) => i && i.id && typeof i.text === 'string' && res.some((re) => re.test(i.text))).map((i) => i.id);
+  return items
+    .filter((i) => i && i.id && typeof i.text === 'string' && res.some((re) => re.test(i.text)))
+    .map((i) => i.id);
 }
 
 /** True when the hook may write the session's test state: the orchestrator itself, or the awm:test-runner agent working for it. */
@@ -103,7 +124,13 @@ function ownsSessionState(input, actor) {
 function clearEvidence(sessionId, input) {
   const state = loadState(sessionId);
   const actor = sessionActor(input, state);
-  if (!ownsSessionState(input, actor) || !actor.taskId || !isObj(state.dodEvidence) || !(actor.taskId in state.dodEvidence)) return;
+  if (
+    !ownsSessionState(input, actor) ||
+    !actor.taskId ||
+    !isObj(state.dodEvidence) ||
+    !(actor.taskId in state.dodEvidence)
+  )
+    return;
   const { [actor.taskId]: _dropped, ...rest } = state.dodEvidence;
   saveState(sessionId, { dodEvidence: Object.keys(rest).length > 0 ? rest : null });
 }

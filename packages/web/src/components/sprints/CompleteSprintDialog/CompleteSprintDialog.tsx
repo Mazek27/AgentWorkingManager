@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from 'react';
 import type { SprintCarryOver, SprintWithStats } from '@awm/shared';
+import { type ReactNode, useState } from 'react';
 import { useCompleteSprint } from '@/api/queries';
+import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { Select } from '@/components/ui/Select';
-import { MutationError } from '@/components/common/MutationError';
 import { countLabel } from '@/lib/format';
 import { formatHours } from '@/lib/sprints/sprints';
 
@@ -16,7 +16,15 @@ export interface CompleteSprintDialogProps {
   onClose: () => void;
 }
 
-function Body({ sprint, planned, onClose }: { sprint: SprintWithStats; planned: readonly SprintWithStats[]; onClose: () => void }) {
+function Body({
+  sprint,
+  planned,
+  onClose,
+}: {
+  sprint: SprintWithStats;
+  planned: readonly SprintWithStats[];
+  onClose: () => void;
+}) {
   const complete = useCompleteSprint();
   const [choice, setChoice] = useState<SprintCarryOver>('backlog');
   const [toSprintId, setToSprintId] = useState(planned[0]?.id ?? '');
@@ -26,13 +34,23 @@ function Body({ sprint, planned, onClose }: { sprint: SprintWithStats; planned: 
 
   const submit = () =>
     complete.mutate(
-      { id: sprint.id, projectId: sprint.projectId, input: choice === 'move' ? { openTasks: 'move', toSprintId } : { openTasks: choice } },
+      {
+        id: sprint.id,
+        projectId: sprint.projectId,
+        input: choice === 'move' ? { openTasks: 'move', toSprintId } : { openTasks: choice },
+      },
       { onSuccess: onClose },
     );
 
   const radio = (value: SprintCarryOver, label: string, extra?: ReactNode, disabled = false) => (
     <label className={`flex flex-wrap items-center gap-2 text-sm ${disabled ? 'opacity-50' : ''}`}>
-      <input type="radio" name="carry-over" checked={choice === value} disabled={disabled} onChange={() => setChoice(value)} />
+      <input
+        type="radio"
+        name="carry-over"
+        checked={choice === value}
+        disabled={disabled}
+        onChange={() => setChoice(value)}
+      />
       <span>{label}</span>
       {extra}
     </label>
@@ -47,7 +65,8 @@ function Body({ sprint, planned, onClose }: { sprint: SprintWithStats; planned: 
       }}
     >
       <p className="text-sm text-fg-body">
-        {stats.done} of {countLabel(stats.total, 'task')} done · {formatHours(stats.doneMinutes)} of {formatHours(stats.estimatedMinutes)} estimated.
+        {stats.done} of {countLabel(stats.total, 'task')} done · {formatHours(stats.doneMinutes)} of{' '}
+        {formatHours(stats.estimatedMinutes)} estimated.
       </p>
       {open > 0 ? (
         <fieldset className="space-y-2">
@@ -78,7 +97,11 @@ function Body({ sprint, planned, onClose }: { sprint: SprintWithStats; planned: 
       <MutationError error={complete.error} />
       <div className="flex justify-end gap-2">
         <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={complete.isPending || (choice === 'move' && open > 0 && !toSprintId)}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={complete.isPending || (choice === 'move' && open > 0 && !toSprintId)}
+        >
           {complete.isPending ? 'Completing...' : 'Complete sprint'}
         </Button>
       </div>

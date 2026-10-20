@@ -1,5 +1,5 @@
+import { type BoardGrouping, isFieldRef, type Priority } from '@awm/shared';
 import type { ReactNode } from 'react';
-import { isFieldRef, type BoardGrouping, type Priority } from '@awm/shared';
 import { LabelChip } from '@/components/labels/LabelChip';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { Button } from '@/components/ui/Button';
@@ -29,7 +29,8 @@ function LaneTitle({ group, lane }: { group: BoardGrouping; lane: Lane }) {
       </span>
     );
   }
-  if ((group === 'label' || isFieldRef(group)) && lane.value && lane.tone) return <LabelChip label={{ name: lane.title, color: lane.tone }} />;
+  if ((group === 'label' || isFieldRef(group)) && lane.value && lane.tone)
+    return <LabelChip label={{ name: lane.title, color: lane.tone }} />;
   return <span className="truncate">{lane.title}</span>;
 }
 
@@ -57,7 +58,11 @@ export function SwimlaneRow({
   const count = `${lane.count}${partial && !lane.exact ? '+' : ''}`;
   const bodyId = laneBodyId(lane.key);
   return (
-    <section aria-label={`${lane.title} (${count})`} data-lane-row={lane.key} className="flex flex-col gap-2 border-t border-line pt-2">
+    <section
+      aria-label={`${lane.title} (${count})`}
+      data-lane-row={lane.key}
+      className="flex flex-col gap-2 border-t border-line pt-2"
+    >
       <header className="flex items-center gap-2">
         <Button
           variant="icon"

@@ -3,10 +3,10 @@ import { isIP } from 'node:net';
 import { classify, type PushPayload } from '@awm/shared';
 import webpush from 'web-push';
 import type { EventBus } from '../events.js';
+import { logger } from '../log.js';
 import type { NotificationChannelAdapter, PushService, PushTarget } from '../services/index.js';
 import { blockedReason, guardedLookup, targetOf, type WebhookPolicy } from '../webhooks/ssrf.js';
 import type { VapidKeys } from './vapid.js';
-import { logger } from '../log.js';
 
 /** Push request deadline. */
 export const PUSH_TIMEOUT_MS = 10_000;
@@ -21,7 +21,11 @@ export interface PushSendResult {
 }
 
 /** Transport (tests inject a fake): sends one encrypted push message, rejects with `{ statusCode }` on an HTTP error. */
-export type PushSendFn = (target: PushTarget, payload: string, opts: { urgency: 'normal' | 'high' }) => Promise<PushSendResult>;
+export type PushSendFn = (
+  target: PushTarget,
+  payload: string,
+  opts: { urgency: 'normal' | 'high' },
+) => Promise<PushSendResult>;
 
 /** The real transport: `web-push` over an agent whose DNS lookup refuses private addresses (CONTRACT "Webhooks", SSRF). */
 export function webPushSend(vapid: VapidKeys, policy: WebhookPolicy = PUSH_POLICY): PushSendFn {
@@ -33,13 +37,17 @@ export function webPushSend(vapid: VapidKeys, policy: WebhookPolicy = PUSH_POLIC
     }
     const agent = new https.Agent({ lookup: guardedLookup(policy, port) });
     try {
-      const res = await webpush.sendNotification({ endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } }, payload, {
-        vapidDetails: vapid,
-        TTL: PUSH_TTL_SECONDS,
-        urgency: opts.urgency,
-        timeout: PUSH_TIMEOUT_MS,
-        agent,
-      });
+      const res = await webpush.sendNotification(
+        { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
+        payload,
+        {
+          vapidDetails: vapid,
+          TTL: PUSH_TTL_SECONDS,
+          urgency: opts.urgency,
+          timeout: PUSH_TIMEOUT_MS,
+          agent,
+        },
+      );
       return { statusCode: res.statusCode };
     } finally {
       agent.destroy();
@@ -99,7 +107,11 @@ export interface PushSender {
  * up to PUSH_TTL_SECONDS); 404 / 410 deletes the subscription. Each event is emitted only by the process that made the
  * change, so blue/green colours never send it twice.
  */
-export function createPushSender(push: Pick<PushService, 'recipients' | 'forUser' | 'recordSuccess' | 'recordFailure'>, bus: EventBus, opts: PushSenderOptions): PushSender {
+export function createPushSender(
+  push: Pick<PushService, 'recipients' | 'forUser' | 'recordSuccess' | 'recordFailure'>,
+  bus: EventBus,
+  opts: PushSenderOptions,
+): PushSender {
   const onError = opts.onError ?? ((err: unknown) => logger('push').error('push sender failed', { err }));
   const inFlight = new Set<Promise<void>>();
   let unsubscribe: (() => void) | undefined;
@@ -139,7 +151,11 @@ export function createPushSender(push: Pick<PushService, 'recipients' | 'forUser
         const projectName = opts.projectName?.(ev.projectId);
         const spec = classify(ev, projectName === undefined ? {} : { projectName });
         if (!spec) return;
-        fanOut(() => push.recipients(spec.kind), { kind: spec.kind, title: spec.title, body: spec.body, tag: spec.tag, url: spec.url }, ev.projectId);
+        fanOut(
+          () => push.recipients(spec.kind),
+          { kind: spec.kind, title: spec.title, body: spec.body, tag: spec.tag, url: spec.url },
+          ev.projectId,
+        );
       });
     },
 
@@ -154,7 +170,13 @@ export function createPushSender(push: Pick<PushService, 'recipients' | 'forUser
     },
 
     async sendTest(target) {
-      const payload: PushPayload = { kind: 'test', title: 'AWM test notification', body: 'Push notifications are working.', tag: 'awm-test', url: '/' };
+      const payload: PushPayload = {
+        kind: 'test',
+        title: 'AWM test notification',
+        body: 'Push notifications are working.',
+        tag: 'awm-test',
+        url: '/',
+      };
       try {
         await opts.send(target, JSON.stringify(payload), { urgency: 'normal' });
       } catch (err) {
@@ -181,7 +203,13 @@ export function pushChannelAdapter(
   return {
     channel: 'push',
     deliver(recipient, event) {
-      const payload: PushPayload = { kind: event.kind, title: event.title, body: event.body, tag: event.tag, url: event.url };
+      const payload: PushPayload = {
+        kind: event.kind,
+        title: event.title,
+        body: event.body,
+        tag: event.tag,
+        url: event.url,
+      };
       afterCommit(() => sender.sendToUser(recipient.userId, payload));
     },
   };

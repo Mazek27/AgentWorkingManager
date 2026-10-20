@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROJECT_GATES, type GithubStatus, type Project } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { GithubSection } from './GithubSection';
@@ -25,7 +25,8 @@ const project: Project = {
   updatedAt: '2026-10-08T00:00:00.000Z',
 };
 const ok: GithubStatus = { enabled: true, configured: true, tokenSource: 'env', reason: null };
-const render = (p: Project, status: GithubStatus = ok) => renderStatic(<GithubSection project={p} />, { data: [[keys.githubStatus(), status]] });
+const render = (p: Project, status: GithubStatus = ok) =>
+  renderStatic(<GithubSection project={p} />, { data: [[keys.githubStatus(), status]] });
 const syncButton = (html: string) => /<button[^>]*>(?:Sync PRs|Syncing\.\.\.)<\/button>/.exec(html)?.[0] ?? '';
 
 describe('GithubSection PR key matching', () => {

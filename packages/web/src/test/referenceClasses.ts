@@ -58,4 +58,3 @@ export function pillOutline(active: boolean, tone: PillTone = 'neutral'): string
   }
   return `${base} ${active ? 'border-primary-btn bg-primary-btn font-semibold text-primary-btn-fg' : 'border-line-input bg-surface text-fg hover:bg-bg'}`;
 }
-

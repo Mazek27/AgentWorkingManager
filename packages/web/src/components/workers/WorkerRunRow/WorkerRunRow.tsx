@@ -1,5 +1,5 @@
-import { Link } from 'react-router';
 import type { Worker, WorkerCurrentRun } from '@awm/shared';
+import { Link } from 'react-router';
 import { AgentControls } from '@/components/agents/AgentControls';
 import { AgentPauseBadge } from '@/components/agents/AgentPauseBadge';
 import { LiveDot } from '@/components/common/LiveDot';
@@ -7,7 +7,7 @@ import { RelativeTime } from '@/components/common/RelativeTime';
 import { TaskKey } from '@/components/tasks/TaskKey';
 import { WorkerOutcomeChip } from '@/components/workers/WorkerOutcomeChip';
 import { WorkerPhaseChip } from '@/components/workers/WorkerPhaseChip';
-import { agentRowState, agentRowStateTitle, type AgentRowState } from '@/lib/agents/agents';
+import { type AgentRowState, agentRowState, agentRowStateTitle } from '@/lib/agents/agents';
 import { formatDuration } from '@/lib/format';
 import { taskPath } from '@/lib/nav/hrefs';
 import { maxAttempts } from '@/lib/workers/workers';
@@ -59,14 +59,12 @@ export function WorkerRunRow({ worker, now, run: runProp }: { worker: Worker; no
       <span className="shrink-0 font-mono text-[11px] text-muted">#{worker.slot}</span>
       {run && <RunKeyTitle run={run} />}
       {!run && (
-        <span className="flex min-w-[10rem] flex-1 basis-48 items-center text-muted">{stopped ? 'stopped' : 'idle'}</span>
-      )}
-      {run && (run.outcome ? <WorkerOutcomeChip outcome={run.outcome} /> : <WorkerPhaseChip run={run} now={now} />)}
-      {run && (
-        <span className="shrink-0 text-xs text-muted">
-          {runCaption(run, maxAttempts(worker.config))}
+        <span className="flex min-w-[10rem] flex-1 basis-48 items-center text-muted">
+          {stopped ? 'stopped' : 'idle'}
         </span>
       )}
+      {run && (run.outcome ? <WorkerOutcomeChip outcome={run.outcome} /> : <WorkerPhaseChip run={run} now={now} />)}
+      {run && <span className="shrink-0 text-xs text-muted">{runCaption(run, maxAttempts(worker.config))}</span>}
       <span className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="truncate font-semibold">{agent.name}</span>
         <AgentPauseBadge agent={agent} now={now} />

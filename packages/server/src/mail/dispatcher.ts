@@ -1,8 +1,14 @@
 import type { MailDelivery, MailNotificationItem, ProjectDigest } from '@awm/shared';
-import type { MailAttemptResult, MailJob, MailService } from '../services/index.js';
-import { renderDigestMail, renderMessageMail, renderNotificationMail, renderTestMail, type MailContext } from './templates.js';
-import { isPermanentMailError, type MailMessage, type MailTransport } from './transport.js';
 import { logger } from '../log.js';
+import type { MailAttemptResult, MailJob, MailService } from '../services/index.js';
+import {
+  type MailContext,
+  renderDigestMail,
+  renderMessageMail,
+  renderNotificationMail,
+  renderTestMail,
+} from './templates.js';
+import { isPermanentMailError, type MailMessage, type MailTransport } from './transport.js';
 
 export const MAIL_DISPATCH_MAX_IDLE_MS = 30_000;
 /** Longer than the transport's worst case (connect + greeting + socket timeouts of 15 s each). */
@@ -47,7 +53,10 @@ export interface MailDispatcher {
 export function renderJob(job: MailJob, ctx: MailContext): MailMessage {
   const rendered =
     job.kind === 'notification'
-      ? renderNotificationMail(job.rows.map((r) => r.payload as MailNotificationItem), ctx)
+      ? renderNotificationMail(
+          job.rows.map((r) => r.payload as MailNotificationItem),
+          ctx,
+        )
       : job.kind === 'digest'
         ? renderDigestMail(job.rows[0]!.payload as ProjectDigest, ctx)
         : job.kind === 'message'
@@ -56,7 +65,8 @@ export function renderJob(job: MailJob, ctx: MailContext): MailMessage {
   return { to: job.toEmail, ...rendered };
 }
 
-const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/\s+/g, ' ').trim() || 'send failed';
+const errorText = (err: unknown): string =>
+  (err instanceof Error ? err.message : String(err)).replace(/\s+/g, ' ').trim() || 'send failed';
 
 /**
  * Background sender of the mail outbox (CONTRACT "Email"), started by `startServer` only when SMTP is configured,
@@ -65,7 +75,10 @@ const errorText = (err: unknown): string => (err instanceof Error ? err.message 
  * SMTP never runs inside a transaction: `claimDue` (tx) -> send (async) -> `recordAttempt` (tx). Prunes hourly.
  */
 export function createMailDispatcher(
-  mail: Pick<MailService, 'claimDue' | 'claimById' | 'recordAttempt' | 'recoverExpiredLeases' | 'prune' | 'nextWakeAt' | 'get' | 'onEnqueued'>,
+  mail: Pick<
+    MailService,
+    'claimDue' | 'claimById' | 'recordAttempt' | 'recoverExpiredLeases' | 'prune' | 'nextWakeAt' | 'get' | 'onEnqueued'
+  >,
   opts: MailDispatcherOptions,
 ): MailDispatcher {
   const concurrency = opts.concurrency ?? 2;
@@ -132,7 +145,8 @@ export function createMailDispatcher(
     } catch (err) {
       onError(err);
     }
-    const wait = next === null ? MAIL_DISPATCH_MAX_IDLE_MS : Math.min(MAIL_DISPATCH_MAX_IDLE_MS, Math.max(0, next - clock()) + 5);
+    const wait =
+      next === null ? MAIL_DISPATCH_MAX_IDLE_MS : Math.min(MAIL_DISPATCH_MAX_IDLE_MS, Math.max(0, next - clock()) + 5);
     timer = setTimeout(tick, wait);
     timer.unref?.();
   }

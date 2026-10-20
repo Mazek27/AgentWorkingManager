@@ -1,5 +1,13 @@
-import type { CommitMetaService, DigestService, DueNotificationsService, PrKeySyncService, PrStatusService, ReviewService, SchedulesService } from './services/index.js';
 import { logger } from './log.js';
+import type {
+  CommitMetaService,
+  DigestService,
+  DueNotificationsService,
+  PrKeySyncService,
+  PrStatusService,
+  ReviewService,
+  SchedulesService,
+} from './services/index.js';
 
 export const SCHEDULER_INTERVAL_MS = 60_000;
 
@@ -25,9 +33,14 @@ export interface SchedulerOptions {
  * it never keeps the process alive; a failing job is reported and the next tick tries again, the other jobs still run.
  * `tick()` runs one round now (tests).
  */
-export function startScheduler(jobs: readonly SchedulerJob[], opts: SchedulerOptions = {}): { stop(): void; tick(): void } {
+export function startScheduler(
+  jobs: readonly SchedulerJob[],
+  opts: SchedulerOptions = {},
+): { stop(): void; tick(): void } {
   const now = opts.now ?? (() => new Date());
-  const onError = opts.onError ?? ((job: string, err: unknown) => logger('scheduler').error(`scheduler job ${job} failed`, { job, err }));
+  const onError =
+    opts.onError ??
+    ((job: string, err: unknown) => logger('scheduler').error(`scheduler job ${job} failed`, { job, err }));
   const tick = () => {
     const at = now();
     for (const job of jobs) {
@@ -72,7 +85,11 @@ export function recurringTasksJob(
       const { created, failed } = schedules.runDue(now);
       if (created.length > 0) log(`created ${created.length} recurring task(s)`);
       for (const f of failed) {
-        const state = f.disabled ? `; disabled after ${f.failures} failures in a row` : f.failures > 0 ? ` (failure ${f.failures} in a row; retried after a backoff)` : '';
+        const state = f.disabled
+          ? `; disabled after ${f.failures} failures in a row`
+          : f.failures > 0
+            ? ` (failure ${f.failures} in a row; retried after a backoff)`
+            : '';
         onError(`schedule "${f.name}" (${f.scheduleId}) failed to run${state}`, f.error);
       }
     },
@@ -99,7 +116,11 @@ export function projectDigestJob(digest: Pick<DigestService, 'runDue'>, opts: Di
       if (mails > 0) log(`queued ${mails} project digest mail(s)`);
       for (const s of skipped) log(`project digest of ${s.projectId} skipped: ${s.reason}`);
       for (const f of failed) {
-        const state = f.disabled ? `; turned off after ${f.failures} failures in a row` : f.failures > 0 ? ` (failure ${f.failures} in a row; retried after a backoff)` : '';
+        const state = f.disabled
+          ? `; turned off after ${f.failures} failures in a row`
+          : f.failures > 0
+            ? ` (failure ${f.failures} in a row; retried after a backoff)`
+            : '';
         onError(`project digest of ${f.projectId} failed${state}`, f.error);
       }
     },
@@ -116,7 +137,11 @@ export function projectReviewJob(review: Pick<ReviewService, 'runDue'>, opts: Di
       const { ran, failed } = review.runDue(now);
       if (ran.length > 0) log(`ran ${ran.length} board review(s)`);
       for (const f of failed) {
-        const state = f.disabled ? `; turned off after ${f.failures} failures in a row` : f.failures > 0 ? ` (failure ${f.failures} in a row; retried after a backoff)` : '';
+        const state = f.disabled
+          ? `; turned off after ${f.failures} failures in a row`
+          : f.failures > 0
+            ? ` (failure ${f.failures} in a row; retried after a backoff)`
+            : '';
         onError(`board review of ${f.projectId} failed${state}`, f.error);
       }
     },
@@ -138,7 +163,8 @@ export function dueNotificationsJob(
     name: 'due-notifications',
     run(now) {
       const { soon, overdue } = dueNotifications.runDue(now);
-      if (soon.length + overdue.length > 0) log(`due notifications: ${soon.length} due soon, ${overdue.length} overdue`);
+      if (soon.length + overdue.length > 0)
+        log(`due notifications: ${soon.length} due soon, ${overdue.length} overdue`);
     },
   };
 }
@@ -159,7 +185,10 @@ export interface PrKeySyncJobOptions {
  * The PR key sync poller (leader only): links PRs by task key for every project with `prKeyMatch` on
  * (`prKeySync.syncAll`). Runs at most every `intervalMs`, never overlaps itself (in-flight guard), and logs failures.
  */
-export function prKeySyncJob(prKeySync: Pick<PrKeySyncService, 'syncAll'>, opts: PrKeySyncJobOptions = {}): SchedulerJob {
+export function prKeySyncJob(
+  prKeySync: Pick<PrKeySyncService, 'syncAll'>,
+  opts: PrKeySyncJobOptions = {},
+): SchedulerJob {
   const log = opts.log ?? ((message: string) => logger('scheduler').info(message));
   const onError = opts.onError ?? ((message: string, err: unknown) => logger('scheduler').error(message, { err }));
   const intervalMs = opts.intervalMs ?? PR_KEY_SYNC_INTERVAL_MS;
@@ -202,7 +231,10 @@ export interface PrStatusJobOptions {
  * The linked-PR status job (CONTRACT "PR status"): starts one `prStatus.refreshDue` round per tick in the background
  * (GitHub calls are async, jobs are not); a tick while the previous round is still running does nothing.
  */
-export function prStatusJob(prStatus: Pick<PrStatusService, 'refreshDue'>, opts: PrStatusJobOptions = {}): SchedulerJob & { idle(): Promise<void> } {
+export function prStatusJob(
+  prStatus: Pick<PrStatusService, 'refreshDue'>,
+  opts: PrStatusJobOptions = {},
+): SchedulerJob & { idle(): Promise<void> } {
   const log = opts.log ?? ((message: string) => logger('scheduler').info(message));
   const onError = opts.onError ?? ((message: string, err: unknown) => logger('scheduler').error(message, { err }));
   let running: Promise<void> | null = null;
@@ -237,7 +269,10 @@ export function prStatusJob(prStatus: Pick<PrStatusService, 'refreshDue'>, opts:
  * The commit-metadata fallback job (CONTRACT "Commit metadata"): starts one `commitMeta.refreshDue` round per tick in the
  * background; a tick while the previous round is still running does nothing.
  */
-export function commitMetaJob(commitMeta: Pick<CommitMetaService, 'refreshDue'>, opts: PrStatusJobOptions = {}): SchedulerJob & { idle(): Promise<void> } {
+export function commitMetaJob(
+  commitMeta: Pick<CommitMetaService, 'refreshDue'>,
+  opts: PrStatusJobOptions = {},
+): SchedulerJob & { idle(): Promise<void> } {
   const log = opts.log ?? ((message: string) => logger('scheduler').info(message));
   const onError = opts.onError ?? ((message: string, err: unknown) => logger('scheduler').error(message, { err }));
   let running: Promise<void> | null = null;

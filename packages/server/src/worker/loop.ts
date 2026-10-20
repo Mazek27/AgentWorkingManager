@@ -17,8 +17,8 @@ import { createGit, worktreeTaskId } from './git.js';
 import { displayConfig } from './options.js';
 import { candidateReason, claimNext, pickCandidates } from './pick.js';
 import { type PreflightResult, preflight } from './preflight.js';
-import { removeSandboxDir, sandboxDir } from './sandbox.js';
 import { runTask as defaultRunTask } from './runner.js';
+import { removeSandboxDir, sandboxDir } from './sandbox.js';
 import type { RunTaskContext, RunTaskResult, Slot, WorkerDeps, WorkerOptions } from './types.js';
 
 /** Heartbeat interval of every slot agent (well inside the 2-minute live window). */
@@ -65,7 +65,11 @@ async function beat(state: SlotState, deps: WorkerDeps): Promise<AgentControl | 
  * slot agents. Kept: tasks a slot still holds (the runner recreates the worktree on the next attempt) and blocked
  * tasks (an escalation keeps the last attempt's worktree for debugging).
  */
-export async function cleanupWorktrees(opts: WorkerOptions, deps: WorkerDeps, slotAgentIds: ReadonlySet<string>): Promise<string[]> {
+export async function cleanupWorktrees(
+  opts: WorkerOptions,
+  deps: WorkerDeps,
+  slotAgentIds: ReadonlySet<string>,
+): Promise<string[]> {
   const removed: string[] = [];
   try {
     await deps.git.prune(opts.root);
@@ -73,7 +77,8 @@ export async function cleanupWorktrees(opts: WorkerOptions, deps: WorkerDeps, sl
     if (opts.sandbox === 'docker') {
       // Sandbox checkouts are shared clones, not registered worktrees: scan the directories too.
       const known = new Set(worktrees.map((w) => path.resolve(w.path)));
-      for (const dir of await deps.git.listWorkerDirs(opts.root)) if (!known.has(path.resolve(dir))) worktrees.push({ path: dir, clone: true });
+      for (const dir of await deps.git.listWorkerDirs(opts.root))
+        if (!known.has(path.resolve(dir))) worktrees.push({ path: dir, clone: true });
     }
     for (const wt of worktrees) {
       const taskId = worktreeTaskId(opts.root, wt.path);
@@ -94,7 +99,9 @@ export async function cleanupWorktrees(opts: WorkerOptions, deps: WorkerDeps, sl
         else await deps.git.removeWorktree(opts.root, wt.path);
         if (opts.sandbox === 'docker') removeSandboxDir(sandboxDir(deps, taskId));
         removed.push(wt.path);
-        deps.log(`cleanup: removed worktree ${wt.path}${task ? ` (task ${taskRef(task)} is ${task.status}, not held by this worker)` : ' (task gone)'}`);
+        deps.log(
+          `cleanup: removed worktree ${wt.path}${task ? ` (task ${taskRef(task)} is ${task.status}, not held by this worker)` : ' (task gone)'}`,
+        );
       } catch (err) {
         deps.log(`cleanup: cannot remove ${wt.path}: ${errText(err)}`);
       }
@@ -112,11 +119,16 @@ async function dryRun(shared: Shared, pre: PreflightResult): Promise<number> {
   const mine = new Set(workers.filter((w) => w.host === deps.host).map((w) => w.agent.id));
   const tasks = await deps.api.listTasks(pre.project.id, pre.label.id);
   const candidates = pickCandidates(tasks, mine);
-  const lines = [`project ${pre.project.name}, label ${pre.label.name}: ${candidates.length} candidate${candidates.length === 1 ? '' : 's'}`];
+  const lines = [
+    `project ${pre.project.name}, label ${pre.label.name}: ${candidates.length} candidate${candidates.length === 1 ? '' : 's'}`,
+  ];
   for (const t of candidates) {
-    lines.push(`  ${taskRef(t).padEnd(12)} ${t.priority} ${t.status.padEnd(11)} ${(candidateReason(t, mine) ?? '').padEnd(10)} ${t.title}`);
+    lines.push(
+      `  ${taskRef(t).padEnd(12)} ${t.priority} ${t.status.padEnd(11)} ${(candidateReason(t, mine) ?? '').padEnd(10)} ${t.title}`,
+    );
   }
-  if (!pre.project.reviewRequired) lines.push(`(review gate off: --set-review-gate turns it on when the worker starts)`);
+  if (!pre.project.reviewRequired)
+    lines.push(`(review gate off: --set-review-gate turns it on when the worker starts)`);
   if (opts.concurrency > 1) lines.push(`(${opts.concurrency} slots would take them in this order)`);
   deps.out(`${lines.join('\n')}\n`);
   return 0;
@@ -162,13 +174,19 @@ async function runOne(shared: Shared, state: SlotState, task: TaskDetail): Promi
     const msg = errText(err);
     deps.log(`${slot.agentName}: run of ${taskRef(task)} failed: ${msg}`);
     try {
-      await deps.api.release(slot.agentId, task.id, `awm worker ${slot.agentName}: the run failed before it finished: ${msg}`);
+      await deps.api.release(
+        slot.agentId,
+        task.id,
+        `awm worker ${slot.agentName}: the run failed before it finished: ${msg}`,
+      );
     } catch (releaseErr) {
       deps.log(`${slot.agentName}: release ${taskRef(task)} failed: ${errText(releaseErr)}`);
     }
     result = { outcome: 'failed', error: msg };
   }
-  deps.log(`${slot.agentName}: ${taskRef(task)} -> ${result.outcome}${result.prUrl ? ` ${result.prUrl}` : ''}${result.error ? ` (${result.error})` : ''}`);
+  deps.log(
+    `${slot.agentName}: ${taskRef(task)} -> ${result.outcome}${result.prUrl ? ` ${result.prUrl}` : ''}${result.error ? ` (${result.error})` : ''}`,
+  );
   return result;
 }
 
@@ -180,7 +198,8 @@ async function slotLoop(shared: Shared, state: SlotState): Promise<SlotEnd> {
   let pausedShown = false;
   let idleShown = false;
   for (;;) {
-    if (signal.aborted) return { reason: `${shared.signalName ?? 'signal'} received`, ...(opts.once ? { exitCode: 1 } : {}) };
+    if (signal.aborted)
+      return { reason: `${shared.signalName ?? 'signal'} received`, ...(opts.once ? { exitCode: 1 } : {}) };
     if (shared.windDown) return { reason: shared.windDown, ...(opts.once ? { exitCode: 1 } : {}) };
     const control = await beat(state, deps);
     if (control?.stopRequested) {
@@ -195,7 +214,10 @@ async function slotLoop(shared: Shared, state: SlotState): Promise<SlotEnd> {
       return { reason: `stop requested${why}`, ...(opts.once ? { exitCode: 1 } : {}) };
     }
     if (control?.paused) {
-      if (!pausedShown) deps.log(`${slot.agentName}: paused${control.pausedBy ? ` by ${control.pausedBy}` : ''}${control.pauseReason ? `: ${control.pauseReason}` : ''}`);
+      if (!pausedShown)
+        deps.log(
+          `${slot.agentName}: paused${control.pausedBy ? ` by ${control.pausedBy}` : ''}${control.pauseReason ? `: ${control.pauseReason}` : ''}`,
+        );
       pausedShown = true;
       await deps.sleep(pollMs, signal);
       continue;
@@ -206,7 +228,9 @@ async function slotLoop(shared: Shared, state: SlotState): Promise<SlotEnd> {
     let claimed: Awaited<ReturnType<typeof claimNext>>;
     try {
       const tasks = await deps.api.listTasks(slot.projectId, slot.labelId);
-      claimed = await claimNext(deps.api, slot.agentId, pickCandidates(tasks, slot.agentId), (l) => deps.log(`${slot.agentName}: ${l}`));
+      claimed = await claimNext(deps.api, slot.agentId, pickCandidates(tasks, slot.agentId), (l) =>
+        deps.log(`${slot.agentName}: ${l}`),
+      );
     } catch (err) {
       deps.log(`${slot.agentName}: poll failed: ${errText(err)}`);
       await deps.sleep(pollMs, signal);

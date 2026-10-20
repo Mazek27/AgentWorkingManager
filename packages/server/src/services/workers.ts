@@ -1,27 +1,27 @@
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import {
-  WORKER_COUNTED_OUTCOMES,
-  WORKER_RECENT_RUNS,
-  formatTaskKey,
   type Agent,
+  formatTaskKey,
   type RegisterWorkerInput,
   type RegisterWorkerResult,
   type StartWorkerRunInput,
   type UpdateWorkerRunInput,
+  WORKER_COUNTED_OUTCOMES,
+  WORKER_RECENT_RUNS,
   type Worker,
   type WorkerRun,
   type WorkersQuery,
 } from '@awm/shared';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import { activity, agents, labels, projects, tasks, workerRuns, workers } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
-import { credentialFields } from './protocol.js';
 import type { ServiceContext } from './context.js';
-import { emitTaskChanged } from './task-events.js';
 import type { LabelsService } from './labels.js';
 import type { ProjectsService } from './projects.js';
+import { credentialFields } from './protocol.js';
+import { emitTaskChanged } from './task-events.js';
 
 export type WorkersService = ReturnType<typeof createWorkersService>;
 
@@ -66,7 +66,8 @@ export function createWorkersService(
     return w;
   };
 
-  const getRun = (id: string): WorkerRun | null => db.select().from(workerRuns).where(eq(workerRuns.id, id)).get() ?? null;
+  const getRun = (id: string): WorkerRun | null =>
+    db.select().from(workerRuns).where(eq(workerRuns.id, id)).get() ?? null;
 
   const openRunOf = (agentId: string): WorkerRun | null =>
     db
@@ -103,7 +104,11 @@ export function createWorkersService(
         .orderBy(desc(activity.createdAt))
         .limit(1)
         .get()?.at ?? null;
-    const cutoff = [escalatedAt, returnedAt].filter((x): x is string => x !== null).sort().at(-1) ?? null;
+    const cutoff =
+      [escalatedAt, returnedAt]
+        .filter((x): x is string => x !== null)
+        .sort()
+        .at(-1) ?? null;
     const { n } = db
       .select({ n: count() })
       .from(workerRuns)
@@ -180,14 +185,17 @@ export function createWorkersService(
         const byId = deps.projects.get(input.project);
         // A slot whose process reported its exit (`stoppedAt`) has no secret in memory any more: it gets a new one.
         const canRotate = (agent: Agent) => getWorker(agent.id)?.stoppedAt != null;
-        const reg = deps.agents.register({
-          name: workerAgentName(input.host, input.slot),
-          project: byId?.name ?? input.project,
-          role: 'implementer',
-          ...(input.rootPath !== undefined ? { rootPath: input.rootPath } : {}),
-          ...(input.repoUrl !== undefined ? { repoUrl: input.repoUrl } : {}),
-          ...(input.protocolVersion !== undefined ? { protocolVersion: input.protocolVersion } : {}),
-        }, { canRotate });
+        const reg = deps.agents.register(
+          {
+            name: workerAgentName(input.host, input.slot),
+            project: byId?.name ?? input.project,
+            role: 'implementer',
+            ...(input.rootPath !== undefined ? { rootPath: input.rootPath } : {}),
+            ...(input.repoUrl !== undefined ? { repoUrl: input.repoUrl } : {}),
+            ...(input.protocolVersion !== undefined ? { protocolVersion: input.protocolVersion } : {}),
+          },
+          { canRotate },
+        );
         const { agent, project } = reg;
         const label = input.label !== undefined ? deps.labels.mustGetByName(project.id, input.label) : null;
         const row = {
@@ -209,7 +217,13 @@ export function createWorkersService(
           projectId: project.id,
           agentId: agent.id,
           type: 'worker.started',
-          payload: { agentId: agent.id, host: input.host, slot: input.slot, version: input.version, label: label?.name ?? null },
+          payload: {
+            agentId: agent.id,
+            host: input.host,
+            slot: input.slot,
+            version: input.version,
+            label: label?.name ?? null,
+          },
         });
         ctx.emit({ type: 'worker.changed', projectId: project.id });
         ctx.emit({ type: 'agent.changed', projectId: project.id });

@@ -11,12 +11,22 @@
 // Exit 0 = every gate passed or was skipped (or gates off), 1 = bad usage (nothing sent), 2 = server, network or git
 // error (also: no base branch found), 3 = a gate failed (the check is recorded all the same).
 // Dependency-free Node >= 20 ESM; shares the REST helpers and the gate logic with the hooks.
-import { GitError, diffStats, gateCommands, headSha, isDirty, resolveGateBase, runCommandGate, staticGateResults } from '../hooks/scripts/gates.mjs';
+import {
+  diffStats,
+  GitError,
+  gateCommands,
+  headSha,
+  isDirty,
+  resolveGateBase,
+  runCommandGate,
+  staticGateResults,
+} from '../hooks/scripts/gates.mjs';
 import { agentHeaders, api, readRepoSettings } from '../hooks/scripts/lib.mjs';
-import { UsageError, fetchProject, fetchTask, parseArgs, runCli } from './lib/cli.mjs';
+import { fetchProject, fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import { repoRoot } from './lib/git.mjs';
 
-const USAGE = 'usage: node awm-gate.mjs --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]';
+const USAGE =
+  'usage: node awm-gate.mjs --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]';
 const STEPS = ['push', 'pr-create', 'pr-merge', 'manual'];
 /** GateResult.detail is capped at 500 chars by the shared schema; gates.mjs clips already, this is the last guard. */
 const DETAIL_MAX = 500;
@@ -31,7 +41,8 @@ const commandOf = (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : 
 
 function report(results, outputs, base, sha) {
   const lines = [`gates for ${sha.slice(0, 7)} against ${base}:`];
-  for (const r of results) lines.push(`${r.status === 'pass' ? 'ok  ' : r.status === 'fail' ? 'FAIL' : 'skip'} ${r.gate}: ${r.detail}`);
+  for (const r of results)
+    lines.push(`${r.status === 'pass' ? 'ok  ' : r.status === 'fail' ? 'FAIL' : 'skip'} ${r.gate}: ${r.detail}`);
   if (results.length === 0) lines.push('no gate is configured');
   for (const [gate, output] of Object.entries(outputs)) lines.push('', `output of ${gate}:`, '```', output, '```');
   return lines;
@@ -51,7 +62,8 @@ async function run(argv) {
   const task = await fetchTask(args.task);
   const project = task.projectId ? await fetchProject(task.projectId) : null;
   const gates = project?.gates;
-  if (!gates || typeof gates !== 'object' || gates.enabled !== true) return `gates off for project ${project?.name ?? '?'}`;
+  if (!gates || typeof gates !== 'object' || gates.enabled !== true)
+    return `gates off for project ${project?.name ?? '?'}`;
 
   const base = resolveGateBase(top, gates.baseBranch);
   if (!base) throw new GitError(`base branch ${gates.baseBranch || '(auto: origin/HEAD, main, master)'} not found`);
@@ -63,7 +75,10 @@ async function run(argv) {
   const outputs = {};
   const commandsOff = readRepoSettings(top).gateCommands === false;
   let buildFailed = false;
-  for (const [gate, command] of [['build', commandOf(gates.buildCommand)], ['test', commandOf(gates.testCommand)]]) {
+  for (const [gate, command] of [
+    ['build', commandOf(gates.buildCommand)],
+    ['test', commandOf(gates.testCommand)],
+  ]) {
     if (!command) continue;
     if (commandsOff) {
       results.push({ gate, status: 'skip', detail: 'disabled in .claude/awm.json' });
@@ -89,7 +104,12 @@ async function run(argv) {
     const body = { step, sha, base: base.ref, dirty, mode: gates.mode, results, commands: gateCommands(gates) };
     if (Object.keys(outputs).length > 0) body.outputs = outputs;
     try {
-      await api('/api/tasks/' + encodeURIComponent(args.task) + '/gate-check', { method: 'POST', body, headers: agentHeaders(agentId), timeoutMs: 10000 });
+      await api('/api/tasks/' + encodeURIComponent(args.task) + '/gate-check', {
+        method: 'POST',
+        body,
+        headers: agentHeaders(agentId),
+        timeoutMs: 10000,
+      });
       recorded = true;
     } catch (err) {
       process.stderr.write(`${lines.join('\n')}\n`); // the gate run itself is not lost

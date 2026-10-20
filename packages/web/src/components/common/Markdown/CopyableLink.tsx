@@ -20,7 +20,10 @@ export function CopyableLink({ href, children }: { href: string; children: React
       rel="noopener noreferrer nofollow"
       // The block may sit inside a click-to-edit element: following a link must not start editing.
       onClick={(e) => e.stopPropagation()}
-      className={cn('rounded-sm text-accent-text underline transition-[box-shadow,background-color] hover:text-accent', glow)}
+      className={cn(
+        'rounded-sm text-accent-text underline transition-[box-shadow,background-color] hover:text-accent',
+        glow,
+      )}
     >
       {children}
     </a>

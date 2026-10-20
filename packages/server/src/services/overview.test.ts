@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverviewSchema } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { summarizeOverview } from './overview.js';
 import { createServices, type Services } from './index.js';
+import { summarizeOverview } from './overview.js';
 
 let svc: Services;
 let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -71,7 +71,13 @@ describe('overview throughputDaily', () => {
     expect(OverviewSchema.parse(o)).toEqual(o);
     const d = o.throughputDaily!;
     expect(d.map((x) => x.date)).toEqual([
-      '2026-03-12', '2026-03-13', '2026-03-14', '2026-03-15', '2026-03-16', '2026-03-17', '2026-03-18',
+      '2026-03-12',
+      '2026-03-13',
+      '2026-03-14',
+      '2026-03-15',
+      '2026-03-16',
+      '2026-03-17',
+      '2026-03-18',
     ]);
     expect(d.map((x) => x.completed)).toEqual([0, 0, 0, 0, 0, 1, 1]);
     expect(d.map((x) => x.partial)).toEqual([false, false, false, false, false, false, true]);

@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import type { NoteEntry, Subtask } from '@awm/shared';
+import { useState } from 'react';
 import { useNoteEntryPages } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { NoteEntryItem } from '@/components/task/NoteEntryItem';
 import { Button } from '@/components/ui/Button';
-import { TASK_ENTRIES_FIRST_PAGE, entriesOldestFirst, entriesTotal, olderEntriesLabel } from '@/lib/notes/noteEntries';
+import { entriesOldestFirst, entriesTotal, olderEntriesLabel, TASK_ENTRIES_FIRST_PAGE } from '@/lib/notes/noteEntries';
 
 /**
  * Note entries of a task, oldest first: the newest ones TaskDetail embeds, and once "Show N older entries" is

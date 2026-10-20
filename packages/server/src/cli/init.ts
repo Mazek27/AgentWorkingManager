@@ -6,15 +6,22 @@ import { awmHome, readTokenFile, tokenFilePath, validateToken } from '../auth/co
 import { CLAUDE_MD_BLOCK, CLAUDE_MD_END, CLAUDE_MD_START_RE } from './claude-md-block.js';
 import {
   type HookSet,
-  type Settings,
   hookEntries,
   installedAwmScripts,
   loadHookTemplate,
   removeAwmHooks,
   resolvePluginDir,
+  type Settings,
   selectHooks,
   upsertAwmHooks,
 } from './hooks.js';
+import {
+  defaultRepoSettingsText,
+  inspectRepoSettings,
+  isDefaultRepoSettings,
+  REPO_SETTINGS_FILE,
+  type RepoSettingsInspection,
+} from './repo-settings.js';
 import {
   assertStatusLineScript,
   buildStatusLineCommand,
@@ -22,13 +29,6 @@ import {
   removeAwmStatusLine,
   upsertAwmStatusLine,
 } from './statusline.js';
-import {
-  REPO_SETTINGS_FILE,
-  type RepoSettingsInspection,
-  defaultRepoSettingsText,
-  inspectRepoSettings,
-  isDefaultRepoSettings,
-} from './repo-settings.js';
 
 export const DEFAULT_MCP_URL = 'http://127.0.0.1:4000/mcp';
 
@@ -78,7 +78,10 @@ export interface InitOptions {
   repoSettings?: boolean;
 }
 
-export type TokenHeaderOption = { mode: 'literal'; token?: string } | { mode: 'env'; variable?: string } | { mode: 'none' };
+export type TokenHeaderOption =
+  | { mode: 'literal'; token?: string }
+  | { mode: 'env'; variable?: string }
+  | { mode: 'none' };
 
 /** Default env variable of `awm init --token-env`. */
 export const DEFAULT_TOKEN_ENV = 'AWM_TOKEN';
@@ -209,7 +212,9 @@ export function upsertBlock(existing: string | null, opts: { force?: boolean } =
   if (existing === null || existing.trim() === '') return `${CLAUDE_MD_BLOCK}\n`;
   const info = inspectBlock(existing);
   if (info.state === 'corrupt') {
-    throw new InitRefusedError(`AWM block in CLAUDE.md is corrupt (${info.reason}); fix it by hand, then rerun awm init.`);
+    throw new InitRefusedError(
+      `AWM block in CLAUDE.md is corrupt (${info.reason}); fix it by hand, then rerun awm init.`,
+    );
   }
   if (info.state === 'newer' && !opts.force) {
     throw new InitRefusedError(
@@ -263,7 +268,9 @@ export function removeBlock(existing: string | null): string | null {
   const info = inspectBlock(existing);
   if (info.state === 'missing') return existing;
   if (info.state === 'corrupt') {
-    throw new InitRefusedError(`AWM block in CLAUDE.md is corrupt (${info.reason}); fix it by hand, then rerun awm init --remove.`);
+    throw new InitRefusedError(
+      `AWM block in CLAUDE.md is corrupt (${info.reason}); fix it by hand, then rerun awm init --remove.`,
+    );
   }
   const crlf = existing.includes('\r\n');
   const text = toLf(existing);
@@ -316,7 +323,9 @@ async function hookWarnings(targetDir: string, settings: Settings, what: { hooks
   }
   const gitignore = await readIfExists(path.join(targetDir, '.gitignore'));
   if (gitignore !== null && !gitignore.includes('settings.local.json')) {
-    warnings.push(`.gitignore does not mention settings.local.json; the AWM entries hold machine-specific paths (add .claude/settings.local.json).`);
+    warnings.push(
+      `.gitignore does not mention settings.local.json; the AWM entries hold machine-specific paths (add .claude/settings.local.json).`,
+    );
   }
   return warnings;
 }
@@ -396,10 +405,14 @@ function planStatusLine(base: Settings | null, opts: InitOptions, url: string): 
 }
 
 /** State of the AWM statusLine in `settings` compared with what `awm init` would write now. */
-function checkStatusLine(settings: Settings | null, opts: { pluginDir?: string; url?: string }): CheckResult['statusline'] {
+function checkStatusLine(
+  settings: Settings | null,
+  opts: { pluginDir?: string; url?: string },
+): CheckResult['statusline'] {
   const kind = inspectStatusLine(settings ?? {});
   if (kind === 'none') return { state: 'none', message: 'no AWM statusline (awm init --statusline adds it)' };
-  if (kind === 'custom') return { state: 'custom', message: 'statusLine is a custom command (awm init leaves it alone)' };
+  if (kind === 'custom')
+    return { state: 'custom', message: 'statusLine is a custom command (awm init leaves it alone)' };
   let command: string;
   try {
     const pluginDir = resolvePluginDir(opts.pluginDir);
@@ -416,16 +429,24 @@ function checkStatusLine(settings: Settings | null, opts: { pluginDir?: string; 
 /** State of the AWM hooks in `settings` compared with what `awm init` would write now. */
 function checkHooks(settings: Settings | null, opts: { pluginDir?: string; url?: string }): CheckResult['hooks'] {
   const installed = installedAwmScripts(settings ?? {});
-  if (installed.length === 0) return { state: 'none', scripts: [], message: 'no AWM hooks (awm init --hooks adds them)' };
+  if (installed.length === 0)
+    return { state: 'none', scripts: [], message: 'no AWM hooks (awm init --hooks adds them)' };
   const list = installed.join(', ');
   let pluginDir: string;
   try {
     pluginDir = resolvePluginDir(opts.pluginDir);
   } catch (err) {
-    return { state: 'unknown', scripts: installed, message: `AWM hooks ${list}; cannot verify: ${(err as Error).message}` };
+    return {
+      state: 'unknown',
+      scripts: installed,
+      message: `AWM hooks ${list}; cannot verify: ${(err as Error).message}`,
+    };
   }
   const template = loadHookTemplate(pluginDir).filter((t) => installed.includes(t.script));
-  const expected = upsertAwmHooks(settings ?? {}, hookEntries(pluginDir, template, { url: hookUrl(opts.url ?? DEFAULT_MCP_URL) }));
+  const expected = upsertAwmHooks(
+    settings ?? {},
+    hookEntries(pluginDir, template, { url: hookUrl(opts.url ?? DEFAULT_MCP_URL) }),
+  );
   return sameJson(settings, expected)
     ? { state: 'current', scripts: installed, message: `AWM hooks current (${list})` }
     : { state: 'outdated', scripts: installed, message: `AWM hooks outdated (${list}; run awm init to refresh)` };
@@ -434,23 +455,36 @@ function checkHooks(settings: Settings | null, opts: { pluginDir?: string; url?:
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** Classifies the Authorization header of `mcpServers.awm` (`env` = only a `${VAR}` / `${VAR:-...}` reference). */
-export function inspectTokenHeader(config: Settings | null, env: Record<string, string | undefined> = process.env): TokenHeaderInspection {
+export function inspectTokenHeader(
+  config: Settings | null,
+  env: Record<string, string | undefined> = process.env,
+): TokenHeaderInspection {
   const awm = isObject(config?.mcpServers) ? config.mcpServers.awm : undefined;
   if (!isObject(awm)) return { state: 'no-server', message: 'no mcpServers.awm (run awm init)' };
   const headers = isObject(awm.headers) ? awm.headers : {};
   const key = Object.keys(headers).find((k) => k.toLowerCase() === 'authorization');
   const value = key === undefined ? undefined : headers[key];
   if (value === undefined) {
-    return { state: 'none', message: 'mcpServers.awm sends no token (fine for a loopback server; awm init --token-env adds one)' };
+    return {
+      state: 'none',
+      message: 'mcpServers.awm sends no token (fine for a loopback server; awm init --token-env adds one)',
+    };
   }
   const ref = typeof value === 'string' ? value.match(/^Bearer \$\{([A-Za-z_][A-Za-z0-9_]*)(?::-[^}]*)?\}$/) : null;
   if (ref) {
     const variable = ref[1]!;
     const set = env[variable] ? 'set' : 'not set';
-    return { state: 'env', variable, message: `mcpServers.awm sends the token from \${${variable}} (${set} in this shell)` };
+    return {
+      state: 'env',
+      variable,
+      message: `mcpServers.awm sends the token from \${${variable}} (${set} in this shell)`,
+    };
   }
   if (typeof value === 'string' && /^Bearer \S+$/.test(value) && !value.includes('${')) {
-    return { state: 'literal', message: 'mcpServers.awm sends a literal token (keep .mcp.json out of git; --token-env avoids it)' };
+    return {
+      state: 'literal',
+      message: 'mcpServers.awm sends a literal token (keep .mcp.json out of git; --token-env avoids it)',
+    };
   }
   return { state: 'other', message: 'mcpServers.awm has a custom Authorization header (left as is)' };
 }
@@ -467,7 +501,8 @@ function planTokenHeaders(
   if (opt.mode === 'none') return { headers: Object.keys(rest).length ? rest : undefined, warnings: [] };
   if (opt.mode === 'env') {
     const variable = opt.variable ?? DEFAULT_TOKEN_ENV;
-    if (!ENV_NAME_RE.test(variable)) throw new InitRefusedError(`--token-env: not an environment variable name: ${variable}`);
+    if (!ENV_NAME_RE.test(variable))
+      throw new InitRefusedError(`--token-env: not an environment variable name: ${variable}`);
     return { headers: withAuth(`Bearer \${${variable}}`), warnings: [] };
   }
   let token = opt.token?.trim();
@@ -489,7 +524,9 @@ function planTokenHeaders(
   }
   return {
     headers: withAuth(`Bearer ${token}`),
-    warnings: ['.mcp.json now holds the token in plain text: do not commit it (awm init --token-env keeps it in an env variable instead).'],
+    warnings: [
+      '.mcp.json now holds the token in plain text: do not commit it (awm init --token-env keeps it in an env variable instead).',
+    ],
   };
 }
 
@@ -557,7 +594,11 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
 
   const servers = isObject(config.mcpServers) ? config.mcpServers : {};
   const previousAwm = isObject(servers.awm) ? servers.awm : undefined;
-  const token = planTokenHeaders(isObject(previousAwm?.headers) ? previousAwm.headers : undefined, opts.token, opts.awmHome ?? awmHome());
+  const token = planTokenHeaders(
+    isObject(previousAwm?.headers) ? previousAwm.headers : undefined,
+    opts.token,
+    opts.awmHome ?? awmHome(),
+  );
 
   const settingsPath = path.join(targetDir, SETTINGS_FILE);
   const settings = await readJsonObject(settingsPath);
@@ -590,7 +631,8 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     }
   }
   const hooksInstalled = hooks.scripts.length > 0 && hooks.action !== 'skipped';
-  const statuslineInstalled = statusline.action === 'created' || statusline.action === 'updated' || statusline.action === 'unchanged';
+  const statuslineInstalled =
+    statusline.action === 'created' || statusline.action === 'updated' || statusline.action === 'unchanged';
   if (finalSettings !== null && (hooksInstalled || statuslineInstalled)) {
     warnings.push(...(await hookWarnings(targetDir, finalSettings, { hooks: hooksInstalled })));
   }
@@ -697,5 +739,14 @@ export async function runRemove(opts: { targetDir: string }): Promise<RemoveResu
 
   if (repoSettings === 'deleted') await rmdir(path.dirname(repoSettingsPath)).catch(() => undefined); // not empty: keep
 
-  return { mcpJsonPath, claudeMdPath, settingsPath, mcpJson, claudeMd, settings: settingsAction, repoSettingsPath, repoSettings };
+  return {
+    mcpJsonPath,
+    claudeMdPath,
+    settingsPath,
+    mcpJson,
+    claudeMd,
+    settings: settingsAction,
+    repoSettingsPath,
+    repoSettings,
+  };
 }

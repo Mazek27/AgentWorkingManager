@@ -9,14 +9,14 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { parseDelegateMarker } from '../scripts/lib/delegate.mjs';
 import {
+  briefSkeleton,
+  buildPrompt,
   DEFAULT_BATCH,
   DEFAULT_LOCK,
   DEFAULT_MAX,
-  HARNESS_SUBAGENT_CAP,
-  briefSkeleton,
-  buildPrompt,
   findMilestone,
   groupOf,
+  HARNESS_SUBAGENT_CAP,
   parseTaskIds,
   planWave,
   positiveInt,
@@ -27,7 +27,16 @@ const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-orchestrate.mjs');
 const ROOT = join(PLUGIN, '..');
 
-const t = (id, extra = {}) => ({ id, title: `Task ${id}`, status: 'todo', isReady: true, openQuestions: 0, position: 0, priority: 'p2', ...extra });
+const t = (id, extra = {}) => ({
+  id,
+  title: `Task ${id}`,
+  status: 'todo',
+  isReady: true,
+  openQuestions: 0,
+  position: 0,
+  priority: 'p2',
+  ...extra,
+});
 
 describe('groupOf / planWave', () => {
   it('sorts tickets into the launch groups', () => {
@@ -76,7 +85,11 @@ describe('groupOf / planWave', () => {
   });
 
   it('renders the status with blockers, open questions and the consolidation hint', () => {
-    const tasks = [t('d', { status: 'done' }), t('w', { isReady: false, blockedBy: ['d', 'x'] }), t('q', { openQuestions: 1 })];
+    const tasks = [
+      t('d', { status: 'done' }),
+      t('w', { isReady: false, blockedBy: ['d', 'x'] }),
+      t('q', { openQuestions: 1 }),
+    ];
     const text = renderStatus(planWave(tasks, { max: 2 }), 'milestone "v1"');
     expect(text).toContain('# Orchestration status: milestone "v1"');
     expect(text).toContain('waits on `x`');
@@ -101,7 +114,11 @@ describe('helpers', () => {
   });
 
   it('buildPrompt: the delegate marker first, the brief path, the marker-wins rule', () => {
-    const text = buildPrompt({ task: { id: 't1', title: 'Due "dates"' }, briefPath: '/tmp/s p/brief.md', branch: 'feat/t1' });
+    const text = buildPrompt({
+      task: { id: 't1', title: 'Due "dates"' },
+      briefPath: '/tmp/s p/brief.md',
+      branch: 'feat/t1',
+    });
     expect(text.split('\n')[0]).toBe('AWM-Delegate: task=t1 role=implementer');
     expect(parseDelegateMarker(text)).toEqual({ taskId: 't1', subtaskId: null, role: 'implementer' });
     expect(text).toContain(`AWM task #t1 "Due 'dates'"`);
@@ -242,19 +259,52 @@ describe('awm-orchestrate.mjs', () => {
 
   it('next: one prompt per free slot, marker first, brief path, --running and --batch', async () => {
     board();
-    const r = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/s/brief.md', '--branch-prefix', 'feat/']);
+    const r = await runOrchestrate([
+      'next',
+      '--milestone',
+      'm1',
+      '--project',
+      'p1',
+      '--brief',
+      '/s/brief.md',
+      '--branch-prefix',
+      'feat/',
+    ]);
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('2 prompt(s) for milestone "Features One"');
     expect(r.stdout).toContain('launch them all in one message');
     expect(r.stdout).toContain('----- ready1 "Task ready1" -----\nAWM-Delegate: task=ready1 role=implementer');
     expect(r.stdout).toContain('on branch `feat/ready2`');
-    const j = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/s/brief.md', '--batch', '1', '--json']);
+    const j = await runOrchestrate([
+      'next',
+      '--milestone',
+      'm1',
+      '--project',
+      'p1',
+      '--brief',
+      '/s/brief.md',
+      '--batch',
+      '1',
+      '--json',
+    ]);
     const out = JSON.parse(j.stdout);
     expect(out.prompts.map((p) => p.taskId)).toEqual(['ready1']);
     expect(out.waitingReady).toBe(1);
     expect(out.prompts[0].description).toBe('Orchestrate ticket ready1');
     expect(parseDelegateMarker(out.prompts[0].prompt)).toMatchObject({ taskId: 'ready1', role: 'implementer' });
-    const full = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/s/b.md', '--max', '15', '--running', '15']);
+    const full = await runOrchestrate([
+      'next',
+      '--milestone',
+      'm1',
+      '--project',
+      'p1',
+      '--brief',
+      '/s/b.md',
+      '--max',
+      '15',
+      '--running',
+      '15',
+    ]);
     expect(full.code).toBe(0);
     expect(full.stdout).toContain('No ticket to launch');
   });
@@ -291,7 +341,9 @@ describe('awm-orchestrate.mjs', () => {
     const noProject = await runOrchestrate(['status', '--milestone', 'm1']);
     expect(noProject.code).toBe(1);
     expect(noProject.stderr).toContain('pass --project');
-    const down = await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1'], { url: 'http://127.0.0.1:1' });
+    const down = await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1'], {
+      url: 'http://127.0.0.1:1',
+    });
     expect(down.code).toBe(2);
     expect(down.stderr).toContain('(AWM at http://127.0.0.1:1)');
   });
@@ -303,7 +355,8 @@ describe('awm-orchestrate skill', () => {
   it('has the frontmatter, LF endings and the trigger phrases', () => {
     expect(text).toMatch(/^---\nname: awm-orchestrate\ndescription: This skill should be used when .+\n---\n/);
     expect(text).not.toContain('\r');
-    for (const phrase of ['awm orchestrate', 'run the milestone', 'orchestrate these tasks']) expect(text).toContain(`"${phrase}"`);
+    for (const phrase of ['awm orchestrate', 'run the milestone', 'orchestrate these tasks'])
+      expect(text).toContain(`"${phrase}"`);
   });
 
   it('documents the script, the launch rules, the lock, the loop and the consolidation; no protocol number', () => {

@@ -1,19 +1,19 @@
-import { useMemo } from 'react';
 import type { Agent } from '@awm/shared';
+import { useMemo } from 'react';
+import { useAgents, useOverview, useProjects } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
+import { NewProjectCard } from '@/components/projects/NewProjectCard';
+import { NewProjectForm } from '@/components/projects/NewProjectForm';
+import { ProjectCard } from '@/components/projects/ProjectCard';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
-import { NewProjectCard } from '@/components/projects/NewProjectCard';
-import { ProjectCard } from '@/components/projects/ProjectCard';
+import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
 import { groupByProject } from '@/lib/agents/agents';
 import { inboxCount, liveCount } from '@/lib/nav/nav';
 import { orphanedByProject, projectsSubline } from '@/lib/projects/projects';
-import { useAgents, useOverview, useProjects } from '@/api/queries';
-import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { NewProjectForm } from '@/components/projects/NewProjectForm';
 
 const NO_AGENTS: Agent[] = [];
 

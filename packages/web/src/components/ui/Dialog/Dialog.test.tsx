@@ -22,7 +22,18 @@ describe('Dialog', () => {
 
   it('box = the old Modal look, centred like a native modal dialog (no translate)', () => {
     const box = dialogBoxClass();
-    for (const c of ['rounded-card', 'border-line', 'bg-surface', 'p-5', 'text-fg', 'shadow-xl', 'inset-0', 'm-auto', 'h-fit', 'z-50']) {
+    for (const c of [
+      'rounded-card',
+      'border-line',
+      'bg-surface',
+      'p-5',
+      'text-fg',
+      'shadow-xl',
+      'inset-0',
+      'm-auto',
+      'h-fit',
+      'z-50',
+    ]) {
       expect(box.split(' ')).toContain(c);
     }
     expect(box).toContain('w-[min(32rem,calc(100vw-2rem))]');
