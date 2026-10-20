@@ -321,6 +321,10 @@ function describe(a: Activity): string {
       return `released lease "${str(p.name)}"${p.reason && p.reason !== 'released' ? ` (${str(p.reason)})` : ''}`;
     case 'lease.queued':
       return `queued for lease "${str(p.name)}"${typeof p.position === 'number' ? ` (position ${p.position})` : ''}`;
+    case 'reservation.created':
+      return `reserved ${str(p.counter)} ${str(p.value)}`;
+    case 'reservation.released':
+      return `released reservation ${str(p.counter)} ${str(p.value)}${p.reason && p.reason !== 'released' ? ` (${str(p.reason)})` : ''}`;
     case 'decision.updated':
       return `updated ${adr(p)} (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
     case 'field.created':
