@@ -7,6 +7,7 @@ import { ErrorCode, McpError, type ReadResourceResult } from '@modelcontextproto
 import { NotFoundError } from '../errors.js';
 import type { Services } from '../services/index.js';
 import { type RequestUser, runAsUser } from '../services/request-user.js';
+import { GUIDE_URI, MCP_GUIDE } from './guide.js';
 import { listItem, MCP_TASK_ACTIVITY_LIMIT, taskResult } from './results.js';
 
 export const PROJECT_TASKS_URI = 'awm://project/{projectId}/tasks';
@@ -44,11 +45,24 @@ function readOrFail(uri: URL, read: () => unknown): ReadResourceResult {
 }
 
 /**
- * Registers `awm://project/{projectId}/tasks` and `awm://task/{taskId}`. Reads carry no agentId: they write no
- * activity, emit no events and do not touch any agent's last-seen time.
+ * Registers `awm://project/{projectId}/tasks`, `awm://task/{taskId}` and the static `awm://guide` (the long form of
+ * the agent protocol, text/markdown). Reads carry no agentId: they write no activity, emit no events and do not
+ * touch any agent's last-seen time.
  */
 export function registerResources(server: McpServer, services: Services, user: RequestUser | null = null): void {
   const { access, projects, tasks, fields } = services;
+
+  server.registerResource(
+    'guide',
+    GUIDE_URI,
+    {
+      title: 'AWM agent protocol guide',
+      description:
+        'The full agent protocol: every rule of the short MCP instructions with its details (planning, labels, fields, criteria, review gate, decisions, roles, leases, numbers).',
+      mimeType: 'text/markdown',
+    },
+    (uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: MCP_GUIDE }] }),
+  );
 
   server.registerResource(
     'project-tasks',

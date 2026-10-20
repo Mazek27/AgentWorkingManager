@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { AWM_PROTOCOL_VERSION, protocolStatus } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { CLAUDE_MD_BLOCK } from './cli/claude-md-block.js';
+import { MCP_GUIDE } from './mcp/guide.js';
 import { MCP_INSTRUCTIONS } from './mcp/server.js';
 
 const repoFile = (rel: string) => new URL(`../../../${rel}`, import.meta.url);
@@ -21,6 +22,7 @@ const sha256 = (text: string) => createHash('sha256').update(text.replace(/\r\n/
 const texts = (): Record<string, string> => ({
   claudeMdBlock: CLAUDE_MD_BLOCK,
   mcpInstructions: MCP_INSTRUCTIONS,
+  ...(AWM_PROTOCOL_VERSION >= 41 ? { mcpGuide: MCP_GUIDE } : {}),
   pluginProtocolLines: plugin.protocolLines('claude-code').join('\n'),
 });
 
@@ -215,6 +217,12 @@ const FINGERPRINTS: Record<number, Record<string, string>> = {
     mcpInstructions: 'e409122f4f42047ebb4772998f12ba522fabff8e167c2da56ed3e33b9da3bbf0',
     pluginProtocolLines: '1ab107eabee3cfd1a7b7f5c02f0c9c9f0723d516ae964bcaf041bd00628ea775',
   },
+  41: {
+    claudeMdBlock: '075859fca4fdc238a7e1b8adfda67391e26cb7e84fbc3a65d9969fdd311fdd2c',
+    mcpInstructions: '236002f2c0a8962e6716ba18ccfa60b21b31f31ce285dc06fbd6ecf9480e0397',
+    mcpGuide: 'ee14c8102f480639ad44399e5fdc70ce2fcbd41d0255b51b0c67eedb5095c7af',
+    pluginProtocolLines: 'a93763a1902d1e55ff0434a6fee1f289ea512a57329ef19343866b84bbf62b42',
+  },
 };
 
 describe('protocol versioning', () => {
@@ -252,5 +260,7 @@ describe('protocol versioning', () => {
     }
     expect(CLAUDE_MD_BLOCK).toContain(`<!-- awm:start protocol=${v} -->`);
     expect(MCP_INSTRUCTIONS.startsWith(`AWM agent protocol v${v}.`)).toBe(true);
+    expect(MCP_INSTRUCTIONS.length, 'MCP instructions must fit the client limit').toBeLessThanOrEqual(6000);
+    expect(MCP_INSTRUCTIONS).toContain('awm://guide');
   });
 });
