@@ -118,6 +118,9 @@ function fake(setup: FakeSetup = {}): Fake {
     remoteHasBranch: async () => true,
     addWorktree: async () => {},
     removeWorktree: async () => {},
+    addClone: async () => {},
+    removeClone: async () => {},
+    listWorkerDirs: async () => [],
     prune: async () => {},
     listWorktrees: async () => [],
     aheadCount: async () => 0,
@@ -369,6 +372,66 @@ describe('preflight', () => {
     expect(execs).toEqual(['claude']);
   });
 
+  describe('docker sandbox', () => {
+    const dockerFake = (over: FakeSetup = {}) => {
+      const f = fake({ exec: () => ({ code: 0, stdout: 'ghp_from_gh' }), ...over });
+      Object.assign(f.deps.env, { ANTHROPIC_API_KEY: 'k' });
+      return f;
+    };
+    const sb = { sandbox: 'docker' } as const;
+
+    it('passes, skips claude --version and gh auth status, resolves the GitHub token via gh auth token', async () => {
+      const calls: string[][] = [];
+      const f = dockerFake({ exec: (cmd, args) => (calls.push([cmd, ...args]), { code: 0, stdout: 'tok' }) });
+      Object.assign(f.deps.env, { ANTHROPIC_API_KEY: 'k' });
+      const res = await run(f, sb);
+      expect(res.ghToken).toBe('tok');
+      expect(calls).toEqual([['docker', 'version'], ['docker', 'image', 'inspect', 'awm-worker:local'], ['gh', 'auth', 'token']]);
+    });
+
+    it('takes GH_TOKEN from the environment without calling gh', async () => {
+      const calls: string[] = [];
+      const f = dockerFake({ exec: (cmd) => (calls.push(cmd), { code: 0 }) });
+      Object.assign(f.deps.env, { CLAUDE_CODE_OAUTH_TOKEN: 'o', GH_TOKEN: 'env-gh' });
+      delete f.deps.env.ANTHROPIC_API_KEY;
+      expect((await run(f, sb)).ghToken).toBe('env-gh');
+      expect(calls).not.toContain('gh');
+    });
+
+    it('collects docker, image, Claude credential and GitHub token problems', async () => {
+      const f = fake({ exec: (cmd) => ({ code: cmd === 'gh' ? 1 : 1, stderr: cmd === 'docker' ? 'Cannot connect to the Docker daemon' : 'nope' }) });
+      const msg = await failure(run(f, sb));
+      expect(msg).toMatch(/"docker version" failed: Cannot connect to the Docker daemon/);
+      expect(msg).toMatch(/needs a Claude credential.*claude setup-token/);
+      expect(msg).toMatch(/needs a GitHub token for --pr github/);
+      expect(msg).not.toMatch(/claude --version/);
+    });
+
+    it('names the build command when the image is missing', async () => {
+      const f = dockerFake({ exec: (cmd, args) => (cmd === 'docker' && args[0] === 'image' ? { code: 1 } : { code: 0, stdout: 'tok' }) });
+      expect(await failure(run(f, sb))).toMatch(/image awm-worker:local not found.*docker build -f deploy\/Dockerfile\.worker -t awm-worker:local deploy/);
+    });
+
+    it('needs no GitHub token with --pr none and checks --sandbox-image / --docker-bin', async () => {
+      const calls: string[][] = [];
+      const f = fake({ exec: (cmd, args) => (calls.push([cmd, ...args]), cmd === 'gh' ? { code: 1 } : { code: 0 }) });
+      Object.assign(f.deps.env, { ANTHROPIC_API_KEY: 'k' });
+      expect((await run(f, { sandbox: 'docker', pr: 'none', sandboxImage: 'my/img', dockerBin: 'podman' })).ghToken).toBeUndefined();
+      expect(calls[0]).toEqual(['podman', 'version']);
+      expect(calls[1]).toEqual(['podman', 'image', 'inspect', 'my/img']);
+    });
+
+    it('runWorker hands the token to the runner context', async () => {
+      const f = dockerFake();
+      const runTask = vi.fn<RunTask>(async () => ({ outcome: 'in_review' }));
+      f.deps.runTask = runTask;
+      f.deps.api.claim = vi.fn(async (agentId: string, taskId: string) => ({ ...task(taskId), assignedAgentId: agentId }) as unknown as ClaimTaskResult);
+      f.api.listTasks.mockResolvedValue([task('t1')]);
+      expect(await runWorker(opts({ once: true, ...sb }), f.deps)).toBe(0);
+      expect(runTask.mock.calls[0]![2].ghToken).toBe('ghp_from_gh');
+    });
+  });
+
   it('reports a root that is not a git repo', async () => {
     expect(await failure(run(fake({ git: { isRepo: async () => false } })))).toMatch(/is not a git repository/);
   });
@@ -405,6 +468,46 @@ describe('cleanupWorktrees', () => {
     });
     await cleanupWorktrees(opts(), f.deps, new Set(['A1']));
     expect(removed).toEqual(['awm-worker-done', 'awm-worker-other', 'awm-worker-gone']);
+  });
+});
+
+describe('cleanupWorktrees (docker sandbox)', () => {
+  it('also removes unregistered awm-worker-* clone dirs by the same held / blocked rules, with their sandbox dirs', async () => {
+    const removedClones: string[] = [];
+    const removedWorktrees: string[] = [];
+    const dirs = ['held', 'blocked', 'done', 'gone', 'reg'].map((id) => worktreePath(ROOT, id));
+    const tasks: Record<string, Partial<TaskDetail>> = {
+      held: { status: 'in_progress', assignedAgentId: 'A1' },
+      blocked: { status: 'blocked', assignedAgentId: null },
+      done: { status: 'done', assignedAgentId: 'A1x' },
+      reg: { status: 'done', assignedAgentId: null },
+    };
+    const f = fake({
+      git: {
+        listWorktrees: async () => [{ path: ROOT, branch: 'main' }, { path: worktreePath(ROOT, 'reg'), branch: 'awm/reg' }],
+        listWorkerDirs: async () => dirs,
+        removeClone: async (_r, p) => {
+          removedClones.push(path.basename(p));
+        },
+        removeWorktree: async (_r, p) => {
+          removedWorktrees.push(path.basename(p));
+        },
+      },
+      getTask: (id) => {
+        if (!tasks[id]) throw new CliError('Task not found', 1, 404);
+        return { id, ...tasks[id] } as TaskDetail;
+      },
+    });
+    await cleanupWorktrees(opts({ sandbox: 'docker' }), f.deps, new Set(['A1']));
+    expect(removedClones).toEqual(['awm-worker-done', 'awm-worker-gone']);
+    expect(removedWorktrees).toEqual(['awm-worker-reg']);
+  });
+
+  it('does not scan directories in none mode', async () => {
+    const listWorkerDirs = vi.fn(async () => [worktreePath(ROOT, 'x')]);
+    const f = fake({ git: { listWorkerDirs } });
+    await cleanupWorktrees(opts(), f.deps, new Set());
+    expect(listWorkerDirs).not.toHaveBeenCalled();
   });
 });
 

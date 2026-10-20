@@ -1,6 +1,7 @@
 import { hostname } from 'node:os';
 import type Database from 'better-sqlite3';
 import { nanoid } from 'nanoid';
+import { logger } from './log.js';
 
 /** Lease that gates the background loops (CONTRACT "Leader lease"). */
 export const LEADER_LEASE_NAME = 'leader';
@@ -63,6 +64,32 @@ export function claimDue(sqlite: Database.Database, name: string, holder: string
     .immediate();
 }
 
+/**
+ * Cron variant of `seedDue`: `nextIso` is the next run after "now" (ISO). Stores it when the row is absent and pulls a
+ * stored later due time in (the schedule changed).
+ */
+export function seedDueAt(sqlite: Database.Database, name: string, holder: string, nextIso: string): void {
+  sqlite.prepare('INSERT OR IGNORE INTO leases (name, holder, expires_at) VALUES (?, ?, ?)').run(name, holder, nextIso);
+  sqlite.prepare('UPDATE leases SET expires_at = ? WHERE name = ? AND expires_at > ?').run(nextIso, name, nextIso);
+}
+
+/**
+ * Cron variant of `claimDue`: `seedDueAt`, then, when the due time has passed, moves it to `nextIso` (the next run after
+ * now, so a long downtime runs once) for `holder` and returns true. One IMMEDIATE transaction.
+ */
+export function claimDueAt(sqlite: Database.Database, name: string, holder: string, nextIso: string, nowMs = Date.now()): boolean {
+  return sqlite
+    .transaction(() => {
+      seedDueAt(sqlite, name, holder, nextIso);
+      return (
+        sqlite
+          .prepare('UPDATE leases SET holder = ?, expires_at = ? WHERE name = ? AND expires_at <= ?')
+          .run(holder, nextIso, name, iso(nowMs)).changes > 0
+      );
+    })
+    .immediate();
+}
+
 export interface LeaderLeaseOptions {
   /** Called when this process becomes the leader (also right away, from `startLeaderLease`). */
   onAcquire(): void;
@@ -78,7 +105,7 @@ export interface LeaderLeaseOptions {
   renewMs?: number;
   /** Clock in ms (default `Date.now`); injectable for tests. */
   now?: () => number;
-  /** Sink of a failed acquire / renew / release (default console.error). */
+  /** Sink of a failed acquire / renew / release (default logger). */
   onError?: (err: unknown) => void;
 }
 
@@ -101,7 +128,7 @@ export function startLeaderLease(sqlite: Database.Database, opts: LeaderLeaseOpt
   const holder = opts.holder ?? processHolderId();
   const ttlMs = opts.ttlMs ?? LEADER_LEASE_TTL_MS;
   const clock = opts.now ?? Date.now;
-  const onError = opts.onError ?? ((err: unknown) => console.error('[awm] leader lease failed', err));
+  const onError = opts.onError ?? ((err: unknown) => logger('server').error('leader lease failed', { err }));
   let leader = false;
   let expiresAt = 0;
   let stopped = false;

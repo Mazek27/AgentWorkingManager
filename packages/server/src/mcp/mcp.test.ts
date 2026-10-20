@@ -76,7 +76,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 describe('MCP over Streamable HTTP (stateless)', () => {
-  it('exposes the server instructions and 40 tools', async () => {
+  it('exposes the server instructions and 43 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
     expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
@@ -95,6 +95,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
+        'acquire_lease',
         'add_comment',
         'add_links',
         'add_note',
@@ -138,6 +139,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'read_messages',
         'recall',
         'register_agent',
+        'release_lease',
+        'renew_lease',
         'release_task',
         'restore_task',
         'run_schedule',
@@ -1894,6 +1897,17 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(got.criteria.map((c) => c.done)).toEqual([false, false, true]);
       expect(await call('remove_criterion', { criterionId: added.criteria[0]!.id, agentId })).toEqual({ removed: added.criteria[0]!.id });
       expect(await errorText('update_criterion', { criterionId: 'nope', agentId, done: true })).toContain('nope');
+      // position alone / with done: 1-based target index among the task's criteria, past the end = last
+      const first = got.criteria[0]!.id;
+      const moved = await call<{ id: string; text: string; done: boolean }>('update_criterion', { criterionId: first, agentId, position: 3 });
+      expect(moved.id).toBe(first);
+      expect((await call<TaskDetail>('get_task', { taskId: created.id, agentId })).criteria.map((c) => c.id).at(-1)).toBe(first);
+      const both = await call<{ id: string; done: boolean }>('update_criterion', { criterionId: first, agentId, position: 1, done: true });
+      expect(both.done).toBe(true);
+      expect((await call<TaskDetail>('get_task', { taskId: created.id, agentId })).criteria.map((c) => c.id)[0]).toBe(first);
+      await call('update_criterion', { criterionId: first, agentId, position: 99 });
+      expect((await call<TaskDetail>('get_task', { taskId: created.id, agentId })).criteria.map((c) => c.id).at(-1)).toBe(first);
+      expect(await errorText('update_criterion', { criterionId: first, agentId })).toBeTruthy();
     });
 
     it('update_task done adds criteriaWarning while criteria are unticked and none when all are ticked', async () => {
@@ -2313,7 +2327,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(sub.status).toBe('todo');
       const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
       expect(detail.status).toBe('todo');
-      expect(detail.effort).toEqual({ seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000, measured: 1, withTokens: 1 });
+      expect(detail.effort).toEqual({ seconds: 120, inputTokens: 2000, outputTokens: 100, cacheReadTokens: 50000, measured: 1, withTokens: 1, costUsd: 0.0075 });
       expect(Object.keys(detail.subtasks[1]!)).not.toContain('effort');
       expect(detail.activity[0]).toMatchObject({ type: 'subtask.updated', payload: { changed: ['effort'] } });
 
@@ -3101,5 +3115,34 @@ describe('comment tools', () => {
     expect(read.messages[0]).toMatchObject({ fromName: 'cm-writer' });
     expect(read.messages[0]!.text).toContain(`task #${t.id}`);
     expect(read.messages[0]!.text).toContain('please look');
+  });
+});
+
+describe('MCP lease tools', () => {
+  type LeaseRes = { acquired: boolean; position: number | null; state: { holder: { agent: { id: string } | null } | null; queue: unknown[] } };
+
+  it('acquire_lease / queue / release_lease round trip; renew by a non-holder is an isError result', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'lease-a', project: 'lease-proj' });
+    const b = await call<RegisterAgentResult>('register_agent', { name: 'lease-b', project: 'lease-proj' });
+    const got = await call<LeaseRes>('acquire_lease', { name: 'merge-deploy', agentId: a.agentId });
+    expect(got).toMatchObject({ acquired: true, position: null });
+    expect(got.state.holder?.agent?.id).toBe(a.agentId);
+
+    const queued = await call<LeaseRes>('acquire_lease', { name: 'merge-deploy', agentId: b.agentId, wait: true });
+    expect(queued).toMatchObject({ acquired: false, position: 1 });
+    expect(queued.state.queue).toHaveLength(1);
+
+    const bad = (await client.callTool({ name: 'renew_lease', arguments: { name: 'merge-deploy', agentId: b.agentId } })) as CallToolResult;
+    expect(bad.isError).toBe(true);
+    expect(await call('renew_lease', { name: 'merge-deploy', agentId: a.agentId, ttlSeconds: 60 })).toMatchObject({ state: { holder: { agent: { id: a.agentId } } } });
+
+    expect(await call('release_lease', { name: 'merge-deploy', agentId: a.agentId })).toMatchObject({ released: true, left: false });
+    const next = await call<LeaseRes>('acquire_lease', { name: 'merge-deploy', agentId: b.agentId, wait: true });
+    expect(next.acquired).toBe(true);
+    expect(await call('release_lease', { name: 'merge-deploy', agentId: b.agentId })).toMatchObject({ released: true });
+    expect(await call('release_lease', { name: 'merge-deploy', agentId: b.agentId })).toMatchObject({ released: false, left: false });
+
+    const badName = (await client.callTool({ name: 'acquire_lease', arguments: { name: 'Bad Name', agentId: a.agentId } })) as CallToolResult;
+    expect(badName.isError).toBe(true);
   });
 });

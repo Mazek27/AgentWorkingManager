@@ -43,6 +43,7 @@ import { createCriteriaService } from './criteria.js';
 import { createTasksService } from './tasks.js';
 import { createFieldsService } from './fields.js';
 import { createLabelsService } from './labels.js';
+import { createLeasesService, type LeasesConfig } from './leases.js';
 import { createViewsService } from './views.js';
 import { createMilestonesService } from './milestones.js';
 import { createTemplatesService } from './templates.js';
@@ -94,6 +95,7 @@ export type { CriteriaService } from './criteria.js';
 export type { TasksService } from './tasks.js';
 export type { FieldsService } from './fields.js';
 export type { LabelsService } from './labels.js';
+export type { AcquireOptions, LeasesConfig, LeasesService, LeaseSweepResult } from './leases.js';
 export type { ViewsService } from './views.js';
 export type { MilestonesService } from './milestones.js';
 export type { TemplatesService } from './templates.js';
@@ -147,6 +149,8 @@ export type ServicesConfig = AgentsConfig & {
   dueNotifications?: DueNotificationsConfig;
   /** Embeddings (CONTRACT "Search"): config (default from env `AWM_EMBED*`), client and clock injectable for tests. */
   embeddings?: { config?: EmbedConfig } & EmbeddingsServiceDeps;
+  /** Project leases (clock and long-poll interval injectable for tests). */
+  leases?: LeasesConfig;
   /** Remote import (CONTRACT "Export and import"): fetch / DNS / timeout / size cap (`importBodyMax(limits)`). */
   remoteImport?: RemoteImportConfig;
 };
@@ -169,6 +173,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const fields = createFieldsService(ctx, { activity, agents, projects });
   // Registers the lease hook with agents.onStale (the stale sweep abandons a stale worker's open runs).
   const workers = createWorkersService(ctx, { activity, agents, projects, labels });
+  // Project leases (CONTRACT "Project leases"); registers an agents.onStale hook releasing a stale agent's leases.
+  const leases = createLeasesService(ctx, { activity, agents }, config.leases);
   const templates = createTemplatesService(ctx, { activity, agents, projects, labels });
   const milestones = createMilestonesService(ctx, { activity, agents, projects });
   const decisions = createDecisionsService(ctx, { activity, agents, projects });
@@ -262,6 +268,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     labels,
     fields,
     workers,
+    leases,
     views,
     activity,
     overview,

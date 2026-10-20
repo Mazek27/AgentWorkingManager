@@ -38,6 +38,48 @@ describe('startStaleSweeper', () => {
     sweeper.stop();
   });
 
+  it('runs leases.sweepExpired every tick when given, also after a failing agent sweep', () => {
+    vi.useFakeTimers();
+    const onError = vi.fn();
+    const sweepStale = vi.fn(() => {
+      throw new Error('locked');
+    });
+    const sweepExpired = vi.fn(() => ({ released: [], droppedWaiters: 0 }));
+    const sweeper = startStaleSweeper(
+      { sweepStale, sweepRemoved: noRemoval() },
+      { staleAfterMs: 60_000, intervalMs: 1000, leases: { sweepExpired }, onError },
+    );
+    expect(sweepExpired).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3000);
+    expect(sweepExpired).toHaveBeenCalledTimes(3);
+    expect(onError).toHaveBeenCalledTimes(3);
+    sweeper.stop();
+    vi.advanceTimersByTime(3000);
+    expect(sweepExpired).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports every tick through onSweep (results, skipped stale step, failure)', () => {
+    vi.useFakeTimers();
+    const onSweep = vi.fn();
+    const sweepStale = vi.fn(() => ({ agentIds: ['a'], taskIds: ['t1', 't2'] }));
+    const sweepRemoved = vi.fn(() => ({ agentIds: ['b'] }));
+    const s1 = startStaleSweeper({ sweepStale, sweepRemoved }, { staleAfterMs: 60_000, intervalMs: 1000, onSweep });
+    vi.advanceTimersByTime(1000);
+    expect(onSweep).toHaveBeenLastCalledWith({ stale: { agentIds: ['a'], taskIds: ['t1', 't2'] }, removed: { agentIds: ['b'] }, failed: false });
+    s1.stop();
+    const s2 = startStaleSweeper({ sweepStale, sweepRemoved }, { staleAfterMs: 0, intervalMs: 1000, onSweep });
+    vi.advanceTimersByTime(1000);
+    expect(onSweep).toHaveBeenLastCalledWith({ stale: null, removed: { agentIds: ['b'] }, failed: false });
+    s2.stop();
+    const boom = vi.fn(() => {
+      throw new Error('locked');
+    });
+    const s3 = startStaleSweeper({ sweepStale: boom, sweepRemoved }, { staleAfterMs: 1, intervalMs: 1000, onSweep, onError: () => {} });
+    vi.advanceTimersByTime(1000);
+    expect(onSweep).toHaveBeenLastCalledWith({ stale: null, removed: { agentIds: ['b'] }, failed: true });
+    s3.stop();
+  });
+
   it('logs a failing sweep and keeps running (one failing sweep does not skip the other)', () => {
     vi.useFakeTimers();
     const onError = vi.fn();

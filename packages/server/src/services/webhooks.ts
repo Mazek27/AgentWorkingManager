@@ -26,6 +26,7 @@ import { currentUser } from './request-user.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
+import { logger } from '../log.js';
 
 /**
  * Runtime settings of webhooks. `startServer` passes one object and fills `selfPort` / `publicUrl` once the
@@ -225,7 +226,7 @@ export function createWebhooksService(
         }
       });
     } catch (err) {
-      console.error('[awm] webhook enqueue failed (the change itself was saved)', err);
+      logger('webhooks').error('webhook enqueue failed (the change itself was saved)', { err });
     }
   }
 
@@ -369,6 +370,18 @@ export function createWebhooksService(
   }
 
   return {
+    /** Delivery rows by state for the metrics endpoint: `pending` (incl. `sending`) and `failed` (one grouped COUNT). */
+    queueCounts(): { pending: number; failed: number } {
+      const rows = db
+        .select({ status: webhookDeliveries.status, n: count() })
+        .from(webhookDeliveries)
+        .where(inArray(webhookDeliveries.status, ['pending', 'sending', 'failed']))
+        .groupBy(webhookDeliveries.status)
+        .all();
+      const n = (s: string) => rows.find((r) => r.status === s)?.n ?? 0;
+      return { pending: n('pending') + n('sending'), failed: n('failed') };
+    },
+
     /** Webhooks of the project by creation time; NotFoundError for an unknown project. */
     list(projectId: string): Webhook[] {
       deps.projects.mustGet(projectId);

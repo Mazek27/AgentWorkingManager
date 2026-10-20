@@ -6,6 +6,13 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
   type Agent,
   AWM_PROTOCOL_VERSION,
+  AcquireLeaseInputSchema,
+  LEASE_TTL_DEFAULT_SECONDS,
+  LEASE_TTL_MAX_SECONDS,
+  LEASE_TTL_MIN_SECONDS,
+  LEASE_WAIT_MAX_SECONDS,
+  ReleaseLeaseInputSchema,
+  RenewLeaseInputSchema,
   AddCriteriaInput,
   AddLinksInput,
   AddCommentInput,
@@ -341,7 +348,7 @@ const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
 export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const server = controlAwareServer(mcpServer, services);
-  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations, criteria, comments } =
+  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations, criteria, comments, leases } =
     services;
   /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
   const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
@@ -1022,17 +1029,32 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update acceptance criterion',
       description:
-        'Ticks (done: true) or unticks an acceptance criterion, or edits its text. Tick only criteria you verified. ' +
-        'Returns the criterion {id, text, done}.',
+        'Ticks (done: true) or unticks an acceptance criterion, edits its text or moves it (position, 1-based). ' +
+        'Tick only criteria you verified. Returns the criterion {id, text, done}.',
       inputSchema: {
         criterionId: Id,
         text: CriterionText.optional().describe('New text (max 500 chars).'),
         done: z.boolean().optional().describe('true ticks, false unticks.'),
+        position: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Move to this 1-based place in the task's criteria list (larger than the count = last)."),
         ...agentIdField,
       },
     },
-    ({ criterionId, agentId, ...rest }) =>
-      run(() => ({ ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actorOf(agentId))) })),
+    ({ criterionId, agentId, position, ...rest }) =>
+      run(() => {
+        const actor = actorOf(agentId);
+        if (position === undefined) return { ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor)) };
+        // Position alone must not trip the text / done refine; parse those only when given.
+        let current: Criterion | undefined;
+        if (rest.text !== undefined || rest.done !== undefined) current = criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor);
+        const siblings = criteria.listOf((current ?? criteria.get(criterionId)).taskId).filter((c) => c.id !== criterionId);
+        const moved = criteria.move(criterionId, { beforeId: siblings[position - 1]?.id ?? null }, actor);
+        return { ...leanCriterion(moved) };
+      }),
   );
 
   register(
@@ -1284,6 +1306,71 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       inputSchema: { questionId: Id, ...agentIdField },
     },
     ({ questionId, agentId }) => run(() => questionResult(questions.cancel(questionId, actorOf(agentId)))),
+  );
+
+  register(
+    'acquire_lease',
+    {
+      title: 'Acquire lease',
+      description:
+        'Takes the project lease `name` (e.g. "merge-deploy": one holder per project at a time, FIFO queue) before a step that ' +
+        `must not run twice in parallel, such as merging and deploying. ttlSeconds: how long you hold it unless renewed (default ${LEASE_TTL_DEFAULT_SECONDS}, ` +
+        `${LEASE_TTL_MIN_SECONDS}-${LEASE_TTL_MAX_SECONDS}). Returns { acquired, position, state: { holder, queue } }. ` +
+        'acquired: true = you hold it now (calling again while you hold it just renews it). acquired: false = someone else holds it. ' +
+        'wait: true queues you (position = your 1-based place in the queue) and, with timeoutSec > 0, long-polls up to ' +
+        `timeoutSec seconds (max ${LEASE_WAIT_MAX_SECONDS}) until it is yours; on timeout you stay queued (while you keep calling): call again with wait: true ` +
+        'until acquired. Without wait nothing is queued. Release it with release_lease right after the work; call renew_lease ' +
+        'while a step outlasts the TTL. An expired holder or a stale agent loses the lease automatically. taskId (id or key) and note are shown on the board.',
+      inputSchema: {
+        name: AcquireLeaseInputSchema.shape.name.describe('Lease name, lowercase letters, digits, . _ - (max 64), e.g. "merge-deploy".'),
+        ttlSeconds: AcquireLeaseInputSchema.shape.ttlSeconds.describe(`Seconds you hold it unless renewed (default ${LEASE_TTL_DEFAULT_SECONDS}).`),
+        wait: AcquireLeaseInputSchema.shape.wait.describe('true = join the FIFO queue when it is held (default false: just report).'),
+        timeoutSec: AcquireLeaseInputSchema.shape.timeoutSec.describe(
+          `With wait: seconds to long-poll for the lease (0-${LEASE_WAIT_MAX_SECONDS}, default 0 = queue and return at once).`,
+        ),
+        taskId: AcquireLeaseInputSchema.shape.taskId.describe('The task the lease is held for (id or key; optional).'),
+        note: AcquireLeaseInputSchema.shape.note.describe('Short free text shown next to the lease (optional, max 500 chars).'),
+        agentId: Id.describe('Your agentId from register_agent.'),
+      },
+    },
+    ({ agentId, ...rest }, extra) =>
+      runAsync(async () => {
+        const input = AcquireLeaseInputSchema.parse(rest);
+        // Graceful shutdown ends the long-poll early with the normal not-acquired result; the client repeats the call.
+        const signal = opts.shutdown ? AbortSignal.any([extra.signal, opts.shutdown]) : extra.signal;
+        return { ...(await leases.acquire(agentId, input, { signal })) };
+      }),
+  );
+
+  register(
+    'renew_lease',
+    {
+      title: 'Renew lease',
+      description:
+        'Extends a lease you hold to now + ttlSeconds (default: its current TTL). Call it while a step outlasts the TTL. ' +
+        'Fails when you are not the holder or the lease already expired (acquire it again). Returns { state }.',
+      inputSchema: {
+        name: RenewLeaseInputSchema.shape.name,
+        ttlSeconds: RenewLeaseInputSchema.shape.ttlSeconds.describe(`New TTL in seconds (${LEASE_TTL_MIN_SECONDS}-${LEASE_TTL_MAX_SECONDS}; default: unchanged).`),
+        agentId: Id.describe('Your agentId from register_agent.'),
+      },
+    },
+    ({ agentId, ...rest }) => run(() => ({ ...leases.renew(agentId, RenewLeaseInputSchema.parse(rest)) })),
+  );
+
+  register(
+    'release_lease',
+    {
+      title: 'Release lease',
+      description:
+        'Releases the lease you hold right after the work (the next in the queue gets it), or leaves the queue when you only wait. ' +
+        'Idempotent: returns { released, left, state } with both false when you neither held nor waited.',
+      inputSchema: {
+        name: ReleaseLeaseInputSchema.shape.name,
+        agentId: Id.describe('Your agentId from register_agent.'),
+      },
+    },
+    ({ agentId, ...rest }) => run(() => ({ ...leases.release(agentId, ReleaseLeaseInputSchema.parse(rest)) })),
   );
 
   register(
