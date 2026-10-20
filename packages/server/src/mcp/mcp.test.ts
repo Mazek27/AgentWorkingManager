@@ -189,6 +189,19 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     );
   });
 
+  it('keeps the tools/list JSON lean (client limit) without the size-only schema parts', async () => {
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(66);
+    expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55000);
+    const text = JSON.stringify(tools);
+    expect(text).not.toContain('$schema');
+    expect(text).not.toContain('taskSupport');
+    expect(text).not.toContain('"pattern":"^(?:(?:\\\\d\\\\d[2468][048]');
+    // Validation is unchanged: the date format stays server-side.
+    const update = await client.callTool({ name: 'update_task', arguments: { taskId: 'x', dueDate: '2026-02-30' } });
+    expect((update as CallToolResult).isError).toBe(true);
+  });
+
   it('asks for Markdown in every free-text field the UI renders (protocol 13)', async () => {
     expect(client.getInstructions()).toContain('are Markdown (GFM)');
     const { tools } = await client.listTools();
@@ -679,21 +692,25 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(text).toContain('"AWM-Delegate: task=<id> [subtask=<id>] role=<role>"');
     const { tools } = await client.listTools();
     const reg = tools.find((t) => t.name === 'register_agent');
-    expect(reg?.description).toContain('role (your stored role or null)');
+    expect(JSON.stringify(reg?.inputSchema)).toContain('Omitted keeps the stored role');
     expect(JSON.stringify(reg?.inputSchema)).toContain('implementer');
-    expect(tools.find((t) => t.name === 'list_tasks')?.description).toContain('role (the role of the assigned agent)');
+    expect(JSON.stringify(tools.find((t) => t.name === 'list_tasks')?.inputSchema)).toContain(
+      'Role of the assigned agent',
+    );
   });
 
   it('register_agent and list_tasks descriptions name priority, labels and hasNotes', async () => {
     const { tools } = await client.listTools();
     const reg = tools.find((t) => t.name === 'register_agent')?.description ?? '';
-    expect(reg).toContain('yours first, then by priority (p0 first), then board order');
-    expect(reg).toContain('each item has priority, labels, blockedBy, isReady, orphaned and hasNotes');
+    expect(reg).toContain('claimableTasks');
+    expect(reg).toContain(GUIDE_URI);
     const list = tools.find((t) => t.name === 'list_tasks')?.description ?? '';
-    expect(list).toContain('Each item has priority, labels, subtask counts');
-    expect(list).toContain('Filters: status, priority, milestone');
-    expect(list).toContain('notes, noteEntries and documents with get_task');
-    expect(list).toContain('done tasks are hidden unless status: "done" or includeDone: true');
+    expect(list).toContain('hasNotes');
+    expect(list).toContain('done hidden unless status "done" or includeDone');
+    // The long form (every result field, filters) lives in awm://guide.
+    expect(MCP_GUIDE).toContain('yours first, then by priority, then board order');
+    expect(MCP_GUIDE).toContain('hasNotes but not the notes text');
+    expect(MCP_GUIDE).toContain('Filters: status, priority, milestone');
   });
 
   it('register_agent result has protocolVersion and no protocolNotice when current', async () => {
@@ -2979,8 +2996,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     it('update_task / update_subtask replace notes with unchanged result shapes; the old text is kept server-side', async () => {
       const { tools } = await client.listTools();
       const tool = (name: string) => tools.find((t) => t.name === name);
-      expect(tool('update_task')?.description).toContain('previous text stays in the UI history');
-      expect(tool('update_subtask')?.description).toContain('previous text stays in the UI history');
+      expect(tool('update_task')?.description).toContain('notes, files, commits, prs, labels and blockedBy REPLACE');
+      expect(tool('update_subtask')?.description).toContain('notes, files, commits REPLACE');
+      expect(MCP_GUIDE).toContain('previous text stays in the UI history');
       expect(Object.keys(tool('update_task')?.inputSchema.properties ?? {})).not.toContain('noteVersions');
 
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
@@ -3013,7 +3031,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const { tools } = await client.listTools();
       type Schema = { description?: string; properties?: Record<string, Schema> };
       const create = tools.find((t) => t.name === 'create_task')?.inputSchema as Schema;
-      expect(create.properties?.estimate?.description).toContain("'S' | 'M' | 'L' | 'XL'");
+      expect(create.properties?.estimate?.description).toContain('S | M | L | XL');
       expect(create.properties?.subtasks?.description).toContain('{title, estimate, model}');
 
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
@@ -3043,9 +3061,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const { tools } = await client.listTools();
       type Schema = { description?: string; properties?: Record<string, Schema> };
       const update = tools.find((t) => t.name === 'update_task')?.inputSchema as Schema;
-      expect(update.properties?.dueDate?.description).toContain('YYYY-MM-DD. null clears it');
+      expect(JSON.stringify(update.properties?.dueDate)).toContain('"format":"date"');
       const list = tools.find((t) => t.name === 'list_tasks')?.inputSchema as Schema;
-      expect(list.properties?.due?.description).toContain('overdue');
+      expect(JSON.stringify(list.properties?.due)).toContain('overdue');
 
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
         name: 'due',
@@ -3152,7 +3170,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const { tools } = await client.listTools();
       type Schema = { description?: string; properties?: Record<string, Schema> };
       const schema = tools.find((t) => t.name === 'update_subtask')?.inputSchema as Schema;
-      expect(schema.properties?.effort?.description).toContain('normally sent by the AWM plugin');
+      expect(schema.properties?.effort?.description).toContain('sent by the AWM plugin');
 
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
         name: 'eff',
