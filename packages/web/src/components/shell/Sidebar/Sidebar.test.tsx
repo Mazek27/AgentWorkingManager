@@ -104,10 +104,16 @@ describe('Sidebar', () => {
     expect(linkOf(inbox, '/overview')).not.toContain('bg-accent-bg');
   });
 
-  it('shows "N live" on Agents, "+ New project" and the live-updates footer per live status', () => {
+  it('shows "N live" on Agents, the Projects header and the live-updates footer per live status', () => {
     const html = render('/overview', { liveCount: 2 });
     expect(linkOf(html, '/agents')).toContain('2 live');
-    expect(linkOf(html, '/?new=1')).toContain('+ New project');
+    expect(html).not.toContain('+ New project');
+    expect(html).toMatch(/Projects<\/span><span[^>]*>2<\/span>/);
+    expect(html).toMatch(
+      /<a[^>]*href="\/\?new=1"[^>]*aria-label="New project"[^>]*>|<a[^>]*aria-label="New project"[^>]*href="\/\?new=1"[^>]*>/,
+    );
+    expect(linkOf(html, '/?new=1')).toContain('size-[22px]');
+    expect(linkOf(html, '/', 'All projects')).toContain('border-dashed');
     expect(html).toContain('Live updates');
     expect(html).toContain('bg-green');
     expect(render('/', { status: 'connecting' })).toContain('Connecting');
