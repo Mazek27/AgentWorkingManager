@@ -372,6 +372,17 @@ test('--no-build tags awm:previous only when awm:local no longer is the image th
   assert.ok(!test.dry.some((l) => l.includes('awm:previous')), test.stdout);
 });
 
+test('the deploy backup inside the active colour is a compressed awm-deploy-<stamp>.db.gz', { skip }, () => {
+  const r = run(['--dry-run', '--no-build'], {
+    ...ROOMY,
+    FAKE_PS: '{"Service":"awm-green","State":"running"}',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const line = r.dry.find((l) => l.includes(' backup --out '));
+  assert.ok(line, r.stdout);
+  assert.match(line, /exec -T awm-green node .* backup --out \/data\/backups\/awm-deploy-\d{8}-\d{6}\.db\.gz --force/);
+});
+
 /** `<tmp>/<name>/main` (a main checkout with `.git/worktrees/wt`) and its linked worktree `<tmp>/<name>/wt`. */
 function fakeWorktree(name, { mainEnv = false, wtEnv = false, commondir = true } = {}) {
   const base = join(tmp, name);
