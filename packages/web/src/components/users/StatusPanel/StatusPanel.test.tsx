@@ -87,6 +87,80 @@ describe('StatusPanel', () => {
     expect(html).toContain('0041_z, 0042_y');
   });
 
+  describe('backups', () => {
+    const backup = {
+      enabled: true,
+      cron: '0 3 * * *',
+      timeZone: 'Europe/Warsaw',
+      keep: 7,
+      maxAgeDays: 30,
+      dir: '/data/backups',
+      nextRunAt: '2026-10-03T01:00:00.000Z',
+      last: null,
+    };
+
+    it('renders no backup rows without the backup key', () => {
+      const html = render(base);
+      expect(html).not.toContain('Backups');
+      expect(html).not.toContain('Last backup');
+    });
+
+    it('says when scheduled backups are off', () => {
+      const html = render({ ...base, backup: { ...backup, enabled: false } });
+      expect(html).toContain('Off: no scheduled backups');
+      expect(html).not.toContain('0 3 * * *');
+    });
+
+    it('shows schedule, retention and an ok last run with size and copy', () => {
+      const html = render({
+        ...base,
+        backup: {
+          ...backup,
+          last: {
+            lastRunAt: '2026-10-01T23:00:00.000Z',
+            ok: true,
+            file: 'awm-backup-1.db',
+            bytes: 2 * 1024 * 1024,
+            durationMs: 900,
+            pruned: [],
+            copy: { ok: true, target: '/mnt/nas' },
+          },
+        },
+      });
+      expect(html).toContain('0 3 * * *');
+      expect(html).toContain('Europe/Warsaw');
+      expect(html).toContain('keep 7, max age 30 days');
+      expect(html).toContain('>ok<');
+      expect(html).toContain('awm-backup-1.db, 2 MB');
+      expect(html).toContain('copied to /mnt/nas');
+    });
+
+    it('shows the failed stage and error of a failed run', () => {
+      const html = render({
+        ...base,
+        backup: {
+          ...backup,
+          last: {
+            lastRunAt: '2026-10-01T23:00:00.000Z',
+            ok: false,
+            stage: 'copy',
+            file: 'awm-backup-1.db',
+            bytes: 10,
+            durationMs: 5,
+            error: 'disk full',
+            pruned: [],
+            copy: { ok: false, error: 'nas offline' },
+          },
+        },
+      });
+      expect(html).toContain('>failed<');
+      expect(html).toContain('copy stage');
+      expect(html).toContain('disk full');
+      expect(html).toContain('copy failed');
+      expect(html).toContain('Copy: nas offline');
+    });
+  });
+
   it('shows nothing but the heading before the data arrives', () => {
     const html = renderStatic(<StatusPanel now={0} />);
     expect(html).toContain('Server status');
