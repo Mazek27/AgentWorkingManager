@@ -7,20 +7,29 @@ import { createServices, type Services } from './index.js';
 
 // Due dates (CONTRACT "Due dates"): the `due` list filter, `today`, and `sort=due` keyset paging.
 
+// Load (AWM-536): a file-level failure of this file was seen once in a `vitest related` run at load 30-40 and passed
+// alone. It did not reproduce in 20 runs of the file and 3 runs of src/services under a 32-process CPU hog (load ~50,
+// `--retry=0`): no test here waits on a real timer (only `Date` is faked, after `openDb`, which takes ~0.3-0.4 s
+// loaded, far below the 15 s hook timeout). A file-level failure is a collect error or a lost worker, which `retry`
+// does not cover; the likely causes lie outside this file: `@awm/shared` dist (the value imports above) rebuilt or
+// missing while the file was imported (build shared before a run, never during one), or a vitest worker killed on an
+// overloaded host. The hooks below still clean up only what their beforeEach set up, so a failing setup reports its
+// own error instead of a second one from a stale or missing handle.
 let svc: Services;
-let close: () => void;
+let close: (() => void) | undefined;
 
 beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
-  svc = createServices(db, new EventBus());
   close = () => sqlite.close();
+  svc = createServices(db, new EventBus());
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-13T12:00:00Z'));
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  close();
+  close?.();
+  close = undefined;
 });
 
 const setup = () => svc.agents.register({ name: 'alice', project: 'demo' }).project;
