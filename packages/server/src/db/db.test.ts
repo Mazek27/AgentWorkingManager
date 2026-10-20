@@ -513,6 +513,17 @@ describe('openDb / migrations', () => {
     sqlite.close();
   });
 
+  it('0075_server_events creates the event outbox table with its created_at index', () => {
+    const { sqlite } = openDb(':memory:');
+    expect(sqlite.prepare("SELECT id FROM _migrations WHERE id = '0075_server_events'").pluck().get()).toBe(
+      '0075_server_events',
+    );
+    const cols = sqlite.prepare("SELECT name FROM pragma_table_info('server_events')").pluck().all();
+    expect(cols).toEqual(['seq', 'project_id', 'origin', 'payload', 'created_at']);
+    const idx = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'server_events'");
+    expect(idx.pluck().all()).toContain('idx_server_events_created');
+  });
+
   it('creates all tables, enables foreign keys and is idempotent', () => {
     const { sqlite } = openDb(':memory:');
     const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").pluck().all();

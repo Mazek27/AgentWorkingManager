@@ -14,7 +14,7 @@ import {
 import { z } from 'zod';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
-import { EventBus } from '../events.js';
+import { cliBus } from '../event-relay.js';
 import { createServices, type IssuedToken, type Services, type UsersService } from '../services/index.js';
 
 /** A user command's outcome: the lines to print and the exit code. */
@@ -174,7 +174,7 @@ export function userAccess(s: Services, project: string, visibility?: ProjectVis
 export function runServicesCommand(dbPath: string, fn: (s: Services) => UserCmdResult): UserCmdResult {
   const { sqlite, db } = openDb(dbPath);
   try {
-    return fn(createServices(db, new EventBus()));
+    return fn(createServices(db, cliBus(sqlite)));
   } catch (err) {
     if (err instanceof Error && 'status' in err) return { lines: [err.message], exitCode: 1 };
     throw err;

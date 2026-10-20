@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { type ExportFormat, ExportQuery, type ExportTaskFormat, ExportTasksQuery } from '@awm/shared';
 import { z } from 'zod';
 import { openDb } from '../db/index.js';
-import { EventBus } from '../events.js';
+import { cliBus } from '../event-relay.js';
 import { renderChangelogMarkdown } from '../services/changelog-markdown.js';
 import { createServices } from '../services/index.js';
 
@@ -75,7 +75,7 @@ export async function runExport(opts: ExportOptions): Promise<ExportResult> {
   let projectName: string;
   let total: number;
   try {
-    const s = createServices(db, new EventBus());
+    const s = createServices(db, cliBus(sqlite));
     const project = resolveProject(s, opts.project);
     const changelog = s.changelog.build(project.id, {
       since,
@@ -138,7 +138,7 @@ export async function runFullExport(opts: FullExportOptions): Promise<FullExport
   let projectName: string;
   let counts: { tasks: number; subtasks: number };
   try {
-    const s = createServices(db, new EventBus());
+    const s = createServices(db, cliBus(sqlite));
     const project = resolveProject(s, opts.project);
     const exportOpts = { scope, includeArchived, documents };
     const resolved = s.projectExport.refs(project.id, exportOpts);

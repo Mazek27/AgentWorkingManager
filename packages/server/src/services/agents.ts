@@ -27,6 +27,7 @@ import {
 import { and, desc, eq, isNull, lt, notInArray } from 'drizzle-orm';
 import { agentSecrets, agents, projects, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
+import { logger } from '../log.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import {
@@ -36,7 +37,7 @@ import {
   presentsValidSecret,
 } from './agent-credentials.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
-import { liveAgentsOf, unreadCountFor } from './message-queries.js';
+import { liveAgentsOf, seedReadCursor, unreadCountFor } from './message-queries.js';
 import type { ProjectsService } from './projects.js';
 import { currentUser } from './request-user.js';
 import { emitTaskChanged } from './task-events.js';
@@ -122,6 +123,26 @@ export interface AgentsConfig {
    * until their next call.
    */
   staleAfterMs?: number;
+  /**
+   * Inbox backlog window in minutes (default DEFAULT_INBOX_BACKLOG_MINUTES): a brand-new agent sees only messages
+   * created within this window as unread, older ones are read. `0` = no backlog (every existing message is read).
+   */
+  inboxBacklogMinutes?: number;
+}
+
+export const DEFAULT_INBOX_BACKLOG_MINUTES = 60;
+
+/** `AWM_INBOX_BACKLOG_MINUTES` (`0` = no backlog; default 60). Invalid values warn and fall back to 60. */
+export function inboxBacklogMinutes(value: string | undefined): number {
+  if (value === undefined || value.trim() === '') return DEFAULT_INBOX_BACKLOG_MINUTES;
+  const minutes = Number(value);
+  if (!Number.isFinite(minutes) || minutes < 0) {
+    logger('agents').warn(
+      `ignoring AWM_INBOX_BACKLOG_MINUTES=${value} (not a number >= 0); using ${DEFAULT_INBOX_BACKLOG_MINUTES}`,
+    );
+    return DEFAULT_INBOX_BACKLOG_MINUTES;
+  }
+  return minutes;
 }
 
 export type AgentsService = ReturnType<typeof createAgentsService>;
@@ -152,6 +173,7 @@ export function createAgentsService(
   const lastEmitAt = new Map<string, number>();
   const staleHooks: AgentStaleHook[] = [];
   const staleAfterMs = config.staleAfterMs ?? AGENT_STALE_AFTER_MS;
+  const inboxBacklogMs = (config.inboxBacklogMinutes ?? DEFAULT_INBOX_BACKLOG_MINUTES) * 60_000;
 
   const get = (id: string): Agent | null => db.select().from(agents).where(eq(agents.id, id)).get() ?? null;
 
@@ -353,6 +375,8 @@ export function createAgentsService(
               })
               .returning()
               .get();
+        // A brand-new agent starts with a read cursor: only the last `inboxBacklogMinutes` of messages are unread.
+        if (!existing) seedReadCursor(db, agent.id, project.id, new Date(Date.now() - inboxBacklogMs).toISOString());
         deps.activity.record(
           {
             projectId: project.id,

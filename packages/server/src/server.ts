@@ -24,11 +24,12 @@ import { defaultDbPath, openDb } from './db/index.js';
 import { unknownMigrations } from './db/migrate.js';
 import { startEmbeddingsWorker } from './embeddings-worker.js';
 import { createErrorCapture, installProcessHandlers } from './error-capture.js';
+import { attachOutbox, eventRelayEnabled, startEventRelay } from './event-relay.js';
 import { EventBus } from './events.js';
 import { createGitHubClient } from './github/client.js';
 import { loadProxyConfig, type ProxyConfig, proxyLogLines } from './http/client-ip.js';
 import { importBodyMax, type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
-import { startLeaderLease } from './leader.js';
+import { processHolderId, startLeaderLease } from './leader.js';
 import { createLifecycle } from './lifecycle.js';
 import { logger } from './log.js';
 import { parseMailConfig, redactedSummary } from './mail/config.js';
@@ -36,6 +37,7 @@ import { createMailDispatcher } from './mail/dispatcher.js';
 import { createMailTransport, type MailTransport } from './mail/transport.js';
 import { maintenanceIntervalMs, startMaintenance } from './maintenance-sweeper.js';
 import { createMcpHandler } from './mcp/index.js';
+import { messageRetentionDays, startMessageRetentionSweeper } from './message-retention-sweeper.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import { startNotificationSweeper } from './notification-sweeper.js';
 import { createPushSender, type PushSender, pushChannelAdapter, webPushSend } from './push/sender.js';
@@ -50,6 +52,7 @@ import {
   recurringTasksJob,
   startScheduler,
 } from './scheduler.js';
+import { inboxBacklogMinutes } from './services/agents.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
 import { startStaleSweeper } from './stale-sweeper.js';
 import { createWebhookDispatcher } from './webhooks/dispatcher.js';
@@ -70,11 +73,18 @@ export interface StartServerOptions {
    * Drives the 60 s stale sweep and the claim rule (CONTRACT "Agent staleness").
    */
   staleAfterMs?: number;
+  /** Inbox backlog window in minutes for a new agent (default 60, env AWM_INBOX_BACKLOG_MINUTES); `0` = none. */
+  inboxBacklogMinutes?: number;
   /**
    * Archive done tasks untouched for this many days (default DEFAULT_ARCHIVE_AFTER_DAYS, 14); `0` turns the
    * hourly archive sweep off (CONTRACT "Archiving").
    */
   archiveAfterDays?: number;
+  /**
+   * Delete agent broadcast messages older than this many days (default env `AWM_MESSAGE_RETENTION_DAYS`, else 14);
+   * `0` turns the hourly sweep off. Human and direct messages are kept.
+   */
+  messageRetentionDays?: number;
   /**
    * Allow webhooks to loopback / private / CGNAT addresses (default env `AWM_WEBHOOK_ALLOW_PRIVATE=1`).
    * Link-local / metadata addresses and AWM's own port stay blocked (CONTRACT "Webhooks").
@@ -297,6 +307,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   }
   const backupCfg = resolveBackupConfig(dbPath, opts.backup);
   const bus = new EventBus();
+  // Origin of this process's outbox rows; the relay poller (next step) skips rows with this origin.
+  const eventOrigin = processHolderId();
+  if (eventRelayEnabled()) attachOutbox(bus, sqlite, eventOrigin);
   const lifecycle = createLifecycle();
   const requestedPort = opts.port ?? 4000;
   // Both objects are read on every use; selfPort / publicUrl are completed once the server listens.
@@ -321,6 +334,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     isLoopbackHost(host) || auth.token !== null || (opts.githubRemote ?? process.env.AWM_GITHUB_REMOTE === '1');
   const services = createServices(db, bus, {
     ...(opts.staleAfterMs === undefined ? {} : { staleAfterMs: opts.staleAfterMs }),
+    inboxBacklogMinutes: opts.inboxBacklogMinutes ?? inboxBacklogMinutes(process.env.AWM_INBOX_BACKLOG_MINUTES),
     webhooks: webhookConfig,
     github: createGitHubClient({ enabled: githubEnabled }),
     // SMTP on: the router's `email` channel adapter is registered and the digest mails opted-in users (CONTRACT "Email").
@@ -453,6 +467,10 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
         ...(opts.quiet ? { log: () => {} } : {}),
       }),
+      startMessageRetentionSweeper(services.messages, {
+        days: opts.messageRetentionDays ?? messageRetentionDays(process.env.AWM_MESSAGE_RETENTION_DAYS),
+        ...(opts.quiet ? { log: () => {} } : {}),
+      }),
       startNotificationSweeper(services.notifications),
       // Only the leader writes vectors (CONTRACT "Search"); embedQuery / status work in every process.
       startEmbeddingsWorker(services.embeddings, bus, opts.quiet ? { log: () => {}, warn: () => {} } : {}),
@@ -519,6 +537,10 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   app.metrics.setLeader(() => lease.isLeader());
   if (!lease.isLeader() && !opts.quiet)
     log.info('another instance holds the leader lease: background loops wait for it');
+  // Cross-process live updates: rows other processes wrote to the outbox reach this hub; the leader prunes them.
+  const eventRelay = eventRelayEnabled()
+    ? startEventRelay(bus, sqlite, { origin: eventOrigin, isLeader: () => lease.isLeader() })
+    : undefined;
   dispatcher?.start();
   pushSender?.start();
   mailDispatcher?.start();
@@ -565,6 +587,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       await pushSender?.stop().catch((err) => log.error('push sender stop failed', { err }));
       await mailDispatcher?.stop().catch((err) => log.error('mail dispatcher stop failed', { err }));
       stopLoops();
+      eventRelay?.stop();
       sqlite.close();
       uninstallErrorHandlers(); // last: errors during the drain are still caught
       if (!opts.quiet) {
