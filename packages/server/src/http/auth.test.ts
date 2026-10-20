@@ -70,7 +70,7 @@ describe('authGuard', () => {
     const res = await app.request('/api/health');
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({ status: 'ok', name: 'awm', serverVersion: expect.any(String), protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true, email: false },
+    expect(await res.json()).toEqual({ status: 'ok', name: 'awm', serverVersion: expect.any(String), protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true, email: false, agentAuth: 'off' },
       // Semantic-search state: the two flags only (no model, counts, error text or URL).
       embeddings: { enabled: expect.any(Boolean), ready: expect.any(Boolean) } });
     expect((await app.request('/api/health', { method: 'POST' })).status).not.toBe(200);

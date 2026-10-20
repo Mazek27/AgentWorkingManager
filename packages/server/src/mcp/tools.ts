@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { runAsUser } from '../services/request-user.js';
+import { currentAgentRequest, runWithAgentRequest, type PresentedAgentCredential } from '../services/agent-credentials.js';
 import type { AccessKind } from '../services/index.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -98,6 +99,7 @@ import {
   ESTIMATE_SIZE_MINUTES,
   formatMinutes,
   ReviewFindingKindSchema,
+  splitAgentCredential,
 } from '@awm/shared';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { daysLeftUtc, registerAgentResult, type Services } from '../services/index.js';
@@ -323,26 +325,71 @@ function withAgentControl(result: CallToolResult, control: McpAgentControl): Cal
   return { ...result, content: [notice, { type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
 }
 
+/** Agent id arguments that only name another agent: a compound credential there is stripped, never verified or stored. */
+const TARGET_AGENT_ARGS = ['toAgentId', 'assignedAgentId'] as const;
+
 /**
- * `server` whose `registerTool` wraps every handler (CONTRACT "Agent pause and stop"): after the handler, a call
- * whose `agentId` names a paused or stopping agent gets `agentControl` and a first text line; otherwise the result is
- * unchanged. Tools without an input schema get `extra` as their first argument, which has no `agentId`.
+ * Strips compound agent credentials (`<agentId>.<secret>`, CONTRACT "Agent credentials") from a tool's arguments:
+ * `agentId` becomes the plain id and its secret a presented credential; `toAgentId` / `assignedAgentId` are only
+ * stripped. Arguments without one are returned as they are (tools without an input schema get `extra` here).
  */
-function controlAwareServer(server: McpServer, services: Services): Pick<McpServer, 'registerTool'> {
+export function stripAgentCredentials(args: unknown): { args: unknown; credential?: PresentedAgentCredential } {
+  if (!args || typeof args !== 'object') return { args };
+  const record = args as Record<string, unknown>;
+  let out: Record<string, unknown> | undefined;
+  let credential: PresentedAgentCredential | undefined;
+  const agentId = record.agentId;
+  const compound = typeof agentId === 'string' ? splitAgentCredential(agentId) : null;
+  if (compound) {
+    out = { ...record, agentId: compound.agentId };
+    credential = { ...compound, source: 'argument' };
+  }
+  for (const key of TARGET_AGENT_ARGS) {
+    const value = record[key];
+    const target = typeof value === 'string' ? splitAgentCredential(value) : null;
+    if (target) out = { ...(out ?? record), [key]: target.agentId };
+  }
+  return out ? { args: out, ...(credential ? { credential } : {}) } : { args };
+}
+
+/**
+ * `server` whose `registerTool` wraps every handler:
+ * - agent credentials (CONTRACT "Agent credentials"): compound ids are stripped (`stripAgentCredentials`) and the
+ *   `agentId` of every tool but `register_agent` is verified as the acting agent (mode `on`: an `isError` result for
+ *   a missing / invalid credential); the handler runs with the request's presented credentials in scope;
+ * - pause / stop (CONTRACT "Agent pause and stop"): after the handler, a call whose `agentId` names a paused or
+ *   stopping agent gets `agentControl` and a first text line; otherwise the result is unchanged.
+ * Tools without an input schema get `extra` as their first argument, which has no `agentId`.
+ */
+function controlAwareServer(server: McpServer, services: Services, opts: McpServerOptions): Pick<McpServer, 'registerTool'> {
   const decorate = (args: unknown, result: CallToolResult): CallToolResult => {
     const agentId = args && typeof args === 'object' ? (args as { agentId?: unknown }).agentId : undefined;
     if (typeof agentId !== 'string' || agentId === '') return result;
     const control = agentControlField(services.agents.get(agentId));
     return control ? withAgentControl(result, control) : result;
   };
+  const agentRequest = opts.agentRequest ?? currentAgentRequest() ?? { credentials: [] };
   const wrap =
-    (cb: (...a: unknown[]) => CallToolResult | Promise<CallToolResult>) =>
+    (name: string, cb: (...a: unknown[]) => CallToolResult | Promise<CallToolResult>) =>
     (...a: unknown[]) => {
-      const out = cb(...a);
-      return out instanceof Promise ? out.then((r) => decorate(a[0], r)) : decorate(a[0], out);
+      const { args, credential } = stripAgentCredentials(a[0]);
+      return runAsUser(opts.user ?? null, () =>
+        runWithAgentRequest(agentRequest, () => {
+          const agentId = args && typeof args === 'object' ? (args as { agentId?: unknown }).agentId : undefined;
+          if (name !== 'register_agent' && typeof agentId === 'string' && agentId !== '') {
+            try {
+              services.agentAuth.enforce(agentId, { transport: 'mcp', route: name }, credential ? [credential] : []);
+            } catch (err) {
+              return toFailure(err);
+            }
+          }
+          const out = cb(args, ...a.slice(1));
+          return out instanceof Promise ? out.then((r) => decorate(args, r)) : decorate(args, out);
+        }),
+      );
     };
   const registerTool = (name: string, config: unknown, cb: (...a: unknown[]) => CallToolResult | Promise<CallToolResult>) =>
-    (server.registerTool as unknown as (n: string, c: unknown, f: unknown) => unknown).call(server, name, config, wrap(cb));
+    (server.registerTool as unknown as (n: string, c: unknown, f: unknown) => unknown).call(server, name, config, wrap(name, cb));
   return { registerTool: registerTool as unknown as McpServer['registerTool'] };
 }
 
@@ -350,7 +397,7 @@ function controlAwareServer(server: McpServer, services: Services): Pick<McpServ
 const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
 export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
-  const server = controlAwareServer(mcpServer, services);
+  const server = controlAwareServer(mcpServer, services, opts);
   const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations, criteria, comments, leases, counters } =
     services;
   /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
@@ -423,6 +470,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'paused / pauseReason (true = a human paused you: start no work, claim nothing, tell the user and wait) and ' +
         'stopRequested / stopReason (true = a human asked you to stop: release_task with a note and end your turn), ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once). ' +
+        'credential ("issued" | "kept" | "withheld"): when "issued", agentSecret and agentCredential (<agentId>.<agentSecret>) are returned once: ' +
+        'pass agentCredential as agentId in every later call and never share it (messages, prompts, toAgentId take the plain agentId). ' +
         'While you are paused or asked to stop, every result of a call with your agentId carries agentControl.',
       inputSchema: {
         ...RegisterAgentInput.shape,

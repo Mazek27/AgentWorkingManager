@@ -318,6 +318,16 @@ export const agents = sqliteTable(
 );
 
 /**
+ * The credential column of `agents` (CONTRACT "Agent credentials"), declared as a narrow second view of the same table
+ * so `select()` / `returning()` on `agents` never read it: the `Agent` objects the API, MCP, events and exports return
+ * cannot carry it. `secretHash` = sha256 hex of the agent's secret; null = none issued yet (legacy agent).
+ */
+export const agentSecrets = sqliteTable('agents', {
+  id: text('id').primaryKey(),
+  secretHash: text('secret_hash'),
+});
+
+/**
  * Named users (CONTRACT "Users"): the humans behind the UI. Only the sha256 hex of a token is stored. `name` is unique
  * case-insensitively (COLLATE NOCASE in the DDL). Never deleted: deactivated users keep their rows (names in history).
  */

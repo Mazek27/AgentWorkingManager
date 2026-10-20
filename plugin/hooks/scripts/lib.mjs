@@ -25,7 +25,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 39;
+export const PROTOCOL_VERSION = 40;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -158,9 +158,105 @@ export async function api(path, init = {}) {
   }
 }
 
-/** Header attributing a REST mutation to an agent (CONTRACT "Agent attribution from REST"). */
-export function agentHeaders(agentId) {
-  return agentId ? { 'x-awm-agent-id': agentId } : {};
+/** The plain agentId of an id that may be a compound credential `<agentId>.<secret>` (agentIds are nanoid: no dot). */
+export function plainAgentId(id) {
+  if (typeof id !== 'string') return id;
+  const dot = id.indexOf('.');
+  return dot > 0 ? id.slice(0, dot) : id;
+}
+
+/** The secret part of a compound `<agentId>.<secret>`, or ''. */
+export function secretOfCredential(id) {
+  if (typeof id !== 'string') return '';
+  const dot = id.indexOf('.');
+  return dot > 0 ? id.slice(dot + 1) : '';
+}
+
+// Secrets learnt or looked up in this process (plain agentId -> secret) and the session of this hook run.
+const knownSecrets = new Map();
+let currentSessionId = '';
+
+/** Remembers the session of this hook run so agentHeaders can look the agent's secret up in its state files. */
+export function setCurrentSession(sessionId) {
+  currentSessionId = sessionId || '';
+}
+
+/** Remembers `secret` for `agentId` in this process (no-op without both). */
+export function rememberSecret(agentId, secret) {
+  if (agentId && secret) knownSecrets.set(plainAgentId(agentId), secret);
+}
+
+function secretFromFile(file, plain) {
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8'));
+    return parsed && parsed.agentId === plain && typeof parsed.agentSecret === 'string' ? parsed.agentSecret : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The secret of an agent: a compound id's own, else this process's memory, the session state and its subagent
+ * files (`sessionId` or the session of this run), the env of a worker (AWM_AGENT_ID + AWM_AGENT_SECRET), and last
+ * a scan of all session states (scripts run outside a hook, without a session id). '' when none is known.
+ */
+export function agentSecretFor(agentId, sessionId) {
+  const own = secretOfCredential(agentId);
+  if (own) return own;
+  const plain = plainAgentId(agentId);
+  if (!plain) return '';
+  if (knownSecrets.has(plain)) return knownSecrets.get(plain);
+  const sid = sessionId || currentSessionId;
+  let found = '';
+  if (sid) {
+    found = secretFromFile(statePath(sid), plain);
+    if (!found) {
+      try {
+        for (const f of readdirSync(subagentDir(sid))) found = found || secretFromFile(join(subagentDir(sid), f), plain);
+      } catch {}
+    }
+  }
+  if (!found && (process.env.AWM_AGENT_SECRET || '').trim() && plainAgentId((process.env.AWM_AGENT_ID || '').trim()) === plain) {
+    found = process.env.AWM_AGENT_SECRET.trim();
+  }
+  if (!found && !sid) {
+    try {
+      for (const f of readdirSync(stateDir())) {
+        if (f.endsWith('.json')) found = found || secretFromFile(join(stateDir(), f), plain);
+      }
+    } catch {}
+  }
+  if (found) knownSecrets.set(plain, found);
+  return found;
+}
+
+/**
+ * The credential of an agent as the model should pass it as agentId: `<agentId>.<secret>` when a secret is known,
+ * else the plain id (an old server issued none).
+ */
+export function agentCredentialOf(agentId, sessionId) {
+  const plain = plainAgentId(agentId);
+  const secret = agentSecretFor(agentId, sessionId);
+  return plain && secret ? `${plain}.${secret}` : agentId;
+}
+
+/**
+ * Header attributing a REST mutation to an agent (CONTRACT "Agent attribution from REST"): the plain agentId in
+ * `x-awm-agent-id`, plus `x-awm-agent-secret` when the agent's secret is known (agent auth). `agentId` may be a
+ * compound `<agentId>.<secret>`; `sessionId` (optional) says where to look the secret up.
+ */
+export function agentHeaders(agentId, sessionId) {
+  if (!agentId) return {};
+  const secret = agentSecretFor(agentId, sessionId);
+  return secret ? { 'x-awm-agent-id': plainAgentId(agentId), 'x-awm-agent-secret': secret } : { 'x-awm-agent-id': agentId };
+}
+
+/** State / subagent-file fields for a register answer: `issued` (or no `credential`) stores the secret; `kept` / `withheld` keep the stored one. */
+export function secretPatch(result) {
+  if (result && result.credential !== 'kept' && result.credential !== 'withheld' && typeof result.agentSecret === 'string' && result.agentSecret) {
+    return { agentSecret: result.agentSecret };
+  }
+  return {};
 }
 
 /**
@@ -179,7 +275,7 @@ export async function heartbeat(agentId) {
 export async function agentLiveness(agentId) {
   if (!agentId) return 'none';
   try {
-    const body = await api(`/api/agents/${encodeURIComponent(agentId)}/heartbeat`, { method: 'POST' });
+    const body = await api(`/api/agents/${encodeURIComponent(plainAgentId(agentId))}/heartbeat`, { method: 'POST', headers: agentHeaders(agentId) });
     // Protocol 30+: the heartbeat answers the AgentControl; an older server answers 204 (null = unknown).
     if (body && typeof body === 'object') lastHeartbeat = { agentId, control: normalizeControl(body) };
     return 'live';
@@ -258,7 +354,7 @@ export async function agentControlOf(sessionId, state, agentId, now = Date.now()
   const cached = cachedControl(state, agentId, now);
   if (cached !== undefined) return cached;
   try {
-    const agent = await api(`/api/agents/${encodeURIComponent(agentId)}`, { timeoutMs: CONTROL_TIMEOUT_MS });
+    const agent = await api(`/api/agents/${encodeURIComponent(plainAgentId(agentId))}`, { timeoutMs: CONTROL_TIMEOUT_MS, headers: agentHeaders(agentId, sessionId) });
     const control = normalizeControl(agent);
     rememberControl(sessionId, agentId, control, now);
     return control;
@@ -297,7 +393,7 @@ export const isAwmTool = (name) => /^mcp__(plugin_awm_)?awm__/.test(String(name 
  * anything read. Throws like `api` (ApiError 404 with "Agent not found" for an unknown agent).
  */
 export async function inbox(agentId) {
-  return api(`/api/agents/${encodeURIComponent(agentId)}/inbox`);
+  return api(`/api/agents/${encodeURIComponent(plainAgentId(agentId))}/inbox`, { headers: agentHeaders(agentId) });
 }
 
 /** True for the ApiError of an inbox/heartbeat call naming an unknown agent (not an old server's route 404). */
@@ -484,7 +580,7 @@ export function saveSubagent(sessionId, agentId, obj) {
   const file = subagentPath(sessionId, agentId);
   mkdirSync(subagentDir(sessionId), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(obj, null, 2));
+  writeFileSync(tmp, JSON.stringify(obj, null, 2), { mode: 0o600 });
   renameSync(tmp, file);
 }
 
@@ -837,9 +933,9 @@ export function saveState(sessionId, patch) {
   }
   next.updatedAt = new Date().toISOString();
   const file = statePath(sessionId);
-  mkdirSync(stateDir(), { recursive: true });
+  mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(next, null, 2));
+  writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
   renameSync(tmp, file);
   return next;
 }
@@ -1009,7 +1105,7 @@ export function dodLines(items) {
 export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
   return [
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
-    `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once.`,
+    `1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion ${PROTOCOL_VERSION}; idempotent: same name + project = same agentId). Pass agentId to EVERY AWM call; relay protocolNotice to the user once. If the context or register_agent gives an agentCredential (<agentId>.<secret>), pass that as agentId in every call: it is your credential, never put it in messages, notes, prompts or toAgentId (others get the plain agentId); the plain agentId works while the board does not enforce credentials.`,
     '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another) or create_task with a short "subtasks" plan (+ template: "<name>" when a project template fits: its steps are appended; blockedBy = task ids it waits on); read recentHandoffs (register_agent), summary and dependencyHandoffs (get_task / claim_task) first: what previous agents did and left open. Task lists (claimableTasks, list_tasks) have hasNotes, not the notes text: read notes, noteEntries and documents with get_task; list_tasks hides done tasks (status "done" / includeDone: true shows them) and cuts description to 300 chars (descriptionTruncated; full text in get_task). Take the highest-priority ready task (claimableTasks: yours first, then by priority; open tasks marked [p0] urgent / [p1] high). create_task(s) / update_task take priority p0..p3 (default p2; set it when the user states urgency, never inflate it) and labels = names from register_agent labels / the "Labels:" line (list_labels when the line is cut with "…"; never invent one: unknown names fail; set_label only when the user asks; update_task labels replaces the whole set: include the ones to keep). If register_agent returns fields (project custom fields), pass values as fields: {name: value} on create_task / create_tasks / update_task, or set one with set_field (choice values by option name; list_fields shows them); required fields must be given on create_task. Call define_field only when the user asks to define a field. Planning: estimate the task and its steps (estimate S ~30m | M ~2h | L ~8h | XL ~1d or minutes; subtasks as {title, estimate, model}); get_task returns actualMinutes. Pick each step\'s model: haiku = mechanical (renames, version bumps, doc tweaks, running scripts), sonnet = regular implementation, opus = risky / cross-cutting / design-heavy; a result with modelWarning: set the missing ones with update_subtask model. Conditions for done stated in the request: criteria (acceptance criteria) on create_task / create_tasks, or add_criteria.',
     '3. update_subtask -> in_progress before each step, -> done right after it.',
     '4. Stuck on something external: set the subtask/task to blocked and add_note why.',
@@ -1395,9 +1491,12 @@ export function findProject(projects, identity, cwd) {
 export async function registerSession(sessionId, projectName, identity) {
   const name = agentName(sessionId);
   let result;
+  // Re-registration (resume / compact / clear) presents the stored secret, so the server answers `kept`.
+  const storedSecret = loadState(sessionId).agentSecret;
   try {
     result = await api('/api/agents/register', {
       method: 'POST',
+      headers: typeof storedSecret === 'string' && storedSecret ? { 'x-awm-agent-secret': storedSecret } : {},
       body: { name, project: projectName, rootPath: identity.rootPath || undefined, repoUrl: identity.repoUrl || undefined, protocolVersion: PROTOCOL_VERSION },
     });
   } catch (err) {
@@ -1406,7 +1505,9 @@ export async function registerSession(sessionId, projectName, identity) {
     return { status: err.status === 404 ? 'unsupported' : 'failed' };
   }
   if (!result || typeof result.agentId !== 'string' || typeof result.projectId !== 'string') return { status: 'failed' };
-  saveState(sessionId, { agentId: result.agentId, projectId: result.projectId, projectName: result.projectName, agentName: name });
+  const secret = secretPatch(result);
+  saveState(sessionId, { agentId: result.agentId, projectId: result.projectId, projectName: result.projectName, agentName: name, ...secret });
+  rememberSecret(result.agentId, secret.agentSecret || (typeof storedSecret === 'string' ? storedSecret : ''));
   return { status: 'registered', result };
 }
 
@@ -1426,13 +1527,18 @@ export async function ensureRegistered(input, state, { projects, liveness } = {}
   const identity = projectIdentity(cwd);
   // Worker mode (README "Worker mode"): `awm worker` pre-registered this session's agent and passes it in
   // AWM_AGENT_ID. Adopt it (instead of registering `claude-code-<id>`) when the board still knows it.
-  const envId = (process.env.AWM_AGENT_ID || '').trim();
+  // It may be the compound credential `<agentId>.<secret>` (or come with AWM_AGENT_SECRET): keep the plain id and the
+  // secret apart in the state.
+  const envRaw = (process.env.AWM_AGENT_ID || '').trim();
+  const envId = plainAgentId(envRaw);
+  const envSecret = secretOfCredential(envRaw) || (process.env.AWM_AGENT_SECRET || '').trim();
   if (envId && state.agentId !== envId && sessionId) {
+    if (envSecret) rememberSecret(envId, envSecret);
     const envLive = await agentLiveness(envId);
     if (envLive === 'live' || envLive === 'error') {
       const agentName = (process.env.AWM_AGENT_NAME || '').trim() || envId;
       const projectId = (process.env.AWM_PROJECT_ID || '').trim() || null;
-      saveState(sessionId, { agentId: envId, projectId, agentName });
+      saveState(sessionId, { agentId: envId, projectId, agentName, ...(envSecret ? { agentSecret: envSecret } : {}) });
       return { status: 'kept', identity, agentId: envId, projectId, agentName, adopted: true };
     }
     if (envLive === 'unknown') debug(`AWM_AGENT_ID ${envId} is unknown to the board: registering normally`);
@@ -1979,6 +2085,7 @@ export function emit(obj) {
 export async function main(fn) {
   try {
     const input = await readStdin();
+    setCurrentSession(input.session_id);
     if (acquireOnce(input)) {
       await fn(input);
       if (input.agent_id) {

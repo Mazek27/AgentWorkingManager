@@ -42,12 +42,14 @@ describe('UsersPage', () => {
     const withMail = user('u2', 'Ola', { email: 'ola@example.com' });
     const adminHtml = render({ user: admin, authRequired: true, canManageUsers: true, canInvite: false }, [admin, withMail]);
     expect(adminHtml).toContain('>Email<');
+    expect(adminHtml).toContain('Server status');
     expect(adminHtml).toContain('aria-expanded="false"');
     expect(adminHtml).not.toContain('Recent deliveries');
     expect(adminHtml).toContain('aria-label="More actions for Ola"');
     expect(adminHtml).toContain('ola@example.com');
     const memberHtml = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false }, [admin, user('u2', 'Ola', { email: 'ola@example.com' })]);
     expect(memberHtml).not.toContain('>Email<');
+    expect(memberHtml).not.toContain('Server status');
     expect(memberHtml).not.toContain('More actions');
     expect(memberHtml).not.toContain('Save email');
     expect(memberHtml).toContain('ola@example.com');

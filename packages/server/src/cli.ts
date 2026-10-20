@@ -581,7 +581,12 @@ function withCommon(cmd: Command, agent = true): Command {
     .option('--url <url>', 'AWM server URL (env AWM_URL, default http://localhost:$AWM_PORT or 4000)')
     .option('--project <name|id>', 'project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)')
     .option('--token <token>', 'API token of a server that requires one (env AWM_TOKEN, else ~/.awm/token)');
-  if (agent) cmd.option('--agent <id>', 'act as this registered agent (env AWM_AGENT_ID)');
+  if (agent) {
+    cmd.option(
+      '--agent <id>',
+      'act as this registered agent (env AWM_AGENT_ID); <agentId>.<secret> adds its credential (or env AWM_AGENT_SECRET)',
+    );
+  }
   return cmd;
 }
 
