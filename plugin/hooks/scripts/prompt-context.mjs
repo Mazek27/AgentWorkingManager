@@ -2,7 +2,8 @@
 // and step are (or that it has none), plus unread messages. Registers the session's agent when it has none yet
 // (server down at session start, plugin installed mid-session). The heartbeat, the task and the inbox are
 // read in parallel; silent when the server is unreachable or there is no agent. A paused / stopping agent (the
-// heartbeat answer, CONTRACT "Agent pause and stop") gets the PAUSED / STOP line first.
+// heartbeat answer, CONTRACT "Agent pause and stop") gets the PAUSED / STOP line first. When a hook's register call
+// replaced the stored secret (`credentialChanged`), the line names the new credential once.
 import { inboxAdvice } from './agent-types.mjs';
 import {
   ApiError,
@@ -90,6 +91,12 @@ await main(async (input) => {
     text += advice.startsWith('Call')
       ? ` ${unread} unread AWM message(s): read_messages.`
       : ` ${unread} unread AWM message(s). ${advice}.`;
+  }
+
+  // A hook's register call got a new secret (the board rotated it): the model still holds the old credential.
+  if (loadState(sessionId).credentialChanged) {
+    text = `AWM: your agent credential changed (the board issued a new secret; the old one no longer works): pass agentId ${agentCredentialOf(reg.agentId)} in every AWM call from now on and never share it.\n${text}`;
+    saveState(sessionId, { credentialChanged: null });
   }
 
   const control = reg.agentId === state.agentId ? heartbeatControl(state.agentId) : undefined;
