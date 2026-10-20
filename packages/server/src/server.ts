@@ -9,16 +9,18 @@ import { startArchiveSweeper } from './archive-sweeper.js';
 import { startEmbeddingsWorker } from './embeddings-worker.js';
 import { startNotificationSweeper } from './notification-sweeper.js';
 import { createApp } from './app.js';
-import { type AuthConfig, resolveAuth } from './auth/config.js';
+import { type AuthConfig, resolveAuth, validateToken } from './auth/config.js';
 import { createGitHubClient } from './github/client.js';
 import { defaultDbPath, openDb } from './db/index.js';
 import { unknownMigrations } from './db/migrate.js';
 import { EventBus } from './events.js';
+import { type ProxyConfig, loadProxyConfig, proxyLogLines } from './http/client-ip.js';
 import { importBodyMax, type LimitsConfig, limitsLogLine, loadLimits } from './http/limits.js';
 import { startLeaderLease } from './leader.js';
 import { parseMailConfig, redactedSummary } from './mail/config.js';
 import { createMailDispatcher } from './mail/dispatcher.js';
 import { createMailTransport, type MailTransport } from './mail/transport.js';
+import { logger } from './log.js';
 import { createLifecycle } from './lifecycle.js';
 import { createMcpHandler } from './mcp/index.js';
 import { interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
@@ -89,6 +91,8 @@ export interface StartServerOptions {
    * `AWM_RATE_WINDOW_MS`, `AWM_RATE_LIMIT_LOOPBACK` (an invalid value rejects before the database is opened).
    */
   limits?: LimitsConfig;
+  /** Trusted proxies and extra local peers; default from env `AWM_TRUST_PROXY`, `AWM_LOCAL_PEERS` (CONTRACT "Reverse proxy"). */
+  proxy?: ProxyConfig;
   /**
    * Tick of the scheduler loop that creates recurring tasks (CONTRACT "Recurring tasks") in ms; default 60 s, `0` turns
    * it off. The first tick runs at start (catching up runs missed while the server was down).
@@ -123,6 +127,8 @@ export interface StartServerOptions {
    * (CONTRACT "Email"); the default transport is built from it.
    */
   mailTransport?: MailTransport;
+  /** Bearer token that may scrape `GET /metrics` (default env `AWM_METRICS_TOKEN`; empty = unset; CONTRACT "Metrics endpoint"). */
+  metricsToken?: string;
   /** Leader lease timing (default TTL 15 s, renew every 5 s; CONTRACT "Leader lease"); injectable for tests. */
   leaderLease?: { ttlMs?: number; renewMs?: number };
 }
@@ -130,12 +136,14 @@ export interface StartServerOptions {
 export const DEFAULT_DRAIN_DELAY_MS = 0;
 export const DEFAULT_DRAIN_TIMEOUT_MS = 25_000;
 
+const log = logger('server');
+
 /** A duration env var: a whole number of ms >= 0; unset / empty = `fallback`, invalid = `fallback` with a warning. */
 export function msFromEnv(name: string, value: string | undefined, fallback: number): number {
   if (value === undefined || value.trim() === '') return fallback;
   const ms = Number(value);
   if (!Number.isInteger(ms) || ms < 0) {
-    console.warn(`[awm] ignoring ${name}=${value} (not a whole number of ms >= 0); using ${fallback}`);
+    log.warn(`ignoring ${name}=${value} (not a whole number of ms >= 0); using ${fallback}`, { name, value, fallback });
     return fallback;
   }
   return ms;
@@ -178,7 +186,7 @@ function publicUrlFrom(value: string | undefined): string | undefined {
   } catch {
     // fall through
   }
-  console.warn(`[awm] ignoring AWM_PUBLIC_URL / publicUrl (not an http(s) URL): ${value}`);
+  log.warn('ignoring AWM_PUBLIC_URL / publicUrl (not an http(s) URL)', { value });
   return undefined;
 }
 
@@ -189,7 +197,7 @@ export function allowedHostsFromEnv(value: string | undefined): string[] {
     const h = raw.trim().toLowerCase();
     if (!h) continue;
     if (/^[a-z0-9.-]+$/.test(h) && !h.startsWith('.') && !h.endsWith('.')) hosts.push(h);
-    else console.warn(`[awm] ignoring AWM_ALLOWED_HOSTS entry ${JSON.stringify(raw.trim())} (a host name without scheme or port)`);
+    else log.warn('ignoring AWM_ALLOWED_HOSTS entry (a host name without scheme or port)', { entry: raw.trim() });
   }
   return hosts;
 }
@@ -213,6 +221,8 @@ export interface RunningServer {
 
 export async function startServer(opts: StartServerOptions = {}): Promise<RunningServer> {
   const limits = opts.limits ?? loadLimits(process.env);
+  // An invalid AWM_TRUST_PROXY / AWM_LOCAL_PEERS entry stops the start here.
+  const proxy = opts.proxy ?? loadProxyConfig(process.env);
   // An invalid AWM_SMTP_URL / AWM_MAIL_FROM stops the start before the database is opened (the error never echoes the URL).
   const mailConfig = parseMailConfig(process.env);
   const drainDelayMs = opts.drainDelayMs ?? msFromEnv('AWM_DRAIN_DELAY_MS', process.env.AWM_DRAIN_DELAY_MS, DEFAULT_DRAIN_DELAY_MS);
@@ -223,7 +233,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const unknown = unknownMigrations(sqlite);
   if (unknown.length > 0) {
     // Rollback to an older image: the newer release's migrations stay applied (CONTRACT "Migrations: expand/contract").
-    console.warn(`[awm] the database has migrations this server version does not know: ${unknown.join(', ')}; running anyway`);
+    log.warn(`the database has migrations this server version does not know: ${unknown.join(', ')}; running anyway`, { migrations: unknown });
   }
   const backupCfg = resolveBackupConfig(dbPath, opts.backup);
   const bus = new EventBus();
@@ -273,7 +283,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       // Signed-in users' subscriptions get what the notification router sends them (CONTRACT "Web Push").
       services.notifications.registerChannel(pushChannelAdapter(pushSender, services.notifications.afterCommit));
     } catch (err) {
-      console.error('[awm] Web Push is off: could not load or create the VAPID keys', err);
+      log.error('Web Push is off: could not load or create the VAPID keys', { err });
     }
   }
   const dispatcher = opts.webhooks === false ? undefined : createWebhookDispatcher(services.webhooks, bus, { policy });
@@ -286,16 +296,21 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
           publicUrl: () => webhookConfig.publicUrl ?? configuredPublicUrl ?? `http://localhost:${requestedPort}`,
         })
       : undefined;
+  const metricsToken = (opts.metricsToken ?? process.env.AWM_METRICS_TOKEN ?? '').trim();
+  if (metricsToken) validateToken(metricsToken, 'AWM_METRICS_TOKEN');
   const app = createApp({
     services,
     bus,
     mcp,
     port: requestedPort,
+    dbPath,
+    metricsToken: metricsToken || null,
     hostname: host,
     wsEnabled: opts.ws ?? process.env.AWM_WS?.trim().toLowerCase() !== 'off',
     allowedHosts: allowedHostsFromEnv(process.env.AWM_ALLOWED_HOSTS),
     auth,
     limits,
+    proxy,
     lifecycle,
     healthDetails: () => ({ backup: readBackupStatus(sqlite, dbPath, backupCfg) }),
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
@@ -355,7 +370,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   let loops: { stop(): void }[] = [];
   const startLoops = () => {
     loops = [
-      startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs }),
+      startStaleSweeper(services.agents, { staleAfterMs: services.agents.staleAfterMs, onSweep: (r) => app.metrics.recordSweep(r) }),
       startArchiveSweeper(services.tasks, {
         afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
         ...(opts.quiet ? { log: () => {} } : {}),
@@ -365,7 +380,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       startEmbeddingsWorker(services.embeddings, bus, opts.quiet ? { log: () => {}, warn: () => {} } : {}),
       startMaintenance(sqlite, {
         everyMs: maintenanceEveryMs,
-        ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : console.error(message)) } : {}),
+        ...(opts.quiet ? { log: (message: string, r: { ok: boolean }) => (r.ok ? undefined : log.error(message)) } : {}),
       }),
       startBackupScheduler(sqlite, dbPath, backupCfg, {
         ...(opts.backup || {}),
@@ -374,7 +389,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
             const a = backupActivity(result);
             services.activity.recordInAllProjects(a.type, a.payload);
           } catch (err) {
-            console.error('[awm] backup activity failed', err);
+            log.error('backup activity failed', { sweeper: 'backup', err });
           }
           (opts.backup || undefined)?.onResult?.(result);
         },
@@ -412,16 +427,17 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     ...(opts.leaderLease?.ttlMs === undefined ? {} : { ttlMs: opts.leaderLease.ttlMs }),
     ...(opts.leaderLease?.renewMs === undefined ? {} : { renewMs: opts.leaderLease.renewMs }),
     onAcquire() {
-      if (started && !opts.quiet) console.log('[awm] leader lease acquired: running the background loops');
+      if (started && !opts.quiet) log.info('leader lease acquired: running the background loops');
       startLoops();
     },
     onLose() {
-      if (!lifecycle.isDraining() && !opts.quiet) console.log('[awm] leader lease lost: background loops stopped');
+      if (!lifecycle.isDraining() && !opts.quiet) log.info('leader lease lost: background loops stopped');
       stopLoops();
     },
   });
   started = true;
-  if (!lease.isLeader() && !opts.quiet) console.log('[awm] another instance holds the leader lease: background loops wait for it');
+  app.metrics.setLeader(() => lease.isLeader());
+  if (!lease.isLeader() && !opts.quiet) log.info('another instance holds the leader lease: background loops wait for it');
   dispatcher?.start();
   pushSender?.start();
   mailDispatcher?.start();
@@ -449,7 +465,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       process.off('SIGTERM', onSignal);
       lifecycle.startDraining();
       lease.release(); // stops the loops; the other instance takes them over on its next renew
-      if (!opts.quiet) console.log(`[awm] draining: /api/health answers 503; closing the listener in ${drainDelayMs} ms`);
+      if (!opts.quiet) log.info('draining: /api/health answers 503; closing the listener', { drainDelayMs });
       if (drainDelayMs > 0) await new Promise((r) => setTimeout(r, drainDelayMs));
       const listenerClosed = new Promise<void>((resolve) => httpServer.close(() => resolve()));
       lifecycle.stop(); // ends wait_for_answer long polls
@@ -463,18 +479,15 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       httpServer.closeAllConnections();
       await listenerClosed;
       app.ws.hub.dispose();
-      await mcp.close().catch((err) => console.error('[awm] mcp close failed', err));
-      await dispatcher?.stop().catch((err) => console.error('[awm] webhook dispatcher stop failed', err));
-      await pushSender?.stop().catch((err) => console.error('[awm] push sender stop failed', err));
-      await mailDispatcher?.stop().catch((err) => console.error('[awm] mail dispatcher stop failed', err));
+      await mcp.close().catch((err) => log.error('mcp close failed', { err }));
+      await dispatcher?.stop().catch((err) => log.error('webhook dispatcher stop failed', { err }));
+      await pushSender?.stop().catch((err) => log.error('push sender stop failed', { err }));
+      await mailDispatcher?.stop().catch((err) => log.error('mail dispatcher stop failed', { err }));
       stopLoops();
       sqlite.close();
       if (!opts.quiet) {
-        console.log(
-          finished
-            ? `[awm] drained (${pending} in-flight request(s) finished, ${sockets} WebSocket(s) closed)`
-            : `[awm] drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut, ${sockets} WebSocket(s) closed`,
-        );
+        if (finished) log.info(`drained (${pending} in-flight request(s) finished, ${sockets} WebSocket(s) closed)`, { pending, sockets });
+        else log.warn(`drain timed out after ${drainTimeoutMs} ms: ${cut} request(s) cut, ${sockets} WebSocket(s) closed`, { drainTimeoutMs, cut, sockets });
       }
     })();
     return closing;
@@ -492,16 +505,19 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   }
 
   if (!opts.quiet) {
-    console.log(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`);
-    for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? console.warn : console.log)(line);
-    console.log(limitsLogLine(limits));
-    console.log(pushSender ? 'push: Web Push on (VAPID keys loaded)' : 'push: Web Push off');
-    console.log(mailConfig ? `mail: SMTP on (${redactedSummary(mailConfig)}, from ${mailConfig.from})` : 'mail: off');
+    log.info(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`, { url, db: dbPath });
+    for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? log.warn(line) : log.info(line));
+    log.info(limitsLogLine(limits));
+    const proxyLines = proxyLogLines(proxy);
+    for (const line of proxyLines.lines) log.info(line);
+    for (const line of proxyLines.warnings) log.warn(line);
+    log.info(pushSender ? 'push: Web Push on (VAPID keys loaded)' : 'push: Web Push off');
+    log.info(mailConfig ? `mail: SMTP on (${redactedSummary(mailConfig)}, from ${mailConfig.from})` : 'mail: off');
   }
   // Checks the SMTP connection and login in the background: a failure only warns (mail stays on, sends retry).
   if (mailTransport && mailConfig && !opts.quiet) {
     mailTransport.verify().catch((err: unknown) =>
-      console.warn(`[awm] mail: SMTP check of ${redactedSummary(mailConfig)} failed: ${err instanceof Error ? err.message : String(err)}`),
+      log.warn(`mail: SMTP check of ${redactedSummary(mailConfig)} failed`, { err }),
     );
   }
   return { port, url, authSource: auth.source, close };

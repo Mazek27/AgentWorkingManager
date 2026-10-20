@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetLogger } from '../log.js';
+import { captureLogs } from '../testing/log-capture.js';
+
+afterEach(() => resetLogger());
 import { openDb } from './index.js';
 import { runMigrations } from './migrate.js';
 import {
@@ -54,12 +58,14 @@ describe('loadVec', () => {
   });
 
   it('returns false and warns once, without throwing, when loading fails', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logs = captureLogs();
     const broken = { loadExtension: () => { throw new Error('cannot open shared object'); } } as unknown as Database.Database;
     expect(loadVec(broken, {})).toBe(false);
     expect(loadVec(broken, {})).toBe(false);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]![0]).toMatch(/sqlite-vec not loaded.*cannot open shared object/);
+    const warns = logs.records.filter((r) => r.level === 'warn');
+    expect(warns).toHaveLength(1);
+    expect(warns[0]!.subsystem).toBe('embeddings');
+    expect(warns[0]!.msg).toMatch(/sqlite-vec not loaded.*cannot open shared object/);
     expect(vecAvailable(broken)).toBe(false);
   });
 });

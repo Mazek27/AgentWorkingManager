@@ -4,6 +4,7 @@ import type { DeliveryJob, WebhooksService } from '../services/index.js';
 import { serverVersion } from '../util.js';
 import { buildRequest, classifyError, classifyResponse, httpSend, type SendFn } from './send.js';
 import type { WebhookPolicy } from './ssrf.js';
+import { logger } from '../log.js';
 
 export const DISPATCH_MAX_IDLE_MS = 30_000;
 export const DELIVERY_LEASE_MS = 30_000;
@@ -22,7 +23,7 @@ export interface WebhookDispatcherOptions {
   send?: SendFn;
   /** Clock in ms (tests). */
   now?: () => number;
-  /** Error sink (default console.error). */
+  /** Error sink (default logger). */
   onError?: (err: unknown) => void;
 }
 
@@ -60,7 +61,7 @@ export function createWebhookDispatcher(
   const leaseMs = opts.leaseMs ?? DELIVERY_LEASE_MS;
   const send = opts.send ?? httpSend;
   const clock = opts.now ?? Date.now;
-  const onError = opts.onError ?? ((err: unknown) => console.error('[awm] webhook dispatcher', err));
+  const onError = opts.onError ?? ((err: unknown) => logger('webhooks').error('webhook dispatcher failed', { err }));
   const userAgent = `AWM-Webhook/${serverVersion()}`;
 
   let running = false;

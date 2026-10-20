@@ -27,6 +27,7 @@ describe('CriteriaSection', () => {
     expect(html).not.toContain('text-amber-text');
     expect(html).toContain('id="add-criterion"');
     expect(html).toContain('aria-label="Remove criterion"');
+    expect(html).toContain('aria-label="Reorder"');
   });
 
   it('turns the header amber on a done task with an unticked criterion', () => {
@@ -44,5 +45,6 @@ describe('CriteriaSection', () => {
     const html = renderStatic(<CriteriaSection task={make('todo', [false])} readOnly />);
     expect(html).not.toContain('id="add-criterion"');
     expect(html).not.toContain('Remove criterion');
+    expect(html).not.toContain('aria-label="Reorder"');
   });
 });

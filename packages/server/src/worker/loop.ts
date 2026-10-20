@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { type AgentControl, AWM_PROTOCOL_VERSION, type TaskDetail } from '@awm/shared';
 import type { CliContext, CommonOptions } from '../cli/client.js';
 import { serverVersion } from '../util.js';
@@ -16,6 +17,7 @@ import { createGit, worktreeTaskId } from './git.js';
 import { displayConfig } from './options.js';
 import { candidateReason, claimNext, pickCandidates } from './pick.js';
 import { type PreflightResult, preflight } from './preflight.js';
+import { removeSandboxDir, sandboxDir } from './sandbox.js';
 import { runTask as defaultRunTask } from './runner.js';
 import type { RunTaskContext, RunTaskResult, Slot, WorkerDeps, WorkerOptions } from './types.js';
 
@@ -39,6 +41,8 @@ interface Shared {
   signalName: string | null;
   /** Set when a slot asked the whole worker to wind down (no new work; running tasks finish). */
   windDown: string | null;
+  /** Docker sandbox: GitHub token resolved by the preflight. */
+  ghToken?: string;
 }
 
 interface SlotEnd {
@@ -65,7 +69,12 @@ export async function cleanupWorktrees(opts: WorkerOptions, deps: WorkerDeps, sl
   const removed: string[] = [];
   try {
     await deps.git.prune(opts.root);
-    const worktrees = await deps.git.listWorktrees(opts.root);
+    const worktrees: Array<{ path: string; clone?: boolean }> = await deps.git.listWorktrees(opts.root);
+    if (opts.sandbox === 'docker') {
+      // Sandbox checkouts are shared clones, not registered worktrees: scan the directories too.
+      const known = new Set(worktrees.map((w) => path.resolve(w.path)));
+      for (const dir of await deps.git.listWorkerDirs(opts.root)) if (!known.has(path.resolve(dir))) worktrees.push({ path: dir, clone: true });
+    }
     for (const wt of worktrees) {
       const taskId = worktreeTaskId(opts.root, wt.path);
       if (!taskId) continue;
@@ -81,7 +90,9 @@ export async function cleanupWorktrees(opts: WorkerOptions, deps: WorkerDeps, sl
       if (task?.assignedAgentId && slotAgentIds.has(task.assignedAgentId)) continue;
       if (task?.status === 'blocked') continue;
       try {
-        await deps.git.removeWorktree(opts.root, wt.path);
+        if (wt.clone) await deps.git.removeClone(opts.root, wt.path);
+        else await deps.git.removeWorktree(opts.root, wt.path);
+        if (opts.sandbox === 'docker') removeSandboxDir(sandboxDir(deps, taskId));
         removed.push(wt.path);
         deps.log(`cleanup: removed worktree ${wt.path}${task ? ` (task ${taskRef(task)} is ${task.status}, not held by this worker)` : ' (task gone)'}`);
       } catch (err) {
@@ -141,6 +152,7 @@ async function runOne(shared: Shared, state: SlotState, task: TaskDetail): Promi
     signal: shared.abort.signal,
     control: () => state.control,
     refreshControl: () => beat(state, deps),
+    ...(shared.ghToken ? { ghToken: shared.ghToken } : {}),
   };
   deps.log(`${slot.agentName}: claimed ${taskRef(task)} "${task.title}"`);
   let result: RunTaskResult;
@@ -235,6 +247,7 @@ export async function runWorker(opts: WorkerOptions, deps: WorkerDeps): Promise<
     abort: new AbortController(),
     signalName: null,
     windDown: null,
+    ...(pre.ghToken ? { ghToken: pre.ghToken } : {}),
   };
   if (opts.dryRun) return dryRun(shared, pre);
 

@@ -1,6 +1,7 @@
 import { hostname } from 'node:os';
 import type Database from 'better-sqlite3';
 import { nanoid } from 'nanoid';
+import { logger } from './log.js';
 
 /** Lease that gates the background loops (CONTRACT "Leader lease"). */
 export const LEADER_LEASE_NAME = 'leader';
@@ -104,7 +105,7 @@ export interface LeaderLeaseOptions {
   renewMs?: number;
   /** Clock in ms (default `Date.now`); injectable for tests. */
   now?: () => number;
-  /** Sink of a failed acquire / renew / release (default console.error). */
+  /** Sink of a failed acquire / renew / release (default logger). */
   onError?: (err: unknown) => void;
 }
 
@@ -127,7 +128,7 @@ export function startLeaderLease(sqlite: Database.Database, opts: LeaderLeaseOpt
   const holder = opts.holder ?? processHolderId();
   const ttlMs = opts.ttlMs ?? LEADER_LEASE_TTL_MS;
   const clock = opts.now ?? Date.now;
-  const onError = opts.onError ?? ((err: unknown) => console.error('[awm] leader lease failed', err));
+  const onError = opts.onError ?? ((err: unknown) => logger('server').error('leader lease failed', { err }));
   let leader = false;
   let expiresAt = 0;
   let stopped = false;

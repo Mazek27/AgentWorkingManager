@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+// CI consistency checks for collisions that parallel branches cause on main (a migration number used twice, a plugin
+// version or protocol bump taken twice). Dependency-free. Usage: node scripts/check-consistency.mjs [--base <ref>] [--no-base]
+// Exit 0 when clean, 1 with one `error:` line per problem; `notice:` lines are informational.
+// The check* functions are pure (file contents in, {errors, notices} out) so tests can use fixtures.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const res = () => ({ errors: [], notices: [] });
+const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
+const semver = (v) => (SEMVER.exec(String(v)) ?? []).slice(1).map(Number);
+const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+// --- 1. Migrations: inline MIGRATIONS array; the `_migrations` table is keyed by these ids, so they act as the journal.
+// Only the text from `MIGRATIONS: Migration[]` on (helpers above it may contain `id:` too); fixtures without it use all.
+export const migrationIds = (src) => {
+  const at = src.indexOf('MIGRATIONS: Migration[]');
+  return [...src.slice(Math.max(at, 0)).matchAll(/^\s*id:\s*'([^']+)'/gm)].map((m) => m[1]);
+};
+
+export function checkMigrations(src, baseSrc) {
+  const r = res();
+  const seen = new Set();
+  for (const id of migrationIds(src)) {
+    if (!/^\d{4}_[a-z0-9_]+$/.test(id)) { r.errors.push(`migration id "${id}" must match NNNN_name (lowercase, digits, underscore)`); continue; }
+    const n = Number(id.slice(0, 4));
+    if (seen.has(n)) { r.errors.push(`migration number ${id.slice(0, 4)} is used more than once (${id})`); continue; }
+    // Starts at 0000, gapless, ascending file order: each new number must equal the count of numbers seen so far.
+    if (n !== seen.size) r.errors.push(`migration "${id}": numbers must start at 0000, be gapless and ascending (expected ${String(seen.size).padStart(4, '0')})`);
+    seen.add(n);
+  }
+  // A merged migration is never renumbered, renamed or removed.
+  if (baseSrc != null) {
+    const have = new Set(migrationIds(src));
+    for (const id of migrationIds(baseSrc)) if (!have.has(id)) r.errors.push(`migration "${id}" exists on base but is missing or renamed (merged migrations are immutable)`);
+  }
+  return r;
+}
+
+// --- 2. Protocol: shared version == plugin version, fingerprints entry exists, vs base +0/+1 with the matching bumps.
+export const sharedProtocolVersion = (src) => Number(/AWM_PROTOCOL_VERSION\s*=\s*(\d+)/.exec(src)?.[1]);
+export const pluginProtocolVersion = (src) => Number(/export const PROTOCOL_VERSION\s*=\s*(\d+)/.exec(src)?.[1]);
+// FINGERPRINTS entries `N: { key: 'hex', ... }` -> { N: { key: hex } }
+export function parseFingerprints(src) {
+  const out = {};
+  for (const m of src.matchAll(/^\s*(\d+):\s*\{([^}]*)\}/gm))
+    out[m[1]] = Object.fromEntries([...m[2].matchAll(/(\w+):\s*'([0-9a-f]+)'/g)].map((k) => [k[1], k[2]]));
+  return out;
+}
+export const hashLines = (lines) => createHash('sha256').update(lines.join('\n').replace(/\r\n/g, '\n')).digest('hex');
+
+// cur: { sharedSrc, libSrc, fingerprintsSrc, pluginHash?, pluginVersion }; base: { sharedSrc, fingerprintsSrc, pluginVersion } | null
+export function checkProtocol(cur, base) {
+  const r = res();
+  const n = sharedProtocolVersion(cur.sharedSrc);
+  const pn = pluginProtocolVersion(cur.libSrc);
+  const fps = parseFingerprints(cur.fingerprintsSrc);
+  if (!Number.isInteger(n)) return { ...r, errors: ['AWM_PROTOCOL_VERSION not found in packages/shared/src/index.ts'] };
+  if (n !== pn) r.errors.push(`AWM_PROTOCOL_VERSION (${n}) != plugin PROTOCOL_VERSION (${pn})`);
+  if (!fps[n]) r.errors.push(`protocol.test.ts FINGERPRINTS has no entry for protocol ${n}`);
+  else if (cur.pluginHash && fps[n].pluginProtocolLines !== cur.pluginHash)
+    r.errors.push(`plugin protocolLines hash ${cur.pluginHash} != FINGERPRINTS[${n}].pluginProtocolLines (${fps[n].pluginProtocolLines})`);
+  if (!base) return r;
+  const bn = sharedProtocolVersion(base.sharedSrc);
+  const bfps = parseFingerprints(base.fingerprintsSrc);
+  if (n !== bn && n !== bn + 1) r.errors.push(`protocol version must be main + 1 (main is ${bn}, this branch ${n})`);
+  const bumped = n === bn + 1;
+  const curV = semver(cur.pluginVersion);
+  const baseV = semver(base.pluginVersion);
+  // A protocol bump changes agent behaviour, so the plugin needs a minor bump too.
+  if (bumped && curV.length && baseV.length && cmp([curV[0], curV[1], 0], [baseV[0], baseV[1], 0]) <= 0)
+    r.errors.push(`protocol bump ${bn} -> ${n} needs a plugin minor bump (plugin ${base.pluginVersion} -> ${cur.pluginVersion})`);
+  // Old protocol entries are frozen: every entry < n that exists on base must be unchanged.
+  for (const [v, entry] of Object.entries(bfps))
+    if (Number(v) < n && JSON.stringify(fps[v]) !== JSON.stringify(entry)) r.errors.push(`FINGERPRINTS[${v}] changed vs base: old protocol entries are frozen`);
+  if (!bumped && bfps[n] && fps[n] && JSON.stringify(fps[n]) !== JSON.stringify(bfps[n])) {
+    r.notices.push(`FINGERPRINTS[${n}] changed without a protocol bump (ok for non-behaviour text edits)`);
+    // plugin protocol text changed -> the plugin version must move so installed plugins refresh
+    if (fps[n].pluginProtocolLines !== bfps[n].pluginProtocolLines && cmp(curV, baseV) <= 0)
+      r.errors.push(`plugin protocolLines changed but the plugin version was not bumped (${base.pluginVersion})`);
+  }
+  return r;
+}
+
+// --- 3. Plugin version: plugin.json == marketplace.json (awm entry) == plugin/package.json, semver, not below base.
+export function checkPluginVersions({ plugin, marketplace, pkg }, baseVersion) {
+  const r = res();
+  const entry = marketplace?.plugins?.find((p) => p.name === 'awm');
+  const vs = { 'plugin/.claude-plugin/plugin.json': plugin?.version, '.claude-plugin/marketplace.json (awm)': entry?.version, 'plugin/package.json': pkg?.version };
+  for (const [f, v] of Object.entries(vs)) if (!SEMVER.test(String(v))) r.errors.push(`${f}: version "${v}" is not x.y.z`);
+  if (new Set(Object.values(vs)).size > 1) r.errors.push(`plugin versions differ: ${Object.entries(vs).map(([f, v]) => `${f}=${v}`).join(', ')}`);
+  if (baseVersion && SEMVER.test(baseVersion) && SEMVER.test(String(plugin?.version)) && cmp(semver(plugin.version), semver(baseVersion)) < 0)
+    r.errors.push(`plugin version ${plugin.version} is lower than base ${baseVersion}`);
+  return r;
+}
+
+// --- 4. hooks.json: every command is `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` and the script exists.
+export function checkHooks(hooksJson, scriptExists) {
+  const r = res();
+  const commands = [];
+  for (const groups of Object.values(hooksJson?.hooks ?? {}))
+    for (const g of groups) for (const h of g.hooks ?? []) if (h.command !== undefined) commands.push(h.command);
+  for (const c of commands) {
+    const m = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/scripts\/([a-z0-9-]+)\.mjs"$/.exec(c);
+    if (!m) r.errors.push(`hooks.json command has the wrong form: ${c}`);
+    else if (!scriptExists(`${m[1]}.mjs`)) r.errors.push(`hooks.json references missing script plugin/hooks/scripts/${m[1]}.mjs`);
+  }
+  return r;
+}
+
+// --- CLI: read the repo, and the merge-base version of each file via `git show <sha>:<path>`.
+export async function run(root, { base = 'origin/main', useBase = true } = {}) {
+  const read = (p) => readFileSync(join(root, p), 'utf8');
+  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const out = res();
+  const add = (r) => { out.errors.push(...r.errors); out.notices.push(...r.notices); };
+  let sha = null;
+  if (useBase) {
+    try { sha = git('merge-base', 'HEAD', base); } catch { out.notices.push(`base "${base}" unavailable: skipping comparisons with base`); }
+  }
+  const show = (p) => { if (!sha) return null; try { return git('show', `${sha}:${p}`); } catch { return null; } };
+
+  const P = { mig: 'packages/server/src/db/migrations.ts', shared: 'packages/shared/src/index.ts', fp: 'packages/server/src/protocol.test.ts', lib: 'plugin/hooks/scripts/lib.mjs', plugin: 'plugin/.claude-plugin/plugin.json' };
+  add(checkMigrations(read(P.mig), show(P.mig)));
+
+  const plugin = JSON.parse(read(P.plugin));
+  const baseRaw = show(P.plugin);
+  const basePlugin = baseRaw ? JSON.parse(baseRaw) : null;
+  add(checkPluginVersions({ plugin, marketplace: JSON.parse(read('.claude-plugin/marketplace.json')), pkg: JSON.parse(read('plugin/package.json')) }, basePlugin?.version));
+
+  const lib = await import(pathToFileURL(join(root, P.lib)).href);
+  const baseShared = show(P.shared), baseFp = show(P.fp);
+  add(checkProtocol(
+    { sharedSrc: read(P.shared), libSrc: read(P.lib), fingerprintsSrc: read(P.fp), pluginHash: hashLines(lib.protocolLines('claude-code')), pluginVersion: plugin.version },
+    baseShared && baseFp && basePlugin ? { sharedSrc: baseShared, fingerprintsSrc: baseFp, pluginVersion: basePlugin.version } : null,
+  ));
+
+  add(checkHooks(JSON.parse(read('plugin/hooks/hooks.json')), (f) => existsSync(join(root, 'plugin/hooks/scripts', f))));
+  return out;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  const bi = args.indexOf('--base');
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const { errors, notices } = await run(root, { base: bi >= 0 ? args[bi + 1] : 'origin/main', useBase: !args.includes('--no-base') });
+  for (const n of notices) console.log(`notice: ${n}`);
+  for (const e of errors) console.log(`error: ${e}`);
+  if (!errors.length) console.log('consistency checks passed');
+  process.exit(errors.length ? 1 : 0);
+}

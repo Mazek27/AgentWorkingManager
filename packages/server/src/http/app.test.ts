@@ -1178,6 +1178,23 @@ describe('messages over REST', () => {
     expect(activity[0]?.type).toBe('message.posted');
   });
 
+  it('POST /api/agents/:id/inbox/read marks messages read (body optional)', async () => {
+    const { projectId, alice, bob } = setup();
+    const first = services.messages.post({ projectId, text: 'one', agentId: alice });
+    services.messages.post({ projectId, text: 'two', agentId: alice });
+    services.messages.post({ projectId, text: 'three', agentId: alice });
+    const json = { method: 'POST', headers: { 'content-type': 'application/json' } };
+    const part = await app.request(`/api/agents/${bob}/inbox/read`, { ...json, body: JSON.stringify({ upTo: first.id }) });
+    expect(part.status).toBe(200);
+    expect(await part.json()).toEqual({ marked: 1, unread: 2 });
+    const rest = await app.request(`/api/agents/${bob}/inbox/read`, { method: 'POST' });
+    expect(rest.status).toBe(200);
+    expect(await rest.json()).toEqual({ marked: 2, unread: 0 });
+    expect((await app.request('/api/agents/ghost/inbox/read', { method: 'POST' })).status).toBe(404);
+    expect((await app.request(`/api/agents/${bob}/inbox/read`, { ...json, body: JSON.stringify({ upTo: 'nope' }) })).status).toBe(404);
+    expect((await app.request(`/api/agents/${bob}/inbox/read`, { ...json, body: JSON.stringify({ upTo: 5 }) })).status).toBe(400);
+  });
+
   it('GET /api/agents/:id/inbox reports unread without marking read', async () => {
     const { projectId, alice, bob } = setup();
     expect(await (await app.request(`/api/agents/${bob}/inbox`)).json()).toEqual({ unread: 0, latest: null });
@@ -1366,7 +1383,7 @@ describe('links over REST', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ id: subId, status: 'todo', effort: { seconds: 30, outputTokens: 7, agentId: agent.id } });
     const detail = (await (await app.request(`/api/tasks/${t.id}`)).json()) as Detail;
-    expect(detail.effort).toEqual({ seconds: 30, inputTokens: 0, outputTokens: 7, cacheReadTokens: 0, measured: 1, withTokens: 1 });
+    expect(detail.effort).toEqual({ seconds: 30, inputTokens: 0, outputTokens: 7, cacheReadTokens: 0, measured: 1, withTokens: 1, costUsd: null });
     const cleared = await app.request(`/api/subtasks/${subId}`, json('PATCH', { effort: null }));
     expect(await cleared.json()).toMatchObject({ effort: null });
     for (const effort of [{ seconds: -1 }, { seconds: 1.5 }, { seconds: 31 * 24 * 3600 }, { inputTokens: 5 }]) {
