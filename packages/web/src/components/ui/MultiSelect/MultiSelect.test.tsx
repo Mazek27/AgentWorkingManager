@@ -22,7 +22,15 @@ describe('MultiSelect', () => {
 
   it('renders a popover trigger with the input look, the summary and a chevron; the list is portalled', () => {
     const html = renderToStaticMarkup(
-      <MultiSelect id="nt-deps" aria-label="Blocked by" options={TASKS} value={['t1', 't2']} onValueChange={() => {}} noun="task" placeholder="None" />,
+      <MultiSelect
+        id="nt-deps"
+        aria-label="Blocked by"
+        options={TASKS}
+        value={['t1', 't2']}
+        onValueChange={() => {}}
+        noun="task"
+        placeholder="None"
+      />,
     );
     expect(html).toMatch(/^<button/);
     expect(html).toContain('id="nt-deps"');
@@ -38,14 +46,30 @@ describe('MultiSelect', () => {
 
   it('shows the placeholder (muted) when nothing is picked', () => {
     const html = renderToStaticMarkup(
-      <MultiSelect aria-label="Blocked by" options={TASKS} value={[]} onValueChange={() => {}} noun="task" placeholder="None" />,
+      <MultiSelect
+        aria-label="Blocked by"
+        options={TASKS}
+        value={[]}
+        onValueChange={() => {}}
+        noun="task"
+        placeholder="None"
+      />,
     );
     expect(html).toContain('data-placeholder=""');
     expect(html).toContain('>None<');
   });
 
   it('open is controlled when given', () => {
-    const html = renderToStaticMarkup(<MultiSelect aria-label="Blocked by" options={TASKS} value={[]} onValueChange={() => {}} open onOpenChange={() => {}} />);
+    const html = renderToStaticMarkup(
+      <MultiSelect
+        aria-label="Blocked by"
+        options={TASKS}
+        value={[]}
+        onValueChange={() => {}}
+        open
+        onOpenChange={() => {}}
+      />,
+    );
     expect(html).toContain('aria-expanded="true"');
   });
 });

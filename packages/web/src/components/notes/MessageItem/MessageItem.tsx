@@ -1,6 +1,6 @@
 import type { Message } from '@awm/shared';
-import { isOwnMessage, messageRecipient, messageSender } from '@/lib/notes/notes';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { isOwnMessage, messageRecipient, messageSender } from '@/lib/notes/notes';
 
 /**
  * One message: `<strong>main</strong> to everyone · 1h ago` over the text. The human's own messages
@@ -9,7 +9,10 @@ import { RelativeTime } from '@/components/common/RelativeTime';
 export function MessageItem({ message, now }: { message: Message; now: number }) {
   const own = isOwnMessage(message);
   return (
-    <li className={`flex flex-col gap-0.5 ${own ? 'border-l-[3px] border-accent pl-2.5' : ''}`} data-own={own || undefined}>
+    <li
+      className={`flex flex-col gap-0.5 ${own ? 'border-l-[3px] border-accent pl-2.5' : ''}`}
+      data-own={own || undefined}
+    >
       <span className="flex justify-between gap-2 text-[13px]">
         <span className="min-w-0 truncate">
           <strong className="font-semibold">{messageSender(message)}</strong>{' '}

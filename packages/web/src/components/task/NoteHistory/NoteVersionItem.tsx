@@ -1,11 +1,11 @@
-import { useId, useState } from 'react';
 import type { NoteVersion } from '@awm/shared';
+import { useId, useState } from 'react';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { RelativeTime } from '@/components/common/RelativeTime';
-import { Tip } from '@/components/ui/Tooltip';
-import { isSameAsCurrent, notePreview, replacedByLabel } from '@/lib/notes/noteHistory';
 import { Button } from '@/components/ui/Button';
+import { Tip } from '@/components/ui/Tooltip';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
+import { isSameAsCurrent, notePreview, replacedByLabel } from '@/lib/notes/noteHistory';
 
 /** One earlier version: who replaced it and when, Show all / Copy / Restore, and its (preview of the) text. */
 export function NoteVersionItem({
@@ -35,11 +35,18 @@ export function NoteVersionItem({
           <RelativeTime iso={version.createdAt} now={now} />
         </span>
         {preview.truncated && (
-          <Button variant="subtle" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded((v) => !v)}>
+          <Button
+            variant="subtle"
+            aria-expanded={expanded}
+            aria-controls={bodyId}
+            onClick={() => setExpanded((v) => !v)}
+          >
             {expanded ? 'Show less' : 'Show all'}
           </Button>
         )}
-        <Button variant="subtle" onClick={() => copy(version.body)}>Copy</Button>
+        <Button variant="subtle" onClick={() => copy(version.body)}>
+          Copy
+        </Button>
         <Tip content={same ? 'Same as the current notes' : 'Replace the current notes with this version'} wrap={same}>
           <Button variant="subtle" disabled={same || restoring} onClick={() => onRestore(version)}>
             Restore

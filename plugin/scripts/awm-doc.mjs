@@ -63,16 +63,24 @@ async function run(argv) {
 
   if (args.as === 'note') {
     if (text.length > NOTE_MAX_CHARS) {
-      throw new UsageError(`${args.file} has ${text.length} chars; a note takes at most ${NOTE_MAX_CHARS} (attach it as a document instead)`);
+      throw new UsageError(
+        `${args.file} has ${text.length} chars; a note takes at most ${NOTE_MAX_CHARS} (attach it as a document instead)`,
+      );
     }
-    const detail = await api(`/api/tasks/${task}/notes`, { method: 'POST', headers, body: { text, ...subtask }, timeoutMs: TIMEOUT_MS });
+    const detail = await api(`/api/tasks/${task}/notes`, {
+      method: 'POST',
+      headers,
+      body: { text, ...subtask },
+      timeoutMs: TIMEOUT_MS,
+    });
     const entries = detail && Array.isArray(detail.noteEntries) ? detail.noteEntries : [];
     const entry = [...entries].reverse().find((e) => e && e.body === text);
     return { entryId: entry ? entry.id : null };
   }
 
   const bytes = Buffer.byteLength(text, 'utf8');
-  if (bytes > DOCUMENT_MAX_BYTES) throw new UsageError(`${args.file} is ${bytes} bytes; a document takes at most ${DOCUMENT_MAX_BYTES}`);
+  if (bytes > DOCUMENT_MAX_BYTES)
+    throw new UsageError(`${args.file} is ${bytes} bytes; a document takes at most ${DOCUMENT_MAX_BYTES}`);
   const name = args.name || basename(args.file);
   const meta = await api(`/api/tasks/${task}/documents`, {
     method: 'POST',

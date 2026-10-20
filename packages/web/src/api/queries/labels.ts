@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateLabelInput, Label, LabelWithCount, UpdateLabelInput } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -9,7 +9,7 @@ import { invalidateLabels } from '@/api/queries/invalidation';
 export function useLabels(projectId: string) {
   return useQuery({
     queryKey: keys.labels(projectId),
-    queryFn: () => apiFetch<LabelWithCount[]>('/api/projects/' + encodeURIComponent(projectId) + '/labels'),
+    queryFn: () => apiFetch<LabelWithCount[]>(`/api/projects/${encodeURIComponent(projectId)}/labels`),
   });
 }
 
@@ -18,7 +18,10 @@ export function useCreateLabel(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateLabelInput) =>
-      apiFetch<Label>('/api/projects/' + encodeURIComponent(projectId) + '/labels', { method: 'POST', ...jsonBody(input) }),
+      apiFetch<Label>(`/api/projects/${encodeURIComponent(projectId)}/labels`, {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
     onSettled: () => invalidateLabels(qc, projectId),
   });
 }
@@ -28,7 +31,7 @@ export function useUpdateLabel() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; projectId: string; patch: UpdateLabelInput }) =>
-      apiFetch<Label>('/api/labels/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+      apiFetch<Label>(`/api/labels/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(patch) }),
     onSettled: (_data, _err, vars) => {
       invalidateLabels(qc, vars.projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });
@@ -41,7 +44,7 @@ export function useDeleteLabel() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id }: { id: string; projectId: string }) =>
-      apiFetch<void>('/api/labels/' + encodeURIComponent(id), { method: 'DELETE' }),
+      apiFetch<void>(`/api/labels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => {
       invalidateLabels(qc, vars.projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });

@@ -1,15 +1,15 @@
 import {
+  agentCredentialOf,
   ListAgentsQuery,
   MarkMessagesReadInput,
   RegisterAgentInput,
+  type RotateAgentSecretResult,
   StopAckInput,
   StopAgentInput,
   UpdateAgentInput,
-  agentCredentialOf,
-  type RotateAgentSecretResult,
 } from '@awm/shared';
-import { ForbiddenError } from '../../errors.js';
 import { Hono } from 'hono';
+import { ForbiddenError } from '../../errors.js';
 import { controlOf } from '../../services/agents.js';
 import { registerAgentResult, type Services } from '../../services/index.js';
 import { actorFrom, verifyActingAgent } from '../actor.js';
@@ -39,7 +39,11 @@ export function agentRoutes(s: Services) {
     if (!canManageUsers()) throw new ForbiddenError('Forbidden: only an admin can issue an agent secret');
     const agentId = c.req.param('id');
     const agentSecret = s.agents.rotateSecret(agentId);
-    const result: RotateAgentSecretResult = { agentId, agentSecret, agentCredential: agentCredentialOf(agentId, agentSecret) };
+    const result: RotateAgentSecretResult = {
+      agentId,
+      agentSecret,
+      agentCredential: agentCredentialOf(agentId, agentSecret),
+    };
     return c.json(result);
   });
   /** One agent (CONTRACT "Agent pause and stop": the poll target of hooks and workers). 404 unknown agent. */

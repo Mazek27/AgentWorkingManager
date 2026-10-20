@@ -46,7 +46,10 @@ const chunks = <T>(list: T[], size = PURGE_CHUNK): T[][] => {
  * Hard delete of soft-deleted rows (CONTRACT "Soft delete", `awm purge`). The only path that removes tasks or
  * subtasks for good; not exposed over REST or MCP.
  */
-export function createTrashService(ctx: ServiceContext, deps: { activity: ActivityService; projects: ProjectsService }) {
+export function createTrashService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService; projects: ProjectsService },
+) {
   const { db } = ctx;
 
   /**
@@ -60,7 +63,8 @@ export function createTrashService(ctx: ServiceContext, deps: { activity: Activi
     if (opts.projectId) deps.projects.mustGet(opts.projectId);
     const dryRun = opts.dryRun === true;
     const nowMs = opts.nowMs ?? Date.now();
-    const cutoff = opts.olderThanDays === undefined ? undefined : new Date(nowMs - opts.olderThanDays * DAY_MS).toISOString();
+    const cutoff =
+      opts.olderThanDays === undefined ? undefined : new Date(nowMs - opts.olderThanDays * DAY_MS).toISOString();
     const run = () => {
       const projectScope = opts.projectId ? eq(tasks.projectId, opts.projectId) : undefined;
       const trashedTasks = db
@@ -122,7 +126,13 @@ export function createTrashService(ctx: ServiceContext, deps: { activity: Activi
         }
       }
 
-      const names = new Map(db.select({ id: projects.id, name: projects.name }).from(projects).all().map((p) => [p.id, p.name]));
+      const names = new Map(
+        db
+          .select({ id: projects.id, name: projects.name })
+          .from(projects)
+          .all()
+          .map((p) => [p.id, p.name]),
+      );
       return [...perProject]
         .map(([projectId, c]) => ({ projectId, projectName: names.get(projectId) ?? projectId, ...c }))
         .sort((a, b) => a.projectName.localeCompare(b.projectName));

@@ -181,7 +181,11 @@ export const emptyDraft = (): ImportDraft => ({
 });
 
 /** A draft task with the defaults (todo, p2, no estimate, nothing linked) and the given fields. */
-export const draftTask = (row: number, title: string, fields: Partial<Omit<DraftTask, 'row' | 'title'>> = {}): DraftTask => ({
+export const draftTask = (
+  row: number,
+  title: string,
+  fields: Partial<Omit<DraftTask, 'row' | 'title'>> = {},
+): DraftTask => ({
   row,
   ref: null,
   title,

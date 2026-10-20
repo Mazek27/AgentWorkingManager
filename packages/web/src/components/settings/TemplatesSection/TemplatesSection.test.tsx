@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { TaskTemplate } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { TemplatesSection } from './TemplatesSection';
@@ -23,7 +23,9 @@ const template = (id: string, name: string, subtasks: string[], extra: Partial<T
 
 describe('TemplatesSection', () => {
   it('lists steps with model and estimate chips when set', () => {
-    const t = template('t1', 'feature', ['Run tests'], { steps: [{ title: 'Run tests', estimate: 'M', model: 'opus' }] });
+    const t = template('t1', 'feature', ['Run tests'], {
+      steps: [{ title: 'Run tests', estimate: 'M', model: 'opus' }],
+    });
     const html = renderStatic(<TemplatesSection projectId="p1" />, { data: [[keys.templates('p1'), [t]]] });
     expect(html).toContain('Run tests');
     expect(html).toContain('opus');
@@ -39,7 +41,9 @@ describe('TemplatesSection', () => {
   });
 
   it('shows the empty text, then one row per template with its step count', () => {
-    expect(renderStatic(<TemplatesSection projectId="p1" />, { data: [[keys.templates('p1'), []]] })).toContain('No templates yet.');
+    expect(renderStatic(<TemplatesSection projectId="p1" />, { data: [[keys.templates('p1'), []]] })).toContain(
+      'No templates yet.',
+    );
     const html = renderStatic(<TemplatesSection projectId="p1" />, {
       data: [[keys.templates('p1'), [template('t1', 'feature', ['a', 'b', 'c']), template('t2', 'bug', ['a'])]]],
     });

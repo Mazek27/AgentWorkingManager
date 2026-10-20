@@ -1,6 +1,6 @@
-import type { ComponentProps } from 'react';
 import { cva } from 'class-variance-authority';
 import { Label as LabelPrimitive } from 'radix-ui';
+import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
 const labelCva = cva('', {

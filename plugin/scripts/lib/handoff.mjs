@@ -18,7 +18,10 @@ const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 
 /** First non-empty line of a subtask's notes, trimmed and clipped; '' when there are none. */
 function firstLine(notes) {
   if (typeof notes !== 'string') return '';
-  const line = notes.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '');
+  const line = notes
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l !== '');
   return line ? clip(line, NOTE_MAX_CHARS) : '';
 }
 

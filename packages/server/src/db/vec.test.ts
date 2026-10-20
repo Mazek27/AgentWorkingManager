@@ -7,6 +7,7 @@ import { resetLogger } from '../log.js';
 import { captureLogs } from '../testing/log-capture.js';
 
 afterEach(() => resetLogger());
+
 import { openDb } from './index.js';
 import { runMigrations } from './migrate.js';
 import {
@@ -59,7 +60,11 @@ describe('loadVec', () => {
 
   it('returns false and warns once, without throwing, when loading fails', () => {
     const logs = captureLogs();
-    const broken = { loadExtension: () => { throw new Error('cannot open shared object'); } } as unknown as Database.Database;
+    const broken = {
+      loadExtension: () => {
+        throw new Error('cannot open shared object');
+      },
+    } as unknown as Database.Database;
     expect(loadVec(broken, {})).toBe(false);
     expect(loadVec(broken, {})).toBe(false);
     const warns = logs.records.filter((r) => r.level === 'warn');
@@ -112,9 +117,9 @@ describe('ensureVecTable', () => {
     expect(sqlite.prepare('SELECT COUNT(*) FROM search_vec').pluck().get()).toBe(0);
     expect(sqlite.prepare('SELECT COUNT(*) FROM search_embeddings').pluck().get()).toBe(0);
     sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run('task:a', vec([1, 0, 0, 0]));
-    expect(() => sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run('task:b', vec([1, 0, 0]))).toThrow(
-      /dimension/i,
-    );
+    expect(() =>
+      sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run('task:b', vec([1, 0, 0])),
+    ).toThrow(/dimension/i);
     sqlite.close();
   });
 
@@ -146,7 +151,9 @@ describe('openDb with sqlite-vec', () => {
     const dir = mkdtempSync(join(tmpdir(), 'awm-vec-'));
     const file = join(dir, 'awm.db');
     const a = openDb(file);
-    a.sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run('task:a', vec(new Array(embedDims()).fill(0.5)));
+    a.sqlite
+      .prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)')
+      .run('task:a', vec(new Array(embedDims()).fill(0.5)));
     a.sqlite.close();
     try {
       const b = new Database(file);

@@ -1,5 +1,5 @@
-import { type Context, Hono } from 'hono';
 import { CreateUserInput, UpdateUserInput } from '@awm/shared';
+import { type Context, Hono } from 'hono';
 import type { Services } from '../../services/index.js';
 import { maskIssued, maskUser } from '../../services/users.js';
 import { canManageUsers } from '../auth.js';

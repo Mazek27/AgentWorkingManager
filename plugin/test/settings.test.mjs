@@ -5,11 +5,11 @@ import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { findProject, projectIdentity, readRepoSettings, validProjectName } from '../hooks/scripts/lib.mjs';
 import {
+  autoClaimLine,
+  clearSettingsCache,
   DEFAULT_SETTINGS,
   HOOK_DEFAULTS,
   HOOK_SWITCHES,
-  autoClaimLine,
-  clearSettingsCache,
   hookEnabled,
   inboxDigestMin,
   loadSettings,
@@ -51,7 +51,12 @@ describe('readRepoSettings', () => {
 
   it('returns the raw object (BOM stripped) with unknown keys kept', () => {
     writeSettings('\uFEFF{"project":"X","gate":"block","dodAutoConfirm":["d1"],"hooks":{"todoSync":"no"}}');
-    expect(readRepoSettings(dir)).toEqual({ project: 'X', gate: 'block', dodAutoConfirm: ['d1'], hooks: { todoSync: 'no' } });
+    expect(readRepoSettings(dir)).toEqual({
+      project: 'X',
+      gate: 'block',
+      dodAutoConfirm: ['d1'],
+      hooks: { todoSync: 'no' },
+    });
   });
 
   it('does not cache', () => {
@@ -78,7 +83,16 @@ describe('validateSettings', () => {
     expect(JSON.stringify(DEFAULT_SETTINGS)).toBe(
       '{"autoClaim":false,"staleReminderMin":10,"hooks":{"todoSync":true,"stopReminder":true,"commitReminder":true,"commitLinks":true,"notify":true},"defaults":{"template":null,"milestone":null}}',
     );
-    expect(HOOK_SWITCHES).toEqual(['todoSync', 'stopReminder', 'commitReminder', 'commitLinks', 'notify', 'subagents', 'pauseGate', 'keyLinks']);
+    expect(HOOK_SWITCHES).toEqual([
+      'todoSync',
+      'stopReminder',
+      'commitReminder',
+      'commitLinks',
+      'notify',
+      'subagents',
+      'pauseGate',
+      'keyLinks',
+    ]);
     expect(Object.isFrozen(DEFAULT_SETTINGS) && Object.isFrozen(DEFAULT_SETTINGS.hooks)).toBe(true);
     // subagents / pauseGate / keyLinks default to true but are not written by awm init (old default files stay "default" for --remove).
     expect(HOOK_DEFAULTS).toEqual({ ...DEFAULT_SETTINGS.hooks, subagents: true, pauseGate: true, keyLinks: true });
@@ -105,7 +119,16 @@ describe('validateSettings', () => {
       project: 'Other',
       autoClaim: true,
       staleReminderMin: 0,
-      hooks: { todoSync: false, stopReminder: true, commitReminder: true, commitLinks: true, notify: false, subagents: true, pauseGate: true, keyLinks: true },
+      hooks: {
+        todoSync: false,
+        stopReminder: true,
+        commitReminder: true,
+        commitLinks: true,
+        notify: false,
+        subagents: true,
+        pauseGate: true,
+        keyLinks: true,
+      },
       defaults: { template: 'feature', milestone: 'M1' },
     });
     expect(validateSettings({ staleReminderMin: 1440, project: null }).warnings).toEqual([]);
@@ -158,7 +181,10 @@ describe('validateSettings', () => {
 
 describe('gateCommands', () => {
   it('is an optional boolean: kept when valid, one warning when not, none when absent', () => {
-    expect(validateSettings({ gateCommands: false })).toMatchObject({ settings: { gateCommands: false }, warnings: [] });
+    expect(validateSettings({ gateCommands: false })).toMatchObject({
+      settings: { gateCommands: false },
+      warnings: [],
+    });
     expect(validateSettings({}).warnings).toEqual([]);
     expect(validateSettings({ gateCommands: 'no' }).warnings).toEqual(['gateCommands must be a boolean (got "no")']);
   });
@@ -167,7 +193,15 @@ describe('gateCommands', () => {
 describe('inboxDigestMin', () => {
   it('defaults to 10, reads 0..10000 from the file and ignores invalid values', () => {
     expect(inboxDigestMin(join(dir, 'nope'))).toBe(10);
-    for (const [raw, want] of [[3, 3], [0, 0], [10000, 10000], [-1, 10], [1.5, 10], ['5', 10], [10001, 10]]) {
+    for (const [raw, want] of [
+      [3, 3],
+      [0, 0],
+      [10000, 10000],
+      [-1, 10],
+      [1.5, 10],
+      ['5', 10],
+      [10001, 10],
+    ]) {
       clearSettingsCache();
       writeSettings({ inboxDigestMin: raw });
       expect(inboxDigestMin(dir)).toBe(want);
@@ -225,7 +259,9 @@ describe('pickAutoClaimTask', () => {
       t('done', { status: 'done' }),
     ];
     expect(pickAutoClaimTask(skipped, 'me')).toBeNull();
-    expect(pickAutoClaimTask([...skipped, t('orph', { assignedAgentId: 'other', orphaned: true })], 'me').id).toBe('orph');
+    expect(pickAutoClaimTask([...skipped, t('orph', { assignedAgentId: 'other', orphaned: true })], 'me').id).toBe(
+      'orph',
+    );
     expect(pickAutoClaimTask([t('noReadyFlag', { isReady: undefined })], 'me').id).toBe('noReadyFlag');
     expect(pickAutoClaimTask(null, 'me')).toBeNull();
   });
@@ -248,14 +284,18 @@ describe('projectIdentity with .claude/awm.json', () => {
   it('findProject falls back to any of the project roots (rootPaths from another OS)', () => {
     const list = [{ id: 'd', name: 'dual', rootPath: 'C:\\src\\MyRepo', rootPaths: ['/home/me/MyRepo'] }];
     expect(findProject(list, { name: 'x', rootPath: '/home/me/MyRepo' }, '/home/me/MyRepo/pkg').id).toBe('d');
-    expect(findProject([{ id: 'o', name: 'old', rootPath: '/a' }], { name: 'x', rootPath: '/b' }, '/b')).toBeUndefined();
+    expect(
+      findProject([{ id: 'o', name: 'old', rootPath: '/a' }], { name: 'x', rootPath: '/b' }, '/b'),
+    ).toBeUndefined();
   });
 
   it('findProject matches an override by name only (no rootPath fallback to the repo project)', () => {
     const list = [{ id: 'p1', name: 'MyRepo', rootPath: 'C:/src/MyRepo' }];
     const override = { name: 'Other', rootPath: 'C:/src/MyRepo', fromSettings: true };
     expect(findProject(list, override, 'C:/src/MyRepo')).toBeUndefined();
-    expect(findProject([...list, { id: 'p2', name: 'other', rootPath: null }], override, 'C:/src/MyRepo').id).toBe('p2');
+    expect(findProject([...list, { id: 'p2', name: 'other', rootPath: null }], override, 'C:/src/MyRepo').id).toBe(
+      'p2',
+    );
     expect(findProject(list, { name: 'x', rootPath: 'C:/src/MyRepo' }, 'C:/src/MyRepo').id).toBe('p1');
   });
 });

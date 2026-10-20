@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { OverviewMilestone } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { MilestonesAtRisk } from './MilestonesAtRisk';
 
@@ -19,7 +19,9 @@ const m = (over: Partial<OverviewMilestone>): OverviewMilestone => ({
 describe('MilestonesAtRisk', () => {
   it('lists each milestone with its risk, project, open count and a link to the project Milestones tab', () => {
     const html = renderStatic(
-      <MilestonesAtRisk milestones={[m({}), m({ id: 'm2', projectId: 'p2', name: 'v2', risk: 'at_risk', uncertain: true })]} />,
+      <MilestonesAtRisk
+        milestones={[m({}), m({ id: 'm2', projectId: 'p2', name: 'v2', risk: 'at_risk', uncertain: true })]}
+      />,
     );
     expect(html).toContain('id="milestones-at-risk"');
     expect(html).toContain('Milestones at risk');

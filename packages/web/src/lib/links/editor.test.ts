@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { EditorId, EditorPrefs } from './editor';
 import {
   DEFAULT_EDITOR_PREFS,
   EDITOR_IDS,
@@ -12,7 +13,6 @@ import {
   rootFor,
   saveEditorPrefs,
 } from './editor';
-import type { EditorId, EditorPrefs } from './editor';
 
 const win = { rootPath: 'C:\\code\\AWM', repoUrl: 'https://github.com/o/r', githubRepo: null };
 const nix = { rootPath: '/home/me/AWM', repoUrl: 'https://github.com/o/r', githubRepo: null };
@@ -52,7 +52,9 @@ describe('presets', () => {
     ['rubymine', 'rubymine'],
     ['rustrover', 'rustrover'],
   ] as const)('%s opens jetbrains://%s/navigate/reference with project and relative path', (id, tool) => {
-    expect(href('src/a b.ts', win, prefs(id))).toBe(`jetbrains://${tool}/navigate/reference?project=AWM&path=src/a%20b.ts`);
+    expect(href('src/a b.ts', win, prefs(id))).toBe(
+      `jetbrains://${tool}/navigate/reference?project=AWM&path=src/a%20b.ts`,
+    );
     expect(href('src/a.ts', nix, prefs(id))).toBe(`jetbrains://${tool}/navigate/reference?project=AWM&path=src/a.ts`);
   });
 
@@ -63,9 +65,15 @@ describe('presets', () => {
 
   it('repo opens the host-aware blob view of the repository', () => {
     expect(href('src/a b.ts', nix, prefs('repo'))).toBe('https://github.com/o/r/blob/HEAD/src/a%20b.ts');
-    expect(href('a.ts', { repoUrl: 'https://gitea.example.org/o/r' }, prefs('repo'))).toBe('https://gitea.example.org/o/r/src/branch/HEAD/a.ts');
-    expect(href('a.ts', { repoUrl: 'https://gitlab.com/g/p' }, prefs('repo'))).toBe('https://gitlab.com/g/p/-/blob/HEAD/a.ts');
-    expect(href('a.ts', { repoUrl: 'https://bitbucket.org/w/r' }, prefs('repo'))).toBe('https://bitbucket.org/w/r/src/HEAD/a.ts');
+    expect(href('a.ts', { repoUrl: 'https://gitea.example.org/o/r' }, prefs('repo'))).toBe(
+      'https://gitea.example.org/o/r/src/branch/HEAD/a.ts',
+    );
+    expect(href('a.ts', { repoUrl: 'https://gitlab.com/g/p' }, prefs('repo'))).toBe(
+      'https://gitlab.com/g/p/-/blob/HEAD/a.ts',
+    );
+    expect(href('a.ts', { repoUrl: 'https://bitbucket.org/w/r' }, prefs('repo'))).toBe(
+      'https://bitbucket.org/w/r/src/HEAD/a.ts',
+    );
     expect(href('a.ts', { githubRepo: 'o/r' }, prefs('repo'))).toBe('https://github.com/o/r/blob/HEAD/a.ts');
   });
 
@@ -78,15 +86,31 @@ describe('presets', () => {
 
 describe('path resolution', () => {
   it('resolves relative files against the root path (backslashes, trailing slashes)', () => {
-    expect(resolvePath('src/a.ts', 'C:\\code\\AWM\\')).toEqual({ abs: 'C:/code/AWM/src/a.ts', rel: 'src/a.ts', project: 'AWM' });
-    expect(resolvePath('./src/a.ts', '/home/me/AWM//')).toEqual({ abs: '/home/me/AWM/src/a.ts', rel: 'src/a.ts', project: 'AWM' });
+    expect(resolvePath('src/a.ts', 'C:\\code\\AWM\\')).toEqual({
+      abs: 'C:/code/AWM/src/a.ts',
+      rel: 'src/a.ts',
+      project: 'AWM',
+    });
+    expect(resolvePath('./src/a.ts', '/home/me/AWM//')).toEqual({
+      abs: '/home/me/AWM/src/a.ts',
+      rel: 'src/a.ts',
+      project: 'AWM',
+    });
     expect(resolvePath('src\\a.ts', '/r')).toEqual({ abs: '/r/src/a.ts', rel: 'src/a.ts', project: 'r' });
     expect(resolvePath('src/a.ts', null)).toEqual({ abs: null, rel: 'src/a.ts', project: null });
   });
 
   it('makes absolute files relative when they are under the root path', () => {
-    expect(resolvePath('/home/me/AWM/src/a.ts', '/home/me/AWM')).toEqual({ abs: '/home/me/AWM/src/a.ts', rel: 'src/a.ts', project: 'AWM' });
-    expect(resolvePath('C:\\code\\AWM\\src\\a.ts', 'C:\\code\\AWM')).toEqual({ abs: 'C:/code/AWM/src/a.ts', rel: 'src/a.ts', project: 'AWM' });
+    expect(resolvePath('/home/me/AWM/src/a.ts', '/home/me/AWM')).toEqual({
+      abs: '/home/me/AWM/src/a.ts',
+      rel: 'src/a.ts',
+      project: 'AWM',
+    });
+    expect(resolvePath('C:\\code\\AWM\\src\\a.ts', 'C:\\code\\AWM')).toEqual({
+      abs: 'C:/code/AWM/src/a.ts',
+      rel: 'src/a.ts',
+      project: 'AWM',
+    });
   });
 
   it('normalises . and .. segments and never escapes the root', () => {
@@ -96,7 +120,11 @@ describe('path resolution', () => {
     expect(resolvePath('../x', null)).toEqual({ abs: null, rel: null, project: null });
     expect(resolvePath('/r/a/../../etc/x', '/r').rel).toBeNull();
     expect(resolvePath('/r/a/../b.ts', '/r')).toEqual({ abs: '/r/b.ts', rel: 'b.ts', project: 'r' });
-    expect(resolvePath(String.raw`C:\r\..\x.ts`, String.raw`C:\r`)).toEqual({ abs: 'C:/x.ts', rel: null, project: 'r' });
+    expect(resolvePath(String.raw`C:\r\..\x.ts`, String.raw`C:\r`)).toEqual({
+      abs: 'C:/x.ts',
+      rel: null,
+      project: 'r',
+    });
   });
 
   it('knows no relative path outside the root (a sibling with the same prefix included) or without a root', () => {
@@ -117,7 +145,9 @@ describe('path resolution', () => {
   });
 
   it('opens an absolute file under the root in JetBrains / the repository by its relative path', () => {
-    expect(href('C:\\code\\AWM\\src\\a.ts', win, prefs('pycharm'))).toBe('jetbrains://pycharm/navigate/reference?project=AWM&path=src/a.ts');
+    expect(href('C:\\code\\AWM\\src\\a.ts', win, prefs('pycharm'))).toBe(
+      'jetbrains://pycharm/navigate/reference?project=AWM&path=src/a.ts',
+    );
     expect(href('/home/me/AWM/src/a.ts', nix, prefs('repo'))).toBe('https://github.com/o/r/blob/HEAD/src/a.ts');
   });
 
@@ -162,7 +192,9 @@ describe('missing values give plain text with a reason', () => {
     const repo = fileLink('/etc/hosts', nix, prefs('repo'));
     expect(repo.href).toBeNull();
     expect(repo.reason).toContain('outside the project root');
-    expect(fileLink('/etc/hosts', { repoUrl: 'https://github.com/o/r' }, prefs('repo')).reason).toContain('project root path');
+    expect(fileLink('/etc/hosts', { repoUrl: 'https://github.com/o/r' }, prefs('repo')).reason).toContain(
+      'project root path',
+    );
   });
 
   it('Repository needs the repository URL', () => {
@@ -178,13 +210,17 @@ describe('custom template', () => {
   it('substitutes {path}, {relPath}, {project} and {repo}', () => {
     expect(href('src/a.ts', win, tpl('myed://open?file={path}'))).toBe('myed://open?file=C:/code/AWM/src/a.ts');
     expect(href('src/a.ts', nix, tpl('myed://open?file={path}'))).toBe('myed://open?file=/home/me/AWM/src/a.ts');
-    expect(href('src/a.ts', win, tpl('myed://{project}/{relPath}?from={repo}'))).toBe('myed://AWM/src/a.ts?from=https://github.com/o/r');
+    expect(href('src/a.ts', win, tpl('myed://{project}/{relPath}?from={repo}'))).toBe(
+      'myed://AWM/src/a.ts?from=https://github.com/o/r',
+    );
     expect(href('src/a.ts', win, tpl('  myed://{relPath}  '))).toBe('myed://src/a.ts');
   });
 
   it('URI-encodes values per segment (keeping / and the drive colon)', () => {
     expect(href('src/a b&c.ts', win, tpl('myed://{path}'))).toBe('myed://C:/code/AWM/src/a%20b%26c.ts');
-    expect(href('x/é.ts', { rootPath: '/my repo' }, tpl('myed://{project}/{relPath}'))).toBe('myed://my%20repo/x/%C3%A9.ts');
+    expect(href('x/é.ts', { rootPath: '/my repo' }, tpl('myed://{project}/{relPath}'))).toBe(
+      'myed://my%20repo/x/%C3%A9.ts',
+    );
   });
 
   it('is plain text when a used placeholder is unknown', () => {
@@ -203,7 +239,14 @@ describe('custom template', () => {
   });
 
   it('rejects javascript:, data: and vbscript: (also disguised)', () => {
-    for (const t of ['javascript:alert(1)//{path}', 'JavaScript:alert(1)', ' data:text/html,{relPath}', 'vbscript:x{path}', 'java\tscript:alert(1)', '\u0001javascript:1']) {
+    for (const t of [
+      'javascript:alert(1)//{path}',
+      'JavaScript:alert(1)',
+      ' data:text/html,{relPath}',
+      'vbscript:x{path}',
+      'java\tscript:alert(1)',
+      '\u0001javascript:1',
+    ]) {
       const l = fileLink('a.ts', win, tpl(t));
       expect(l.href, t).toBeNull();
       expect(l.reason, t).toContain('not allowed');
@@ -222,7 +265,10 @@ describe('isWebHref', () => {
 
 describe('prefs', () => {
   it('parses stored prefs and defaults everything invalid', () => {
-    expect(parseEditorPrefs(JSON.stringify({ editor: 'zed', customTemplate: 'x://{path}' }))).toEqual({ editor: 'zed', customTemplate: 'x://{path}' });
+    expect(parseEditorPrefs(JSON.stringify({ editor: 'zed', customTemplate: 'x://{path}' }))).toEqual({
+      editor: 'zed',
+      customTemplate: 'x://{path}',
+    });
     expect(parseEditorPrefs(null)).toEqual(DEFAULT_EDITOR_PREFS);
     expect(parseEditorPrefs('')).toEqual(DEFAULT_EDITOR_PREFS);
     expect(parseEditorPrefs('{nope')).toEqual(DEFAULT_EDITOR_PREFS);
@@ -234,7 +280,10 @@ describe('prefs', () => {
 
   it('round-trips through a storage and survives a broken one', () => {
     const mem = new Map<string, string>();
-    const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+    const storage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+    };
     expect(saveEditorPrefs({ editor: 'cursor', customTemplate: 't' }, storage)).toBe(true);
     expect(mem.has(EDITOR_PREFS_KEY)).toBe(true);
     expect(EDITOR_PREFS_KEY).toBe('awm.editor.v1');

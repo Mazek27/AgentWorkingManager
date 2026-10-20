@@ -38,7 +38,14 @@ describe('LaneLabel', () => {
   });
 
   it('draws the UI lane with a grey UI edits line', () => {
-    const ui: TimelineLane = { ...lane, agentId: null, name: 'You (UI)', live: false, lastSeenAt: null, sessions: [session, session] };
+    const ui: TimelineLane = {
+      ...lane,
+      agentId: null,
+      name: 'You (UI)',
+      live: false,
+      lastSeenAt: null,
+      sessions: [session, session],
+    };
     const html = renderStatic(<LaneLabel lane={ui} nowMs={now} />);
     expect(html).not.toContain('bg-green');
     expect(html).toContain('data-lane-state="ui"');

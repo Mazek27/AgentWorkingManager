@@ -1,12 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import type { ProjectAccess, ProjectMember, ProjectMemberRole, ProjectVisibility, UserMembership } from '@awm/shared';
 import { parseTaskKey } from '@awm/shared';
-import type {
-  ProjectAccess,
-  ProjectMember,
-  ProjectMemberRole,
-  ProjectVisibility,
-  UserMembership,
-} from '@awm/shared';
+import { and, eq } from 'drizzle-orm';
 import { projectMembers, projects, users } from '../db/schema.js';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError } from '../errors.js';
 import { now } from '../util.js';
@@ -142,7 +136,11 @@ export function createAccessService(ctx: ServiceContext, deps: { activity: Activ
   const who = (principal: Principal | undefined): Principal => (principal === undefined ? currentUser() : principal);
 
   const projectRow = (projectId: string) =>
-    db.select({ id: projects.id, name: projects.name, visibility: projects.visibility }).from(projects).where(eq(projects.id, projectId)).get();
+    db
+      .select({ id: projects.id, name: projects.name, visibility: projects.visibility })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .get();
 
   const memberRow = (projectId: string, userId: string) =>
     db
@@ -155,7 +153,9 @@ export function createAccessService(ctx: ServiceContext, deps: { activity: Activ
     principal ? (memberRow(projectId, principal.id)?.role ?? null) : null;
 
   const byTaskKey = sqlite
-    .prepare('SELECT t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.key = ? COLLATE NOCASE AND t.number = ?')
+    .prepare(
+      'SELECT t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.key = ? COLLATE NOCASE AND t.number = ?',
+    )
     .pluck();
 
   /** The owning project of a resource; null when the id is unknown. A task may also be named by its key (`AWM-12`). */

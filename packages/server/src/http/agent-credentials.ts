@@ -1,5 +1,5 @@
-import type { Context, MiddlewareHandler } from 'hono';
 import { AGENT_SECRET_HEADER, AGENT_SECRET_RE, splitAgentCredential } from '@awm/shared';
+import type { Context, MiddlewareHandler } from 'hono';
 import { type PresentedAgentCredential, runWithAgentRequest } from '../services/agent-credentials.js';
 import { AGENT_HEADER } from './actor.js';
 

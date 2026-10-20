@@ -1,8 +1,8 @@
 import type { ProjectNotes } from '@awm/shared';
-import { editorName } from '@/lib/notes/notes';
 import { WarningIcon } from '@/components/common/BadgeIcons';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { editorName } from '@/lib/notes/notes';
 
 /**
  * Shown while editing the project notes after a 409: someone saved meanwhile. "Reload" drops the draft for

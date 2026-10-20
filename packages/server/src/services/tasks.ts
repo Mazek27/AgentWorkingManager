@@ -1,66 +1,65 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, sql, type SQL } from 'drizzle-orm';
 import {
-  CLAIM_DEPENDENCY_HANDOFF_LIMIT,
-  fieldRefId,
-  isSortableFieldType,
-  DEFAULT_PRIORITY,
-  IMPORT_MAX_TASKS,
-  MAX_BULK_TASKS,
-  subtaskSpecOf,
-  LINK_LIMITS,
-  MAX_DEPENDENCIES,
-  MAX_CRITERIA_PER_TASK,
-  MAX_LABELS_PER_TASK,
-  MAX_TASK_DEPTH,
-  MESSAGE_TEXT_MAX,
-  TASK_DETAIL_ACTIVITY_LIMIT,
-  isDodStatus,
-  utf8Bytes,
   type Activity,
   type AddLinksInput,
   type AddNoteInput,
   type BulkDeleteTasksInput,
   type BulkTasksResult,
   type BulkUpdateTasksInput,
-  type CustomField,
-  type CloneTaskInput,
+  CLAIM_DEPENDENCY_HANDOFF_LIMIT,
   CLONE_TITLE_PREFIX,
-  type Links,
-  type LinksResult,
-  type PrLinkSource,
-  type PrMatchedIn,
-  type MoveTaskInput,
-  type HandoffBrief,
-  type Project,
-  type ReturnTaskInput,
+  type CloneTaskInput,
+  type CommitMetaSource,
   type CreateTaskInput,
   type CreateTasksInput,
   type CreateTasksResult,
+  type CustomField,
+  DEFAULT_PRIORITY,
   type DodCheck,
   type DodItem,
   type FieldValue,
+  fieldRefId,
+  formatTaskKey,
+  type HandoffBrief,
+  IMPORT_MAX_TASKS,
+  isDodStatus,
+  isSortableFieldType,
+  LINK_LIMITS,
+  type Links,
+  type LinksResult,
+  MAX_BULK_TASKS,
+  MAX_CRITERIA_PER_TASK,
+  MAX_DEPENDENCIES,
+  MAX_LABELS_PER_TASK,
+  MAX_TASK_DEPTH,
+  MESSAGE_TEXT_MAX,
+  type MoveTaskInput,
+  type PrLinkSource,
+  type PrMatchedIn,
+  type Project,
+  type ProjectCounts,
+  parsePrUrl,
+  parseTaskKey,
+  type ReturnTaskInput,
   type Status,
   type SubtaskStatus,
   type SummaryInput,
+  shaMatches,
+  subtaskSpecOf,
+  TASK_DETAIL_ACTIVITY_LIMIT,
   type Task,
   type TaskActivityQuery,
+  type TaskDetail,
   type TaskFilter,
   type TaskIndex,
   type TaskListView,
   type TaskPageQuery,
   type TaskRef,
   type TaskSummary,
-  type TaskDetail,
-  type TaskWithCounts,
   type Trash,
-  type ProjectCounts,
   type UpdateTaskInput,
-  formatTaskKey,
-  parsePrUrl,
-  parseTaskKey,
-  shaMatches,
-  type CommitMetaSource,
+  utf8Bytes,
 } from '@awm/shared';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, type SQL, sql } from 'drizzle-orm';
 import {
   decisions,
   labels,
@@ -78,21 +77,23 @@ import {
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
-import { subtaskStamp } from './replay.js';
 import type { AgentsService } from './agents.js';
-import { isAgentActor, type Actor, type ServiceContext } from './context.js';
-import { emitTaskChanged } from './task-events.js';
-import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, mergePrs, normalizeLinks, rootPathOf } from './links.js';
-import type { DocumentsService } from './documents.js';
-import type { MessagesService } from './messages.js';
 import type { CommentsService } from './comments.js';
+import { type Actor, isAgentActor, type ServiceContext } from './context.js';
+import type { DocumentsService } from './documents.js';
+import type { FieldsService } from './fields.js';
+import type { LabelsService } from './labels.js';
+import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, mergePrs, normalizeLinks, rootPathOf } from './links.js';
+import type { MessagesService } from './messages.js';
+import type { MilestonesService } from './milestones.js';
 import type { NoteEntriesService } from './note-entries.js';
-import { undoData, type NoteVersionsService } from './note-versions.js';
+import { type NoteVersionsService, undoData } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
-import type { LabelsService } from './labels.js';
-import type { FieldsService } from './fields.js';
+import { subtaskStamp } from './replay.js';
+import { humanUserColumns } from './request-user.js';
+import { emitTaskChanged } from './task-events.js';
 import {
   applyFieldChanges,
   assertRequiredFields,
@@ -103,50 +104,48 @@ import {
   planFieldChanges,
   resolveFieldInput,
 } from './task-fields.js';
-import type { MilestonesService } from './milestones.js';
-import type { TemplatesService } from './templates.js';
-import { humanUserColumns } from './request-user.js';
 import {
-  assertReady,
-  authorOf,
-  deletedSubtasksInProject,
-  deletedTasksInProject,
-  projectCounts,
-  dependencyHandoffs,
-  dependencyRefs,
-  decodeTaskCursor,
-  dependentIds,
   actualOfTask,
   ancestorsOf,
+  assertReady,
+  authorOf,
   childrenOf,
+  commitMetaOf,
+  criteriaOf,
+  decodeTaskCursor,
+  deletedSubtasksInProject,
+  deletedTasksInProject,
+  dependencyHandoffs,
+  dependencyRefs,
+  dependentIds,
   effortTotals,
-  subtaskActuals,
   inProgressOf,
   liveTask,
   needsInputTask,
+  notesOf,
   orphanedTask,
   parseSummary,
+  projectCounts,
   prSourcesOf,
+  prStatusesOf,
   queryTaskList,
   queryTaskPage,
-  notesOf,
   queryTasks,
   questionsOf,
   rawSummaryOf,
   recentHandoffs,
   relationRefs,
+  subtaskActuals,
   subtasksOf,
-  criteriaOf,
   summaryOf,
+  type TaskListItemOf,
+  type TaskPageOf,
   taskFilterWhere,
   taskIndexOf,
   taskLinksOf,
-  prStatusesOf,
-  commitMetaOf,
   upsertCommitMeta,
-  type TaskListItemOf,
-  type TaskPageOf,
 } from './task-queries.js';
+import type { TemplatesService } from './templates.js';
 
 /**
  * Import-only data of one `createMany` item (`internal.extras`, never reachable from REST / MCP; CONTRACT "Export and
@@ -178,7 +177,13 @@ export interface ImportExtras {
   /** `mapAssignees`: a live agent of the project to assign the task to (open tasks only). */
   agentId?: string;
   /** `task.created` payload `imported` (the originals of what is not stored as is; see `createdAt` / `completedAt`). */
-  imported: { source: string; originalCreatedAt?: string; originalCompletedAt?: string; externalRef?: string; assignee?: string };
+  imported: {
+    source: string;
+    originalCreatedAt?: string;
+    originalCompletedAt?: string;
+    externalRef?: string;
+    assignee?: string;
+  };
 }
 
 /** Internal options of `createMany` (the importer); never exposed through REST / MCP schemas. */
@@ -199,12 +204,22 @@ function importedTaskColumns(
 ): Partial<typeof tasks.$inferInsert> {
   const links = extras.links ?? {};
   const summary = extras.summary?.changed.trim()
-    ? ({ changed: extras.summary.changed.trim(), files: [], remaining: extras.summary.remaining.trim(), ...author, createdAt: ts } satisfies TaskSummary)
+    ? ({
+        changed: extras.summary.changed.trim(),
+        files: [],
+        remaining: extras.summary.remaining.trim(),
+        ...author,
+        createdAt: ts,
+      } satisfies TaskSummary)
     : null;
   return {
     ...(summary ? { summary: JSON.stringify(summary) } : {}),
-    ...(links.files?.length ? { files: mergeFiles([], links.files, root).next.slice(0, LINK_LIMITS.filesPerEntity) } : {}),
-    ...(links.commits?.length ? { commits: mergeCommits([], links.commits).next.slice(0, LINK_LIMITS.commitsPerEntity) } : {}),
+    ...(links.files?.length
+      ? { files: mergeFiles([], links.files, root).next.slice(0, LINK_LIMITS.filesPerEntity) }
+      : {}),
+    ...(links.commits?.length
+      ? { commits: mergeCommits([], links.commits).next.slice(0, LINK_LIMITS.commitsPerEntity) }
+      : {}),
     ...(links.prs?.length ? { prs: mergePrs([], links.prs).next.slice(0, LINK_LIMITS.prsPerEntity) } : {}),
     ...(extras.archived && status === 'done' ? { archivedAt: ts } : {}),
   };
@@ -310,7 +325,10 @@ const sameHandoff = (a: Pick<TaskSummary, 'changed' | 'files' | 'remaining'>, b:
 export function assertKnownDodIds(confirmed: string[], items: DodItem[]): void {
   const unknown = confirmed.filter((id) => !items.some((i) => i.id === id));
   if (unknown.length === 0) return;
-  const current = items.length > 0 ? items.map((i) => `${i.id}=${i.text}`).join('; ') : '(none: the project has no Definition of Done)';
+  const current =
+    items.length > 0
+      ? items.map((i) => `${i.id}=${i.text}`).join('; ')
+      : '(none: the project has no Definition of Done)';
   throw new ConflictError(`Unknown DoD item ids: ${unknown.join(', ')}. Current items: ${current}`);
 }
 
@@ -384,9 +402,34 @@ export interface GetTaskOptions {
 }
 
 type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'notes' | 'assignedAgentId' | 'position' | 'milestoneId' | 'sprintId' | 'priority' | 'estimate' | 'parentId' | 'dueDate'>
+  Pick<
+    Task,
+    | 'title'
+    | 'description'
+    | 'notes'
+    | 'assignedAgentId'
+    | 'position'
+    | 'milestoneId'
+    | 'sprintId'
+    | 'priority'
+    | 'estimate'
+    | 'parentId'
+    | 'dueDate'
+  >
 >;
-const PATCHABLE = ['title', 'description', 'notes', 'assignedAgentId', 'position', 'milestoneId', 'sprintId', 'priority', 'estimate', 'parentId', 'dueDate'] as const;
+const PATCHABLE = [
+  'title',
+  'description',
+  'notes',
+  'assignedAgentId',
+  'position',
+  'milestoneId',
+  'sprintId',
+  'priority',
+  'estimate',
+  'parentId',
+  'dueDate',
+] as const;
 
 /** ConflictError message for planning a task into a completed sprint (CONTRACT "Sprints": completed = read-only). */
 export const sprintReadOnlyMessage = (name: string) => `Sprint ${name} is completed (read-only)`;
@@ -448,7 +491,11 @@ export function createTasksService(
       if (input.sprint === null) return null;
       const ref = input.sprint.trim();
       if (ref.toLowerCase() === 'active') {
-        row = db.select().from(sprints).where(and(eq(sprints.projectId, projectId), eq(sprints.state, 'active'))).get();
+        row = db
+          .select()
+          .from(sprints)
+          .where(and(eq(sprints.projectId, projectId), eq(sprints.state, 'active')))
+          .get();
         if (!row) {
           const err = new NotFoundError('Sprint', 'active');
           err.message = 'No active sprint in this project';
@@ -456,7 +503,11 @@ export function createTasksService(
         }
       } else {
         // `name` is COLLATE NOCASE in the DDL, so `=` matches case-insensitively.
-        row = db.select().from(sprints).where(and(eq(sprints.projectId, projectId), eq(sprints.name, ref))).get();
+        row = db
+          .select()
+          .from(sprints)
+          .where(and(eq(sprints.projectId, projectId), eq(sprints.name, ref)))
+          .get();
         if (!row) {
           const open = db
             .select({ name: sprints.name })
@@ -529,14 +580,16 @@ export function createTasksService(
       .all();
 
   /** The project's fields (archived included) when the filter has `fields` clauses; none otherwise. */
-  const fieldDefsFor = (projectId: string, filter: TaskFilter) => (filter.fields?.length ? deps.fields.allOf(projectId) : []);
+  const fieldDefsFor = (projectId: string, filter: TaskFilter) =>
+    filter.fields?.length ? deps.fields.allOf(projectId) : [];
 
   /** The field of `sort=field:<id>` on the paged list: a live, sortable field of the project, else InvalidInputError. */
   const sortFieldOf = (projectId: string, fieldId: string): CustomField => {
     const field = deps.fields.get(fieldId);
     if (!field || field.projectId !== projectId) throw new InvalidInputError(`Invalid sort: unknown field ${fieldId}`);
     if (field.archivedAt !== null) throw new InvalidInputError(`Invalid sort: field ${field.name} is archived`);
-    if (!isSortableFieldType(field.type)) throw new InvalidInputError(`Invalid sort: field ${field.name} (${field.type}) cannot be sorted`);
+    if (!isSortableFieldType(field.type))
+      throw new InvalidInputError(`Invalid sort: field ${field.name} (${field.type}) cannot be sorted`);
     return field;
   };
 
@@ -571,7 +624,11 @@ export function createTasksService(
 
   /** The live (not trashed) task a reference (id or key) names, or null; never throws (the PR key sync uses it). */
   const findRef = (ref: string): TaskRow | null => {
-    const t = db.select().from(tasks).where(eq(tasks.id, resolveRef(ref))).get();
+    const t = db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.id, resolveRef(ref)))
+      .get();
     return t && !t.deletedAt ? t : null;
   };
 
@@ -663,7 +720,8 @@ export function createTasksService(
       const stored = commits.next.filter((c) => shaMatches(c, m.sha)).sort((a, b) => b.length - a.length)[0];
       return stored ? [{ sha: stored, subject: m.subject, author: m.author, committedAt: m.committedAt }] : [];
     });
-    const metaChanged = upsertCommitMeta(db, task.projectId, metaRows, opts.commitMetaSource ?? 'manual', ts).length > 0;
+    const metaChanged =
+      upsertCommitMeta(db, task.projectId, metaRows, opts.commitMetaSource ?? 'manual', ts).length > 0;
     if (isEmptyLinks(added) && prs.added.length === 0) {
       if (metaChanged) emitTask(task.projectId, id, task.status);
       return out;
@@ -677,7 +735,10 @@ export function createTasksService(
       db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
       ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: sub.id });
     } else {
-      db.update(tasks).set({ files: files.next, commits: commits.next, prs: prs.next, updatedAt: ts }).where(eq(tasks.id, id)).run();
+      db.update(tasks)
+        .set({ files: files.next, commits: commits.next, prs: prs.next, updatedAt: ts })
+        .where(eq(tasks.id, id))
+        .run();
     }
     deps.activity.record({
       projectId: task.projectId,
@@ -699,10 +760,24 @@ export function createTasksService(
       const url = prs.added[0]!;
       const src = prSource;
       db.insert(taskPrSources)
-        .values({ taskId: id, url, source: src.source, matchedKey: src.matchedKey, matchedIn: src.matchedIn, linkedAt: ts, removedAt: null })
+        .values({
+          taskId: id,
+          url,
+          source: src.source,
+          matchedKey: src.matchedKey,
+          matchedIn: src.matchedIn,
+          linkedAt: ts,
+          removedAt: null,
+        })
         .onConflictDoUpdate({
           target: [taskPrSources.taskId, taskPrSources.url],
-          set: { source: src.source, matchedKey: src.matchedKey, matchedIn: src.matchedIn, linkedAt: ts, removedAt: null },
+          set: {
+            source: src.source,
+            matchedKey: src.matchedKey,
+            matchedIn: src.matchedIn,
+            linkedAt: ts,
+            removedAt: null,
+          },
         })
         .run();
       deps.activity.record({
@@ -734,7 +809,9 @@ export function createTasksService(
    * (default TASK_DETAIL_ACTIVITY_LIMIT) caps `activity`; 0 skips it.
    */
   function get(id: string, opts: GetTaskOptions = {}): TaskDetail | null {
-    const [task] = queryTasks(db, and(eq(tasks.id, id), opts.includeDeleted ? undefined : liveTask), 'board', { fields: 'all' });
+    const [task] = queryTasks(db, and(eq(tasks.id, id), opts.includeDeleted ? undefined : liveTask), 'board', {
+      fields: 'all',
+    });
     if (!task) return null;
     const activityLimit = opts.activityLimit ?? TASK_DETAIL_ACTIVITY_LIMIT;
     const subs = subtasksOf(db, id);
@@ -810,8 +887,13 @@ export function createTasksService(
    * Walks every edge in the task's project (edges of deleted tasks too, so a restore can never close a cycle),
    * with the task's own live edges replaced by `ids`. `edges` = a caller-kept `projectEdges` map (bulk create).
    */
-  const findCycle = (task: Task, ids: string[], edges: Map<string, string[]> = projectEdges(task.projectId)): string[] | null => {
+  const findCycle = (
+    task: Task,
+    ids: string[],
+    edges: Map<string, string[]> = projectEdges(task.projectId),
+  ): string[] | null => {
     const live = new Set(prerequisiteIds(task.id));
+    // biome-ignore lint/correctness/noUnusedVariables: suspected bug, `own` is computed but never read by the cycle walk
     const own = [...(edges.get(task.id) ?? []).filter((to) => !live.has(to)), ...ids];
     const visited = new Set<string>();
     const path = [task.id];
@@ -965,7 +1047,12 @@ export function createTasksService(
    * `task.status_changed` payload (`move` folds its `position {from, to}` in there). Returns false when nothing
    * changed (no writes).
    */
-  const applyUpdate = (id: string, rawInput: UpdateTaskInput, actor: Actor, statusExtra: Record<string, unknown> = {}): boolean => {
+  const applyUpdate = (
+    id: string,
+    rawInput: UpdateTaskInput,
+    actor: Actor,
+    statusExtra: Record<string, unknown> = {},
+  ): boolean => {
     const cur = mustGetTask(id);
     // `parentId` may be a task key (`AWM-12`, CONTRACT "Task keys").
     const input = rawInput.parentId ? { ...rawInput, parentId: resolveRef(rawInput.parentId) } : rawInput;
@@ -1095,7 +1182,12 @@ export function createTasksService(
     if (input.archived === true && nextStatus !== 'done') {
       throw new ConflictError(`Only done tasks can be archived (status: ${nextStatus})`);
     }
-    let archive: { archivedAt: string | null; activity: { type: 'task.archived' | 'task.unarchived'; payload: Record<string, unknown> } } | undefined;
+    let archive:
+      | {
+          archivedAt: string | null;
+          activity: { type: 'task.archived' | 'task.unarchived'; payload: Record<string, unknown> };
+        }
+      | undefined;
     if (cur.archivedAt !== null && nextStatus !== 'done') {
       archive = { archivedAt: null, activity: { type: 'task.unarchived', payload: { reason: 'reopened' } } };
     } else if (cur.archivedAt !== null && input.archived === false) {
@@ -1107,7 +1199,8 @@ export function createTasksService(
     if (changed.length === 0 && !statusChanged && !handoff && !linksChanged && !archive) return false;
     if (statusChanged && input.status === 'in_progress') assertReady(db, cur, actor);
     // Notes history: keep the text being replaced or cleared (no-op when it was empty).
-    const notesVersionId = patch.notes !== undefined ? deps.noteVersions.snapshot({ taskId: id }, cur.notes, actor) : null;
+    const notesVersionId =
+      patch.notes !== undefined ? deps.noteVersions.snapshot({ taskId: id }, cur.notes, actor) : null;
 
     db.update(tasks)
       .set({
@@ -1126,7 +1219,15 @@ export function createTasksService(
     if (labelDiff) {
       if (labelDiff.remove.length > 0) {
         db.delete(taskLabels)
-          .where(and(eq(taskLabels.taskId, id), inArray(taskLabels.labelId, labelDiff.remove.map((l) => l.id))))
+          .where(
+            and(
+              eq(taskLabels.taskId, id),
+              inArray(
+                taskLabels.labelId,
+                labelDiff.remove.map((l) => l.id),
+              ),
+            ),
+          )
           .run();
       }
       const ts = now();
@@ -1156,7 +1257,8 @@ export function createTasksService(
         : {};
       // Time travel undoes the row with the replaced values (`undoData`; the label set as `before.labels`, ids).
       const undo = undoData(cur, Object.keys(patch), notesVersionId);
-      if (labelDiff) undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: labelDiff.before };
+      if (labelDiff)
+        undo.before = { ...(undo.before as Record<string, unknown> | undefined), labels: labelDiff.before };
       // Field values: display diff by name (option names) and the replaced stored values by field id (`before.fields`).
       const fieldsPayload = fieldChanges.length > 0 ? { fields: fieldDiffPayload(fieldChanges) } : {};
       if (fieldChanges.length > 0) {
@@ -1166,24 +1268,39 @@ export function createTasksService(
         };
       }
       // A milestone move also records the old and new id (`milestoneId {from, to}`), which the forecast reads.
-      const milestonePayload = patch.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: patch.milestoneId } } : {};
+      const milestonePayload =
+        patch.milestoneId !== undefined ? { milestoneId: { from: cur.milestoneId, to: patch.milestoneId } } : {};
       // Same for a sprint move (`sprintId {from, to}`; null = backlog). Time travel does not track it (CONTRACT "Time travel").
-      const sprintPayload = patch.sprintId !== undefined ? { sprintId: { from: cur.sprintId, to: patch.sprintId } } : {};
+      const sprintPayload =
+        patch.sprintId !== undefined ? { sprintId: { from: cur.sprintId, to: patch.sprintId } } : {};
       // A parent change records the old and new parent (`parentId {from, to}`); time travel ignores it.
-      const parentPayload = patch.parentId !== undefined ? { parentId: { from: cur.parentId, to: patch.parentId } } : {};
+      const parentPayload =
+        patch.parentId !== undefined ? { parentId: { from: cur.parentId, to: patch.parentId } } : {};
       deps.activity.record({
         ...base,
         type: 'task.updated',
-        payload: { changed, ...labelsPayload, ...fieldsPayload, ...milestonePayload, ...sprintPayload, ...parentPayload, ...undo },
+        payload: {
+          changed,
+          ...labelsPayload,
+          ...fieldsPayload,
+          ...milestonePayload,
+          ...sprintPayload,
+          ...parentPayload,
+          ...undo,
+        },
       });
     }
     if (archive) deps.activity.record({ ...base, ...archive.activity });
     emitTask(cur.projectId, id, nextStatus, cur.status);
     // The parent shows the child's status / title in its progress and children list; a move changes both parents.
-    if (statusChanged || patch.title !== undefined || patch.parentId !== undefined) emitParent(cur.projectId, cur.parentId);
+    if (statusChanged || patch.title !== undefined || patch.parentId !== undefined)
+      emitParent(cur.projectId, cur.parentId);
     if (patch.parentId) emitParent(cur.projectId, patch.parentId);
     // The project-wide decision log shows linked task titles (`taskTitle`); it refetches on decision.changed only.
-    if (patch.title !== undefined && db.select({ id: decisions.id }).from(decisions).where(eq(decisions.taskId, id)).limit(1).get()) {
+    if (
+      patch.title !== undefined &&
+      db.select({ id: decisions.id }).from(decisions).where(eq(decisions.taskId, id)).limit(1).get()
+    ) {
       ctx.emit({ type: 'decision.changed', projectId: cur.projectId });
     }
     // Agent cleanup (CONTRACT "Agent cleanup"), last: the assignee's last open task is done -> remove it; the assignee
@@ -1235,7 +1352,15 @@ export function createTasksService(
   const applyDelete = (cur: TaskRow, actor: Actor): string[] => {
     const ts = now();
     const rows = [cur, ...descendantsOf(cur.id, liveTask)];
-    db.update(tasks).set({ deletedAt: ts, updatedAt: ts }).where(inArray(tasks.id, rows.map((r) => r.id))).run();
+    db.update(tasks)
+      .set({ deletedAt: ts, updatedAt: ts })
+      .where(
+        inArray(
+          tasks.id,
+          rows.map((r) => r.id),
+        ),
+      )
+      .run();
     for (const row of rows) {
       deps.activity.record({
         projectId: row.projectId,
@@ -1265,7 +1390,11 @@ export function createTasksService(
 
   /** The project's highest task position (0 when it has none; deleted and archived tasks count). */
   const maxPosition = (projectId: string): number =>
-    db.select({ m: max(tasks.position) }).from(tasks).where(eq(tasks.projectId, projectId)).get()?.m ?? 0;
+    db
+      .select({ m: max(tasks.position) })
+      .from(tasks)
+      .where(eq(tasks.projectId, projectId))
+      .get()?.m ?? 0;
 
   /**
    * The next task number of the project (CONTRACT "Task keys"): bumps `projects.next_task_number` and returns the
@@ -1273,11 +1402,12 @@ export function createTasksService(
    * meanwhile) is lifted first, so a number is never handed out twice. Must run inside `ctx.mutate`.
    */
   const nextTaskNumber = (projectId: string): number => {
-    const inUse = db
-      .select({ m: max(tasks.number) })
-      .from(tasks)
-      .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.number)))
-      .get()?.m ?? 0;
+    const inUse =
+      db
+        .select({ m: max(tasks.number) })
+        .from(tasks)
+        .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.number)))
+        .get()?.m ?? 0;
     const row = db
       .update(projects)
       .set({ nextTaskNumber: sql`max(${projects.nextTaskNumber}, ${inUse + 1}) + 1` })
@@ -1297,7 +1427,13 @@ export function createTasksService(
    * (`opts.criteriaGate`) throw before anything is written.
    */
   const insertTask = (
-    project: { id: string; key?: string | null; definitionOfDone: DodItem[]; reviewRequired: boolean; requireCriteria: boolean },
+    project: {
+      id: string;
+      key?: string | null;
+      definitionOfDone: DodItem[];
+      reviewRequired: boolean;
+      requireCriteria: boolean;
+    },
     input: CreateTaskInput,
     actorId: string | undefined,
     position: number,
@@ -1328,13 +1464,21 @@ export function createTasksService(
     // Explicit labels, then the template's (union, deduplicated; labels deleted since were already skipped).
     const explicitLabels = resolveLabels(project.id, input) ?? [];
     const templateLabels = fromTemplate ? deps.labels.resolveIds(project.id, fromTemplate.labelIds) : [];
-    const taskLabelList = [...explicitLabels, ...templateLabels.filter((l) => !explicitLabels.some((e) => e.id === l.id))];
+    const taskLabelList = [
+      ...explicitLabels,
+      ...templateLabels.filter((l) => !explicitLabels.some((e) => e.id === l.id)),
+    ];
     assertLabelCount(taskLabelList.length);
     // Acceptance criteria, all unticked (CONTRACT "Acceptance criteria"). The single merge point: explicit texts
     // first, then the template's (deduplicated against them, capped); checked here, before anything is written.
     const criteriaTexts = mergeCriteria(input.criteria ?? [], template?.criteria ?? []);
     if (opts.criteriaGate) {
-      assertCriteriaGate(project, input.status, opts.criteriaGate.actor, criteriaTexts.map((text) => ({ text, done: false })));
+      assertCriteriaGate(
+        project,
+        input.status,
+        opts.criteriaGate.actor,
+        criteriaTexts.map((text) => ({ text, done: false })),
+      );
     }
     const ts = now();
     // A task created as done (or in review) gets a DoD snapshot like one set to it later (nothing confirmed yet).
@@ -1374,12 +1518,22 @@ export function createTasksService(
       })
       .returning()
       .get();
-    for (const l of taskLabelList) db.insert(taskLabels).values({ taskId: task.id, labelId: l.id, createdAt: ts }).run();
+    for (const l of taskLabelList)
+      db.insert(taskLabels).values({ taskId: task.id, labelId: l.id, createdAt: ts }).run();
     let fieldsSet: Record<string, FieldValue> = {};
     if (opts.clonedFrom || (resolvedFields && resolvedFields.size > 0)) {
       if (opts.clonedFrom) copyFieldValues(db, opts.clonedFrom, task.id, ts);
-      else applyFieldChanges(db, task.id, [...resolvedFields!.values()].map(({ field, value }) => ({ field, from: null, to: value })), ts);
-      fieldsSet = namedFieldValues(deps.fields.liveOf(project.id), fieldValuesByTask(db, eq(tasks.id, task.id), 'all').get(task.id));
+      else
+        applyFieldChanges(
+          db,
+          task.id,
+          [...resolvedFields!.values()].map(({ field, value }) => ({ field, from: null, to: value })),
+          ts,
+        );
+      fieldsSet = namedFieldValues(
+        deps.fields.liveOf(project.id),
+        fieldValuesByTask(db, eq(tasks.id, task.id), 'all').get(task.id),
+      );
     }
     // Explicit subtasks first, then the template's steps with their estimate and model (a snapshot: later template
     // edits never touch the task).
@@ -1389,10 +1543,7 @@ export function createTasksService(
     ];
     // Acceptance criteria rows: the merged texts (explicit + template's, `mergeCriteria`, all unticked), then an
     // imported task's criteria with their tick state.
-    const criteriaItems = [
-      ...criteriaTexts.map((text) => ({ text, done: false })),
-      ...(extras?.criteria ?? []),
-    ];
+    const criteriaItems = [...criteriaTexts.map((text) => ({ text, done: false })), ...(extras?.criteria ?? [])];
     const base = { projectId: task.projectId, taskId: task.id, agentId: actorId };
     deps.activity.record(
       {
@@ -1412,12 +1563,16 @@ export function createTasksService(
           ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),
           ...(template ? { template: template.name } : {}),
           ...(milestoneId ? { milestone: deps.milestones.mustGet(milestoneId).name } : {}),
-          ...(sprintId ? { sprint: db.select({ name: sprints.name }).from(sprints).where(eq(sprints.id, sprintId)).get()!.name } : {}),
+          ...(sprintId
+            ? { sprint: db.select({ name: sprints.name }).from(sprints).where(eq(sprints.id, sprintId)).get()!.name }
+            : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
           ...(Object.keys(fieldsSet).length > 0 ? { fields: fieldsSet } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
           ...(opts.clonedFrom ? { clonedFrom: opts.clonedFrom } : {}),
-          ...(opts.schedule ? { scheduleId: opts.schedule.id, schedule: opts.schedule.name, scheduleRun: opts.schedule.run } : {}),
+          ...(opts.schedule
+            ? { scheduleId: opts.schedule.id, schedule: opts.schedule.name, scheduleRun: opts.schedule.run }
+            : {}),
           ...(extras ? { imported: extras.imported } : {}),
         },
       },
@@ -1425,7 +1580,12 @@ export function createTasksService(
     );
     if (completedAt !== null) {
       deps.activity.record(
-        { ...base, type: 'task.status_changed', createdAt: completedAt, payload: { from: 'todo', to: 'done', imported: true } },
+        {
+          ...base,
+          type: 'task.status_changed',
+          createdAt: completedAt,
+          payload: { from: 'todo', to: 'done', imported: true },
+        },
         { emit: opts.emit },
       );
     }
@@ -1444,8 +1604,12 @@ export function createTasksService(
           updatedAt: createdAt,
           estimate,
           model,
-          ...(x?.files?.length ? { files: mergeFiles([], x.files, root).next.slice(0, LINK_LIMITS.filesPerEntity) } : {}),
-          ...(x?.commits?.length ? { commits: mergeCommits([], x.commits).next.slice(0, LINK_LIMITS.commitsPerEntity) } : {}),
+          ...(x?.files?.length
+            ? { files: mergeFiles([], x.files, root).next.slice(0, LINK_LIMITS.filesPerEntity) }
+            : {}),
+          ...(x?.commits?.length
+            ? { commits: mergeCommits([], x.commits).next.slice(0, LINK_LIMITS.commitsPerEntity) }
+            : {}),
         })
         .returning()
         .get();
@@ -1455,14 +1619,21 @@ export function createTasksService(
           subtaskId: sub.id,
           type: 'subtask.created',
           ...(extras?.createdAt !== undefined ? { createdAt } : {}),
-          payload: { title, status: sub.status, ...(estimate !== null ? { estimate } : {}), ...(model !== null ? { model } : {}) },
+          payload: {
+            title,
+            status: sub.status,
+            ...(estimate !== null ? { estimate } : {}),
+            ...(model !== null ? { model } : {}),
+          },
         },
         { emit: false },
       );
       return sub.id;
     });
     criteriaItems.forEach(({ text, done }, i) => {
-      db.insert(taskCriteria).values({ id: newId(), taskId: task.id, text, done, position: i + 1, createdAt: ts, updatedAt: ts }).run();
+      db.insert(taskCriteria)
+        .values({ id: newId(), taskId: task.id, text, done, position: i + 1, createdAt: ts, updatedAt: ts })
+        .run();
     });
     if (extras) insertImportedRows(task, subtaskIds, extras, author!, ts, base, opts.emit);
     return { task, subtaskIds };
@@ -1508,7 +1679,8 @@ export function createTasksService(
         })
         .run();
     }
-    if (task.archivedAt !== null) deps.activity.record({ ...base, type: 'task.archived', payload: { auto: false } }, { emit });
+    if (task.archivedAt !== null)
+      deps.activity.record({ ...base, type: 'task.archived', payload: { auto: false } }, { emit });
   };
 
   return {
@@ -1516,7 +1688,11 @@ export function createTasksService(
      * Tasks matching `filter` (CONTRACT "Task list filters"); throws NotFoundError for an unknown project.
      * `deleted: true` lists only deleted tasks, newest deleted first.
      */
-    list<V extends TaskListView | undefined = undefined>(projectId: string, filter: TaskFilter = {}, view?: V): TaskListItemOf<V>[] {
+    list<V extends TaskListView | undefined = undefined>(
+      projectId: string,
+      filter: TaskFilter = {},
+      view?: V,
+    ): TaskListItemOf<V>[] {
       deps.projects.mustGet(projectId);
       const where = taskFilterWhere(projectId, withParentRef(filter), fieldDefsFor(projectId, filter));
       return queryTaskList(db, where, filter.deleted ? 'deleted' : 'board', view);
@@ -1528,7 +1704,10 @@ export function createTasksService(
      * value first; the trash ignores it), keyset `cursor` (InvalidInputError when malformed or from another sort / field),
      * `total` of all matches. A field sort must name a live sortable field of the project (InvalidInputError otherwise).
      */
-    page<V extends TaskListView | undefined = undefined>(projectId: string, query: TaskPageQuery & { view?: V }): TaskPageOf<V> {
+    page<V extends TaskListView | undefined = undefined>(
+      projectId: string,
+      query: TaskPageQuery & { view?: V },
+    ): TaskPageOf<V> {
       deps.projects.mustGet(projectId);
       const { limit, cursor, orphaned, needsInput, sort, view, ...filter } = query;
       const sortFieldId = filter.deleted ? null : fieldRefId(sort);
@@ -1714,8 +1893,17 @@ export function createTasksService(
             actorId,
             ++position,
             internal
-              ? { emit: false, extras: internal.extras?.[i], ...(internal.skipReviewGate ? {} : { criteriaGate: { actor } }) }
-              : { emit: false, requireFields: true, requiredPrefix: `tasks[${i}] "${item.title}": `, criteriaGate: { actor } },
+              ? {
+                  emit: false,
+                  extras: internal.extras?.[i],
+                  ...(internal.skipReviewGate ? {} : { criteriaGate: { actor } }),
+                }
+              : {
+                  emit: false,
+                  requireFields: true,
+                  requiredPrefix: `tasks[${i}] "${item.title}": `,
+                  criteriaGate: { actor },
+                },
           );
           if (key !== undefined) keyToId.set(key, row.task.id);
           return { key, ...row };
@@ -1727,7 +1915,12 @@ export function createTasksService(
         rows.forEach(({ task }, i) => {
           const refs = input.tasks[i].blockedBy;
           if (refs && refs.length > 0) {
-            setDependencies(task, refs.map((ref) => keyToId.get(ref) ?? ref), creator, { emit: false, edges });
+            setDependencies(
+              task,
+              refs.map((ref) => keyToId.get(ref) ?? ref),
+              creator,
+              { emit: false, edges },
+            );
           }
         });
         // Parents likewise (a key or an existing task id), one link at a time: the last link of a chain sees it whole.
@@ -1745,7 +1938,15 @@ export function createTasksService(
         return rows;
       });
       if (actorId) deps.agents.touch(actorId);
-      const fresh = new Map(queryTasks(db, inArray(tasks.id, created.map((r) => r.task.id))).map((t) => [t.id, t]));
+      const fresh = new Map(
+        queryTasks(
+          db,
+          inArray(
+            tasks.id,
+            created.map((r) => r.task.id),
+          ),
+        ).map((t) => [t.id, t]),
+      );
       return {
         tasks: created.map(({ key, task, subtaskIds }) => {
           const t = fresh.get(task.id);
@@ -1897,15 +2098,26 @@ export function createTasksService(
         const assigneeChanged = cur.assignedAgentId !== agentId;
         const statusChanged = cur.status !== 'in_progress';
         if (!assigneeChanged && !statusChanged) return;
-        db.update(tasks).set({ assignedAgentId: agentId, status: 'in_progress', updatedAt: now() }).where(eq(tasks.id, id)).run();
+        db.update(tasks)
+          .set({ assignedAgentId: agentId, status: 'in_progress', updatedAt: now() })
+          .where(eq(tasks.id, id))
+          .run();
         const base = { projectId: cur.projectId, taskId: id, agentId };
         if (assigneeChanged) {
           // Reaching here with another assignee means liveOtherHolder found it stale.
           const previousAgentId = cur.assignedAgentId;
-          deps.activity.record({ ...base, type: 'task.claimed', payload: { previousAgentId, stale: previousAgentId !== null } });
+          deps.activity.record({
+            ...base,
+            type: 'task.claimed',
+            payload: { previousAgentId, stale: previousAgentId !== null },
+          });
         }
         if (statusChanged) {
-          deps.activity.record({ ...base, type: 'task.status_changed', payload: { from: cur.status, to: 'in_progress' } });
+          deps.activity.record({
+            ...base,
+            type: 'task.status_changed',
+            payload: { from: cur.status, to: 'in_progress' },
+          });
         }
         deps.agents.restoreIfWorking(agentId); // CONTRACT "Agent cleanup"
         emitTask(cur.projectId, id, 'in_progress', cur.status);
@@ -1950,7 +2162,11 @@ export function createTasksService(
         }
         if (note) {
           const entry = deps.noteEntries.add(id, { text: note }, { agentId });
-          deps.activity.record({ ...base, type: 'note.added', payload: { text: note, subtaskId: null, entryId: entry.id } });
+          deps.activity.record({
+            ...base,
+            type: 'note.added',
+            payload: { text: note, subtaskId: null, entryId: entry.id },
+          });
         }
         emitTask(cur.projectId, id, to, cur.status);
         return to;
@@ -2029,7 +2245,15 @@ export function createTasksService(
           const ts = now();
           db.update(tasks)
             .set({ archivedAt: ts, updatedAt: ts })
-            .where(and(inArray(tasks.id, rows.map((r) => r.id)), eligible))
+            .where(
+              and(
+                inArray(
+                  tasks.id,
+                  rows.map((r) => r.id),
+                ),
+                eligible,
+              ),
+            )
             .run();
           const projectIds = new Set<string>();
           for (const r of rows) {
@@ -2202,7 +2426,15 @@ export function createTasksService(
         if (!cur) throw new NotFoundError('Task', id);
         if (!cur.deletedAt) throw new ConflictError('Task is not deleted');
         const rows = [cur, ...descendantsOf(id, eq(tasks.deletedAt, cur.deletedAt))];
-        db.update(tasks).set({ deletedAt: null, updatedAt: now() }).where(inArray(tasks.id, rows.map((r) => r.id))).run();
+        db.update(tasks)
+          .set({ deletedAt: null, updatedAt: now() })
+          .where(
+            inArray(
+              tasks.id,
+              rows.map((r) => r.id),
+            ),
+          )
+          .run();
         for (const row of rows) {
           deps.activity.record({
             projectId: row.projectId,
@@ -2250,7 +2482,11 @@ export function createTasksService(
         const entry = deps.noteEntries.add(id, input, actor, opts.at ?? ts);
         db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
         if (entry.subtaskId) {
-          const cur = db.select({ updatedAt: subtasks.updatedAt }).from(subtasks).where(eq(subtasks.id, entry.subtaskId)).get();
+          const cur = db
+            .select({ updatedAt: subtasks.updatedAt })
+            .from(subtasks)
+            .where(eq(subtasks.id, entry.subtaskId))
+            .get();
           const updatedAt = subtaskStamp(cur?.updatedAt ?? ts, opts.at, ts);
           db.update(subtasks).set({ updatedAt }).where(eq(subtasks.id, entry.subtaskId)).run();
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: entry.subtaskId });

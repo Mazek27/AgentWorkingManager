@@ -1,16 +1,23 @@
-import { useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
 import type { Project } from '@awm/shared';
-import { useUpdateProject } from '@/api/queries';
 import { WIP_LIMIT_MAX } from '@awm/shared';
-import { fieldErrorsOf, generalDraftOf, generalPatch, generalProblem, wipLimitProblem, type GeneralDraft } from '@/lib/projects/settings';
+import type { ChangeEvent, FormEvent } from 'react';
+import { useState } from 'react';
+import { useUpdateProject } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
+import { ProjectKeyForm } from '@/components/settings/ProjectKeyForm';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
-import { ProjectKeyForm } from '@/components/settings/ProjectKeyForm';
+import {
+  fieldErrorsOf,
+  type GeneralDraft,
+  generalDraftOf,
+  generalPatch,
+  generalProblem,
+  wipLimitProblem,
+} from '@/lib/projects/settings';
 
 /** 2 rows, growing with the text up to 8. */
 const descriptionRows = (text: string) => {
@@ -67,7 +74,14 @@ export function GeneralSection({ project }: { project: Project }) {
       <form onSubmit={submit} className="flex flex-col gap-3.5" aria-label="General settings">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3.5">
           <FormField id="g-name" label="Name" labelVariant="strong" error={nameError}>
-            <Input id="g-name" value={draft.name} maxLength={200} required onChange={set('name')} aria-invalid={!!errors.name || undefined} />
+            <Input
+              id="g-name"
+              value={draft.name}
+              maxLength={200}
+              required
+              onChange={set('name')}
+              aria-invalid={!!errors.name || undefined}
+            />
           </FormField>
           <FormField id="g-root" label="Root path" labelVariant="strong" error={errors.rootPath}>
             <Input
@@ -99,7 +113,13 @@ export function GeneralSection({ project }: { project: Project }) {
             aria-invalid={!!errors.rootPaths || undefined}
           />
         </FormField>
-        <FormField id="g-repo" label="Repository URL" labelVariant="strong" hint="Used to link commits on tasks (and files, with the Repository editor)." error={errors.repoUrl}>
+        <FormField
+          id="g-repo"
+          label="Repository URL"
+          labelVariant="strong"
+          hint="Used to link commits on tasks (and files, with the Repository editor)."
+          error={errors.repoUrl}
+        >
           <Input
             id="g-repo"
             type="url"

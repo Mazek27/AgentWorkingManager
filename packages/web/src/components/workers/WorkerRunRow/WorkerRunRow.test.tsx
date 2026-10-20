@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Agent, Worker } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { WorkerRunRow } from './WorkerRunRow';
 

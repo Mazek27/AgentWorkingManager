@@ -1,8 +1,8 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useRestoreTask } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MutationError } from '@/components/common/MutationError';
-import { Button } from '@/components/ui/Button';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { Button } from '@/components/ui/Button';
 import { DELETED_BANNER_NOTE } from '@/lib/tasks/trash';
 
 /** Banner of a task in the trash: when it was deleted, and Restore. */

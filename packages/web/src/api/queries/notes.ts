@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NoteVersion } from '@awm/shared';
-import type { TaskDetail } from './taskDetail';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
+import type { TaskDetail } from './taskDetail';
 
 /**
  * Previous versions of the task's notes, or of one subtask's (CONTRACT "Notes history"), newest first. Lazy:

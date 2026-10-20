@@ -1,6 +1,13 @@
 import type { Timeline, TimelineLane, TimelineMarkerKind, TimelineSession } from '@awm/shared';
 import { agentState } from '@/lib/agents/agents';
-import { countLabel, formatClock, formatCompactDuration, formatDay, formatDuration, formatWindowTime } from '@/lib/format';
+import {
+  countLabel,
+  formatClock,
+  formatCompactDuration,
+  formatDay,
+  formatDuration,
+  formatWindowTime,
+} from '@/lib/format';
 
 /** The displayed window of the chart (`chartWindow`): epoch ms bounds plus the clock the bars run up to. */
 export type Win = { fromMs: number; toMs: number; nowMs: number };
@@ -148,7 +155,11 @@ export function axisTicks(fromMs: number, toMs: number): Array<{ at: number; lef
 }
 
 /** Accessible label of a bar: `alice, 14:02-14:37 (35m), 12 events`. */
-export function sessionLabel(name: string, session: Pick<TimelineSession, 'start' | 'end' | 'open' | 'eventCount'>, nowMs: number): string {
+export function sessionLabel(
+  name: string,
+  session: Pick<TimelineSession, 'start' | 'end' | 'open' | 'eventCount'>,
+  nowMs: number,
+): string {
   const start = Date.parse(session.start);
   const end = sessionEnd(session, nowMs);
   const span = `${formatClock(start)}-${session.open ? 'now' : formatClock(end)}`;
@@ -185,7 +196,10 @@ export function sessionTitle(name: string, session: Pick<TimelineSession, 'start
 }
 
 /** Subline of the selected-session panel: `1h 12m · 23 writes · still running`. */
-export function sessionSubline(session: Pick<TimelineSession, 'start' | 'end' | 'open' | 'eventCount'>, nowMs: number): string {
+export function sessionSubline(
+  session: Pick<TimelineSession, 'start' | 'end' | 'open' | 'eventCount'>,
+  nowMs: number,
+): string {
   const writes = countLabel(session.eventCount, 'write');
   const parts = [formatDuration(sessionDurationMs(session, nowMs)), writes];
   if (session.open) parts.push('still running');
@@ -221,7 +235,8 @@ export function sessionTaskNotes(
     const rank = NOTE_RANK[m.kind];
     const prev = out.get(m.taskId);
     if (prev && prev.rank >= rank) continue;
-    const note = m.kind === 'blocked' && m.subtaskId ? { text: 'subtask blocked', tone: 'amber' as const } : NOTE_OF[m.kind];
+    const note =
+      m.kind === 'blocked' && m.subtaskId ? { text: 'subtask blocked', tone: 'amber' as const } : NOTE_OF[m.kind];
     out.set(m.taskId, { ...note, rank });
   }
   return new Map([...out].map(([id, { text, tone }]) => [id, { text, tone }]));
@@ -298,7 +313,13 @@ export const MIN_SEGMENT_MS = MIN;
 function joinParts(into: BarPart, other: BarPart): BarPart {
   const a = Date.parse(into.start) <= Date.parse(other.start) ? into : other;
   const b = a === into ? other : into;
-  return { taskId: into.taskId, start: a.start, end: b.end, open: a.open || b.open, eventCount: a.eventCount + b.eventCount };
+  return {
+    taskId: into.taskId,
+    start: a.start,
+    end: b.end,
+    open: a.open || b.open,
+    eventCount: a.eventCount + b.eventCount,
+  };
 }
 
 /** Joins neighbours on the same task (left after a merge removed what stood between them). */

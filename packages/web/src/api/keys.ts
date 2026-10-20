@@ -26,7 +26,8 @@ export const keys = {
    * status filter that includes it, or none). keysForEvent emits it for a `task.changed` with `status` / `from`;
    * api/invalidate.ts turns it into a predicate over taskPagesOf(projectId), so one Board column refetches, not all.
    */
-  taskPagesWithStatus: (projectId: string, status: Status) => ['task-pages', projectId, { withStatus: status }] as const,
+  taskPagesWithStatus: (projectId: string, status: Status) =>
+    ['task-pages', projectId, { withStatus: status }] as const,
   /** Prefix of both task index variants of a project. */
   taskIndexOf: (projectId: string) => ['task-index', projectId] as const,
   /** Task index with counts (`GET /api/projects/:id/tasks/index`): child of taskIndexOf(projectId). */
@@ -41,7 +42,8 @@ export const keys = {
   /** Prefix of every sprint-planning panel list of a project. */
   sprintPlansOf: (projectId: string) => ['sprint-plan', projectId] as const,
   /** Tasks of one planning panel (`GET /tasks?sprint=..&status=..`, `statuses` comma-joined): child of sprintPlansOf. */
-  sprintPlan: (projectId: string, sprint: string, statuses: string) => ['sprint-plan', projectId, sprint, statuses] as const,
+  sprintPlan: (projectId: string, sprint: string, statuses: string) =>
+    ['sprint-plan', projectId, sprint, statuses] as const,
   /** Prefix of every expanded milestone row's paged task list of a project. */
   milestoneTasksOf: (projectId: string) => ['milestone-tasks', projectId] as const,
   /** Paged tasks of one milestone (expanded row): child of milestoneTasksOf(projectId). */
@@ -58,7 +60,8 @@ export const keys = {
   /** Prefix of every query of the signed-in user's notifications (`notification.changed` invalidates it). */
   notifications: () => ['notifications'] as const,
   /** In-app notification feed (`GET /api/me/notifications`; `unread` = only the unread ones): child of notifications(). */
-  notificationFeed: (unread: boolean, kind?: string) => (kind ? (['notifications', 'feed', unread, kind] as const) : (['notifications', 'feed', unread] as const)),
+  notificationFeed: (unread: boolean, kind?: string) =>
+    kind ? (['notifications', 'feed', unread, kind] as const) : (['notifications', 'feed', unread] as const),
   /** The shell badge's unread count (`GET /api/me/notifications/unread-count`): child of notifications(). */
   notificationUnreadCount: () => ['notifications', 'unread-count'] as const,
   /** The newest unread notifications the desktop notifier toasts (`GET /api/me/notifications?unread=1&limit=10`): child of notifications(). */
@@ -116,7 +119,8 @@ export const keys = {
   agentsForWithRemoved: (projectId: string) => ['project-agents', projectId, 'with-removed'] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
   /** Questions of every visible project (`GET /api/questions?status=`); invalidated by question.changed / task.changed. */
-  questionsAcross: (status?: 'open' | 'answered') => (status ? (['questions-across', status] as const) : (['questions-across'] as const)),
+  questionsAcross: (status?: 'open' | 'answered') =>
+    status ? (['questions-across', status] as const) : (['questions-across'] as const),
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
   /** Recurring-task schedules of a project (`GET /api/projects/:id/schedules`). */
@@ -137,7 +141,8 @@ export const keys = {
   /** Prefix of every milestone forecast of a project. */
   milestoneForecastsOf: (projectId: string) => ['milestone-forecast', projectId] as const,
   /** Forecast of one milestone (`GET /api/milestones/:id/forecast`): child of milestoneForecastsOf(projectId). */
-  milestoneForecast: (projectId: string, milestoneId: string) => ['milestone-forecast', projectId, milestoneId] as const,
+  milestoneForecast: (projectId: string, milestoneId: string) =>
+    ['milestone-forecast', projectId, milestoneId] as const,
   /** Prefix of every decision-log query of a project (`decision.changed` invalidates it). */
   decisions: (projectId: string) => ['decisions', projectId] as const,
   /** The decision log (`taskId` omitted) or the decisions of one task (`GET /api/projects/:id/decisions?taskId=`). */
@@ -168,7 +173,8 @@ export const keys = {
   /** Every search of the command palette (refetched after a palette action changes a task). */
   searches: () => ['search'] as const,
   /** Search across projects (`GET /api/search?q=&mode=&kinds=`): child of searches(); kinds sorted and comma-joined (empty = all kinds). */
-  search: (q: string, mode: SearchMode, kinds: readonly SearchKind[] = []) => ['search', q, mode, [...kinds].sort().join(',')] as const,
+  search: (q: string, mode: SearchMode, kinds: readonly SearchKind[] = []) =>
+    ['search', q, mode, [...kinds].sort().join(',')] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
   /** `GET /api/overview?view=summary` (child of `overview()`, so its invalidations cover it). */

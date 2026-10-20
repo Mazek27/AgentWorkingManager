@@ -1,11 +1,11 @@
-import { useState } from 'react';
 import type { MilestoneWithCounts } from '@awm/shared';
+import { useState } from 'react';
 import { useCreateMilestone, useDeleteMilestone, useUpdateMilestone } from '@/api/queries';
-import { countLabel } from '@/lib/format';
 import { FormField } from '@/components/common/FormField';
-import { NameField } from '@/components/common/NameField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';
+import { NameField } from '@/components/common/NameField';
 import { Input } from '@/components/ui/Input';
+import { countLabel } from '@/lib/format';
 
 export interface MilestoneFormProps {
   projectId: string;
@@ -40,7 +40,10 @@ export function MilestoneForm({ projectId, milestone, onDone }: MilestoneFormPro
         { onSuccess: onDone },
       );
     } else {
-      create.mutate({ name: n, ...(d ? { description: d } : {}), ...(dueDate ? { dueDate } : {}) }, { onSuccess: onDone });
+      create.mutate(
+        { name: n, ...(d ? { description: d } : {}), ...(dueDate ? { dueDate } : {}) },
+        { onSuccess: onDone },
+      );
     }
   };
 

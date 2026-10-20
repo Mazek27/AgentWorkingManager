@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
 import { DEFAULT_PROJECT_GATES, type Project, type SprintWithStats, type TaskWithCounts } from '@awm/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -69,7 +69,22 @@ function page(client: QueryClient, url = '/projects/p1/sprints'): string {
 }
 
 const task = (id: string, title: string, over: Partial<TaskWithCounts> = {}): TaskWithCounts =>
-  ({ id, projectId: 'p1', key: 'AWM-' + id, title, status: 'todo', priority: 'p2', position: 1, estimate: null, actualMinutes: null, openQuestions: 0, labels: [], subtaskCounts: { total: 0, done: 0 }, isReady: true, ...over }) as unknown as TaskWithCounts;
+  ({
+    id,
+    projectId: 'p1',
+    key: `AWM-${id}`,
+    title,
+    status: 'todo',
+    priority: 'p2',
+    position: 1,
+    estimate: null,
+    actualMinutes: null,
+    openQuestions: 0,
+    labels: [],
+    subtaskCounts: { total: 0, done: 0 },
+    isReady: true,
+    ...over,
+  }) as unknown as TaskWithCounts;
 
 const seeded = (list: SprintWithStats[], tasks?: { sprintId: string; list: TaskWithCounts[] }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -87,20 +102,31 @@ describe('SprintsPage', () => {
 
   it('shows the active sprint header with progress, planned rows and completed rows', () => {
     const html = page(
-      seeded([
-        sprint({ id: 'a', name: 'Active one', state: 'active' }),
-        sprint({ id: 'p', name: 'Next one', state: 'planned', stats: { ...stats, total: 0, done: 0, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 } }),
-        sprint({
-          id: 'c',
-          name: 'Old one',
-          state: 'completed',
-          completedStats: { ...stats, carriedOver: 3, openTasks: 'backlog', toSprintId: null },
-        }),
-      ],
-      {
-        sprintId: 'a',
-        list: [task('1', 'Open thing'), task('2', 'Estimated thing', { estimate: 'S' }), task('3', 'Finished thing', { status: 'done' })],
-      }),
+      seeded(
+        [
+          sprint({ id: 'a', name: 'Active one', state: 'active' }),
+          sprint({
+            id: 'p',
+            name: 'Next one',
+            state: 'planned',
+            stats: { ...stats, total: 0, done: 0, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 },
+          }),
+          sprint({
+            id: 'c',
+            name: 'Old one',
+            state: 'completed',
+            completedStats: { ...stats, carriedOver: 3, openTasks: 'backlog', toSprintId: null },
+          }),
+        ],
+        {
+          sprintId: 'a',
+          list: [
+            task('1', 'Open thing'),
+            task('2', 'Estimated thing', { estimate: 'S' }),
+            task('3', 'Finished thing', { status: 'done' }),
+          ],
+        },
+      ),
     );
     expect(html).toContain('Active one');
     expect(html).toContain('Complete sprint');

@@ -1,14 +1,14 @@
-import { Suspense, lazy } from 'react';
-import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
 import { ApiError } from '@/api/client';
-import { AppShell } from '@/components/shell/AppShell';
-import { AuthGate } from '@/components/shell/AuthGate';
-import { LiveProvider } from '@/hooks/useLiveUpdates';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
+import { AppShell } from '@/components/shell/AppShell';
+import { AuthGate } from '@/components/shell/AuthGate';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { LiveProvider } from '@/hooks/useLiveUpdates';
 import { webhooksRedirect } from '@/lib/nav/nav';
 
 // Route-level code splitting: each page (and what only it uses, e.g. dnd-kit) is its own chunk.
@@ -16,14 +16,20 @@ const ProjectsPage = lazy(() => import('@/pages/ProjectsPage').then((m) => ({ de
 const OverviewPage = lazy(() => import('@/pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const InboxPage = lazy(() => import('@/pages/InboxPage').then((m) => ({ default: m.InboxPage })));
 const AgentsPage = lazy(() => import('@/pages/AgentsPage').then((m) => ({ default: m.AgentsPage })));
-const NotificationSettingsPage = lazy(() => import('@/pages/NotificationSettingsPage').then((m) => ({ default: m.NotificationSettingsPage })));
+const NotificationSettingsPage = lazy(() =>
+  import('@/pages/NotificationSettingsPage').then((m) => ({ default: m.NotificationSettingsPage })),
+);
 const UsersPage = lazy(() => import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })));
-const ProjectLayout = lazy(() => import('@/components/shell/ProjectLayout').then((m) => ({ default: m.ProjectLayout })));
+const ProjectLayout = lazy(() =>
+  import('@/components/shell/ProjectLayout').then((m) => ({ default: m.ProjectLayout })),
+);
 const BoardPage = lazy(() => import('@/pages/project/BoardPage').then((m) => ({ default: m.BoardPage })));
 const ListPage = lazy(() => import('@/pages/project/ListPage').then((m) => ({ default: m.ListPage })));
 const GraphPage = lazy(() => import('@/pages/project/GraphPage').then((m) => ({ default: m.GraphPage })));
 const TaskPage = lazy(() => import('@/pages/TaskPage').then((m) => ({ default: m.TaskPage })));
-const MilestonesPage = lazy(() => import('@/pages/project/MilestonesPage').then((m) => ({ default: m.MilestonesPage })));
+const MilestonesPage = lazy(() =>
+  import('@/pages/project/MilestonesPage').then((m) => ({ default: m.MilestonesPage })),
+);
 const SprintsPage = lazy(() => import('@/pages/project/SprintsPage').then((m) => ({ default: m.SprintsPage })));
 const TimelinePage = lazy(() => import('@/pages/project/TimelinePage').then((m) => ({ default: m.TimelinePage })));
 const MetricsPage = lazy(() => import('@/pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));

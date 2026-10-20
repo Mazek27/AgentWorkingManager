@@ -1,36 +1,49 @@
-import { useState } from 'react';
 import { openReviewSubtaskCount, type TaskRef, type TaskRelationKind } from '@awm/shared';
-import type { TaskDetail as TaskDetailData } from '@/api/queries/taskDetail';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useCloneTask, useDeleteTask, useFields, useLabels, useLinkTasks, useMilestones, useProject, useSprints, useTaskIndex, useUnlinkTask, useUpdateTask } from '@/api/queries';
-import { CriteriaSection } from '@/components/task/CriteriaSection';
-import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
-import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
-import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
+import {
+  useCloneTask,
+  useDeleteTask,
+  useFields,
+  useLabels,
+  useLinkTasks,
+  useMilestones,
+  useProject,
+  useSprints,
+  useTaskIndex,
+  useUnlinkTask,
+  useUpdateTask,
+} from '@/api/queries';
+import type { TaskDetail as TaskDetailData } from '@/api/queries/taskDetail';
 import { Breadcrumb } from '@/components/common/Breadcrumb';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { MutationError } from '@/components/common/MutationError';
 import { QuestionHistory } from '@/components/questions/QuestionHistory';
 import { ActivityCard } from '@/components/task/ActivityCard';
-import { DocumentsCard } from '@/components/task/DocumentsCard';
+import { ChildTasksSection } from '@/components/task/ChildTasksSection';
+import { CommentsSection } from '@/components/task/CommentsSection';
 import { CommitsPrsSection } from '@/components/task/CommitsPrsSection';
-import { LinksSection } from '@/components/task/LinksSection';
+import { CriteriaSection } from '@/components/task/CriteriaSection';
+import { DeletedTaskBanner } from '@/components/task/DeletedTaskBanner';
+import { DocumentsCard } from '@/components/task/DocumentsCard';
 import { FooterActions } from '@/components/task/FooterActions';
 import { GateCheckSection } from '@/components/task/GateCheckSection';
 import { HandoffDodSection } from '@/components/task/HandoffDodSection';
-import { CommentsSection } from '@/components/task/CommentsSection';
+import { LinksSection } from '@/components/task/LinksSection';
 import { NotesSection } from '@/components/task/NotesSection';
+import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
+import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
 import { PropertyCard } from '@/components/task/PropertyCard';
-import { WorkerRunsCard } from '@/components/task/WorkerRunsCard';
 import { parentCandidates } from '@/components/task/PropertyCard/ParentValue';
-import { ChildTasksSection } from '@/components/task/ChildTasksSection';
 import { ReviewPanel } from '@/components/task/ReviewPanel';
 import { SubtaskList } from '@/components/task/SubtaskList';
+import { TaskDecisions } from '@/components/task/TaskDecisions';
 import { TaskFlags } from '@/components/task/TaskFlags';
 import { TaskGithubControls } from '@/components/task/TaskGithubControls';
-import { TaskDecisions } from '@/components/task/TaskDecisions';
 import { TaskHeading } from '@/components/task/TaskHeading';
 import { TaskQuestions } from '@/components/task/TaskQuestions';
-import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { WatchButton } from '@/components/task/WatchButton';
+import { WorkerRunsCard } from '@/components/task/WorkerRunsCard';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Icon } from '@/components/ui/Icon';
@@ -38,7 +51,6 @@ import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
 import { shortId, truncate } from '@/lib/format';
 import { projectHref, taskPath } from '@/lib/nav/hrefs';
-import { MutationError } from '@/components/common/MutationError';
 
 export function TaskDetail({ task }: { task: TaskDetailData }) {
   const navigate = useNavigate();
@@ -61,7 +73,8 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
   // A task in the trash is shown read-only: the fieldset below disables every control; Restore sits outside it.
   const readOnly = task.deletedAt !== null;
   const editingHeader = editing && !readOnly;
-  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) => update.mutate({ id: task.id, projectId: task.projectId, patch: p });
+  const patch = (p: Parameters<typeof update.mutate>[0]['patch']) =>
+    update.mutate({ id: task.id, projectId: task.projectId, patch: p });
   const candidates: TaskRef[] = (tasks.data?.tasks ?? [])
     .filter((t) => t.id !== task.id && !task.blockedBy.includes(t.id))
     .map((t) => ({ id: t.id, title: t.title, status: t.status }));
@@ -82,7 +95,11 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
           items={[
             { label: project.data?.name ?? 'Project', to: boardHref },
             { label: 'Board', to: boardHref },
-            ...(task.ancestors ?? []).map((a) => ({ label: truncate(a.title, 24), to: taskPath(task.projectId, a.id), tip: a.title })),
+            ...(task.ancestors ?? []).map((a) => ({
+              label: truncate(a.title, 24),
+              to: taskPath(task.projectId, a.id),
+              tip: a.title,
+            })),
             { label: task.key ?? shortId(task.id), mono: true, tip: task.id },
           ]}
         />
@@ -90,24 +107,24 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
           {!readOnly && <WatchButton taskId={task.id} />}
           {!readOnly && !editingHeader && (
             <>
-            <Tip content="Create a todo copy of this task with its subtasks and acceptance criteria (no notes, links or assignee)">
-              <Button
-                disabled={clone.isPending}
-                onClick={() =>
-                  clone.mutate(
-                    { id: task.id, projectId: task.projectId },
-                    { onSuccess: (copy) => navigate(taskPath(copy.projectId, copy.id)) },
-                  )
-                }
-              >
-                <Icon name="copy" className="size-3.5" /> {clone.isPending ? 'Duplicating...' : 'Duplicate'}
-              </Button>
-            </Tip>
-            <Tip content="Edit title and description">
-              <Button onClick={() => setEditing(true)}>
-                <span aria-hidden="true">{'✎'}</span> Edit
-              </Button>
-            </Tip>
+              <Tip content="Create a todo copy of this task with its subtasks and acceptance criteria (no notes, links or assignee)">
+                <Button
+                  disabled={clone.isPending}
+                  onClick={() =>
+                    clone.mutate(
+                      { id: task.id, projectId: task.projectId },
+                      { onSuccess: (copy) => navigate(taskPath(copy.projectId, copy.id)) },
+                    )
+                  }
+                >
+                  <Icon name="copy" className="size-3.5" /> {clone.isPending ? 'Duplicating...' : 'Duplicate'}
+                </Button>
+              </Tip>
+              <Tip content="Edit title and description">
+                <Button onClick={() => setEditing(true)}>
+                  <span aria-hidden="true">{'✎'}</span> Edit
+                </Button>
+              </Tip>
             </>
           )}
         </div>
@@ -120,7 +137,12 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             <header className="flex flex-col gap-2.5">
               <TaskHeading task={task} editing={editingHeader} onClose={() => setEditing(false)} />
               <TaskFlags task={task} now={now} />
-              <OrphanedTaskBanner task={task} now={now} pending={update.isPending} onUnassign={() => patch({ assignedAgentId: null })} />
+              <OrphanedTaskBanner
+                task={task}
+                now={now}
+                pending={update.isPending}
+                onUnassign={() => patch({ assignedAgentId: null })}
+              />
               <PausedAgentBanner task={task} now={now} />
             </header>
 
@@ -209,7 +231,8 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
         }}
       >
         <p>
-          This task becomes a duplicate of &ldquo;{dupTarget?.title}&rdquo;. Both tasks link to each other; nothing is deleted.
+          This task becomes a duplicate of &ldquo;{dupTarget?.title}&rdquo;. Both tasks link to each other; nothing is
+          deleted.
         </p>
         {task.status !== 'done' && (
           <label className="mt-3 flex items-center gap-2">

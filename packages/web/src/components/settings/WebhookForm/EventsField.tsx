@@ -1,13 +1,14 @@
 import type { WebhookEventType } from '@awm/shared';
-import { eventLabel, groupWebhookEvents } from '@/lib/projects/webhooks';
 import { Tip } from '@/components/ui/Tooltip';
+import { eventLabel, groupWebhookEvents } from '@/lib/projects/webhooks';
 import { legendClass, type WebhookFieldProps } from './fieldProps';
 
 const GROUPS = groupWebhookEvents();
 
 /** The event picker: checkboxes grouped by activity type in a scrolling box. */
 export function EventsField({ s, set }: WebhookFieldProps) {
-  const toggle = (t: WebhookEventType) => set({ events: s.events.includes(t) ? s.events.filter((x) => x !== t) : [...s.events, t] });
+  const toggle = (t: WebhookEventType) =>
+    set({ events: s.events.includes(t) ? s.events.filter((x) => x !== t) : [...s.events, t] });
   return (
     <fieldset>
       <legend className={legendClass}>Events ({s.events.length} selected)</legend>

@@ -8,7 +8,13 @@ import { effortChipText, effortRanOn, effortTip } from '@/lib/tasks/effort';
  * whose tooltip has the token breakdown and the absolute time it was measured; nothing without a measurement. When the
  * measured model tier differs from the planned one the text is amber and says so: `22m · 88k · ran on opus`.
  */
-export function SubtaskEffortChip({ effort, plannedModel }: { effort: Effort | null | undefined; plannedModel?: SubtaskModel | null }) {
+export function SubtaskEffortChip({
+  effort,
+  plannedModel,
+}: {
+  effort: Effort | null | undefined;
+  plannedModel?: SubtaskModel | null;
+}) {
   if (!effort) return null;
   const ranOn = effortRanOn(effort, plannedModel);
   const text = effortChipText(effort) + (ranOn ? ` · ran on ${ranOn}` : '');

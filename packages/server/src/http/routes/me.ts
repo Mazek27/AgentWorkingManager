@@ -1,11 +1,11 @@
-import { Hono } from 'hono';
 import {
   MarkNotificationsReadInput,
   NotificationFeedQuery,
   NotificationSettingsSchema,
-  SetMyEmailInput,
   ProjectNotificationOverrideSchema,
+  SetMyEmailInput,
 } from '@awm/shared';
+import { Hono } from 'hono';
 import { ConflictError } from '../../errors.js';
 import { currentUser, type Services } from '../../services/index.js';
 import { parseBody, parseQuery } from '../validate.js';
@@ -33,7 +33,14 @@ export function meRoutes(s: Services) {
   app.get('/notifications', (c) => {
     const id = userId();
     const { unread, limit, before, kind } = parseQuery(c, NotificationFeedQuery);
-    return c.json(s.notifications.feed(id, { limit, ...(unread !== undefined ? { unread } : {}), ...(before !== undefined ? { before } : {}), ...(kind !== undefined ? { kind } : {}) }));
+    return c.json(
+      s.notifications.feed(id, {
+        limit,
+        ...(unread !== undefined ? { unread } : {}),
+        ...(before !== undefined ? { before } : {}),
+        ...(kind !== undefined ? { kind } : {}),
+      }),
+    );
   });
 
   /** The feed's `unreadCount` without the feed (the shell / inbox badge). */

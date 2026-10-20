@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { DOD_ITEM_TEXT_MAX, MAX_DOD_ITEMS } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { dodProblem } from './dodProblem';
 
 describe('dodProblem', () => {

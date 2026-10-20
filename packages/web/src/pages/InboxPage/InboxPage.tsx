@@ -1,21 +1,28 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { useAgents, useMe, useOverviewSummary, useProjects, useQuestionsAcross, type QuestionWithProject } from '@/api/queries';
+import {
+  type QuestionWithProject,
+  useAgents,
+  useMe,
+  useOverviewSummary,
+  useProjects,
+  useQuestionsAcross,
+} from '@/api/queries';
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
+import { QuestionDetail } from '@/components/inbox/QuestionDetail';
+import { type InboxTab, QuestionList } from '@/components/inbox/QuestionList';
+import { ReviewDetail } from '@/components/inbox/ReviewDetail';
+import { ReviewTaskRow } from '@/components/inbox/ReviewTaskRow';
 import { NotificationFeed } from '@/components/notifications/NotificationFeed';
 import { Counter } from '@/components/ui/Counter';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { QuestionDetail } from '@/components/inbox/QuestionDetail';
-import { QuestionList, type InboxTab } from '@/components/inbox/QuestionList';
-import { ReviewDetail } from '@/components/inbox/ReviewDetail';
-import { ReviewTaskRow } from '@/components/inbox/ReviewTaskRow';
 import { useTick } from '@/hooks/useTick';
-import { selectNext, sortQuestions } from '@/lib/inbox/inbox';
-import { inboxCount } from '@/lib/nav/nav';
 import { agentState } from '@/lib/agents/agents';
 import { isForUser } from '@/lib/agents/users';
+import { selectNext, sortQuestions } from '@/lib/inbox/inbox';
+import { inboxCount } from '@/lib/nav/nav';
 
 /**
  * `/inbox`: the two-pane question inbox across projects. URL state: `?question=<id>` (selected row, also the deep
@@ -32,9 +39,13 @@ export function InboxPage() {
   const meId = me.data?.user?.id ?? null;
   const signedIn = meId !== null;
   const forMe = params.get('for') === 'me' && signedIn;
-  const [view, setView] = useSearchParamState<'questions' | 'notifications'>('tab', (raw) => (raw === 'notifications' ? 'notifications' : 'questions'), {
-    default: 'questions',
-  });
+  const [view, setView] = useSearchParamState<'questions' | 'notifications'>(
+    'tab',
+    (raw) => (raw === 'notifications' ? 'notifications' : 'questions'),
+    {
+      default: 'questions',
+    },
+  );
   const unreadNotifications = useUnreadNotificationCount();
   const requested = params.get('question');
   const questions = useQuestionsAcross(tab === 'review' ? 'open' : tab);
@@ -75,7 +86,8 @@ export function InboxPage() {
   };
   const hrefOf = (id: string) => `/inbox?${withParams({ question: id })}`;
   const select = (id: string | null) => setParams(withParams({ question: id }), { replace: true });
-  const setTab = (t: InboxTab) => setParams(withParams({ tab: t === 'open' ? null : t, question: null, task: null }), { replace: true });
+  const setTab = (t: InboxTab) =>
+    setParams(withParams({ tab: t === 'open' ? null : t, question: null, task: null }), { replace: true });
   const reviewHrefOf = (id: string) => `/inbox?${withParams({ task: id })}`;
   /** After an approval / send-back: the next task in review, or none when this was the only one. */
   const advanceReview = () => {
@@ -95,9 +107,10 @@ export function InboxPage() {
 
   const allowReview = reviewTasks.length > 0 || tab === 'review' || allProjects.some((p) => p.reviewRequired === true);
 
-
   const questionsView = (
-    <div className={signedIn ? 'flex flex-1 flex-wrap' : '-mx-4 -my-5 flex flex-wrap md:-mx-7 md:-my-6 md:min-h-screen'}>
+    <div
+      className={signedIn ? 'flex flex-1 flex-wrap' : '-mx-4 -my-5 flex flex-wrap md:-mx-7 md:-my-6 md:min-h-screen'}
+    >
       <QuestionList
         tab={tab}
         onTab={setTab}
@@ -113,11 +126,18 @@ export function InboxPage() {
         now={now}
         isPending={questions.isPending}
         error={questions.error}
-        filter={filterName ? { name: filterName, clearHref: `/inbox?${withParams({ project: null, question: null })}` } : undefined}
+        filter={
+          filterName
+            ? { name: filterName, clearHref: `/inbox?${withParams({ project: null, question: null })}` }
+            : undefined
+        }
         notifications={signedIn ? unreadNotifications : undefined}
         audience={
           meId !== null && tab !== 'review'
-            ? { forMe, onChange: (on) => setParams(withParams({ for: on ? 'me' : null, question: null }), { replace: true }) }
+            ? {
+                forMe,
+                onChange: (on) => setParams(withParams({ for: on ? 'me' : null, question: null }), { replace: true }),
+              }
             : undefined
         }
         review={
@@ -126,11 +146,17 @@ export function InboxPage() {
                 count: reviewTasks.length,
                 body:
                   reviewTasks.length === 0 ? (
-                    <p className="px-5 py-3 text-sm text-muted">{overview.isPending ? 'Loading…' : 'No tasks waiting for review.'}</p>
+                    <p className="px-5 py-3 text-sm text-muted">
+                      {overview.isPending ? 'Loading…' : 'No tasks waiting for review.'}
+                    </p>
                   ) : (
                     <div>
                       {reviewTasks.map((t) => (
-                        <ReviewTaskRow key={t.id} task={t} href={reviewHrefOf(t.id)} selected={t.id === selectedReview?.id}
+                        <ReviewTaskRow
+                          key={t.id}
+                          task={t}
+                          href={reviewHrefOf(t.id)}
+                          selected={t.id === selectedReview?.id}
                           now={now}
                           agentState={(() => {
                             const a = t.assignedAgent ? agentById.get(t.assignedAgent.id) : undefined;
@@ -146,9 +172,17 @@ export function InboxPage() {
       />
       {tab === 'review' ? (
         selectedReview ? (
-          <ReviewDetail key={selectedReview.id} taskId={selectedReview.id} projectId={selectedReview.projectId} onResolved={advanceReview} />
+          <ReviewDetail
+            key={selectedReview.id}
+            taskId={selectedReview.id}
+            projectId={selectedReview.projectId}
+            onResolved={advanceReview}
+          />
         ) : (
-          <section aria-label="Selected task in review" className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7">
+          <section
+            aria-label="Selected task in review"
+            className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7"
+          >
             <div className="w-full max-w-[640px]">
               <EmptyState
                 title="Nothing to review"
@@ -168,7 +202,10 @@ export function InboxPage() {
           onSkip={advance}
         />
       ) : (
-        <section aria-label="Selected question" className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7">
+        <section
+          aria-label="Selected question"
+          className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7"
+        >
           {!questions.isPending && !questions.error && (
             <div className="w-full max-w-[640px]">
               <EmptyState
@@ -190,7 +227,11 @@ export function InboxPage() {
   if (!signedIn) return questionsView;
   return (
     <div className="-mx-4 -my-5 flex flex-col md:-mx-7 md:-my-6 md:min-h-screen">
-      <Tabs value={view} onValueChange={(v) => setView(v === 'notifications' ? 'notifications' : 'questions')} className="px-5 pt-5 md:px-8">
+      <Tabs
+        value={view}
+        onValueChange={(v) => setView(v === 'notifications' ? 'notifications' : 'questions')}
+        className="px-5 pt-5 md:px-8"
+      >
         <TabsList variant="underline" aria-label="Inbox" className="mb-0 border-b border-line">
           <TabsTrigger variant="underline" value="questions">
             Questions

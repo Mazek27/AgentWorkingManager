@@ -1,12 +1,12 @@
 import { Link } from 'react-router';
 import { useMe } from '@/api/queries';
-import { useNotificationPrefs, useNotifySupport } from '@/hooks/useNotifications';
-import { useDisclosure } from '@/hooks/useDisclosure';
 import { BrowserNotificationSettings } from '@/components/notifications/BrowserNotificationSettings';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { useNotificationPrefs, useNotifySupport } from '@/hooks/useNotifications';
 
 /**
  * Bell button in the sidebar footer + settings dialog for desktop notifications (prefs live in this browser). A signed-in

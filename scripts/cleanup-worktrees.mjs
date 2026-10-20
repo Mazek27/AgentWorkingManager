@@ -35,17 +35,25 @@ export function parseWorktreePorcelain(text) {
   let cur = null;
   for (const raw of text.split('\n')) {
     const line = raw.replace(/\r$/, '');
-    if (line === '') { cur = null; continue; }
+    if (line === '') {
+      cur = null;
+      continue;
+    }
     const sp = line.indexOf(' ');
     const key = sp < 0 ? line : line.slice(0, sp);
     const val = sp < 0 ? '' : line.slice(sp + 1);
-    if (key === 'worktree') { cur = { path: val, head: null, branch: null, bare: false, detached: false, locked: false, prunable: false }; out.push(cur); continue; }
+    if (key === 'worktree') {
+      cur = { path: val, head: null, branch: null, bare: false, detached: false, locked: false, prunable: false };
+      out.push(cur);
+      continue;
+    }
     if (!cur) continue;
     if (key === 'HEAD') cur.head = val;
     else if (key === 'branch') cur.branch = val.replace(/^refs\/heads\//, '');
     else if (key === 'bare') cur.bare = true;
     else if (key === 'detached') cur.detached = true;
-    else if (key === 'locked') cur.locked = val === '' ? true : val; // true = locked without a reason
+    else if (key === 'locked')
+      cur.locked = val === '' ? true : val; // true = locked without a reason
     else if (key === 'prunable') cur.prunable = true;
   }
   return out;
@@ -58,7 +66,12 @@ export function parseLockPid(reason) {
 }
 
 export function pidAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === 'EPERM';
+  }
 }
 
 export function localBaseName(base, remoteName) {
@@ -68,25 +81,59 @@ export function localBaseName(base, remoteName) {
 // worktrees: [{path, branch, locked, prunable, exists, merged, dirty, mtimeMs, isMain, isCurrent}]
 // local: [{name, merged}]  remote: [{name, merged}] (name without the remote prefix)
 // openPrHeads: Set of branch names, or null when gh is unavailable.
-export function planCleanup({ worktrees, local, remote, base = 'origin/main', remoteName = 'origin', openPrHeads, minAgeMs = 24 * HOUR, now = Date.now(), isAlive = pidAlive }) {
+export function planCleanup({
+  worktrees,
+  local,
+  remote,
+  base = 'origin/main',
+  remoteName = 'origin',
+  openPrHeads,
+  minAgeMs = 24 * HOUR,
+  now = Date.now(),
+  isAlive = pidAlive,
+}) {
   const baseName = localBaseName(base, remoteName);
   const wtRemove = [];
   const wtKeep = [];
   for (const w of worktrees) {
     const keep = (reason) => wtKeep.push({ path: w.path, branch: w.branch ?? null, reason });
-    if (w.isMain) { keep('main worktree'); continue; }
-    if (w.isCurrent) { keep('current worktree'); continue; }
+    if (w.isMain) {
+      keep('main worktree');
+      continue;
+    }
+    if (w.isCurrent) {
+      keep('current worktree');
+      continue;
+    }
     let unlockFirst = false;
     if (w.locked) {
       const pid = parseLockPid(typeof w.locked === 'string' ? w.locked : '');
-      if (pid === null) { keep('locked'); continue; }
-      if (isAlive(pid)) { keep(`locked by live process ${pid}`); continue; }
+      if (pid === null) {
+        keep('locked');
+        continue;
+      }
+      if (isAlive(pid)) {
+        keep(`locked by live process ${pid}`);
+        continue;
+      }
       unlockFirst = true;
     }
-    if (w.prunable || w.exists === false) { wtRemove.push({ path: w.path, branch: w.branch ?? null, unlockFirst, missing: true }); continue; }
-    if (!w.merged) { keep('unmerged'); continue; }
-    if (w.dirty) { keep('dirty'); continue; }
-    if (now - (w.mtimeMs ?? 0) < minAgeMs) { keep('young'); continue; }
+    if (w.prunable || w.exists === false) {
+      wtRemove.push({ path: w.path, branch: w.branch ?? null, unlockFirst, missing: true });
+      continue;
+    }
+    if (!w.merged) {
+      keep('unmerged');
+      continue;
+    }
+    if (w.dirty) {
+      keep('dirty');
+      continue;
+    }
+    if (now - (w.mtimeMs ?? 0) < minAgeMs) {
+      keep('young');
+      continue;
+    }
     wtRemove.push({ path: w.path, branch: w.branch ?? null, unlockFirst, missing: false });
   }
   const removedPaths = new Set(wtRemove.map((w) => w.path));
@@ -100,30 +147,72 @@ export function planCleanup({ worktrees, local, remote, base = 'origin/main', re
   const brKeep = [];
   for (const b of local) {
     const keep = (reason) => brKeep.push({ name: b.name, reason });
-    if (protectedNames.has(b.name)) { keep('protected'); continue; }
-    if (!b.merged) { keep('unmerged'); continue; }
-    if (keptBranches.has(b.name)) { keep('checked out in a kept worktree'); continue; }
+    if (protectedNames.has(b.name)) {
+      keep('protected');
+      continue;
+    }
+    if (!b.merged) {
+      keep('unmerged');
+      continue;
+    }
+    if (keptBranches.has(b.name)) {
+      keep('checked out in a kept worktree');
+      continue;
+    }
     const m = /^worktree-agent-(.+)$/.exec(b.name);
-    if (m && keptAgentIds.has(m[1])) { keep('branch of a kept worktree'); continue; }
-    if (prHeads.has(b.name)) { keep('open PR'); continue; }
+    if (m && keptAgentIds.has(m[1])) {
+      keep('branch of a kept worktree');
+      continue;
+    }
+    if (prHeads.has(b.name)) {
+      keep('open PR');
+      continue;
+    }
     brDelete.push(b.name);
   }
   const rmDelete = [];
   const rmKeep = [];
   for (const b of remote) {
     const keep = (reason) => rmKeep.push({ name: b.name, reason });
-    if (protectedNames.has(b.name)) { keep('protected'); continue; }
-    if (!b.merged) { keep('unmerged'); continue; }
-    if (openPrHeads === null || openPrHeads === undefined) { keep('open PRs unknown (gh unavailable)'); continue; }
-    if (prHeads.has(b.name)) { keep('open PR'); continue; }
+    if (protectedNames.has(b.name)) {
+      keep('protected');
+      continue;
+    }
+    if (!b.merged) {
+      keep('unmerged');
+      continue;
+    }
+    if (openPrHeads === null || openPrHeads === undefined) {
+      keep('open PRs unknown (gh unavailable)');
+      continue;
+    }
+    if (prHeads.has(b.name)) {
+      keep('open PR');
+      continue;
+    }
     rmDelete.push(b.name);
   }
-  return { worktrees: { remove: wtRemove, keep: wtKeep }, localBranches: { delete: brDelete, keep: brKeep }, remoteBranches: { delete: rmDelete, keep: rmKeep } };
+  return {
+    worktrees: { remove: wtRemove, keep: wtKeep },
+    localBranches: { delete: brDelete, keep: brKeep },
+    remoteBranches: { delete: rmDelete, keep: rmKeep },
+  };
 }
 
 export function parseArgs(argv) {
-  const o = { apply: false, remote: false, base: 'origin/main', remoteName: 'origin', minAgeHours: 24, fetch: true, json: false };
-  const need = (i, flag) => { if (i + 1 >= argv.length) throw new Error(`${flag} needs a value`); return argv[i + 1]; };
+  const o = {
+    apply: false,
+    remote: false,
+    base: 'origin/main',
+    remoteName: 'origin',
+    minAgeHours: 24,
+    fetch: true,
+    json: false,
+  };
+  const need = (i, flag) => {
+    if (i + 1 >= argv.length) throw new Error(`${flag} needs a value`);
+    return argv[i + 1];
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--apply') o.apply = true;
@@ -145,25 +234,45 @@ export function parseArgs(argv) {
 
 function git(args, cwd) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: ((r.stderr ?? '') + (r.error ? String(r.error) : '')).trim(), cmd: `git ${args.join(' ')}` };
+  return {
+    ok: r.status === 0,
+    out: (r.stdout ?? '').trim(),
+    err: ((r.stderr ?? '') + (r.error ? String(r.error) : '')).trim(),
+    cmd: `git ${args.join(' ')}`,
+  };
 }
 
 function mtimeOf(path) {
   const times = [];
   const dotGit = resolve(path, '.git');
-  try { times.push(statSync(dotGit).mtimeMs); } catch { /* missing */ }
+  try {
+    times.push(statSync(dotGit).mtimeMs);
+  } catch {
+    /* missing */
+  }
   try {
     const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
     if (m) times.push(statSync(m[1].trim()).mtimeMs);
-  } catch { /* .git is a directory or missing */ }
+  } catch {
+    /* .git is a directory or missing */
+  }
   return times.length ? Math.max(...times) : 0;
 }
 
 function openPrHeads() {
-  const r = spawnSync('gh', ['pr', 'list', '--state', 'open', '--json', 'headRefName', '--limit', '200'], { encoding: 'utf8' });
-  if (r.status !== 0) return { heads: null, warn: `gh pr list failed (${(r.stderr || r.error || 'unknown').toString().trim()}); no remote branch will be deleted` };
-  try { return { heads: new Set(JSON.parse(r.stdout).map((p) => p.headRefName)) }; }
-  catch { return { heads: null, warn: 'gh pr list returned invalid JSON; no remote branch will be deleted' }; }
+  const r = spawnSync('gh', ['pr', 'list', '--state', 'open', '--json', 'headRefName', '--limit', '200'], {
+    encoding: 'utf8',
+  });
+  if (r.status !== 0)
+    return {
+      heads: null,
+      warn: `gh pr list failed (${(r.stderr || r.error || 'unknown').toString().trim()}); no remote branch will be deleted`,
+    };
+  try {
+    return { heads: new Set(JSON.parse(r.stdout).map((p) => p.headRefName)) };
+  } catch {
+    return { heads: null, warn: 'gh pr list returned invalid JSON; no remote branch will be deleted' };
+  }
 }
 
 function gather(opts, failures, warnings) {
@@ -172,16 +281,28 @@ function gather(opts, failures, warnings) {
   const cwd = top.out;
   if (opts.fetch) {
     const f = git(['fetch', '--prune', opts.remoteName], cwd);
-    if (!f.ok) { failures.push({ cmd: f.cmd, error: f.err }); warnings.push(`fetch failed, using the local view of ${opts.base}`); }
+    if (!f.ok) {
+      failures.push({ cmd: f.cmd, error: f.err });
+      warnings.push(`fetch failed, using the local view of ${opts.base}`);
+    }
   }
-  if (!git(['rev-parse', '--verify', '--quiet', `${opts.base}^{commit}`], cwd).ok) throw new Error(`base ref not found: ${opts.base}`);
+  if (!git(['rev-parse', '--verify', '--quiet', `${opts.base}^{commit}`], cwd).ok)
+    throw new Error(`base ref not found: ${opts.base}`);
   const wl = git(['worktree', 'list', '--porcelain'], cwd);
   if (!wl.ok) throw new Error(`${wl.cmd} failed: ${wl.err}`);
   const parsed = parseWorktreePorcelain(wl.out);
   const norm = (p) => resolve(p);
   const worktrees = parsed.map((w, i) => {
     const exists = existsSync(w.path);
-    const item = { ...w, isMain: i === 0, isCurrent: norm(w.path) === norm(cwd), exists, merged: false, dirty: false, mtimeMs: 0 };
+    const item = {
+      ...w,
+      isMain: i === 0,
+      isCurrent: norm(w.path) === norm(cwd),
+      exists,
+      merged: false,
+      dirty: false,
+      mtimeMs: 0,
+    };
     if (exists && !item.isMain && !item.isCurrent) {
       item.merged = !!w.head && git(['merge-base', '--is-ancestor', w.head, opts.base], cwd).ok;
       const st = git(['-C', w.path, 'status', '--porcelain'], cwd);
@@ -190,11 +311,21 @@ function gather(opts, failures, warnings) {
     }
     return item;
   });
-  const names = (args) => { const r = git(args, cwd); return r.ok && r.out ? r.out.split('\n') : []; };
-  const mergedLocal = new Set(names(['for-each-ref', '--format=%(refname:short)', `--merged=${opts.base}`, 'refs/heads']));
-  const local = names(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).map((name) => ({ name, merged: mergedLocal.has(name) }));
+  const names = (args) => {
+    const r = git(args, cwd);
+    return r.ok && r.out ? r.out.split('\n') : [];
+  };
+  const mergedLocal = new Set(
+    names(['for-each-ref', '--format=%(refname:short)', `--merged=${opts.base}`, 'refs/heads']),
+  );
+  const local = names(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).map((name) => ({
+    name,
+    merged: mergedLocal.has(name),
+  }));
   const prefix = `${opts.remoteName}/`;
-  const mergedRemote = new Set(names(['for-each-ref', '--format=%(refname:short)', `--merged=${opts.base}`, `refs/remotes/${opts.remoteName}`]));
+  const mergedRemote = new Set(
+    names(['for-each-ref', '--format=%(refname:short)', `--merged=${opts.base}`, `refs/remotes/${opts.remoteName}`]),
+  );
   const remote = names(['for-each-ref', '--format=%(refname:short)', `refs/remotes/${opts.remoteName}`])
     .filter((n) => n.startsWith(prefix) && n !== `${opts.remoteName}/HEAD`)
     .map((n) => ({ name: n.slice(prefix.length), merged: mergedRemote.has(n) }));
@@ -205,10 +336,17 @@ function gather(opts, failures, warnings) {
 
 function apply(plan, opts, cwd, failures) {
   const result = { worktreesRemoved: [], localDeleted: [], remoteDeleted: [] };
-  const run = (args) => { const r = git(args, cwd); if (!r.ok) failures.push({ cmd: r.cmd, error: r.err }); return r.ok; };
+  const run = (args) => {
+    const r = git(args, cwd);
+    if (!r.ok) failures.push({ cmd: r.cmd, error: r.err });
+    return r.ok;
+  };
   for (const w of plan.worktrees.remove) {
     if (w.unlockFirst) run(['worktree', 'unlock', w.path]);
-    if (w.missing) { result.worktreesRemoved.push(w.path); continue; } // dropped by prune below
+    if (w.missing) {
+      result.worktreesRemoved.push(w.path);
+      continue;
+    } // dropped by prune below
     if (run(['worktree', 'remove', w.path])) result.worktreesRemoved.push(w.path);
   }
   run(['worktree', 'prune']);
@@ -226,34 +364,79 @@ function apply(plan, opts, cwd, failures) {
 
 function printPlan(plan, opts) {
   const p = (s = '') => console.log(s);
-  const sect = (title, rows) => { p(`${title} (${rows.length})`); for (const r of rows) p(`  ${r}`); };
+  const sect = (title, rows) => {
+    p(`${title} (${rows.length})`);
+    for (const r of rows) p(`  ${r}`);
+  };
   p(`[cleanup-worktrees] base ${opts.base}, min age ${opts.minAgeHours} h, ${opts.apply ? 'APPLY' : 'dry run'}`);
-  sect('Worktrees to remove', plan.worktrees.remove.map((w) => `${w.path}${w.branch ? ` [${w.branch}]` : ''}${w.missing ? ' (folder missing)' : ''}${w.unlockFirst ? ' (stale lock)' : ''}`));
-  sect('Worktrees kept', plan.worktrees.keep.map((w) => `${w.path}${w.branch ? ` [${w.branch}]` : ''}: ${w.reason}`));
+  sect(
+    'Worktrees to remove',
+    plan.worktrees.remove.map(
+      (w) =>
+        `${w.path}${w.branch ? ` [${w.branch}]` : ''}${w.missing ? ' (folder missing)' : ''}${w.unlockFirst ? ' (stale lock)' : ''}`,
+    ),
+  );
+  sect(
+    'Worktrees kept',
+    plan.worktrees.keep.map((w) => `${w.path}${w.branch ? ` [${w.branch}]` : ''}: ${w.reason}`),
+  );
   sect('Local branches to delete', plan.localBranches.delete);
-  sect('Local branches kept', plan.localBranches.keep.map((b) => `${b.name}: ${b.reason}`));
+  sect(
+    'Local branches kept',
+    plan.localBranches.keep.map((b) => `${b.name}: ${b.reason}`),
+  );
   sect(`Remote branches to delete (${opts.remoteName})`, plan.remoteBranches.delete);
-  sect('Remote branches kept', plan.remoteBranches.keep.map((b) => `${b.name}: ${b.reason}`));
+  sect(
+    'Remote branches kept',
+    plan.remoteBranches.keep.map((b) => `${b.name}: ${b.reason}`),
+  );
   if (!opts.apply) p('\nNothing changed. Run with --apply to remove the worktrees and local branches.');
-  if (plan.remoteBranches.delete.length && !opts.remote) p('Remote branches are only listed: --apply --remote deletes them.');
+  if (plan.remoteBranches.delete.length && !opts.remote)
+    p('Remote branches are only listed: --apply --remote deletes them.');
 }
 
 function main() {
   let opts;
-  try { opts = parseArgs(process.argv.slice(2)); }
-  catch (e) { console.error(`[cleanup-worktrees] ${e.message}`); process.exit(2); }
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`[cleanup-worktrees] ${e.message}`);
+    process.exit(2);
+  }
   const failures = [];
   const warnings = [];
   let data;
-  try { data = gather(opts, failures, warnings); }
-  catch (e) { console.error(`[cleanup-worktrees] ERROR: ${e.message}`); process.exit(1); }
-  const plan = planCleanup({ worktrees: data.worktrees, local: data.local, remote: data.remote, base: opts.base, remoteName: opts.remoteName, openPrHeads: data.openPrHeads, minAgeMs: opts.minAgeHours * HOUR });
+  try {
+    data = gather(opts, failures, warnings);
+  } catch (e) {
+    console.error(`[cleanup-worktrees] ERROR: ${e.message}`);
+    process.exit(1);
+  }
+  const plan = planCleanup({
+    worktrees: data.worktrees,
+    local: data.local,
+    remote: data.remote,
+    base: opts.base,
+    remoteName: opts.remoteName,
+    openPrHeads: data.openPrHeads,
+    minAgeMs: opts.minAgeHours * HOUR,
+  });
   const result = opts.apply ? apply(plan, opts, data.cwd, failures) : null;
-  if (opts.json) console.log(JSON.stringify({ base: opts.base, applied: opts.apply, remote: opts.remote, plan, result, warnings, failures }, null, 2));
+  if (opts.json)
+    console.log(
+      JSON.stringify(
+        { base: opts.base, applied: opts.apply, remote: opts.remote, plan, result, warnings, failures },
+        null,
+        2,
+      ),
+    );
   else {
     for (const w of warnings) console.error(`[cleanup-worktrees] warning: ${w}`);
     printPlan(plan, opts);
-    if (result) console.log(`\nRemoved ${result.worktreesRemoved.length} worktrees, deleted ${result.localDeleted.length} local and ${result.remoteDeleted.length} remote branches.`);
+    if (result)
+      console.log(
+        `\nRemoved ${result.worktreesRemoved.length} worktrees, deleted ${result.localDeleted.length} local and ${result.remoteDeleted.length} remote branches.`,
+      );
     for (const f of failures) console.error(`[cleanup-worktrees] FAILED: ${f.cmd}: ${f.error}`);
   }
   process.exit(failures.length ? 1 : 0);

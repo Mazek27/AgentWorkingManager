@@ -1,10 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Criterion, UpdateCriterionInput } from '@awm/shared';
-import type { TaskDetail } from './taskDetail';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateTask } from '@/api/queries/invalidation';
 import { moveBefore } from '@/lib/tasks/reorder';
+import type { TaskDetail } from './taskDetail';
 
 export interface AddCriteriaVars {
   taskId: string;
@@ -17,7 +17,10 @@ export function useAddCriteria() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ taskId, texts }: AddCriteriaVars) =>
-      apiFetch<Criterion[]>(`/api/tasks/${encodeURIComponent(taskId)}/criteria`, { method: 'POST', ...jsonBody({ texts }) }),
+      apiFetch<Criterion[]>(`/api/tasks/${encodeURIComponent(taskId)}/criteria`, {
+        method: 'POST',
+        ...jsonBody({ texts }),
+      }),
     onSettled: (_data, _err, vars) => invalidateTask(qc, vars.projectId, vars.taskId),
   });
 }
@@ -72,7 +75,10 @@ export interface RemoveCriterionVars {
 
 /** `POST /api/criteria/:id/move`: puts the criterion in front of sibling `beforeId` (null = end). */
 export function moveCriterion(id: string, beforeId: string | null): Promise<Criterion> {
-  return apiFetch<Criterion>(`/api/criteria/${encodeURIComponent(id)}/move`, { method: 'POST', ...jsonBody({ beforeId }) });
+  return apiFetch<Criterion>(`/api/criteria/${encodeURIComponent(id)}/move`, {
+    method: 'POST',
+    ...jsonBody({ beforeId }),
+  });
 }
 
 export interface MoveCriterionVars {
@@ -92,7 +98,10 @@ export function useMoveCriterion() {
       await qc.cancelQueries({ queryKey: key });
       const previous = qc.getQueryData<TaskDetail>(key);
       if (previous) {
-        qc.setQueryData<TaskDetail>(key, { ...previous, criteria: moveBefore(previous.criteria, vars.id, vars.beforeId) });
+        qc.setQueryData<TaskDetail>(key, {
+          ...previous,
+          criteria: moveBefore(previous.criteria, vars.id, vars.beforeId),
+        });
       }
       return { previous };
     },
@@ -107,7 +116,8 @@ export function useMoveCriterion() {
 export function useRemoveCriterion() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: RemoveCriterionVars) => apiFetch<void>(`/api/criteria/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    mutationFn: ({ id }: RemoveCriterionVars) =>
+      apiFetch<void>(`/api/criteria/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => invalidateTask(qc, vars.projectId, vars.taskId),
   });
 }

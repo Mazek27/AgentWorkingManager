@@ -1,4 +1,4 @@
-import { MAX_CRITERIA_PER_TASK, type Estimate, type Priority } from '@awm/shared';
+import { type Estimate, MAX_CRITERIA_PER_TASK, type Priority } from '@awm/shared';
 import { FormField } from '@/components/common/FormField';
 import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';

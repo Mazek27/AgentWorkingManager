@@ -8,7 +8,15 @@ import { statusLabel } from '@/lib/tasks/status';
  * Link to a task. Default: the title. With `showKey`: the task key in mono xs muted (hover accent), falling back to the
  * title when the ref has no key; the full title stays in a tooltip.
  */
-export function TaskLink({ projectId, task, showKey = false }: { projectId: string; task: TaskRef; showKey?: boolean }) {
+export function TaskLink({
+  projectId,
+  task,
+  showKey = false,
+}: {
+  projectId: string;
+  task: TaskRef;
+  showKey?: boolean;
+}) {
   const to = taskPath(projectId, task.id);
   const status = <span className="sr-only"> ({statusLabel(task.status)})</span>;
   if (!showKey) {

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { ReviewReport } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ReviewFindingList } from './ReviewFindingList';
 
@@ -16,7 +16,15 @@ const report: Pick<ReviewReport, 'counts' | 'findings'> = {
     total: 5,
     items: [
       { kind: 'thin_todo', taskId: 't1', title: 'Fix login', detail: 'No description' },
-      { kind: 'duplicate_title', taskId: 't2', title: 'Add export', detail: 'Similar title', otherTaskId: 't3', otherTitle: 'Add exports', score: 0.91 },
+      {
+        kind: 'duplicate_title',
+        taskId: 't2',
+        title: 'Add export',
+        detail: 'Similar title',
+        otherTaskId: 't3',
+        otherTitle: 'Add exports',
+        score: 0.91,
+      },
       { kind: 'overdue_milestone', taskId: null, milestoneId: 'm1', title: 'v1.0', detail: '3 open tasks', ageDays: 4 },
     ],
   },

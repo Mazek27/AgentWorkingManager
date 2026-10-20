@@ -1,19 +1,19 @@
-import type { ReactNode } from 'react';
 import type { ProjectVisibility } from '@awm/shared';
+import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
-import type { LiveStatus } from '@/hooks/useLiveUpdates';
-import { isNavActive, projectIdFromPath } from '@/lib/nav/nav';
-import { Eyebrow } from '@/components/ui/Eyebrow';
-import { countLabel } from '@/lib/format/text';
-import type { SidebarViews } from '@/lib/nav/views';
+import { ProjectVisibilityBadge } from '@/components/projects/ProjectVisibilityBadge';
+import { Brand } from '@/components/shell/Brand';
 import { Counter } from '@/components/ui/Counter';
 import { Dot } from '@/components/ui/Dot';
+import { Eyebrow } from '@/components/ui/Eyebrow';
 import { Icon } from '@/components/ui/Icon';
 import { navItemVariants } from '@/components/ui/NavItem';
 import { Tip } from '@/components/ui/Tooltip';
+import type { LiveStatus } from '@/hooks/useLiveUpdates';
 import type { DotTone } from '@/lib/common/tones';
-import { ProjectVisibilityBadge } from '@/components/projects/ProjectVisibilityBadge';
-import { Brand } from '@/components/shell/Brand';
+import { countLabel } from '@/lib/format/text';
+import { isNavActive, projectIdFromPath } from '@/lib/nav/nav';
+import type { SidebarViews } from '@/lib/nav/views';
 import { cn } from '@/lib/utils';
 
 /** A project row of the sidebar: the name and whether it has open questions (purple dot). */
@@ -59,9 +59,23 @@ export const LIVE_STATUS_UI: Record<LiveStatus, { tone: DotTone; label: string }
 const ROW = 'gap-2.5 py-1.5';
 
 /** A row link of the sidebar (`aria-current` on the active one): content packs left, a `flex-1` spacer pushes counters right. */
-function NavLink({ to, active, className, children }: { to: string; active: boolean; className?: string; children: ReactNode }) {
+function NavLink({
+  to,
+  active,
+  className,
+  children,
+}: {
+  to: string;
+  active: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <Link to={to} className={navItemVariants({ active, className: cn(ROW, 'justify-start', className) })} aria-current={active ? 'page' : undefined}>
+    <Link
+      to={to}
+      className={navItemVariants({ active, className: cn(ROW, 'justify-start', className) })}
+      aria-current={active ? 'page' : undefined}
+    >
       {children}
     </Link>
   );
@@ -71,12 +85,34 @@ function NavLink({ to, active, className, children }: { to: string; active: bool
  * Left navigation (spec 2.1): brand, Inbox / Overview / Agents / Users, the projects group with purple dots for open
  * questions and "+ New project", the signed-in user (`account`) and the live-updates footer. Pure: every count arrives as a prop.
  */
-export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCount, idleCount = 0, status, controls, account, views, onNavigate, label = 'Main' }: SidebarProps) {
+export function Sidebar({
+  projects,
+  inboxCount,
+  unreadNotifications = 0,
+  liveCount,
+  idleCount = 0,
+  status,
+  controls,
+  account,
+  views,
+  onNavigate,
+  label = 'Main',
+}: SidebarProps) {
   const { pathname } = useLocation();
   const activeProjectId = projectIdFromPath(pathname);
   const live = LIVE_STATUS_UI[status];
   return (
-    <nav aria-label={label} className="flex h-full flex-col gap-6 px-3.5 py-5" onClick={onNavigate ? (e) => { if ((e.target as HTMLElement).closest('a')) onNavigate(); } : undefined}>
+    <nav
+      aria-label={label}
+      className="flex h-full flex-col gap-6 px-3.5 py-5"
+      onClick={
+        onNavigate
+          ? (e) => {
+              if ((e.target as HTMLElement).closest('a')) onNavigate();
+            }
+          : undefined
+      }
+    >
       <Tip content="Agent Working Manager">
         <Link to="/" className="px-1.5 text-fg">
           <Brand />
@@ -137,7 +173,10 @@ export function Sidebar({ projects, inboxCount, unreadNotifications = 0, liveCou
                 </Link>
               </Tip>
               {views && views.projectId === p.id && views.items.length > 0 && (
-                <ul className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-line pl-1.5" aria-label={`Saved views of ${p.name}`}>
+                <ul
+                  className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-line pl-1.5"
+                  aria-label={`Saved views of ${p.name}`}
+                >
                   {views.items.map((v) => (
                     <li key={v.id}>
                       <Link

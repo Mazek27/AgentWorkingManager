@@ -1,9 +1,9 @@
 import type { LabelWithCount } from '@awm/shared';
 import { useLabels } from '@/api/queries';
-import { countLabel } from '@/lib/format';
 import { EntityListSection } from '@/components/common/EntityListSection';
 import { LabelChip } from '@/components/labels/LabelChip';
 import { Tip } from '@/components/ui/Tooltip';
+import { countLabel } from '@/lib/format';
 import { LabelForm } from './LabelForm';
 
 /**

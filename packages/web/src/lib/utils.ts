@@ -1,4 +1,4 @@
-import { clsx, type ClassValue } from 'clsx';
+import { type ClassValue, clsx } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 
 /** tailwind-merge that knows the AWM radius tokens (`rounded-card|board|ctl|seg|key`, index.css @theme). */

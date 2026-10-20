@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { type TestServer, createProject, createTask, expect, login, startServer, test } from './fixtures';
+import { createProject, createTask, expect, login, startServer, type TestServer, test } from './fixtures';
 
 // Restarts its own server (not the worker-shared one), so the other spec files never see the outage.
 let server: TestServer;
@@ -57,7 +57,9 @@ async function routeLiveSocket(page: Page) {
   return { gate, fromServer, fromPage };
 }
 
-test('the board reconnects after a server restart, refetches what changed while it was away, and is live again', async ({ page }) => {
+test('the board reconnects after a server restart, refetches what changed while it was away, and is live again', async ({
+  page,
+}) => {
   test.setTimeout(60_000);
   const project = await createProject(server, 'Reconnect Project');
   const task = await createTask(server, project.id, 'Before restart');
@@ -96,7 +98,11 @@ test('the board reconnects after a server restart, refetches what changed while 
   expect(hellos().at(-1)!.instanceId).not.toBe(firstInstance);
   await expect(card).toContainText('Changed while disconnected');
   // The refetch rides the new socket as GET reads (CONTRACT "Reads over WebSocket"), the project's tasks among them.
-  const reads = () => live.fromPage.slice(sentBefore).filter((f) => f.type === 'req').map((f) => f.path ?? '');
+  const reads = () =>
+    live.fromPage
+      .slice(sentBefore)
+      .filter((f) => f.type === 'req')
+      .map((f) => f.path ?? '');
   await expect.poll(reads).toContainEqual(expect.stringContaining(`/api/projects/${project.id}/tasks`));
 
   // 5. The new socket is subscribed: a REST change after the reconnect is live again (an `event` frame, no reload).

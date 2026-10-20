@@ -1,6 +1,6 @@
+import type { MyNotificationSettings, NotificationSettings } from '@awm/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { MyNotificationSettings, NotificationSettings } from '@awm/shared';
 import { useDeleteProjectOverride, useMe, useNotificationSettings, useSaveProjectOverride } from '@/api/queries';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
@@ -49,7 +49,11 @@ function OverrideForm({ projectId, settings }: { projectId: string; settings: My
       />
       <MutationError error={save.error ?? remove.error} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" disabled={!dirty || pending} onClick={() => save.mutate({ projectId, override: { kinds: draft.kinds, muted } })}>
+        <Button
+          variant="primary"
+          disabled={!dirty || pending}
+          onClick={() => save.mutate({ projectId, override: { kinds: draft.kinds, muted } })}
+        >
           {save.isPending ? 'Saving…' : 'Save override'}
         </Button>
         {saved && (
@@ -86,7 +90,8 @@ export function NotificationsSection({ projectId }: { projectId: string }) {
       title="Notifications"
       intro={
         <>
-          Your own notification settings for this project; they are not shared with other users. Everything else follows your{' '}
+          Your own notification settings for this project; they are not shared with other users. Everything else follows
+          your{' '}
           <Link to="/settings/notifications" className="underline">
             global settings
           </Link>

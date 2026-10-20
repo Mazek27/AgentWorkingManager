@@ -23,7 +23,13 @@ describe('Badge', () => {
     expect(plain).not.toContain('font-semibold');
     expect(plain).not.toContain('font-mono');
 
-    expect(renderToStaticMarkup(<Badge tone="purple" semantic>needs input</Badge>)).toContain('font-semibold');
+    expect(
+      renderToStaticMarkup(
+        <Badge tone="purple" semantic>
+          needs input
+        </Badge>,
+      ),
+    ).toContain('font-semibold');
 
     const id = renderToStaticMarkup(<Badge mono>#142</Badge>);
     expect(id).toContain('font-mono');
@@ -60,7 +66,15 @@ describe('Badge', () => {
       expect(classesOf(renderToStaticMarkup(<Badge mono>#1</Badge>)).join(' ')).toBe(
         'inline-flex items-center whitespace-nowrap rounded-full px-2 py-px bg-chip text-fg-body font-mono text-[11px] leading-4',
       );
-      expect(classesOf(renderToStaticMarkup(<Badge tone="green" semantic>done</Badge>)).join(' ')).toBe(
+      expect(
+        classesOf(
+          renderToStaticMarkup(
+            <Badge tone="green" semantic>
+              done
+            </Badge>,
+          ),
+        ).join(' '),
+      ).toBe(
         'inline-flex items-center whitespace-nowrap rounded-full px-2 py-px text-xs bg-green-chip text-green-text font-semibold',
       );
       expect(badgeVariants({ tone: 'red' })).toBe(
@@ -71,7 +85,13 @@ describe('Badge', () => {
     });
 
     it('ring on neutral = transparent background + neutral data ring, text stays fg-body (Data family)', () => {
-      const cls = classesOf(renderToStaticMarkup(<Badge mono ring>#142</Badge>));
+      const cls = classesOf(
+        renderToStaticMarkup(
+          <Badge mono ring>
+            #142
+          </Badge>,
+        ),
+      );
       expect(cls).toContain('bg-transparent');
       expect(cls).not.toContain('bg-chip');
       expect(cls).toContain('text-fg-body');
@@ -80,31 +100,67 @@ describe('Badge', () => {
     });
 
     it('ring on amber / a model tone keeps the tint and adds the tone ring', () => {
-      const amber = classesOf(renderToStaticMarkup(<Badge tone="amber" ring>overrun</Badge>));
+      const amber = classesOf(
+        renderToStaticMarkup(
+          <Badge tone="amber" ring>
+            overrun
+          </Badge>,
+        ),
+      );
       expect(amber).toEqual(expect.arrayContaining(['bg-amber-chip', 'text-amber-text', BADGE_RING_CLASSES.amber]));
       expect(amber).not.toContain('bg-transparent');
-      const opus = classesOf(renderToStaticMarkup(<Badge tone="opus" ring mono>opus</Badge>));
+      const opus = classesOf(
+        renderToStaticMarkup(
+          <Badge tone="opus" ring mono>
+            opus
+          </Badge>,
+        ),
+      );
       expect(opus).toEqual(expect.arrayContaining(['bg-opus-chip', 'text-opus-text', BADGE_RING_CLASSES.opus]));
     });
 
     it('shape square drops rounded-full / px-2 / text-xs (Priority family)', () => {
       const cls = classesOf(renderToStaticMarkup(<Badge shape="square">P2</Badge>));
       expect(cls).toEqual(
-        expect.arrayContaining(['rounded-[4px]', 'px-[5px]', 'font-mono', 'text-[11px]', 'leading-4', 'font-semibold', 'bg-chip']),
+        expect.arrayContaining([
+          'rounded-[4px]',
+          'px-[5px]',
+          'font-mono',
+          'text-[11px]',
+          'leading-4',
+          'font-semibold',
+          'bg-chip',
+        ]),
       );
       for (const gone of ['rounded-full', 'px-2', 'text-xs']) expect(cls).not.toContain(gone);
       // P3 = square + ring on neutral.
-      const p3 = classesOf(renderToStaticMarkup(<Badge shape="square" ring>P3</Badge>));
+      const p3 = classesOf(
+        renderToStaticMarkup(
+          <Badge shape="square" ring>
+            P3
+          </Badge>,
+        ),
+      );
       expect(p3).toEqual(expect.arrayContaining(['rounded-[4px]', 'bg-transparent', BADGE_RING_CLASSES.neutral]));
     });
 
     it('solid replaces the tint (P0 = red solid) and is ignored for a tone without a solid entry', () => {
-      const p0 = classesOf(renderToStaticMarkup(<Badge tone="red" shape="square" solid>P0</Badge>));
+      const p0 = classesOf(
+        renderToStaticMarkup(
+          <Badge tone="red" shape="square" solid>
+            P0
+          </Badge>,
+        ),
+      );
       expect(p0).toEqual(expect.arrayContaining(['bg-red-solid', 'text-white']));
       expect(p0).not.toContain('bg-red-bg');
       expect(p0).not.toContain('text-red-text');
 
-      const opus = renderToStaticMarkup(<Badge tone="opus" solid>opus</Badge>);
+      const opus = renderToStaticMarkup(
+        <Badge tone="opus" solid>
+          opus
+        </Badge>,
+      );
       expect(classesOf(opus)).toEqual(classesOf(renderToStaticMarkup(<Badge tone="opus">opus</Badge>)));
     });
 
@@ -133,7 +189,9 @@ describe('Badge', () => {
           merged
         </Badge>,
       );
-      expect(html).toMatch(/^<span class="[^"]*"><span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-green"><\/span>merged<\/span>$/);
+      expect(html).toMatch(
+        /^<span class="[^"]*"><span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-green"><\/span>merged<\/span>$/,
+      );
       const cls = classesOf(html);
       expect(cls).toEqual(expect.arrayContaining(['gap-[5px]', 'px-2']));
       expect(cls).not.toContain('pl-1.5');
@@ -146,8 +204,16 @@ describe('Badge', () => {
           CI pending
         </Badge>,
       );
-      expect(html).toContain('class="size-1.5 shrink-0 rounded-full bg-amber outline-1 outline-offset-[1.5px] outline-amber"');
-      expect(renderToStaticMarkup(<Badge dot="idle" dotPending>x</Badge>)).toContain('outline-dot-idle');
+      expect(html).toContain(
+        'class="size-1.5 shrink-0 rounded-full bg-amber outline-1 outline-offset-[1.5px] outline-amber"',
+      );
+      expect(
+        renderToStaticMarkup(
+          <Badge dot="idle" dotPending>
+            x
+          </Badge>,
+        ),
+      ).toContain('outline-dot-idle');
       // dotPending alone (no dot) renders nothing extra.
       expect(renderToStaticMarkup(<Badge dotPending>x</Badge>)).toBe(renderToStaticMarkup(<Badge>x</Badge>));
     });
@@ -161,26 +227,51 @@ describe('Badge', () => {
         ),
       );
       expect(cls).toEqual(expect.arrayContaining(['bg-transparent', 'shadow-none', 'px-0.5', 'text-muted']));
-      for (const gone of ['bg-amber-chip', 'bg-amber', 'text-amber-text', 'text-white', 'px-2', BADGE_RING_CLASSES.amber]) {
+      for (const gone of [
+        'bg-amber-chip',
+        'bg-amber',
+        'text-amber-text',
+        'text-white',
+        'px-2',
+        BADGE_RING_CLASSES.amber,
+      ]) {
         expect(cls).not.toContain(gone);
       }
     });
 
     it('bare + amber tone gives amber text without a box', () => {
-      const cls = classesOf(renderToStaticMarkup(<Badge tone="amber" bare>M</Badge>));
+      const cls = classesOf(
+        renderToStaticMarkup(
+          <Badge tone="amber" bare>
+            M
+          </Badge>,
+        ),
+      );
       expect(cls).toEqual(expect.arrayContaining(['bg-transparent', 'shadow-none', 'px-0.5', 'text-amber-text']));
       expect(cls).not.toContain('text-muted');
       expect(cls).not.toContain('bg-amber-chip');
     });
 
     it('bare keeps px-0.5 with an icon (wins over the icon lead padding)', () => {
-      const cls = classesOf(renderToStaticMarkup(<Badge bare icon={<i />}>M</Badge>));
+      const cls = classesOf(
+        renderToStaticMarkup(
+          <Badge bare icon={<i />}>
+            M
+          </Badge>,
+        ),
+      );
       expect(cls).toContain('px-0.5');
       expect(cls).not.toContain('pl-1.5');
     });
 
     it('className still wins over the new variants', () => {
-      const cls = classesOf(renderToStaticMarkup(<Badge shape="square" className="px-2.5">P1</Badge>));
+      const cls = classesOf(
+        renderToStaticMarkup(
+          <Badge shape="square" className="px-2.5">
+            P1
+          </Badge>,
+        ),
+      );
       expect(cls).toContain('px-2.5');
       expect(cls).not.toContain('px-[5px]');
     });

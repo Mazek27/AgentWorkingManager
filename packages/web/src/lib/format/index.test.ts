@@ -3,7 +3,15 @@ import * as format from './index';
 
 describe('lib/format barrel', () => {
   it('re-exports the time, duration and text formatters', () => {
-    for (const name of ['timeAgo', 'shortAgo', 'compactAgo', 'formatClock', 'formatDuration', 'splitLines', 'countLabel']) {
+    for (const name of [
+      'timeAgo',
+      'shortAgo',
+      'compactAgo',
+      'formatClock',
+      'formatDuration',
+      'splitLines',
+      'countLabel',
+    ]) {
       expect(typeof (format as Record<string, unknown>)[name]).toBe('function');
     }
   });

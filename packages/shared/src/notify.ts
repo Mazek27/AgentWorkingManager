@@ -54,7 +54,8 @@ interface Rule {
   routerOnly?: boolean;
 }
 
-const taskLine = (h: ActivityHint) => (h.subtaskTitle ? `${h.title ?? 'Task'} / ${h.subtaskTitle}` : (h.title ?? 'Task'));
+const taskLine = (h: ActivityHint) =>
+  h.subtaskTitle ? `${h.title ?? 'Task'} / ${h.subtaskTitle}` : (h.title ?? 'Task');
 
 const STATUS_WORDS: Partial<Record<Status, string>> = { todo: 'To do', in_progress: 'In progress' };
 
@@ -301,16 +302,52 @@ export interface NotifyKindMeta {
 
 /** Label and router defaults per kind (what a user without settings gets). */
 export const NOTIFY_KIND_META: Record<NotifyKind, NotifyKindMeta> = {
-  needsInput: { label: NOTIFY_KIND_LABELS.needsInput, taskScoped: true, defaultScope: 'all', defaultChannels: ['inApp', 'push'] },
-  blocked: { label: NOTIFY_KIND_LABELS.blocked, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp', 'push'] },
+  needsInput: {
+    label: NOTIFY_KIND_LABELS.needsInput,
+    taskScoped: true,
+    defaultScope: 'all',
+    defaultChannels: ['inApp', 'push'],
+  },
+  blocked: {
+    label: NOTIFY_KIND_LABELS.blocked,
+    taskScoped: true,
+    defaultScope: 'watched',
+    defaultChannels: ['inApp', 'push'],
+  },
   done: { label: NOTIFY_KIND_LABELS.done, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
-  inReview: { label: NOTIFY_KIND_LABELS.inReview, taskScoped: true, defaultScope: 'all', defaultChannels: ['inApp', 'push'] },
-  statusChanged: { label: NOTIFY_KIND_LABELS.statusChanged, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
+  inReview: {
+    label: NOTIFY_KIND_LABELS.inReview,
+    taskScoped: true,
+    defaultScope: 'all',
+    defaultChannels: ['inApp', 'push'],
+  },
+  statusChanged: {
+    label: NOTIFY_KIND_LABELS.statusChanged,
+    taskScoped: true,
+    defaultScope: 'watched',
+    defaultChannels: ['inApp'],
+  },
   due: { label: NOTIFY_KIND_LABELS.due, taskScoped: true, defaultScope: 'all', defaultChannels: ['inApp', 'push'] },
-  orphaned: { label: NOTIFY_KIND_LABELS.orphaned, taskScoped: true, defaultScope: 'watched', defaultChannels: ['inApp'] },
-  agentRegistered: { label: NOTIFY_KIND_LABELS.agentRegistered, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
+  orphaned: {
+    label: NOTIFY_KIND_LABELS.orphaned,
+    taskScoped: true,
+    defaultScope: 'watched',
+    defaultChannels: ['inApp'],
+  },
+  agentRegistered: {
+    label: NOTIFY_KIND_LABELS.agentRegistered,
+    taskScoped: false,
+    defaultScope: 'all',
+    defaultChannels: [],
+  },
   agentStale: { label: NOTIFY_KIND_LABELS.agentStale, taskScoped: false, defaultScope: 'all', defaultChannels: [] },
-  mentioned: { label: NOTIFY_KIND_LABELS.mentioned, taskScoped: false, defaultScope: 'all', defaultChannels: ['inApp', 'push'], directOnly: true },
+  mentioned: {
+    label: NOTIFY_KIND_LABELS.mentioned,
+    taskScoped: false,
+    defaultScope: 'all',
+    defaultChannels: ['inApp', 'push'],
+    directOnly: true,
+  },
   // Not produced from activity rows: the digest resolves it (`kind: 'projectDigest'`) to find its email recipients.
   projectDigest: {
     label: NOTIFY_KIND_LABELS.projectDigest,
@@ -331,7 +368,10 @@ const uniq = <T>(list: T[]): T[] => [...new Set(list)];
 
 /** One kind's setting: the channels it notifies on and, for task-scoped kinds, which tasks (missing = the default). */
 export const NotificationKindSettingSchema = z.object({
-  channels: z.array(NotificationChannelSchema).max(NOTIFICATION_CHANNELS.length * 2).transform(uniq),
+  channels: z
+    .array(NotificationChannelSchema)
+    .max(NOTIFICATION_CHANNELS.length * 2)
+    .transform(uniq),
   scope: NotificationScopeSchema.optional(),
 });
 export type NotificationKindSetting = z.infer<typeof NotificationKindSettingSchema>;
@@ -385,7 +425,8 @@ export function defaultNotificationSettings(): NotificationSettings {
   return { kinds };
 }
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
  * Reads a stored settings document (`user_notification_settings.settings`: a JSON string or the parsed value)
@@ -411,7 +452,8 @@ export function parseStoredNotificationSettings(raw: unknown): ProjectNotificati
       if (!kind.success || !isPlainObject(value) || !Array.isArray(value.channels)) continue;
       const channels = uniq(
         value.channels.filter(
-          (c): c is NotificationChannel => NotificationChannelSchema.safeParse(c).success && kindAllowsChannel(kind.data, c as NotificationChannel),
+          (c): c is NotificationChannel =>
+            NotificationChannelSchema.safeParse(c).success && kindAllowsChannel(kind.data, c as NotificationChannel),
         ),
       );
       const scope = NotificationScopeSchema.safeParse(value.scope);
@@ -553,7 +595,8 @@ export interface NotificationLookup {
 }
 
 const STATUS_VALUES: readonly string[] = ['todo', 'in_progress', 'in_review', 'done', 'blocked'] satisfies Status[];
-const asStatus = (v: unknown): Status | undefined => (typeof v === 'string' && STATUS_VALUES.includes(v) ? (v as Status) : undefined);
+const asStatus = (v: unknown): Status | undefined =>
+  typeof v === 'string' && STATUS_VALUES.includes(v) ? (v as Status) : undefined;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -593,8 +636,21 @@ export function notificationFromActivity(
   if (row.type === 'agent.registered' && lookup.isNew !== undefined) h.isNew = lookup.isNew;
   const rule = findRule(h, true);
   if (!rule) return null;
-  const spec = specFor(rule, h, row.projectId, row.taskId ?? undefined, lookup.projectName, dueText(row.type, row.payload));
-  const draft: NotificationDraft = { kind: spec.kind, title: spec.title, body: spec.body, tag: spec.tag, url: spec.url };
+  const spec = specFor(
+    rule,
+    h,
+    row.projectId,
+    row.taskId ?? undefined,
+    lookup.projectName,
+    dueText(row.type, row.payload),
+  );
+  const draft: NotificationDraft = {
+    kind: spec.kind,
+    title: spec.title,
+    body: spec.body,
+    tag: spec.tag,
+    url: spec.url,
+  };
   if (to) draft.status = to;
   const toUserId = row.payload.toUserId;
   if (row.type === 'question.asked' && typeof toUserId === 'string' && toUserId) draft.directUserIds = [toUserId];
@@ -624,9 +680,7 @@ export const PushConfigSchema = z.object({
 });
 export type PushConfig = z.infer<typeof PushConfigSchema>;
 
-const PushEndpoint = z
-  .url({ protocol: /^https$/ })
-  .max(PUSH_ENDPOINT_MAX);
+const PushEndpoint = z.url({ protocol: /^https$/ }).max(PUSH_ENDPOINT_MAX);
 
 /** `POST /api/push/subscriptions`: a browser `PushSubscription.toJSON()` plus the kinds to send (upsert by endpoint). */
 export const PushSubscribeInput = z.object({

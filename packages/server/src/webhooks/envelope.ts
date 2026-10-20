@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
-import { RESTORE_AFFECTED_TASKS_MAX, StatusSchema, WEBHOOK_LIMITS } from '@awm/shared';
 import type { Activity, Project, WebhookEnvelope } from '@awm/shared';
+import { RESTORE_AFFECTED_TASKS_MAX, StatusSchema, WEBHOOK_LIMITS } from '@awm/shared';
+import { eq } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { subtasks, tasks } from '../db/schema.js';
 import { withoutUndoData } from '../services/activity.js';
@@ -29,7 +29,15 @@ function capSize(env: WebhookEnvelope): WebhookEnvelope {
 }
 
 /** Keys of a `project.restored` row a webhook gets (ProjectRestoredWebhookData): never `backupPath` (a local server path). */
-const RESTORED_WEBHOOK_KEYS = ['at', 'changes', 'tasks', 'subtasks', 'counts', 'affectedTasks', 'affectedTasksTotal'] as const;
+const RESTORED_WEBHOOK_KEYS = [
+  'at',
+  'changes',
+  'tasks',
+  'subtasks',
+  'counts',
+  'affectedTasks',
+  'affectedTasksTotal',
+] as const;
 
 /**
  * `data` of an activity row's envelope: the payload without undo data; a `project.restored` row is cut to its summary
@@ -52,7 +60,12 @@ const titleFrom = (payload: Record<string, unknown>) => (typeof payload.title ==
  * activity's own transaction. A deleted task or subtask (in the trash, or purged by now) keeps its id with its
  * title (the payload title once purged, if any) and `status: null`; a subtask of a trashed task counts as deleted.
  */
-export function buildEnvelope(db: Db, row: Activity, project: Pick<Project, 'id' | 'name'>, publicUrl: string | null): WebhookEnvelope {
+export function buildEnvelope(
+  db: Db,
+  row: Activity,
+  project: Pick<Project, 'id' | 'name'>,
+  publicUrl: string | null,
+): WebhookEnvelope {
   let task: WebhookEnvelope['task'] = null;
   let subtask: WebhookEnvelope['subtask'] = null;
   let taskDeleted = false;
@@ -95,7 +108,11 @@ export function buildEnvelope(db: Db, row: Activity, project: Pick<Project, 'id'
 }
 
 /** Envelope of a "Send test" delivery (`event: 'ping'`). */
-export function pingEnvelope(project: Pick<Project, 'id' | 'name'>, publicUrl: string | null, at: string): WebhookEnvelope {
+export function pingEnvelope(
+  project: Pick<Project, 'id' | 'name'>,
+  publicUrl: string | null,
+  at: string,
+): WebhookEnvelope {
   return {
     version: 1,
     event: 'ping',
@@ -164,7 +181,11 @@ export function notificationEnvelope(
   let task: WebhookEnvelope['task'] = null;
   let subtask: WebhookEnvelope['subtask'] = null;
   if (event.taskId) {
-    const t = db.select({ title: tasks.title, status: tasks.status, deletedAt: tasks.deletedAt }).from(tasks).where(eq(tasks.id, event.taskId)).get();
+    const t = db
+      .select({ title: tasks.title, status: tasks.status, deletedAt: tasks.deletedAt })
+      .from(tasks)
+      .where(eq(tasks.id, event.taskId))
+      .get();
     if (t) task = { id: event.taskId, title: t.title, status: t.deletedAt ? null : StatusSchema.parse(t.status) };
   }
   if (event.subtaskId) {
@@ -173,7 +194,8 @@ export function notificationEnvelope(
       .from(subtasks)
       .where(eq(subtasks.id, event.subtaskId))
       .get();
-    if (st) subtask = { id: event.subtaskId, title: st.title, status: st.deletedAt ? null : StatusSchema.parse(st.status) };
+    if (st)
+      subtask = { id: event.subtaskId, title: st.title, status: st.deletedAt ? null : StatusSchema.parse(st.status) };
   }
   return capSize({
     version: 1,

@@ -19,7 +19,13 @@ const iso = (ms: number) => new Date(ms).toISOString();
  * Takes `name` for `holder` until `nowMs + ttlMs` in one statement: inserts it when absent, renews it when `holder`
  * already has it, takes it over when it expired. Returns whether `holder` holds the lease now.
  */
-export function acquireLease(sqlite: Database.Database, name: string, holder: string, ttlMs: number, nowMs = Date.now()): boolean {
+export function acquireLease(
+  sqlite: Database.Database,
+  name: string,
+  holder: string,
+  ttlMs: number,
+  nowMs = Date.now(),
+): boolean {
   const result = sqlite
     .prepare(
       `INSERT INTO leases (name, holder, expires_at) VALUES (?, ?, ?)
@@ -41,7 +47,13 @@ export function releaseLease(sqlite: Database.Database, name: string, holder: st
  * absent, and pulls a due time later than that in (the interval was shortened). A restart or a leader change therefore
  * keeps the stored due time instead of starting a new interval.
  */
-export function seedDue(sqlite: Database.Database, name: string, holder: string, everyMs: number, nowMs = Date.now()): void {
+export function seedDue(
+  sqlite: Database.Database,
+  name: string,
+  holder: string,
+  everyMs: number,
+  nowMs = Date.now(),
+): void {
   const next = iso(nowMs + everyMs);
   sqlite.prepare('INSERT OR IGNORE INTO leases (name, holder, expires_at) VALUES (?, ?, ?)').run(name, holder, next);
   sqlite.prepare('UPDATE leases SET expires_at = ? WHERE name = ? AND expires_at > ?').run(next, name, next);
@@ -51,7 +63,13 @@ export function seedDue(sqlite: Database.Database, name: string, holder: string,
  * `seedDue`, then, when the due time has passed (`expires_at <= nowMs`), moves it to `nowMs + everyMs` for `holder` and
  * returns true. One IMMEDIATE transaction, so exactly one of several processes wins a due run.
  */
-export function claimDue(sqlite: Database.Database, name: string, holder: string, everyMs: number, nowMs = Date.now()): boolean {
+export function claimDue(
+  sqlite: Database.Database,
+  name: string,
+  holder: string,
+  everyMs: number,
+  nowMs = Date.now(),
+): boolean {
   return sqlite
     .transaction(() => {
       seedDue(sqlite, name, holder, everyMs, nowMs);
@@ -77,7 +95,13 @@ export function seedDueAt(sqlite: Database.Database, name: string, holder: strin
  * Cron variant of `claimDue`: `seedDueAt`, then, when the due time has passed, moves it to `nextIso` (the next run after
  * now, so a long downtime runs once) for `holder` and returns true. One IMMEDIATE transaction.
  */
-export function claimDueAt(sqlite: Database.Database, name: string, holder: string, nextIso: string, nowMs = Date.now()): boolean {
+export function claimDueAt(
+  sqlite: Database.Database,
+  name: string,
+  holder: string,
+  nextIso: string,
+  nowMs = Date.now(),
+): boolean {
   return sqlite
     .transaction(() => {
       seedDueAt(sqlite, name, holder, nextIso);

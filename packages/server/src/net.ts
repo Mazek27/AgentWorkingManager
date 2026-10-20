@@ -87,7 +87,8 @@ function ipv6Bytes(a: string): Uint8Array | null {
   return out;
 }
 
-const isMappedV4 = (b: Uint8Array) => b.length === 16 && b.subarray(0, 10).every((x) => x === 0) && b[10] === 0xff && b[11] === 0xff;
+const isMappedV4 = (b: Uint8Array) =>
+  b.length === 16 && b.subarray(0, 10).every((x) => x === 0) && b[10] === 0xff && b[11] === 0xff;
 
 function formatBytes(b: Uint8Array): string {
   if (b.length === 4) return Array.from(b).join('.');

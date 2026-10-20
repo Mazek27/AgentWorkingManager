@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { OverviewTask } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ReviewTaskRow } from './ReviewTaskRow';
 
@@ -17,7 +17,9 @@ const task = {
 
 describe('ReviewTaskRow', () => {
   it('agent name, "in review" age, title, mono key and subtask progress', () => {
-    const html = renderStatic(<ReviewTaskRow task={task} href="/inbox?tab=review&task=t1" selected={false} now={NOW} agentState="live" />);
+    const html = renderStatic(
+      <ReviewTaskRow task={task} href="/inbox?tab=review&task=t1" selected={false} now={NOW} agentState="live" />,
+    );
     expect(html.indexOf('aria-label="Live"')).toBeLessThan(html.indexOf('worktree-ui'));
     expect(html).toContain('in review');
     expect(html).toContain('Import labels');

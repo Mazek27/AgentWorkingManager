@@ -9,9 +9,26 @@
 import type { ImportOptions, ImportPreset, ImportResult, Priority, Status, SubtaskStatus } from '@awm/shared';
 import { InvalidInputError } from '../../errors.js';
 import { parseCsv, splitList, unguardCell } from '../csv.js';
-import { draftSubtask, draftTask, emptyDraft, fail, warn, type DraftSubtask, type DraftTask, type ImportDraft } from './draft.js';
-import { detectPreset, presetSpec, type ColumnSpec } from './presets.js';
-import { mapPriority, mapStatus, normaliseValue, parseBool, parseDateOnly, parseEstimate, parseTimestamp } from './value-maps.js';
+import {
+  type DraftSubtask,
+  type DraftTask,
+  draftSubtask,
+  draftTask,
+  emptyDraft,
+  fail,
+  type ImportDraft,
+  warn,
+} from './draft.js';
+import { type ColumnSpec, detectPreset, presetSpec } from './presets.js';
+import {
+  mapPriority,
+  mapStatus,
+  normaliseValue,
+  parseBool,
+  parseDateOnly,
+  parseEstimate,
+  parseTimestamp,
+} from './value-maps.js';
 
 /** A parsed CSV file: the draft plus the preview extras the service copies into `ImportResult`. */
 export type CsvImportDraft = ImportDraft & {
@@ -29,7 +46,13 @@ const SAMPLE_CHARS = 100;
 const MULTI_FIELDS = new Set<string>(['labels', 'blocked_by', 'subtasks', 'files', 'commits', 'prs', 'criteria']);
 const FIELD_PREFIX = 'field:';
 
-const SUBTASK_MARKS: Record<string, SubtaskStatus> = { ' ': 'todo', '~': 'in_progress', x: 'done', X: 'done', '!': 'blocked' };
+const SUBTASK_MARKS: Record<string, SubtaskStatus> = {
+  ' ': 'todo',
+  '~': 'in_progress',
+  x: 'done',
+  X: 'done',
+  '!': 'blocked',
+};
 
 /** `subtasks` cell: one subtask per line, `[ ] title` / `[~]` / `[x]` / `[!]`; a plain line is a todo subtask. */
 function parseSubtaskLines(cell: string): DraftSubtask[] {
@@ -80,7 +103,11 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     const override = options.columns?.[i];
     const byHeader = hasHeader && headerRow[i] !== undefined ? presetSpec(preset, headerRow[i]!) : undefined;
     if (override !== undefined) {
-      specs.push(override === null ? null : { field: override, ...(byHeader?.field === override && byHeader.hint ? { hint: byHeader.hint } : {}) });
+      specs.push(
+        override === null
+          ? null
+          : { field: override, ...(byHeader?.field === override && byHeader.hint ? { hint: byHeader.hint } : {}) },
+      );
     } else if (byHeader && (byHeader.hint || MULTI_FIELDS.has(byHeader.field) || !taken.has(byHeader.field))) {
       if (!byHeader.hint) taken.add(byHeader.field);
       specs.push(byHeader);
@@ -106,7 +133,12 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
   };
 
   if (!specs.some((s) => s?.field === 'title')) {
-    fail(draft, hasHeader ? 'No column is mapped to the title: map one' : 'The file has no header row: map the columns (the title at least)');
+    fail(
+      draft,
+      hasHeader
+        ? 'No column is mapped to the title: map one'
+        : 'The file has no header row: map the columns (the title at least)',
+    );
     return draft;
   }
   if (dataRows.length === 0) {
@@ -116,7 +148,13 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
 
   const statusCounts = new Map<string, { value: string; count: number }>();
   const text = (v: string): string => (isAwm ? unguardCell(v) : v);
-  const splitCell = (v: string): string[] => (isAwm ? splitList(v) : v.split(/[,;]/).map((s) => s.trim()).filter((s) => s !== ''));
+  const splitCell = (v: string): string[] =>
+    isAwm
+      ? splitList(v)
+      : v
+          .split(/[,;]/)
+          .map((s) => s.trim())
+          .filter((s) => s !== '');
 
   dataRows.forEach((cells, r) => {
     const row = rowBase + r;
@@ -124,7 +162,6 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     const multi = new Map<string, string[]>();
     const fieldCells = new Map<string, string>();
     let seconds = false;
-
 
     specs.forEach((spec, i) => {
       if (!spec) return;
@@ -204,7 +241,8 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
     const estimateRaw = single.get('estimate');
     if (estimateRaw !== undefined) {
       const e = parseEstimate(estimateRaw, { seconds });
-      if (e === undefined) fail(draft, `Invalid estimate "${estimateRaw.trim()}" (use S, M, L, XL, minutes, 30m, 2h or 1d)`, row);
+      if (e === undefined)
+        fail(draft, `Invalid estimate "${estimateRaw.trim()}" (use S, M, L, XL, minutes, 30m, 2h or 1d)`, row);
       else task.estimate = e;
     }
 
@@ -264,4 +302,3 @@ export function parseCsvImport(content: string, options: ImportOptions): CsvImpo
   }));
   return draft;
 }
-

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
 import { Label, type LabelVariant } from '@/components/ui/Label';
+import { cn } from '@/lib/utils';
 
 /**
  * Label + control + hint / error. `labelVariant="default"`: the muted 12px label above the control (`mb-1`), hint

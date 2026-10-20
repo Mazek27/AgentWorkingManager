@@ -14,7 +14,9 @@ describe('Markdown', () => {
     const html = render('- one\n- two\n\n- [x] done\n- [ ] open\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n~~gone~~');
     expect(html).toContain('<ul');
     expect(html).toContain('<li');
-    expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*checked=""[^>]*disabled=""|<input[^>]*disabled=""[^>]*checked=""/);
+    expect(html).toMatch(
+      /<input[^>]*type="checkbox"[^>]*checked=""[^>]*disabled=""|<input[^>]*disabled=""[^>]*checked=""/,
+    );
     expect(html).toContain('<table');
     expect(html).toContain('<del>gone</del>');
   });

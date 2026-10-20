@@ -1,5 +1,13 @@
+import type {
+  CreateMilestoneInput,
+  Milestone,
+  MilestoneForecast,
+  MilestonesPage,
+  MilestoneWithCounts,
+  TaskCardPage,
+  UpdateMilestoneInput,
+} from '@awm/shared';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateMilestoneInput, Milestone, MilestoneForecast, MilestonesPage, MilestoneWithCounts, TaskCardPage, UpdateMilestoneInput } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -54,7 +62,7 @@ export function useMilestoneForecast(projectId: string, milestoneId: string, ena
 export function useMilestones(projectId: string) {
   return useQuery({
     queryKey: keys.milestones(projectId),
-    queryFn: () => apiFetch<MilestoneWithCounts[]>('/api/projects/' + encodeURIComponent(projectId) + '/milestones'),
+    queryFn: () => apiFetch<MilestoneWithCounts[]>(`/api/projects/${encodeURIComponent(projectId)}/milestones`),
   });
 }
 
@@ -63,7 +71,7 @@ export function useCreateMilestone(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateMilestoneInput) =>
-      apiFetch<Milestone>('/api/projects/' + encodeURIComponent(projectId) + '/milestones', {
+      apiFetch<Milestone>(`/api/projects/${encodeURIComponent(projectId)}/milestones`, {
         method: 'POST',
         ...jsonBody(input),
       }),
@@ -76,7 +84,7 @@ export function useUpdateMilestone() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; projectId: string; patch: UpdateMilestoneInput }) =>
-      apiFetch<Milestone>('/api/milestones/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+      apiFetch<Milestone>(`/api/milestones/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(patch) }),
     onSettled: (_data, _err, vars) => invalidateMilestones(qc, vars.projectId),
   });
 }
@@ -86,7 +94,7 @@ export function useDeleteMilestone() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id }: { id: string; projectId: string }) =>
-      apiFetch<void>('/api/milestones/' + encodeURIComponent(id), { method: 'DELETE' }),
+      apiFetch<void>(`/api/milestones/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => {
       invalidateMilestones(qc, vars.projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId: vars.projectId });

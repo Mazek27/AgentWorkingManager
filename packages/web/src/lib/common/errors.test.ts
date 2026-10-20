@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
-import { QUESTION_CONFLICT_TEXT, errorLines, errorMessage, isApiError, isConflict, isUnavailable, zodIssues } from './errors';
+import {
+  errorLines,
+  errorMessage,
+  isApiError,
+  isConflict,
+  isUnavailable,
+  QUESTION_CONFLICT_TEXT,
+  zodIssues,
+} from './errors';
 
 const zod400 = new ApiError(400, 'Invalid body', [
   { path: ['url'], message: 'Invalid URL' },
@@ -25,7 +33,9 @@ describe('errorMessage', () => {
   it('uses the override texts for 409 / 503, else the message', () => {
     expect(errorMessage(new ApiError(409, 'Stale'), { conflict: QUESTION_CONFLICT_TEXT })).toBe(QUESTION_CONFLICT_TEXT);
     expect(errorMessage(new ApiError(409, 'Stale'))).toBe('Stale');
-    expect(errorMessage(new ApiError(503, 'Down'), { unavailable: 'GitHub is not configured.' })).toBe('GitHub is not configured.');
+    expect(errorMessage(new ApiError(503, 'Down'), { unavailable: 'GitHub is not configured.' })).toBe(
+      'GitHub is not configured.',
+    );
     expect(errorMessage(new Error('Boom'), { conflict: 'x' })).toBe('Boom');
     expect(errorMessage('plain')).toBe('plain');
     expect(errorMessage(null)).toBe('');

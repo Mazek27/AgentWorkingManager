@@ -1,5 +1,5 @@
-import { Hono } from 'hono';
 import { ImportGithubIssuesInput, ListGithubIssuesQuery, RefreshPrsInput } from '@awm/shared';
+import { Hono } from 'hono';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
 import { parseBody, parseQuery } from '../validate.js';
@@ -44,7 +44,9 @@ export function githubRoutes(s: Services) {
   });
 
   /** Local only (no GitHub call), so it works while the integration is disabled. */
-  app.delete('/tasks/:id/external-ref', (c) => c.json(s.github.unlink(s.tasks.resolveRef(c.req.param('id')), actorFrom(c, s))));
+  app.delete('/tasks/:id/external-ref', (c) =>
+    c.json(s.github.unlink(s.tasks.resolveRef(c.req.param('id')), actorFrom(c, s))),
+  );
 
   return app;
 }

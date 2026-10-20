@@ -1,11 +1,11 @@
+import { type Agent, MESSAGE_TEXT_MAX } from '@awm/shared';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { useMemo } from 'react';
-import { MESSAGE_TEXT_MAX, type Agent } from '@awm/shared';
-import { recipientLabel, recipientOrder } from '@/lib/notes/notes';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { recipientLabel, recipientOrder } from '@/lib/notes/notes';
 
 /** Characters left at which the counter appears. */
 const COUNTER_FROM = 200;
@@ -27,7 +27,17 @@ export interface MessageComposerProps {
  * Compact composer of the Messages card: a small recipient select, then one row with a single-line input
  * ("Write to the agents...", Enter sends) and the primary Send button, plus the characters-left counter.
  */
-export function MessageComposer({ agents, now, text, onTextChange, to, onToChange, onSend, pending = false, error }: MessageComposerProps) {
+export function MessageComposer({
+  agents,
+  now,
+  text,
+  onTextChange,
+  to,
+  onToChange,
+  onSend,
+  pending = false,
+  error,
+}: MessageComposerProps) {
   const recipients = useMemo(() => recipientOrder(agents, now), [agents, now]);
   const left = MESSAGE_TEXT_MAX - text.length;
   const disabled = !text.trim() || pending;
@@ -50,7 +60,10 @@ export function MessageComposer({ agents, now, text, onTextChange, to, onToChang
         size="xs"
         value={to}
         onValueChange={onToChange}
-        options={[{ value: '', label: 'Everyone' }, ...recipients.map((a) => ({ value: a.id, label: recipientLabel(a, now) }))]}
+        options={[
+          { value: '', label: 'Everyone' },
+          ...recipients.map((a) => ({ value: a.id, label: recipientLabel(a, now) })),
+        ]}
       />
       <div className="flex items-center gap-2">
         <Input

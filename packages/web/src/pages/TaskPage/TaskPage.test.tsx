@@ -21,7 +21,6 @@ const agent: Agent = {
   stopReason: null,
 };
 
-
 const project = {
   id: 'p1',
   name: 'AgentWorkingManager',
@@ -34,7 +33,6 @@ const project = {
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
 } as unknown as Project;
-
 
 const task = {
   id: 'tAbCdEf123456',
@@ -157,7 +155,6 @@ const task = {
   ],
 } as unknown as TaskDetail;
 
-
 function render(t: TaskDetail) {
   return renderStatic(<TaskPage />, {
     route: `/projects/p1/tasks/${t.id}?focus=question`,
@@ -173,7 +170,6 @@ function render(t: TaskDetail) {
     ],
   });
 }
-
 
 describe('TaskPage (static)', () => {
   it('renders breadcrumb, title, question card, sections, property card, activity and footer', () => {
@@ -261,14 +257,18 @@ describe('TaskPage (static)', () => {
     expect(html).not.toContain('<form aria-label="Edit task"');
     expect(html).toContain('When importing issues, pick a task template from the issue labels.');
     // The button sits in the top row, next to the breadcrumb and before the title.
-    expect(html.indexOf('data-tip="Edit title and description"')).toBeGreaterThan(html.indexOf('aria-label="Breadcrumb"'));
+    expect(html.indexOf('data-tip="Edit title and description"')).toBeGreaterThan(
+      html.indexOf('aria-label="Breadcrumb"'),
+    );
     expect(html.indexOf('data-tip="Edit title and description"')).toBeLessThan(html.indexOf('<h1'));
   });
 
   it('offers Duplicate next to Edit, not in the trash', () => {
     const html = render(task);
     expect(html).toContain(' Duplicate</button>');
-    expect(html).toContain('data-tip="Create a todo copy of this task with its subtasks and acceptance criteria (no notes, links or assignee)"');
+    expect(html).toContain(
+      'data-tip="Create a todo copy of this task with its subtasks and acceptance criteria (no notes, links or assignee)"',
+    );
     expect(render({ ...task, deletedAt: '2026-10-08T11:00:00.000Z' } as TaskDetail)).not.toContain('Duplicate');
   });
 

@@ -1,13 +1,13 @@
 import type { OverviewAgent, OverviewTask } from '@awm/shared';
 import { Link } from 'react-router';
-import { agentStateTitle } from '@/lib/agents/agents';
-import { agentStateWord } from '@/lib/projects/overview';
+import { CardHeader } from '@/components/common/CardHeader';
+import { LiveDot } from '@/components/common/LiveDot';
 import { Button } from '@/components/ui/Button';
 import { cardVariants } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
-import { CardHeader } from '@/components/common/CardHeader';
-import { LiveDot } from '@/components/common/LiveDot';
+import { agentStateTitle } from '@/lib/agents/agents';
 import { taskHref } from '@/lib/nav/hrefs';
+import { agentStateWord } from '@/lib/projects/overview';
 
 const WORD_CLASS = {
   live: 'text-green-text',
@@ -45,7 +45,10 @@ export function AgentsAside({
   const rows = agents.map((a) => ({ a, ...agentStateWord(a, questionsByAgent?.get(a.id), now) }));
   const live = rows.filter((r) => r.state === 'live').length;
   return (
-    <aside aria-labelledby="overview-agents" className={`${cardVariants({ className: 'overflow-hidden' })} ${className}`}>
+    <aside
+      aria-labelledby="overview-agents"
+      className={`${cardVariants({ className: 'overflow-hidden' })} ${className}`}
+    >
       <CardHeader
         as="h2"
         id="overview-agents"

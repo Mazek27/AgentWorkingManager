@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { defaultNotificationSettings } from '@awm/shared';
 import type { NotificationSettings } from '@awm/shared';
+import { defaultNotificationSettings } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
-import { NotificationGrid } from './NotificationGrid';
 import type { ChannelAvailability } from './NotificationGrid';
+import { NotificationGrid } from './NotificationGrid';
 
 const defaults = defaultNotificationSettings();
 const channels: ChannelAvailability[] = [
@@ -14,7 +14,16 @@ const channels: ChannelAvailability[] = [
 const noop = () => {};
 
 const render = (props: Partial<Parameters<typeof NotificationGrid>[0]> = {}) =>
-  renderStatic(<NotificationGrid mode="global" value={defaults} defaults={defaults} onChange={noop} channels={channels} {...props} />);
+  renderStatic(
+    <NotificationGrid
+      mode="global"
+      value={defaults}
+      defaults={defaults}
+      onChange={noop}
+      channels={channels}
+      {...props}
+    />,
+  );
 
 describe('NotificationGrid', () => {
   it('has a row per kind with a checkbox per channel and a scope select for task kinds', () => {
@@ -46,7 +55,9 @@ describe('NotificationGrid', () => {
     expect(html).toContain('border-b border-line');
     expect(html).toContain('last:border-b-0');
     expect(html.indexOf('>Tasks<')).toBeGreaterThan(html.indexOf('>Webhook<'));
-    expect(html.indexOf('aria-label="Task done: which tasks"')).toBeGreaterThan(html.indexOf('aria-label="Task done via Webhook"'));
+    expect(html.indexOf('aria-label="Task done: which tasks"')).toBeGreaterThan(
+      html.indexOf('aria-label="Task done via Webhook"'),
+    );
   });
 
   it('is a stacked card below sm (grid-cols-1 with the table columns from sm)', () => {

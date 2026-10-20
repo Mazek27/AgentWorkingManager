@@ -1,5 +1,5 @@
+import { type CustomField, type FieldValue, isChoiceFieldType, parseFieldValue } from '@awm/shared';
 import { useState } from 'react';
-import { isChoiceFieldType, parseFieldValue, type CustomField, type FieldValue } from '@awm/shared';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -115,7 +115,14 @@ export function FieldValueEditor(props: FieldValueEditorProps) {
   } else {
     const on = value === true;
     control = (
-      <Toggle id={id} variant="chip" pressed={on} disabled={disabled} aria-label={field.name} onPressedChange={(p) => onChange(p)}>
+      <Toggle
+        id={id}
+        variant="chip"
+        pressed={on}
+        disabled={disabled}
+        aria-label={field.name}
+        onPressedChange={(p) => onChange(p)}
+      >
         {on ? 'Yes' : 'No'}
       </Toggle>
     );

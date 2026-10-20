@@ -31,7 +31,13 @@ describe('SprintProgressChip', () => {
 
   it('renders a completed sprint as muted text, not a pill', () => {
     const html = renderStatic(
-      <SprintProgressChip sprint={sprint({ state: 'completed', stats: { total: 31, done: 31, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 } })} today="2026-10-30" />,
+      <SprintProgressChip
+        sprint={sprint({
+          state: 'completed',
+          stats: { total: 31, done: 31, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 },
+        })}
+        today="2026-10-30"
+      />,
     );
     expect(html).toContain('31/31');
     expect(html).toContain('completed');
@@ -54,7 +60,9 @@ describe('SprintProgressChip', () => {
   });
 
   it('turns amber (tint + amber ring) when under a third is done with a day or less left', () => {
-    const behind = sprint({ stats: { total: 9, done: 2, open: 7, estimatedMinutes: 600, doneMinutes: 120, unestimated: 0 } });
+    const behind = sprint({
+      stats: { total: 9, done: 2, open: 7, estimatedMinutes: 600, doneMinutes: 120, unestimated: 0 },
+    });
     const html = renderStatic(<SprintProgressChip sprint={behind} today="2026-10-13" />);
     expect(html).toContain('data-behind="true"');
     expect(html).toContain('--color-amber-ring');

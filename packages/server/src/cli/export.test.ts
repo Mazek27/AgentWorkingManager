@@ -2,12 +2,12 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ExportEnvelopeSchema, ProjectChangelogSchema } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { createServices } from '../services/index.js';
 import { parseCsv } from '../services/csv.js';
+import { createServices } from '../services/index.js';
 import { EXPORT_CSV_COLUMNS } from '../services/project-export.js';
 import { ExportError, runExport, runFullExport } from './export.js';
 
@@ -75,7 +75,9 @@ describe('runExport', () => {
     expect(body.since).toBe('2000-01-01T00:00:00.000Z');
     expect(body.entries[0]!.subtasks).toEqual([]);
     await expect(runExport({ dbPath, format: 'html' })).rejects.toThrow(ExportError);
-    await expect(runExport({ dbPath, since: '2026-03-02', until: '2026-03-01' })).rejects.toThrow(/since must not be after until/);
+    await expect(runExport({ dbPath, since: '2026-03-02', until: '2026-03-01' })).rejects.toThrow(
+      /since must not be after until/,
+    );
   });
 
   describe('runFullExport (--all)', () => {

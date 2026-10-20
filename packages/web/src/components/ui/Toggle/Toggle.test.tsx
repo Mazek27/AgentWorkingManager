@@ -6,7 +6,8 @@ import { Toggle, toggleVariants } from './Toggle';
 describe('Toggle', () => {
   it('pill variant reproduces pillOutline exactly (both tones, both states)', () => {
     for (const tone of ['neutral', 'purple'] as const) {
-      for (const pressed of [true, false]) expect(toggleVariants({ variant: 'pill', tone, pressed })).toBe(pillOutline(pressed, tone));
+      for (const pressed of [true, false])
+        expect(toggleVariants({ variant: 'pill', tone, pressed })).toBe(pillOutline(pressed, tone));
     }
     expect(toggleVariants({ pressed: true })).toContain('bg-primary-btn');
   });
@@ -32,7 +33,11 @@ describe('Toggle', () => {
     expect(toggleVariants({ variant: 'button', pressed: true })).toContain('bg-surface-muted font-semibold');
     expect(toggleVariants({ variant: 'button', pressed: false })).not.toContain('bg-surface-muted');
     expect(toggleVariants({ variant: 'button', pressed: false })).toContain('py-1.5');
-    expect(toggleVariants({ variant: 'chip', pressed: true })).toContain('border-primary-btn bg-primary-btn text-primary-btn-fg');
-    expect(toggleVariants({ variant: 'chip', pressed: false })).toContain('border-line-input text-fg-body hover:bg-chip');
+    expect(toggleVariants({ variant: 'chip', pressed: true })).toContain(
+      'border-primary-btn bg-primary-btn text-primary-btn-fg',
+    );
+    expect(toggleVariants({ variant: 'chip', pressed: false })).toContain(
+      'border-line-input text-fg-body hover:bg-chip',
+    );
   });
 });

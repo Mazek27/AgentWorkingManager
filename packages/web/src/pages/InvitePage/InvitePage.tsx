@@ -2,10 +2,10 @@ import { useEffect } from 'react';
 import { useParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { useAcceptInvite, useInvitePreview } from '@/api/queries';
-import { loginUrl } from '@/lib/agents/users';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { InviteAcceptView, InviteInvalid } from '@/components/invites/InviteAcceptForm';
+import { loginUrl } from '@/lib/agents/users';
 
 /** `/invite/:token`: public accept page (outside the auth gate). Accepting sets the login cookie, then loads the board. */
 export function InvitePage() {

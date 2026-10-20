@@ -8,7 +8,11 @@ describe('ModelsValue', () => {
   });
 
   it('renders one counted chip per tier in opus, sonnet, haiku order', () => {
-    const html = renderStatic(<ModelsValue subtasks={[{ model: 'haiku' }, { model: 'claude-sonnet-4-5' }, { model: 'opus' }, { model: 'opus' }]} />);
+    const html = renderStatic(
+      <ModelsValue
+        subtasks={[{ model: 'haiku' }, { model: 'claude-sonnet-4-5' }, { model: 'opus' }, { model: 'opus' }]}
+      />,
+    );
     expect(html).toContain('data-testid="task-models"');
     expect(html).toContain('opus ×2');
     expect(html).toContain('sonnet ×1');

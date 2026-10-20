@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import {
   AWM_WS_PROTOCOL,
   WS_CLOSE_SERVICE_RESTART,
@@ -6,6 +5,7 @@ import {
   WsClientMessageSchema,
   WsServerMessageSchema,
 } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 
 describe('WebSocket message schemas', () => {
   it('exposes the subprotocol and close codes', () => {
@@ -45,6 +45,8 @@ describe('WebSocket message schemas', () => {
   });
 
   it('validates the embedded ServerEvent', () => {
-    expect(WsServerMessageSchema.safeParse({ type: 'event', seq: 1, event: { type: 'bogus', projectId: 'p' } }).success).toBe(false);
+    expect(
+      WsServerMessageSchema.safeParse({ type: 'event', seq: 1, event: { type: 'bogus', projectId: 'p' } }).success,
+    ).toBe(false);
   });
 });

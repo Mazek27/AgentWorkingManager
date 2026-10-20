@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { MilestoneWithCounts } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { forecastFixture as forecast } from '@/test/forecastFixture';
 import { renderStatic } from '@/test/renderStatic';
 import { MilestoneCaption } from './MilestoneCaption';
@@ -18,7 +18,9 @@ const milestone = (over: Partial<MilestoneWithCounts> = {}): MilestoneWithCounts
 
 describe('MilestoneCaption', () => {
   it('shows done of total, the ETA and the open / blocked Data chips, but not the due date', () => {
-    const html = renderStatic(<MilestoneCaption milestone={milestone()} forecast={forecast({ etaDate: '2026-10-24' })} />);
+    const html = renderStatic(
+      <MilestoneCaption milestone={milestone()} forecast={forecast({ etaDate: '2026-10-24' })} />,
+    );
     expect(html).toContain('42 of 50 done');
     expect(html).toContain('ETA Oct 24');
     expect(html).not.toContain('due ');
@@ -36,7 +38,9 @@ describe('MilestoneCaption', () => {
 
   it('omits the blocked chip at 0 and the ETA without a forecast yet', () => {
     const html = renderStatic(
-      <MilestoneCaption milestone={milestone({ taskCounts: { total: 4, todo: 1, in_progress: 0, in_review: 0, blocked: 0, done: 3 } })} />,
+      <MilestoneCaption
+        milestone={milestone({ taskCounts: { total: 4, todo: 1, in_progress: 0, in_review: 0, blocked: 0, done: 3 } })}
+      />,
     );
     expect(html).toContain('3 of 4 done');
     expect(html).not.toContain('ETA');

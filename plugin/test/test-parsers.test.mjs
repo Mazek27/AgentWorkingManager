@@ -2,7 +2,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { detectRunner, formatNote, formatSummary, isGreen, parseCompileFailure, parseTestOutput, stripAnsi } from '../hooks/scripts/test-parsers.mjs';
+import {
+  detectRunner,
+  formatNote,
+  formatSummary,
+  isGreen,
+  parseCompileFailure,
+  parseTestOutput,
+  stripAnsi,
+} from '../hooks/scripts/test-parsers.mjs';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'test-output');
 const fixture = (name) => readFileSync(join(FIXTURES, name), 'utf8');
@@ -79,7 +87,8 @@ describe('parseTestOutput', () => {
   });
 
   it('vitest × lines when there is no FAIL line', () => {
-    const text = '  ❯ a.test.ts (2 tests | 1 failed) 4ms\n    × breaks things 3ms\n      Tests  1 failed | 1 passed (2)\n';
+    const text =
+      '  ❯ a.test.ts (2 tests | 1 failed) 4ms\n    × breaks things 3ms\n      Tests  1 failed | 1 passed (2)\n';
     expect(parseTestOutput(text).failures).toEqual(['breaks things']);
   });
 
@@ -120,7 +129,11 @@ describe('parseTestOutput', () => {
       failed: 3,
       skipped: 2,
       durationSec: 7.89,
-      failures: ['tests/test_api.py::test_create_user', 'tests/test_api.py::test_delete_user[admin]', 'tests/test_models.py::test_migrate'],
+      failures: [
+        'tests/test_api.py::test_create_user',
+        'tests/test_api.py::test_delete_user[admin]',
+        'tests/test_models.py::test_migrate',
+      ],
       unit: 'tests',
     });
     expect(parseTestOutput('3 passed in 0.12s')).toMatchObject({ runner: 'pytest', passed: 3, failed: 0 });
@@ -136,19 +149,30 @@ describe('parseTestOutput', () => {
   });
 
   it('go -v: a failing subtest is reported through its parent only', () => {
-    const r = parseTestOutput('--- FAIL: TestA (0.00s)\n    --- FAIL: TestA/case_1 (0.00s)\n    --- PASS: TestA/case_2 (0.00s)\n--- PASS: TestB (0.00s)\nFAIL\nFAIL\texample.com/x\t0.01s\n');
+    const r = parseTestOutput(
+      '--- FAIL: TestA (0.00s)\n    --- FAIL: TestA/case_1 (0.00s)\n    --- PASS: TestA/case_2 (0.00s)\n--- PASS: TestB (0.00s)\nFAIL\nFAIL\texample.com/x\t0.01s\n',
+    );
     expect(r).toMatchObject({ passed: 1, failed: 1, failures: ['TestA'] });
   });
 
   it('compile failures of go and cargo are a red run; other output is not', () => {
-    expect(parseCompileFailure('error[E0425]: cannot find value `x` in this scope\n --> src/lib.rs:3:5', 'cargo')).toMatchObject({
+    expect(
+      parseCompileFailure('error[E0425]: cannot find value `x` in this scope\n --> src/lib.rs:3:5', 'cargo'),
+    ).toMatchObject({
       runner: 'cargo',
       passed: 0,
       failed: 1,
       failures: ['build failed: error[E0425]: cannot find value `x` in this scope'],
     });
-    expect(parseCompileFailure('error: could not compile `calc` (lib test) due to 1 previous error', 'cargo').failed).toBe(1);
-    expect(parseCompileFailure('# example.com/calc\n./calc.go:7:2: undefined: foo\nFAIL\texample.com/calc [build failed]', 'go')).toMatchObject({
+    expect(
+      parseCompileFailure('error: could not compile `calc` (lib test) due to 1 previous error', 'cargo').failed,
+    ).toBe(1);
+    expect(
+      parseCompileFailure(
+        '# example.com/calc\n./calc.go:7:2: undefined: foo\nFAIL\texample.com/calc [build failed]',
+        'go',
+      ),
+    ).toMatchObject({
       runner: 'go',
       failed: 1,
       failures: ['build failed: ./calc.go:7:2: undefined: foo'],
@@ -175,7 +199,13 @@ describe('parseTestOutput', () => {
     expect(green).toMatchObject({ runner: 'cargo', passed: 6, failed: 0, skipped: 1, failures: [] });
     expect(green.durationSec).toBeCloseTo(0.38);
     const red = parseTestOutput(fixture('cargo-red.txt'));
-    expect(red).toMatchObject({ runner: 'cargo', passed: 3, failed: 2, skipped: 1, failures: ['tests::divides', 'round_trip'] });
+    expect(red).toMatchObject({
+      runner: 'cargo',
+      passed: 3,
+      failed: 2,
+      skipped: 1,
+      failures: ['tests::divides', 'round_trip'],
+    });
   });
 
   it('ANSI escapes are stripped before parsing', () => {
@@ -216,9 +246,13 @@ describe('note format', () => {
 
   it('summary line: skipped and duration only when present', () => {
     expect(formatSummary(base)).toBe('tests: 751 passed, 0 failed — vitest');
-    expect(formatSummary({ ...base, failed: 3, skipped: 2, durationSec: 12.34 })).toBe('tests: 751 passed, 3 failed, 2 skipped (12.3 s) — vitest');
+    expect(formatSummary({ ...base, failed: 3, skipped: 2, durationSec: 12.34 })).toBe(
+      'tests: 751 passed, 3 failed, 2 skipped (12.3 s) — vitest',
+    );
     expect(formatSummary({ ...base, durationSec: 0.227 })).toBe('tests: 751 passed, 0 failed (0.23 s) — vitest');
-    expect(formatSummary({ ...base, runner: 'go', unit: 'packages', passed: 2, durationSec: 0 })).toBe('packages: 2 passed, 0 failed (0 s) — go');
+    expect(formatSummary({ ...base, runner: 'go', unit: 'packages', passed: 2, durationSec: 0 })).toBe(
+      'packages: 2 passed, 0 failed (0 s) — go',
+    );
   });
 
   it('failures: at most 5 names, then "… N more"', () => {
@@ -226,7 +260,9 @@ describe('note format', () => {
     expect(formatNote({ ...base, failed: 7, failures })).toBe(
       'tests: 751 passed, 7 failed — vitest\nFailures:\n- a\n- b\n- c\n- d\n- e\n- … 2 more',
     );
-    expect(formatNote({ ...base, failed: 1, failures: ['x > y'] })).toBe('tests: 751 passed, 1 failed — vitest\nFailures:\n- x > y');
+    expect(formatNote({ ...base, failed: 1, failures: ['x > y'] })).toBe(
+      'tests: 751 passed, 1 failed — vitest\nFailures:\n- x > y',
+    );
     expect(formatNote(base)).toBe('tests: 751 passed, 0 failed — vitest');
   });
 

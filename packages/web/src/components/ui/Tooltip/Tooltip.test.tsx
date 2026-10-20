@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Tip, TooltipProvider, isKeyboardNavFocus } from './Tooltip';
+import { isKeyboardNavFocus, Tip, TooltipProvider } from './Tooltip';
 
 describe('Tip', () => {
   it('makes the child the trigger: data-tip with the text, closed state, no title, bubble not in static markup', () => {

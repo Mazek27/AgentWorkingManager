@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
-import { EMPTY_DIGEST_PARAMS, digestSearch } from '@/lib/activity/digest';
+import { digestSearch, EMPTY_DIGEST_PARAMS } from '@/lib/activity/digest';
 import { renderStatic } from '@/test/renderStatic';
 import { DigestBody } from './DigestBody';
 

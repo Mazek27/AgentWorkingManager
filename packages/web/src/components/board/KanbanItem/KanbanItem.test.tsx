@@ -1,7 +1,7 @@
+import type { WorkerCurrentRun } from '@awm/shared';
 import { DndContext } from '@dnd-kit/core';
 import { SortableContext } from '@dnd-kit/sortable';
 import { describe, expect, it } from 'vitest';
-import type { WorkerCurrentRun } from '@awm/shared';
 import { renderStatic } from '@/test/renderStatic';
 import { KanbanItem } from './KanbanItem';
 

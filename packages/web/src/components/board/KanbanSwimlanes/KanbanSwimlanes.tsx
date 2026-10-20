@@ -1,6 +1,6 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import type { BoardGrouping, Status, TaskCard as TaskCardItem, TaskRef, WorkerCurrentRun } from '@awm/shared';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import type { BoardGrouping, Status, TaskRef, TaskCard as TaskCardItem, WorkerCurrentRun } from '@awm/shared';
+import { type ReactNode, useMemo, useRef } from 'react';
 import { ColumnHeader } from '@/components/board/KanbanColumn';
 import { MutationError } from '@/components/common/MutationError';
 import { TaskCard } from '@/components/tasks/TaskCard';
@@ -89,7 +89,12 @@ export function KanbanSwimlanes({
   const shownById = useMemo(() => new Map(shown.map((t) => [t.id, t])), [shown]);
   const lanes = useMemo(
     () =>
-      buildLanes(group, shown, { agents, labels, milestones, fields, sprints }, { keepEmpty: drag.active !== null, index: laneIndex }),
+      buildLanes(
+        group,
+        shown,
+        { agents, labels, milestones, fields, sprints },
+        { keepEmpty: drag.active !== null, index: laneIndex },
+      ),
     [group, shown, agents, labels, milestones, fields, sprints, drag.active, laneIndex],
   );
   lanesRef.current = lanes;
@@ -171,7 +176,10 @@ export function KanbanSwimlanes({
       {columnEnd && (
         <div className={SWIMLANE_GRID} data-swimlane-footer>
           {columns.map((status) => (
-            <div key={status} className={cn('flex flex-col gap-1', mobileColumn && status !== mobileColumn && 'max-md:hidden')}>
+            <div
+              key={status}
+              className={cn('flex flex-col gap-1', mobileColumn && status !== mobileColumn && 'max-md:hidden')}
+            >
               {partial?.[status] && <p className="px-1 text-xs text-muted md:hidden">{statusLabel(status)}</p>}
               {columnEnd(status)}
             </div>

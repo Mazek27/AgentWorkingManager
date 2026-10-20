@@ -7,7 +7,13 @@ describe('TemplateStepItems', () => {
     const html = renderStatic(
       <ol>
         <TemplateStepItems
-          template={{ subtasks: ['a', 'b'], steps: [{ title: 'a', estimate: 'S', model: 'haiku' }, { title: 'b', estimate: null, model: null }] }}
+          template={{
+            subtasks: ['a', 'b'],
+            steps: [
+              { title: 'a', estimate: 'S', model: 'haiku' },
+              { title: 'b', estimate: null, model: null },
+            ],
+          }}
         />
       </ol>,
     );
@@ -17,7 +23,11 @@ describe('TemplateStepItems', () => {
   });
 
   it('falls back to subtask titles without steps', () => {
-    const html = renderStatic(<ol><TemplateStepItems template={{ subtasks: ['x'] }} /></ol>);
+    const html = renderStatic(
+      <ol>
+        <TemplateStepItems template={{ subtasks: ['x'] }} />
+      </ol>,
+    );
     expect(html).toContain('<li>x</li>');
   });
 });

@@ -18,7 +18,14 @@ export interface DueDateInputProps {
  * while a date is set. Only complete dates are reported: a half-typed date (the input's value is empty meanwhile)
  * never clears the stored one; "Clear" does.
  */
-export function DueDateInput({ id, value, onValueChange, disabled = false, size = 'default', className }: DueDateInputProps) {
+export function DueDateInput({
+  id,
+  value,
+  onValueChange,
+  disabled = false,
+  size = 'default',
+  className,
+}: DueDateInputProps) {
   return (
     <span className={cn('flex items-center gap-1.5', className)}>
       <Input

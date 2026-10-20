@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  FULL_SHA_RE,
-  GATES,
-  GitError,
   aheadCount,
   commandGateFindings,
   diffStats,
+  FULL_SHA_RE,
+  GATES,
+  GitError,
   gateCommands,
   gateFindingLines,
   globToRegExp,
@@ -120,14 +120,16 @@ describe('staticGateResults', () => {
   it('tolerates missing config and stats', () => {
     expect(staticGateResults(null, [file('a')])).toEqual([]);
     expect(staticGateResults({}, null)).toEqual([]);
-    expect(staticGateResults(gates({ maxLines: 10 }), undefined)).toEqual([{ gate: 'size', status: 'pass', detail: '0 lines, 0 files' }]);
+    expect(staticGateResults(gates({ maxLines: 10 }), undefined)).toEqual([
+      { gate: 'size', status: 'pass', detail: '0 lines, 0 files' },
+    ]);
   });
 
   describe('size', () => {
     it('passes within the limits', () => {
-      expect(staticGateResults(gates({ maxLines: 600, maxFiles: 20 }), [file('a.ts', 100, 20), file('b.ts', 0, 0, true)])).toEqual([
-        { gate: 'size', status: 'pass', detail: '120 lines, 2 files' },
-      ]);
+      expect(
+        staticGateResults(gates({ maxLines: 600, maxFiles: 20 }), [file('a.ts', 100, 20), file('b.ts', 0, 0, true)]),
+      ).toEqual([{ gate: 'size', status: 'pass', detail: '120 lines, 2 files' }]);
     });
     it('the limit itself passes, one over fails', () => {
       expect(staticGateResults(gates({ maxLines: 10 }), [file('a', 10)])[0].status).toBe('pass');
@@ -135,13 +137,21 @@ describe('staticGateResults', () => {
     });
     it('fails on lines, files or both', () => {
       const many = Array.from({ length: 14 }, (_, i) => file(`f${i}.ts`, 58));
-      expect(staticGateResults(gates({ maxLines: 600 }), many)).toEqual([{ gate: 'size', status: 'fail', detail: '812 changed lines > 600 max (14 files)' }]);
-      expect(staticGateResults(gates({ maxFiles: 10 }), many)).toEqual([{ gate: 'size', status: 'fail', detail: '14 files > 10 max' }]);
-      expect(staticGateResults(gates({ maxLines: 600, maxFiles: 10 }), many)[0].detail).toBe('812 changed lines > 600 max; 14 files > 10 max');
+      expect(staticGateResults(gates({ maxLines: 600 }), many)).toEqual([
+        { gate: 'size', status: 'fail', detail: '812 changed lines > 600 max (14 files)' },
+      ]);
+      expect(staticGateResults(gates({ maxFiles: 10 }), many)).toEqual([
+        { gate: 'size', status: 'fail', detail: '14 files > 10 max' },
+      ]);
+      expect(staticGateResults(gates({ maxLines: 600, maxFiles: 10 }), many)[0].detail).toBe(
+        '812 changed lines > 600 max; 14 files > 10 max',
+      );
     });
     it('leaves ignorePaths out of the count', () => {
       const stats = [file('pnpm-lock.yaml', 5000), file('packages/x/package-lock.json', 900), file('a.ts', 3)];
-      expect(staticGateResults(gates({ maxLines: 10, maxFiles: 1 }), stats)).toEqual([{ gate: 'size', status: 'pass', detail: '3 lines, 1 files' }]);
+      expect(staticGateResults(gates({ maxLines: 10, maxFiles: 1 }), stats)).toEqual([
+        { gate: 'size', status: 'pass', detail: '3 lines, 1 files' },
+      ]);
     });
     it('a limit that is not a positive number is off', () => {
       expect(staticGateResults(gates({ maxLines: 0, maxFiles: 'x' }), [file('a', 99)])).toEqual([]);
@@ -157,11 +167,17 @@ describe('staticGateResults', () => {
     it('lists at most 5 hits', () => {
       const stats = Array.from({ length: 7 }, (_, i) => file(`deploy/f${i}`)).concat(file('src/x.ts'));
       expect(staticGateResults(gates({ protectedPaths: ['deploy/**', 'Dockerfile'] }), stats)).toEqual([
-        { gate: 'protectedPaths', status: 'fail', detail: 'touches protected paths: deploy/f0, deploy/f1, deploy/f2, deploy/f3, deploy/f4 (+2)' },
+        {
+          gate: 'protectedPaths',
+          status: 'fail',
+          detail: 'touches protected paths: deploy/f0, deploy/f1, deploy/f2, deploy/f3, deploy/f4 (+2)',
+        },
       ]);
     });
     it('ignorePaths do not exempt a protected file', () => {
-      expect(staticGateResults(gates({ protectedPaths: ['pnpm-lock.yaml'] }), [file('pnpm-lock.yaml')])[0].status).toBe('fail');
+      expect(staticGateResults(gates({ protectedPaths: ['pnpm-lock.yaml'] }), [file('pnpm-lock.yaml')])[0].status).toBe(
+        'fail',
+      );
     });
   });
 
@@ -169,12 +185,20 @@ describe('staticGateResults', () => {
     const on = gates({ requireTestChange: true });
     it('fails when a source file changed without a test', () => {
       expect(staticGateResults(on, [file('src/a.ts'), file('README.md')])).toEqual([
-        { gate: 'testChange', status: 'fail', detail: 'no test file changed (patterns: **/*.test.*, **/*.spec.*, **/test/**, **/tests/**, **/__tests__/**)' },
+        {
+          gate: 'testChange',
+          status: 'fail',
+          detail: 'no test file changed (patterns: **/*.test.*, **/*.spec.*, **/test/**, **/tests/**, **/__tests__/**)',
+        },
       ]);
     });
     it('passes with a test file', () => {
-      expect(staticGateResults(on, [file('src/a.ts'), file('src/a.test.ts')])).toEqual([{ gate: 'testChange', status: 'pass', detail: '1 test file changed' }]);
-      expect(staticGateResults(on, [file('src/a.ts'), file('plugin/test/x.mjs'), file('b/__tests__/y.js')])[0].detail).toBe('2 test files changed');
+      expect(staticGateResults(on, [file('src/a.ts'), file('src/a.test.ts')])).toEqual([
+        { gate: 'testChange', status: 'pass', detail: '1 test file changed' },
+      ]);
+      expect(
+        staticGateResults(on, [file('src/a.ts'), file('plugin/test/x.mjs'), file('b/__tests__/y.js')])[0].detail,
+      ).toBe('2 test files changed');
     });
     it('a diff of docs and ignored files only passes', () => {
       expect(staticGateResults(on, [file('README.md'), file('docs/CONTRACT.md'), file('pnpm-lock.yaml')])).toEqual([
@@ -182,12 +206,16 @@ describe('staticGateResults', () => {
       ]);
     });
     it('with no patterns every source change fails', () => {
-      expect(staticGateResults(gates({ requireTestChange: true, testPathPatterns: [] }), [file('a.ts')])[0].detail).toBe('no test file changed (patterns: none)');
+      expect(
+        staticGateResults(gates({ requireTestChange: true, testPathPatterns: [] }), [file('a.ts')])[0].detail,
+      ).toBe('no test file changed (patterns: none)');
     });
   });
 
   it('evaluates the gates in registry order', () => {
-    const r = staticGateResults(gates({ maxLines: 1, protectedPaths: ['a.ts'], requireTestChange: true }), [file('a.ts', 5)]);
+    const r = staticGateResults(gates({ maxLines: 1, protectedPaths: ['a.ts'], requireTestChange: true }), [
+      file('a.ts', 5),
+    ]);
     expect(r.map((x) => x.gate)).toEqual(['size', 'protectedPaths', 'testChange']);
     expect(gateFindingLines(r)).toEqual([
       'gate size: 5 changed lines > 1 max (1 files)',
@@ -252,7 +280,9 @@ describe('reviewState / openReviewSubtasks', () => {
       [[record({ sha: B }), 0, null, false], 'ok'],
     ];
     for (const [args, state] of cases) expect(reviewState(...args), JSON.stringify(args.slice(1))).toBe(state);
-    expect(new Set(cases.map(([, s]) => s))).toEqual(new Set(['none', 'failed', 'dirty', 'stale', 'open-findings', 'ok']));
+    expect(new Set(cases.map(([, s]) => s))).toEqual(
+      new Set(['none', 'failed', 'dirty', 'stale', 'open-findings', 'ok']),
+    );
   });
 
   it('openReviewSubtasks counts review: subtasks that are not done', () => {
@@ -274,9 +304,12 @@ describe('reviewState / openReviewSubtasks', () => {
 });
 
 describe('reviewGateFindings', () => {
-  const on = { review: { enabled: true, focus: 'security', model: null, maxFindingsSeverity: 'low', steps: ['pr-merge'] } };
+  const on = {
+    review: { enabled: true, focus: 'security', model: null, maxFindingsSeverity: 'low', steps: ['pr-merge'] },
+  };
   const task = (review, subtasks = []) => ({ gateCheck: review === undefined ? null : { review }, subtasks });
-  const run = (t, over = {}, g = on) => reviewGateFindings(g, t, { sha: SHA, dirty: false, kind: 'pr-merge', ahead: 2, ...over });
+  const run = (t, over = {}, g = on) =>
+    reviewGateFindings(g, t, { sha: SHA, dirty: false, kind: 'pr-merge', ahead: 2, ...over });
 
   it('is silent when the review gate is off, missing or not for the step', () => {
     expect(run(task(undefined), {}, {})).toEqual([]);
@@ -287,23 +320,39 @@ describe('reviewGateFindings', () => {
 
   it('no record, stale, dirty, failed and open subtasks have their messages; a fresh pass has none', () => {
     expect(run(task(undefined))).toEqual(['gate review: no review recorded for HEAD aaaaaaa (run /awm:awm-review)']);
-    expect(run(task(record({ sha: B })))).toEqual(['gate review: reviewed bbbbbbb but HEAD is aaaaaaa (run /awm:awm-review again)']);
-    expect(run(task(record({ dirty: true })))).toEqual(['gate review: the review ran on uncommitted changes (commit, then review)']);
-    expect(run(task(record()), { dirty: true })).toEqual(['gate review: the review ran on uncommitted changes (commit, then review)']);
-    expect(run(task(record({ verdict: 'fail', counts: { confirmed: 2, uncertain: 0, rejected: 0, filed: 2 } })))).toEqual([
-      'gate review: failed at aaaaaaa: 2 confirmed findings',
+    expect(run(task(record({ sha: B })))).toEqual([
+      'gate review: reviewed bbbbbbb but HEAD is aaaaaaa (run /awm:awm-review again)',
     ]);
-    expect(run(task(record(), [{ title: 'review: x', status: 'todo' }, { title: 'review: y', status: 'in_progress' }, { title: 'review: z', status: 'done' }]))).toEqual([
-      'gate review: 2 open review: subtasks',
+    expect(run(task(record({ dirty: true })))).toEqual([
+      'gate review: the review ran on uncommitted changes (commit, then review)',
     ]);
+    expect(run(task(record()), { dirty: true })).toEqual([
+      'gate review: the review ran on uncommitted changes (commit, then review)',
+    ]);
+    expect(
+      run(task(record({ verdict: 'fail', counts: { confirmed: 2, uncertain: 0, rejected: 0, filed: 2 } }))),
+    ).toEqual(['gate review: failed at aaaaaaa: 2 confirmed findings']);
+    expect(
+      run(
+        task(record(), [
+          { title: 'review: x', status: 'todo' },
+          { title: 'review: y', status: 'in_progress' },
+          { title: 'review: z', status: 'done' },
+        ]),
+      ),
+    ).toEqual(['gate review: 2 open review: subtasks']);
     expect(run(task(record(), [{ title: 'review: z', status: 'done' }]))).toEqual([]);
   });
 
   it('0 commits ahead skips the sha and worktree compare but not the verdict or open subtasks', () => {
     expect(run(task(record({ sha: B })), { ahead: 0, dirty: true })).toEqual([]);
-    expect(run(task(undefined), { ahead: 0 })).toEqual(['gate review: no review recorded for HEAD aaaaaaa (run /awm:awm-review)']);
+    expect(run(task(undefined), { ahead: 0 })).toEqual([
+      'gate review: no review recorded for HEAD aaaaaaa (run /awm:awm-review)',
+    ]);
     expect(run(task(record({ verdict: 'fail' })), { ahead: 0 })).toHaveLength(1);
-    expect(run(task(record({ sha: B }), [{ title: 'review: x', status: 'todo' }]), { ahead: 0 })).toEqual(['gate review: 1 open review: subtasks']);
+    expect(run(task(record({ sha: B }), [{ title: 'review: x', status: 'todo' }]), { ahead: 0 })).toEqual([
+      'gate review: 1 open review: subtasks',
+    ]);
   });
 });
 
@@ -339,17 +388,26 @@ describe('commandGateFindings', () => {
     expect(commandGateFindings(null, null, SHA)).toEqual([]);
   });
   it('no check → not run', () => {
-    expect(commandGateFindings(both, null, SHA)).toEqual(['gate build: not run for HEAD aaaaaaa', 'gate test: not run for HEAD aaaaaaa']);
+    expect(commandGateFindings(both, null, SHA)).toEqual([
+      'gate build: not run for HEAD aaaaaaa',
+      'gate test: not run for HEAD aaaaaaa',
+    ]);
   });
   it('a check for another sha → not run', () => {
-    expect(commandGateFindings(both, check({ sha: OTHER }), SHA)).toEqual(['gate build: not run for HEAD aaaaaaa', 'gate test: not run for HEAD aaaaaaa']);
+    expect(commandGateFindings(both, check({ sha: OTHER }), SHA)).toEqual([
+      'gate build: not run for HEAD aaaaaaa',
+      'gate test: not run for HEAD aaaaaaa',
+    ]);
   });
   it('a check without that gate → not run for it only', () => {
     const c = check({ results: [{ gate: 'build', status: 'pass', detail: 'exit 0 in 1 s' }] });
     expect(commandGateFindings(both, c, SHA)).toEqual(['gate test: not run for HEAD aaaaaaa']);
   });
   it('a dirty check → uncommitted changes', () => {
-    expect(commandGateFindings(both, check({ dirty: true }), SHA)).toEqual(['gate build: ran on uncommitted changes', 'gate test: ran on uncommitted changes']);
+    expect(commandGateFindings(both, check({ dirty: true }), SHA)).toEqual([
+      'gate build: ran on uncommitted changes',
+      'gate test: ran on uncommitted changes',
+    ]);
   });
   it('a failed gate → failed at', () => {
     const c = check();
@@ -359,16 +417,24 @@ describe('commandGateFindings', () => {
   it('a check recorded with another command → command changed (per gate); without commands → not judged', () => {
     const commands = { build: 'pnpm build', test: 'pnpm test' };
     expect(commandGateFindings(both, check({ commands }), SHA)).toEqual([]);
-    expect(commandGateFindings(both, check({ commands: { ...commands, test: 'pnpm test:unit' } }), SHA)).toEqual(['gate test: command changed since the check']);
+    expect(commandGateFindings(both, check({ commands: { ...commands, test: 'pnpm test:unit' } }), SHA)).toEqual([
+      'gate test: command changed since the check',
+    ]);
     expect(commandGateFindings(both, check({ commands: { build: null, test: null } }), SHA)).toEqual([
       'gate build: command changed since the check',
       'gate test: command changed since the check',
     ]);
     // a check for another sha is "not run" first
-    expect(commandGateFindings(both, check({ sha: OTHER, commands: { build: 'x', test: 'y' } }), SHA)).toEqual(['gate build: not run for HEAD aaaaaaa', 'gate test: not run for HEAD aaaaaaa']);
+    expect(commandGateFindings(both, check({ sha: OTHER, commands: { build: 'x', test: 'y' } }), SHA)).toEqual([
+      'gate build: not run for HEAD aaaaaaa',
+      'gate test: not run for HEAD aaaaaaa',
+    ]);
   });
   it('gateCommands / ranWithOtherCommand', () => {
-    expect(gateCommands(gates({ buildCommand: ' pnpm build ', testCommand: '' }))).toEqual({ build: 'pnpm build', test: null });
+    expect(gateCommands(gates({ buildCommand: ' pnpm build ', testCommand: '' }))).toEqual({
+      build: 'pnpm build',
+      test: null,
+    });
     expect(gateCommands(null)).toEqual({ build: null, test: null });
     expect(ranWithOtherCommand(null, 'build', 'pnpm build')).toBe(false);
     expect(ranWithOtherCommand({ results: [] }, 'build', 'pnpm build')).toBe(false);
@@ -379,14 +445,24 @@ describe('commandGateFindings', () => {
   it('a 64-hex (SHA-256) HEAD: fresh when the check has the same id, else not run', () => {
     const sha256 = 'c'.repeat(64);
     expect(commandGateFindings(both, check({ sha: sha256 }), sha256)).toEqual([]);
-    expect(commandGateFindings(both, check({ sha: 'c'.repeat(40) }), sha256)).toEqual(['gate build: not run for HEAD ccccccc', 'gate test: not run for HEAD ccccccc']);
+    expect(commandGateFindings(both, check({ sha: 'c'.repeat(40) }), sha256)).toEqual([
+      'gate build: not run for HEAD ccccccc',
+      'gate test: not run for HEAD ccccccc',
+    ]);
   });
   it('fresh and green → none; a skip is no finding; only configured gates count', () => {
     expect(commandGateFindings(both, check(), SHA)).toEqual([]);
     expect(commandGateFindings(both, check({ sha: SHA.toUpperCase() }), SHA)).toEqual([]);
-    const skipped = check({ results: [{ gate: 'build', status: 'skip', detail: 'disabled' }, { gate: 'test', status: 'skip', detail: 'disabled' }] });
+    const skipped = check({
+      results: [
+        { gate: 'build', status: 'skip', detail: 'disabled' },
+        { gate: 'test', status: 'skip', detail: 'disabled' },
+      ],
+    });
     expect(commandGateFindings(both, skipped, SHA)).toEqual([]);
-    expect(commandGateFindings(gates({ testCommand: 'pnpm test' }), check({ sha: OTHER }), SHA)).toEqual(['gate test: not run for HEAD aaaaaaa']);
+    expect(commandGateFindings(gates({ testCommand: 'pnpm test' }), check({ sha: OTHER }), SHA)).toEqual([
+      'gate test: not run for HEAD aaaaaaa',
+    ]);
   });
 });
 
@@ -411,17 +487,24 @@ describe('runCommandGate', () => {
   });
 
   it('caps the output at 4000 characters', async () => {
-    const r = await runCommandGate('build', node('console.log("x".repeat(10000))'), { cwd: process.cwd(), timeoutSec: 30 });
+    const r = await runCommandGate('build', node('console.log("x".repeat(10000))'), {
+      cwd: process.cwd(),
+      timeoutSec: 30,
+    });
     expect(r.output.length).toBe(4000);
   });
 
   it('sets CI=1', async () => {
-    const r = await runCommandGate('build', node('console.log("CI=" + process.env.CI)'), { cwd: process.cwd(), timeoutSec: 30 });
+    const r = await runCommandGate('build', node('console.log("CI=" + process.env.CI)'), {
+      cwd: process.cwd(),
+      timeoutSec: 30,
+    });
     expect(r.output).toBe('CI=1');
   });
 
   it('prepends the parsed test summary for the test gate', async () => {
-    const code = 'console.log(" Test Files  2 passed (2)"); console.log("      Tests  40 passed (40)"); console.log("   Duration  1.50s")';
+    const code =
+      'console.log(" Test Files  2 passed (2)"); console.log("      Tests  40 passed (40)"); console.log("   Duration  1.50s")';
     const r = await runCommandGate('test', node(code), { cwd: process.cwd(), timeoutSec: 30 });
     expect(r.status).toBe('pass');
     expect(r.detail).toMatch(/^tests: 40 passed, 0 failed \(1\.5 s\) — vitest; exit 0 in \d+ s$/);
@@ -429,7 +512,10 @@ describe('runCommandGate', () => {
 
   it('times out and kills the command', async () => {
     const started = Date.now();
-    const r = await runCommandGate('test', `${node('setTimeout(() => {}, 20000)')} && echo never`, { cwd: process.cwd(), timeoutSec: 1 });
+    const r = await runCommandGate('test', `${node('setTimeout(() => {}, 20000)')} && echo never`, {
+      cwd: process.cwd(),
+      timeoutSec: 1,
+    });
     expect(r).toMatchObject({ gate: 'test', status: 'fail', detail: 'timed out after 1 s' });
     expect(Date.now() - started).toBeLessThan(8000);
   }, 15000);
@@ -445,7 +531,14 @@ describe('FULL_SHA_RE', () => {
   it('accepts 40 or 64 lowercase hex only', () => {
     expect(FULL_SHA_RE.test('a'.repeat(40))).toBe(true);
     expect(FULL_SHA_RE.test('a'.repeat(64))).toBe(true);
-    for (const bad of ['a'.repeat(39), 'a'.repeat(41), 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(40), 'g'.repeat(40)]) {
+    for (const bad of [
+      'a'.repeat(39),
+      'a'.repeat(41),
+      'a'.repeat(63),
+      'a'.repeat(65),
+      'A'.repeat(40),
+      'g'.repeat(40),
+    ]) {
       expect(FULL_SHA_RE.test(bad)).toBe(false);
     }
   });
@@ -578,8 +671,21 @@ describe.skipIf(!HAS_GIT)('git helpers (temporary repository)', () => {
 describe('awm init --hooks timeouts below the plugin hooks.json (push-gate 5 s -> 10 s)', () => {
   const template = {
     hooks: {
-      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.mjs"', timeout: 10 }] }],
-      Stop: [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop-reminder.mjs"', timeout: 5 }] }],
+      PreToolUse: [
+        {
+          matcher: 'Bash',
+          hooks: [
+            { type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.mjs"', timeout: 10 },
+          ],
+        },
+      ],
+      Stop: [
+        {
+          hooks: [
+            { type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop-reminder.mjs"', timeout: 5 },
+          ],
+        },
+      ],
     },
   };
   const initCmd = (script) => `node "/home/u/awm/plugin/hooks/scripts/${script}" --awm-source=init`;
@@ -587,7 +693,16 @@ describe('awm init --hooks timeouts below the plugin hooks.json (push-gate 5 s -
     permissions: { allow: [] },
     hooks: {
       PreToolUse: [
-        { matcher: 'Bash', hooks: [{ type: 'command', command: initCmd('push-gate.mjs'), ...(pushTimeout === undefined ? {} : { timeout: pushTimeout }) }] },
+        {
+          matcher: 'Bash',
+          hooks: [
+            {
+              type: 'command',
+              command: initCmd('push-gate.mjs'),
+              ...(pushTimeout === undefined ? {} : { timeout: pushTimeout }),
+            },
+          ],
+        },
         { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "/x/hooks/scripts/push-gate.mjs"', timeout: 1 }] }, // foreign: no marker
       ],
       Stop: [{ hooks: [{ type: 'command', command: initCmd('stop-reminder.mjs'), timeout: 5 }] }],

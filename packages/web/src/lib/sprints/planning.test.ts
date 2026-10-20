@@ -31,12 +31,22 @@ describe('planning helpers', () => {
   });
 
   it('picks the requested, else active, else first planned sprint', () => {
-    const list = [sprint('p2', 'planned', '2026-11-01'), sprint('p1', 'planned'), sprint('a', 'active'), sprint('c', 'completed')];
+    const list = [
+      sprint('p2', 'planned', '2026-11-01'),
+      sprint('p1', 'planned'),
+      sprint('a', 'active'),
+      sprint('c', 'completed'),
+    ];
     expect(selectableSprints(list).map((s) => s.id)).toEqual(['a', 'p1', 'p2']);
     expect(pickPlanningSprint(list, 'p2')).toBe('p2');
     expect(pickPlanningSprint(list, 'c')).toBe('a');
     expect(pickPlanningSprint(list, null)).toBe('a');
-    expect(pickPlanningSprint(list.filter((s) => s.state !== 'active'), null)).toBe('p1');
+    expect(
+      pickPlanningSprint(
+        list.filter((s) => s.state !== 'active'),
+        null,
+      ),
+    ).toBe('p1');
     expect(pickPlanningSprint([sprint('c', 'completed')], null)).toBe('');
   });
 

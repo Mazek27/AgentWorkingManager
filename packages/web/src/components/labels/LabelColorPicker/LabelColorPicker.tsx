@@ -1,7 +1,7 @@
 import { LABEL_COLORS, type LabelColor } from '@awm/shared';
-import { LABEL_COLOR_CLASSES } from '@/lib/tasks/labels';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/ToggleGroup';
 import { Tip } from '@/components/ui/Tooltip';
+import { LABEL_COLOR_CLASSES } from '@/lib/tasks/labels';
 
 export interface LabelColorPickerProps {
   value: LabelColor;
@@ -11,7 +11,12 @@ export interface LabelColorPickerProps {
 }
 
 /** The 12 label colours as round swatches (a single-choice ToggleGroup; each swatch is named by its colour). */
-export function LabelColorPicker({ value, onValueChange, disabled, 'aria-label': ariaLabel = 'Label colour' }: LabelColorPickerProps) {
+export function LabelColorPicker({
+  value,
+  onValueChange,
+  disabled,
+  'aria-label': ariaLabel = 'Label colour',
+}: LabelColorPickerProps) {
   return (
     <ToggleGroup
       type="single"

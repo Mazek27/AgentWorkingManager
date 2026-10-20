@@ -6,7 +6,14 @@ import { TimeTravelBoard } from './TimeTravelBoard';
 describe('TimeTravelBoard', () => {
   it('renders read-only columns (In review when a task was in review) with the difference to now and the tasks added since', () => {
     const html = renderStatic(<TimeTravelBoard projectId="p1" board={ttBoard()} />);
-    for (const label of ['To do (1)', 'In progress (0)', 'Blocked (0)', 'In review (1)', 'Done (1)', 'Added since (1)']) {
+    for (const label of [
+      'To do (1)',
+      'In progress (0)',
+      'Blocked (0)',
+      'In review (1)',
+      'Done (1)',
+      'Added since (1)',
+    ]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
     expect(html).toMatch(/data-task-id="a" data-change="changed"/);
@@ -40,7 +47,8 @@ describe('TimeTravelBoard', () => {
 
   it('draws changed / removed since as Alert chips with an icon and added as a State chip with a check', () => {
     const html = renderStatic(<TimeTravelBoard projectId="p1" board={ttBoard()} />);
-    const chip = (text: string) => html.match(new RegExp(`<span[^>]*>(?:(?!</span>).)*<svg[^>]*>.*?</svg>${text}`, 's'))?.[0] ?? '';
+    const chip = (text: string) =>
+      html.match(new RegExp(`<span[^>]*>(?:(?!</span>).)*<svg[^>]*>.*?</svg>${text}`, 's'))?.[0] ?? '';
     expect(chip('changed: title, status')).toContain('text-amber');
     expect(chip('removed since')).toContain('text-red');
     expect(chip('added')).toContain('text-green');

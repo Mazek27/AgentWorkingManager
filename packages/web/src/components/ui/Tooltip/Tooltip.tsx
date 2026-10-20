@@ -1,6 +1,6 @@
-import { createContext, isValidElement, useContext, useRef } from 'react';
-import type { ComponentProps, FocusEvent, ReactElement, ReactNode } from 'react';
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
+import type { ComponentProps, FocusEvent, ReactElement, ReactNode } from 'react';
+import { createContext, isValidElement, useContext, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
 /** App-wide tooltip timing (spec 8.1): open after 500 ms, then 200 ms skip window between neighbours. */
@@ -33,7 +33,12 @@ export function Tooltip(props: ComponentProps<typeof TooltipPrimitive.Root>) {
 export const TooltipTrigger = TooltipPrimitive.Trigger;
 
 /** Ink bubble (`bg-primary-btn`), 12px, max 20rem, keeps line breaks of the text. */
-export function TooltipContent({ className, sideOffset = 4, children, ...props }: ComponentProps<typeof TooltipPrimitive.Content>) {
+export function TooltipContent({
+  className,
+  sideOffset = 4,
+  children,
+  ...props
+}: ComponentProps<typeof TooltipPrimitive.Content>) {
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content

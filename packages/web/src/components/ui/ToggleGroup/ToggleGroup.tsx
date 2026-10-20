@@ -1,8 +1,8 @@
-import { createContext, useContext } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
 import { ToggleGroup as ToggleGroupPrimitive } from 'radix-ui';
-import { cn } from '@/lib/utils';
+import type { ComponentProps, ReactNode } from 'react';
+import { createContext, useContext } from 'react';
 import { toggleVariants } from '@/components/ui/Toggle';
+import { cn } from '@/lib/utils';
 
 export type ToggleGroupVariant = 'segment' | 'chip';
 
@@ -13,8 +13,13 @@ const GROUP: Record<ToggleGroupVariant, string> = {
   chip: 'flex flex-wrap gap-2',
 };
 
-export function toggleGroupItemVariants(opts: { variant?: ToggleGroupVariant; on: boolean; className?: string }): string {
-  if ((opts.variant ?? 'segment') === 'chip') return toggleVariants({ variant: 'chip', pressed: opts.on, className: opts.className });
+export function toggleGroupItemVariants(opts: {
+  variant?: ToggleGroupVariant;
+  on: boolean;
+  className?: string;
+}): string {
+  if ((opts.variant ?? 'segment') === 'chip')
+    return toggleVariants({ variant: 'chip', pressed: opts.on, className: opts.className });
   return cn(
     'px-1.5 py-0.5 text-xs',
     opts.on ? 'bg-surface-muted font-medium text-fg' : 'text-muted hover:bg-chip',
@@ -22,7 +27,10 @@ export function toggleGroupItemVariants(opts: { variant?: ToggleGroupVariant; on
   );
 }
 
-const Ctx = createContext<{ variant: ToggleGroupVariant; isOn: (v: string) => boolean }>({ variant: 'segment', isOn: () => false });
+const Ctx = createContext<{ variant: ToggleGroupVariant; isOn: (v: string) => boolean }>({
+  variant: 'segment',
+  isOn: () => false,
+});
 
 interface CommonProps {
   variant?: ToggleGroupVariant;

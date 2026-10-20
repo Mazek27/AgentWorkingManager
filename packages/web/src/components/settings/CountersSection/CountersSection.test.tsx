@@ -1,8 +1,8 @@
 import type { CounterState } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { CounterList, CountersSection } from './CountersSection';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
+import { CounterList, CountersSection } from './CountersSection';
 
 const NOW = Date.parse('2026-10-20T12:00:00Z');
 const at = (ms: number) => new Date(NOW + ms).toISOString();
@@ -16,20 +16,51 @@ const counter: CounterState = {
   next: '0074',
   reservations: [
     {
-      id: 'r1', projectId: 'p1', counter: 'migration', value: '0073', taskId: 't1', taskKey: 'AWM-1',
-      agent: { id: 'a1', name: 'impl-agent', staleAt: at(-1000) }, userId: null, note: 'counters table',
-      status: 'active', releaseReason: null, createdAt: at(-5 * 60_000), releasedAt: null,
+      id: 'r1',
+      projectId: 'p1',
+      counter: 'migration',
+      value: '0073',
+      taskId: 't1',
+      taskKey: 'AWM-1',
+      agent: { id: 'a1', name: 'impl-agent', staleAt: at(-1000) },
+      userId: null,
+      note: 'counters table',
+      status: 'active',
+      releaseReason: null,
+      createdAt: at(-5 * 60_000),
+      releasedAt: null,
     },
     {
-      id: 'r0', projectId: 'p1', counter: 'migration', value: '0072', taskId: null, taskKey: null,
-      agent: null, userId: null, note: null, status: 'released', releaseReason: 'superseded',
-      createdAt: at(-9 * 60_000), releasedAt: at(-60_000),
+      id: 'r0',
+      projectId: 'p1',
+      counter: 'migration',
+      value: '0072',
+      taskId: null,
+      taskKey: null,
+      agent: null,
+      userId: null,
+      note: null,
+      status: 'released',
+      releaseReason: 'superseded',
+      createdAt: at(-9 * 60_000),
+      releasedAt: at(-60_000),
     },
   ],
 };
-const unseeded: CounterState = { name: 'protocol', kind: 'int', width: 0, floor: null, current: null, next: null, reservations: [] };
+const unseeded: CounterState = {
+  name: 'protocol',
+  kind: 'int',
+  width: 0,
+  floor: null,
+  current: null,
+  next: null,
+  reservations: [],
+};
 const me = (role: 'viewer' | 'member' | null) => ({
-  user: role ? { id: 'u', name: 'u', role } : null, authRequired: false, canManageUsers: false, canInvite: false,
+  user: role ? { id: 'u', name: 'u', role } : null,
+  authRequired: false,
+  canManageUsers: false,
+  canInvite: false,
 });
 
 describe('CounterList', () => {

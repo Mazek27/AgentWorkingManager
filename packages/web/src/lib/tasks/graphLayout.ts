@@ -9,7 +9,7 @@
  * Task relations (relates / duplicates) are drawn on top as extra edges; they never take part in the layers, the
  * ordering, the critical path or the connect checks.
  */
-import { MAX_DEPENDENCIES, type TaskRelationEdge, type TaskGraphNode } from '@awm/shared';
+import { MAX_DEPENDENCIES, type TaskGraphNode, type TaskRelationEdge } from '@awm/shared';
 
 /** Node card (px): the design's 200×84 HTML cards. */
 export const NODE_W = 200;
@@ -88,7 +88,12 @@ function allEdges(tasks: readonly TaskGraphNode[]): Array<[string, string]> {
 export function buildGraph(
   tasks: readonly TaskGraphNode[],
   opts: { showDone: boolean; relations?: readonly TaskRelationEdge[] },
-): { nodes: TaskGraphNode[]; edges: Array<[from: string, to: string]>; hidden: Map<string, number>; unlinked: TaskGraphNode[] } {
+): {
+  nodes: TaskGraphNode[];
+  edges: Array<[from: string, to: string]>;
+  hidden: Map<string, number>;
+  unlinked: TaskGraphNode[];
+} {
   const shown = tasks.filter((t) => opts.showDone || t.status !== 'done');
   const shownIds = new Set(shown.map((t) => t.id));
   const edges: Array<[string, string]> = [];
@@ -112,7 +117,8 @@ export function buildGraph(
   }
   const related = new Set<string>();
   for (const r of opts.relations ?? []) {
-    if (r.taskId !== r.relatedTaskId && shownIds.has(r.taskId) && shownIds.has(r.relatedTaskId)) related.add(r.taskId).add(r.relatedTaskId);
+    if (r.taskId !== r.relatedTaskId && shownIds.has(r.taskId) && shownIds.has(r.relatedTaskId))
+      related.add(r.taskId).add(r.relatedTaskId);
   }
   const isNode = (id: string) => linked.has(id) || hidden.has(id) || related.has(id);
   const nodes = shown.filter((t) => isNode(t.id));
@@ -134,7 +140,10 @@ function adjacency(ids: readonly string[], edges: ReadonlyArray<Edge>) {
 }
 
 /** Kahn's topological order of `ids`; nodes on (or behind) a cycle are never released and are left out. */
-function topoOrder(ids: readonly string[], edges: ReadonlyArray<Edge>): { order: string[]; succ: Map<string, string[]>; pred: Map<string, string[]> } {
+function topoOrder(
+  ids: readonly string[],
+  edges: ReadonlyArray<Edge>,
+): { order: string[]; succ: Map<string, string[]>; pred: Map<string, string[]> } {
   const { succ, pred } = adjacency(ids, edges);
   const indegree = new Map(ids.map((id) => [id, pred.get(id)!.length]));
   const queue = ids.filter((id) => indegree.get(id) === 0);
@@ -155,7 +164,10 @@ function topoOrder(ids: readonly string[], edges: ReadonlyArray<Edge>): { order:
  * Layer of each node = the longest path to it from a source (prerequisites left of their dependents). Nodes that
  * Kahn's algorithm cannot release (on a cycle, or downstream of one) go to layer 0 and are reported in `cyclic`.
  */
-export function assignLayers(ids: readonly string[], edges: ReadonlyArray<[string, string]>): { layer: Map<string, number>; cyclic: Set<string> } {
+export function assignLayers(
+  ids: readonly string[],
+  edges: ReadonlyArray<[string, string]>,
+): { layer: Map<string, number>; cyclic: Set<string> } {
   const { order, pred } = topoOrder(ids, edges);
   const layer = new Map<string, number>();
   for (const id of order) {
@@ -211,7 +223,10 @@ export function orderLayers(
  * the edges between them. Ties: the chain whose first node has the smaller board position. Nodes on a cycle are
  * never part of it. Returns its node ids and edge keys (`edgeKey`); both empty without any such chain.
  */
-export function criticalPath(tasks: readonly TaskGraphNode[], edges: ReadonlyArray<[string, string]>): { nodes: Set<string>; edges: Set<string> } {
+export function criticalPath(
+  tasks: readonly TaskGraphNode[],
+  edges: ReadonlyArray<[string, string]>,
+): { nodes: Set<string>; edges: Set<string> } {
   const open = tasks.filter((t) => t.status !== 'done');
   const position = new Map(open.map((t) => [t.id, t.position]));
   const ids = open.map((t) => t.id);
@@ -251,7 +266,10 @@ export function criticalPath(tasks: readonly TaskGraphNode[], edges: ReadonlyArr
  * `edges` (prerequisite -> dependent). Visits each node once, so it terminates on cycles.
  */
 export function blockedChainNodes(tasks: readonly TaskGraphNode[], edges: ReadonlyArray<Edge>): Set<string> {
-  const { succ } = adjacency(tasks.map((t) => t.id), edges);
+  const { succ } = adjacency(
+    tasks.map((t) => t.id),
+    edges,
+  );
   const stuck = new Set<string>();
   const stack = tasks.filter((t) => t.status === 'blocked').map((t) => t.id);
   while (stack.length) {
@@ -293,7 +311,10 @@ export function relationPath(a: { x: number; y: number }, b: { x: number; y: num
 }
 
 /** The whole graph: shown tasks and edges (`buildGraph`), layers, order, geometry and the critical path. */
-export function layoutGraph(tasks: readonly TaskGraphNode[], opts: { showDone: boolean; relations?: readonly TaskRelationEdge[] }): GraphLayout {
+export function layoutGraph(
+  tasks: readonly TaskGraphNode[],
+  opts: { showDone: boolean; relations?: readonly TaskRelationEdge[] },
+): GraphLayout {
   const g = buildGraph(tasks, opts);
   const ids = g.nodes.map((t) => t.id);
   const { layer, cyclic } = assignLayers(ids, g.edges);
@@ -353,7 +374,12 @@ export function layoutGraph(tasks: readonly TaskGraphNode[], opts: { showDone: b
     relationEdges,
     unlinked: g.unlinked,
     // Same-layer relation arcs bulge (staggered, 30px and more) right of the node: room for them in the last layer.
-    width: layerCount ? 2 * GRAPH_PAD + layerCount * NODE_W + (layerCount - 1) * LAYER_GAP + (relationEdges.length ? Math.max(24, Math.ceil(maxBulge * 0.75) + 4) : 0) : 0,
+    width: layerCount
+      ? 2 * GRAPH_PAD +
+        layerCount * NODE_W +
+        (layerCount - 1) * LAYER_GAP +
+        (relationEdges.length ? Math.max(24, Math.ceil(maxBulge * 0.75) + 4) : 0)
+      : 0,
     height: rows ? 2 * GRAPH_PAD + rows * NODE_H + (rows - 1) * ROW_GAP : 0,
   };
 }
@@ -384,7 +410,8 @@ export function connectProblem(from: string, to: string, tasks: readonly TaskGra
   const b = byId.get(to);
   if (!a || !b) return 'That task is not in this view any more.';
   if (b.blockedBy.includes(from)) return `#${to} already waits for #${from}.`;
-  if (b.blockedBy.length >= MAX_DEPENDENCIES) return `#${to} already waits for ${MAX_DEPENDENCIES} tasks (the maximum).`;
+  if (b.blockedBy.length >= MAX_DEPENDENCIES)
+    return `#${to} already waits for ${MAX_DEPENDENCIES} tasks (the maximum).`;
   if (waitsOn(a, to, byId)) return `#${from} already waits for #${to}, so this would close a cycle.`;
   return null;
 }
@@ -413,7 +440,10 @@ export type KeyConnect = { from: string } | null;
  * chooses the prerequisite, picking it again cancels, picking another task proposes the edge "`to` waits for `from`"
  * (checked by the caller with `connectProblem`, like a drop).
  */
-export function keyConnectStep(state: KeyConnect, id: string): { next: KeyConnect; edge?: { from: string; to: string } } {
+export function keyConnectStep(
+  state: KeyConnect,
+  id: string,
+): { next: KeyConnect; edge?: { from: string; to: string } } {
   if (!state) return { next: { from: id } };
   if (state.from === id) return { next: null };
   return { next: null, edge: { from: state.from, to: id } };

@@ -1,6 +1,6 @@
+import type { OverviewSummaryTask, TaskAgentRef } from '@awm/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { OverviewSummaryTask, TaskAgentRef } from '@awm/shared';
 import { DashedCircleIcon } from '@/components/common/BadgeIcons';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -35,12 +35,17 @@ export function OrphanedBanner({
   const [open, setOpen] = useState(defaultOpen);
   const n = tasks.length;
   return (
-    <div role="status" className="flex flex-col gap-2 rounded-lg border border-red-border bg-red-bg px-3 py-2 text-[13px] text-red-text">
+    <div
+      role="status"
+      className="flex flex-col gap-2 rounded-lg border border-red-border bg-red-bg px-3 py-2 text-[13px] text-red-text"
+    >
       <div className="flex items-center gap-2.5">
         <Badge tone="red" semantic icon={<DashedCircleIcon />}>
           orphaned
         </Badge>
-        <span className="min-w-0 flex-1 text-fg">{n === 1 ? '1 task lost its agent · claim it or reassign' : `${n} tasks lost their agent · claim or reassign`}</span>
+        <span className="min-w-0 flex-1 text-fg">
+          {n === 1 ? '1 task lost its agent · claim it or reassign' : `${n} tasks lost their agent · claim or reassign`}
+        </span>
         <Button variant="link" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {open ? 'Hide tasks' : 'Show tasks'}
         </Button>
@@ -49,8 +54,8 @@ export function OrphanedBanner({
         tasks.map((t) => (
           <div key={t.id} className="flex flex-wrap items-center justify-between gap-3">
             <span>
-              {t.assignedAgent.name} stopped responding <RelativeTime iso={t.assignedAgent.staleAt ?? t.assignedAgent.lastSeenAt} now={now} /> while
-              holding{' '}
+              {t.assignedAgent.name} stopped responding{' '}
+              <RelativeTime iso={t.assignedAgent.staleAt ?? t.assignedAgent.lastSeenAt} now={now} /> while holding{' '}
               <Link to={taskPath(t.projectId, t.id)} className="font-medium underline-offset-2 hover:underline">
                 “{t.title}”
               </Link>{' '}

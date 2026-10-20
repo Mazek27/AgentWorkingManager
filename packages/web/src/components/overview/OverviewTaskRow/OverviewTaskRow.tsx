@@ -1,10 +1,10 @@
 import type { OverviewGroup, OverviewTask, Question } from '@awm/shared';
 import { Link } from 'react-router';
-import { ProgressBar } from '@/components/ui/ProgressBar';
 import { AgentIdleBadge } from '@/components/tasks/AgentIdleBadge';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
-import { PrRollupChip } from '@/components/tasks/PrRollupChip';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
+import { PrRollupChip } from '@/components/tasks/PrRollupChip';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 import { agentState } from '@/lib/agents/agents';
 import { inboxQuestionHref, taskHref } from '@/lib/nav/hrefs';
 

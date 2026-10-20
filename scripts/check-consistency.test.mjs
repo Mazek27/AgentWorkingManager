@@ -1,15 +1,20 @@
 // Tests for scripts/check-consistency.mjs. Run: node --test scripts/check-consistency.test.mjs
-import { test } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
+import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkMigrations, checkProtocol, checkPluginVersions, checkHooks } from './check-consistency.mjs';
+import { checkHooks, checkMigrations, checkPluginVersions, checkProtocol } from './check-consistency.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const script = resolve(root, 'scripts/check-consistency.mjs');
 const mig = (...ids) => ids.map((id) => `  {\n    id: '${id}',\n    sql: ''\n  },`).join('\n');
-const has = (r, re) => assert.ok(r.errors.some((e) => re.test(e)), `expected error ${re}, got ${JSON.stringify(r.errors)}`);
+const has = (r, re) =>
+  assert.ok(
+    r.errors.some((e) => re.test(e)),
+    `expected error ${re}, got ${JSON.stringify(r.errors)}`,
+  );
 
 test('migrations: clean sequence passes', () => {
   assert.deepEqual(checkMigrations(mig('0000_init', '0001_a', '0002_b_c')).errors, []);
@@ -33,12 +38,28 @@ test('migrations: a renumbered base migration is an error, an appended one is fi
 
 const fp = (obj) =>
   'const FINGERPRINTS = {\n' +
-  Object.entries(obj).map(([n, h]) => `  ${n}: {\n    claudeMdBlock: 'aa${n}',\n    mcpInstructions: 'bb${n}',\n    pluginProtocolLines: '${h}',\n  },\n`).join('') +
+  Object.entries(obj)
+    .map(
+      ([n, h]) =>
+        `  ${n}: {\n    claudeMdBlock: 'aa${n}',\n    mcpInstructions: 'bb${n}',\n    pluginProtocolLines: '${h}',\n  },\n`,
+    )
+    .join('') +
   '};\n';
 const shared = (n) => `export const AWM_PROTOCOL_VERSION = ${n} as const;`;
 const lib = (n) => `export const PROTOCOL_VERSION = ${n};`;
-const cur = (n, o = {}) => ({ sharedSrc: shared(n), libSrc: lib(n), fingerprintsSrc: fp({ 1: 'c1', 2: 'c2', 3: 'c3' }), pluginVersion: '0.5.0', ...o });
-const baseP = (n, o = {}) => ({ sharedSrc: shared(n), fingerprintsSrc: fp({ 1: 'c1', 2: 'c2', 3: 'c3' }), pluginVersion: '0.5.0', ...o });
+const cur = (n, o = {}) => ({
+  sharedSrc: shared(n),
+  libSrc: lib(n),
+  fingerprintsSrc: fp({ 1: 'c1', 2: 'c2', 3: 'c3' }),
+  pluginVersion: '0.5.0',
+  ...o,
+});
+const baseP = (n, o = {}) => ({
+  sharedSrc: shared(n),
+  fingerprintsSrc: fp({ 1: 'c1', 2: 'c2', 3: 'c3' }),
+  pluginVersion: '0.5.0',
+  ...o,
+});
 
 test('protocol: consistent, unchanged passes', () => {
   assert.deepEqual(checkProtocol(cur(3, { pluginHash: 'c3' }), baseP(3)).errors, []);
@@ -71,7 +92,11 @@ test('protocol: current entry changed without bump is a notice; plugin lines cha
   assert.deepEqual(checkProtocol(cur(3, { fingerprintsSrc: f, pluginVersion: '0.5.1' }), baseP(3)).errors, []);
 });
 
-const mk = (v) => ({ plugin: { version: v }, marketplace: { plugins: [{ name: 'awm', version: v }] }, pkg: { version: v } });
+const mk = (v) => ({
+  plugin: { version: v },
+  marketplace: { plugins: [{ name: 'awm', version: v }] },
+  pkg: { version: v },
+});
 test('plugin version: equal, valid and not lower passes', () => {
   assert.deepEqual(checkPluginVersions(mk('0.5.0'), '0.5.0').errors, []);
   assert.deepEqual(checkPluginVersions(mk('0.10.0'), '0.9.9').errors, []);
@@ -84,17 +109,30 @@ test('plugin version: mismatch, bad semver, lower than base', () => {
   has(checkPluginVersions(mk('0.63.3'), '0.63.5'), /lower than base 0\.63\.5/);
 });
 
-const hk = (...cmds) => ({ hooks: { Stop: cmds.map((c) => ({ matcher: '.*', hooks: [{ type: 'command', command: c }] })) } });
+const hk = (...cmds) => ({
+  hooks: { Stop: cmds.map((c) => ({ matcher: '.*', hooks: [{ type: 'command', command: c }] })) },
+});
 const good = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop-reminder.mjs"';
 test('hooks: canonical command with existing script passes', () => {
   assert.deepEqual(checkHooks(hk(good), () => true).errors, []);
 });
 test('hooks: wrong command forms are errors', () => {
-  for (const c of ['node hooks/scripts/a.mjs', 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/A_b.mjs"', `${good} --x`, 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/a.mjs"'])
-    has(checkHooks(hk(c), () => true), /wrong form/);
+  for (const c of [
+    'node hooks/scripts/a.mjs',
+    'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/A_b.mjs"',
+    `${good} --x`,
+    'bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/a.mjs"',
+  ])
+    has(
+      checkHooks(hk(c), () => true),
+      /wrong form/,
+    );
 });
 test('hooks: missing script is an error', () => {
-  has(checkHooks(hk(good), () => false), /missing script plugin\/hooks\/scripts\/stop-reminder\.mjs/);
+  has(
+    checkHooks(hk(good), () => false),
+    /missing script plugin\/hooks\/scripts\/stop-reminder\.mjs/,
+  );
 });
 
 test('CLI on the real repo: --no-base exits 0', () => {

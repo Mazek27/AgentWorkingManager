@@ -116,7 +116,12 @@ describe('computeMilestoneForecast', () => {
       rows: [
         created('a'),
         created('x', '2026-09-20T09:00:00.000Z'),
-        { type: 'task.updated', taskId: 'x', payload: { changed: ['milestoneId'] }, createdAt: '2026-10-04T08:00:00.000Z' },
+        {
+          type: 'task.updated',
+          taskId: 'x',
+          payload: { changed: ['milestoneId'] },
+          createdAt: '2026-10-04T08:00:00.000Z',
+        },
         moved('a', '2026-10-02T08:00:00.000Z', 'todo', 'in_review'),
       ],
       now: NOW,
@@ -149,7 +154,12 @@ describe('computeMilestoneForecast', () => {
         created('d'),
         moved('a', '2026-10-02T08:00:00.000Z', 'todo', 'done'),
         created('x', '2026-09-20T09:00:00.000Z', 'done'),
-        { type: 'task.updated', taskId: 'x', payload: { changed: ['milestoneId'] }, createdAt: '2026-10-07T08:00:00.000Z' },
+        {
+          type: 'task.updated',
+          taskId: 'x',
+          payload: { changed: ['milestoneId'] },
+          createdAt: '2026-10-07T08:00:00.000Z',
+        },
       ],
       now: NOW,
     });
@@ -164,7 +174,12 @@ describe('computeMilestoneForecast', () => {
       rows: [
         created('d'),
         created('x', '2026-09-20T09:00:00.000Z'),
-        { type: 'task.updated', taskId: 'x', payload: { changed: ['milestoneId'] }, createdAt: '2026-10-07T08:00:00.000Z' },
+        {
+          type: 'task.updated',
+          taskId: 'x',
+          payload: { changed: ['milestoneId'] },
+          createdAt: '2026-10-07T08:00:00.000Z',
+        },
         moved('x', '2026-10-08T08:00:00.000Z', 'todo', 'done'),
       ],
       now: NOW,
@@ -232,7 +247,12 @@ describe('computeMilestoneForecast', () => {
         rows: [
           created('x'),
           move('x', '2026-10-05T08:00:00.000Z', 'm1', null),
-          { type: 'task.updated', taskId: 'x', payload: { changed: ['milestoneId'] }, createdAt: '2026-10-06T08:00:00.000Z' },
+          {
+            type: 'task.updated',
+            taskId: 'x',
+            payload: { changed: ['milestoneId'] },
+            createdAt: '2026-10-06T08:00:00.000Z',
+          },
         ],
         now: NOW,
       });
@@ -242,8 +262,18 @@ describe('computeMilestoneForecast', () => {
   });
 
   it('switches days on UTC midnight', () => {
-    const rows = [created('a'), moved('a', '2026-10-05T23:59:59.999Z', 'todo', 'done'), created('b'), moved('b', '2026-10-06T00:00:00.000Z', 'todo', 'done')];
-    const f = computeMilestoneForecast({ milestone: base(null).milestone, tasks: [task('a', 'done'), task('b', 'done')], rows, now: NOW });
+    const rows = [
+      created('a'),
+      moved('a', '2026-10-05T23:59:59.999Z', 'todo', 'done'),
+      created('b'),
+      moved('b', '2026-10-06T00:00:00.000Z', 'todo', 'done'),
+    ];
+    const f = computeMilestoneForecast({
+      milestone: base(null).milestone,
+      tasks: [task('a', 'done'), task('b', 'done')],
+      rows,
+      now: NOW,
+    });
     expect(f.points.find((p) => p.date === '2026-10-05')).toMatchObject({ done: 1, open: 1 });
     expect(f.points.find((p) => p.date === '2026-10-06')).toMatchObject({ done: 2, open: 0 });
   });
@@ -269,7 +299,12 @@ describe('computeMilestoneForecast', () => {
       moved('b', '2026-10-04T10:00:00.000Z', 'in_progress', 'in_review'),
       moved('b', '2026-10-06T10:00:00.000Z', 'in_review', 'done'),
     ];
-    const f = computeMilestoneForecast({ milestone: base(null).milestone, tasks: [task('a', 'in_review'), task('b', 'done')], rows, now: NOW });
+    const f = computeMilestoneForecast({
+      milestone: base(null).milestone,
+      tasks: [task('a', 'in_review'), task('b', 'done')],
+      rows,
+      now: NOW,
+    });
     expect(f.points.find((p) => p.date === '2026-10-05')).toMatchObject({ open: 2, done: 0 });
     expect(f.points.at(-1)).toMatchObject({ open: 1, done: 1 });
     expect(f.open).toBe(1);

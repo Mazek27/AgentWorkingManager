@@ -40,7 +40,11 @@ describe('SprintSelect', () => {
   });
 
   it('shows the selected label', () => {
-    expect(renderStatic(<SprintSelect mode="filter" sprints={sprints} value="active" onValueChange={() => {}} />)).toMatch(/Active sprint/);
-    expect(renderStatic(<SprintSelect mode="assign" sprints={sprints} value="p" onValueChange={() => {}} />)).toMatch(/S3 \(planned\)/);
+    expect(
+      renderStatic(<SprintSelect mode="filter" sprints={sprints} value="active" onValueChange={() => {}} />),
+    ).toMatch(/Active sprint/);
+    expect(renderStatic(<SprintSelect mode="assign" sprints={sprints} value="p" onValueChange={() => {}} />)).toMatch(
+      /S3 \(planned\)/,
+    );
   });
 });

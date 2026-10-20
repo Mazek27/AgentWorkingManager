@@ -1,5 +1,5 @@
-import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import type { ServerEvent, Status } from '@awm/shared';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import { keys, taskListPrefixes, taskRowPrefixes } from './keys';
 
 /**
@@ -19,7 +19,9 @@ const TASK_PAGES_ROOT = keys.taskPagesOf('')[0];
 /** The status of a keys.taskPagesWithStatus target; null for a real query key. */
 function targetStatus(key: QueryKey): Status | null {
   const target = key[0] === TASK_PAGES_ROOT && key.length === 3 ? key[2] : null;
-  return target && typeof target === 'object' && 'withStatus' in target ? (target as { withStatus: Status }).withStatus : null;
+  return target && typeof target === 'object' && 'withStatus' in target
+    ? (target as { withStatus: Status }).withStatus
+    : null;
 }
 
 /** A paged list whose status filter lets in a task of one of `statuses` (no status filter = every status). */
@@ -81,7 +83,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // (one Board column, two on a move), not every column; without a status, every paged list.
       const statuses = ev.status ? [ev.status, ...(ev.from && ev.from !== ev.status ? [ev.from] : [])] : null;
       for (const prefix of taskListPrefixes(ev.projectId)) {
-        if (statuses && prefix[0] === TASK_PAGES_ROOT) for (const s of statuses) inv(keys.taskPagesWithStatus(ev.projectId, s));
+        if (statuses && prefix[0] === TASK_PAGES_ROOT)
+          for (const s of statuses) inv(keys.taskPagesWithStatus(ev.projectId, s));
         else inv(prefix);
       }
       if (ev.taskId) inv(keys.task(ev.taskId));
@@ -276,7 +279,10 @@ const isPrefix = (prefix: QueryKey, key: QueryKey) =>
  * The batcher dedupes keys (an identical key, or a key whose prefix is queued too, is invalidated once) and
  * flushes after `delayMs` of quiet, but no later than `maxWaitMs` after the first queued event.
  */
-export function createInvalidationBatcher(qc: QueryClient, options: InvalidationBatcherOptions = {}): InvalidationBatcher {
+export function createInvalidationBatcher(
+  qc: QueryClient,
+  options: InvalidationBatcherOptions = {},
+): InvalidationBatcher {
   const delayMs = options.delayMs ?? 150;
   const maxWaitMs = options.maxWaitMs ?? 1_000;
   // JSON.stringify(key) -> key, in arrival order.
@@ -301,7 +307,9 @@ export function createInvalidationBatcher(qc: QueryClient, options: Invalidation
     // covers that project's taskPagesWithStatus targets.
     invalidateKeys(
       qc,
-      queued.filter((key) => !queued.some((other) => other !== key && other.length < key.length && isPrefix(other, key))),
+      queued.filter(
+        (key) => !queued.some((other) => other !== key && other.length < key.length && isPrefix(other, key)),
+      ),
     );
   };
 

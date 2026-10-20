@@ -20,7 +20,9 @@ export function worktreeTaskId(root: string, worktree: string): string | null {
   const dir = path.join(root, WORKTREE_DIR);
   if (path.dirname(path.resolve(worktree)) !== path.resolve(dir)) return null;
   const name = path.basename(worktree);
-  return name.startsWith(WORKTREE_PREFIX) && name.length > WORKTREE_PREFIX.length ? name.slice(WORKTREE_PREFIX.length) : null;
+  return name.startsWith(WORKTREE_PREFIX) && name.length > WORKTREE_PREFIX.length
+    ? name.slice(WORKTREE_PREFIX.length)
+    : null;
 }
 
 export function branchName(task: { id: string; key?: string | null }, attempt: number): string {
@@ -101,20 +103,30 @@ export function parseWorktreeList(text: string): WorktreeInfo[] {
   return out;
 }
 
-export function createGit(exec: ExecFn, env: Record<string, string | undefined> = process.env, gitBin = 'git'): WorkerGit {
+export function createGit(
+  exec: ExecFn,
+  env: Record<string, string | undefined> = process.env,
+  gitBin = 'git',
+): WorkerGit {
   const mutex = new Mutex();
-  const raw = (cwd: string, args: string[]) => mutex.run(() => exec(gitBin, args, { cwd, env: { ...env, ...GIT_ENV }, timeoutMs: GIT_TIMEOUT_MS }));
+  const raw = (cwd: string, args: string[]) =>
+    mutex.run(() => exec(gitBin, args, { cwd, env: { ...env, ...GIT_ENV }, timeoutMs: GIT_TIMEOUT_MS }));
   const run = async (cwd: string, args: string[]): Promise<string> => {
     const res = await raw(cwd, args);
     if (res.code !== 0) {
       const why = (res.stderr || res.stdout).trim().split('\n').slice(-3).join(' ');
-      throw new GitError(`git ${args.join(' ')} failed${res.code === null ? '' : ` (exit ${res.code})`}: ${why || 'no output'}`, res);
+      throw new GitError(
+        `git ${args.join(' ')} failed${res.code === null ? '' : ` (exit ${res.code})`}: ${why || 'no output'}`,
+        res,
+      );
     }
     return res.stdout;
   };
   const isWorktree = async (root: string, wtPath: string) => {
     const want = path.resolve(wtPath);
-    return parseWorktreeList(await run(root, ['worktree', 'list', '--porcelain'])).some((w) => path.resolve(w.path) === want);
+    return parseWorktreeList(await run(root, ['worktree', 'list', '--porcelain'])).some(
+      (w) => path.resolve(w.path) === want,
+    );
   };
 
   const git: WorkerGit = {
@@ -128,7 +140,10 @@ export function createGit(exec: ExecFn, env: Record<string, string | undefined> 
       const res = await raw(dir, ['ls-remote', '--exit-code', '--heads', 'origin', `refs/heads/${branch}`]);
       if (res.code === 0) return true;
       if (res.code === 2) return false;
-      throw new GitError(`git ls-remote origin failed: ${(res.stderr || res.stdout).trim() || `exit ${res.code}`}`, res);
+      throw new GitError(
+        `git ls-remote origin failed: ${(res.stderr || res.stdout).trim() || `exit ${res.code}`}`,
+        res,
+      );
     },
     addWorktree: async (root, wtPath, branch, base) => {
       await run(root, ['fetch', '--quiet', 'origin', base]);
@@ -158,7 +173,9 @@ export function createGit(exec: ExecFn, env: Record<string, string | undefined> 
       const dir = path.join(root, WORKTREE_DIR);
       try {
         return readdirSync(dir, { withFileTypes: true })
-          .filter((e) => e.isDirectory() && e.name.startsWith(WORKTREE_PREFIX) && e.name.length > WORKTREE_PREFIX.length)
+          .filter(
+            (e) => e.isDirectory() && e.name.startsWith(WORKTREE_PREFIX) && e.name.length > WORKTREE_PREFIX.length,
+          )
           .map((e) => path.join(dir, e.name));
       } catch {
         return [];
@@ -172,7 +189,8 @@ export function createGit(exec: ExecFn, env: Record<string, string | undefined> 
       await run(root, ['worktree', 'prune']);
     },
     listWorktrees: async (root) => parseWorktreeList(await run(root, ['worktree', 'list', '--porcelain'])),
-    aheadCount: async (dir, base) => Number((await run(dir, ['rev-list', '--count', `origin/${base}..HEAD`])).trim()) || 0,
+    aheadCount: async (dir, base) =>
+      Number((await run(dir, ['rev-list', '--count', `origin/${base}..HEAD`])).trim()) || 0,
   };
   return git;
 }

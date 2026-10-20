@@ -11,7 +11,12 @@ export interface TasksExportOptions {
   documents: boolean;
 }
 
-export const DEFAULT_EXPORT_OPTIONS: TasksExportOptions = { format: 'json', scope: 'all', includeArchived: true, documents: false };
+export const DEFAULT_EXPORT_OPTIONS: TasksExportOptions = {
+  format: 'json',
+  scope: 'all',
+  includeArchived: true,
+  documents: false,
+};
 
 /** `?format=..&scope=..&includeArchived=..&documents=..` of `GET /api/projects/:id/export/tasks`. */
 export function exportQuery(o: TasksExportOptions): string {
@@ -62,7 +67,11 @@ export function detectSource(fileName: string, text: string): ImportSource {
   return 'csv';
 }
 
-export const IMPORT_SOURCE_LABELS: Record<ImportSource, string> = { 'awm-json': 'AWM JSON', csv: 'CSV', trello: 'Trello JSON' };
+export const IMPORT_SOURCE_LABELS: Record<ImportSource, string> = {
+  'awm-json': 'AWM JSON',
+  csv: 'CSV',
+  trello: 'Trello JSON',
+};
 
 export const IMPORT_PRESET_LABELS: Record<ImportPreset, string> = {
   awm: 'AWM',
@@ -133,4 +142,5 @@ export function capIssues<T>(items: readonly T[], total: number, cap = 10): { sh
 }
 
 /** `Row 12: message` / the bare message. */
-export const issueText = (i: { row?: number; message: string }): string => (i.row === undefined ? i.message : `Row ${i.row}: ${i.message}`);
+export const issueText = (i: { row?: number; message: string }): string =>
+  i.row === undefined ? i.message : `Row ${i.row}: ${i.message}`;

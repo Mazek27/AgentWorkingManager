@@ -1,26 +1,34 @@
-import { useState } from 'react';
 import type { SprintWithStats } from '@awm/shared';
+import { useState } from 'react';
 import { useSprints } from '@/api/queries';
 import { useSprintTasks } from '@/api/queries/sprints';
-import { CompleteSprintDialog } from '@/components/sprints/CompleteSprintDialog';
-import { SprintForm } from '@/components/sprints/SprintForm';
-import { SprintHeader } from '@/components/sprints/SprintHeader';
-import { SprintList } from '@/components/sprints/SprintList';
-import { SprintTaskSection } from '@/components/sprints/SprintTaskSection';
-import { SprintPlanning } from '@/components/sprints/SprintPlanning';
-import { SprintVelocityChart } from '@/components/sprints/SprintVelocityChart';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
+import { CompleteSprintDialog } from '@/components/sprints/CompleteSprintDialog';
+import { SprintForm } from '@/components/sprints/SprintForm';
+import { SprintHeader } from '@/components/sprints/SprintHeader';
+import { SprintList } from '@/components/sprints/SprintList';
+import { SprintPlanning } from '@/components/sprints/SprintPlanning';
+import { SprintTaskSection } from '@/components/sprints/SprintTaskSection';
+import { SprintVelocityChart } from '@/components/sprints/SprintVelocityChart';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useEditDialog } from '@/hooks/useEditDialog';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { DEFAULT_SPRINT_MODE, formatHours, parseSprintMode, plannedHoursFooter, sprintTaskSplit, todayLocal, type SprintMode } from '@/lib/sprints/sprints';
+import {
+  DEFAULT_SPRINT_MODE,
+  formatHours,
+  parseSprintMode,
+  plannedHoursFooter,
+  type SprintMode,
+  sprintTaskSplit,
+  todayLocal,
+} from '@/lib/sprints/sprints';
 
 const MODES: ReadonlyArray<{ id: SprintMode; label: string; tip: string }> = [
   { id: 'overview', label: 'Overview', tip: 'The active sprint, planned and completed sprints' },
@@ -53,7 +61,13 @@ export function SprintsPage() {
     <div className="flex min-w-0 max-w-[860px] flex-col gap-4">
       <TabBarSlot placement="inline-wide">
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <SegmentedControl aria-label="Sprints view" triggerClassName="py-1 leading-[19px]" options={MODES} value={mode} onChange={setMode} />
+          <SegmentedControl
+            aria-label="Sprints view"
+            triggerClassName="py-1 leading-[19px]"
+            options={MODES}
+            value={mode}
+            onChange={setMode}
+          />
           {/* 33px like the compact segmented control next to it: 2 x 1px border + 2 x 6px padding + 19px line. */}
           <Button onClick={edit.openNew} className="py-1.5 leading-[19px]">
             New sprint
@@ -61,7 +75,9 @@ export function SprintsPage() {
         </div>
       </TabBarSlot>
 
-      <p className="text-[13px] text-muted">Sprints are time boxes; tasks carry over to the next sprint when you complete this one.</p>
+      <p className="text-[13px] text-muted">
+        Sprints are time boxes; tasks carry over to the next sprint when you complete this one.
+      </p>
 
       {sprints.isPending && <Loading />}
       <MutationError error={sprints.error} prefix="Could not load sprints: " />
@@ -73,7 +89,13 @@ export function SprintsPage() {
         <>
           {active ? (
             <>
-              <SprintHeader sprint={active} today={today} onEdit={() => edit.openEdit(active)} onComplete={() => setCompleting(active)} inProgress={split.inProgress} />
+              <SprintHeader
+                sprint={active}
+                today={today}
+                onEdit={() => edit.openEdit(active)}
+                onComplete={() => setCompleting(active)}
+                inProgress={split.inProgress}
+              />
               <SprintTaskSection
                 title="Planned"
                 tasks={split.planned}
@@ -93,12 +115,19 @@ export function SprintsPage() {
                   </>
                 }
               />
-              <SprintTaskSection title="Completed" tasks={split.completed} loading={sprintTasks.isPending} emptyText="No tasks done in this sprint yet." />
+              <SprintTaskSection
+                title="Completed"
+                tasks={split.completed}
+                loading={sprintTasks.isPending}
+                emptyText="No tasks done in this sprint yet."
+              />
             </>
           ) : (
             <SectionCard title="No active sprint">
               <p className="text-sm text-muted">
-                {planned.length > 0 ? 'Start a planned sprint below.' : 'Create a sprint with New sprint, plan tasks into it and start it.'}
+                {planned.length > 0
+                  ? 'Start a planned sprint below.'
+                  : 'Create a sprint with New sprint, plan tasks into it and start it.'}
               </p>
             </SectionCard>
           )}
@@ -108,13 +137,27 @@ export function SprintsPage() {
               {planned.length > 0 && (
                 <div className="flex flex-col gap-1">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Planned</p>
-                  <SprintList compact projectId={project.id} kind="planned" sprints={planned} hasActive={active !== undefined} onEdit={edit.openEdit} />
+                  <SprintList
+                    compact
+                    projectId={project.id}
+                    kind="planned"
+                    sprints={planned}
+                    hasActive={active !== undefined}
+                    onEdit={edit.openEdit}
+                  />
                 </div>
               )}
               {completed.length > 0 && (
                 <div className="flex flex-col gap-1">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Completed</p>
-                  <SprintList compact projectId={project.id} kind="completed" sprints={completed} hasActive={active !== undefined} onEdit={edit.openEdit} />
+                  <SprintList
+                    compact
+                    projectId={project.id}
+                    kind="completed"
+                    sprints={completed}
+                    hasActive={active !== undefined}
+                    onEdit={edit.openEdit}
+                  />
                 </div>
               )}
             </SectionCard>

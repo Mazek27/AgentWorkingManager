@@ -1,12 +1,3 @@
-import {
-  WEBHOOK_EVENT_TYPES,
-  WEBHOOK_LIMITS,
-  WEBHOOK_PRESET_EVENTS,
-  WEBHOOK_PRESET_TO_STATUSES,
-  WEBHOOK_SECRET_MIN,
-  WEBHOOK_STATUS_EVENTS,
-  webhookHeaderNameError,
-} from '@awm/shared';
 import type {
   CreateWebhookInput,
   DeliveryStatus,
@@ -16,8 +7,17 @@ import type {
   WebhookEventType,
   WebhookFormat,
 } from '@awm/shared';
-import { countLabel, timeAgo } from '@/lib/format';
+import {
+  WEBHOOK_EVENT_TYPES,
+  WEBHOOK_LIMITS,
+  WEBHOOK_PRESET_EVENTS,
+  WEBHOOK_PRESET_TO_STATUSES,
+  WEBHOOK_SECRET_MIN,
+  WEBHOOK_STATUS_EVENTS,
+  webhookHeaderNameError,
+} from '@awm/shared';
 import type { BadgeTone } from '@/lib/common/tones';
+import { countLabel, timeAgo } from '@/lib/format';
 
 export const FORMAT_LABELS: Record<WebhookFormat, string> = {
   json: 'JSON (AWM envelope)',
@@ -55,10 +55,23 @@ const GROUP_OF: Record<string, string> = {
   invite: 'Users',
   backup: 'System',
 };
-const GROUP_ORDER = ['Task', 'Subtask', 'Questions', 'Comments', 'Notes & links', 'Agent', 'Project', 'Users', 'System', 'Other'];
+const GROUP_ORDER = [
+  'Task',
+  'Subtask',
+  'Questions',
+  'Comments',
+  'Notes & links',
+  'Agent',
+  'Project',
+  'Users',
+  'System',
+  'Other',
+];
 
 /** WEBHOOK_EVENT_TYPES (the shared activity enum minus webhook.*) grouped for the picker, in enum order. */
-export function groupWebhookEvents(types: readonly WebhookEventType[] = WEBHOOK_EVENT_TYPES): Array<{ label: string; types: WebhookEventType[] }> {
+export function groupWebhookEvents(
+  types: readonly WebhookEventType[] = WEBHOOK_EVENT_TYPES,
+): Array<{ label: string; types: WebhookEventType[] }> {
   const groups = new Map<string, WebhookEventType[]>();
   for (const t of types) {
     const label = GROUP_OF[t.split('.')[0] ?? ''] ?? 'Other';
@@ -177,7 +190,7 @@ export function formProblems(s: WebhookFormState, editing: boolean): string[] {
 
 const headerRecord = (rows: HeaderRow[]) => Object.fromEntries(filledRows(rows).map((r) => [r.name.trim(), r.value]));
 
-const sameSet = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x) => b.includes(x));
+const sameSet = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** `POST /api/projects/:id/webhooks` body. */
 export function toCreateInput(s: WebhookFormState): CreateWebhookInput {
@@ -404,7 +417,10 @@ export function lastDeliveryText(last: Webhook['lastDelivery'], now: number = Da
 }
 
 /** The meta line of a webhook card: `3 events · questions, blocked, done · last delivery HTTP 200, 4m ago`. */
-export function webhookMetaLine(w: Pick<Webhook, 'events' | 'toStatuses' | 'lastDelivery'> & { userId?: string | null }, now: number = Date.now()): string {
+export function webhookMetaLine(
+  w: Pick<Webhook, 'events' | 'toStatuses' | 'lastDelivery'> & { userId?: string | null },
+  now: number = Date.now(),
+): string {
   return `${w.userId ? 'my notifications' : eventsSummary(w)} · ${lastDeliveryText(w.lastDelivery, now)}`;
 }
 

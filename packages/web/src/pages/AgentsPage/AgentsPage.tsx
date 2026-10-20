@@ -1,24 +1,30 @@
-import { useMemo } from 'react';
 import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS } from '@awm/shared';
-import { Toggle } from '@/components/ui/Toggle';
+import { useMemo } from 'react';
 import { useAgents, useOverviewSummary, useProjects, useQuestionsAcross, useUpdateTask } from '@/api/queries';
-import { AgentsTable } from '@/components/agents/AgentsTable';
 import type { AgentRowData } from '@/components/agents/AgentRow';
+import { AgentsTable } from '@/components/agents/AgentsTable';
 import { OrphanedBanner, type OrphanedTask } from '@/components/agents/OrphanedBanner';
 import { StateFilter } from '@/components/agents/StateFilter';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
+import { Toggle } from '@/components/ui/Toggle';
 import { WorkersSection } from '@/components/workers/WorkersSection';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
-import { AGENT_FILTERS, agentRowState, filterAgents, filterCounts, type AgentFilter } from '@/lib/agents/agents';
+import { AGENT_FILTERS, type AgentFilter, agentRowState, filterAgents, filterCounts } from '@/lib/agents/agents';
 import { questionsByAgent } from '@/lib/inbox/inbox';
 import { currentTaskByAgent } from '@/lib/projects/overview';
 
 const minutes = (ms: number) => Math.round(ms / 60_000);
 
-const FILTER_LABEL: Record<AgentFilter, string> = { all: '', live: 'live ', idle: 'idle ', stale: 'stale ', paused: 'paused ' };
+const FILTER_LABEL: Record<AgentFilter, string> = {
+  all: '',
+  live: 'live ',
+  idle: 'idle ',
+  stale: 'stale ',
+  paused: 'paused ',
+};
 
 function parseFilter(raw: string | null): AgentFilter {
   return AGENT_FILTERS.find((f) => f.id === raw)?.id ?? 'all';
@@ -31,7 +37,9 @@ function parseFilter(raw: string | null): AgentFilter {
  */
 export function AgentsPage() {
   const [filter, setFilter] = useSearchParamState('state', parseFilter, { default: 'all' });
-  const [removedParam, setRemovedParam] = useSearchParamState('removed', (raw) => (raw === '1' ? '1' : '0'), { default: '0' });
+  const [removedParam, setRemovedParam] = useSearchParamState('removed', (raw) => (raw === '1' ? '1' : '0'), {
+    default: '0',
+  });
   const showRemoved = removedParam === '1';
   const agents = useAgents({ includeRemoved: showRemoved });
   const projects = useProjects();
@@ -52,7 +60,9 @@ export function AgentsPage() {
     task: taskOf.get(agent.id) ?? null,
     question: byAgent.get(agent.id)?.[0] ?? null,
   }));
-  const orphaned = (overview.data?.tasks ?? []).filter((t): t is OrphanedTask => t.orphaned && t.assignedAgent !== null);
+  const orphaned = (overview.data?.tasks ?? []).filter(
+    (t): t is OrphanedTask => t.orphaned && t.assignedAgent !== null,
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -96,8 +106,8 @@ export function AgentsPage() {
       <WorkersSection now={now} />
 
       <p className="max-w-[760px] text-[13px] text-muted">
-        An agent is live for {minutes(AGENT_LIVE_WINDOW_MS)} minutes after its last call, idle until {minutes(AGENT_STALE_AFTER_MS)}{' '}
-        minutes, then stale and its tasks become orphaned.
+        An agent is live for {minutes(AGENT_LIVE_WINDOW_MS)} minutes after its last call, idle until{' '}
+        {minutes(AGENT_STALE_AFTER_MS)} minutes, then stale and its tasks become orphaned.
       </p>
     </div>
   );

@@ -1,5 +1,5 @@
-import type { AgentsService, LeasesService } from './services/index.js';
 import { logger } from './log.js';
+import type { AgentsService, LeasesService } from './services/index.js';
 
 /** What one sweeper tick did (for metrics): each step's result, `null` when skipped or thrown, `failed` when a step threw. */
 export interface SweepReport {
@@ -33,7 +33,8 @@ export function startStaleSweeper(
   agents: Pick<AgentsService, 'sweepStale' | 'sweepRemoved'>,
   opts: StaleSweeperOptions,
 ): { stop(): void } {
-  const onError = opts.onError ?? ((err: unknown) => logger('sweeper').error('agent sweep failed', { sweeper: 'stale', err }));
+  const onError =
+    opts.onError ?? ((err: unknown) => logger('sweeper').error('agent sweep failed', { sweeper: 'stale', err }));
   const timer = setInterval(() => {
     const report: SweepReport = { stale: null, removed: null, failed: false };
     if (opts.staleAfterMs > 0) {

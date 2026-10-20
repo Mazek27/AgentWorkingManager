@@ -1,12 +1,12 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { Activity, TaskWatchers, WatchSource } from '@awm/shared';
-import { taskWatchers, tasks, users } from '../db/schema.js';
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import { tasks, taskWatchers, users } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
+import { logger } from '../log.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { ServiceContext } from './context.js';
 import { currentUser } from './request-user.js';
-import { logger } from '../log.js';
 
 export type WatchersService = ReturnType<typeof createWatchersService>;
 
@@ -41,7 +41,12 @@ export function createWatchersService(ctx: ServiceContext, deps: { activity: Act
   /** Active watchers of the task (unwatched rows and deactivated users excluded), oldest first. */
   function activeRows(taskId: string) {
     return db
-      .select({ userId: taskWatchers.userId, userName: users.name, source: taskWatchers.source, createdAt: taskWatchers.createdAt })
+      .select({
+        userId: taskWatchers.userId,
+        userName: users.name,
+        source: taskWatchers.source,
+        createdAt: taskWatchers.createdAt,
+      })
       .from(taskWatchers)
       .innerJoin(users, eq(users.id, taskWatchers.userId))
       .where(and(eq(taskWatchers.taskId, taskId), isNull(taskWatchers.unwatchedAt), isNull(users.deactivatedAt)))
@@ -63,7 +68,11 @@ export function createWatchersService(ctx: ServiceContext, deps: { activity: Act
   function autoWatch(taskId: string, userId: string, source: WatchSource): boolean {
     const task = db.select({ id: tasks.id, projectId: tasks.projectId }).from(tasks).where(eq(tasks.id, taskId)).get();
     if (!task) return false;
-    const active = db.select({ id: users.id }).from(users).where(and(eq(users.id, userId), isNull(users.deactivatedAt))).get();
+    const active = db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, userId), isNull(users.deactivatedAt)))
+      .get();
     if (!active) return false;
     const res = db
       .insert(taskWatchers)
@@ -83,7 +92,8 @@ export function createWatchersService(ctx: ServiceContext, deps: { activity: Act
     if (!row.taskId) return;
     try {
       ctx.mutate(() => {
-        if (row.type === 'task.created' && row.userId && !row.payload.externalRef) autoWatch(row.taskId!, row.userId, 'creator');
+        if (row.type === 'task.created' && row.userId && !row.payload.externalRef)
+          autoWatch(row.taskId!, row.userId, 'creator');
         else if (row.type === 'question.answered' && row.userId) autoWatch(row.taskId!, row.userId, 'answer');
         else if (row.type === 'question.asked' && typeof row.payload.toUserId === 'string')
           autoWatch(row.taskId!, row.payload.toUserId, 'asked');
@@ -105,8 +115,18 @@ export function createWatchersService(ctx: ServiceContext, deps: { activity: Act
       ctx.mutate(() => {
         const task = liveTask(taskId);
         db.insert(taskWatchers)
-          .values({ taskId, userId: user.id, projectId: task.projectId, source: 'manual', createdAt: now(), unwatchedAt: null })
-          .onConflictDoUpdate({ target: [taskWatchers.taskId, taskWatchers.userId], set: { source: 'manual', unwatchedAt: null } })
+          .values({
+            taskId,
+            userId: user.id,
+            projectId: task.projectId,
+            source: 'manual',
+            createdAt: now(),
+            unwatchedAt: null,
+          })
+          .onConflictDoUpdate({
+            target: [taskWatchers.taskId, taskWatchers.userId],
+            set: { source: 'manual', unwatchedAt: null },
+          })
           .run();
         changed(task);
       });
@@ -120,7 +140,14 @@ export function createWatchersService(ctx: ServiceContext, deps: { activity: Act
         const task = liveTask(taskId);
         const ts = now();
         db.insert(taskWatchers)
-          .values({ taskId, userId: user.id, projectId: task.projectId, source: 'manual', createdAt: ts, unwatchedAt: ts })
+          .values({
+            taskId,
+            userId: user.id,
+            projectId: task.projectId,
+            source: 'manual',
+            createdAt: ts,
+            unwatchedAt: ts,
+          })
           .onConflictDoUpdate({ target: [taskWatchers.taskId, taskWatchers.userId], set: { unwatchedAt: ts } })
           .run();
         changed(task);

@@ -1,11 +1,15 @@
+import type { Project } from '@awm/shared';
 import { Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Project } from '@awm/shared';
 import type { ProjectOutletContext } from '@/components/shell/ProjectLayout';
 import { renderStatic } from '@/test/renderStatic';
 import { NotesPage } from './NotesPage';
 
-const ctx = { project: { id: 'p1', name: 'AWM', key: 'AWM' } as Project, agents: [], tab: 'notes' } as unknown as ProjectOutletContext;
+const ctx = {
+  project: { id: 'p1', name: 'AWM', key: 'AWM' } as Project,
+  agents: [],
+  tab: 'notes',
+} as unknown as ProjectOutletContext;
 
 const render = () =>
   renderStatic(

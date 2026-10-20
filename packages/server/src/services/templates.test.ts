@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
@@ -47,7 +47,11 @@ describe('template task fields', () => {
   it('update sets each field and lists it in changed; numeric estimate works', () => {
     const { project, actor } = setup();
     const t = svc.templates.create(project.id, { name: 't', subtasks: ['a'] }, actor);
-    const u = svc.templates.update(t.id, { taskDescription: 'D', criteria: ['x'], priority: 'p0', estimate: 90 }, actor);
+    const u = svc.templates.update(
+      t.id,
+      { taskDescription: 'D', criteria: ['x'], priority: 'p0', estimate: 90 },
+      actor,
+    );
     expect(u).toMatchObject({ taskDescription: 'D', criteria: ['x'], priority: 'p0', estimate: 90 });
     const last = tplActivity(project.id)[0]!;
     expect(last[0]).toBe('template.updated');
@@ -67,7 +71,11 @@ describe('template task fields', () => {
       priority: 'p2',
       estimate: 'S',
     });
-    const cleared = svc.templates.update(t.id, { taskDescription: null, criteria: [], priority: null, estimate: null }, actor);
+    const cleared = svc.templates.update(
+      t.id,
+      { taskDescription: null, criteria: [], priority: null, estimate: null },
+      actor,
+    );
     expect(cleared).toMatchObject({ taskDescription: null, criteria: [], priority: null, estimate: null });
   });
 
@@ -94,7 +102,15 @@ describe('template task fields', () => {
   it('upsertByName: omitted keeps, null clears, new template treats null as unset', () => {
     const { project, actor } = setup();
     const made = svc.templates.upsertByName(
-      { projectId: project.id, name: 'u', subtasks: ['a'], taskDescription: null, priority: null, estimate: 'L', criteria: ['c'] },
+      {
+        projectId: project.id,
+        name: 'u',
+        subtasks: ['a'],
+        taskDescription: null,
+        priority: null,
+        estimate: 'L',
+        criteria: ['c'],
+      },
       actor,
     );
     expect(made.created).toBe(true);
@@ -103,10 +119,24 @@ describe('template task fields', () => {
 
     const kept = svc.templates.upsertByName({ projectId: project.id, name: 'U', subtasks: ['b'] }, actor);
     expect(kept.created).toBe(false);
-    expect(kept.template).toMatchObject({ subtasks: ['b'], taskDescription: 'D', priority: 'p3', estimate: 'L', criteria: ['c'] });
+    expect(kept.template).toMatchObject({
+      subtasks: ['b'],
+      taskDescription: 'D',
+      priority: 'p3',
+      estimate: 'L',
+      criteria: ['c'],
+    });
 
     const cleared = svc.templates.upsertByName(
-      { projectId: project.id, name: 'u', subtasks: ['b'], taskDescription: null, priority: null, estimate: null, criteria: [] },
+      {
+        projectId: project.id,
+        name: 'u',
+        subtasks: ['b'],
+        taskDescription: null,
+        priority: null,
+        estimate: null,
+        criteria: [],
+      },
       actor,
     );
     expect(cleared.template).toMatchObject({ taskDescription: null, priority: null, estimate: null, criteria: [] });
@@ -118,7 +148,10 @@ describe('template steps (estimate and model)', () => {
     const { project, actor } = setup();
     const t = svc.templates.create(
       project.id,
-      { name: 's', subtasks: ['Plan', { title: 'Build', estimate: 'M', model: 'sonnet' }, { title: 'Check', estimate: 30 }] },
+      {
+        name: 's',
+        subtasks: ['Plan', { title: 'Build', estimate: 'M', model: 'sonnet' }, { title: 'Check', estimate: 30 }],
+      },
       actor,
     );
     const steps = [
@@ -148,13 +181,18 @@ describe('template steps (estimate and model)', () => {
     const e = svc.templates.update(t.id, { subtasks: ['a', { title: 'b', model: 'opus', estimate: 'S' }] }, actor);
     expect(e.steps[1]).toEqual({ title: 'b', estimate: 'S', model: 'opus' });
     // Back to plain strings clears them.
-    expect(svc.templates.update(t.id, { subtasks: ['a', 'b'] }, actor).steps[1]).toEqual({ title: 'b', estimate: null, model: null });
+    expect(svc.templates.update(t.id, { subtasks: ['a', 'b'] }, actor).steps[1]).toEqual({
+      title: 'b',
+      estimate: null,
+      model: null,
+    });
   });
 
   it('create and update write the steps column (the titles are derived)', () => {
     const { project, actor } = setup();
     const t = svc.templates.create(project.id, { name: 's', subtasks: ['A', { title: 'B', model: 'opus' }] }, actor);
-    const col = () => (sqlite.prepare('SELECT steps FROM task_templates WHERE id = ?').get(t.id) as { steps: string }).steps;
+    const col = () =>
+      (sqlite.prepare('SELECT steps FROM task_templates WHERE id = ?').get(t.id) as { steps: string }).steps;
     expect(JSON.parse(col())).toEqual([
       { title: 'A', estimate: null, model: null },
       { title: 'B', estimate: null, model: 'opus' },
@@ -170,7 +208,9 @@ describe('template steps (estimate and model)', () => {
     const t = svc.templates.create(project.id, { name: 'e', subtasks: [] }, actor);
     expect(t.steps).toEqual([]);
     expect(t.subtasks).toEqual([]);
-    expect((sqlite.prepare('SELECT steps FROM task_templates WHERE id = ?').get(t.id) as { steps: string }).steps).toBe('[]');
+    expect((sqlite.prepare('SELECT steps FROM task_templates WHERE id = ?').get(t.id) as { steps: string }).steps).toBe(
+      '[]',
+    );
   });
 
   it('upsertByName stores rich steps', () => {

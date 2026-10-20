@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { QUESTION_KINDS } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from './kind';
 
 describe('questionKind', () => {

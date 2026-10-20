@@ -20,7 +20,17 @@ const lane: LaneData = {
 };
 const render = (l: LaneData) =>
   renderStatic(
-    <TimelineLane lane={l} win={win} projectId="p" titles={new Map()} keys={new Map([['t1', 'AWM-1']])} active={null} setActive={() => {}} showMarkers={false} last />,
+    <TimelineLane
+      lane={l}
+      win={win}
+      projectId="p"
+      titles={new Map()}
+      keys={new Map([['t1', 'AWM-1']])}
+      active={null}
+      setActive={() => {}}
+      showMarkers={false}
+      last
+    />,
   );
 
 describe('TimelineLane', () => {

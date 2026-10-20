@@ -1,8 +1,8 @@
-import { type Page, test as base, expect } from '@playwright/test';
-import { type TestServer, startServer } from './server';
+import { test as base, expect, type Page } from '@playwright/test';
+import { startServer, type TestServer } from './server';
 
-export { expect };
 export * from './server';
+export { expect };
 
 /** Goes through the real login form (TokenForm: label "Token", button "Unlock") and waits for the shell. */
 export async function login(page: Page, server: Pick<TestServer, 'baseURL' | 'token'>, path = '/'): Promise<void> {
@@ -15,6 +15,7 @@ export async function login(page: Page, server: Pick<TestServer, 'baseURL' | 'to
 /** `server`: one fresh server (temp home, random port, token) per worker, i.e. shared by all spec files; seed unique data per test. */
 export const test = base.extend<object, { server: TestServer }>({
   server: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright requires a destructuring pattern for the fixtures argument
     async ({}, use) => {
       const server = await startServer();
       await use(server);

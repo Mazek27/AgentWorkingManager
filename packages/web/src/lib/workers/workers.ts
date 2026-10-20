@@ -1,4 +1,11 @@
-import { WORKER_DEFAULTS, type Worker, type WorkerCurrentRun, type WorkerOutcome, type WorkerPhase, type WorkerRun } from '@awm/shared';
+import {
+  WORKER_DEFAULTS,
+  type Worker,
+  type WorkerCurrentRun,
+  type WorkerOutcome,
+  type WorkerPhase,
+  type WorkerRun,
+} from '@awm/shared';
 import type { BadgeTone } from '@/lib/common/tones';
 
 export type RunClock = Pick<WorkerRun, 'phase' | 'phaseAt' | 'lastOutputAt' | 'outcome'>;

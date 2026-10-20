@@ -1,5 +1,5 @@
-import { Link } from 'react-router';
 import type { TaskCard } from '@awm/shared';
+import { Link } from 'react-router';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { UnestimatedChip } from '@/components/sprints/UnestimatedChip';
 import { TaskChips } from '@/components/tasks/TaskChips';

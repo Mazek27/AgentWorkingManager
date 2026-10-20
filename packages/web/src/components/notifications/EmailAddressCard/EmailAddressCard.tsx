@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { useMe, useSendTestMail, useServerFeatures, useSetMyEmail } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
@@ -36,7 +36,11 @@ export function EmailAddressCard() {
   };
 
   return (
-    <SectionCard id="email" title="Email" intro="Your address for the email channel below and for the project digest. Only you and admins see it.">
+    <SectionCard
+      id="email"
+      title="Email"
+      intro="Your address for the email channel below and for the project digest. Only you and admins see it."
+    >
       <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Input
           type="email"

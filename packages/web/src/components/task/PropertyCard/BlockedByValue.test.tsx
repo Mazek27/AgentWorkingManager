@@ -8,7 +8,13 @@ const cand: TaskRef[] = [{ id: 'c1', title: 'Cand', status: 'todo' }];
 
 function html(blockedByTasks: TaskRef[], candidates: TaskRef[] = cand) {
   return renderStatic(
-    <BlockedByValue task={{ projectId: 'p1', blockedByTasks }} candidates={candidates} pending={false} onAdd={noop} onRemove={noop} />,
+    <BlockedByValue
+      task={{ projectId: 'p1', blockedByTasks }}
+      candidates={candidates}
+      pending={false}
+      onAdd={noop}
+      onRemove={noop}
+    />,
   );
 }
 

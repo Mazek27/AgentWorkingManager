@@ -1,10 +1,16 @@
+import {
+  CompleteSprintInput,
+  CreateSprintInput,
+  MAX_SPRINTS_PER_PROJECT,
+  type ServerEvent,
+  SetSprintInput,
+} from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CompleteSprintInput, CreateSprintInput, MAX_SPRINTS_PER_PROJECT, SetSprintInput, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { addDays, daysLeftUtc } from './sprints.js';
 import { createServices, type Services } from './index.js';
+import { addDays, daysLeftUtc } from './sprints.js';
 
 const TODAY = '2026-10-13';
 
@@ -40,23 +46,39 @@ const sprintActivity = (projectId: string) =>
 const sprintUpdates = (taskId: string) =>
   svc.tasks
     .mustGet(taskId)
-    .activity.filter((a) => a.type === 'task.updated' && (a.payload as { changed?: string[] }).changed?.includes('sprintId'))
+    .activity.filter(
+      (a) => a.type === 'task.updated' && (a.payload as { changed?: string[] }).changed?.includes('sprintId'),
+    )
     .map((a) => (a.payload as { sprintId: unknown }).sprintId);
 
-const setCompletedAt = (id: string, at: string) => sqlite.prepare('UPDATE sprints SET completed_at = ? WHERE id = ?').run(at, id);
+const setCompletedAt = (id: string, at: string) =>
+  sqlite.prepare('UPDATE sprints SET completed_at = ? WHERE id = ?').run(at, id);
 
 describe('sprints service: create', () => {
   it('defaults: today (UTC), then the day after the latest non-completed sprint; 14 days long', () => {
     const { project, actor } = setup();
     const s1 = svc.sprints.create(project.id, { name: 'Sprint 1' }, actor);
-    expect(s1).toMatchObject({ name: 'Sprint 1', goal: null, startDate: TODAY, endDate: '2026-10-26', state: 'planned', startedAt: null, completedAt: null });
+    expect(s1).toMatchObject({
+      name: 'Sprint 1',
+      goal: null,
+      startDate: TODAY,
+      endDate: '2026-10-26',
+      state: 'planned',
+      startedAt: null,
+      completedAt: null,
+    });
     expect(s1).not.toHaveProperty('completedStats');
     const s2 = svc.sprints.create(project.id, { name: 'Sprint 2', goal: 'Ship it' });
     expect([s2.startDate, s2.endDate, s2.goal]).toEqual(['2026-10-27', '2026-11-09', 'Ship it']);
     // A start date alone gets the default length.
     expect(svc.sprints.create(project.id, { name: 'Later', startDate: '2027-01-01' }).endDate).toBe('2027-01-14');
-    expect(svc.sprints.create(project.id, { name: 'Short', startDate: '2027-03-01', endDate: '2027-03-01' }).endDate).toBe('2027-03-01');
-    expect(sprintActivity(project.id)[0]).toEqual(['sprint.created', { name: 'Sprint 1', startDate: TODAY, endDate: '2026-10-26' }]);
+    expect(
+      svc.sprints.create(project.id, { name: 'Short', startDate: '2027-03-01', endDate: '2027-03-01' }).endDate,
+    ).toBe('2027-03-01');
+    expect(sprintActivity(project.id)[0]).toEqual([
+      'sprint.created',
+      { name: 'Sprint 1', startDate: TODAY, endDate: '2026-10-26' },
+    ]);
     expect(events).toContainEqual({ type: 'sprint.changed', projectId: project.id });
   });
 
@@ -74,12 +96,16 @@ describe('sprints service: create', () => {
   it('rejects a taken name (case-insensitive), reserved names, end before start, the cap and an unknown project', () => {
     const { project } = setup();
     svc.sprints.create(project.id, { name: 'Alpha' });
-    expect(() => svc.sprints.create(project.id, { name: 'ALPHA' })).toThrow(new ConflictError('Sprint name already exists: ALPHA'));
+    expect(() => svc.sprints.create(project.id, { name: 'ALPHA' })).toThrow(
+      new ConflictError('Sprint name already exists: ALPHA'),
+    );
     for (const name of ['none', 'Active', 'BACKLOG']) {
       expect(CreateSprintInput.safeParse({ name }).success).toBe(false);
       expect(() => svc.sprints.create(project.id, { name })).toThrow(InvalidInputError);
     }
-    expect(CreateSprintInput.safeParse({ name: 'x', startDate: '2026-10-10', endDate: '2026-10-09' }).success).toBe(false);
+    expect(CreateSprintInput.safeParse({ name: 'x', startDate: '2026-10-10', endDate: '2026-10-09' }).success).toBe(
+      false,
+    );
     expect(() => svc.sprints.create(project.id, { name: 'Past', endDate: '2026-10-01' })).toThrow(
       new InvalidInputError('endDate must not be before startDate'),
     );
@@ -104,7 +130,9 @@ describe('sprints service: lookups', () => {
     expect(svc.sprints.get('nope')).toBeNull();
     expect(() => svc.sprints.mustGet('nope')).toThrow(NotFoundError);
     expect(svc.sprints.getByName(project.id, ' alpha ')?.id).toBe(a.id);
-    expect(() => svc.sprints.mustGetByName(project.id, 'gamma')).toThrow('Sprint not found: gamma (available: Alpha, Beta)');
+    expect(() => svc.sprints.mustGetByName(project.id, 'gamma')).toThrow(
+      'Sprint not found: gamma (available: Alpha, Beta)',
+    );
     const empty = svc.agents.register({ name: 'bob', project: 'empty' }).project;
     expect(() => svc.sprints.mustGetByName(empty.id, 'x')).toThrow('Sprint not found: x (none defined)');
     expect(svc.sprints.active(project.id)).toBeNull();
@@ -137,11 +165,18 @@ describe('sprints service: update', () => {
     expect(events).toEqual([]);
     const up = svc.sprints.update(a.id, { name: 'Alpha 2', goal: null, endDate: '2026-10-20' }, actor);
     expect([up.name, up.goal, up.endDate]).toEqual(['Alpha 2', null, '2026-10-20']);
-    expect(sprintActivity(project.id).at(-1)).toEqual(['sprint.updated', { name: 'Alpha 2', changed: ['name', 'goal', 'endDate'] }]);
+    expect(sprintActivity(project.id).at(-1)).toEqual([
+      'sprint.updated',
+      { name: 'Alpha 2', changed: ['name', 'goal', 'endDate'] },
+    ]);
     expect(events).toContainEqual({ type: 'sprint.changed', projectId: project.id });
-    expect(() => svc.sprints.update(a.id, { name: 'beta' })).toThrow(new ConflictError('Sprint name already exists: beta'));
+    expect(() => svc.sprints.update(a.id, { name: 'beta' })).toThrow(
+      new ConflictError('Sprint name already exists: beta'),
+    );
     expect(() => svc.sprints.update(a.id, { name: 'none' })).toThrow(InvalidInputError);
-    expect(() => svc.sprints.update(a.id, { startDate: '2026-10-21' })).toThrow(new InvalidInputError('endDate must not be before startDate'));
+    expect(() => svc.sprints.update(a.id, { startDate: '2026-10-21' })).toThrow(
+      new InvalidInputError('endDate must not be before startDate'),
+    );
     // The active sprint can still be edited.
     svc.sprints.start(a.id);
     expect(svc.sprints.update(a.id, { endDate: '2026-10-27' }).endDate).toBe('2026-10-27');
@@ -230,7 +265,8 @@ describe('sprints service: complete', () => {
     const { project } = ctx;
     const s = svc.sprints.create(project.id, { name: 'Alpha' });
     const next = svc.sprints.create(project.id, { name: 'Beta' });
-    const t = (title: string, extra: Record<string, unknown> = {}) => svc.tasks.create({ projectId: project.id, title, sprintId: s.id, ...extra });
+    const t = (title: string, extra: Record<string, unknown> = {}) =>
+      svc.tasks.create({ projectId: project.id, title, sprintId: s.id, ...extra });
     const done = t('done', { status: 'done', estimate: 'M' });
     const open1 = t('open 1', { estimate: 'S' });
     const open2 = t('open 2', { status: 'in_progress' });
@@ -257,7 +293,14 @@ describe('sprints service: complete', () => {
     expect(res.sprint).toMatchObject({ state: 'completed', completedStats: snapshot });
     expect(res.sprint.completedAt).not.toBeNull();
     // `stats` of a completed sprint = the snapshot (without the carry-over fields).
-    expect(res.sprint.stats).toEqual({ total: 3, done: 1, open: 2, estimatedMinutes: 150, doneMinutes: 120, unestimated: 1 });
+    expect(res.sprint.stats).toEqual({
+      total: 3,
+      done: 1,
+      open: 2,
+      estimatedMinutes: 150,
+      doneMinutes: 120,
+      unestimated: 1,
+    });
     expect(svc.tasks.mustGet(open1.id).sprintId).toBeNull();
     expect(svc.tasks.mustGet(done.id).sprintId).toBe(s.id);
     expect(sprintUpdates(open1.id)).toEqual([{ from: s.id, to: null }]);
@@ -278,15 +321,28 @@ describe('sprints service: complete', () => {
     expect(svc.tasks.mustGet(open1.id).sprintId).toBe(s.id);
     expect(events).not.toContainEqual({ type: 'task.changed', projectId: project.id });
     // Read-only: no edit, no start, no delete, no complete, no task planned into it.
-    expect(() => svc.sprints.update(s.id, { goal: 'x' })).toThrow(new ConflictError('Sprint Alpha is completed (read-only)'));
+    expect(() => svc.sprints.update(s.id, { goal: 'x' })).toThrow(
+      new ConflictError('Sprint Alpha is completed (read-only)'),
+    );
     expect(() => svc.sprints.delete(s.id)).toThrow(new ConflictError('Sprint Alpha is completed (read-only)'));
-    expect(() => svc.sprints.complete(s.id, { openTasks: 'backlog' })).toThrow(new ConflictError('Sprint Alpha is completed (read-only)'));
+    expect(() => svc.sprints.complete(s.id, { openTasks: 'backlog' })).toThrow(
+      new ConflictError('Sprint Alpha is completed (read-only)'),
+    );
     expect(() => svc.tasks.create({ projectId: project.id, title: 'x', sprintId: s.id })).toThrow(ConflictError);
     // Moving a kept task out is allowed; the frozen stats do not change.
     svc.tasks.update(open1.id, { sprintId: next.id });
-    svc.tasks.update(svc.tasks.list(project.id, { sprint: s.id }).find((t) => t.status === 'done')!.id, { estimate: 'XL' });
+    svc.tasks.update(svc.tasks.list(project.id, { sprint: s.id }).find((t) => t.status === 'done')!.id, {
+      estimate: 'XL',
+    });
     const listed = svc.sprints.list(project.id).find((x) => x.id === s.id)!;
-    expect(listed.stats).toEqual({ total: 3, done: 1, open: 2, estimatedMinutes: 150, doneMinutes: 120, unestimated: 1 });
+    expect(listed.stats).toEqual({
+      total: 3,
+      done: 1,
+      open: 2,
+      estimatedMinutes: 150,
+      doneMinutes: 120,
+      unestimated: 1,
+    });
     expect(svc.sprints.velocity(project.id).sprints[0]!.doneMinutes).toBe(120);
   });
 
@@ -306,11 +362,15 @@ describe('sprints service: complete', () => {
 
   it('rejects a sprint that is not active and a bad move target, writing nothing', () => {
     const { project, s, next } = plan();
-    expect(() => svc.sprints.complete(next.id, { openTasks: 'backlog' })).toThrow(new ConflictError('Sprint Beta is not active'));
+    expect(() => svc.sprints.complete(next.id, { openTasks: 'backlog' })).toThrow(
+      new ConflictError('Sprint Beta is not active'),
+    );
     expect(CompleteSprintInput.safeParse({ openTasks: 'move' }).success).toBe(false);
     expect(() => svc.sprints.complete(s.id, { openTasks: 'move' })).toThrow(InvalidInputError);
     expect(() => svc.sprints.complete(s.id, { openTasks: 'move', toSprintId: 'nope' })).toThrow(NotFoundError);
-    expect(() => svc.sprints.complete(s.id, { openTasks: 'move', toSprintId: s.id })).toThrow(new ConflictError('Sprint Alpha is not planned'));
+    expect(() => svc.sprints.complete(s.id, { openTasks: 'move', toSprintId: s.id })).toThrow(
+      new ConflictError('Sprint Alpha is not planned'),
+    );
     const other = svc.agents.register({ name: 'bob', project: 'other' }).project;
     const foreign = svc.sprints.create(other.id, { name: 'Foreign' });
     expect(() => svc.sprints.complete(s.id, { openTasks: 'move', toSprintId: foreign.id })).toThrow(
@@ -348,7 +408,9 @@ describe('sprints service: delete', () => {
 
     const act = svc.sprints.create(project.id, { name: 'Act' });
     svc.sprints.start(act.id);
-    expect(() => svc.sprints.delete(act.id)).toThrow(new ConflictError('Sprint Act is active; only a planned sprint can be deleted'));
+    expect(() => svc.sprints.delete(act.id)).toThrow(
+      new ConflictError('Sprint Act is active; only a planned sprint can be deleted'),
+    );
     expect(() => svc.sprints.delete('nope')).toThrow(NotFoundError);
   });
 });
@@ -361,18 +423,28 @@ describe('sprints service: upsertByName', () => {
     expect(c.created).toBe(true);
     expect(c.sprint).toMatchObject({ name: 'Alpha', goal: 'g', state: 'planned' });
     const u = svc.sprints.upsertByName(input({ name: 'ALPHA', endDate: '2026-10-20' }), actor);
-    expect(u).toMatchObject({ created: false, sprint: { id: c.sprint.id, name: 'Alpha', goal: 'g', endDate: '2026-10-20' } });
+    expect(u).toMatchObject({
+      created: false,
+      sprint: { id: c.sprint.id, name: 'Alpha', goal: 'g', endDate: '2026-10-20' },
+    });
     const s = svc.sprints.upsertByName(input({ name: 'alpha', start: true }));
     expect(s.sprint.state).toBe('active');
     // Already active: start is a no-op.
-    expect(svc.sprints.upsertByName(input({ name: 'Alpha', start: true, goal: null })).sprint).toMatchObject({ state: 'active', goal: null });
+    expect(svc.sprints.upsertByName(input({ name: 'Alpha', start: true, goal: null })).sprint).toMatchObject({
+      state: 'active',
+      goal: null,
+    });
     const b = svc.sprints.upsertByName(input({ name: 'Beta' }));
     expect(b.created).toBe(true);
     // Gamma cannot start while Alpha is active: nothing is written (Gamma is not created either).
-    expect(() => svc.sprints.upsertByName(input({ name: 'Gamma', start: true }))).toThrow(new ConflictError('Sprint Alpha is already active'));
+    expect(() => svc.sprints.upsertByName(input({ name: 'Gamma', start: true }))).toThrow(
+      new ConflictError('Sprint Alpha is already active'),
+    );
     expect(svc.sprints.getByName(project.id, 'Gamma')).toBeNull();
     svc.sprints.complete(c.sprint.id, { openTasks: 'backlog' });
-    expect(() => svc.sprints.upsertByName(input({ name: 'Alpha', goal: 'x' }))).toThrow(new ConflictError('Sprint Alpha is completed (read-only)'));
+    expect(() => svc.sprints.upsertByName(input({ name: 'Alpha', goal: 'x' }))).toThrow(
+      new ConflictError('Sprint Alpha is completed (read-only)'),
+    );
     expect(() => SetSprintInput.parse({ projectId: project.id, name: 'backlog' })).toThrow();
   });
 
@@ -381,9 +453,15 @@ describe('sprints service: upsertByName', () => {
     const input = (v: Record<string, unknown>) => SetSprintInput.parse({ projectId: project.id, ...v });
     expect(svc.sprints.upsertByName(input({ name: 'Cap', capacityHours: 40 }), actor).sprint.capacityHours).toBe(40);
     expect(svc.sprints.upsertByName(input({ name: 'cap', goal: 'g' }), actor).sprint.capacityHours).toBe(40);
-    expect(svc.sprints.upsertByName(input({ name: 'cap', capacityHours: 12.5 }), actor).sprint.capacityHours).toBe(12.5);
-    expect(svc.sprints.upsertByName(input({ name: 'cap', capacityHours: null }), actor).sprint.capacityHours).toBeNull();
-    expect(svc.sprints.upsertByName(input({ name: 'NoCap', capacityHours: null }), actor).sprint.capacityHours).toBeNull();
+    expect(svc.sprints.upsertByName(input({ name: 'cap', capacityHours: 12.5 }), actor).sprint.capacityHours).toBe(
+      12.5,
+    );
+    expect(
+      svc.sprints.upsertByName(input({ name: 'cap', capacityHours: null }), actor).sprint.capacityHours,
+    ).toBeNull();
+    expect(
+      svc.sprints.upsertByName(input({ name: 'NoCap', capacityHours: null }), actor).sprint.capacityHours,
+    ).toBeNull();
     expect(() => input({ name: 'x', capacityHours: 0 })).toThrow();
     expect(() => input({ name: 'x', capacityHours: 10001 })).toThrow();
   });

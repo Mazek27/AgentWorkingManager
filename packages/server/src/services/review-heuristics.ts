@@ -5,7 +5,24 @@
 
 /** Articles, prepositions and conjunctions only; verbs like add/fix/remove stay meaningful. */
 export const TITLE_STOP_WORDS: ReadonlySet<string> = new Set([
-  'a', 'an', 'the', 'to', 'of', 'for', 'in', 'on', 'at', 'by', 'from', 'into', 'with', 'and', 'or', 'as', 'is', 'be',
+  'a',
+  'an',
+  'the',
+  'to',
+  'of',
+  'for',
+  'in',
+  'on',
+  'at',
+  'by',
+  'from',
+  'into',
+  'with',
+  'and',
+  'or',
+  'as',
+  'is',
+  'be',
 ]);
 
 const PREFIX_RE =

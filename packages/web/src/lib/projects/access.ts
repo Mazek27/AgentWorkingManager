@@ -10,7 +10,10 @@ export function hasActiveOwner(members: ReadonlyArray<Pick<ProjectMember, 'role'
 }
 
 /** Active users that are not members yet, by name (the Add member select). */
-export function addableUsers(users: ReadonlyArray<User>, members: ReadonlyArray<Pick<ProjectMember, 'userId'>>): User[] {
+export function addableUsers(
+  users: ReadonlyArray<User>,
+  members: ReadonlyArray<Pick<ProjectMember, 'userId'>>,
+): User[] {
   const taken = new Set(members.map((m) => m.userId));
   return users.filter((u) => !u.deactivatedAt && !taken.has(u.id)).sort((a, b) => a.name.localeCompare(b.name));
 }

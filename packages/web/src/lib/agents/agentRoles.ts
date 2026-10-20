@@ -11,5 +11,8 @@ export const AGENT_ROLE_UI: Record<AgentRole, { label: string; tone: BadgeTone; 
 
 /** Options of the List / Board role filter: "All roles" ('') and one per role. */
 export function roleFilterOptions(): { value: AgentRole | ''; label: string }[] {
-  return [{ value: '', label: 'All roles' }, ...AGENT_ROLES.map((r) => ({ value: r, label: `Role: ${AGENT_ROLE_UI[r].label}` }))];
+  return [
+    { value: '', label: 'All roles' },
+    ...AGENT_ROLES.map((r) => ({ value: r, label: `Role: ${AGENT_ROLE_UI[r].label}` })),
+  ];
 }

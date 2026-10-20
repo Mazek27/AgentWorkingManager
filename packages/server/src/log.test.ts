@@ -1,11 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureLogger, createLogger, type LoggerConfig, log, logger, loggerConfigFromEnv, resetLogger } from './log.js';
+import {
+  configureLogger,
+  createLogger,
+  type LoggerConfig,
+  log,
+  logger,
+  loggerConfigFromEnv,
+  resetLogger,
+} from './log.js';
 
 const NOW = new Date('2026-10-20T12:34:56.789Z');
 
 function collect(cfg: Partial<LoggerConfig> = {}) {
   const lines: string[] = [];
-  const config: LoggerConfig = { level: 'debug', format: 'json', now: () => NOW, stream: { write: (s: string) => lines.push(s) }, ...cfg };
+  const config: LoggerConfig = {
+    level: 'debug',
+    format: 'json',
+    now: () => NOW,
+    stream: { write: (s: string) => lines.push(s) },
+    ...cfg,
+  };
   const records = () => lines.map((l) => JSON.parse(l) as Record<string, unknown>);
   return { lines, records, config };
 }
@@ -22,9 +36,19 @@ describe('loggerConfigFromEnv', () => {
   });
 
   it('reads AWM_LOG_LEVEL / AWM_LOG_FORMAT, an unknown level is info', () => {
-    expect(loggerConfigFromEnv({ AWM_LOG_LEVEL: 'DEBUG', AWM_LOG_FORMAT: 'json' }, true)).toMatchObject({ level: 'debug', format: 'json' });
-    expect(loggerConfigFromEnv({ AWM_LOG_LEVEL: 'loud', AWM_LOG_FORMAT: 'xml' }, false)).toMatchObject({ level: 'info', format: 'json' });
-    expect(loggerConfigFromEnv({ AWM_LOG_LEVEL: 'silent', AWM_LOG_FORMAT: 'pretty' }, false)).toMatchObject({ level: 'silent', format: 'pretty', colors: false });
+    expect(loggerConfigFromEnv({ AWM_LOG_LEVEL: 'DEBUG', AWM_LOG_FORMAT: 'json' }, true)).toMatchObject({
+      level: 'debug',
+      format: 'json',
+    });
+    expect(loggerConfigFromEnv({ AWM_LOG_LEVEL: 'loud', AWM_LOG_FORMAT: 'xml' }, false)).toMatchObject({
+      level: 'info',
+      format: 'json',
+    });
+    expect(loggerConfigFromEnv({ AWM_LOG_LEVEL: 'silent', AWM_LOG_FORMAT: 'pretty' }, false)).toMatchObject({
+      level: 'silent',
+      format: 'pretty',
+      colors: false,
+    });
     expect(loggerConfigFromEnv({ NO_COLOR: '1' }, true).colors).toBe(false);
   });
 });
@@ -34,8 +58,17 @@ describe('json format', () => {
     const { lines, records, config } = collect();
     createLogger({ config, fields: { subsystem: 'http' } }).info('request', { status: 200, path: '/api/x' });
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toBe('{"time":"2026-10-20T12:34:56.789Z","level":"info","subsystem":"http","msg":"request","status":200,"path":"/api/x"}\n');
-    expect(records()[0]).toEqual({ time: NOW.toISOString(), level: 'info', subsystem: 'http', msg: 'request', status: 200, path: '/api/x' });
+    expect(lines[0]).toBe(
+      '{"time":"2026-10-20T12:34:56.789Z","level":"info","subsystem":"http","msg":"request","status":200,"path":"/api/x"}\n',
+    );
+    expect(records()[0]).toEqual({
+      time: NOW.toISOString(),
+      level: 'info',
+      subsystem: 'http',
+      msg: 'request',
+      status: 200,
+      path: '/api/x',
+    });
   });
 
   it('filters by level; silent writes nothing', () => {
@@ -87,7 +120,13 @@ describe('json format', () => {
       },
     };
     expect(() => createLogger({ config, fields: { subsystem: 'x' } }).info('m', { bad })).not.toThrow();
-    expect(records()[0]).toEqual({ time: NOW.toISOString(), level: 'info', subsystem: 'x', msg: 'm', logError: 'nope' });
+    expect(records()[0]).toEqual({
+      time: NOW.toISOString(),
+      level: 'info',
+      subsystem: 'x',
+      msg: 'm',
+      logError: 'nope',
+    });
   });
 
   it('never throws when the stream fails', () => {
@@ -108,7 +147,12 @@ describe('pretty format', () => {
   it('writes HH:MM:SS.mmm LEVEL [subsystem] msg key=value', () => {
     const local = new Date(2026, 9, 20, 3, 4, 5, 6);
     const { lines, config } = collect({ format: 'pretty', now: () => local });
-    createLogger({ config, fields: { subsystem: 'http' } }).warn('slow request', { ms: 12.5, path: '/api/x', note: 'two words', skip: undefined });
+    createLogger({ config, fields: { subsystem: 'http' } }).warn('slow request', {
+      ms: 12.5,
+      path: '/api/x',
+      note: 'two words',
+      skip: undefined,
+    });
     expect(lines[0]).toBe('03:04:05.006 WARN  [http] slow request ms=12.5 path=/api/x note="two words"\n');
   });
 
@@ -131,7 +175,11 @@ describe('global config', () => {
     expect(out).toHaveBeenCalledTimes(1);
     expect(String(out.mock.calls[0]![0])).toContain('"msg":"to stdout"');
     expect(err).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(err.mock.calls[0]![0]))).toMatchObject({ level: 'error', subsystem: 'sweeper', msg: 'to stderr' });
+    expect(JSON.parse(String(err.mock.calls[0]![0]))).toMatchObject({
+      level: 'error',
+      subsystem: 'sweeper',
+      msg: 'to stderr',
+    });
   });
 
   it('configureLogger applies to loggers created before it; logger(name) is cached', () => {

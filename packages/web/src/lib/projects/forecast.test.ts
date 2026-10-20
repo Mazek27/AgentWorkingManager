@@ -18,7 +18,9 @@ describe('risk labels', () => {
 describe('forecastSummary', () => {
   it('names the ETA, the due date and the uncertainty', () => {
     expect(forecastSummary(forecast())).toBe('ETA 2026-10-04 · due 2026-10-11');
-    expect(forecastSummary(forecast({ uncertain: true }))).toBe('ETA 2026-10-04 · due 2026-10-11 · uncertain: less than 3 days of data');
+    expect(forecastSummary(forecast({ uncertain: true }))).toBe(
+      'ETA 2026-10-04 · due 2026-10-11 · uncertain: less than 3 days of data',
+    );
     expect(forecastSummary(forecast({ etaDate: null, dueDate: null }))).toBe('No ETA: nothing closed in the last days');
     expect(forecastSummary(forecast({ open: 0 }))).toBe('Nothing open · due 2026-10-11');
   });
@@ -54,7 +56,13 @@ describe('burnDownGeometry', () => {
 
   it('copes with a single point and an all-zero series', () => {
     const g = burnDownGeometry(
-      forecast({ points: [{ date: '2026-10-03', total: 0, open: 0, done: 0 }], dueDate: null, ideal: null, etaDate: null, open: 0 }),
+      forecast({
+        points: [{ date: '2026-10-03', total: 0, open: 0, done: 0 }],
+        dueDate: null,
+        ideal: null,
+        etaDate: null,
+        open: 0,
+      }),
     );
     expect(g.yMax).toBe(1);
     expect(g.yTicks.map((t) => t.value)).toEqual([0, 1]);
@@ -62,7 +70,9 @@ describe('burnDownGeometry', () => {
   });
 
   it('uses three y ticks for a tall series', () => {
-    const g = burnDownGeometry(forecast({ points: [{ date: '2026-10-01', total: 20, open: 20, done: 0 }], ideal: null }));
+    const g = burnDownGeometry(
+      forecast({ points: [{ date: '2026-10-01', total: 20, open: 20, done: 0 }], ideal: null }),
+    );
     expect(g.yTicks.map((t) => t.value)).toEqual([0, 10, 20]);
   });
 });

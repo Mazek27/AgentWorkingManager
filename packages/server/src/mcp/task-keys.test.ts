@@ -1,11 +1,11 @@
 import type { AddressInfo } from 'node:net';
-import { serve, type ServerType } from '@hono/node-server';
+import type { RegisterAgentResult, TaskDetail } from '@awm/shared';
+import { type ServerType, serve } from '@hono/node-server';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { RegisterAgentResult, TaskDetail } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices } from '../services/index.js';
@@ -36,7 +36,8 @@ afterAll(async () => {
   sqlite?.close();
 });
 
-const raw = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as CallToolResult;
+const raw = async (name: string, args: Record<string, unknown>) =>
+  (await client.callTool({ name, arguments: args })) as CallToolResult;
 async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const res = await raw(name, args);
   if (res.isError) throw new Error(`${name} failed: ${JSON.stringify(res.content)}`);
@@ -45,7 +46,10 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<T> 
 
 describe('MCP task keys', () => {
   it('every taskId input takes a task key; results keep the nanoid and carry the key', async () => {
-    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'k', project: 'AgentWorkingManager' });
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+      name: 'k',
+      project: 'AgentWorkingManager',
+    });
     const a = await call<TaskDetail>('create_task', { projectId, agentId, title: 'First' });
     expect(a).toMatchObject({ key: 'AWM-1', number: 1 });
     const b = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Second', blockedBy: ['awm-1'] });
@@ -61,6 +65,7 @@ describe('MCP task keys', () => {
     expect(JSON.stringify(missing.content)).toContain('AWM-9');
     const { tools } = await client.listTools();
     const getTask = tools.find((t) => t.name === 'get_task')!;
+    // biome-ignore lint/correctness/noUnsafeOptionalChaining: test; throws (fails) if the schema is missing
     expect((getTask.inputSchema.properties?.taskId as { description?: string }).description).toContain('AWM-12');
   });
 });

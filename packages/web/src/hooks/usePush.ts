@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { PushSubscribeInput } from '@awm/shared';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { deletePushSubscription, savePushSubscription, testPushSubscription, usePushConfig } from '@/api/queries';
-import { pushKinds, pushSupport, sameKey, urlBase64ToUint8Array, wantsPush } from '@/lib/inbox/push';
 import type { PushSupport } from '@/lib/inbox/push';
+import { pushKinds, pushSupport, sameKey, urlBase64ToUint8Array, wantsPush } from '@/lib/inbox/push';
 import { currentSupport, useNotificationPrefs } from './useNotifications';
 
-const hasPushApi = () => typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof PushManager !== 'undefined';
+const hasPushApi = () =>
+  typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof PushManager !== 'undefined';
 
 /**
  * The AWM service worker registration once it is active (it registers on `load`, `lib/browser/serviceWorker.ts`); undefined
@@ -91,7 +92,10 @@ export function usePushSync(): void {
           await sub.unsubscribe();
           sub = null;
         }
-        sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+        sub ??= await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey),
+        });
         const json = sub.toJSON();
         await savePushSubscription({
           endpoint: sub.endpoint,

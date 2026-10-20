@@ -52,7 +52,14 @@ beforeEach(() => {
   requests = [];
   awmHome = mkdtempSync(join(tmpdir(), 'awm-secret-test-'));
   const saved = { ...process.env };
-  Object.assign(process.env, { AWM_HOME: awmHome, AWM_URL: fakeUrl, AWM_TOKEN: '', AWM_DEBUG: '', AWM_AGENT_ID: '', AWM_AGENT_SECRET: '' });
+  Object.assign(process.env, {
+    AWM_HOME: awmHome,
+    AWM_URL: fakeUrl,
+    AWM_TOKEN: '',
+    AWM_DEBUG: '',
+    AWM_AGENT_ID: '',
+    AWM_AGENT_SECRET: '',
+  });
   return () => {
     for (const k of ['AWM_HOME', 'AWM_URL', 'AWM_TOKEN', 'AWM_DEBUG', 'AWM_AGENT_ID', 'AWM_AGENT_SECRET']) {
       if (saved[k] === undefined) delete process.env[k];
@@ -89,7 +96,14 @@ describe('registerSession and the stored secret', () => {
   it('stores an issued secret in a 0600 state file and sends it in agentHeaders', async () => {
     routes['POST /api/agents/register'] = () => [
       200,
-      { agentId: 'aIssued', projectId: 'p1', projectName: 'proj', agentSecret: 'sec-1', agentCredential: 'aIssued.sec-1', credential: 'issued' },
+      {
+        agentId: 'aIssued',
+        projectId: 'p1',
+        projectName: 'proj',
+        agentSecret: 'sec-1',
+        agentCredential: 'aIssued.sec-1',
+        credential: 'issued',
+      },
     ];
     const reg = await registerSession('sIssued', 'proj', identity);
     expect(reg.status).toBe('registered');
@@ -102,19 +116,28 @@ describe('registerSession and the stored secret', () => {
 
   it('presents the stored secret on re-registration and keeps it on kept / withheld', async () => {
     saveState('sKept', { agentId: 'aKept', agentSecret: 'sec-k' });
-    routes['POST /api/agents/register'] = () => [200, { agentId: 'aKept', projectId: 'p1', projectName: 'proj', credential: 'kept' }];
+    routes['POST /api/agents/register'] = () => [
+      200,
+      { agentId: 'aKept', projectId: 'p1', projectName: 'proj', credential: 'kept' },
+    ];
     await registerSession('sKept', 'proj', identity);
     expect(requests[0].headers['x-awm-agent-secret']).toBe('sec-k');
     expect(loadState('sKept').agentSecret).toBe('sec-k');
 
-    routes['POST /api/agents/register'] = () => [200, { agentId: 'aKept', projectId: 'p1', projectName: 'proj', credential: 'withheld' }];
+    routes['POST /api/agents/register'] = () => [
+      200,
+      { agentId: 'aKept', projectId: 'p1', projectName: 'proj', credential: 'withheld' },
+    ];
     await registerSession('sKept', 'proj', identity);
     expect(loadState('sKept').agentSecret).toBe('sec-k');
   });
 
   it('replaces the stored secret when the server issues a new one', async () => {
     saveState('sNew', { agentId: 'aNew', agentSecret: 'old' });
-    routes['POST /api/agents/register'] = () => [200, { agentId: 'aNew', projectId: 'p1', projectName: 'proj', agentSecret: 'fresh', credential: 'issued' }];
+    routes['POST /api/agents/register'] = () => [
+      200,
+      { agentId: 'aNew', projectId: 'p1', projectName: 'proj', agentSecret: 'fresh', credential: 'issued' },
+    ];
     await registerSession('sNew', 'proj', identity);
     expect(loadState('sNew').agentSecret).toBe('fresh');
   });
@@ -146,7 +169,10 @@ describe('registerSession and the stored secret', () => {
 
   it('a script without a session finds the secret in the session states', () => {
     mkdirSync(join(awmHome, 'sessions'), { recursive: true });
-    writeFileSync(join(awmHome, 'sessions', 'other.json'), JSON.stringify({ agentId: 'aScan', agentSecret: 'sec-scan' }));
+    writeFileSync(
+      join(awmHome, 'sessions', 'other.json'),
+      JSON.stringify({ agentId: 'aScan', agentSecret: 'sec-scan' }),
+    );
     expect(agentHeaders('aScan')).toEqual({ 'x-awm-agent-id': 'aScan', 'x-awm-agent-secret': 'sec-scan' });
   });
 });
@@ -154,7 +180,16 @@ describe('registerSession and the stored secret', () => {
 function runHook(name, payload) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [join(SCRIPTS, name)], {
-      env: { ...process.env, AWM_URL: fakeUrl, AWM_HOME: awmHome, AWM_TOKEN: '', AWM_DEBUG: '', AWM_DEDUPE_MS: '0', CLAUDE_CONFIG_DIR: join(awmHome, 'claude'), CLAUDE_PLUGIN_ROOT: '' },
+      env: {
+        ...process.env,
+        AWM_URL: fakeUrl,
+        AWM_HOME: awmHome,
+        AWM_TOKEN: '',
+        AWM_DEBUG: '',
+        AWM_DEDUPE_MS: '0',
+        CLAUDE_CONFIG_DIR: join(awmHome, 'claude'),
+        CLAUDE_PLUGIN_ROOT: '',
+      },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';

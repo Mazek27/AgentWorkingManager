@@ -1,19 +1,19 @@
-import { useState } from 'react';
 import { PROJECT_NOTES_MAX, PROJECT_NOTES_SHORT_MAX, type ProjectNotes } from '@awm/shared';
+import { useState } from 'react';
 import { useDecisions, useProjectNotes, useSetProjectNotes } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
 import { MutationError } from '@/components/common/MutationError';
-import { NotesHeaderMeta } from '@/components/notes/NotesHeaderMeta';
 import { NotesConflictAlert } from '@/components/notes/NotesConflictAlert';
+import { NotesHeaderMeta } from '@/components/notes/NotesHeaderMeta';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Textarea } from '@/components/ui/Textarea';
 import { useTick } from '@/hooks/useTick';
-import { isConflict } from '@/lib/common/errors';
 import { editorKeyDown } from '@/lib/browser/editorKeys';
-import { acceptedDecisionLines } from '@/lib/projects/decisions';
+import { isConflict } from '@/lib/common/errors';
 import { notesRegisterCut, shownCharsLine } from '@/lib/notes/notes';
+import { acceptedDecisionLines } from '@/lib/projects/decisions';
 
 /**
  * Project notes card (durable decisions/conventions agents read at registration): rendered Markdown with a
@@ -94,7 +94,9 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
         {!editing && latest && (
           <>
             {latest.notes && <MarkdownToggle />}
-            <Button size="sm" onClick={startEdit}>Edit</Button>
+            <Button size="sm" onClick={startEdit}>
+              Edit
+            </Button>
           </>
         )}
       </div>
@@ -141,7 +143,9 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
             <span className={cut.truncated ? 'text-amber-text' : ''}>
               {cut.truncated
                 ? `Agents see about the first ${cut.budget.toLocaleString('en-US')} chars at registration${
-                    cut.shared ? ` (${PROJECT_NOTES_SHORT_MAX.toLocaleString('en-US')} shared with the accepted decisions)` : ''
+                    cut.shared
+                      ? ` (${PROJECT_NOTES_SHORT_MAX.toLocaleString('en-US')} shared with the accepted decisions)`
+                      : ''
                   }.`
                 : 'Esc cancels.'}
             </span>
@@ -151,7 +155,12 @@ export function ProjectNotesPanel({ projectId, className = '' }: { projectId: st
           </div>
 
           {conflict && (
-            <NotesConflictAlert latest={latest} pending={save.isPending} onLoadLatest={() => void loadLatest()} onOverwrite={() => void overwrite()} />
+            <NotesConflictAlert
+              latest={latest}
+              pending={save.isPending}
+              onLoadLatest={() => void loadLatest()}
+              onOverwrite={() => void overwrite()}
+            />
           )}
           {!conflict && <MutationError error={save.error} size="xs" />}
 

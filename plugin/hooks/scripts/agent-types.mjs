@@ -79,6 +79,8 @@ export function inboxAdvice(unread, threshold, agentId, taskId) {
 
 /** True for an agent type without AWM tools (exact built-in name, case-insensitive). */
 export function isToollessAgentType(type) {
-  const t = String(type || '').trim().toLowerCase();
+  const t = String(type || '')
+    .trim()
+    .toLowerCase();
   return TOOLLESS_AGENT_TYPES.includes(t);
 }

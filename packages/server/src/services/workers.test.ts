@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RegisterWorkerInput, ServerEvent, WorkerOutcome } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { runAsUser } from './request-user.js';
 import { createServices, type Services } from './index.js';
-import { ABANDONED_ERROR, WORKER_OUTPUT_EVENT_THROTTLE_MS, hostSlug, workerAgentName } from './workers.js';
+import { runAsUser } from './request-user.js';
+import { ABANDONED_ERROR, hostSlug, WORKER_OUTPUT_EVENT_THROTTLE_MS, workerAgentName } from './workers.js';
 
 let svc: Services;
 let events: ServerEvent[];
@@ -110,7 +110,11 @@ describe('workers service: register / stopped / list', () => {
     expect(svc.workers.list()).toHaveLength(1);
     expect(svc.workers.list()[0]).toMatchObject({ version: '0.51.0', stoppedAt: null, labelId: null, labelName: null });
     expect(svc.agents.mustGet(first.agentId).pausedAt).not.toBeNull();
-    expect(workerActivity(first.projectId).map((a) => a.type)).toEqual(['worker.started', 'worker.stopped', 'worker.started']);
+    expect(workerActivity(first.projectId).map((a) => a.type)).toEqual([
+      'worker.started',
+      'worker.stopped',
+      'worker.started',
+    ]);
   });
 
   it('an unknown label is a NotFoundError and writes nothing; a hidden project is a ForbiddenError', () => {
@@ -123,7 +127,9 @@ describe('workers service: register / stopped / list', () => {
     const p = runAsUser({ id: owner.id, name: 'Olga', role: 'member' }, () => svc.projects.create({ name: 'secret' }));
     svc.access.setVisibility(p.id, 'restricted');
     expect(() =>
-      runAsUser({ id: outsider.id, name: 'Zofia', role: 'member' }, () => svc.workers.register({ ...base, project: 'secret' })),
+      runAsUser({ id: outsider.id, name: 'Zofia', role: 'member' }, () =>
+        svc.workers.register({ ...base, project: 'secret' }),
+      ),
     ).toThrow(ForbiddenError);
   });
 
@@ -188,7 +194,9 @@ describe('workers service: runs', () => {
     expect(() => svc.workers.startRun('nope', { taskId: task.id })).toThrow(new NotFoundError('Worker', 'nope'));
     const run = svc.workers.startRun(agentId, { taskId: task.id });
     svc.tasks.update(other.id, { assignedAgentId: agentId });
-    expect(() => svc.workers.startRun(agentId, { taskId: other.id })).toThrow(new ConflictError(`Worker ${agentId} already has an open run: ${run.id}`));
+    expect(() => svc.workers.startRun(agentId, { taskId: other.id })).toThrow(
+      new ConflictError(`Worker ${agentId} already has an open run: ${run.id}`),
+    );
     svc.workers.updateRun(run.id, { outcome: 'in_review' }, agentId);
     expect(svc.workers.startRun(agentId, { taskId: other.id }).attempt).toBe(1);
   });
@@ -245,15 +253,31 @@ describe('workers service: runs', () => {
     // Same phase: no activity row.
     svc.workers.updateRun(run.id, { phase: 'agent', branch: 'awm/fix' }, agentId);
     tick();
-    const done = svc.workers.updateRun(run.id, { phase: 'pr', prUrl: 'https://github.com/o/r/pull/1', outcome: 'in_review' }, agentId);
+    const done = svc.workers.updateRun(
+      run.id,
+      { phase: 'pr', prUrl: 'https://github.com/o/r/pull/1', outcome: 'in_review' },
+      agentId,
+    );
     expect(done).toMatchObject({ outcome: 'in_review', finishedAt: new Date(clock).toISOString(), branch: 'awm/fix' });
-    expect(workerActivity(projectId).filter((a) => a.taskId === task.id).map((a) => [a.type, a.payload])).toEqual([
+    expect(
+      workerActivity(projectId)
+        .filter((a) => a.taskId === task.id)
+        .map((a) => [a.type, a.payload]),
+    ).toEqual([
       ['worker.phase', { runId: run.id, phase: 'claim', from: null, attempt: 1 }],
       ['worker.phase', { runId: run.id, phase: 'agent', from: 'claim', attempt: 1 }],
       ['worker.phase', { runId: run.id, phase: 'pr', from: 'agent', attempt: 1 }],
       [
         'worker.run_finished',
-        { runId: run.id, outcome: 'in_review', attempt: 1, error: null, exitCode: null, prUrl: 'https://github.com/o/r/pull/1', escalated: false },
+        {
+          runId: run.id,
+          outcome: 'in_review',
+          attempt: 1,
+          error: null,
+          exitCode: null,
+          prUrl: 'https://github.com/o/r/pull/1',
+          escalated: false,
+        },
       ],
     ]);
     expect(svc.workers.list()[0]!.currentRun).toBeNull();
@@ -265,9 +289,13 @@ describe('workers service: runs', () => {
     const bob = svc.agents.register({ name: 'bob', project: projectId }).agent;
     expect(() => svc.workers.updateRun(run.id, { phase: 'agent' }, bob.id)).toThrow(ConflictError);
     expect(() => svc.workers.updateRun(run.id, { phase: 'agent' }, undefined)).toThrow(ConflictError);
-    expect(() => svc.workers.updateRun('nope', { phase: 'agent' }, agentId)).toThrow(new NotFoundError('Worker run', 'nope'));
+    expect(() => svc.workers.updateRun('nope', { phase: 'agent' }, agentId)).toThrow(
+      new NotFoundError('Worker run', 'nope'),
+    );
     svc.workers.updateRun(run.id, { outcome: 'failed', error: 'tests failed' }, agentId);
-    expect(() => svc.workers.updateRun(run.id, { escalated: true }, agentId)).toThrow(`Worker run ${run.id} is finished (failed)`);
+    expect(() => svc.workers.updateRun(run.id, { escalated: true }, agentId)).toThrow(
+      `Worker run ${run.id} is finished (failed)`,
+    );
     expect(() => svc.workers.updateRun(run.id, { outcome: 'in_review' }, agentId)).toThrow(ConflictError);
     expect(svc.workers.getRun(run.id)).toMatchObject({ outcome: 'failed', error: 'tests failed', escalated: false });
   });
@@ -377,15 +405,29 @@ describe('workers service: lease (stale sweep)', () => {
     const swept = svc.agents.sweepStale(15 * 60_000);
     expect(swept.agentIds).toEqual([agentId]);
     const abandoned = svc.workers.getRun(run.id)!;
-    expect(abandoned).toMatchObject({ outcome: 'abandoned', error: ABANDONED_ERROR, finishedAt: svc.agents.mustGet(agentId).staleAt });
+    expect(abandoned).toMatchObject({
+      outcome: 'abandoned',
+      error: ABANDONED_ERROR,
+      finishedAt: svc.agents.mustGet(agentId).staleAt,
+    });
     expect(svc.workers.getRun(otherRun.id)!.outcome).toBeNull();
     expect(workerActivity(projectId).at(-1)).toEqual({
       type: 'worker.run_finished',
       taskId: task.id,
       agentId,
-      payload: { runId: run.id, outcome: 'abandoned', attempt: 1, error: ABANDONED_ERROR, exitCode: null, prUrl: null, escalated: false },
+      payload: {
+        runId: run.id,
+        outcome: 'abandoned',
+        attempt: 1,
+        error: ABANDONED_ERROR,
+        exitCode: null,
+        prUrl: null,
+        escalated: false,
+      },
     });
-    expect(eventTypes()).toEqual(expect.arrayContaining([`worker.changed:${task.id}`, `task.changed:${task.id}`, 'agent.changed:']));
+    expect(eventTypes()).toEqual(
+      expect.arrayContaining([`worker.changed:${task.id}`, `task.changed:${task.id}`, 'agent.changed:']),
+    );
     // The task is orphaned and claimable again; the worker resumes and the abandoned run counts.
     expect(svc.tasks.mustGet(task.id).orphaned).toBe(true);
     svc.agents.touch(agentId);

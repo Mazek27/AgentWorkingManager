@@ -1,19 +1,23 @@
 import { IMPORT_FIELDS, type ImportField, type ImportOptions, type ImportResult, type Status } from '@awm/shared';
-import { Badge } from '@/components/ui/Badge';
 import { WarningIcon } from '@/components/common/BadgeIcons';
-import { Eyebrow } from '@/components/ui/Eyebrow';
-import { Select, type SelectOption } from '@/components/ui/Select';
-import { Label } from '@/components/ui/Label';
+import { Badge } from '@/components/ui/Badge';
 import { Checkbox } from '@/components/ui/Checkbox';
+import { Eyebrow } from '@/components/ui/Eyebrow';
+import { Label } from '@/components/ui/Label';
+import { Select, type SelectOption } from '@/components/ui/Select';
 import { IMPORT_PRESET_LABELS, importFieldLabel } from '@/lib/projects/importExport';
 import { STATUS_ORDER, statusLabel } from '@/lib/tasks/status';
 
 const IGNORE = '';
 
 function fieldOptions(current: ImportField | null): SelectOption[] {
-  const opts: SelectOption[] = [{ value: IGNORE, label: 'Ignore' }, ...IMPORT_FIELDS.map((f) => ({ value: f, label: importFieldLabel(f) }))];
+  const opts: SelectOption[] = [
+    { value: IGNORE, label: 'Ignore' },
+    ...IMPORT_FIELDS.map((f) => ({ value: f, label: importFieldLabel(f) })),
+  ];
   // A custom field (`field:Team`) is not in the base list: keep it selectable while it is the current target.
-  if (current && !(IMPORT_FIELDS as readonly string[]).includes(current)) opts.push({ value: current, label: importFieldLabel(current) });
+  if (current && !(IMPORT_FIELDS as readonly string[]).includes(current))
+    opts.push({ value: current, label: importFieldLabel(current) });
   return opts;
 }
 
@@ -53,14 +57,16 @@ export function StatusValueTable({
           <tbody>
             {values.map((v, i) => (
               <tr key={v.value} className="border-t border-line">
-                <td className="max-w-[16rem] truncate px-3 py-1.5">{v.value === '' ? <span className="text-muted">(empty)</span> : v.value}</td>
+                <td className="max-w-[16rem] truncate px-3 py-1.5">
+                  {v.value === '' ? <span className="text-muted">(empty)</span> : v.value}
+                </td>
                 <td className="px-3 py-1.5 text-muted">{v.count}</td>
                 <td className="px-3 py-1.5">
                   <Select
                     aria-label={`Status for ${v.value === '' ? 'empty value' : v.value}`}
                     size="sm"
                     value={mapping?.[v.value] ?? v.mapsTo ?? IGNORE}
-                    options={statusOptions(v.mapsTo ? statusLabel(v.mapsTo) + ' (detected)' : 'Default')}
+                    options={statusOptions(v.mapsTo ? `${statusLabel(v.mapsTo)} (detected)` : 'Default')}
                     onValueChange={(s) => onChange(v.value, s === IGNORE ? null : (s as Status))}
                     id={`import-status-${i}`}
                   />
@@ -136,7 +142,9 @@ export function ColumnMapping({
           <tbody>
             {columns.map((c) => (
               <tr key={c.index} className="border-t border-line align-top">
-                <td className="max-w-[12rem] truncate px-3 py-1.5 font-medium">{c.header === '' ? `Column ${c.index + 1}` : c.header}</td>
+                <td className="max-w-[12rem] truncate px-3 py-1.5 font-medium">
+                  {c.header === '' ? `Column ${c.index + 1}` : c.header}
+                </td>
                 <td className="max-w-[18rem] px-3 py-1.5 text-muted">
                   {c.sample.slice(0, 3).map((s, i) => (
                     <div key={i} className="truncate">
@@ -155,7 +163,10 @@ export function ColumnMapping({
                   />
                 </td>
                 <td className="px-3 py-1.5">
-                  <MappingChips field={c.field} unknown={c.field === 'status' ? unknownStatusValues(result, options.statusMap) : 0} />
+                  <MappingChips
+                    field={c.field}
+                    unknown={c.field === 'status' ? unknownStatusValues(result, options.statusMap) : 0}
+                  />
                 </td>
               </tr>
             ))}

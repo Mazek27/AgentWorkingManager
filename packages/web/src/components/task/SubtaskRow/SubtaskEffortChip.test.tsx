@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Effort } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { SubtaskEffortChip } from './SubtaskEffortChip';
 
@@ -29,7 +29,9 @@ describe('SubtaskEffortChip', () => {
   });
 
   it('turns amber and says where it ran when the tier differs from the plan', () => {
-    const html = renderStatic(<SubtaskEffortChip effort={effort({ model: 'claude-opus-4-1' })} plannedModel="sonnet" />);
+    const html = renderStatic(
+      <SubtaskEffortChip effort={effort({ model: 'claude-opus-4-1' })} plannedModel="sonnet" />,
+    );
     expect(html).toContain('12m · 34k · ran on opus');
     expect(html).toContain('text-amber-text');
     expect(html).not.toContain('text-muted');

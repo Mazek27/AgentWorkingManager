@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DRAG_MIN_PX, dropTarget, nodeIdAt, type EdgeDrag } from './useEdgeDrag';
+import { DRAG_MIN_PX, dropTarget, type EdgeDrag, nodeIdAt } from './useEdgeDrag';
 
 describe('nodeIdAt', () => {
   const el = (id: string | null) => ({
     closest: (sel: string) =>
-      sel === '[data-node-id]' && id ? ({ getAttribute: (a: string) => (a === 'data-node-id' ? id : null) } as unknown as Element) : null,
+      sel === '[data-node-id]' && id
+        ? ({ getAttribute: (a: string) => (a === 'data-node-id' ? id : null) } as unknown as Element)
+        : null,
   });
 
   it('finds the task an element belongs to (graph node or unlinked row)', () => {

@@ -1,6 +1,6 @@
 import type { Project, Subtask } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useDeleteSubtask, useMoveSubtask, useUpdateSubtask } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { SortableList } from '@/components/common/SortableList';
@@ -16,7 +16,15 @@ import { AddSubtaskRow } from './AddSubtaskRow';
  * Subtasks of the task (spec 3.6): heading + 200px thin (4px) progress, a white list of checkbox rows (drag to reorder,
  * double-click to rename, Details for status / notes / links / trash) and the "Add a subtask" row.
  */
-export function SubtaskList({ task, project, readOnly = false }: { task: TaskDetail; project?: Project; readOnly?: boolean }) {
+export function SubtaskList({
+  task,
+  project,
+  readOnly = false,
+}: {
+  task: TaskDetail;
+  project?: Project;
+  readOnly?: boolean;
+}) {
   const updateSub = useUpdateSubtask();
   const delSub = useDeleteSubtask();
   const moveSub = useMoveSubtask();
@@ -29,7 +37,9 @@ export function SubtaskList({ task, project, readOnly = false }: { task: TaskDet
       headingId="subtasks-heading"
       title="Subtasks"
       headerClassName="flex-nowrap justify-start gap-3"
-      actions={total > 0 ? <ProgressBar thin counts={task.subtaskCounts} className="w-[200px] flex-row-reverse" /> : null}
+      actions={
+        total > 0 ? <ProgressBar thin counts={task.subtaskCounts} className="w-[200px] flex-row-reverse" /> : null
+      }
     >
       <Card className="overflow-hidden">
         {task.subtasks.length === 0 ? (

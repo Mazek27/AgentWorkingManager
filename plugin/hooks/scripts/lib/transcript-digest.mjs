@@ -54,7 +54,9 @@ export function digest(lines) {
 
 /** `a.ts, b.ts (+2 more)`: up to `max` files, shown relative to `cwd` when under it. */
 export function fileList(files, cwd = '', max = 5) {
-  const root = String(cwd || '').replace(/\\/g, '/').replace(/\/+$/, '');
+  const root = String(cwd || '')
+    .replace(/\\/g, '/')
+    .replace(/\/+$/, '');
   const shown = files.slice(0, max).map((f) => {
     const p = String(f).replace(/\\/g, '/');
     return root && p.startsWith(`${root}/`) ? p.slice(root.length + 1) : p;

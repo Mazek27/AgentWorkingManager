@@ -2,18 +2,23 @@ import { useProjectAgents, useProjectMetrics } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { AgentsCard } from '@/components/metrics/AgentsCard';
-import { MetricsTiles } from '@/components/metrics/MetricsTiles';
-import { EstimateAccuracyCard } from '@/components/metrics/EstimateAccuracyCard';
 import { CostCard } from '@/components/metrics/CostCard';
+import { EstimateAccuracyCard } from '@/components/metrics/EstimateAccuracyCard';
+import { MetricsTiles } from '@/components/metrics/MetricsTiles';
 import { StepEffortCard } from '@/components/metrics/StepEffortCard';
+import { ThroughputCard } from '@/components/metrics/ThroughputCard';
 import { TimeInStatusCard } from '@/components/metrics/TimeInStatusCard';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { TabBarSlot } from '@/components/shell/TabBarSlot';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
-import { DEFAULT_METRICS_RANGE, METRICS_RANGES, parseMetricsRange, type MetricsRange } from '@/lib/projects/metrics';
-import { DEFAULT_METRICS_WEEKS, METRICS_WEEKS, parseMetricsWeeks, type MetricsWeeksParam } from '@/lib/projects/throughput';
-import { ThroughputCard } from '@/components/metrics/ThroughputCard';
+import { DEFAULT_METRICS_RANGE, METRICS_RANGES, type MetricsRange, parseMetricsRange } from '@/lib/projects/metrics';
+import {
+  DEFAULT_METRICS_WEEKS,
+  METRICS_WEEKS,
+  type MetricsWeeksParam,
+  parseMetricsWeeks,
+} from '@/lib/projects/throughput';
 
 const RANGE_TITLES: Record<MetricsRange, string> = {
   '7d': 'Last 7 days',
@@ -52,7 +57,11 @@ export function MetricsPage() {
           <SegmentedControl
             aria-label="Throughput weeks"
             triggerClassName="py-1 leading-[19px]"
-            options={METRICS_WEEKS.map((w) => ({ id: `${w}` as MetricsWeeksParam, label: `${w}w`, tip: `Throughput: last ${w} weeks` }))}
+            options={METRICS_WEEKS.map((w) => ({
+              id: `${w}` as MetricsWeeksParam,
+              label: `${w}w`,
+              tip: `Throughput: last ${w} weeks`,
+            }))}
             value={weeks}
             onChange={setWeeks}
           />

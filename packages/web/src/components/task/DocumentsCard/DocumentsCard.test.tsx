@@ -1,12 +1,11 @@
-import { describe, expect, it } from 'vitest';
 import type { DocumentMeta, DocumentVersionMeta, TaskDocument } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { documentUrl } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
-import { documentType, supersededDocumentIds } from './DocumentRow';
 import { DocumentPreview, versionOptions } from './DocumentPreview';
-import { documentMetaText } from './DocumentRow';
+import { documentMetaText, documentType, supersededDocumentIds } from './DocumentRow';
 import { DocumentsCard, deleteDocumentText } from './DocumentsCard';
 
 const NOW = Date.parse('2026-10-08T12:00:00.000Z');
@@ -36,15 +35,42 @@ const task = (documents: DocumentMeta[]) =>
   }) as unknown as TaskDetail;
 
 const versions: DocumentVersionMeta[] = [
-  { version: 3, size: 1536, agentId: 'a1', agentName: 'alice', userId: null, userName: null, createdAt: '2026-10-08T11:55:00.000Z' },
-  { version: 2, size: 900, agentId: null, agentName: null, userId: null, userName: null, createdAt: '2026-10-08T11:00:00.000Z' },
-  { version: 1, size: 700, agentId: null, agentName: null, userId: 'u1', userName: 'Karol', createdAt: '2026-10-08T10:00:00.000Z' },
+  {
+    version: 3,
+    size: 1536,
+    agentId: 'a1',
+    agentName: 'alice',
+    userId: null,
+    userName: null,
+    createdAt: '2026-10-08T11:55:00.000Z',
+  },
+  {
+    version: 2,
+    size: 900,
+    agentId: null,
+    agentName: null,
+    userId: null,
+    userName: null,
+    createdAt: '2026-10-08T11:00:00.000Z',
+  },
+  {
+    version: 1,
+    size: 700,
+    agentId: null,
+    agentName: null,
+    userId: 'u1',
+    userName: 'Karol',
+    createdAt: '2026-10-08T10:00:00.000Z',
+  },
 ];
 
 describe('DocumentsCard', () => {
   it('lists each document with version, size, author, age, subtask and its actions', () => {
     const html = renderStatic(
-      <DocumentsCard task={task([doc(), doc({ id: 'd2', name: 'plan.md', subtaskId: 's1', version: 1, size: 10, agentName: null })])} now={NOW} />,
+      <DocumentsCard
+        task={task([doc(), doc({ id: 'd2', name: 'plan.md', subtaskId: 's1', version: 1, size: 10, agentName: null })])}
+        now={NOW}
+      />,
     );
     expect(html).toContain('id="documents-heading"');
     expect(html).toContain('2 documents');
@@ -70,18 +96,26 @@ describe('DocumentsCard', () => {
 
   it('greys out an older upload of the same name on another target with a muted Meta superseded chip', () => {
     const older = doc({ id: 'd2', subtaskId: 's1', version: 1, updatedAt: '2026-10-08T09:00:00.000Z' });
-    const html = renderStatic(<DocumentsCard task={task([doc(), older, doc({ id: 'd3', name: 'plan.md' })])} now={NOW} />);
+    const html = renderStatic(
+      <DocumentsCard task={task([doc(), older, doc({ id: 'd3', name: 'plan.md' })])} now={NOW} />,
+    );
     expect(html.match(/>superseded<\/span>/g)).toHaveLength(1);
     expect(html).toMatch(/aria-controls="doc-d2-preview"[^>]*>spec\.md<\/button>[\s\S]*?superseded<\/span>/);
     // No row opacity: the chip text stays readable (AWM-453).
     expect(html).not.toContain('opacity-70');
-    expect(html).toMatch(/bg-chip text-muted"[^>]*data-tip="A newer upload of spec\.md is attached to this task">superseded</);
-    expect(renderStatic(<DocumentsCard task={task([doc(), doc({ id: 'd3', name: 'plan.md' })])} now={NOW} />)).not.toContain('superseded');
+    expect(html).toMatch(
+      /bg-chip text-muted"[^>]*data-tip="A newer upload of spec\.md is attached to this task">superseded</,
+    );
+    expect(
+      renderStatic(<DocumentsCard task={task([doc(), doc({ id: 'd3', name: 'plan.md' })])} now={NOW} />),
+    ).not.toContain('superseded');
   });
 
   it('formats the meta line, the delete text and the document URLs', () => {
     expect(documentMetaText(doc())).toBe('v3 · 1.5 KB · alice');
-    expect(documentMetaText(doc({ agentId: null, agentName: null, userId: 'u1', userName: 'Karol' }))).toBe('v3 · 1.5 KB · Karol');
+    expect(documentMetaText(doc({ agentId: null, agentName: null, userId: 'u1', userName: 'Karol' }))).toBe(
+      'v3 · 1.5 KB · Karol',
+    );
     expect(deleteDocumentText('spec.md')).toContain('"spec.md" and all its kept versions');
     expect(documentUrl('d 1')).toBe('/api/documents/d%201');
     expect(documentUrl('d1', 2)).toBe('/api/documents/d1?version=2');
@@ -112,7 +146,11 @@ describe('documentType', () => {
 describe('DocumentPreview', () => {
   it('labels the versions newest first, the current one marked', () => {
     expect(versionOptions(doc(), undefined, NOW)).toEqual([{ value: '3', label: 'v3 · current' }]);
-    expect(versionOptions(doc(), versions, NOW).map((o) => o.label)).toEqual(['v3 · current', 'v2 · You · 1h ago', 'v1 · Karol · 2h ago']);
+    expect(versionOptions(doc(), versions, NOW).map((o) => o.label)).toEqual([
+      'v3 · current',
+      'v2 · You · 1h ago',
+      'v1 · Karol · 2h ago',
+    ]);
   });
 
   it('renders the loaded content with the version picker and the Rendered / Raw toggle', () => {
@@ -139,7 +177,9 @@ describe('DocumentPreview', () => {
   });
 
   it('shows no version picker for a first version and a loading line before the content arrives', () => {
-    const html = renderStatic(<DocumentPreview id="p" doc={doc({ version: 1 })} version={1} now={NOW} onPickVersion={() => {}} />);
+    const html = renderStatic(
+      <DocumentPreview id="p" doc={doc({ version: 1 })} version={1} now={NOW} onPickVersion={() => {}} />,
+    );
     expect(html).not.toContain('Version of');
     expect(html).toContain('Loading...');
   });

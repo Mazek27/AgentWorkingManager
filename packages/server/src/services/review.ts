@@ -1,4 +1,3 @@
-import { and, asc, count, eq, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import {
   canonicalTimeZone,
   DEFAULT_REVIEW_CRON,
@@ -7,15 +6,16 @@ import {
   formatTaskKey,
   REVIEW_FINDING_KINDS,
   REVIEW_LIMITS,
-  SCHEDULE_AUTO_DISABLE_AFTER,
   type ReviewFinding,
   type ReviewFindingKind,
   type ReviewReport,
   type ReviewSettings,
   type ReviewThresholds,
   type RunReviewResult,
+  SCHEDULE_AUTO_DISABLE_AFTER,
   type SetReviewSettingsInput,
 } from '@awm/shared';
+import { and, asc, count, eq, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import { activity, agents, milestones, projectReviews, questions, tasks } from '../db/schema.js';
 import { now as isoNow } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -77,13 +77,19 @@ export function createReviewService(
   const { db } = ctx;
   const clock = config.clock ?? (() => new Date());
 
-  const live = (projectId: string) => and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), isNull(tasks.archivedAt));
+  const live = (projectId: string) =>
+    and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), isNull(tasks.archivedAt));
   const getRow = (projectId: string): ReviewRow | null =>
     db.select().from(projectReviews).where(eq(projectReviews.projectId, projectId)).get() ?? null;
 
   const thresholdsOf = (row: ReviewRow | null): ReviewThresholds =>
     row
-      ? { staleDays: row.staleDays, questionDays: row.questionDays, minSteps: row.minSteps, duplicateThreshold: row.duplicateThreshold }
+      ? {
+          staleDays: row.staleDays,
+          questionDays: row.questionDays,
+          minSteps: row.minSteps,
+          duplicateThreshold: row.duplicateThreshold,
+        }
       : { ...DEFAULT_REVIEW_THRESHOLDS };
 
   // -- heuristics -------------------------------------------------------------------------------------------------
@@ -104,7 +110,13 @@ export function createReviewService(
       .all()
       .map((r) => {
         const days = ageDays(r.last, nowMs);
-        return { kind: 'stale_in_progress', taskId: r.id, title: clip(r.title), detail: `No activity for ${plural(days, 'day')}`, ageDays: days };
+        return {
+          kind: 'stale_in_progress',
+          taskId: r.id,
+          title: clip(r.title),
+          detail: `No activity for ${plural(days, 'day')}`,
+          ageDays: days,
+        };
       });
   }
 
@@ -122,8 +134,17 @@ export function createReviewService(
       const noDescription = !r.description?.trim();
       const fewSteps = r.steps < t.minSteps;
       if (!noDescription && !fewSteps) continue;
-      const why = [noDescription ? 'no description' : null, fewSteps ? `${plural(r.steps, 'step')} (min ${t.minSteps})` : null].filter(Boolean);
-      out.push({ kind: 'thin_todo', taskId: r.id, title: clip(r.title), detail: clip(why.join(', ')), ageDays: ageDays(r.createdAt, nowMs) });
+      const why = [
+        noDescription ? 'no description' : null,
+        fewSteps ? `${plural(r.steps, 'step')} (min ${t.minSteps})` : null,
+      ].filter(Boolean);
+      out.push({
+        kind: 'thin_todo',
+        taskId: r.id,
+        title: clip(r.title),
+        detail: clip(why.join(', ')),
+        ageDays: ageDays(r.createdAt, nowMs),
+      });
     }
     return out;
   }
@@ -168,10 +189,21 @@ export function createReviewService(
   }
 
   /** Open questions asked more than `questionDays` ago, oldest first. */
-  function oldQuestions(projectId: string, t: ReviewThresholds, nowMs: number): { total: number; items: ReviewFinding[] } {
+  function oldQuestions(
+    projectId: string,
+    t: ReviewThresholds,
+    nowMs: number,
+  ): { total: number; items: ReviewFinding[] } {
     const cutoff = new Date(nowMs - t.questionDays * DAY_MS).toISOString();
-    const old = and(eq(questions.projectId, projectId), eq(questions.status, 'open'), lt(questions.createdAt, cutoff), live(projectId));
-    const total = db.select({ n: count() }).from(questions).innerJoin(tasks, eq(tasks.id, questions.taskId)).where(old).get()?.n ?? 0;
+    const old = and(
+      eq(questions.projectId, projectId),
+      eq(questions.status, 'open'),
+      lt(questions.createdAt, cutoff),
+      live(projectId),
+    );
+    const total =
+      db.select({ n: count() }).from(questions).innerJoin(tasks, eq(tasks.id, questions.taskId)).where(old).get()?.n ??
+      0;
     const items = db
       .select({ taskId: tasks.id, title: tasks.title, question: questions.question, createdAt: questions.createdAt })
       .from(questions)
@@ -219,7 +251,12 @@ export function createReviewService(
     const ids = [...new Set(items.flatMap((f) => (f.taskId ? [f.taskId] : [])))];
     if (ids.length === 0) return items;
     const numbers = new Map(
-      db.select({ id: tasks.id, number: tasks.number }).from(tasks).where(inArray(tasks.id, ids)).all().map((r) => [r.id, r.number]),
+      db
+        .select({ id: tasks.id, number: tasks.number })
+        .from(tasks)
+        .where(inArray(tasks.id, ids))
+        .all()
+        .map((r) => [r.id, r.number]),
     );
     return items.flatMap((f) => {
       const n = f.taskId ? numbers.get(f.taskId) : undefined;
@@ -234,9 +271,15 @@ export function createReviewService(
    * one transaction. Live tasks only (archived and deleted ones are ignored); each kind lists at most
    * REVIEW_LIMITS.listMax findings, `counts` / `total` count all.
    */
-  function build(projectId: string, overrides: Partial<ReviewThresholds> = {}, nowMs: number = clock().getTime()): ReviewReport {
+  function build(
+    projectId: string,
+    overrides: Partial<ReviewThresholds> = {},
+    nowMs: number = clock().getTime(),
+  ): ReviewReport {
     const project = deps.projects.mustGet(projectId);
-    const defined = Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined)) as Partial<ReviewThresholds>;
+    const defined = Object.fromEntries(
+      Object.entries(overrides).filter(([, v]) => v !== undefined),
+    ) as Partial<ReviewThresholds>;
     return db.$client.transaction(() => {
       const t: ReviewThresholds = { ...thresholdsOf(getRow(projectId)), ...defined };
       const all = (items: ReviewFinding[]) => ({ total: items.length, items: items.slice(0, listMax) });
@@ -248,9 +291,14 @@ export function createReviewService(
         old_question: oldQuestions(projectId, t, nowMs),
         overdue_milestone: all(overdueMilestones(projectId, nowMs)),
       };
-      const counts = Object.fromEntries(REVIEW_FINDING_KINDS.map((k) => [k, sections[k].total])) as ReviewReport['counts'];
+      const counts = Object.fromEntries(
+        REVIEW_FINDING_KINDS.map((k) => [k, sections[k].total]),
+      ) as ReviewReport['counts'];
       const total = REVIEW_FINDING_KINDS.reduce((n, k) => n + sections[k].total, 0);
-      const items = withTaskKeys(project.key, REVIEW_FINDING_KINDS.flatMap((k) => sections[k].items));
+      const items = withTaskKeys(
+        project.key,
+        REVIEW_FINDING_KINDS.flatMap((k) => sections[k].items),
+      );
       return {
         project: { id: project.id, name: project.name },
         generatedAt: new Date(nowMs).toISOString(),
@@ -320,7 +368,8 @@ export function createReviewService(
         postMessage: input.postMessage,
       };
       const stuck = cur !== null && cur.enabled && (cur.consecutiveFailures > 0 || cur.nextRunAt === null);
-      const same = cur !== null && (Object.keys(fields) as Array<keyof typeof fields>).every((k) => cur[k] === fields[k]);
+      const same =
+        cur !== null && (Object.keys(fields) as Array<keyof typeof fields>).every((k) => cur[k] === fields[k]);
       if (same && !stuck) return toSettings(projectId, cur);
       const ts = isoNow();
       const nextRunAt = input.enabled ? nextCronRunIso(input.cron, clock(), timezone) : null;
@@ -333,7 +382,12 @@ export function createReviewService(
         })
         .returning()
         .get();
-      deps.activity.record({ projectId, agentId: actor?.agentId, type: 'project.updated', payload: { changed: ['review'] } });
+      deps.activity.record({
+        projectId,
+        agentId: actor?.agentId,
+        type: 'project.updated',
+        payload: { changed: ['review'] },
+      });
       emitChanged(projectId);
       return toSettings(projectId, row);
     });
@@ -344,7 +398,12 @@ export function createReviewService(
     ctx.mutate(() => {
       deps.projects.mustGet(projectId);
       if (db.delete(projectReviews).where(eq(projectReviews.projectId, projectId)).run().changes === 0) return;
-      deps.activity.record({ projectId, agentId: actor?.agentId, type: 'project.updated', payload: { changed: ['review'] } });
+      deps.activity.record({
+        projectId,
+        agentId: actor?.agentId,
+        type: 'project.updated',
+        payload: { changed: ['review'] },
+      });
       emitChanged(projectId);
     });
   }
@@ -358,11 +417,22 @@ export function createReviewService(
     const ts = isoNow();
     const iso = at.toISOString();
     if (cur) {
-      db.update(projectReviews).set({ lastRunAt: iso, lastResult: report, updatedAt: ts }).where(eq(projectReviews.projectId, projectId)).run();
+      db.update(projectReviews)
+        .set({ lastRunAt: iso, lastResult: report, updatedAt: ts })
+        .where(eq(projectReviews.projectId, projectId))
+        .run();
     } else {
       // "Run now" without settings stores the defaults (schedule off) to keep the result.
       db.insert(projectReviews)
-        .values({ projectId, cron: DEFAULT_REVIEW_CRON, timezone: DEFAULT_SCHEDULE_TIMEZONE, lastRunAt: iso, lastResult: report, createdAt: ts, updatedAt: ts })
+        .values({
+          projectId,
+          cron: DEFAULT_REVIEW_CRON,
+          timezone: DEFAULT_SCHEDULE_TIMEZONE,
+          lastRunAt: iso,
+          lastResult: report,
+          createdAt: ts,
+          updatedAt: ts,
+        })
         .run();
     }
     const postMessage = cur?.postMessage ?? true;
@@ -409,10 +479,21 @@ export function createReviewService(
         const disabled = cur.nextRunAt !== null && failures >= SCHEDULE_AUTO_DISABLE_AFTER;
         const lastError = errorText(error);
         db.update(projectReviews)
-          .set({ consecutiveFailures: failures, lastError, lastFailedAt: at.toISOString(), ...(disabled ? { nextRunAt: null, updatedAt: isoNow() } : {}) })
+          .set({
+            consecutiveFailures: failures,
+            lastError,
+            lastFailedAt: at.toISOString(),
+            ...(disabled ? { nextRunAt: null, updatedAt: isoNow() } : {}),
+          })
           .where(eq(projectReviews.projectId, projectId))
           .run();
-        if (disabled) deps.activity.record({ projectId, agentId: null, type: 'review.disabled', payload: { failures, error: lastError } });
+        if (disabled)
+          deps.activity.record({
+            projectId,
+            agentId: null,
+            type: 'review.disabled',
+            payload: { failures, error: lastError },
+          });
         ctx.emit({ type: 'review.changed', projectId });
         return { failures, disabled };
       });
@@ -430,11 +511,19 @@ export function createReviewService(
     const iso = at.toISOString();
     const atMs = at.getTime();
     const backingOff = (r: Pick<ReviewRow, 'consecutiveFailures' | 'lastFailedAt'>) =>
-      r.consecutiveFailures > 0 && r.lastFailedAt !== null && Date.parse(r.lastFailedAt) + scheduleRetryDelayMs(r.consecutiveFailures) > atMs;
+      r.consecutiveFailures > 0 &&
+      r.lastFailedAt !== null &&
+      Date.parse(r.lastFailedAt) + scheduleRetryDelayMs(r.consecutiveFailures) > atMs;
     const due = db
-      .select({ projectId: projectReviews.projectId, consecutiveFailures: projectReviews.consecutiveFailures, lastFailedAt: projectReviews.lastFailedAt })
+      .select({
+        projectId: projectReviews.projectId,
+        consecutiveFailures: projectReviews.consecutiveFailures,
+        lastFailedAt: projectReviews.lastFailedAt,
+      })
       .from(projectReviews)
-      .where(and(eq(projectReviews.enabled, true), isNotNull(projectReviews.nextRunAt), lte(projectReviews.nextRunAt, iso)))
+      .where(
+        and(eq(projectReviews.enabled, true), isNotNull(projectReviews.nextRunAt), lte(projectReviews.nextRunAt, iso)),
+      )
       .orderBy(asc(projectReviews.nextRunAt), asc(projectReviews.projectId))
       .all()
       .filter((r) => !backingOff(r));
@@ -447,7 +536,12 @@ export function createReviewService(
           if (!cur || !cur.enabled || cur.nextRunAt === null || cur.nextRunAt > iso || backingOff(cur)) return null;
           const run = runIn(projectId, at, 'auto');
           db.update(projectReviews)
-            .set({ nextRunAt: nextCronRunIso(cur.cron, at, cur.timezone), consecutiveFailures: 0, lastError: null, lastFailedAt: null })
+            .set({
+              nextRunAt: nextCronRunIso(cur.cron, at, cur.timezone),
+              consecutiveFailures: 0,
+              lastError: null,
+              lastFailedAt: null,
+            })
             .where(eq(projectReviews.projectId, projectId))
             .run();
           return run;

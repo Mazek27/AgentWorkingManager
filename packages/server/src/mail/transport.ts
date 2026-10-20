@@ -27,7 +27,13 @@ export function createMailTransport(cfg: MailConfig): MailTransport {
   });
   return {
     async send(msg) {
-      const info = await t.sendMail({ from: cfg.from, to: msg.to, subject: msg.subject, text: msg.text, html: msg.html });
+      const info = await t.sendMail({
+        from: cfg.from,
+        to: msg.to,
+        subject: msg.subject,
+        text: msg.text,
+        html: msg.html,
+      });
       return { messageId: String(info.messageId ?? '') };
     },
     async verify() {

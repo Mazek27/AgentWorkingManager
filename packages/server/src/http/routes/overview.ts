@@ -1,7 +1,7 @@
-import { Hono } from 'hono';
 import { OverviewQuerySchema } from '@awm/shared';
-import { summarizeOverview } from '../../services/overview.js';
+import { Hono } from 'hono';
 import type { Services } from '../../services/index.js';
+import { summarizeOverview } from '../../services/overview.js';
 import { parseQuery } from '../validate.js';
 
 /** `GET /api/overview[?view=summary]`: cross-project attention list (read-only). */

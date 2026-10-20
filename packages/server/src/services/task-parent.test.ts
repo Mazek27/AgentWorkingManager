@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MAX_TASK_DEPTH, type ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -35,13 +35,16 @@ const activityOf = (taskId: string, type: string) =>
     .listForTask(taskId, 50)
     .filter((a) => a.type === type)
     .map((a) => a.payload);
-const changedIds = () => events.flatMap((e) => (e.type === 'task.changed' && 'taskId' in e && e.taskId ? [e.taskId] : []));
+const changedIds = () =>
+  events.flatMap((e) => (e.type === 'task.changed' && 'taskId' in e && e.taskId ? [e.taskId] : []));
 
 /** A chain of `n` tasks, each the child of the previous one; returns ids root first. */
 const chain = (projectId: string, n: number, prefix = 'L'): string[] => {
   const ids: string[] = [];
   for (let i = 1; i <= n; i++) {
-    ids.push(svc.tasks.create({ projectId, title: `${prefix}${i}`, ...(ids.length > 0 ? { parentId: ids.at(-1) } : {}) }).id);
+    ids.push(
+      svc.tasks.create({ projectId, title: `${prefix}${i}`, ...(ids.length > 0 ? { parentId: ids.at(-1) } : {}) }).id,
+    );
   }
   return ids;
 };
@@ -83,7 +86,9 @@ describe('parent tasks: rules', () => {
     const trashed = svc.tasks.create({ projectId: project.id, title: 'T' });
     svc.tasks.delete(trashed.id);
 
-    expect(() => svc.tasks.update(a.id, { parentId: a.id })).toThrow(new ConflictError(`Task #${a.id} cannot be its own parent`));
+    expect(() => svc.tasks.update(a.id, { parentId: a.id })).toThrow(
+      new ConflictError(`Task #${a.id} cannot be its own parent`),
+    );
     expect(() => svc.tasks.update(a.id, { parentId: foreign.id })).toThrow(
       new ConflictError(`Task #${foreign.id} belongs to another project`),
     );
@@ -104,7 +109,9 @@ describe('parent tasks: rules', () => {
   it('refuses cycles with the path, walking trashed rows too', () => {
     const { project } = setup();
     const [a, b, c] = chain(project.id, 3);
-    expect(() => svc.tasks.update(a, { parentId: b })).toThrow(new ConflictError(`Parent cycle: #${a} -> #${b} -> #${a}`));
+    expect(() => svc.tasks.update(a, { parentId: b })).toThrow(
+      new ConflictError(`Parent cycle: #${a} -> #${b} -> #${a}`),
+    );
     expect(() => svc.tasks.update(a, { parentId: c })).toThrow(
       new ConflictError(`Parent cycle: #${a} -> #${c} -> #${b} -> #${a}`),
     );
@@ -122,7 +129,9 @@ describe('parent tasks: rules', () => {
     const ids = chain(project.id, MAX_TASK_DEPTH);
     expect(svc.tasks.mustGet(ids.at(-1)!).ancestors.map((t) => t.id)).toEqual(ids.slice(0, -1));
     const message = `Tasks nest at most ${MAX_TASK_DEPTH} levels`;
-    expect(() => svc.tasks.create({ projectId: project.id, title: 'deep', parentId: ids.at(-1) })).toThrow(new ConflictError(message));
+    expect(() => svc.tasks.create({ projectId: project.id, title: 'deep', parentId: ids.at(-1) })).toThrow(
+      new ConflictError(message),
+    );
     // A 2-level subtree under the level-4 task would make 6 levels; under level 3 it fits.
     const [top, sub] = chain(project.id, 2, 'S');
     expect(() => svc.tasks.update(top, { parentId: ids[3] })).toThrow(new ConflictError(message));

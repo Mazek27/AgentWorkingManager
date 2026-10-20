@@ -1,5 +1,12 @@
+import {
+  type AddCriteriaInput,
+  type Criterion,
+  MAX_CRITERIA_PER_TASK,
+  type MoveCriterionInput,
+  type Task,
+  type UpdateCriterionInput,
+} from '@awm/shared';
 import { and, asc, eq, max } from 'drizzle-orm';
-import { MAX_CRITERIA_PER_TASK, type AddCriteriaInput, type Criterion, type MoveCriterionInput, type Task, type UpdateCriterionInput } from '@awm/shared';
 import { taskCriteria, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -57,10 +64,17 @@ export function createCriteriaService(ctx: ServiceContext, deps: { activity: Act
         const task = mustGetTask(taskId);
         const existing = criteriaOf(db, taskId).length;
         if (existing + input.texts.length > MAX_CRITERIA_PER_TASK) {
-          throw new ConflictError(`Too many acceptance criteria: max ${MAX_CRITERIA_PER_TASK} per task (the task has ${existing})`);
+          throw new ConflictError(
+            `Too many acceptance criteria: max ${MAX_CRITERIA_PER_TASK} per task (the task has ${existing})`,
+          );
         }
         const ts = now();
-        const maxPos = db.select({ m: max(taskCriteria.position) }).from(taskCriteria).where(eq(taskCriteria.taskId, taskId)).get()?.m ?? 0;
+        const maxPos =
+          db
+            .select({ m: max(taskCriteria.position) })
+            .from(taskCriteria)
+            .where(eq(taskCriteria.taskId, taskId))
+            .get()?.m ?? 0;
         const rows = input.texts.map((text, i) => {
           const row = db
             .insert(taskCriteria)
@@ -162,7 +176,9 @@ export function createCriteriaService(ctx: ServiceContext, deps: { activity: Act
     remove(id: string, actor?: Actor): void {
       ctx.mutate(() => {
         const { criterion, task } = mustGetWithTask(id);
-        db.delete(taskCriteria).where(and(eq(taskCriteria.id, id), eq(taskCriteria.taskId, task.id))).run();
+        db.delete(taskCriteria)
+          .where(and(eq(taskCriteria.id, id), eq(taskCriteria.taskId, task.id)))
+          .run();
         deps.activity.record({
           projectId: task.projectId,
           taskId: task.id,

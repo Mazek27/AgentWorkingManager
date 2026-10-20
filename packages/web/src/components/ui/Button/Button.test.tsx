@@ -1,8 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter, Link } from 'react-router';
+import { Link, MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { btn, btnDanger, btnGhostPurple, btnIcon, btnLink, btnPrimary, btnPrimaryLg, btnPurple } from '@/test/referenceClasses';
 import { cn } from '@/lib/utils';
+import {
+  btn,
+  btnDanger,
+  btnGhostPurple,
+  btnIcon,
+  btnLink,
+  btnPrimary,
+  btnPrimaryLg,
+  btnPurple,
+} from '@/test/referenceClasses';
 import { Button, buttonVariants } from './Button';
 
 /** Class set after tailwind-merge (the lib/ui strings carry both `font-medium` and `font-semibold`; CSS order made 600 win). */

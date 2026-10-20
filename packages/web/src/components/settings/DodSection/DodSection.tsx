@@ -1,13 +1,13 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import { DOD_ITEM_TEXT_MAX, MAX_DOD_ITEMS, type Project } from '@awm/shared';
+import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { useUpdateProject } from '@/api/queries';
-import { editorKeyDown } from '@/lib/browser/editorKeys';
-import { splitLines } from '@/lib/format';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
+import { editorKeyDown } from '@/lib/browser/editorKeys';
+import { splitLines } from '@/lib/format';
 import { dodProblem } from './dodProblem';
 
 /**
@@ -40,11 +40,7 @@ export function DodSection({ project }: { project: Project }) {
     <SectionCard
       id="dod"
       title="Definition of Done"
-      action={
-        !editing && (
-          <Button onClick={startEdit}>{items.length > 0 ? 'Edit list' : 'Set up'}</Button>
-        )
-      }
+      action={!editing && <Button onClick={startEdit}>{items.length > 0 ? 'Edit list' : 'Set up'}</Button>}
       intro="Agents confirm each item when they mark a task done."
     >
       {editing ? (
@@ -72,7 +68,8 @@ export function DodSection({ project }: { project: Project }) {
         </form>
       ) : items.length === 0 ? (
         <p className="text-sm text-muted">
-          No Definition of Done yet. Add completion criteria (e.g. "Tests pass") that agents confirm when they finish a task.
+          No Definition of Done yet. Add completion criteria (e.g. "Tests pass") that agents confirm when they finish a
+          task.
         </p>
       ) : (
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">

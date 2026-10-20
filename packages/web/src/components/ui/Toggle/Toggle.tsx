@@ -1,7 +1,7 @@
-import type { ComponentProps } from 'react';
 import { Toggle as TogglePrimitive } from 'radix-ui';
-import { cn } from '@/lib/utils';
+import type { ComponentProps } from 'react';
 import { buttonVariants } from '@/components/ui/Button';
+import { cn } from '@/lib/utils';
 
 export type ToggleVariant = 'pill' | 'button' | 'chip';
 export type ToggleTone = 'neutral' | 'purple';
@@ -14,7 +14,12 @@ const PILL =
  * CSS order): `pill` = outline filter pill ("Show archived", purple "Needs input 2"); `button` = secondary header
  * button, grey when pressed ("Raw Markdown"); `chip` = small status chip (webhook "Only status changes to").
  */
-export function toggleVariants(opts: { variant?: ToggleVariant; tone?: ToggleTone; pressed: boolean; className?: string }): string {
+export function toggleVariants(opts: {
+  variant?: ToggleVariant;
+  tone?: ToggleTone;
+  pressed: boolean;
+  className?: string;
+}): string {
   const { variant = 'pill', tone = 'neutral', pressed, className } = opts;
   let cls: string;
   if (variant === 'button') {
@@ -22,7 +27,9 @@ export function toggleVariants(opts: { variant?: ToggleVariant; tone?: ToggleTon
   } else if (variant === 'chip') {
     cls = cn(
       'rounded-full border px-2.5 py-0.5 text-xs font-medium',
-      pressed ? 'border-primary-btn bg-primary-btn text-primary-btn-fg' : 'border-line-input text-fg-body hover:bg-chip',
+      pressed
+        ? 'border-primary-btn bg-primary-btn text-primary-btn-fg'
+        : 'border-line-input text-fg-body hover:bg-chip',
     );
   } else if (tone === 'purple') {
     cls = `${PILL} border-purple-border ${pressed ? 'bg-purple-chip font-semibold text-purple-text' : 'bg-surface text-purple-text hover:bg-purple-panel'}`;
@@ -41,5 +48,12 @@ export interface ToggleProps extends Omit<ComponentProps<typeof TogglePrimitive.
 
 /** Two-state button (`aria-pressed`, `data-state="on|off"`), Radix Toggle. */
 export function Toggle({ pressed, variant, tone, className, type = 'button', ...props }: ToggleProps) {
-  return <TogglePrimitive.Root type={type} pressed={pressed} className={toggleVariants({ variant, tone, pressed, className })} {...props} />;
+  return (
+    <TogglePrimitive.Root
+      type={type}
+      pressed={pressed}
+      className={toggleVariants({ variant, tone, pressed, className })}
+      {...props}
+    />
+  );
 }

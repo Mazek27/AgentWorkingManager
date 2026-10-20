@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
-import { offlineStore } from '@/lib/browser/offline';
-import type { OfflineState } from '@/lib/browser/offline';
-import { useTick } from '@/hooks/useTick';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { useTick } from '@/hooks/useTick';
+import type { OfflineState } from '@/lib/browser/offline';
+import { offlineStore } from '@/lib/browser/offline';
 
 /** The banner itself (state passed in, for tests). */
 export function OfflineBannerView({ state, now }: { state: OfflineState; now: number }) {

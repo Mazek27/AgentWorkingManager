@@ -15,7 +15,13 @@ function HandoffFile({ path, project }: { path: string; project: LinkProject | u
   const [prefs] = useEditorPrefs();
   const { href, reason } = fileLink(path, project, prefs);
   return (
-    <LinkAnchor href={href} reason={reason} tip={path} className="break-all" linkClassName="hover:text-accent hover:underline">
+    <LinkAnchor
+      href={href}
+      reason={reason}
+      tip={path}
+      className="break-all"
+      linkClassName="hover:text-accent hover:underline"
+    >
       {path}
     </LinkAnchor>
   );

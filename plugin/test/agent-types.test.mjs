@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   INBOX_DIGEST_AGENT_TYPE,
-  LIGHT_AGENT_TYPES,
-  TOOLLESS_AGENT_TYPES,
   inboxAdvice,
   isToollessAgentType,
+  LIGHT_AGENT_TYPES,
   lightAgentType,
   sameAgentType,
+  TOOLLESS_AGENT_TYPES,
 } from '../hooks/scripts/agent-types.mjs';
 
 describe('agent-types', () => {
@@ -18,7 +18,13 @@ describe('agent-types', () => {
   });
 
   it('lightAgentType matches with or without the awm prefix, case-insensitive, never another plugin', () => {
-    for (const t of ['awm:inbox-digest', 'inbox-digest', 'AWM:Inbox-Digest', 'plugin:awm:inbox-digest', ' awm : inbox-digest ']) {
+    for (const t of [
+      'awm:inbox-digest',
+      'inbox-digest',
+      'AWM:Inbox-Digest',
+      'plugin:awm:inbox-digest',
+      ' awm : inbox-digest ',
+    ]) {
       expect(lightAgentType(t), t).toBe('awm:inbox-digest');
     }
     expect(lightAgentType('awm:test-runner')).toBe('awm:test-runner');

@@ -34,7 +34,11 @@ export function SprintProgressChip({ sprint, today }: SprintProgressChipProps) {
   if (completed) {
     return (
       <Tip content={detail}>
-        <span tabIndex={0} aria-label={detail} className="inline-flex items-center gap-1.5 text-[13px] leading-[19px] text-muted">
+        <span
+          tabIndex={0}
+          aria-label={detail}
+          className="inline-flex items-center gap-1.5 text-[13px] leading-[19px] text-muted"
+        >
           {counts}
           <span aria-hidden="true">·</span>
           <span>completed</span>

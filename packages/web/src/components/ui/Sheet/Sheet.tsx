@@ -1,7 +1,7 @@
-import type { ComponentProps, ReactNode } from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { cn } from '@/lib/utils';
+import type { ComponentProps, ReactNode } from 'react';
 import { useReturnFocus } from '@/components/ui/Dialog';
+import { cn } from '@/lib/utils';
 
 export const Sheet = DialogPrimitive.Root;
 export const SheetTrigger = DialogPrimitive.Trigger;
@@ -18,7 +18,14 @@ export interface SheetContentProps extends Omit<ComponentProps<typeof DialogPrim
  * Side panel on the Dialog primitive (D-8): overlay `bg-black/40`, a 280px (max 85vw) panel on the left, under
  * the dialogs (`z-40`). Closes on Esc, on the overlay and through `SheetClose`.
  */
-export function SheetContent({ side = 'left', title, className, children, onCloseAutoFocus, ...props }: SheetContentProps) {
+export function SheetContent({
+  side = 'left',
+  title,
+  className,
+  children,
+  onCloseAutoFocus,
+  ...props
+}: SheetContentProps) {
   const focus = useReturnFocus({ onCloseAutoFocus });
   return (
     <DialogPrimitive.Portal>

@@ -38,9 +38,17 @@ describe('AgentsCard', () => {
   });
 
   it('shows gone for a removed agent, whatever its stale state, and nothing for the UI row', () => {
-    const removed = { ...live, staleAt: '2026-01-15T12:00:00.000Z', removedAt: '2026-01-15T12:10:00.000Z' } as unknown as Agent;
+    const removed = {
+      ...live,
+      staleAt: '2026-01-15T12:00:00.000Z',
+      removedAt: '2026-01-15T12:10:00.000Z',
+    } as unknown as Agent;
     const html = renderStatic(
-      <AgentsCard agents={[agent({}), agent({ agentId: null, name: 'You (UI)' })]} projectAgents={[removed]} now={NOW} />,
+      <AgentsCard
+        agents={[agent({}), agent({ agentId: null, name: 'You (UI)' })]}
+        projectAgents={[removed]}
+        now={NOW}
+      />,
     );
     expect(html).toContain('data-state="gone"');
     expect(html).not.toContain('data-state="stale"');

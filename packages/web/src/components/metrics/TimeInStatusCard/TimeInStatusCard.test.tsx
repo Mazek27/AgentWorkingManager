@@ -29,7 +29,9 @@ describe('TimeInStatusCard', () => {
 
   it('shows task keys from the task index (archived tasks included)', () => {
     const index = { tasks: [{ id: 't7', key: 'AWM-7', title: 'Task 7' }], counts: {} };
-    const html = renderStatic(<TimeInStatusCard projectId="p1" range="30d" data={data} />, { data: [[keys.taskIndex('p1', true), index]] });
+    const html = renderStatic(<TimeInStatusCard projectId="p1" range="30d" data={data} />, {
+      data: [[keys.taskIndex('p1', true), index]],
+    });
     expect(html).toContain('AWM-7');
   });
 

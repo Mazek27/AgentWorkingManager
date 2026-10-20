@@ -1,6 +1,6 @@
+import type { RestoreBoardResult, TimeTravelBoard } from '@awm/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { RestoreBoardResult, TimeTravelBoard } from '@awm/shared';
 import { useTimeTravel } from '@/api/queries';
 import { MomentStepper } from '@/components/timeTravel/MomentStepper';
 import { RestoreBoardDialog } from '@/components/timeTravel/RestoreBoardDialog';
@@ -11,7 +11,7 @@ import { Tip } from '@/components/ui/Tooltip';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { absoluteTime, countLabel } from '@/lib/format';
 import { projectHref } from '@/lib/nav/hrefs';
-import { TIME_TRAVEL_STEP_MS, clampMoment, diffSummary } from '@/lib/tasks/timeTravel';
+import { clampMoment, diffSummary, TIME_TRAVEL_STEP_MS } from '@/lib/tasks/timeTravel';
 
 /** Board href at a moment: the Board tab in read-only "as of" mode. */
 export const boardAtHref = (projectId: string, at: string) => `${projectHref(projectId)}?at=${encodeURIComponent(at)}`;
@@ -36,7 +36,13 @@ export function TimeTravelScrubber({ projectId, fromMs, toMs }: { projectId: str
   const restoreTip = !data ? 'Pick an earlier moment' : noChanges ? 'Nothing to restore' : undefined;
   const restoreDisabled = !data || noChanges;
   const restoreButton = (
-    <Button variant="primary" size="sm" className="rounded-[8px] px-[11px] text-xs" disabled={restoreDisabled} onClick={() => data && setPlan(data.restore)}>
+    <Button
+      variant="primary"
+      size="sm"
+      className="rounded-[8px] px-[11px] text-xs"
+      disabled={restoreDisabled}
+      onClick={() => data && setPlan(data.restore)}
+    >
       Restore this board
     </Button>
   );
@@ -67,7 +73,9 @@ export function TimeTravelScrubber({ projectId, fromMs, toMs }: { projectId: str
         onChange={(e) => setPicked(Number(e.target.value))}
         className="-my-1 h-3 w-full accent-accent"
       />
-      <p className="text-xs text-muted">Drag the scrubber to see the board as it was; restoring changes the live board.</p>
+      <p className="text-xs text-muted">
+        Drag the scrubber to see the board as it was; restoring changes the live board.
+      </p>
       {data && (
         <p className="text-sm text-muted">
           {diffSummary(data)}
@@ -75,9 +83,12 @@ export function TimeTravelScrubber({ projectId, fromMs, toMs }: { projectId: str
         </p>
       )}
       {restored && (
-        <p role="status" className="rounded-board border border-green/40 bg-green-chip px-3 py-2 text-sm text-green-text">
-          Restored {countLabel(restored.changes, 'change')} to {absoluteTime(restored.at)}. Backup of the previous board:{' '}
-          <code className="font-mono text-xs">{restored.backupPath}</code>
+        <p
+          role="status"
+          className="rounded-board border border-green/40 bg-green-chip px-3 py-2 text-sm text-green-text"
+        >
+          Restored {countLabel(restored.changes, 'change')} to {absoluteTime(restored.at)}. Backup of the previous
+          board: <code className="font-mono text-xs">{restored.backupPath}</code>
           {restored.notifiedAgentIds.length > 0 &&
             `. Sent a direct message to ${countLabel(restored.notifiedAgentIds.length, 'agent')} holding a changed task.`}
         </p>

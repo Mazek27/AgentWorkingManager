@@ -3,11 +3,11 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AWM_PROTOCOL_VERSION } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CLAUDE_MD_BLOCK, CLAUDE_MD_END, CLAUDE_MD_START, CLAUDE_MD_START_RE } from './claude-md-block.js';
 import { InitRefusedError, inspectBlock, runCheck, runInit, runRemove } from './init.js';
-import { initLines, removeLines, checkLines } from './init-output.js';
+import { checkLines, initLines, removeLines } from './init-output.js';
 import { defaultRepoSettingsText } from './repo-settings.js';
 
 let dir: string;
@@ -70,7 +70,9 @@ describe('CLAUDE_MD_BLOCK', () => {
   });
 
   it('block mentions task templates (create_task template, list_templates)', () => {
-    expect(CLAUDE_MD_BLOCK).toContain('If `register_agent` lists `templates`, add `template: "<name>"` to `create_task`');
+    expect(CLAUDE_MD_BLOCK).toContain(
+      'If `register_agent` lists `templates`, add `template: "<name>"` to `create_task`',
+    );
     expect(CLAUDE_MD_BLOCK).toContain('template:');
     expect(CLAUDE_MD_BLOCK).toContain('`list_templates`');
   });
@@ -82,7 +84,9 @@ describe('CLAUDE_MD_BLOCK', () => {
   });
 
   it('block mentions get_project_notes and set_project_notes', () => {
-    expect(CLAUDE_MD_BLOCK).toContain('Read `projectNotes` in the result (call `get_project_notes` if `truncated` is true)');
+    expect(CLAUDE_MD_BLOCK).toContain(
+      'Read `projectNotes` in the result (call `get_project_notes` if `truncated` is true)',
+    );
     expect(CLAUDE_MD_BLOCK).toContain('\n12. When you make a project-wide decision');
     expect(CLAUDE_MD_BLOCK).toContain('`set_project_notes` and `mode: "append"`');
   });
@@ -150,10 +154,7 @@ describe('inspectBlock / runCheck', () => {
 
 describe('runInit', () => {
   it('merges .mcp.json and upserts a single CLAUDE.md block, idempotently', async () => {
-    await writeFile(
-      path.join(dir, '.mcp.json'),
-      JSON.stringify({ mcpServers: { other: { command: 'x' } }, extra: 1 }),
-    );
+    await writeFile(path.join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'x' } }, extra: 1 }));
     await writeFile(path.join(dir, 'CLAUDE.md'), '# My project\n\nExisting text.\n');
 
     await runInit({ targetDir: dir });
@@ -257,7 +258,9 @@ describe('runInit', () => {
 
 describe('runInit token header', () => {
   const TOKEN = 'init-token-0123456789';
-  const mcpJson = async () => JSON.parse(await readFile(path.join(dir, '.mcp.json'), 'utf8')) as { mcpServers: Record<string, any> };
+  const mcpJson = async () =>
+    // biome-ignore lint/suspicious/noExplicitAny: test reads arbitrary server entries
+    JSON.parse(await readFile(path.join(dir, '.mcp.json'), 'utf8')) as { mcpServers: Record<string, any> };
 
   it('init --token writes literal Authorization header (and warns)', async () => {
     const res = await runInit({ targetDir: dir, token: { mode: 'literal', token: TOKEN } });
@@ -268,12 +271,16 @@ describe('runInit token header', () => {
     });
     expect(res.tokenHeader.state).toBe('literal');
     expect(res.warnings.join('\n')).toContain('plain text');
-    await expect(runInit({ targetDir: dir, token: { mode: 'literal', token: 'short' } })).rejects.toBeInstanceOf(InitRefusedError);
+    await expect(runInit({ targetDir: dir, token: { mode: 'literal', token: 'short' } })).rejects.toBeInstanceOf(
+      InitRefusedError,
+    );
   });
 
   it('init --token without value reads $AWM_HOME/token', async () => {
     const home = path.join(dir, 'home');
-    await expect(runInit({ targetDir: dir, token: { mode: 'literal' }, awmHome: home })).rejects.toThrow(/no token file/);
+    await expect(runInit({ targetDir: dir, token: { mode: 'literal' }, awmHome: home })).rejects.toThrow(
+      /no token file/,
+    );
     expect(existsSync(path.join(dir, '.mcp.json'))).toBe(false); // nothing written on refusal
     const { mkdir } = await import('node:fs/promises');
     await mkdir(home, { recursive: true });
@@ -288,13 +295,24 @@ describe('runInit token header', () => {
     expect(res.tokenHeader).toMatchObject({ state: 'env', variable: 'AWM_TOKEN' });
     await runInit({ targetDir: dir, token: { mode: 'env', variable: 'MY_AWM' } });
     expect((await mcpJson()).mcpServers.awm.headers).toEqual({ Authorization: 'Bearer ${MY_AWM}' });
-    await expect(runInit({ targetDir: dir, token: { mode: 'env', variable: 'bad-name' } })).rejects.toBeInstanceOf(InitRefusedError);
+    await expect(runInit({ targetDir: dir, token: { mode: 'env', variable: 'bad-name' } })).rejects.toBeInstanceOf(
+      InitRefusedError,
+    );
   });
 
   it('re-running init without flags preserves headers; --no-token removes them', async () => {
     await writeFile(
       path.join(dir, '.mcp.json'),
-      JSON.stringify({ mcpServers: { awm: { type: 'http', url: 'http://old/mcp', headers: { Authorization: 'Bearer ${AWM_TOKEN}', 'X-Extra': '1' } }, other: { type: 'stdio' } } }),
+      JSON.stringify({
+        mcpServers: {
+          awm: {
+            type: 'http',
+            url: 'http://old/mcp',
+            headers: { Authorization: 'Bearer ${AWM_TOKEN}', 'X-Extra': '1' },
+          },
+          other: { type: 'stdio' },
+        },
+      }),
     );
     await runInit({ targetDir: dir, url: 'http://box:4000/mcp' });
     let cfg = await mcpJson();
@@ -307,7 +325,10 @@ describe('runInit token header', () => {
     await runInit({ targetDir: dir, url: 'http://box:4000/mcp', token: { mode: 'none' } });
     cfg = await mcpJson();
     expect(cfg.mcpServers.awm.headers).toEqual({ 'X-Extra': '1' });
-    await writeFile(path.join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { awm: { type: 'http', url: 'u', headers: { authorization: 'Bearer x' } } } }));
+    await writeFile(
+      path.join(dir, '.mcp.json'),
+      JSON.stringify({ mcpServers: { awm: { type: 'http', url: 'u', headers: { authorization: 'Bearer x' } } } }),
+    );
     await runInit({ targetDir: dir, token: { mode: 'none' } });
     expect((await mcpJson()).mcpServers.awm).toEqual({ type: 'http', url: 'http://127.0.0.1:4000/mcp' });
   });
@@ -321,8 +342,13 @@ describe('runInit token header', () => {
     check = await runCheck({ targetDir: dir, env: {} });
     expect(check.exitCode).toBe(0);
     expect(check.tokenHeader.message).toContain('${AWM_TOKEN} (not set in this shell)');
-    expect((await runCheck({ targetDir: dir, env: { AWM_TOKEN: 'x' } })).tokenHeader.message).toContain('(set in this shell)');
-    await writeFile(path.join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { awm: { url: 'u', headers: { Authorization: 'Bearer ${AWM_TOKEN:-}' } } } }));
+    expect((await runCheck({ targetDir: dir, env: { AWM_TOKEN: 'x' } })).tokenHeader.message).toContain(
+      '(set in this shell)',
+    );
+    await writeFile(
+      path.join(dir, '.mcp.json'),
+      JSON.stringify({ mcpServers: { awm: { url: 'u', headers: { Authorization: 'Bearer ${AWM_TOKEN:-}' } } } }),
+    );
     expect((await runCheck({ targetDir: dir })).tokenHeader).toMatchObject({ state: 'env', variable: 'AWM_TOKEN' });
     await runInit({ targetDir: dir, token: { mode: 'literal', token: TOKEN } });
     expect((await runCheck({ targetDir: dir })).tokenHeader.state).toBe('literal');
@@ -410,8 +436,13 @@ describe('awm init --statusline', { timeout: 20_000 }, () => {
     await writeFile(settingsFile(), JSON.stringify(value, null, 2));
   };
   const posix = (p: string) => p.replace(/\\/g, '/');
-  const command = (pluginDir = plugin, suffix = '') => `node "${posix(path.resolve(pluginDir))}/statusline/awm-status.mjs" --awm-source=init${suffix}`;
-  const entry = (pluginDir = plugin, suffix = '') => ({ type: 'command', command: command(pluginDir, suffix), padding: 0 });
+  const command = (pluginDir = plugin, suffix = '') =>
+    `node "${posix(path.resolve(pluginDir))}/statusline/awm-status.mjs" --awm-source=init${suffix}`;
+  const entry = (pluginDir = plugin, suffix = '') => ({
+    type: 'command',
+    command: command(pluginDir, suffix),
+    padding: 0,
+  });
 
   async function makePlugin(at: string): Promise<string> {
     await mkdir(path.join(at, 'hooks'), { recursive: true });
@@ -541,7 +572,9 @@ describe('awm init --statusline', { timeout: 20_000 }, () => {
   it('aborts without writing when settings.local.json is invalid JSON', async () => {
     await mkdir(path.dirname(settingsFile()), { recursive: true });
     await writeFile(settingsFile(), '{ nope');
-    await expect(runInit({ targetDir: dir, statusline: 'on', pluginDir: plugin })).rejects.toThrow(/Cannot parse existing/);
+    await expect(runInit({ targetDir: dir, statusline: 'on', pluginDir: plugin })).rejects.toThrow(
+      /Cannot parse existing/,
+    );
     expect(existsSync(path.join(dir, '.mcp.json'))).toBe(false);
   });
 
@@ -568,7 +601,9 @@ describe('awm init --statusline', { timeout: 20_000 }, () => {
     expect(check.statusline.state).toBe('outdated');
     expect(check.statusline.message).toMatch(/run awm init/);
     expect(check.exitCode).toBe(0);
-    expect((await runCheck({ targetDir: dir, pluginDir: plugin, url: 'http://localhost:4555/mcp' })).statusline.state).toBe('outdated');
+    expect(
+      (await runCheck({ targetDir: dir, pluginDir: plugin, url: 'http://localhost:4555/mcp' })).statusline.state,
+    ).toBe('outdated');
 
     check = await runCheck({ targetDir: dir, pluginDir: path.join(fix, 'gone') });
     expect(check.statusline.state).toBe('unknown');
@@ -586,9 +621,13 @@ describe('console output lines (init-output)', () => {
   it('init lines: first run, re-run, repo settings, warnings', async () => {
     const url = 'http://localhost:4000/mcp';
     const first = initLines(await runInit({ targetDir: dir, url }), url);
-    expect(first[0]).toBe(`Wrote ${path.join(dir, '.mcp.json')} (mcpServers.awm -> ${url}; ${(await runInit({ targetDir: dir, url })).tokenHeader.message.replace(/^mcpServers\.awm /, '')})`);
+    expect(first[0]).toBe(
+      `Wrote ${path.join(dir, '.mcp.json')} (mcpServers.awm -> ${url}; ${(await runInit({ targetDir: dir, url })).tokenHeader.message.replace(/^mcpServers\.awm /, '')})`,
+    );
     expect(first).toContain(`Wrote (created) ${path.join(dir, 'CLAUDE.md')}`);
-    expect(first).toContain(`Wrote (created) ${path.join(dir, '.claude', 'awm.json')} (AWM plugin repo settings; commit it to share them)`);
+    expect(first).toContain(
+      `Wrote (created) ${path.join(dir, '.claude', 'awm.json')} (AWM plugin repo settings; commit it to share them)`,
+    );
     const again = initLines(await runInit({ targetDir: dir, url }), url);
     expect(again).toContain(`Unchanged ${path.join(dir, 'CLAUDE.md')}`);
     expect(again).toContain(`Kept ${path.join(dir, '.claude', 'awm.json')}`);
@@ -613,7 +652,9 @@ describe('console output lines (init-output)', () => {
     expect(none[3]).toBe(`${path.join(dir, '.claude', 'awm.json')}: nothing to remove`);
     await mkdir(path.join(dir, '.claude'), { recursive: true });
     await writeFile(path.join(dir, '.claude', 'awm.json'), '{"autoClaim":true}\n');
-    expect(removeLines(await runRemove({ targetDir: dir }))[3]).toBe(`${path.join(dir, '.claude', 'awm.json')}: kept (modified)`);
+    expect(removeLines(await runRemove({ targetDir: dir }))[3]).toBe(
+      `${path.join(dir, '.claude', 'awm.json')}: kept (modified)`,
+    );
   });
 
   it('check lines: one line per file, repo settings last', async () => {

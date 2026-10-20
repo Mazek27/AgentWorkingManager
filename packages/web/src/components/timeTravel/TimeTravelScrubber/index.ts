@@ -1,1 +1,1 @@
-export { TimeTravelScrubber, boardAtHref } from './TimeTravelScrubber';
+export { boardAtHref, TimeTravelScrubber } from './TimeTravelScrubber';

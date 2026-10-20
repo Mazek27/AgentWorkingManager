@@ -7,7 +7,18 @@
 // lock holder moves those into the outbox (absorbPending). So no write ever races a rewrite of the outbox.
 
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { API_TIMEOUT_MS, ApiError, agentHeaders, api, awmHome, baseUrl, debug } from './lib.mjs';
 
@@ -16,7 +27,6 @@ let outboxReplayed = false;
 
 /** True once replayOutbox() ran in this process. */
 export const outboxReplayedThisRun = () => outboxReplayed;
-
 
 const OUTBOX_ENTRY_MAX_BYTES = 64 * 1024;
 const OUTBOX_MAX_LINES = 500;
@@ -32,7 +42,8 @@ const QUEUEABLE = [
   ['PUT', /^\/api\/tasks\/[^/?#]+\/subtasks\/sync$/],
   ['PATCH', /^\/api\/subtasks\/[^/?#]+$/],
 ];
-const isQueueable = (method, path) => typeof path === 'string' && QUEUEABLE.some(([m, re]) => m === method && re.test(path));
+const isQueueable = (method, path) =>
+  typeof path === 'string' && QUEUEABLE.some(([m, re]) => m === method && re.test(path));
 
 /** Queued writes, one JSON entry per line: $AWM_HOME/outbox.jsonl. */
 export function outboxPath() {
@@ -141,7 +152,12 @@ function appendFailed(records) {
   writeLines(file, lines.slice(-OUTBOX_FAILED_MAX_LINES));
 }
 
-const failedRecord = (entry, reason, extra = {}) => ({ ...entry, failedAt: new Date().toISOString(), reason, ...extra });
+const failedRecord = (entry, reason, extra = {}) => ({
+  ...entry,
+  failedAt: new Date().toISOString(),
+  reason,
+  ...extra,
+});
 
 const PENDING_PREFIX = 'outbox.pending.';
 const PENDING_SUFFIX = '.jsonl';
@@ -403,7 +419,10 @@ export async function replayOutbox({ maxEntries = 25, budgetMs = 2500, clock = D
  * cannot be queued (over 64 KiB, fs failure).
  */
 export async function sendOrQueue(path, { method, body, agentId, sessionId } = {}) {
-  const send = async () => ({ status: 'sent', result: await api(path, { method, body, headers: agentHeaders(agentId) }) });
+  const send = async () => ({
+    status: 'sent',
+    result: await api(path, { method, body, headers: agentHeaders(agentId) }),
+  });
   if (!isQueueable(method, path)) return send();
   const entry = { method, path, body, agentId, sessionId };
   if (outboxHasEntries()) {

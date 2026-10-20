@@ -36,7 +36,9 @@ export function ProjectActivityPanel({
             </div>
           )}
           <MutationError error={activity.error} />
-          {activity.data && <ActivityTimeline activity={flattenActivity(activity.data.pages)} linkTasks taskTitles={taskTitles} dense />}
+          {activity.data && (
+            <ActivityTimeline activity={flattenActivity(activity.data.pages)} linkTasks taskTitles={taskTitles} dense />
+          )}
           <EarlierActivity feed={activity} className="mx-4 my-2" />
         </div>
       </Card>

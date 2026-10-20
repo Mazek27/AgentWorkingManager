@@ -16,7 +16,9 @@ describe('WatchButtonView', () => {
   });
 
   it('draws the watcher count as a Data square ring, not a semantic pill', () => {
-    const html = renderStatic(<WatchButtonView watchers={[w('ann'), w('bob'), w('cy')]} watching={false} signedIn onToggle={noop} />);
+    const html = renderStatic(
+      <WatchButtonView watchers={[w('ann'), w('bob'), w('cy')]} watching={false} signedIn onToggle={noop} />,
+    );
     expect(html).toMatch(/<span class="[^"]*rounded-\[4px\][^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*>3<\/span>/);
     expect(html).not.toMatch(/<span class="[^"]*rounded-full[^"]*>3<\/span>/);
   });
@@ -29,7 +31,9 @@ describe('WatchButtonView', () => {
   });
 
   it('is disabled while pending', () => {
-    expect(renderStatic(<WatchButtonView watchers={[]} watching={false} signedIn pending onToggle={noop} />)).toContain('disabled=""');
+    expect(renderStatic(<WatchButtonView watchers={[]} watching={false} signedIn pending onToggle={noop} />)).toContain(
+      'disabled=""',
+    );
   });
 
   it('is disabled for anonymous viewers', () => {

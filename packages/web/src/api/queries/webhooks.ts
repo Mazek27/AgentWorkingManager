@@ -1,9 +1,16 @@
+import type {
+  CreateWebhookInput,
+  DeliveryStatus,
+  UpdateWebhookInput,
+  Webhook,
+  WebhookDelivery,
+  WebhookDeliveryDetail,
+} from '@awm/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateWebhookInput, DeliveryStatus, UpdateWebhookInput, Webhook, WebhookDelivery, WebhookDeliveryDetail } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
-import { SHORT_STALE_MS } from '@/api/staleTime';
 import { invalidateWebhooks } from '@/api/queries/invalidation';
+import { SHORT_STALE_MS } from '@/api/staleTime';
 
 // ---------------------------------------------------------------------------
 // Outgoing webhooks (CONTRACT "Webhooks")
@@ -45,7 +52,10 @@ export function useCreateWebhook(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateWebhookInput) =>
-      apiFetch<Webhook>(`/api/projects/${encodeURIComponent(projectId)}/webhooks`, { method: 'POST', ...jsonBody(input) }),
+      apiFetch<Webhook>(`/api/projects/${encodeURIComponent(projectId)}/webhooks`, {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
     onSettled: () => invalidateWebhooks(qc, projectId),
   });
 }
@@ -71,7 +81,8 @@ export function useDeleteWebhook(projectId: string) {
 export function useTestWebhook(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiFetch<WebhookDelivery>(`/api/webhooks/${encodeURIComponent(id)}/test`, { method: 'POST' }),
+    mutationFn: (id: string) =>
+      apiFetch<WebhookDelivery>(`/api/webhooks/${encodeURIComponent(id)}/test`, { method: 'POST' }),
     onSettled: (_data, _err, id) => invalidateWebhooks(qc, projectId, id),
   });
 }

@@ -1,6 +1,6 @@
 import { dodSummary, type Project } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useUpdateTask } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MutationError } from '@/components/common/MutationError';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';

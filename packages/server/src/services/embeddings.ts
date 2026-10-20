@@ -4,10 +4,10 @@ import { ensureVecTable, vecDims, vecLoaded } from '../db/vec.js';
 import type { ServiceContext } from './context.js';
 import {
   createEmbeddingsClient,
-  embedConfigFromEnv,
   type EmbedConfig,
-  type EmbedMode,
   type EmbeddingsClient,
+  type EmbedMode,
+  embedConfigFromEnv,
 } from './embeddings-client.js';
 
 // Embedding state over `search_docs` (CONTRACT "Search"). Every searchable doc gets a vector in `search_vec` (vec0,
@@ -185,7 +185,9 @@ export function createEmbeddingsService(
   const projectNotesStmt = sqlite.prepare(`${docSelect} WHERE d.kind = 'project_notes' AND d.ref_id = ?`);
   const chunkStmt = sqlite.prepare(`${docSelect} WHERE d.id > ? ORDER BY d.id LIMIT ?`);
   const missingCountStmt = sqlite
-    .prepare('SELECT count(*) FROM search_docs d LEFT JOIN search_embeddings e ON e.doc_id = d.kind || \':\' || d.ref_id WHERE e.doc_id IS NULL')
+    .prepare(
+      "SELECT count(*) FROM search_docs d LEFT JOIN search_embeddings e ON e.doc_id = d.kind || ':' || d.ref_id WHERE e.doc_id IS NULL",
+    )
     .pluck();
   const embeddedCountStmt = sqlite.prepare('SELECT count(*) FROM search_embeddings WHERE model <> ?').pluck();
   const docExistsStmt = sqlite.prepare('SELECT 1 FROM search_docs WHERE kind = ? AND ref_id = ?').pluck();
@@ -265,7 +267,9 @@ export function createEmbeddingsService(
       .transaction(() => {
         // Prepared here, not once: search_vec is created at runtime and may be recreated with another dimension.
         const delVec = sqlite.prepare('DELETE FROM search_vec WHERE doc_id = ?');
-        const insVec = items.some((i) => i.vector) ? sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)') : null;
+        const insVec = items.some((i) => i.vector)
+          ? sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)')
+          : null;
         for (const { row, vector } of items) {
           if (!docExistsStmt.get(row.kind, row.refId)) continue;
           const id = docId(row);
@@ -353,7 +357,8 @@ export function createEmbeddingsService(
       let vectors: Float32Array[];
       try {
         vectors = await client.embed(toEmbed.map((t) => t.text));
-        if (vectors.length !== toEmbed.length) throw new Error(`embedding count mismatch: sent ${toEmbed.length}, got ${vectors.length}`);
+        if (vectors.length !== toEmbed.length)
+          throw new Error(`embedding count mismatch: sent ${toEmbed.length}, got ${vectors.length}`);
       } catch (err) {
         for (const t of toEmbed) if (t.row.hash !== null) dirty.add(docId(t.row));
         markDown(err);
@@ -361,7 +366,8 @@ export function createEmbeddingsService(
       }
       if (opts.signal?.aborted || !sqlite.open) return 0;
       markUp();
-      if (!ensureDims(vectors[0]!.length)) throw new Error(`cannot create search_vec with ${vectors[0]!.length} dimensions`);
+      if (!ensureDims(vectors[0]!.length))
+        throw new Error(`cannot create search_vec with ${vectors[0]!.length} dimensions`);
       write(toEmbed.map((t, i) => ({ row: t.row, vector: vectors[i]! })));
       return batch.length;
     },
@@ -370,7 +376,12 @@ export function createEmbeddingsService(
     markDirty(event?: Pick<ServerEvent, 'type' | 'projectId' | 'taskId'>): void {
       counts = null;
       if (!event || !EMBED_EVENT_TYPES.has(event.type)) return;
-      if (scopes.length < 1000) scopes.push({ type: event.type, projectId: event.projectId, ...(event.taskId ? { taskId: event.taskId } : {}) });
+      if (scopes.length < 1000)
+        scopes.push({
+          type: event.type,
+          projectId: event.projectId,
+          ...(event.taskId ? { taskId: event.taskId } : {}),
+        });
     },
 
     /**
@@ -398,12 +409,16 @@ export function createEmbeddingsService(
         }
         if (opts.signal?.aborted || !sqlite.open) return { dirty: found, pruned };
         const keys = new Set(docKeysStmt.all() as string[]);
-        const orphans = (sqlite.prepare('SELECT doc_id FROM search_vec').pluck().all() as string[]).filter((id) => !keys.has(id));
+        const orphans = (sqlite.prepare('SELECT doc_id FROM search_vec').pluck().all() as string[]).filter(
+          (id) => !keys.has(id),
+        );
         if (orphans.length) {
           const del = sqlite.prepare('DELETE FROM search_vec WHERE doc_id = ?');
-          sqlite.transaction(() => {
-            for (const id of orphans) del.run(id);
-          }).immediate();
+          sqlite
+            .transaction(() => {
+              for (const id of orphans) del.run(id);
+            })
+            .immediate();
           pruned = orphans.length;
         }
       } catch (err) {

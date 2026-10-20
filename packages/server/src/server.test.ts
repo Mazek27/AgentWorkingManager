@@ -2,18 +2,25 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { type AddressInfo, connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import Database from 'better-sqlite3';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetLogger } from './log.js';
 import { captureLogs } from './testing/log-capture.js';
 
 afterEach(() => resetLogger());
+
+import {
+  AWM_WS_PROTOCOL,
+  type Meta,
+  type RegisterAgentResult,
+  type TaskDetail,
+  WS_CLOSE_SERVICE_RESTART,
+} from '@awm/shared';
 import WebSocket from 'ws';
-import { AWM_WS_PROTOCOL, type Meta, type RegisterAgentResult, type TaskDetail, WS_CLOSE_SERVICE_RESTART } from '@awm/shared';
-import { msFromEnv, startServer, type RunningServer, type StartServerOptions } from './server.js';
+import { msFromEnv, type RunningServer, type StartServerOptions, startServer } from './server.js';
 
 const dirs: string[] = [];
 const servers: RunningServer[] = [];
@@ -100,7 +107,11 @@ describe('graceful shutdown', () => {
     expect(draining.status).toBe(503);
     expect(draining.headers.get('cache-control')).toBe('no-store');
     expect(draining.headers.get('connection')).toBe('close');
-    expect(await draining.json()).toMatchObject({ status: 'draining', name: 'awm', protocolVersion: expect.any(Number) });
+    expect(await draining.json()).toMatchObject({
+      status: 'draining',
+      name: 'awm',
+      protocolVersion: expect.any(Number),
+    });
     const health = await fetch(`${server.url}/api/health`);
     expect(health.status).toBe(200);
     expect(await health.json()).toMatchObject({ status: 'ok', name: 'awm' });
@@ -126,13 +137,25 @@ describe('graceful shutdown', () => {
 
   it('reports features.ws in /api/meta and refuses the upgrade with ws: false (AWM_WS=off)', async () => {
     const on = await start();
-    expect(((await (await fetch(`${on.url}/api/meta`)).json()) as Meta).features).toEqual({ ws: true, wsReads: true, email: false, agentAuth: 'warn' });
+    expect(((await (await fetch(`${on.url}/api/meta`)).json()) as Meta).features).toEqual({
+      ws: true,
+      wsReads: true,
+      email: false,
+      agentAuth: 'warn',
+    });
 
     const off = await start({ ws: false });
-    expect(((await (await fetch(`${off.url}/api/meta`)).json()) as Meta).features).toEqual({ ws: false, wsReads: false, email: false, agentAuth: 'warn' });
+    expect(((await (await fetch(`${off.url}/api/meta`)).json()) as Meta).features).toEqual({
+      ws: false,
+      wsReads: false,
+      email: false,
+      agentAuth: 'warn',
+    });
     const ws = new WebSocket(`ws://localhost:${off.port}/api/ws`, [AWM_WS_PROTOCOL]);
     ws.on('error', () => {});
-    const status = await new Promise<number>((resolve) => ws.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0)));
+    const status = await new Promise<number>((resolve) =>
+      ws.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0)),
+    );
     expect(status).toBe(404);
     ws.terminate();
   });
@@ -146,7 +169,10 @@ describe('graceful shutdown', () => {
       if (res.isError) throw new Error(`${name} failed: ${JSON.stringify(res.content)}`);
       return res.structuredContent as T;
     };
-    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'drain', project: 'drain' });
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+      name: 'drain',
+      project: 'drain',
+    });
     const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Drain' });
     const asked = await call<{ questionId: string }>('ask_human', { taskId: task.id, question: 'Go?', agentId });
 
@@ -190,7 +216,8 @@ describe('leader lease in startServer', () => {
     const b = await start({ leaderLease }, dir);
     const probe = new Database(join(dir, 'awm.db'), { readonly: true });
     try {
-      const holder = () => probe.prepare("SELECT holder FROM leases WHERE name = 'leader'").pluck().get() as string | undefined;
+      const holder = () =>
+        probe.prepare("SELECT holder FROM leases WHERE name = 'leader'").pluck().get() as string | undefined;
       const first = holder();
       expect(first).toEqual(expect.stringContaining(`:${process.pid}:`));
       await sleep(150); // b keeps trying, a keeps renewing

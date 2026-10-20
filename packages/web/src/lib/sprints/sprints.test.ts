@@ -1,6 +1,21 @@
 import type { SprintWithStats } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { daysLeft, isSprintBehind, daysLeftLabel, formatHours, formatSprintRange, hoursLeft, parseSprintMode, plannedHoursFooter, sprintHoursCaption, sprintOptions, sprintProgress, sprintTaskSplit, sprintTasksCaption, todayLocal } from './sprints';
+import {
+  daysLeft,
+  daysLeftLabel,
+  formatHours,
+  formatSprintRange,
+  hoursLeft,
+  isSprintBehind,
+  parseSprintMode,
+  plannedHoursFooter,
+  sprintHoursCaption,
+  sprintOptions,
+  sprintProgress,
+  sprintTaskSplit,
+  sprintTasksCaption,
+  todayLocal,
+} from './sprints';
 
 const stats = { total: 0, done: 0, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 };
 const sprint = (id: string, name: string, state: SprintWithStats['state'], startDate: string): SprintWithStats => ({
@@ -39,10 +54,16 @@ describe('daysLeft', () => {
 
 describe('sprintProgress', () => {
   it('gives count and minutes percentages', () => {
-    expect(sprintProgress({ total: 4, done: 1, estimatedMinutes: 240, doneMinutes: 60 })).toEqual({ countPercent: 25, minutesPercent: 25 });
+    expect(sprintProgress({ total: 4, done: 1, estimatedMinutes: 240, doneMinutes: 60 })).toEqual({
+      countPercent: 25,
+      minutesPercent: 25,
+    });
   });
   it('is 0 / null for an empty or unestimated sprint', () => {
-    expect(sprintProgress({ total: 0, done: 0, estimatedMinutes: 0, doneMinutes: 0 })).toEqual({ countPercent: 0, minutesPercent: null });
+    expect(sprintProgress({ total: 0, done: 0, estimatedMinutes: 0, doneMinutes: 0 })).toEqual({
+      countPercent: 0,
+      minutesPercent: null,
+    });
   });
 });
 
@@ -117,7 +138,13 @@ describe('overview helpers', () => {
   });
   it('splits tasks into planned and completed', () => {
     const t = (id: string, status: 'todo' | 'in_progress' | 'in_review' | 'blocked' | 'done') => ({ id, status });
-    const r = sprintTaskSplit([t('a', 'done'), t('b', 'todo'), t('c', 'in_progress'), t('d', 'in_review'), t('e', 'blocked')]);
+    const r = sprintTaskSplit([
+      t('a', 'done'),
+      t('b', 'todo'),
+      t('c', 'in_progress'),
+      t('d', 'in_review'),
+      t('e', 'blocked'),
+    ]);
     expect(r.planned.map((x) => x.id)).toEqual(['b', 'c', 'd', 'e']);
     expect(r.completed.map((x) => x.id)).toEqual(['a']);
     expect(r.inProgress).toBe(2);
@@ -127,10 +154,15 @@ describe('overview helpers', () => {
   it('builds the captions', () => {
     expect(sprintTasksCaption({ total: 31, done: 18 }, 5)).toBe('Tasks: 18 of 31 done · 5 in progress · 8 to do');
     expect(sprintTasksCaption({ total: 3, done: 3 }, 2)).toBe('Tasks: 3 of 3 done · 2 in progress · 0 to do');
-    expect(sprintHoursCaption({ estimatedMinutes: 41 * 60, doneMinutes: 22 * 60 })).toBe('Hours: 22h of 41h estimated work done · 19h left');
+    expect(sprintHoursCaption({ estimatedMinutes: 41 * 60, doneMinutes: 22 * 60 })).toBe(
+      'Hours: 22h of 41h estimated work done · 19h left',
+    );
   });
   it('sums the planned footer from estimates', () => {
     const e = 120;
-    expect(plannedHoursFooter([{ estimate: e }, { estimate: null }, { estimate: e }])).toEqual({ estimatedMinutes: 240, unestimated: 1 });
+    expect(plannedHoursFooter([{ estimate: e }, { estimate: null }, { estimate: e }])).toEqual({
+      estimatedMinutes: 240,
+      unestimated: 1,
+    });
   });
 });

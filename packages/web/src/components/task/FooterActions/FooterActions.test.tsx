@@ -1,8 +1,7 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { FooterActions, archiveAction } from './FooterActions';
-
+import type { TaskDetail } from '@/api/queries/taskDetail';
+import { archiveAction, FooterActions } from './FooterActions';
 
 function task(over: Partial<TaskDetail> = {}): TaskDetail {
   return {
@@ -43,20 +42,22 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
   } as TaskDetail;
 }
 
-
 const noop = () => {};
 const trash = { isPending: false, error: null, reset: noop };
-
 
 describe('FooterActions', () => {
   const footer = (t: TaskDetail) =>
     renderToStaticMarkup(<FooterActions task={t} trash={trash} onArchiveToggle={noop} onTrash={noop} />);
-  const archiveButton = (html: string) => [...html.matchAll(/<button[^>]*>[^<]*archive[^<]*<\/button>/gi)].map((m) => m[0])[0] ?? '';
+  const archiveButton = (html: string) =>
+    [...html.matchAll(/<button[^>]*>[^<]*archive[^<]*<\/button>/gi)].map((m) => m[0])[0] ?? '';
 
   it('disables Archive unless the task is done', () => {
     expect(archiveAction({ status: 'todo', archivedAt: null }).enabled).toBe(false);
     expect(archiveAction({ status: 'done', archivedAt: null })).toMatchObject({ label: 'Archive', enabled: true });
-    expect(archiveAction({ status: 'done', archivedAt: '2026-10-08T00:00:00.000Z' })).toMatchObject({ label: 'Unarchive', enabled: true });
+    expect(archiveAction({ status: 'done', archivedAt: '2026-10-08T00:00:00.000Z' })).toMatchObject({
+      label: 'Unarchive',
+      enabled: true,
+    });
 
     const open = archiveButton(footer(task({ status: 'in_progress' })));
     expect(open).toContain('disabled=""');
@@ -64,20 +65,28 @@ describe('FooterActions', () => {
     const done = archiveButton(footer(task({ status: 'done' })));
     expect(done).not.toContain('disabled=""');
     expect(done).toContain('>Archive<');
-    expect(archiveButton(footer(task({ status: 'done', archivedAt: '2026-10-08T00:00:00.000Z' })))).toContain('Unarchive');
+    expect(archiveButton(footer(task({ status: 'done', archivedAt: '2026-10-08T00:00:00.000Z' })))).toContain(
+      'Unarchive',
+    );
   });
 
   it('has a danger-outline Move to trash button', () => {
     const html = footer(task());
     expect(html).toContain('Move to trash');
     expect(html).toContain('border-red-button');
-    expect(html).toContain('data-tip="Hidden from the board and from agents; restore it from the project&#x27;s Trash"');
+    expect(html).toContain(
+      'data-tip="Hidden from the board and from agents; restore it from the project&#x27;s Trash"',
+    );
   });
 
   it('keeps the tooltip of a disabled Archive in a focusable wrapper', () => {
     const html = footer(task({ status: 'todo' }));
-    expect(html).toMatch(/<span tabindex="0" class="inline-flex" data-tip="Only done tasks can be archived"[^>]*><button[^>]*disabled=""/);
-    expect(footer(task({ status: 'done' }))).toContain('data-tip="Hide the task from the list and from agents (reversible)"');
+    expect(html).toMatch(
+      /<span tabindex="0" class="inline-flex" data-tip="Only done tasks can be archived"[^>]*><button[^>]*disabled=""/,
+    );
+    expect(footer(task({ status: 'done' }))).toContain(
+      'data-tip="Hide the task from the list and from agents (reversible)"',
+    );
   });
 
   it('shows the pending label while the trash mutation runs', () => {

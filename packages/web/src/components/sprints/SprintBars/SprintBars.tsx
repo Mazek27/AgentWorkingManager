@@ -14,7 +14,8 @@ interface Segment {
 }
 
 /** Percent of `total`, one decimal, clamped to 0..100. */
-const pct = (value: number, total: number) => (total > 0 ? Math.min(100, Math.max(0, Math.round((value / total) * 1000) / 10)) : 0);
+const pct = (value: number, total: number) =>
+  total > 0 ? Math.min(100, Math.max(0, Math.round((value / total) * 1000) / 10)) : 0;
 
 /**
  * A 6px progress track (V09): filled from the left with done (green), then in progress (accent); the rest stays the
@@ -26,7 +27,12 @@ function ProgressTrack({ segments, total, label }: { segments: Segment[]; total:
       <div role="img" aria-label={label} className="flex h-1.5 w-full overflow-hidden rounded-[3px] bg-chip">
         {segments.map((s) =>
           s.value > 0 ? (
-            <div key={s.status} data-status={s.status} className={s.status === 'done' ? 'bg-green' : 'bg-accent'} style={{ width: `${pct(s.value, total)}%` }} />
+            <div
+              key={s.status}
+              data-status={s.status}
+              className={s.status === 'done' ? 'bg-green' : 'bg-accent'}
+              style={{ width: `${pct(s.value, total)}%` }}
+            />
           ) : null,
         )}
       </div>
@@ -53,7 +59,11 @@ export function SprintBars({ stats, inProgress }: SprintBarsProps) {
       </div>
       <div className="flex flex-col gap-1.5">
         {stats.estimatedMinutes > 0 && (
-          <ProgressTrack label={hoursCaption} total={stats.doneMinutes + hoursLeft(stats)} segments={[{ status: 'done', value: stats.doneMinutes }]} />
+          <ProgressTrack
+            label={hoursCaption}
+            total={stats.doneMinutes + hoursLeft(stats)}
+            segments={[{ status: 'done', value: stats.doneMinutes }]}
+          />
         )}
         <p className="text-xs text-muted">{hoursCaption}</p>
       </div>

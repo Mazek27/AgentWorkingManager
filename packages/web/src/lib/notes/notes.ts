@@ -1,4 +1,10 @@
-import { PROJECT_NOTES_SHORT_MAX, shortenNotesAndDecisions, type Agent, type Message, type ProjectNotes } from '@awm/shared';
+import {
+  type Agent,
+  type Message,
+  PROJECT_NOTES_SHORT_MAX,
+  type ProjectNotes,
+  shortenNotesAndDecisions,
+} from '@awm/shared';
 import { agentState } from '@/lib/agents/agents';
 import { timeAgo } from '@/lib/format';
 
@@ -32,7 +38,12 @@ export function notesRegisterCut(
 ): { shown: number; budget: number; truncated: boolean; shared: boolean } {
   const short = shortenNotesAndDecisions(text || null, [...lines]);
   const taken = short.decisions?.text.length ?? 0;
-  return { shown: short.notes?.text.length ?? 0, budget: PROJECT_NOTES_SHORT_MAX - taken, truncated: short.notes?.truncated ?? false, shared: taken > 0 };
+  return {
+    shown: short.notes?.text.length ?? 0,
+    budget: PROJECT_NOTES_SHORT_MAX - taken,
+    truncated: short.notes?.truncated ?? false,
+    shared: taken > 0,
+  };
 }
 
 /**
@@ -67,7 +78,10 @@ export function isOwnMessage(message: Pick<Message, 'fromAgentId'>): boolean {
 }
 
 /** Option label of the "To" select: the agent's name, suffixed `(not live)` unless the agent is live. */
-export function recipientLabel(agent: Pick<Agent, 'name' | 'lastSeenAt' | 'staleAt'>, now: number = Date.now()): string {
+export function recipientLabel(
+  agent: Pick<Agent, 'name' | 'lastSeenAt' | 'staleAt'>,
+  now: number = Date.now(),
+): string {
   return agentState(agent, now) === 'live' ? agent.name : `${agent.name} (not live)`;
 }
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { TASK_KEY_IN_TEXT_SOURCE, findTaskKeys } from '../scripts/lib/taskKey.mjs';
+import { findTaskKeys, TASK_KEY_IN_TEXT_SOURCE } from '../scripts/lib/taskKey.mjs';
 
 describe('findTaskKeys', () => {
   it.each([

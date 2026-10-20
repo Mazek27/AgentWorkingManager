@@ -32,7 +32,10 @@ export function currentUser(): RequestUser | null {
  * `{userId, userName}` of a row written by a human: the request's user when there is no agent (`agentId` null),
  * nulls otherwise (agents, sweeps, anonymous requests).
  */
-export function humanUserColumns(agentId: string | null | undefined): { userId: string | null; userName: string | null } {
+export function humanUserColumns(agentId: string | null | undefined): {
+  userId: string | null;
+  userName: string | null;
+} {
   const user = agentId ? null : currentUser();
   return { userId: user?.id ?? null, userName: user?.name ?? null };
 }

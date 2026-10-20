@@ -49,7 +49,10 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
   try {
     await api.listWorkers();
   } catch (err) {
-    if (httpStatus(err) === 404) fail(`The AWM server at ${api.baseUrl} has no /api/workers route: update the server (node scripts/deploy.mjs) before running awm worker.`);
+    if (httpStatus(err) === 404)
+      fail(
+        `The AWM server at ${api.baseUrl} has no /api/workers route: update the server (node scripts/deploy.mjs) before running awm worker.`,
+      );
     throw err;
   }
   // 3. Project.
@@ -68,7 +71,9 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
   const labels = await api.labels(proj.id);
   const label = labels.find((l) => l.name.toLowerCase() === opts.label.toLowerCase());
   if (!label) {
-    fail(`Label "${opts.label}" does not exist in project ${proj.name}: create it in Settings > Labels, or pass --label <name>.`);
+    fail(
+      `Label "${opts.label}" does not exist in project ${proj.name}: create it in Settings > Labels, or pass --label <name>.`,
+    );
   }
   // 5. Review gate: a worker stops at in_review, which only exists with the gate on.
   let reviewGateSet = false;
@@ -93,7 +98,8 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
     problems.push(`${opts.root} has no remote "origin"`);
   } else {
     try {
-      if (!(await deps.git.remoteHasBranch(opts.root, opts.base))) problems.push(`origin has no branch "${opts.base}" (pass --base <branch>)`);
+      if (!(await deps.git.remoteHasBranch(opts.root, opts.base)))
+        problems.push(`origin has no branch "${opts.base}" (pass --base <branch>)`);
     } catch (err) {
       problems.push((err as Error).message);
     }
@@ -104,7 +110,9 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
   } else {
     const claude = await deps.exec(opts.claudeBin, ['--version'], { timeoutMs: 30_000 });
     if (claude.code !== 0) {
-      problems.push(`"${opts.claudeBin} --version" failed: ${(claude.stderr || claude.stdout).trim() || `exit ${claude.code}`} (install Claude Code or pass --claude-bin)`);
+      problems.push(
+        `"${opts.claudeBin} --version" failed: ${(claude.stderr || claude.stdout).trim() || `exit ${claude.code}`} (install Claude Code or pass --claude-bin)`,
+      );
     }
   }
   if (opts.pluginDir) {
@@ -112,16 +120,23 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
   } else {
     const registry = installedPluginsPath(deps.env, deps.homedir);
     if (!registryHasAwm(deps.fs.readText(registry))) {
-      problems.push(`the AWM plugin (awm@awm) is not installed (${registry}): install it, or pass --plugin-dir <awm>/plugin`);
+      problems.push(
+        `the AWM plugin (awm@awm) is not installed (${registry}): install it, or pass --plugin-dir <awm>/plugin`,
+      );
     } else if (opts.sandbox === 'docker') {
       const dir = resolvePluginDir(opts, deps);
-      if (!dir || !deps.fs.exists(dir)) problems.push(`the installed AWM plugin directory${dir ? ` ${dir}` : ''} does not exist: reinstall the plugin, or pass --plugin-dir <awm>/plugin`);
+      if (!dir || !deps.fs.exists(dir))
+        problems.push(
+          `the installed AWM plugin directory${dir ? ` ${dir}` : ''} does not exist: reinstall the plugin, or pass --plugin-dir <awm>/plugin`,
+        );
     }
   }
   if (opts.pr === 'github' && opts.sandbox !== 'docker') {
     const gh = await deps.exec(opts.ghBin, ['auth', 'status'], { timeoutMs: 30_000 });
     if (gh.code !== 0) {
-      problems.push(`"${opts.ghBin} auth status" failed: ${(gh.stderr || gh.stdout).trim().split('\n')[0] || `exit ${gh.code}`} (run gh auth login, or pass --pr none)`);
+      problems.push(
+        `"${opts.ghBin} auth status" failed: ${(gh.stderr || gh.stdout).trim().split('\n')[0] || `exit ${gh.code}`} (run gh auth login, or pass --pr none)`,
+      );
     }
   }
   if (problems.length) fail(`awm worker preflight failed:\n${problems.map((p) => `- ${p}`).join('\n')}`);
@@ -132,19 +147,27 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
 async function sandboxChecks(opts: WorkerOptions, deps: WorkerDeps, problems: string[]): Promise<string | undefined> {
   const docker = await deps.exec(opts.dockerBin, ['version'], { timeoutMs: 30_000 });
   if (docker.code !== 0) {
-    problems.push(`"${opts.dockerBin} version" failed: ${(docker.stderr || docker.stdout).trim().split('\n')[0] || `exit ${docker.code}`} (is docker installed and running? pass --docker-bin)`);
+    problems.push(
+      `"${opts.dockerBin} version" failed: ${(docker.stderr || docker.stdout).trim().split('\n')[0] || `exit ${docker.code}`} (is docker installed and running? pass --docker-bin)`,
+    );
   } else {
     const image = await deps.exec(opts.dockerBin, ['image', 'inspect', opts.sandboxImage], { timeoutMs: 30_000 });
     if (image.code !== 0) {
-      problems.push(`docker image ${opts.sandboxImage} not found: build it with "docker build -f deploy/Dockerfile.worker -t awm-worker:local deploy", or pass --sandbox-image`);
+      problems.push(
+        `docker image ${opts.sandboxImage} not found: build it with "docker build -f deploy/Dockerfile.worker -t awm-worker:local deploy", or pass --sandbox-image`,
+      );
     }
   }
   if (!deps.env.ANTHROPIC_API_KEY?.trim() && !deps.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) {
-    problems.push('the sandbox needs a Claude credential: set ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN (run "claude setup-token")');
+    problems.push(
+      'the sandbox needs a Claude credential: set ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN (run "claude setup-token")',
+    );
   }
   const ghToken = await resolveGhToken(deps.env, deps.exec, opts.ghBin);
   if (!ghToken && opts.pr === 'github') {
-    problems.push(`the sandbox needs a GitHub token for --pr github: set GH_TOKEN, or run gh auth login ("${opts.ghBin} auth token" returned none)`);
+    problems.push(
+      `the sandbox needs a GitHub token for --pr github: set GH_TOKEN, or run gh auth login ("${opts.ghBin} auth token" returned none)`,
+    );
   }
   return ghToken;
 }

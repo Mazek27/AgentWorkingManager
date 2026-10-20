@@ -1,12 +1,26 @@
-import { describe, expect, it } from 'vitest';
 import type { AuthMe } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { EmailAddressCard } from './EmailAddressCard';
 
-const user = { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: '2026-10-01T00:00:00.000Z', lastSeenAt: null, deactivatedAt: null };
-const me = (email: string | null) => ({ user: { ...user, email }, authRequired: true, canManageUsers: false, canInvite: false }) as unknown as AuthMe;
-const meta = (email: boolean) => ({ name: 'awm', serverVersion: '1', protocolVersion: 1, features: { ws: true, email } });
+const user = {
+  id: 'u1',
+  name: 'Ola',
+  role: 'member',
+  isBootstrap: false,
+  createdAt: '2026-10-01T00:00:00.000Z',
+  lastSeenAt: null,
+  deactivatedAt: null,
+};
+const me = (email: string | null) =>
+  ({ user: { ...user, email }, authRequired: true, canManageUsers: false, canInvite: false }) as unknown as AuthMe;
+const meta = (email: boolean) => ({
+  name: 'awm',
+  serverVersion: '1',
+  protocolVersion: 1,
+  features: { ws: true, email },
+});
 
 const render = (email: string | null, feature = true) =>
   renderStatic(<EmailAddressCard />, {

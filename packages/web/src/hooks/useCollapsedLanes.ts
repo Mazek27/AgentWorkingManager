@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
 import type { BoardGrouping } from '@awm/shared';
+import { useCallback, useMemo, useState } from 'react';
 import { readCollapsedLanes, writeCollapsedLanes } from '@/lib/tasks/collapsedLanes';
 
 /** The swimlane rows collapsed in this browser for a project and grouping (`localStorage`, kept in state too when storage is blocked). */

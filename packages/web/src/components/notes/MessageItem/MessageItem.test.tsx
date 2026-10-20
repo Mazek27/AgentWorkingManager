@@ -1,6 +1,6 @@
+import type { Message } from '@awm/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { Message } from '@awm/shared';
 import { MessageItem } from './MessageItem';
 
 const NOW = Date.parse('2026-10-08T12:00:00Z');

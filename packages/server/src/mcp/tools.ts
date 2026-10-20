@@ -1,126 +1,129 @@
-import { z } from 'zod';
-import { runAsUser } from '../services/request-user.js';
-import { currentAgentRequest, runWithAgentRequest, type PresentedAgentCredential } from '../services/agent-credentials.js';
-import type { AccessKind } from '../services/index.js';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
-  type Agent,
-  AWM_PROTOCOL_VERSION,
   AcquireLeaseInputSchema,
-  ListReservationsInputSchema,
-  ReleaseReservationInputSchema,
-  ReserveNumberInputSchema,
+  AddCommentInput,
+  AddCriteriaInput,
+  AddLinksInput,
+  AddNoteInput,
+  AddSubtasksInput,
+  type Agent,
+  AskHumanInput,
+  AttachDocumentMcpInput,
+  AWM_PROTOCOL_VERSION,
+  ClaimTaskInput,
+  CloneTaskInput,
+  CompleteSprintInput,
+  CreateTaskInput,
+  CreateTasksInput,
+  CreateTasksItem,
+  type Criterion,
+  CriterionText,
+  DECISION_TITLE_MAX,
+  DecisionStatusSchema,
+  DefineFieldInput,
+  DOCUMENT_GET_MAX_CHARS,
+  DOCUMENT_MCP_MAX_CHARS,
+  DOCUMENT_VERSIONS_KEPT,
+  type DocumentChunk,
+  DocumentName,
+  type DodCheck,
+  dodSummary,
+  EditCommentInput,
+  ESTIMATE_SIZE_MINUTES,
+  ESTIMATE_SIZES,
+  formatMinutes,
+  GetDocumentMcpInput,
+  isChoiceFieldType,
+  isDodStatus,
+  LabelName,
   LEASE_TTL_DEFAULT_SECONDS,
   LEASE_TTL_MAX_SECONDS,
   LEASE_TTL_MIN_SECONDS,
   LEASE_WAIT_MAX_SECONDS,
-  ReleaseLeaseInputSchema,
-  RenewLeaseInputSchema,
-  AddCriteriaInput,
-  AddLinksInput,
-  AddCommentInput,
-  UpdateCriterionInput,
-  CriterionText,
-  AddNoteInput,
-  EditCommentInput,
+  LinkTasksInput,
   ListCommentsQuery,
-  AskHumanInput,
-  AttachDocumentMcpInput,
-  AddSubtasksInput,
-  ClaimTaskInput,
-  CreateTaskInput,
-  CreateTasksInput,
-  CreateTasksItem,
-  DECISION_TITLE_MAX,
-  DecisionStatusSchema,
-  DOCUMENT_GET_MAX_CHARS,
-  DOCUMENT_MCP_MAX_CHARS,
-  DOCUMENT_VERSIONS_KEPT,
-  DocumentName,
-  GetDocumentMcpInput,
-  LabelName,
+  ListReservationsInputSchema,
   ListTasksInput,
   MAX_BULK_TASKS,
+  MAX_RELATION_TARGETS,
+  MarkMessagesReadInput,
   MESSAGE_TEXT_MAX,
+  MilestoneName,
+  PostMessageInput,
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
-  PostMessageInput,
   ProposeDecisionInput,
-  VoteDecisionInput,
+  type Question,
   READ_MESSAGES_DEFAULT_LIMIT,
   READ_MESSAGES_MAX_LIMIT,
-  MarkMessagesReadInput,
   ReadMessagesInput,
   RegisterAgentInput,
+  ReleaseLeaseInputSchema,
+  ReleaseReservationInputSchema,
   ReleaseTaskInput,
+  RenewLeaseInputSchema,
+  ReserveNumberInputSchema,
   RestoreTaskInput,
-  CloneTaskInput,
-  LinkTasksInput,
-  MAX_RELATION_TARGETS,
-  TaskRelationKindSchema,
-  UnlinkTasksInput,
-  SetProjectNotesInput,
-  MilestoneName,
+  ReviewFindingKindSchema,
+  type Schedule,
   ScheduleName,
-  SetLabelInput,
-  SetMilestoneInput,
-  SetSprintInput,
-  SprintName,
-  SprintRef,
-  CompleteSprintInput,
-  SprintCarryOverSchema,
-  SetScheduleInput,
-  STATUSES,
   SEARCH_KINDS,
   SearchQuery,
+  SetFieldValueInput,
+  SetLabelInput,
+  SetMilestoneInput,
+  SetProjectNotesInput,
+  SetScheduleInput,
+  SetSprintInput,
   SetTemplateInput,
-  type Schedule,
+  SprintCarryOverSchema,
+  SprintName,
+  SprintRef,
+  STATUSES,
+  SyncSubtasksInput,
+  splitAgentCredential,
+  type TaskDetail,
+  type TaskRef,
+  TaskRelationKindSchema,
   TEMPLATE_STEPS_MAX,
   TemplateName,
-  SyncSubtasksInput,
+  UnlinkTasksInput,
+  UpdateCriterionInput,
   UpdateSubtaskInput,
   UpdateTaskInput,
+  VoteDecisionInput,
   WAIT_FOR_ANSWER_DEFAULT_SEC,
   WAIT_FOR_ANSWER_MAX_SEC,
   WaitForAnswerInput,
-  dodSummary,
-  isChoiceFieldType,
-  isDodStatus,
-  type DocumentChunk,
-  type DodCheck,
-  type Question,
-  type TaskDetail,
-  DefineFieldInput,
-  SetFieldValueInput,
-  type TaskRef,
-  ESTIMATE_SIZES,
-  type Criterion,
-  ESTIMATE_SIZE_MINUTES,
-  formatMinutes,
-  ReviewFindingKindSchema,
-  splitAgentCredential,
 } from '@awm/shared';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
-import { daysLeftUtc, registerAgentResult, type Services } from '../services/index.js';
 import {
+  currentAgentRequest,
+  type PresentedAgentCredential,
+  runWithAgentRequest,
+} from '../services/agent-credentials.js';
+import type { AccessKind } from '../services/index.js';
+import { daysLeftUtc, registerAgentResult, type Services } from '../services/index.js';
+import { modelWarning, unmodelled } from '../services/model-warning.js';
+import { runAsUser } from '../services/request-user.js';
+import { RECALL_CONTEXT_CHARS, relatedFor, toRecallHits } from './related.js';
+import {
+  lean,
+  leanCriterion,
+  listItem,
   MCP_LIST_DESCRIPTION_CHARS,
   MCP_TASK_ACTIVITY_LIMIT,
   MCP_TASK_NOTE_ENTRIES_LIMIT,
   MCP_TASK_QUESTIONS_LIMIT,
-  lean,
-  leanCriterion,
-  listItem,
   taskResult,
   trim,
 } from './results.js';
-import { modelWarning, unmodelled } from '../services/model-warning.js';
-import { RECALL_CONTEXT_CHARS, relatedFor, toRecallHits } from './related.js';
 import type { McpServerOptions } from './server.js';
 
 /** Added to the update_task result when a task is set done without any handoff summary. */
-export const HANDOFF_HINT =
-  'Task done without a handoff. Call update_task with summary {changed, files, remaining}.';
+export const HANDOFF_HINT = 'Task done without a handoff. Call update_task with summary {changed, files, remaining}.';
 /** The same for a task sent to review (CONTRACT "Review gate"): the human reviewer reads the handoff. */
 export const REVIEW_HANDOFF_HINT =
   'Task in review without a handoff. Call update_task with summary {changed, files, remaining}; the reviewer reads it.';
@@ -147,7 +150,10 @@ const clipCriterion = (t: string): string => (t.length > 80 ? `${t.slice(0, 79)}
 export function criteriaWarning(criteria: Pick<Criterion, 'text' | 'done'>[]): string | undefined {
   const open = criteria.filter((c) => !c.done);
   if (open.length === 0) return undefined;
-  const listed = open.slice(0, 5).map((c) => clipCriterion(c.text)).join('; ');
+  const listed = open
+    .slice(0, 5)
+    .map((c) => clipCriterion(c.text))
+    .join('; ');
   const more = open.length > 5 ? `; +${open.length - 5} more` : '';
   return (
     `${open.length}/${criteria.length} acceptance criteria not ticked: ${listed}${more}. ` +
@@ -178,7 +184,8 @@ export const MARKDOWN_TEXT =
 /** create_task / create_tasks `priority` (CONTRACT "Priority and WIP limit"). */
 const PRIORITY_TEXT = "'p0' urgent | 'p1' high | 'p2' normal (default) | 'p3' low.";
 /** create_task / create_tasks `labels` (CONTRACT "Labels"). */
-const LABELS_TEXT = 'Label names (case-insensitive; register_agent labels / list_labels); an unknown name fails listing the valid ones.';
+const LABELS_TEXT =
+  'Label names (case-insensitive; register_agent labels / list_labels); an unknown name fails listing the valid ones.';
 const LABEL_IDS_TEXT = 'Label ids (UI use); prefer labels by name.';
 /** create_task / create_tasks / update_task `fields` (CONTRACT "Custom fields"). */
 const FIELDS_TEXT =
@@ -361,7 +368,11 @@ export function stripAgentCredentials(args: unknown): { args: unknown; credentia
  *   stopping agent gets `agentControl` and a first text line; otherwise the result is unchanged.
  * Tools without an input schema get `extra` as their first argument, which has no `agentId`.
  */
-function controlAwareServer(server: McpServer, services: Services, opts: McpServerOptions): Pick<McpServer, 'registerTool'> {
+function controlAwareServer(
+  server: McpServer,
+  services: Services,
+  opts: McpServerOptions,
+): Pick<McpServer, 'registerTool'> {
   const decorate = (args: unknown, result: CallToolResult): CallToolResult => {
     const agentId = args && typeof args === 'object' ? (args as { agentId?: unknown }).agentId : undefined;
     if (typeof agentId !== 'string' || agentId === '') return result;
@@ -388,8 +399,17 @@ function controlAwareServer(server: McpServer, services: Services, opts: McpServ
         }),
       );
     };
-  const registerTool = (name: string, config: unknown, cb: (...a: unknown[]) => CallToolResult | Promise<CallToolResult>) =>
-    (server.registerTool as unknown as (n: string, c: unknown, f: unknown) => unknown).call(server, name, config, wrap(name, cb));
+  const registerTool = (
+    name: string,
+    config: unknown,
+    cb: (...a: unknown[]) => CallToolResult | Promise<CallToolResult>,
+  ) =>
+    (server.registerTool as unknown as (n: string, c: unknown, f: unknown) => unknown).call(
+      server,
+      name,
+      config,
+      wrap(name, cb),
+    );
   return { registerTool: registerTool as unknown as McpServer['registerTool'] };
 }
 
@@ -398,8 +418,28 @@ const TASK_REF_DESCRIPTION = 'Task id or task key (AWM-12).';
 
 export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const server = controlAwareServer(mcpServer, services, opts);
-  const { access, agents, projects, fields, tasks, subtasks, questions, messages, templates, milestones, sprints, labels, schedules, documents, decisions, relations, criteria, comments, leases, counters } =
-    services;
+  const {
+    access,
+    agents,
+    projects,
+    fields,
+    tasks,
+    subtasks,
+    questions,
+    messages,
+    templates,
+    milestones,
+    sprints,
+    labels,
+    schedules,
+    documents,
+    decisions,
+    relations,
+    criteria,
+    comments,
+    leases,
+    counters,
+  } = services;
   /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
   const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
   const touch = (agentId: string | undefined) => {
@@ -421,25 +461,34 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       ...config.inputSchema,
       taskId: taskIdField.description ? taskIdField : taskIdField.describe(TASK_REF_DESCRIPTION),
     };
-    return (registerTool as (...a: unknown[]) => unknown)(name, { ...config, inputSchema }, (args: ToolArgs, ...rest: unknown[]) =>
-      cb(typeof args.taskId === 'string' ? { ...args, taskId: tasks.resolveRef(args.taskId) } : args, ...rest),
+    return (registerTool as (...a: unknown[]) => unknown)(
+      name,
+      { ...config, inputSchema },
+      (args: ToolArgs, ...rest: unknown[]) =>
+        cb(typeof args.taskId === 'string' ? { ...args, taskId: tasks.resolveRef(args.taskId) } : args, ...rest),
     );
   };
 
   // Every tool runs as the token's user and passes the generic args check (CONTRACT "Project access"): an id of a
   // project the user cannot see answers the same `isError` "not found" as an unknown one. Unknown ids pass through.
+  // biome-ignore lint/suspicious/noExplicitAny: generic wrapper over registerTool handlers of any arity
   const register = ((name: string, config: { inputSchema?: unknown }, handler: (...a: any[]) => unknown) =>
-    server.registerTool(name, config as never, ((...a: any[]) =>
-      runAsUser(opts.user ?? null, () => {
-        if (config.inputSchema) {
-          try {
-            guardArgs(services, a[0]);
-          } catch (err) {
-            return toFailure(err);
+    server.registerTool(
+      name,
+      config as never,
+      // biome-ignore lint/suspicious/noExplicitAny: see above
+      ((...a: any[]) =>
+        runAsUser(opts.user ?? null, () => {
+          if (config.inputSchema) {
+            try {
+              guardArgs(services, a[0]);
+            } catch (err) {
+              return toFailure(err);
+            }
           }
-        }
-        return handler(...a);
-      })) as never)) as unknown as McpServer['registerTool'];
+          return handler(...a);
+        })) as never,
+    )) as unknown as McpServer['registerTool'];
 
   register(
     'register_agent',
@@ -465,7 +514,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'when setting done; [] = none), reviewRequired (true = the project has a review gate: finish with update_task status ' +
         '"in_review" instead of "done"; a human approves it or sends it back), requireCriteria (true = done / in_review ' +
         'from an agent is rejected while the task has unticked acceptance criteria: tick the verified ones with update_criterion), ' +
-        'gates (the project\'s gate settings: what the plugin checks before git push / gh pr create / gh pr merge; ' +
+        "gates (the project's gate settings: what the plugin checks before git push / gh pr create / gh pr merge; " +
         'enabled false = off), ' +
         'paused / pauseReason (true = a human paused you: start no work, claim nothing, tell the user and wait) and ' +
         'stopRequested / stopReason (true = a human asked you to stop: release_task with a note and end your turn), ' +
@@ -475,7 +524,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'While you are paused or asked to stop, every result of a call with your agentId carries agentControl.',
       inputSchema: {
         ...RegisterAgentInput.shape,
-        name: RegisterAgentInput.shape.name.describe('Short agent name, unique per concurrent session, e.g. "claude-code-3f2a9c".'),
+        name: RegisterAgentInput.shape.name.describe(
+          'Short agent name, unique per concurrent session, e.g. "claude-code-3f2a9c".',
+        ),
         project: RegisterAgentInput.shape.project.describe('Project name: the repository folder name.'),
         rootPath: RegisterAgentInput.shape.rootPath.describe('Absolute path of the working directory.'),
         repoUrl: RegisterAgentInput.shape.repoUrl.describe(
@@ -515,7 +566,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'List tasks',
       description:
-        "Lists a project's open tasks: done tasks are hidden unless status: \"done\" or includeDone: true. Each item has priority, labels, subtask counts, blockedBy (ids of tasks it waits on), " +
+        'Lists a project\'s open tasks: done tasks are hidden unless status: "done" or includeDone: true. Each item has priority, labels, subtask counts, blockedBy (ids of tasks it waits on), ' +
         'isReady (all of them done), orphaned (its agent stopped responding; claim_task may take it over), assignedAgent ({id, name}) and hasNotes; ' +
         'the notes text is not included and description is cut to ' +
         `${MCP_LIST_DESCRIPTION_CHARS} characters (descriptionTruncated: true): read the full description, notes, noteEntries and documents with get_task. ` +
@@ -561,9 +612,15 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               sprint,
               label,
               role: input.role,
-              parent: input.parentId === undefined ? undefined : input.parentId.toLowerCase() === 'none' ? 'none' : input.parentId,
+              parent:
+                input.parentId === undefined
+                  ? undefined
+                  : input.parentId.toLowerCase() === 'none'
+                    ? 'none'
+                    : input.parentId,
               due: input.due,
-              fields: input.fields === undefined ? undefined : fields.filterClausesByName(input.projectId, input.fields),
+              fields:
+                input.fields === undefined ? undefined : fields.filterClausesByName(input.projectId, input.fields),
             })
             .map(listItem),
         };
@@ -603,15 +660,20 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         '(names: register_agent templates / list_templates). "milestone" files the task under a project milestone ' +
         '(names: register_agent milestones / list_milestones). "priority" is p0 urgent | p1 high | p2 normal (default) | ' +
         'p3 low. "labels" tags the task with project labels by name (names: register_agent labels / list_labels; a ' +
-        "template's labels are added). \"criteria\" are acceptance criteria (observable conditions for done, created unticked). \"estimate\" is S | M | L | XL or minutes. \"dueDate\" is a calendar date YYYY-MM-DD. " +
+        'template\'s labels are added). "criteria" are acceptance criteria (observable conditions for done, created unticked). "estimate" is S | M | L | XL or minutes. "dueDate" is a calendar date YYYY-MM-DD. ' +
         '"parentId" files the task under a parent task (an epic: a task whose children are full tasks, unlike subtasks, which are steps). ' +
-        '"fields" sets custom field values by name (list_fields; required fields must be given). Returns the task with subtask ids. ' + RELATED_TEXT,
+        '"fields" sets custom field values by name (list_fields; required fields must be given). Returns the task with subtask ids. ' +
+        RELATED_TEXT,
       inputSchema: {
         ...CreateTaskInput.shape,
         description: CreateTaskInput.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
-        sprint: CreateTaskInput.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into.'),
+        sprint: CreateTaskInput.shape.sprint.describe(
+          'Sprint name (case-insensitive) or "active" to plan the task into.',
+        ),
         sprintId: CreateTaskInput.shape.sprintId.describe('Sprint id (UI use); prefer sprint by name.'),
-        milestone: CreateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
+        milestone: CreateTaskInput.shape.milestone.describe(
+          'Milestone name (case-insensitive) to file the task under.',
+        ),
         milestoneId: CreateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
         subtasks: CreateTaskInput.shape.subtasks.describe(SUBTASKS_TEXT),
         blockedBy: CreateTaskInput.shape.blockedBy.describe('Task ids that must be done before this task can start.'),
@@ -624,7 +686,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         labelIds: CreateTaskInput.shape.labelIds.describe(LABEL_IDS_TEXT),
         estimate: CreateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
         criteria: CreateTaskInput.shape.criteria.describe(CRITERIA_TEXT),
-        parentId: CreateTaskInput.shape.parentId.describe('Id or task key (AWM-12) of the parent task (an epic); same project.'),
+        parentId: CreateTaskInput.shape.parentId.describe(
+          'Id or task key (AWM-12) of the parent task (an epic); same project.',
+        ),
         dueDate: CreateTaskInput.shape.dueDate.describe(DUE_DATE_TEXT),
         fields: CreateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
@@ -655,14 +719,17 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'milestone, sprint, priority, labels, estimate, criteria, parentId, dueDate, fields) plus an optional "key" (unique in the batch); "blockedBy" may list keys of other items of the same ' +
         'batch (earlier or later) as well as existing task ids; "parentId" likewise is a key of another item (the epic) or an existing task id or task key. Tasks are assigned to you (when agentId is given) and ' +
         `placed in input order; max ${MAX_BULK_TASKS} per call. Returns { tasks: [{key?, id, title, status, position, ` +
-        'blockedBy, isReady, subtaskIds}] } in input order (get_task for details). ' + RELATED_TEXT,
+        'blockedBy, isReady, subtaskIds}] } in input order (get_task for details). ' +
+        RELATED_TEXT,
       inputSchema: {
         projectId: CreateTasksInput.shape.projectId,
         agentId: CreateTasksInput.shape.agentId.describe('Your agentId; every task is assigned to you.'),
         tasks: z
           .array(
             CreateTasksItem.extend({
-              key: CreateTasksItem.shape.key.describe('Batch-local name of this task; other items may list it in blockedBy.'),
+              key: CreateTasksItem.shape.key.describe(
+                'Batch-local name of this task; other items may list it in blockedBy.',
+              ),
               description: CreateTasksItem.shape.description.describe(`What and why. ${MARKDOWN_TEXT}`),
               blockedBy: CreateTasksItem.shape.blockedBy.describe(
                 'Keys of other items in this batch (earlier or later) and/or existing task ids that must be done first.',
@@ -671,16 +738,24 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               template: CreateTasksItem.shape.template.describe(
                 'Template name; its steps are appended after the subtasks, and its description, acceptance criteria (appended), priority and estimate fill what the item did not give.',
               ),
-              milestone: CreateTasksItem.shape.milestone.describe('Milestone name (case-insensitive) to file the task under.'),
-              milestoneId: CreateTasksItem.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name.'),
-              sprint: CreateTasksItem.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into.'),
+              milestone: CreateTasksItem.shape.milestone.describe(
+                'Milestone name (case-insensitive) to file the task under.',
+              ),
+              milestoneId: CreateTasksItem.shape.milestoneId.describe(
+                'Milestone id (UI use); prefer milestone by name.',
+              ),
+              sprint: CreateTasksItem.shape.sprint.describe(
+                'Sprint name (case-insensitive) or "active" to plan the task into.',
+              ),
               sprintId: CreateTasksItem.shape.sprintId.describe('Sprint id (UI use); prefer sprint by name.'),
               priority: CreateTasksItem.shape.priority.describe(PRIORITY_TEXT),
               labels: CreateTasksItem.shape.labels.describe(LABELS_TEXT),
               labelIds: CreateTasksItem.shape.labelIds.describe(LABEL_IDS_TEXT),
               estimate: CreateTasksItem.shape.estimate.describe(ESTIMATE_TEXT),
               criteria: CreateTasksItem.shape.criteria.describe(CRITERIA_TEXT),
-              parentId: CreateTasksItem.shape.parentId.describe('Parent task: a key of another item in this batch, or an existing task id or task key (AWM-12).'),
+              parentId: CreateTasksItem.shape.parentId.describe(
+                'Parent task: a key of another item in this batch, or an existing task id or task key (AWM-12).',
+              ),
               dueDate: CreateTasksItem.shape.dueDate.describe(DUE_DATE_TEXT),
               fields: CreateTasksItem.shape.fields.describe(FIELDS_TEXT),
             }),
@@ -734,16 +809,24 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         ...agentIdField,
         ...UpdateTaskInput.shape,
         description: UpdateTaskInput.shape.description.describe(`What and why; null clears it. ${MARKDOWN_TEXT}`),
-        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`),
+        notes: UpdateTaskInput.shape.notes.describe(
+          `REPLACES the notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`,
+        ),
         blockedBy: UpdateTaskInput.shape.blockedBy.describe("Replaces this task's dependencies (task ids; [] clears)."),
         summary: UpdateTaskInput.shape.summary.describe(
           'Handoff: changed = what you did (1-3 sentences), files = paths you touched (repo-relative), ' +
             'remaining = follow-ups/known issues ("" if none). null clears. ' +
             `changed and remaining are ${MARKDOWN_TEXT}`,
         ),
-        files: UpdateTaskInput.shape.files.describe('REPLACES the linked files (repo-relative paths; [] clears). Use add_links to append.'),
-        commits: UpdateTaskInput.shape.commits.describe('REPLACES the linked commit SHAs ([] clears). Use add_links to append.'),
-        prs: UpdateTaskInput.shape.prs.describe('REPLACES the linked pull request URLs ([] clears). Use add_links to append.'),
+        files: UpdateTaskInput.shape.files.describe(
+          'REPLACES the linked files (repo-relative paths; [] clears). Use add_links to append.',
+        ),
+        commits: UpdateTaskInput.shape.commits.describe(
+          'REPLACES the linked commit SHAs ([] clears). Use add_links to append.',
+        ),
+        prs: UpdateTaskInput.shape.prs.describe(
+          'REPLACES the linked pull request URLs ([] clears). Use add_links to append.',
+        ),
         dodConfirmed: UpdateTaskInput.shape.dodConfirmed.describe(
           'Ids of Definition-of-Done items you verified (from register_agent/get_task definitionOfDone). ' +
             'Send with status "done" (or "in_review"). Replaces the confirmed set.',
@@ -751,15 +834,25 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         archived: UpdateTaskInput.shape.archived.describe(
           'true archives a done task (hidden from lists), false restores it.',
         ),
-        milestone: UpdateTaskInput.shape.milestone.describe('Milestone name (case-insensitive) to move the task to; null removes it.'),
-        milestoneId: UpdateTaskInput.shape.milestoneId.describe('Milestone id (UI use); prefer milestone by name. null removes it.'),
-        sprint: UpdateTaskInput.shape.sprint.describe('Sprint name (case-insensitive) or "active" to plan the task into; null moves it back to the backlog.'),
+        milestone: UpdateTaskInput.shape.milestone.describe(
+          'Milestone name (case-insensitive) to move the task to; null removes it.',
+        ),
+        milestoneId: UpdateTaskInput.shape.milestoneId.describe(
+          'Milestone id (UI use); prefer milestone by name. null removes it.',
+        ),
+        sprint: UpdateTaskInput.shape.sprint.describe(
+          'Sprint name (case-insensitive) or "active" to plan the task into; null moves it back to the backlog.',
+        ),
         sprintId: UpdateTaskInput.shape.sprintId.describe('Sprint id (UI use); prefer sprint by name. null = backlog.'),
         priority: UpdateTaskInput.shape.priority.describe("'p0' urgent | 'p1' high | 'p2' normal | 'p3' low."),
         labels: UpdateTaskInput.shape.labels.describe(`REPLACES the task's labels ([] clears). ${LABELS_TEXT}`),
-        labelIds: UpdateTaskInput.shape.labelIds.describe(`REPLACES the task's labels by id ([] clears). ${LABEL_IDS_TEXT}`),
+        labelIds: UpdateTaskInput.shape.labelIds.describe(
+          `REPLACES the task's labels by id ([] clears). ${LABEL_IDS_TEXT}`,
+        ),
         estimate: UpdateTaskInput.shape.estimate.describe(`${ESTIMATE_TEXT} null clears it.`),
-        parentId: UpdateTaskInput.shape.parentId.describe('Moves the task under this parent task (id or task key AWM-12); null makes it top-level.'),
+        parentId: UpdateTaskInput.shape.parentId.describe(
+          'Moves the task under this parent task (id or task key AWM-12); null makes it top-level.',
+        ),
         dueDate: UpdateTaskInput.shape.dueDate.describe(`${DUE_DATE_TEXT} null clears it.`),
         fields: UpdateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
@@ -773,7 +866,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const missing = finishing && input.summary === undefined && detail.summary === null;
         // Definition of done never blocks: unconfirmed items on a done / in-review task only add a warning.
         const warning =
-          isDodStatus(detail.status) && (finishing || input.dodConfirmed !== undefined) ? dodWarning(detail.dodCheck) : undefined;
+          isDodStatus(detail.status) && (finishing || input.dodConfirmed !== undefined)
+            ? dodWarning(detail.dodCheck)
+            : undefined;
         // Acceptance criteria never block here either (the requireCriteria gate rejects in the service).
         const cWarning = finishing && isDodStatus(detail.status) ? criteriaWarning(detail.criteria) : undefined;
         const open = isDodStatus(detail.status) && finishing ? childrenWarning(tasks.openChildren(taskId)) : undefined;
@@ -856,7 +951,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Returns the task (as get_task).',
       inputSchema: {
         taskId: Id,
-        subtaskId: RestoreTaskInput.shape.subtaskId.describe('Restore this deleted subtask of the task instead of the task.'),
+        subtaskId: RestoreTaskInput.shape.subtaskId.describe(
+          'Restore this deleted subtask of the task instead of the task.',
+        ),
         ...agentIdField,
       },
     },
@@ -869,7 +966,11 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           if (!sub || sub.taskId !== taskId) throw new NotFoundError('Subtask', subtaskId);
           subtasks.restore(subtaskId, actor);
           const detail = tasks.mustGet(taskId);
-          return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
+          return taskResult(
+            detail,
+            projects.mustGet(detail.projectId).definitionOfDone,
+            fields.liveOf(detail.projectId),
+          );
         }
         const detail = tasks.restore(taskId, actor);
         return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
@@ -888,7 +989,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         taskId: Id,
         title: CloneTaskInput.shape.title.describe('Title of the copy (default "Copy: <original title>").'),
         milestone: CloneTaskInput.shape.milestone.describe(
-          'Milestone of the copy by name (case-insensitive); null = none. Omitted = the original\'s.',
+          "Milestone of the copy by name (case-insensitive); null = none. Omitted = the original's.",
         ),
         ...agentIdField,
       },
@@ -932,10 +1033,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           '"relates" (symmetric) or "duplicates" (taskId duplicates the single target, the original).',
         ),
         targets: relationTargets,
-        close: z
-          .boolean()
-          .optional()
-          .describe('Only with "duplicates": also set taskId to done in the same call.'),
+        close: z.boolean().optional().describe('Only with "duplicates": also set taskId to done in the same call.'),
         ...agentIdField,
       },
     },
@@ -998,7 +1096,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         subtaskId: Id,
         ...agentIdField,
         ...UpdateSubtaskInput.shape,
-        notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the subtask notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`),
+        notes: UpdateSubtaskInput.shape.notes.describe(
+          `REPLACES the subtask notes scratchpad (versioned); add_note records separate note entries. ${MARKDOWN_TEXT}`,
+        ),
         effort: UpdateSubtaskInput.shape.effort.describe(
           'Measured time ({seconds, inputTokens?, outputTokens?, cacheReadTokens?, model?}); normally sent by the AWM plugin, so leave it out. REPLACES the stored effort; null clears.',
         ),
@@ -1020,8 +1120,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Returns { taskId, subtaskId, files, commits, prs, added } (the current lists).',
       inputSchema: {
         taskId: Id,
-        subtaskId: AddLinksInput.shape.subtaskId.describe('Link to this subtask of the task instead of the task itself.'),
-        files: AddLinksInput.shape.files.describe('Paths you changed, repo-relative (absolute paths under rootPath are made relative).'),
+        subtaskId: AddLinksInput.shape.subtaskId.describe(
+          'Link to this subtask of the task instead of the task itself.',
+        ),
+        files: AddLinksInput.shape.files.describe(
+          'Paths you changed, repo-relative (absolute paths under rootPath are made relative).',
+        ),
         commits: AddLinksInput.shape.commits.describe('Commit SHAs (7-40 hex chars).'),
         prs: AddLinksInput.shape.prs.describe('Pull request URLs (http/https); task-level only, so omit subtaskId.'),
         commitMeta: AddLinksInput.shape.commitMeta.describe(
@@ -1051,7 +1155,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const before = new Set(tasks.mustGet(taskId).subtasks.map((s) => s.id));
         const detail = trimTask(subtasks.sync(taskId, input, actorOf(agentId)));
         // New steps (not there before the sync) that still have no model.
-        const warning = modelWarning(detail.subtasks.filter((s) => !before.has(s.id) && s.model == null).map((s) => s.title));
+        const warning = modelWarning(
+          detail.subtasks.filter((s) => !before.has(s.id) && s.model == null).map((s) => s.title),
+        );
         return warning ? { ...detail, modelWarning: warning } : detail;
       }),
   );
@@ -1099,11 +1205,15 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     ({ criterionId, agentId, position, ...rest }) =>
       run(() => {
         const actor = actorOf(agentId);
-        if (position === undefined) return { ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor)) };
+        if (position === undefined)
+          return { ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor)) };
         // Position alone must not trip the text / done refine; parse those only when given.
         let current: Criterion | undefined;
-        if (rest.text !== undefined || rest.done !== undefined) current = criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor);
-        const siblings = criteria.listOf((current ?? criteria.get(criterionId)).taskId).filter((c) => c.id !== criterionId);
+        if (rest.text !== undefined || rest.done !== undefined)
+          current = criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor);
+        const siblings = criteria
+          .listOf((current ?? criteria.get(criterionId)).taskId)
+          .filter((c) => c.id !== criterionId);
         const moved = criteria.move(criterionId, { beforeId: siblings[position - 1]?.id ?? null }, actor);
         return { ...leanCriterion(moved) };
       }),
@@ -1172,7 +1282,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       inputSchema: {
         taskId: Id,
         limit: ListCommentsQuery.shape.limit.optional().describe('Max comments to return.'),
-        beforeId: ListCommentsQuery.shape.beforeId.describe('Return only comments older than this comment id (exclusive).'),
+        beforeId: ListCommentsQuery.shape.beforeId.describe(
+          'Return only comments older than this comment id (exclusive).',
+        ),
         ...agentIdField,
       },
     },
@@ -1202,7 +1314,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'delete_comment',
     {
       title: 'Delete comment',
-      description: 'Deletes your own comment (it stays in the thread as a "deleted" placeholder). Returns { commentId, deleted: true }.',
+      description:
+        'Deletes your own comment (it stays in the thread as a "deleted" placeholder). Returns { commentId, deleted: true }.',
       inputSchema: { commentId: Id.describe('Comment id (from add_comment / list_comments).'), ...agentIdField },
     },
     ({ commentId, agentId }) =>
@@ -1223,7 +1336,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Returns { id, taskId, subtaskId, name, size, version, agentName, updatedAt, unchanged }.',
       inputSchema: {
         taskId: Id,
-        name: DocumentName.describe('File name ending in .md, e.g. "spec.md" (no path). The same name stores a new version.'),
+        name: DocumentName.describe(
+          'File name ending in .md, e.g. "spec.md" (no path). The same name stores a new version.',
+        ),
         content: z.string().min(1).describe(`The document, at most ${DOCUMENT_MCP_MAX_CHARS} chars. ${MARKDOWN_TEXT}`),
         subtaskId: Id.optional().describe('Attach to this subtask of the task instead of the task itself.'),
         ...agentIdField,
@@ -1265,8 +1380,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       inputSchema: {
         documentId: Id,
         version: GetDocumentMcpInput.shape.version.describe('An older version number (default: the current one).'),
-        offset: GetDocumentMcpInput.shape.offset.describe('Char offset to start at (default 0); use the previous nextOffset.'),
-        maxChars: GetDocumentMcpInput.shape.maxChars.describe(`Max chars to return (default and max ${DOCUMENT_GET_MAX_CHARS}).`),
+        offset: GetDocumentMcpInput.shape.offset.describe(
+          'Char offset to start at (default 0); use the previous nextOffset.',
+        ),
+        maxChars: GetDocumentMcpInput.shape.maxChars.describe(
+          `Max chars to return (default and max ${DOCUMENT_GET_MAX_CHARS}).`,
+        ),
         ...agentIdField,
       },
     },
@@ -1281,7 +1400,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           const last = doc.content.charCodeAt(end - 1);
           const next = doc.content.charCodeAt(end);
           // never split a surrogate pair; a 1-char window over a pair takes the whole pair
-          if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end = end - 1 > offset ? end - 1 : end + 1;
+          if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff)
+            end = end - 1 > offset ? end - 1 : end + 1;
         }
         const chunk: DocumentChunk = {
           ...doc,
@@ -1307,7 +1427,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         taskId: Id,
         question: AskHumanInput.shape.question.describe('One clear question.'),
         subtaskId: AskHumanInput.shape.subtaskId.describe('The subtask the question is about (optional).'),
-        options: AskHumanInput.shape.options.describe('Up to 6 short choices the human can pick with one click (optional).'),
+        options: AskHumanInput.shape.options.describe(
+          'Up to 6 short choices the human can pick with one click (optional).',
+        ),
         kind: AskHumanInput.shape.kind.describe(
           'What you need (optional): decision = pick one of the options, approval = yes/no before acting, info = a fact or pointer only the human has, blocker = the human must act outside the board. Shown as a chip on the board.',
         ),
@@ -1354,7 +1476,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'cancel_question',
     {
       title: 'Cancel question',
-      description: 'Withdraws an open question you no longer need answered. Returns { questionId, taskId, status: "cancelled" }.',
+      description:
+        'Withdraws an open question you no longer need answered. Returns { questionId, taskId, status: "cancelled" }.',
       inputSchema: { questionId: Id, ...agentIdField },
     },
     ({ questionId, agentId }) => run(() => questionResult(questions.cancel(questionId, actorOf(agentId)))),
@@ -1374,14 +1497,22 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'until acquired. Without wait nothing is queued. Release it with release_lease right after the work; call renew_lease ' +
         'while a step outlasts the TTL. An expired holder or a stale agent loses the lease automatically. taskId (id or key) and note are shown on the board.',
       inputSchema: {
-        name: AcquireLeaseInputSchema.shape.name.describe('Lease name, lowercase letters, digits, . _ - (max 64), e.g. "merge-deploy".'),
-        ttlSeconds: AcquireLeaseInputSchema.shape.ttlSeconds.describe(`Seconds you hold it unless renewed (default ${LEASE_TTL_DEFAULT_SECONDS}).`),
-        wait: AcquireLeaseInputSchema.shape.wait.describe('true = join the FIFO queue when it is held (default false: just report).'),
+        name: AcquireLeaseInputSchema.shape.name.describe(
+          'Lease name, lowercase letters, digits, . _ - (max 64), e.g. "merge-deploy".',
+        ),
+        ttlSeconds: AcquireLeaseInputSchema.shape.ttlSeconds.describe(
+          `Seconds you hold it unless renewed (default ${LEASE_TTL_DEFAULT_SECONDS}).`,
+        ),
+        wait: AcquireLeaseInputSchema.shape.wait.describe(
+          'true = join the FIFO queue when it is held (default false: just report).',
+        ),
         timeoutSec: AcquireLeaseInputSchema.shape.timeoutSec.describe(
           `With wait: seconds to long-poll for the lease (0-${LEASE_WAIT_MAX_SECONDS}, default 0 = queue and return at once).`,
         ),
         taskId: AcquireLeaseInputSchema.shape.taskId.describe('The task the lease is held for (id or key; optional).'),
-        note: AcquireLeaseInputSchema.shape.note.describe('Short free text shown next to the lease (optional, max 500 chars).'),
+        note: AcquireLeaseInputSchema.shape.note.describe(
+          'Short free text shown next to the lease (optional, max 500 chars).',
+        ),
         agentId: Id.describe('Your agentId from register_agent.'),
       },
     },
@@ -1403,7 +1534,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Fails when you are not the holder or the lease already expired (acquire it again). Returns { state }.',
       inputSchema: {
         name: RenewLeaseInputSchema.shape.name,
-        ttlSeconds: RenewLeaseInputSchema.shape.ttlSeconds.describe(`New TTL in seconds (${LEASE_TTL_MIN_SECONDS}-${LEASE_TTL_MAX_SECONDS}; default: unchanged).`),
+        ttlSeconds: RenewLeaseInputSchema.shape.ttlSeconds.describe(
+          `New TTL in seconds (${LEASE_TTL_MIN_SECONDS}-${LEASE_TTL_MAX_SECONDS}; default: unchanged).`,
+        ),
         agentId: Id.describe('Your agentId from register_agent.'),
       },
     },
@@ -1439,11 +1572,17 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Call it again at merge time, inside the merge-deploy lease, with a fresh floor. bump (semver counters only): major | minor | patch ' +
         '(default patch). Release it with release_reservation when the work is abandoned.',
       inputSchema: {
-        counter: ReserveNumberInputSchema.shape.counter.describe('Counter name: "migration", "protocol", "plugin-version" or your own (lowercase letters, digits, -).'),
+        counter: ReserveNumberInputSchema.shape.counter.describe(
+          'Counter name: "migration", "protocol", "plugin-version" or your own (lowercase letters, digits, -).',
+        ),
         taskId: ReserveNumberInputSchema.shape.taskId.describe('The task the number is reserved for (id or key).'),
-        floor: ReserveNumberInputSchema.shape.floor.describe('Highest value currently on the main branch (e.g. "0072", "38", "0.66.0"). Required the first time.'),
+        floor: ReserveNumberInputSchema.shape.floor.describe(
+          'Highest value currently on the main branch (e.g. "0072", "38", "0.66.0"). Required the first time.',
+        ),
         bump: ReserveNumberInputSchema.shape.bump.describe('Semver counters: which part to bump (default patch).'),
-        note: ReserveNumberInputSchema.shape.note.describe('Short free text shown on the board (optional, max 500 chars).'),
+        note: ReserveNumberInputSchema.shape.note.describe(
+          'Short free text shown on the board (optional, max 500 chars).',
+        ),
         agentId: Id.describe('Your agentId from register_agent.'),
       },
     },
@@ -1459,7 +1598,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'includeReleased: true adds the newest released ones. counter narrows it to one counter.',
       inputSchema: {
         counter: ListReservationsInputSchema.shape.counter.describe('Only this counter (optional).'),
-        includeReleased: ListReservationsInputSchema.shape.includeReleased.describe('true = also the newest released reservations.'),
+        includeReleased: ListReservationsInputSchema.shape.includeReleased.describe(
+          'true = also the newest released reservations.',
+        ),
         agentId: Id.describe('Your agentId from register_agent.'),
       },
     },
@@ -1488,7 +1629,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const { reservationId } = ReleaseReservationInputSchema.parse(rest);
         const agent = agents.get(agentId);
         if (!agent) throw new NotFoundError('Agent', agentId);
-        if (counters.get(reservationId)?.projectId !== agent.projectId) throw new NotFoundError('Reservation', reservationId);
+        if (counters.get(reservationId)?.projectId !== agent.projectId)
+          throw new NotFoundError('Reservation', reservationId);
         return { ...counters.release({ agentId }, reservationId) };
       }),
   );
@@ -1567,7 +1709,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const n = projects.setNotes(projectId, input, actorOf(agentId));
         const length = n.notes?.length ?? 0;
         // Notes share the register budget with the accepted decisions (CONTRACT "Decision log").
-        return { projectId, version: n.version, length, truncatedInRegister: decisions.notesTruncatedInRegister(projectId) };
+        return {
+          projectId,
+          version: n.version,
+          length,
+          truncatedInRegister: decisions.notesTruncatedInRegister(projectId),
+        };
       }),
   );
 
@@ -1583,12 +1730,22 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Returns { decisionId, number, status: "proposed" }.',
       inputSchema: {
         ...projectIdField,
-        title: ProposeDecisionInput.shape.title.describe(`Short title, e.g. "Use SQLite in WAL mode" (max ${DECISION_TITLE_MAX} chars).`),
-        context: ProposeDecisionInput.shape.context.describe(`Why a decision is needed: the problem and constraints. ${MARKDOWN_TEXT}`),
+        title: ProposeDecisionInput.shape.title.describe(
+          `Short title, e.g. "Use SQLite in WAL mode" (max ${DECISION_TITLE_MAX} chars).`,
+        ),
+        context: ProposeDecisionInput.shape.context.describe(
+          `Why a decision is needed: the problem and constraints. ${MARKDOWN_TEXT}`,
+        ),
         decision: ProposeDecisionInput.shape.decision.describe(`What is decided, in a few sentences. ${MARKDOWN_TEXT}`),
-        consequences: ProposeDecisionInput.shape.consequences.describe(`What follows: trade-offs, follow-ups. ${MARKDOWN_TEXT}`),
-        taskId: ProposeDecisionInput.shape.taskId.describe('The task this decision came from (usually your current task).'),
-        supersedes: ProposeDecisionInput.shape.supersedes.describe('Number n of the accepted ADR-<n> this decision replaces.'),
+        consequences: ProposeDecisionInput.shape.consequences.describe(
+          `What follows: trade-offs, follow-ups. ${MARKDOWN_TEXT}`,
+        ),
+        taskId: ProposeDecisionInput.shape.taskId.describe(
+          'The task this decision came from (usually your current task).',
+        ),
+        supersedes: ProposeDecisionInput.shape.supersedes.describe(
+          'Number n of the accepted ADR-<n> this decision replaces.',
+        ),
         ...agentIdField,
       },
     },
@@ -1673,9 +1830,17 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'keyword-only search when embeddings are off (mode "fts"). Returns { mode, hits: [{ kind, taskKey, taskId, taskTitle, taskStatus, ' +
         'projectName, title, snippet, date, fromName?, context? }] }; context holds the handoff { changed, remaining } or the decision { number, title, status, decision }.',
       inputSchema: {
-        query: z.string().trim().min(1).max(200).describe('What to look for, in plain words (a topic, a question, a keyword, a task key).'),
+        query: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200)
+          .describe('What to look for, in plain words (a topic, a question, a keyword, a task key).'),
         projectId: Id.optional().describe('Only this project; omit to search every project you can access.'),
-        kinds: z.array(z.enum(SEARCH_KINDS)).optional().describe(`Only these kinds (${SEARCH_KINDS.join(', ')}); omit for all.`),
+        kinds: z
+          .array(z.enum(SEARCH_KINDS))
+          .optional()
+          .describe(`Only these kinds (${SEARCH_KINDS.join(', ')}); omit for all.`),
         limit: z.number().int().min(1).max(20).optional().describe('Max hits (default 8).'),
         ...agentIdField,
       },
@@ -1684,7 +1849,13 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       runAsync(async () => {
         touch(agentId);
         if (projectId) access.assertResource('project', projectId);
-        const q = SearchQuery.parse({ q: query, mode: 'hybrid', ...(kinds?.length ? { kinds } : {}), ...(projectId ? { projectId } : {}), limit: limit ?? 8 });
+        const q = SearchQuery.parse({
+          q: query,
+          mode: 'hybrid',
+          ...(kinds?.length ? { kinds } : {}),
+          ...(projectId ? { projectId } : {}),
+          limit: limit ?? 8,
+        });
         const result = await services.search.searchHybrid(q, access.visibleProjectIds());
         const hits = toRecallHits(result.results, { tasks, decisions }, RECALL_CONTEXT_CHARS);
         return { mode: result.mode, hits };
@@ -1706,19 +1877,17 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       run(() => {
         touch(agentId);
         return {
-          templates: templates
-            .list(projectId)
-            .map((t) => ({
-              name: t.name,
-              description: t.description,
-              subtasks: t.subtasks,
-              ...(t.steps.some((st) => st.estimate !== null || st.model !== null) ? { steps: t.steps } : {}),
-              labels: t.labels,
-              ...(t.taskDescription !== null ? { taskDescription: t.taskDescription } : {}),
-              ...(t.criteria.length > 0 ? { criteria: t.criteria } : {}),
-              ...(t.priority !== null ? { priority: t.priority } : {}),
-              ...(t.estimate !== null ? { estimate: t.estimate } : {}),
-            })),
+          templates: templates.list(projectId).map((t) => ({
+            name: t.name,
+            description: t.description,
+            subtasks: t.subtasks,
+            ...(t.steps.some((st) => st.estimate !== null || st.model !== null) ? { steps: t.steps } : {}),
+            labels: t.labels,
+            ...(t.taskDescription !== null ? { taskDescription: t.taskDescription } : {}),
+            ...(t.criteria.length > 0 ? { criteria: t.criteria } : {}),
+            ...(t.priority !== null ? { priority: t.priority } : {}),
+            ...(t.estimate !== null ? { estimate: t.estimate } : {}),
+          })),
         };
       }),
   );
@@ -1738,7 +1907,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         subtasks: SetTemplateInput.shape.subtasks.describe(
           `Steps in order (1-${TEMPLATE_STEPS_MAX}), each a title or { title, estimate?, model? }. ${ESTIMATE_TEXT} model: 'opus' | 'sonnet' | 'haiku' (the model the step suits).`,
         ),
-        description: SetTemplateInput.shape.description.describe('What the template is for; null clears it, omitted keeps it.'),
+        description: SetTemplateInput.shape.description.describe(
+          'What the template is for; null clears it, omitted keeps it.',
+        ),
         labels: SetTemplateInput.shape.labels.describe(
           'Label names (existing, case-insensitive) added to tasks created from the template; [] clears, omitted keeps them.',
         ),
@@ -1748,8 +1919,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         criteria: SetTemplateInput.shape.criteria.describe(
           'Acceptance criteria added (unticked) to tasks created from the template; [] clears, omitted keeps them.',
         ),
-        priority: SetTemplateInput.shape.priority.describe(`Priority for tasks created from the template unless they set one. ${PRIORITY_TEXT} null clears, omitted keeps it.`),
-        estimate: SetTemplateInput.shape.estimate.describe(`Estimate for tasks created from the template unless they set one. ${ESTIMATE_TEXT} null clears, omitted keeps it.`),
+        priority: SetTemplateInput.shape.priority.describe(
+          `Priority for tasks created from the template unless they set one. ${PRIORITY_TEXT} null clears, omitted keeps it.`,
+        ),
+        estimate: SetTemplateInput.shape.estimate.describe(
+          `Estimate for tasks created from the template unless they set one. ${ESTIMATE_TEXT} null clears, omitted keeps it.`,
+        ),
         ...agentIdField,
       },
     },
@@ -1775,7 +1950,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'delete_template',
     {
       title: 'Delete template',
-      description: 'Deletes a project task template by name (case-insensitive). Existing tasks are unchanged. Returns { deleted: name }.',
+      description:
+        'Deletes a project task template by name (case-insensitive). Existing tasks are unchanged. Returns { deleted: name }.',
       inputSchema: { ...projectIdField, name: TemplateName.describe('Template name.'), ...agentIdField },
     },
     ({ projectId, name, agentId }) =>
@@ -1819,8 +1995,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         '(omitted fields are kept). Only when the user asks to define one. Returns { name, description, dueDate, created }.',
       inputSchema: {
         ...projectIdField,
-        name: MilestoneName.describe('Milestone name, e.g. "v1.0" or "Onboarding" (unique per project, case-insensitive).'),
-        description: SetMilestoneInput.shape.description.describe('What the milestone covers; null clears it, omitted keeps it.'),
+        name: MilestoneName.describe(
+          'Milestone name, e.g. "v1.0" or "Onboarding" (unique per project, case-insensitive).',
+        ),
+        description: SetMilestoneInput.shape.description.describe(
+          'What the milestone covers; null clears it, omitted keeps it.',
+        ),
         dueDate: SetMilestoneInput.shape.dueDate.describe('Target date YYYY-MM-DD; null clears it, omitted keeps it.'),
         ...agentIdField,
       },
@@ -1862,7 +2042,10 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         touch(agentId);
         const all = sprints.list(projectId);
         const nowMs = Date.now();
-        const shown = [...all.filter((s) => s.state !== 'completed'), ...all.filter((s) => s.state === 'completed').slice(0, 5)];
+        const shown = [
+          ...all.filter((s) => s.state !== 'completed'),
+          ...all.filter((s) => s.state === 'completed').slice(0, 5),
+        ];
         const velocity = sprints.velocity(projectId);
         return {
           sprints: shown.map((s) => ({
@@ -1889,10 +2072,14 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'starting another fails). Only when the user asks. Returns { name, state, goal, startDate, endDate, capacityHours, created }.',
       inputSchema: {
         ...projectIdField,
-        name: SprintName.describe('Sprint name, e.g. "Sprint 12" (unique per project, case-insensitive; not none / active / backlog).'),
+        name: SprintName.describe(
+          'Sprint name, e.g. "Sprint 12" (unique per project, case-insensitive; not none / active / backlog).',
+        ),
         goal: SetSprintInput.shape.goal.describe('What the sprint is for; null clears it, omitted keeps it.'),
         startDate: SetSprintInput.shape.startDate.describe('YYYY-MM-DD; omitted keeps it (new sprint: today).'),
-        endDate: SetSprintInput.shape.endDate.describe('YYYY-MM-DD, not before startDate; omitted keeps it (new sprint: 14 days box).'),
+        endDate: SetSprintInput.shape.endDate.describe(
+          'YYYY-MM-DD, not before startDate; omitted keeps it (new sprint: 14 days box).',
+        ),
         start: SetSprintInput.shape.start.describe('true starts the sprint (planned -> active).'),
         capacityHours: SetSprintInput.shape.capacityHours.describe(
           'Planned capacity in hours (> 0, <= 10000); null clears it, omitted keeps it.',
@@ -1928,7 +2115,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         ...projectIdField,
         name: SprintName.optional().describe('Sprint to complete; omitted = the active sprint.'),
         openTasks: SprintCarryOverSchema.describe('What to do with the open (not done) tasks: backlog | keep | move.'),
-        toSprint: SprintRef.optional().describe('Name of the planned sprint to move the open tasks to; required for openTasks "move".'),
+        toSprint: SprintRef.optional().describe(
+          'Name of the planned sprint to move the open tasks to; required for openTasks "move".',
+        ),
         ...agentIdField,
       },
     },
@@ -1941,7 +2130,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           err.message = 'No active sprint in this project (pass name)';
           throw err;
         }
-        if (openTasks === 'move' && toSprint === undefined) throw new InvalidInputError('toSprint is required when openTasks is move');
+        if (openTasks === 'move' && toSprint === undefined)
+          throw new InvalidInputError('toSprint is required when openTasks is move');
         const target = toSprint === undefined ? undefined : sprints.mustGetByName(projectId, toSprint);
         const input = CompleteSprintInput.parse({ openTasks, ...(target ? { toSprintId: target.id } : {}) });
         const result = sprints.complete(sprint.id, input, actorOf(agentId));
@@ -1959,7 +2149,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'List schedules',
       description:
-        "Shows the project's recurring-task schedules: each creates a task \"<title> <YYYY-MM-DD>\" on its cron schedule " +
+        'Shows the project\'s recurring-task schedules: each creates a task "<title> <YYYY-MM-DD>" on its cron schedule ' +
         '(with the template steps and milestone; blockedBy the previous run while that task is open). ' +
         'A schedule whose runs keep failing is retried with a backoff and disabled after 10 failures in a row (consecutiveFailures, lastError). ' +
         'Returns { schedules: [{ name, cron, timezone, title, description, template, milestone, labels, enabled, nextRunAt, lastRunAt, lastTaskId, consecutiveFailures, lastError }] }.',
@@ -1986,8 +2176,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         cron: SetScheduleInput.shape.cron.describe(
           '5-field cron "minute hour day-of-month month day-of-week" (e.g. "0 9 * * 1" = Mondays 09:00) or @daily / @weekly / @monthly.',
         ),
-        timezone: SetScheduleInput.shape.timezone.describe('IANA time zone of the cron fields, e.g. "Europe/Warsaw" (default UTC).'),
-        title: SetScheduleInput.shape.title.describe('Task title; each run appends its date, e.g. "Dependency update 2026-10-13".'),
+        timezone: SetScheduleInput.shape.timezone.describe(
+          'IANA time zone of the cron fields, e.g. "Europe/Warsaw" (default UTC).',
+        ),
+        title: SetScheduleInput.shape.title.describe(
+          'Task title; each run appends its date, e.g. "Dependency update 2026-10-13".',
+        ),
         description: SetScheduleInput.shape.description.describe(`Task description. ${MARKDOWN_TEXT} null clears it.`),
         template: SetScheduleInput.shape.template.describe('Template name whose steps each task gets; null clears it.'),
         milestone: SetScheduleInput.shape.milestone.describe('Milestone name to file each task under; null clears it.'),
@@ -2054,7 +2248,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     ({ projectId, agentId }) =>
       run(() => {
         touch(agentId);
-        return { labels: labels.list(projectId).map((l) => ({ name: l.name, color: l.color, taskCount: l.taskCount })) };
+        return {
+          labels: labels.list(projectId).map((l) => ({ name: l.name, color: l.color, taskCount: l.taskCount })),
+        };
       }),
   );
 
@@ -2131,13 +2327,17 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       inputSchema: {
         ...projectIdField,
         name: DefineFieldInput.shape.name.describe('Field name (unique per project, case-insensitive).'),
-        type: DefineFieldInput.shape.type.describe('text | number | boolean | date | choice | multi_choice (required for a new field).'),
+        type: DefineFieldInput.shape.type.describe(
+          'text | number | boolean | date | choice | multi_choice (required for a new field).',
+        ),
         options: DefineFieldInput.shape.options.describe('Option names to add (choice / multi_choice only).'),
         required: DefineFieldInput.shape.required.describe('true: create_task must give a value.'),
         onCard: DefineFieldInput.shape.onCard.describe('Show the value on Board cards.'),
         inList: DefineFieldInput.shape.inList.describe('Show the value in List rows.'),
         filterable: DefineFieldInput.shape.filterable.describe('Offer a filter control in the UI.'),
-        archived: DefineFieldInput.shape.archived.describe('true archives the field (hidden, values kept), false restores it.'),
+        archived: DefineFieldInput.shape.archived.describe(
+          'true archives the field (hidden, values kept), false restores it.',
+        ),
         ...agentIdField,
       },
     },

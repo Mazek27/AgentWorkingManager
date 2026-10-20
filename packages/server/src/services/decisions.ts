@@ -1,23 +1,23 @@
-import { and, asc, eq, max, sql } from 'drizzle-orm';
 import {
-  decisionLabel,
   type CreateDecisionInput,
   type Decision,
+  type DecisionStatus,
   type DecisionVote,
   type DecisionVoter,
-  type DecisionStatus,
+  decisionLabel,
   type ListDecisionsQuery,
   type ProposeDecisionInput,
   type UpdateDecisionInput,
 } from '@awm/shared';
+import { and, asc, eq, max, sql } from 'drizzle-orm';
 import { agents, decisions, decisionVotes, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
-import { currentUser } from './request-user.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
+import { currentUser } from './request-user.js';
 import { authorOf, mustGetLiveTaskRef, notesAndDecisionsShort } from './task-queries.js';
 
 export type DecisionsService = ReturnType<typeof createDecisionsService>;
@@ -78,7 +78,8 @@ export function createDecisionsService(
    */
   const voterOf = (actor: Actor): { voterKind: 'agent' | 'user'; voterId: string; voterName: string | null } => {
     if (actor?.agentId) {
-      const name = db.select({ name: agents.name }).from(agents).where(eq(agents.id, actor.agentId)).get()?.name ?? null;
+      const name =
+        db.select({ name: agents.name }).from(agents).where(eq(agents.id, actor.agentId)).get()?.name ?? null;
       return { voterKind: 'agent', voterId: actor.agentId, voterName: name };
     }
     const user = currentUser();
@@ -114,7 +115,11 @@ export function createDecisionsService(
       )
       .all();
     for (const o of own) mine.set(o.decisionId, o.vote);
-    return (id: string) => ({ for: counts.get(id)?.for ?? 0, against: counts.get(id)?.against ?? 0, mine: mine.get(id) ?? null });
+    return (id: string) => ({
+      for: counts.get(id)?.for ?? 0,
+      against: counts.get(id)?.against ?? 0,
+      mine: mine.get(id) ?? null,
+    });
   };
 
   /** Adds the numbers of the superseded / superseding decisions (`all` = every decision of the project) and the votes. */
@@ -195,7 +200,12 @@ export function createDecisionsService(
       const target = input.supersedesId ? mustGetRowIn(projectId, input.supersedesId) : null;
       if (target) assertSupersedable(target);
       const status: DecisionStatus = input.status ?? 'proposed';
-      const number = (db.select({ n: max(decisions.number) }).from(decisions).where(eq(decisions.projectId, projectId)).get()?.n ?? 0) + 1;
+      const number =
+        (db
+          .select({ n: max(decisions.number) })
+          .from(decisions)
+          .where(eq(decisions.projectId, projectId))
+          .get()?.n ?? 0) + 1;
       const ts = now();
       const row = db
         .insert(decisions)
@@ -310,7 +320,9 @@ export function createDecisionsService(
     const cur = rowOf(id);
     if (!cur) throw new NotFoundError('Decision', id);
     if (cur.status !== 'proposed') {
-      throw new ConflictError(`${decisionLabel(cur.number)} is ${cur.status}; only a proposed decision can be voted on`);
+      throw new ConflictError(
+        `${decisionLabel(cur.number)} is ${cur.status}; only a proposed decision can be voted on`,
+      );
     }
     return cur;
   }
@@ -319,7 +331,13 @@ export function createDecisionsService(
     return db
       .select({ id: decisionVotes.id, vote: decisionVotes.vote })
       .from(decisionVotes)
-      .where(and(eq(decisionVotes.decisionId, id), eq(decisionVotes.voterKind, me.voterKind), eq(decisionVotes.voterId, me.voterId)))
+      .where(
+        and(
+          eq(decisionVotes.decisionId, id),
+          eq(decisionVotes.voterKind, me.voterKind),
+          eq(decisionVotes.voterId, me.voterId),
+        ),
+      )
       .get();
   }
 
@@ -339,7 +357,9 @@ export function createDecisionsService(
     list(projectId: string, query: ListDecisionsQuery = {}, actor?: Actor): Decision[] {
       deps.projects.mustGet(projectId);
       const all = rowsOf(projectId);
-      const rows = all.filter((d) => (!query.status || d.status === query.status) && (!query.taskId || d.taskId === query.taskId));
+      const rows = all.filter(
+        (d) => (!query.status || d.status === query.status) && (!query.taskId || d.taskId === query.taskId),
+      );
       return enrich(rows, all, actor);
     },
 
@@ -380,9 +400,22 @@ export function createDecisionsService(
           if (existing?.vote === vote) return mustGet(id, actor);
           const ts = now();
           if (existing) {
-            db.update(decisionVotes).set({ vote, voterName: me.voterName, updatedAt: ts }).where(eq(decisionVotes.id, existing.id)).run();
+            db.update(decisionVotes)
+              .set({ vote, voterName: me.voterName, updatedAt: ts })
+              .where(eq(decisionVotes.id, existing.id))
+              .run();
           } else {
-            db.insert(decisionVotes).values({ id: newId(), decisionId: id, projectId: cur.projectId, ...me, vote, createdAt: ts, updatedAt: ts }).run();
+            db.insert(decisionVotes)
+              .values({
+                id: newId(),
+                decisionId: id,
+                projectId: cur.projectId,
+                ...me,
+                vote,
+                createdAt: ts,
+                updatedAt: ts,
+              })
+              .run();
           }
           recordVote(cur, actor, vote, existing?.vote ?? null);
           return mustGet(id, actor);
@@ -428,7 +461,8 @@ export function createDecisionsService(
      * ConflictError); accepting a decision with `supersedesId` supersedes that one (ConflictError when it is no
      * longer accepted). A no-op writes no activity and emits nothing.
      */
-    update: (id: string, input: UpdateDecisionInput, actor?: Actor) => withTouch(actor, () => updateIn(id, input, actor)),
+    update: (id: string, input: UpdateDecisionInput, actor?: Actor) =>
+      withTouch(actor, () => updateIn(id, input, actor)),
 
     /**
      * Whether `register_agent` cuts the project's notes: they share PROJECT_NOTES_SHORT_MAX with the accepted

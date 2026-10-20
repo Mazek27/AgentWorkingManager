@@ -1,14 +1,14 @@
 import type { Project } from '@awm/shared';
 import { useDigestNotice, useDigestSettings, useDismissDigestNotice, useServerFeatures } from '@/api/queries';
-import { digestFormKey } from '@/lib/activity/digest';
-import { useDisclosure } from '@/hooks/useDisclosure';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
+import { DigestModal } from '@/components/settings/DigestModal';
+import { DigestSummaryRow } from '@/components/settings/DigestSummaryRow';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { DigestSummaryRow } from '@/components/settings/DigestSummaryRow';
-import { DigestModal } from '@/components/settings/DigestModal';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { digestFormKey } from '@/lib/activity/digest';
 import { DigestForm } from './DigestForm';
 
 /**
@@ -49,7 +49,10 @@ export function DigestSection({ project, defaultEditing = false }: { project: Pr
         </p>
       )}
       {notice && settings.data === null && (
-        <div role="status" className="flex items-center justify-between gap-3 rounded-ctl bg-amber-chip px-3 py-2 text-[13px] text-amber-text">
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-ctl bg-amber-chip px-3 py-2 text-[13px] text-amber-text"
+        >
           <p>The digest was turned off because its webhook &quot;{notice.webhookName}&quot; was deleted.</p>
           <Button onClick={() => dismiss.mutate()} disabled={dismiss.isPending}>
             Dismiss
@@ -61,7 +64,12 @@ export function DigestSection({ project, defaultEditing = false }: { project: Pr
       ) : (
         <>
           {settings.data && (
-            <DigestSummaryRow projectId={project.id} settings={settings.data} editing={edit.open} onToggleEdit={edit.toggle} />
+            <DigestSummaryRow
+              projectId={project.id}
+              settings={settings.data}
+              editing={edit.open}
+              onToggleEdit={edit.toggle}
+            />
           )}
           {/* The cron form hides behind "Edit" once a schedule exists. Remounted when the saved cron / zone / webhook
               change (also from another tab), not on run bookkeeping. */}
@@ -71,7 +79,9 @@ export function DigestSection({ project, defaultEditing = false }: { project: Pr
         </>
       )}
       {features.email && (
-        <p className="text-xs text-muted">"Send now" also emails the users who opted in to the project digest (notification settings, email column).</p>
+        <p className="text-xs text-muted">
+          "Send now" also emails the users who opted in to the project digest (notification settings, email column).
+        </p>
       )}
       <MutationError error={settings.error} />
       <DigestModal projectId={project.id} projectName={project.name} {...dialog.dialogProps} />

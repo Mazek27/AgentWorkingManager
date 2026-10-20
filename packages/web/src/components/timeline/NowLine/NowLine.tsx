@@ -8,7 +8,11 @@ export function NowLine({ win }: { win: Win }) {
   if (win.nowMs < win.fromMs || win.nowMs > win.toMs) return null;
   return (
     <div className="pointer-events-none absolute inset-y-0 left-[210px] right-0" aria-hidden>
-      <div data-now-line="" className="absolute inset-y-0 w-[1.5px] bg-red" style={{ left: `${toPercent(win.nowMs, win.fromMs, win.toMs)}%` }} />
+      <div
+        data-now-line=""
+        className="absolute inset-y-0 w-[1.5px] bg-red"
+        style={{ left: `${toPercent(win.nowMs, win.fromMs, win.toMs)}%` }}
+      />
     </div>
   );
 }

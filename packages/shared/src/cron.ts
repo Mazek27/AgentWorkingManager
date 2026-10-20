@@ -79,7 +79,8 @@ function parseField(text: string, field: Field, fail: (detail: string) => never)
     if (extra !== undefined || base === '') fail(`"${part}" is not a valid ${field.name}`);
     let step = 1;
     if (stepText !== undefined) {
-      if (!DIGITS.test(stepText) || Number(stepText) === 0) fail(`invalid step "${stepText}" in the ${field.name} field`);
+      if (!DIGITS.test(stepText) || Number(stepText) === 0)
+        fail(`invalid step "${stepText}" in the ${field.name} field`);
       step = Number(stepText);
     }
     let lo: number;
@@ -257,7 +258,13 @@ function nextAfter(spec: CronSpec, from: number, timeZone: string): number | nul
   const start = new Date(wallMs(from, timeZone));
   const limit = Date.UTC(start.getUTCFullYear() + CRON_HORIZON_YEARS, start.getUTCMonth(), start.getUTCDate());
   // Wall-clock fields walked as UTC; the next whole minute after `from`'s wall time.
-  let t = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate(), start.getUTCHours(), start.getUTCMinutes() + 1);
+  let t = Date.UTC(
+    start.getUTCFullYear(),
+    start.getUTCMonth(),
+    start.getUTCDate(),
+    start.getUTCHours(),
+    start.getUTCMinutes() + 1,
+  );
   while (t <= limit) {
     const c = new Date(t);
     const y = c.getUTCFullYear();

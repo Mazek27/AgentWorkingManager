@@ -64,8 +64,15 @@ describe('clause helpers', () => {
 
   it('choice pick: None is exclusive', () => {
     expect(pickChoice('a', undefined, ['o1', 'o2'])).toEqual({ fieldId: 'a', op: 'in', values: ['o1', 'o2'] });
-    expect(pickChoice('a', { fieldId: 'a', op: 'in', values: ['o1'] }, ['o1', 'none'])).toEqual({ fieldId: 'a', op: 'none' });
-    expect(pickChoice('a', { fieldId: 'a', op: 'none' }, ['none', 'o1'])).toEqual({ fieldId: 'a', op: 'in', values: ['o1'] });
+    expect(pickChoice('a', { fieldId: 'a', op: 'in', values: ['o1'] }, ['o1', 'none'])).toEqual({
+      fieldId: 'a',
+      op: 'none',
+    });
+    expect(pickChoice('a', { fieldId: 'a', op: 'none' }, ['none', 'o1'])).toEqual({
+      fieldId: 'a',
+      op: 'in',
+      values: ['o1'],
+    });
     expect(pickChoice('a', { fieldId: 'a', op: 'none' }, [])).toBeNull();
     expect(choiceValue({ fieldId: 'a', op: 'none' })).toEqual(['none']);
     expect(choiceValue(undefined)).toEqual([]);

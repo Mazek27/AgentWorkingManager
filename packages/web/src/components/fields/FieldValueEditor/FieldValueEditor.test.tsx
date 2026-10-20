@@ -4,7 +4,16 @@ import { renderStatic } from '@/test/renderStatic';
 import { FieldValueEditor } from './FieldValueEditor';
 
 const ts = '2026-10-08T00:00:00.000Z';
-const base = { projectId: 'p1', onCard: false, inList: false, filterable: false, required: false, archivedAt: null, createdAt: ts, updatedAt: ts };
+const base = {
+  projectId: 'p1',
+  onCard: false,
+  inList: false,
+  filterable: false,
+  required: false,
+  archivedAt: null,
+  createdAt: ts,
+  updatedAt: ts,
+};
 const field = (type: CustomField['type'], extra: Partial<CustomField> = {}): CustomField =>
   ({
     ...base,
@@ -12,7 +21,13 @@ const field = (type: CustomField['type'], extra: Partial<CustomField> = {}): Cus
     name: 'Thing',
     position: 1,
     type,
-    options: type === 'choice' || type === 'multi_choice' ? [{ id: 'o1', name: 'low', color: 'green' }, { id: 'o2', name: 'high', color: 'red' }] : [],
+    options:
+      type === 'choice' || type === 'multi_choice'
+        ? [
+            { id: 'o1', name: 'low', color: 'green' },
+            { id: 'o2', name: 'high', color: 'red' },
+          ]
+        : [],
     ...extra,
   }) as CustomField;
 
@@ -21,7 +36,9 @@ const render = (f: CustomField, value: Parameters<typeof FieldValueEditor>[0]['v
 
 describe('FieldValueEditor', () => {
   it('renders an input per text / number / date type with the current value', () => {
-    expect(render(field('text'), 'hello')).toMatch(/<input[^>]*type="text"[^>]*value="hello"|<input[^>]*value="hello"[^>]*type="text"/);
+    expect(render(field('text'), 'hello')).toMatch(
+      /<input[^>]*type="text"[^>]*value="hello"|<input[^>]*value="hello"[^>]*type="text"/,
+    );
     expect(render(field('number'), 12)).toContain('type="number"');
     expect(render(field('date'), '2026-10-08')).toContain('type="date"');
     expect(render(field('date'), '2026-10-08')).toContain('value="2026-10-08"');

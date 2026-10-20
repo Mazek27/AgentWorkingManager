@@ -4,7 +4,14 @@ import { ApiError } from '@/api/client';
 import { NamedEntityForm } from './NamedEntityForm';
 
 const mutation = { isPending: false, error: null, reset: () => {} };
-const base = { onSubmit: () => {}, onBack: () => {}, submitLabel: 'Create milestone', canSubmit: true, pending: false, error: null };
+const base = {
+  onSubmit: () => {},
+  onBack: () => {},
+  submitLabel: 'Create milestone',
+  canSubmit: true,
+  pending: false,
+  error: null,
+};
 
 describe('NamedEntityForm', () => {
   it('create: fields, Back and the submit button; no Delete', () => {
@@ -35,15 +42,29 @@ describe('NamedEntityForm', () => {
   });
 
   it('shows a non-409 error; a 409 is left to NameField', () => {
-    expect(renderToStaticMarkup(<NamedEntityForm {...base} error={new Error('Boom')}>x</NamedEntityForm>)).toContain(
-      '<p role="alert" class="text-sm text-red-text">Boom</p>',
-    );
-    expect(renderToStaticMarkup(<NamedEntityForm {...base} error={new ApiError(409, 'taken')}>x</NamedEntityForm>)).not.toContain('taken');
+    expect(
+      renderToStaticMarkup(
+        <NamedEntityForm {...base} error={new Error('Boom')}>
+          x
+        </NamedEntityForm>,
+      ),
+    ).toContain('<p role="alert" class="text-sm text-red-text">Boom</p>');
+    expect(
+      renderToStaticMarkup(
+        <NamedEntityForm {...base} error={new ApiError(409, 'taken')}>
+          x
+        </NamedEntityForm>,
+      ),
+    ).not.toContain('taken');
   });
 
   it('canSubmit=false disables the submit', () => {
-    expect(renderToStaticMarkup(<NamedEntityForm {...base} canSubmit={false}>x</NamedEntityForm>)).toMatch(
-      /<button type="submit"[^>]*disabled="">Create milestone<\/button>/,
-    );
+    expect(
+      renderToStaticMarkup(
+        <NamedEntityForm {...base} canSubmit={false}>
+          x
+        </NamedEntityForm>,
+      ),
+    ).toMatch(/<button type="submit"[^>]*disabled="">Create milestone<\/button>/);
   });
 });

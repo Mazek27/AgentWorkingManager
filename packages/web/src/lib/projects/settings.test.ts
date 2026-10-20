@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
-import { exportCountsText, fieldErrorsOf, generalDraftOf, generalPatch, generalProblem, wipLimitProblem } from './settings';
+import {
+  exportCountsText,
+  fieldErrorsOf,
+  generalDraftOf,
+  generalPatch,
+  generalProblem,
+  wipLimitProblem,
+} from './settings';
 
 const project = {
   name: 'AgentWorkingManager',
@@ -37,7 +44,9 @@ describe('General form', () => {
     expect(generalPatch(project, { ...draft, description: '  ' })).toBeNull();
     expect(generalPatch(project, { ...draft, name: 'AWM ' })).toEqual({ name: 'AWM' });
     expect(generalPatch(project, { ...draft, repoUrl: '', rootPath: '' })).toEqual({ repoUrl: null, rootPath: null });
-    expect(generalPatch(project, { ...draft, description: 'Local task board.' })).toEqual({ description: 'Local task board.' });
+    expect(generalPatch(project, { ...draft, description: 'Local task board.' })).toEqual({
+      description: 'Local task board.',
+    });
     expect(generalPatch(project, { ...draft, wipLimit: ' 2 ' })).toEqual({ wipLimit: 2 });
     expect(generalPatch({ ...project, wipLimit: 2 }, { ...draft, wipLimit: '0' })).toEqual({ wipLimit: 0 });
     expect(generalPatch(project, { ...draft, wipLimit: '101' })).toBeNull();
@@ -84,7 +93,9 @@ describe('General form', () => {
       form: 'Request body must be valid JSON',
     });
     expect(fieldErrorsOf(new ApiError(400, 'Validation failed', []))).toEqual({ form: 'Validation failed' });
-    expect(fieldErrorsOf(new ApiError(400, 'Validation failed', [{ path: ['definitionOfDone'], message: 'dup' }]))).toEqual({ form: 'dup' });
+    expect(
+      fieldErrorsOf(new ApiError(400, 'Validation failed', [{ path: ['definitionOfDone'], message: 'dup' }])),
+    ).toEqual({ form: 'dup' });
   });
 });
 
@@ -93,6 +104,8 @@ describe('exportCountsText', () => {
     expect(exportCountsText(14, { tasks: 2, subtasks: 0 })).toBe('14 archived tasks · 2 tasks in the trash');
     expect(exportCountsText(1, { tasks: 1, subtasks: 0 })).toBe('1 archived task · 1 task in the trash');
     expect(exportCountsText(0, { tasks: 0, subtasks: 0 })).toBe('0 archived tasks · 0 tasks in the trash');
-    expect(exportCountsText(0, { tasks: 2, subtasks: 1 })).toBe('0 archived tasks · 2 tasks and 1 subtask in the trash');
+    expect(exportCountsText(0, { tasks: 2, subtasks: 1 })).toBe(
+      '0 archived tasks · 2 tasks and 1 subtask in the trash',
+    );
   });
 });

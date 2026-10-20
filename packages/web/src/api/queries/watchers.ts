@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TaskWatchers } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 
-const watchPath = (taskId: string, suffix: 'watchers' | 'watch') => `/api/tasks/${encodeURIComponent(taskId)}/${suffix}`;
+const watchPath = (taskId: string, suffix: 'watchers' | 'watch') =>
+  `/api/tasks/${encodeURIComponent(taskId)}/${suffix}`;
 
 /** Active watchers of a task and whether the signed-in user is one (`GET /api/tasks/:id/watchers`). Live via `watchers.changed`. */
 export function useTaskWatchers(taskId: string) {
@@ -27,7 +28,11 @@ export function useToggleWatch() {
       await qc.cancelQueries({ queryKey: key });
       const previous = qc.getQueryData<TaskWatchers>(key);
       if (previous && previous.watching !== watch) {
-        qc.setQueryData<TaskWatchers>(key, { ...previous, watching: watch, count: Math.max(0, previous.count + (watch ? 1 : -1)) });
+        qc.setQueryData<TaskWatchers>(key, {
+          ...previous,
+          watching: watch,
+          count: Math.max(0, previous.count + (watch ? 1 : -1)),
+        });
       }
       return { previous };
     },

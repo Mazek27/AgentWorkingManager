@@ -29,7 +29,8 @@ const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 
 
 /** `{ level, model }`: `override` when it names a level, else the first level whose `maxLines` covers `lines`. */
 export function levelFor(lines, override) {
-  if (typeof override === 'string' && Object.hasOwn(LEVELS, override)) return { level: override, model: LEVELS[override].model };
+  if (typeof override === 'string' && Object.hasOwn(LEVELS, override))
+    return { level: override, model: LEVELS[override].model };
   const level = Object.keys(LEVELS).find((name) => lines <= LEVELS[name].maxLines) ?? 'high';
   return { level, model: LEVELS[level].model };
 }
@@ -50,7 +51,12 @@ export function parseReviewTitle(title) {
 
 /** Lowercase, whitespace collapsed, trailing `.;:!` removed. */
 export function normalizeSummary(s) {
-  return String(s).toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.;:!]+$/, '').trim();
+  return String(s)
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.;:!]+$/, '')
+    .trim();
 }
 
 const normFile = (file) => String(file).replace(/\\/g, '/');
@@ -69,8 +75,13 @@ export function isDuplicate(f, existing) {
  * `[{ index, error }]` (`index` -1 = the document itself).
  */
 export function validateFindings(json) {
-  const items = Array.isArray(json) ? json : json && typeof json === 'object' && Array.isArray(json.findings) ? json.findings : null;
-  if (!items) return { valid: [], invalid: [{ index: -1, error: 'expected { "findings": [...] } or an array of findings' }] };
+  const items = Array.isArray(json)
+    ? json
+    : json && typeof json === 'object' && Array.isArray(json.findings)
+      ? json.findings
+      : null;
+  if (!items)
+    return { valid: [], invalid: [{ index: -1, error: 'expected { "findings": [...] } or an array of findings' }] };
   const valid = [];
   const invalid = [];
   items.forEach((item, index) => {
@@ -118,7 +129,8 @@ function checkFinding(item) {
   if (typeof item.summary !== 'string' || item.summary.trim().length < 1 || item.summary.trim().length > SUMMARY_MAX) {
     return `summary must be 1..${SUMMARY_MAX} characters`;
   }
-  if (typeof item.verdict !== 'string' || !VERDICTS.has(item.verdict)) return 'verdict must be confirmed, uncertain or rejected';
+  if (typeof item.verdict !== 'string' || !VERDICTS.has(item.verdict))
+    return 'verdict must be confirmed, uncertain or rejected';
   if (item.line != null && (!Number.isInteger(item.line) || item.line < 1)) return 'line must be an integer >= 1';
   if (item.scenario != null && (typeof item.scenario !== 'string' || item.scenario.length > SCENARIO_MAX)) {
     return `scenario must be a string of at most ${SCENARIO_MAX} characters`;
@@ -144,7 +156,10 @@ function parseTitleForFile(title, file) {
 
 /** The parsed form of a finding's own title (what a later review will see), so clipped titles still match. */
 function effective(f, title) {
-  return parseTitleForFile(title, f.file) ?? parseReviewTitle(title) ?? { file: f.file, line: hasLine(f.line) ? f.line : null, summary: f.summary };
+  return (
+    parseTitleForFile(title, f.file) ??
+    parseReviewTitle(title) ?? { file: f.file, line: hasLine(f.line) ? f.line : null, summary: f.summary }
+  );
 }
 
 /**
@@ -170,7 +185,8 @@ export function planApply(findings, subtasks) {
   const others = [];
   const batch = []; // { title, parsed } of the findings created so far
   const attached = new Set();
-  const matches = (eff, title, parsed, file) => title === eff.title || isDuplicateOf(eff, parseTitleForFile(title, file) ?? parsed);
+  const matches = (eff, title, parsed, file) =>
+    title === eff.title || isDuplicateOf(eff, parseTitleForFile(title, file) ?? parsed);
   for (const f of findings) {
     if (f.verdict !== 'confirmed') {
       others.push(f);
@@ -212,7 +228,10 @@ const isDuplicateOf = (f, parsed) => parsed !== null && parsed !== undefined && 
 /** First non-empty line of a scenario, clipped to 200 chars; '' when there is none. */
 function firstLine(text) {
   if (typeof text !== 'string') return '';
-  const line = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '');
+  const line = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l !== '');
   return line ? clip(line, SCENARIO_LINE_MAX) : '';
 }
 
@@ -233,7 +252,9 @@ export function othersNote({ level, baseSha, others = [], createdCount = 0, skip
     const scenario = firstLine(f.scenario);
     return `- \`${where}\` ${f.summary} (${f.verdict})${scenario ? `: ${scenario}` : ''}`;
   });
-  const out = [`${head}: ${createdCount} finding(s) filed as review: subtasks; ${others.length} uncertain/rejected not filed:`];
+  const out = [
+    `${head}: ${createdCount} finding(s) filed as review: subtasks; ${others.length} uncertain/rejected not filed:`,
+  ];
   let length = out[0].length;
   for (let i = 0; i < lines.length; i++) {
     const tail = i + 1 < lines.length ? `\n… and ${lines.length - i - 1} more`.length : 0;

@@ -49,7 +49,11 @@ const llmOverrides = [
   ...(opts.cpu ? ['-f', 'deploy/docker-compose.llm-cpu.yml'] : []),
   ...(llmPort ? ['-f', 'deploy/docker-compose.llm-port.yml'] : []),
 ];
-const llmComposeArgs = ['--profile', 'gpu', ...(llmOverrides.length ? ['-f', 'docker-compose.yml', ...llmOverrides] : [])];
+const llmComposeArgs = [
+  '--profile',
+  'gpu',
+  ...(llmOverrides.length ? ['-f', 'docker-compose.yml', ...llmOverrides] : []),
+];
 const composeBase = ['compose', ...(opts.project ? ['-p', opts.project] : []), ...(opts.llm ? llmComposeArgs : [])];
 const started = Date.now();
 
@@ -57,7 +61,18 @@ const log = (msg) => console.log(`[deploy] ${msg}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { project: '', build: true, backup: true, dryRun: false, migrateLegacy: false, proxy: false, llm: false, cpu: false, prune: true, diskCheck: true };
+  const o = {
+    project: '',
+    build: true,
+    backup: true,
+    dryRun: false,
+    migrateLegacy: false,
+    proxy: false,
+    llm: false,
+    cpu: false,
+    prune: true,
+    diskCheck: true,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--project' || a === '-p') o.project = argv[++i] ?? usage('--project needs a name');
@@ -119,7 +134,10 @@ function docker(args, { mutating = true, inherit = false, allowFail = false } = 
   if (r.error) fail(`cannot run docker: ${r.error.message}`);
   if (r.status !== 0 && !allowFail) {
     if (!inherit) process.stderr.write(r.stderr ?? '');
-    if (r.status === 1 && !r.stdout && !r.stderr) console.error('[deploy] docker failed silently; if the docker group is missing in this session try `sg docker -c "node scripts/deploy.mjs"`');
+    if (r.status === 1 && !r.stdout && !r.stderr)
+      console.error(
+        '[deploy] docker failed silently; if the docker group is missing in this session try `sg docker -c "node scripts/deploy.mjs"`',
+      );
     fail(`command failed (${r.status}): ${line}`);
   }
   return { status: r.status, stdout: r.stdout ?? '' };
@@ -137,7 +155,10 @@ function parsePs(out) {
   const text = out.trim();
   if (!text) return [];
   if (text.startsWith('[')) return JSON.parse(text);
-  return text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  return text
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
 }
 
 function colourStates() {
@@ -153,7 +174,9 @@ function colourStates() {
 function legacyExists() {
   // the legacy container belongs to the real board project; a test project (-p) never takes it over
   if (opts.project && opts.project !== 'agentworkingmanager') return false;
-  const out = docker(['ps', '-a', '--filter', `name=^${LEGACY_CONTAINER}$`, '--format', '{{.ID}}'], { mutating: false }).stdout;
+  const out = docker(['ps', '-a', '--filter', `name=^${LEGACY_CONTAINER}$`, '--format', '{{.ID}}'], {
+    mutating: false,
+  }).stdout;
   return out.trim() !== '';
 }
 
@@ -164,7 +187,15 @@ function containerId(service) {
 function healthOf(service) {
   const id = containerId(service);
   if (!id) return 'missing';
-  const r = docker(['inspect', '-f', '{{if .State.Running}}{{if .State.Health}}{{.State.Health.Status}}{{else}}nohealth{{end}}{{else}}stopped{{end}}', id], { mutating: false, allowFail: true });
+  const r = docker(
+    [
+      'inspect',
+      '-f',
+      '{{if .State.Running}}{{if .State.Health}}{{.State.Health.Status}}{{else}}nohealth{{end}}{{else}}stopped{{end}}',
+      id,
+    ],
+    { mutating: false, allowFail: true },
+  );
   return r.status === 0 ? r.stdout.trim() : 'missing';
 }
 
@@ -198,7 +229,9 @@ function backup(execTarget) {
   // Piped, not inherited: `docker compose exec -T` exits 1 without output when its stdout is a regular file
   // (`node scripts/deploy.mjs > deploy.log`), although the backup itself is written.
   const r =
-    execTarget === LEGACY_CONTAINER ? docker(['exec', LEGACY_CONTAINER, ...cmd]) : compose(['exec', '-T', execTarget, ...cmd]);
+    execTarget === LEGACY_CONTAINER
+      ? docker(['exec', LEGACY_CONTAINER, ...cmd])
+      : compose(['exec', '-T', execTarget, ...cmd]);
   if (r.stdout) process.stdout.write(r.stdout);
   if (!opts.dryRun) log(`backup written inside the container volume: ${path}`);
 }
@@ -219,7 +252,9 @@ async function verify(expectColour) {
     }
     await sleep(500);
   }
-  fail(`verification through the proxy failed (${url}: ${last}); check \`docker compose ps\` and \`docker compose logs proxy\``);
+  fail(
+    `verification through the proxy failed (${url}: ${last}); check \`docker compose ps\` and \`docker compose logs proxy\``,
+  );
 }
 
 function proxyImageExists() {
@@ -229,7 +264,10 @@ function proxyImageExists() {
 
 function imageId() {
   if (opts.dryRun) return '(dry-run)';
-  return docker(['image', 'inspect', 'awm:local', '-f', '{{.Id}}'], { mutating: false, allowFail: true }).stdout.trim() || '?';
+  return (
+    docker(['image', 'inspect', 'awm:local', '-f', '{{.Id}}'], { mutating: false, allowFail: true }).stdout.trim() ||
+    '?'
+  );
 }
 
 /** Bytes available on the filesystem holding `path` (the nearest existing, reachable ancestor), or null. */
@@ -278,7 +316,9 @@ function checkDiskSpace() {
   if (!free) return log('WARNING: cannot read the free disk space, skipping the disk check');
   const report = () => `${fmtGb(free.bytes)} free on the ${free.label} filesystem (${free.path})`;
   if (free.bytes >= warnFreeGb * GB) return log(`disk: ${report()}`);
-  log(`WARNING: disk: only ${report()}, under ${warnFreeGb} GB; pruning dangling images and build cache older than 24 h`);
+  log(
+    `WARNING: disk: only ${report()}, under ${warnFreeGb} GB; pruning dangling images and build cache older than 24 h`,
+  );
   prune('24h');
   free = diskFree() ?? free;
   if (free.bytes >= minFreeGb * GB) return log(`disk: ${report()} after pruning`);
@@ -310,7 +350,8 @@ function tagPrevious(old) {
   if (!opts.dryRun && docker(['image', 'inspect', image], { mutating: false, allowFail: true }).status !== 0) {
     return log(`the image ${old} runs is no longer tagged, ${PREVIOUS_TAG} not moved`);
   }
-  if (docker(['tag', image, PREVIOUS_TAG], { allowFail: true }).status === 0) log(`${old}'s image kept for rollback as ${PREVIOUS_TAG}`);
+  if (docker(['tag', image, PREVIOUS_TAG], { allowFail: true }).status === 0)
+    log(`${old}'s image kept for rollback as ${PREVIOUS_TAG}`);
 }
 
 /** Id of the image awm:local points at right now ('' when none). Read-only, so it runs under --dry-run too. */
@@ -346,7 +387,9 @@ function checkNvidiaRuntime() {
   const r = docker(['info', '--format', '{{json .Runtimes}}'], { mutating: false, allowFail: true });
   if (r.status !== 0) return log('WARNING: `docker info` failed, cannot check for the nvidia runtime');
   if (!/nvidia/i.test(r.stdout)) {
-    fail('docker has no "nvidia" runtime: install nvidia-container-toolkit (nvidia-ctk runtime configure --runtime=docker) and restart docker');
+    fail(
+      'docker has no "nvidia" runtime: install nvidia-container-toolkit (nvidia-ctk runtime configure --runtime=docker) and restart docker',
+    );
   }
   log('nvidia runtime found');
 }
@@ -354,7 +397,10 @@ function checkNvidiaRuntime() {
 /** Last pull/init line of the llm container logs (non-mutating), for the progress output. */
 function lastLlmLine() {
   const out = compose(['logs', '--no-color', '--tail', '20', LLM_SERVICE], { mutating: false, allowFail: true }).stdout;
-  const lines = out.split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = out
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
   const init = lines.filter((l) => /\[llm-init\]|pull/i.test(l));
   return (init.length ? init : lines).pop() ?? '(no log output yet)';
 }
@@ -367,9 +413,13 @@ async function waitModel(model) {
   const deadline = t0 + timeoutS * 1000;
   let nextReport = t0 + 15_000;
   while (Date.now() < deadline) {
-    if (compose(['exec', '-T', LLM_SERVICE, 'ollama', 'show', model], { mutating: false, allowFail: true }).status === 0) return;
+    if (
+      compose(['exec', '-T', LLM_SERVICE, 'ollama', 'show', model], { mutating: false, allowFail: true }).status === 0
+    )
+      return;
     const h = healthOf(LLM_SERVICE);
-    if (h === 'stopped' || h === 'missing') fail(`${LLM_SERVICE} stopped while waiting for ${model}; see \`docker compose logs ${LLM_SERVICE}\``);
+    if (h === 'stopped' || h === 'missing')
+      fail(`${LLM_SERVICE} stopped while waiting for ${model}; see \`docker compose logs ${LLM_SERVICE}\``);
     if (Date.now() >= nextReport) {
       log(`still waiting for ${model}, ${Math.round((Date.now() - t0) / 1000)} s: ${lastLlmLine()}`);
       nextReport = Date.now() + 15_000;
@@ -384,7 +434,9 @@ async function waitModel(model) {
 async function deployLlm() {
   const model = (process.env.AWM_EMBED_MODEL ?? 'bge-m3').trim();
   const skipModel = model === '' || model.toLowerCase() === 'none';
-  log(`llm: project ${opts.project || '(from docker-compose.yml)'}, ${opts.cpu ? 'CPU' : 'GPU'}, model ${skipModel ? '(none)' : model}${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}${opts.dryRun ? ', DRY RUN' : ''}`);
+  log(
+    `llm: project ${opts.project || '(from docker-compose.yml)'}, ${opts.cpu ? 'CPU' : 'GPU'}, model ${skipModel ? '(none)' : model}${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}${opts.dryRun ? ', DRY RUN' : ''}`,
+  );
   if (opts.cpu) log('--cpu: no nvidia runtime needed, Ollama runs on the CPU');
   else checkNvidiaRuntime();
   if (opts.build) checkDiskSpace();
@@ -396,7 +448,9 @@ async function deployLlm() {
   if (skipModel) log('no model requested (AWM_EMBED_MODEL=none), skipping the model wait');
   else await waitModel(model);
   const secs = ((Date.now() - started) / 1000).toFixed(1);
-  log(`done: llm healthy, model ${skipModel ? '(none)' : `${model} present`}, ${secs} s${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}`);
+  log(
+    `done: llm healthy, model ${skipModel ? '(none)' : `${model} present`}, ${secs} s${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}`,
+  );
 }
 
 async function main() {
@@ -412,7 +466,10 @@ async function main() {
 
   const states = colourStates();
   const running = COLOURS.filter((c) => states[c].running);
-  if (running.length > 1) fail(`both colours are running (${running.join(', ')}); stop the one you do not want (docker compose stop <colour>) and retry`);
+  if (running.length > 1)
+    fail(
+      `both colours are running (${running.join(', ')}); stop the one you do not want (docker compose stop <colour>) and retry`,
+    );
   const old = running[0] ?? null;
   const next = old === 'awm-blue' ? 'awm-green' : 'awm-blue';
   log(old ? `active colour: ${old}, deploying to ${next}` : `no colour running, starting ${next}`);

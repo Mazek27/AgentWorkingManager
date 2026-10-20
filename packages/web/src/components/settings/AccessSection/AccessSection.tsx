@@ -1,6 +1,12 @@
-import { useState } from 'react';
 import type { Project, ProjectMember, ProjectMemberRole, ProjectVisibility } from '@awm/shared';
-import { useProjectAccess, useRemoveProjectMember, useSetProjectMember, useSetProjectVisibility, useUsers } from '@/api/queries';
+import { useState } from 'react';
+import {
+  useProjectAccess,
+  useRemoveProjectMember,
+  useSetProjectMember,
+  useSetProjectVisibility,
+  useUsers,
+} from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
@@ -19,17 +25,31 @@ const roleOptions = (viewer: boolean): SelectOption<ProjectMemberRole>[] => [
   { value: 'member', label: 'Member' },
 ];
 
-function MemberRow({ project, member, canManage, onRemove }: { project: Project; member: ProjectMember; canManage: boolean; onRemove: (m: ProjectMember) => void }) {
+function MemberRow({
+  project,
+  member,
+  canManage,
+  onRemove,
+}: {
+  project: Project;
+  member: ProjectMember;
+  canManage: boolean;
+  onRemove: (m: ProjectMember) => void;
+}) {
   const setMember = useSetProjectMember(project.id);
   const viewer = member.userRole === 'viewer';
   return (
     <li className="flex flex-col gap-1.5 py-2.5" aria-label={member.userName}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className={member.active ? 'min-w-0 break-words font-semibold' : 'min-w-0 break-words font-semibold text-muted'}>{member.userName}</span>
+        <span
+          className={
+            member.active ? 'min-w-0 break-words font-semibold' : 'min-w-0 break-words font-semibold text-muted'
+          }
+        >
+          {member.userName}
+        </span>
         <Badge>{ROLE_LABELS[member.userRole]}</Badge>
-        {!member.active && (
-          <Badge tip="Deactivated users keep their membership but cannot sign in">Deactivated</Badge>
-        )}
+        {!member.active && <Badge tip="Deactivated users keep their membership but cannot sign in">Deactivated</Badge>}
         {!canManage && (
           <Badge tone={member.role === 'owner' ? 'purple' : 'neutral'} semantic={member.role === 'owner'}>
             {member.role === 'owner' ? 'Owner' : 'Member'}
@@ -67,7 +87,11 @@ function AddMember({ project, members }: { project: Project; members: ReadonlyAr
   const picked = candidates.find((u) => u.id === userId);
   const viewer = picked?.role === 'viewer';
   const effectiveRole: ProjectMemberRole = viewer ? 'member' : role;
-  const options: SelectOption<string>[] = candidates.map((u) => ({ value: u.id, label: `${u.name} (${ROLE_LABELS[u.role]})`, textValue: u.name }));
+  const options: SelectOption<string>[] = candidates.map((u) => ({
+    value: u.id,
+    label: `${u.name} (${ROLE_LABELS[u.role]})`,
+    textValue: u.name,
+  }));
   return (
     <div className="flex flex-col gap-1.5 border-t border-divider pt-3" role="group" aria-label="Add member">
       <div className="flex flex-wrap items-center gap-2">
@@ -91,7 +115,9 @@ function AddMember({ project, members }: { project: Project; members: ReadonlyAr
         <Button
           variant="primary"
           disabled={!picked || setMember.isPending}
-          onClick={() => picked && setMember.mutate({ userId: picked.id, role: effectiveRole }, { onSuccess: () => setUserId('') })}
+          onClick={() =>
+            picked && setMember.mutate({ userId: picked.id, role: effectiveRole }, { onSuccess: () => setUserId('') })
+          }
         >
           {setMember.isPending ? 'Adding...' : 'Add'}
         </Button>
@@ -152,7 +178,9 @@ export function AccessSection({ project }: { project: Project }) {
       <div className="flex flex-col gap-1">
         <span className="text-[13px] font-semibold">Members</span>
         {members.length === 0 ? (
-          <p className="text-muted">No members yet. Members matter once the project is restricted; owners can manage access.</p>
+          <p className="text-muted">
+            No members yet. Members matter once the project is restricted; owners can manage access.
+          </p>
         ) : (
           <ul className="flex flex-col divide-y divide-divider" aria-label="Project members">
             {members.map((m) => (
@@ -170,7 +198,8 @@ export function AccessSection({ project }: { project: Project }) {
         mutation={remove}
         onConfirm={() => del.target && remove.mutate(del.target.userId, { onSuccess: del.close })}
       >
-        Remove {del.target?.userName} from {project.name}?{visibility === 'restricted' && ' They will no longer see it.'}
+        Remove {del.target?.userName} from {project.name}?
+        {visibility === 'restricted' && ' They will no longer see it.'}
       </ConfirmDialog>
     </SectionCard>
   );

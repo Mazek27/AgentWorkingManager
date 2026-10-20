@@ -2,11 +2,20 @@
  * App-shell navigation helpers (pure): the project tab bar, which tab / project a pathname points at, the
  * legacy `/webhooks` redirect, and the sidebar counts (Inbox badge, "N live").
  */
-import { projectRoots, type Agent, type Project } from '@awm/shared';
+import { type Agent, type Project, projectRoots } from '@awm/shared';
 import { agentState } from '@/lib/agents/agents';
 import { isWindowsClient, rootFor } from '@/lib/links/editor';
 
-export type ProjectTab = 'board' | 'list' | 'graph' | 'milestones' | 'sprints' | 'timeline' | 'metrics' | 'notes' | 'settings';
+export type ProjectTab =
+  | 'board'
+  | 'list'
+  | 'graph'
+  | 'milestones'
+  | 'sprints'
+  | 'timeline'
+  | 'metrics'
+  | 'notes'
+  | 'settings';
 
 /** The project tab bar, in display order; `segment` is the path segment after `/projects/:id` ('' = index). */
 export const PROJECT_TABS: ReadonlyArray<{ id: ProjectTab; label: string; segment: string }> = [
@@ -84,12 +93,18 @@ export function inboxCount(projects: ReadonlyArray<Pick<Project, 'id'> & { openQ
 }
 
 /** "N live" in the sidebar: agents seen within the live window and not marked stale. */
-export function liveCount(agents: ReadonlyArray<Pick<Agent, 'lastSeenAt' | 'staleAt'>>, now: number = Date.now()): number {
+export function liveCount(
+  agents: ReadonlyArray<Pick<Agent, 'lastSeenAt' | 'staleAt'>>,
+  now: number = Date.now(),
+): number {
   return agents.filter((a) => agentState(a, now) === 'live').length;
 }
 
 /** The amber Agents counter in the sidebar: agents that are idle (seen, but not live and not stale). */
-export function idleCount(agents: ReadonlyArray<Pick<Agent, 'lastSeenAt' | 'staleAt'>>, now: number = Date.now()): number {
+export function idleCount(
+  agents: ReadonlyArray<Pick<Agent, 'lastSeenAt' | 'staleAt'>>,
+  now: number = Date.now(),
+): number {
   return agents.filter((a) => agentState(a, now) === 'idle').length;
 }
 

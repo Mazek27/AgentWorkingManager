@@ -20,7 +20,10 @@ export function untilText(iso: string, now: number): string {
  * Caption of an invite row: `expires in 6 days` (pending), `accepted 4d ago` (from `usedAt`), `expired 2d ago`,
  * `created 3d ago` for a revoked one.
  */
-export function inviteCaption(invite: Pick<Invite, 'status' | 'usedAt' | 'expiresAt' | 'createdAt'>, now: number): string {
+export function inviteCaption(
+  invite: Pick<Invite, 'status' | 'usedAt' | 'expiresAt' | 'createdAt'>,
+  now: number,
+): string {
   switch (invite.status) {
     case 'pending':
       return `expires ${untilText(invite.expiresAt, now)}`;

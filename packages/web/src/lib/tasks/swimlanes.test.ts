@@ -1,8 +1,7 @@
-import { describe, expect, it } from 'vitest';
 import type { LabelColor, Status } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import {
   ARCHIVED_REFUSAL,
-  NEEDS_AGENT,
   buildLanes,
   cardId,
   cellId,
@@ -10,14 +9,15 @@ import {
   fieldLaneValue,
   groupField,
   isOpenMilestone,
+  type LaneField,
+  type LaneIndexEntry,
+  type LaneTask,
   laneKey,
+  NEEDS_AGENT,
   parseBoardGroup,
   parseCardId,
   parseCellId,
   parseLaneKey,
-  type LaneField,
-  type LaneIndexEntry,
-  type LaneTask,
 } from './swimlanes';
 
 const lbl = (id: string, color: LabelColor = 'gray') => ({ id, name: id.toUpperCase(), color });
@@ -127,7 +127,13 @@ describe('buildLanes', () => {
       ['bob', 'a2', 3],
       ['Unassigned', null, 1],
     ]);
-    expect(lanes[1]!.tasksByStatus).toEqual({ todo: ['t5'], in_progress: [], blocked: [], in_review: [], done: ['t1', 't4'] });
+    expect(lanes[1]!.tasksByStatus).toEqual({
+      todo: ['t5'],
+      in_progress: [],
+      blocked: [],
+      in_review: [],
+      done: ['t1', 't4'],
+    });
   });
 
   it('agent: keepEmpty adds the live agents and Unassigned, not removed ones; removed agents with tasks stay', () => {
@@ -224,10 +230,17 @@ describe('buildLanes', () => {
 
     it('counts the index, a lane only the index has (empty cells), and keeps tasksByStatus over loaded tasks', () => {
       const loaded = [task('t1', { assignedAgentId: 'a1' })];
-      const index = [entry('t1', { assignedAgentId: 'a1' }), entry('t2', { assignedAgentId: 'a2' }), entry('t3', { assignedAgentId: 'a1' })];
+      const index = [
+        entry('t1', { assignedAgentId: 'a1' }),
+        entry('t2', { assignedAgentId: 'a2' }),
+        entry('t3', { assignedAgentId: 'a1' }),
+      ];
       const lanes = buildLanes('agent', loaded, ctx, { index });
       expect(keys(lanes)).toEqual(['agent:a1', 'agent:a2']);
-      expect(lanes.map((l) => [l.count, l.exact])).toEqual([[2, true], [1, true]]);
+      expect(lanes.map((l) => [l.count, l.exact])).toEqual([
+        [2, true],
+        [1, true],
+      ]);
       expect(lanes[0]!.tasksByStatus.todo).toEqual(['t1']);
       expect(lanes[1]!.tasksByStatus.todo).toEqual([]);
     });
@@ -235,7 +248,11 @@ describe('buildLanes', () => {
     it('counts a multi-label task once per lane and an unlabelled one under No label', () => {
       const index = [entry('t1', { labelIds: ['l1', 'l2'] }), entry('t2', { labelIds: ['l1'] }), entry('t3')];
       const lanes = buildLanes('label', [], ctx, { index });
-      expect(lanes.map((l) => [l.key, l.count])).toEqual([['label:l1', 2], ['label:l2', 1], ['label:none', 1]]);
+      expect(lanes.map((l) => [l.key, l.count])).toEqual([
+        ['label:l1', 2],
+        ['label:l2', 1],
+        ['label:none', 1],
+      ]);
     });
 
     it('a loaded task overrides its stale entry, and a loaded task missing from the index still counts', () => {
@@ -276,7 +293,9 @@ describe('dropPatch', () => {
   });
 
   it('refuses archived tasks', () => {
-    expect(dropPatch('priority', t({ status: 'done', archivedAt: '2026-01-01T00:00:00.000Z' }), 'p2', 'p0', 'done')).toEqual({
+    expect(
+      dropPatch('priority', t({ status: 'done', archivedAt: '2026-01-01T00:00:00.000Z' }), 'p2', 'p0', 'done'),
+    ).toEqual({
       refuse: ARCHIVED_REFUSAL,
     });
   });
@@ -300,14 +319,18 @@ describe('dropPatch', () => {
 
   it('agent: refuses the Unassigned x In progress cell whatever the source', () => {
     const refused = { refuse: NEEDS_AGENT };
-    expect(dropPatch('agent', t({ assignedAgentId: 'a1', status: 'in_progress' }), 'a1', null, 'in_progress')).toEqual(refused);
+    expect(dropPatch('agent', t({ assignedAgentId: 'a1', status: 'in_progress' }), 'a1', null, 'in_progress')).toEqual(
+      refused,
+    );
     expect(dropPatch('agent', t({ assignedAgentId: 'a1' }), 'a1', null, 'in_progress')).toEqual(refused);
     expect(dropPatch('agent', t(), null, null, 'in_progress')).toEqual(refused);
   });
 
   it('priority: sets priority', () => {
     expect(dropPatch('priority', t(), 'p2', 'p0', 'todo')).toEqual({ patch: { priority: 'p0' } });
-    expect(dropPatch('priority', t({ status: 'done' }), 'p2', 'p3', 'todo')).toEqual({ patch: { status: 'todo', priority: 'p3' } });
+    expect(dropPatch('priority', t({ status: 'done' }), 'p2', 'p3', 'todo')).toEqual({
+      patch: { status: 'todo', priority: 'p3' },
+    });
     expect(dropPatch('priority', t(), 'p2', null, 'todo')).toEqual({ refuse: 'Unknown priority' });
   });
 
@@ -347,7 +370,14 @@ describe('field grouping (group=field:<fieldId>)', () => {
       { id: 'oLo', name: 'low', color: 'green' },
     ],
   };
-  const flag: LaneField = { id: 'fFlag', name: 'Flag', type: 'boolean', required: false, archivedAt: null, options: [] };
+  const flag: LaneField = {
+    id: 'fFlag',
+    name: 'Flag',
+    type: 'boolean',
+    required: false,
+    archivedAt: null,
+    options: [],
+  };
   const req: LaneField = { ...sev, id: 'fReq', name: 'Kind', required: true };
   const text: LaneField = { id: 'fTxt', name: 'Notes', type: 'text', required: false, archivedAt: null, options: [] };
   const gone: LaneField = { ...sev, id: 'fGone', archivedAt: '2026-01-01T00:00:00.000Z' };
@@ -379,7 +409,8 @@ describe('field grouping (group=field:<fieldId>)', () => {
       expect(parseCellId(cellId('in_review', key))).toEqual({ status: 'in_review', laneKey: key });
     }
     expect(laneKey('label', 'l1')).toBe('label:l1');
-    for (const bad of ['field.:x', 'field.a:b:c', 'field.a b:x', 'field:fSev:oHi', 'field.a:']) expect(parseLaneKey(bad)).toBeNull();
+    for (const bad of ['field.:x', 'field.a:b:c', 'field.a b:x', 'field:fSev:oHi', 'field.a:'])
+      expect(parseLaneKey(bad)).toBeNull();
   });
 
   it('groupField / fieldLaneValue: only live choice / boolean fields; option id, true / false, else null', () => {
@@ -419,7 +450,11 @@ describe('field grouping (group=field:<fieldId>)', () => {
   });
 
   it('boolean: Yes / No, then No <field>', () => {
-    const lanes = buildLanes('field:fFlag', [task('t1', { fields: { fFlag: false } }), task('t2', { fields: { fFlag: true } }), task('t3')], fctx);
+    const lanes = buildLanes(
+      'field:fFlag',
+      [task('t1', { fields: { fFlag: false } }), task('t2', { fields: { fFlag: true } }), task('t3')],
+      fctx,
+    );
     expect(lanes.map((l) => [l.key, l.title])).toEqual([
       ['field.fFlag:true', 'Yes'],
       ['field.fFlag:false', 'No'],
@@ -433,13 +468,19 @@ describe('field grouping (group=field:<fieldId>)', () => {
   });
 
   it('no lanes for an unknown, archived or non-groupable field', () => {
-    for (const g of ['field:nope', 'field:fGone', 'field:fTxt'] as const) expect(buildLanes(g, [task('t1')], fctx)).toEqual([]);
+    for (const g of ['field:nope', 'field:fGone', 'field:fTxt'] as const)
+      expect(buildLanes(g, [task('t1')], fctx)).toEqual([]);
     expect(buildLanes('field:fSev', [task('t1')], ctx)).toEqual([]);
   });
 
   it('exact counts from the index fields; a loaded task overrides its entry; an index without fields is not used', () => {
     const loaded = [task('t1', { fields: { fSev: 'oLo' } })];
-    const index = [entry('t1', { fSev: 'oHi' }), entry('t2', { fSev: 'oHi' }), entry('t3', {}), entry('t4', { fSev: 'oZ' })];
+    const index = [
+      entry('t1', { fSev: 'oHi' }),
+      entry('t2', { fSev: 'oHi' }),
+      entry('t3', {}),
+      entry('t4', { fSev: 'oZ' }),
+    ];
     const lanes = buildLanes('field:fSev', loaded, fctx, { index });
     expect(lanes.map((l) => [l.key, l.title, l.count, l.exact])).toEqual([
       ['field.fSev:oHi', 'high', 1, true],
@@ -449,7 +490,9 @@ describe('field grouping (group=field:<fieldId>)', () => {
     ]);
     const old = buildLanes('field:fSev', loaded, fctx, { index: [entry('t1'), entry('t2')] });
     expect(old.map((l) => [l.key, l.count, l.exact])).toEqual([['field.fSev:oLo', 1, false]]);
-    const flags = buildLanes('field:fFlag', [], fctx, { index: [entry('t1', { fFlag: true }), entry('t2', { fFlag: false }), entry('t3', {})] });
+    const flags = buildLanes('field:fFlag', [], fctx, {
+      index: [entry('t1', { fFlag: true }), entry('t2', { fFlag: false }), entry('t3', {})],
+    });
     expect(flags.map((l) => [l.key, l.count])).toEqual([
       ['field.fFlag:true', 1],
       ['field.fFlag:false', 1],
@@ -466,8 +509,12 @@ describe('field grouping (group=field:<fieldId>)', () => {
       expect(dropPatch('field:fSev', t({ fields: { fSev: 'oHi' } }), 'oHi', null, 'done', f)).toEqual({
         patch: { status: 'done', fieldValues: { fSev: null } },
       });
-      expect(dropPatch('field:fFlag', t(), null, 'true', 'todo', f)).toEqual({ patch: { fieldValues: { fFlag: true } } });
-      expect(dropPatch('field:fFlag', t(), 'true', 'false', 'todo', f)).toEqual({ patch: { fieldValues: { fFlag: false } } });
+      expect(dropPatch('field:fFlag', t(), null, 'true', 'todo', f)).toEqual({
+        patch: { fieldValues: { fFlag: true } },
+      });
+      expect(dropPatch('field:fFlag', t(), 'true', 'false', 'todo', f)).toEqual({
+        patch: { fieldValues: { fFlag: false } },
+      });
       expect(dropPatch('field:fSev', t(), 'oHi', 'oHi', 'blocked', f)).toEqual({ patch: { status: 'blocked' } });
       expect(dropPatch('field:fSev', t(), 'oHi', 'oHi', 'todo', f)).toBeNull();
     });
@@ -560,7 +607,9 @@ describe('sprint grouping (group=sprint)', () => {
       expect(dropPatch('sprint', t({ sprintId: 'sa' }), 'sa', null, 'done', sctx)).toEqual({
         patch: { status: 'done', sprintId: null },
       });
-      expect(dropPatch('sprint', t({ sprintId: 'sa' }), 'sa', 'sp1', 'todo', sctx)).toEqual({ patch: { sprintId: 'sp1' } });
+      expect(dropPatch('sprint', t({ sprintId: 'sa' }), 'sa', 'sp1', 'todo', sctx)).toEqual({
+        patch: { sprintId: 'sp1' },
+      });
     });
     it('refuses a drop into a completed or unknown sprint', () => {
       expect(dropPatch('sprint', t(), null, 'sc', 'todo', sctx)).toEqual({ refuse: 'Sprint S0 is completed' });
@@ -568,10 +617,14 @@ describe('sprint grouping (group=sprint)', () => {
       expect(dropPatch('sprint', t(), null, 'sa', 'todo', {})).toEqual({ refuse: 'Unknown sprint' });
     });
     it('keeps a status-only move inside a completed-sprint lane', () => {
-      expect(dropPatch('sprint', t({ sprintId: 'sc' }), 'sc', 'sc', 'done', sctx)).toEqual({ patch: { status: 'done' } });
+      expect(dropPatch('sprint', t({ sprintId: 'sc' }), 'sc', 'sc', 'done', sctx)).toEqual({
+        patch: { status: 'done' },
+      });
     });
     it('moves out of a completed sprint', () => {
-      expect(dropPatch('sprint', t({ sprintId: 'sc' }), 'sc', null, 'todo', sctx)).toEqual({ patch: { sprintId: null } });
+      expect(dropPatch('sprint', t({ sprintId: 'sc' }), 'sc', null, 'todo', sctx)).toEqual({
+        patch: { sprintId: null },
+      });
     });
   });
 });

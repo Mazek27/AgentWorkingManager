@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { renderStatic } from '@/test/renderStatic';
 import { forecastFixture as forecast } from '@/test/forecastFixture';
+import { renderStatic } from '@/test/renderStatic';
 import { BurnDownChart } from './BurnDownChart';
 
 describe('BurnDownChart', () => {
   it('draws the open line, the ideal line and the due / ETA markers with a descriptive label', () => {
     const html = renderStatic(<BurnDownChart forecast={forecast()} />);
     expect(html).toContain('role="img"');
-    expect(html).toContain('aria-label="Burn-down of v1: 1 open task, 3 days of data. ETA 2026-10-04 · due 2026-10-11"');
+    expect(html).toContain(
+      'aria-label="Burn-down of v1: 1 open task, 3 days of data. ETA 2026-10-04 · due 2026-10-11"',
+    );
     expect(html).toContain('data-series="open"');
     expect(html).toContain('data-series="ideal"');
     expect(html).toContain('data-marker="due"');
@@ -40,7 +42,9 @@ describe('BurnDownChart', () => {
   });
 
   it('omits the ideal line and markers without a due date, and flags an uncertain forecast', () => {
-    const html = renderStatic(<BurnDownChart forecast={forecast({ dueDate: null, ideal: null, etaDate: null, uncertain: true })} />);
+    const html = renderStatic(
+      <BurnDownChart forecast={forecast({ dueDate: null, ideal: null, etaDate: null, uncertain: true })} />,
+    );
     expect(html).not.toContain('data-series="ideal"');
     expect(html).not.toContain('data-marker=');
     expect(html).toContain('uncertain: less than 3 days of data');

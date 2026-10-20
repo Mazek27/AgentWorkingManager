@@ -32,7 +32,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((names) => Promise.all(names.filter((n) => n.startsWith('awm-') && !keep.has(n)).map((n) => caches.delete(n))))
+      .then((names) =>
+        Promise.all(names.filter((n) => n.startsWith('awm-') && !keep.has(n)).map((n) => caches.delete(n))),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -41,12 +43,20 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   const data = event.data;
   if (data && data.type === 'awm:cache-assets' && Array.isArray(data.urls)) {
-    const urls = data.urls.filter((u) => typeof u === 'string' && new URL(u, self.location.origin).pathname.startsWith('/assets/'));
-    event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.addAll(urls)).catch(() => undefined));
+    const urls = data.urls.filter(
+      (u) => typeof u === 'string' && new URL(u, self.location.origin).pathname.startsWith('/assets/'),
+    );
+    event.waitUntil(
+      caches
+        .open(SHELL_CACHE)
+        .then((cache) => cache.addAll(urls))
+        .catch(() => undefined),
+    );
   }
   if (data && data.type === 'awm:cache-api' && typeof data.url === 'string') {
     const url = new URL(data.url, self.location.origin);
-    if (url.origin !== self.location.origin || !url.pathname.startsWith('/api/') || API_NO_CACHE.test(url.pathname)) return;
+    if (url.origin !== self.location.origin || !url.pathname.startsWith('/api/') || API_NO_CACHE.test(url.pathname))
+      return;
     let body;
     try {
       body = JSON.stringify(data.body);

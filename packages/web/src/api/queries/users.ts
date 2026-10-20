@@ -1,5 +1,5 @@
+import type { AuthMe, CreateUserInput, SetMyEmailInput, UpdateUserInput, User, UserTokenResult } from '@awm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AuthMe, SetMyEmailInput,CreateUserInput, UpdateUserInput, User, UserTokenResult } from '@awm/shared';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { SHORT_STALE_MS } from '@/api/staleTime';
@@ -18,7 +18,8 @@ export function useUsers() {
 export function useCreateUser() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateUserInput) => apiFetch<UserTokenResult>('/api/users', { method: 'POST', ...jsonBody(input) }),
+    mutationFn: (input: CreateUserInput) =>
+      apiFetch<UserTokenResult>('/api/users', { method: 'POST', ...jsonBody(input) }),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.users() }),
   });
 }
@@ -28,7 +29,7 @@ export function useUpdateUser() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateUserInput }) =>
-      apiFetch<User>('/api/users/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+      apiFetch<User>(`/api/users/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(patch) }),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.users() });
       void qc.invalidateQueries({ queryKey: keys.me() });
@@ -40,7 +41,8 @@ export function useUpdateUser() {
 export function useIssueUserToken() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiFetch<UserTokenResult>('/api/users/' + encodeURIComponent(id) + '/token', { method: 'POST' }),
+    mutationFn: (id: string) =>
+      apiFetch<UserTokenResult>(`/api/users/${encodeURIComponent(id)}/token`, { method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.users() }),
   });
 }

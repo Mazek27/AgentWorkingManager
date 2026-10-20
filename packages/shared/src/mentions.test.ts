@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMENT_MENTIONS_MAX, COMMENT_UNRESOLVED_MAX, parseMentions, type MentionRef } from './index.js';
+import { COMMENT_MENTIONS_MAX, COMMENT_UNRESOLVED_MAX, type MentionRef, parseMentions } from './index.js';
 
 const karol: MentionRef = { kind: 'user', id: 'u1', name: 'Karol Lukaszuk' };
 const karolShort: MentionRef = { kind: 'user', id: 'u2', name: 'Karol' };
@@ -9,7 +9,8 @@ const subAgent: MentionRef = { kind: 'agent', id: 'a2', name: 'claude-code-3f2a/
 const bobAgent: MentionRef = { kind: 'agent', id: 'a3', name: 'Bob' };
 const all = [karol, karolShort, bob, agent, subAgent];
 
-const ids = (body: string, candidates: readonly MentionRef[] = all) => parseMentions(body, candidates).mentions.map((m) => m.id);
+const ids = (body: string, candidates: readonly MentionRef[] = all) =>
+  parseMentions(body, candidates).mentions.map((m) => m.id);
 
 describe('parseMentions', () => {
   it('finds a simple mention at the start, in the middle and before punctuation', () => {

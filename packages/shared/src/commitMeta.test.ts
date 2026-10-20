@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AddLinksInput, CommitMetaInputSchema, TaskDetailSchema, shaMatches } from './index.js';
+import { AddLinksInput, CommitMetaInputSchema, shaMatches, TaskDetailSchema } from './index.js';
 
 const SHA = 'abcdef1234567890abcdef1234567890abcdef12';
 
@@ -14,7 +14,12 @@ describe('shaMatches', () => {
 
 describe('CommitMetaInputSchema', () => {
   it('trims the subject and accepts an offset timestamp', () => {
-    const v = CommitMetaInputSchema.parse({ sha: SHA, subject: '  feat: x  ', author: 'Ann', committedAt: '2026-10-14T10:00:00+02:00' });
+    const v = CommitMetaInputSchema.parse({
+      sha: SHA,
+      subject: '  feat: x  ',
+      author: 'Ann',
+      committedAt: '2026-10-14T10:00:00+02:00',
+    });
     expect(v.subject).toBe('feat: x');
   });
 
@@ -27,7 +32,9 @@ describe('CommitMetaInputSchema', () => {
 describe('AddLinksInput.commitMeta', () => {
   it('accepts metadata for a SHA of the same call, also by prefix either way', () => {
     expect(AddLinksInput.safeParse({ commits: [SHA], commitMeta: [{ sha: SHA, subject: 's' }] }).success).toBe(true);
-    expect(AddLinksInput.safeParse({ commits: ['abcdef1'], commitMeta: [{ sha: SHA.toUpperCase() }] }).success).toBe(true);
+    expect(AddLinksInput.safeParse({ commits: ['abcdef1'], commitMeta: [{ sha: SHA.toUpperCase() }] }).success).toBe(
+      true,
+    );
     expect(AddLinksInput.safeParse({ commits: [SHA], commitMeta: [{ sha: 'abcdef1' }] }).success).toBe(true);
   });
 

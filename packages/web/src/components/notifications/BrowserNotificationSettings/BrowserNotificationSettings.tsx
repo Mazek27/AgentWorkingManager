@@ -1,16 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useNotificationPrefs, useNotifySupport, showNotification } from '@/hooks/useNotifications';
-import { usePushError, usePushSupport, useTestPush } from '@/hooks/usePush';
-import { PUSH_SUPPORT_TEXT } from '@/lib/inbox/push';
-import { BROWSER_NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '@/lib/inbox/notify';
-import type { NotificationPrefs, NotifySupport } from '@/lib/inbox/notify';
-import { beep, primeAudio } from '@/lib/inbox/sound';
-import { cn } from '@/lib/utils';
 import { SectionCard } from '@/components/common/SectionCard';
 import { BrowserStateChip } from '@/components/notifications/BrowserStateChip';
-import { Checkbox } from '@/components/ui/Checkbox';
 import { Button } from '@/components/ui/Button';
+import { Checkbox } from '@/components/ui/Checkbox';
+import { showNotification, useNotificationPrefs, useNotifySupport } from '@/hooks/useNotifications';
+import { usePushError, usePushSupport, useTestPush } from '@/hooks/usePush';
+import type { NotificationPrefs, NotifySupport } from '@/lib/inbox/notify';
+import { BROWSER_NOTIFY_KINDS, NOTIFY_KIND_LABELS } from '@/lib/inbox/notify';
+import { PUSH_SUPPORT_TEXT } from '@/lib/inbox/push';
+import { beep, primeAudio } from '@/lib/inbox/sound';
+import { cn } from '@/lib/utils';
 
 const SUPPORT_TEXT: Partial<Record<NotifySupport, string>> = {
   insecure: 'Notifications need localhost or HTTPS. Open AWM via http://localhost:<port> on this machine to use them.',
@@ -121,7 +121,14 @@ export function BrowserNotificationSettings({
   const body = (
     <>
       {caption && (
-        <p className={cn('text-[13px]', support === 'granted' || support === 'default' ? 'text-muted' : 'text-amber-text')}>{caption}</p>
+        <p
+          className={cn(
+            'text-[13px]',
+            support === 'granted' || support === 'default' ? 'text-muted' : 'text-amber-text',
+          )}
+        >
+          {caption}
+        </p>
       )}
       <div className={cn('space-y-4', isCard && 'border-t border-line pt-3')}>
         <Check checked={active} disabled={!usable || support === 'denied'} onChange={(on) => void toggleEnabled(on)}>
@@ -143,7 +150,11 @@ export function BrowserNotificationSettings({
           </fieldset>
         )}
         <div className="flex flex-wrap gap-x-5 gap-y-2">
-          <Check checked={prefs.onlyWhenHidden} disabled={!usable} onChange={(onlyWhenHidden) => update({ onlyWhenHidden })}>
+          <Check
+            checked={prefs.onlyWhenHidden}
+            disabled={!usable}
+            onChange={(onlyWhenHidden) => update({ onlyWhenHidden })}
+          >
             Only when this tab is in the background
           </Check>
           <Check
@@ -169,7 +180,9 @@ export function BrowserNotificationSettings({
         </div>
         <div className="space-y-1">
           {pushOn && <p className="text-xs text-muted">Web Push is on for this device.</p>}
-          {pushSupport && PUSH_SUPPORT_TEXT[pushSupport] && <p className="text-xs text-muted">{PUSH_SUPPORT_TEXT[pushSupport]}</p>}
+          {pushSupport && PUSH_SUPPORT_TEXT[pushSupport] && (
+            <p className="text-xs text-muted">{PUSH_SUPPORT_TEXT[pushSupport]}</p>
+          )}
           {pushError && <p className="text-xs text-red-text">Web Push: {pushError}</p>}
           {pushTest && <p className="text-xs text-muted">{pushTest}</p>}
         </div>

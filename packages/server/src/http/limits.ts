@@ -1,7 +1,7 @@
+import { IMPORT_MAX_BYTES_DEFAULT } from '@awm/shared';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { IMPORT_MAX_BYTES_DEFAULT } from '@awm/shared';
 import { isLoopbackAddress } from '../net.js';
 import { isHealthRequest } from './routes/meta.js';
 
@@ -31,7 +31,13 @@ export const DEFAULT_LIMITS: LimitsConfig = {
 };
 
 /** No limits at all (tests, embedding). */
-export const NO_LIMITS: LimitsConfig = { maxBodyBytes: 0, importMaxBytes: 0, rateLimit: 0, rateWindowMs: 60_000, rateLimitLoopback: false };
+export const NO_LIMITS: LimitsConfig = {
+  maxBodyBytes: 0,
+  importMaxBytes: 0,
+  rateLimit: 0,
+  rateWindowMs: 60_000,
+  rateLimitLoopback: false,
+};
 
 export class LimitsConfigError extends Error {
   constructor(message: string) {
@@ -44,16 +50,35 @@ function intVar(env: NodeJS.ProcessEnv, name: string, fallback: number, min: num
   const raw = env[name]?.trim();
   if (raw === undefined || raw === '') return fallback;
   const n = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
-  if (!Number.isSafeInteger(n) || n < min) throw new LimitsConfigError(`Invalid ${name}="${env[name]}": expected ${hint}`);
+  if (!Number.isSafeInteger(n) || n < min)
+    throw new LimitsConfigError(`Invalid ${name}="${env[name]}": expected ${hint}`);
   return n;
 }
 
 /** Reads the limits from the environment; throws `LimitsConfigError` naming the offending variable. */
 export function loadLimits(env: NodeJS.ProcessEnv): LimitsConfig {
   return {
-    maxBodyBytes: intVar(env, 'AWM_MAX_BODY_BYTES', DEFAULT_LIMITS.maxBodyBytes, 0, 'an integer >= 0 (bytes; 0 disables)'),
-    importMaxBytes: intVar(env, 'AWM_IMPORT_MAX_BYTES', DEFAULT_LIMITS.importMaxBytes, 0, 'an integer >= 0 (bytes; 0 disables)'),
-    rateLimit: intVar(env, 'AWM_RATE_LIMIT', DEFAULT_LIMITS.rateLimit, 0, 'an integer >= 0 (requests per window; 0 disables)'),
+    maxBodyBytes: intVar(
+      env,
+      'AWM_MAX_BODY_BYTES',
+      DEFAULT_LIMITS.maxBodyBytes,
+      0,
+      'an integer >= 0 (bytes; 0 disables)',
+    ),
+    importMaxBytes: intVar(
+      env,
+      'AWM_IMPORT_MAX_BYTES',
+      DEFAULT_LIMITS.importMaxBytes,
+      0,
+      'an integer >= 0 (bytes; 0 disables)',
+    ),
+    rateLimit: intVar(
+      env,
+      'AWM_RATE_LIMIT',
+      DEFAULT_LIMITS.rateLimit,
+      0,
+      'an integer >= 0 (requests per window; 0 disables)',
+    ),
     rateWindowMs: intVar(env, 'AWM_RATE_WINDOW_MS', DEFAULT_LIMITS.rateWindowMs, 1000, 'an integer >= 1000 (ms)'),
     rateLimitLoopback: env.AWM_RATE_LIMIT_LOOPBACK === '1',
   };

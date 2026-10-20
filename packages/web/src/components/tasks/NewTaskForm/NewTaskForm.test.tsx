@@ -8,7 +8,10 @@ const task = (id: string, title: string, status = 'todo') => ({ id, projectId: '
 
 const render = (extra: ReadonlyArray<readonly [readonly unknown[], unknown]> = []) =>
   renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, {
-    data: [[keys.taskIndex('p1', false), { tasks: [task('t1', 'Open one'), task('t2', 'Finished', 'done')], counts: {} }], ...extra],
+    data: [
+      [keys.taskIndex('p1', false), { tasks: [task('t1', 'Open one'), task('t2', 'Finished', 'done')], counts: {} }],
+      ...extra,
+    ],
   });
 
 describe('NewTaskForm', () => {
@@ -58,7 +61,9 @@ describe('NewTaskForm', () => {
   });
 
   it('hides Blocked by without open tasks', () => {
-    const html = renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, { data: [[keys.taskIndex('p1', false), { tasks: [], counts: {} }]] });
+    const html = renderStatic(<NewTaskForm projectId="p1" onDone={() => {}} />, {
+      data: [[keys.taskIndex('p1', false), { tasks: [], counts: {} }]],
+    });
     expect(html).not.toContain('Blocked by');
   });
 });
@@ -117,8 +122,27 @@ const sevField: CustomField = {
     { id: 'o2', name: 'high', color: 'red' },
   ],
 };
-const dueField: CustomField = { ...fbase, id: 'f3', name: 'Due', type: 'text', position: 2, onCard: false, inList: true, options: [] };
-const reqField: CustomField = { ...fbase, id: 'f4', name: 'Points', type: 'number', position: 3, required: true, onCard: false, inList: false, options: [] };
+const _dueField: CustomField = {
+  ...fbase,
+  id: 'f3',
+  name: 'Due',
+  type: 'text',
+  position: 2,
+  onCard: false,
+  inList: true,
+  options: [],
+};
+const reqField: CustomField = {
+  ...fbase,
+  id: 'f4',
+  name: 'Points',
+  type: 'number',
+  position: 3,
+  required: true,
+  onCard: false,
+  inList: false,
+  options: [],
+};
 
 describe('NewTaskForm custom fields', () => {
   const withFields = (fields: CustomField[]) => render([[keys.fieldsList('p1', false), fields]]);

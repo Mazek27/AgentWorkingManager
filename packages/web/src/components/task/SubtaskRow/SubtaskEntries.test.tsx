@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { NoteEntriesPage, NoteEntry } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { SUBTASK_ENTRIES_FIRST_PAGE } from '@/lib/notes/noteEntries';
 import { renderStatic } from '@/test/renderStatic';
@@ -35,6 +35,10 @@ describe('SubtaskEntries', () => {
   });
 
   it('renders nothing while there are no entries', () => {
-    expect(renderStatic(<SubtaskEntries taskId="t1" subtaskId="s1" now={NOW} />, { data: seeded({ entries: [], total: 0 }) })).toBe('');
+    expect(
+      renderStatic(<SubtaskEntries taskId="t1" subtaskId="s1" now={NOW} />, {
+        data: seeded({ entries: [], total: 0 }),
+      }),
+    ).toBe('');
   });
 });

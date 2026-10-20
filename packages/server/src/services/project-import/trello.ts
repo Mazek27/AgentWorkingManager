@@ -4,9 +4,19 @@
  * synonyms; unknown lists -> todo and listed in `statusValues` with `mapsTo: null`), checklists become subtasks or acceptance criteria (`options.checklists`),
  * labels keep their name (else their colour name), `due` becomes `dueDate`, `shortUrl` the original external ref.
  */
-import { LABEL_COLORS, type ImportOptions, type ImportResult, type LabelColor } from '@awm/shared';
+import { type ImportOptions, type ImportResult, LABEL_COLORS, type LabelColor } from '@awm/shared';
 import { InvalidInputError } from '../../errors.js';
-import { draftSubtask, draftTask, emptyDraft, fail, ignoreField, warn, type DraftSubtask, type DraftTask, type ImportDraft } from './draft.js';
+import {
+  type DraftSubtask,
+  type DraftTask,
+  draftSubtask,
+  draftTask,
+  emptyDraft,
+  fail,
+  type ImportDraft,
+  ignoreField,
+  warn,
+} from './draft.js';
 import { mapStatus } from './value-maps.js';
 
 /** A parsed Trello board: the draft plus the list names with the status they map to. */
@@ -21,7 +31,11 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : Number.MAX_SAFE_INTEGER);
 
 const COLOR_MAP: Record<string, LabelColor> = { purple: 'violet', sky: 'cyan', black: 'gray', none: 'gray' };
-const baseColor = (raw: string): string => raw.trim().toLowerCase().replace(/_(dark|light|subtle)$/, '');
+const baseColor = (raw: string): string =>
+  raw
+    .trim()
+    .toLowerCase()
+    .replace(/_(dark|light|subtle)$/, '');
 
 /** Trello colour (`green`, `blue_dark`, `sky_light`, ...) to a label colour; null = unknown / none. */
 function labelColor(raw: string): LabelColor | null {
@@ -66,13 +80,20 @@ export function parseTrello(content: string, options: ImportOptions): TrelloImpo
   // Lists in board order (`pos`, then file order).
   const lists = arr(json.lists)
     .filter(isObj)
-    .map((l, i) => ({ id: str(l.id), name: str(l.name).trim() || '(unnamed list)', closed: l.closed === true, pos: num(l.pos), i }))
+    .map((l, i) => ({
+      id: str(l.id),
+      name: str(l.name).trim() || '(unnamed list)',
+      closed: l.closed === true,
+      pos: num(l.pos),
+      i,
+    }))
     .sort((a, b) => a.pos - b.pos || a.i - b.i);
   const listIndex = new Map(lists.map((l, i) => [l.id, i]));
   const listOf = new Map(lists.map((l) => [l.id, l]));
 
   const boardLabels = new Map<string, { name: string; color: string }>();
-  for (const l of arr(json.labels).filter(isObj)) boardLabels.set(str(l.id), { name: str(l.name).trim(), color: str(l.color) });
+  for (const l of arr(json.labels).filter(isObj))
+    boardLabels.set(str(l.id), { name: str(l.name).trim(), color: str(l.color) });
 
   const checklists = new Map<string, Obj>();
   const checklistsOfCard = new Map<string, Obj[]>();
@@ -174,7 +195,8 @@ export function parseTrello(content: string, options: ImportOptions): TrelloImpo
         .filter((it) => str(it.name).trim() !== '')
         .sort((a, b) => num(a.pos) - num(b.pos));
     const withItems = ordered.filter((cl) => itemsOf(cl).length > 0);
-    const asCriteria = (cl: Obj) => checklistMode === 'criteria' || (checklistMode === 'auto' && CRITERIA_NAME.test(str(cl.name)));
+    const asCriteria = (cl: Obj) =>
+      checklistMode === 'criteria' || (checklistMode === 'auto' && CRITERIA_NAME.test(str(cl.name)));
     const criteria: DraftTask['criteria'] = [];
     for (const cl of withItems.filter(asCriteria)) {
       for (const it of itemsOf(cl)) criteria.push({ text: str(it.name).trim(), done: it.state === 'complete' });
@@ -184,7 +206,9 @@ export function parseTrello(content: string, options: ImportOptions): TrelloImpo
     for (const cl of subtaskLists) {
       const prefix = subtaskLists.length > 1 ? `${str(cl.name).trim() || 'Checklist'}: ` : '';
       for (const it of itemsOf(cl)) {
-        subtasks.push(draftSubtask(prefix + str(it.name).trim(), { status: it.state === 'complete' ? 'done' : 'todo' }));
+        subtasks.push(
+          draftSubtask(prefix + str(it.name).trim(), { status: it.state === 'complete' ? 'done' : 'todo' }),
+        );
       }
     }
 

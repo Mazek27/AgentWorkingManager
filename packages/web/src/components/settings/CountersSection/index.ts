@@ -1,1 +1,1 @@
-export { CountersSection, CounterList } from './CountersSection';
+export { CounterList, CountersSection } from './CountersSection';

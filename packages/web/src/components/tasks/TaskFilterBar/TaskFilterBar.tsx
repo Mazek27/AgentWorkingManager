@@ -1,22 +1,16 @@
-import type { Agent, CustomField, Label as ProjectLabel, Milestone, Priority, SprintWithStats, Status, TaskPageSort } from '@awm/shared';
+import type {
+  Agent,
+  CustomField,
+  Milestone,
+  Priority,
+  Label as ProjectLabel,
+  SprintWithStats,
+  Status,
+  TaskPageSort,
+} from '@awm/shared';
 import { fieldRef, isSortableFieldType } from '@awm/shared';
-import { roleFilterOptions } from '@/lib/agents/agentRoles';
-import type { EpicOption } from '@/lib/tasks/projectTasks';
-import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/tasks/labels';
-import { PRIORITY_STYLE, priorityOptions } from '@/lib/tasks/priority';
-import { statusLabel } from '@/lib/tasks/status';
-import {
-  clearFiltersPatch,
-  hasActiveFilters,
-  hasLabelFilter,
-  type FilterChange,
-  type FilterCounts,
-  type UiDueFilter,
-  type UiFilters,
-} from '@/lib/tasks/taskFilters';
-import { showTrashToggle } from '@/lib/tasks/trash';
-import { FieldFilters } from '@/components/tasks/FieldFilters';
 import { SprintSelect } from '@/components/sprints/SprintSelect';
+import { FieldFilters } from '@/components/tasks/FieldFilters';
 import { SearchBox } from '@/components/tasks/SearchBox';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -26,6 +20,21 @@ import { SegmentedControl, type SegmentedOption } from '@/components/ui/Segmente
 import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
 import { Tip } from '@/components/ui/Tooltip';
+import { roleFilterOptions } from '@/lib/agents/agentRoles';
+import { labelFilterOptions, labelFilterValue, pickLabelFilter } from '@/lib/tasks/labels';
+import { PRIORITY_STYLE, priorityOptions } from '@/lib/tasks/priority';
+import type { EpicOption } from '@/lib/tasks/projectTasks';
+import { statusLabel } from '@/lib/tasks/status';
+import {
+  clearFiltersPatch,
+  type FilterChange,
+  type FilterCounts,
+  hasActiveFilters,
+  hasLabelFilter,
+  type UiDueFilter,
+  type UiFilters,
+} from '@/lib/tasks/taskFilters';
+import { showTrashToggle } from '@/lib/tasks/trash';
 
 type StatusTab = 'all' | Status;
 const STATUS_TABS: readonly StatusTab[] = ['all', 'todo', 'in_progress', 'blocked', 'in_review', 'done'];
@@ -48,7 +57,9 @@ const SORT_OPTIONS: { value: TaskPageSort; label: string }[] = [
 ];
 /** The sort select: the built-in orders plus "Sort: <field name>" per live sortable custom field (position order). */
 export function sortOptions(fields: readonly CustomField[] | undefined): { value: TaskPageSort; label: string }[] {
-  const sortable = (fields ?? []).filter((f) => !f.archivedAt && isSortableFieldType(f.type)).sort((a, b) => a.position - b.position);
+  const sortable = (fields ?? [])
+    .filter((f) => !f.archivedAt && isSortableFieldType(f.type))
+    .sort((a, b) => a.position - b.position);
   return [...SORT_OPTIONS, ...sortable.map((f) => ({ value: fieldRef(f.id), label: `Sort: ${f.name}` }))];
 }
 const DUE_OPTIONS: { value: UiDueFilter; label: string }[] = [
@@ -124,10 +135,12 @@ export function TaskFilterBar({
     ...(unknownEpic ? [{ value: filters.parent, label: 'Unknown epic' }] : []),
   ];
   const reviewTab = showReview || (counts.in_review ?? 0) > 0 || filters.status === 'in_review';
-  const statusOptions: SegmentedOption<StatusTab>[] = STATUS_TABS.filter((s) => s !== 'in_review' || reviewTab).map((s) => ({
-    id: s,
-    label: `${s === 'all' ? 'All' : statusLabel(s)} ${counts[s] ?? 0}`,
-  }));
+  const statusOptions: SegmentedOption<StatusTab>[] = STATUS_TABS.filter((s) => s !== 'in_review' || reviewTab).map(
+    (s) => ({
+      id: s,
+      label: `${s === 'all' ? 'All' : statusLabel(s)} ${counts[s] ?? 0}`,
+    }),
+  );
   const agentOptions = [
     { value: '', label: 'All agents' },
     { value: 'none', label: 'Unassigned' },
@@ -251,7 +264,9 @@ export function TaskFilterBar({
             onValueChange={(next) => onChange({ label: pickLabelFilter(filters.label, next) })}
             options={labelFilterOptions(labels, filters.label)}
             placeholder="All labels"
-            summary={(picked) => (filters.label === 'none' ? 'No labels' : `Labels: ${picked.map((o) => o.textValue).join(', ')}`)}
+            summary={(picked) =>
+              filters.label === 'none' ? 'No labels' : `Labels: ${picked.map((o) => o.textValue).join(', ')}`
+            }
           />
         )}
         <Select

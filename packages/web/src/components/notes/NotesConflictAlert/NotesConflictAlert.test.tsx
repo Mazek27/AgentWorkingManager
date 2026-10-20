@@ -8,7 +8,9 @@ const noop = () => {};
 
 describe('NotesConflictAlert', () => {
   it('names the editor and the new version and offers both actions', () => {
-    const html = renderStatic(<NotesConflictAlert latest={latest} pending={false} onLoadLatest={noop} onOverwrite={noop} />);
+    const html = renderStatic(
+      <NotesConflictAlert latest={latest} pending={false} onLoadLatest={noop} onOverwrite={noop} />,
+    );
     expect(html).toContain('role="alert"');
     expect(html).toContain('changed by main meanwhile');
     expect(html).toContain('(now v7)');

@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { Badge } from '@/components/ui/Badge';
 import { ModelMeter } from '@/components/common/BadgeIcons';
+import { Badge } from '@/components/ui/Badge';
 import { isSubtaskModel } from '@/lib/tasks/models';
 import { cn } from '@/lib/utils';
 
@@ -14,11 +14,22 @@ export function ModelChip({
   tip,
   className,
   ...rest
-}: { model: string; /** Renders `sonnet ×4`. */ count?: number; tip?: ReactNode; className?: string } & Omit<ComponentProps<'span'>, 'title' | 'className' | 'children'>) {
+}: { model: string /** Renders `sonnet ×4`. */; count?: number; tip?: ReactNode; className?: string } & Omit<
+  ComponentProps<'span'>,
+  'title' | 'className' | 'children'
+>) {
   const label = count == null ? model : `${model} ×${count}`;
   if (isSubtaskModel(model)) {
     return (
-      <Badge mono ring tone={model} icon={<ModelMeter model={model} />} tip={tip} className={cn('font-medium', className)} {...rest}>
+      <Badge
+        mono
+        ring
+        tone={model}
+        icon={<ModelMeter model={model} />}
+        tip={tip}
+        className={cn('font-medium', className)}
+        {...rest}
+      >
         {label}
       </Badge>
     );

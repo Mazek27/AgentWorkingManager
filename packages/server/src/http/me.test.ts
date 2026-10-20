@@ -45,21 +45,35 @@ describe('/api/me notifications', () => {
     const task = services.tasks.create({ projectId: project.id, title: 'Fix login' }, { agentId: agent.id });
 
     expect((await req(app, '/api/me/notifications')).status).toBe(409);
-    expect(await (await req(app, '/api/me/notification-settings')).json()).toEqual({ error: 'Notifications need a signed-in user' });
+    expect(await (await req(app, '/api/me/notification-settings')).json()).toEqual({
+      error: 'Notifications need a signed-in user',
+    });
 
     expect((await req(app, `/api/tasks/${task.id}/watch`, { method: 'PUT', token: viewer.token })).status).toBe(200);
     services.tasks.update(task.id, { status: 'blocked' }, { agentId: agent.id });
 
     const feed = await (await req(app, '/api/me/notifications?unread=1&limit=10', { token: viewer.token })).json();
-    expect(feed).toMatchObject({ unreadCount: 1, nextBefore: null, notifications: [{ kind: 'blocked', reason: 'watching', taskId: task.id }] });
+    expect(feed).toMatchObject({
+      unreadCount: 1,
+      nextBefore: null,
+      notifications: [{ kind: 'blocked', reason: 'watching', taskId: task.id }],
+    });
     expect((await req(app, '/api/me/notifications?limit=0', { token: viewer.token })).status).toBe(400);
 
-    expect(await (await req(app, '/api/me/notifications/unread-count', { token: viewer.token })).json()).toEqual({ unreadCount: 1 });
+    expect(await (await req(app, '/api/me/notifications/unread-count', { token: viewer.token })).json()).toEqual({
+      unreadCount: 1,
+    });
     expect((await req(app, '/api/me/notifications/unread-count')).status).toBe(409);
 
-    const read = await req(app, '/api/me/notifications/read', { method: 'POST', body: { all: true }, token: viewer.token });
+    const read = await req(app, '/api/me/notifications/read', {
+      method: 'POST',
+      body: { all: true },
+      token: viewer.token,
+    });
     expect(await read.json()).toEqual({ unreadCount: 0 });
-    expect((await req(app, '/api/me/notifications/read', { method: 'POST', body: { ids: [] }, token: viewer.token })).status).toBe(400);
+    expect(
+      (await req(app, '/api/me/notifications/read', { method: 'POST', body: { ids: [] }, token: viewer.token })).status,
+    ).toBe(400);
 
     const put = await req(app, '/api/me/notification-settings', {
       method: 'PUT',
@@ -68,16 +82,49 @@ describe('/api/me notifications', () => {
     });
     expect(put.status).toBe(200);
     expect((await put.json()).global).toEqual({ kinds: { done: { channels: ['inApp'], scope: 'all' } } });
-    expect((await req(app, '/api/me/notification-settings', { method: 'PUT', body: { kinds: { done: { channels: ['fax'] } } }, token: viewer.token })).status).toBe(400);
+    expect(
+      (
+        await req(app, '/api/me/notification-settings', {
+          method: 'PUT',
+          body: { kinds: { done: { channels: ['fax'] } } },
+          token: viewer.token,
+        })
+      ).status,
+    ).toBe(400);
     // projectDigest only allows the email channel.
     const digestIn = { kinds: { projectDigest: { channels: ['inApp'] } } };
-    expect((await req(app, '/api/me/notification-settings', { method: 'PUT', body: digestIn, token: viewer.token })).status).toBe(400);
-    expect((await req(app, `/api/me/notification-settings/projects/${project.id}`, { method: 'PUT', body: digestIn, token: viewer.token })).status).toBe(400);
+    expect(
+      (await req(app, '/api/me/notification-settings', { method: 'PUT', body: digestIn, token: viewer.token })).status,
+    ).toBe(400);
+    expect(
+      (
+        await req(app, `/api/me/notification-settings/projects/${project.id}`, {
+          method: 'PUT',
+          body: digestIn,
+          token: viewer.token,
+        })
+      ).status,
+    ).toBe(400);
 
-    const override = await req(app, `/api/me/notification-settings/projects/${project.id}`, { method: 'PUT', body: { kinds: {}, muted: true }, token: viewer.token });
+    const override = await req(app, `/api/me/notification-settings/projects/${project.id}`, {
+      method: 'PUT',
+      body: { kinds: {}, muted: true },
+      token: viewer.token,
+    });
     expect((await override.json()).projects).toEqual([{ projectId: project.id, override: { kinds: {}, muted: true } }]);
-    expect((await req(app, '/api/me/notification-settings/projects/nope', { method: 'PUT', body: { kinds: {} }, token: viewer.token })).status).toBe(404);
-    const removed = await req(app, `/api/me/notification-settings/projects/${project.id}`, { method: 'DELETE', token: viewer.token });
+    expect(
+      (
+        await req(app, '/api/me/notification-settings/projects/nope', {
+          method: 'PUT',
+          body: { kinds: {} },
+          token: viewer.token,
+        })
+      ).status,
+    ).toBe(404);
+    const removed = await req(app, `/api/me/notification-settings/projects/${project.id}`, {
+      method: 'DELETE',
+      token: viewer.token,
+    });
     expect((await removed.json()).projects).toEqual([]);
   });
 });
@@ -102,7 +149,10 @@ describe('user email (PUT /api/me/email, masking)', () => {
     const bob = services.users.create({ name: 'Bob', role: 'member', email: 'bob@example.com' });
     const adm = services.users.create({ name: 'Ada', role: 'admin' });
     const emails = async (token?: string) => {
-      const list = (await (await req(app, '/api/users', token ? { token } : {})).json()) as Array<{ name: string; email: string | null }>;
+      const list = (await (await req(app, '/api/users', token ? { token } : {})).json()) as Array<{
+        name: string;
+        email: string | null;
+      }>;
       return Object.fromEntries(list.map((u) => [u.name, u.email]));
     };
     expect(await emails()).toEqual({ Ada: null, Bob: 'bob@example.com', Ola: 'ola@example.com' });
@@ -111,8 +161,15 @@ describe('user email (PUT /api/me/email, masking)', () => {
     const meOla = (await (await req(app, '/api/auth/me', { token: ola.token })).json()) as { user: { email: string } };
     expect(meOla.user.email).toBe('ola@example.com');
     expect(JSON.stringify(await (await req(app, '/api/auth/me', { token: bob.token })).json())).not.toContain('ola@');
-    expect((await req(app, `/api/users/${ola.user.id}`, { method: 'PATCH', body: { email: 'x@y.pl' }, token: bob.token })).status).toBe(403);
-    const patched = await req(app, `/api/users/${ola.user.id}`, { method: 'PATCH', body: { email: null }, token: adm.token });
+    expect(
+      (await req(app, `/api/users/${ola.user.id}`, { method: 'PATCH', body: { email: 'x@y.pl' }, token: bob.token }))
+        .status,
+    ).toBe(403);
+    const patched = await req(app, `/api/users/${ola.user.id}`, {
+      method: 'PATCH',
+      body: { email: null },
+      token: adm.token,
+    });
     expect(((await patched.json()) as { email: string | null }).email).toBeNull();
   });
 });

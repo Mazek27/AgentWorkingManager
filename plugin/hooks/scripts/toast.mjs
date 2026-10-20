@@ -50,10 +50,21 @@ export function toastCommand(platform, title, body) {
   const t = toastText(title, body);
   const env = { AWM_TOAST_TITLE: t.title, AWM_TOAST_BODY: t.body };
   if (platform === 'win32') {
-    return { command: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', WIN_ENCODED], env };
+    return {
+      command: 'powershell.exe',
+      args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', WIN_ENCODED],
+      env,
+    };
   }
   if (platform === 'darwin') {
-    return { command: 'osascript', args: ['-e', 'display notification (system attribute "AWM_TOAST_BODY") with title (system attribute "AWM_TOAST_TITLE")'], env };
+    return {
+      command: 'osascript',
+      args: [
+        '-e',
+        'display notification (system attribute "AWM_TOAST_BODY") with title (system attribute "AWM_TOAST_TITLE")',
+      ],
+      env,
+    };
   }
   if (platform === 'linux') {
     return { command: 'notify-send', args: ['--app-name=AWM', '--', t.title, t.body], env };

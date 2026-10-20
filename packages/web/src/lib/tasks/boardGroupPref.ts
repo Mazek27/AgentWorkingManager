@@ -1,5 +1,5 @@
-import { BoardGroupingSchema, type BoardGrouping } from '@awm/shared';
-import { projectTabHref, type ProjectTab } from '@/lib/nav/nav';
+import { type BoardGrouping, BoardGroupingSchema } from '@awm/shared';
+import { type ProjectTab, projectTabHref } from '@/lib/nav/nav';
 
 /** The slice of `Storage` the preference needs (so tests can pass a fake or a throwing one). */
 export type GroupStorage = Pick<Storage, 'getItem' | 'setItem'>;

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Schedule } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { ScheduleForm } from './ScheduleForm';
@@ -60,17 +60,33 @@ describe('ScheduleForm', () => {
   });
 
   it('shows the Labels multi-select when the project has labels (or the schedule carries some)', () => {
-    expect(renderStatic(<ScheduleForm projectId="p1" schedule={null} onDone={() => {}} />)).not.toContain('aria-label="Schedule labels"');
-    const label = { id: 'l1', projectId: 'p1', name: 'chore', color: 'gray', taskCount: 0, createdAt: '', updatedAt: '' };
-    const create = renderStatic(<ScheduleForm projectId="p1" schedule={null} onDone={() => {}} />, { data: [[keys.labels('p1'), [label]]] });
+    expect(renderStatic(<ScheduleForm projectId="p1" schedule={null} onDone={() => {}} />)).not.toContain(
+      'aria-label="Schedule labels"',
+    );
+    const label = {
+      id: 'l1',
+      projectId: 'p1',
+      name: 'chore',
+      color: 'gray',
+      taskCount: 0,
+      createdAt: '',
+      updatedAt: '',
+    };
+    const create = renderStatic(<ScheduleForm projectId="p1" schedule={null} onDone={() => {}} />, {
+      data: [[keys.labels('p1'), [label]]],
+    });
     expect(create).toContain('aria-label="Schedule labels"');
     expect(create).toContain('>No labels<');
-    const edit = renderStatic(<ScheduleForm projectId="p1" schedule={{ ...schedule, labels: ['chore'] }} onDone={() => {}} />);
+    const edit = renderStatic(
+      <ScheduleForm projectId="p1" schedule={{ ...schedule, labels: ['chore'] }} onDone={() => {}} />,
+    );
     expect(edit).toMatch(/aria-label="Schedule labels"[^>]*>.*1 label/);
   });
 
   it('shows the cron problem inline and disables submit', () => {
-    const html = renderStatic(<ScheduleForm projectId="p1" schedule={{ ...schedule, cron: '0 9 31 2 *' }} onDone={() => {}} />);
+    const html = renderStatic(
+      <ScheduleForm projectId="p1" schedule={{ ...schedule, cron: '0 9 31 2 *' }} onDone={() => {}} />,
+    );
     expect(html).toContain('id="sch-cron-error"');
     expect(html).toContain('never fires');
     expect(html).toContain('No runs to show.');

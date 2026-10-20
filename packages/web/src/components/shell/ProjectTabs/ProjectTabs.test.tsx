@@ -47,7 +47,17 @@ describe('ProjectTabs', () => {
   it('puts Graph after List and Milestones before Timeline, and selects Milestones on its route', () => {
     const html = render('milestones');
     const labels = [...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
-    expect(labels).toEqual(['Board', 'List', 'Graph', 'Milestones', 'Sprints', 'Timeline', 'Metrics', 'Notes', 'Settings']);
+    expect(labels).toEqual([
+      'Board',
+      'List',
+      'Graph',
+      'Milestones',
+      'Sprints',
+      'Timeline',
+      'Metrics',
+      'Notes',
+      'Settings',
+    ]);
     expect(linkOf(html, '/projects/p1/milestones')).toContain('aria-selected="true"');
     expect(linkOf(html, '/projects/p1/milestones')).toContain('aria-current="page"');
     expect(linkOf(html, '/projects/p1/list')).toContain('aria-selected="false"');

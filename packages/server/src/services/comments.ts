@@ -1,24 +1,24 @@
-import { and, asc, count, desc, eq, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import {
+  type AddCommentInput,
   COMMENT_EXCERPT_MAX,
   COMMENTS_IN_DETAIL,
   COMMENTS_PAGE_DEFAULT,
-  parseMentions,
-  type AddCommentInput,
   type Comment,
   type CommentsPage,
   type EditCommentInput,
   type ListCommentsQuery,
   type Mentionable,
   type MentionRef,
+  parseMentions,
 } from '@awm/shared';
+import { and, asc, count, desc, eq, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { agents, commentMentions, projects, taskComments, tasks, users } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { AccessService } from './access.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
-import { isAgentActor, type Actor, type ServiceContext } from './context.js';
+import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import type { MessagesService } from './messages.js';
 import { currentUser } from './request-user.js';
 import { authorOf, mustGetLiveTaskRef } from './task-queries.js';
@@ -99,7 +99,15 @@ export function createCommentsService(
   };
 
   const page = (where: SQL, limit: number): Comment[] =>
-    toComments(db.select().from(taskComments).where(where).orderBy(...newestFirst).limit(limit).all());
+    toComments(
+      db
+        .select()
+        .from(taskComments)
+        .where(where)
+        .orderBy(...newestFirst)
+        .limit(limit)
+        .all(),
+    );
 
   const totalOf = (taskId: string): number =>
     db
@@ -148,7 +156,9 @@ export function createCommentsService(
 
   /** The author's own mention ref (dropped from the mentions: no self-notification). */
   const isAuthor = (ref: MentionRef, author: Pick<CommentRow, 'agentId' | 'userId'>): boolean =>
-    author.agentId ? ref.kind === 'agent' && ref.id === author.agentId : ref.kind === 'user' && ref.id === author.userId;
+    author.agentId
+      ? ref.kind === 'agent' && ref.id === author.agentId
+      : ref.kind === 'user' && ref.id === author.userId;
 
   /** Whether `actor` wrote `row`: the same agent, or a human with the same named user (both null = anonymous owner). */
   const actorIsAuthor = (row: CommentRow, actor: Actor): boolean => {
@@ -287,7 +297,10 @@ export function createCommentsService(
     list(taskId: string, query: Partial<ListCommentsQuery> = {}): CommentsPage {
       mustGetLiveTaskRef(db, taskId);
       const comments = page(
-        and(eq(taskComments.taskId, taskId), query.beforeId !== undefined ? olderThan(taskId, query.beforeId) : undefined)!,
+        and(
+          eq(taskComments.taskId, taskId),
+          query.beforeId !== undefined ? olderThan(taskId, query.beforeId) : undefined,
+        )!,
         query.limit ?? COMMENTS_PAGE_DEFAULT,
       );
       return { comments, total: totalOf(taskId) };

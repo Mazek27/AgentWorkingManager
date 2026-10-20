@@ -1,4 +1,4 @@
-import { DIGEST_LIMITS, STATUSES, type ProjectDigest } from '@awm/shared';
+import { DIGEST_LIMITS, type ProjectDigest, STATUSES } from '@awm/shared';
 // Circular with review-markdown (it uses mdEscape); both only call each other inside functions.
 import { reviewFindingLine } from './review-markdown.js';
 
@@ -27,7 +27,13 @@ const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function section<T>(lines: string[], title: string, s: { total: number; items: T[] }, line: (item: T) => string, noun: string) {
+function section<T>(
+  lines: string[],
+  title: string,
+  s: { total: number; items: T[] },
+  line: (item: T) => string,
+  noun: string,
+) {
   if (s.total === 0) return;
   lines.push('', `## ${title} (${s.total})`);
   for (const item of s.items) lines.push(`- ${line(item)}`);
@@ -42,7 +48,11 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     (st) => `${STATUS_LABEL[st]} ${d.statusCounts[st] ?? 0}`,
   );
   lines.push('', `**Board now:** ${board.join(' · ')}`);
-  if (d.costUsd != null) lines.push('', `**Cost:** ~${d.costUsd < 1 ? `$${d.costUsd.toFixed(4)}` : `$${d.costUsd.toFixed(2)}`} (estimate from captured tokens)`);
+  if (d.costUsd != null)
+    lines.push(
+      '',
+      `**Cost:** ~${d.costUsd < 1 ? `$${d.costUsd.toFixed(4)}` : `$${d.costUsd.toFixed(2)}`} (estimate from captured tokens)`,
+    );
 
   if (d.activeSprint) {
     const a = d.activeSprint;
@@ -58,7 +68,12 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     'Closed',
     d.closed,
     (t) => {
-      const by = [t.completedBy ? `by ${oneLine(t.completedBy)}` : null, t.commits > 0 ? plural(t.commits, 'commit') : null].filter(Boolean).join(', ');
+      const by = [
+        t.completedBy ? `by ${oneLine(t.completedBy)}` : null,
+        t.commits > 0 ? plural(t.commits, 'commit') : null,
+      ]
+        .filter(Boolean)
+        .join(', ');
       return `**${oneLine(t.title)}**${t.summary ? ` — ${oneLine(t.summary)}` : ''}${by ? ` (${by})` : ''}${t.remaining ? ` Left: ${oneLine(t.remaining)}` : ''}`;
     },
     'tasks',
@@ -76,7 +91,8 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     lines,
     'Open questions',
     d.questions,
-    (q) => `${oneLine(q.question)} — on **${oneLine(q.taskTitle)}**${q.askedBy ? `, asked by ${oneLine(q.askedBy)}` : ''}`,
+    (q) =>
+      `${oneLine(q.question)} — on **${oneLine(q.taskTitle)}**${q.askedBy ? `, asked by ${oneLine(q.askedBy)}` : ''}`,
     'questions',
   );
   section(
@@ -87,26 +103,35 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
       `**${oneLine(t.title)}**${t.summary ? ` — ${oneLine(t.summary)}` : ''}${t.agentName ? ` (${oneLine(t.agentName)})` : ''}, waiting since ${stamp(t.waitingSince)}`,
     'tasks',
   );
-  section(lines, 'Orphaned', d.orphaned, (o) => `**${oneLine(o.title)}** — ${oneLine(o.agentName)} stopped responding ${stamp(o.staleSince)}`, 'tasks');
+  section(
+    lines,
+    'Orphaned',
+    d.orphaned,
+    (o) => `**${oneLine(o.title)}** — ${oneLine(o.agentName)} stopped responding ${stamp(o.staleSince)}`,
+    'tasks',
+  );
   section(
     lines,
     'Overdue',
     d.overdue,
-    (o) => `**${oneLine(o.title)}** — due ${o.dueDate} (${plural(o.daysOverdue, 'day')} overdue)${o.agentName ? ` (${oneLine(o.agentName)})` : ''}`,
+    (o) =>
+      `**${oneLine(o.title)}** — due ${o.dueDate} (${plural(o.daysOverdue, 'day')} overdue)${o.agentName ? ` (${oneLine(o.agentName)})` : ''}`,
     'tasks',
   );
   section(
     lines,
     'Agents',
     d.agents,
-    (a) => `**${oneLine(a.name)}** — ${plural(a.changes, 'change')}, ${plural(a.tasksClosed, 'task')} closed, ${plural(a.commits, 'commit')}`,
+    (a) =>
+      `**${oneLine(a.name)}** — ${plural(a.changes, 'change')}, ${plural(a.tasksClosed, 'task')} closed, ${plural(a.commits, 'commit')}`,
     'agents',
   );
   section(
     lines,
     'Sprints completed',
     d.completedSprints,
-    (c) => `**${oneLine(c.name)}** — ${c.stats.done}/${c.stats.total} tasks done${c.stats.carriedOver > 0 ? `, ${c.stats.carriedOver} carried over` : ''}`,
+    (c) =>
+      `**${oneLine(c.name)}** — ${c.stats.done}/${c.stats.total} tasks done${c.stats.carriedOver > 0 ? `, ${c.stats.carriedOver} carried over` : ''}`,
     'sprints',
   );
   if (d.review && d.review.total > 0) {
@@ -114,7 +139,18 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     const shown = d.review.findings.items.slice(0, DIGEST_LIMITS.listMax);
     section(lines, 'Board review', { total: d.review.total, items: shown }, reviewFindingLine, 'findings');
   }
-  const sections = [d.completedSprints, d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.overdue, d.agents, d.review ?? { total: 0 }];
+  const sections = [
+    d.completedSprints,
+    d.closed,
+    d.opened,
+    d.blocked,
+    d.questions,
+    d.inReview,
+    d.orphaned,
+    d.overdue,
+    d.agents,
+    d.review ?? { total: 0 },
+  ];
   if (!d.activeSprint && sections.every((s) => s.total === 0)) lines.push('', '_Nothing to report for this period._');
 
   const text = lines.join('\n');

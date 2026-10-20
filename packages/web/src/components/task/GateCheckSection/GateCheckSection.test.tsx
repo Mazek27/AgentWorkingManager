@@ -29,7 +29,15 @@ describe('GateCheckSection', () => {
     const html = renderStatic(<GateCheckSection check={check()} project={{ repoUrl: 'https://github.com/o/r' }} />);
     expect(html).toContain('>Gates</h2>');
     expect(html).toContain('gates 1 failed');
-    for (const text of ['Size', 'Build', 'Tests', 'review', 'exit 2 in 12 s', 'aria-label="failed"', 'aria-label="skipped"']) {
+    for (const text of [
+      'Size',
+      'Build',
+      'Tests',
+      'review',
+      'exit 2 in 12 s',
+      'aria-label="failed"',
+      'aria-label="skipped"',
+    ]) {
       expect(html).toContain(text);
     }
     expect(html).toContain('https://github.com/o/r/commit/abcdef1234567890abcdef1234567890abcdef12');
@@ -43,16 +51,26 @@ describe('GateCheckSection', () => {
   });
 
   it('flags a check whose build / test command changed since (project.gates); not judged without commands', () => {
-    const passed = check({ ok: true, results: [{ gate: 'test', status: 'pass', detail: 'exit 0' }], commands: { build: null, test: 'pnpm test' } });
+    const passed = check({
+      ok: true,
+      results: [{ gate: 'test', status: 'pass', detail: 'exit 0' }],
+      commands: { build: null, test: 'pnpm test' },
+    });
     const gates = { ...DEFAULT_PROJECT_GATES, enabled: true, testCommand: 'pnpm test:all' };
     const html = renderStatic(<GateCheckSection check={passed} project={{ gates }} />);
     expect(html).toContain('test command changed since this check');
     expect(html).toContain('gates stale');
-    expect(renderStatic(<GateCheckSection check={passed} project={{ gates }} compact />)).toContain('test command changed since this check');
-    const same = renderStatic(<GateCheckSection check={passed} project={{ gates: { ...gates, testCommand: 'pnpm test' } }} />);
+    expect(renderStatic(<GateCheckSection check={passed} project={{ gates }} compact />)).toContain(
+      'test command changed since this check',
+    );
+    const same = renderStatic(
+      <GateCheckSection check={passed} project={{ gates: { ...gates, testCommand: 'pnpm test' } }} />,
+    );
     expect(same).not.toContain('changed since');
     expect(same).toContain('gates ok');
-    expect(renderStatic(<GateCheckSection check={{ ...passed, commands: undefined }} project={{ gates }} />)).not.toContain('changed since');
+    expect(
+      renderStatic(<GateCheckSection check={{ ...passed, commands: undefined }} project={{ gates }} />),
+    ).not.toContain('changed since');
   });
 
   it('compact: the chip and the failed gates only', () => {

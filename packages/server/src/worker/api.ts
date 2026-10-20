@@ -10,8 +10,8 @@ import type {
   Project,
   ProjectWithCounts,
   RegisterWorkerInput,
-  RotateAgentSecretResult,
   RegisterWorkerResult,
+  RotateAgentSecretResult,
   StartWorkerRunInput,
   TaskDetail,
   TaskWithCounts,
@@ -82,33 +82,67 @@ export function workerApiFrom(api: Api, token: string | undefined): WorkerApi {
     baseUrl: api.baseUrl,
     token,
     health: () => api.call<Health>({ path: '/api/health', ...asHuman }),
-    listWorkers: (projectId) => api.call<Worker[]>({ path: `/api/workers${projectId ? `?projectId=${enc(projectId)}` : ''}`, ...asHuman }),
+    listWorkers: (projectId) =>
+      api.call<Worker[]>({ path: `/api/workers${projectId ? `?projectId=${enc(projectId)}` : ''}`, ...asHuman }),
     projects: () => api.call<ProjectWithCounts[]>({ path: '/api/projects', ...asHuman }),
     labels: (projectId) => api.call<LabelWithCount[]>({ path: `/api/projects/${enc(projectId)}/labels`, ...asHuman }),
     setReviewGate: (projectId) =>
-      api.call<Project>({ method: 'PATCH', path: `/api/projects/${enc(projectId)}`, body: { reviewRequired: true }, ...asHuman }),
-    register: (input) => api.call<RegisterWorkerResult>({ method: 'POST', path: '/api/workers/register', body: input, ...asHuman }),
+      api.call<Project>({
+        method: 'PATCH',
+        path: `/api/projects/${enc(projectId)}`,
+        body: { reviewRequired: true },
+        ...asHuman,
+      }),
+    register: (input) =>
+      api.call<RegisterWorkerResult>({ method: 'POST', path: '/api/workers/register', body: input, ...asHuman }),
     useAgentSecret: (agentId, secret) => {
       secrets.set(agentId, secret);
     },
     rotateAgentSecret: (agentId) =>
       api.call<RotateAgentSecretResult>({ method: 'POST', path: `/api/agents/${enc(agentId)}/secret`, ...asHuman }),
     stopped: (agentId, reason) =>
-      api.call<void>({ method: 'POST', path: `/api/workers/${enc(agentId)}/stopped`, body: { reason: reason.slice(0, 500) }, ...as(agentId) }),
+      api.call<void>({
+        method: 'POST',
+        path: `/api/workers/${enc(agentId)}/stopped`,
+        body: { reason: reason.slice(0, 500) },
+        ...as(agentId),
+      }),
     heartbeat: async (agentId) =>
-      (await api.call<AgentControl | undefined>({ method: 'POST', path: `/api/agents/${enc(agentId)}/heartbeat`, ...as(agentId) })) ?? null,
+      (await api.call<AgentControl | undefined>({
+        method: 'POST',
+        path: `/api/agents/${enc(agentId)}/heartbeat`,
+        ...as(agentId),
+      })) ?? null,
     stopAck: (agentId, releasedTaskIds) =>
-      api.call<void>({ method: 'POST', path: `/api/agents/${enc(agentId)}/stop-ack`, body: { releasedTaskIds }, ...as(agentId) }),
+      api.call<void>({
+        method: 'POST',
+        path: `/api/agents/${enc(agentId)}/stop-ack`,
+        body: { releasedTaskIds },
+        ...as(agentId),
+      }),
     listTasks: (projectId, labelId) =>
-      api.call<TaskWithCounts[]>({ path: `/api/projects/${enc(projectId)}/tasks?label=${enc(labelId)}&status=todo,in_progress`, ...asHuman }),
+      api.call<TaskWithCounts[]>({
+        path: `/api/projects/${enc(projectId)}/tasks?label=${enc(labelId)}&status=todo,in_progress`,
+        ...asHuman,
+      }),
     getTask: (taskId) => api.call<TaskDetail>({ path: `/api/tasks/${enc(taskId)}`, ...asHuman }),
-    claim: (agentId, taskId) => api.call<ClaimTaskResult>({ method: 'POST', path: `/api/tasks/${enc(taskId)}/claim`, ...as(agentId) }),
+    claim: (agentId, taskId) =>
+      api.call<ClaimTaskResult>({ method: 'POST', path: `/api/tasks/${enc(taskId)}/claim`, ...as(agentId) }),
     release: (agentId, taskId, note) =>
-      api.call<TaskDetail>({ method: 'POST', path: `/api/tasks/${enc(taskId)}/release`, body: note ? { note } : {}, ...as(agentId) }),
-    addNote: (agentId, taskId, text) => api.call<void>({ method: 'POST', path: `/api/tasks/${enc(taskId)}/notes`, body: { text }, ...as(agentId) }),
-    updateTask: (agentId, taskId, patch) => api.call<TaskDetail>({ method: 'PATCH', path: `/api/tasks/${enc(taskId)}`, body: patch, ...as(agentId) }),
-    startRun: (agentId, input) => api.call<WorkerRun>({ method: 'POST', path: `/api/workers/${enc(agentId)}/runs`, body: input, ...as(agentId) }),
-    updateRun: (agentId, runId, input) => api.call<WorkerRun>({ method: 'PATCH', path: `/api/worker-runs/${enc(runId)}`, body: input, ...as(agentId) }),
+      api.call<TaskDetail>({
+        method: 'POST',
+        path: `/api/tasks/${enc(taskId)}/release`,
+        body: note ? { note } : {},
+        ...as(agentId),
+      }),
+    addNote: (agentId, taskId, text) =>
+      api.call<void>({ method: 'POST', path: `/api/tasks/${enc(taskId)}/notes`, body: { text }, ...as(agentId) }),
+    updateTask: (agentId, taskId, patch) =>
+      api.call<TaskDetail>({ method: 'PATCH', path: `/api/tasks/${enc(taskId)}`, body: patch, ...as(agentId) }),
+    startRun: (agentId, input) =>
+      api.call<WorkerRun>({ method: 'POST', path: `/api/workers/${enc(agentId)}/runs`, body: input, ...as(agentId) }),
+    updateRun: (agentId, runId, input) =>
+      api.call<WorkerRun>({ method: 'PATCH', path: `/api/worker-runs/${enc(runId)}`, body: input, ...as(agentId) }),
     runsOf: (taskId) => api.call<WorkerRun[]>({ path: `/api/tasks/${enc(taskId)}/worker-runs`, ...asHuman }),
   };
 }

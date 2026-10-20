@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { absoluteTime, compactAgo, formatClock, formatDay, formatWindowTime, localClockTime, shortAgo, timeAgo } from './time';
+import {
+  absoluteTime,
+  compactAgo,
+  formatClock,
+  formatDay,
+  formatWindowTime,
+  localClockTime,
+  shortAgo,
+  timeAgo,
+} from './time';
 
 const NOW = Date.parse('2026-10-08T12:00:00Z');
 const MIN = 60_000;

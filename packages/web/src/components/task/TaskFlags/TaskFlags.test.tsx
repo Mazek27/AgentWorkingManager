@@ -1,5 +1,5 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
 import { TaskFlags } from './TaskFlags';
 
@@ -35,11 +35,15 @@ describe('TaskFlags', () => {
   it('explains the dependency state', () => {
     const waiting = renderStatic(<TaskFlags task={task({ isReady: false })} now={NOW} />);
     expect(waiting).toContain('>waiting on dependencies<');
-    expect(waiting).toContain('data-tip="Agents cannot start this task until every task it is blocked by is done; you can."');
+    expect(waiting).toContain(
+      'data-tip="Agents cannot start this task until every task it is blocked by is done; you can."',
+    );
     // Waiting = Data family (mono ring); started early = Alert (amber tint, 600, arrow icon).
     expect(waiting).toMatch(/<span class="[^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*>waiting on dependencies</);
     const early = renderStatic(<TaskFlags task={task({ isReady: false, status: 'in_progress' })} now={NOW} />);
-    expect(early).toMatch(/<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*><svg[^>]*>.*<\/svg>started early</);
+    expect(early).toMatch(
+      /<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*><svg[^>]*>.*<\/svg>started early</,
+    );
     expect(early).not.toContain('· blocked by');
   });
 
@@ -48,7 +52,9 @@ describe('TaskFlags', () => {
       { id: 'b1', title: 'One', status: 'todo' },
       { id: 'b3', title: 'Three', status: 'done' },
     ] as never;
-    const html = renderStatic(<TaskFlags task={task({ isReady: false, status: 'todo', blockedByTasks, openQuestions: 1 })} now={NOW} />);
+    const html = renderStatic(
+      <TaskFlags task={task({ isReady: false, status: 'todo', blockedByTasks, openQuestions: 1 })} now={NOW} />,
+    );
     expect(html).toContain('waiting on 1<');
     expect(html.indexOf('>To do<')).toBeGreaterThan(-1);
     expect(html.indexOf('>To do<')).toBeLessThan(html.indexOf('needs input'));
@@ -61,19 +67,30 @@ describe('TaskFlags', () => {
       { id: 'b2', title: 'Two', status: 'in_progress' },
       { id: 'b3', title: 'Three', status: 'done' },
     ] as never;
-    const html = renderStatic(<TaskFlags task={task({ isReady: false, status: 'in_progress', blockedByTasks })} now={NOW} />);
+    const html = renderStatic(
+      <TaskFlags task={task({ isReady: false, status: 'in_progress', blockedByTasks })} now={NOW} />,
+    );
     expect(html).toContain('started early · blocked by 2<');
   });
 
   it('flags archived and done-without-handoff tasks', () => {
     const html = renderStatic(
-      <TaskFlags task={task({ status: 'done', archivedAt: '2026-10-08T11:00:00.000Z', subtasks: [{ status: 'todo' }] as never })} now={NOW} />,
+      <TaskFlags
+        task={task({ status: 'done', archivedAt: '2026-10-08T11:00:00.000Z', subtasks: [{ status: 'todo' }] as never })}
+        now={NOW}
+      />,
     );
     expect(html).toContain('Archived <time dateTime="2026-10-08T11:00:00.000Z">1h ago</time>');
     // Alert family: amber, weight 600, warning icon; Archived = Meta neutral with the archive icon.
-    expect(html).toMatch(/<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*><svg[^>]*>.*?<\/svg>1 open subtask</);
-    expect(html).toMatch(/<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*><svg[^>]*>.*?<\/svg>no handoff</);
-    expect(html).toMatch(/<span class="[^"]*bg-chip[^"]*"[^>]*><svg[^>]*><rect[^>]*><\/rect><path[^>]*><\/path><\/svg><span>Archived /);
+    expect(html).toMatch(
+      /<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*><svg[^>]*>.*?<\/svg>1 open subtask</,
+    );
+    expect(html).toMatch(
+      /<span class="[^"]*bg-amber-chip[^"]*font-semibold[^"]*"[^>]*><svg[^>]*>.*?<\/svg>no handoff</,
+    );
+    expect(html).toMatch(
+      /<span class="[^"]*bg-chip[^"]*"[^>]*><svg[^>]*><rect[^>]*><\/rect><path[^>]*><\/path><\/svg><span>Archived /,
+    );
     expect(html).toContain('data-tip="The task was finished without a handoff summary (changed / files / remaining)"');
   });
 
@@ -83,7 +100,13 @@ describe('TaskFlags', () => {
         task={task({
           status: 'done',
           summary: { changed: 'x', files: [], remaining: '' } as never,
-          dodCheck: { checkedAt: '2026-10-08T11:00:00.000Z', items: [{ id: 'd1', text: 'Tests', confirmed: true }, { id: 'd2', text: 'Docs', confirmed: false }] },
+          dodCheck: {
+            checkedAt: '2026-10-08T11:00:00.000Z',
+            items: [
+              { id: 'd1', text: 'Tests', confirmed: true },
+              { id: 'd2', text: 'Docs', confirmed: false },
+            ],
+          },
           subtasks: [{ status: 'todo' }, { status: 'in_progress' }, { status: 'done' }] as never,
         })}
         now={NOW}

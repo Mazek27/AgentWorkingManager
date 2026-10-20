@@ -1,9 +1,9 @@
 import type { FormEvent, ReactNode } from 'react';
-import { isConflict } from '@/lib/common/errors';
-import { useConfirm } from '@/hooks/useConfirm';
-import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, type MutationLike } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { useConfirm } from '@/hooks/useConfirm';
+import { isConflict } from '@/lib/common/errors';
 
 export interface NamedEntityDeletion {
   /** Confirm dialog title ("Delete milestone"). */

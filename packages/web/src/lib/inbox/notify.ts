@@ -1,5 +1,5 @@
-import { NOTIFY_KINDS } from '@awm/shared';
 import type { InAppNotification, NotificationSpec, NotifyKind } from '@awm/shared';
+import { NOTIFY_KINDS } from '@awm/shared';
 
 /**
  * Desktop notifications: preferences and coalescing (no React, no DOM globals unless passed in). The kind rules and
@@ -7,11 +7,10 @@ import type { InAppNotification, NotificationSpec, NotifyKind } from '@awm/share
  * wires this to the live WebSocket feed and the Notification API.
  */
 
-export { BROWSER_NOTIFY_KINDS, NOTIFY_KINDS, NOTIFY_KIND_LABELS, NOTIFY_RULES, classify } from '@awm/shared';
 export type { ClassifyOptions, NotificationSpec, NotifyKind } from '@awm/shared';
+export { BROWSER_NOTIFY_KINDS, classify, NOTIFY_KIND_LABELS, NOTIFY_KINDS, NOTIFY_RULES } from '@awm/shared';
 
 export const NOTIFY_PREFS_KEY = 'awm.notifications.v1';
-
 
 export interface NotificationPrefs {
   enabled: boolean;
@@ -179,12 +178,16 @@ export function shouldShow(
  * Whether a router notification (signed-in user) is shown as a desktop toast. The server already applied the user's
  * kind and project settings, so the local per-kind switches are ignored; `enabled` and `onlyWhenHidden` still apply.
  */
-export function shouldShowRouted(prefs: NotificationPrefs, env: { support: NotifySupport; background: boolean }): boolean {
+export function shouldShowRouted(
+  prefs: NotificationPrefs,
+  env: { support: NotifySupport; background: boolean },
+): boolean {
   return prefs.enabled && env.support === 'granted' && (!prefs.onlyWhenHidden || env.background);
 }
 
 /** Browser tag of a feed row: the one Web Push uses (`awm-<activity id>`), so a toast and a push dedupe. */
-export const notificationTag = (n: Pick<InAppNotification, 'id' | 'activityId'>): string => `awm-${n.activityId ?? n.id}`;
+export const notificationTag = (n: Pick<InAppNotification, 'id' | 'activityId'>): string =>
+  `awm-${n.activityId ?? n.id}`;
 
 /** The desktop notification of a feed row (merged with others of the same kind and task by the coalescer). */
 export function specFromNotification(n: InAppNotification): NotificationSpec {

@@ -21,12 +21,15 @@ describe('Icon', () => {
     expect(off).toContain('M3 3l18 18');
   });
 
-  it.each(['inbox', 'overview', 'agents', 'users', 'board', 'list', 'flag', 'clock', 'chart'] as const)('%s is a 14x14 nav glyph', (name) => {
-    const html = renderToStaticMarkup(<Icon name={name} />);
-    expect(html).toContain('viewBox="0 0 14 14"');
-    expect(html).toContain('stroke-width="1.3"');
-    expect(html).toContain('aria-hidden="true"');
-  });
+  it.each(['inbox', 'overview', 'agents', 'users', 'board', 'list', 'flag', 'clock', 'chart'] as const)(
+    '%s is a 14x14 nav glyph',
+    (name) => {
+      const html = renderToStaticMarkup(<Icon name={name} />);
+      expect(html).toContain('viewBox="0 0 14 14"');
+      expect(html).toContain('stroke-width="1.3"');
+      expect(html).toContain('aria-hidden="true"');
+    },
+  );
 
   it('person is a 12x12 glyph, size-3 by default', () => {
     const html = renderToStaticMarkup(<Icon name="person" />);

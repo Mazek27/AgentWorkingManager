@@ -24,32 +24,15 @@
 // While a human has paused the agent or asked it to stop (CONTRACT "Agent pause and stop") the push / PR step is
 // denied in any mode, with or without a task (the control the pause gate and the other hooks cached; no extra
 // request). In a worker run (env AWM_WORKER_RUN) `gh pr merge` is always denied.
+
 import {
-  GATE_SCRIPT_PATH,
-  GATE_STEP_LABELS,
-  agentHeaders,
-  api,
-  debug,
-  cachedControl,
-  controlDenyReason,
-  emit,
-  gateCommand,
-  ghPrMergeTarget,
-  loadState,
-  main,
-  prNumberFrom,
-  prUrlFrom,
-  readRepoSettings,
-  sessionActor,
-} from './lib.mjs';
-import {
+  aheadCount,
   COMMAND_CHANGED,
+  commandGateFindings,
+  diffStats,
   FULL_SHA_RE,
   GATES,
   GitError,
-  aheadCount,
-  commandGateFindings,
-  diffStats,
   gateCommands,
   gateFindingLines,
   headSha,
@@ -59,6 +42,24 @@ import {
   reviewGateFindings,
   staticGateResults,
 } from './gates.mjs';
+import {
+  agentHeaders,
+  api,
+  cachedControl,
+  controlDenyReason,
+  debug,
+  emit,
+  GATE_SCRIPT_PATH,
+  GATE_STEP_LABELS,
+  gateCommand,
+  ghPrMergeTarget,
+  loadState,
+  main,
+  prNumberFrom,
+  prUrlFrom,
+  readRepoSettings,
+  sessionActor,
+} from './lib.mjs';
 
 const HOOK_STARTED_AT = Date.now();
 const LABEL = GATE_STEP_LABELS;
@@ -84,7 +85,8 @@ function gateFindings(kind, task, dodItems, lastTestRun) {
   const findings = [];
   const isPr = kind === 'pr-create' || kind === 'pr-merge';
   // A PR may be opened while the task waits in review (that is what gets reviewed); merging it may not.
-  if (kind === 'pr-merge' && task.status === 'in_review') findings.push(`task #${task.id} is in_review: waiting for the human's approval`);
+  if (kind === 'pr-merge' && task.status === 'in_review')
+    findings.push(`task #${task.id} is in_review: waiting for the human's approval`);
   const questions = Number(task.openQuestions) || 0;
   if (questions > 0) findings.push(`${questions} open question(s) to the human`);
 
@@ -99,11 +101,16 @@ function gateFindings(kind, task, dodItems, lastTestRun) {
   }
 
   if (kind === 'pr-merge') {
-    if (!task.summary) findings.push('no handoff summary (update_task done, or in_review under the review gate, + summary first)');
-    const confirmed = new Set(((task.dodCheck && task.dodCheck.items) || []).filter((i) => i.confirmed).map((i) => i.id));
+    if (!task.summary)
+      findings.push('no handoff summary (update_task done, or in_review under the review gate, + summary first)');
+    const confirmed = new Set(
+      ((task.dodCheck && task.dodCheck.items) || []).filter((i) => i.confirmed).map((i) => i.id),
+    );
     const open = dodItems.filter((i) => !confirmed.has(i.id));
     if (open.length > 0) {
-      findings.push(`${open.length} Definition-of-Done item(s) not confirmed: ${open.map((i) => `#${i.id}`).join(', ')}`);
+      findings.push(
+        `${open.length} Definition-of-Done item(s) not confirmed: ${open.map((i) => `#${i.id}`).join(', ')}`,
+      );
     }
     // Acceptance criteria (GET /api/tasks/:id `criteria`); a server without the field gives no finding.
     const openCriteria = (Array.isArray(task.criteria) ? task.criteria : []).filter((c) => !c.done);
@@ -149,13 +156,23 @@ function recentFinishedTaskId(state) {
 // Project gates
 
 /** `{ok: true, value}` / `{ok: false, error}`: a promise that never rejects. */
-const settle = (promise) => promise.then((value) => ({ ok: true, value }), (error) => ({ ok: false, error }));
+const settle = (promise) =>
+  promise.then(
+    (value) => ({ ok: true, value }),
+    (error) => ({ ok: false, error }),
+  );
 const sha7 = (sha) => String(sha ?? '').slice(0, 7);
 const budgetLeft = () => HOOK_STARTED_AT + HOOK_BUDGET_MS - Date.now();
 
 /** True when the project gates run before `kind`. */
 function gatesApply(gates, kind) {
-  return Boolean(gates && typeof gates === 'object' && gates.enabled === true && Array.isArray(gates.steps) && gates.steps.includes(kind));
+  return Boolean(
+    gates &&
+      typeof gates === 'object' &&
+      gates.enabled === true &&
+      Array.isArray(gates.steps) &&
+      gates.steps.includes(kind),
+  );
 }
 
 /**
@@ -177,13 +194,18 @@ function gitBudget() {
  * configured command gate.
  */
 function commandResultsFor(gates, gateCheck, sha) {
-  const fresh = Boolean(gateCheck) && typeof gateCheck.sha === 'string' && gateCheck.sha.toLowerCase() === sha && Array.isArray(gateCheck.results);
+  const fresh =
+    Boolean(gateCheck) &&
+    typeof gateCheck.sha === 'string' &&
+    gateCheck.sha.toLowerCase() === sha &&
+    Array.isArray(gateCheck.results);
   const out = [];
   for (const g of GATES) {
     if (g.kind !== 'command' || !g.command(gates)) continue;
     const r = fresh ? gateCheck.results.find((x) => x && x.gate === g.name) : null;
     if (!r) out.push({ gate: g.name, status: 'fail', detail: `not run for HEAD ${sha7(sha)}` });
-    else if (ranWithOtherCommand(gateCheck, g.name, g.command(gates))) out.push({ gate: g.name, status: 'fail', detail: COMMAND_CHANGED });
+    else if (ranWithOtherCommand(gateCheck, g.name, g.command(gates)))
+      out.push({ gate: g.name, status: 'fail', detail: COMMAND_CHANGED });
     else if (gateCheck.dirty === true) out.push({ gate: g.name, status: 'fail', detail: 'ran on uncommitted changes' });
     else {
       const status = RESULT_STATUSES.has(r.status) ? r.status : 'fail';
@@ -195,7 +217,9 @@ function commandResultsFor(gates, gateCheck, sha) {
 
 /** The base branch the gates look for, for a "not found" finding. */
 const baseLabel = (gates) =>
-  typeof gates.baseBranch === 'string' && gates.baseBranch.trim() ? gates.baseBranch.trim() : '(auto: origin/HEAD, origin/main, origin/master, main, master)';
+  typeof gates.baseBranch === 'string' && gates.baseBranch.trim()
+    ? gates.baseBranch.trim()
+    : '(auto: origin/HEAD, origin/main, origin/master, main, master)';
 
 /**
  * Evaluates the project gates for `kind` in the repository at `cwd`: `{findings, commandFindings, record}` where
@@ -215,10 +239,17 @@ function evaluateGates(kind, gates, task, cwd) {
     // Nothing of this branch to measure (e.g. `gh pr merge 12` from main): the task's last recorded check decides.
     // The review gate then looks at the verdict and the open review: subtasks only (no sha compare).
     const review = reviewGateFindings(gates, task, { sha, dirty: false, kind, ahead });
-    if (!check) return { findings: ['gate: no gate check recorded for this task', ...review], commandFindings: 0, record: null };
+    if (!check)
+      return { findings: ['gate: no gate check recorded for this task', ...review], commandFindings: 0, record: null };
     if (check.ok === false) {
-      const failed = (Array.isArray(check.results) ? check.results : []).filter((r) => r && r.status === 'fail').map((r) => r.gate);
-      return { findings: [`gate: last check failed at ${sha7(check.sha)}: ${failed.join(', ') || 'unknown gates'}`, ...review], commandFindings: 0, record: null };
+      const failed = (Array.isArray(check.results) ? check.results : [])
+        .filter((r) => r && r.status === 'fail')
+        .map((r) => r.gate);
+      return {
+        findings: [`gate: last check failed at ${sha7(check.sha)}: ${failed.join(', ') || 'unknown gates'}`, ...review],
+        commandFindings: 0,
+        record: null,
+      };
     }
     return { findings: review, commandFindings: 0, record: null };
   }
@@ -230,15 +261,30 @@ function evaluateGates(kind, gates, task, cwd) {
   const results = [...staticResults, ...commandResultsFor(gates, check, sha)];
   const record =
     results.length > 0 && FULL_SHA_RE.test(sha)
-      ? { step: kind, sha, base: base.ref, dirty, mode: gates.mode === 'block' ? 'block' : 'warn', results, commands: gateCommands(gates) }
+      ? {
+          step: kind,
+          sha,
+          base: base.ref,
+          dirty,
+          mode: gates.mode === 'block' ? 'block' : 'warn',
+          results,
+          commands: gateCommands(gates),
+        }
       : null;
   const review = reviewGateFindings(gates, task, { sha, dirty, kind, ahead });
-  return { findings: [...gateFindingLines(staticResults), ...commandFindings, ...review], commandFindings: commandFindings.length, record };
+  return {
+    findings: [...gateFindingLines(staticResults), ...commandFindings, ...review],
+    commandFindings: commandFindings.length,
+    record,
+  };
 }
 
 /** `run node "<awm-gate.mjs>" --task <id> --agent <agentId> (Bash timeout >= N s)`: how to refresh the command gates. */
 function gateScriptHint(gates, taskId, agentId) {
-  const sec = typeof gates.commandTimeoutSec === 'number' && gates.commandTimeoutSec > 0 ? Math.ceil(gates.commandTimeoutSec) : DEFAULT_COMMAND_TIMEOUT_SEC;
+  const sec =
+    typeof gates.commandTimeoutSec === 'number' && gates.commandTimeoutSec > 0
+      ? Math.ceil(gates.commandTimeoutSec)
+      : DEFAULT_COMMAND_TIMEOUT_SEC;
   const agent = agentId ? ` --agent ${agentId}` : '';
   return `run node "${GATE_SCRIPT_PATH}" --task ${taskId}${agent} (Bash timeout >= ${sec} s)`;
 }
@@ -263,7 +309,11 @@ await main(async (input) => {
   const control = cachedControl(state, actor.agentId, Date.now(), Infinity);
   if (control) {
     emit({
-      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: controlDenyReason(control) },
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: controlDenyReason(control),
+      },
     });
     return;
   }
@@ -287,7 +337,8 @@ await main(async (input) => {
     if (target && target.arg && !mergeTargetsTask(target.arg, task)) return;
   }
   const taskProjectId = typeof task.projectId === 'string' && task.projectId ? task.projectId : null;
-  const projectRes = taskProjectId && taskProjectId !== stateProjectId ? await fetchProject(taskProjectId) : stateProject;
+  const projectRes =
+    taskProjectId && taskProjectId !== stateProjectId ? await fetchProject(taskProjectId) : stateProject;
   let dodItems = [];
   if (kind === 'pr-merge' && taskProjectId) {
     // As before the gates: a failed project fetch ends a merge gate without output.
@@ -352,6 +403,7 @@ await main(async (input) => {
   }
   if (recording) {
     const res = await recording;
-    if (!res.ok) debug(`gate check not recorded: ${res.error && res.error.message ? res.error.message : String(res.error)}`);
+    if (!res.ok)
+      debug(`gate check not recorded: ${res.error && res.error.message ? res.error.message : String(res.error)}`);
   }
 });

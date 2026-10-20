@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { nanoid } from 'nanoid';
 import type { SubtaskCounts, SubtaskModelCounts, TaskCounts } from '@awm/shared';
+import { nanoid } from 'nanoid';
 
 export const now = (): string => new Date().toISOString();
 

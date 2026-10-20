@@ -13,7 +13,8 @@ export function IdleGap({ fromMs, toMs, win }: { fromMs: number; toMs: number; w
       style={{
         left: `${left}%`,
         width: `${width}%`,
-        background: 'repeating-linear-gradient(45deg, var(--awm-amber-chip), var(--awm-amber-chip) 4px, var(--awm-surface) 4px, var(--awm-surface) 8px)',
+        background:
+          'repeating-linear-gradient(45deg, var(--awm-amber-chip), var(--awm-amber-chip) 4px, var(--awm-surface) 4px, var(--awm-surface) 8px)',
       }}
     />
   );

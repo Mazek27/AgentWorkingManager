@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
 import type { SearchMode } from '@awm/shared';
+import { useCallback, useState } from 'react';
 import { readSearchMode, writeSearchMode } from '@/lib/nav/searchModePref';
 
 /** The palette's search mode for this viewer (`localStorage`, kept in state too when storage is blocked). */

@@ -1,12 +1,12 @@
-import { Link } from 'react-router';
 import type { Activity } from '@awm/shared';
-import { useTick } from '@/hooks/useTick';
-import { activityTone, actorLabel, describeActivity, protocolChip } from '@/lib/activity/activity';
-import { taskPath } from '@/lib/nav/hrefs';
+import { Link } from 'react-router';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Dot } from '@/components/ui/Dot';
 import { Tip } from '@/components/ui/Tooltip';
+import { useTick } from '@/hooks/useTick';
+import { activityTone, actorLabel, describeActivity, protocolChip } from '@/lib/activity/activity';
+import { taskPath } from '@/lib/nav/hrefs';
 
 /**
  * Project activity feed (List tab aside, spec 3.10): one row per entry with a coloured dot (`activityTone`),
@@ -77,7 +77,10 @@ export function ActivityTimeline({
           const chip = protocolChip(a);
           const taskId = linkTasks ? a.taskId : null;
           return (
-            <li key={a.id} className="flex items-start gap-2.5 border-b border-line px-4 py-2.5 text-[12px] leading-[17px] text-fg-body last:border-b-0">
+            <li
+              key={a.id}
+              className="flex items-start gap-2.5 border-b border-line px-4 py-2.5 text-[12px] leading-[17px] text-fg-body last:border-b-0"
+            >
               <Dot tone={activityTone(a)} className="mt-[5px] size-1.5" />
               <span className="line-clamp-2 min-w-0 flex-1 break-words">
                 <strong className="font-semibold">{actorLabel(a)}</strong> {describeActivity(a)}

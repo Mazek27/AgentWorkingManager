@@ -9,12 +9,20 @@ export const BUCKET_COLORS = ['bg-purple', 'bg-accent', 'bg-green', 'bg-amber', 
 export function RatioBar({ buckets, size = 'md' }: { buckets: readonly number[]; size?: 'md' | 'lg' }) {
   const total = buckets.reduce((a, b) => a + b, 0);
   return (
-    <div className={cn('flex w-full overflow-hidden rounded-full bg-chip', size === 'lg' ? 'h-3.5' : 'h-2.5')} role="img" aria-label={barLabel(buckets)}>
+    <div
+      className={cn('flex w-full overflow-hidden rounded-full bg-chip', size === 'lg' ? 'h-3.5' : 'h-2.5')}
+      role="img"
+      aria-label={barLabel(buckets)}
+    >
       {total > 0 &&
         buckets.map((n, i) =>
           n === 0 ? null : (
             <Tip key={ESTIMATE_RATIO_BUCKETS[i]!.key} content={`${ESTIMATE_RATIO_BUCKETS[i]!.label}: ${n}`}>
-              <span className={cn('h-full', BUCKET_COLORS[i])} style={{ width: `${(n / total) * 100}%` }} data-bucket={ESTIMATE_RATIO_BUCKETS[i]!.key} />
+              <span
+                className={cn('h-full', BUCKET_COLORS[i])}
+                style={{ width: `${(n / total) * 100}%` }}
+                data-bucket={ESTIMATE_RATIO_BUCKETS[i]!.key}
+              />
             </Tip>
           ),
         )}

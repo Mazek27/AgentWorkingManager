@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { MobileTopBar } from './MobileTopBar';
 
-const render = (inboxCount: number) => renderStatic(<MobileTopBar inboxCount={inboxCount} open={false} onToggle={() => {}} />);
+const render = (inboxCount: number) =>
+  renderStatic(<MobileTopBar inboxCount={inboxCount} open={false} onToggle={() => {}} />);
 
 describe('MobileTopBar', () => {
   it('shows the Inbox as the solid purple Counter, hidden at 0', () => {

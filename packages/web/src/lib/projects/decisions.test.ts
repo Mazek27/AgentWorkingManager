@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { testDecision } from '@/test/decisions';
 import {
-  acceptText,
   acceptedDecisionLines,
+  acceptText,
   decisionAnchor,
   decisionFilterCounts,
   matchesDecisionFilter,
   rejectText,
   showVoteChip,
   supersessionText,
+  visibleDecisions,
   voteChipText,
   voteNeeded,
+  voterLabel,
   voteTip,
   voteTone,
-  voterLabel,
-  visibleDecisions,
 } from './decisions';
 
 const dec = testDecision;
@@ -48,8 +48,12 @@ describe('decision texts', () => {
   });
 
   it('names the replaced decision in the Accept confirmation and explains Reject', () => {
-    expect(acceptText(dec(3, 'proposed'))).toBe('Accept ADR-3 "Title 3"? Agents follow accepted decisions from their next registration.');
-    expect(acceptText(dec(6, 'proposed', { supersedesNumber: 2 }))).toContain('It replaces ADR-2, which becomes superseded.');
+    expect(acceptText(dec(3, 'proposed'))).toBe(
+      'Accept ADR-3 "Title 3"? Agents follow accepted decisions from their next registration.',
+    );
+    expect(acceptText(dec(6, 'proposed', { supersedesNumber: 2 }))).toContain(
+      'It replaces ADR-2, which becomes superseded.',
+    );
     expect(rejectText(dec(3, 'proposed'))).toContain('Reject ADR-3 "Title 3"?');
     expect(decisionAnchor(3)).toBe('adr-3');
   });
@@ -57,14 +61,22 @@ describe('decision texts', () => {
 
 describe('acceptedDecisionLines', () => {
   it('takes only accepted decisions, newest first, as register_agent lines', () => {
-    const lines = acceptedDecisionLines([dec(1, 'accepted'), dec(2, 'proposed'), dec(3, 'accepted'), dec(4, 'rejected'), dec(5, 'superseded')]);
+    const lines = acceptedDecisionLines([
+      dec(1, 'accepted'),
+      dec(2, 'proposed'),
+      dec(3, 'accepted'),
+      dec(4, 'rejected'),
+      dec(5, 'superseded'),
+    ]);
     expect(lines).toEqual(['ADR-3 Title 3: What we do in two lines', 'ADR-1 Title 1: What we do in two lines']);
     expect(acceptedDecisionLines([])).toEqual([]);
   });
 });
 
 describe('vote helpers', () => {
-  const votes = (f: number, a: number, mine: 'for' | 'against' | null = null) => ({ votes: { for: f, against: a, mine } });
+  const votes = (f: number, a: number, mine: 'for' | 'against' | null = null) => ({
+    votes: { for: f, against: a, mine },
+  });
   it('formats the chip, tip and tone', () => {
     expect(voteChipText(dec(1, 'proposed', votes(3, 1)))).toBe('3 / 1');
     expect(voteTip(dec(1, 'proposed', votes(3, 1)))).toBe('3 for \u00b7 1 against');

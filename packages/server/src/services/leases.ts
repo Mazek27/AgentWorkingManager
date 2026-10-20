@@ -1,21 +1,21 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
-  AcquireLeaseInputSchema,
-  LEASE_TTL_DEFAULT_SECONDS,
-  LEASE_WAITER_TTL_SECONDS,
-  parseTaskKey,
   type AcquireLeaseInput,
+  AcquireLeaseInputSchema,
   type AcquireLeaseResult,
   type Agent,
+  LEASE_TTL_DEFAULT_SECONDS,
+  LEASE_WAITER_TTL_SECONDS,
   type LeaseAgentRef,
   type LeaseReleaseReason,
   type LeaseState,
   type ListLeasesResult,
+  parseTaskKey,
   type ReleaseLeaseInput,
   type ReleaseLeaseResult,
   type RenewLeaseInput,
   type RenewLeaseResult,
 } from '@awm/shared';
+import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { agents, projectLeases, projectLeaseWaiters, projects, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId } from '../util.js';
@@ -58,7 +58,14 @@ export interface LeaseSweepResult {
 type LeaseRow = typeof projectLeases.$inferSelect;
 type WaiterRow = typeof projectLeaseWaiters.$inferSelect;
 
-type Normalized = { name: string; ttlSeconds?: number; wait: boolean; timeoutSec: number; taskId: string | null; note?: string };
+type Normalized = {
+  name: string;
+  ttlSeconds?: number;
+  wait: boolean;
+  timeoutSec: number;
+  taskId: string | null;
+  note?: string;
+};
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const secondsBetween = (fromIso: string, toMs: number) => Math.max(0, Math.round((toMs - Date.parse(fromIso)) / 1000));
@@ -166,7 +173,8 @@ export function createLeasesService(
     }
   };
 
-  const agentRef = (a: Agent | undefined): LeaseAgentRef | null => (a ? { id: a.id, name: a.name, staleAt: a.staleAt } : null);
+  const agentRef = (a: Agent | undefined): LeaseAgentRef | null =>
+    a ? { id: a.id, name: a.name, staleAt: a.staleAt } : null;
 
   const taskKeysOf = (ids: readonly (string | null)[]): Map<string, string | null> => {
     const wanted = [...new Set(ids.filter((id): id is string => !!id))];
@@ -230,7 +238,11 @@ export function createLeasesService(
   const resolveTask = (projectId: string, ref: string | undefined): string | null => {
     if (ref === undefined) return null;
     const live = and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt));
-    const byId = db.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.id, ref), live)).get();
+    const byId = db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(and(eq(tasks.id, ref), live))
+      .get();
     if (byId) return byId.id;
     const key = parseTaskKey(ref);
     const byKey = key
@@ -438,7 +450,11 @@ export function createLeasesService(
       const onAbort = () => retry(true);
       // Deferred: the change that woke us was committed by another caller; its call returns before we write.
       const unsubscribe = ctx.subscribe((e) => {
-        if (e.type === 'lease.changed' && e.projectId === agent.projectId && (e.name === undefined || e.name === input.name)) {
+        if (
+          e.type === 'lease.changed' &&
+          e.projectId === agent.projectId &&
+          (e.name === undefined || e.name === input.name)
+        ) {
           queueMicrotask(() => retry(false));
         }
       });
@@ -468,7 +484,11 @@ export function createLeasesService(
      * `opts.signal` aborts (then the normal not-acquired result). `taskId` = a task id or key of the agent's project.
      * NotFoundError for an unknown agent or task.
      */
-    async acquire(agentId: string, rawInput: AcquireLeaseInput, opts: AcquireOptions = {}): Promise<AcquireLeaseResult> {
+    async acquire(
+      agentId: string,
+      rawInput: AcquireLeaseInput,
+      opts: AcquireOptions = {},
+    ): Promise<AcquireLeaseResult> {
       const parsed = AcquireLeaseInputSchema.parse(rawInput);
       const agent = mustGetAgent(agentId);
       deps.agents.touch(agentId);
@@ -581,7 +601,12 @@ export function createLeasesService(
      */
     sweepExpired(nowMs: number = clock()): LeaseSweepResult {
       const result: LeaseSweepResult = { released: [], droppedWaiters: 0 };
-      const expiredRows = () => db.select().from(projectLeases).where(lte(projectLeases.expiresAt, iso(nowMs))).all();
+      const expiredRows = () =>
+        db
+          .select()
+          .from(projectLeases)
+          .where(lte(projectLeases.expiresAt, iso(nowMs)))
+          .all();
       const deadRows = () => {
         const rows = db.select().from(projectLeaseWaiters).all();
         const byId = agentsById(rows.map((w) => w.agentId));

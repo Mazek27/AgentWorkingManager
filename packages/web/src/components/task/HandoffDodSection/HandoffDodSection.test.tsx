@@ -1,12 +1,14 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
-import { renderStatic } from '@/test/renderStatic';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { historyLabel } from '@/components/task/NotesSection';
+import { renderStatic } from '@/test/renderStatic';
 import { HandoffDodSection, handoffPlaceholder } from './HandoffDodSection';
 
 describe('handoffPlaceholder / historyLabel', () => {
   it('counts the DoD items', () => {
-    expect(handoffPlaceholder(0)).toBe('Filled in by the agent when the task is done: what changed, which files, what remains.');
+    expect(handoffPlaceholder(0)).toBe(
+      'Filled in by the agent when the task is done: what changed, which files, what remains.',
+    );
     expect(handoffPlaceholder(1)).toContain(', and the 1 Definition of Done item it confirmed.');
     expect(handoffPlaceholder(3)).toContain(', and the 3 Definition of Done items it confirmed.');
   });

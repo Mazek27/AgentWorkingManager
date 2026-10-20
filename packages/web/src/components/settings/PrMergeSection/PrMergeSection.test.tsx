@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROJECT_GATES, type GithubStatus, type Project } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { mergeActionHint, mergeActionOptions, PrMergeSection } from './PrMergeSection';
@@ -44,7 +44,9 @@ describe('PrMergeSection', () => {
   });
 
   it('renders the select with the stored action, enabled with a GitHub token', () => {
-    const html = renderStatic(<PrMergeSection project={project({ prMergeAction: 'done' })} />, { data: [[keys.githubStatus(), ok]] });
+    const html = renderStatic(<PrMergeSection project={project({ prMergeAction: 'done' })} />, {
+      data: [[keys.githubStatus(), ok]],
+    });
     expect(html).toContain('id="pull-requests"');
     expect(html).toContain('>Pull requests</h2>');
     expect(html).toContain('for="pr-merge-action"');
@@ -55,7 +57,9 @@ describe('PrMergeSection', () => {
 
   it('is disabled with the reason while GitHub is not configured', () => {
     const html = renderStatic(<PrMergeSection project={project()} />, { data: [[keys.githubStatus(), none]] });
-    expect(html).toMatch(/<button[^>]*id="pr-merge-action"[^>]*disabled=""|<button[^>]*disabled=""[^>]*id="pr-merge-action"/);
+    expect(html).toMatch(
+      /<button[^>]*id="pr-merge-action"[^>]*disabled=""|<button[^>]*disabled=""[^>]*id="pr-merge-action"/,
+    );
     expect(html).toContain('role="status"');
   });
 });

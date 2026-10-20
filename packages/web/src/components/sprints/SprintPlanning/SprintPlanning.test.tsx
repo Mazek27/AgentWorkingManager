@@ -37,7 +37,8 @@ const task = (id: string, title: string, over: Partial<TaskWithCounts> = {}): Ta
     ...over,
   }) as unknown as TaskWithCounts;
 
-const planKey = (sprintId: string, statuses: readonly string[]) => [...keys.sprintPlan('p1', sprintId, statuses.join(',')), 'card'] as const;
+const planKey = (sprintId: string, statuses: readonly string[]) =>
+  [...keys.sprintPlan('p1', sprintId, statuses.join(',')), 'card'] as const;
 
 describe('SprintPlanning', () => {
   it('renders both panels with +/- buttons and disabled bulk buttons', () => {
@@ -90,6 +91,8 @@ describe('SprintPlanning', () => {
       data: [[planKey('none', BACKLOG_STATUSES), [task('t1', 'Write docs')]]],
     });
     expect(html).toContain('Create a sprint first');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Add to sprint: Write docs"|<button[^>]*aria-label="Add to sprint: Write docs"[^>]*disabled=""/);
+    expect(html).toMatch(
+      /<button[^>]*disabled=""[^>]*aria-label="Add to sprint: Write docs"|<button[^>]*aria-label="Add to sprint: Write docs"[^>]*disabled=""/,
+    );
   });
 });

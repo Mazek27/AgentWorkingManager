@@ -1,11 +1,15 @@
+import { type Links, projectRoots } from '@awm/shared';
 import { eq } from 'drizzle-orm';
-import { projectRoots, type Links } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import { projects } from '../db/schema.js';
 
 // Pure helpers for linked files and commits (CONTRACT "Links").
 
-const slashes = (p: string) => p.trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/');
+const slashes = (p: string) =>
+  p
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/{2,}/g, '/');
 const stripTrailing = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 const isWindowsRoot = (p: string) => /^[A-Za-z]:/.test(p);
 
@@ -166,5 +170,9 @@ export function rootPathOf(db: Db, projectId: string): string[] {
 
 /** Strips a trailing `/` and `.git` from a repository URL. */
 export function normalizeRepoUrl(url: string): string {
-  return url.trim().replace(/\/+$/, '').replace(/\.git$/i, '').replace(/\/+$/, '');
+  return url
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\.git$/i, '')
+    .replace(/\/+$/, '');
 }

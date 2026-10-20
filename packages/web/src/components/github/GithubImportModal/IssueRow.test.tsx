@@ -14,8 +14,7 @@ const issue = {
 
 describe('IssueRow', () => {
   it('renders each label as a Badge chip', () => {
-    const html = renderStatic(
-<IssueRow projectId="p1" issue={issue} checked={false} onToggle={() => {}} />);
+    const html = renderStatic(<IssueRow projectId="p1" issue={issue} checked={false} onToggle={() => {}} />);
     expect(html).toMatch(/<span class="[^"]*rounded-full[^"]*bg-chip[^"]*">bug<\/span>/);
     expect(html).toContain('help wanted');
   });

@@ -1,9 +1,15 @@
+import { type SavedView, VIEW_QUERY_KEYS } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { VIEW_QUERY_KEYS, type SavedView } from '@awm/shared';
 import { FILTER_PARAMS } from '@/lib/tasks/taskFilters';
 import { defaultViewRedirect, matchingView, sameView, sidebarViews, viewHref, viewQueryFrom } from './views';
 
-const view = (id: string, name: string, tab: SavedView['tab'], query: SavedView['query'], isDefault = false): SavedView => ({
+const view = (
+  id: string,
+  name: string,
+  tab: SavedView['tab'],
+  query: SavedView['query'],
+  isDefault = false,
+): SavedView => ({
   id,
   projectId: 'p1',
   name,
@@ -24,7 +30,9 @@ describe('VIEW_QUERY_KEYS', () => {
 
 describe('viewQueryFrom', () => {
   it('keeps whitelisted non-empty params in a stable order, drops the rest and the default sort', () => {
-    const q = viewQueryFrom(params('sort=priority&q=%20bug%20&trash=1&at=2026-01-01&agent=&label=none&priority=p0,p1&foo=1'));
+    const q = viewQueryFrom(
+      params('sort=priority&q=%20bug%20&trash=1&at=2026-01-01&agent=&label=none&priority=p0,p1&foo=1'),
+    );
     expect(q).toEqual({ q: 'bug', label: 'none', priority: 'p0,p1', sort: 'priority' });
     expect(Object.keys(q)).toEqual(['q', 'priority', 'label', 'sort']);
     expect(viewQueryFrom(params('sort=position'))).toEqual({});
@@ -36,9 +44,9 @@ describe('fields param in views', () => {
   it('is stored as is and reproduced by the view URL', () => {
     const fields = 'f1:o1,o2;f2:1..5';
     const enc = new URLSearchParams({ fields }).toString();
-    expect(viewQueryFrom(params(enc + '&trash=1'))).toEqual({ fields });
+    expect(viewQueryFrom(params(`${enc}&trash=1`))).toEqual({ fields });
     const v = view('v', 'a', 'list', { fields });
-    expect(viewHref('p1', v)).toBe('/projects/p1/list?' + enc);
+    expect(viewHref('p1', v)).toBe(`/projects/p1/list?${enc}`);
     expect(sameView(v, 'list', params(enc))).toBe(true);
     expect(sameView(v, 'list', params(''))).toBe(false);
   });
@@ -46,7 +54,9 @@ describe('fields param in views', () => {
 
 describe('viewHref', () => {
   it('is the tab URL with the stored params, no view id', () => {
-    expect(viewHref('p1', view('v', 'a', 'list', { sort: 'priority', priority: 'p0' }))).toBe('/projects/p1/list?priority=p0&sort=priority');
+    expect(viewHref('p1', view('v', 'a', 'list', { sort: 'priority', priority: 'p0' }))).toBe(
+      '/projects/p1/list?priority=p0&sort=priority',
+    );
     expect(viewHref('p1', view('v', 'a', 'board', {}))).toBe('/projects/p1');
     expect(viewHref('p 1', view('v', 'a', 'board', { q: 'a b' }))).toBe('/projects/p%201?q=a+b');
   });
@@ -113,7 +123,14 @@ describe('sidebarViews', () => {
     expect(s).toEqual({
       projectId: 'p1',
       items: [
-        { id: '1', name: 'Urgent', label: 'List · Urgent', href: '/projects/p1/list?priority=p0', isDefault: true, active: true },
+        {
+          id: '1',
+          name: 'Urgent',
+          label: 'List · Urgent',
+          href: '/projects/p1/list?priority=p0',
+          isDefault: true,
+          active: true,
+        },
         { id: '2', name: 'Board', label: 'Board · Board', href: '/projects/p1', isDefault: false, active: false },
       ],
     });

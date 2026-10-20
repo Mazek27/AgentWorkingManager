@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useNoteVersions, useUpdateTask } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
 import { NoteEntriesList } from '@/components/task/NoteEntriesList';
@@ -35,7 +35,12 @@ export function NotesSection({ task, readOnly = false }: { task: TaskDetail; rea
     <div className="flex flex-wrap items-center gap-3.5">
       {notes && <MarkdownToggle />}
       <Tip content={historyOpen ? 'Hide earlier versions of the notes' : 'Show earlier versions of the notes'}>
-        <Button variant="link" aria-expanded={historyOpen} aria-controls="task-note-history" onClick={() => setHistoryOpen((v) => !v)}>
+        <Button
+          variant="link"
+          aria-expanded={historyOpen}
+          aria-controls="task-note-history"
+          onClick={() => setHistoryOpen((v) => !v)}
+        >
           {historyLabel(versions.data?.length)}
         </Button>
       </Tip>
@@ -70,7 +75,12 @@ export function NotesSection({ task, readOnly = false }: { task: TaskDetail; rea
       <div id="task-note-history">
         <NoteHistory taskId={task.id} projectId={task.projectId} currentNotes={task.notes} open={historyOpen} />
       </div>
-      <NoteEntriesList taskId={task.id} entries={task.noteEntries} total={task.noteEntriesTotal} subtasks={task.subtasks} />
+      <NoteEntriesList
+        taskId={task.id}
+        entries={task.noteEntries}
+        total={task.noteEntriesTotal}
+        subtasks={task.subtasks}
+      />
       {!readOnly && <AppendNoteRow task={task} />}
     </TaskSection>
   );

@@ -19,7 +19,9 @@ describe('Card', () => {
     );
     expect(html).toMatch(/^<section/);
     expect(html).toContain('aria-label="Notes"');
-    expect(/class="([^"]*)"/.exec(html)![1]!.split(' ')).toEqual(expect.arrayContaining(['rounded-card', 'border', 'border-line', 'bg-surface', 'p-5']));
+    expect(/class="([^"]*)"/.exec(html)![1]!.split(' ')).toEqual(
+      expect.arrayContaining(['rounded-card', 'border', 'border-line', 'bg-surface', 'p-5']),
+    );
     expect(renderToStaticMarkup(<Card>x</Card>)).toMatch(/^<div/);
   });
 });

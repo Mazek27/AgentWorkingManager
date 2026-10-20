@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
 import { TASK_FILTER_Q_MAX } from '@awm/shared';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { TASK_SEARCH_ID, type FilterChange } from '@/lib/tasks/taskFilters';
+import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/Input';
 import { Keycap } from '@/components/ui/Keycap';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { type FilterChange, TASK_SEARCH_ID } from '@/lib/tasks/taskFilters';
 import { cn } from '@/lib/utils';
 
 /**
@@ -39,27 +39,27 @@ export function SearchBox({
 
   return (
     <div className={cn('relative', className)}>
-    <Input
-      size="sm"
-      id={TASK_SEARCH_ID}
-      type="search"
-      aria-label="Search tasks"
-      placeholder={placeholder}
-      className="pr-9"
-      maxLength={TASK_FILTER_Q_MAX}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return;
-        e.preventDefault();
-        // First Esc clears the text, the next one leaves the box.
-        if (text) {
-          setText('');
-          onChange({ q: '' }, { replace: true });
-        } else e.currentTarget.blur();
-      }}
-    />
-    <Keycap className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">/</Keycap>
+      <Input
+        size="sm"
+        id={TASK_SEARCH_ID}
+        type="search"
+        aria-label="Search tasks"
+        placeholder={placeholder}
+        className="pr-9"
+        maxLength={TASK_FILTER_Q_MAX}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.preventDefault();
+          // First Esc clears the text, the next one leaves the box.
+          if (text) {
+            setText('');
+            onChange({ q: '' }, { replace: true });
+          } else e.currentTarget.blur();
+        }}
+      />
+      <Keycap className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">/</Keycap>
     </div>
   );
 }

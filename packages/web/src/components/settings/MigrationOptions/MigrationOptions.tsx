@@ -17,7 +17,13 @@ export function migrationOptions(o: ImportOptions): MigrationOptionValues {
  * "Keep original dates" (`preserveTimestamps`) and "Assign by agent name" (`mapAssignees`): the options of a migration
  * between boards, used by the import dialog and the "Import from another AWM" card.
  */
-export function MigrationOptions({ value, onChange }: { value: MigrationOptionValues; onChange: (patch: MigrationOptionValues) => void }) {
+export function MigrationOptions({
+  value,
+  onChange,
+}: {
+  value: MigrationOptionValues;
+  onChange: (patch: MigrationOptionValues) => void;
+}) {
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -39,8 +45,8 @@ export function MigrationOptions({ value, onChange }: { value: MigrationOptionVa
         </Label>
       </div>
       <p className="text-xs text-muted">
-        Original dates keep the creation and completion times of the source (Metrics and the changelog stay true). Assign by agent
-        name gives open tasks to the agent of this project with the same name as on the source.
+        Original dates keep the creation and completion times of the source (Metrics and the changelog stay true).
+        Assign by agent name gives open tasks to the agent of this project with the same name as on the source.
       </p>
     </div>
   );

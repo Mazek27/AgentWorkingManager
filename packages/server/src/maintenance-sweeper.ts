@@ -28,7 +28,10 @@ export function maintenanceIntervalMs(value: string | undefined): number {
   if (value === undefined || value.trim() === '') return DEFAULT_MAINTENANCE_HOURS * 3_600_000;
   const hours = Number(value);
   if (!Number.isFinite(hours) || hours < 0) {
-    logger('sweeper').warn(`ignoring AWM_MAINTENANCE_HOURS=${value} (not a number >= 0); using ${DEFAULT_MAINTENANCE_HOURS}`, { sweeper: 'maintenance' });
+    logger('sweeper').warn(
+      `ignoring AWM_MAINTENANCE_HOURS=${value} (not a number >= 0); using ${DEFAULT_MAINTENANCE_HOURS}`,
+      { sweeper: 'maintenance' },
+    );
     return DEFAULT_MAINTENANCE_HOURS * 3_600_000;
   }
   return Math.round(hours * 3_600_000);
@@ -45,30 +48,37 @@ export function startMaintenance(sqlite: Database.Database, opts: MaintenanceOpt
   const run = opts.run ?? ((db: Database.Database) => runMaintenance(db));
   const log =
     opts.log ??
-    ((message: string, result: MaintenanceResult) => (result.ok ? logger('sweeper').info(message, { sweeper: 'maintenance' }) : logger('sweeper').error(message, { sweeper: 'maintenance' })));
+    ((message: string, result: MaintenanceResult) =>
+      result.ok
+        ? logger('sweeper').info(message, { sweeper: 'maintenance' })
+        : logger('sweeper').error(message, { sweeper: 'maintenance' }));
   const everyMs = opts.everyMs;
   const holder = opts.holder ?? processHolderId();
-  const checkFailed = (err: unknown) => logger('sweeper').error('maintenance due check failed', { sweeper: 'maintenance', err });
+  const checkFailed = (err: unknown) =>
+    logger('sweeper').error('maintenance due check failed', { sweeper: 'maintenance', err });
   try {
     seedDue(sqlite, MAINTENANCE_DUE_NAME, holder, everyMs); // a fresh DB: first pass one interval from now
   } catch (err) {
     checkFailed(err);
   }
-  const timer = setInterval(() => {
-    try {
-      if (!claimDue(sqlite, MAINTENANCE_DUE_NAME, holder, everyMs)) return;
-    } catch (err) {
-      checkFailed(err);
-      return;
-    }
-    let result: MaintenanceResult;
-    try {
-      result = run(sqlite);
-    } catch (err) {
-      result = { ok: false, error: err instanceof Error ? err.message : String(err) };
-    }
-    log(maintenanceSummary(result), result);
-  }, Math.min(everyMs, MAINTENANCE_CHECK_MS));
+  const timer = setInterval(
+    () => {
+      try {
+        if (!claimDue(sqlite, MAINTENANCE_DUE_NAME, holder, everyMs)) return;
+      } catch (err) {
+        checkFailed(err);
+        return;
+      }
+      let result: MaintenanceResult;
+      try {
+        result = run(sqlite);
+      } catch (err) {
+        result = { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+      log(maintenanceSummary(result), result);
+    },
+    Math.min(everyMs, MAINTENANCE_CHECK_MS),
+  );
   timer.unref?.();
   return { stop: () => clearInterval(timer) };
 }

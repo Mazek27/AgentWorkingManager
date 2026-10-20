@@ -1,10 +1,18 @@
-import { describe, expect, it } from 'vitest';
 import type { AuthMe, Invite } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { InvitesSection } from './InvitesSection';
 
-const owner = { id: 'u2', name: 'Ola', role: 'member', isBootstrap: false, createdAt: '2026-10-01T00:00:00.000Z', lastSeenAt: null, deactivatedAt: null };
+const owner = {
+  id: 'u2',
+  name: 'Ola',
+  role: 'member',
+  isBootstrap: false,
+  createdAt: '2026-10-01T00:00:00.000Z',
+  lastSeenAt: null,
+  deactivatedAt: null,
+};
 const invite = {
   id: 'i1',
   role: 'viewer',
@@ -17,7 +25,8 @@ const invite = {
   usedAt: null,
   status: 'pending',
 } as Invite;
-const me = (extra: Partial<AuthMe>): AuthMe => ({ user: owner, authRequired: true, canManageUsers: false, canInvite: true, ...extra }) as AuthMe;
+const me = (extra: Partial<AuthMe>): AuthMe =>
+  ({ user: owner, authRequired: true, canManageUsers: false, canInvite: true, ...extra }) as AuthMe;
 
 describe('InvitesSection', () => {
   it('renders nothing without canInvite', () => {

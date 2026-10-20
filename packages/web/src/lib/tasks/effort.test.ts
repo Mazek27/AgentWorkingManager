@@ -1,8 +1,19 @@
-import { describe, expect, it } from 'vitest';
 import type { Effort } from '@awm/shared';
-import { absoluteTime } from '@/lib/format';
 import { formatMinutes } from '@awm/shared';
-import { avgTokensText, effortChipText, effortRanOn, effortTip, formatDuration, formatEffortTime, formatTokens, formatUsd, hasTokens, modelLabel } from './effort';
+import { describe, expect, it } from 'vitest';
+import { absoluteTime } from '@/lib/format';
+import {
+  avgTokensText,
+  effortChipText,
+  effortRanOn,
+  effortTip,
+  formatDuration,
+  formatEffortTime,
+  formatTokens,
+  formatUsd,
+  hasTokens,
+  modelLabel,
+} from './effort';
 
 const effort = (over: Partial<Effort> = {}): Effort => ({
   seconds: 754,
@@ -55,9 +66,13 @@ describe('formatTokens', () => {
 
 describe('effort labels', () => {
   it('chip: time plus input + output tokens; time only without tokens', () => {
-    expect(effortChipText(effort({ inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000 }))).toBe('12m · 34k');
+    expect(effortChipText(effort({ inputTokens: 30_000, outputTokens: 4_000, cacheReadTokens: 900_000 }))).toBe(
+      '12m · 34k',
+    );
     expect(effortChipText(effort())).toBe('12m');
-    expect(effortChipText(effort({ seconds: 2 * 3600 + 13 * 60, inputTokens: 300_000, outputTokens: 42_000 }))).toBe('2h13 · 342k');
+    expect(effortChipText(effort({ seconds: 2 * 3600 + 13 * 60, inputTokens: 300_000, outputTokens: 42_000 }))).toBe(
+      '2h13 · 342k',
+    );
     expect(hasTokens(effort({ outputTokens: 0 }))).toBe(true);
     expect(hasTokens(effort())).toBe(false);
   });
@@ -67,7 +82,9 @@ describe('effort labels', () => {
       `Time: 12m (754 s)\nTokens: 30,000 in · 4,000 out · 900,000 cache read\nMeasured ${absoluteTime('2026-10-09T11:55:00.000Z')}`,
     );
     expect(effortTip(effort({ outputTokens: 7 }))).toContain('Tokens: ? in · 7 out · ? cache read');
-    expect(effortTip(effort({ outputTokens: 7, model: 'claude-haiku-4-5' }))).toContain('cache read\nModel: claude-haiku-4-5\nMeasured');
+    expect(effortTip(effort({ outputTokens: 7, model: 'claude-haiku-4-5' }))).toContain(
+      'cache read\nModel: claude-haiku-4-5\nMeasured',
+    );
     expect(effortTip(effort())).not.toContain('Model:');
     expect(effortTip(effort())).toContain('Tokens: unknown (no transcript)');
   });

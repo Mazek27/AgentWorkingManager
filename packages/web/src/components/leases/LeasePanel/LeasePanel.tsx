@@ -1,12 +1,12 @@
 import type { LeaseAgentRef, LeaseState } from '@awm/shared';
 import { Link } from 'react-router';
 import { useForceReleaseLease, useLeases, useMe } from '@/api/queries';
+import { CardHeader } from '@/components/common/CardHeader';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { cardVariants } from '@/components/ui/Card';
-import { CardHeader } from '@/components/common/CardHeader';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useTick } from '@/hooks/useTick';
 import { taskPath } from '@/lib/nav/hrefs';
@@ -121,8 +121,9 @@ export function LeasePanel({ projectId, className }: { projectId: string; classN
         mutation={release}
         onConfirm={() => confirm.target && release.mutate(confirm.target.name, { onSuccess: confirm.close })}
       >
-        {confirm.target?.holder?.agent?.name ?? 'The holder'} holds the lease <span className="font-mono">{confirm.target?.name}</span>.
-        Releasing it now hands it to the next agent in the queue; the holder may still be working.
+        {confirm.target?.holder?.agent?.name ?? 'The holder'} holds the lease{' '}
+        <span className="font-mono">{confirm.target?.name}</span>. Releasing it now hands it to the next agent in the
+        queue; the holder may still be working.
       </ConfirmDialog>
     </>
   );

@@ -55,7 +55,10 @@ function sdShape(s, x, y) {
   if (s.kind === 'circle') return Math.hypot(x - s.c[0], y - s.c[1]) - s.r;
   const [ax, ay] = s.a;
   const [bx, by] = s.b;
-  const px = x - ax, py = y - ay, dx = bx - ax, dy = by - ay;
+  const px = x - ax,
+    py = y - ay,
+    dx = bx - ax,
+    dy = by - ay;
   const h = clamp01((px * dx + py * dy) / (dx * dx + dy * dy));
   return Math.hypot(px - dx * h, py - dy * h) - s.r;
 }

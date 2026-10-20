@@ -1,10 +1,18 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
 import { CommitsPrsSection } from './CommitsPrsSection';
 
 const pr = 'https://github.com/o/r/pull/12';
-const base = { id: 't1', projectId: 'p1', files: ['src/a.ts'], commits: ['abcdef1234567'], prs: [pr], prSources: [], prStatuses: [] };
+const base = {
+  id: 't1',
+  projectId: 'p1',
+  files: ['src/a.ts'],
+  commits: ['abcdef1234567'],
+  prs: [pr],
+  prSources: [],
+  prStatuses: [],
+};
 const task = base as unknown as TaskDetail;
 
 describe('CommitsPrsSection', () => {
@@ -25,7 +33,17 @@ describe('CommitsPrsSection', () => {
     expect(html).toContain('No linked commits or pull requests.');
   });
 
-  const meta = (o: object) => ({ sha: 'abcdef1234567', subject: 'Fix the thing', author: 'Ann', authorLogin: null, committedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), source: 'github', fetchedAt: '2026-01-01T00:00:00.000Z', error: null, ...o });
+  const meta = (o: object) => ({
+    sha: 'abcdef1234567',
+    subject: 'Fix the thing',
+    author: 'Ann',
+    authorLogin: null,
+    committedAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
+    source: 'github',
+    fetchedAt: '2026-01-01T00:00:00.000Z',
+    error: null,
+    ...o,
+  });
   const withMeta = (m: object[]) => ({ ...base, prs: [], commitMeta: m }) as unknown as TaskDetail;
 
   it('shows subject, author and time when meta exists', () => {
@@ -45,7 +63,9 @@ describe('CommitsPrsSection', () => {
   });
 
   it('finds meta by prefix and prefers authorLogin', () => {
-    const html = renderStatic(<CommitsPrsSection task={withMeta([meta({ sha: 'abcdef1', authorLogin: 'ann27', committedAt: null })])} />);
+    const html = renderStatic(
+      <CommitsPrsSection task={withMeta([meta({ sha: 'abcdef1', authorLogin: 'ann27', committedAt: null })])} />,
+    );
     expect(html).toContain('Fix the thing');
     expect(html).toContain('>ann27<');
     expect(html).not.toContain('Ann');

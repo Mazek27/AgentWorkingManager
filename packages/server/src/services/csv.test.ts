@@ -3,23 +3,41 @@ import { guardCell, joinList, parseCsv, sniffDelimiter, splitList, stringifyCsv,
 
 describe('parseCsv', () => {
   it('parses plain rows with LF, CRLF and CR', () => {
-    expect(parseCsv('a,b\n1,2')).toEqual([['a', 'b'], ['1', '2']]);
-    expect(parseCsv('a,b\r\n1,2\r\n')).toEqual([['a', 'b'], ['1', '2']]);
-    expect(parseCsv('a,b\r1,2\r')).toEqual([['a', 'b'], ['1', '2']]);
+    expect(parseCsv('a,b\n1,2')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ]);
+    expect(parseCsv('a,b\r\n1,2\r\n')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ]);
+    expect(parseCsv('a,b\r1,2\r')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ]);
   });
 
   it('handles quotes, doubled quotes and embedded newlines and delimiters', () => {
-    expect(parseCsv('a,b\n"x, ""y""","l1\nl2"\n')).toEqual([['a', 'b'], ['x, "y"', 'l1\nl2']]);
+    expect(parseCsv('a,b\n"x, ""y""","l1\nl2"\n')).toEqual([
+      ['a', 'b'],
+      ['x, "y"', 'l1\nl2'],
+    ]);
     expect(parseCsv('"a\r\nb",c')).toEqual([['a\r\nb', 'c']]);
   });
 
   it('strips a BOM and ignores blank lines', () => {
-    expect(parseCsv('﻿a,b\n\n1,2\n\n')).toEqual([['a', 'b'], ['1', '2']]);
+    expect(parseCsv('﻿a,b\n\n1,2\n\n')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ]);
   });
 
   it('keeps empty cells, quoted empty cells and ragged rows', () => {
     expect(parseCsv('a,b,c\n1,,3\n4\n"",x')).toEqual([['a', 'b', 'c'], ['1', '', '3'], ['4'], ['', 'x']]);
-    expect(parseCsv('a,b\n,')).toEqual([['a', 'b'], ['', '']]);
+    expect(parseCsv('a,b\n,')).toEqual([
+      ['a', 'b'],
+      ['', ''],
+    ]);
   });
 
   it('sniffs ; and TAB from the header line and honours an explicit delimiter', () => {
@@ -27,9 +45,18 @@ describe('parseCsv', () => {
     expect(sniffDelimiter('a\tb\tc')).toBe('\t');
     expect(sniffDelimiter('"a;b",c,d')).toBe(',');
     expect(sniffDelimiter('single')).toBe(',');
-    expect(parseCsv('a;b\n1;2')).toEqual([['a', 'b'], ['1', '2']]);
-    expect(parseCsv('a\tb\n1\t2')).toEqual([['a', 'b'], ['1', '2']]);
-    expect(parseCsv('a;b,c\n1;2,3', ',')).toEqual([['a;b', 'c'], ['1;2', '3']]);
+    expect(parseCsv('a;b\n1;2')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ]);
+    expect(parseCsv('a\tb\n1\t2')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ]);
+    expect(parseCsv('a;b,c\n1;2,3', ',')).toEqual([
+      ['a;b', 'c'],
+      ['1;2', '3'],
+    ]);
   });
 
   it('returns no rows for empty input', () => {
@@ -40,11 +67,21 @@ describe('parseCsv', () => {
 
 describe('stringifyCsv', () => {
   it('quotes only where needed and ends rows with CRLF', () => {
-    expect(stringifyCsv([['a', 'b,c', 'd"e', 'f\ng'], ['', 'x', 'y', 'z']])).toBe('a,"b,c","d""e","f\ng"\r\n,x,y,z\r\n');
+    expect(
+      stringifyCsv([
+        ['a', 'b,c', 'd"e', 'f\ng'],
+        ['', 'x', 'y', 'z'],
+      ]),
+    ).toBe('a,"b,c","d""e","f\ng"\r\n,x,y,z\r\n');
   });
 
   it('round-trips through parseCsv', () => {
-    const rows = [['t', 'd'], ['a;b', 'multi\nline "q"'], ['', ','], ['\ttab', 'x']];
+    const rows = [
+      ['t', 'd'],
+      ['a;b', 'multi\nline "q"'],
+      ['', ','],
+      ['\ttab', 'x'],
+    ];
     for (const d of [',', ';', '\t'] as const) expect(parseCsv(stringifyCsv(rows, d), d)).toEqual(rows);
   });
 });

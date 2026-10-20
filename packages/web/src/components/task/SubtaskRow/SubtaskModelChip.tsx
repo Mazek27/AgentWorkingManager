@@ -5,5 +5,7 @@ import { ModelChip } from '@/components/common/ModelChip';
 export function SubtaskModelChip({ model }: { model: SubtaskModel | null | undefined }) {
   // `!model`: list items of a server from before the model field omit it.
   if (!model) return null;
-  return <ModelChip model={model} tip={`Planned model: ${model}`} aria-label={`Model: ${model}`} className="shrink-0" />;
+  return (
+    <ModelChip model={model} tip={`Planned model: ${model}`} aria-label={`Model: ${model}`} className="shrink-0" />
+  );
 }

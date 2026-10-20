@@ -1,11 +1,11 @@
 import { Link } from 'react-router';
 import type { QuestionWithProject } from '@/api/queries';
-import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
-import { RelativeTime } from '@/components/common/RelativeTime';
 import { DashedCircleIcon, PauseIcon } from '@/components/common/BadgeIcons';
 import { LiveDot } from '@/components/common/LiveDot';
+import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { selectedRowClass } from '@/components/ui/Card';
+import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import type { AgentState } from '@/lib/agents/agents';
 import { answerMayBeMoot } from '@/lib/inbox/inbox';
 import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from '@/lib/questions/kind';
@@ -44,7 +44,10 @@ export function QuestionListRow({
       to={href}
       replace
       aria-current={selected ? 'true' : undefined}
-      className={cn('flex flex-col gap-1 border-t border-line px-5 py-3.5 last:border-b hover:bg-surface', selected && ['bg-surface', selectedRowClass])}
+      className={cn(
+        'flex flex-col gap-1 border-t border-line px-5 py-3.5 last:border-b hover:bg-surface',
+        selected && ['bg-surface', selectedRowClass],
+      )}
     >
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         {askerState && <LiveDot state={askerState} />}

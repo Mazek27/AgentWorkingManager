@@ -7,10 +7,11 @@ import { resetLogger } from './log.js';
 import { captureLogs } from './testing/log-capture.js';
 
 afterEach(() => resetLogger());
+
 import { openDb } from './db/index.js';
 import {
   DEFAULT_MAINTENANCE_HOURS,
-    MAINTENANCE_DUE_NAME,
+  MAINTENANCE_DUE_NAME,
   maintenanceIntervalMs,
   startMaintenance,
 } from './maintenance-sweeper.js';
@@ -35,7 +36,13 @@ const okResult = () => ({ ok: true, checkpoint: 'TRUNCATE' as const, vacuumed: f
 describe('startMaintenance', () => {
   it('ticks on the interval (not at start), logs a summary and stops on stop()', () => {
     vi.useFakeTimers();
-    const run = vi.fn(() => ({ ok: true, checkpoint: 'TRUNCATE' as const, vacuumed: false, freePages: 0, pageCount: 10 }));
+    const run = vi.fn(() => ({
+      ok: true,
+      checkpoint: 'TRUNCATE' as const,
+      vacuumed: false,
+      freePages: 0,
+      pageCount: 10,
+    }));
     const log = vi.fn();
     const m = startMaintenance(db, { everyMs: 1000, run, log });
     expect(run).not.toHaveBeenCalled();
@@ -64,7 +71,14 @@ describe('startMaintenance', () => {
       .mockImplementationOnce(() => {
         throw new Error('boom');
       })
-      .mockReturnValue({ ok: true, checkpoint: 'PASSIVE', busy: true, vacuumed: true, bytesBefore: 4 * 1024 * 1024, bytesAfter: 1024 * 1024 });
+      .mockReturnValue({
+        ok: true,
+        checkpoint: 'PASSIVE',
+        busy: true,
+        vacuumed: true,
+        bytesBefore: 4 * 1024 * 1024,
+        bytesAfter: 1024 * 1024,
+      });
     const log = vi.fn();
     const m = startMaintenance(db, { everyMs: 1000, run, log });
     vi.advanceTimersByTime(3000);
@@ -81,8 +95,9 @@ describe('startMaintenance', () => {
     const run = vi.fn(okResult);
     const log = vi.fn();
     const blue = startMaintenance(db, { everyMs: 24 * HOUR, run, log, holder: 'blue' }); // seeds the due time
-    const due = (db.prepare('SELECT expires_at FROM leases WHERE name = ?').get(MAINTENANCE_DUE_NAME) as { expires_at: string })
-      .expires_at;
+    const due = (
+      db.prepare('SELECT expires_at FROM leases WHERE name = ?').get(MAINTENANCE_DUE_NAME) as { expires_at: string }
+    ).expires_at;
     expect(Date.parse(due)).toBe(Date.now() + 24 * HOUR);
     // Deploys every 6 h: each new instance starts a fresh timer, but the pass still runs ~24 h after seeding.
     let current = blue;
@@ -94,7 +109,9 @@ describe('startMaintenance', () => {
     expect(run).not.toHaveBeenCalled();
     vi.advanceTimersByTime(6 * HOUR); // 24 h after seeding: due, picked up by the current instance's check
     expect(run).toHaveBeenCalledTimes(1);
-    expect(db.prepare('SELECT holder FROM leases WHERE name = ?').get(MAINTENANCE_DUE_NAME)).toEqual({ holder: 'green' });
+    expect(db.prepare('SELECT holder FROM leases WHERE name = ?').get(MAINTENANCE_DUE_NAME)).toEqual({
+      holder: 'green',
+    });
     current.stop();
   });
 
@@ -126,7 +143,12 @@ describe('startMaintenance', () => {
     const m = startMaintenance({} as Database.Database, { everyMs: 1000, run, log: () => {} });
     vi.advanceTimersByTime(1000);
     expect(run).not.toHaveBeenCalled();
-    expect(logs.records[0]).toMatchObject({ level: 'error', subsystem: 'sweeper', sweeper: 'maintenance', msg: 'maintenance due check failed' });
+    expect(logs.records[0]).toMatchObject({
+      level: 'error',
+      subsystem: 'sweeper',
+      sweeper: 'maintenance',
+      msg: 'maintenance due check failed',
+    });
     m.stop();
   });
 });

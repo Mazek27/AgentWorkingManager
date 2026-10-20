@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { HealthDetails } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { StatusPanel } from './StatusPanel';
@@ -18,7 +18,8 @@ const base: HealthDetails = {
   errors: { total: 0, bySource: { http: 0, unhandledRejection: 0, uncaughtException: 0 }, recent: [] },
 };
 
-const render = (h: HealthDetails) => renderStatic(<StatusPanel now={Date.parse('2026-10-02T00:00:00.000Z')} />, { data: [[keys.healthDetails(), h]] });
+const render = (h: HealthDetails) =>
+  renderStatic(<StatusPanel now={Date.parse('2026-10-02T00:00:00.000Z')} />, { data: [[keys.healthDetails(), h]] });
 
 describe('StatusPanel', () => {
   it('shows a healthy server', () => {
@@ -43,7 +44,16 @@ describe('StatusPanel', () => {
         total: 2,
         bySource: { http: 1, unhandledRejection: 1, uncaughtException: 0 },
         recent: [
-          { at: '2026-10-01T23:00:00.000Z', source: 'http', name: 'TypeError', message: 'boom', stack: 'TypeError: boom\n at x', requestId: 'req123', method: 'GET', path: '/api/tasks' },
+          {
+            at: '2026-10-01T23:00:00.000Z',
+            source: 'http',
+            name: 'TypeError',
+            message: 'boom',
+            stack: 'TypeError: boom\n at x',
+            requestId: 'req123',
+            method: 'GET',
+            path: '/api/tasks',
+          },
           { at: '2026-10-01T22:00:00.000Z', source: 'unhandledRejection', name: 'Error', message: 'late' },
         ],
       },
@@ -59,13 +69,20 @@ describe('StatusPanel', () => {
   });
 
   it('says why recall is not working when embeddings are off or not ready', () => {
-    expect(render({ ...base, embeddings: { enabled: false, model: 'm', ready: false, pending: 0, embedded: 0 } })).toContain('recall uses text search only');
-    expect(render({ ...base, embeddings: { enabled: true, model: 'm', ready: false, pending: 9, embedded: 0 } })).toContain('Not ready, model m, 0 embedded, 9 pending');
+    expect(
+      render({ ...base, embeddings: { enabled: false, model: 'm', ready: false, pending: 0, embedded: 0 } }),
+    ).toContain('recall uses text search only');
+    expect(
+      render({ ...base, embeddings: { enabled: true, model: 'm', ready: false, pending: 9, embedded: 0 } }),
+    ).toContain('Not ready, model m, 0 embedded, 9 pending');
     expect(render({ ...base, embeddings: null })).toContain('Not available');
   });
 
   it('warns about migrations this build does not know', () => {
-    const html = render({ ...base, db: { ...base.db, migrations: { applied: 42, latest: '0042_y', unknown: ['0041_z', '0042_y'] } } });
+    const html = render({
+      ...base,
+      db: { ...base.db, migrations: { applied: 42, latest: '0042_y', unknown: ['0041_z', '0042_y'] } },
+    });
     expect(html).toContain('Unknown migrations');
     expect(html).toContain('0041_z, 0042_y');
   });

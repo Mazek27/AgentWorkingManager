@@ -1,10 +1,10 @@
-import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { AWM_WS_PROTOCOL, type ProjectAccess, type User } from '@awm/shared';
 import { serve } from '@hono/node-server';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { AWM_WS_PROTOCOL, type ProjectAccess, type User } from '@awm/shared';
-import { createApp, type AwmApp } from '../app.js';
+import { type AwmApp, createApp } from '../app.js';
 import type { AuthConfig } from '../auth/config.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -74,7 +74,9 @@ function seed(services: Services) {
   const member = mk('Marek');
   const outsider = mk('Zofia');
   const admin = mk('Ada', 'admin');
-  const p = runAsUser({ id: owner.user.id, name: 'Olga', role: 'member' }, () => services.projects.create({ name: 'secret' }));
+  const p = runAsUser({ id: owner.user.id, name: 'Olga', role: 'member' }, () =>
+    services.projects.create({ name: 'secret' }),
+  );
   services.access.addMember(p.id, member.user.id, 'member');
   services.access.setVisibility(p.id, 'restricted');
   const open = services.projects.create({ name: 'public' });
@@ -114,7 +116,19 @@ describe('scopeOf', () => {
   });
 
   it('leaves global and list routes alone', () => {
-    for (const path of ['/api/projects', '/api/tasks', '/api/agents', '/api/agents/register', '/api/workers', '/api/workers/register', '/api/search', '/api/overview', '/api/users/u1', '/api/github/status', '/api/meta']) {
+    for (const path of [
+      '/api/projects',
+      '/api/tasks',
+      '/api/agents',
+      '/api/agents/register',
+      '/api/workers',
+      '/api/workers/register',
+      '/api/search',
+      '/api/overview',
+      '/api/users/u1',
+      '/api/github/status',
+      '/api/meta',
+    ]) {
       expect(scopeOf(path)).toBeNull();
     }
   });
@@ -159,7 +173,9 @@ describe('REST enforcement', () => {
     const key = `${services.projects.get(s.p.id)!.key}-${services.tasks.get(s.task.id)!.number}`;
     expect(await notFound(`/api/tasks/${key}`)).toBe(`Task not found: ${key}`);
     expect(await notFound(`/api/tasks/${s.task.id}`, 'PATCH', { title: 'x' })).toBe(`Task not found: ${s.task.id}`);
-    expect(await notFound(`/api/subtasks/${s.subtaskId}`, 'PATCH', { title: 'x' })).toBe(`Subtask not found: ${s.subtaskId}`);
+    expect(await notFound(`/api/subtasks/${s.subtaskId}`, 'PATCH', { title: 'x' })).toBe(
+      `Subtask not found: ${s.subtaskId}`,
+    );
     expect(await notFound(`/api/questions/${s.question.id}/answer`, 'POST', { answer: 'pg' })).toBe(
       `Question not found: ${s.question.id}`,
     );
@@ -167,8 +183,12 @@ describe('REST enforcement', () => {
     expect(await notFound(`/api/fields/${s.field.id}`, 'PATCH', { name: 'x' })).toBe(`Field not found: ${s.field.id}`);
     expect(await notFound(`/api/projects/${s.p.id}/fields`)).toBe(`Project not found: ${s.p.id}`);
     expect(await notFound(`/api/agents/${s.agent.id}/inbox`)).toBe(`Agent not found: ${s.agent.id}`);
-    expect(await notFound('/api/tasks', 'POST', { projectId: s.p.id, title: 'sneak' })).toBe(`Project not found: ${s.p.id}`);
-    expect(await notFound('/api/messages', 'POST', { projectId: s.p.id, text: 'hi' })).toBe(`Project not found: ${s.p.id}`);
+    expect(await notFound('/api/tasks', 'POST', { projectId: s.p.id, title: 'sneak' })).toBe(
+      `Project not found: ${s.p.id}`,
+    );
+    expect(await notFound('/api/messages', 'POST', { projectId: s.p.id, text: 'hi' })).toBe(
+      `Project not found: ${s.p.id}`,
+    );
     expect(await notFound(`/api/projects/${s.p.id}/access`)).toBe(`Project not found: ${s.p.id}`);
 
     // Lists leave it out.
@@ -176,7 +196,10 @@ describe('REST enforcement', () => {
     expect(projects.map((p) => p.id)).toEqual([s.open.id]);
     const agents = (await (await z('/api/agents')).json()) as { projectId: string }[];
     expect(agents.every((a) => a.projectId !== s.p.id)).toBe(true);
-    const overview = (await (await z('/api/overview')).json()) as { tasks: { projectId: string }[]; agents: { projectId: string }[] };
+    const overview = (await (await z('/api/overview')).json()) as {
+      tasks: { projectId: string }[];
+      agents: { projectId: string }[];
+    };
     expect(overview.tasks.map((t) => t.projectId)).toEqual([s.open.id]);
     expect(overview.agents.every((a) => a.projectId !== s.p.id)).toBe(true);
     const search = (await (await z('/api/search?q=task')).json()) as { results: { projectId: string }[] };
@@ -221,8 +244,12 @@ describe('REST enforcement', () => {
 
     const forbidden = await member(`/api/projects/${s.p.id}/access`, { method: 'PATCH', body: { visibility: 'open' } });
     expect(forbidden.status).toBe(403);
-    expect(((await forbidden.json()) as { error: string }).error).toBe('Forbidden: only a project owner or an admin can manage access');
-    expect((await member(`/api/projects/${s.p.id}/members/${s.outsider.user.id}`, { method: 'PUT', body: {} })).status).toBe(403);
+    expect(((await forbidden.json()) as { error: string }).error).toBe(
+      'Forbidden: only a project owner or an admin can manage access',
+    );
+    expect(
+      (await member(`/api/projects/${s.p.id}/members/${s.outsider.user.id}`, { method: 'PUT', body: {} })).status,
+    ).toBe(403);
 
     // Owner grants Zofia (default role member); she now sees the project.
     const granted = await owner(`/api/projects/${s.p.id}/members/${s.outsider.user.id}`, { method: 'PUT', body: {} });
@@ -231,13 +258,20 @@ describe('REST enforcement', () => {
     expect((await outsider(`/api/tasks/${s.task.id}`)).status).toBe(200);
 
     // Last owner: demote / remove -> 409; bad body -> 400; unknown member -> 404.
-    expect((await owner(`/api/projects/${s.p.id}/members/${s.owner.user.id}`, { method: 'PUT', body: { role: 'member' } })).status).toBe(409);
+    expect(
+      (await owner(`/api/projects/${s.p.id}/members/${s.owner.user.id}`, { method: 'PUT', body: { role: 'member' } }))
+        .status,
+    ).toBe(409);
     expect((await owner(`/api/projects/${s.p.id}/members/${s.owner.user.id}`, { method: 'DELETE' })).status).toBe(409);
     expect((await owner(`/api/projects/${s.p.id}/members/${s.admin.user.id}`, { method: 'DELETE' })).status).toBe(404);
-    expect((await owner(`/api/projects/${s.p.id}/access`, { method: 'PATCH', body: { visibility: 'secret' } })).status).toBe(400);
+    expect(
+      (await owner(`/api/projects/${s.p.id}/access`, { method: 'PATCH', body: { visibility: 'secret' } })).status,
+    ).toBe(400);
 
     // Revoke Zofia: hidden again.
-    expect((await owner(`/api/projects/${s.p.id}/members/${s.outsider.user.id}`, { method: 'DELETE' })).status).toBe(200);
+    expect((await owner(`/api/projects/${s.p.id}/members/${s.outsider.user.id}`, { method: 'DELETE' })).status).toBe(
+      200,
+    );
     expect((await outsider(`/api/tasks/${s.task.id}`)).status).toBe(404);
 
     // Open it: everyone sees it.
@@ -249,7 +283,9 @@ describe('REST enforcement', () => {
     await owner(`/api/projects/${s.p.id}/access`, { method: 'PATCH', body: { visibility: 'restricted' } });
     const mine = (await (await outsider('/api/users/memberships')).json()) as { projectId: string }[];
     expect(mine).toEqual([]);
-    const all = (await (await requester(app, s.admin.token)('/api/users/memberships')).json()) as { projectId: string }[];
+    const all = (await (await requester(app, s.admin.token)('/api/users/memberships')).json()) as {
+      projectId: string;
+    }[];
     expect(all.filter((m) => m.projectId === s.p.id)).toHaveLength(2);
   });
 
@@ -260,7 +296,9 @@ describe('REST enforcement', () => {
     const res = await z('/api/agents/register', { method: 'POST', body: { name: 'sneaky', project: 'secret' } });
     expect(res.status).toBe(403);
     expect(((await res.json()) as { error: string }).error).toContain('No access to project "secret"');
-    const created = (await (await z('/api/projects', { method: 'POST', body: { name: 'zofia-own' } })).json()) as { id: string };
+    const created = (await (await z('/api/projects', { method: 'POST', body: { name: 'zofia-own' } })).json()) as {
+      id: string;
+    };
     const access = (await (await z(`/api/projects/${created.id}/access`)).json()) as ProjectAccess;
     expect(access).toMatchObject({ myRole: 'owner', canManage: true, visibility: 'open' });
   });

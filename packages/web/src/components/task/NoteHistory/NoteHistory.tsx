@@ -1,9 +1,10 @@
-import { useId, useState } from 'react';
 import type { NoteVersion } from '@awm/shared';
+import { useId, useState } from 'react';
 import { useNoteVersions, useUpdateSubtask, useUpdateTask } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
 import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
@@ -11,7 +12,6 @@ import { useTick } from '@/hooks/useTick';
 import { absoluteTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { NoteVersionItem } from './NoteVersionItem';
-import { Button } from '@/components/ui/Button';
 
 export interface NoteHistoryProps {
   taskId: string;

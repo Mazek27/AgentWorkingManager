@@ -8,7 +8,13 @@ import { SETTINGS_SECTIONS, type SettingsSectionId } from './sections';
  * row when the content wraps below it. The active item is the blue accent row (V14 `.ni.on`); Webhooks carries a red ringed
  * "N disabled" chip while the server has disabled some (sans 12px, not mono: a mono chip would widen the 170px column).
  */
-export function SettingsNav({ active, disabledWebhooks = 0 }: { active: SettingsSectionId; disabledWebhooks?: number }) {
+export function SettingsNav({
+  active,
+  disabledWebhooks = 0,
+}: {
+  active: SettingsSectionId;
+  disabledWebhooks?: number;
+}) {
   return (
     <nav
       aria-label="Settings sections"

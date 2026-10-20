@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
+import { type ExportFormat, ExportQuery, type ExportTaskFormat, ExportTasksQuery } from '@awm/shared';
 import { z } from 'zod';
-import { ExportQuery, ExportTasksQuery, type ExportFormat, type ExportTaskFormat } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { renderChangelogMarkdown } from '../services/changelog-markdown.js';
@@ -43,7 +43,9 @@ function resolveProject(s: ExportServices, wanted: string | undefined) {
   if (wanted === undefined) {
     if (projects.length !== 1) {
       const names = projects.map((p) => p.name).join(', ');
-      throw new ExportError(projects.length === 0 ? 'No projects in the database.' : `Several projects; pass one of: ${names}`);
+      throw new ExportError(
+        projects.length === 0 ? 'No projects in the database.' : `Several projects; pass one of: ${names}`,
+      );
     }
     return projects[0]!;
   }
@@ -147,5 +149,12 @@ export async function runFullExport(opts: FullExportOptions): Promise<FullExport
     sqlite.close();
   }
   if (opts.out) await writeFile(opts.out, output, 'utf8');
-  return { output, format, projectName, tasks: counts.tasks, subtasks: counts.subtasks, ...(opts.out ? { outPath: opts.out } : {}) };
+  return {
+    output,
+    format,
+    projectName,
+    tasks: counts.tasks,
+    subtasks: counts.subtasks,
+    ...(opts.out ? { outPath: opts.out } : {}),
+  };
 }

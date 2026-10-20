@@ -1,6 +1,6 @@
+import { TIMELINE_MAX_ROWS } from '@awm/shared';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { TIMELINE_MAX_ROWS } from '@awm/shared';
 import { useTaskIndex, useTimeline } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
@@ -14,10 +14,18 @@ import { Card } from '@/components/ui/Card';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
+import {
+  type ActiveSession,
+  chartWindow,
+  DEFAULT_TIMELINE_RANGE,
+  laneKey,
+  parseTimelineRange,
+  settleOpenSessions,
+  TIMELINE_RANGES,
+} from '@/lib/activity/timeline';
 import { formatDuration } from '@/lib/format';
-import { modelTier } from '@/lib/tasks/models';
 import { projectHref } from '@/lib/nav/hrefs';
-import { DEFAULT_TIMELINE_RANGE, TIMELINE_RANGES, chartWindow, laneKey, parseTimelineRange, settleOpenSessions, type ActiveSession } from '@/lib/activity/timeline';
+import { modelTier } from '@/lib/tasks/models';
 
 /**
  * Session timeline tab (CONTRACT "Session timeline"): range control in the tab bar (`1`-`4`), description +
@@ -50,7 +58,8 @@ export function TimelinePage() {
   const activeSession = active ? activeLane?.sessions.find((s) => s.start === active.session) : undefined;
 
   const effort = activeSession?.effort;
-  const effortTokens = effort && effort.inputTokens + effort.outputTokens > 0 ? effort.inputTokens + effort.outputTokens : null;
+  const effortTokens =
+    effort && effort.inputTokens + effort.outputTokens > 0 ? effort.inputTokens + effort.outputTokens : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -65,15 +74,17 @@ export function TimelinePage() {
       </TabBarSlot>
 
       <div className="flex flex-wrap justify-between gap-3 text-[13px] text-muted">
-        <span>
-          What each agent worked on, session by session. Bars are task time, gaps are idle time.
-        </span>
-        <TimelineLegend className="ml-auto" gapTip={data && `A gap over ${formatDuration(data.gapMs)} starts a new session.`} />
+        <span>What each agent worked on, session by session. Bars are task time, gaps are idle time.</span>
+        <TimelineLegend
+          className="ml-auto"
+          gapTip={data && `A gap over ${formatDuration(data.gapMs)} starts a new session.`}
+        />
       </div>
 
       {data?.truncated && (
         <p className="rounded-ctl border border-amber-chip bg-amber-chip px-3 py-2 text-sm text-amber-text">
-          Showing the most recent {TIMELINE_MAX_ROWS.toLocaleString()} events of this range; earlier sessions are cut off.
+          Showing the most recent {TIMELINE_MAX_ROWS.toLocaleString()} events of this range; earlier sessions are cut
+          off.
         </p>
       )}
 
@@ -86,11 +97,22 @@ export function TimelinePage() {
         </EmptyState>
       )}
       {data && win && data.lanes.length === 0 && (
-        <EmptyState title="No agent activity in this range" description="Pick a longer range to see earlier sessions." />
+        <EmptyState
+          title="No agent activity in this range"
+          description="Pick a longer range to see earlier sessions."
+        />
       )}
       {data && win && data.lanes.length > 0 && (
         <Card className="overflow-hidden">
-          <TimelineChart timeline={data} win={win} projectId={projectId} titles={titles} keys={keys} active={active} onActiveChange={setActive} />
+          <TimelineChart
+            timeline={data}
+            win={win}
+            projectId={projectId}
+            titles={titles}
+            keys={keys}
+            active={active}
+            onActiveChange={setActive}
+          />
         </Card>
       )}
       {data && win && (

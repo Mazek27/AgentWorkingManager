@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
 import { renderStatic } from '@/test/renderStatic';
 import { AuthGateView } from './AuthGate';
-import { FAILED_LINK_NOTICE, STALE_LINK_NOTICE, resolveLinkFailure } from './login';
+import { FAILED_LINK_NOTICE, resolveLinkFailure, STALE_LINK_NOTICE } from './login';
 
 const ok = () => Promise.resolve({ user: null, authRequired: false, canManageUsers: true, canInvite: false });
 const unauthorized = () => Promise.reject(new ApiError(401, 'Unauthorized'));
 const noop = () => {};
 
-const view = (state: { linkPending?: boolean; needsToken?: boolean; linkError?: string | null; notice?: string | null }) =>
+const view = (state: {
+  linkPending?: boolean;
+  needsToken?: boolean;
+  linkError?: string | null;
+  notice?: string | null;
+}) =>
   renderStatic(
     <AuthGateView
       linkPending={state.linkPending ?? false}
@@ -34,7 +39,10 @@ describe('resolveLinkFailure', () => {
   });
 
   it('a stale link (401) on a board without a token opens it anonymously with a notice', async () => {
-    expect(await resolveLinkFailure(new ApiError(401, 'Invalid token'), ok)).toEqual({ kind: 'anonymous', notice: STALE_LINK_NOTICE });
+    expect(await resolveLinkFailure(new ApiError(401, 'Invalid token'), ok)).toEqual({
+      kind: 'anonymous',
+      notice: STALE_LINK_NOTICE,
+    });
   });
 
   it('a 401 on a board that requires a token shows the gate', async () => {
@@ -45,8 +53,13 @@ describe('resolveLinkFailure', () => {
   });
 
   it('another failure: anonymous when the board answers, gate when it does not', async () => {
-    expect(await resolveLinkFailure(new ApiError(500, 'boom'), ok)).toEqual({ kind: 'anonymous', notice: FAILED_LINK_NOTICE });
-    expect(await resolveLinkFailure(new ApiError(0, 'Network error'), () => Promise.reject(new ApiError(0, 'x')))).toEqual({
+    expect(await resolveLinkFailure(new ApiError(500, 'boom'), ok)).toEqual({
+      kind: 'anonymous',
+      notice: FAILED_LINK_NOTICE,
+    });
+    expect(
+      await resolveLinkFailure(new ApiError(0, 'Network error'), () => Promise.reject(new ApiError(0, 'x'))),
+    ).toEqual({
       kind: 'gate',
       error: 'Login with the link failed.',
     });

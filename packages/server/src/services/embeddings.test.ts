@@ -5,15 +5,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { searchVecDims } from '../db/vec.js';
 import { EventBus } from '../events.js';
-import { EmbedError, type EmbedConfig, type EmbeddingsClient } from './embeddings-client.js';
 import {
+  contentHash,
   EMBED_MAX_CHARS,
   EMBED_SKIP_MODEL,
-  NOISE_MESSAGE_PATTERNS,
-  contentHash,
   embedText,
   isNoiseDoc,
+  NOISE_MESSAGE_PATTERNS,
 } from './embeddings.js';
+import { type EmbedConfig, type EmbeddingsClient, EmbedError } from './embeddings-client.js';
 import { createServices, type Services } from './index.js';
 
 class FakeClient implements EmbeddingsClient {
@@ -67,7 +67,11 @@ function boot(mode: EmbedConfig['enabled'] = 'auto') {
 beforeEach(() => boot());
 afterEach(() => sqlite.close());
 
-const count = (sql: string, ...args: unknown[]) => sqlite.prepare(sql).pluck().get(...args) as number;
+const count = (sql: string, ...args: unknown[]) =>
+  sqlite
+    .prepare(sql)
+    .pluck()
+    .get(...args) as number;
 const vecCount = () => count('SELECT count(*) FROM search_vec');
 const stateOf = (docId: string) =>
   sqlite.prepare('SELECT model, content_hash AS hash FROM search_embeddings WHERE doc_id = ?').get(docId) as
@@ -86,9 +90,20 @@ async function drain(limit = 3): Promise<number> {
 
 function seed() {
   const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo' });
-  const a = svc.tasks.create({ projectId: project.id, title: 'Add hybrid search', description: 'Combine BM25 and cosine with RRF.' });
-  const b = svc.tasks.create({ projectId: project.id, title: 'Embeddings worker', description: 'Bus driven dirty queue over search_docs.' });
-  const msg = svc.messages.post({ projectId: project.id, text: 'The vec0 table is created at runtime, not by a migration.' }, { agentId: agent.id });
+  const a = svc.tasks.create({
+    projectId: project.id,
+    title: 'Add hybrid search',
+    description: 'Combine BM25 and cosine with RRF.',
+  });
+  const b = svc.tasks.create({
+    projectId: project.id,
+    title: 'Embeddings worker',
+    description: 'Bus driven dirty queue over search_docs.',
+  });
+  const msg = svc.messages.post(
+    { projectId: project.id, text: 'The vec0 table is created at runtime, not by a migration.' },
+    { agentId: agent.id },
+  );
   return { agent, project, a, b, msg };
 }
 
@@ -145,7 +160,15 @@ describe('embeddings service', () => {
   it('reports status without touching the model; runOnce does nothing before a probe sized the table', async () => {
     seed();
     const s = svc.embeddings.status();
-    expect(s).toMatchObject({ enabled: true, mode: 'auto', model: 'fake-embed', dims: 1024, ready: false, embedded: 0, lastError: null });
+    expect(s).toMatchObject({
+      enabled: true,
+      mode: 'auto',
+      model: 'fake-embed',
+      dims: 1024,
+      ready: false,
+      embedded: 0,
+      lastError: null,
+    });
     expect(s.pending).toBeGreaterThanOrEqual(3);
     expect(client.calls).toHaveLength(0);
   });
@@ -185,7 +208,9 @@ describe('embeddings service', () => {
     expect(await drain()).toBe(1);
     expect(client.embedded()).toEqual(['Add hybrid search\nReciprocal rank fusion of FTS5 and sqlite-vec.']);
     expect(stateOf(`task:${a.id}`)!.hash).not.toBe(before);
-    expect(stateOf(`task:${a.id}`)!.hash).toBe(contentHash('fake-embed', 'Add hybrid search', 'Reciprocal rank fusion of FTS5 and sqlite-vec.'));
+    expect(stateOf(`task:${a.id}`)!.hash).toBe(
+      contentHash('fake-embed', 'Add hybrid search', 'Reciprocal rank fusion of FTS5 and sqlite-vec.'),
+    );
     expect(count('SELECT count(*) FROM search_vec WHERE doc_id = ?', `task:${a.id}`)).toBe(1);
 
     // Changed by another process: no event here, the sweep finds the hash mismatch.
@@ -261,7 +286,11 @@ describe('embeddings service', () => {
     await drain();
     const embedded = vecCount();
     client.dims = 6;
-    svc.tasks.create({ projectId: svc.projects.list()[0]!.id, title: 'One more task', description: 'Triggers a run with the new model.' });
+    svc.tasks.create({
+      projectId: svc.projects.list()[0]!.id,
+      title: 'One more task',
+      description: 'Triggers a run with the new model.',
+    });
     await drain();
     expect(searchVecDims(sqlite)).toBe(6);
     expect(vecCount()).toBe(embedded + 1);
@@ -338,8 +367,12 @@ describe('embeddings service', () => {
     try {
       const leaderClient = new FakeClient();
       const followerClient = new FakeClient();
-      const leader = createServices(leaderDb.db, new EventBus(), { embeddings: { config: cfg(), client: leaderClient, statusCacheMs: 0 } });
-      const follower = createServices(followerDb.db, new EventBus(), { embeddings: { config: cfg(), client: followerClient, statusCacheMs: 0 } });
+      const leader = createServices(leaderDb.db, new EventBus(), {
+        embeddings: { config: cfg(), client: leaderClient, statusCacheMs: 0 },
+      });
+      const follower = createServices(followerDb.db, new EventBus(), {
+        embeddings: { config: cfg(), client: followerClient, statusCacheMs: 0 },
+      });
       expect(follower.embeddings.status().dims).toBe(1024);
       expect(await leader.embeddings.probe()).toBe(true); // rebuilds search_vec 4 wide
       const v = await follower.embeddings.embedQuery('hybrid search');
@@ -356,7 +389,9 @@ describe('embeddings service', () => {
     const { project, a } = seed();
     // A text field value's doc (as the custom_field_values triggers write it).
     sqlite
-      .prepare("INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body) VALUES ('field', ?, ?, ?, '', ?)")
+      .prepare(
+        "INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body) VALUES ('field', ?, ?, ?, '', ?)",
+      )
       .run(`f1:${a.id}`, project.id, a.id, 'Vector search and ranking');
     await svc.embeddings.probe();
     await drain();

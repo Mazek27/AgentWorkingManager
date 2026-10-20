@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { User } from '@awm/shared';
+import { useState } from 'react';
 import { useUpdateUser } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';

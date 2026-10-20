@@ -1,11 +1,11 @@
-import { Link } from 'react-router';
 import type { OverviewMilestone } from '@awm/shared';
+import { Link } from 'react-router';
 import { CardHeader } from '@/components/common/CardHeader';
 import { MilestoneRiskBadge } from '@/components/milestones/MilestoneRiskChip';
 import { cardVariants } from '@/components/ui/Card';
 import { Icon } from '@/components/ui/Icon';
-import { forecastSummary } from '@/lib/projects/forecast';
 import { projectTabHref } from '@/lib/nav/nav';
+import { forecastSummary } from '@/lib/projects/forecast';
 
 /** Section anchor: the "milestones at risk" stat tile links to `#milestones-at-risk`. */
 export const MILESTONES_AT_RISK_ANCHOR = 'milestones-at-risk';

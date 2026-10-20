@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { FormField } from '@/components/common/FormField';
 import { Button } from '@/components/ui/Button';
@@ -22,7 +22,13 @@ export function TokenForm({ initialError, onAuthorized }: { initialError: string
       setToken('');
       onAuthorized();
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? 'Wrong token.' : err instanceof Error ? err.message : 'Login failed.');
+      setError(
+        err instanceof ApiError && err.status === 401
+          ? 'Wrong token.'
+          : err instanceof Error
+            ? err.message
+            : 'Login failed.',
+      );
     } finally {
       setBusy(false);
     }

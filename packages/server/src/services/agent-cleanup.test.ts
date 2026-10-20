@@ -1,5 +1,5 @@
+import { DEFAULT_AGENT_CLEANUP, type ServerEvent, UpdateProjectInput } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_AGENT_CLEANUP, UpdateProjectInput, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
@@ -27,11 +27,14 @@ const MIN = 60_000;
 const register = (name: string, project = 'demo') => svc.agents.register({ name, project });
 /** Moves an agent's lastSeenAt `minutesAgo` into the past. */
 const lastSeen = (agentId: string, minutesAgo: number) =>
-  sqlite.prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?').run(new Date(Date.now() - minutesAgo * MIN).toISOString(), agentId);
+  sqlite
+    .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+    .run(new Date(Date.now() - minutesAgo * MIN).toISOString(), agentId);
 const enable = (projectId: string, patch: Partial<typeof DEFAULT_AGENT_CLEANUP> = {}) =>
   svc.projects.update(projectId, { agentCleanup: { enabled: true, ...patch } });
 const types = (projectId: string) => svc.activity.listForProject(projectId, 100).map((a) => a.type);
-const latest = (projectId: string, type: string) => svc.activity.listForProject(projectId, 100).find((a) => a.type === type);
+const latest = (projectId: string, type: string) =>
+  svc.activity.listForProject(projectId, 100).find((a) => a.type === type);
 
 describe('agentCleanup setting', () => {
   it('defaults to off / 30 min / on task done; a partial update merges and records project.updated once', () => {
@@ -54,7 +57,9 @@ describe('agentCleanup setting', () => {
     expect(UpdateProjectInput.safeParse({ agentCleanup: { idleMinutes: 0 } }).success).toBe(false);
     expect(UpdateProjectInput.safeParse({ agentCleanup: { idleMinutes: 10_081 } }).success).toBe(false);
     expect(UpdateProjectInput.safeParse({ agentCleanup: { idleMinutes: 1.5 } }).success).toBe(false);
-    expect(UpdateProjectInput.safeParse({ agentCleanup: { idleMinutes: 10_080, onTaskDone: false } }).success).toBe(true);
+    expect(UpdateProjectInput.safeParse({ agentCleanup: { idleMinutes: 10_080, onTaskDone: false } }).success).toBe(
+      true,
+    );
     expect(UpdateProjectInput.safeParse({ agentCleanup: { enabled: 'yes' } }).success).toBe(false);
   });
 });
@@ -118,7 +123,12 @@ describe('removed agents in lists', () => {
 
     expect(svc.agents.list(a.projectId).map((x) => x.id)).toEqual([b.id]);
     expect(svc.agents.list().map((x) => x.id)).toEqual([b.id]);
-    expect(svc.agents.list(a.projectId, { includeRemoved: true }).map((x) => x.id).sort()).toEqual([a.id, b.id].sort());
+    expect(
+      svc.agents
+        .list(a.projectId, { includeRemoved: true })
+        .map((x) => x.id)
+        .sort(),
+    ).toEqual([a.id, b.id].sort());
     expect(svc.agents.list(undefined, { includeRemoved: true })).toHaveLength(2);
     expect(svc.overview.get().agents.map((x) => x.id)).toEqual([b.id]);
 
@@ -311,7 +321,10 @@ describe('removal when the task is done (onTaskDone)', () => {
     const next = svc.tasks.create({ projectId: project.id, title: 'next' });
     svc.tasks.claim(next.id, agent.id);
     expect(svc.agents.get(agent.id)?.removedAt).toBeNull();
-    expect(latest(project.id, 'agent.restored')?.payload).toMatchObject({ name: 'alice', removedSince: after.removedAt });
+    expect(latest(project.id, 'agent.restored')?.payload).toMatchObject({
+      name: 'alice',
+      removedSince: after.removedAt,
+    });
   });
 
   it('also when the UI (no actor) marks it done, and through move()', () => {

@@ -14,7 +14,9 @@ test('palette finds a task, sets its status from the actions and opens it', asyn
 
   await input.press('ArrowRight');
   await page.getByRole('option', { name: 'Status: In progress' }).click();
-  await expect.poll(async () => (await server.api<{ status: string }>(`/api/tasks/${task.id}`)).status).toBe('in_progress');
+  await expect
+    .poll(async () => (await server.api<{ status: string }>(`/api/tasks/${task.id}`)).status)
+    .toBe('in_progress');
 
   await page.getByRole('option', { name: 'Open task' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/tasks/${task.id}`));

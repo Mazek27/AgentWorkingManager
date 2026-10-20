@@ -1,4 +1,13 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -59,10 +68,17 @@ function projectNames(path: string): string[] {
 /** A backup-like DB at the given migration subset (no services: the schema may be old). */
 function oldDb(path: string, maxIdExclusive: string, projectName = 'Old'): void {
   const sqlite = new Database(path);
-  runMigrations(sqlite, MIGRATIONS.filter((m) => m.id < maxIdExclusive));
+  runMigrations(
+    sqlite,
+    MIGRATIONS.filter((m) => m.id < maxIdExclusive),
+  );
   const ts = '2026-01-01T00:00:00.000Z';
-  sqlite.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run('p1', projectName, ts, ts);
-  sqlite.prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run('t1', 'p1', 'T', ts, ts);
+  sqlite
+    .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+    .run('p1', projectName, ts, ts);
+  sqlite
+    .prepare('INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .run('t1', 'p1', 'T', ts, ts);
   sqlite.close();
 }
 
@@ -126,7 +142,9 @@ describe('backupDb', () => {
     const { sqlite } = seedOpen(dbPath, 'Big', 0);
     const projectId = sqlite.prepare('SELECT id FROM projects').pluck().get() as string;
     const ts = '2026-01-01T00:00:00.000Z';
-    const insert = sqlite.prepare('INSERT INTO tasks (id, project_id, title, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+    const insert = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
     const big = 'x'.repeat(2000);
     sqlite.transaction(() => {
       for (let i = 0; i < 3000; i++) insert.run(`b${i}`, projectId, `t${i}`, big, ts, ts); // > 1000 pages: several steps
@@ -195,7 +213,11 @@ describe('inspectBackup', () => {
     const info = inspectBackup(file);
     expect(info.projects).toBe(1);
     expect(info.tasks).toBe(1);
-    expect(info.pendingMigrations).toEqual(MIGRATIONS.map((m) => m.id).filter((id) => id >= '0010').sort());
+    expect(info.pendingMigrations).toEqual(
+      MIGRATIONS.map((m) => m.id)
+        .filter((id) => id >= '0010')
+        .sort(),
+    );
   });
 });
 
@@ -215,7 +237,11 @@ describe('restoreDb', () => {
     await backupDb(b, backup);
     b.close();
 
-    const r = await restoreDb(backup, dbPath, { probe: noServer, backupDir: join(dir, 'safety'), now: new Date(2026, 0, 2, 3, 4, 5) });
+    const r = await restoreDb(backup, dbPath, {
+      probe: noServer,
+      backupDir: join(dir, 'safety'),
+      now: new Date(2026, 0, 2, 3, 4, 5),
+    });
     expect(r).toMatchObject({ projects: 1, tasks: 3, pendingMigrations: [] });
     expect(r.safetyCopy).toBe(join(dir, 'safety', 'awm-pre-import-20260102-030405.db'));
     expect(projectNames(r.safetyCopy!)).toEqual(['OldLive', 'OnlyInWal']);
@@ -230,7 +256,11 @@ describe('restoreDb', () => {
     sqlite.close();
 
     // A second import in the same second gets its own safety copy name.
-    const r2 = await restoreDb(backup, dbPath, { probe: noServer, backupDir: join(dir, 'safety'), now: new Date(2026, 0, 2, 3, 4, 5) });
+    const r2 = await restoreDb(backup, dbPath, {
+      probe: noServer,
+      backupDir: join(dir, 'safety'),
+      now: new Date(2026, 0, 2, 3, 4, 5),
+    });
     expect(r2.safetyCopy).toBe(join(dir, 'safety', 'awm-pre-import-20260102-030405-2.db'));
   });
 
@@ -245,7 +275,11 @@ describe('restoreDb', () => {
     expect(projectNames(r.safetyCopy!)).toEqual(['Current']);
     const { sqlite, db } = openDb(dbPath);
     expect(runMigrations(sqlite)).toEqual([]);
-    expect(createServices(db, new EventBus()).projects.list().map((p) => p.name)).toEqual(['Ancient']);
+    expect(
+      createServices(db, new EventBus())
+        .projects.list()
+        .map((p) => p.name),
+    ).toEqual(['Ancient']);
     sqlite.close();
   });
 
@@ -254,7 +288,9 @@ describe('restoreDb', () => {
     const backup = join(dir, 'old.db');
     oldDb(backup, '0005');
     const migrations = [...MIGRATIONS, { id: '9999_broken', sql: 'ALTER TABLE nope ADD COLUMN x TEXT' }];
-    await expect(restoreDb(backup, dbPath, { probe: noServer, migrations })).rejects.toThrow(/Migrating the backup failed/);
+    await expect(restoreDb(backup, dbPath, { probe: noServer, migrations })).rejects.toThrow(
+      /Migrating the backup failed/,
+    );
     expect(projectNames(dbPath)).toEqual(['Current']);
     expect(readdirSync(dir).filter((f) => f.includes('.import-'))).toEqual([]);
     expect(existsSync(join(dir, 'backups'))).toBe(false); // failed before the safety copy
@@ -265,9 +301,9 @@ describe('restoreDb', () => {
     const backup = join(dir, 'b.db');
     oldDb(backup, '9999', 'New');
     writeFileSync(join(dir, 'afile'), 'x');
-    await expect(
-      restoreDb(backup, dbPath, { probe: noServer, backupDir: join(dir, 'afile', 'sub') }),
-    ).rejects.toThrow(/safety copy.*nothing was changed/);
+    await expect(restoreDb(backup, dbPath, { probe: noServer, backupDir: join(dir, 'afile', 'sub') })).rejects.toThrow(
+      /safety copy.*nothing was changed/,
+    );
     expect(projectNames(dbPath)).toEqual(['Current']);
     expect(readdirSync(dir).filter((f) => f.includes('.import-'))).toEqual([]);
   });
@@ -303,7 +339,9 @@ describe('restoreDb', () => {
       seed(dbPath, 'Current', 1);
       const backup = join(dir, 'b.db');
       oldDb(backup, '9999', 'New');
-      await expect(restoreDb(backup, dbPath, { port })).rejects.toThrow(new RegExp(`server is running on port ${port}`));
+      await expect(restoreDb(backup, dbPath, { port })).rejects.toThrow(
+        new RegExp(`server is running on port ${port}`),
+      );
       expect(projectNames(dbPath)).toEqual(['Current']);
     });
   });
@@ -333,7 +371,9 @@ describe('runMaintenance', () => {
 
     const projectId = sqlite.prepare('SELECT id FROM projects').pluck().get() as string;
     const ts = '2026-01-01T00:00:00.000Z';
-    const insert = sqlite.prepare('INSERT INTO tasks (id, project_id, title, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+    const insert = sqlite.prepare(
+      'INSERT INTO tasks (id, project_id, title, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    );
     sqlite.transaction(() => {
       for (let i = 0; i < 1500; i++) insert.run(`b${i}`, projectId, `t${i}`, 'x'.repeat(2000), ts, ts);
     })();
@@ -389,6 +429,8 @@ describe('shouldVacuum', () => {
     // exactly at both thresholds
     expect(shouldVacuum({ freePages: 256, pageCount: 1280, pageSize: page })).toBe(true);
     expect(shouldVacuum({ freePages: 0, pageCount: 0, pageSize: page })).toBe(false);
-    expect(shouldVacuum({ freePages: 10, pageCount: 20, pageSize: page }, { minFreeRatio: 0.1, minFreeBytes: 1 })).toBe(true);
+    expect(shouldVacuum({ freePages: 10, pageCount: 20, pageSize: page }, { minFreeRatio: 0.1, minFreeBytes: 1 })).toBe(
+      true,
+    );
   });
 });

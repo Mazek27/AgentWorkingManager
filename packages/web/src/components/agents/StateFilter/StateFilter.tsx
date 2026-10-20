@@ -1,5 +1,5 @@
-import { AGENT_FILTERS, type AgentFilter } from '@/lib/agents/agents';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { AGENT_FILTERS, type AgentFilter } from '@/lib/agents/agents';
 
 /** The Agents page segmented filter: `All · 5 / Live / Idle / Stale / Paused` (the count only on All). */
 export function StateFilter({

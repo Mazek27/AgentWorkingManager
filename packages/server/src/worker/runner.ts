@@ -11,11 +11,12 @@
  * 5. Finish: one PATCH with outcome + error + prUrl + escalated (a finished run is immutable), a task note, release
  *    (unless in_review), escalation after the last attempt (task blocked, worktree kept), else the worktree removed.
  */
-import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
+
+import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { ChildProcess } from 'node:child_process';
 import {
   type AgentControl,
   agentCredentialOf,
@@ -207,14 +208,22 @@ class Attempt {
     if (opts.setup) {
       const res = await this.runSetup(opts.setup);
       if (res.code !== 0) {
-        return this.finish('failed', `setup "${opts.setup}" failed${res.code === null ? '' : ` (exit ${res.code})`}: ${tail(res.stderr || res.stdout) || 'no output'}`);
+        return this.finish(
+          'failed',
+          `setup "${opts.setup}" failed${res.code === null ? '' : ` (exit ${res.code})`}: ${tail(res.stderr || res.stdout) || 'no output'}`,
+        );
       }
     }
     if (this.ctx.signal.aborted) return this.finish('interrupted', null);
 
     // 3. The session.
     const previousError = this.attempt > 1 ? await this.previousError() : null;
-    const prompt = buildPrompt({ task: this.task, attempt: this.attempt, maxAttempts: opts.maxAttempts, previousError });
+    const prompt = buildPrompt({
+      task: this.task,
+      attempt: this.attempt,
+      maxAttempts: opts.maxAttempts,
+      previousError,
+    });
     const system = buildSystemPrompt({
       orchestrator: loadOrchestratorBody(opts, this.deps),
       taskId: this.task.id,
@@ -249,7 +258,9 @@ class Attempt {
       if (handedOff) {
         this.prUrl ??= current.prs[0] ?? null;
         if (opts.pr === 'none') {
-          const pushed = await this.deps.git.remoteHasBranch(opts.sandbox === 'docker' ? opts.root : this.wt, this.branch).catch(() => false);
+          const pushed = await this.deps.git
+            .remoteHasBranch(opts.sandbox === 'docker' ? opts.root : this.wt, this.branch)
+            .catch(() => false);
           if (pushed) return this.finish('in_review', null);
           incomplete = `the task is ${current.status} but origin has no branch ${this.branch}`;
         } else if (this.prUrl) {
@@ -266,7 +277,10 @@ class Attempt {
       const limit = this.usageLimit(end);
       if (limit) return this.finish('usage_limit', limit.error, { sleepUntil: limit.until });
       if (current.openQuestions > 0 && !handedOff) {
-        const waited = await this.waitUntil('waiting', async (ctl) => !ctl?.paused && (await this.api.getTask(this.task.id)).openQuestions === 0);
+        const waited = await this.waitUntil(
+          'waiting',
+          async (ctl) => !ctl?.paused && (await this.api.getTask(this.task.id)).openQuestions === 0,
+        );
         if (waited !== 'ok') return this.finish(waited, null);
         next = { prompt: RESUME_ANSWERED, resume: true };
         continue;
@@ -318,7 +332,11 @@ class Attempt {
   private async runSetup(setup: string): Promise<ExecResult> {
     const { opts } = this.ctx;
     if (opts.sandbox !== 'docker') {
-      return this.deps.exec('sh', ['-c', setup], { cwd: this.wt, env: this.deps.env, timeoutMs: this.config.setupTimeoutMs });
+      return this.deps.exec('sh', ['-c', setup], {
+        cwd: this.wt,
+        env: this.deps.env,
+        timeoutMs: this.config.setupTimeoutMs,
+      });
     }
     const cmd = buildDockerRun({
       opts,
@@ -334,7 +352,11 @@ class Attempt {
       kind: 'setup',
     });
     try {
-      return await this.deps.exec(opts.dockerBin, cmd.args, { cwd: this.wt, env: cmd.env, timeoutMs: this.config.setupTimeoutMs });
+      return await this.deps.exec(opts.dockerBin, cmd.args, {
+        cwd: this.wt,
+        env: cmd.env,
+        timeoutMs: this.config.setupTimeoutMs,
+      });
     } finally {
       await removeContainer(this.deps.exec, opts.dockerBin, cmd.name, this.deps.env);
     }
@@ -361,9 +383,12 @@ class Attempt {
     if (end.error) return end.error;
     const r = end.result;
     if (r?.isError) return clip(`claude ${r.subtype ?? 'error'}: ${r.text || tail(end.stderr) || 'no output'}`);
-    if (end.code !== 0 && end.code !== null) return clip(`claude exited with code ${end.code}: ${tail(end.stderr) || r?.text || 'no output'}`);
+    if (end.code !== 0 && end.code !== null)
+      return clip(`claude exited with code ${end.code}: ${tail(end.stderr) || r?.text || 'no output'}`);
     if (!r) return clip(`claude exited without a result${end.stderr ? `: ${tail(end.stderr)}` : ''}`);
-    return clip(`the session ended without setting the task in_review${r.text ? `: ${r.text.trim().slice(0, 500)}` : ''}`);
+    return clip(
+      `the session ended without setting the task in_review${r.text ? `: ${r.text.trim().slice(0, 500)}` : ''}`,
+    );
   }
 
   private usageLimit(end: SessionEnd): { error: string; until: Date } | null {
@@ -379,7 +404,10 @@ class Attempt {
    * Phase `waiting` / `paused` with the clocks stopped: polls until `done(control)` holds. A stop request or a
    * shutdown signal ends the wait.
    */
-  private async waitUntil(phase: 'waiting' | 'paused', done: (ctl: AgentControl | null) => Promise<boolean>): Promise<'ok' | 'stopped' | 'interrupted'> {
+  private async waitUntil(
+    phase: 'waiting' | 'paused',
+    done: (ctl: AgentControl | null) => Promise<boolean>,
+  ): Promise<'ok' | 'stopped' | 'interrupted'> {
     await this.setPhase(phase);
     this.log(phase === 'waiting' ? 'waiting for an answer on the board' : 'paused from the board');
     const pollMs = this.config.waitPollMs ?? this.ctx.opts.pollSec * 1000;
@@ -420,7 +448,8 @@ class Attempt {
         break;
       case 'phase':
         if (ev.prUrl) this.prUrl = ev.prUrl;
-        if (this.phase !== 'paused' && this.phase !== 'waiting') void this.setPhase(ev.phase, ev.prUrl ? { prUrl: ev.prUrl } : {});
+        if (this.phase !== 'paused' && this.phase !== 'waiting')
+          void this.setPhase(ev.phase, ev.prUrl ? { prUrl: ev.prUrl } : {});
         else if (ev.prUrl) void this.patchRun({ prUrl: ev.prUrl }, 'prUrl');
         break;
       case 'gatesRejected':
@@ -443,11 +472,18 @@ class Attempt {
     const docker = opts.sandbox === 'docker';
     // In the container the plugin sits at the same absolute path; resolve the installed one now so it can be mounted.
     const pluginDir = docker ? (resolvePluginDir(opts, deps) ?? undefined) : opts.pluginDir;
-    const args = claudeArgs(docker ? { ...opts, pluginDir } : opts, { prompt, system, sessionId: this.sessionId, resume });
+    const args = claudeArgs(docker ? { ...opts, pluginDir } : opts, {
+      prompt,
+      system,
+      sessionId: this.sessionId,
+      resume,
+    });
     const env: Record<string, string | undefined> = {
       ...deps.env,
       // The compound credential `<agentId>.<secret>` (CONTRACT "Agent credentials"): the session passes it as its agentId.
-      AWM_AGENT_ID: this.slot.agentSecret ? agentCredentialOf(this.slot.agentId, this.slot.agentSecret) : this.slot.agentId,
+      AWM_AGENT_ID: this.slot.agentSecret
+        ? agentCredentialOf(this.slot.agentId, this.slot.agentSecret)
+        : this.slot.agentId,
       ...(this.slot.agentSecret ? { AWM_AGENT_SECRET: this.slot.agentSecret } : {}),
       AWM_PROJECT_ID: this.slot.projectId,
       AWM_AGENT_NAME: this.slot.agentName,
@@ -488,7 +524,9 @@ class Attempt {
       spawnEnv = built.env;
       container = built.name;
     }
-    this.log(`${resume ? 'resuming' : 'starting'} claude session ${this.sessionId}${resume ? `: ${prompt.slice(0, 80)}` : ''}`);
+    this.log(
+      `${resume ? 'resuming' : 'starting'} claude session ${this.sessionId}${resume ? `: ${prompt.slice(0, 80)}` : ''}`,
+    );
 
     const ended = new Promise<SessionEnd>((resolve) => {
       const tracker = new StreamTracker();
@@ -644,7 +682,8 @@ class Attempt {
     const parts = [`Worker ${this.slot.agentName} attempt ${this.attempt}/${opts.maxAttempts}: **${outcome}**.`];
     if (this.prUrl) parts.push(`PR: ${this.prUrl}`);
     if (error) parts.push(`Error: ${clip(error, 500)}`);
-    if (this.sawCost || this.turns) parts.push(`Cost: ${this.sawCost ? `$${this.costUsd.toFixed(2)}` : 'n/a'}, turns: ${this.turns}.`);
+    if (this.sawCost || this.turns)
+      parts.push(`Cost: ${this.sawCost ? `$${this.costUsd.toFixed(2)}` : 'n/a'}, turns: ${this.turns}.`);
     if (this.sessionId) parts.push(`Log: \`${this.logPath}\``);
     await this.note(parts.join('\n'));
 
@@ -705,7 +744,9 @@ class Attempt {
     }
     let runs: WorkerRun[] = [];
     try {
-      runs = (await this.api.runsOf(this.task.id)).filter((r) => r.outcome && isCounted(r.outcome)).slice(0, this.attempt);
+      runs = (await this.api.runsOf(this.task.id))
+        .filter((r) => r.outcome && isCounted(r.outcome))
+        .slice(0, this.attempt);
     } catch (err) {
       this.log(`cannot read the runs: ${errText(err)}`);
     }

@@ -1,10 +1,10 @@
-import { LABEL_COLORS, MAX_FIELD_OPTIONS } from '@awm/shared';
 import type { LabelColor } from '@awm/shared';
-import { countLabel } from '@/lib/format';
+import { LABEL_COLORS, MAX_FIELD_OPTIONS } from '@awm/shared';
 import { LabelColorPicker } from '@/components/labels/LabelColorPicker';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Tip } from '@/components/ui/Tooltip';
+import { countLabel } from '@/lib/format';
 
 /** One option row being edited; `id` is set for an existing option (kept on save), `key` is the React key. */
 export interface OptionDraft {
@@ -53,14 +53,23 @@ export function FieldOptionsEditor({ options, onChange, optionCounts, makeDraft 
                 className="min-w-0 flex-1"
                 onChange={(e) => patch(i, { name: e.target.value })}
               />
-              <LabelColorPicker aria-label={`Option ${i + 1} colour`} value={o.color} onValueChange={(color) => patch(i, { color })} />
+              <LabelColorPicker
+                aria-label={`Option ${i + 1} colour`}
+                value={o.color}
+                onValueChange={(color) => patch(i, { color })}
+              />
               <Tip content="Move up">
                 <Button size="xs" aria-label={`Move option ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}>
                   Up
                 </Button>
               </Tip>
               <Tip content="Move down">
-                <Button size="xs" aria-label={`Move option ${i + 1} down`} disabled={i === options.length - 1} onClick={() => move(i, 1)}>
+                <Button
+                  size="xs"
+                  aria-label={`Move option ${i + 1} down`}
+                  disabled={i === options.length - 1}
+                  onClick={() => move(i, 1)}
+                >
                   Down
                 </Button>
               </Tip>
@@ -82,7 +91,11 @@ export function FieldOptionsEditor({ options, onChange, optionCounts, makeDraft 
           </div>
         );
       })}
-      <Button size="xs" disabled={options.length >= MAX_FIELD_OPTIONS} onClick={() => onChange([...options, makeDraft(nextOptionColor(options))])}>
+      <Button
+        size="xs"
+        disabled={options.length >= MAX_FIELD_OPTIONS}
+        onClick={() => onChange([...options, makeDraft(nextOptionColor(options))])}
+      >
         Add option
       </Button>
     </div>

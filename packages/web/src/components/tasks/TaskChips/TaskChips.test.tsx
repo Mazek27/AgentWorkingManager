@@ -1,10 +1,10 @@
+import { type Agent, addDays, type TaskRef } from '@awm/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { addDays, type Agent, type TaskRef } from '@awm/shared';
-import { localToday } from '@/lib/tasks/dueDate';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
+import { localToday } from '@/lib/tasks/dueDate';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
-import { TaskChips, type ChipTask } from './TaskChips';
+import { type ChipTask, TaskChips } from './TaskChips';
 import { waitingOn } from './waitingOn';
 
 const NOW = Date.now();
@@ -100,7 +100,13 @@ describe('TaskChips', () => {
     expect(two).not.toContain('more labels');
     const five = render(
       task({
-        labels: [label('a', 'api', 'blue'), label('b', 'bug', 'red'), label('c', 'cli', 'teal'), label('d', 'docs', 'pink'), label('e', 'ui', 'lime')],
+        labels: [
+          label('a', 'api', 'blue'),
+          label('b', 'bug', 'red'),
+          label('c', 'cli', 'teal'),
+          label('d', 'docs', 'pink'),
+          label('e', 'ui', 'lime'),
+        ],
       }),
     );
     expect(five.match(/aria-label="Label: /g)).toHaveLength(3);
@@ -135,7 +141,9 @@ describe('TaskChips', () => {
     expect(rollup.indexOf('Pull requests: open')).toBeLessThan(rollup.indexOf('2 linked PRs'));
     expect(one).toMatch(/<span class="[^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*aria-label="1 linked PR"/);
     // an older server without the rollup fields
-    expect(render(task({ prCount: 1, prState: undefined, prChecks: undefined } as unknown as Partial<ChipTask>))).not.toContain('Pull requests:');
+    expect(
+      render(task({ prCount: 1, prState: undefined, prChecks: undefined } as unknown as Partial<ChipTask>)),
+    ).not.toContain('Pull requests:');
   });
 
   it('shows a notes icon only when the task has notes', () => {
@@ -150,11 +158,15 @@ describe('TaskChips', () => {
     const idle = task({ status: 'in_progress', assignedAgent: agent(40 * 60_000) });
     expect(render(idle, { idleHint: true })).toContain('agent idle');
     expect(render(idle)).not.toContain('agent idle');
-    expect(render(task({ status: 'in_progress', assignedAgent: agent(1_000) }), { idleHint: true })).not.toContain('agent idle');
-    expect(render(task({ status: 'in_progress', assignedAgent: agent(40 * 60_000, iso(0)) }), { idleHint: true })).not.toContain(
+    expect(render(task({ status: 'in_progress', assignedAgent: agent(1_000) }), { idleHint: true })).not.toContain(
       'agent idle',
     );
-    expect(render(task({ status: 'todo', assignedAgent: agent(40 * 60_000) }), { idleHint: true })).not.toContain('agent idle');
+    expect(
+      render(task({ status: 'in_progress', assignedAgent: agent(40 * 60_000, iso(0)) }), { idleHint: true }),
+    ).not.toContain('agent idle');
+    expect(render(task({ status: 'todo', assignedAgent: agent(40 * 60_000) }), { idleHint: true })).not.toContain(
+      'agent idle',
+    );
   });
 
   it('shows "waiting on N: <titles>" for a not-ready task, naming the open prerequisites from the index', () => {
@@ -233,9 +245,9 @@ describe('TaskChips', () => {
     expect(
       render(task({ status: 'done', subtaskCounts: { total: 3, todo: 1, in_progress: 0, blocked: 0, done: 2 } })),
     ).toContain('open subtasks');
-    expect(render(task({ status: 'done', subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 } }))).toBe(
-      '',
-    );
+    expect(
+      render(task({ status: 'done', subtaskCounts: { total: 2, todo: 0, in_progress: 0, blocked: 0, done: 2 } })),
+    ).toBe('');
   });
 
   it('flags a done task without a handoff summary only', () => {
@@ -355,7 +367,11 @@ describe('TaskChips row order', () => {
     const order = positions(html, ['Pull requests: open', 'gates 1 failed', 'review ok', 'est M']);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     // Both chips are State: tint + 600 + a leading dot in the result colour, no mono ring.
-    const chip = (label: string) => html.slice(html.lastIndexOf('<span class=', html.lastIndexOf('<span aria-hidden', html.indexOf(label))), html.indexOf(label));
+    const chip = (label: string) =>
+      html.slice(
+        html.lastIndexOf('<span class=', html.lastIndexOf('<span aria-hidden', html.indexOf(label))),
+        html.indexOf(label),
+      );
     for (const [label, dot] of [
       ['gates 1 failed', 'bg-red'],
       ['review ok', 'bg-green'],
@@ -410,10 +426,18 @@ describe('TaskChips row order', () => {
   it('styles the inline Data chips as mono rings and the Meta chips as plain neutral tints', () => {
     const index = new Map<string, TaskRef>([['e1', { id: 'e1', title: 'Parent epic', status: 'in_progress' }]]);
     const html = render(
-      task({ blockedBy: ['x'], isReady: false, parentId: 'e1', childCounts: { total: 2, done: 0 }, archivedAt: iso(1_000) }),
+      task({
+        blockedBy: ['x'],
+        isReady: false,
+        parentId: 'e1',
+        childCounts: { total: 2, done: 0 },
+        archivedAt: iso(1_000),
+      }),
       { taskIndex: index },
     );
-    expect(html).toMatch(/<span class="[^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*><span class="min-w-0 truncate">waiting on 1: #x</);
+    expect(html).toMatch(
+      /<span class="[^"]*font-mono[^"]*shadow-\[inset[^"]*"[^>]*><span class="min-w-0 truncate">waiting on 1: #x</,
+    );
     for (const text of ['Epic 0/2', '↑ Parent epic', 'archived']) {
       const chip = html.match(new RegExp(`<span class="([^"]*)"[^>]*>${text}<`));
       expect(chip, text).not.toBeNull();

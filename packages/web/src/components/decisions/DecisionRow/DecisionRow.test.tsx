@@ -10,7 +10,11 @@ describe('DecisionRow', () => {
   it('offers Accept / Reject on a proposal and links its task', () => {
     const html = renderStatic(
       <ul>
-        <DecisionRow decision={dec(2, 'proposed', { taskId: 't1', taskTitle: 'Pick a DB', agentName: 'alice' })} now={NOW} actions={noop} />
+        <DecisionRow
+          decision={dec(2, 'proposed', { taskId: 't1', taskTitle: 'Pick a DB', agentName: 'alice' })}
+          now={NOW}
+          actions={noop}
+        />
       </ul>,
     );
     expect(html).toContain('id="adr-2"');
@@ -38,7 +42,11 @@ describe('DecisionRow', () => {
   });
 
   it('offers Supersede on an accepted decision, hides the task on its own page and every action read-only', () => {
-    const accepted = dec(3, 'accepted', { taskId: 't1', taskTitle: 'Pick a DB', decidedAt: '2026-10-09T11:30:00.000Z' });
+    const accepted = dec(3, 'accepted', {
+      taskId: 't1',
+      taskTitle: 'Pick a DB',
+      decidedAt: '2026-10-09T11:30:00.000Z',
+    });
     const html = renderStatic(
       <ul>
         <DecisionRow decision={accepted} now={NOW} showTask={false} actions={noop} />
@@ -106,7 +114,11 @@ describe('DecisionRow chips', () => {
   it('shows the vote chip, the vote needed alert and For / Against toggles on a proposal', () => {
     const html = renderStatic(
       <ul>
-        <DecisionRow decision={dec(2, 'proposed', { votes: { for: 3, against: 1, mine: 'for' } })} now={NOW} actions={noop} />
+        <DecisionRow
+          decision={dec(2, 'proposed', { votes: { for: 3, against: 1, mine: 'for' } })}
+          now={NOW}
+          actions={noop}
+        />
       </ul>,
     );
     expect(html).toContain('3 / 1');
@@ -117,9 +129,15 @@ describe('DecisionRow chips', () => {
     // The chip opens the voters popover; the toggles are ghost buttons.
     expect(html).toContain('aria-label="Show voters: 3 for · 1 against"');
     expect(html).toContain('aria-haspopup="dialog"');
-    expect(html).toMatch(/<button type="button" class="[^"]*aria-pressed:font-semibold[^"]*" aria-pressed="true">For<\/button>/);
-    expect(html).toMatch(/class="[^"]*aria-pressed:bg-green-chip[^"]*aria-pressed:text-green-text[^"]*" aria-pressed="true">For</);
-    expect(html).toMatch(/class="[^"]*aria-pressed:bg-red-bg[^"]*aria-pressed:text-red-text[^"]*" aria-pressed="false">Against</);
+    expect(html).toMatch(
+      /<button type="button" class="[^"]*aria-pressed:font-semibold[^"]*" aria-pressed="true">For<\/button>/,
+    );
+    expect(html).toMatch(
+      /class="[^"]*aria-pressed:bg-green-chip[^"]*aria-pressed:text-green-text[^"]*" aria-pressed="true">For</,
+    );
+    expect(html).toMatch(
+      /class="[^"]*aria-pressed:bg-red-bg[^"]*aria-pressed:text-red-text[^"]*" aria-pressed="false">Against</,
+    );
     expect(html).not.toMatch(/border-line-input[^"]*" aria-pressed/);
     const needed = renderStatic(
       <ul>
@@ -141,7 +159,12 @@ describe('DecisionRow chips', () => {
     expect(accepted).not.toContain('>For</button>');
     const ro = renderStatic(
       <ul>
-        <DecisionRow decision={dec(2, 'proposed', { votes: { for: 1, against: 2, mine: null } })} now={NOW} actions={noop} readOnly />
+        <DecisionRow
+          decision={dec(2, 'proposed', { votes: { for: 1, against: 2, mine: null } })}
+          now={NOW}
+          actions={noop}
+          readOnly
+        />
       </ul>,
     );
     expect(ro).toContain('1 / 2');

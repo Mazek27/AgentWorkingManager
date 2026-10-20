@@ -7,7 +7,15 @@ import { Icon } from '@/components/ui/Icon';
  * while criteria are open, green when all are ticked, amber when the task is done / in review with unticked criteria.
  * Renders nothing without criteria.
  */
-export function CriteriaChip({ counts, status, className }: { counts: CriteriaCounts | undefined; status: Status; className?: string }) {
+export function CriteriaChip({
+  counts,
+  status,
+  className,
+}: {
+  counts: CriteriaCounts | undefined;
+  status: Status;
+  className?: string;
+}) {
   // `undefined`: a list item from a server without acceptance criteria (blue/green deploy window).
   if (!counts || counts.total === 0) return null;
   const complete = counts.done >= counts.total;

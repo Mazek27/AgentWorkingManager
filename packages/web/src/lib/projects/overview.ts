@@ -2,8 +2,9 @@
  * Pure helpers of the Overview page: the four stat tiles, the section / agent groupings and the agents-aside
  * state word.
  */
-import { OVERVIEW_GROUPS, overviewGroupOf } from '@awm/shared';
+
 import type { Agent, Overview, OverviewGroup, OverviewTask } from '@awm/shared';
+import { OVERVIEW_GROUPS, overviewGroupOf } from '@awm/shared';
 import { agentRowState, agentState } from '@/lib/agents/agents';
 import { formatDuration } from '@/lib/format';
 

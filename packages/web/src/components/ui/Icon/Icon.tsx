@@ -1,7 +1,22 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-type Icon24Name = 'chevron-down' | 'check' | 'bell' | 'bell-off' | 'menu' | 'close' | 'git-pull-request' | 'copy' | 'notes' | 'search' | 'eye' | 'eye-off' | 'lock' | 'refresh' | 'external';
+type Icon24Name =
+  | 'chevron-down'
+  | 'check'
+  | 'bell'
+  | 'bell-off'
+  | 'menu'
+  | 'close'
+  | 'git-pull-request'
+  | 'copy'
+  | 'notes'
+  | 'search'
+  | 'eye'
+  | 'eye-off'
+  | 'lock'
+  | 'refresh'
+  | 'external';
 /** Nav glyphs on a 14px grid (sidebar of the refactorUI mockup). */
 type Icon14Name = 'inbox' | 'overview' | 'agents' | 'users' | 'board' | 'list' | 'flag' | 'clock' | 'chart';
 /** Small inline glyphs on a 12px grid. */
@@ -139,20 +154,41 @@ const PATHS_12: Record<Icon12Name, ReactNode> = {
 export function Icon({ name, className }: { name: IconName; className?: string }) {
   if (name in PATHS_12) {
     return (
-      <svg viewBox="0 0 12 12" className={cn('size-3', className)} fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true">
+      <svg
+        viewBox="0 0 12 12"
+        className={cn('size-3', className)}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.3}
+        aria-hidden="true"
+      >
         {PATHS_12[name as Icon12Name]}
       </svg>
     );
   }
   if (name in PATHS_14) {
     return (
-      <svg viewBox="0 0 14 14" className={cn('size-3.5', className)} fill="none" stroke="currentColor" strokeWidth={1.3} aria-hidden="true">
+      <svg
+        viewBox="0 0 14 14"
+        className={cn('size-3.5', className)}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.3}
+        aria-hidden="true"
+      >
         {PATHS_14[name as Icon14Name]}
       </svg>
     );
   }
   return (
-    <svg viewBox="0 0 24 24" className={cn('size-4', className)} fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className={cn('size-4', className)}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden="true"
+    >
       {PATHS[name as Icon24Name]}
     </svg>
   );

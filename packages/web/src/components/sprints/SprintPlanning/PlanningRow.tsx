@@ -1,15 +1,15 @@
-import { Link } from 'react-router';
-import { useDraggable } from '@dnd-kit/core';
 import type { TaskCard } from '@awm/shared';
+import { useDraggable } from '@dnd-kit/core';
+import { Link } from 'react-router';
 import { DragHandle, DragHandleProvider, type HandleProps } from '@/components/common/DragHandle';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { LabelChips } from '@/components/labels/LabelChips';
-import { Button } from '@/components/ui/Button';
-import { Checkbox } from '@/components/ui/Checkbox';
-import { Tip } from '@/components/ui/Tooltip';
 import { UnestimatedChip } from '@/components/sprints/UnestimatedChip';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
+import { Button } from '@/components/ui/Button';
+import { Checkbox } from '@/components/ui/Checkbox';
+import { Tip } from '@/components/ui/Tooltip';
 import { taskHref } from '@/lib/nav/hrefs';
 import type { PlanningPanelId } from '@/lib/sprints/planning';
 import { cn } from '@/lib/utils';
@@ -30,14 +30,21 @@ export interface PlanningRowProps {
  * The whole row is draggable through its handle (dnd-kit `useDraggable`); the checkbox and buttons never start a drag.
  */
 export function PlanningRow({ task, panel, selected, onToggle, onMove, disabled }: PlanningRowProps) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({ id: task.id, data: { from: panel } });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
+    id: task.id,
+    data: { from: panel },
+  });
   const handle = { attributes, listeners, setActivatorNodeRef } as HandleProps;
   const adding = panel === 'backlog';
   const label = adding ? 'Add to sprint' : 'Move to backlog';
   return (
     <li
       ref={setNodeRef}
-      className={cn('flex items-center gap-2 px-3 py-2 transition-colors hover:bg-bg', selected && 'bg-accent-row', isDragging && 'opacity-40')}
+      className={cn(
+        'flex items-center gap-2 px-3 py-2 transition-colors hover:bg-bg',
+        selected && 'bg-accent-row',
+        isDragging && 'opacity-40',
+      )}
     >
       <Checkbox checked={selected} onCheckedChange={onToggle} aria-label={`Select ${task.title}`} />
       <DragHandleProvider value={handle}>

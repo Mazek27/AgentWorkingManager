@@ -1,14 +1,14 @@
-import { describe, expect, it } from 'vitest';
 import { PROJECT_NOTES_SHORT_MAX } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import {
   editorName,
   isOwnMessage,
   messageRecipient,
   messageSender,
   notesMeta,
+  notesRegisterCut,
   recipientLabel,
   recipientOrder,
-  notesRegisterCut,
   shownCharsLine,
 } from './notes';
 
@@ -18,11 +18,17 @@ const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
 
 describe('notesMeta', () => {
   it('reads "v7" and "edited 3h ago by main"', () => {
-    expect(notesMeta({ version: 7, updatedByName: 'main', updatedAt: at(3 * H) }, NOW)).toEqual({ version: 'v7', edited: 'edited 3h ago by main' });
+    expect(notesMeta({ version: 7, updatedByName: 'main', updatedAt: at(3 * H) }, NOW)).toEqual({
+      version: 'v7',
+      edited: 'edited 3h ago by main',
+    });
   });
 
   it('names the UI as the editor when updatedByName is null', () => {
-    expect(notesMeta({ version: 2, updatedByName: null, updatedAt: at(40_000) }, NOW)).toEqual({ version: 'v2', edited: 'edited 40s ago by you (UI)' });
+    expect(notesMeta({ version: 2, updatedByName: null, updatedAt: at(40_000) }, NOW)).toEqual({
+      version: 'v2',
+      edited: 'edited 40s ago by you (UI)',
+    });
     expect(editorName({ updatedByName: null })).toBe('you (UI)');
     expect(editorName({ updatedByName: 'reviewer' })).toBe('reviewer');
   });
@@ -36,12 +42,16 @@ describe('notesMeta', () => {
 describe('shownCharsLine', () => {
   it('counts the whole text when it fits the short form, against the shared constant', () => {
     expect(PROJECT_NOTES_SHORT_MAX).toBe(1500);
-    expect(shownCharsLine('x'.repeat(612))).toBe('612 of the first 1,500 characters are shown to agents at registration');
+    expect(shownCharsLine('x'.repeat(612))).toBe(
+      '612 of the first 1,500 characters are shown to agents at registration',
+    );
   });
 
   it('counts only the shortened part of longer notes', () => {
     // No line break in the last third: hard cut at the limit.
-    expect(shownCharsLine('a'.repeat(3000))).toBe('1,500 of the first 1,500 characters are shown to agents at registration');
+    expect(shownCharsLine('a'.repeat(3000))).toBe(
+      '1,500 of the first 1,500 characters are shown to agents at registration',
+    );
     // A line break in the last third: the cut lands on it (trailing whitespace trimmed).
     const text = `${'b'.repeat(1400)}\n${'c'.repeat(1000)}`;
     expect(shownCharsLine(text)).toBe('1,400 of the first 1,500 characters are shown to agents at registration');
@@ -96,9 +106,24 @@ describe('shared register budget (notes + accepted decisions)', () => {
   const lines = [`ADR-1 ${'d'.repeat(394)}`];
 
   it('notesRegisterCut uses what the decisions leave, like the server', () => {
-    expect(notesRegisterCut('x'.repeat(1400), [])).toEqual({ shown: 1400, budget: 1500, truncated: false, shared: false });
-    expect(notesRegisterCut('x'.repeat(1400), lines)).toEqual({ shown: 1100, budget: 1100, truncated: true, shared: true });
-    expect(notesRegisterCut('x'.repeat(1000), lines)).toEqual({ shown: 1000, budget: 1100, truncated: false, shared: true });
+    expect(notesRegisterCut('x'.repeat(1400), [])).toEqual({
+      shown: 1400,
+      budget: 1500,
+      truncated: false,
+      shared: false,
+    });
+    expect(notesRegisterCut('x'.repeat(1400), lines)).toEqual({
+      shown: 1100,
+      budget: 1100,
+      truncated: true,
+      shared: true,
+    });
+    expect(notesRegisterCut('x'.repeat(1000), lines)).toEqual({
+      shown: 1000,
+      budget: 1100,
+      truncated: false,
+      shared: true,
+    });
     expect(notesRegisterCut('', lines)).toMatchObject({ shown: 0, truncated: false });
   });
 
@@ -106,6 +131,8 @@ describe('shared register budget (notes + accepted decisions)', () => {
     expect(shownCharsLine('x'.repeat(1400), lines)).toBe(
       '1,100 of the first 1,100 characters are shown to agents at registration (1,500 shared with the accepted decisions)',
     );
-    expect(shownCharsLine('x'.repeat(612), [])).toBe('612 of the first 1,500 characters are shown to agents at registration');
+    expect(shownCharsLine('x'.repeat(612), [])).toBe(
+      '612 of the first 1,500 characters are shown to agents at registration',
+    );
   });
 });

@@ -8,48 +8,54 @@
  * `project.imported`. A dry run runs the same phase 2 and rolls it back (a sentinel thrown out of `ctx.mutate`, which
  * also drops the queued events), so the preview equals the result, service rules included.
  */
-import { and, eq, isNull } from 'drizzle-orm';
+
+import dns from 'node:dns';
+import { isIP } from 'node:net';
 import {
-  CommitShaSchema,
-  FIELD_TYPES,
-  FieldName,
-  FieldOptionName,
-  MAX_FIELDS_PER_PROJECT,
-  MAX_FIELD_OPTIONS,
-  formatFieldValue,
-  isChoiceFieldType,
-  parseFieldValue,
-  type CreateFieldInput,
-  type FieldDef,
-  type FieldType,
-  type FieldValue,
   COMMENT_BODY_MAX,
+  CommitShaSchema,
   CRITERION_TEXT_MAX,
+  type CreateFieldInput,
+  type CreateTasksItem,
   DOCUMENT_MAX_BYTES,
   DocumentName,
+  FIELD_TYPES,
+  type FieldDef,
+  FieldName,
+  FieldOptionName,
+  type FieldType,
+  type FieldValue,
+  formatFieldValue,
   IMPORT_MAX_TASKS,
-  MAX_CRITERIA_PER_TASK,
-  MAX_DEPENDENCIES,
-  MAX_LABELS_PER_TASK,
-  MAX_SPRINTS_PER_PROJECT,
-  MilestoneDueDate,
-  SprintDate,
-  SprintName,
-  PrUrlSchema,
-  LINK_LIMITS,
-  utf8Bytes,
-  type CreateTasksItem,
   type ImportIssue,
   type ImportRequest,
   type ImportResult,
+  isChoiceFieldType,
   type LabelColor,
+  LINK_LIMITS,
+  MAX_CRITERIA_PER_TASK,
+  MAX_DEPENDENCIES,
+  MAX_FIELD_OPTIONS,
+  MAX_FIELDS_PER_PROJECT,
+  MAX_LABELS_PER_TASK,
+  MAX_SPRINTS_PER_PROJECT,
+  MilestoneDueDate,
+  PrUrlSchema,
+  parseFieldValue,
   type RemoteImportRequest,
   type RemoteImportResult,
+  SprintDate,
+  SprintName,
   type TaskRelationKind,
+  utf8Bytes,
 } from '@awm/shared';
-import dns from 'node:dns';
-import { isIP } from 'node:net';
-import { labels as labelsTable, milestones as milestonesTable, sprints as sprintsTable, tasks as tasksTable } from '../db/schema.js';
+import { and, eq, isNull } from 'drizzle-orm';
+import {
+  labels as labelsTable,
+  milestones as milestonesTable,
+  sprints as sprintsTable,
+  tasks as tasksTable,
+} from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import { blockedReason, type LookupAll, staticUrlProblem, targetOf, type WebhookPolicy } from '../webhooks/ssrf.js';
 import type { ActivityService } from './activity.js';
@@ -60,14 +66,14 @@ import { splitList } from './csv.js';
 import type { FieldsService } from './fields.js';
 import { firstUnusedColor, type LabelsService } from './labels.js';
 import type { MilestonesService } from './milestones.js';
-import type { RelationsService } from './relations.js';
-import type { ProjectsService } from './projects.js';
-import type { SprintsService } from './sprints.js';
 import { parseAwmJson } from './project-import/awm-json.js';
 import { parseCsvImport } from './project-import/csv-import.js';
 import type { DraftFieldDef, DraftTask, ImportDraft } from './project-import/draft.js';
 import { parseTrello } from './project-import/trello.js';
 import { parseBool } from './project-import/value-maps.js';
+import type { ProjectsService } from './projects.js';
+import type { RelationsService } from './relations.js';
+import type { SprintsService } from './sprints.js';
 import type { ImportExtras, TasksService } from './tasks.js';
 
 export type ProjectImportService = ReturnType<typeof createProjectImportService>;
@@ -190,7 +196,10 @@ const cut = (s: string, max: number): string => (s.length > max ? s.slice(0, max
  * Stored body of an imported comment: `**<author>, <YYYY-MM-DD>:**\n\n<body>` (UTC date). No author: `**<date>:**`;
  * no / invalid date: `**<author>:**`; neither: the body as is. Cut to COMMENT_BODY_MAX.
  */
-export function importedCommentBody(c: { body: string; author: string | null; createdAt: string | null }): { body: string; cut: boolean } {
+export function importedCommentBody(c: { body: string; author: string | null; createdAt: string | null }): {
+  body: string;
+  cut: boolean;
+} {
   const time = c.createdAt ? Date.parse(c.createdAt) : NaN;
   const date = Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10);
   const author = c.author?.trim() || null;
@@ -220,7 +229,9 @@ export function createProjectImportService(
   const { db } = ctx;
 
   /** Phase 1a: the source's parser. Preview extras (CSV columns, status values) go into the result as they are. */
-  const parse = (req: ImportRequest): { draft: ImportDraft; extras: Pick<ImportResult, 'detected' | 'columns' | 'statusValues'> } => {
+  const parse = (
+    req: ImportRequest,
+  ): { draft: ImportDraft; extras: Pick<ImportResult, 'detected' | 'columns' | 'statusValues'> } => {
     const options = req.options ?? {};
     switch (req.source) {
       case 'awm-json':
@@ -246,7 +257,9 @@ export function createProjectImportService(
 
     const ignored = Object.entries(draft.ignoredFields);
     if (ignored.length > 0) {
-      warnings.unshift({ message: `Ignored fields: ${ignored.map(([name, n]) => `${name} (${plural(n, 'task')})`).join(', ')}` });
+      warnings.unshift({
+        message: `Ignored fields: ${ignored.map(([name, n]) => `${name} (${plural(n, 'task')})`).join(', ')}`,
+      });
     }
 
     const existingTitles = new Set(
@@ -311,16 +324,21 @@ export function createProjectImportService(
       cleanDocuments(t, warnAt);
       if (t.summary !== null) {
         const changed = cut(t.summary.changed.trim(), IMPORT_LIMITS.summaryText);
-        t.summary = changed === '' ? null : { changed, remaining: cut(t.summary.remaining.trim(), IMPORT_LIMITS.summaryText) };
+        t.summary =
+          changed === '' ? null : { changed, remaining: cut(t.summary.remaining.trim(), IMPORT_LIMITS.summaryText) };
       }
       if (options.preserveTimestamps) cleanTimestamps(t, warnAt);
       kept.push(t);
     }
     if (reviewMapped > 0) {
-      warnings.push({ message: `${plural(reviewMapped, 'task')} in_review imported as done (the project has no review gate)` });
+      warnings.push({
+        message: `${plural(reviewMapped, 'task')} in_review imported as done (the project has no review gate)`,
+      });
     }
     if (archivedIgnored > 0) {
-      warnings.push({ message: `${plural(archivedIgnored, 'task')} marked archived but not done: imported unarchived` });
+      warnings.push({
+        message: `${plural(archivedIgnored, 'task')} marked archived but not done: imported unarchived`,
+      });
     }
 
     // Refs -> batch keys; blockedBy checked against the refs of the file.
@@ -328,7 +346,8 @@ export function createProjectImportService(
     const planned: PlannedTask[] = kept.map((task, i) => {
       const key = `t${i + 1}`;
       if (task.ref !== null) {
-        if (keyOfRef.has(task.ref) || skippedRefs.has(task.ref)) errors.push({ row: task.row, message: `Duplicate ref "${task.ref}"` });
+        if (keyOfRef.has(task.ref) || skippedRefs.has(task.ref))
+          errors.push({ row: task.row, message: `Duplicate ref "${task.ref}"` });
         else keyOfRef.set(task.ref, key);
       }
       return { key, task, blockedByKeys: [], parentKey: null, fields: {}, sprint: null, agentId: null };
@@ -352,7 +371,8 @@ export function createProjectImportService(
         }
         keys.push(key);
       }
-      if (keys.length > MAX_DEPENDENCIES) warnAt(p.task.row, `Blocked by more than ${MAX_DEPENDENCIES} tasks: only the first ${MAX_DEPENDENCIES} kept`);
+      if (keys.length > MAX_DEPENDENCIES)
+        warnAt(p.task.row, `Blocked by more than ${MAX_DEPENDENCIES} tasks: only the first ${MAX_DEPENDENCIES} kept`);
       p.blockedByKeys = keys.slice(0, MAX_DEPENDENCIES);
     }
 
@@ -394,7 +414,9 @@ export function createProjectImportService(
       relations.push({ from, to, kind: r.kind });
     }
     if (relationsDropped > 0) {
-      warnings.push({ message: `${plural(relationsDropped, 'relation')} dropped (unknown or skipped task, self or repeated pair, second original)` });
+      warnings.push({
+        message: `${plural(relationsDropped, 'relation')} dropped (unknown or skipped task, self or repeated pair, second original)`,
+      });
     }
 
     // Labels: existing (case-insensitive) or new (draft colour, else the next unused palette colour).
@@ -406,7 +428,8 @@ export function createProjectImportService(
     const existingLabelNames = new Set(existingLabels.map((l) => lower(l.name)));
     const draftColors = new Map(draft.labels.map((l) => [lower(l.name), l.color]));
     const usedLabels = new Map<string, string>();
-    for (const p of planned) for (const name of p.task.labels) if (!usedLabels.has(lower(name))) usedLabels.set(lower(name), name);
+    for (const p of planned)
+      for (const name of p.task.labels) if (!usedLabels.has(lower(name))) usedLabels.set(lower(name), name);
     const labelsNew: Plan['labelsNew'] = [];
     let labelsExisting = 0;
     const dropLabels = new Set<string>();
@@ -423,7 +446,8 @@ export function createProjectImportService(
         labelsNew.push({ name, color });
       }
     }
-    if (dropLabels.size > 0) for (const p of planned) p.task.labels = p.task.labels.filter((n) => !dropLabels.has(lower(n)));
+    if (dropLabels.size > 0)
+      for (const p of planned) p.task.labels = p.task.labels.filter((n) => !dropLabels.has(lower(n)));
 
     // Milestones: same, with the file's description / due date for new ones.
     const existingMilestoneNames = new Set(
@@ -436,7 +460,9 @@ export function createProjectImportService(
     );
     const draftMilestones = new Map(draft.milestones.map((m) => [lower(m.name), m]));
     const usedMilestones = new Map<string, string>();
-    for (const p of planned) if (p.task.milestone !== null && !usedMilestones.has(lower(p.task.milestone))) usedMilestones.set(lower(p.task.milestone), p.task.milestone);
+    for (const p of planned)
+      if (p.task.milestone !== null && !usedMilestones.has(lower(p.task.milestone)))
+        usedMilestones.set(lower(p.task.milestone), p.task.milestone);
     const milestonesNew: Plan['milestonesNew'] = [];
     let milestonesExisting = 0;
     const dropMilestones = new Set<string>();
@@ -445,7 +471,9 @@ export function createProjectImportService(
         milestonesExisting++;
       } else if (options.createMilestones === false) {
         dropMilestones.add(key);
-        warnings.push({ message: `Milestone "${name}" does not exist in the project: dropped (creating milestones is off)` });
+        warnings.push({
+          message: `Milestone "${name}" does not exist in the project: dropped (creating milestones is off)`,
+        });
       } else {
         const m = draftMilestones.get(key);
         let dueDate = m?.dueDate ?? undefined;
@@ -458,13 +486,28 @@ export function createProjectImportService(
       }
     }
     if (dropMilestones.size > 0) {
-      for (const p of planned) if (p.task.milestone !== null && dropMilestones.has(lower(p.task.milestone))) p.task.milestone = null;
+      for (const p of planned)
+        if (p.task.milestone !== null && dropMilestones.has(lower(p.task.milestone))) p.task.milestone = null;
     }
 
     const fieldsNew = planFields(project.id, draft, planned, warnings);
     const sprintsNew = planSprints(project.id, draft, planned, warnings);
 
-    return { tasks: planned, relations, labelsNew, labelsExisting, milestonesNew, milestonesExisting, fieldsNew, sprintsNew, duplicateTitles, skipped, assigneesMapped, warnings, errors };
+    return {
+      tasks: planned,
+      relations,
+      labelsNew,
+      labelsExisting,
+      milestonesNew,
+      milestonesExisting,
+      fieldsNew,
+      sprintsNew,
+      duplicateTitles,
+      skipped,
+      assigneesMapped,
+      warnings,
+      errors,
+    };
   };
 
   /**
@@ -474,9 +517,15 @@ export function createProjectImportService(
    * without a definition, a type mismatch, an archived field or a field over the cap is a warning and the value is
    * dropped (once per field for the field-level cases).
    */
-  const planFields = (projectId: string, draft: ImportDraft, planned: PlannedTask[], warnings: ImportIssue[]): PlannedField[] => {
+  const planFields = (
+    projectId: string,
+    draft: ImportDraft,
+    planned: PlannedTask[],
+    warnings: ImportIssue[],
+  ): PlannedField[] => {
     const usedNames = new Map<string, string>();
-    for (const p of planned) for (const name of Object.keys(p.task.fields)) if (!usedNames.has(lower(name))) usedNames.set(lower(name), name);
+    for (const p of planned)
+      for (const name of Object.keys(p.task.fields)) if (!usedNames.has(lower(name))) usedNames.set(lower(name), name);
     if (draft.fieldDefs.length === 0 && usedNames.size === 0) return [];
 
     const existing = new Map(deps.fields.allOf(projectId).map((f) => [lower(f.name), f]));
@@ -493,8 +542,12 @@ export function createProjectImportService(
       if (usable.has(key) || notUsable.has(key)) continue;
       const cur = existing.get(key);
       if (cur) {
-        if (cur.type !== def.type) warnings.push({ message: `Custom field "${cur.name}" is ${cur.type} in the project but ${def.type} in the file: values dropped` });
-        else if (cur.archivedAt !== null) warnings.push({ message: `Custom field "${cur.name}" is archived in the project: values dropped` });
+        if (cur.type !== def.type)
+          warnings.push({
+            message: `Custom field "${cur.name}" is ${cur.type} in the project but ${def.type} in the file: values dropped`,
+          });
+        else if (cur.archivedAt !== null)
+          warnings.push({ message: `Custom field "${cur.name}" is archived in the project: values dropped` });
         else usable.set(key, { type: cur.type, options: cur.options, name: cur.name });
         if (!usable.has(key)) notUsable.add(key);
         continue;
@@ -517,7 +570,8 @@ export function createProjectImportService(
       if (usable.has(key) || notUsable.has(key)) continue;
       const cur = existing.get(key);
       if (!cur) warnings.push({ message: `Custom field "${name}" is not defined in the project: values dropped` });
-      else if (cur.archivedAt !== null) warnings.push({ message: `Custom field "${cur.name}" is archived in the project: values dropped` });
+      else if (cur.archivedAt !== null)
+        warnings.push({ message: `Custom field "${cur.name}" is archived in the project: values dropped` });
       else {
         usable.set(key, { type: cur.type, options: cur.options, name: cur.name });
         continue;
@@ -530,7 +584,10 @@ export function createProjectImportService(
         const field = usable.get(lower(rawName));
         if (!field) continue;
         const raw = typeValue(field.type, raw0, draft.fieldCells);
-        const parsed = raw === INVALID ? ({ ok: false, error: `Field ${field.name} (${field.type}): expected true or false` } as const) : parseFieldValue(field, raw, 'name');
+        const parsed =
+          raw === INVALID
+            ? ({ ok: false, error: `Field ${field.name} (${field.type}): expected true or false` } as const)
+            : parseFieldValue(field, raw, 'name');
         if (!parsed.ok) {
           warnings.push({ row: p.task.row, message: `${parsed.error}: dropped` });
           continue;
@@ -550,7 +607,12 @@ export function createProjectImportService(
    * anywhere (CSV) is created planned with default dates (one warning). An invalid name, the 200-sprint cap or bad
    * dates drop the sprint (row warning per task) and the task goes to the backlog.
    */
-  const planSprints = (projectId: string, draft: ImportDraft, planned: PlannedTask[], warnings: ImportIssue[]): PlannedSprint[] => {
+  const planSprints = (
+    projectId: string,
+    draft: ImportDraft,
+    planned: PlannedTask[],
+    warnings: ImportIssue[],
+  ): PlannedSprint[] => {
     const used = new Map<string, string>();
     for (const p of planned) {
       const name = p.task.sprint?.trim() ?? '';
@@ -594,8 +656,15 @@ export function createProjectImportService(
       if (def) {
         const goal = def.goal?.trim() ?? '';
         if (goal !== '') item.goal = cut(goal, 2000);
-        if (!SprintDate.safeParse(def.startDate).success || !SprintDate.safeParse(def.endDate).success || def.endDate < def.startDate) {
-          unusable.set(key, `${label}: dates "${def.startDate}" - "${def.endDate}" are not valid YYYY-MM-DD dates in order`);
+        if (
+          !SprintDate.safeParse(def.startDate).success ||
+          !SprintDate.safeParse(def.endDate).success ||
+          def.endDate < def.startDate
+        ) {
+          unusable.set(
+            key,
+            `${label}: dates "${def.startDate}" - "${def.endDate}" are not valid YYYY-MM-DD dates in order`,
+          );
           return;
         }
         item.startDate = def.startDate;
@@ -635,8 +704,14 @@ export function createProjectImportService(
     }
 
     const shownNames = (names: string[]): string => names.map((n) => `"${n}"`).join(', ');
-    if (reopened.length > 0) warnings.push({ message: `Sprint${reopened.length === 1 ? '' : 's'} ${shownNames(reopened)} ${reopened.length === 1 ? 'was' : 'were'} active or completed in the file: created as planned` });
-    if (defaulted.length > 0) warnings.push({ message: `Sprint${defaulted.length === 1 ? '' : 's'} ${shownNames(defaulted)} not found in the project or the file: created as planned with default dates` });
+    if (reopened.length > 0)
+      warnings.push({
+        message: `Sprint${reopened.length === 1 ? '' : 's'} ${shownNames(reopened)} ${reopened.length === 1 ? 'was' : 'were'} active or completed in the file: created as planned`,
+      });
+    if (defaulted.length > 0)
+      warnings.push({
+        message: `Sprint${defaulted.length === 1 ? '' : 's'} ${shownNames(defaulted)} not found in the project or the file: created as planned with default dates`,
+      });
 
     let inCompleted = 0;
     for (const p of planned) {
@@ -649,11 +724,17 @@ export function createProjectImportService(
       }
       const name = usable.get(key);
       if (name !== undefined) p.sprint = name;
-      else warnings.push({ row: p.task.row, message: `${unusable.get(key) ?? `Sprint "${raw}" is not usable`}: imported into the backlog` });
+      else
+        warnings.push({
+          row: p.task.row,
+          message: `${unusable.get(key) ?? `Sprint "${raw}" is not usable`}: imported into the backlog`,
+        });
     }
     if (inCompleted > 0) {
       const names = [...completedNames].map((k) => existing.get(k)!.name);
-      warnings.push({ message: `${plural(inCompleted, 'task')} in the completed sprint${names.length === 1 ? '' : 's'} ${shownNames(names)} (read-only) imported into the backlog` });
+      warnings.push({
+        message: `${plural(inCompleted, 'task')} in the completed sprint${names.length === 1 ? '' : 's'} ${shownNames(names)} (read-only) imported into the backlog`,
+      });
     }
     return sprintsNew;
   };
@@ -680,17 +761,24 @@ export function createProjectImportService(
       mapped++;
     }
     if (unmatched.size > 0) {
-      warnings.push({ message: `${plural(unmatched.size, 'assignee')} not found in the project: ${quotedNames([...unmatched.values()])} (tasks imported unassigned)` });
+      warnings.push({
+        message: `${plural(unmatched.size, 'assignee')} not found in the project: ${quotedNames([...unmatched.values()])} (tasks imported unassigned)`,
+      });
     }
     return mapped;
   };
 
   /** Phase 2 body (inside `ctx.mutate`): labels, milestones, tasks, `project.imported`. */
   const write = (projectId: string, req: ImportRequest, plan: Plan, actor: Actor) => {
-    const createdLabels = plan.labelsNew.map((l) => deps.labels.create(projectId, { name: l.name, ...(l.color ? { color: l.color } : {}) }, actor));
+    const createdLabels = plan.labelsNew.map((l) =>
+      deps.labels.create(projectId, { name: l.name, ...(l.color ? { color: l.color } : {}) }, actor),
+    );
     const createdMilestones = plan.milestonesNew.map((m) => deps.milestones.create(projectId, m, actor));
     const createdSprints = plan.sprintsNew.map((x) => deps.sprints.create(projectId, x, actor));
-    const createdFields = plan.fieldsNew.map((f) => ({ field: deps.fields.create(projectId, f.input, actor), archive: f.archive }));
+    const createdFields = plan.fieldsNew.map((f) => ({
+      field: deps.fields.create(projectId, f.input, actor),
+      archive: f.archive,
+    }));
     const items: CreateTasksItem[] = plan.tasks.map(({ key, task, blockedByKeys, parentKey, fields, sprint }) => ({
       key,
       title: task.title,
@@ -706,7 +794,13 @@ export function createProjectImportService(
       ...(Object.keys(fields).length > 0 ? { fields } : {}),
       ...(sprint !== null ? { sprint } : {}),
       ...(task.subtasks.length > 0
-        ? { subtasks: task.subtasks.map((s) => ({ title: s.title, ...(s.estimate !== null ? { estimate: s.estimate } : {}), ...(s.model !== null ? { model: s.model } : {}) })) }
+        ? {
+            subtasks: task.subtasks.map((s) => ({
+              title: s.title,
+              ...(s.estimate !== null ? { estimate: s.estimate } : {}),
+              ...(s.model !== null ? { model: s.model } : {}),
+            })),
+          }
         : {}),
     }));
     const preserve = req.options?.preserveTimestamps === true;
@@ -714,7 +808,9 @@ export function createProjectImportService(
       archived: task.archived,
       ...(agentId !== null ? { agentId } : {}),
       ...(preserve && task.original.createdAt ? { createdAt: task.original.createdAt } : {}),
-      ...(preserve && task.original.createdAt && task.original.completedAt && task.status === 'done' ? { completedAt: task.original.completedAt } : {}),
+      ...(preserve && task.original.createdAt && task.original.completedAt && task.status === 'done'
+        ? { completedAt: task.original.completedAt }
+        : {}),
       notes: task.notes,
       summary: task.summary,
       subtasks: task.subtasks.map((s) => ({ status: s.status, notes: s.notes, files: s.files, commits: s.commits })),
@@ -730,14 +826,23 @@ export function createProjectImportService(
         ...(task.original.assignee ? { assignee: task.original.assignee } : {}),
       },
     }));
-    const created = items.length > 0 ? deps.tasks.createMany({ projectId, tasks: items }, actor, { skipReviewGate: true, extras }).tasks : [];
+    const created =
+      items.length > 0
+        ? deps.tasks.createMany({ projectId, tasks: items }, actor, { skipReviewGate: true, extras }).tasks
+        : [];
     // Relations after the insert, inside the same mutate; never `close` (the file's statuses are kept as they are).
     const idOfKey = new Map(created.flatMap((t) => (t.key !== undefined ? [[t.key, t.id] as const] : [])));
     let commentCount = 0;
     plan.tasks.forEach(({ key, task }) => {
-      if (task.comments.length > 0) commentCount += deps.comments.importMany(idOfKey.get(key)!, task.comments.map((c) => c.body), actor);
+      if (task.comments.length > 0)
+        commentCount += deps.comments.importMany(
+          idOfKey.get(key)!,
+          task.comments.map((c) => c.body),
+          actor,
+        );
     });
-    for (const r of plan.relations) deps.relations.link(idOfKey.get(r.from)!, { kind: r.kind, targets: [idOfKey.get(r.to)!] }, actor);
+    for (const r of plan.relations)
+      deps.relations.link(idOfKey.get(r.from)!, { kind: r.kind, targets: [idOfKey.get(r.to)!] }, actor);
     // Fields the file marks archived are archived only now: an archived field accepts no values.
     for (const f of createdFields) if (f.archive) deps.fields.update(f.field.id, { archived: true }, actor);
     const subtasks = plan.tasks.reduce((n, p) => n + p.task.subtasks.length, 0);
@@ -832,33 +937,36 @@ export function createProjectImportService(
    * writes nothing and emits nothing; its result equals the real run's except `dryRun` and `created`.
    */
   const run = (projectId: string, req: ImportRequest, actor?: Actor): ImportResult => {
-      const project = deps.projects.mustGet(projectId);
-      const { draft, extras } = parse(req);
-      const plan = prepare(project, draft, req);
-      const predicted = plan.labelsNew.map((l) => ({ name: l.name, color: l.color ?? 'gray' }));
-      if (plan.errors.length > 0) {
-        if (!req.dryRun) {
-          const first = plan.errors[0]!;
-          throw new InvalidInputError(
-            `Import has ${plural(plan.errors.length, 'error')} (first: ${first.row !== undefined ? `row ${first.row}: ` : ''}${first.message})`,
-          );
-        }
-        return resultOf(req, draft, plan, extras, plan.errors, predicted);
+    const project = deps.projects.mustGet(projectId);
+    const { draft, extras } = parse(req);
+    const plan = prepare(project, draft, req);
+    const predicted = plan.labelsNew.map((l) => ({ name: l.name, color: l.color ?? 'gray' }));
+    if (plan.errors.length > 0) {
+      if (!req.dryRun) {
+        const first = plan.errors[0]!;
+        throw new InvalidInputError(
+          `Import has ${plural(plan.errors.length, 'error')} (first: ${first.row !== undefined ? `row ${first.row}: ` : ''}${first.message})`,
+        );
       }
-      try {
-        return ctx.mutate(() => {
-          const written = write(project.id, req, plan, actor);
-          const result = resultOf(req, draft, plan, extras, [], written.labelsNew);
-          if (req.dryRun) throw new DryRunRollback(result);
-          return { ...result, created: written.created };
-        });
-      } catch (err) {
-        if (err instanceof DryRunRollback) return err.result;
-        if (req.dryRun && (err instanceof ConflictError || err instanceof NotFoundError || err instanceof InvalidInputError)) {
-          return resultOf(req, draft, plan, extras, [{ message: err.message }], predicted);
-        }
-        throw err;
+      return resultOf(req, draft, plan, extras, plan.errors, predicted);
+    }
+    try {
+      return ctx.mutate(() => {
+        const written = write(project.id, req, plan, actor);
+        const result = resultOf(req, draft, plan, extras, [], written.labelsNew);
+        if (req.dryRun) throw new DryRunRollback(result);
+        return { ...result, created: written.created };
+      });
+    } catch (err) {
+      if (err instanceof DryRunRollback) return err.result;
+      if (
+        req.dryRun &&
+        (err instanceof ConflictError || err instanceof NotFoundError || err instanceof InvalidInputError)
+      ) {
+        return resultOf(req, draft, plan, extras, [{ message: err.message }], predicted);
       }
+      throw err;
+    }
   };
 
   return {
@@ -884,7 +992,11 @@ export function createProjectImportService(
       });
       const content = await get(`/api/projects/${encodeURIComponent(project.id)}/export/tasks?${query}`);
       const fileName = cut(`${project.name} @ ${new URL(base).host}`, 300);
-      const result = run(projectId, { source: 'awm-json', content, dryRun: req.dryRun, options: { ...req.options, fileName } }, actor);
+      const result = run(
+        projectId,
+        { source: 'awm-json', content, dryRun: req.dryRun, options: { ...req.options, fileName } },
+        actor,
+      );
       return { ...result, remote: { url: base, project, exportedAt: exportedAtOf(content) } };
     },
   };
@@ -920,7 +1032,11 @@ async function remoteBase(raw: string, resolve: LookupAll = dns.lookup as Lookup
 }
 
 /** `GET <base><path>` as text with the bearer token, no redirects, a deadline and the size cap. */
-function remoteGetter(base: string, token: string | undefined, cfg: RemoteImportConfig): (path: string) => Promise<string> {
+function remoteGetter(
+  base: string,
+  token: string | undefined,
+  cfg: RemoteImportConfig,
+): (path: string) => Promise<string> {
   const doFetch = cfg.fetch ?? globalThis.fetch;
   const timeoutMs = cfg.timeoutMs ?? REMOTE_IMPORT_TIMEOUT_MS;
   const maxBytes = cfg.maxBytes ?? 0;
@@ -936,14 +1052,16 @@ function remoteGetter(base: string, token: string | undefined, cfg: RemoteImport
       });
     } catch (err) {
       const e = err as Error & { cause?: { code?: string; message?: string } };
-      const why = e.name === 'TimeoutError' ? `timeout after ${timeoutMs} ms` : (e.cause?.code ?? e.cause?.message ?? e.message);
+      const why =
+        e.name === 'TimeoutError' ? `timeout after ${timeoutMs} ms` : (e.cause?.code ?? e.cause?.message ?? e.message);
       throw new UpstreamError(`Remote AWM unreachable: ${shown} (${why})`);
     }
     if (res.status >= 300 && res.status < 400) {
       const to = res.headers.get('location');
       throw new UpstreamError(`Remote AWM redirected ${shown}${to ? ` to ${to}` : ''}: use the final URL`);
     }
-    if (res.status === 401) throw new UpstreamError('Remote AWM rejected the token (401): pass its AWM_TOKEN as "token"');
+    if (res.status === 401)
+      throw new UpstreamError('Remote AWM rejected the token (401): pass its AWM_TOKEN as "token"');
     if (res.status === 404) throw new UpstreamError(`Remote AWM answered 404 for ${shown}: is ${base} an AWM board?`);
     if (!res.ok) throw new UpstreamError(`Remote AWM answered ${res.status} for ${shown}`);
     return readCapped(res, maxBytes, shown);
@@ -952,7 +1070,10 @@ function remoteGetter(base: string, token: string | undefined, cfg: RemoteImport
 
 /** The body as text; over `maxBytes` (> 0) the read stops with a 400 (the import cap also bounds a pulled file). */
 async function readCapped(res: Response, maxBytes: number, shown: string): Promise<string> {
-  const tooLarge = () => new InvalidInputError(`Remote export ${shown} is larger than the import cap (${maxBytes} bytes; raise AWM_IMPORT_MAX_BYTES)`);
+  const tooLarge = () =>
+    new InvalidInputError(
+      `Remote export ${shown} is larger than the import cap (${maxBytes} bytes; raise AWM_IMPORT_MAX_BYTES)`,
+    );
   if (maxBytes <= 0 || !res.body) {
     const text = await res.text();
     if (maxBytes > 0 && utf8Bytes(text) > maxBytes) throw tooLarge();
@@ -983,8 +1104,12 @@ function parseRemoteProjects(text: string, base: string): { id: string; name: st
     raw = undefined;
   }
   const isRow = (p: unknown): p is { id: string; name: string } =>
-    typeof p === 'object' && p !== null && typeof (p as { id?: unknown }).id === 'string' && typeof (p as { name?: unknown }).name === 'string';
-  if (!Array.isArray(raw) || !raw.every(isRow)) throw new UpstreamError(`Remote AWM did not answer with a project list: is ${base} an AWM board?`);
+    typeof p === 'object' &&
+    p !== null &&
+    typeof (p as { id?: unknown }).id === 'string' &&
+    typeof (p as { name?: unknown }).name === 'string';
+  if (!Array.isArray(raw) || !raw.every(isRow))
+    throw new UpstreamError(`Remote AWM did not answer with a project list: is ${base} an AWM board?`);
   return raw.map(({ id, name }) => ({ id, name }));
 }
 
@@ -994,10 +1119,17 @@ function pickRemoteProject(projects: { id: string; name: string }[], ref: string
   if (byId) return byId;
   const byName = projects.filter((p) => lower(p.name) === lower(ref));
   if (byName.length === 1) return byName[0]!;
-  if (byName.length > 1) throw new InvalidInputError(`Remote project "${ref}" is ambiguous (${byName.length} projects with that name): pass its id`);
+  if (byName.length > 1)
+    throw new InvalidInputError(
+      `Remote project "${ref}" is ambiguous (${byName.length} projects with that name): pass its id`,
+    );
   const names = projects.map((p) => p.name);
-  const listed = names.slice(0, REMOTE_NAMES_LISTED).join(', ') + (names.length > REMOTE_NAMES_LISTED ? `, ... (${names.length} projects)` : '');
-  throw new InvalidInputError(`Remote project not found: "${ref}"${names.length > 0 ? ` (available: ${listed})` : ' (the remote has no projects)'}`);
+  const listed =
+    names.slice(0, REMOTE_NAMES_LISTED).join(', ') +
+    (names.length > REMOTE_NAMES_LISTED ? `, ... (${names.length} projects)` : '');
+  throw new InvalidInputError(
+    `Remote project not found: "${ref}"${names.length > 0 ? ` (available: ${listed})` : ' (the remote has no projects)'}`,
+  );
 }
 
 /** `exportedAt` of a pulled envelope (null when absent or unreadable; `run` reports a bad file itself). */
@@ -1087,7 +1219,8 @@ function cleanSubtasks(t: DraftTask, warnAt: (row: number, message: string) => v
   }
   t.subtasks = subs;
   const nonEmpty = t.comments.filter((c) => c.body.trim() !== '');
-  if (nonEmpty.length < t.comments.length) warnAt(t.row, `${plural(t.comments.length - nonEmpty.length, 'empty comment')} dropped`);
+  if (nonEmpty.length < t.comments.length)
+    warnAt(t.row, `${plural(t.comments.length - nonEmpty.length, 'empty comment')} dropped`);
   t.comments = nonEmpty.map((c) => {
     const { body, cut: wasCut } = importedCommentBody(c);
     if (wasCut) warnAt(t.row, `Comment cut to ${COMMENT_BODY_MAX} characters`);
@@ -1097,7 +1230,11 @@ function cleanSubtasks(t: DraftTask, warnAt: (row: number, message: string) => v
     .filter((e) => e.body.trim() !== '')
     .map((e) => {
       const subtaskIndex = e.subtaskIndex === undefined ? undefined : indexMap.get(e.subtaskIndex);
-      return { body: cut(e.body, IMPORT_LIMITS.noteEntry), author: e.author, ...(subtaskIndex !== undefined ? { subtaskIndex } : {}) };
+      return {
+        body: cut(e.body, IMPORT_LIMITS.noteEntry),
+        author: e.author,
+        ...(subtaskIndex !== undefined ? { subtaskIndex } : {}),
+      };
     });
 }
 
@@ -1125,7 +1262,8 @@ function cleanCriteria(t: DraftTask, warnAt: (row: number, message: string) => v
   }
   if (empty > 0) warnAt(t.row, `${empty} empty ${empty === 1 ? 'criterion' : 'criteria'} dropped`);
   if (cutN > 0) warnAt(t.row, `${plural(cutN, 'criterion text')} cut to ${CRITERION_TEXT_MAX} characters`);
-  if (over > 0) warnAt(t.row, `More than ${MAX_CRITERIA_PER_TASK} criteria: only the first ${MAX_CRITERIA_PER_TASK} kept`);
+  if (over > 0)
+    warnAt(t.row, `More than ${MAX_CRITERIA_PER_TASK} criteria: only the first ${MAX_CRITERIA_PER_TASK} kept`);
   t.criteria = out;
 }
 
@@ -1136,7 +1274,9 @@ function cleanLinks(t: DraftTask, warnAt: (row: number, message: string) => void
   const dropped = t.links.commits.length - commits.length + (t.links.prs.length - prs.length);
   if (dropped > 0) warnAt(t.row, `${plural(dropped, 'invalid commit / PR link')} dropped`);
   t.links = {
-    files: t.links.files.filter((f) => f.trim() !== '' && f.length <= LINK_LIMITS.pathMax).slice(0, LINK_LIMITS.filesPerEntity),
+    files: t.links.files
+      .filter((f) => f.trim() !== '' && f.length <= LINK_LIMITS.pathMax)
+      .slice(0, LINK_LIMITS.filesPerEntity),
     commits: commits.slice(0, LINK_LIMITS.commitsPerEntity),
     prs: prs.slice(0, LINK_LIMITS.prsPerEntity),
   };
@@ -1148,14 +1288,16 @@ function cleanDocuments(t: DraftTask, warnAt: (row: number, message: string) => 
   t.documents = t.documents.flatMap((d) => {
     const name = DocumentName.safeParse(d.name);
     if (!name.success || d.content === '' || utf8Bytes(d.content) > DOCUMENT_MAX_BYTES || seen.has(name.data)) {
-      warnAt(t.row, `Document "${d.name}" dropped (invalid name, empty, duplicate or over ${DOCUMENT_MAX_BYTES} bytes)`);
+      warnAt(
+        t.row,
+        `Document "${d.name}" dropped (invalid name, empty, duplicate or over ${DOCUMENT_MAX_BYTES} bytes)`,
+      );
       return [];
     }
     seen.add(name.data);
     return [{ name: name.data, content: d.content }];
   });
 }
-
 
 /** Marker for a CSV boolean cell that is neither true nor false. */
 const INVALID = Symbol('invalid');
@@ -1166,7 +1308,13 @@ const INVALID = Symbol('invalid');
  */
 function typeValue(type: FieldType, raw: unknown, cells: ImportDraft['fieldCells']): unknown {
   if (cells === undefined || typeof raw !== 'string') return raw;
-  if (type === 'multi_choice') return cells === 'awm' ? splitList(raw) : raw.split(/[,;]/).map((x) => x.trim()).filter((x) => x !== '');
+  if (type === 'multi_choice')
+    return cells === 'awm'
+      ? splitList(raw)
+      : raw
+          .split(/[,;]/)
+          .map((x) => x.trim())
+          .filter((x) => x !== '');
   if (type === 'boolean') {
     if (raw.trim() === '') return null;
     const b = parseBool(raw);
@@ -1184,7 +1332,9 @@ function newField(def: DraftFieldDef, name: string, total: number, warnings: Imp
   }
   if (!(FIELD_TYPES as readonly string[]).includes(def.type)) return null;
   if (total >= MAX_FIELDS_PER_PROJECT) {
-    warnings.push({ message: `Too many custom fields in the project (max ${MAX_FIELDS_PER_PROJECT}): "${name}" not created, values dropped` });
+    warnings.push({
+      message: `Too many custom fields in the project (max ${MAX_FIELDS_PER_PROJECT}): "${name}" not created, values dropped`,
+    });
     return null;
   }
   const type = def.type as FieldType;
@@ -1201,6 +1351,10 @@ function newField(def: DraftFieldDef, name: string, total: number, warnings: Imp
     warnings.push({ message: `${label} (${type}) has no usable options: not created, values dropped` });
     return null;
   }
-  if (options.length > MAX_FIELD_OPTIONS) warnings.push({ message: `${label}: only the first ${MAX_FIELD_OPTIONS} options kept` });
-  return { input: { name, type, options: options.slice(0, MAX_FIELD_OPTIONS), ...flags } as CreateFieldInput, archive: def.archived };
+  if (options.length > MAX_FIELD_OPTIONS)
+    warnings.push({ message: `${label}: only the first ${MAX_FIELD_OPTIONS} options kept` });
+  return {
+    input: { name, type, options: options.slice(0, MAX_FIELD_OPTIONS), ...flags } as CreateFieldInput,
+    archive: def.archived,
+  };
 }

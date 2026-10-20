@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Mentionable, MentionRef } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { commentsQuery, nextCommentsParam } from './comments';
 import { activeMentionQuery, filterMentionables, insertMention, mentionSpans } from './mentions';
 
@@ -22,7 +22,7 @@ describe('activeMentionQuery', () => {
     expect(activeMentionQuery('a@b.com', 7)).toBeNull();
     expect(activeMentionQuery('hello', 5)).toBeNull();
     expect(activeMentionQuery('hi @bo', 2)).toBeNull();
-    expect(activeMentionQuery('@' + 'x'.repeat(80), 81)).toBeNull();
+    expect(activeMentionQuery(`@${'x'.repeat(80)}`, 81)).toBeNull();
   });
 
   it('uses the nearest @ before the caret', () => {

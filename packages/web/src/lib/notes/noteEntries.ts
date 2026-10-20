@@ -25,7 +25,10 @@ export function noteEntriesQuery(param: NoteEntriesParam, subtaskId?: string): s
 }
 
 /** Next page after the loaded ones (newest first): from the oldest entry loaded; undefined when all are loaded. */
-export function nextNoteEntriesParam(pages: NoteEntriesPage[], limit = NOTE_ENTRIES_PAGE_DEFAULT): NoteEntriesParam | undefined {
+export function nextNoteEntriesParam(
+  pages: NoteEntriesPage[],
+  limit = NOTE_ENTRIES_PAGE_DEFAULT,
+): NoteEntriesParam | undefined {
   const last = pages.at(-1);
   const oldest = last?.entries.at(-1);
   if (!last || !oldest) return undefined;

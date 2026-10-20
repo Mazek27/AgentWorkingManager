@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { MyNotificationSettings, NotificationSettings } from '@awm/shared';
+import { useState } from 'react';
 import { useSaveNotificationSettings } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
@@ -36,11 +36,21 @@ export function GlobalNotificationCard({ settings }: { settings: MyNotificationS
         )
       }
     >
-      <NotificationGrid mode="global" value={draft} defaults={settings.defaults} onChange={setDraft} channels={channels} pending={save.isPending} />
+      <NotificationGrid
+        mode="global"
+        value={draft}
+        defaults={settings.defaults}
+        onChange={setDraft}
+        channels={channels}
+        pending={save.isPending}
+      />
       <MutationError error={save.error} />
       <div className="flex flex-wrap items-center justify-end gap-2">
         {save.isSuccess && !dirty && <span className="text-xs text-muted">Saved.</span>}
-        <Button disabled={save.isPending || sameSettings(draft, settings.defaults)} onClick={() => setDraft(settings.defaults)}>
+        <Button
+          disabled={save.isPending || sameSettings(draft, settings.defaults)}
+          onClick={() => setDraft(settings.defaults)}
+        >
           Reset to defaults
         </Button>
         <Button variant="primary" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>

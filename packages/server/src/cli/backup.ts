@@ -3,11 +3,11 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import Database from 'better-sqlite3';
 import {
-  type RestoreOptions,
   backupDb,
   defaultBackupPath,
   inspectBackup,
   isServerRunning,
+  type RestoreOptions,
   restoreDb,
 } from '../db/maintenance.js';
 
@@ -66,7 +66,9 @@ export async function runBackupCommand(opts: BackupCommandOptions, io: BackupIo)
     try {
       sqlite.pragma('busy_timeout = 5000');
       const r = await backupDb(sqlite, out, { force: opts.force ?? false });
-      io.out(`Backup written: ${r.path} (${formatBytes(r.bytes)}; ${plural(r.projects, 'project')}, ${plural(r.tasks, 'task')})`);
+      io.out(
+        `Backup written: ${r.path} (${formatBytes(r.bytes)}; ${plural(r.projects, 'project')}, ${plural(r.tasks, 'task')})`,
+      );
     } finally {
       sqlite.close();
     }
@@ -100,7 +102,9 @@ export async function runImportCommand(opts: ImportCommandOptions, io: BackupIo)
     const probe = opts.restore?.probe ?? isServerRunning;
     const info = inspectBackup(file, opts.restore?.migrations);
     if (await probe(port)) {
-      throw new Error(`An AWM server is running on port ${port}; stop it before importing (import replaces the database file).`);
+      throw new Error(
+        `An AWM server is running on port ${port}; stop it before importing (import replaces the database file).`,
+      );
     }
     if (!opts.yes) {
       if (!io.isTTY) throw new Error('Refusing to import without confirmation: stdin is not a terminal, pass --yes.');

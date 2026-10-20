@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { mapPriority, mapStatus, normaliseValue, parseBool, parseDateOnly, parseEstimate, parseTimestamp } from './value-maps.js';
+import {
+  mapPriority,
+  mapStatus,
+  normaliseValue,
+  parseBool,
+  parseDateOnly,
+  parseEstimate,
+  parseTimestamp,
+} from './value-maps.js';
 
 describe('normaliseValue', () => {
   it('lower-cases, trims and collapses _ - and spaces', () => {
@@ -17,7 +25,8 @@ describe('mapStatus', () => {
     for (const v of ['In Progress', 'doing', 'WIP', 'started']) expect(mapStatus(v)).toBe('in_progress');
     for (const v of ['Review', 'QA', 'In Review']) expect(mapStatus(v)).toBe('in_review');
     for (const v of ['On hold', 'waiting', 'Blocked']) expect(mapStatus(v)).toBe('blocked');
-    for (const v of ['Done', 'closed', 'Complete', 'completed', 'Resolved', 'shipped']) expect(mapStatus(v)).toBe('done');
+    for (const v of ['Done', 'closed', 'Complete', 'completed', 'Resolved', 'shipped'])
+      expect(mapStatus(v)).toBe('done');
   });
 
   it('returns null for blank or unknown values', () => {
@@ -29,7 +38,7 @@ describe('mapStatus', () => {
   it('lets the user map win, case-insensitively', () => {
     expect(mapStatus('Icebox', { icebox: 'blocked' })).toBe('blocked');
     expect(mapStatus('Done', { DONE: 'in_review' })).toBe('in_review');
-    expect(mapStatus('Ready for QA', { 'ready_for_qa': 'in_review' })).toBe('in_review');
+    expect(mapStatus('Ready for QA', { ready_for_qa: 'in_review' })).toBe('in_review');
   });
 });
 

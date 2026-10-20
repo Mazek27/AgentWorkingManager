@@ -1,8 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
 import {
-  MAX_FIELDS_PER_PROJECT,
-  MAX_FIELD_OPTIONS,
-  isChoiceFieldType,
   type CreateFieldInput,
   type CustomField,
   type CustomFieldWithCount,
@@ -10,8 +6,12 @@ import {
   type FieldFilterClause,
   type FieldOption,
   type FieldValue,
+  isChoiceFieldType,
+  MAX_FIELD_OPTIONS,
+  MAX_FIELDS_PER_PROJECT,
   type UpdateFieldInput,
 } from '@awm/shared';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { customFields, taskFieldValues, tasks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -57,7 +57,8 @@ export function createFieldsService(
     if (actor?.agentId) deps.agents.touch(actor.agentId);
   };
 
-  const getRow = (id: string): FieldRow | null => db.select().from(customFields).where(eq(customFields.id, id)).get() ?? null;
+  const getRow = (id: string): FieldRow | null =>
+    db.select().from(customFields).where(eq(customFields.id, id)).get() ?? null;
 
   const get = (id: string): CustomField | null => {
     const r = getRow(id);
@@ -137,11 +138,15 @@ export function createFieldsService(
         if (typeof raw === 'number') clause = { fieldId: field.id, op: 'range', min: String(raw), max: String(raw) };
         else if (typeof raw === 'string' && raw.includes('..')) {
           const [min = '', max = ''] = raw.split('..').map((x) => x.trim());
-          if ((min === '' && max === '') || max.includes('..')) throw bad('a range needs a lower or an upper bound ("min..max")');
+          if ((min === '' && max === '') || max.includes('..'))
+            throw bad('a range needs a lower or an upper bound ("min..max")');
           clause = { fieldId: field.id, op: 'range', ...(min === '' ? {} : { min }), ...(max === '' ? {} : { max }) };
         } else if (typeof raw === 'string' && field.type === 'date' && raw.trim() !== '') {
           clause = { fieldId: field.id, op: 'range', min: raw.trim(), max: raw.trim() };
-        } else throw bad(`expected ${field.type === 'number' ? 'a number or "min..max"' : '"YYYY-MM-DD" or "min..max"'}, "none" or "any"`);
+        } else
+          throw bad(
+            `expected ${field.type === 'number' ? 'a number or "min..max"' : '"YYYY-MM-DD" or "min..max"'}, "none" or "any"`,
+          );
       } else throw bad('only "none" or "any" are supported');
       fieldClauseMatch(clause, field); // type / bound validation (throws InvalidInputError)
       return clause;
@@ -169,7 +174,8 @@ export function createFieldsService(
     for (const r of rows) {
       taskCount.set(r.fieldId, (taskCount.get(r.fieldId) ?? 0) + 1);
       const type = types.get(r.fieldId);
-      const ids = type === 'choice' ? (r.valueText ? [r.valueText] : []) : type === 'multi_choice' ? (r.valueJson ?? []) : [];
+      const ids =
+        type === 'choice' ? (r.valueText ? [r.valueText] : []) : type === 'multi_choice' ? (r.valueJson ?? []) : [];
       if (ids.length === 0) continue;
       const oc = optionCounts.get(r.fieldId) ?? {};
       for (const id of ids) oc[id] = (oc[id] ?? 0) + 1;
@@ -191,7 +197,12 @@ export function createFieldsService(
     const all = listPlain(projectId, opts.includeArchived === true);
     const { taskCount, optionCounts } = countsOf(projectId, all);
     return all.map(
-      (f) => ({ ...f, taskCount: taskCount.get(f.id) ?? 0, optionCounts: optionCounts.get(f.id) ?? {} }) as CustomFieldWithCount,
+      (f) =>
+        ({
+          ...f,
+          taskCount: taskCount.get(f.id) ?? 0,
+          optionCounts: optionCounts.get(f.id) ?? {},
+        }) as CustomFieldWithCount,
     );
   };
 
@@ -201,7 +212,10 @@ export function createFieldsService(
   const renumber = (ordered: { id: string; position: number }[], ts: string) => {
     ordered.forEach((f, i) => {
       if (f.position !== i + 1) {
-        db.update(customFields).set({ position: i + 1, updatedAt: ts }).where(eq(customFields.id, f.id)).run();
+        db.update(customFields)
+          .set({ position: i + 1, updatedAt: ts })
+          .where(eq(customFields.id, f.id))
+          .run();
       }
     });
   };
@@ -310,7 +324,8 @@ export function createFieldsService(
       }
 
       if (input.options !== undefined) {
-        if (!isChoiceFieldType(cur.type)) throw new ConflictError(`Field ${cur.name} is ${cur.type}; it has no options`);
+        if (!isChoiceFieldType(cur.type))
+          throw new ConflictError(`Field ${cur.name} is ${cur.type}; it has no options`);
         const byId = new Map(cur.options.map((o) => [o.id, o]));
         const built: FieldOption[] = [];
         for (const o of input.options) {
@@ -502,14 +517,18 @@ export function createFieldsService(
             if (input[k] !== undefined) patch[k] = input[k];
           }
           if (input.options?.length) {
-            if (!isChoiceFieldType(cur.type)) throw new ConflictError(`Field ${cur.name} is ${cur.type}; it has no options`);
+            if (!isChoiceFieldType(cur.type))
+              throw new ConflictError(`Field ${cur.name} is ${cur.type}; it has no options`);
             const have = new Set(cur.options.map((o) => o.name.toLowerCase()));
             const add = input.options.filter((n) => !have.has(n.toLowerCase()));
             if (add.length > 0) {
               if (cur.options.length + add.length > MAX_FIELD_OPTIONS) {
                 throw new ConflictError(`Too many options on ${cur.name} (max ${MAX_FIELD_OPTIONS})`);
               }
-              patch.options = [...cur.options.map((o) => ({ id: o.id, name: o.name })), ...add.map((name) => ({ name }))];
+              patch.options = [
+                ...cur.options.map((o) => ({ id: o.id, name: o.name })),
+                ...add.map((name) => ({ name })),
+              ];
             }
           }
           return { field: updateIn(cur.id, patch, actor), created: false };

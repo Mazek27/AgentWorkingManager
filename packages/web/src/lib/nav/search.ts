@@ -1,19 +1,19 @@
 import {
-  SEARCH_MARK_END,
-  SEARCH_MARK_START,
-  STATUSES,
   type Agent,
   type OverviewTask,
   type ProjectWithCounts,
+  SEARCH_MARK_END,
+  SEARCH_MARK_START,
   type SearchHit,
   type SearchKind,
   type SearchMode,
+  STATUSES,
   type Status,
 } from '@awm/shared';
-import { projectHref, taskPath } from './hrefs';
-import { statusLabel } from '@/lib/tasks/status';
-import { dueState, localToday } from '@/lib/tasks/dueDate';
 import { agentState } from '@/lib/agents/agents';
+import { dueState, localToday } from '@/lib/tasks/dueDate';
+import { statusLabel } from '@/lib/tasks/status';
+import { projectHref, taskPath } from './hrefs';
 
 /**
  * Command palette helpers: highlight marks, result groups, hrefs and the keyboard cursor. The search
@@ -45,7 +45,10 @@ export function splitMarks(text: string): MarkedPart[] {
 }
 
 /** The text without marks (aria labels, the copied title). */
-export const plainText = (text: string) => splitMarks(text).map((p) => p.text).join('');
+export const plainText = (text: string) =>
+  splitMarks(text)
+    .map((p) => p.text)
+    .join('');
 
 /** Group headings, in display order (the server ranks within the whole list; the palette groups by kind). */
 export const KIND_LABELS: Record<SearchKind, string> = {
@@ -95,7 +98,8 @@ export function firstAlert(
   if (task.openQuestions > 0) return 'needs_input';
   if (task.orphaned) return 'orphaned';
   if (dueState(task, today) === 'overdue') return 'overdue';
-  if (task.status === 'in_progress' && task.assignedAgent && agentState(task.assignedAgent, now) === 'idle') return 'agent_idle';
+  if (task.status === 'in_progress' && task.assignedAgent && agentState(task.assignedAgent, now) === 'idle')
+    return 'agent_idle';
   return null;
 }
 
@@ -126,8 +130,16 @@ export interface PaletteGroup {
 export const PALETTE_PROJECTS_MAX = 5;
 
 /** Projects whose name contains every word of `q` (case- and diacritics-insensitive); all of them for an empty `q`. */
-export function matchProjects(projects: readonly ProjectWithCounts[], q: string, max = PALETTE_PROJECTS_MAX): ProjectWithCounts[] {
-  const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+export function matchProjects(
+  projects: readonly ProjectWithCounts[],
+  q: string,
+  max = PALETTE_PROJECTS_MAX,
+): ProjectWithCounts[] {
+  const fold = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase();
   const words = fold(q).split(/\s+/).filter(Boolean);
   return projects.filter((p) => words.every((w) => fold(p.name).includes(w))).slice(0, max);
 }
@@ -137,23 +149,39 @@ export const PALETTE_AGENTS_MAX = 5;
 
 /** Agents whose name contains every word of `q` (folded like `matchProjects`); none for an empty `q` (agents show only while typing). */
 export function matchAgents(agents: readonly Agent[], q: string, max = PALETTE_AGENTS_MAX): Agent[] {
-  const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const fold = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase();
   const words = fold(q).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   return agents.filter((a) => words.every((w) => fold(a.name).includes(w))).slice(0, max);
 }
 
 /** The groups of the palette: matching projects, then agents, then the hits grouped by kind (rank order kept inside). */
-export function paletteGroups(projects: readonly ProjectWithCounts[], hits: readonly SearchHit[], agents: readonly Agent[] = []): PaletteGroup[] {
+export function paletteGroups(
+  projects: readonly ProjectWithCounts[],
+  hits: readonly SearchHit[],
+  agents: readonly Agent[] = [],
+): PaletteGroup[] {
   const groups: PaletteGroup[] = [];
   if (projects.length) {
-    groups.push({ label: 'Projects', items: projects.map((p) => ({ type: 'project', key: `project:${p.id}`, project: p })) });
+    groups.push({
+      label: 'Projects',
+      items: projects.map((p) => ({ type: 'project', key: `project:${p.id}`, project: p })),
+    });
   }
   if (agents.length) {
-    groups.push({ label: 'Agents', items: agents.map((agent) => ({ type: 'agent', key: `agent:${agent.id}`, agent })) });
+    groups.push({
+      label: 'Agents',
+      items: agents.map((agent) => ({ type: 'agent', key: `agent:${agent.id}`, agent })),
+    });
   }
   for (const kind of KIND_ORDER) {
-    const items = hits.filter((h) => h.kind === kind).map((hit): PaletteItem => ({ type: 'hit', key: `${hit.kind}:${hit.id}`, hit }));
+    const items = hits
+      .filter((h) => h.kind === kind)
+      .map((hit): PaletteItem => ({ type: 'hit', key: `${hit.kind}:${hit.id}`, hit }));
     if (items.length) groups.push({ label: KIND_LABELS[kind], items });
   }
   return groups;
@@ -166,7 +194,11 @@ export const itemHref = (item: PaletteItem) =>
 /** The task an item acts on (task actions need one): the hit's task, else none. */
 export function itemTask(item: PaletteItem | undefined): { taskId: string; projectId: string; title: string } | null {
   if (item?.type !== 'hit' || !item.hit.taskId) return null;
-  return { taskId: item.hit.taskId, projectId: item.hit.projectId, title: item.hit.taskTitle ?? plainText(item.hit.title) };
+  return {
+    taskId: item.hit.taskId,
+    projectId: item.hit.projectId,
+    title: item.hit.taskTitle ?? plainText(item.hit.title),
+  };
 }
 
 /** Moves the cursor by `delta` within `count` items, clamped (no wrap); -1 = nothing to select. */
@@ -198,13 +230,43 @@ export function taskActions({ task, milestones, labels, showReview }: TaskAction
     { key: 'open', kind: 'open', label: 'Open task' },
     { key: 'copy-id', kind: 'copy-id', label: 'Copy task id' },
     ...STATUSES.filter((s) => s !== 'in_review' || showReview || task.status === 'in_review').map(
-      (s): TaskAction => ({ key: `status:${s}`, kind: 'status', label: `Status: ${statusLabel(s)}`, status: s, current: task.status === s }),
+      (s): TaskAction => ({
+        key: `status:${s}`,
+        kind: 'status',
+        label: `Status: ${statusLabel(s)}`,
+        status: s,
+        current: task.status === s,
+      }),
     ),
     ...milestones.map(
-      (m): TaskAction => ({ key: `milestone:${m.id}`, kind: 'milestone', label: `Milestone: ${m.name}`, milestoneId: m.id, current: task.milestoneId === m.id }),
+      (m): TaskAction => ({
+        key: `milestone:${m.id}`,
+        kind: 'milestone',
+        label: `Milestone: ${m.name}`,
+        milestoneId: m.id,
+        current: task.milestoneId === m.id,
+      }),
     ),
-    ...(task.milestoneId ? [{ key: 'milestone:none', kind: 'milestone', label: 'Milestone: none', milestoneId: null, current: false } as const] : []),
-    ...labels.map((l): TaskAction => ({ key: `label:${l.id}`, kind: 'label', label: `Label: ${l.name}`, labelId: l.id, on: on.has(l.id) })),
+    ...(task.milestoneId
+      ? [
+          {
+            key: 'milestone:none',
+            kind: 'milestone',
+            label: 'Milestone: none',
+            milestoneId: null,
+            current: false,
+          } as const,
+        ]
+      : []),
+    ...labels.map(
+      (l): TaskAction => ({
+        key: `label:${l.id}`,
+        kind: 'label',
+        label: `Label: ${l.name}`,
+        labelId: l.id,
+        on: on.has(l.id),
+      }),
+    ),
   ];
 }
 

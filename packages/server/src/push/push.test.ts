@@ -1,16 +1,16 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { PushConfigSchema, PushPayloadSchema, PushSubscriptionInfoSchema, type ServerEvent } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PushConfigSchema, PushPayloadSchema, PushSubscriptionInfoSchema, type ServerEvent } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { createMcpHandler } from '../mcp/index.js';
 import type { PushRuntime } from '../http/routes/push.js';
-import { createServices, runAsUser, type PushTarget, type Services } from '../services/index.js';
-import { createPushSender, pushChannelAdapter, webPushSend, type PushSendFn } from './sender.js';
+import { createMcpHandler } from '../mcp/index.js';
+import { createServices, type PushTarget, runAsUser, type Services } from '../services/index.js';
+import { createPushSender, type PushSendFn, pushChannelAdapter, webPushSend } from './sender.js';
 import { defaultVapidFile, loadOrCreateVapid } from './vapid.js';
 
 let bus: EventBus;
@@ -81,7 +81,12 @@ describe('push service', () => {
     services.push.subscribe(sub(1, ['done']));
     services.push.subscribe(sub(2, ['blocked', 'done']));
     services.push.subscribe(sub(3, ['blocked']));
-    expect(services.push.recipients('done').map((t) => t.endpoint).sort()).toEqual([sub(1).endpoint, sub(2).endpoint]);
+    expect(
+      services.push
+        .recipients('done')
+        .map((t) => t.endpoint)
+        .sort(),
+    ).toEqual([sub(1).endpoint, sub(2).endpoint]);
     expect(services.push.recipients('needsInput')).toEqual([]);
   });
 
@@ -89,7 +94,10 @@ describe('push service', () => {
     const { id } = services.push.subscribe(sub(1));
     services.push.recordFailure(id, 'HTTP 500: boom', false);
     services.push.recordFailure(id, 'HTTP 500: boom', false);
-    expect(services.push.target(sub(1).endpoint)).toMatchObject({ lastError: 'HTTP 500: boom', consecutiveFailures: 2 });
+    expect(services.push.target(sub(1).endpoint)).toMatchObject({
+      lastError: 'HTTP 500: boom',
+      consecutiveFailures: 2,
+    });
     services.push.recordSuccess(id);
     expect(services.push.target(sub(1).endpoint)).toMatchObject({ lastError: null, consecutiveFailures: 0 });
     expect(services.push.target(sub(1).endpoint).lastSuccessAt).not.toBeNull();
@@ -103,7 +111,14 @@ describe('push sender', () => {
     type: 'activity.added',
     projectId: 'p1',
     taskId: 't1',
-    activity: { id: 'a1', type: 'task.status_changed', status: 'done', title: 'Fix login', agentName: 'claude', ...over },
+    activity: {
+      id: 'a1',
+      type: 'task.status_changed',
+      status: 'done',
+      title: 'Fix login',
+      agentName: 'claude',
+      ...over,
+    },
   });
 
   it('sends classified events to the subscriptions of that kind', async () => {
@@ -180,7 +195,11 @@ describe('push sender', () => {
     services.tasks.update(task.id, { status: 'blocked' }, { agentId: agent.id });
     await sender.idle();
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.payload).toMatchObject({ kind: 'blocked', title: 'Task blocked', url: `/projects/${project.id}/tasks/${task.id}` });
+    expect(sent[0]!.payload).toMatchObject({
+      kind: 'blocked',
+      title: 'Task blocked',
+      url: `/projects/${project.id}/tasks/${task.id}`,
+    });
     await sender.stop();
   });
 });
@@ -205,7 +224,10 @@ describe('push through the notification router', () => {
     await sender.idle();
     expect(sent.map((s) => s.endpoint).sort()).toEqual([sub(1).endpoint, sub(2).endpoint].sort());
     const routed = sent.find((s) => s.endpoint === sub(1).endpoint)!;
-    expect(PushPayloadSchema.parse(routed.payload)).toMatchObject({ kind: 'blocked', url: `/projects/${project.id}/tasks/${task.id}` });
+    expect(PushPayloadSchema.parse(routed.payload)).toMatchObject({
+      kind: 'blocked',
+      url: `/projects/${project.id}/tasks/${task.id}`,
+    });
 
     await sender.stop();
   });
@@ -251,7 +273,13 @@ describe('/api/push', () => {
 
   it('rejects non-https, private and invalid endpoints', async () => {
     const app = makeApp({ publicKey: 'BPUBLIC', sender: { sendTest: async () => {} } });
-    for (const endpoint of ['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://localhost/x', 'https://10.0.0.5/x', 'https://u:p@push.example/x']) {
+    for (const endpoint of [
+      'http://fcm.googleapis.com/x',
+      'https://127.0.0.1/x',
+      'https://localhost/x',
+      'https://10.0.0.5/x',
+      'https://u:p@push.example/x',
+    ]) {
       const res = await app.request('/api/push/subscriptions', post({ ...sub(1), endpoint }));
       expect(res.status, endpoint).toBe(400);
     }
@@ -276,7 +304,10 @@ describe('VAPID keys', () => {
     if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
     const second = loadOrCreateVapid(file, { AWM_VAPID_SUBJECT: 'mailto:me@example.com' });
     expect(second).toEqual({ ...first, subject: 'mailto:me@example.com' });
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ publicKey: first.publicKey, privateKey: first.privateKey });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      publicKey: first.publicKey,
+      privateKey: first.privateKey,
+    });
     expect(existsSync(`${file}.tmp`)).toBe(false);
   });
 
@@ -294,8 +325,13 @@ describe('VAPID keys', () => {
 describe('webPushSend', () => {
   it('refuses private and loopback IP endpoints before any request', async () => {
     const send = webPushSend({ publicKey: 'x', privateKey: 'y', subject: 'mailto:a@b.c' });
-    const target = (endpoint: string) => ({ ...services.push.target(services.push.subscribe(sub(1)).endpoint), endpoint });
-    await expect(send(target('https://127.0.0.1/push'), '{}', { urgency: 'normal' })).rejects.toThrow(/blocked|private|loopback/i);
+    const target = (endpoint: string) => ({
+      ...services.push.target(services.push.subscribe(sub(1)).endpoint),
+      endpoint,
+    });
+    await expect(send(target('https://127.0.0.1/push'), '{}', { urgency: 'normal' })).rejects.toThrow(
+      /blocked|private|loopback/i,
+    );
     await expect(send(target('https://169.254.169.254/push'), '{}', { urgency: 'normal' })).rejects.toThrow();
   });
 });

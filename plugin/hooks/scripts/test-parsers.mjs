@@ -15,7 +15,10 @@ const RUNNERS = [
   ['pytest', new RegExp(`${B}(?:pytest|py\\.test)${END}`)],
   ['go', new RegExp(`${B}go\\s+test${END}`)],
   ['cargo', new RegExp(`${B}cargo(?:\\s+\\+\\S+)?\\s+test${END}`)],
-  ['npm-script', new RegExp(`${B}(?:pnpm|npm|yarn)${PM_OPTS}\\s+(?:run(?:-script)?${PM_OPTS}\\s+)?test(?::[\\w:-]+)?(?![\\w-])`)],
+  [
+    'npm-script',
+    new RegExp(`${B}(?:pnpm|npm|yarn)${PM_OPTS}\\s+(?:run(?:-script)?${PM_OPTS}\\s+)?test(?::[\\w:-]+)?(?![\\w-])`),
+  ],
 ];
 
 /**
@@ -51,7 +54,15 @@ function segments(text) {
   return out;
 }
 
-const result = (runner, unit = 'tests') => ({ runner, passed: 0, failed: 0, skipped: 0, durationSec: null, failures: [], unit });
+const result = (runner, unit = 'tests') => ({
+  runner,
+  passed: 0,
+  failed: 0,
+  skipped: 0,
+  durationSec: null,
+  failures: [],
+  unit,
+});
 const addDuration = (r, s) => {
   r.durationSec = (r.durationSec ?? 0) + s;
 };
@@ -62,7 +73,10 @@ const maxDuration = (r, s) => {
 
 /** vitest: `Tests  3 failed | 751 passed | 2 skipped (756)`, `Duration  12.34s`; failures ` FAIL  file > name` / `×`. */
 function parseVitest(text) {
-  const sums = allMatches(/(?:^|\s)Tests\s+(\d+\s+[a-z]+(?: fail)?(?:\s*\|\s*\d+\s+[a-z]+(?: fail)?)*)\s*\(\d+\)\s*$/gm, text);
+  const sums = allMatches(
+    /(?:^|\s)Tests\s+(\d+\s+[a-z]+(?: fail)?(?:\s*\|\s*\d+\s+[a-z]+(?: fail)?)*)\s*\(\d+\)\s*$/gm,
+    text,
+  );
   if (sums.length === 0) return null;
   const r = result('vitest');
   for (const m of sums) {
@@ -71,9 +85,11 @@ function parseVitest(text) {
     r.failed += num(s.failed);
     r.skipped += num(s.skipped) + num(s.todo);
   }
-  for (const m of allMatches(/(?:^|\s)Duration\s+(\d+(?:\.\d+)?)\s*(ms|s)\b/gm, text)) maxDuration(r, seconds(m[1], m[2]));
+  for (const m of allMatches(/(?:^|\s)Duration\s+(\d+(?:\.\d+)?)\s*(ms|s)\b/gm, text))
+    maxDuration(r, seconds(m[1], m[2]));
   const fails = allMatches(/(?:^|\s)FAIL\s+(\S.*?)\s*$/gm, text).map((m) => m[1]);
-  r.failures = fails.length > 0 ? fails : allMatches(/^.*?\s×\s+(.+?)(?:\s+\d+(?:\.\d+)?m?s)?\s*$/gm, text).map((m) => m[1]);
+  r.failures =
+    fails.length > 0 ? fails : allMatches(/^.*?\s×\s+(.+?)(?:\s+\d+(?:\.\d+)?m?s)?\s*$/gm, text).map((m) => m[1]);
   return r;
 }
 
@@ -172,7 +188,10 @@ export function parseCompileFailure(text, runner) {
 
 /** cargo: every `test result: ok|FAILED. N passed; M failed; K ignored; ... finished in 0.03s`; failures `test x ... FAILED`. */
 function parseCargo(text) {
-  const sums = allMatches(/test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;[^\n]*?finished in (\d+(?:\.\d+)?)s/g, text);
+  const sums = allMatches(
+    /test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;[^\n]*?finished in (\d+(?:\.\d+)?)s/g,
+    text,
+  );
   if (sums.length === 0) return null;
   const r = result('cargo');
   for (const m of sums) {

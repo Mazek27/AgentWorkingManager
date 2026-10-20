@@ -82,7 +82,7 @@ function quoteCell(value: string, delim: string): string {
 
 /** Serialises rows as CSV with `\r\n` row ends (including the last), quoting where needed. */
 export function stringifyCsv(rows: readonly (readonly string[])[], delimiter: CsvDelimiter = ','): string {
-  return rows.map((r) => r.map((c) => quoteCell(c, delimiter)).join(delimiter) + '\r\n').join('');
+  return rows.map((r) => `${r.map((c) => quoteCell(c, delimiter)).join(delimiter)}\r\n`).join('');
 }
 
 /** Items joined with `; `; `\` and `;` inside items are escaped so any list round-trips through `splitList`. */

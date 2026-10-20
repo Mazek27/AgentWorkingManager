@@ -1,5 +1,5 @@
-import { BAR_TONE_LABELS, type BarTone } from '@/lib/activity/timeline';
 import { Tip } from '@/components/ui/Tooltip';
+import { BAR_TONE_LABELS, type BarTone } from '@/lib/activity/timeline';
 import { cn } from '@/lib/utils';
 
 const LEGEND_TONES: ReadonlyArray<{ tone: BarTone; dot: string }> = [
@@ -25,7 +25,10 @@ export function TimelineLegend({ className, gapTip }: { className?: string; gapT
           <span
             data-legend-gap=""
             className="inline-block h-2 w-3 rounded-[2px] shadow-[inset_0_0_0_1px_var(--awm-amber-ring)]"
-            style={{ background: 'repeating-linear-gradient(45deg, var(--awm-amber-chip), var(--awm-amber-chip) 2px, var(--awm-surface) 2px, var(--awm-surface) 4px)' }}
+            style={{
+              background:
+                'repeating-linear-gradient(45deg, var(--awm-amber-chip), var(--awm-amber-chip) 2px, var(--awm-surface) 2px, var(--awm-surface) 4px)',
+            }}
           />
           Idle gap
         </span>

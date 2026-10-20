@@ -12,15 +12,19 @@
 // error) keeps the time-only rules. Pause / stop (CONTRACT "Agent pause and stop", from the heartbeat answer): a
 // paused agent gets no reminders (it may idle); on a stop request the hook releases the agent's open tasks with a
 // note, acknowledges the request (POST /api/agents/:id/stop-ack) and never blocks.
+
+import { inboxAdvice } from './agent-types.mjs';
+import { headSha, isDirty, openReviewSubtasks, reviewState } from './gates.mjs';
+import { digest, fileList } from './lib/transcript-digest.mjs';
 import {
   ApiError,
-  FINISHED_STATUSES,
   agentCredentialOf,
   agentHeaders,
   agentLiveness,
   api,
   debug,
   emit,
+  FINISHED_STATUSES,
   heartbeatControl,
   inbox,
   installedPluginVersion,
@@ -36,10 +40,7 @@ import {
   saveState,
   versionChanges,
 } from './lib.mjs';
-import { inboxAdvice } from './agent-types.mjs';
-import { headSha, isDirty, openReviewSubtasks, reviewState } from './gates.mjs';
 import { inboxDigestMin, loadSettings } from './settings.mjs';
-import { digest, fileList } from './lib/transcript-digest.mjs';
 
 const STALE_MS = 10 * 60 * 1000; // default; .claude/awm.json staleReminderMin overrides it
 const REMIND_EVERY_MS = 30 * 60 * 1000;
@@ -80,7 +81,8 @@ async function currentTask(sessionId, state, inSubagent) {
   try {
     task = await api(`/api/tasks/${encodeURIComponent(state.taskId)}`);
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404 && !inSubagent) saveState(sessionId, { taskId: null, taskTitle: null });
+    if (err instanceof ApiError && err.status === 404 && !inSubagent)
+      saveState(sessionId, { taskId: null, taskTitle: null });
     return null;
   }
   if (!task) return null;
@@ -141,7 +143,8 @@ function uncommitted(turn) {
 }
 
 /** The task's in_progress subtask, or null. */
-const currentStep = (task) => (Array.isArray(task.subtasks) ? task.subtasks.find((s) => s && s.status === 'in_progress') : null) || null;
+const currentStep = (task) =>
+  (Array.isArray(task.subtasks) ? task.subtasks.find((s) => s && s.status === 'in_progress') : null) || null;
 
 /**
  * Sentence when the turn edited files but the task has no in_progress subtask and no TodoWrite ran (once per
@@ -291,7 +294,8 @@ async function followUpReason(sessionId, state, live) {
 async function windDown(state, control) {
   const agentId = state.agentId;
   let projectId = state.projectId;
-  if (!projectId) projectId = (await api(`/api/agents/${encodeURIComponent(agentId)}`, { headers: agentHeaders(agentId) })).projectId;
+  if (!projectId)
+    projectId = (await api(`/api/agents/${encodeURIComponent(agentId)}`, { headers: agentHeaders(agentId) })).projectId;
   const open = await api(
     `/api/projects/${encodeURIComponent(projectId)}/tasks?agent=${encodeURIComponent(agentId)}&status=todo,in_progress,blocked`,
   );
@@ -299,7 +303,11 @@ async function windDown(state, control) {
   const released = [];
   for (const task of Array.isArray(open) ? open : []) {
     try {
-      await api(`/api/tasks/${encodeURIComponent(task.id)}/release`, { method: 'POST', headers: agentHeaders(agentId), body: { note } });
+      await api(`/api/tasks/${encodeURIComponent(task.id)}/release`, {
+        method: 'POST',
+        headers: agentHeaders(agentId),
+        body: { note },
+      });
       released.push(task.id);
     } catch (err) {
       debug(`release ${task.id} failed: ${err && err.message ? err.message : String(err)}`);
@@ -323,7 +331,11 @@ await main(async (input) => {
   if (control && control.stopRequested && !input.agent_id) {
     const released = await windDown(state, control);
     if (released.includes(state.taskId)) saveState(sessionId, { taskId: null, taskTitle: null, lastRemindedAt: null });
-    rememberControl(sessionId, state.agentId, control.paused ? { ...control, stopRequested: false, stopReason: null } : null);
+    rememberControl(
+      sessionId,
+      state.agentId,
+      control.paused ? { ...control, stopRequested: false, stopReason: null } : null,
+    );
     return; // never block a stop
   }
   if (control && control.paused) return; // paused: no reminders, the agent may idle
@@ -335,7 +347,14 @@ await main(async (input) => {
 
   const turn = turnDigest(sessionId, state, input, input.cwd || process.cwd());
   const reasons = [
-    await taskReason(sessionId, state, settings.staleReminderMin * 60000, Boolean(input.agent_id), turn, input.cwd || process.cwd()),
+    await taskReason(
+      sessionId,
+      state,
+      settings.staleReminderMin * 60000,
+      Boolean(input.agent_id),
+      turn,
+      input.cwd || process.cwd(),
+    ),
     await followUpReason(sessionId, state, live),
     // A worker run (env AWM_WORKER_RUN) is unattended: no /awm:awm-update nudge, the handoff reminders stay.
     process.env.AWM_WORKER_RUN ? '' : await versionReason(sessionId, state, input.cwd || process.cwd()),

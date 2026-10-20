@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import type { Overview, OverviewSummary } from '@awm/shared';
-import { apiFetch, jsonBody } from '@/api/client';
+import { useQuery } from '@tanstack/react-query';
+import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 
 /** Cross-project overview: live agents and open-question / blocked / in-progress tasks (invalidated by live events). */

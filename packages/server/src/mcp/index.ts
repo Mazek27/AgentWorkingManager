@@ -1,9 +1,10 @@
 // Contract between the HTTP layer and the MCP layer.
-import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { currentAgentRequest } from '../services/agent-credentials.js';
 import type { Services } from '../services/index.js';
 import { currentUser } from '../services/request-user.js';
-import { currentAgentRequest } from '../services/agent-credentials.js';
 import { createMcpServer, type McpServerOptions } from './server.js';
 
 export { createMcpServer, type McpServerOptions } from './server.js';
@@ -17,7 +18,11 @@ export interface McpHandler {
 
 const methodNotAllowed = (): Response =>
   new Response(
-    JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed (stateless server: use POST).' }, id: null }),
+    JSON.stringify({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: 'Method not allowed (stateless server: use POST).' },
+      id: null,
+    }),
     { status: 405, headers: { 'content-type': 'application/json', allow: 'POST' } },
   );
 
@@ -41,7 +46,11 @@ export function createMcpHandler(services: Services, opts: McpServerOptions = {}
       if (request.method !== 'POST') return methodNotAllowed();
 
       const agentRequest = currentAgentRequest();
-      const server = createMcpServer(services, { ...opts, user: currentUser(), ...(agentRequest ? { agentRequest } : {}) });
+      const server = createMcpServer(services, {
+        ...opts,
+        user: currentUser(),
+        ...(agentRequest ? { agentRequest } : {}),
+      });
       const transport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

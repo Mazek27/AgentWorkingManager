@@ -49,7 +49,10 @@ export function loadOrCreateVapid(file: string, env: Env = process.env): VapidKe
   mkdirSync(path.dirname(file), { recursive: true });
   // Written to a temp file, then linked into place: `link` fails when the file exists, so a reader never sees half a file.
   const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify({ publicKey: keys.publicKey, privateKey: keys.privateKey }, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+  writeFileSync(tmp, `${JSON.stringify({ publicKey: keys.publicKey, privateKey: keys.privateKey }, null, 2)}\n`, {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
   try {
     linkSync(tmp, file);
   } catch (err) {

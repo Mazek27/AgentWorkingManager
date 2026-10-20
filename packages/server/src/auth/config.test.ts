@@ -27,7 +27,9 @@ describe('resolveAuth', () => {
       filePath: tokenFilePath(home),
     });
     // a blank flag / env falls through
-    expect(resolveAuth({ hostname: '127.0.0.1', home, token: '  ', env: { AWM_TOKEN: '' } })).toMatchObject({ source: 'file' });
+    expect(resolveAuth({ hostname: '127.0.0.1', home, token: '  ', env: { AWM_TOKEN: '' } })).toMatchObject({
+      source: 'file',
+    });
   });
 
   it('generates and persists a token for a non-loopback bind without one', () => {
@@ -45,7 +47,11 @@ describe('resolveAuth', () => {
   });
 
   it('loopback bind without token -> none; --no-auth / AWM_AUTH=off -> disabled', () => {
-    expect(resolveAuth({ hostname: '127.0.0.1', home, env: {} })).toEqual({ token: null, source: 'none', requireLoopback: false });
+    expect(resolveAuth({ hostname: '127.0.0.1', home, env: {} })).toEqual({
+      token: null,
+      source: 'none',
+      requireLoopback: false,
+    });
     expect(resolveAuth({ hostname: 'localhost', home, env: {} }).token).toBeNull();
     expect(existsSync(tokenFilePath(home))).toBe(false);
     expect(resolveAuth({ hostname: '0.0.0.0', home, noAuth: true, token: FLAG, env: {} })).toEqual({
@@ -53,7 +59,9 @@ describe('resolveAuth', () => {
       source: 'disabled',
       requireLoopback: false,
     });
-    expect(resolveAuth({ hostname: '0.0.0.0', home, env: { AWM_AUTH: 'off', AWM_TOKEN: ENV } }).source).toBe('disabled');
+    expect(resolveAuth({ hostname: '0.0.0.0', home, env: { AWM_AUTH: 'off', AWM_TOKEN: ENV } }).source).toBe(
+      'disabled',
+    );
     expect(existsSync(tokenFilePath(home))).toBe(false);
   });
 
@@ -65,8 +73,12 @@ describe('resolveAuth', () => {
 
   it('rejects short or non-printable tokens', () => {
     expect(() => resolveAuth({ hostname: '0.0.0.0', home, token: 'short', env: {} })).toThrow(AuthConfigError);
-    expect(() => resolveAuth({ hostname: '0.0.0.0', home, env: { AWM_TOKEN: 'has a space in it 123' } })).toThrow(/printable ASCII/);
-    expect(() => resolveAuth({ hostname: '0.0.0.0', home, env: { AWM_TOKEN: 'zażółć-gęślą-jaźń-1234' } })).toThrow(AuthConfigError);
+    expect(() => resolveAuth({ hostname: '0.0.0.0', home, env: { AWM_TOKEN: 'has a space in it 123' } })).toThrow(
+      /printable ASCII/,
+    );
+    expect(() => resolveAuth({ hostname: '0.0.0.0', home, env: { AWM_TOKEN: 'zażółć-gęślą-jaźń-1234' } })).toThrow(
+      AuthConfigError,
+    );
     writeFileSync(tokenFilePath(home), 'tiny');
     expect(() => resolveAuth({ hostname: '0.0.0.0', home, env: {} })).toThrow(/too short/);
   });
@@ -85,10 +97,18 @@ describe('authLogLines', () => {
       4000,
     );
     expect(generated.join('\n')).toContain('http://192.168.1.20:4000/#token=gen-token-0123456789');
-    const file = authLogLines({ token: 'file-token-0123456789', source: 'file', requireLoopback: false, filePath: '/h/token' }, '0.0.0.0', 4000);
+    const file = authLogLines(
+      { token: 'file-token-0123456789', source: 'file', requireLoopback: false, filePath: '/h/token' },
+      '0.0.0.0',
+      4000,
+    );
     expect(file.join('\n')).not.toContain('file-token-0123456789');
     expect(file[0]).toBe('auth: token required for non-loopback clients (source: file, /h/token)');
-    expect(authLogLines({ token: null, source: 'disabled', requireLoopback: false }, '0.0.0.0', 4000)[0]).toMatch(/^WARNING auth: off/);
-    expect(authLogLines({ token: null, source: 'none', requireLoopback: false }, '127.0.0.1', 4000)).toEqual(['auth: off (loopback only)']);
+    expect(authLogLines({ token: null, source: 'disabled', requireLoopback: false }, '0.0.0.0', 4000)[0]).toMatch(
+      /^WARNING auth: off/,
+    );
+    expect(authLogLines({ token: null, source: 'none', requireLoopback: false }, '127.0.0.1', 4000)).toEqual([
+      'auth: off (loopback only)',
+    ]);
   });
 });

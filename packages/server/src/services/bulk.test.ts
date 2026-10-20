@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BulkUpdateTasksInput, type ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -29,7 +29,9 @@ const setup = () => {
 const insertSprint = (projectId: string, id: string, name: string, state: 'planned' | 'active' | 'completed') => {
   const ts = new Date().toISOString();
   sqlite
-    .prepare('INSERT INTO sprints (id, project_id, name, start_date, end_date, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .prepare(
+      'INSERT INTO sprints (id, project_id, name, start_date, end_date, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    )
     .run(id, projectId, name, '2026-10-01', '2026-10-14', state, ts, ts);
   return id;
 };
@@ -67,13 +69,21 @@ describe('tasks.bulkUpdate', () => {
     const set = svc.tasks.bulkUpdate(project.id, { ids: [a.id, b.id, c.id], patch: { dueDate: '2026-11-01' } });
     expect(set.changed).toEqual([a.id, b.id]);
     for (const id of [a.id, b.id, c.id]) expect(svc.tasks.mustGet(id).dueDate).toBe('2026-11-01');
-    expect(svc.tasks.mustGet(a.id).activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['dueDate'], before: { dueDate: '2026-10-20' } } });
-    expect(svc.tasks.mustGet(b.id).activity[0]).toMatchObject({ type: 'task.updated', payload: { changed: ['dueDate'], before: { dueDate: null } } });
+    expect(svc.tasks.mustGet(a.id).activity[0]).toMatchObject({
+      type: 'task.updated',
+      payload: { changed: ['dueDate'], before: { dueDate: '2026-10-20' } },
+    });
+    expect(svc.tasks.mustGet(b.id).activity[0]).toMatchObject({
+      type: 'task.updated',
+      payload: { changed: ['dueDate'], before: { dueDate: null } },
+    });
     expect(svc.tasks.mustGet(c.id).activity.filter((x) => x.type === 'task.updated')).toHaveLength(0);
     const cleared = svc.tasks.bulkUpdate(project.id, { ids: [a.id, b.id], patch: { dueDate: null } });
     expect(cleared.changed).toEqual([a.id, b.id]);
     for (const id of [a.id, b.id]) expect(svc.tasks.mustGet(id).dueDate).toBeNull();
-    expect(svc.tasks.mustGet(a.id).activity[0]).toMatchObject({ payload: { changed: ['dueDate'], before: { dueDate: '2026-11-01' } } });
+    expect(svc.tasks.mustGet(a.id).activity[0]).toMatchObject({
+      payload: { changed: ['dueDate'], before: { dueDate: '2026-11-01' } },
+    });
   });
 
   it('rejects an invalid dueDate in the BulkUpdateTasksInput schema', () => {
@@ -104,7 +114,9 @@ describe('tasks.bulkUpdate', () => {
     const { project } = setup();
     const done = svc.tasks.create({ projectId: project.id, title: 'D', status: 'done' });
     const open = svc.tasks.create({ projectId: project.id, title: 'O' });
-    expect(() => svc.tasks.bulkUpdate(project.id, { ids: [done.id, open.id], patch: { archived: true } })).toThrow(ConflictError);
+    expect(() => svc.tasks.bulkUpdate(project.id, { ids: [done.id, open.id], patch: { archived: true } })).toThrow(
+      ConflictError,
+    );
     expect(svc.tasks.mustGet(done.id).archivedAt).toBeNull();
     // With status done in the same patch both become done and archived.
     svc.tasks.bulkUpdate(project.id, { ids: [done.id, open.id], patch: { status: 'done', archived: true } });
@@ -116,8 +128,12 @@ describe('tasks.bulkUpdate', () => {
     const other = svc.projects.create({ name: 'other' });
     const a = svc.tasks.create({ projectId: project.id, title: 'A' });
     const x = svc.tasks.create({ projectId: other.id, title: 'X' });
-    expect(() => svc.tasks.bulkUpdate(project.id, { ids: [a.id, 'nope'], patch: { priority: 'p0' } })).toThrow(NotFoundError);
-    expect(() => svc.tasks.bulkUpdate(project.id, { ids: [a.id, x.id], patch: { priority: 'p0' } })).toThrow(ConflictError);
+    expect(() => svc.tasks.bulkUpdate(project.id, { ids: [a.id, 'nope'], patch: { priority: 'p0' } })).toThrow(
+      NotFoundError,
+    );
+    expect(() => svc.tasks.bulkUpdate(project.id, { ids: [a.id, x.id], patch: { priority: 'p0' } })).toThrow(
+      ConflictError,
+    );
     expect(svc.tasks.mustGet(a.id).priority).toBe('p2');
   });
 
@@ -137,7 +153,10 @@ describe('tasks.bulkUpdate', () => {
       'Sprint S0 is completed (read-only)',
     );
     expect([sprintOf(a.id), sprintOf(b.id)]).toEqual([s1, s1]);
-    expect(svc.tasks.bulkUpdate(project.id, { ids: [a.id, b.id], patch: { sprintId: null } }).changed).toEqual([a.id, b.id]);
+    expect(svc.tasks.bulkUpdate(project.id, { ids: [a.id, b.id], patch: { sprintId: null } }).changed).toEqual([
+      a.id,
+      b.id,
+    ]);
     expect([sprintOf(a.id), sprintOf(b.id)]).toEqual([null, null]);
   });
 });
@@ -155,7 +174,11 @@ describe('tasks.moveTasks', () => {
     expect([sprintOf(a.id), sprintOf(b.id)]).toEqual([next, next]);
     const row = svc.tasks.mustGet(a.id).activity.find((x) => x.type === 'task.updated')!;
     expect(row.agentId).toBe(actor.agentId);
-    expect(row.payload).toEqual({ changed: ['sprintId'], sprintId: { from: done, to: next }, before: { sprintId: done } });
+    expect(row.payload).toEqual({
+      changed: ['sprintId'],
+      sprintId: { from: done, to: next },
+      before: { sprintId: done },
+    });
     expect(events.filter((e) => e.type === 'task.changed').map((e) => e.taskId)).toEqual([a.id]);
     // To the backlog.
     expect(svc.tasks.moveTasks([a.id, b.id], null, actor)).toEqual([a.id, b.id]);
@@ -199,7 +222,12 @@ describe('tasks.bulkDelete', () => {
     expect(svc.tasks.get(a.id)).not.toBeNull();
     expect(svc.tasks.bulkDelete(project.id, { ids: [a.id, b.id] }).changed).toEqual([a.id, b.id]);
     expect(svc.tasks.get(a.id)).toBeNull();
-    expect(svc.tasks.trash(project.id).tasks.map((t) => t.id).sort()).toEqual([a.id, b.id].sort());
+    expect(
+      svc.tasks
+        .trash(project.id)
+        .tasks.map((t) => t.id)
+        .sort(),
+    ).toEqual([a.id, b.id].sort());
   });
 });
 
@@ -253,7 +281,10 @@ describe('tasks.clone', () => {
     const { project } = setup();
     const m = svc.milestones.create(project.id, { name: 'v1' });
     const src = svc.tasks.create({ projectId: project.id, title: 'Src', milestoneId: m.id });
-    expect(svc.tasks.clone(src.id, { title: 'New', milestone: null })).toMatchObject({ title: 'New', milestoneId: null });
+    expect(svc.tasks.clone(src.id, { title: 'New', milestone: null })).toMatchObject({
+      title: 'New',
+      milestoneId: null,
+    });
     expect(() => svc.tasks.clone('nope')).toThrow(NotFoundError);
   });
 

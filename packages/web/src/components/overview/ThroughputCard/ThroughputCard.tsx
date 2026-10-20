@@ -33,12 +33,19 @@ export function ThroughputCard({ days }: { days: ThroughputDay[] | undefined }) 
               const label = dayLabel(d.date);
               const text = `${label} ${d.date}: ${d.completed} done`;
               return (
-                <li key={d.date} className="flex max-w-11 min-w-0 flex-1 basis-0 flex-col items-center gap-1" aria-label={text}>
+                <li
+                  key={d.date}
+                  className="flex max-w-11 min-w-0 flex-1 basis-0 flex-col items-center gap-1"
+                  aria-label={text}
+                >
                   <span className="font-mono text-[11px] tabular-nums text-muted">{d.completed}</span>
                   <div className="flex w-full items-end" style={{ height: BAR_AREA_PX }}>
                     <div
                       className="w-full rounded-sm bg-green"
-                      style={{ height: d.completed === 0 ? 2 : Math.max(4, Math.round((d.completed / max) * BAR_AREA_PX)), opacity: d.partial ? 0.7 : 1 }}
+                      style={{
+                        height: d.completed === 0 ? 2 : Math.max(4, Math.round((d.completed / max) * BAR_AREA_PX)),
+                        opacity: d.partial ? 0.7 : 1,
+                      }}
                     />
                   </div>
                   <span className="font-mono text-[11px] text-muted">{label}</span>

@@ -1,6 +1,6 @@
+import type { ListReservationsResult, ReleaseReservationResult, ReserveNumberResult } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ListReservationsResult, ReleaseReservationResult, ReserveNumberResult } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -15,7 +15,13 @@ beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus);
-  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  app = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   close = () => sqlite.close();
 });
 
@@ -48,20 +54,31 @@ describe('REST counters / reservations', () => {
     expect(r1.status).toBe(200);
     const b1 = (await r1.json()) as ReserveNumberResult;
     expect(b1).toMatchObject({ reused: false, reservation: { value: '0073', agent: { id: agent } } });
-    const again = (await (await req(`${base}/counters/migration/reserve`, 'POST', { taskId: t1 }, agent)).json()) as ReserveNumberResult;
+    const again = (await (
+      await req(`${base}/counters/migration/reserve`, 'POST', { taskId: t1 }, agent)
+    ).json()) as ReserveNumberResult;
     expect(again).toMatchObject({ reused: true, reservation: { id: b1.reservation.id } });
-    const ui = (await (await req(`${base}/counters/migration/reserve`, 'POST', { taskId: t2 })).json()) as ReserveNumberResult;
+    const ui = (await (
+      await req(`${base}/counters/migration/reserve`, 'POST', { taskId: t2 })
+    ).json()) as ReserveNumberResult;
     expect(ui.reservation).toMatchObject({ value: '0074', agent: null });
 
     const list = (await (await req(`${base}/counters`, 'GET')).json()) as ListReservationsResult;
     expect(list.counters[0]).toMatchObject({ name: 'migration', floor: '0072' });
     expect(list.counters[0]!.reservations).toHaveLength(2);
-    expect(((await (await req(`${base}/counters?counter=other`, 'GET')).json()) as ListReservationsResult).counters).toEqual([]);
+    expect(
+      ((await (await req(`${base}/counters?counter=other`, 'GET')).json()) as ListReservationsResult).counters,
+    ).toEqual([]);
 
     const rel = await req(`${base}/reservations/${b1.reservation.id}/release`, 'POST', undefined, agent);
     expect(rel.status).toBe(200);
-    expect(((await rel.json()) as ReleaseReservationResult).reservation).toMatchObject({ status: 'released', releaseReason: 'released' });
-    const withReleased = (await (await req(`${base}/counters?includeReleased=1`, 'GET')).json()) as ListReservationsResult;
+    expect(((await rel.json()) as ReleaseReservationResult).reservation).toMatchObject({
+      status: 'released',
+      releaseReason: 'released',
+    });
+    const withReleased = (await (
+      await req(`${base}/counters?includeReleased=1`, 'GET')
+    ).json()) as ListReservationsResult;
     expect(withReleased.counters[0]!.reservations).toHaveLength(2);
     expect(withReleased.counters[0]!.reservations.some((r) => r.status === 'released')).toBe(true);
   });
@@ -76,12 +93,17 @@ describe('REST counters / reservations', () => {
     expect((await req(`${base}/counters/migration/reserve`, 'POST', { taskId: t1, floor: 'abc' })).status).toBe(400);
     expect((await req(`${base}/counters?counter=Bad%20Name`, 'GET')).status).toBe(400);
     expect((await req(`${base}/counters/migration/reserve`, 'POST', { taskId: t1 })).status).toBe(409);
-    expect((await req(`${base}/counters/migration/reserve`, 'POST', { taskId: otherTask.id, floor: '1' })).status).toBe(400);
+    expect((await req(`${base}/counters/migration/reserve`, 'POST', { taskId: otherTask.id, floor: '1' })).status).toBe(
+      400,
+    );
     expect((await req(`${base}/counters/migration/reserve`, 'POST', { taskId: 'nope', floor: '1' })).status).toBe(404);
     expect((await req('/api/projects/nope/counters', 'GET')).status).toBe(404);
     expect((await req(`${base}/reservations/nope/release`, 'POST')).status).toBe(404);
 
-    const foreign = services.counters.reserve({ agentId: other.agent.id }, { counter: 'migration', taskId: otherTask.id, floor: '5' });
+    const foreign = services.counters.reserve(
+      { agentId: other.agent.id },
+      { counter: 'migration', taskId: otherTask.id, floor: '5' },
+    );
     expect((await req(`${base}/reservations/${foreign.reservation.id}/release`, 'POST')).status).toBe(404);
   });
 });

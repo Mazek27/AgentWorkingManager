@@ -46,7 +46,9 @@ export function runBackfillLinks(opts: { dbPath: string; dryRun: boolean }): Bac
   const { sqlite } = openDb(opts.dbPath);
   const res: BackfillResult = { dryRun: opts.dryRun, tasks: 0, subtasks: 0, summaries: 0 };
   try {
-    const projects = sqlite.prepare('SELECT id, root_path AS rootPath, root_paths AS rootPaths FROM projects').all() as {
+    const projects = sqlite
+      .prepare('SELECT id, root_path AS rootPath, root_paths AS rootPaths FROM projects')
+      .all() as {
       id: string;
       rootPath: string | null;
       rootPaths: string | null;
@@ -54,7 +56,10 @@ export function runBackfillLinks(opts: { dbPath: string; dryRun: boolean }): Bac
     const run = sqlite.transaction(() => {
       for (const p of projects) {
         const extra = parseJson(p.rootPaths);
-        const roots = projectRoots({ rootPath: p.rootPath, rootPaths: Array.isArray(extra) ? (extra as string[]) : [] });
+        const roots = projectRoots({
+          rootPath: p.rootPath,
+          rootPaths: Array.isArray(extra) ? (extra as string[]) : [],
+        });
         if (roots.length === 0) continue;
         const tasks = sqlite.prepare('SELECT id, files, summary FROM tasks WHERE project_id = ?').all(p.id) as {
           id: string;
@@ -65,7 +70,8 @@ export function runBackfillLinks(opts: { dbPath: string; dryRun: boolean }): Bac
           const files = rewrite(parseJson(t.files), roots);
           if (files) {
             res.tasks++;
-            if (!opts.dryRun) sqlite.prepare('UPDATE tasks SET files = ? WHERE id = ?').run(JSON.stringify(files), t.id);
+            if (!opts.dryRun)
+              sqlite.prepare('UPDATE tasks SET files = ? WHERE id = ?').run(JSON.stringify(files), t.id);
           }
           const sum = parseJson(t.summary) as { files?: unknown } | null;
           if (sum && typeof sum === 'object') {
@@ -73,16 +79,22 @@ export function runBackfillLinks(opts: { dbPath: string; dryRun: boolean }): Bac
             if (sf) {
               res.summaries++;
               if (!opts.dryRun) {
-                sqlite.prepare('UPDATE tasks SET summary = ? WHERE id = ?').run(JSON.stringify({ ...sum, files: sf }), t.id);
+                sqlite
+                  .prepare('UPDATE tasks SET summary = ? WHERE id = ?')
+                  .run(JSON.stringify({ ...sum, files: sf }), t.id);
               }
             }
           }
-          const subs = sqlite.prepare('SELECT id, files FROM subtasks WHERE task_id = ?').all(t.id) as { id: string; files: string | null }[];
+          const subs = sqlite.prepare('SELECT id, files FROM subtasks WHERE task_id = ?').all(t.id) as {
+            id: string;
+            files: string | null;
+          }[];
           for (const s of subs) {
             const nf = rewrite(parseJson(s.files), roots);
             if (!nf) continue;
             res.subtasks++;
-            if (!opts.dryRun) sqlite.prepare('UPDATE subtasks SET files = ? WHERE id = ?').run(JSON.stringify(nf), s.id);
+            if (!opts.dryRun)
+              sqlite.prepare('UPDATE subtasks SET files = ? WHERE id = ?').run(JSON.stringify(nf), s.id);
           }
         }
       }

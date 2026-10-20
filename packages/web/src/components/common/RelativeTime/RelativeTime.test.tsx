@@ -18,14 +18,22 @@ describe('RelativeTime', () => {
   });
 
   it('formats: short / compact / until', () => {
-    expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} format="short" />)).toContain(`>${shortAgo(ISO, NOW)}<`);
-    expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} format="compact" />)).toContain(`>${compactAgo(ISO, NOW)}<`);
-    expect(renderToStaticMarkup(<RelativeTime iso="2026-10-14T12:00:00Z" now={NOW} format="until" />)).toContain('>in 6 days<');
+    expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} format="short" />)).toContain(
+      `>${shortAgo(ISO, NOW)}<`,
+    );
+    expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} format="compact" />)).toContain(
+      `>${compactAgo(ISO, NOW)}<`,
+    );
+    expect(renderToStaticMarkup(<RelativeTime iso="2026-10-14T12:00:00Z" now={NOW} format="until" />)).toContain(
+      '>in 6 days<',
+    );
   });
 
   it('tooltip=false drops it; a string replaces its text', () => {
     expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} tooltip={false} />)).not.toContain('data-tip');
-    expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} tooltip="Last heartbeat" />)).toContain('data-tip="Last heartbeat"');
+    expect(renderToStaticMarkup(<RelativeTime iso={ISO} now={NOW} tooltip="Last heartbeat" />)).toContain(
+      'data-tip="Last heartbeat"',
+    );
   });
 
   it('renders no empty class attribute without a className', () => {

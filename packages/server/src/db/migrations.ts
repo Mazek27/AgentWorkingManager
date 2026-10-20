@@ -1,12 +1,20 @@
+import { canonicalTimeZone, DEFAULT_PROJECT_GATES } from '@awm/shared';
 import type BetterSqlite3 from 'better-sqlite3';
-import { DEFAULT_PROJECT_GATES, canonicalTimeZone } from '@awm/shared';
 import { healTaskKeys } from './task-keys.js';
 
 /**
  * Upserts one `search_docs` row from a trigger (`kind` a literal; ref, project, task, title, body and `when` are SQL
  * expressions). The SELECT always has a WHERE: SQLite needs one before ON CONFLICT in an INSERT ... SELECT.
  */
-const searchUpsert = (kind: string, ref: string, project: string, task: string, title: string, body: string, when = 'true') => `
+const searchUpsert = (
+  kind: string,
+  ref: string,
+  project: string,
+  task: string,
+  title: string,
+  body: string,
+  when = 'true',
+) => `
   INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)
   SELECT '${kind}', ${ref}, ${project}, ${task}, ${title}, ${body} WHERE ${when}
   ON CONFLICT (kind, ref_id) DO UPDATE SET
@@ -19,7 +27,8 @@ const WS = 'char(9, 10, 13, 32)';
 const handoffText = (row: string) =>
   `(CASE WHEN json_valid(${row}.summary) THEN trim(coalesce(json_extract(${row}.summary, '$.changed'), '') || char(10) || coalesce(json_extract(${row}.summary, '$.remaining'), ''), ${WS}) ELSE '' END)`;
 
-const taskBody = (row: string) => `trim(coalesce(${row}.description, '') || char(10) || coalesce(${row}.notes, ''), ${WS})`;
+const taskBody = (row: string) =>
+  `trim(coalesce(${row}.description, '') || char(10) || coalesce(${row}.notes, ''), ${WS})`;
 const projectOfTask = (taskId: string) => `(SELECT project_id FROM tasks WHERE id = ${taskId})`;
 
 /** Index statements for one task row (`new`): the task document, and the handoff document when it has text. */
@@ -189,7 +198,8 @@ const fieldValueRef = (row: string) => `${row}.field_id || ':' || ${row}.task_id
 const isLiveTextField = (fieldId: string) =>
   `(SELECT type FROM custom_fields WHERE id = ${fieldId}) = 'text' AND (SELECT archived_at FROM custom_fields WHERE id = ${fieldId}) IS NULL`;
 /** Search docs of one field (`ref_id` starts with `<fieldId>:`). */
-const docsOfField = (fieldId: string) => `kind = 'field' AND substr(ref_id, 1, length(${fieldId}) + 1) = ${fieldId} || ':'`;
+const docsOfField = (fieldId: string) =>
+  `kind = 'field' AND substr(ref_id, 1, length(${fieldId}) + 1) = ${fieldId} || ':'`;
 
 const CUSTOM_FIELDS_SQL = `
 CREATE TABLE IF NOT EXISTS custom_fields (
@@ -262,7 +272,10 @@ const TASK_STATUS_CHECK_V1 = "CHECK (status IN ('todo', 'in_progress', 'in_revie
 /** 0030: rewrites `schedules.timezone` / `project_digests.timezone` to the canonical IANA spelling. */
 export function canonicaliseScheduleTimeZones(sqlite: BetterSqlite3.Database): void {
   for (const table of ['schedules', 'project_digests']) {
-    const rows = sqlite.prepare(`SELECT rowid AS id, timezone FROM ${table}`).all() as { id: number; timezone: string }[];
+    const rows = sqlite.prepare(`SELECT rowid AS id, timezone FROM ${table}`).all() as {
+      id: number;
+      timezone: string;
+    }[];
     const update = sqlite.prepare(`UPDATE ${table} SET timezone = ? WHERE rowid = ?`);
     for (const row of rows) {
       const canonical = canonicalTimeZone(row.timezone);
@@ -288,7 +301,9 @@ export function widenTaskStatusCheck(sqlite: BetterSqlite3.Database): void {
     .replace(/^CREATE TABLE\s+("tasks"|`tasks`|\[tasks\]|tasks)\s*\(/i, 'CREATE TABLE tasks_rebuild (');
   if (!create.startsWith('CREATE TABLE tasks_rebuild (')) throw new Error('widenTaskStatusCheck: unexpected tasks DDL');
   const dependents = sqlite
-    .prepare("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = 'tasks' AND sql IS NOT NULL")
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = 'tasks' AND sql IS NOT NULL",
+    )
     .pluck()
     .all() as string[];
   sqlite.exec(create);

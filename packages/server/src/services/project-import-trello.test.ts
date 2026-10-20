@@ -77,14 +77,23 @@ describe('parseTrello', () => {
         checklists: checklists.map((c, i) => ({ id: `c${i}`, idCard: 'a', ...(c as object) })),
       });
     const two = cardWith([
-      { name: 'Acceptance criteria', checkItems: [{ name: ' b ', state: 'incomplete', pos: 2 }, { name: 'a', state: 'complete', pos: 1 }] },
+      {
+        name: 'Acceptance criteria',
+        checkItems: [
+          { name: ' b ', state: 'incomplete', pos: 2 },
+          { name: 'a', state: 'complete', pos: 1 },
+        ],
+      },
       { name: 'Steps', checkItems: [{ name: 'one', state: 'complete' }] },
     ]);
 
     it('auto (default): by name, criteria in pos order with done state, no prefix for the lone subtask list', () => {
       for (const opts of [{}, { checklists: 'auto' as const }]) {
         const d = parseTrello(two, opts);
-        expect(d.tasks[0]!.criteria).toEqual([{ text: 'a', done: true }, { text: 'b', done: false }]);
+        expect(d.tasks[0]!.criteria).toEqual([
+          { text: 'a', done: true },
+          { text: 'b', done: false },
+        ]);
         expect(d.tasks[0]!.subtasks.map((s) => [s.title, s.status])).toEqual([['one', 'done']]);
         expect(d.warnings.filter((w) => w.message.includes('acceptance criteria'))).toHaveLength(0);
       }
@@ -92,7 +101,10 @@ describe('parseTrello', () => {
 
     it('auto name rule', () => {
       const names = ['Acceptance', 'Criteria', 'Definition of Done', 'DoD', 'AC', 'Todo', 'Academy', 'Packaging'];
-      const d = parseTrello(cardWith(names.map((name) => ({ name, checkItems: [{ name: 'i', state: 'incomplete' }] }))), {});
+      const d = parseTrello(
+        cardWith(names.map((name) => ({ name, checkItems: [{ name: 'i', state: 'incomplete' }] }))),
+        {},
+      );
       expect(d.tasks[0]!.criteria).toHaveLength(5);
       expect(d.tasks[0]!.subtasks.map((s) => s.title)).toEqual(['Todo: i', 'Academy: i', 'Packaging: i']);
     });
@@ -100,13 +112,21 @@ describe('parseTrello', () => {
     it('subtasks: everything becomes subtasks with the prefix', () => {
       const d = parseTrello(two, { checklists: 'subtasks' });
       expect(d.tasks[0]!.criteria).toEqual([]);
-      expect(d.tasks[0]!.subtasks.map((s) => s.title)).toEqual(['Acceptance criteria: a', 'Acceptance criteria: b', 'Steps: one']);
+      expect(d.tasks[0]!.subtasks.map((s) => s.title)).toEqual([
+        'Acceptance criteria: a',
+        'Acceptance criteria: b',
+        'Steps: one',
+      ]);
     });
 
     it('criteria: everything becomes criteria without a prefix', () => {
       const d = parseTrello(two, { checklists: 'criteria' });
       expect(d.tasks[0]!.subtasks).toEqual([]);
-      expect(d.tasks[0]!.criteria).toEqual([{ text: 'a', done: true }, { text: 'b', done: false }, { text: 'one', done: true }]);
+      expect(d.tasks[0]!.criteria).toEqual([
+        { text: 'a', done: true },
+        { text: 'b', done: false },
+        { text: 'one', done: true },
+      ]);
     });
   });
 });
@@ -134,7 +154,13 @@ describe('trello through the import service', () => {
     expect(real.ok).toBe(true);
     expect(real.counts.byStatus).toEqual(dry.counts.byStatus);
     const tasks = svc.tasks.list(project.id);
-    expect(tasks.map((t) => t.title).sort()).toEqual(['First todo', 'Odd list card', 'Second todo', 'Shipped', 'Working on it']);
+    expect(tasks.map((t) => t.title).sort()).toEqual([
+      'First todo',
+      'Odd list card',
+      'Second todo',
+      'Shipped',
+      'Working on it',
+    ]);
     expect(tasks.find((t) => t.title === 'First todo')!.dueDate).toBe('2026-03-01');
   });
   it('creates acceptance criteria on the task', () => {
@@ -142,12 +168,25 @@ describe('trello through the import service', () => {
     const content = JSON.stringify({
       cards: [{ id: 'a', name: 'X', idList: 'l', idChecklists: ['c'] }],
       lists: [{ id: 'l', name: 'Backlog' }],
-      checklists: [{ id: 'c', idCard: 'a', name: 'Acceptance', checkItems: [{ name: 'works', state: 'complete' }, { name: 'tested', state: 'incomplete' }] }],
+      checklists: [
+        {
+          id: 'c',
+          idCard: 'a',
+          name: 'Acceptance',
+          checkItems: [
+            { name: 'works', state: 'complete' },
+            { name: 'tested', state: 'incomplete' },
+          ],
+        },
+      ],
     });
     svc.projectImport.run(project.id, { source: 'trello', content, options: {}, dryRun: false });
     const task = svc.tasks.list(project.id)[0]!;
     const full = svc.tasks.get(task.id);
-    expect(full.criteria.map((c) => [c.text, c.done])).toEqual([['works', true], ['tested', false]]);
+    expect(full.criteria.map((c) => [c.text, c.done])).toEqual([
+      ['works', true],
+      ['tested', false],
+    ]);
     expect(full.subtasks).toEqual([]);
   });
 });

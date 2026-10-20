@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react';
 import type { Invite, InviteResult } from '@awm/shared';
+import { useMemo, useState } from 'react';
 import { useEmailFeature, useInvites, useMe, useMemberships, useProjects, useRevokeInvite } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
-import { Button } from '@/components/ui/Button';
-import { NewInviteDialog } from '@/components/invites/NewInviteDialog';
 import { InviteLinkCard } from '@/components/invites/InviteLinkCard';
 import { InviteRow } from '@/components/invites/InviteRow';
+import { NewInviteDialog } from '@/components/invites/NewInviteDialog';
+import { Button } from '@/components/ui/Button';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useTick } from '@/hooks/useTick';
 
@@ -32,7 +32,9 @@ export function InvitesSection() {
 
   const choices = useMemo(() => {
     if (isAdmin) return (projects.data ?? []).map((p) => ({ id: p.id, name: p.name }));
-    return (memberships.data ?? []).filter((m) => m.userId === meId && m.role === 'owner').map((m) => ({ id: m.projectId, name: m.projectName }));
+    return (memberships.data ?? [])
+      .filter((m) => m.userId === meId && m.role === 'owner')
+      .map((m) => ({ id: m.projectId, name: m.projectName }));
   }, [isAdmin, projects.data, memberships.data, meId]);
 
   if (!canInvite) return null;
@@ -71,7 +73,14 @@ export function InvitesSection() {
           <p className="text-[13px] text-muted">No invites yet.</p>
         )}
       </div>
-      <NewInviteDialog open={dialogOpen} onOpenChange={setDialogOpen} isAdmin={isAdmin} projects={choices} showEmail={email} onCreated={show} />
+      <NewInviteDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        isAdmin={isAdmin}
+        projects={choices}
+        showEmail={email}
+        onCreated={show}
+      />
       <ConfirmDialog
         {...confirm.dialogProps}
         title="Revoke this invite?"

@@ -1,10 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { MoveSubtaskInput, Subtask, UpdateSubtaskInput } from '@awm/shared';
-import type { TaskDetail } from './taskDetail';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateSubtask } from '@/api/queries/invalidation';
 import { moveBefore } from '@/lib/tasks/reorder';
+import type { TaskDetail } from './taskDetail';
 
 export interface RestoreSubtaskVars {
   id: string;
@@ -101,7 +101,10 @@ export function useMoveSubtask() {
       await qc.cancelQueries({ queryKey: key });
       const previous = qc.getQueryData<TaskDetail>(key);
       if (previous) {
-        qc.setQueryData<TaskDetail>(key, { ...previous, subtasks: moveBefore(previous.subtasks, vars.id, vars.beforeId ?? null) });
+        qc.setQueryData<TaskDetail>(key, {
+          ...previous,
+          subtasks: moveBefore(previous.subtasks, vars.id, vars.beforeId ?? null),
+        });
       }
       return { previous };
     },

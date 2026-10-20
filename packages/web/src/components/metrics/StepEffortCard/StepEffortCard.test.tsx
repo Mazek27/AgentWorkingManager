@@ -28,11 +28,39 @@ describe('StepEffortCard', () => {
     const html = renderStatic(
       <StepEffortCard
         effort={{
-          steps: [step({}), step({ title: 'Review', count: 1, totalSeconds: 45, avgSeconds: 45, avgInputTokens: null, avgOutputTokens: null })],
+          steps: [
+            step({}),
+            step({
+              title: 'Review',
+              count: 1,
+              totalSeconds: 45,
+              avgSeconds: 45,
+              avgInputTokens: null,
+              avgOutputTokens: null,
+            }),
+          ],
           agents: [agent({}), agent({ agentId: null, name: 'You (UI)', count: 1 })],
           models: [
-            { model: 'claude-haiku-4-5', count: 3, totalSeconds: 3 * 754, avgSeconds: 754, withTokens: 3, inputTokens: 90_000, outputTokens: 12_000, cacheReadTokens: 1_500_000 },
-            { model: null, count: 1, totalSeconds: 45, avgSeconds: 45, withTokens: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 },
+            {
+              model: 'claude-haiku-4-5',
+              count: 3,
+              totalSeconds: 3 * 754,
+              avgSeconds: 754,
+              withTokens: 3,
+              inputTokens: 90_000,
+              outputTokens: 12_000,
+              cacheReadTokens: 1_500_000,
+            },
+            {
+              model: null,
+              count: 1,
+              totalSeconds: 45,
+              avgSeconds: 45,
+              withTokens: 0,
+              inputTokens: 0,
+              outputTokens: 0,
+              cacheReadTokens: 0,
+            },
           ],
         }}
       />,
@@ -51,13 +79,23 @@ describe('StepEffortCard', () => {
     expect(html).not.toContain('No measured steps in this window');
     // Per model: token sums; the unknown model is muted, its tokens "-".
     expect(html).toContain('>Per model</caption>');
-    expect(html).toMatch(/>claude-haiku-4-5<\/td><td[^>]*>3<\/td><td[^>]*>12m<\/td><td[^>]*>90k<\/td><td[^>]*>12k<\/td><td[^>]*>1.5M<\/td><td[^>]*>37m<\/td>/);
-    expect(html).toMatch(/text-muted">Unknown<\/td><td[^>]*>1<\/td><td[^>]*>45s<\/td><td[^>]*>-<\/td><td[^>]*>-<\/td><td[^>]*>-<\/td>/);
+    expect(html).toMatch(
+      />claude-haiku-4-5<\/td><td[^>]*>3<\/td><td[^>]*>12m<\/td><td[^>]*>90k<\/td><td[^>]*>12k<\/td><td[^>]*>1.5M<\/td><td[^>]*>37m<\/td>/,
+    );
+    expect(html).toMatch(
+      /text-muted">Unknown<\/td><td[^>]*>1<\/td><td[^>]*>45s<\/td><td[^>]*>-<\/td><td[^>]*>-<\/td><td[^>]*>-<\/td>/,
+    );
   });
 
   it('shows a model chip on a step row only when the step has a model', () => {
     const html = renderStatic(
-      <StepEffortCard effort={{ steps: [step({ model: 'sonnet' }), step({ title: 'Review', model: null }), step({ title: 'Deploy' })], agents: [], models: [] }} />,
+      <StepEffortCard
+        effort={{
+          steps: [step({ model: 'sonnet' }), step({ title: 'Review', model: null }), step({ title: 'Deploy' })],
+          agents: [],
+          models: [],
+        }}
+      />,
     );
     expect(html.match(/>sonnet</g)).toHaveLength(1);
   });

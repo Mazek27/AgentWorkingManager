@@ -1,7 +1,7 @@
 import type { Timeline } from '@awm/shared';
 import { NowLine } from '@/components/timeline/NowLine';
 import { useEscapeKey } from '@/hooks/useEscapeKey';
-import { axisTicks, laneKey, type ActiveSession, type Win } from '@/lib/activity/timeline';
+import { type ActiveSession, axisTicks, laneKey, type Win } from '@/lib/activity/timeline';
 import { TimelineLane } from './TimelineLane';
 
 /** Axis labels are centred on their tick so the spacing reads even; only a label at the far right end is right-aligned to stay inside the card. */

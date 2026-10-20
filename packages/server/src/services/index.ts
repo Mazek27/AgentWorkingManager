@@ -1,113 +1,98 @@
 import type { Db } from '../db/index.js';
 import { healTaskKeys } from '../db/task-keys.js';
 import type { EventBus } from '../events.js';
+import { createGitHubClient, type GitHubClient } from '../github/client.js';
+import { createRateLimitPause, type RateLimitPause } from '../github/rate-limit.js';
 import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
-import { createAgentsService, type AgentsConfig } from './agents.js';
-import { createAgentAuthService, type AgentAuthConfig } from './agent-auth.js';
+import { type AgentAuthConfig, createAgentAuthService } from './agent-auth.js';
+import { type AgentsConfig, createAgentsService } from './agents.js';
 import { createChangelogService } from './changelog.js';
 import { createCommentsService } from './comments.js';
-import { createDigestService, type DigestConfig } from './digest.js';
-import { createReviewService, type ReviewConfig } from './review.js';
-import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
+import { type CommitMetaConfig, createCommitMetaService } from './commit-meta.js';
 import { createContext } from './context.js';
+import { type CountersConfig, createCountersService } from './counters.js';
+import { createCriteriaService } from './criteria.js';
 import { createDecisionsService } from './decisions.js';
+import { createDigestService, type DigestConfig } from './digest.js';
 import { createDocumentsService } from './documents.js';
+import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
 import { createEmbeddingsService, type EmbeddingsServiceDeps } from './embeddings.js';
 import type { EmbedConfig } from './embeddings-client.js';
-import { createGitHubClient, type GitHubClient } from '../github/client.js';
+import { createFieldsService } from './fields.js';
+import { createGatesService } from './gates.js';
 import { createGithubService } from './github.js';
 import { createInvitesService } from './invites.js';
+import { createLabelsService } from './labels.js';
+import { createLeasesService, type LeasesConfig } from './leases.js';
 import { createMailService, type MailServiceConfig } from './mail.js';
 import { mailChannelAdapter } from './mail-channel.js';
-import { createCommitMetaService, type CommitMetaConfig } from './commit-meta.js';
-import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createMessagesService } from './messages.js';
 import { createMetricsService } from './metrics.js';
-import { createGatesService } from './gates.js';
+import { createMilestonesService } from './milestones.js';
 import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
+import { createNotificationsService } from './notifications.js';
 import { createOverviewService } from './overview.js';
-import { createRateLimitPause, type RateLimitPause } from '../github/rate-limit.js';
 import { createPrKeySyncService } from './pr-key-sync.js';
+import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createProjectExportService } from './project-export.js';
 import { createProjectImportService, type RemoteImportConfig } from './project-import.js';
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
 import { createRelationsService } from './relations.js';
+import { createReviewService, type ReviewConfig } from './review.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
 import { createSprintsService, type SprintsConfig } from './sprints.js';
 import { createSubtasksService } from './subtasks.js';
-import { createCriteriaService } from './criteria.js';
 import { createTasksService } from './tasks.js';
-import { createFieldsService } from './fields.js';
-import { createLabelsService } from './labels.js';
-import { createCountersService, type CountersConfig } from './counters.js';
-import { createLeasesService, type LeasesConfig } from './leases.js';
-import { createViewsService } from './views.js';
-import { createMilestonesService } from './milestones.js';
 import { createTemplatesService } from './templates.js';
-import { createTimelineService } from './timeline.js';
 import { createTimeTravelService } from './time-travel.js';
+import { createTimelineService } from './timeline.js';
 import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
+import { createViewsService } from './views.js';
 import { createWatchersService } from './watchers.js';
-import { createNotificationsService } from './notifications.js';
-import { createWebhooksService, webhookChannelAdapter, type WebhooksConfig } from './webhooks.js';
+import { createWebhooksService, type WebhooksConfig, webhookChannelAdapter } from './webhooks.js';
 import { createWorkersService } from './workers.js';
 
-export type { Actor } from './context.js';
-export { isAgentActor } from './context.js';
 export type { AccessKind, AccessService, Principal, VisibleProjects } from './access.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentAuthConfig, AgentAuthService, AgentAuthWhere } from './agent-auth.js';
-export type { AgentsConfig, AgentsService, AgentStaleHook, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
+export type {
+  AgentStaleHook,
+  AgentsConfig,
+  AgentsService,
+  CleanupSweepResult,
+  RegisterResult,
+  SweepResult,
+} from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { CommentsService } from './comments.js';
+export type { CommitMetaConfig, CommitMetaPollResult, CommitMetaService } from './commit-meta.js';
+export type { Actor } from './context.js';
+export { isAgentActor } from './context.js';
+export type { CountersConfig, CountersService } from './counters.js';
+export type { CriteriaService } from './criteria.js';
 export type { DecisionsService } from './decisions.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
-export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
-export type { DueNotificationsConfig, DueNotificationsService } from './due-notifications.js';
 export type { DocumentsService } from './documents.js';
+export type { DueNotificationsConfig, DueNotificationsService } from './due-notifications.js';
 export type { EmbeddingsService, EmbeddingsServiceDeps, EmbeddingsStatus } from './embeddings.js';
+export type { FieldsService } from './fields.js';
 export type { GithubService } from './github.js';
 export type { InviteDelivery, InvitesService, IssuedInvite } from './invites.js';
+export type { LabelsService } from './labels.js';
+export type { AcquireOptions, LeaseSweepResult, LeasesConfig, LeasesService } from './leases.js';
 export type { MailAttemptResult, MailJob, MailJobRow, MailService, MailServiceConfig } from './mail.js';
 export { IMMEDIATE_MAIL_KINDS, mailChannelAdapter } from './mail-channel.js';
-export { protocolNotice, registerAgentResult } from './protocol.js';
-export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
-export type { ProjectExportService } from './project-export.js';
-export type { ProjectImportService } from './project-import.js';
-export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
-export type { PushService, PushTarget } from './push.js';
 export type { MessagesService, ReadMessagesResult } from './messages.js';
+export type { MetricsOptions, MetricsService } from './metrics.js';
+export type { MilestonesService } from './milestones.js';
 export type { NoteEntriesService } from './note-entries.js';
 export type { NoteTarget, NoteVersionsService } from './note-versions.js';
-export type { OverviewService } from './overview.js';
-export type { MetricsOptions, MetricsService } from './metrics.js';
-export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
-export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
-export type { RelationsService } from './relations.js';
-export type { EmbedQuery, SearchService, SearchServiceDeps } from './search.js';
-export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint } from './sprints.js';
-export { daysLeftUtc } from './sprints.js';
-export type { SubtasksService } from './subtasks.js';
-export type { CriteriaService } from './criteria.js';
-export type { TasksService } from './tasks.js';
-export type { FieldsService } from './fields.js';
-export type { LabelsService } from './labels.js';
-export type { CountersConfig, CountersService } from './counters.js';
-export type { AcquireOptions, LeasesConfig, LeasesService, LeaseSweepResult } from './leases.js';
-export type { ViewsService } from './views.js';
-export type { MilestonesService } from './milestones.js';
-export type { TemplatesService } from './templates.js';
-export type { TimelineService, TimelineWindow } from './timeline.js';
-export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
-export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
-export type { IssuedToken, UsersService } from './users.js';
-export type { WatchersService } from './watchers.js';
 export type {
   FeedQuery,
   NotificationChannelAdapter,
@@ -117,11 +102,33 @@ export type {
   NotificationsService,
   Recipient,
 } from './notifications.js';
+export type { OverviewService } from './overview.js';
+export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
+export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
+export type { ProjectExportService } from './project-export.js';
+export type { ProjectImportService } from './project-import.js';
+export type { ProjectsService, ProjectWithTaskCounts } from './projects.js';
+export { protocolNotice, registerAgentResult } from './protocol.js';
+export type { PushService, PushTarget } from './push.js';
+export type { CancelReason, QuestionsService, WaitResult } from './questions.js';
+export type { RelationsService } from './relations.js';
 export type { RequestUser } from './request-user.js';
 export { currentUser, runAsUser } from './request-user.js';
+export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
+export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
+export type { EmbedQuery, SearchService, SearchServiceDeps } from './search.js';
+export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint } from './sprints.js';
+export { daysLeftUtc } from './sprints.js';
+export type { SubtasksService } from './subtasks.js';
+export type { TasksService } from './tasks.js';
+export type { TemplatesService } from './templates.js';
+export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
+export type { TimelineService, TimelineWindow } from './timeline.js';
+export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
+export type { IssuedToken, UsersService } from './users.js';
+export type { ViewsService } from './views.js';
+export type { WatchersService } from './watchers.js';
 export type { AttemptResult, DeliveryJob, WebhooksConfig, WebhooksService } from './webhooks.js';
-export type { CommitMetaConfig, CommitMetaPollResult, CommitMetaService } from './commit-meta.js';
-export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
 export type { WorkersService } from './workers.js';
 
 export type ServicesConfig = AgentsConfig & {
@@ -218,7 +225,11 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const relations = createRelationsService(ctx, { activity, agents, tasks, projects });
   const subtasks = createSubtasksService(ctx, { activity, agents, tasks, noteVersions });
   const criteria = createCriteriaService(ctx, { activity, agents });
-  const schedules = createSchedulesService(ctx, { activity, agents, projects, tasks, templates, milestones, labels }, config.schedules);
+  const schedules = createSchedulesService(
+    ctx,
+    { activity, agents, projects, tasks, templates, milestones, labels },
+    config.schedules,
+  );
   const overview = createOverviewService(ctx, { milestones });
   const { config: embedConfig, ...embedDeps } = config.embeddings ?? {};
   const embeddings = createEmbeddingsService(ctx, embedConfig, embedDeps);
@@ -234,7 +245,15 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     config.remoteImport,
   );
   const trash = createTrashService(ctx, { activity, projects });
-  const timeTravel = createTimeTravelService(ctx, { activity, agents, fields, messages, projects, noteVersions, questions });
+  const timeTravel = createTimeTravelService(ctx, {
+    activity,
+    agents,
+    fields,
+    messages,
+    projects,
+    noteVersions,
+    questions,
+  });
   // Registers auto-watch with activity.onRecorded (before the notification router, so a new watcher is notified).
   const watchers = createWatchersService(ctx, { activity });
   // The notification router; its activity producer runs after auto-watch. Channel adapters register with it.
@@ -245,7 +264,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   notifications.registerChannel(webhookChannelAdapter(webhooks));
   const review = createReviewService(ctx, { activity, projects, messages }, config.review);
   // Email outbox (CONTRACT "Email"); the dispatcher and the channel adapter exist only when SMTP is configured.
-  if (mailEnabled) notifications.registerChannel(mailChannelAdapter(mail, { projectName: (id) => projects.get(id)?.name }));
+  if (mailEnabled)
+    notifications.registerChannel(mailChannelAdapter(mail, { projectName: (id) => projects.get(id)?.name }));
   // After notifications and mail: the digest resolves its `projectDigest` email recipients and queues their mails.
   const digest = createDigestService(
     ctx,
@@ -259,7 +279,13 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const githubRateLimit = config.githubRateLimit ?? createRateLimitPause();
   const github = createGithubService(ctx, { activity, agents, projects, tasks }, githubClient);
   const prKeySync = createPrKeySyncService(ctx, { agents, projects, tasks }, githubClient, githubRateLimit);
-  const prStatus = createPrStatusService(ctx, { activity, projects, tasks }, githubClient, githubRateLimit, config.prStatus);
+  const prStatus = createPrStatusService(
+    ctx,
+    { activity, projects, tasks },
+    githubClient,
+    githubRateLimit,
+    config.prStatus,
+  );
   const commitMetaJob = createCommitMetaService(ctx, githubClient, githubRateLimit, config.commitMeta);
   return {
     projects,
