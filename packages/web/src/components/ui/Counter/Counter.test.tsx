@@ -13,8 +13,9 @@ describe('Counter', () => {
     expect(html).toContain('>7<');
   });
 
-  it('inbox is the only solid tone; red, amber and neutral are tints', () => {
+  it('inbox is the only solid tone; purple, red, amber and neutral are tints', () => {
     expect(renderToStaticMarkup(<Counter tone="inbox" count={1} />)).toContain('bg-purple text-white');
+    expect(renderToStaticMarkup(<Counter tone="purple" count={1} />)).toContain('bg-purple-chip text-purple-text');
     expect(renderToStaticMarkup(<Counter tone="red" count={1} />)).toContain('bg-red-bg text-red-text');
     expect(renderToStaticMarkup(<Counter tone="amber" count={1} />)).toContain('bg-amber-chip text-amber-text');
     const neutral = renderToStaticMarkup(<Counter count={1} />);
