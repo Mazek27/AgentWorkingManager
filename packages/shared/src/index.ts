@@ -74,6 +74,48 @@ export const HealthSchema = MetaSchema.extend({
 });
 export type Health = z.infer<typeof HealthSchema>;
 
+/** Outcome of the off-host copy step of a scheduled backup (CONTRACT "Scheduled backups"). */
+export const BackupCopyResultSchema = z.object({
+  ok: z.boolean(),
+  /** Where the copy went (a path or a redacted URL), when known. */
+  target: z.string().optional(),
+  error: z.string().optional(),
+});
+export type BackupCopyResult = z.infer<typeof BackupCopyResultSchema>;
+
+/** `<backupDir>/awm-backup-state.json`: the last scheduled backup run. */
+export const BackupLastRunSchema = z.object({
+  lastRunAt: z.string(),
+  ok: z.boolean(),
+  /** Stage that failed (absent when everything worked). A retention failure keeps `ok: true`. */
+  stage: z.enum(['backup', 'retention', 'copy']).optional(),
+  /** Basename of the backup file (empty when the backup itself failed). */
+  file: z.string(),
+  bytes: z.number().int().nonnegative(),
+  durationMs: z.number().nonnegative(),
+  error: z.string().optional(),
+  pruned: z.array(z.string()),
+  copy: BackupCopyResultSchema.optional(),
+});
+export type BackupLastRun = z.infer<typeof BackupLastRunSchema>;
+
+/** `GET /api/health/details` `backup`: schedule, retention and the last run of the scheduled backups. */
+export const BackupStatusSchema = z.object({
+  enabled: z.boolean(),
+  cron: z.string(),
+  timeZone: z.string(),
+  keep: z.number().int().nonnegative(),
+  maxAgeDays: z.number().nonnegative(),
+  dir: z.string(),
+  nextRunAt: z.string().nullable(),
+  last: BackupLastRunSchema.nullable(),
+});
+export type BackupStatus = z.infer<typeof BackupStatusSchema>;
+
+/** `GET /api/health/details` (authenticated). */
+export const HealthDetailsSchema = z.object({ backup: BackupStatusSchema });
+export type HealthDetails = z.infer<typeof HealthDetailsSchema>;
+
 // ---------------------------------------------------------------------------
 // Statuses
 // ---------------------------------------------------------------------------
@@ -2026,6 +2068,17 @@ export const ACTIVITY_TYPES = [
   // Payloads: `task.due_soon` {dueDate, daysLeft}; `task.overdue` {dueDate, daysOverdue}.
   'task.due_soon',
   'task.overdue',
+  /**
+   * Scheduled database backups (CONTRACT "Scheduled backups"): one row of each type per run in EVERY project (no task,
+   * no agent, no user; the UI shows "AWM"). Never an absolute local path.
+   * `backup.completed {file, bytes, durationMs, pruned, copied?, retentionError?}`: `file` = basename, `pruned` = number
+   * of files retention deleted, `copied` = off-host target (cut to 200 chars) when the copy succeeded, `retentionError` =
+   * why retention failed (the backup exists).
+   * `backup.failed {stage, file?, error, copyTarget?}`: `stage` = `backup` | `copy`, `file` = basename when one was
+   * written, `error` cut to 500 chars, `copyTarget` (cut to 200 chars) when the off-host copy failed.
+   */
+  'backup.completed',
+  'backup.failed',
   'worker.started',
   'worker.stopped',
   'worker.phase',

@@ -29,7 +29,7 @@ import { githubRoutes } from './http/routes/github.js';
 import { messageRoutes } from './http/routes/messages.js';
 import { inviteRoutes } from './http/routes/invites.js';
 import { mailRoutes, meMailRoutes, type MailRuntime } from './http/routes/mail.js';
-import { healthRoutes, metaRoutes } from './http/routes/meta.js';
+import { healthDetailsRoutes, healthRoutes, metaRoutes } from './http/routes/meta.js';
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
 import { pushRoutes, type PushRuntime } from './http/routes/push.js';
@@ -52,6 +52,7 @@ import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
 import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
 import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
+import type { HealthDetails } from '@awm/shared';
 import type { ServerLifecycle } from './lifecycle.js';
 import { type AppMetrics, METRICS_CONTENT_TYPE, createAppMetrics, routeLabel } from './metrics/index.js';
 import type { McpHandler } from './mcp/index.js';
@@ -103,6 +104,8 @@ export interface CreateAppOptions {
   mail?: MailRuntime;
   /** Graceful shutdown state: health 503 while draining (absent = never draining). */
   lifecycle?: ServerLifecycle;
+  /** Body of `GET /api/health/details` (absent = the route answers 404). */
+  healthDetails?: () => HealthDetails;
   /** WebSocket hub tuning (heartbeat, socket cap, resume buffer); injectable for tests. */
   ws?: WsHubOptions;
   /** Mount `GET /api/ws` and report `features.ws` / `features.wsReads` in `/api/meta` (default true; env `AWM_WS=off` via `startServer`). */
@@ -246,6 +249,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
         return { enabled, model, ready, pending, embedded };
       }
     : undefined;
+  if (opts.healthDetails) api.route('/health/details', healthDetailsRoutes(opts.healthDetails));
   api.route('/health', healthRoutes(opts.lifecycle, features, embeddingsHealth));
   api.route('/meta', metaRoutes(features, embeddingsHealth));
   api.route('/projects', projectRoutes(services));
