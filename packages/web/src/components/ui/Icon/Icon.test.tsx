@@ -21,7 +21,7 @@ describe('Icon', () => {
     expect(off).toContain('M3 3l18 18');
   });
 
-  it.each(['inbox', 'overview', 'agents', 'users', 'board', 'list', 'flag', 'clock', 'chart'] as const)(
+  it.each(['inbox', 'overview', 'agents', 'users', 'board', 'list', 'flag', 'clock', 'chart', 'plus', 'grid'] as const)(
     '%s is a 14x14 nav glyph',
     (name) => {
       const html = renderToStaticMarkup(<Icon name={name} />);
