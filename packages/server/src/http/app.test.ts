@@ -865,7 +865,7 @@ describe('agent cleanup over REST', () => {
   it('PATCH /api/projects/:id agentCleanup round-trips (partial merge, validated)', async () => {
     const p = await createProject();
     const before = (await (await app.request(`/api/projects/${p.id}`)).json()) as { agentCleanup: unknown };
-    expect(before.agentCleanup).toEqual({ enabled: false, idleMinutes: 30, onTaskDone: true });
+    expect(before.agentCleanup).toEqual({ enabled: true, idleMinutes: 10, onTaskDone: true });
     const res = await app.request(
       `/api/projects/${p.id}`,
       json('PATCH', { agentCleanup: { enabled: true, idleMinutes: 5 } }),
