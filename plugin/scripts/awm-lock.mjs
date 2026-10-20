@@ -1,39 +1,58 @@
 #!/usr/bin/env node
-// The merge + deploy lock of /awm:awm-orchestrate, held across several tool calls. One protocol: `flock` on a lock
-// file (default /tmp/awm-merge-deploy.lock) that is never removed; plain `flock <lock> <cmd>` users share the same lock.
-//   acquire  queue up (a ticket in <lock>.queue/), and when it is this ticket's turn start a detached holder
-//            (`flock -w <wait> <lock> sh -c ...`) and wait until it holds the lock; prints the token
-//   release  end the holder of --token (the lock file stays)
-//   status   free / held, and by whom (the owner file the holder writes), plus the queue in order
-// flock is not FIFO, so waiting acquires queue up in arrival order and only the first live one competes for the flock
-// (plain flock users and older awm-lock.mjs versions still compete and exclude, unordered). Exit 3 parks the ticket:
-// it keeps its place for --park seconds (default 120) and a re-run with the same --owner adopts it.
+// The merge + deploy lock of /awm:awm-orchestrate, held across several tool calls. Two protocols, one CLI:
+//  - lease mode (an agent is known: --agent or env AWM_AGENT_ID, and no --local): a server project lease
+//    (CONTRACT "Project leases", default name `merge-deploy`), shared by every agent and machine on the board. acquire
+//    long-polls the FIFO queue until it is this agent's turn; renew extends the ttl; release gives it up (the server
+//    also does when the ttl passes or the agent goes stale). The token `lease:<projectId>:<agentId>:<name>` needs no
+//    state file. No background renewer runs (a renew is a heartbeat: it would keep a crashed orchestrator's lease).
+//  - file mode (--local, no agent, or the board is unreachable / has no leases): `flock` on a lock file (default
+//    /tmp/awm-merge-deploy.lock) that is never removed; plain `flock <lock> <cmd>` users share the same lock.
+//      acquire  queue up (a ticket in <lock>.queue/), and when it is this ticket's turn start a detached holder
+//               (`flock -w <wait> <lock> sh -c ...`) and wait until it holds the lock; prints the token
+//      release  end the holder of --token (the lock file stays)
+//      status   free / held, and by whom (the owner file the holder writes), plus the queue in order
+//    flock is not FIFO, so waiting acquires queue up in arrival order and only the first live one competes for the flock
+//    (plain flock users and older awm-lock.mjs versions still compete and exclude, unordered). Exit 3 parks the ticket:
+//    it keeps its place for --park seconds (default 120) and a re-run with the same --owner adopts it.
+// Fallback: a network error or HTTP 5xx that lasts ~20 s (env AWM_LOCK_RETRY_MS), or a board without leases (404 on
+// GET leases), makes acquire and status warn on stderr and use the file lock. An unknown agent or a 400 / 403 is an
+// error (exit 2). release / renew of a lease token never fall back.
 // Between acquire and release, run git as plain Bash calls in your worktree (the worktree guard refuses git inside
 // `flock ... bash -c`), and MCP calls such as post_message. The holder exits by itself after --ttl seconds.
-// Exit 0 = done (acquired / released / status), 1 = bad usage or no `flock` binary, 3 = not acquired within --wait
-// (acquire) or not held by --token (release: already released or expired).
+// Exit 0 = done (acquired / released / renewed / status), 1 = bad usage or no `flock` binary (file mode), 2 = server
+// error, 3 = not acquired within --wait (acquire) or not held by --token (release / renew: released or expired).
 // Dependency-free Node >= 20 ESM.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { ApiError, agentHeaders, api, plainAgentId } from '../hooks/scripts/lib.mjs';
 import { UsageError, parseArgs } from './lib/cli.mjs';
 import {
+  DEFAULT_LEASE_NAME,
   DEFAULT_PARK_SEC,
+  LEASE_NAME_RE,
+  LEASE_POLL_MAX_SEC,
   DEFAULT_TTL_SEC,
   DEFAULT_WAIT_SEC,
   MAX_PARK_SEC,
   MAX_TTL_SEC,
   MAX_WAIT_SEC,
   TICKET_RE,
+  clampLeaseTtl,
   cleanOwner,
+  describeLeaseBusy,
+  describeLeaseHolder,
+  describeLeaseQueue,
   describeOwner,
   describeQueue,
+  formatLeaseToken,
   formatTicket,
   holderArgs,
   lockPaths,
   mayTry,
   onlyParkedAhead,
+  parseLeaseToken,
   parseOwner,
   parseTicket,
   ticketName,
@@ -42,9 +61,12 @@ import {
 import { DEFAULT_LOCK } from './lib/orchestrate.mjs';
 
 const USAGE = [
-  'usage: node awm-lock.mjs acquire [--lock <file>] [--owner <label>] [--wait <sec>] [--ttl <sec>] [--park <sec>] [--json]',
-  '       node awm-lock.mjs release --token <token> [--lock <file>] [--json]',
-  '       node awm-lock.mjs status [--lock <file>] [--json]',
+  'usage: node awm-lock.mjs acquire [--agent <agentId>] [--name <lease>] [--task <id|key>] [--owner <label>] [--wait <sec>] [--ttl <sec>] [--local] [--json]',
+  '       node awm-lock.mjs renew --token <token> [--ttl <sec>] [--agent <agentId>] [--json]',
+  '       node awm-lock.mjs release --token <token> [--agent <agentId>] [--json]',
+  '       node awm-lock.mjs status [--agent <agentId>] [--name <lease>] [--local] [--json]',
+  '  lease mode: agent = --agent or env AWM_AGENT_ID, no --local (server lease --name, default merge-deploy).',
+  '  file mode otherwise: acquire also takes --lock <file> --park <sec>; release and status take --lock <file>.',
 ].join('\n');
 
 class NotHeld extends Error {}
@@ -182,7 +204,7 @@ async function acquire(args) {
         held = true;
         child.unref();
         leave();
-        return { held: true, lock, token, pid: o.pid, owner: o.owner, since: o.since, ttl: ttlSec, release: `node "${process.argv[1]}" release --token ${token} --lock "${lock}"` };
+        return { held: true, mode: 'file', lock, token, pid: o.pid, owner: o.owner, since: o.since, ttl: ttlSec, release: `node "${process.argv[1]}" release --token ${token} --lock "${lock}"` };
       }
       const now = Date.now();
       if (!child) {
@@ -238,7 +260,7 @@ async function release(args) {
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline) {
     const now = readOwner(lock);
-    if (!now || now.token !== args.token) return { released: true, lock, token: args.token };
+    if (!now || now.token !== args.token) return { released: true, mode: 'file', lock, token: args.token };
     await sleep(200);
   }
   throw new Error(`holder of token ${args.token} did not exit within 10s (pid ${o.pid})`);
@@ -249,23 +271,224 @@ function status(args) {
   const free = isFree(lock);
   const o = free ? null : readOwner(lock);
   const queue = readQueue(lock).map(({ position, owner, state, pid, since }) => ({ position, owner, state, pid, since }));
-  return { lock, free, holder: o, exists: existsSync(lock), queue };
+  return { mode: 'file', lock, free, holder: o, exists: existsSync(lock), queue };
+}
+
+// --- Lease mode ---
+
+/** The board cannot be used for a lease right now (network / 5xx for the retry window, or no lease endpoints): file mode. */
+class Fallback extends Error {}
+
+const retryMs = () => {
+  const n = Number(process.env.AWM_LOCK_RETRY_MS);
+  return Number.isFinite(n) && n >= 0 && process.env.AWM_LOCK_RETRY_MS !== undefined && process.env.AWM_LOCK_RETRY_MS !== '' ? n : 20000;
+};
+
+/** Runs a REST call; network errors and 5xx are retried every 2 s for the retry window, then become a Fallback. */
+async function call(fn) {
+  const until = Date.now() + retryMs();
+  for (;;) {
+    try {
+      return await fn();
+    } catch (err) {
+      const transient = !(err instanceof ApiError) || err.status >= 500;
+      if (!transient) throw err;
+      if (Date.now() + 2000 > until) throw new Fallback(err instanceof ApiError ? err.message : `AWM unreachable (${err && err.message ? err.message : err})`);
+      await sleep(2000);
+    }
+  }
+}
+
+const leasesPath = (projectId) => `/api/projects/${encodeURIComponent(projectId)}/leases`;
+const leasePath = (projectId, name, action) => `${leasesPath(projectId)}/${encodeURIComponent(name)}/${action}`;
+
+/** Agent reference of the lease commands (--agent, else env AWM_AGENT_ID), '' when none. */
+const agentRef = (args) => String(args.agent || process.env.AWM_AGENT_ID || '').trim();
+
+function leaseName(args) {
+  const name = args.name === undefined ? DEFAULT_LEASE_NAME : args.name;
+  if (!LEASE_NAME_RE.test(name)) throw new UsageError('--name must match ^[a-z0-9][a-z0-9._-]{0,63}$');
+  return name;
+}
+
+/** The project of an agent; an unknown agent (404) is a hard error. */
+async function projectOf(agent) {
+  const id = plainAgentId(agent);
+  try {
+    const a = await call(() => api(`/api/agents/${encodeURIComponent(id)}`));
+    if (!a || !a.projectId) throw new Error(`agent ${id} has no project`);
+    return a.projectId;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) throw new Error(`unknown agent ${id} (${err.message})`);
+    throw err;
+  }
+}
+
+/** GET leases; a 404 (a board without leases) is a Fallback. */
+async function listLeases(projectId) {
+  try {
+    return (await call(() => api(leasesPath(projectId)))).leases || [];
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) throw new Fallback('this board has no project leases (HTTP 404)');
+    throw err;
+  }
+}
+
+const leaseHeaders = (agent) => agentHeaders(agent);
+const sleepable = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function leaseAcquire(args, agent) {
+  const name = leaseName(args);
+  const waitSec = intArg(args.wait, 'wait', DEFAULT_WAIT_SEC, 0, MAX_WAIT_SEC);
+  const ttlSec = clampLeaseTtl(intArg(args.ttl, 'ttl', DEFAULT_TTL_SEC, 1, 100000));
+  const plain = plainAgentId(agent);
+  const projectId = await projectOf(agent);
+  await listLeases(projectId); // an old board answers 404 here: Fallback, before anything is queued
+  const note = String(args.owner || basename(process.cwd())).slice(0, 500);
+  const headers = leaseHeaders(agent);
+  const deadline = Date.now() + waitSec * 1000;
+  let queued = false;
+  let acquiredAt = null;
+  const leave = async () => {
+    try {
+      await api(leasePath(projectId, name, 'release'), { method: 'POST', headers, timeoutMs: 5000 });
+    } catch {}
+  };
+  const abort = () => {
+    leave().finally(() => process.exit(130));
+  };
+  process.on('SIGINT', abort);
+  process.on('SIGTERM', abort);
+  try {
+    let last = null;
+    for (;;) {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      const timeoutSec = Math.min(LEASE_POLL_MAX_SEC, left);
+      const body = { wait: timeoutSec > 0, timeoutSec, ttlSeconds: ttlSec, note };
+      if (args.task) body.taskId = args.task;
+      const t0 = Date.now();
+      queued = true;
+      const r = await call(() => api(leasePath(projectId, name, 'acquire'), { method: 'POST', headers, body, timeoutMs: (timeoutSec + 15) * 1000 }));
+      last = r;
+      if (r.acquired) {
+        acquiredAt = r;
+        queued = false;
+        break;
+      }
+      if (Date.now() >= deadline) throw new NotHeld(describeLeaseBusy(r.state, r.position, waitSec));
+      if (Date.now() - t0 < 500) await sleepable(1000);
+    }
+    const holder = acquiredAt.state.holder;
+    const token = formatLeaseToken({ projectId, agentId: plain, name });
+    return {
+      held: true,
+      mode: 'lease',
+      name,
+      projectId,
+      agentId: plain,
+      token,
+      ttl: holder ? holder.ttlSeconds : ttlSec,
+      expiresAt: holder ? holder.expiresAt : null,
+      release: `node "${process.argv[1]}" release --token ${token}`,
+    };
+  } catch (err) {
+    // Acquired but the result could not be built, or gave up while queued: do not keep the lease / the place.
+    if (acquiredAt || (queued && !(err instanceof NotHeld))) await leave();
+    throw err;
+  } finally {
+    process.off('SIGINT', abort);
+    process.off('SIGTERM', abort);
+  }
+}
+
+function tokenOf(args) {
+  if (!args.token) throw new UsageError(`${args._[0]} needs --token`);
+  return parseLeaseToken(args.token);
+}
+
+/** The agent reference to act as for a lease token: --agent / AWM_AGENT_ID when it is the token's agent (it may carry the secret), else the token's id. */
+function agentForToken(args, tok) {
+  for (const cand of [args.agent, process.env.AWM_AGENT_ID]) {
+    if (cand && plainAgentId(String(cand).trim()) === tok.agentId) return String(cand).trim();
+  }
+  return tok.agentId;
+}
+
+async function leaseRelease(args, tok) {
+  const r = await api(leasePath(tok.projectId, tok.name, 'release'), { method: 'POST', headers: leaseHeaders(agentForToken(args, tok)), timeoutMs: 15000 });
+  if (!r || !r.released) throw new NotHeld(`lease ${tok.name} not held by token ${args.token} (already released or expired); now: ${r && r.state && r.state.holder ? `held by ${describeLeaseHolder(r.state.holder)}` : 'free'}`);
+  return { released: true, mode: 'lease', name: tok.name, projectId: tok.projectId, agentId: tok.agentId, token: args.token };
+}
+
+async function leaseRenew(args, tok) {
+  const body = {};
+  if (args.ttl !== undefined) body.ttlSeconds = clampLeaseTtl(intArg(args.ttl, 'ttl', undefined, 1, 100000));
+  try {
+    const r = await api(leasePath(tok.projectId, tok.name, 'renew'), { method: 'POST', headers: leaseHeaders(agentForToken(args, tok)), body, timeoutMs: 15000 });
+    const h = r.state.holder;
+    return { renewed: true, mode: 'lease', name: tok.name, projectId: tok.projectId, agentId: tok.agentId, token: args.token, ttl: h ? h.ttlSeconds : null, expiresAt: h ? h.expiresAt : null };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) throw new NotHeld(`lease ${tok.name} not held by token ${args.token} (released or expired): ${err.message}`);
+    throw err;
+  }
+}
+
+async function leaseStatus(args, agent) {
+  const name = leaseName(args);
+  const projectId = await projectOf(agent);
+  const state = (await listLeases(projectId)).find((l) => l.name === name);
+  return { mode: 'lease', name, projectId, free: !(state && state.holder), holder: state ? state.holder : null, queue: state ? state.queue : [] };
 }
 
 function render(cmd, r) {
+  if (r.mode === 'lease') {
+    if (cmd === 'acquire') return `held lease ${r.name} token=${r.token} ttl=${r.ttl}s expires=${r.expiresAt}\nrelease: ${r.release}`;
+    if (cmd === 'renew') return `renewed lease ${r.name} token=${r.token} ttl=${r.ttl}s expires=${r.expiresAt}`;
+    if (cmd === 'release') return `released lease ${r.name} (token ${r.token})`;
+    const head = r.free ? `free lease ${r.name}` : `held lease ${r.name} by ${describeLeaseHolder(r.holder)}`;
+    return r.queue.length ? `${head}\nqueue (${r.queue.length}): ${describeLeaseQueue(r.queue)}` : head;
+  }
   if (cmd === 'acquire') return `held ${r.lock} token=${r.token} pid=${r.pid} ttl=${r.ttl}s\nrelease: ${r.release}`;
   if (cmd === 'release') return `released ${r.lock} (token ${r.token})`;
   const head = r.free ? `free ${r.lock}` : `held ${r.lock} by ${describeOwner(r.holder)}`;
   return r.queue.length ? `${head}\nqueue (${r.queue.length}): ${describeQueue(r.queue)}` : head;
 }
 
+const warn = (msg) => process.stderr.write(`awm-lock: ${msg}\n`);
+
 async function main(argv) {
-  const args = parseArgs(argv, { values: ['lock', 'owner', 'wait', 'ttl', 'park', 'token'], booleans: ['json'] });
+  const args = parseArgs(argv, { values: ['lock', 'owner', 'wait', 'ttl', 'park', 'token', 'agent', 'name', 'task'], booleans: ['json', 'local'] });
   const [cmd, ...rest] = args._;
-  if (!['acquire', 'release', 'status'].includes(cmd) || rest.length) throw new UsageError(cmd ? `unknown command ${[cmd, ...rest].join(' ')}` : 'missing command');
+  if (!['acquire', 'release', 'renew', 'status'].includes(cmd) || rest.length) throw new UsageError(cmd ? `unknown command ${[cmd, ...rest].join(' ')}` : 'missing command');
   args.lock = args.lock || DEFAULT_LOCK;
-  requireFlock();
-  const r = cmd === 'acquire' ? await acquire(args) : cmd === 'release' ? await release(args) : status(args);
+  if (args.name !== undefined) leaseName(args);
+  let r;
+  if (cmd === 'release' || cmd === 'renew') {
+    const tok = tokenOf(args);
+    if (tok) r = cmd === 'release' ? await leaseRelease(args, tok) : await leaseRenew(args, tok);
+    else if (cmd === 'renew') throw new UsageError('file locks are not renewable; they end after --ttl');
+    else {
+      requireFlock();
+      r = await release(args);
+    }
+  } else {
+    const agent = agentRef(args);
+    let fileWhy = args.local ? 'forced by --local' : agent ? '' : 'no agent (--agent / AWM_AGENT_ID)';
+    if (!fileWhy) {
+      try {
+        r = cmd === 'acquire' ? await leaseAcquire(args, agent) : await leaseStatus(args, agent);
+      } catch (err) {
+        if (!(err instanceof Fallback)) throw err;
+        warn(`${err.message}; falling back to the local file lock ${args.lock}`);
+      }
+    } else {
+      warn(`${fileWhy}; using the local file lock ${args.lock}`);
+    }
+    if (!r) {
+      requireFlock();
+      r = cmd === 'acquire' ? await acquire(args) : status(args);
+    }
+  }
   return args.json ? JSON.stringify(r) : render(cmd, r);
 }
 
