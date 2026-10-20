@@ -31,6 +31,10 @@ export interface AppMetrics {
   setLeader(fn: () => boolean): void;
   /** Records one stale-sweeper tick (`startStaleSweeper`'s `onSweep`). */
   recordSweep(report: SweepReport): void;
+  /** Counts one unhandled error (`awm_unhandled_errors_total{source}`). */
+  recordUnhandledError(source: string): void;
+  /** Whether this instance holds the leader lease (as set by `setLeader`; false when unset or throwing). */
+  leader(): boolean;
 }
 
 const fileSize = (p: string | undefined): number => {
@@ -85,6 +89,8 @@ export function createAppMetrics(opts: AppMetricsOptions = {}): AppMetrics {
   const orphaned = registry.counter('awm_tasks_orphaned_total', 'Open tasks orphaned by the stale sweep.');
   const removed = registry.counter('awm_agents_removed_total', 'Idle agents removed by the cleanup sweep.');
   for (const c of [sweeps, sweepErrors, markedStale, orphaned, removed]) c.inc(undefined, 0);
+  const unhandled = registry.counter('awm_unhandled_errors_total', 'Unhandled errors caught (route handler, unhandled rejection, uncaught exception).');
+  for (const source of ['http', 'unhandledRejection', 'uncaughtException']) unhandled.inc({ source }, 0);
   const lastSweep = registry.gauge('awm_stale_sweep_last_run_timestamp_seconds', 'Unix time of the last stale-sweeper tick (0 = none yet on this instance).');
   lastSweep.set(0);
   return {
@@ -103,6 +109,8 @@ export function createAppMetrics(opts: AppMetricsOptions = {}): AppMetrics {
     setLeader: (fn) => {
       isLeader = fn;
     },
+    recordUnhandledError: (source) => unhandled.inc({ source }),
+    leader: () => safe(isLeader, false),
     recordSweep: (r) => {
       sweeps.inc();
       if (r.failed) sweepErrors.inc();

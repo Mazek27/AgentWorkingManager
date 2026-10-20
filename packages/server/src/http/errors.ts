@@ -1,5 +1,6 @@
 import type { ErrorHandler, NotFoundHandler } from 'hono';
 import { logger } from '../log.js';
+import type { ErrorCapture } from '../error-capture.js';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, RateLimitedError, UpstreamError } from '../errors.js';
 
 /** Request body/query failed validation; rendered as 400 `{ error: 'Validation failed', details }`. */
@@ -21,7 +22,7 @@ export class UnsupportedMediaTypeError extends Error {
 }
 
 /** Hono `onError` handler: maps domain errors to `{ error, details? }` JSON responses. */
-export const onError: ErrorHandler = (err, c) => {
+export const createOnError = (capture?: ErrorCapture): ErrorHandler => (err, c) => {
   if (err instanceof UnsupportedMediaTypeError) return c.json({ error: err.message }, 415);
   if (err instanceof ValidationError) return c.json({ error: err.message, details: err.details }, 400);
   if (err instanceof InvalidInputError) return c.json({ error: err.message }, 400);
@@ -33,8 +34,13 @@ export const onError: ErrorHandler = (err, c) => {
     c.header('Retry-After', String(err.retryAfterSec));
     return c.json({ error: err.message }, 429);
   }
-  logger('http').error('unhandled error', { err, method: c.req.method, path: c.req.path, requestId: c.get('requestId') as string | undefined });
+  const requestId = c.get('requestId') as string | undefined;
+  logger('http').error('unhandled error', { err, method: c.req.method, path: c.req.path, requestId });
+  capture?.record('http', err, { requestId, method: c.req.method, path: c.req.path });
   return c.json({ error: 'Internal server error' }, 500);
 };
+
+/** Handler without a capture (kept for code that has no app-scoped capture). */
+export const onError: ErrorHandler = createOnError();
 
 export const apiNotFound: NotFoundHandler = (c) => c.json({ error: 'Not found' }, 404);
