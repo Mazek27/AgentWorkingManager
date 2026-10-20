@@ -23,7 +23,9 @@ export function HandoffDodSection({ task, project }: { task: TaskDetail; project
   return (
     <TaskSection headingId="handoff-heading" title="Handoff and Definition of Done">
       {empty ? (
-        <p className="rounded-card border border-dashed border-dot-idle px-4 py-3.5 text-sm text-muted">{handoffPlaceholder(dodItems)}</p>
+        <p className="rounded-card border border-dashed border-dot-idle px-4 py-3.5 text-sm text-muted">
+          {handoffPlaceholder(dodItems)}
+        </p>
       ) : (
         <div className="flex flex-col gap-4">
           {task.summary ? (

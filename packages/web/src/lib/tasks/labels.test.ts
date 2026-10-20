@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
 import { LABEL_COLORS } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import {
-  LABEL_COLOR_CLASSES,
   firstUnusedColor,
+  LABEL_COLOR_CLASSES,
   labelFilterOptions,
   labelFilterValue,
   labelOptions,
@@ -22,8 +22,18 @@ describe('LABEL_COLOR_CLASSES', () => {
 
   it('reuses AWM tones for six colours and the label-* tokens for the other six', () => {
     expect(LABEL_COLOR_CLASSES.violet.chip).toBe('bg-purple-chip text-purple-text');
-    expect(LABEL_COLOR_CLASSES.teal).toEqual({ chip: 'bg-label-teal-bg text-label-teal-fg', swatch: 'bg-label-teal-fg' });
-    expect(LABEL_COLORS.filter((c) => LABEL_COLOR_CLASSES[c].chip.includes('label-'))).toEqual(['orange', 'yellow', 'lime', 'teal', 'cyan', 'pink']);
+    expect(LABEL_COLOR_CLASSES.teal).toEqual({
+      chip: 'bg-label-teal-bg text-label-teal-fg',
+      swatch: 'bg-label-teal-fg',
+    });
+    expect(LABEL_COLORS.filter((c) => LABEL_COLOR_CLASSES[c].chip.includes('label-'))).toEqual([
+      'orange',
+      'yellow',
+      'lime',
+      'teal',
+      'cyan',
+      'pink',
+    ]);
   });
 });
 
@@ -47,7 +57,11 @@ describe('label filter helpers', () => {
       ['a', 'api'],
       ['b', 'bug'],
     ]);
-    expect(labelFilterOptions(labels, ['b', 'gone']).at(-1)).toEqual({ value: 'gone', label: 'Unknown label', textValue: 'Unknown label' });
+    expect(labelFilterOptions(labels, ['b', 'gone']).at(-1)).toEqual({
+      value: 'gone',
+      label: 'Unknown label',
+      textValue: 'Unknown label',
+    });
     expect(labelFilterOptions(labels, 'none')).toHaveLength(3);
   });
 

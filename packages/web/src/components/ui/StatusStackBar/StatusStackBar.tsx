@@ -1,8 +1,8 @@
-import type { CSSProperties } from 'react';
 import type { Status } from '@awm/shared';
+import type { CSSProperties } from 'react';
+import { Tip } from '@/components/ui/Tooltip';
 import { STATUS_ORDER, STATUS_STYLE } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
-import { Tip } from '@/components/ui/Tooltip';
 
 /**
  * Segment colours (`STATUS_STYLE[s].bar`): the projects bar uses the column colours (todo `col-todo`, blocked
@@ -70,7 +70,9 @@ export function StatusStackBar({
       style={style}
     >
       {STATUS_ORDER.map((s) =>
-        (widths[s] ?? 0) > 0 ? <div key={s} data-status={s} className={STATUS_STYLE[s].bar[palette]} style={{ width: `${widths[s]}%` }} /> : null,
+        (widths[s] ?? 0) > 0 ? (
+          <div key={s} data-status={s} className={STATUS_STYLE[s].bar[palette]} style={{ width: `${widths[s]}%` }} />
+        ) : null,
       )}
     </div>
   );

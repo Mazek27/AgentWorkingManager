@@ -1,17 +1,26 @@
-import { and, asc, eq, max } from 'drizzle-orm';
+import type {
+  AddSubtasksInput,
+  Effort,
+  MoveSubtaskInput,
+  Subtask,
+  SyncSubtasksInput,
+  Task,
+  TaskDetail,
+  UpdateSubtaskInput,
+} from '@awm/shared';
 import { subtaskSpecOf } from '@awm/shared';
-import type { AddSubtasksInput, Effort, MoveSubtaskInput, Subtask, SyncSubtasksInput, Task, TaskDetail, UpdateSubtaskInput } from '@awm/shared';
+import { and, asc, eq, max } from 'drizzle-orm';
 import { activity, subtasks, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
-import { emitTaskChanged } from './task-events.js';
-import { undoData, type NoteVersionsService } from './note-versions.js';
 import { diffLinks, isEmptyLinks, normalizeLinks, rootPathOf } from './links.js';
+import { type NoteVersionsService, undoData } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import { isStaleReplay, subtaskStamp } from './replay.js';
+import { emitTaskChanged } from './task-events.js';
 import { assertReady, subtasksOf } from './task-queries.js';
 import type { TasksService } from './tasks.js';
 
@@ -43,13 +52,20 @@ export function createSubtasksService(
     const row = db
       .select({ m: max(activity.createdAt) })
       .from(activity)
-      .where(and(eq(activity.taskId, sub.taskId), eq(activity.subtaskId, sub.id), eq(activity.type, 'subtask.status_changed')))
+      .where(
+        and(
+          eq(activity.taskId, sub.taskId),
+          eq(activity.subtaskId, sub.id),
+          eq(activity.type, 'subtask.status_changed'),
+        ),
+      )
       .get();
     return row?.m && Date.parse(row.m) > Date.parse(sub.createdAt) ? row.m : sub.createdAt;
   };
 
   /** A replayed status (original time `at`) older than the subtask's last status change; false for a live write. */
-  const isStaleStatus = (sub: Subtask, at: string | undefined): boolean => at !== undefined && isStaleReplay(lastStatusChangeAt(sub), at);
+  const isStaleStatus = (sub: Subtask, at: string | undefined): boolean =>
+    at !== undefined && isStaleReplay(lastStatusChangeAt(sub), at);
 
   /** A replayed `subtask.status_changed` row is dated by its original time and carries `recordedAt` (like links). */
   const statusRowDate = (at: string | undefined, ts: string) =>
@@ -100,11 +116,27 @@ export function createSubtasksService(
       const created = ctx.mutate(() => {
         const task = mustGetTask(taskId);
         const ts = now();
-        const maxPos = db.select({ m: max(subtasks.position) }).from(subtasks).where(eq(subtasks.taskId, taskId)).get()?.m ?? 0;
+        const maxPos =
+          db
+            .select({ m: max(subtasks.position) })
+            .from(subtasks)
+            .where(eq(subtasks.taskId, taskId))
+            .get()?.m ?? 0;
         return input.titles.map(subtaskSpecOf).map(({ title, estimate, model }, i) => {
           const sub = db
             .insert(subtasks)
-            .values({ id: newId(), taskId, title, status: 'todo', notes: null, position: maxPos + i + 1, createdAt: ts, updatedAt: ts, estimate, model })
+            .values({
+              id: newId(),
+              taskId,
+              title,
+              status: 'todo',
+              notes: null,
+              position: maxPos + i + 1,
+              createdAt: ts,
+              updatedAt: ts,
+              estimate,
+              model,
+            })
             .returning()
             .get();
           deps.activity.record({
@@ -113,7 +145,12 @@ export function createSubtasksService(
             subtaskId: sub.id,
             agentId: actor?.agentId,
             type: 'subtask.created',
-            payload: { title, status: sub.status, ...(estimate !== null ? { estimate } : {}), ...(model !== null ? { model } : {}) },
+            payload: {
+              title,
+              status: sub.status,
+              ...(estimate !== null ? { estimate } : {}),
+              ...(model !== null ? { model } : {}),
+            },
           });
           ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId, subtaskId: sub.id });
           return sub;
@@ -146,7 +183,10 @@ export function createSubtasksService(
         const prevLinks = { files: sub.files, commits: sub.commits };
         let nextLinks = prevLinks;
         if (input.files !== undefined || input.commits !== undefined) {
-          const replaced = normalizeLinks({ files: input.files, commits: input.commits }, rootPathOf(db, task.projectId));
+          const replaced = normalizeLinks(
+            { files: input.files, commits: input.commits },
+            rootPathOf(db, task.projectId),
+          );
           nextLinks = { files: replaced.files ?? sub.files, commits: replaced.commits ?? sub.commits };
         }
         const linkDiff = diffLinks(prevLinks, nextLinks);
@@ -156,10 +196,14 @@ export function createSubtasksService(
         if (changed.length === 0 && !statusChanged && !linksChanged && !effortChanged) return sub;
         // Notes history: keep the text being replaced or cleared (no-op when it was empty).
         const notesVersionId =
-          patch.notes !== undefined ? deps.noteVersions.snapshot({ taskId: task.id, subtaskId: id }, sub.notes, actor) : null;
+          patch.notes !== undefined
+            ? deps.noteVersions.snapshot({ taskId: task.id, subtaskId: id }, sub.notes, actor)
+            : null;
 
         const ts = now();
-        const effort: Effort | null = input.effort ? { ...input.effort, measuredAt: ts, agentId: actor?.agentId ?? null } : null;
+        const effort: Effort | null = input.effort
+          ? { ...input.effort, measuredAt: ts, agentId: actor?.agentId ?? null }
+          : null;
         const updated = db
           .update(subtasks)
           .set({
@@ -183,16 +227,25 @@ export function createSubtasksService(
           });
         }
         if (linksChanged) {
-          deps.activity.record({ ...base, type: 'links.changed', payload: { subtaskId: id, ...linkDiff, before: prevLinks } });
+          deps.activity.record({
+            ...base,
+            type: 'links.changed',
+            payload: { subtaskId: id, ...linkDiff, before: prevLinks },
+          });
           db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, task.id)).run();
           emitTaskChanged(ctx, task.projectId, task.id);
         }
         if (changed.length > 0) {
           // Time travel undoes the row with the replaced values (`undoData`).
-          deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed, ...undoData(sub, changed, notesVersionId) } });
+          deps.activity.record({
+            ...base,
+            type: 'subtask.updated',
+            payload: { changed, ...undoData(sub, changed, notesVersionId) },
+          });
         }
         // Measurement metadata: not tracked by time travel, so no undo data (CONTRACT "Time travel").
-        if (effortChanged) deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed: ['effort'], effort } });
+        if (effortChanged)
+          deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed: ['effort'], effort } });
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
 
         if (statusChanged) promoteParent(task, actor, ts);
@@ -307,7 +360,8 @@ export function createSubtasksService(
       ctx.mutate(() => {
         const task = mustGetTask(taskId);
         const base = { projectId: task.projectId, taskId, agentId: actor?.agentId };
-        const emitSub = (subtaskId: string) => ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId, subtaskId });
+        const emitSub = (subtaskId: string) =>
+          ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId, subtaskId });
         const ts = now();
         const existing = subtasksOf(db, taskId);
         const unmatched = new Set(existing);
@@ -359,16 +413,36 @@ export function createSubtasksService(
         }
 
         // Trashed subtasks keep their slot: new rows go after every row, deleted ones included.
-        const maxPos = db.select({ m: max(subtasks.position) }).from(subtasks).where(eq(subtasks.taskId, taskId)).get()?.m ?? 0;
+        const maxPos =
+          db
+            .select({ m: max(subtasks.position) })
+            .from(subtasks)
+            .where(eq(subtasks.taskId, taskId))
+            .get()?.m ?? 0;
         // A replayed sync dates the rows it creates by its original time (a later replayed status for them applies).
         const created = opts.at ?? ts;
         toCreate.forEach(({ title, status, model }, i) => {
           const sub = db
             .insert(subtasks)
-            .values({ id: newId(), taskId, title, status, notes: null, position: maxPos + i + 1, createdAt: created, updatedAt: created, model: model ?? null })
+            .values({
+              id: newId(),
+              taskId,
+              title,
+              status,
+              notes: null,
+              position: maxPos + i + 1,
+              createdAt: created,
+              updatedAt: created,
+              model: model ?? null,
+            })
             .returning()
             .get();
-          deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.created', payload: { title, status: sub.status, ...(model ? { model } : {}) } });
+          deps.activity.record({
+            ...base,
+            subtaskId: sub.id,
+            type: 'subtask.created',
+            payload: { title, status: sub.status, ...(model ? { model } : {}) },
+          });
           emitSub(sub.id);
           changedRows++;
           // Creating a subtask directly in a non-todo state counts as a status change for the parent rule.
@@ -378,7 +452,12 @@ export function createSubtasksService(
         if (input.prune) {
           for (const sub of unmatched) {
             db.update(subtasks).set({ deletedAt: ts }).where(eq(subtasks.id, sub.id)).run();
-            deps.activity.record({ ...base, subtaskId: sub.id, type: 'subtask.deleted', payload: { title: sub.title } });
+            deps.activity.record({
+              ...base,
+              subtaskId: sub.id,
+              type: 'subtask.deleted',
+              payload: { title: sub.title },
+            });
             emitSub(sub.id);
             changedRows++;
           }
@@ -389,7 +468,6 @@ export function createSubtasksService(
       });
       touch(actor);
       return deps.tasks.mustGet(taskId);
-
     },
   };
 }

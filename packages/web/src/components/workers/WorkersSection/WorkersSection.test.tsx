@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Agent, Worker } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { WorkersSection } from './WorkersSection';
@@ -102,7 +102,14 @@ describe('WorkersSection', () => {
   });
 
   it('lists recent finished runs as sub-rows and counts them in the header', () => {
-    const past = { ...busy.currentRun!, id: 'r0', taskTitle: 'Older task', outcome: 'in_review' as const, finishedAt: iso(1000), exitCode: 0 };
+    const past = {
+      ...busy.currentRun!,
+      id: 'r0',
+      taskTitle: 'Older task',
+      outcome: 'in_review' as const,
+      finishedAt: iso(1000),
+      exitCode: 0,
+    };
     const html = render([{ ...busy, recentRuns: [past] }, idle]);
     expect(html).toContain('1 running · 2 runs');
     expect(html).toContain('data-worker-run="r0"');

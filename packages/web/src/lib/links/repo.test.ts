@@ -28,9 +28,15 @@ describe('repoHost', () => {
 describe('commitHref', () => {
   it('uses the commit URL layout of the host', () => {
     expect(commitHref('abc1234', { repoUrl: 'https://github.com/o/r' })).toBe('https://github.com/o/r/commit/abc1234');
-    expect(commitHref('abc1234', { repoUrl: 'https://gitea.example.org/o/r' })).toBe('https://gitea.example.org/o/r/commit/abc1234');
-    expect(commitHref('abc1234', { repoUrl: 'https://gitlab.com/g/p' })).toBe('https://gitlab.com/g/p/-/commit/abc1234');
-    expect(commitHref('abc1234', { repoUrl: 'https://bitbucket.org/w/r' })).toBe('https://bitbucket.org/w/r/commits/abc1234');
+    expect(commitHref('abc1234', { repoUrl: 'https://gitea.example.org/o/r' })).toBe(
+      'https://gitea.example.org/o/r/commit/abc1234',
+    );
+    expect(commitHref('abc1234', { repoUrl: 'https://gitlab.com/g/p' })).toBe(
+      'https://gitlab.com/g/p/-/commit/abc1234',
+    );
+    expect(commitHref('abc1234', { repoUrl: 'https://bitbucket.org/w/r' })).toBe(
+      'https://bitbucket.org/w/r/commits/abc1234',
+    );
   });
 
   it('falls back to github.com/<githubRepo> and is null without a repository', () => {
@@ -42,11 +48,17 @@ describe('commitHref', () => {
 
 describe('blobHref', () => {
   it('uses the blob URL layout of the host and encodes each segment', () => {
-    expect(blobHref('src/a b.ts', { repoUrl: 'https://github.com/o/r' })).toBe('https://github.com/o/r/blob/HEAD/src/a%20b.ts');
+    expect(blobHref('src/a b.ts', { repoUrl: 'https://github.com/o/r' })).toBe(
+      'https://github.com/o/r/blob/HEAD/src/a%20b.ts',
+    );
     expect(blobHref('a.ts', { repoUrl: 'https://gitlab.com/g/p' })).toBe('https://gitlab.com/g/p/-/blob/HEAD/a.ts');
     expect(blobHref('a.ts', { repoUrl: 'https://bitbucket.org/w/r' })).toBe('https://bitbucket.org/w/r/src/HEAD/a.ts');
-    expect(blobHref('a b.ts', { repoUrl: 'https://codeberg.org/o/r' })).toBe('https://codeberg.org/o/r/src/branch/HEAD/a%20b.ts');
-    expect(commitHref('abc1234', { repoUrl: 'https://codeberg.org/o/r' })).toBe('https://codeberg.org/o/r/commit/abc1234');
+    expect(blobHref('a b.ts', { repoUrl: 'https://codeberg.org/o/r' })).toBe(
+      'https://codeberg.org/o/r/src/branch/HEAD/a%20b.ts',
+    );
+    expect(commitHref('abc1234', { repoUrl: 'https://codeberg.org/o/r' })).toBe(
+      'https://codeberg.org/o/r/commit/abc1234',
+    );
     expect(blobHref('a.ts', {})).toBeNull();
   });
 });

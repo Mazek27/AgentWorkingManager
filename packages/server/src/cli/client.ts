@@ -110,7 +110,13 @@ export function createApi(ctx: CliContext, opts: CommonOptions, timeoutMs = DEFA
     baseUrl,
     agentId,
     call: <T>(req: ApiRequest) =>
-      apiCall<T>(ctx, baseUrl, { timeoutMs, agentId, token, ...(agentSecret && req.agentId === undefined ? { agentSecret } : {}), ...req }),
+      apiCall<T>(ctx, baseUrl, {
+        timeoutMs,
+        agentId,
+        token,
+        ...(agentSecret && req.agentId === undefined ? { agentSecret } : {}),
+        ...req,
+      }),
   };
 }
 
@@ -139,7 +145,11 @@ export async function apiCall<T>(ctx: CliContext, baseUrl: string, req: ApiReque
   const text = await res.text().catch(() => '');
   if (res.status === 401) {
     const why = req.token ? 'rejected the token' : 'requires a token';
-    throw new CliError(`AWM server at ${baseUrl} ${why}: set AWM_TOKEN or pass --token (the server keeps it in ~/.awm/token)`, 1, 401);
+    throw new CliError(
+      `AWM server at ${baseUrl} ${why}: set AWM_TOKEN or pass --token (the server keeps it in ~/.awm/token)`,
+      1,
+      401,
+    );
   }
   if (!res.ok) throw new CliError(errorMessage(res.status, text), 1, res.status);
   if (!text) return undefined as T;
@@ -155,7 +165,9 @@ function errorMessage(status: number, text: string): string {
   try {
     const body = JSON.parse(text) as { error?: unknown; details?: unknown };
     if (typeof body.error === 'string') {
-      const issue = Array.isArray(body.details) ? (body.details[0] as { message?: unknown; path?: unknown } | undefined) : undefined;
+      const issue = Array.isArray(body.details)
+        ? (body.details[0] as { message?: unknown; path?: unknown } | undefined)
+        : undefined;
       if (issue && typeof issue.message === 'string') {
         const where = Array.isArray(issue.path) && issue.path.length ? `${issue.path.join('.')}: ` : '';
         return `${body.error}: ${where}${issue.message}`;
@@ -178,7 +190,8 @@ export function defaultCliContext(): CliContext {
     stderr: (t) => process.stderr.write(t),
     readStdin: async () => {
       const chunks: Buffer[] = [];
-      for await (const chunk of process.stdin) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
+      for await (const chunk of process.stdin)
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
       return Buffer.concat(chunks).toString('utf8');
     },
     ...(process.stdout.columns ? { columns: process.stdout.columns } : {}),

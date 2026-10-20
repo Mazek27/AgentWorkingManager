@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROJECT_GATES, type Project } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { DataSection } from './DataSection';

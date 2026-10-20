@@ -47,7 +47,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** Human-readable lines for a purge result (one per project plus a total). */
 export function purgeSummary(result: PurgeResult, olderThanDays?: number): string[] {
   const age = olderThanDays === undefined ? '' : ` deleted at least ${plural(olderThanDays, 'day')} ago`;
-  if (result.projects.length === 0) return [olderThanDays === undefined ? 'The trash is empty; nothing to purge.' : `Nothing${age}; nothing to purge.`];
+  if (result.projects.length === 0)
+    return [olderThanDays === undefined ? 'The trash is empty; nothing to purge.' : `Nothing${age}; nothing to purge.`];
   const scope = `from the trash${age}`;
   const verb = result.dryRun ? 'Would remove' : 'Removed';
   const lines = result.projects.map(
@@ -77,7 +78,8 @@ export function runPurge(opts: PurgeCommandOptions): PurgeResult {
     if (opts.project !== undefined) {
       const projects = s.projects.list();
       const wanted = opts.project.toLowerCase();
-      const found = projects.find((p) => p.id === opts.project) ?? projects.find((p) => p.name.toLowerCase() === wanted);
+      const found =
+        projects.find((p) => p.id === opts.project) ?? projects.find((p) => p.name.toLowerCase() === wanted);
       if (!found) {
         const names = projects.map((p) => p.name).join(', ') || '(none)';
         throw new PurgeError(`Project not found: ${opts.project} (available: ${names})`);

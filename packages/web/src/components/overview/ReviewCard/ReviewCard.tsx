@@ -3,8 +3,8 @@ import { useReviewSettings } from '@/api/queries';
 import { CardHeader } from '@/components/common/CardHeader';
 import { Badge } from '@/components/ui/Badge';
 import { cardVariants } from '@/components/ui/Card';
-import { projectTabHref } from '@/lib/nav/nav';
 import { taskPath } from '@/lib/nav/hrefs';
+import { projectTabHref } from '@/lib/nav/nav';
 import { REVIEW_KIND_LABELS, REVIEW_KIND_TONES } from '@/lib/projects/review';
 
 /** Findings listed on the card; the rest is behind the link to the project's Board review settings. */
@@ -30,14 +30,20 @@ export function ReviewCard({ projectId, projectName }: { projectId: string; proj
         title={`Board review · ${projectName}`}
         count={data.total === 1 ? '1 finding' : `${data.total} findings`}
         action={
-          <Link to={{ pathname: projectTabHref(projectId, 'settings'), hash: '#board-review' }} className="text-xs font-normal text-accent-text hover:underline">
+          <Link
+            to={{ pathname: projectTabHref(projectId, 'settings'), hash: '#board-review' }}
+            className="text-xs font-normal text-accent-text hover:underline"
+          >
             Review settings
           </Link>
         }
       />
       <ul className="divide-y divide-divider">
         {top.map((f, i) => (
-          <li key={`${f.kind}-${f.taskId ?? f.milestoneId ?? ''}-${i}`} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-2.5 text-[13px]">
+          <li
+            key={`${f.kind}-${f.taskId ?? f.milestoneId ?? ''}-${i}`}
+            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-2.5 text-[13px]"
+          >
             <Badge tone={REVIEW_KIND_TONES[f.kind]} semantic className="w-[118px] shrink-0 justify-center">
               {REVIEW_KIND_LABELS[f.kind]}
             </Badge>
@@ -53,7 +59,9 @@ export function ReviewCard({ projectId, projectName }: { projectId: string; proj
             <span className="w-full min-w-0 truncate text-xs text-muted sm:w-auto sm:max-w-[40%]">{f.detail}</span>
           </li>
         ))}
-        {data.total > top.length && <li className="px-4 py-2.5 text-xs text-muted">... and {data.total - top.length} more</li>}
+        {data.total > top.length && (
+          <li className="px-4 py-2.5 text-xs text-muted">... and {data.total - top.length} more</li>
+        )}
       </ul>
     </section>
   );

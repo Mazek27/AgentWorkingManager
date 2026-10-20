@@ -1,15 +1,10 @@
-import type { NodeWebSocket } from '@hono/node-ws';
-import type { Context } from 'hono';
-import { Hono } from 'hono';
-import { nanoid } from 'nanoid';
-import type { WebSocket } from 'ws';
 import {
   AWM_WS_PROTOCOL,
   AWM_WS_VERSION,
   type ServerEvent,
+  WS_ACCESS_TTL_MS,
   WS_CLOSE_PROTOCOL_ERROR,
   WS_CLOSE_TOO_MANY,
-  WS_ACCESS_TTL_MS,
   WS_CLOSE_UNAUTHORIZED,
   WS_HEARTBEAT_MS,
   WS_MAX_FRAME_CHARS,
@@ -22,6 +17,11 @@ import {
   WsClientMessageSchema,
   type WsServerMessage,
 } from '@awm/shared';
+import type { NodeWebSocket } from '@hono/node-ws';
+import type { Context } from 'hono';
+import { Hono } from 'hono';
+import { nanoid } from 'nanoid';
+import type { WebSocket } from 'ws';
 import { z } from 'zod';
 import type { EventBus } from '../events.js';
 import { currentUser, type RequestUser } from '../services/request-user.js';
@@ -193,7 +193,14 @@ export class WsHub {
       client.missedPongs = 0;
     });
     this.startHeartbeat();
-    send(ws, { type: 'hello', v: AWM_WS_VERSION, instanceId: this.instanceId, seq: this.seq, serverVersion: serverVersion(), features: { reads: dispatch !== undefined } });
+    send(ws, {
+      type: 'hello',
+      v: AWM_WS_VERSION,
+      instanceId: this.instanceId,
+      seq: this.seq,
+      serverVersion: serverVersion(),
+      features: { reads: dispatch !== undefined },
+    });
     return client;
   }
 
@@ -242,9 +249,14 @@ export class WsHub {
 
   /** Handles one inbound frame; an invalid one gets an `error` message (the socket stays open). */
   message(client: Client, data: unknown): void {
-    if (typeof data !== 'string') return send(client.ws, { type: 'error', code: 'invalid_message', message: 'Expected a JSON text frame' });
+    if (typeof data !== 'string')
+      return send(client.ws, { type: 'error', code: 'invalid_message', message: 'Expected a JSON text frame' });
     if (data.length > WS_MAX_FRAME_CHARS) {
-      return send(client.ws, { type: 'error', code: 'invalid_message', message: `Frame larger than ${WS_MAX_FRAME_CHARS} characters` });
+      return send(client.ws, {
+        type: 'error',
+        code: 'invalid_message',
+        message: `Frame larger than ${WS_MAX_FRAME_CHARS} characters`,
+      });
     }
     let raw: unknown;
     try {
@@ -253,7 +265,8 @@ export class WsHub {
       return send(client.ws, { type: 'error', code: 'invalid_message', message: 'Invalid JSON' });
     }
     const parsed = WsClientMessageSchema.safeParse(raw);
-    if (!parsed.success) return send(client.ws, { type: 'error', code: 'invalid_message', message: z.prettifyError(parsed.error) });
+    if (!parsed.success)
+      return send(client.ws, { type: 'error', code: 'invalid_message', message: z.prettifyError(parsed.error) });
     this.handle(client, parsed.data);
   }
 
@@ -265,7 +278,11 @@ export class WsHub {
         return send(client.ws, { type: 'pong' });
       case 'resume': {
         if (client.filter !== null) {
-          return send(client.ws, { type: 'error', code: 'resume_after_subscribe', message: 'Send resume before the first subscribe' });
+          return send(client.ws, {
+            type: 'error',
+            code: 'resume_after_subscribe',
+            message: 'Send resume before the first subscribe',
+          });
         }
         if (msg.instanceId !== this.instanceId) return this.resync(client, 'instance_changed');
         if (!this.canReplayAfter(msg.seq)) return this.resync(client, 'seq_out_of_buffer');
@@ -289,12 +306,14 @@ export class WsHub {
   private async request(client: Client, msg: WsReq): Promise<void> {
     const reply = (status: number, body: unknown, headers?: Record<string, string>) =>
       send(client.ws, { type: 'res', id: msg.id, status, ...(headers ? { headers } : {}), body });
-    if (msg.method.toUpperCase() !== 'GET') return reply(405, { error: 'Only GET is served over the WebSocket; use REST' });
+    if (msg.method.toUpperCase() !== 'GET')
+      return reply(405, { error: 'Only GET is served over the WebSocket; use REST' });
     const path = rpcPath(msg.path);
     if (path === null) return reply(400, { error: 'Path must start with /api/' });
     if (RPC_DENIED.test(path)) return reply(406, { error: 'Not served over the WebSocket; use REST' });
     if (!client.dispatch) return reply(501, { error: 'Reads over the WebSocket are not available' });
-    if (client.inflight >= this.maxInflight) return reply(429, { error: `More than ${this.maxInflight} requests in flight` });
+    if (client.inflight >= this.maxInflight)
+      return reply(429, { error: `More than ${this.maxInflight} requests in flight` });
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries(msg.headers ?? {})) {
       const lower = name.toLowerCase();
@@ -346,7 +365,8 @@ export class WsHub {
   }
 
   private deliver(client: Client, seq: number, event: ServerEvent): void {
-    if (client.filter && passesClient(client.user, client.filter, event, this.visibleFor(client))) send(client.ws, { type: 'event', seq, event });
+    if (client.filter && passesClient(client.user, client.filter, event, this.visibleFor(client)))
+      send(client.ws, { type: 'event', seq, event });
   }
 
   /** The project ids the client's user may see, cached for accessTtlMs. */
@@ -496,7 +516,8 @@ export function wsRoutes(
         onOpen(_evt, ctx) {
           const ws = ctx.raw!;
           if (unauthorized) return ws.close(WS_CLOSE_UNAUTHORIZED, 'Unauthorized');
-          if (ws.protocol !== AWM_WS_PROTOCOL) return ws.close(WS_CLOSE_PROTOCOL_ERROR, `Subprotocol ${AWM_WS_PROTOCOL} required`);
+          if (ws.protocol !== AWM_WS_PROTOCOL)
+            return ws.close(WS_CLOSE_PROTOCOL_ERROR, `Subprotocol ${AWM_WS_PROTOCOL} required`);
           client = hub.open(ws, key, dispatch, user, auth);
         },
         onMessage(evt) {
@@ -514,14 +535,25 @@ export function wsRoutes(
 
 /** Upgrade-request headers every `req` carries: the identity (Host), the credentials (Authorization, Cookie), the Origin. */
 // The proxy headers too: a read resolves the same client (trusted-proxy X-Forwarded-For) as the upgrade.
-const FORWARDED_HEADERS = ['host', 'authorization', 'cookie', 'origin', 'user-agent', 'x-forwarded-for', 'x-forwarded-proto'] as const;
+const FORWARDED_HEADERS = [
+  'host',
+  'authorization',
+  'cookie',
+  'origin',
+  'user-agent',
+  'x-forwarded-for',
+  'x-forwarded-proto',
+] as const;
 
 /**
  * A WsDispatch for the socket of upgrade `c`: each read becomes `GET <origin><path>` with the upgrade's identity
  * headers, run through `appFetch` with the upgrade's `incoming` (so the peer address, i.e. the loopback check and the
  * rate-limit key, is the socket's).
  */
-function createDispatch(c: Context, appFetch: (req: Request, env: unknown) => Response | Promise<Response>): WsDispatch {
+function createDispatch(
+  c: Context,
+  appFetch: (req: Request, env: unknown) => Response | Promise<Response>,
+): WsDispatch {
   const origin = new URL(c.req.url).origin;
   const base: Record<string, string> = {};
   for (const name of FORWARDED_HEADERS) {
@@ -530,7 +562,10 @@ function createDispatch(c: Context, appFetch: (req: Request, env: unknown) => Re
   }
   const incoming = (c.env as { incoming?: unknown } | undefined)?.incoming;
   return async (path, headers) => {
-    const req = new Request(origin + path, { method: 'GET', headers: { accept: 'application/json', ...headers, ...base } });
+    const req = new Request(origin + path, {
+      method: 'GET',
+      headers: { accept: 'application/json', ...headers, ...base },
+    });
     return appFetch(req, incoming ? { incoming } : {});
   };
 }

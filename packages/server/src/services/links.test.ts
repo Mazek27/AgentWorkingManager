@@ -35,10 +35,14 @@ describe('normalizeFile', () => {
   });
 
   it('keeps paths outside rootPath, and everything when rootPath is null', () => {
-    expect(normalizeFile('/home/me/other/.claude/worktrees/foo/a.ts', posix)).toBe('/home/me/other/.claude/worktrees/foo/a.ts');
+    expect(normalizeFile('/home/me/other/.claude/worktrees/foo/a.ts', posix)).toBe(
+      '/home/me/other/.claude/worktrees/foo/a.ts',
+    );
     expect(normalizeFile('D:\\other\\x.ts', win)).toBe('D:/other/x.ts');
     expect(normalizeFile('/home/me/repository/a.ts', posix)).toBe('/home/me/repository/a.ts');
-    expect(normalizeFile('C:\\Users\\me\\repo\\.claude\\worktrees\\foo\\a.ts', null)).toBe('C:/Users/me/repo/.claude/worktrees/foo/a.ts');
+    expect(normalizeFile('C:\\Users\\me\\repo\\.claude\\worktrees\\foo\\a.ts', null)).toBe(
+      'C:/Users/me/repo/.claude/worktrees/foo/a.ts',
+    );
   });
 
   it('does not relativise against a broken rootPath without separators', () => {

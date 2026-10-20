@@ -1,6 +1,6 @@
-import { tileLabels, type OverviewTileCounts } from '@/lib/projects/overview';
-import { StatTile } from '@/components/ui/StatTile';
 import { MILESTONES_AT_RISK_ANCHOR } from '@/components/overview/MilestonesAtRisk';
+import { StatTile } from '@/components/ui/StatTile';
+import { type OverviewTileCounts, tileLabels } from '@/lib/projects/overview';
 
 /**
  * The five Overview stat tiles (`minmax(200px, 1fr)` grid, gap 14px, V01): "need your input" (purple panel) → Inbox,

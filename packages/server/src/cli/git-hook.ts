@@ -59,7 +59,9 @@ export function removeHookBlock(existing: string): { text: string | null; found:
   const start = existing.indexOf(HOOK_START);
   const end = existing.indexOf(HOOK_END);
   if (start === -1 || end < start) return { text: existing, found: false };
-  const rest = (existing.slice(0, start).replace(/\n*$/, '\n') + existing.slice(end + HOOK_END.length).replace(/^\n+/, '')).replace(/^\n+/, '');
+  const rest = (
+    existing.slice(0, start).replace(/\n*$/, '\n') + existing.slice(end + HOOK_END.length).replace(/^\n+/, '')
+  ).replace(/^\n+/, '');
   const meaningful = rest.split('\n').some((l) => l.trim() !== '' && !l.startsWith('#!'));
   if (!meaningful) return { text: null, found: true };
   return { text: rest.replace(/\n*$/, '\n'), found: true };
@@ -68,10 +70,15 @@ export function removeHookBlock(existing: string): { text: string | null; found:
 /** `git rev-parse --git-path hooks` in `dir` as an absolute path (honours core.hooksPath and worktrees). */
 export function gitHooksDir(dir: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile('git', ['-C', dir, 'rev-parse', '--git-path', 'hooks'], { timeout: 5000, windowsHide: true }, (err, stdout) => {
-      if (err) return reject(new Error(`Not a git repository: ${dir}`));
-      resolve(path.resolve(dir, String(stdout).trim()));
-    });
+    execFile(
+      'git',
+      ['-C', dir, 'rev-parse', '--git-path', 'hooks'],
+      { timeout: 5000, windowsHide: true },
+      (err, stdout) => {
+        if (err) return reject(new Error(`Not a git repository: ${dir}`));
+        resolve(path.resolve(dir, String(stdout).trim()));
+      },
+    );
   });
 }
 
@@ -82,7 +89,10 @@ export function defaultCliPath(): string {
 
 /** MCP endpoint or REST URL -> REST base URL (no trailing `/` or `/mcp`). */
 export function restBaseUrl(url: string): string {
-  return url.trim().replace(/\/+$/, '').replace(/\/mcp$/, '');
+  return url
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/mcp$/, '');
 }
 
 export type GitHookAction = 'created' | 'updated' | 'unchanged' | 'removed' | 'deleted' | 'absent';
@@ -92,7 +102,11 @@ export interface GitHookResult {
   action: GitHookAction;
 }
 
-export async function installGitHook(opts: { targetDir: string; url: string; cliPath?: string }): Promise<GitHookResult> {
+export async function installGitHook(opts: {
+  targetDir: string;
+  url: string;
+  cliPath?: string;
+}): Promise<GitHookResult> {
   const dir = await gitHooksDir(opts.targetDir);
   const file = path.join(dir, 'post-commit');
   const existed = existsSync(file);
@@ -123,7 +137,9 @@ export function gitHookLines(result: GitHookResult): string[] {
   switch (result.action) {
     case 'created':
     case 'updated':
-      return [`Wrote (${result.action}) ${result.path} (AWM post-commit hook: links commits by [awm:<id>] / [KEY-12] / branch key)`];
+      return [
+        `Wrote (${result.action}) ${result.path} (AWM post-commit hook: links commits by [awm:<id>] / [KEY-12] / branch key)`,
+      ];
     case 'unchanged':
       return [`Unchanged ${result.path} (AWM post-commit hook)`];
     case 'removed':

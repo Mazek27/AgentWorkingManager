@@ -5,7 +5,6 @@ import { StatTile } from './StatTile';
 
 const classesOf = (html: string): string[] => [...html.matchAll(/class="([^"]*)"/g)].map((m) => m[1]!);
 
-
 describe('StatTile', () => {
   it('stat tile renders a value and label; a `to` makes it a link; purple tone is the panel', () => {
     const plain = renderToStaticMarkup(<StatTile value={3} label="in progress" tone="accent" />);

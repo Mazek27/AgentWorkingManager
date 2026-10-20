@@ -6,27 +6,27 @@
  * says why the cell refuses it).
  */
 import {
+  type Agent,
+  type BoardGrouping,
   BoardGroupingSchema,
-  PRIORITIES,
-  STATUSES,
+  type CustomField,
   fieldRef,
   fieldRefId,
   isFieldRef,
   isGroupableFieldType,
-  type Agent,
-  type BoardGrouping,
-  type CustomField,
   type LabelColor,
   type Milestone,
   type MilestoneTaskCounts,
+  PRIORITIES,
   type Priority,
   type Sprint,
+  STATUSES,
   type Status,
   type TaskIndexEntry,
   type TaskWithCounts,
   type UpdateTaskInput,
 } from '@awm/shared';
-import { groupByStatus, type BoardColumns } from './board';
+import { type BoardColumns, groupByStatus } from './board';
 import { PRIORITY_STYLE } from './priority';
 
 /** The groups that make lanes (`none` = the flat board, no lanes); `field:<fieldId>` = a choice / boolean field. */
@@ -136,7 +136,10 @@ export interface Lane {
 }
 
 /** The task fields lanes and drops read (a board `TaskWithCounts` fits). */
-export type LaneTask = Pick<TaskWithCounts, 'id' | 'status' | 'assignedAgentId' | 'priority' | 'milestoneId' | 'labels'> &
+export type LaneTask = Pick<
+  TaskWithCounts,
+  'id' | 'status' | 'assignedAgentId' | 'priority' | 'milestoneId' | 'labels'
+> &
   Partial<Pick<TaskWithCounts, 'archivedAt' | 'fields' | 'sprintId'>> & { assignedAgent?: { name: string } | null };
 
 /** A custom field as field lanes and drops read it (`useFields` rows fit). */
@@ -314,14 +317,16 @@ export function buildLanes(
   // Exact counts: index entries the loaded tasks do not override, per lane (a multi-label entry is in each label lane).
   const extra = new Map<string, number>();
   const index =
-    (field && opts.index?.some((e) => e.fields === undefined)) || (group === 'sprint' && opts.index?.some((e) => e.sprintId === undefined))
+    (field && opts.index?.some((e) => e.fields === undefined)) ||
+    (group === 'sprint' && opts.index?.some((e) => e.sprintId === undefined))
       ? undefined
       : opts.index;
   if (index) {
     const loaded = new Set(tasks.map((t) => t.id));
     const bump = (value: string | null, title: string, tone?: LabelColor) => {
       const key = laneKey(group, value);
-      if (!specs.has(key)) specs.set(key, value === null ? noneSpec : { value, droppable: false, title, ...(tone ? { tone } : {}) });
+      if (!specs.has(key))
+        specs.set(key, value === null ? noneSpec : { value, droppable: false, title, ...(tone ? { tone } : {}) });
       extra.set(key, (extra.get(key) ?? 0) + 1);
     };
     for (const e of index) {

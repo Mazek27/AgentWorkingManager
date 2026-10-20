@@ -1,5 +1,5 @@
-import type { ComponentProps } from 'react';
 import { Switch as SwitchPrimitive } from 'radix-ui';
+import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
 export type SwitchProps = ComponentProps<typeof SwitchPrimitive.Root>;

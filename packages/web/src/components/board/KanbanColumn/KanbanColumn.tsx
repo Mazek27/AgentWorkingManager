@@ -1,13 +1,13 @@
-import type { ReactNode } from 'react';
+import type { Status } from '@awm/shared';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import type { Status } from '@awm/shared';
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dot } from '@/components/ui/Dot';
 import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
-import { wipTip, type WipStatus } from '@/lib/tasks/priority';
+import { type WipStatus, wipTip } from '@/lib/tasks/priority';
 import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
 
@@ -61,9 +61,20 @@ export function KanbanColumn({
       ref={setNodeRef}
       aria-label={`${statusLabel(status)} (${count})`}
       data-column={status}
-      className={cn('group flex min-w-0 flex-col gap-2.5 rounded-card bg-col-bg p-2.5 transition-shadow', highlight && 'outline-2 outline-offset-4 outline-accent', className)}
+      className={cn(
+        'group flex min-w-0 flex-col gap-2.5 rounded-card bg-col-bg p-2.5 transition-shadow',
+        highlight && 'outline-2 outline-offset-4 outline-accent',
+        className,
+      )}
     >
-      <ColumnHeader status={status} count={count} archivable={archivable} onArchive={onArchive} wip={wip} onHide={onHide} />
+      <ColumnHeader
+        status={status}
+        count={count}
+        archivable={archivable}
+        onArchive={onArchive}
+        wip={wip}
+        onHide={onHide}
+      />
       <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={disabled}>
         <div className="flex min-h-24 flex-col gap-2.5">
           {ids.length === 0 ? <p className="py-6 text-center text-xs text-muted">No tasks</p> : children}
@@ -139,7 +150,8 @@ export function ColumnHeader({
               variant="icon"
               className="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
               onClick={onHide}
-              aria-label={`Hide ${statusLabel(status)} column`}>
+              aria-label={`Hide ${statusLabel(status)} column`}
+            >
               <Icon name="eye-off" />
             </Button>
           </Tip>

@@ -1,40 +1,40 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AWM_PROTOCOL_VERSION,
   CreateTasksResultSchema,
+  type Decision,
   HealthSchema,
   MAX_BULK_TASKS,
   MetaSchema,
+  type Milestone,
+  type MilestoneForecast,
   MilestoneForecastSchema,
+  type MilestoneWithCounts,
   OverviewSchema,
   OverviewSummarySchema,
   ProjectChangelogSchema,
-  ProjectMetricsSchema,
-  SESSION_GAP_MS,
-  ScheduleRunResultSchema,
   ProjectDigestSchema,
   ProjectDigestSettingsSchema,
+  ProjectMetricsSchema,
   ReviewReportSchema,
   ReviewSettingsSchema,
   RunReviewResultSchema,
+  ScheduleRunResultSchema,
   ScheduleSchema,
+  SESSION_GAP_MS,
   SearchResultSchema,
   ServerEventSchema,
   TimelineSchema,
-  type Decision,
-  type Milestone,
-  type MilestoneForecast,
-  type MilestoneWithCounts,
 } from '@awm/shared';
-import { allowedHostsFromEnv } from '../server.js';
+import type { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
+import { allowedHostsFromEnv } from '../server.js';
 import { createServices, registerAgentResult, type Services } from '../services/index.js';
 import { healthRoutes, metaRoutes } from './routes/meta.js';
 
@@ -98,7 +98,10 @@ describe('REST', () => {
 
   it('dueDate: create and PATCH round-trip it, a bad date is 400, null clears', async () => {
     const p = await createProject();
-    const created = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'D', dueDate: '2026-10-20' }));
+    const created = await app.request(
+      '/api/tasks',
+      json('POST', { projectId: p.id, title: 'D', dueDate: '2026-10-20' }),
+    );
     expect(created.status).toBe(201);
     const task = (await created.json()) as { id: string; dueDate: string | null };
     expect(task.dueDate).toBe('2026-10-20');
@@ -110,7 +113,9 @@ describe('REST', () => {
     expect(((await patched.json()) as { dueDate: string | null }).dueDate).toBe('2026-11-01');
     const cleared = await app.request(`/api/tasks/${task.id}`, json('PATCH', { dueDate: null }));
     expect(((await cleared.json()) as { dueDate: string | null }).dueDate).toBeNull();
-    expect((await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'E', dueDate: 'soon' }))).status).toBe(400);
+    expect(
+      (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'E', dueDate: 'soon' }))).status,
+    ).toBe(400);
   });
 
   it('task lifecycle: create with subtasks, promote parent, note, activity, delete', async () => {
@@ -139,7 +144,9 @@ describe('REST', () => {
 
     const note = await app.request(`/api/tasks/${task.id}/notes`, json('POST', { text: 'hello' }));
     expect(note.status).toBe(200);
-    expect(((await note.json()) as { noteEntries: Array<{ body: string }> }).noteEntries.map((e) => e.body)).toEqual(['hello']);
+    expect(((await note.json()) as { noteEntries: Array<{ body: string }> }).noteEntries.map((e) => e.body)).toEqual([
+      'hello',
+    ]);
 
     const added = await app.request(`/api/tasks/${task.id}/subtasks`, json('POST', { titles: ['c'] }));
     expect(added.status).toBe(201);
@@ -209,7 +216,9 @@ describe('REST', () => {
       expect(trashed.status).toBe(200);
       expect(((await trashed.json()) as { deletedAt: string | null }).deletedAt).toEqual(expect.any(String));
       expect(await (await app.request(`/api/projects/${p.id}/tasks`)).json()).toEqual([]);
-      const deleted = (await (await app.request(`/api/projects/${p.id}/tasks?deleted=true`)).json()) as Array<{ id: string }>;
+      const deleted = (await (await app.request(`/api/projects/${p.id}/tasks?deleted=true`)).json()) as Array<{
+        id: string;
+      }>;
       expect(deleted.map((t) => t.id)).toEqual([task.id]);
       const projects = (await (await app.request('/api/projects')).json()) as Array<{ taskCounts: { total: number } }>;
       expect(projects[0]!.taskCounts.total).toBe(0);
@@ -267,15 +276,28 @@ describe('REST', () => {
         await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'Other', subtasks: ['x'] }))
       ).json()) as { id: string; subtasks: Array<{ id: string }> };
       const zero = { trash: { tasks: 0, subtasks: 0 }, archived: 0 };
-      const counts = async () => (await (await app.request(`/api/projects/${p.id}/counts`)).json()) as typeof zero & { byStatus: Record<string, number> };
-      expect(await counts()).toEqual({ ...zero, byStatus: { todo: 2, in_progress: 0, in_review: 0, done: 0, blocked: 0 } });
+      const counts = async () =>
+        (await (await app.request(`/api/projects/${p.id}/counts`)).json()) as typeof zero & {
+          byStatus: Record<string, number>;
+        };
+      expect(await counts()).toEqual({
+        ...zero,
+        byStatus: { todo: 2, in_progress: 0, in_review: 0, done: 0, blocked: 0 },
+      });
       await app.request(`/api/tasks/${other.id}`, json('PATCH', { status: 'done' }));
       await app.request(`/api/projects/${p.id}/archive-done`, json('POST', { olderThanDays: 0 }));
       await app.request(`/api/subtasks/${other.subtasks[0]!.id}`, { method: 'DELETE' });
       await app.request(`/api/tasks/${task.id}`, { method: 'DELETE' });
       const c = await counts();
-      expect(c).toEqual({ trash: { tasks: 1, subtasks: 1 }, archived: 1, byStatus: { todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 } });
-      const trash = (await (await app.request(`/api/projects/${p.id}/trash`)).json()) as { tasks: unknown[]; subtasks: unknown[] };
+      expect(c).toEqual({
+        trash: { tasks: 1, subtasks: 1 },
+        archived: 1,
+        byStatus: { todo: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 },
+      });
+      const trash = (await (await app.request(`/api/projects/${p.id}/trash`)).json()) as {
+        tasks: unknown[];
+        subtasks: unknown[];
+      };
       expect([trash.tasks.length, trash.subtasks.length]).toEqual([c.trash.tasks, c.trash.subtasks]);
       const list = (await (await app.request('/api/projects')).json()) as Array<{ id: string; archivedCount: number }>;
       expect(list.find((x) => x.id === p.id)?.archivedCount).toBe(c.archived);
@@ -284,7 +306,6 @@ describe('REST', () => {
   });
 
   it('returns 400 with zod details for invalid bodies and queries', async () => {
-
     const res = await app.request('/api/projects', json('POST', { name: '' }));
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: string; details: unknown[] };
@@ -349,9 +370,14 @@ describe('x-awm-agent-id header', () => {
     expect(task.assignedAgentId).toBe(agent.id);
     expect(task.activity.every((a) => a.agentId === agent.id && a.agentName === 'hook-agent')).toBe(true);
 
-    const sub = await app.request(`/api/subtasks/${task.subtasks[0]!.id}`, asAgent(agent.id, 'PATCH', { status: 'done' }));
+    const sub = await app.request(
+      `/api/subtasks/${task.subtasks[0]!.id}`,
+      asAgent(agent.id, 'PATCH', { status: 'done' }),
+    );
     expect(sub.status).toBe(200);
-    const noted = (await (await app.request(`/api/tasks/${task.id}/notes`, asAgent(agent.id, 'POST', { text: 'hi' }))).json()) as Detail;
+    const noted = (await (
+      await app.request(`/api/tasks/${task.id}/notes`, asAgent(agent.id, 'POST', { text: 'hi' }))
+    ).json()) as Detail;
     expect(noted.activity[0]).toMatchObject({ type: 'note.added', agentId: agent.id, agentName: 'hook-agent' });
     expect(noted.activity.find((a) => a.type === 'subtask.status_changed')?.agentName).toBe('hook-agent');
 
@@ -391,11 +417,23 @@ describe('x-awm-agent-id header', () => {
     const uiTask = CreateTasksResultSchema.parse(await ui.json()).tasks[0]!;
     expect(((await (await app.request(`/api/tasks/${uiTask.id}`)).json()) as Detail).assignedAgentId).toBeNull();
 
-    const listed = async () => ((await (await app.request(`/api/projects/${project.id}/tasks`)).json()) as unknown[]).length;
+    const listed = async () =>
+      ((await (await app.request(`/api/projects/${project.id}/tasks`)).json()) as unknown[]).length;
     const before = await listed();
     expect((await bulk({ tasks: [] })).status).toBe(400);
-    expect((await bulk({ tasks: [{ key: 'x', title: 'X' }, { key: 'x', title: 'Y' }] })).status).toBe(400);
-    expect((await bulk({ tasks: Array.from({ length: MAX_BULK_TASKS + 1 }, (_, i) => ({ title: `T${i}` })) })).status).toBe(400);
+    expect(
+      (
+        await bulk({
+          tasks: [
+            { key: 'x', title: 'X' },
+            { key: 'x', title: 'Y' },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await bulk({ tasks: Array.from({ length: MAX_BULK_TASKS + 1 }, (_, i) => ({ title: `T${i}` })) })).status,
+    ).toBe(400);
     expect((await bulk({ tasks: [{ title: 'X' }, { title: 'Y', blockedBy: ['nope'] }] })).status).toBe(404);
     const cycle = await bulk({
       tasks: [
@@ -406,7 +444,9 @@ describe('x-awm-agent-id header', () => {
     expect(cycle.status).toBe(409);
     expect(((await cycle.json()) as { error: string }).error).toMatch(/^Dependency cycle: /);
     expect(await listed()).toBe(before);
-    expect((await app.request('/api/projects/nope/tasks/bulk', json('POST', { tasks: [{ title: 'X' }] }))).status).toBe(404);
+    expect((await app.request('/api/projects/nope/tasks/bulk', json('POST', { tasks: [{ title: 'X' }] }))).status).toBe(
+      404,
+    );
   });
 
   it('PATCH assignedAgentId with x-awm-agent-id of a non-holder returns 409 while the holder is live', async () => {
@@ -433,7 +473,9 @@ describe('x-awm-agent-id header', () => {
     expect(task.assignedAgentId).toBeNull();
     expect(task.activity[0]).toMatchObject({ type: 'task.created', agentId: null, agentName: null });
 
-    const plain = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'U', agentId: 'x' }))).json()) as Detail;
+    const plain = (await (
+      await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'U', agentId: 'x' }))
+    ).json()) as Detail;
     expect(plain.assignedAgentId).toBeNull();
     expect(plain.activity[0]!.agentId).toBeNull();
   });
@@ -540,7 +582,10 @@ describe('task dependencies over REST', () => {
     const cycle = await app.request(`/api/tasks/${a.id}`, json('PATCH', { blockedBy: [b.id] }));
     expect(cycle.status).toBe(409);
     expect(await cycle.json()).toEqual({ error: `Dependency cycle: #${a.id} -> #${b.id} -> #${a.id}` });
-    const tooMany = await app.request(`/api/tasks/${a.id}`, json('PATCH', { blockedBy: Array.from({ length: 21 }, (_, i) => `t${i}`) }));
+    const tooMany = await app.request(
+      `/api/tasks/${a.id}`,
+      json('PATCH', { blockedBy: Array.from({ length: 21 }, (_, i) => `t${i}`) }),
+    );
     expect(tooMany.status).toBe(400);
 
     const rows = (await (await app.request(`/api/projects/${p.id}/tasks`)).json()) as Row[];
@@ -575,15 +620,30 @@ describe('task dependencies over REST', () => {
 });
 
 describe('task relations over REST', () => {
-  type Result = { taskId: string; relations: Array<{ id: string; relation: string }>; added: number; removed: number; closed: boolean };
+  type Result = {
+    taskId: string;
+    relations: Array<{ id: string; relation: string }>;
+    added: number;
+    removed: number;
+    closed: boolean;
+  };
 
   it('POST links, GET task / project relations show it, DELETE unlinks', async () => {
     const p = await createProject();
     const a = services.tasks.create({ projectId: p.id, title: 'A' });
     const b = services.tasks.create({ projectId: p.id, title: 'B' });
-    const res = await app.request(`/api/tasks/${a.id}/relations`, json('POST', { kind: 'duplicates', targets: [b.id], close: true }));
+    const res = await app.request(
+      `/api/tasks/${a.id}/relations`,
+      json('POST', { kind: 'duplicates', targets: [b.id], close: true }),
+    );
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ taskId: a.id, added: 1, removed: 0, closed: true, relations: [{ id: b.id, relation: 'duplicates' }] });
+    expect(await res.json()).toMatchObject({
+      taskId: a.id,
+      added: 1,
+      removed: 0,
+      closed: true,
+      relations: [{ id: b.id, relation: 'duplicates' }],
+    });
     const detail = (await (await app.request(`/api/tasks/${b.id}`)).json()) as { relations: Result['relations'] };
     expect(detail.relations.map((r) => [r.id, r.relation])).toEqual([[a.id, 'duplicatedBy']]);
     const edges = await app.request(`/api/projects/${p.id}/relations`);
@@ -592,7 +652,9 @@ describe('task relations over REST', () => {
     const del = await app.request(`/api/tasks/${b.id}/relations/${a.id}`, { method: 'DELETE' });
     expect(del.status).toBe(200);
     expect(await del.json()).toMatchObject({ taskId: b.id, relations: [], removed: 1 });
-    const again = (await (await app.request(`/api/tasks/${b.id}/relations/${a.id}`, { method: 'DELETE' })).json()) as Result;
+    const again = (await (
+      await app.request(`/api/tasks/${b.id}/relations/${a.id}`, { method: 'DELETE' })
+    ).json()) as Result;
     expect(again.removed).toBe(0);
   });
 
@@ -614,7 +676,9 @@ describe('task relations over REST', () => {
     expect((await post(a.id, { kind: 'relates', targets: [b.id] })).status).toBe(200);
     const conflict = await post(b.id, { kind: 'duplicates', targets: [a.id] });
     expect(conflict.status).toBe(409);
-    expect(await conflict.json()).toEqual({ error: `#${b.id} and #${a.id} are already related (#${b.id} relates to #${a.id}); unlink_tasks first` });
+    expect(await conflict.json()).toEqual({
+      error: `#${b.id} and #${a.id} are already related (#${b.id} relates to #${a.id}); unlink_tasks first`,
+    });
   });
 });
 
@@ -627,7 +691,12 @@ describe('PUT /api/tasks/:id/subtasks/sync', () => {
     const url = `/api/tasks/${task.id}/subtasks/sync`;
 
     const res = await app.request(url, {
-      ...json('PUT', { items: [{ title: 'a', status: 'done' }, { title: 'd', status: 'in_progress' }] }),
+      ...json('PUT', {
+        items: [
+          { title: 'a', status: 'done' },
+          { title: 'd', status: 'in_progress' },
+        ],
+      }),
       headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
     });
     expect(res.status).toBe(200);
@@ -645,11 +714,12 @@ describe('PUT /api/tasks/:id/subtasks/sync', () => {
       await app.request(url, json('PUT', { items: [{ title: 'd', status: 'done' }], prune: true }))
     ).json()) as Detail;
     expect(pruned.subtasks.map((s) => [s.title, s.status])).toEqual([['d', 'done']]);
-    expect(pruned.activity.filter((a) => a.type === 'subtask.deleted').map((a) => a.payload.title).sort()).toEqual([
-      'a',
-      'b',
-      'c',
-    ]);
+    expect(
+      pruned.activity
+        .filter((a) => a.type === 'subtask.deleted')
+        .map((a) => a.payload.title)
+        .sort(),
+    ).toEqual(['a', 'b', 'c']);
   });
 
   it('returns 404 for an unknown task and 400 for an invalid body', async () => {
@@ -657,7 +727,9 @@ describe('PUT /api/tasks/:id/subtasks/sync', () => {
     expect(missing.status).toBe(404);
 
     const p = await createProject();
-    const task = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T' }))).json()) as Detail;
+    const task = (await (
+      await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T' }))
+    ).json()) as Detail;
     const url = `/api/tasks/${task.id}/subtasks/sync`;
     expect((await app.request(url, json('PUT', { items: [{ title: 'x', status: 'bogus' }] }))).status).toBe(400);
     expect((await app.request(url, json('PUT', { items: [{ title: '', status: 'todo' }] }))).status).toBe(400);
@@ -714,7 +786,12 @@ describe('CSRF guard', () => {
     const res = await app.request('/api/meta');
     expect(res.status).toBe(200);
     const body = MetaSchema.parse(await res.json());
-    expect(body).toMatchObject({ name: 'awm', serverVersion: pkg.version, protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true, email: false } });
+    expect(body).toMatchObject({
+      name: 'awm',
+      serverVersion: pkg.version,
+      protocolVersion: AWM_PROTOCOL_VERSION,
+      features: { ws: true, wsReads: true, email: false },
+    });
   });
 
   it('GET /api/health shows only the embeddings flags, GET /api/meta the full state, without calling the model', async () => {
@@ -730,7 +807,13 @@ describe('CSRF guard', () => {
       expect(body.embeddings).toEqual({ enabled: s.enabled, ready: false });
       expect(Object.keys(body.embeddings!).sort()).toEqual(['enabled', 'ready']);
       const meta = MetaSchema.parse(await (await app.request('/api/meta')).json());
-      expect(meta.embeddings).toEqual({ enabled: s.enabled, model: s.model, ready: false, pending: s.pending, embedded: 0 });
+      expect(meta.embeddings).toEqual({
+        enabled: s.enabled,
+        model: s.model,
+        ready: false,
+        pending: s.pending,
+        embedded: 0,
+      });
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       fetchSpy.mockRestore();
@@ -784,12 +867,25 @@ describe('agent cleanup over REST', () => {
     const p = await createProject();
     const before = (await (await app.request(`/api/projects/${p.id}`)).json()) as { agentCleanup: unknown };
     expect(before.agentCleanup).toEqual({ enabled: false, idleMinutes: 30, onTaskDone: true });
-    const res = await app.request(`/api/projects/${p.id}`, json('PATCH', { agentCleanup: { enabled: true, idleMinutes: 5 } }));
+    const res = await app.request(
+      `/api/projects/${p.id}`,
+      json('PATCH', { agentCleanup: { enabled: true, idleMinutes: 5 } }),
+    );
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { agentCleanup: unknown }).agentCleanup).toEqual({ enabled: true, idleMinutes: 5, onTaskDone: true });
+    expect(((await res.json()) as { agentCleanup: unknown }).agentCleanup).toEqual({
+      enabled: true,
+      idleMinutes: 5,
+      onTaskDone: true,
+    });
     const listed = (await (await app.request('/api/projects')).json()) as Array<{ id: string; agentCleanup: unknown }>;
-    expect(listed.find((x) => x.id === p.id)?.agentCleanup).toEqual({ enabled: true, idleMinutes: 5, onTaskDone: true });
-    expect((await app.request(`/api/projects/${p.id}`, json('PATCH', { agentCleanup: { idleMinutes: 0 } }))).status).toBe(400);
+    expect(listed.find((x) => x.id === p.id)?.agentCleanup).toEqual({
+      enabled: true,
+      idleMinutes: 5,
+      onTaskDone: true,
+    });
+    expect(
+      (await app.request(`/api/projects/${p.id}`, json('PATCH', { agentCleanup: { idleMinutes: 0 } }))).status,
+    ).toBe(400);
   });
 
   it('agent lists hide removed agents unless ?includeRemoved=true; calls keep them removed until they hold work', async () => {
@@ -821,7 +917,10 @@ describe('agent cleanup over REST', () => {
     expect(claim.status).toBe(200);
     expect(services.agents.get(agent.id)?.removedAt).toBeNull();
     const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=5`)).json()) as Act[];
-    expect(acts.find((a) => a.type === 'agent.restored')).toMatchObject({ agentName: 'gone', payload: { name: 'gone' } });
+    expect(acts.find((a) => a.type === 'agent.restored')).toMatchObject({
+      agentName: 'gone',
+      payload: { name: 'gone' },
+    });
   });
 
   it('an agent finishing its only task over REST is removed; the heartbeat keeps it removed', async () => {
@@ -880,12 +979,19 @@ describe('agent staleness over REST', () => {
     const first = (await res.json()) as Record<string, unknown>;
     expect(first).toMatchObject({ projectName: 'reg-proj', protocolVersion: AWM_PROTOCOL_VERSION });
     expect(first).not.toHaveProperty('protocolNotice');
-    const direct = registerAgentResult(services.agents.register({ name: 'reg', project: 'reg-proj', protocolVersion: AWM_PROTOCOL_VERSION }), AWM_PROTOCOL_VERSION);
+    const direct = registerAgentResult(
+      services.agents.register({ name: 'reg', project: 'reg-proj', protocolVersion: AWM_PROTOCOL_VERSION }),
+      AWM_PROTOCOL_VERSION,
+    );
     // The first call issued the agent's secret (CONTRACT "Agent credentials"); the direct re-register withholds it.
     expect(first).toMatchObject({ credential: 'issued', agentSecret: expect.any(String) });
     expect(direct).toMatchObject({ credential: 'withheld' });
     const credentialOnly = new Set(['agentSecret', 'agentCredential']);
-    expect(Object.keys(first).filter((k) => !credentialOnly.has(k)).sort()).toEqual(Object.keys(direct).sort());
+    expect(
+      Object.keys(first)
+        .filter((k) => !credentialOnly.has(k))
+        .sort(),
+    ).toEqual(Object.keys(direct).sort());
     expect(services.projects.get(first.projectId as string)?.name).toBe('reg-proj');
 
     const again = (await (await post({ name: 'reg', project: 'reg-proj' })).json()) as Record<string, unknown>;
@@ -897,11 +1003,20 @@ describe('agent staleness over REST', () => {
   });
 
   it('POST /api/agents/register resolves the project by repoUrl (any remote form) whatever the name', async () => {
-    const proj = services.projects.create({ name: 'canonical', rootPath: '/a/canonical', repoUrl: 'https://github.com/o/r' });
+    const proj = services.projects.create({
+      name: 'canonical',
+      rootPath: '/a/canonical',
+      repoUrl: 'https://github.com/o/r',
+    });
     const res = await app.request('/api/agents/register', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'wt', project: 'some-worktree-dir', rootPath: '/b/wt', repoUrl: 'git@github.com:o/r.git' }),
+      body: JSON.stringify({
+        name: 'wt',
+        project: 'some-worktree-dir',
+        rootPath: '/b/wt',
+        repoUrl: 'git@github.com:o/r.git',
+      }),
     });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { projectId: string }).projectId).toBe(proj.id);
@@ -921,9 +1036,13 @@ describe('agent staleness over REST', () => {
     const reg = (await res.json()) as { agentId: string; projectId: string; role: string | null };
     expect(reg.role).toBe('reviewer');
     expect((await post({ name: 'roled', project: 'roles', role: 'boss' })).status).toBe(400);
-    expect(((await (await post({ name: 'roled', project: 'roles' })).json()) as { role: string }).role).toBe('reviewer');
+    expect(((await (await post({ name: 'roled', project: 'roles' })).json()) as { role: string }).role).toBe(
+      'reviewer',
+    );
 
-    const listed = (await (await app.request(`/api/projects/${reg.projectId}/agents`)).json()) as Array<{ role: string | null }>;
+    const listed = (await (await app.request(`/api/projects/${reg.projectId}/agents`)).json()) as Array<{
+      role: string | null;
+    }>;
     expect(listed[0]?.role).toBe('reviewer');
     const all = (await (await app.request('/api/agents')).json()) as Array<{ id: string; role: string | null }>;
     expect(all.find((a) => a.id === reg.agentId)?.role).toBe('reviewer');
@@ -931,7 +1050,9 @@ describe('agent staleness over REST', () => {
     services.tasks.create({ projectId: reg.projectId, title: 'reviewed', agentId: reg.agentId });
     services.tasks.create({ projectId: reg.projectId, title: 'other' });
     const titles = async (qs: string) =>
-      ((await (await app.request(`/api/projects/${reg.projectId}/tasks${qs}`)).json()) as Array<{ title: string }>).map((t) => t.title);
+      ((await (await app.request(`/api/projects/${reg.projectId}/tasks${qs}`)).json()) as Array<{ title: string }>).map(
+        (t) => t.title,
+      );
     expect(await titles('?role=reviewer')).toEqual(['reviewed']);
     expect(await titles('?role=planner')).toEqual([]);
     expect((await titles('?role=')).sort()).toEqual(['other', 'reviewed']);
@@ -953,7 +1074,11 @@ describe('agent staleness over REST', () => {
     expect(((await cleared.json()) as { role: string | null }).role).toBeNull();
 
     const patch = (id: string, body: unknown, headers: Record<string, string> = {}) =>
-      app.request(`/api/agents/${id}`, { method: 'PATCH', headers: { ...json, ...headers }, body: JSON.stringify(body) });
+      app.request(`/api/agents/${id}`, {
+        method: 'PATCH',
+        headers: { ...json, ...headers },
+        body: JSON.stringify(body),
+      });
     const set = await patch(reg.agent.id, { role: 'reviewer' });
     expect(set.status).toBe(200);
     expect(((await set.json()) as { role: string | null }).role).toBe('reviewer');
@@ -963,7 +1088,10 @@ describe('agent staleness over REST', () => {
     const by = services.agents.register({ name: 'boss', project: 'roles' }).agent;
     const unset = await patch(reg.agent.id, { role: null }, { 'x-awm-agent-id': by.id });
     expect(((await unset.json()) as { role: string | null }).role).toBeNull();
-    expect(services.activity.listForProject(reg.project.id, 1)[0]).toMatchObject({ agentId: by.id, payload: { to: null } });
+    expect(services.activity.listForProject(reg.project.id, 1)[0]).toMatchObject({
+      agentId: by.id,
+      payload: { to: null },
+    });
 
     expect((await patch(reg.agent.id, { role: 'boss' })).status).toBe(400);
     expect((await patch(reg.agent.id, {})).status).toBe(400);
@@ -977,9 +1105,13 @@ describe('agent staleness over REST', () => {
     expect(fresh.orphaned).toBe(false);
     markStale(agent.id);
 
-    const agents = (await (await app.request(`/api/projects/${project.id}/agents`)).json()) as Array<{ staleAt: string | null }>;
+    const agents = (await (await app.request(`/api/projects/${project.id}/agents`)).json()) as Array<{
+      staleAt: string | null;
+    }>;
     expect(agents[0]?.staleAt).toEqual(expect.any(String));
-    const list = (await (await app.request(`/api/projects/${project.id}/tasks`)).json()) as Array<{ orphaned: boolean }>;
+    const list = (await (await app.request(`/api/projects/${project.id}/tasks`)).json()) as Array<{
+      orphaned: boolean;
+    }>;
     expect(list[0]?.orphaned).toBe(true);
     const detail = (await (await app.request(`/api/tasks/${task.id}`)).json()) as {
       orphaned: boolean;
@@ -1031,12 +1163,16 @@ describe('agent pause and stop over REST', () => {
     expect(assign.status).toBe(409);
 
     const other = services.agents.register({ name: 'other', project: 'ps' }).agent;
-    expect((await send('PATCH', `/api/agents/${agent.id}`, { paused: false }, { 'x-awm-agent-id': other.id })).status).toBe(409);
+    expect(
+      (await send('PATCH', `/api/agents/${agent.id}`, { paused: false }, { 'x-awm-agent-id': other.id })).status,
+    ).toBe(409);
 
     const resumed = await send('PATCH', `/api/agents/${agent.id}`, { paused: false });
     expect(await resumed.json()).toMatchObject({ pausedAt: null, pauseReason: null, pausedBy: null });
     expect(services.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'agent.unpaused' });
-    expect((await send('POST', `/api/tasks/${task.id}/claim`, undefined, { 'x-awm-agent-id': agent.id })).status).toBe(200);
+    expect((await send('POST', `/api/tasks/${task.id}/claim`, undefined, { 'x-awm-agent-id': agent.id })).status).toBe(
+      200,
+    );
 
     expect((await send('PATCH', `/api/agents/${agent.id}`, { paused: 'yes' })).status).toBe(400);
     expect((await send('PATCH', '/api/agents/ghost', { paused: true })).status).toBe(404);
@@ -1050,13 +1186,17 @@ describe('agent pause and stop over REST', () => {
     expect(stop.status).toBe(200);
     const first = (await stop.json()) as { stopRequestedAt: string; stopReason: string };
     expect(first).toMatchObject({ stopRequestedAt: expect.any(String), stopReason: 'enough' });
-    const again = (await (await send('POST', `/api/agents/${agent.id}/stop`, {})).json()) as { stopRequestedAt: string };
+    const again = (await (await send('POST', `/api/agents/${agent.id}/stop`, {})).json()) as {
+      stopRequestedAt: string;
+    };
     expect(again.stopRequestedAt).toBe(first.stopRequestedAt);
     expect(services.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'agent.stop_requested' });
 
     // Release stays allowed; a new claim is refused.
     expect((await send('POST', `/api/tasks/${task.id}/release`, {}, { 'x-awm-agent-id': agent.id })).status).toBe(200);
-    expect((await send('POST', `/api/tasks/${task.id}/claim`, undefined, { 'x-awm-agent-id': agent.id })).status).toBe(409);
+    expect((await send('POST', `/api/tasks/${task.id}/claim`, undefined, { 'x-awm-agent-id': agent.id })).status).toBe(
+      409,
+    );
 
     // A re-register keeps the request.
     const reg = (await (await send('POST', '/api/agents/register', { name: 'stoppy', project: 'ps' })).json()) as {
@@ -1066,7 +1206,12 @@ describe('agent pause and stop over REST', () => {
     };
     expect(reg).toMatchObject({ stopRequested: true, stopReason: 'enough', paused: false });
 
-    const ack = await send('POST', `/api/agents/${agent.id}/stop-ack`, { releasedTaskIds: [task.id] }, { 'x-awm-agent-id': agent.id });
+    const ack = await send(
+      'POST',
+      `/api/agents/${agent.id}/stop-ack`,
+      { releasedTaskIds: [task.id] },
+      { 'x-awm-agent-id': agent.id },
+    );
     expect(ack.status).toBe(204);
     expect(services.agents.get(agent.id)?.stopRequestedAt).toBeNull();
     expect(services.activity.listForProject(project.id, 1)[0]).toMatchObject({
@@ -1086,7 +1231,13 @@ describe('agent pause and stop over REST', () => {
 });
 
 describe('questions over REST', () => {
-  type Q = { id: string; status: string; answer: string | null; answeredByAgentId: string | null; askedByName: string | null };
+  type Q = {
+    id: string;
+    status: string;
+    answer: string | null;
+    answeredByAgentId: string | null;
+    askedByName: string | null;
+  };
   const setup = async () => {
     const reg = services.agents.register({ name: 'asker', project: 'qp' });
     const task = services.tasks.create({ projectId: reg.project.id, title: 'T', agentId: reg.agent.id });
@@ -1108,11 +1259,19 @@ describe('questions over REST', () => {
     expect((await app.request('/api/projects/nope/questions')).status).toBe(404);
     expect((await app.request(`/api/projects/${projectId}/questions?status=waiting`)).status).toBe(400);
 
-    const projects = (await (await app.request('/api/projects')).json()) as Array<{ id: string; openQuestions: number }>;
+    const projects = (await (await app.request('/api/projects')).json()) as Array<{
+      id: string;
+      openQuestions: number;
+    }>;
     expect(projects.find((p) => p.id === projectId)?.openQuestions).toBe(1);
-    const tasks = (await (await app.request(`/api/projects/${projectId}/tasks`)).json()) as Array<{ openQuestions: number }>;
+    const tasks = (await (await app.request(`/api/projects/${projectId}/tasks`)).json()) as Array<{
+      openQuestions: number;
+    }>;
     expect(tasks[0]!.openQuestions).toBe(1);
-    const detail = (await (await app.request(`/api/tasks/${task.id}`)).json()) as { openQuestions: number; questions: Q[] };
+    const detail = (await (await app.request(`/api/tasks/${task.id}`)).json()) as {
+      openQuestions: number;
+      questions: Q[];
+    };
     expect(detail.openQuestions).toBe(1);
     expect(detail.questions).toHaveLength(2);
   });
@@ -1149,11 +1308,17 @@ describe('questions over REST', () => {
     expect((await app.request(`/api/questions/${q2.id}/cancel`, { method: 'POST' })).status).toBe(200);
     expect((await app.request('/api/questions/nope/cancel', json('POST', {}))).status).toBe(404);
   });
-
 });
 
 describe('messages over REST', () => {
-  type Msg = { id: string; fromAgentId: string | null; fromName: string | null; toAgentId: string | null; toName: string | null; text: string };
+  type Msg = {
+    id: string;
+    fromAgentId: string | null;
+    fromName: string | null;
+    toAgentId: string | null;
+    toName: string | null;
+    text: string;
+  };
   const setup = () => {
     const a = services.agents.register({ name: 'alice', project: 'demo' });
     const b = services.agents.register({ name: 'bob', project: 'demo' });
@@ -1165,7 +1330,13 @@ describe('messages over REST', () => {
     // A body agentId is ignored: without the header the sender is the human.
     const ui = await app.request('/api/messages', json('POST', { projectId, text: 'hello all', agentId: alice }));
     expect(ui.status).toBe(201);
-    expect(await ui.json()).toMatchObject({ projectId, fromAgentId: null, fromName: null, toAgentId: null, text: 'hello all' });
+    expect(await ui.json()).toMatchObject({
+      projectId,
+      fromAgentId: null,
+      fromName: null,
+      toAgentId: null,
+      text: 'hello all',
+    });
 
     const direct = await app.request('/api/messages', {
       ...json('POST', { projectId, text: 'hi bob', toAgentId: bob }),
@@ -1178,7 +1349,9 @@ describe('messages over REST', () => {
     expect(list.map((m) => m.text)).toEqual(['hi bob', 'hello all']);
     const one = (await (await app.request(`/api/projects/${projectId}/messages?limit=1`)).json()) as Msg[];
     expect(one.map((m) => m.text)).toEqual(['hi bob']);
-    const activity = (await (await app.request(`/api/projects/${projectId}/activity?limit=1`)).json()) as Array<{ type: string }>;
+    const activity = (await (await app.request(`/api/projects/${projectId}/activity?limit=1`)).json()) as Array<{
+      type: string;
+    }>;
     expect(activity[0]?.type).toBe('message.posted');
   });
 
@@ -1188,15 +1361,22 @@ describe('messages over REST', () => {
     services.messages.post({ projectId, text: 'two', agentId: alice });
     services.messages.post({ projectId, text: 'three', agentId: alice });
     const json = { method: 'POST', headers: { 'content-type': 'application/json' } };
-    const part = await app.request(`/api/agents/${bob}/inbox/read`, { ...json, body: JSON.stringify({ upTo: first.id }) });
+    const part = await app.request(`/api/agents/${bob}/inbox/read`, {
+      ...json,
+      body: JSON.stringify({ upTo: first.id }),
+    });
     expect(part.status).toBe(200);
     expect(await part.json()).toEqual({ marked: 1, unread: 2 });
     const rest = await app.request(`/api/agents/${bob}/inbox/read`, { method: 'POST' });
     expect(rest.status).toBe(200);
     expect(await rest.json()).toEqual({ marked: 2, unread: 0 });
     expect((await app.request('/api/agents/ghost/inbox/read', { method: 'POST' })).status).toBe(404);
-    expect((await app.request(`/api/agents/${bob}/inbox/read`, { ...json, body: JSON.stringify({ upTo: 'nope' }) })).status).toBe(404);
-    expect((await app.request(`/api/agents/${bob}/inbox/read`, { ...json, body: JSON.stringify({ upTo: 5 }) })).status).toBe(400);
+    expect(
+      (await app.request(`/api/agents/${bob}/inbox/read`, { ...json, body: JSON.stringify({ upTo: 'nope' }) })).status,
+    ).toBe(404);
+    expect(
+      (await app.request(`/api/agents/${bob}/inbox/read`, { ...json, body: JSON.stringify({ upTo: 5 }) })).status,
+    ).toBe(400);
   });
 
   it('GET /api/agents/:id/inbox reports unread without marking read', async () => {
@@ -1215,7 +1395,10 @@ describe('messages over REST', () => {
     const { projectId, alice } = setup();
     const other = services.agents.register({ name: 'zed', project: 'other' }).agent.id;
     const post = (body: unknown, headers: Record<string, string> = {}) =>
-      app.request('/api/messages', { ...json('POST', body), headers: { 'content-type': 'application/json', ...headers } });
+      app.request('/api/messages', {
+        ...json('POST', body),
+        headers: { 'content-type': 'application/json', ...headers },
+      });
     expect((await post({ projectId, text: '' })).status).toBe(400);
     expect((await post({ projectId, text: 'x'.repeat(2001) })).status).toBe(400);
     expect((await post({ projectId: 'nope', text: 'x' })).status).toBe(404);
@@ -1248,7 +1431,13 @@ describe('handoff summary over REST', () => {
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.summary).toMatchObject({ changed: 'Did X', files: ['a.ts'], remaining: '', agentId: agent.id, agentName: 'bot' });
+    expect(body.summary).toMatchObject({
+      changed: 'Did X',
+      files: ['a.ts'],
+      remaining: '',
+      agentId: agent.id,
+      agentName: 'bot',
+    });
     expect(body).not.toHaveProperty('hint');
     const got = (await (await app.request(`/api/tasks/${t.id}`)).json()) as { summary: unknown };
     expect(got.summary).toEqual(body.summary);
@@ -1256,7 +1445,9 @@ describe('handoff summary over REST', () => {
     expect(bad.status).toBe(400);
     const cleared = await app.request(`/api/tasks/${t.id}`, json('PATCH', { summary: null }));
     expect(((await cleared.json()) as { summary: unknown }).summary).toBeNull();
-    const list = (await (await app.request(`/api/projects/${(body as { projectId: string }).projectId}/tasks`)).json()) as object[];
+    const list = (await (
+      await app.request(`/api/projects/${(body as { projectId: string }).projectId}/tasks`)
+    ).json()) as object[];
     expect(list[0]).not.toHaveProperty('summary');
   });
 
@@ -1309,26 +1500,45 @@ describe('links over REST', () => {
     expect(d).toMatchObject({ id: t.id, files: ['a.ts'], commits: ['abc1234'] });
     expect(d.activity[0]).toMatchObject({ type: 'links.changed', agentId: null });
 
-    const sub = await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: t.subtasks[0]!.id, files: ['b.ts'] }));
+    const sub = await app.request(
+      `/api/tasks/${t.id}/links`,
+      json('POST', { subtaskId: t.subtasks[0]!.id, files: ['b.ts'] }),
+    );
     expect(((await sub.json()) as Detail).subtasks[0]).toMatchObject({ files: ['b.ts'], commits: [] });
 
     expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', { commits: ['xyz'] }))).status).toBe(400);
     expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', {}))).status).toBe(400);
     expect((await app.request('/api/tasks/nope/links', json('POST', { files: ['a'] }))).status).toBe(404);
-    expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: 'nope', files: ['a'] }))).status).toBe(404);
+    expect(
+      (await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: 'nope', files: ['a'] }))).status,
+    ).toBe(404);
   });
 
   it('POST /api/tasks/:id/links stores commitMeta as source plugin and returns it on GET; 400 for a sha matching no commit', async () => {
     const p = await createProject();
     const t = await createTask(p.id);
-    const body = { commits: ['abc1234'], commitMeta: [{ sha: 'abc1234', subject: 'Hello', author: 'Ann', committedAt: '2026-03-01T12:00:00+01:00' }] };
+    const body = {
+      commits: ['abc1234'],
+      commitMeta: [{ sha: 'abc1234', subject: 'Hello', author: 'Ann', committedAt: '2026-03-01T12:00:00+01:00' }],
+    };
     const res = await app.request(`/api/tasks/${t.id}/links`, json('POST', body));
     expect(res.status).toBe(200);
     const meta = ((await res.json()) as { commitMeta: Array<Record<string, unknown>> }).commitMeta;
-    expect(meta).toEqual([expect.objectContaining({ sha: 'abc1234', subject: 'Hello', author: 'Ann', committedAt: '2026-03-01T11:00:00.000Z', source: 'plugin' })]);
+    expect(meta).toEqual([
+      expect.objectContaining({
+        sha: 'abc1234',
+        subject: 'Hello',
+        author: 'Ann',
+        committedAt: '2026-03-01T11:00:00.000Z',
+        source: 'plugin',
+      }),
+    ]);
     const got = (await (await app.request(`/api/tasks/${t.id}`)).json()) as { commitMeta: unknown[] };
     expect(got.commitMeta).toHaveLength(1);
-    const bad = await app.request(`/api/tasks/${t.id}/links`, json('POST', { commits: ['abc1234'], commitMeta: [{ sha: 'fffffff', subject: 'x' }] }));
+    const bad = await app.request(
+      `/api/tasks/${t.id}/links`,
+      json('POST', { commits: ['abc1234'], commitMeta: [{ sha: 'fffffff', subject: 'x' }] }),
+    );
     expect(bad.status).toBe(400);
   });
 
@@ -1350,10 +1560,15 @@ describe('links over REST', () => {
     const res = await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: [`${pr}/`] }));
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ id: t.id, prs: [pr], prCount: 1 });
-    const withSub = await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: t.subtasks[0]!.id, prs: [pr] }));
+    const withSub = await app.request(
+      `/api/tasks/${t.id}/links`,
+      json('POST', { subtaskId: t.subtasks[0]!.id, prs: [pr] }),
+    );
     expect(withSub.status).toBe(400);
     expect(JSON.stringify(await withSub.json())).toContain('prs are task-level: omit subtaskId');
-    expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: ['javascript:alert(1)'] }))).status).toBe(400);
+    expect((await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: ['javascript:alert(1)'] }))).status).toBe(
+      400,
+    );
     const many = Array.from({ length: 20 }, (_, i) => `https://github.com/o/r/pull/${100 + i}`);
     const over = await app.request(`/api/tasks/${t.id}/links`, json('POST', { prs: many }));
     expect(over.status).toBe(409);
@@ -1383,15 +1598,33 @@ describe('links over REST', () => {
     const t = await createTask(agent.projectId);
     const subId = t.subtasks[0]!.id;
     const headers = { 'content-type': 'application/json', 'x-awm-agent-id': agent.id };
-    const res = await app.request(`/api/subtasks/${subId}`, { ...json('PATCH', { effort: { seconds: 30, outputTokens: 7 } }), headers });
+    const res = await app.request(`/api/subtasks/${subId}`, {
+      ...json('PATCH', { effort: { seconds: 30, outputTokens: 7 } }),
+      headers,
+    });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ id: subId, status: 'todo', effort: { seconds: 30, outputTokens: 7, agentId: agent.id } });
+    expect(await res.json()).toMatchObject({
+      id: subId,
+      status: 'todo',
+      effort: { seconds: 30, outputTokens: 7, agentId: agent.id },
+    });
     const detail = (await (await app.request(`/api/tasks/${t.id}`)).json()) as Detail;
-    expect(detail.effort).toEqual({ seconds: 30, inputTokens: 0, outputTokens: 7, cacheReadTokens: 0, measured: 1, withTokens: 1, costUsd: null });
+    expect(detail.effort).toEqual({
+      seconds: 30,
+      inputTokens: 0,
+      outputTokens: 7,
+      cacheReadTokens: 0,
+      measured: 1,
+      withTokens: 1,
+      costUsd: null,
+    });
     const cleared = await app.request(`/api/subtasks/${subId}`, json('PATCH', { effort: null }));
     expect(await cleared.json()).toMatchObject({ effort: null });
     for (const effort of [{ seconds: -1 }, { seconds: 1.5 }, { seconds: 31 * 24 * 3600 }, { inputTokens: 5 }]) {
-      expect((await app.request(`/api/subtasks/${subId}`, json('PATCH', { effort }))).status, JSON.stringify(effort)).toBe(400);
+      expect(
+        (await app.request(`/api/subtasks/${subId}`, json('PATCH', { effort }))).status,
+        JSON.stringify(effort),
+      ).toBe(400);
     }
   });
 
@@ -1419,7 +1652,10 @@ describe('links over REST', () => {
     }
     const cleared = await app.request(`/api/projects/${p.id}`, json('PATCH', { repoUrl: null }));
     expect(await cleared.json()).toMatchObject({ repoUrl: null });
-    const created = await app.request('/api/projects', json('POST', { name: 'withrepo', repoUrl: 'http://git.local/r/' }));
+    const created = await app.request(
+      '/api/projects',
+      json('POST', { name: 'withrepo', repoUrl: 'http://git.local/r/' }),
+    );
     expect(await created.json()).toMatchObject({ repoUrl: 'http://git.local/r' });
   });
 });
@@ -1455,14 +1691,20 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     const t = await createTask(p.id);
     const past = ago(2 * 60 * 60 * 1000);
 
-    const links = await app.request(`/api/tasks/${t.id}/links`, withOriginal(json('POST', { commits: ['abc1234'] }), past));
+    const links = await app.request(
+      `/api/tasks/${t.id}/links`,
+      withOriginal(json('POST', { commits: ['abc1234'] }), past),
+    );
     expect(links.status).toBe(200);
     const afterLinks = (await links.json()) as Detail;
     expect(afterLinks.activity.find((a) => a.type === 'links.changed')!.createdAt).toBe(past);
     expect(recent(afterLinks.updatedAt)).toBe(true);
 
     const subId = t.subtasks[0]!.id;
-    const note = await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: 'queued', subtaskId: subId }), past));
+    const note = await app.request(
+      `/api/tasks/${t.id}/notes`,
+      withOriginal(json('POST', { text: 'queued', subtaskId: subId }), past),
+    );
     expect(note.status).toBe(200);
     const d = (await note.json()) as Detail;
     expect(d.noteEntries.find((e) => e.body === 'queued')!.createdAt).toBe(past);
@@ -1474,7 +1716,12 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
   it('a header too far in the future, older than 7 days or garbage is ignored (now), never a 400', async () => {
     const p = await createProject();
     const t = await createTask(p.id);
-    const bad = [new Date(Date.now() + 5 * 60 * 1000).toISOString(), ago(8 * 24 * 60 * 60 * 1000), 'yesterday', '2026-10-01 10:00'];
+    const bad = [
+      new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+      ago(8 * 24 * 60 * 60 * 1000),
+      'yesterday',
+      '2026-10-01 10:00',
+    ];
     for (const [i, ts] of bad.entries()) {
       const res = await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: `n${i}` }), ts));
       expect(res.status, ts).toBe(200);
@@ -1482,7 +1729,10 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
       expect(recent(d.noteEntries.find((e) => e.body === `n${i}`)!.createdAt), ts).toBe(true);
       expect(recent(d.activity[0]!.createdAt), ts).toBe(true);
     }
-    const links = await app.request(`/api/tasks/${t.id}/links`, withOriginal(json('POST', { files: ['a.ts'] }), 'garbage'));
+    const links = await app.request(
+      `/api/tasks/${t.id}/links`,
+      withOriginal(json('POST', { files: ['a.ts'] }), 'garbage'),
+    );
     expect(links.status).toBe(200);
     expect(recent(((await links.json()) as Detail).activity[0]!.createdAt)).toBe(true);
   });
@@ -1493,7 +1743,10 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     const subId = t.subtasks[0]!.id;
     const pause = () => new Promise((r) => setTimeout(r, 5));
     const asAgent = (init: RequestInit, ts?: string): RequestInit => {
-      const headers: Record<string, string> = { ...(init.headers as Record<string, string>), 'x-awm-agent-id': agent.id };
+      const headers: Record<string, string> = {
+        ...(init.headers as Record<string, string>),
+        'x-awm-agent-id': agent.id,
+      };
       if (ts !== undefined) headers['x-awm-original-timestamp'] = ts;
       return { ...init, headers };
     };
@@ -1531,7 +1784,9 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     await later();
     expect((await app.request(`/api/subtasks/${subId}`, json('PATCH', { status: 'done' }))).status).toBe(200);
     const statusRows = async () =>
-      ((await (await app.request(`/api/tasks/${t.id}`)).json()) as Detail).activity.filter((a) => a.type === 'subtask.status_changed');
+      ((await (await app.request(`/api/tasks/${t.id}`)).json()) as Detail).activity.filter(
+        (a) => a.type === 'subtask.status_changed',
+      );
     const before = (await statusRows()).length;
 
     const stale = await app.request(
@@ -1545,12 +1800,18 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     expect(await statusRows()).toHaveLength(before);
 
     // Newer than the subtask's last change (a time up to 60 s ahead clamps to now): applied.
-    const newer = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'in_progress' }), new Date(Date.now() + 30_000).toISOString()));
+    const newer = await app.request(
+      `/api/subtasks/${subId}`,
+      withOriginal(json('PATCH', { status: 'in_progress' }), new Date(Date.now() + 30_000).toISOString()),
+    );
     expect(((await newer.json()) as { status: string }).status).toBe('in_progress');
     expect(await statusRows()).toHaveLength(before + 1);
 
     // An invalid header is "now" (no guard), as before.
-    const garbage = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'done' }), 'garbage'));
+    const garbage = await app.request(
+      `/api/subtasks/${subId}`,
+      withOriginal(json('PATCH', { status: 'done' }), 'garbage'),
+    );
     expect(((await garbage.json()) as { status: string }).status).toBe('done');
   });
 
@@ -1564,7 +1825,10 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     await app.request(`/api/subtasks/${subId}`, json('PATCH', { notes: 'live scratchpad' }));
     await app.request(`/api/tasks/${t.id}/links`, json('POST', { subtaskId: subId, files: ['a.ts'] }));
 
-    const res = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'in_progress' }), queuedAt));
+    const res = await app.request(
+      `/api/subtasks/${subId}`,
+      withOriginal(json('PATCH', { status: 'in_progress' }), queuedAt),
+    );
     expect(((await res.json()) as { status: string }).status).toBe('in_progress');
     const d = (await (await app.request(`/api/tasks/${t.id}`)).json()) as {
       activity: Array<{ type: string; createdAt: string; payload: { recordedAt?: string } }>;
@@ -1576,17 +1840,26 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     // The same through sync: a queued `done` from before another live note still applies.
     const syncAt = await later();
     await app.request(`/api/tasks/${t.id}/notes`, json('POST', { text: 'another', subtaskId: subId }));
-    const sync = await app.request(`/api/tasks/${t.id}/subtasks/sync`, withOriginal(json('PUT', { items: [{ title: 's1', status: 'done' }] }), syncAt));
+    const sync = await app.request(
+      `/api/tasks/${t.id}/subtasks/sync`,
+      withOriginal(json('PUT', { items: [{ title: 's1', status: 'done' }] }), syncAt),
+    );
     expect(((await sync.json()) as Detail).subtasks[0]!.status).toBe('done');
 
     // A replayed status older than that applied one is still skipped.
-    const older = await app.request(`/api/subtasks/${subId}`, withOriginal(json('PATCH', { status: 'blocked' }), queuedAt));
+    const older = await app.request(
+      `/api/subtasks/${subId}`,
+      withOriginal(json('PATCH', { status: 'blocked' }), queuedAt),
+    );
     expect(((await older.json()) as { status: string }).status).toBe('done');
   });
 
   it('sync: the guard applies per subtask; writes of one outage replayed in order all apply', async () => {
     const p = await createProject();
-    const created = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T', subtasks: ['a', 'b'] }));
+    const created = await app.request(
+      '/api/tasks',
+      json('POST', { projectId: p.id, title: 'T', subtasks: ['a', 'b'] }),
+    );
     const t = (await created.json()) as Detail;
     const [a, b] = t.subtasks;
     const t0 = await later();
@@ -1599,7 +1872,16 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     // Replayed in order: a sync (t0), a note on b (t1), then b done (t2).
     const sync = await app.request(
       `/api/tasks/${t.id}/subtasks/sync`,
-      withOriginal(json('PUT', { items: [{ title: 'a', status: 'in_progress' }, { title: 'b', status: 'in_progress' }, { title: 'c', status: 'in_progress' }] }), t0),
+      withOriginal(
+        json('PUT', {
+          items: [
+            { title: 'a', status: 'in_progress' },
+            { title: 'b', status: 'in_progress' },
+            { title: 'c', status: 'in_progress' },
+          ],
+        }),
+        t0,
+      ),
     );
     const afterSync = (await sync.json()) as Detail;
     const status = (d: Detail) => Object.fromEntries(d.subtasks.map((s) => [s.title, s.status]));
@@ -1607,10 +1889,16 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
     const c = afterSync.subtasks.find((s) => s.title === 'c')!;
     expect(c.updatedAt).toBe(t0); // created by the replay: dated by it, so later replayed changes still apply
 
-    await app.request(`/api/tasks/${t.id}/notes`, withOriginal(json('POST', { text: 'step report', subtaskId: b!.id }), t1));
+    await app.request(
+      `/api/tasks/${t.id}/notes`,
+      withOriginal(json('POST', { text: 'step report', subtaskId: b!.id }), t1),
+    );
     const done = await app.request(`/api/subtasks/${b!.id}`, withOriginal(json('PATCH', { status: 'done' }), t2));
     expect(((await done.json()) as { status: string }).status).toBe('done');
-    const doneC = await app.request(`/api/tasks/${t.id}/subtasks/sync`, withOriginal(json('PUT', { items: [{ title: 'c', status: 'done' }] }), t2));
+    const doneC = await app.request(
+      `/api/tasks/${t.id}/subtasks/sync`,
+      withOriginal(json('PUT', { items: [{ title: 'c', status: 'done' }] }), t2),
+    );
     expect(status((await doneC.json()) as Detail)).toEqual({ a: 'done', b: 'done', c: 'done' });
   });
 
@@ -1626,18 +1914,33 @@ describe('x-awm-original-timestamp (hook outbox replay)', () => {
 });
 
 describe('project notes over REST', () => {
-  type Notes = { projectId: string; notes: string | null; version: number; updatedAt: string | null; updatedByName: string | null };
+  type Notes = {
+    projectId: string;
+    notes: string | null;
+    version: number;
+    updatedAt: string | null;
+    updatedByName: string | null;
+  };
 
   it('GET/PUT /api/projects/:id/notes: round-trip, 404 unknown project, 400 invalid body, 409 stale baseVersion', async () => {
     const p = await createProject();
     const empty = await app.request(`/api/projects/${p.id}/notes`);
     expect(empty.status).toBe(200);
-    expect(await empty.json()).toEqual({ projectId: p.id, notes: null, version: 0, updatedAt: null, updatedByName: null });
+    expect(await empty.json()).toEqual({
+      projectId: p.id,
+      notes: null,
+      version: 0,
+      updatedAt: null,
+      updatedByName: null,
+    });
 
     const put = await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'Use pnpm.', baseVersion: 0 }));
     expect(put.status).toBe(200);
     expect(await put.json()).toMatchObject({ projectId: p.id, notes: 'Use pnpm.', version: 1, updatedByName: null });
-    const appended = await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'ESM only.', mode: 'append' }));
+    const appended = await app.request(
+      `/api/projects/${p.id}/notes`,
+      json('PUT', { text: 'ESM only.', mode: 'append' }),
+    );
     expect(((await appended.json()) as Notes).version).toBe(2);
     const got = (await (await app.request(`/api/projects/${p.id}/notes`)).json()) as Notes;
     expect(got).toMatchObject({ version: 2 });
@@ -1646,12 +1949,19 @@ describe('project notes over REST', () => {
     const stale = await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'x', baseVersion: 1 }));
     expect(stale.status).toBe(409);
     expect(((await stale.json()) as { error: string }).error).toContain('now v2');
-    expect((await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'x'.repeat(10001) }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'x'.repeat(10001) }))).status).toBe(
+      400,
+    );
     expect((await app.request(`/api/projects/${p.id}/notes`, json('PUT', { mode: 'append' }))).status).toBe(400);
-    expect((await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'x', baseVersion: -1 }))).status).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/notes`, json('PUT', { text: 'x', baseVersion: -1 }))).status).toBe(
+      400,
+    );
     expect((await app.request('/api/projects/nope/notes')).status).toBe(404);
     expect((await app.request('/api/projects/nope/notes', json('PUT', { text: 'x' }))).status).toBe(404);
-    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=1`)).json()) as Array<{ type: string; taskId: string | null }>;
+    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=1`)).json()) as Array<{
+      type: string;
+      taskId: string | null;
+    }>;
     expect(acts[0]).toMatchObject({ type: 'project.notes_updated', taskId: null });
   });
 
@@ -1662,7 +1972,9 @@ describe('project notes over REST', () => {
       headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
     });
     expect(await res.json()).toMatchObject({ notes: 'Rule.', updatedByName: 'scribe' });
-    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Array<Record<string, unknown>>;
+    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Array<
+      Record<string, unknown>
+    >;
     expect(acts[0]).toMatchObject({ type: 'project.notes_updated', agentId: agent.id, agentName: 'scribe' });
   });
 });
@@ -1683,9 +1995,15 @@ describe('task templates over REST', () => {
       { title: 'Plain', estimate: null, model: null },
       { title: 'Build', estimate: 'M', model: 'sonnet' },
     ]);
-    const patched = await app.request(`/api/templates/${t.id}`, json('PATCH', { subtasks: [{ title: 'Build', model: 'haiku' }] }));
+    const patched = await app.request(
+      `/api/templates/${t.id}`,
+      json('PATCH', { subtasks: [{ title: 'Build', model: 'haiku' }] }),
+    );
     expect(patched.status).toBe(200);
-    expect(await patched.json()).toMatchObject({ subtasks: ['Build'], steps: [{ title: 'Build', estimate: null, model: 'haiku' }] });
+    expect(await patched.json()).toMatchObject({
+      subtasks: ['Build'],
+      steps: [{ title: 'Build', estimate: null, model: 'haiku' }],
+    });
   });
 
   it('templates CRUD: 201, 409 duplicate, PATCH rename conflict 409, DELETE 204, 404 unknown', async () => {
@@ -1697,30 +2015,57 @@ describe('task templates over REST', () => {
     );
     expect(created.status).toBe(201);
     const feature = (await created.json()) as Tpl;
-    expect(feature).toMatchObject({ projectId: p.id, name: 'feature', description: 'Feature work', subtasks: ['Run tests', 'Update docs'] });
+    expect(feature).toMatchObject({
+      projectId: p.id,
+      name: 'feature',
+      description: 'Feature work',
+      subtasks: ['Run tests', 'Update docs'],
+    });
     const bugfix = (await (
-      await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'Bugfix', subtasks: ['Add a failing test'] }))
+      await app.request(
+        `/api/projects/${p.id}/templates`,
+        json('POST', { name: 'Bugfix', subtasks: ['Add a failing test'] }),
+      )
     ).json()) as Tpl;
     const listed = (await (await app.request(`/api/projects/${p.id}/templates`)).json()) as Tpl[];
     expect(listed.map((t) => t.name)).toEqual(['Bugfix', 'feature']);
 
-    const dup = await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'FEATURE', subtasks: ['x'] }));
+    const dup = await app.request(
+      `/api/projects/${p.id}/templates`,
+      json('POST', { name: 'FEATURE', subtasks: ['x'] }),
+    );
     expect(dup.status).toBe(409);
     expect(((await dup.json()) as { error: string }).error).toBe('Template name already exists: FEATURE');
-    expect((await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'x', subtasks: [] }))).status).toBe(400);
-    expect((await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: '', subtasks: ['a'] }))).status).toBe(400);
-    expect((await app.request('/api/projects/nope/templates', json('POST', { name: 'x', subtasks: ['a'] }))).status).toBe(404);
+    expect(
+      (await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'x', subtasks: [] }))).status,
+    ).toBe(400);
+    expect(
+      (await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: '', subtasks: ['a'] }))).status,
+    ).toBe(400);
+    expect(
+      (await app.request('/api/projects/nope/templates', json('POST', { name: 'x', subtasks: ['a'] }))).status,
+    ).toBe(404);
     expect((await app.request('/api/projects/nope/templates')).status).toBe(404);
 
-    const patched = await app.request(`/api/templates/${feature.id}`, json('PATCH', { description: null, subtasks: ['Implement', 'Run tests'] }));
+    const patched = await app.request(
+      `/api/templates/${feature.id}`,
+      json('PATCH', { description: null, subtasks: ['Implement', 'Run tests'] }),
+    );
     expect(patched.status).toBe(200);
-    expect(await patched.json()).toMatchObject({ name: 'feature', description: null, subtasks: ['Implement', 'Run tests'] });
+    expect(await patched.json()).toMatchObject({
+      name: 'feature',
+      description: null,
+      subtasks: ['Implement', 'Run tests'],
+    });
     expect((await app.request(`/api/templates/${bugfix.id}`, json('PATCH', { name: 'Feature' }))).status).toBe(409);
     expect((await app.request('/api/templates/nope', json('PATCH', { name: 'y' }))).status).toBe(404);
 
     expect((await app.request(`/api/templates/${bugfix.id}`, { method: 'DELETE' })).status).toBe(204);
     expect((await app.request(`/api/templates/${bugfix.id}`, { method: 'DELETE' })).status).toBe(404);
-    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=10`)).json()) as Array<{ type: string; taskId: string | null }>;
+    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=10`)).json()) as Array<{
+      type: string;
+      taskId: string | null;
+    }>;
     expect(acts.filter((a) => a.type.startsWith('template.')).map((a) => a.type)).toEqual([
       'template.deleted',
       'template.updated',
@@ -1734,7 +2079,14 @@ describe('task templates over REST', () => {
     const url = `/api/projects/${p.id}/templates`;
     const created = await app.request(
       url,
-      json('POST', { name: 'rich', subtasks: ['a'], taskDescription: 'Body', criteria: ['c1', 'c2'], priority: 'p1', estimate: 'M' }),
+      json('POST', {
+        name: 'rich',
+        subtasks: ['a'],
+        taskDescription: 'Body',
+        criteria: ['c1', 'c2'],
+        priority: 'p1',
+        estimate: 'M',
+      }),
     );
     expect(created.status).toBe(201);
     const rich = (await created.json()) as { id: string };
@@ -1742,9 +2094,17 @@ describe('task templates over REST', () => {
     expect(rich).toMatchObject(want);
     expect(((await (await app.request(url)).json()) as unknown[])[0]).toMatchObject(want);
 
-    const patched = await app.request(`/api/templates/${rich.id}`, json('PATCH', { criteria: ['only'], priority: null, estimate: 45 }));
+    const patched = await app.request(
+      `/api/templates/${rich.id}`,
+      json('PATCH', { criteria: ['only'], priority: null, estimate: 45 }),
+    );
     expect(patched.status).toBe(200);
-    expect(await patched.json()).toMatchObject({ taskDescription: 'Body', criteria: ['only'], priority: null, estimate: 45 });
+    expect(await patched.json()).toMatchObject({
+      taskDescription: 'Body',
+      criteria: ['only'],
+      priority: null,
+      estimate: 45,
+    });
 
     const many = Array.from({ length: 51 }, (_, i) => `c${i}`);
     expect((await app.request(url, json('POST', { name: 'x', subtasks: ['a'], criteria: many }))).status).toBe(400);
@@ -1755,8 +2115,14 @@ describe('task templates over REST', () => {
 
   it('POST /api/tasks with template expands steps; unknown template 404', async () => {
     const p = await createProject();
-    await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'feature', subtasks: ['Run tests', 'Update docs'] }));
-    const res = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'Add X', subtasks: ['Implement X'], template: 'Feature' }));
+    await app.request(
+      `/api/projects/${p.id}/templates`,
+      json('POST', { name: 'feature', subtasks: ['Run tests', 'Update docs'] }),
+    );
+    const res = await app.request(
+      '/api/tasks',
+      json('POST', { projectId: p.id, title: 'Add X', subtasks: ['Implement X'], template: 'Feature' }),
+    );
     expect(res.status).toBe(201);
     const task = (await res.json()) as { subtasks: Array<{ title: string }> };
     expect(task.subtasks.map((s) => s.title)).toEqual(['Implement X', 'Run tests', 'Update docs']);
@@ -1768,18 +2134,30 @@ describe('task templates over REST', () => {
   it('GET /api/milestones/:id/forecast: burn-down, ETA, risk against the due date; 404 unknown; late ones reach the overview', async () => {
     const p = await createProject();
     const mk = async (name: string, dueDate: string) =>
-      (await (await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name, dueDate }))).json()) as Milestone;
+      (await (
+        await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name, dueDate }))
+      ).json()) as Milestone;
     const late = await mk('Late', '2020-01-01');
     const fine = await mk('Fine', '2099-01-01');
     await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'open', milestoneId: late.id }));
-    const done = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'x', milestoneId: fine.id }))).json()) as { id: string };
+    const done = (await (
+      await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'x', milestoneId: fine.id }))
+    ).json()) as { id: string };
     await app.request(`/api/tasks/${done.id}`, json('PATCH', { status: 'done' }));
 
     const lateRes = await app.request(`/api/milestones/${late.id}/forecast`);
     expect(lateRes.status).toBe(200);
     const lateF = (await lateRes.json()) as MilestoneForecast;
     expect(MilestoneForecastSchema.parse(lateF)).toBeTruthy();
-    expect(lateF).toMatchObject({ milestoneId: late.id, name: 'Late', dueDate: '2020-01-01', open: 1, risk: 'late', uncertain: true, etaDate: null });
+    expect(lateF).toMatchObject({
+      milestoneId: late.id,
+      name: 'Late',
+      dueDate: '2020-01-01',
+      open: 1,
+      risk: 'late',
+      uncertain: true,
+      etaDate: null,
+    });
     expect(lateF.points).toHaveLength(1);
     expect(lateF.points[0]).toMatchObject({ total: 1, open: 1, done: 0 });
     expect(lateF.ideal).toBeNull();
@@ -1806,13 +2184,17 @@ describe('task templates over REST', () => {
     expect(created.status).toBe(201);
     const v1 = (await created.json()) as Milestone;
     expect(v1).toMatchObject({ projectId: p.id, name: 'v1.0', description: 'First release', dueDate: '2026-12-01' });
-    const beta = (await (await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: 'Beta' }))).json()) as Milestone;
+    const beta = (await (
+      await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: 'Beta' }))
+    ).json()) as Milestone;
 
     const dup = await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: 'V1.0' }));
     expect(dup.status).toBe(409);
     expect(((await dup.json()) as { error: string }).error).toBe('Milestone name already exists: V1.0');
     expect((await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: '' }))).status).toBe(400);
-    expect((await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: 'x', dueDate: 'tomorrow' }))).status).toBe(400);
+    expect(
+      (await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: 'x', dueDate: 'tomorrow' }))).status,
+    ).toBe(400);
     expect((await app.request('/api/projects/nope/milestones', json('POST', { name: 'x' }))).status).toBe(404);
     expect((await app.request('/api/projects/nope/milestones')).status).toBe(404);
 
@@ -1821,14 +2203,18 @@ describe('task templates over REST', () => {
       await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'A', milestoneId: v1.id }))
     ).json()) as { id: string; milestoneId: string | null };
     expect(a.milestoneId).toBe(v1.id);
-    const b = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'B', milestone: 'beta' }))).json()) as {
+    const b = (await (
+      await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'B', milestone: 'beta' }))
+    ).json()) as {
       id: string;
       milestoneId: string | null;
     };
     expect(b.milestoneId).toBe(beta.id);
     await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'C' }));
     const titlesOf = async (query: string) =>
-      ((await (await app.request(`/api/projects/${p.id}/tasks?${query}`)).json()) as Array<{ title: string }>).map((t) => t.title);
+      ((await (await app.request(`/api/projects/${p.id}/tasks?${query}`)).json()) as Array<{ title: string }>).map(
+        (t) => t.title,
+      );
     expect(await titlesOf(`milestone=${v1.id}`)).toEqual(['A']);
     expect(await titlesOf('milestone=none')).toEqual(['C']);
     expect(await titlesOf('milestone=')).toEqual(['A', 'B', 'C']);
@@ -1851,14 +2237,22 @@ describe('task templates over REST', () => {
     expect((await app.request(`/api/milestones/${beta.id}`, { method: 'DELETE' })).status).toBe(404);
     const detached = (await (await app.request(`/api/tasks/${b.id}`)).json()) as { milestoneId: string | null };
     expect(detached.milestoneId).toBeNull();
-    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=20`)).json()) as Array<{ type: string; payload: unknown }>;
+    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=20`)).json()) as Array<{
+      type: string;
+      payload: unknown;
+    }>;
     expect(acts.filter((x) => x.type.startsWith('milestone.')).map((x) => x.type)).toEqual([
       'milestone.deleted',
       'milestone.updated',
       'milestone.created',
       'milestone.created',
     ]);
-    expect(acts.find((x) => x.type === 'milestone.deleted')?.payload).toEqual({ name: 'Beta', detachedTasks: 1, milestoneId: expect.any(String), taskIds: [expect.any(String)] });
+    expect(acts.find((x) => x.type === 'milestone.deleted')?.payload).toEqual({
+      name: 'Beta',
+      detachedTasks: 1,
+      milestoneId: expect.any(String),
+      taskIds: [expect.any(String)],
+    });
   });
 
   it('schedules CRUD + run now: 201, 400 bad cron / zone, 409 duplicate, PATCH, run 201, DELETE 204, 404 unknown', async () => {
@@ -1867,34 +2261,78 @@ describe('task templates over REST', () => {
     expect(await (await app.request(`/api/projects/${p.id}/schedules`)).json()).toEqual([]);
     const created = await app.request(
       `/api/projects/${p.id}/schedules`,
-      json('POST', { name: ' Deps ', cron: '0 9 * * mon', timezone: 'Europe/Warsaw', title: 'Dependency update', template: 'CHORE' }),
+      json('POST', {
+        name: ' Deps ',
+        cron: '0 9 * * mon',
+        timezone: 'Europe/Warsaw',
+        title: 'Dependency update',
+        template: 'CHORE',
+      }),
     );
     expect(created.status).toBe(201);
     const s = ScheduleSchema.parse(await created.json());
     expect(s).toMatchObject({ projectId: p.id, name: 'Deps', template: 'chore', enabled: true, lastRunAt: null });
     expect(s.nextRunAt).not.toBeNull();
 
-    const bad = await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'x', cron: '61 * * * *', title: 'X' }));
+    const bad = await app.request(
+      `/api/projects/${p.id}/schedules`,
+      json('POST', { name: 'x', cron: '61 * * * *', title: 'X' }),
+    );
     expect(bad.status).toBe(400);
     expect(JSON.stringify(await bad.json())).toContain('minute value 61 is out of range 0-59');
-    expect((await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'x', cron: '0 0 30 2 *', title: 'X' }))).status).toBe(400);
     expect(
-      (await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'x', cron: '@daily', title: 'X', timezone: 'Mars/Base' }))).status,
+      (
+        await app.request(
+          `/api/projects/${p.id}/schedules`,
+          json('POST', { name: 'x', cron: '0 0 30 2 *', title: 'X' }),
+        )
+      ).status,
     ).toBe(400);
-    expect((await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'deps', cron: '@daily', title: 'X' }))).status).toBe(409);
-    expect((await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'y', cron: '@daily', title: 'Y', milestone: 'nope' }))).status).toBe(404);
+    expect(
+      (
+        await app.request(
+          `/api/projects/${p.id}/schedules`,
+          json('POST', { name: 'x', cron: '@daily', title: 'X', timezone: 'Mars/Base' }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (await app.request(`/api/projects/${p.id}/schedules`, json('POST', { name: 'deps', cron: '@daily', title: 'X' })))
+        .status,
+    ).toBe(409);
+    expect(
+      (
+        await app.request(
+          `/api/projects/${p.id}/schedules`,
+          json('POST', { name: 'y', cron: '@daily', title: 'Y', milestone: 'nope' }),
+        )
+      ).status,
+    ).toBe(404);
     expect((await app.request('/api/projects/nope/schedules')).status).toBe(404);
 
     await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'chore' }));
-    const patched = await app.request(`/api/schedules/${s.id}`, json('PATCH', { enabled: false, template: null, labels: ['CHORE'], timezone: 'europe/warsaw' }));
+    const patched = await app.request(
+      `/api/schedules/${s.id}`,
+      json('PATCH', { enabled: false, template: null, labels: ['CHORE'], timezone: 'europe/warsaw' }),
+    );
     expect(patched.status).toBe(200);
-    expect(await patched.json()).toMatchObject({ enabled: false, nextRunAt: null, template: null, templateId: null, labels: ['chore'], timezone: 'Europe/Warsaw' });
+    expect(await patched.json()).toMatchObject({
+      enabled: false,
+      nextRunAt: null,
+      template: null,
+      templateId: null,
+      labels: ['chore'],
+      timezone: 'Europe/Warsaw',
+    });
     expect((await app.request(`/api/schedules/${s.id}`, json('PATCH', { labels: ['nope'] }))).status).toBe(404);
     expect((await app.request('/api/schedules/nope', json('PATCH', { enabled: true }))).status).toBe(404);
     // Schedule + template labels over the per-task max: 409 (every run would fail).
     const many = Array.from({ length: 10 }, (_, i) => `m${i}`);
     for (const name of many) await app.request(`/api/projects/${p.id}/labels`, json('POST', { name }));
-    await app.request(`/api/projects/${p.id}/templates`, json('POST', { name: 'tagged', subtasks: ['x'], labels: ['chore'] }));
+    await app.request(
+      `/api/projects/${p.id}/templates`,
+      json('POST', { name: 'tagged', subtasks: ['x'], labels: ['chore'] }),
+    );
     const over = await app.request(`/api/schedules/${s.id}`, json('PATCH', { template: 'tagged', labels: many }));
     expect(over.status).toBe(409);
     expect(JSON.stringify(await over.json())).toContain("including the template's");
@@ -1902,7 +2340,10 @@ describe('task templates over REST', () => {
     const run = await app.request(`/api/schedules/${s.id}/run`, { method: 'POST' });
     expect(run.status).toBe(201);
     const result = ScheduleRunResultSchema.parse(await run.json());
-    const task = (await (await app.request(`/api/tasks/${result.taskId}`)).json()) as { title: string; labels: { name: string }[] };
+    const task = (await (await app.request(`/api/tasks/${result.taskId}`)).json()) as {
+      title: string;
+      labels: { name: string }[];
+    };
     expect(task.title).toMatch(/^Dependency update \d{4}-\d{2}-\d{2}$/);
     expect(task.labels.map((l) => l.name)).toEqual(['chore']);
     expect(result.schedule).toMatchObject({ lastTaskId: result.taskId, nextRunAt: null });
@@ -1911,7 +2352,9 @@ describe('task templates over REST', () => {
     expect((await app.request(`/api/schedules/${s.id}`, { method: 'DELETE' })).status).toBe(204);
     expect((await app.request(`/api/schedules/${s.id}`, { method: 'DELETE' })).status).toBe(404);
     expect((await app.request(`/api/tasks/${result.taskId}`)).status).toBe(200);
-    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=20`)).json()) as Array<{ type: string }>;
+    const acts = (await (await app.request(`/api/projects/${p.id}/activity?limit=20`)).json()) as Array<{
+      type: string;
+    }>;
     expect(acts.filter((x) => x.type.startsWith('schedule.')).map((x) => x.type)).toEqual([
       'schedule.deleted',
       'schedule.updated',
@@ -1923,32 +2366,61 @@ describe('task templates over REST', () => {
     const p = await createProject();
     const base = `/api/projects/${p.id}/decisions`;
     expect(await (await app.request(base)).json()).toEqual([]);
-    const task = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T' }))).json()) as { id: string };
-    const created = await app.request(base, json('POST', { title: ' Use SQLite ', decision: 'WAL mode', taskId: task.id }));
+    const task = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T' }))).json()) as {
+      id: string;
+    };
+    const created = await app.request(
+      base,
+      json('POST', { title: ' Use SQLite ', decision: 'WAL mode', taskId: task.id }),
+    );
     expect(created.status).toBe(201);
     const a = (await created.json()) as Decision;
-    expect(a).toMatchObject({ number: 1, title: 'Use SQLite', status: 'proposed', taskId: task.id, taskTitle: 'T', agentName: null });
-    const b = (await (await app.request(base, json('POST', { title: 'Hono', decision: 'h', status: 'accepted' }))).json()) as Decision;
+    expect(a).toMatchObject({
+      number: 1,
+      title: 'Use SQLite',
+      status: 'proposed',
+      taskId: task.id,
+      taskTitle: 'T',
+      agentName: null,
+    });
+    const b = (await (
+      await app.request(base, json('POST', { title: 'Hono', decision: 'h', status: 'accepted' }))
+    ).json()) as Decision;
     expect(b).toMatchObject({ number: 2, status: 'accepted' });
 
     expect((await app.request(base, json('POST', { title: '', decision: 'x' }))).status).toBe(400);
-    expect((await app.request(base, json('POST', { title: 'x', decision: 'x', status: 'superseded' }))).status).toBe(400);
+    expect((await app.request(base, json('POST', { title: 'x', decision: 'x', status: 'superseded' }))).status).toBe(
+      400,
+    );
     expect((await app.request(base, json('POST', { title: 'x', decision: 'x', taskId: 'nope' }))).status).toBe(404);
     expect((await app.request(base, json('POST', { title: 'x', decision: 'x', supersedesId: a.id }))).status).toBe(409);
     expect((await app.request('/api/projects/nope/decisions')).status).toBe(404);
 
-    const accepted = await app.request(`/api/decisions/${a.id}`, json('PATCH', { status: 'accepted', consequences: 'No server' }));
+    const accepted = await app.request(
+      `/api/decisions/${a.id}`,
+      json('PATCH', { status: 'accepted', consequences: 'No server' }),
+    );
     expect(accepted.status).toBe(200);
     expect(await accepted.json()).toMatchObject({ status: 'accepted', consequences: 'No server' });
     expect((await app.request(`/api/decisions/${a.id}`, json('PATCH', { status: 'rejected' }))).status).toBe(409);
     expect((await app.request(`/api/decisions/${a.id}`, json('PATCH', { title: 'locked' }))).status).toBe(409);
     expect((await app.request('/api/decisions/nope', json('PATCH', { title: 'y' }))).status).toBe(404);
     expect((await app.request(`/api/decisions/${a.id}`, json('PATCH', { status: 'superseded' }))).status).toBe(400);
-    const next = (await (await app.request(base, json('POST', { title: 'Postgres', decision: 'p', supersedesId: a.id, status: 'accepted' }))).json()) as Decision;
-    expect(await (await app.request(`/api/decisions/${a.id}`)).json()).toMatchObject({ status: 'superseded', supersededById: next.id, supersededByNumber: 3 });
+    const next = (await (
+      await app.request(
+        base,
+        json('POST', { title: 'Postgres', decision: 'p', supersedesId: a.id, status: 'accepted' }),
+      )
+    ).json()) as Decision;
+    expect(await (await app.request(`/api/decisions/${a.id}`)).json()).toMatchObject({
+      status: 'superseded',
+      supersededById: next.id,
+      supersededByNumber: 3,
+    });
     expect((await app.request('/api/decisions/nope')).status).toBe(404);
 
-    const titles = async (q: string) => ((await (await app.request(`${base}?${q}`)).json()) as Decision[]).map((d) => d.title);
+    const titles = async (q: string) =>
+      ((await (await app.request(`${base}?${q}`)).json()) as Decision[]).map((d) => d.title);
     expect(await titles('')).toEqual(['Use SQLite', 'Hono', 'Postgres']);
     expect(await titles('status=accepted')).toEqual(['Hono', 'Postgres']);
     expect(await titles(`taskId=${task.id}&status=`)).toEqual(['Use SQLite']);
@@ -1967,13 +2439,31 @@ describe('task templates over REST', () => {
     const put = await app.request(url, asAgent('PUT', { vote: 'for' }));
     expect(put.status).toBe(200);
     expect(((await put.json()) as Decision).votes).toEqual({ for: 1, against: 0, mine: 'for' });
-    expect(((await (await app.request(url, json('PUT', { vote: 'against' }))).json()) as Decision).votes).toEqual({ for: 1, against: 1, mine: 'against' });
-    expect(((await (await app.request(`/api/decisions/${d.id}`, asAgent('GET'))).json()) as Decision).votes.mine).toBe('for');
-    expect(((await (await app.request(base, asAgent('GET'))).json()) as Decision[])[0]!.votes).toEqual({ for: 1, against: 1, mine: 'for' });
-    const voters = (await (await app.request(`/api/decisions/${d.id}/votes`)).json()) as Array<{ voterId: string; voterName: string | null; vote: string }>;
+    expect(((await (await app.request(url, json('PUT', { vote: 'against' }))).json()) as Decision).votes).toEqual({
+      for: 1,
+      against: 1,
+      mine: 'against',
+    });
+    expect(((await (await app.request(`/api/decisions/${d.id}`, asAgent('GET'))).json()) as Decision).votes.mine).toBe(
+      'for',
+    );
+    expect(((await (await app.request(base, asAgent('GET'))).json()) as Decision[])[0]!.votes).toEqual({
+      for: 1,
+      against: 1,
+      mine: 'for',
+    });
+    const voters = (await (await app.request(`/api/decisions/${d.id}/votes`)).json()) as Array<{
+      voterId: string;
+      voterName: string | null;
+      vote: string;
+    }>;
     expect(voters).toHaveLength(2);
     expect(voters.find((v) => v.voterId === agent.id)).toMatchObject({ voterName: 'voter', vote: 'for' });
-    expect(((await (await app.request(url, asAgent('DELETE'))).json()) as Decision).votes).toEqual({ for: 0, against: 1, mine: null });
+    expect(((await (await app.request(url, asAgent('DELETE'))).json()) as Decision).votes).toEqual({
+      for: 0,
+      against: 1,
+      mine: null,
+    });
     expect((await app.request(url, json('PUT', { vote: 'maybe' }))).status).toBe(400);
     expect((await app.request('/api/decisions/nope/vote', json('PUT', { vote: 'for' }))).status).toBe(404);
     expect((await app.request('/api/decisions/nope/vote', json('DELETE'))).status).toBe(404);
@@ -1990,7 +2480,9 @@ describe('task templates over REST', () => {
       headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
     });
     expect(await res.json()).toMatchObject({ agentId: agent.id, agentName: 'dec' });
-    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Array<Record<string, unknown>>;
+    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Array<
+      Record<string, unknown>
+    >;
     expect(acts[0]).toMatchObject({ type: 'decision.proposed', agentName: 'dec', payload: { number: 1, title: 't' } });
   });
 
@@ -2001,20 +2493,34 @@ describe('task templates over REST', () => {
       headers: { 'content-type': 'application/json', 'x-awm-agent-id': agent.id },
     });
     expect(res.status).toBe(201);
-    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Array<Record<string, unknown>>;
-    expect(acts[0]).toMatchObject({ type: 'template.created', agentId: agent.id, agentName: 'tpl', payload: { name: 'feature', stepCount: 1 } });
+    const acts = (await (await app.request(`/api/projects/${project.id}/activity?limit=1`)).json()) as Array<
+      Record<string, unknown>
+    >;
+    expect(acts[0]).toMatchObject({
+      type: 'template.created',
+      agentId: agent.id,
+      agentName: 'tpl',
+      payload: { name: 'feature', stepCount: 1 },
+    });
   });
 });
 
 describe('definition of done over REST', () => {
   type Item = { id: string; text: string };
   type ProjectBody = { id: string; definitionOfDone: Item[] };
-  type TaskBody = { id: string; status: string; dodCheck: { checkedAt: string; items: Array<Item & { confirmed: boolean }> } | null };
+  type TaskBody = {
+    id: string;
+    status: string;
+    dodCheck: { checkedAt: string; items: Array<Item & { confirmed: boolean }> } | null;
+  };
 
   it('PATCH /api/projects/:id definitionOfDone round-trips; 400 on >20 items, >200 chars, duplicates', async () => {
     const p = await createProject();
     expect(((await (await app.request(`/api/projects/${p.id}`)).json()) as ProjectBody).definitionOfDone).toEqual([]);
-    const res = await app.request(`/api/projects/${p.id}`, json('PATCH', { definitionOfDone: ['Tests pass', '  Docs updated'] }));
+    const res = await app.request(
+      `/api/projects/${p.id}`,
+      json('PATCH', { definitionOfDone: ['Tests pass', '  Docs updated'] }),
+    );
     expect(res.status).toBe(200);
     const body = (await res.json()) as ProjectBody;
     expect(body.definitionOfDone.map((i) => i.text)).toEqual(['Tests pass', 'Docs updated']);
@@ -2031,20 +2537,28 @@ describe('definition of done over REST', () => {
 
   it('PATCH /api/tasks/:id dodConfirmed: snapshot on done, toggles later, 409 for unknown ids or a non-done task', async () => {
     const p = await createProject();
-    const proj = (await (await app.request(`/api/projects/${p.id}`, json('PATCH', { definitionOfDone: ['Tests pass', 'Docs'] }))).json()) as ProjectBody;
+    const proj = (await (
+      await app.request(`/api/projects/${p.id}`, json('PATCH', { definitionOfDone: ['Tests pass', 'Docs'] }))
+    ).json()) as ProjectBody;
     const [tests, docs] = proj.definitionOfDone;
-    const task = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T' }))).json()) as TaskBody;
+    const task = (await (
+      await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T' }))
+    ).json()) as TaskBody;
     const url = `/api/tasks/${task.id}`;
 
     const early = await app.request(url, json('PATCH', { dodConfirmed: [tests!.id] }));
     expect(early.status).toBe(409);
     const unknown = await app.request(url, json('PATCH', { status: 'done', dodConfirmed: ['nope'] }));
     expect(unknown.status).toBe(409);
-    expect(((await unknown.json()) as { error: string }).error).toContain(`Unknown DoD item ids: nope. Current items: ${tests!.id}=Tests pass`);
+    expect(((await unknown.json()) as { error: string }).error).toContain(
+      `Unknown DoD item ids: nope. Current items: ${tests!.id}=Tests pass`,
+    );
 
     const done = (await (await app.request(url, json('PATCH', { status: 'done' }))).json()) as TaskBody;
     expect(done.dodCheck?.items.map((i) => i.confirmed)).toEqual([false, false]);
-    const ticked = (await (await app.request(url, json('PATCH', { dodConfirmed: [tests!.id, docs!.id] }))).json()) as TaskBody;
+    const ticked = (await (
+      await app.request(url, json('PATCH', { dodConfirmed: [tests!.id, docs!.id] }))
+    ).json()) as TaskBody;
     expect(ticked.dodCheck?.items.map((i) => i.confirmed)).toEqual([true, true]);
     expect(ticked).not.toHaveProperty('dodWarning');
     const listed = (await (await app.request(`/api/projects/${p.id}/tasks`)).json()) as TaskBody[];
@@ -2053,7 +2567,12 @@ describe('definition of done over REST', () => {
 });
 
 describe('review gate over REST', () => {
-  type TaskBody = { id: string; status: string; assignedAgentId: string | null; dodCheck: { items: Array<{ id: string; confirmed: boolean }> } | null };
+  type TaskBody = {
+    id: string;
+    status: string;
+    assignedAgentId: string | null;
+    dodCheck: { items: Array<{ id: string; confirmed: boolean }> } | null;
+  };
   const err = async (res: Response) => ((await res.json()) as { error: string }).error;
 
   it('PATCH reviewRequired; agents (x-awm-agent-id) finish with in_review, the human approves or sends back', async () => {
@@ -2063,7 +2582,9 @@ describe('review gate over REST', () => {
       const init = json(method, body);
       return { ...init, headers: { ...(init.headers as Record<string, string>), 'x-awm-agent-id': reg.agent.id } };
     };
-    const task = (await (await app.request('/api/tasks', asAgent('POST', { projectId: pid, title: 'T' }))).json()) as TaskBody;
+    const task = (await (
+      await app.request('/api/tasks', asAgent('POST', { projectId: pid, title: 'T' }))
+    ).json()) as TaskBody;
     const url = `/api/tasks/${task.id}`;
 
     // Gate off: in_review is a 409, agent done works as before (checked on a second task).
@@ -2087,7 +2608,11 @@ describe('review gate over REST', () => {
     expect(back.status).toBe(200);
     expect(((await back.json()) as TaskBody).status).toBe('in_progress');
     expect((await app.request(`${url}/return`, json('POST', { comment: 'again' }))).status).toBe(409);
-    const messages = (await (await app.request(`/api/projects/${pid}/messages`)).json()) as Array<{ fromAgentId: string | null; toAgentId: string; text: string }>;
+    const messages = (await (await app.request(`/api/projects/${pid}/messages`)).json()) as Array<{
+      fromAgentId: string | null;
+      toAgentId: string;
+      text: string;
+    }>;
     expect(messages[0]).toMatchObject({ fromAgentId: null, toAgentId: reg.agent.id });
 
     // Approve: the human's PATCH done.
@@ -2095,7 +2620,9 @@ describe('review gate over REST', () => {
     const approved = await app.request(url, json('PATCH', { status: 'done' }));
     expect(approved.status).toBe(200);
     expect(((await approved.json()) as TaskBody).status).toBe('done');
-    const counts = (await (await app.request(`/api/projects/${pid}/tasks/index`)).json()) as { counts: Record<string, number> };
+    const counts = (await (await app.request(`/api/projects/${pid}/tasks/index`)).json()) as {
+      counts: Record<string, number>;
+    };
     expect(counts.counts).toMatchObject({ done: 1, in_review: 0 });
   });
 });
@@ -2132,7 +2659,10 @@ describe('GET /api/projects/:id/tasks filters', () => {
     expect(await list(p.id, '?updatedFrom=2026-03-02T12:00:00.000Z')).toEqual(['Logout', '100% coverage']);
     expect(await list(p.id, '?updatedTo=2026-03-02T12:00:00.000Z')).toEqual(['Login page', 'Logout']);
     expect(
-      await list(p.id, `?updatedFrom=${encodeURIComponent('2026-03-02T00:00:00+02:00')}&updatedTo=2026-03-02T23:59:59.999Z`),
+      await list(
+        p.id,
+        `?updatedFrom=${encodeURIComponent('2026-03-02T00:00:00+02:00')}&updatedTo=2026-03-02T23:59:59.999Z`,
+      ),
     ).toEqual(['Logout']);
     expect(await list(p.id, '?q=log&status=blocked&agent=none&updatedFrom=2026-03-01T00:00:00Z')).toEqual(['Logout']);
   });
@@ -2217,10 +2747,16 @@ describe('archiving over REST', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ archived: 2 });
     expect(await titles(p.id)).toEqual(['Open']);
-    const projects = (await (await app.request('/api/projects')).json()) as { taskCounts: { total: number; done: number }; archivedCount: number }[];
+    const projects = (await (await app.request('/api/projects')).json()) as {
+      taskCounts: { total: number; done: number };
+      archivedCount: number;
+    }[];
     expect(projects[0]).toMatchObject({ taskCounts: { total: 1, done: 0 }, archivedCount: 2 });
     for (const body of [{}, { olderThanDays: -1 }, { olderThanDays: 1.5 }, { olderThanDays: '3' }]) {
-      expect((await app.request(`/api/projects/${p.id}/archive-done`, json('POST', body))).status, JSON.stringify(body)).toBe(400);
+      expect(
+        (await app.request(`/api/projects/${p.id}/archive-done`, json('POST', body))).status,
+        JSON.stringify(body),
+      ).toBe(400);
     }
     expect((await app.request('/api/projects/nope/archive-done', json('POST', { olderThanDays: 0 }))).status).toBe(404);
   });
@@ -2250,7 +2786,10 @@ describe('move over REST', () => {
     const { agent, project } = services.agents.register({ name: 'alice', project: 'demo' });
     const t = services.tasks.create({ projectId: project.id, title: 't', subtasks: ['s1', 's2', 's3'] });
     const [s1, s2] = services.tasks.get(t.id)!.subtasks;
-    const res = await app.request(`/api/subtasks/${s2.id}/move`, withAgent(json('POST', { beforeId: s1.id }), agent.id));
+    const res = await app.request(
+      `/api/subtasks/${s2.id}/move`,
+      withAgent(json('POST', { beforeId: s1.id }), agent.id),
+    );
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ id: s2.id, position: 1 });
     expect(services.activity.listForTask(t.id, 1)[0]).toMatchObject({ type: 'subtask.updated', agentId: agent.id });
@@ -2282,7 +2821,9 @@ describe('GET /api/search', () => {
     expect(res.status).toBe(200);
     const body = SearchResultSchema.parse(await res.json());
     expect(body.results.map((h) => h.projectName).sort()).toEqual(['alpha', 'beta']);
-    const one = SearchResultSchema.parse(await (await app.request(`/api/search?q=tapir&projectId=${b.project.id}&limit=5`)).json());
+    const one = SearchResultSchema.parse(
+      await (await app.request(`/api/search?q=tapir&projectId=${b.project.id}&limit=5`)).json(),
+    );
     expect(one.results.map((h) => h.projectName)).toEqual(['beta']);
     expect((await app.request('/api/search?q=')).status).toBe(400);
     expect((await app.request('/api/search?q=tapir&limit=500')).status).toBe(400);
@@ -2293,7 +2834,8 @@ describe('GET /api/search', () => {
     services.tasks.create({ projectId: a.project.id, title: 'Tapir task' });
     services.messages.post({ projectId: a.project.id, text: 'tapir message' }, { agentId: a.agent.id });
     const embed = vi.spyOn(services.embeddings, 'embedQuery').mockResolvedValue(null);
-    const get = async (qs: string) => SearchResultSchema.parse(await (await app.request(`/api/search?q=tapir${qs}`)).json());
+    const get = async (qs: string) =>
+      SearchResultSchema.parse(await (await app.request(`/api/search?q=tapir${qs}`)).json());
 
     const fts = await get('');
     expect(fts.mode).toBe('fts');
@@ -2314,7 +2856,13 @@ describe('GET /api/overview', () => {
   it('returns agents and tasks across two projects and validates against OverviewSchema', async () => {
     const a = services.agents.register({ name: 'alice', project: 'alpha' });
     const b = services.agents.register({ name: 'bob', project: 'beta' });
-    services.tasks.create({ projectId: a.project.id, title: 'A', status: 'in_progress', agentId: a.agent.id, description: 'secret' });
+    services.tasks.create({
+      projectId: a.project.id,
+      title: 'A',
+      status: 'in_progress',
+      agentId: a.agent.id,
+      description: 'secret',
+    });
     services.tasks.create({ projectId: b.project.id, title: 'B', status: 'blocked' });
     services.tasks.create({ projectId: b.project.id, title: 'C' });
     const res = await app.request('/api/overview');
@@ -2331,7 +2879,13 @@ describe('GET /api/overview', () => {
 
   it('?view=summary: slim tasks, group counts, no throughput; default response keeps its full shape; unknown view is 400', async () => {
     const a = services.agents.register({ name: 'alice', project: 'alpha' });
-    services.tasks.create({ projectId: a.project.id, title: 'A', status: 'in_progress', agentId: a.agent.id, description: 'secret' });
+    services.tasks.create({
+      projectId: a.project.id,
+      title: 'A',
+      status: 'in_progress',
+      agentId: a.agent.id,
+      description: 'secret',
+    });
     services.tasks.create({ projectId: a.project.id, title: 'B', status: 'blocked' });
     const asked = services.tasks.create({ projectId: a.project.id, title: 'C', status: 'blocked' });
     services.questions.ask(asked.id, { question: 'go on?' });
@@ -2355,9 +2909,27 @@ describe('GET /api/overview', () => {
     expect(sum.tasks.map((t) => t.id)).toEqual(full.tasks.filter((t) => t.title !== 'B').map((t) => t.id));
     expect(sum.tasks.some((t) => t.id === held.id)).toBe(true);
     expect(Object.keys(sum.tasks[0]!).sort()).toEqual(
-      ['assignedAgent', 'assignedAgentId', 'id', 'key', 'openQuestions', 'orphaned', 'projectId', 'projectName', 'status', 'subtaskCounts', 'title', 'updatedAt'].sort(),
+      [
+        'assignedAgent',
+        'assignedAgentId',
+        'id',
+        'key',
+        'openQuestions',
+        'orphaned',
+        'projectId',
+        'projectName',
+        'status',
+        'subtaskCounts',
+        'title',
+        'updatedAt',
+      ].sort(),
     );
-    expect(Object.keys(sum.tasks.find((t) => t.title === 'A')!.assignedAgent!).sort()).toEqual(['id', 'lastSeenAt', 'name', 'staleAt']);
+    expect(Object.keys(sum.tasks.find((t) => t.title === 'A')!.assignedAgent!).sort()).toEqual([
+      'id',
+      'lastSeenAt',
+      'name',
+      'staleAt',
+    ]);
     expect(text.length).toBeLessThan(fullText.length);
 
     expect((await app.request('/api/overview?view=bogus')).status).toBe(400);
@@ -2371,7 +2943,14 @@ describe('GET /api/overview', () => {
 });
 
 describe('notes history over REST', () => {
-  type Version = { id: string; taskId: string; subtaskId: string | null; body: string; agentName: string | null; createdAt: string };
+  type Version = {
+    id: string;
+    taskId: string;
+    subtaskId: string | null;
+    body: string;
+    agentName: string | null;
+    createdAt: string;
+  };
 
   async function createTask(projectId: string, subtasks: string[] = []) {
     const res = await app.request('/api/tasks', json('POST', { projectId, title: 'T', subtasks }));
@@ -2426,14 +3005,24 @@ describe('static UI (PWA manifest, LAN Host)', () => {
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), 'awm-static-'));
     writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>AWM</title>');
-    writeFileSync(path.join(dir, 'manifest.webmanifest'), JSON.stringify({ name: 'Agent Working Manager', short_name: 'AWM' }));
+    writeFileSync(
+      path.join(dir, 'manifest.webmanifest'),
+      JSON.stringify({ name: 'Agent Working Manager', short_name: 'AWM' }),
+    );
     mkdirSync(path.join(dir, 'icons'));
     writeFileSync(path.join(dir, 'icons', 'icon-192.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   const staticApp = (hostname?: string) =>
-    createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: dir, ...(hostname ? { hostname } : {}) });
+    createApp({
+      services,
+      bus,
+      mcp: createMcpHandler(services),
+      port: 4000,
+      staticDir: dir,
+      ...(hostname ? { hostname } : {}),
+    });
   const get = (a: Hono, url: string, host = 'localhost:4000') => a.request(url, { headers: { host } });
 
   it('serves /manifest.webmanifest as a manifest, not the SPA index.html', async () => {
@@ -2481,7 +3070,9 @@ describe('GET /api/projects/:id/metrics', () => {
     expect(body.throughput.weeks).toBe(8);
     expect(body.throughput.buckets).toHaveLength(8);
     expect(body.byAgent).toEqual([{ agentId: agent.id, name: 'alice', open: 0, done: 1 }]);
-    const four = ProjectMetricsSchema.parse(await (await app.request(`/api/projects/${project.id}/metrics?weeks=4`)).json());
+    const four = ProjectMetricsSchema.parse(
+      await (await app.request(`/api/projects/${project.id}/metrics?weeks=4`)).json(),
+    );
     expect(four.throughput.buckets).toHaveLength(4);
 
     const plain = ProjectMetricsSchema.parse(await (await app.request(`/api/projects/${project.id}/metrics`)).json());
@@ -2509,7 +3100,11 @@ describe('GET /api/projects/:id/export', () => {
     const t = services.tasks.create({ projectId: project.id, title: 'Ship it', subtasks: ['a', 'b'] });
     const sub = services.tasks.get(t.id)!.subtasks[0]!;
     services.subtasks.update(sub.id, { status: 'done' });
-    services.tasks.update(t.id, { status: 'done', summary: { changed: 'Shipped.', files: [], remaining: '' } }, { agentId: agent.id });
+    services.tasks.update(
+      t.id,
+      { status: 'done', summary: { changed: 'Shipped.', files: [], remaining: '' } },
+      { agentId: agent.id },
+    );
     services.tasks.create({ projectId: project.id, title: 'Open' });
     return project;
   };
@@ -2522,7 +3117,9 @@ describe('GET /api/projects/:id/export', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     const body = ProjectChangelogSchema.parse(await res.json());
     expect(body.project).toEqual({ id: project.id, name: 'demo' });
-    expect(body.entries.map((e) => [e.title, e.completedBy, e.summary, e.openSubtasks])).toEqual([['Ship it', 'alice', 'Shipped.', 1]]);
+    expect(body.entries.map((e) => [e.title, e.completedBy, e.summary, e.openSubtasks])).toEqual([
+      ['Ship it', 'alice', 'Shipped.', 1],
+    ]);
     expect(body.entries[0]).not.toHaveProperty('subtasks');
   });
 
@@ -2539,7 +3136,9 @@ describe('GET /api/projects/:id/export', () => {
 
   it('includeSubtasks=false parses as false; empty values are absent', async () => {
     const project = seed();
-    const body = ProjectChangelogSchema.parse(await (await app.request(`/api/projects/${project.id}/export?includeSubtasks=false&since=&format=`)).json());
+    const body = ProjectChangelogSchema.parse(
+      await (await app.request(`/api/projects/${project.id}/export?includeSubtasks=false&since=&format=`)).json(),
+    );
     expect(body.entries[0]).not.toHaveProperty('subtasks');
   });
 
@@ -2570,7 +3169,9 @@ describe('board review over REST', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     const r = ReviewReportSchema.parse(await res.json());
     expect(r.counts.thin_todo).toBe(1);
-    const over = ReviewReportSchema.parse(await (await app.request(`/api/projects/${p.id}/review?staleDays=7&duplicateThreshold=0.9`)).json());
+    const over = ReviewReportSchema.parse(
+      await (await app.request(`/api/projects/${p.id}/review?staleDays=7&duplicateThreshold=0.9`)).json(),
+    );
     expect(over.settings).toMatchObject({ staleDays: 7, duplicateThreshold: 0.9, minSteps: 2 });
     const md = await app.request(`/api/projects/${p.id}/review?format=md`);
     expect(md.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
@@ -2583,32 +3184,67 @@ describe('board review over REST', () => {
 
   it('review-settings: defaults, PUT 200 (400 bad body), GET, DELETE 204; POST /review/run', async () => {
     const p = await createProject();
-    expect(ReviewSettingsSchema.parse(await (await app.request(`/api/projects/${p.id}/review-settings`)).json())).toMatchObject({ enabled: false, createdAt: null });
-    const put = await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { enabled: true, cron: '0 9 * * 1', staleDays: 5 }));
+    expect(
+      ReviewSettingsSchema.parse(await (await app.request(`/api/projects/${p.id}/review-settings`)).json()),
+    ).toMatchObject({ enabled: false, createdAt: null });
+    const put = await app.request(
+      `/api/projects/${p.id}/review-settings`,
+      json('PUT', { enabled: true, cron: '0 9 * * 1', staleDays: 5 }),
+    );
     expect(put.status).toBe(200);
-    expect(ReviewSettingsSchema.parse(await put.json())).toMatchObject({ enabled: true, cron: '0 9 * * 1', staleDays: 5, nextRunAt: expect.any(String) });
-    expect((await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { enabled: true, cron: '61 * * * *' }))).status).toBe(400);
-    expect((await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { staleDays: 5 }))).status).toBe(400);
-    expect((await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { enabled: false, duplicateThreshold: 2 }))).status).toBe(400);
+    expect(ReviewSettingsSchema.parse(await put.json())).toMatchObject({
+      enabled: true,
+      cron: '0 9 * * 1',
+      staleDays: 5,
+      nextRunAt: expect.any(String),
+    });
+    expect(
+      (await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { enabled: true, cron: '61 * * * *' })))
+        .status,
+    ).toBe(400);
+    expect((await app.request(`/api/projects/${p.id}/review-settings`, json('PUT', { staleDays: 5 }))).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await app.request(
+          `/api/projects/${p.id}/review-settings`,
+          json('PUT', { enabled: false, duplicateThreshold: 2 }),
+        )
+      ).status,
+    ).toBe(400);
     services.tasks.create({ projectId: p.id, title: 'Thin todo' });
     const run = await app.request(`/api/projects/${p.id}/review/run`, json('POST'));
     expect(run.status).toBe(200);
     const body = RunReviewResultSchema.parse(await run.json());
     expect(body.report.total).toBe(1);
     expect(body.messageId).toEqual(expect.any(String));
-    expect(((await (await app.request(`/api/projects/${p.id}/review-settings`)).json()) as { lastResult: { total: number } }).lastResult.total).toBe(1);
+    expect(
+      ((await (await app.request(`/api/projects/${p.id}/review-settings`)).json()) as { lastResult: { total: number } })
+        .lastResult.total,
+    ).toBe(1);
     expect((await app.request(`/api/projects/${p.id}/review-settings`, { method: 'DELETE' })).status).toBe(204);
-    expect(await (await app.request(`/api/projects/${p.id}/review-settings`)).json()).toMatchObject({ createdAt: null, lastResult: null });
+    expect(await (await app.request(`/api/projects/${p.id}/review-settings`)).json()).toMatchObject({
+      createdAt: null,
+      lastResult: null,
+    });
     expect((await app.request('/api/projects/nope/review-settings')).status).toBe(404);
     expect((await app.request('/api/projects/nope/review/run', json('POST'))).status).toBe(404);
   });
 });
 
 describe('project digest over REST', () => {
-  const hookBody = { name: 'chat', url: 'https://hooks.example.com/services/T0/B0/abcdefgh', events: ['task.status_changed'], format: 'slack' };
+  const hookBody = {
+    name: 'chat',
+    url: 'https://hooks.example.com/services/T0/B0/abcdefgh',
+    events: ['task.status_changed'],
+    format: 'slack',
+  };
   const seedDigest = async () => {
     const p = await createProject();
-    const hook = (await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody))).json()) as { id: string };
+    const hook = (await (await app.request(`/api/projects/${p.id}/webhooks`, json('POST', hookBody))).json()) as {
+      id: string;
+    };
     services.tasks.create({ projectId: p.id, title: 'Open task' });
     return { p, hook };
   };
@@ -2628,7 +3264,13 @@ describe('project digest over REST', () => {
     expect((await app.request(`/api/projects/${p.id}/digest?since=2026-02-02&until=2026-01-01`)).status).toBe(400);
     expect((await app.request(`/api/projects/${p.id}/digest?format=xml`)).status).toBe(400);
     // Unparsable bounds are rejected by the zod schema before build() runs (never a 500 from toISOString).
-    for (const bad of ['until=2026-13-45T99:99:99Z', 'until=2026-02-30T00:00:00Z', 'until=garbage', 'since=2026-02-30T00:00:00Z', 'until=2026-02-30']) {
+    for (const bad of [
+      'until=2026-13-45T99:99:99Z',
+      'until=2026-02-30T00:00:00Z',
+      'until=garbage',
+      'since=2026-02-30T00:00:00Z',
+      'until=2026-02-30',
+    ]) {
       expect((await app.request(`/api/projects/${p.id}/digest?${bad}`)).status, bad).toBe(400);
     }
     expect((await app.request('/api/projects/nope/digest')).status).toBe(404);
@@ -2637,15 +3279,44 @@ describe('project digest over REST', () => {
   it('digest-settings: null, PUT 200 (400 bad cron / foreign webhook, 404 unknown webhook), GET, DELETE 204', async () => {
     const { p, hook } = await seedDigest();
     expect(await (await app.request(`/api/projects/${p.id}/digest-settings`)).json()).toBeNull();
-    const put = await app.request(`/api/projects/${p.id}/digest-settings`, json('PUT', { cron: '0 9 * * 1', timezone: 'Europe/Warsaw', webhookId: hook.id }));
+    const put = await app.request(
+      `/api/projects/${p.id}/digest-settings`,
+      json('PUT', { cron: '0 9 * * 1', timezone: 'Europe/Warsaw', webhookId: hook.id }),
+    );
     expect(put.status).toBe(200);
-    expect(ProjectDigestSettingsSchema.parse(await put.json())).toMatchObject({ cron: '0 9 * * 1', timezone: 'Europe/Warsaw', webhookId: hook.id, webhookName: 'chat' });
-    expect(await (await app.request(`/api/projects/${p.id}/digest-settings`)).json()).toMatchObject({ webhookId: hook.id });
-    expect((await app.request(`/api/projects/${p.id}/digest-settings`, json('PUT', { cron: '61 * * * *', webhookId: hook.id }))).status).toBe(400);
-    expect((await app.request(`/api/projects/${p.id}/digest-settings`, json('PUT', { cron: '@daily', webhookId: 'nope' }))).status).toBe(404);
+    expect(ProjectDigestSettingsSchema.parse(await put.json())).toMatchObject({
+      cron: '0 9 * * 1',
+      timezone: 'Europe/Warsaw',
+      webhookId: hook.id,
+      webhookName: 'chat',
+    });
+    expect(await (await app.request(`/api/projects/${p.id}/digest-settings`)).json()).toMatchObject({
+      webhookId: hook.id,
+    });
+    expect(
+      (
+        await app.request(
+          `/api/projects/${p.id}/digest-settings`,
+          json('PUT', { cron: '61 * * * *', webhookId: hook.id }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (await app.request(`/api/projects/${p.id}/digest-settings`, json('PUT', { cron: '@daily', webhookId: 'nope' })))
+        .status,
+    ).toBe(404);
     const other = await createProject('other');
-    const foreign = (await (await app.request(`/api/projects/${other.id}/webhooks`, json('POST', hookBody))).json()) as { id: string };
-    expect((await app.request(`/api/projects/${p.id}/digest-settings`, json('PUT', { cron: '@daily', webhookId: foreign.id }))).status).toBe(400);
+    const foreign = (await (
+      await app.request(`/api/projects/${other.id}/webhooks`, json('POST', hookBody))
+    ).json()) as { id: string };
+    expect(
+      (
+        await app.request(
+          `/api/projects/${p.id}/digest-settings`,
+          json('PUT', { cron: '@daily', webhookId: foreign.id }),
+        )
+      ).status,
+    ).toBe(400);
     expect((await app.request(`/api/projects/${p.id}/digest-settings`, { method: 'DELETE' })).status).toBe(204);
     expect(await (await app.request(`/api/projects/${p.id}/digest-settings`)).json()).toBeNull();
     expect((await app.request('/api/projects/nope/digest-settings')).status).toBe(404);
@@ -2705,11 +3376,43 @@ describe('GET /api/projects/:id/timeline', () => {
 
 describe('Host allowlist for a wildcard bind', () => {
   const ifaces = {
-    lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true, netmask: '255.0.0.0', mac: '00:00:00:00:00:00', cidr: null }],
+    lo: [
+      {
+        address: '127.0.0.1',
+        family: 'IPv4',
+        internal: true,
+        netmask: '255.0.0.0',
+        mac: '00:00:00:00:00:00',
+        cidr: null,
+      },
+    ],
     eth0: [
-      { address: '192.168.1.20', family: 'IPv4', internal: false, netmask: '255.255.255.0', mac: 'aa:bb:cc:dd:ee:ff', cidr: null },
-      { address: 'fe80::1', family: 'IPv6', internal: false, netmask: 'ffff::', mac: 'aa:bb:cc:dd:ee:ff', cidr: null, scopeid: 2 },
-      { address: 'fd00::20', family: 'IPv6', internal: false, netmask: 'ffff::', mac: 'aa:bb:cc:dd:ee:ff', cidr: null, scopeid: 0 },
+      {
+        address: '192.168.1.20',
+        family: 'IPv4',
+        internal: false,
+        netmask: '255.255.255.0',
+        mac: 'aa:bb:cc:dd:ee:ff',
+        cidr: null,
+      },
+      {
+        address: 'fe80::1',
+        family: 'IPv6',
+        internal: false,
+        netmask: 'ffff::',
+        mac: 'aa:bb:cc:dd:ee:ff',
+        cidr: null,
+        scopeid: 2,
+      },
+      {
+        address: 'fd00::20',
+        family: 'IPv6',
+        internal: false,
+        netmask: 'ffff::',
+        mac: 'aa:bb:cc:dd:ee:ff',
+        cidr: null,
+        scopeid: 0,
+      },
     ],
   } as unknown as ReturnType<typeof import('node:os').networkInterfaces>;
 
@@ -2782,9 +3485,14 @@ describe('priority and WIP limit over REST', () => {
     const a = await created({ projectId: p.id, title: 'A' });
     const b = await created({ projectId: p.id, title: 'B', priority: 'p0' });
     expect([a.priority, b.priority]).toEqual(['p2', 'p0']);
-    expect((await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'X', priority: 'p9' }))).status).toBe(400);
+    expect(
+      (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'X', priority: 'p9' }))).status,
+    ).toBe(400);
 
-    const bulk = await app.request(`/api/projects/${p.id}/tasks/bulk`, json('POST', { tasks: [{ title: 'C', priority: 'p3' }] }));
+    const bulk = await app.request(
+      `/api/projects/${p.id}/tasks/bulk`,
+      json('POST', { tasks: [{ title: 'C', priority: 'p3' }] }),
+    );
     expect(bulk.status).toBe(201);
     const patched = await app.request(`/api/tasks/${a.id}`, json('PATCH', { priority: 'p1' }));
     expect(patched.status).toBe(200);
@@ -2841,7 +3549,10 @@ describe('priority and WIP limit over REST', () => {
     const t1 = services.tasks.create({ projectId: project.id, title: 'One' });
     const t2 = services.tasks.create({ projectId: project.id, title: 'Two' });
     const claim = async (id: string) => {
-      const res = await app.request(`/api/tasks/${id}/claim`, { method: 'POST', headers: { 'x-awm-agent-id': agent.id } });
+      const res = await app.request(`/api/tasks/${id}/claim`, {
+        method: 'POST',
+        headers: { 'x-awm-agent-id': agent.id },
+      });
       expect(res.status).toBe(200);
       return (await res.json()) as { status: string; assignedAgentId: string; wipWarning?: string };
     };
@@ -2868,10 +3579,14 @@ describe('labels over REST', () => {
     expect(created.status).toBe(201);
     const bug = (await created.json()) as LabelRow;
     expect(bug).toMatchObject({ projectId: p.id, name: 'bug', color: 'gray' });
-    const ui = (await (await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'UI', color: 'teal' }))).json()) as LabelRow;
+    const ui = (await (
+      await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'UI', color: 'teal' }))
+    ).json()) as LabelRow;
     expect(ui.color).toBe('teal');
     expect((await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'BUG' }))).status).toBe(409);
-    expect((await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'x', color: 'mauve' }))).status).toBe(400);
+    expect(
+      (await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: 'x', color: 'mauve' }))).status,
+    ).toBe(400);
     expect((await app.request(`/api/projects/${p.id}/labels`, json('POST', { name: ' ' }))).status).toBe(400);
     expect((await app.request('/api/projects/nope/labels', json('POST', { name: 'x' }))).status).toBe(404);
     expect((await app.request('/api/projects/nope/labels')).status).toBe(404);
@@ -2898,9 +3613,13 @@ describe('labels over REST', () => {
     const bug = services.labels.create(p.id, { name: 'bug' });
     const ui = services.labels.create(p.id, { name: 'ui' });
     const foreign = services.labels.create(other.id, { name: 'foreign' });
-    const a = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'A', labels: ['BUG'] }))).json()) as Item;
+    const a = (await (
+      await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'A', labels: ['BUG'] }))
+    ).json()) as Item;
     expect(a.labels).toEqual([{ id: bug.id, name: 'bug', color: bug.color }]);
-    const b = (await (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'B', labelIds: [ui.id] }))).json()) as Item;
+    const b = (await (
+      await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'B', labelIds: [ui.id] }))
+    ).json()) as Item;
     expect(b.labels.map((l) => l.name)).toEqual(['ui']);
     const bulk = await app.request(
       `/api/projects/${p.id}/tasks/bulk`,
@@ -2910,12 +3629,16 @@ describe('labels over REST', () => {
     const unknown = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'X', labels: ['nope'] }));
     expect(unknown.status).toBe(404);
     expect(((await unknown.json()) as { error: string }).error).toBe('Label not found: nope (available: bug, ui)');
-    expect((await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'X', labelIds: [foreign.id] }))).status).toBe(409);
+    expect(
+      (await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'X', labelIds: [foreign.id] }))).status,
+    ).toBe(409);
 
     const patched = await app.request(`/api/tasks/${a.id}`, json('PATCH', { labelIds: [ui.id, bug.id] }));
     expect(patched.status).toBe(200);
     expect(((await patched.json()) as Item).labels.map((l) => l.name)).toEqual(['bug', 'ui']);
-    expect(((await (await app.request(`/api/tasks/${b.id}`, json('PATCH', { labelIds: [] }))).json()) as Item).labels).toEqual([]);
+    expect(
+      ((await (await app.request(`/api/tasks/${b.id}`, json('PATCH', { labelIds: [] }))).json()) as Item).labels,
+    ).toEqual([]);
     expect((await app.request(`/api/tasks/${b.id}`, json('PATCH', { labelIds: ['nope'] }))).status).toBe(404);
 
     const titles = async (query: string) => {
@@ -2937,32 +3660,66 @@ describe('labels over REST', () => {
 });
 
 describe('saved views over REST', () => {
-  type ViewRow = { id: string; projectId: string; name: string; tab: string; query: Record<string, string>; isDefault: boolean };
+  type ViewRow = {
+    id: string;
+    projectId: string;
+    name: string;
+    tab: string;
+    query: Record<string, string>;
+    isDefault: boolean;
+  };
   const base = (pid: string) => `/api/projects/${pid}/views`;
 
   it('CRUD: 201, list by name, PATCH (default switch), DELETE 204, 409 duplicate, 400 unknown query key / bad tab / blank name, 404 unknown project', async () => {
     const p = await createProject();
     expect(await (await app.request(base(p.id))).json()).toEqual([]);
-    const res = await app.request(base(p.id), json('POST', { name: 'Urgent', tab: 'list', query: { priority: 'p0', sort: 'priority' } }));
+    const res = await app.request(
+      base(p.id),
+      json('POST', { name: 'Urgent', tab: 'list', query: { priority: 'p0', sort: 'priority' } }),
+    );
     expect(res.status).toBe(201);
     const urgent = (await res.json()) as ViewRow;
-    expect(urgent).toMatchObject({ projectId: p.id, name: 'Urgent', tab: 'list', query: { priority: 'p0', sort: 'priority' }, isDefault: false });
-    const mine = (await (await app.request(base(p.id), json('POST', { name: 'Mine', tab: 'board', query: { agent: 'me' }, isDefault: true }))).json()) as ViewRow;
+    expect(urgent).toMatchObject({
+      projectId: p.id,
+      name: 'Urgent',
+      tab: 'list',
+      query: { priority: 'p0', sort: 'priority' },
+      isDefault: false,
+    });
+    const mine = (await (
+      await app.request(
+        base(p.id),
+        json('POST', { name: 'Mine', tab: 'board', query: { agent: 'me' }, isDefault: true }),
+      )
+    ).json()) as ViewRow;
     expect(mine.isDefault).toBe(true);
-    expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((v) => v.name)).toEqual(['Mine', 'Urgent']);
+    expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((v) => v.name)).toEqual([
+      'Mine',
+      'Urgent',
+    ]);
 
     expect((await app.request(base(p.id), json('POST', { name: 'URGENT', tab: 'board', query: {} }))).status).toBe(409);
-    expect((await app.request(base(p.id), json('POST', { name: 'x', tab: 'board', query: { trash: '1' } }))).status).toBe(400);
+    expect(
+      (await app.request(base(p.id), json('POST', { name: 'x', tab: 'board', query: { trash: '1' } }))).status,
+    ).toBe(400);
     expect((await app.request(base(p.id), json('POST', { name: 'x', tab: 'graph', query: {} }))).status).toBe(400);
     expect((await app.request(base(p.id), json('POST', { name: ' ', tab: 'board', query: {} }))).status).toBe(400);
-    expect((await app.request('/api/projects/nope/views', json('POST', { name: 'x', tab: 'board', query: {} }))).status).toBe(404);
+    expect(
+      (await app.request('/api/projects/nope/views', json('POST', { name: 'x', tab: 'board', query: {} }))).status,
+    ).toBe(404);
     expect((await app.request('/api/projects/nope/views')).status).toBe(404);
 
-    const patched = await app.request(`${base(p.id)}/${urgent.id}`, json('PATCH', { name: 'P0', isDefault: true, query: { priority: 'p0' } }));
+    const patched = await app.request(
+      `${base(p.id)}/${urgent.id}`,
+      json('PATCH', { name: 'P0', isDefault: true, query: { priority: 'p0' } }),
+    );
     expect(patched.status).toBe(200);
     expect(await patched.json()).toMatchObject({ name: 'P0', isDefault: true, query: { priority: 'p0' } });
     const listed = (await (await app.request(base(p.id))).json()) as ViewRow[];
-    expect(listed.map((v) => [v.name, v.isDefault])).toEqual([['Mine', false], ['P0', true]]);
+    expect(listed.map((v) => [v.name, v.isDefault])).toEqual([
+      ['Mine', false],
+      ['P0', true],
+    ]);
     expect((await app.request(`${base(p.id)}/${urgent.id}`, json('PATCH', { query: { nope: '1' } }))).status).toBe(400);
     expect((await app.request(`${base(p.id)}/${urgent.id}`, json('PATCH', { name: 'mine' }))).status).toBe(409);
 
@@ -2973,16 +3730,23 @@ describe('saved views over REST', () => {
 
   it('stores the board swimlane `group` key; an unknown key is still rejected', async () => {
     const p = await createProject();
-    const res = await app.request(base(p.id), json('POST', { name: 'Lanes', tab: 'board', query: { group: 'priority' } }));
+    const res = await app.request(
+      base(p.id),
+      json('POST', { name: 'Lanes', tab: 'board', query: { group: 'priority' } }),
+    );
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({ tab: 'board', query: { group: 'priority' } });
-    expect((await app.request(base(p.id), json('POST', { name: 'Bad', tab: 'board', query: { swimlane: 'x' } }))).status).toBe(400);
+    expect(
+      (await app.request(base(p.id), json('POST', { name: 'Bad', tab: 'board', query: { swimlane: 'x' } }))).status,
+    ).toBe(400);
   });
 
   it('PATCH / DELETE of a view under another project is 404', async () => {
     const p = await createProject('one');
     const q = await createProject('two');
-    const v = (await (await app.request(base(p.id), json('POST', { name: 'a', tab: 'board', query: {} }))).json()) as ViewRow;
+    const v = (await (
+      await app.request(base(p.id), json('POST', { name: 'a', tab: 'board', query: {} }))
+    ).json()) as ViewRow;
     expect((await app.request(`${base(q.id)}/${v.id}`, json('PATCH', { name: 'b' }))).status).toBe(404);
     expect((await app.request(`${base(q.id)}/${v.id}`, { method: 'DELETE' })).status).toBe(404);
     expect(((await (await app.request(base(p.id))).json()) as ViewRow[]).map((x) => x.name)).toEqual(['a']);
@@ -2994,16 +3758,25 @@ describe('parent / epic filters over REST', () => {
     const { sqlite, db } = openDb(':memory:');
     const bus = new EventBus();
     const services = createServices(db, bus);
-    const app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+    const app = createApp({
+      services,
+      bus,
+      mcp: createMcpHandler(services),
+      port: 4000,
+      staticDir: '/nonexistent-awm-static-dir',
+    });
     const get = (path: string) => app.request(path, { headers: { host: 'localhost:4000' } });
     const p = services.projects.create({ name: 'demo' });
     const epic = services.tasks.create({ projectId: p.id, title: 'Epic' });
     services.tasks.create({ projectId: p.id, title: 'Kid1', parentId: epic.id });
     const kid2 = services.tasks.create({ projectId: p.id, title: 'Kid2', parentId: epic.id });
     services.tasks.create({ projectId: p.id, title: 'Solo' });
-    const titles = async (path: string) => ((await (await get(path)).json()) as Array<{ title: string }>).map((t) => t.title);
+    const titles = async (path: string) =>
+      ((await (await get(path)).json()) as Array<{ title: string }>).map((t) => t.title);
     const pageTitles = async (q: string) =>
-      ((await (await get(`/api/projects/${p.id}/tasks/page?${q}`)).json()) as { items: Array<{ title: string }> }).items.map((t) => t.title);
+      (
+        (await (await get(`/api/projects/${p.id}/tasks/page?${q}`)).json()) as { items: Array<{ title: string }> }
+      ).items.map((t) => t.title);
 
     expect(await titles(`/api/projects/${p.id}/tasks?parent=${epic.id}`)).toEqual(['Kid1', 'Kid2']);
     expect(await titles(`/api/projects/${p.id}/tasks?parent=nope`)).toEqual([]);

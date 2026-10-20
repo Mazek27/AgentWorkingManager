@@ -32,7 +32,10 @@ export function mailChannelAdapter(
         projectName: deps.projectName(event.projectId) ?? null,
         actorName: event.actor.agentName ?? event.actor.userName ?? null,
       };
-      mail.enqueueNotification(recipient.userId, item, { immediate: IMMEDIATE_MAIL_KINDS.has(event.kind), projectId: event.projectId });
+      mail.enqueueNotification(recipient.userId, item, {
+        immediate: IMMEDIATE_MAIL_KINDS.has(event.kind),
+        projectId: event.projectId,
+      });
     },
   };
 }

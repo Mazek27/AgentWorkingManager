@@ -65,7 +65,11 @@ describe('startStaleSweeper', () => {
     const sweepRemoved = vi.fn(() => ({ agentIds: ['b'] }));
     const s1 = startStaleSweeper({ sweepStale, sweepRemoved }, { staleAfterMs: 60_000, intervalMs: 1000, onSweep });
     vi.advanceTimersByTime(1000);
-    expect(onSweep).toHaveBeenLastCalledWith({ stale: { agentIds: ['a'], taskIds: ['t1', 't2'] }, removed: { agentIds: ['b'] }, failed: false });
+    expect(onSweep).toHaveBeenLastCalledWith({
+      stale: { agentIds: ['a'], taskIds: ['t1', 't2'] },
+      removed: { agentIds: ['b'] },
+      failed: false,
+    });
     s1.stop();
     const s2 = startStaleSweeper({ sweepStale, sweepRemoved }, { staleAfterMs: 0, intervalMs: 1000, onSweep });
     vi.advanceTimersByTime(1000);
@@ -74,7 +78,10 @@ describe('startStaleSweeper', () => {
     const boom = vi.fn(() => {
       throw new Error('locked');
     });
-    const s3 = startStaleSweeper({ sweepStale: boom, sweepRemoved }, { staleAfterMs: 1, intervalMs: 1000, onSweep, onError: () => {} });
+    const s3 = startStaleSweeper(
+      { sweepStale: boom, sweepRemoved },
+      { staleAfterMs: 1, intervalMs: 1000, onSweep, onError: () => {} },
+    );
     vi.advanceTimersByTime(1000);
     expect(onSweep).toHaveBeenLastCalledWith({ stale: null, removed: { agentIds: ['b'] }, failed: true });
     s3.stop();
@@ -87,7 +94,10 @@ describe('startStaleSweeper', () => {
       throw new Error('locked');
     });
     const sweepRemoved = noRemoval();
-    const sweeper = startStaleSweeper({ sweepStale, sweepRemoved }, { staleAfterMs: 60_000, intervalMs: 1000, onError });
+    const sweeper = startStaleSweeper(
+      { sweepStale, sweepRemoved },
+      { staleAfterMs: 60_000, intervalMs: 1000, onError },
+    );
     vi.advanceTimersByTime(2000);
     expect(sweepStale).toHaveBeenCalledTimes(2);
     expect(sweepRemoved).toHaveBeenCalledTimes(2);

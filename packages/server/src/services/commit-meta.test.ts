@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
@@ -76,7 +76,11 @@ describe('commit metadata on add_links', () => {
 
   it('a subtask commit appears in the task commitMeta', () => {
     const { t } = mk();
-    svc.tasks.addLinks(t.id, { subtaskId: t.subtasks[0]!.id, commits: ['1234567'], commitMeta: [{ sha: '1234567', subject: 'sub' }] });
+    svc.tasks.addLinks(t.id, {
+      subtaskId: t.subtasks[0]!.id,
+      commits: ['1234567'],
+      commitMeta: [{ sha: '1234567', subject: 'sub' }],
+    });
     expect(svc.tasks.mustGet(t.id).commitMeta).toEqual([expect.objectContaining({ sha: '1234567', subject: 'sub' })]);
   });
 });

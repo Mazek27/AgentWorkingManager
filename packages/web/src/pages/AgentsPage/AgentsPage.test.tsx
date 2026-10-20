@@ -1,8 +1,8 @@
+import type { Agent, OverviewSummary, ProjectWithCounts, Question, Worker } from '@awm/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Agent, OverviewSummary, ProjectWithCounts, Question, Worker } from '@awm/shared';
 import { keys } from '@/api/keys';
 import { AgentsPage } from './AgentsPage';
 
@@ -69,7 +69,9 @@ const question: Question = {
 
 function seeded() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  qc.setQueryData(keys.projects(), [{ id: 'p1', name: 'AgentWorkingManager', openQuestions: 1 } as unknown as ProjectWithCounts]);
+  qc.setQueryData(keys.projects(), [
+    { id: 'p1', name: 'AgentWorkingManager', openQuestions: 1 } as unknown as ProjectWithCounts,
+  ]);
   qc.setQueryData(keys.questionsAcross('open'), [{ ...question, projectName: 'AgentWorkingManager' }]);
   qc.setQueryData(keys.agents(), [live, waiting, idle, stale]);
   qc.setQueryData(keys.overviewSummary(), {
@@ -100,13 +102,20 @@ describe('AgentsPage', () => {
     expect(html).not.toMatch(/(Live|Idle|Stale|Paused) · \d/);
     for (const label of ['>Live<', '>Idle<', '>Stale<', '>Paused<']) expect(html).toContain(label);
     expect(html).toContain('1 task lost its agent · claim it or reassign');
-    expect(html).toContain('An agent is live for 2 minutes after its last call, idle until 15 minutes, then stale and its tasks become orphaned.');
+    expect(html).toContain(
+      'An agent is live for 2 minutes after its last call, idle until 15 minutes, then stale and its tasks become orphaned.',
+    );
     // Rows: waiting first, then live, idle, stale; each links somewhere sensible.
     const rows = [...html.matchAll(/<a [^>]*>/g)]
       .map((m) => m[0])
       .filter((tag) => tag.includes('class="absolute inset-0"'))
       .map((tag) => /href="([^"]+)"/.exec(tag)?.[1]);
-    expect(rows).toEqual(['/inbox?question=q1', '/projects/p1/tasks/t1', '/projects/p1/tasks/t3', '/projects/p1/tasks/t4']);
+    expect(rows).toEqual([
+      '/inbox?question=q1',
+      '/projects/p1/tasks/t1',
+      '/projects/p1/tasks/t3',
+      '/projects/p1/tasks/t4',
+    ]);
     expect(html).toContain('Waiting on you');
     expect(html).toContain('Asked: Skip unmapped labels?');
     expect(html).toContain('3 / 5');

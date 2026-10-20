@@ -1,23 +1,24 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_S, AuthLoginInput, type AuthMe, type User } from '@awm/shared';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import { AUTH_COOKIE, AUTH_COOKIE_MAX_AGE_S, AuthLoginInput, type AuthMe, type User } from '@awm/shared';
 import type { AuthConfig } from '../auth/config.js';
 import { isLoopbackAddress } from '../net.js';
-import { currentUser, runAsUser } from '../services/request-user.js';
 import type { InvitesService } from '../services/invites.js';
+import { currentUser, runAsUser } from '../services/request-user.js';
 import { maskUser, type UsersService } from '../services/users.js';
 import { rememberBearerAgentCredential, splitBearerAgentCredential } from './agent-credentials.js';
+import { isSecureRequest } from './client-ip.js';
 import { isWebSocketUpgrade } from './csrf.js';
 import { isHealthRequest } from './routes/meta.js';
-import { isSecureRequest } from './client-ip.js';
 import { parseBody } from './validate.js';
 
 /** Path of the WebSocket endpoint (CONTRACT "WebSocket"). */
 export const WS_PATH = '/api/ws';
 
-const isWsUpgrade = (c: Context) => c.req.method === 'GET' && c.req.path === WS_PATH && isWebSocketUpgrade(c.req.header('upgrade'));
+const isWsUpgrade = (c: Context) =>
+  c.req.method === 'GET' && c.req.path === WS_PATH && isWebSocketUpgrade(c.req.header('upgrade'));
 
 /** WebSocket upgrades that failed authentication (the WS route closes them with 4401 after the handshake). */
 const deferredUnauthorized = new WeakSet<Request>();
@@ -71,7 +72,10 @@ const splitBearerTokens = new WeakMap<Request, string>();
 export function presentedCredential(c: Context): string | undefined {
   const split = splitBearerTokens.get(c.req.raw);
   if (split !== undefined) return split;
-  return bearerToken(c.req.header('authorization')) ?? (c.req.path.startsWith('/api/') ? getCookie(c, AUTH_COOKIE) : undefined);
+  return (
+    bearerToken(c.req.header('authorization')) ??
+    (c.req.path.startsWith('/api/') ? getCookie(c, AUTH_COOKIE) : undefined)
+  );
 }
 
 function unauthorized(c: Context, error = 'Unauthorized') {
@@ -92,7 +96,9 @@ const PUBLIC_INVITE_ACCEPT = /^\/api\/invites\/[^/]+\/accept$/;
  * `POST /api/invites/:token/accept`. `GET /api/invites` and `POST /api/invites` (list / create) are not public.
  */
 export function isPublicInviteRequest(method: string, path: string): boolean {
-  return (method === 'GET' && PUBLIC_INVITE_PREVIEW.test(path)) || (method === 'POST' && PUBLIC_INVITE_ACCEPT.test(path));
+  return (
+    (method === 'GET' && PUBLIC_INVITE_PREVIEW.test(path)) || (method === 'POST' && PUBLIC_INVITE_ACCEPT.test(path))
+  );
 }
 
 /**
@@ -100,7 +106,10 @@ export function isPublicInviteRequest(method: string, path: string): boolean {
  * through `authGuard` (server token, user token, loopback peer unless `requireLoopback`; else 401 + `WWW-Authenticate`).
  * The metrics token grants nothing but this one read-only route. Never log or echo it.
  */
-export function createMetricsGuard(metricsToken: string | null | undefined, authGuard: MiddlewareHandler): MiddlewareHandler {
+export function createMetricsGuard(
+  metricsToken: string | null | undefined,
+  authGuard: MiddlewareHandler,
+): MiddlewareHandler {
   const expected = metricsToken ? digest(metricsToken) : null;
   return async (c, next) => {
     const presented = bearerToken(c.req.header('authorization'));
@@ -210,7 +219,8 @@ export function authRoutes(cfg: AuthConfig, users?: UserAuthenticator, invites?:
   const app = new Hono();
   const expected = cfg.token === null ? null : digest(cfg.token);
   app.post('/', async (c) => {
-    if (expected === null && !users?.hasActiveUsers()) return c.json({ error: 'Authentication is not enabled on this server' }, 404);
+    if (expected === null && !users?.hasActiveUsers())
+      return c.json({ error: 'Authentication is not enabled on this server' }, 404);
     const { token } = await parseBody(c, AuthLoginInput);
     const value = token.trim();
     const ok = (expected !== null && tokenMatches(value, expected)) || (users?.authenticate(value) ?? null) !== null;

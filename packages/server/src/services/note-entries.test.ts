@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOTE_ENTRIES_IN_DETAIL, type ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -45,11 +45,17 @@ describe('note entries service', () => {
   it('add rejects a subtask of another task, a trashed subtask and a deleted task with NotFoundError', () => {
     const { project, task } = setup();
     const other = svc.tasks.create({ projectId: project.id, title: 'O', subtasks: ['x'] });
-    expect(() => svc.noteEntries.add(task.id, { text: 'x', subtaskId: other.subtasks[0]!.id })).toThrow(/^Subtask not found/);
+    expect(() => svc.noteEntries.add(task.id, { text: 'x', subtaskId: other.subtasks[0]!.id })).toThrow(
+      /^Subtask not found/,
+    );
     svc.subtasks.delete(task.subtasks[1]!.id);
-    expect(() => svc.noteEntries.add(task.id, { text: 'x', subtaskId: task.subtasks[1]!.id })).toThrow(/restore_task with subtaskId/);
+    expect(() => svc.noteEntries.add(task.id, { text: 'x', subtaskId: task.subtasks[1]!.id })).toThrow(
+      /restore_task with subtaskId/,
+    );
     svc.tasks.delete(other.id);
-    expect(() => svc.noteEntries.add(other.id, { text: 'x' })).toThrow(/^Task not found: .* \(deleted; restore_task to undo\)$/);
+    expect(() => svc.noteEntries.add(other.id, { text: 'x' })).toThrow(
+      /^Task not found: .* \(deleted; restore_task to undo\)$/,
+    );
     expect(() => svc.noteEntries.list('nope')).toThrow(NotFoundError);
   });
 
@@ -68,7 +74,10 @@ describe('note entries service', () => {
     const next = svc.noteEntries.list(task.id, { limit: 2, before: first.entries.at(-1)!.createdAt });
     expect(next.entries.map((e) => e.body)).toEqual(['n2', 'n1']);
     expect(next.total).toBe(5);
-    expect(svc.noteEntries.list(task.id, { subtaskId: task.subtasks[0]!.id })).toMatchObject({ total: 1, entries: [{ body: 'sub' }] });
+    expect(svc.noteEntries.list(task.id, { subtaskId: task.subtasks[0]!.id })).toMatchObject({
+      total: 1,
+      entries: [{ body: 'sub' }],
+    });
   });
 
   it('list pages by beforeId without skipping entries written in the same millisecond', () => {
@@ -122,7 +131,9 @@ describe('note entries service', () => {
     svc.tasks.release(task.id, agent.id, 'Left off at step 2.');
     const d = svc.tasks.get(task.id)!;
     expect(d.notes).toBeNull();
-    expect(d.noteEntries).toEqual([expect.objectContaining({ body: 'Left off at step 2.', agentId: agent.id, subtaskId: null })]);
+    expect(d.noteEntries).toEqual([
+      expect.objectContaining({ body: 'Left off at step 2.', agentId: agent.id, subtaskId: null }),
+    ]);
     expect(d.activity.find((a) => a.type === 'note.added')?.payload).toEqual({
       text: 'Left off at step 2.',
       subtaskId: null,

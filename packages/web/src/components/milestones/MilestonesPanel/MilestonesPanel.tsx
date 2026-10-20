@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
 import type { MilestonePageItem } from '@awm/shared';
+import { useEffect, useState } from 'react';
 import { MILESTONES_PAGE, useMilestonesPage } from '@/api/queries';
 import { EntityListSection } from '@/components/common/EntityListSection';
 import { MilestoneForm } from '@/components/milestones/MilestoneForm';

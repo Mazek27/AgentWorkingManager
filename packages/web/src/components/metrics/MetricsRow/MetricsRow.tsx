@@ -22,7 +22,13 @@ export function MetricsRow({
   children?: ReactNode;
 }) {
   return (
-    <li className={cn('flex min-w-0 items-center gap-2.5 border-b border-line py-[9px] text-[13px] last:border-b-0', dimmed && 'opacity-60', className)}>
+    <li
+      className={cn(
+        'flex min-w-0 items-center gap-2.5 border-b border-line py-[9px] text-[13px] last:border-b-0',
+        dimmed && 'opacity-60',
+        className,
+      )}
+    >
       {lead}
       {rowKey != null && <span className="shrink-0 font-mono text-[11px] text-muted">{rowKey}</span>}
       <span className="min-w-0 flex-1 truncate">{title}</span>

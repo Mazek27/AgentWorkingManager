@@ -1,6 +1,6 @@
+import { MESSAGE_TEXT_MAX } from '@awm/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { MESSAGE_TEXT_MAX } from '@awm/shared';
 import { MessageComposer } from './MessageComposer';
 
 const NOW = Date.parse('2026-10-08T12:00:00Z');

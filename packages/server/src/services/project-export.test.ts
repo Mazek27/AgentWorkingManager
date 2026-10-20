@@ -1,11 +1,11 @@
+import { type ExportEnvelope, ExportEnvelopeSchema } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ExportEnvelopeSchema, type ExportEnvelope } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { parseCsv, unguardCell } from './csv.js';
-import { EXPORT_CSV_COLUMNS, EXPORT_PAGE_SIZE, buildExportTask, exportCsvRow } from './project-export.js';
 import { createServices, type Services } from './index.js';
+import { buildExportTask, EXPORT_CSV_COLUMNS, EXPORT_PAGE_SIZE, exportCsvRow } from './project-export.js';
 
 let svc: Services;
 let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -21,7 +21,8 @@ afterEach(() => sqlite.close());
  * A CSV cell read the way the importer reads it: nanoid ids may start with `-`, which the formula guard prefixes
  * with `'`, so comparing raw cells to ids failed whenever a random id started with `-` (AWM-341).
  */
-const col = (row: string[], name: (typeof EXPORT_CSV_COLUMNS)[number]) => unguardCell(row[EXPORT_CSV_COLUMNS.indexOf(name)] ?? '');
+const col = (row: string[], name: (typeof EXPORT_CSV_COLUMNS)[number]) =>
+  unguardCell(row[EXPORT_CSV_COLUMNS.indexOf(name)] ?? '');
 
 const json = (projectId: string, opts: Parameters<Services['projectExport']['render']>[2] = {}): ExportEnvelope =>
   ExportEnvelopeSchema.parse(JSON.parse(svc.projectExport.render(projectId, 'json', opts)));
@@ -31,7 +32,13 @@ function seedBoard() {
   svc.labels.create(project.id, { name: 'bug' });
   svc.labels.create(project.id, { name: 'ui' });
   const m = svc.milestones.create(project.id, { name: 'v1', description: 'first', dueDate: '2026-12-01' });
-  const a = svc.tasks.create({ projectId: project.id, title: 'A open', labels: ['bug', 'ui'], milestoneId: m.id, estimate: 'M' });
+  const a = svc.tasks.create({
+    projectId: project.id,
+    title: 'A open',
+    labels: ['bug', 'ui'],
+    milestoneId: m.id,
+    estimate: 'M',
+  });
   const b = svc.tasks.create({ projectId: project.id, title: 'B done', status: 'done', blockedBy: [a.id] });
   const c = svc.tasks.create({ projectId: project.id, title: 'C archived', status: 'done' });
   svc.tasks.update(c.id, { archived: true });
@@ -62,7 +69,10 @@ describe('projectExport', () => {
 
   it('applies scope and the archived flag; the trash is never exported', () => {
     const { project } = seedBoard();
-    const titles = (o: Parameters<Services['projectExport']['render']>[2]) => json(project.id, o).tasks.map((t) => t.title).sort();
+    const titles = (o: Parameters<Services['projectExport']['render']>[2]) =>
+      json(project.id, o)
+        .tasks.map((t) => t.title)
+        .sort();
     expect(titles({ scope: 'open' })).toEqual(['A open']);
     expect(titles({ scope: 'done' })).toEqual(['B done', 'C archived']);
     expect(titles({ includeArchived: false })).toEqual(['A open', 'B done']);
@@ -84,7 +94,12 @@ describe('projectExport', () => {
     svc.tasks.addNote(a.id, { text: 'sub entry', subtaskId: subs[1]!.id }, { agentId: agent.id });
     svc.tasks.update(
       a.id,
-      { status: 'done', summary: { changed: 'did it', remaining: 'nothing' }, files: ['a.ts'], prs: ['https://github.com/o/r/pull/1'] },
+      {
+        status: 'done',
+        summary: { changed: 'did it', remaining: 'nothing' },
+        files: ['a.ts'],
+        prs: ['https://github.com/o/r/pull/1'],
+      },
       { agentId: agent.id },
     );
     const t = json(project.id).tasks.find((x) => x.ref === a.id)!;
@@ -100,7 +115,15 @@ describe('projectExport', () => {
     });
     expect(t.completedAt).toEqual(expect.any(String));
     expect(t.subtasks).toEqual([
-      { title: 'one', status: 'done', estimate: 'S', model: 'sonnet', notes: 'sub notes', files: ['src/x.ts'], commits: ['abcdef1'] },
+      {
+        title: 'one',
+        status: 'done',
+        estimate: 'S',
+        model: 'sonnet',
+        notes: 'sub notes',
+        files: ['src/x.ts'],
+        commits: ['abcdef1'],
+      },
       expect.objectContaining({ title: 'two', status: 'todo', estimate: null, model: null }),
     ]);
     const entries = t.noteEntries!;
@@ -150,11 +173,46 @@ describe('projectExport', () => {
     const text = svc.projectExport.render(project.id, 'json');
     const parsed = JSON.parse(text) as Record<string, unknown> & { tasks: Array<Record<string, unknown>> };
     expect(Object.keys(parsed)).toEqual([
-      'format', 'version', 'exportedAt', 'generator', 'project', 'scope', 'includeArchived', 'counts', 'labels', 'milestones', 'relations', 'tasks',
+      'format',
+      'version',
+      'exportedAt',
+      'generator',
+      'project',
+      'scope',
+      'includeArchived',
+      'counts',
+      'labels',
+      'milestones',
+      'relations',
+      'tasks',
     ]);
     expect(Object.keys(parsed.tasks[0]!)).toEqual([
-      'ref', 'key', 'title', 'description', 'status', 'priority', 'estimate', 'archived', 'labels', 'milestone', 'blockedBy', 'parentRef', 'dueDate', 'position',
-      'createdAt', 'updatedAt', 'completedAt', 'assignee', 'notes', 'noteEntries', 'comments', 'summary', 'links', 'externalRef', 'subtasks', 'criteria',
+      'ref',
+      'key',
+      'title',
+      'description',
+      'status',
+      'priority',
+      'estimate',
+      'archived',
+      'labels',
+      'milestone',
+      'blockedBy',
+      'parentRef',
+      'dueDate',
+      'position',
+      'createdAt',
+      'updatedAt',
+      'completedAt',
+      'assignee',
+      'notes',
+      'noteEntries',
+      'comments',
+      'summary',
+      'links',
+      'externalRef',
+      'subtasks',
+      'criteria',
     ]);
     const norm = (s: string) => s.replace(/"exportedAt": "[^"]+"/, '');
     expect(norm(svc.projectExport.render(project.id, 'json'))).toBe(norm(text));
@@ -211,7 +269,13 @@ describe('projectExport', () => {
     expect(col(rows.find((r) => col(r, 'ref') === a.id)!, 'criteria')).toBe('[x] first; [ ] has \\; semi; [x] third');
     expect(col(rows.find((r) => col(r, 'ref') === b.id)!, 'criteria')).toBe('');
     // old files without the key still parse
-    expect(ExportEnvelopeSchema.parse({ format: 'awm-export', version: 1, tasks: [{ ref: 'x', title: 't', status: 'todo' }] }).tasks[0]!.criteria).toBeUndefined();
+    expect(
+      ExportEnvelopeSchema.parse({
+        format: 'awm-export',
+        version: 1,
+        tasks: [{ ref: 'x', title: 't', status: 'todo' }],
+      }).tasks[0]!.criteria,
+    ).toBeUndefined();
   });
 
   it('yields several chunks that join into valid JSON, also for an empty project', () => {
@@ -288,7 +352,11 @@ describe('projectExport', () => {
     expect(plain.tasks.every((t) => !('fields' in t))).toBe(true);
 
     svc.fields.create(project.id, { name: 'Note', type: 'text', onCard: true });
-    svc.fields.create(project.id, { name: 'Severity', type: 'choice', options: [{ name: 'low', color: 'green' }, { name: 'high' }] });
+    svc.fields.create(project.id, {
+      name: 'Severity',
+      type: 'choice',
+      options: [{ name: 'low', color: 'green' }, { name: 'high' }],
+    });
     svc.fields.create(project.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui' }, { name: 'api' }] });
     svc.fields.create(project.id, { name: 'Hot', type: 'boolean' });
     svc.fields.create(project.id, { name: 'Old', type: 'number' });
@@ -304,13 +372,39 @@ describe('projectExport', () => {
     const flags = { required: false, inList: false, filterable: false };
     expect(env.customFields).toEqual([
       { name: 'Note', type: 'text', options: [], ...flags, onCard: true, archived: false },
-      { name: 'Severity', type: 'choice', options: [{ name: 'low', color: 'green' }, { name: 'high', color: expect.any(String) }], ...flags, onCard: false, archived: false },
-      { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui', color: expect.any(String) }, { name: 'api', color: expect.any(String) }], ...flags, onCard: false, archived: false },
+      {
+        name: 'Severity',
+        type: 'choice',
+        options: [
+          { name: 'low', color: 'green' },
+          { name: 'high', color: expect.any(String) },
+        ],
+        ...flags,
+        onCard: false,
+        archived: false,
+      },
+      {
+        name: 'Areas',
+        type: 'multi_choice',
+        options: [
+          { name: 'ui', color: expect.any(String) },
+          { name: 'api', color: expect.any(String) },
+        ],
+        ...flags,
+        onCard: false,
+        archived: false,
+      },
       { name: 'Hot', type: 'boolean', options: [], ...flags, onCard: false, archived: false },
       { name: 'Old', type: 'number', options: [], ...flags, onCard: false, archived: true },
     ]);
     const byTitle = (t: string) => env.tasks.find((x) => x.title === t)!;
-    expect(byTitle('A open').fields).toEqual({ Note: '=SUM(1)', Severity: 'high', Areas: ['ui', 'api'], Hot: true, Old: 3 });
+    expect(byTitle('A open').fields).toEqual({
+      Note: '=SUM(1)',
+      Severity: 'high',
+      Areas: ['ui', 'api'],
+      Hot: true,
+      Old: 3,
+    });
     expect(byTitle('B done').fields).toEqual({ Severity: 'low' });
     expect(byTitle('C archived').fields).toEqual({});
     const taskKeys = Object.keys(JSON.parse(text).tasks[0]);
@@ -319,7 +413,12 @@ describe('projectExport', () => {
 
   /** Three sprints (completed / active / planned, created out of date order) and tasks in two of them. */
   function seedSprints(projectId: string, a: { id: string }, b: { id: string }) {
-    const old = svc.sprints.create(projectId, { name: 'Sprint 1', goal: 'Old goal', startDate: '2026-01-01', endDate: '2026-01-14' });
+    const old = svc.sprints.create(projectId, {
+      name: 'Sprint 1',
+      goal: 'Old goal',
+      startDate: '2026-01-01',
+      endDate: '2026-01-14',
+    });
     const now = svc.sprints.create(projectId, { name: 'Sprint 2', startDate: '2026-02-01', endDate: '2026-02-14' });
     svc.sprints.create(projectId, { name: 'Sprint 3', goal: '=cmd', startDate: '2026-03-01', endDate: '2026-03-14' });
     svc.tasks.update(b.id, { sprintId: old.id });
@@ -386,9 +485,30 @@ describe('projectExport', () => {
 
   it('buildExportTask and exportCsvRow are pure and usable on their own', () => {
     const t = buildExportTask({
-      id: 'r1', title: 'x', description: null, status: 'todo', priority: 'p1', estimate: 45, archivedAt: null, labels: [], milestone: null,
-      blockedBy: [], position: 0, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', completedAt: null,
-      assignee: null, notes: null, noteEntries: [], comments: [], summary: null, files: [], commits: [], prs: [], externalRef: null, subtasks: [],
+      id: 'r1',
+      title: 'x',
+      description: null,
+      status: 'todo',
+      priority: 'p1',
+      estimate: 45,
+      archivedAt: null,
+      labels: [],
+      milestone: null,
+      blockedBy: [],
+      position: 0,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      completedAt: null,
+      assignee: null,
+      notes: null,
+      noteEntries: [],
+      comments: [],
+      summary: null,
+      files: [],
+      commits: [],
+      prs: [],
+      externalRef: null,
+      subtasks: [],
     });
     expect(t.ref).toBe('r1');
     expect(exportCsvRow(t)).toHaveLength(EXPORT_CSV_COLUMNS.length);
@@ -397,9 +517,30 @@ describe('projectExport', () => {
 
   it('guards id cells starting with - and the importer reads them back', () => {
     const t = buildExportTask({
-      id: '-r1', title: 'x', description: null, status: 'todo', priority: 'p2', estimate: null, archivedAt: null, labels: [], milestone: null,
-      blockedBy: ['-r0'], position: 0, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', completedAt: null,
-      assignee: null, notes: null, noteEntries: [], comments: [], summary: null, files: [], commits: [], prs: [], externalRef: null, subtasks: [],
+      id: '-r1',
+      title: 'x',
+      description: null,
+      status: 'todo',
+      priority: 'p2',
+      estimate: null,
+      archivedAt: null,
+      labels: [],
+      milestone: null,
+      blockedBy: ['-r0'],
+      position: 0,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      completedAt: null,
+      assignee: null,
+      notes: null,
+      noteEntries: [],
+      comments: [],
+      summary: null,
+      files: [],
+      commits: [],
+      prs: [],
+      externalRef: null,
+      subtasks: [],
     });
     const row = exportCsvRow(t);
     expect(row[EXPORT_CSV_COLUMNS.indexOf('ref')]).toBe("'-r1");

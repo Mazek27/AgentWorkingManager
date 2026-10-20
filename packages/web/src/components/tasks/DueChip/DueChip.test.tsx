@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { addDays } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { localToday } from '@/lib/tasks/dueDate';
 import { renderStatic } from '@/test/renderStatic';
 import { DueChip, isOverdue } from './DueChip';

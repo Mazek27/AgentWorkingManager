@@ -1,6 +1,6 @@
 import type { Agent } from '@awm/shared';
-import { Badge } from '@/components/ui/Badge';
 import { PauseIcon } from '@/components/common/BadgeIcons';
+import { Badge } from '@/components/ui/Badge';
 import { timeAgo } from '@/lib/format';
 
 /**

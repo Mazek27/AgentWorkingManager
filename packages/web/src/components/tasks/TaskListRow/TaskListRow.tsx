@@ -1,16 +1,16 @@
-import { Link } from 'react-router';
 import type { TaskRef } from '@awm/shared';
-import { useTick } from '@/hooks/useTick';
-import { agentState } from '@/lib/agents/agents';
+import { Link } from 'react-router';
 import { AgentDot } from '@/components/common/AgentDot';
 import { DragHandle } from '@/components/common/DragHandle';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { type ChipTask, TaskChips } from '@/components/tasks/TaskChips';
+import { TaskKey } from '@/components/tasks/TaskKey';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tip } from '@/components/ui/Tooltip';
-import { TaskKey } from '@/components/tasks/TaskKey';
-import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
+import { useTick } from '@/hooks/useTick';
+import { agentState } from '@/lib/agents/agents';
 import { taskHref } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
 
@@ -91,7 +91,12 @@ export function TaskListRow({
         <span className="flex shrink-0 items-center md:w-24">
           <StatusBadge status={task.status} />
         </span>
-        <span className={cn('flex shrink-0 items-center gap-1.5 text-[12px] md:w-[130px]', mutedAgent ? 'text-muted' : 'text-fg-body')}>
+        <span
+          className={cn(
+            'flex shrink-0 items-center gap-1.5 text-[12px] md:w-[130px]',
+            mutedAgent ? 'text-muted' : 'text-fg-body',
+          )}
+        >
           {agent ? (
             <>
               {!done && <AgentDot agent={agent} now={now} />}
@@ -101,7 +106,11 @@ export function TaskListRow({
             <span>Unassigned</span>
           )}
         </span>
-        <RelativeTime iso={task.updatedAt} now={now} className="shrink-0 text-[12px] text-muted md:w-[70px] md:text-right" />
+        <RelativeTime
+          iso={task.updatedAt}
+          now={now}
+          className="shrink-0 text-[12px] text-muted md:w-[70px] md:text-right"
+        />
       </Link>
     </div>
   );

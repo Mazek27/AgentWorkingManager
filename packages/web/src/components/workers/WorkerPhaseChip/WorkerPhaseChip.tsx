@@ -2,11 +2,17 @@ import { WORKER_DEFAULTS, type WorkerPhase } from '@awm/shared';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import type { BadgeTone, DotTone } from '@/lib/common/tones';
-import { PHASE_LABEL, PHASE_TONE, silentMinutes, type RunClock } from '@/lib/workers/workers';
 import { cn } from '@/lib/utils';
+import { PHASE_LABEL, PHASE_TONE, type RunClock, silentMinutes } from '@/lib/workers/workers';
 
 /** Leading dot per chip tone (State family). */
-const TONE_DOT: Partial<Record<BadgeTone, DotTone>> = { accent: 'accent', green: 'green', purple: 'purple', amber: 'amber', neutral: 'todo' };
+const TONE_DOT: Partial<Record<BadgeTone, DotTone>> = {
+  accent: 'accent',
+  green: 'green',
+  purple: 'purple',
+  amber: 'amber',
+  neutral: 'todo',
+};
 
 const NO_PULSE: ReadonlySet<WorkerPhase> = new Set(['review', 'waiting', 'paused']);
 

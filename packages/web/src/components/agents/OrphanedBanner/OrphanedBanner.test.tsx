@@ -18,7 +18,16 @@ const task = (id: string, title: string): OrphanedTask =>
   }) as unknown as OrphanedTask;
 
 const render = (tasks: OrphanedTask[], defaultOpen = false) =>
-  renderStatic(<OrphanedBanner tasks={tasks} now={NOW} pending={false} error={null} onUnassign={() => {}} defaultOpen={defaultOpen} />);
+  renderStatic(
+    <OrphanedBanner
+      tasks={tasks}
+      now={NOW}
+      pending={false}
+      error={null}
+      onUnassign={() => {}}
+      defaultOpen={defaultOpen}
+    />,
+  );
 
 describe('OrphanedBanner', () => {
   it('singular line with the orphaned chip, collapsed by default', () => {

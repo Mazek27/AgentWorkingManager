@@ -1,14 +1,14 @@
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import {
-  LABEL_COLORS,
-  MAX_LABELS_PER_PROJECT,
   type CreateLabelInput,
+  LABEL_COLORS,
   type Label,
   type LabelColor,
   type LabelWithCount,
+  MAX_LABELS_PER_PROJECT,
   type SetLabelInput,
   type UpdateLabelInput,
 } from '@awm/shared';
+import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import { labels, taskLabels, tasks } from '../db/schema.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -237,7 +237,10 @@ export function createLabelsService(
           deps.projects.mustGet(input.projectId);
           const cur = getByName(input.projectId, input.name);
           if (cur) {
-            return { label: updateIn(cur.id, input.color !== undefined ? { color: input.color } : {}, actor), created: false };
+            return {
+              label: updateIn(cur.id, input.color !== undefined ? { color: input.color } : {}, actor),
+              created: false,
+            };
           }
           const label = createIn(
             input.projectId,
@@ -282,7 +285,14 @@ export function createLabelsService(
     resolveIds(projectId: string, ids: string[]): Label[] {
       const wanted = [...new Set(ids)];
       if (wanted.length === 0) return [];
-      const found = new Map(db.select().from(labels).where(inArray(labels.id, wanted)).all().map((l) => [l.id, l]));
+      const found = new Map(
+        db
+          .select()
+          .from(labels)
+          .where(inArray(labels.id, wanted))
+          .all()
+          .map((l) => [l.id, l]),
+      );
       return wanted.map((id) => {
         const l = found.get(id);
         if (!l) throw new NotFoundError('Label', id);

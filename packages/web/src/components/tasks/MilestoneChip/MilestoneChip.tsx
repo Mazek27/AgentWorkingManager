@@ -11,7 +11,12 @@ export interface MilestoneChipProps {
 /** Meta family chip for a task's milestone: neutral tint, weight 400, no ring, leading FlagIcon. */
 export function MilestoneChip({ name, className }: MilestoneChipProps) {
   return (
-    <Badge tone="neutral" icon={<FlagIcon />} tip={`Milestone: ${name}`} className={cn('max-w-[10rem] truncate', className)}>
+    <Badge
+      tone="neutral"
+      icon={<FlagIcon />}
+      tip={`Milestone: ${name}`}
+      className={cn('max-w-[10rem] truncate', className)}
+    >
       {name}
     </Badge>
   );

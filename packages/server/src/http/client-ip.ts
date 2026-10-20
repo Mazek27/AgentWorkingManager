@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { networkInterfaces as osNetworkInterfaces } from 'node:os';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context, MiddlewareHandler } from 'hono';
-import { type Cidr, type InterfaceMap, cidrContains, isLoopbackAddress, normalizeIp, parseCidr } from '../net.js';
+import { type Cidr, cidrContains, type InterfaceMap, isLoopbackAddress, normalizeIp, parseCidr } from '../net.js';
 
 /**
  * Trusted reverse proxies and extra local peers (env `AWM_TRUST_PROXY`, `AWM_LOCAL_PEERS`; CONTRACT "Reverse proxy").
@@ -157,10 +157,14 @@ export function loadProxyConfig(env: NodeJS.ProcessEnv, sources: ProxyEnvSources
 export function proxyLogLines(cfg: ProxyConfig): { lines: string[]; warnings: string[] } {
   const lines: string[] = [];
   if (cfg.trustedLabels.length > 0) {
-    lines.push(`proxy: trusting X-Forwarded-For / X-Forwarded-Proto from ${cfg.trustedLabels.join(', ')} (AWM_TRUST_PROXY)`);
+    lines.push(
+      `proxy: trusting X-Forwarded-For / X-Forwarded-Proto from ${cfg.trustedLabels.join(', ')} (AWM_TRUST_PROXY)`,
+    );
   }
   if (cfg.localLabels.length > 0) {
-    lines.push(`proxy: clients from loopback, ${cfg.localLabels.join(', ')} count as local, like loopback (AWM_LOCAL_PEERS)`);
+    lines.push(
+      `proxy: clients from loopback, ${cfg.localLabels.join(', ')} count as local, like loopback (AWM_LOCAL_PEERS)`,
+    );
   }
   return { lines, warnings: cfg.warnings.map((w) => `WARNING ${w}`) };
 }
@@ -176,7 +180,11 @@ const lastValue = (header: string | null | undefined) => header?.split(',').pop(
  * to left, skipping trusted hops: the first untrusted one is the client; all trusted -> the left-most; a malformed
  * entry stops the walk at the last valid hop seen (or the peer); no header -> the peer.
  */
-export function resolveClientIp(peer: string | undefined, xff: string | null | undefined, trusted: Cidr[]): string | undefined {
+export function resolveClientIp(
+  peer: string | undefined,
+  xff: string | null | undefined,
+  trusted: Cidr[],
+): string | undefined {
   const p = peer === undefined ? undefined : (normalizeIp(peer) ?? peer);
   if (p === undefined || trusted.length === 0 || !matchesAny(trusted, p) || !xff) return p;
   let client = p;

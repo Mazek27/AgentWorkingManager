@@ -20,7 +20,16 @@ function seed(sqlite: Database.Database) {
   // Inserted out of creation order: numbering follows created_at, then rowid.
   addTask.run('t3', 'p1', 'Third', 'todo', '2026-01-03T00:00:00.000Z', 'x', null, null);
   addTask.run('t1', 'p1', 'First (deleted)', 'todo', '2026-01-01T00:00:00.000Z', 'x', '2026-02-01T00:00:00.000Z', null);
-  addTask.run('t2', 'p1', 'Second (archived)', 'done', '2026-01-02T00:00:00.000Z', 'x', null, '2026-02-01T00:00:00.000Z');
+  addTask.run(
+    't2',
+    'p1',
+    'Second (archived)',
+    'done',
+    '2026-01-02T00:00:00.000Z',
+    'x',
+    null,
+    '2026-02-01T00:00:00.000Z',
+  );
   addTask.run('t2b', 'p1', 'Same time, later rowid', 'todo', '2026-01-02T00:00:00.000Z', 'x', null, null);
   addTask.run('u1', 'p2', 'Other project', 'todo', '2026-01-05T00:00:00.000Z', 'x', null, null);
 }
@@ -28,12 +37,18 @@ function seed(sqlite: Database.Database) {
 const keys = (sqlite: Database.Database) =>
   sqlite.prepare('SELECT id, key, next_task_number AS next FROM projects ORDER BY id').all();
 const numbers = (sqlite: Database.Database) =>
-  Object.fromEntries((sqlite.prepare('SELECT id, number FROM tasks').all() as { id: string; number: number }[]).map((r) => [r.id, r.number]));
+  Object.fromEntries(
+    (sqlite.prepare('SELECT id, number FROM tasks').all() as { id: string; number: number }[]).map((r) => [
+      r.id,
+      r.number,
+    ]),
+  );
 
 describe(`migration ${TASK_KEYS}`, () => {
   it('adds the columns and indexes on a fresh DB', () => {
     const { sqlite } = openDb(':memory:');
-    const cols = (t: string) => (sqlite.pragma(`table_info(${t})`) as { name: string; notnull: number; dflt_value: unknown }[]);
+    const cols = (t: string) =>
+      sqlite.pragma(`table_info(${t})`) as { name: string; notnull: number; dflt_value: unknown }[];
     expect(cols('projects').find((c) => c.name === 'key')).toMatchObject({ notnull: 0 });
     expect(cols('projects').find((c) => c.name === 'next_task_number')).toMatchObject({ notnull: 1, dflt_value: '1' });
     expect(cols('tasks').find((c) => c.name === 'number')).toMatchObject({ notnull: 0 });
@@ -65,13 +80,24 @@ describe(`migration ${TASK_KEYS}`, () => {
     healTaskKeys(sqlite);
     // A purge left a gap: the counter stays ahead of the highest number in use.
     sqlite.prepare("DELETE FROM tasks WHERE id = 't3'").run();
-    sqlite.prepare("INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p4', 'AWM', '2026-03-01T00:00:00.000Z', 'x')").run();
     sqlite
-      .prepare("INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES ('t5', 'p1', 'New', 'todo', 0, '2026-03-01T00:00:00.000Z', 'x')")
+      .prepare(
+        "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p4', 'AWM', '2026-03-01T00:00:00.000Z', 'x')",
+      )
+      .run();
+    sqlite
+      .prepare(
+        "INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at) VALUES ('t5', 'p1', 'New', 'todo', 0, '2026-03-01T00:00:00.000Z', 'x')",
+      )
       .run();
     expect(healTaskKeys(sqlite)).toEqual({ projects: 1, tasks: 1 });
     expect(numbers(sqlite)).toMatchObject({ t1: 1, t2: 2, t2b: 3, t5: 5 });
-    expect(keys(sqlite)).toEqual(expect.arrayContaining([{ id: 'p1', key: 'AWM', next: 6 }, { id: 'p4', key: 'AWM3', next: 1 }]));
+    expect(keys(sqlite)).toEqual(
+      expect.arrayContaining([
+        { id: 'p1', key: 'AWM', next: 6 },
+        { id: 'p4', key: 'AWM3', next: 1 },
+      ]),
+    );
   });
 
   it('heal lifts a counter that is behind the numbers in use', () => {
@@ -92,5 +118,4 @@ describe(`migration ${TASK_KEYS}`, () => {
     // The same number in another project is fine.
     sqlite.prepare("UPDATE tasks SET number = 4 WHERE id = 'u1'").run();
   });
-
 });

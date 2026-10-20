@@ -1,31 +1,31 @@
+import type { Agent, Status } from '@awm/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Agent, Status } from '@awm/shared';
-import { useTask, type QuestionWithProject } from '@/api/queries';
-import { answeredOption, composeAnswer } from '@/lib/inbox/inbox';
-import { Eyebrow } from '@/components/ui/Eyebrow';
+import { type QuestionWithProject, useTask } from '@/api/queries';
 import { AgentDot } from '@/components/common/AgentDot';
+import { CheckIcon, QuestionIcon } from '@/components/common/BadgeIcons';
+import { Breadcrumb } from '@/components/common/Breadcrumb';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
-import { CheckIcon, QuestionIcon } from '@/components/common/BadgeIcons';
-import { Breadcrumb } from '@/components/common/Breadcrumb';
-import { Badge } from '@/components/ui/Badge';
-import { Button, buttonVariants } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
-import { Dot } from '@/components/ui/Dot';
-import { Icon } from '@/components/ui/Icon';
-import { Label } from '@/components/ui/Label';
-import { Textarea } from '@/components/ui/Textarea';
-import { Tip } from '@/components/ui/Tooltip';
-import { OptionButtons } from '@/components/inbox/OptionButtons';
 import { LatestNoteCard } from '@/components/inbox/LatestNoteCard';
+import { OptionButtons } from '@/components/inbox/OptionButtons';
 import { SubtaskProgressCard } from '@/components/inbox/SubtaskProgressCard';
 import { TaskChipsCard } from '@/components/inbox/TaskChipsCard';
 import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
+import { Badge } from '@/components/ui/Badge';
+import { Button, buttonVariants } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Dot } from '@/components/ui/Dot';
+import { Eyebrow } from '@/components/ui/Eyebrow';
+import { Icon } from '@/components/ui/Icon';
+import { Label } from '@/components/ui/Label';
+import { Textarea } from '@/components/ui/Textarea';
+import { Tip } from '@/components/ui/Tooltip';
 import { agentState } from '@/lib/agents/agents';
 import { QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
+import { answeredOption, composeAnswer } from '@/lib/inbox/inbox';
 import { taskPath } from '@/lib/nav/hrefs';
 import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from '@/lib/questions/kind';
 
@@ -65,7 +65,9 @@ export function QuestionDetail({
   const taskHref = taskPath(question.projectId, question.taskId, { focusQuestion: true });
   const askerState = asker ? agentState(asker, now) : null;
   const askerName = asker?.name ?? question.askedByName ?? 'An agent';
-  const subtaskTitle = question.subtaskId ? task.data?.subtasks.find((s) => s.id === question.subtaskId)?.title : undefined;
+  const subtaskTitle = question.subtaskId
+    ? task.data?.subtasks.find((s) => s.id === question.subtaskId)?.title
+    : undefined;
   const text = composeAnswer(option, note);
   const kind = questionKind(question);
   const kindChip = kind && <Badge tone={QUESTION_KIND_TONES[kind]}>{QUESTION_KIND_LABELS[kind]}</Badge>;
@@ -75,7 +77,10 @@ export function QuestionDetail({
   };
 
   return (
-    <section aria-label="Selected question" className="flex min-w-0 flex-[2_1_520px] flex-col gap-5 px-5 py-6 md:px-8 md:py-7">
+    <section
+      aria-label="Selected question"
+      className="flex min-w-0 flex-[2_1_520px] flex-col gap-5 px-5 py-6 md:px-8 md:py-7"
+    >
       <div className="flex items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
           <Breadcrumb
@@ -88,7 +93,11 @@ export function QuestionDetail({
           {status && <StatusBadge status={status} />}
         </div>
         <Tip content="Open task">
-          <Link to={taskHref} aria-label="Open task" className={buttonVariants({ size: 'sm', className: 'shrink-0 px-[7px] text-muted hover:text-fg' })}>
+          <Link
+            to={taskHref}
+            aria-label="Open task"
+            className={buttonVariants({ size: 'sm', className: 'shrink-0 px-[7px] text-muted hover:text-fg' })}
+          >
             <Icon name="external" className="size-3.5" />
           </Link>
         </Tip>
@@ -130,18 +139,26 @@ export function QuestionDetail({
         <div className="flex items-center gap-2 text-[13px] text-muted">
           {asker ? <AgentDot agent={asker} now={now} emphasis /> : <Dot tone="neutral" />}
           <span>
-            <strong className="font-semibold text-fg">{askerName}</strong> asked <RelativeTime iso={question.createdAt} now={now} />
+            <strong className="font-semibold text-fg">{askerName}</strong> asked{' '}
+            <RelativeTime iso={question.createdAt} now={now} />
             {readOnly ? '' : ' and is waiting'}
           </span>
         </div>
-        <h2 className="max-w-[640px] whitespace-pre-wrap break-words text-[22px] font-semibold leading-[1.3]">{question.question}</h2>
+        <h2 className="max-w-[640px] whitespace-pre-wrap break-words text-[22px] font-semibold leading-[1.3]">
+          {question.question}
+        </h2>
         {subtaskTitle && <p className="max-w-[640px] text-fg-body">On subtask “{subtaskTitle}”.</p>}
       </div>
 
       {readOnly ? (
         <div className="flex max-w-[640px] flex-col gap-2">
           {options.length > 0 && (
-            <OptionButtons options={options} selected={answeredOption(options, question.answer)} onSelect={() => {}} readOnly />
+            <OptionButtons
+              options={options}
+              selected={answeredOption(options, question.answer)}
+              onSelect={() => {}}
+              readOnly
+            />
           )}
           <Card className="flex flex-col gap-2 px-4 py-3.5">
             <Eyebrow as="div">
@@ -174,7 +191,13 @@ export function QuestionDetail({
           />
           <MutationError error={answer.error} conflict={QUESTION_CONFLICT_TEXT} />
           <div className="flex flex-wrap items-center gap-2.5">
-            <Tip content={askerState && askerState !== 'live' ? 'The agent is offline; it sees the answer on its next call.' : 'The agent resumes as soon as you answer.'}>
+            <Tip
+              content={
+                askerState && askerState !== 'live'
+                  ? 'The agent is offline; it sees the answer on its next call.'
+                  : 'The agent resumes as soon as you answer.'
+              }
+            >
               <span className="inline-flex">
                 <Button type="submit" variant="primary" size="sm" disabled={busy || !text}>
                   {answer.isPending ? 'Sending...' : 'Send'}

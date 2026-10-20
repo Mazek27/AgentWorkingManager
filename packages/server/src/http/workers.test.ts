@@ -1,6 +1,6 @@
+import type { RegisterWorkerResult, Worker, WorkerRun } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { RegisterWorkerResult, Worker, WorkerRun } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -15,7 +15,13 @@ beforeEach(() => {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus);
-  app = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  app = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   close = () => sqlite.close();
 });
 
@@ -33,7 +39,13 @@ const req = (path: string, method: string, body?: unknown, agentId?: string) =>
   });
 
 const register = async (body: Record<string, unknown> = {}): Promise<RegisterWorkerResult> => {
-  const res = await req('/api/workers/register', 'POST', { project: 'demo', host: 'box', slot: 1, version: '1.0.0', ...body });
+  const res = await req('/api/workers/register', 'POST', {
+    project: 'demo',
+    host: 'box',
+    slot: 1,
+    version: '1.0.0',
+    ...body,
+  });
   expect(res.status).toBe(200);
   return (await res.json()) as RegisterWorkerResult;
 };
@@ -56,9 +68,17 @@ describe('REST /api/workers', () => {
   it('POST /register: 200 result, 400 invalid body, 404 unknown label', async () => {
     const w = await register({ config: { model: 'opus' } });
     expect(w).toMatchObject({ agentName: 'worker-box-1', reviewRequired: false, labelId: null });
-    expect((await req('/api/workers/register', 'POST', { project: 'demo', host: 'box', slot: 0, version: '1' })).status).toBe(400);
+    expect(
+      (await req('/api/workers/register', 'POST', { project: 'demo', host: 'box', slot: 0, version: '1' })).status,
+    ).toBe(400);
     expect((await req('/api/workers/register', 'POST', { project: 'demo', host: 'box', slot: 1 })).status).toBe(400);
-    const unknown = await req('/api/workers/register', 'POST', { project: 'demo', host: 'box', slot: 1, version: '1', label: 'nope' });
+    const unknown = await req('/api/workers/register', 'POST', {
+      project: 'demo',
+      host: 'box',
+      slot: 1,
+      version: '1',
+      label: 'nope',
+    });
     expect(unknown.status).toBe(404);
     expect(((await unknown.json()) as { error: string }).error).toMatch(/Label not found: nope/);
     services.labels.create(w.projectId, { name: 'ready-for-agent' });
@@ -74,7 +94,9 @@ describe('REST /api/workers', () => {
     expect((await req(`/api/workers/${a.agentId}/stopped`, 'POST', { reason: 'SIGTERM' }, a.agentId)).status).toBe(204);
     const running = (await (await req('/api/workers', 'GET')).json()) as Worker[];
     expect(running.map((w) => w.agent.id)).toEqual([b.agentId]);
-    const all = (await (await req(`/api/workers?includeStopped=true&projectId=${a.projectId}`, 'GET')).json()) as Worker[];
+    const all = (await (
+      await req(`/api/workers?includeStopped=true&projectId=${a.projectId}`, 'GET')
+    ).json()) as Worker[];
     expect(all.map((w) => [w.slot, w.stoppedAt !== null])).toEqual([
       [1, true],
       [2, false],
@@ -113,7 +135,9 @@ describe('REST /api/workers', () => {
 describe('REST /api/worker-runs and /api/tasks/:id/worker-runs', () => {
   it('PATCH /:id: 200, 400 empty / invalid, 404 unknown, 409 wrong agent or finished run', async () => {
     const { agentId, task } = await setup();
-    const run = (await (await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)).json()) as WorkerRun;
+    const run = (await (
+      await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)
+    ).json()) as WorkerRun;
     const url = `/api/worker-runs/${run.id}`;
     expect((await req(url, 'PATCH', {}, agentId)).status).toBe(400);
     expect((await req(url, 'PATCH', { phase: 'coding' }, agentId)).status).toBe(400);
@@ -129,7 +153,9 @@ describe('REST /api/worker-runs and /api/tasks/:id/worker-runs', () => {
 
   it('PATCH exitCode: 409 without an outcome, stored with one; GET /api/workers lists it in recentRuns with taskKey', async () => {
     const { agentId, task } = await setup();
-    const run = (await (await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)).json()) as WorkerRun;
+    const run = (await (
+      await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)
+    ).json()) as WorkerRun;
     const url = `/api/worker-runs/${run.id}`;
     expect((await req(url, 'PATCH', { exitCode: 0 }, agentId)).status).toBe(409);
     expect((await req(url, 'PATCH', { outcome: 'failed', exitCode: 'x' }, agentId)).status).toBe(400);
@@ -144,10 +170,14 @@ describe('REST /api/worker-runs and /api/tasks/:id/worker-runs', () => {
 
   it('GET /api/tasks/:id/worker-runs: newest first; 404 unknown task', async () => {
     const { agentId, task } = await setup();
-    const first = (await (await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)).json()) as WorkerRun;
+    const first = (await (
+      await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)
+    ).json()) as WorkerRun;
     await req(`/api/worker-runs/${first.id}`, 'PATCH', { outcome: 'timeout' }, agentId);
     await new Promise((r) => setTimeout(r, 5));
-    const second = (await (await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)).json()) as WorkerRun;
+    const second = (await (
+      await req(`/api/workers/${agentId}/runs`, 'POST', { taskId: task.id }, agentId)
+    ).json()) as WorkerRun;
     expect(second.attempt).toBe(2);
     const res = await req(`/api/tasks/${task.id}/worker-runs`, 'GET');
     expect(res.status).toBe(200);

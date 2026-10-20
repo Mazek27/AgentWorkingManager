@@ -47,15 +47,18 @@ export function filterMentionables(list: readonly Mentionable[], query: string, 
   }
   ranked.sort(
     (a, b) =>
-      a.rank - b.rank ||
-      (a.m.kind === b.m.kind ? 0 : a.m.kind === 'user' ? -1 : 1) ||
-      a.m.name.localeCompare(b.m.name),
+      a.rank - b.rank || (a.m.kind === b.m.kind ? 0 : a.m.kind === 'user' ? -1 : 1) || a.m.name.localeCompare(b.m.name),
   );
   return ranked.slice(0, max).map((r) => r.m);
 }
 
 /** Replaces `text[start, caret)` (the `@query`) with `@name ` and returns the new text and the caret after it. */
-export function insertMention(text: string, start: number, caret: number, name: string): { text: string; caret: number } {
+export function insertMention(
+  text: string,
+  start: number,
+  caret: number,
+  name: string,
+): { text: string; caret: number } {
   const inserted = `@${name} `;
   return { text: text.slice(0, start) + inserted + text.slice(caret), caret: start + inserted.length };
 }

@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { effectiveGithubRepo, type Project } from '@awm/shared';
-import { githubUnavailableReason } from '@/lib/links/github';
+import { useState } from 'react';
 import { Loading } from '@/components/common/Loading';
 import { RepoForm } from '@/components/github/RepoForm';
 import { useFreshGithubStatus } from '@/components/github/useFreshGithubStatus';
+import { githubUnavailableReason } from '@/lib/links/github';
 import { IssuePicker } from './IssuePicker';
 
 /** The import dialog's body: the unavailable reason, the repository editor (no repository yet / "Change"), the picker. */
@@ -20,7 +20,9 @@ export function ImportBody({ project }: { project: Project }) {
       {!repo || editingRepo ? (
         <RepoForm project={project} onDone={repo ? () => setEditingRepo(false) : undefined} />
       ) : (
-        !unavailable && <IssuePicker key={repo} project={project} repo={repo} onChangeRepo={() => setEditingRepo(true)} />
+        !unavailable && (
+          <IssuePicker key={repo} project={project} repo={repo} onChangeRepo={() => setEditingRepo(true)} />
+        )
       )}
     </div>
   );

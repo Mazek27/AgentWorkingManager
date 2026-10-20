@@ -1,9 +1,15 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { describe, expect, it } from 'vitest';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { renderStatic } from '@/test/renderStatic';
 import { LinksSection } from './LinksSection';
 
-const task = { id: 't1', projectId: 'p1', files: ['src/a.ts'], commits: ['abcdef1234567'], prs: [] } as unknown as TaskDetail;
+const task = {
+  id: 't1',
+  projectId: 'p1',
+  files: ['src/a.ts'],
+  commits: ['abcdef1234567'],
+  prs: [],
+} as unknown as TaskDetail;
 
 describe('LinksSection', () => {
   it('lists only the files, headed "Files" without a count, with unlink buttons and a collapsed Add', () => {

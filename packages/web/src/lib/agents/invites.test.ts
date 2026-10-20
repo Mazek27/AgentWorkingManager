@@ -9,10 +9,14 @@ describe('inviteCaption', () => {
     expect(inviteCaption({ ...base, status: 'pending' }, now)).toBe('expires in 6 days');
   });
   it('accepted: from usedAt', () => {
-    expect(inviteCaption({ ...base, status: 'accepted', usedAt: '2026-10-06T00:00:00.000Z' }, now)).toBe('accepted 4d ago');
+    expect(inviteCaption({ ...base, status: 'accepted', usedAt: '2026-10-06T00:00:00.000Z' }, now)).toBe(
+      'accepted 4d ago',
+    );
   });
   it('expired: from expiresAt', () => {
-    expect(inviteCaption({ ...base, status: 'expired', expiresAt: '2026-10-08T00:00:00.000Z' }, now)).toBe('expired 2d ago');
+    expect(inviteCaption({ ...base, status: 'expired', expiresAt: '2026-10-08T00:00:00.000Z' }, now)).toBe(
+      'expired 2d ago',
+    );
   });
   it('revoked: created ago', () => {
     expect(inviteCaption({ ...base, status: 'revoked' }, now)).toBe('created 9d ago');

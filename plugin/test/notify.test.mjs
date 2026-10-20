@@ -65,13 +65,21 @@ describe('toastCommand', () => {
   it('win32: powershell -EncodedCommand with a fixed script; the text only in env vars', () => {
     const cmd = toastCommand('win32', title, body);
     expect(cmd.command).toBe('powershell.exe');
-    expect(cmd.args.slice(0, 5)).toEqual(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand']);
+    expect(cmd.args.slice(0, 5)).toEqual([
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-EncodedCommand',
+    ]);
     expect(cmd.args).toHaveLength(6);
     const script = Buffer.from(cmd.args[5], 'base64').toString('utf16le');
     expect(script).toContain('CreateTextNode($env:AWM_TOAST_TITLE)');
     expect(script).toContain('CreateTextNode($env:AWM_TOAST_BODY)');
     expect(script).toContain('ToastText02');
-    expect(script).toContain("CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe')");
+    expect(script).toContain(
+      "CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe')",
+    );
     expect(script).not.toContain('rm -rf');
     expect(script).not.toContain('zażółć');
     expect(cmd.env).toEqual({ AWM_TOAST_TITLE: title, AWM_TOAST_BODY: body });
@@ -83,7 +91,10 @@ describe('toastCommand', () => {
     const cmd = toastCommand('darwin', title, body);
     expect(cmd).toEqual({
       command: 'osascript',
-      args: ['-e', 'display notification (system attribute "AWM_TOAST_BODY") with title (system attribute "AWM_TOAST_TITLE")'],
+      args: [
+        '-e',
+        'display notification (system attribute "AWM_TOAST_BODY") with title (system attribute "AWM_TOAST_TITLE")',
+      ],
       env: { AWM_TOAST_TITLE: title, AWM_TOAST_BODY: body },
     });
   });
@@ -207,7 +218,16 @@ beforeEach(() => {
 function runNotify(args, env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SCRIPT, ...args], {
-      env: { ...process.env, AWM_URL: fakeUrl, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '', AWM_NOTIFY: '', AWM_TOAST_LOG: join(dir, 'cli.log'), ...env },
+      env: {
+        ...process.env,
+        AWM_URL: fakeUrl,
+        AWM_HOME: dir,
+        AWM_TOKEN: '',
+        AWM_AGENT_ID: '',
+        AWM_NOTIFY: '',
+        AWM_TOAST_LOG: join(dir, 'cli.log'),
+        ...env,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -248,7 +268,9 @@ describe('awm-notify.mjs', () => {
       const r = await runNotify(args);
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.stdout).toBe('');
-      expect(r.stderr).toContain('usage: node awm-notify.mjs (--task <id> --question <id> | --title <text> --message <text>) [--awm-url <url>]');
+      expect(r.stderr).toContain(
+        'usage: node awm-notify.mjs (--task <id> --question <id> | --title <text> --message <text>) [--awm-url <url>]',
+      );
     }
     expect(requests).toHaveLength(0);
   });
@@ -258,10 +280,20 @@ describe('awm-notify.mjs --task/--question', () => {
   // A question text that would run commands if it ever reached a shell command line.
   const nasty = 'Should I run `git push --force` or $(rm -rf x) and $HOME?';
   const taskWith = (questions) => ({ id: 't1', title: 'T', status: 'in_progress', questions });
-  const question = (over = {}) => ({ id: 'q1', taskId: 't1', question: nasty, options: ['a', 'b', 'c'], status: 'open', ...over });
+  const question = (over = {}) => ({
+    id: 'q1',
+    taskId: 't1',
+    question: nasty,
+    options: ['a', 'b', 'c'],
+    status: 'open',
+    ...over,
+  });
 
   it('reads the question from the board and toasts it with its options', async () => {
-    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, taskWith([question({ id: 'q0', question: 'other' }), question()])];
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [
+      200,
+      taskWith([question({ id: 'q0', question: 'other' }), question()]),
+    ];
     const r = await runNotify(['--task', 't1', '--question', 'q1']);
     expect(r.code).toBe(0);
     expect(r.stdout).toBe('{"shown":true}\n');
@@ -315,7 +347,13 @@ describe('awm-ask skill', () => {
   it('has the frontmatter, LF endings and the trigger phrases', () => {
     expect(text).toMatch(/^---\nname: awm-ask\ndescription: This skill should be used when .+\n---\n/);
     expect(text).not.toContain('\r');
-    for (const phrase of ['awm ask', 'ask the human and wait', 'wait for my answer', "I'll answer on the board", 'ask me on the AWM board']) {
+    for (const phrase of [
+      'awm ask',
+      'ask the human and wait',
+      'wait for my answer',
+      "I'll answer on the board",
+      'ask me on the AWM board',
+    ]) {
       expect(text).toContain(`"${phrase}"`);
     }
   });

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Project, ReviewSettings } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { BoardReviewSection } from './BoardReviewSection';
@@ -28,7 +28,8 @@ const settings = (over: Partial<ReviewSettings> = {}): ReviewSettings => ({
   ...over,
 });
 
-const render = (s: ReviewSettings) => renderStatic(<BoardReviewSection project={project} />, { data: [[keys.reviewSettings('p1'), s]] });
+const render = (s: ReviewSettings) =>
+  renderStatic(<BoardReviewSection project={project} />, { data: [[keys.reviewSettings('p1'), s]] });
 
 describe('BoardReviewSection', () => {
   it('is the #board-review section; defaults have no Reset button', () => {
@@ -53,9 +54,19 @@ describe('BoardReviewSection', () => {
           project: { id: 'p1', name: 'demo' },
           generatedAt: '2026-10-12T08:00:00.000Z',
           settings: { staleDays: 3, questionDays: 2, minSteps: 2, duplicateThreshold: 0.8 },
-          counts: { stale_in_progress: 1, thin_todo: 0, duplicate_title: 0, orphaned: 0, old_question: 0, overdue_milestone: 0 },
+          counts: {
+            stale_in_progress: 1,
+            thin_todo: 0,
+            duplicate_title: 0,
+            orphaned: 0,
+            old_question: 0,
+            overdue_milestone: 0,
+          },
           total: 1,
-          findings: { total: 1, items: [{ kind: 'stale_in_progress', taskId: 't1', title: 'Old task', detail: 'No activity for 5 days' }] },
+          findings: {
+            total: 1,
+            items: [{ kind: 'stale_in_progress', taskId: 't1', title: 'Old task', detail: 'No activity for 5 days' }],
+          },
         },
       }),
     );

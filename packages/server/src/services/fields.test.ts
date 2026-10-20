@@ -1,5 +1,5 @@
+import { type CustomField, MAX_FIELDS_PER_PROJECT, type ServerEvent } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_FIELDS_PER_PROJECT, type CustomField, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -39,7 +39,9 @@ const choice = (name: string, ...opts: string[]) => ({
 /** Raw value row (the task value service lands in a later step). */
 const setValue = (taskId: string, fieldId: string, v: { text?: string; json?: string[] }) =>
   sqlite
-    .prepare('INSERT INTO task_field_values (task_id, field_id, value_text, value_json, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .prepare(
+      'INSERT INTO task_field_values (task_id, field_id, value_text, value_json, updated_at) VALUES (?, ?, ?, ?, ?)',
+    )
     .run(taskId, fieldId, v.text ?? null, v.json ? JSON.stringify(v.json) : null, '2026-01-01T00:00:00.000Z');
 const valueRows = (fieldId: string) =>
   sqlite
@@ -50,9 +52,20 @@ describe('fields service', () => {
   it('create: defaults, option ids and colours, position, activity and event', () => {
     const { project, actor } = setup();
     const a = svc.fields.create(project.id, { name: 'Notes', type: 'text' }, actor);
-    const b = svc.fields.create(project.id, { ...choice('Severity', 'low', 'high'), onCard: true, required: true }, actor);
+    const b = svc.fields.create(
+      project.id,
+      { ...choice('Severity', 'low', 'high'), onCard: true, required: true },
+      actor,
+    );
     expect([a.position, b.position]).toEqual([1, 2]);
-    expect(a).toMatchObject({ options: [], onCard: false, inList: false, filterable: false, required: false, archivedAt: null });
+    expect(a).toMatchObject({
+      options: [],
+      onCard: false,
+      inList: false,
+      filterable: false,
+      required: false,
+      archivedAt: null,
+    });
     expect(b.options.map((o) => o.name)).toEqual(['low', 'high']);
     expect(new Set(b.options.map((o) => o.id)).size).toBe(2);
     expect(new Set(b.options.map((o) => o.color)).size).toBe(2);
@@ -60,7 +73,11 @@ describe('fields service', () => {
     expect(types().filter((t) => t === 'field.changed')).toHaveLength(2);
     const act = fieldActivity(project.id);
     expect(act.map((x) => x[0])).toEqual(['field.created', 'field.created']);
-    expect(act.find((x) => (x[1] as { name: string }).name === 'Severity')![1]).toEqual({ fieldId: b.id, name: 'Severity', type: 'choice' });
+    expect(act.find((x) => (x[1] as { name: string }).name === 'Severity')![1]).toEqual({
+      fieldId: b.id,
+      name: 'Severity',
+      type: 'choice',
+    });
   });
 
   it('create: duplicate name (any case) and the cap are conflicts', () => {
@@ -89,7 +106,10 @@ describe('fields service', () => {
     expect(fieldActivity(project.id)).toHaveLength(before);
     const u = svc.fields.update(f.id, { name: 'Zone', inList: true }, actor);
     expect(u).toMatchObject({ name: 'Zone', inList: true });
-    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { fieldId: f.id, name: 'Zone', changed: ['name', 'inList'] }]);
+    expect(fieldActivity(project.id)[0]).toEqual([
+      'field.updated',
+      { fieldId: f.id, name: 'Zone', changed: ['name', 'inList'] },
+    ]);
     expect(types()).toContain('field.changed');
     expect(types()).not.toContain('task.changed');
     svc.fields.create(project.id, { name: 'Other', type: 'text' });
@@ -99,7 +119,11 @@ describe('fields service', () => {
   it('update: options keep / rename / add; removal clears values and reports detachedTasks', () => {
     const { project, actor } = setup();
     const single = svc.fields.create(project.id, choice('Sev', 'low', 'mid', 'high'), actor);
-    const multi = svc.fields.create(project.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'a' }, { name: 'b' }] }, actor);
+    const multi = svc.fields.create(
+      project.id,
+      { name: 'Areas', type: 'multi_choice', options: [{ name: 'a' }, { name: 'b' }] },
+      actor,
+    );
     const low = single.options[0]!;
     const high = single.options[2]!;
     const a = multi.options[0]!;
@@ -122,12 +146,22 @@ describe('fields service', () => {
     expect(fieldActivity(project.id)[0]).toEqual([
       'field.updated',
       // Undo data for time travel: the replaced stored value of every task that lost one.
-      { fieldId: single.id, name: 'Sev', changed: ['options'], removedOptions: ['mid', 'high'], detachedTasks: 1, before: { values: { [t1.id]: high.id } } },
+      {
+        fieldId: single.id,
+        name: 'Sev',
+        changed: ['options'],
+        removedOptions: ['mid', 'high'],
+        detachedTasks: 1,
+        before: { values: { [t1.id]: high.id } },
+      },
     ]);
     expect(types()).toEqual(expect.arrayContaining(['field.changed', 'task.changed']));
 
     svc.fields.update(multi.id, { options: [{ id: a.id, name: 'a' }] }, actor);
-    expect(fieldActivity(project.id)[0]![1]).toMatchObject({ fieldId: multi.id, before: { values: { [t1.id]: [a.id, b.id], [t2.id]: [b.id] } } });
+    expect(fieldActivity(project.id)[0]![1]).toMatchObject({
+      fieldId: multi.id,
+      before: { values: { [t1.id]: [a.id, b.id], [t2.id]: [b.id] } },
+    });
     const rows = valueRows(multi.id);
     expect(rows).toHaveLength(2);
     for (const r of rows) expect(JSON.parse(r.value_json!)).toEqual([a.id]);
@@ -171,7 +205,10 @@ describe('fields service', () => {
     const a = svc.fields.update(f.id, { archived: true }, actor);
     expect(a.archivedAt).not.toBeNull();
     expect(types()).toEqual(expect.arrayContaining(['field.changed', 'task.changed']));
-    expect(fieldActivity(project.id)[0]).toEqual(['field.updated', { fieldId: f.id, name: 'Txt', changed: ['archived'], archived: true }]);
+    expect(fieldActivity(project.id)[0]).toEqual([
+      'field.updated',
+      { fieldId: f.id, name: 'Txt', changed: ['archived'], archived: true },
+    ]);
     expect(valueRows(f.id)).toHaveLength(1);
     expect(svc.fields.update(f.id, { archived: false }, actor).archivedAt).toBeNull();
     expect(fieldActivity(project.id)[0]![1]).toMatchObject({ archived: false });
@@ -213,7 +250,10 @@ describe('fields service', () => {
     expect(valueRows(f.id)).toEqual([]);
     expect(svc.fields.get(g.id)!.position).toBe(1);
     expect(types()).toEqual(expect.arrayContaining(['field.changed', 'task.changed']));
-    expect(fieldActivity(project.id)[0]).toEqual(['field.deleted', { fieldId: f.id, name: 'Txt', type: 'text', valueCount: 1 }]);
+    expect(fieldActivity(project.id)[0]).toEqual([
+      'field.deleted',
+      { fieldId: f.id, name: 'Txt', type: 'text', valueCount: 1 },
+    ]);
     expect(() => svc.fields.delete(f.id)).toThrow(NotFoundError);
   });
 
@@ -225,15 +265,22 @@ describe('fields service', () => {
     );
     expect(made.created).toBe(true);
     expect(made.field).toMatchObject({ required: true });
-    const again = svc.fields.defineByName({ projectId: project.id, name: 'sev', options: ['HIGH', 'crit'], onCard: true }, actor);
+    const again = svc.fields.defineByName(
+      { projectId: project.id, name: 'sev', options: ['HIGH', 'crit'], onCard: true },
+      actor,
+    );
     expect(again.created).toBe(false);
     expect(again.field.options.map((o) => o.name)).toEqual(['low', 'high', 'crit']);
     expect(again.field.options[0]!.id).toBe(made.field.options[0]!.id);
     expect(again.field).toMatchObject({ onCard: true, required: true });
-    expect(() => svc.fields.defineByName({ projectId: project.id, name: 'Sev', type: 'text' })).toThrow(/cannot change/);
+    expect(() => svc.fields.defineByName({ projectId: project.id, name: 'Sev', type: 'text' })).toThrow(
+      /cannot change/,
+    );
     expect(() => svc.fields.defineByName({ projectId: project.id, name: 'New' })).toThrow(/type is required/);
     expect(() => svc.fields.defineByName({ projectId: project.id, name: 'C2', type: 'choice' })).toThrow(ConflictError);
-    expect(() => svc.fields.defineByName({ projectId: project.id, name: 'T2', type: 'text', options: ['x'] })).toThrow(ConflictError);
+    expect(() => svc.fields.defineByName({ projectId: project.id, name: 'T2', type: 'text', options: ['x'] })).toThrow(
+      ConflictError,
+    );
     const archived = svc.fields.defineByName({ projectId: project.id, name: 'Sev', archived: true });
     expect(archived.field.archivedAt).not.toBeNull();
   });
@@ -241,13 +288,18 @@ describe('fields service', () => {
   it('filterClausesByName: names and option names to clauses, with type errors', () => {
     const { project, actor } = setup();
     const area = svc.fields.create(project.id, choice('Area', 'web', 'api'), actor);
-    const tags = svc.fields.create(project.id, { name: 'Tags', type: 'multi_choice', options: [{ name: 'a' }, { name: 'b' }] }, actor);
+    const tags = svc.fields.create(
+      project.id,
+      { name: 'Tags', type: 'multi_choice', options: [{ name: 'a' }, { name: 'b' }] },
+      actor,
+    );
     const done = svc.fields.create(project.id, { name: 'Done', type: 'boolean' }, actor);
     const pts = svc.fields.create(project.id, { name: 'Points', type: 'number' }, actor);
     const due = svc.fields.create(project.id, { name: 'Due', type: 'date' }, actor);
     const note = svc.fields.create(project.id, { name: 'Note', type: 'text' }, actor);
     const ids = (f: CustomField) => f.options.map((o) => o.id);
-    const by = (m: Parameters<typeof svc.fields.filterClausesByName>[1]) => svc.fields.filterClausesByName(project.id, m);
+    const by = (m: Parameters<typeof svc.fields.filterClausesByName>[1]) =>
+      svc.fields.filterClausesByName(project.id, m);
     expect(by({ area: ['WEB', 'api'], TAGS: 'B', done: 'False', Points: 3, due: '2026-01-01', Note: 'ANY' })).toEqual([
       { fieldId: area.id, op: 'in', values: ids(area) },
       { fieldId: tags.id, op: 'in', values: [ids(tags)[1]] },

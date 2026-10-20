@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import { AGENT_CLEANUP_IDLE_MAX, AGENT_CLEANUP_IDLE_MIN, type AgentCleanup, type Project } from '@awm/shared';
+import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { useUpdateProject } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
@@ -28,7 +28,8 @@ export function AgentCleanupSection({ project }: { project: Project }) {
   const [saved, setSaved] = useState(false);
 
   const parsed = parseIdleMinutes(minutes);
-  const problem = parsed === null ? `Enter a whole number of minutes (${AGENT_CLEANUP_IDLE_MIN}-${AGENT_CLEANUP_IDLE_MAX}).` : null;
+  const problem =
+    parsed === null ? `Enter a whole number of minutes (${AGENT_CLEANUP_IDLE_MIN}-${AGENT_CLEANUP_IDLE_MAX}).` : null;
   const patch: Partial<AgentCleanup> = {};
   if (enabled !== current.enabled) patch.enabled = enabled;
   if (parsed !== null && parsed !== current.idleMinutes) patch.idleMinutes = parsed;

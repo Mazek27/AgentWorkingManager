@@ -74,7 +74,9 @@ export function createEmbeddingsClient(
       const name = (err as { name?: string })?.name;
       const timedOut = name === 'TimeoutError' || name === 'AbortError';
       throw new EmbedError(
-        timedOut ? `embeddings request timed out after ${cfg.timeoutMs} ms` : `embeddings request failed: ${(err as Error)?.message ?? err}`,
+        timedOut
+          ? `embeddings request timed out after ${cfg.timeoutMs} ms`
+          : `embeddings request failed: ${(err as Error)?.message ?? err}`,
         true,
       );
     }

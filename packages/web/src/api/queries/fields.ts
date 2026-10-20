@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateFieldInput, CustomField, CustomFieldWithCount, UpdateFieldInput } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { invalidateForEvent } from '@/api/invalidate';
 import { keys } from '@/api/keys';
@@ -21,7 +21,10 @@ export function useCreateField(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateFieldInput) =>
-      apiFetch<CustomField>('/api/projects/' + encodeURIComponent(projectId) + '/fields', { method: 'POST', ...jsonBody(input) }),
+      apiFetch<CustomField>('/api/projects/' + encodeURIComponent(projectId) + '/fields', {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
     onSettled: () => {
       invalidateFields(qc, projectId);
       invalidateForEvent(qc, { type: 'task.changed', projectId });

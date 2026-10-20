@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Mounts `children` (and so their queries) only once the placeholder is near the viewport, or at once when `force` is

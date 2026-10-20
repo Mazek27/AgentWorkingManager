@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ListReservationsResult, ReleaseReservationResult } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 
@@ -9,7 +9,9 @@ export function useCounters(projectId: string, opts: { includeReleased?: boolean
   return useQuery({
     queryKey: [...keys.counters(projectId), includeReleased] as const,
     queryFn: () =>
-      apiFetch<ListReservationsResult>(`/api/projects/${encodeURIComponent(projectId)}/counters${includeReleased ? '?includeReleased=1' : ''}`),
+      apiFetch<ListReservationsResult>(
+        `/api/projects/${encodeURIComponent(projectId)}/counters${includeReleased ? '?includeReleased=1' : ''}`,
+      ),
   });
 }
 

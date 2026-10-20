@@ -1,11 +1,10 @@
-import { and, desc, eq, gte, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import {
   AGENT_LIVE_WINDOW_MS,
+  type Effort,
   METRICS_UI_AGENT_NAME,
+  type QuestionStatus,
   TIMELINE_MAX_ROWS,
   TIMELINE_SESSION_SEGMENTS_MAX,
-  type Effort,
-  type QuestionStatus,
   type Timeline,
   type TimelineLane,
   type TimelineMarker,
@@ -14,6 +13,7 @@ import {
   type TimelineSessionEffort,
   type TimelineWaiting,
 } from '@awm/shared';
+import { and, desc, eq, gte, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { activity, agents, questions, subtasks, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
 import type { ProjectsService } from './projects.js';
@@ -65,7 +65,8 @@ export interface TimelineOptions {
 /** Marker kind of a row, or null (CONTRACT "Session timeline"). */
 function markerKind(row: TimelineRow): TimelineMarkerKind | null {
   const to = row.payload.to;
-  if (row.type === 'task.status_changed' && !row.subtaskId) return to === 'done' || to === 'blocked' || to === 'in_review' ? to : null;
+  if (row.type === 'task.status_changed' && !row.subtaskId)
+    return to === 'done' || to === 'blocked' || to === 'in_review' ? to : null;
   if (row.type === 'subtask.status_changed') return to === 'blocked' ? 'blocked' : null;
   if (row.type === 'question.asked') return 'question';
   return null;
@@ -99,13 +100,25 @@ export function clipSegments(segments: readonly SessionSegment[], start: number,
       ...spans.slice(folded.length),
     ];
   }
-  return spans.map((s) => ({ taskId: s.taskId, start: new Date(s.start).toISOString(), end: new Date(s.end).toISOString(), eventCount: s.eventCount }));
+  return spans.map((s) => ({
+    taskId: s.taskId,
+    start: new Date(s.start).toISOString(),
+    end: new Date(s.end).toISOString(),
+    eventCount: s.eventCount,
+  }));
 }
 
 /** Sums the efforts of one session (CONTRACT "Session timeline", Effort); null for none. */
 export function sumEffort(efforts: readonly Effort[]): TimelineSessionEffort | null {
   if (efforts.length === 0) return null;
-  const out: TimelineSessionEffort = { steps: 0, seconds: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, model: null };
+  const out: TimelineSessionEffort = {
+    steps: 0,
+    seconds: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    model: null,
+  };
   const byModel = new Map<string, number>();
   for (const e of efforts) {
     out.steps++;
@@ -128,7 +141,8 @@ export function sumEffort(efforts: readonly Effort[]): TimelineSessionEffort | n
 /** Waiting span of an agent's question, clipped to the window; null when it does not overlap it. */
 function waitingSpan(q: TimelineQuestion, fromMs: number, toMs: number, now: number): TimelineWaiting | null {
   const start = Date.parse(q.createdAt);
-  const closed = q.status === 'answered' ? (q.answeredAt ?? q.updatedAt) : q.status === 'cancelled' ? q.updatedAt : null;
+  const closed =
+    q.status === 'answered' ? (q.answeredAt ?? q.updatedAt) : q.status === 'cancelled' ? q.updatedAt : null;
   const endMs = closed === null ? null : Date.parse(closed);
   if (start > toMs || (endMs !== null && endMs < fromMs)) return null;
   const clippedStart = Math.max(start, fromMs);
@@ -271,7 +285,13 @@ export function buildTimeline(
     b.lane.eventCount = clipped.reduce((n, s) => n + s.eventCount, 0);
     b.lastEnd = last?.end ?? -Infinity;
     // An actor with only sweep rows is shown like a silent agent: only when seen in the window.
-    if (clipped.length === 0 && b.lane.markers.length === 0 && b.lane.waiting!.length === 0 && !seenInWindow(actor.agentId)) continue;
+    if (
+      clipped.length === 0 &&
+      b.lane.markers.length === 0 &&
+      b.lane.waiting!.length === 0 &&
+      !seenInWindow(actor.agentId)
+    )
+      continue;
     built.push(b);
   }
   // Agents seen in the window that wrote nothing (read-only calls are not activity), or only waiting on a question.
@@ -383,7 +403,10 @@ export function createTimelineService(ctx: ServiceContext, deps: { projects: Pro
             isNotNull(questions.askedByAgentId),
             or(
               eq(questions.status, 'open'),
-              and(lte(questions.createdAt, to), gte(sql`coalesce(${questions.answeredAt}, ${questions.updatedAt})`, from)),
+              and(
+                lte(questions.createdAt, to),
+                gte(sql`coalesce(${questions.answeredAt}, ${questions.updatedAt})`, from),
+              ),
             ),
           ),
         )

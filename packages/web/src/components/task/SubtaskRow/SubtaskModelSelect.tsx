@@ -2,7 +2,10 @@ import { SUBTASK_MODELS, type SubtaskModel } from '@awm/shared';
 import { Select } from '@/components/ui/Select';
 
 const NONE = 'none';
-const OPTIONS = [{ value: NONE, label: 'None' }, ...SUBTASK_MODELS.map((m) => ({ value: m as string, label: m as string }))];
+const OPTIONS = [
+  { value: NONE, label: 'None' },
+  ...SUBTASK_MODELS.map((m) => ({ value: m as string, label: m as string })),
+];
 
 /** The model select of a subtask: None, `opus`, `sonnet`, `haiku` (None clears the model). */
 export function SubtaskModelSelect({

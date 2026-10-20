@@ -1,6 +1,6 @@
 /** `awm task link-commit`: links a git commit to the task(s) named by its message markers or branch (post-commit hook). */
 import { execFile } from 'node:child_process';
-import { type CliContext, type CommonOptions, CliError, createApi } from './client.js';
+import { type CliContext, CliError, type CommonOptions, createApi } from './client.js';
 import { parseCommitRefs } from './git-hook.js';
 
 export const LINK_COMMIT_TIMEOUT_MS = 2000;
@@ -51,17 +51,30 @@ export async function taskLinkCommit(ctx: CliContext, opts: LinkCommitOptions): 
     if (!info || !info.sha) return 0;
     const refs = parseCommitRefs(info.message, info.branch);
     if (refs.length === 0) return 0;
-    const api = createApi(ctx, { ...opts, url: opts.url || ctx.env.AWM_URL || ctx.env.AWM_MCP_URL }, LINK_COMMIT_TIMEOUT_MS);
+    const api = createApi(
+      ctx,
+      { ...opts, url: opts.url || ctx.env.AWM_URL || ctx.env.AWM_MCP_URL },
+      LINK_COMMIT_TIMEOUT_MS,
+    );
     const meta: { sha: string; subject?: string; author?: string; committedAt?: string } = { sha: info.sha };
     if (info.subject) meta.subject = info.subject.slice(0, 300);
     if (info.author) meta.author = info.author.slice(0, 200);
     if (info.committedAt) meta.committedAt = info.committedAt;
     for (const ref of refs) {
       try {
-        await api.call({ method: 'POST', path: `/api/tasks/${encodeURIComponent(ref)}/links`, body: { commits: [info.sha], commitMeta: [meta] } });
+        await api.call({
+          method: 'POST',
+          path: `/api/tasks/${encodeURIComponent(ref)}/links`,
+          body: { commits: [info.sha], commitMeta: [meta] },
+        });
         ctx.stdout(`awm: linked ${info.sha.slice(0, 7)} to ${ref}\n`);
       } catch (err) {
-        const why = err instanceof CliError && err.status === 404 ? 'task not found' : err instanceof Error ? err.message : String(err);
+        const why =
+          err instanceof CliError && err.status === 404
+            ? 'task not found'
+            : err instanceof Error
+              ? err.message
+              : String(err);
         ctx.stderr(`awm: could not link ${info.sha.slice(0, 7)} to ${ref}: ${why}\n`);
       }
     }

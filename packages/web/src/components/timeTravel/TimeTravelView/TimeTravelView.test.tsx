@@ -18,7 +18,11 @@ describe('TimeTravelView', () => {
   });
 
   it('disables Restore when the board already matches the moment', () => {
-    const board = ttBoard({ tasks: [], added: [], restore: { ...ttBoard().restore, changes: 0, tasks: 0, subtasks: 0 } });
+    const board = ttBoard({
+      tasks: [],
+      added: [],
+      restore: { ...ttBoard().restore, changes: 0, tasks: 0, subtasks: 0 },
+    });
     const html = renderStatic(<TimeTravelView projectId="p1" at={AT} onExit={() => {}} />, {
       data: [[keys.timeTravel('p1', AT), board]],
     });

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { TaskWithCounts } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { MilestoneTaskRow } from './MilestoneTaskRow';
 
@@ -36,7 +36,12 @@ const task = (over: Record<string, unknown> = {}): TaskWithCounts =>
     ...over,
   }) as unknown as TaskWithCounts;
 
-const render = (t: TaskWithCounts) => renderStatic(<ul><MilestoneTaskRow task={t} /></ul>);
+const render = (t: TaskWithCounts) =>
+  renderStatic(
+    <ul>
+      <MilestoneTaskRow task={t} />
+    </ul>,
+  );
 
 describe('MilestoneTaskRow', () => {
   it('shows key, linked title, chips and status', () => {

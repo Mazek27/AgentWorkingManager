@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Activity } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ActivityTimeline } from './ActivityTimeline';
 
@@ -41,7 +41,15 @@ describe('ActivityTimeline', () => {
 
   it('flags an outdated protocol on registration with an amber badge', () => {
     const html = renderStatic(
-      <ActivityTimeline activity={[entry({ type: 'agent.registered', taskId: null, payload: { protocolStatus: 'outdated', clientProtocol: 11 } })]} />,
+      <ActivityTimeline
+        activity={[
+          entry({
+            type: 'agent.registered',
+            taskId: null,
+            payload: { protocolStatus: 'outdated', clientProtocol: 11 },
+          }),
+        ]}
+      />,
     );
     expect(html).toContain('outdated instructions (protocol 11)');
     expect(html).toContain('bg-amber-chip');

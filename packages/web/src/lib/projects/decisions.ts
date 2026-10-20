@@ -1,5 +1,5 @@
 /** Pure helpers of the decision log UI (Notes tab "Decisions", task page "Decisions from this task"). */
-import { decisionLabel, decisionLine, type Decision, type DecisionStatus, type DecisionVoter } from '@awm/shared';
+import { type Decision, type DecisionStatus, type DecisionVoter, decisionLabel, decisionLine } from '@awm/shared';
 import type { BadgeTone } from '@/lib/common/tones';
 
 /** Status chip tone: proposals wait for the human (amber), accepted ones are binding (green). */
@@ -50,7 +50,12 @@ export const decisionRef = (d: Pick<Decision, 'number' | 'title'>): string => `$
 export function supersessionText(d: Pick<Decision, 'supersedesNumber' | 'supersededByNumber' | 'status'>): string {
   const parts: string[] = [];
   if (d.supersedesNumber !== null) {
-    const verb = d.status === 'accepted' || d.status === 'superseded' ? 'supersedes' : d.status === 'rejected' ? 'proposed to supersede' : 'would supersede';
+    const verb =
+      d.status === 'accepted' || d.status === 'superseded'
+        ? 'supersedes'
+        : d.status === 'rejected'
+          ? 'proposed to supersede'
+          : 'would supersede';
     parts.push(`${verb} ${decisionLabel(d.supersedesNumber)}`);
   }
   if (d.supersededByNumber !== null) parts.push(`superseded by ${decisionLabel(d.supersededByNumber)}`);
@@ -73,7 +78,9 @@ export function rejectText(d: Pick<Decision, 'number' | 'title'>): string {
  * The lines `register_agent` takes from the accepted decisions (`decisionLine`), newest (highest number) first:
  * the input of `shortenNotesAndDecisions`, which the notes hints use to show the shared 1,500-char budget.
  */
-export function acceptedDecisionLines(decisions: readonly Pick<Decision, 'number' | 'title' | 'decision' | 'status'>[]): string[] {
+export function acceptedDecisionLines(
+  decisions: readonly Pick<Decision, 'number' | 'title' | 'decision' | 'status'>[],
+): string[] {
   return decisions
     .filter((d) => d.status === 'accepted')
     .sort((a, b) => b.number - a.number)
@@ -87,14 +94,17 @@ export const voteChipText = (d: Pick<Decision, 'votes'>): string => `${d.votes.f
 export const voteTip = (d: Pick<Decision, 'votes'>): string => `${d.votes.for} for \u00b7 ${d.votes.against} against`;
 
 /** "vote needed": a proposal the viewer has not voted on yet. */
-export const voteNeeded = (d: Pick<Decision, 'status' | 'votes'>): boolean => d.status === 'proposed' && d.votes.mine === null;
+export const voteNeeded = (d: Pick<Decision, 'status' | 'votes'>): boolean =>
+  d.status === 'proposed' && d.votes.mine === null;
 
 /** Vote chip ring: amber when the tally leans against. */
-export const voteTone = (d: Pick<Decision, 'votes'>): 'amber' | 'neutral' => (d.votes.against > d.votes.for ? 'amber' : 'neutral');
+export const voteTone = (d: Pick<Decision, 'votes'>): 'amber' | 'neutral' =>
+  d.votes.against > d.votes.for ? 'amber' : 'neutral';
 
 /** Name of a voter in the voters popover: the agent / user name at vote time; the anonymous UI owner (`user` / `ui`) is "You". */
 export const voterLabel = (v: Pick<DecisionVoter, 'voterKind' | 'voterId' | 'voterName'>): string =>
   v.voterName ?? (v.voterKind === 'user' && v.voterId === 'ui' ? 'You' : v.voterId);
 
 /** The vote chip shows on proposals and on decided rows that have votes. */
-export const showVoteChip = (d: Pick<Decision, 'status' | 'votes'>): boolean => d.status === 'proposed' || d.votes.for + d.votes.against > 0;
+export const showVoteChip = (d: Pick<Decision, 'status' | 'votes'>): boolean =>
+  d.status === 'proposed' || d.votes.for + d.votes.against > 0;

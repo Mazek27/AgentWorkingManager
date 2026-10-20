@@ -19,7 +19,9 @@ describe('UnlinkedTasks', () => {
     for (const id of ['u1', 'u2']) {
       expect(html).toContain(`data-node-id="${id}"`);
       expect(html).toMatch(
-        new RegExp(`data-handle="${id}" role="button" tabindex="0" aria-pressed="false" aria-label="Drag, or press Enter, to make another task wait for this one"`),
+        new RegExp(
+          `data-handle="${id}" role="button" tabindex="0" aria-pressed="false" aria-label="Drag, or press Enter, to make another task wait for this one"`,
+        ),
       );
     }
     expect(html).toContain('data-tip="Drag to another task, or press Enter and pick it, to make it wait for this one"');
@@ -34,13 +36,18 @@ describe('UnlinkedTasks', () => {
   it('keyboard pick: highlights the prerequisite and offers the other rows as dependents', () => {
     const html = renderStatic(<UnlinkedTasks tasks={tasks} pickFrom="u1" />);
     expect(html).toMatch(/data-node-id="u1" class="[^"]*ring-accent/);
-    expect(html).toMatch(/data-handle="u1"[^>]*aria-pressed="true" aria-label="#u1 is picked as the prerequisite: press Enter to cancel"/);
+    expect(html).toMatch(
+      /data-handle="u1"[^>]*aria-pressed="true" aria-label="#u1 is picked as the prerequisite: press Enter to cancel"/,
+    );
     expect(html).toContain('aria-label="Second, press Enter to make it wait for #u1"');
     expect(html).not.toContain('aria-label="First, press Enter');
   });
 
   it('reads out the task keys instead of the ids when the tasks have one', () => {
-    const keyed = [graphTask('u1', { title: 'First', key: 'AWM-1' }), graphTask('u2', { title: 'Second', key: 'AWM-2' })];
+    const keyed = [
+      graphTask('u1', { title: 'First', key: 'AWM-1' }),
+      graphTask('u2', { title: 'Second', key: 'AWM-2' }),
+    ];
     const html = renderStatic(<UnlinkedTasks tasks={keyed} pickFrom="u1" pickFromKey="AWM-1" />);
     expect(html).toContain('aria-label="AWM-1 is picked as the prerequisite: press Enter to cancel"');
     expect(html).toContain('aria-label="Second, press Enter to make it wait for AWM-1"');

@@ -83,7 +83,10 @@ beforeEach(() => {
 
 function serve(gates) {
   routes['GET /api/tasks/t1'] = () => [200, { id: 't1', projectId: 'p1', subtasks: [] }];
-  routes['GET /api/projects/p1'] = () => [200, { id: 'p1', name: 'Proj', ...(gates ? { gates: { ...GATES, ...gates } } : {}) }];
+  routes['GET /api/projects/p1'] = () => [
+    200,
+    { id: 'p1', name: 'Proj', ...(gates ? { gates: { ...GATES, ...gates } } : {}) },
+  ];
   routes['POST /api/tasks/t1/gate-check'] = () => [200, { ok: true }];
 }
 
@@ -132,12 +135,18 @@ describe.skipIf(!HAS_GIT)('awm-gate.mjs', () => {
   });
 
   it('a failed build puts its output tail in outputs and skips the tests', async () => {
-    serve({ buildCommand: 'node -e "console.log(\'boom-output\');process.exit(1)"', testCommand: 'node -e "process.exit(0)"' });
+    serve({
+      buildCommand: 'node -e "console.log(\'boom-output\');process.exit(1)"',
+      testCommand: 'node -e "process.exit(0)"',
+    });
     const r = await runGate(['--task', 't1', '--cwd', repo]);
     expect(r.code).toBe(3);
     const body = posts()[0].body;
     expect(body.step).toBe('manual');
-    expect(body.results.map((x) => [x.gate, x.status])).toEqual([['build', 'fail'], ['test', 'skip']]);
+    expect(body.results.map((x) => [x.gate, x.status])).toEqual([
+      ['build', 'fail'],
+      ['test', 'skip'],
+    ]);
     expect(body.results[1].detail).toBe('build failed');
     expect(body.outputs.build).toContain('boom-output');
     expect(r.stdout).toContain('boom-output');

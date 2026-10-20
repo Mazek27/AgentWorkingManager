@@ -1,12 +1,12 @@
-import { useState } from 'react';
 import type { ProjectMetrics } from '@awm/shared';
-import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
-import { Button } from '@/components/ui/Button';
+import { useState } from 'react';
+import { ModelChip } from '@/components/common/ModelChip';
 import { SectionCard } from '@/components/common/SectionCard';
 import { MetricsRow } from '@/components/metrics/MetricsRow';
+import { Button } from '@/components/ui/Button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
+import { METRICS_TOP_TASKS, topN } from '@/lib/projects/metrics';
 import { avgTokensText, formatDuration } from '@/lib/tasks/effort';
-import { ModelChip } from '@/components/common/ModelChip';
 import { EffortTable } from './EffortTable';
 import { ModelEffortTable } from './ModelEffortTable';
 
@@ -19,19 +19,31 @@ export function StepEffortCard({ effort }: { effort: ProjectMetrics['effort'] })
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? effort.steps : topN(effort.steps, METRICS_TOP_TASKS);
   return (
-    <SectionCard title="Effort per step" headingId="metrics-effort" padding="sm" className="min-w-0 flex-[3_1_480px] gap-0 pb-1.5">
+    <SectionCard
+      title="Effort per step"
+      headingId="metrics-effort"
+      padding="sm"
+      className="min-w-0 flex-[3_1_480px] gap-0 pb-1.5"
+    >
       {effort.steps.length === 0 ? (
         <p className="text-[13px] text-muted">No measured steps in this window</p>
       ) : (
         <>
           <ul className="flex flex-col">
             {shown.map((s) => {
-              const tokens = s.avgInputTokens === null && s.avgOutputTokens === null ? null : (s.avgInputTokens ?? 0) + (s.avgOutputTokens ?? 0);
+              const tokens =
+                s.avgInputTokens === null && s.avgOutputTokens === null
+                  ? null
+                  : (s.avgInputTokens ?? 0) + (s.avgOutputTokens ?? 0);
               return (
                 <MetricsRow key={s.title} title={s.title}>
                   {typeof s.model === 'string' && <ModelChip model={s.model} className="shrink-0" />}
-                  <span className="min-w-14 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">{formatDuration(s.avgSeconds)}</span>
-                  <span className="min-w-14 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">{tokens === null ? '–' : avgTokensText(tokens)}</span>
+                  <span className="min-w-14 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">
+                    {formatDuration(s.avgSeconds)}
+                  </span>
+                  <span className="min-w-14 shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted">
+                    {tokens === null ? '–' : avgTokensText(tokens)}
+                  </span>
                 </MetricsRow>
               );
             })}
@@ -47,7 +59,12 @@ export function StepEffortCard({ effort }: { effort: ProjectMetrics['effort'] })
               <EffortTable
                 caption="Per agent"
                 nameHeader="Agent"
-                rows={effort.agents.map((a) => ({ ...a, key: a.agentId ?? 'ui', label: a.name, muted: a.agentId === null }))}
+                rows={effort.agents.map((a) => ({
+                  ...a,
+                  key: a.agentId ?? 'ui',
+                  label: a.name,
+                  muted: a.agentId === null,
+                }))}
               />
               {effort.models.length > 0 && <ModelEffortTable rows={effort.models} />}
             </CollapsibleContent>

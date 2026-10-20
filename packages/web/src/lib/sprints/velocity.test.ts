@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { SprintWithStats } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { averageVelocity, simpleVelocitySeries, truncateName, velocityGeometry, velocitySeries } from './velocity';
 
 const sprint = (n: number, est: number, done: number, extra: Partial<SprintWithStats> = {}): SprintWithStats =>
@@ -8,13 +8,27 @@ const sprint = (n: number, est: number, done: number, extra: Partial<SprintWithS
     name: `Sprint ${n}`,
     state: 'completed',
     completedAt: `2026-0${n}-01T00:00:00.000Z`,
-    completedStats: { total: 4, done: 3, open: 1, estimatedMinutes: est, doneMinutes: done, unestimated: 0, carriedOver: 1, openTasks: [], toSprintId: null },
+    completedStats: {
+      total: 4,
+      done: 3,
+      open: 1,
+      estimatedMinutes: est,
+      doneMinutes: done,
+      unestimated: 0,
+      carriedOver: 1,
+      openTasks: [],
+      toSprintId: null,
+    },
     ...extra,
   }) as unknown as SprintWithStats;
 
 describe('velocity', () => {
   it('keeps completed sprints oldest first', () => {
-    const s = velocitySeries([sprint(2, 120, 60), sprint(1, 180, 120), sprint(3, 0, 0, { state: 'active', completedStats: null })]);
+    const s = velocitySeries([
+      sprint(2, 120, 60),
+      sprint(1, 180, 120),
+      sprint(3, 0, 0, { state: 'active', completedStats: null }),
+    ]);
     expect(s.map((p) => p.name)).toEqual(['Sprint 1', 'Sprint 2']);
     expect(s[0]).toMatchObject({ plannedHours: 3, doneHours: 2, plannedCount: 4, doneCount: 3 });
   });
@@ -62,7 +76,9 @@ describe('velocity', () => {
   });
 
   it('simpleVelocitySeries: caps at 10 and works with a single sprint', () => {
-    const many = Array.from({ length: 12 }, (_, i) => sprint(1, 60, 60, { id: `x${i}`, completedAt: `2026-01-${String(i + 10)}T00:00:00Z` }));
+    const many = Array.from({ length: 12 }, (_, i) =>
+      sprint(1, 60, 60, { id: `x${i}`, completedAt: `2026-01-${String(i + 10)}T00:00:00Z` }),
+    );
     expect(simpleVelocitySeries(many)).toHaveLength(10);
     expect(simpleVelocitySeries([sprint(1, 60, 60)])).toHaveLength(1);
     expect(simpleVelocitySeries([])).toEqual([]);

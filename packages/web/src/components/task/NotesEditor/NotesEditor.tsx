@@ -46,7 +46,9 @@ export function NotesEditor({ notes, onSave, onClose, pending = false, error, id
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={editorKeyDown({ onCancel: onClose })}
       />
-      <p className="text-xs text-amber-text">Agents append notes; saving replaces the whole text (empty clears the notes).</p>
+      <p className="text-xs text-amber-text">
+        Agents append notes; saving replaces the whole text (empty clears the notes).
+      </p>
       <MutationError error={error} size="xs" />
       <div className="flex gap-2">
         <Button variant="primary" disabled={pending} onClick={save}>

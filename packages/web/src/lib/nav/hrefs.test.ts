@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { archivedTasksHref, inboxQuestionHref, milestoneTasksHref, projectHref, taskHref, taskPath, trashHref } from './hrefs';
+import {
+  archivedTasksHref,
+  inboxQuestionHref,
+  milestoneTasksHref,
+  projectHref,
+  taskHref,
+  taskPath,
+  trashHref,
+} from './hrefs';
 
 describe('hrefs', () => {
   it('builds project and task paths', () => {

@@ -3,7 +3,7 @@
 // command (same convention as the init hooks). A user's own statusLine is never replaced. All transforms are pure.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { AWM_HOOK_MARKER, type Settings, awmUrlArg } from './hooks.js';
+import { AWM_HOOK_MARKER, awmUrlArg, type Settings } from './hooks.js';
 
 /** The segment script, relative to the AWM plugin directory. */
 export const STATUSLINE_SCRIPT = 'statusline/awm-status.mjs';
@@ -53,13 +53,18 @@ export function inspectStatusLine(settings: Settings): StatusLineKind {
  * Writes `statusLine: { type: 'command', command, padding: 0 }`. A custom statusLine is never replaced
  * (`action: 'custom'`, `next` is `settings` itself). Pure and idempotent.
  */
-export function upsertAwmStatusLine(settings: Settings, command: string): { next: Settings; action: StatusLineUpsertAction } {
+export function upsertAwmStatusLine(
+  settings: Settings,
+  command: string,
+): { next: Settings; action: StatusLineUpsertAction } {
   const kind = inspectStatusLine(settings);
   if (kind === 'custom') return { next: settings, action: 'custom' };
   const next = structuredClone(settings);
   next.statusLine = { type: 'command', command, padding: 0 };
   if (kind === 'none') return { next, action: 'created' };
-  return JSON.stringify(next) === JSON.stringify(settings) ? { next: settings, action: 'unchanged' } : { next, action: 'updated' };
+  return JSON.stringify(next) === JSON.stringify(settings)
+    ? { next: settings, action: 'unchanged' }
+    : { next, action: 'updated' };
 }
 
 /** Removes the statusLine when it is an AWM one; everything else (including a custom statusLine) is kept. Pure. */

@@ -5,11 +5,11 @@ import {
   checksOfStatus,
   createGitHubClient,
   DISABLED_REASON,
+  type GitHubClientOptions,
   GitHubError,
   NOT_CONFIGURED_REASON,
   prStateOf,
   worstChecks,
-  type GitHubClientOptions,
 } from './client.js';
 
 const TOKEN = 'ghp_test_token_value_123';
@@ -51,7 +51,11 @@ const header = (init: RequestInit, name: string) => new Headers(init.headers).ge
 describe('GitHub client', () => {
   it('sends bearer + api-version headers to api.github.com and maps issues', async () => {
     const f = fakeFetch(() => jsonRes([issue(1)]));
-    const issues = await client({ fetch: f.fetch }).listIssues('octo/demo', { state: 'open', labels: ['bug', 'p1'], limit: 30 });
+    const issues = await client({ fetch: f.fetch }).listIssues('octo/demo', {
+      state: 'open',
+      labels: ['bug', 'p1'],
+      limit: 30,
+    });
     const { url, init } = f.calls[0]!;
     expect(url.startsWith('https://api.github.com/repos/octo/demo/issues?')).toBe(true);
     const q = new URL(url).searchParams;
@@ -84,7 +88,10 @@ describe('GitHub client', () => {
     );
     const c = client({ fetch: f.fetch });
     expect((await c.listIssues('octo/demo', { state: 'all', limit: 50 })).map((i) => i.number)).toEqual([1, 3]);
-    await expect(c.getIssue('octo/demo', 2)).rejects.toMatchObject({ code: 'pull_request', message: '#2 is a pull request' });
+    await expect(c.getIssue('octo/demo', 2)).rejects.toMatchObject({
+      code: 'pull_request',
+      message: '#2 is a pull request',
+    });
   });
 
   it('createIssue posts title and body', async () => {
@@ -120,7 +127,12 @@ describe('GitHub client', () => {
       return gh;
     });
     const c = createGitHubClient({ fetch: f.fetch, env: {}, ghToken });
-    expect(await c.status()).toEqual({ enabled: true, configured: false, tokenSource: null, reason: NOT_CONFIGURED_REASON });
+    expect(await c.status()).toEqual({
+      enabled: true,
+      configured: false,
+      tokenSource: null,
+      reason: NOT_CONFIGURED_REASON,
+    });
     const err = await c.getIssue('o/r', 1).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(UpstreamError);
     expect(err).toMatchObject({ status: 503, code: 'not_configured' });
@@ -144,7 +156,9 @@ describe('GitHub client', () => {
 
   it('a 401 with an unchanged token is "GitHub token rejected" (502), retried at most once', async () => {
     const f = fakeFetch(() => jsonRes({ message: `Bad credentials ${TOKEN}` }, 401));
-    const err = await client({ fetch: f.fetch }).getIssue('o/r', 1).catch((e: unknown) => e);
+    const err = await client({ fetch: f.fetch })
+      .getIssue('o/r', 1)
+      .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GitHubError);
     expect(err).toMatchObject({ status: 502, code: 'auth', message: 'GitHub token rejected' });
     expect(f.calls).toHaveLength(1);
@@ -152,17 +166,41 @@ describe('GitHub client', () => {
 
   it('maps 404 / 403 / rate limit / 422 / 5xx / network / timeout to UpstreamError without leaking the token', async () => {
     const cases: [Handler, RegExp, string][] = [
-      [() => jsonRes({ message: 'Not Found' }, 404), /^Repository or issue not found \(or token lacks access\): octo\/demo$/, 'not_found'],
       [
-        () => jsonRes({ message: 'API rate limit exceeded' }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1790000000' }),
+        () => jsonRes({ message: 'Not Found' }, 404),
+        /^Repository or issue not found \(or token lacks access\): octo\/demo$/,
+        'not_found',
+      ],
+      [
+        () =>
+          jsonRes({ message: 'API rate limit exceeded' }, 403, {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': '1790000000',
+          }),
         /^GitHub rate limit, resets at 2026-09-21T/,
         'rate_limit',
       ],
-      [() => jsonRes({ message: 'slow down' }, 429, { 'retry-after': '60' }), /^GitHub rate limit, retry after 60 s$/, 'rate_limit'],
-      [() => jsonRes({ message: `Resource not accessible by ${TOKEN}` }, 403), /^GitHub denied access to octo\/demo: Resource not accessible by \*\*\*$/, 'forbidden'],
-      [() => jsonRes({ message: 'Validation Failed' }, 422), /^GitHub rejected the request: Validation Failed$/, 'invalid'],
+      [
+        () => jsonRes({ message: 'slow down' }, 429, { 'retry-after': '60' }),
+        /^GitHub rate limit, retry after 60 s$/,
+        'rate_limit',
+      ],
+      [
+        () => jsonRes({ message: `Resource not accessible by ${TOKEN}` }, 403),
+        /^GitHub denied access to octo\/demo: Resource not accessible by \*\*\*$/,
+        'forbidden',
+      ],
+      [
+        () => jsonRes({ message: 'Validation Failed' }, 422),
+        /^GitHub rejected the request: Validation Failed$/,
+        'invalid',
+      ],
       [() => new Response('oops', { status: 500 }), /^GitHub error 500$/, 'upstream'],
-      [() => jsonRes({ message: 'Issues are disabled' }, 410), /^Issue deleted or issues disabled: octo\/demo$/, 'gone'],
+      [
+        () => jsonRes({ message: 'Issues are disabled' }, 410),
+        /^Issue deleted or issues disabled: octo\/demo$/,
+        'gone',
+      ],
       [
         () => {
           throw new TypeError(`fetch failed for ${TOKEN}`);
@@ -197,7 +235,10 @@ describe('GitHub client', () => {
     const ghToken = vi.fn(async () => 'x');
     const c = createGitHubClient({ fetch: f.fetch, env: {}, ghToken, enabled: false });
     expect(await c.status()).toEqual({ enabled: false, configured: false, tokenSource: null, reason: DISABLED_REASON });
-    await expect(c.listIssues('o/r', { state: 'open', limit: 5 })).rejects.toMatchObject({ status: 503, code: 'disabled' });
+    await expect(c.listIssues('o/r', { state: 'open', limit: 5 })).rejects.toMatchObject({
+      status: 503,
+      code: 'disabled',
+    });
     expect(f.calls).toHaveLength(0);
     expect(ghToken).not.toHaveBeenCalled();
   });
@@ -217,7 +258,12 @@ describe('GitHub client', () => {
     it('maps open, draft, closed and merged PRs and returns the ETag', async () => {
       const f = fakeFetch(() =>
         jsonRes(
-          [pr(1), pr(2, { draft: true }), pr(3, { state: 'closed' }), pr(4, { state: 'closed', merged_at: '2026-10-01T00:00:00Z' })],
+          [
+            pr(1),
+            pr(2, { draft: true }),
+            pr(3, { state: 'closed' }),
+            pr(4, { state: 'closed', merged_at: '2026-10-01T00:00:00Z' }),
+          ],
           200,
           { etag: 'W/"abc"' },
         ),
@@ -234,10 +280,38 @@ describe('GitHub client', () => {
         notModified: false,
         etag: 'W/"abc"',
         prs: [
-          { number: 1, title: 'PR 1', url: 'https://github.com/Octo/Demo/pull/1', headRef: 'feat/branch-1', state: 'open', draft: false },
-          { number: 2, title: 'PR 2', url: 'https://github.com/Octo/Demo/pull/2', headRef: 'feat/branch-2', state: 'open', draft: true },
-          { number: 3, title: 'PR 3', url: 'https://github.com/Octo/Demo/pull/3', headRef: 'feat/branch-3', state: 'closed', draft: false },
-          { number: 4, title: 'PR 4', url: 'https://github.com/Octo/Demo/pull/4', headRef: 'feat/branch-4', state: 'merged', draft: false },
+          {
+            number: 1,
+            title: 'PR 1',
+            url: 'https://github.com/Octo/Demo/pull/1',
+            headRef: 'feat/branch-1',
+            state: 'open',
+            draft: false,
+          },
+          {
+            number: 2,
+            title: 'PR 2',
+            url: 'https://github.com/Octo/Demo/pull/2',
+            headRef: 'feat/branch-2',
+            state: 'open',
+            draft: true,
+          },
+          {
+            number: 3,
+            title: 'PR 3',
+            url: 'https://github.com/Octo/Demo/pull/3',
+            headRef: 'feat/branch-3',
+            state: 'closed',
+            draft: false,
+          },
+          {
+            number: 4,
+            title: 'PR 4',
+            url: 'https://github.com/Octo/Demo/pull/4',
+            headRef: 'feat/branch-4',
+            state: 'merged',
+            draft: false,
+          },
         ],
       });
     });
@@ -251,17 +325,25 @@ describe('GitHub client', () => {
     });
 
     it('maps rate limit and 404 without leaking the token', async () => {
-      const limited = fakeFetch(() => jsonRes({ message: `rate ${TOKEN}` }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }));
-      const e1 = (await client({ fetch: limited.fetch }).listPullRequests('octo/demo', { limit: 10 }).catch((e: unknown) => e)) as GitHubError;
+      const limited = fakeFetch(() =>
+        jsonRes({ message: `rate ${TOKEN}` }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }),
+      );
+      const e1 = (await client({ fetch: limited.fetch })
+        .listPullRequests('octo/demo', { limit: 10 })
+        .catch((e: unknown) => e)) as GitHubError;
       expect(e1.code).toBe('rate_limit');
       expect(e1.retryAt).toBe(1_800_000_000_000);
       expect(e1.message).not.toContain(TOKEN);
       const slow = fakeFetch(() => jsonRes({ message: 'slow down' }, 429, { 'retry-after': '60' }));
       const before = Date.now();
-      const e3 = (await client({ fetch: slow.fetch }).listPullRequests('octo/demo', { limit: 10 }).catch((e: unknown) => e)) as GitHubError;
+      const e3 = (await client({ fetch: slow.fetch })
+        .listPullRequests('octo/demo', { limit: 10 })
+        .catch((e: unknown) => e)) as GitHubError;
       expect(e3.retryAt).toBeGreaterThanOrEqual(before + 60_000);
       const missing = fakeFetch(() => jsonRes({ message: 'Not Found' }, 404));
-      const e2 = (await client({ fetch: missing.fetch }).listPullRequests('octo/demo', { limit: 10 }).catch((e: unknown) => e)) as GitHubError;
+      const e2 = (await client({ fetch: missing.fetch })
+        .listPullRequests('octo/demo', { limit: 10 })
+        .catch((e: unknown) => e)) as GitHubError;
       expect(e2.code).toBe('not_found');
       expect(e2.message).not.toContain(TOKEN);
     });
@@ -291,10 +373,21 @@ describe('GitHub client: pull requests and checks', () => {
 
   it('aggregates check runs and commit statuses, worst wins', () => {
     expect(checksOfRuns([])).toBe('none');
-    expect(checksOfRuns([{ status: 'completed', conclusion: 'success' }, { status: 'completed', conclusion: 'skipped' }])).toBe('success');
-    expect(checksOfRuns([{ status: 'completed', conclusion: 'neutral' }, { status: 'queued', conclusion: null }])).toBe('pending');
+    expect(
+      checksOfRuns([
+        { status: 'completed', conclusion: 'success' },
+        { status: 'completed', conclusion: 'skipped' },
+      ]),
+    ).toBe('success');
+    expect(
+      checksOfRuns([
+        { status: 'completed', conclusion: 'neutral' },
+        { status: 'queued', conclusion: null },
+      ]),
+    ).toBe('pending');
     expect(checksOfRuns([{ status: 'in_progress' }, { status: 'completed', conclusion: 'timed_out' }])).toBe('failure');
-    for (const c of ['failure', 'cancelled', 'action_required']) expect(checksOfRuns([{ status: 'completed', conclusion: c }])).toBe('failure');
+    for (const c of ['failure', 'cancelled', 'action_required'])
+      expect(checksOfRuns([{ status: 'completed', conclusion: c }])).toBe('failure');
     expect(checksOfStatus({ state: 'pending', statuses: [] })).toBe('none');
     expect(checksOfStatus({ state: 'pending', statuses: [{}] })).toBe('pending');
     expect(checksOfStatus({ state: 'error', statuses: [{}] })).toBe('failure');
@@ -329,7 +422,8 @@ describe('GitHub client: pull requests and checks', () => {
   it('getPullRequest: 404 names the PR, rate limit keeps its code, token never leaks', async () => {
     const f = fakeFetch(
       () => jsonRes({ message: 'Not Found' }, 404),
-      () => jsonRes({ message: `bad ${TOKEN}` }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }),
+      () =>
+        jsonRes({ message: `bad ${TOKEN}` }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }),
       () => jsonRes({ message: `oops ${TOKEN}` }, 500),
     );
     const c = client({ fetch: f.fetch });
@@ -337,7 +431,10 @@ describe('GitHub client: pull requests and checks', () => {
       code: 'not_found',
       message: 'Pull request not found (or token lacks access): octo/demo#9',
     });
-    await expect(c.getPullRequest('octo/demo', 9)).rejects.toMatchObject({ code: 'rate_limit', retryAt: 1_800_000_000_000 });
+    await expect(c.getPullRequest('octo/demo', 9)).rejects.toMatchObject({
+      code: 'rate_limit',
+      retryAt: 1_800_000_000_000,
+    });
     const err = await c.getPullRequest('octo/demo', 9).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GitHubError);
     expect((err as Error).message).not.toContain(TOKEN);
@@ -365,14 +462,25 @@ describe('GitHub client: pull requests and checks', () => {
           commit: { message: `${'x'.repeat(400)}\n\nbody`, author: { name: 'Ann', date: '2026-10-01T10:00:00Z' } },
           author: { login: 'ann' },
         }),
-      () => jsonRes({ sha: 'a'.repeat(40), commit: { message: 'm', author: { name: 'Bob', date: '2026-10-02T10:00:00Z' } }, author: null }),
+      () =>
+        jsonRes({
+          sha: 'a'.repeat(40),
+          commit: { message: 'm', author: { name: 'Bob', date: '2026-10-02T10:00:00Z' } },
+          author: null,
+        }),
       () => jsonRes({ message: 'No commit found' }, 404),
       () => jsonRes({ message: 'No commit found for SHA' }, 422),
     );
     const c = client({ fetch: f.fetch });
     const a = await c.getCommit('octo/demo', 'abcdef1');
     expect(f.calls[0]!.url).toBe('https://api.github.com/repos/octo/demo/commits/abcdef1');
-    expect(a).toEqual({ sha: 'abcdef1234567890abcdef1234567890abcdef12', subject: 'x'.repeat(300), author: 'Ann', authorLogin: 'ann', committedAt: '2026-10-01T10:00:00Z' });
+    expect(a).toEqual({
+      sha: 'abcdef1234567890abcdef1234567890abcdef12',
+      subject: 'x'.repeat(300),
+      author: 'Ann',
+      authorLogin: 'ann',
+      committedAt: '2026-10-01T10:00:00Z',
+    });
     expect(await c.getCommit('octo/demo', 'aaaa')).toMatchObject({ subject: 'm', authorLogin: null });
     await expect(c.getCommit('octo/demo', 'bbbb')).rejects.toMatchObject({ code: 'not_found' });
     await expect(c.getCommit('octo/demo', 'cccc')).rejects.toMatchObject({ code: 'invalid' });

@@ -4,7 +4,7 @@
 // subagent reports on the board. Read-only: it reads the task (and project) from AWM, writes nothing.
 // Exit 0 = done (the header on stdout), 1 = bad usage or input, 2 = server or network error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) with the hooks.
-import { UsageError, fetchProject, fetchTask, parseArgs, runCli } from './lib/cli.mjs';
+import { fetchProject, fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import { AGENT_ROLES, buildBrief, normalizeRole, pickSubtask } from './lib/delegate.mjs';
 
 const USAGE = `usage: node awm-delegate.mjs brief --task <taskId> [--subtask <subtaskId>] --role <${AGENT_ROLES.join('|')}> [--full] [--awm-url <url>]`;
@@ -39,7 +39,13 @@ async function run(argv) {
     throw new UsageError(err.message);
   }
   try {
-    return buildBrief({ task: { id: task.id, title: task.title }, subtask, role, project: await projectName(task), full: Boolean(args.full) });
+    return buildBrief({
+      task: { id: task.id, title: task.title },
+      subtask,
+      role,
+      project: await projectName(task),
+      full: Boolean(args.full),
+    });
   } catch (err) {
     throw new UsageError(err.message);
   }

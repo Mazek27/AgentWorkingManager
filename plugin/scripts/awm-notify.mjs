@@ -9,9 +9,10 @@
 // effort: `shown: true` means a toast program was started, not that a toast appeared.
 // Dependency-free Node >= 20 ESM; the toast code is shared with the Notification hook (hooks/scripts/toast.mjs).
 import { showToast } from '../hooks/scripts/toast.mjs';
-import { UsageError, fetchTask, parseArgs, runCli } from './lib/cli.mjs';
+import { fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 
-const USAGE = 'usage: node awm-notify.mjs (--task <id> --question <id> | --title <text> --message <text>) [--awm-url <url>]';
+const USAGE =
+  'usage: node awm-notify.mjs (--task <id> --question <id> | --title <text> --message <text>) [--awm-url <url>]';
 
 /** `{ title, body }` of the toast for question `questionId` of task `taskId`, or null when the task has no such question. */
 function questionToast(taskId, task, questionId) {

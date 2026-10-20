@@ -7,13 +7,13 @@
 // Exit 0 = done (result on stdout), 1 = bad usage or input, 2 = server or network error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) and the project lookup with the hooks.
 import { api, findProject, projectIdentity } from '../hooks/scripts/lib.mjs';
-import { UsageError, parseArgs, runCli } from './lib/cli.mjs';
+import { parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import {
+  briefSkeleton,
+  buildPrompt,
   DEFAULT_BATCH,
   DEFAULT_LOCK,
   DEFAULT_MAX,
-  briefSkeleton,
-  buildPrompt,
   findMilestone,
   findProjectByRef,
   parseTaskIds,
@@ -55,9 +55,14 @@ async function loadScope(args) {
   if (args.milestone) {
     const milestone = findMilestone(await get(`/api/projects/${enc(project.id)}/milestones`), args.milestone);
     if (!milestone) throw new UsageError(`unknown milestone ${args.milestone} in project ${project.name}`);
-    return { project, scope: `milestone "${milestone.name}"`, tasks: await get(`${base}&milestone=${enc(milestone.id)}`) };
+    return {
+      project,
+      scope: `milestone "${milestone.name}"`,
+      tasks: await get(`${base}&milestone=${enc(milestone.id)}`),
+    };
   }
-  if (args.parent) return { project, scope: `children of #${args.parent}`, tasks: await get(`${base}&parent=${enc(args.parent)}`) };
+  if (args.parent)
+    return { project, scope: `children of #${args.parent}`, tasks: await get(`${base}&parent=${enc(args.parent)}`) };
   const ids = parseTaskIds(args.tasks);
   if (ids.length === 0) throw new UsageError('--tasks needs at least one task id');
   const all = await get(base);
@@ -84,11 +89,25 @@ const branchFor = (prefix, id) => (prefix ? `${prefix}${String(id).replace(/[^A-
 
 async function run(argv) {
   const args = parseArgs(argv, {
-    values: ['milestone', 'parent', 'tasks', 'project', 'max', 'running', 'batch', 'brief', 'branch-prefix', 'lock', 'scope', 'awm-url'],
+    values: [
+      'milestone',
+      'parent',
+      'tasks',
+      'project',
+      'max',
+      'running',
+      'batch',
+      'brief',
+      'branch-prefix',
+      'lock',
+      'scope',
+      'awm-url',
+    ],
     booleans: ['json'],
   });
   const [command, ...rest] = args._;
-  if (!['status', 'next', 'brief'].includes(command)) throw new UsageError(command ? `unknown command ${command}` : 'a command is required');
+  if (!['status', 'next', 'brief'].includes(command))
+    throw new UsageError(command ? `unknown command ${command}` : 'a command is required');
   if (rest.length > 0) throw new UsageError(`unexpected argument ${rest[0]}`);
   if (args['awm-url']) process.env.AWM_URL = args['awm-url'];
 
@@ -98,14 +117,22 @@ async function run(argv) {
     return briefSkeleton({ scope, lock: args.lock || DEFAULT_LOCK, project: args.project || '<project>' });
   }
 
-  if (command === 'next' && !args.brief) throw new UsageError('next needs --brief <file> (write it with the brief command first)');
+  if (command === 'next' && !args.brief)
+    throw new UsageError('next needs --brief <file> (write it with the brief command first)');
   const opts = waveOptions(args);
   const { project, scope, tasks } = await loadScope(args);
   const plan = planWave(Array.isArray(tasks) ? tasks : [], opts);
 
   if (command === 'status') {
     if (!args.json) return renderStatus(plan, scope);
-    const slim = (t) => ({ id: t.id, title: t.title, status: t.status, priority: t.priority ?? null, isReady: t.isReady !== false, blockedBy: t.blockedBy ?? [] });
+    const slim = (t) => ({
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      priority: t.priority ?? null,
+      isReady: t.isReady !== false,
+      blockedBy: t.blockedBy ?? [],
+    });
     return {
       project: { id: project.id, name: project.name },
       scope,
@@ -124,13 +151,23 @@ async function run(argv) {
     description: `Orchestrate ticket ${t.id}`,
     prompt: buildPrompt({ task: t, briefPath: args.brief, branch: branchFor(args['branch-prefix'], t.id) }),
   }));
-  if (args.json) return { scope, running: plan.running, max: plan.max, slots: plan.slots, waitingReady: plan.counts.ready - prompts.length, prompts };
+  if (args.json)
+    return {
+      scope,
+      running: plan.running,
+      max: plan.max,
+      slots: plan.slots,
+      waitingReady: plan.counts.ready - prompts.length,
+      prompts,
+    };
   if (prompts.length === 0) {
     return `No ticket to launch (${scope}: ${plan.counts.ready} ready, ${plan.running} running of max ${plan.max}, ${plan.slots} free slot(s)).`;
   }
-  const out = [`${prompts.length} prompt(s) for ${scope} (${plan.slots} free slot(s), ${
-    plan.batch ? `at most ${plan.batch} per message` : 'launch them all in one message'
-  }):`];
+  const out = [
+    `${prompts.length} prompt(s) for ${scope} (${plan.slots} free slot(s), ${
+      plan.batch ? `at most ${plan.batch} per message` : 'launch them all in one message'
+    }):`,
+  ];
   for (const p of prompts) out.push('', `----- ${p.taskId} ${JSON.stringify(p.title)} -----`, p.prompt);
   return out.join('\n');
 }

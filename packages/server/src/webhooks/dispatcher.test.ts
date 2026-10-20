@@ -1,5 +1,5 @@
+import { type CreateWebhookInput as CreateInput, CreateWebhookInput, WEBHOOK_LIMITS } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CreateWebhookInput, WEBHOOK_LIMITS, type CreateWebhookInput as CreateInput } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from '../services/index.js';
@@ -76,7 +76,9 @@ function setup(webhooks: Array<Partial<CreateInput>> = [{}]) {
 }
 
 const deliveries = () =>
-  sqlite.prepare('SELECT id, webhook_id, status, attempts, next_attempt_at, error FROM webhook_deliveries ORDER BY rowid').all() as Array<{
+  sqlite
+    .prepare('SELECT id, webhook_id, status, attempts, next_attempt_at, error FROM webhook_deliveries ORDER BY rowid')
+    .all() as Array<{
     id: string;
     webhook_id: string;
     status: string;
@@ -152,18 +154,27 @@ describe('webhook dispatcher', () => {
     for (let i = 0; i < WEBHOOK_LIMITS.autoDisableAfter + 2; i++) svc.tasks.addNote(task.id, { text: `n${i}` });
     await d.idle();
     expect(fake.calls).toHaveLength(WEBHOOK_LIMITS.autoDisableAfter);
-    expect(svc.webhooks.mustGet(hooks[0]!.id)).toMatchObject({ enabled: false, disabledReason: expect.stringContaining('consecutive') });
+    expect(svc.webhooks.mustGet(hooks[0]!.id)).toMatchObject({
+      enabled: false,
+      disabledReason: expect.stringContaining('consecutive'),
+    });
     expect(deliveries().filter((r) => r.error === 'cancelled: webhook disabled')).toHaveLength(2);
     expect(svc.activity.listForProject(project.id, 50).some((a) => a.type === 'webhook.disabled')).toBe(true);
   });
 
   it('a blocked address fails at once without retry', async () => {
     const { task } = setup();
-    const fake = fakeSend(() => Promise.reject(new BlockedAddressError('blocked address 10.0.0.1 (resolved from x.nip.io)')));
+    const fake = fakeSend(() =>
+      Promise.reject(new BlockedAddressError('blocked address 10.0.0.1 (resolved from x.nip.io)')),
+    );
     const d = start(fake.send);
     svc.tasks.addNote(task.id, { text: 'x' });
     await d.idle();
-    expect(deliveries()[0]).toMatchObject({ status: 'failed', attempts: 1, error: 'blocked address 10.0.0.1 (resolved from x.nip.io)' });
+    expect(deliveries()[0]).toMatchObject({
+      status: 'failed',
+      attempts: 1,
+      error: 'blocked address 10.0.0.1 (resolved from x.nip.io)',
+    });
   });
 
   it('sends serially per webhook and in parallel across webhooks', async () => {
@@ -176,7 +187,9 @@ describe('webhook dispatcher', () => {
     await waitFor(() => fake.calls.length >= 2, '2 requests in flight');
     await new Promise((r) => setTimeout(r, 20)); // grace: a wrongly parallel 3rd request would show up
     // One per webhook in flight: hook 0 and hook 1, first note each.
-    expect(fake.calls.map((c) => [c.url.slice(-1), (JSON.parse(c.body) as { data: { text: string } }).data.text])).toEqual([
+    expect(
+      fake.calls.map((c) => [c.url.slice(-1), (JSON.parse(c.body) as { data: { text: string } }).data.text]),
+    ).toEqual([
       ['0', 'a'],
       ['1', 'a'],
     ]);
@@ -233,7 +246,10 @@ describe('webhook dispatcher', () => {
 
   it('deliverNow without a running dispatcher returns the pending delivery', async () => {
     const { hooks } = setup();
-    const d = createWebhookDispatcher(svc.webhooks, bus, { policy: { allowPrivate: false, selfPort: null }, send: fakeSend(ok).send });
+    const d = createWebhookDispatcher(svc.webhooks, bus, {
+      policy: { allowPrivate: false, selfPort: null },
+      send: fakeSend(ok).send,
+    });
     const ping = svc.webhooks.enqueueTest(hooks[0]!.id);
     expect(await d.deliverNow(ping.id)).toMatchObject({ status: 'pending', attempts: 0 });
   });

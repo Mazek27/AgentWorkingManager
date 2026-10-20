@@ -1,4 +1,3 @@
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { useMarkNotificationsRead, useNotificationFeed } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
@@ -6,13 +5,20 @@ import { LoadMore } from '@/components/common/LoadMore';
 import { MutationError } from '@/components/common/MutationError';
 import { NotificationItem } from '@/components/notifications/NotificationItem';
 import { Button } from '@/components/ui/Button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { useTick } from '@/hooks/useTick';
 
 /**
  * The signed-in user's in-app notifications (Inbox "Notifications" tab): newest first, infinite scroll, "Mark all
  * read". New rows arrive through `notification.changed` live events.
  */
-export function NotificationFeed({ kind, onKindChange }: { kind?: 'mentioned'; onKindChange?: (kind: 'mentioned' | undefined) => void } = {}) {
+export function NotificationFeed({
+  kind,
+  onKindChange,
+}: {
+  kind?: 'mentioned';
+  onKindChange?: (kind: 'mentioned' | undefined) => void;
+} = {}) {
   const feed = useNotificationFeed({ kind });
   const mark = useMarkNotificationsRead();
   const now = useTick();
@@ -21,7 +27,11 @@ export function NotificationFeed({ kind, onKindChange }: { kind?: 'mentioned'; o
   return (
     <section aria-label="Notifications" className="flex min-w-0 flex-1 flex-col">
       {onKindChange && (
-        <Tabs value={kind ?? 'all'} onValueChange={(v) => onKindChange(v === 'mentioned' ? 'mentioned' : undefined)} className="px-5 pb-3 md:px-8">
+        <Tabs
+          value={kind ?? 'all'}
+          onValueChange={(v) => onKindChange(v === 'mentioned' ? 'mentioned' : undefined)}
+          className="px-5 pb-3 md:px-8"
+        >
           <TabsList aria-label="Notification filter">
             <TabsTrigger value="all">All</TabsTrigger>
             <TabsTrigger value="mentioned">Mentions</TabsTrigger>
@@ -46,7 +56,10 @@ export function NotificationFeed({ kind, onKindChange }: { kind?: 'mentioned'; o
           {kind === 'mentioned' ? (
             <EmptyState title="No mentions yet" description="Comments that @mention you show up here." />
           ) : (
-            <EmptyState title="No notifications yet" description="Changes to the tasks you watch, and anything addressed to you, show up here." />
+            <EmptyState
+              title="No notifications yet"
+              description="Changes to the tasks you watch, and anything addressed to you, show up here."
+            />
           )}
         </div>
       )}
@@ -54,7 +67,13 @@ export function NotificationFeed({ kind, onKindChange }: { kind?: 'mentioned'; o
         <div className="px-5 md:px-8">
           <ul className="max-w-[820px] overflow-hidden rounded-board border border-line bg-surface [&>li:last-child]:border-b-0">
             {rows.map((n) => (
-              <NotificationItem key={n.id} notification={n} now={now} disabled={mark.isPending} onRead={(id) => mark.mutate({ ids: [id] })} />
+              <NotificationItem
+                key={n.id}
+                notification={n}
+                now={now}
+                disabled={mark.isPending}
+                onRead={(id) => mark.mutate({ ids: [id] })}
+              />
             ))}
           </ul>
         </div>

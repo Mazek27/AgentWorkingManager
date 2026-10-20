@@ -1,6 +1,11 @@
+import {
+  GithubIssueSummarySchema,
+  GithubStatusSchema,
+  ImportGithubIssuesResultSchema,
+  TaskDetailSchema,
+} from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GithubIssueSummarySchema, GithubStatusSchema, ImportGithubIssuesResultSchema, TaskDetailSchema } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -23,9 +28,20 @@ function setup(handler: (url: string, init: RequestInit) => Response, opts: GitH
     calls.push({ url: String(input), init });
     return handler(String(input), init);
   }) as unknown as typeof fetch;
-  const github = createGitHubClient({ fetch: fetchFn, env: { AWM_GITHUB_TOKEN: TOKEN }, ghToken: async () => null, ...opts });
+  const github = createGitHubClient({
+    fetch: fetchFn,
+    env: { AWM_GITHUB_TOKEN: TOKEN },
+    ghToken: async () => null,
+    ...opts,
+  });
   const services: Services = createServices(opened.db, bus, { github });
-  const app: Hono = createApp({ services, bus, mcp: createMcpHandler(services), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  const app: Hono = createApp({
+    services,
+    bus,
+    mcp: createMcpHandler(services),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
   const request = (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     if (!headers.has('host')) headers.set('host', 'localhost:4000');
@@ -40,7 +56,8 @@ const json = (method: string, body?: unknown, headers: Record<string, string> = 
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
 
-const jsonRes = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const jsonRes = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const issue = (n: number, over: Record<string, unknown> = {}) => ({
   number: n,
@@ -56,8 +73,10 @@ const issue = (n: number, over: Record<string, unknown> = {}) => ({
 /** A small GitHub: lists issues 1-2 (plus a PR), gets by number, creates #50. */
 const github = (url: string, init: RequestInit) => {
   const path = new URL(url).pathname;
-  if (init.method === 'POST' && path === '/repos/octo/demo/issues') return jsonRes(issue(50, { title: 'exported' }), 201);
-  if (path === '/repos/octo/demo/issues') return jsonRes([issue(1), issue(2, { state: 'closed' }), issue(3, { pull_request: {} })]);
+  if (init.method === 'POST' && path === '/repos/octo/demo/issues')
+    return jsonRes(issue(50, { title: 'exported' }), 201);
+  if (path === '/repos/octo/demo/issues')
+    return jsonRes([issue(1), issue(2, { state: 'closed' }), issue(3, { pull_request: {} })]);
   const m = /^\/repos\/octo\/demo\/issues\/(\d+)$/.exec(path);
   if (m && Number(m[1]) <= 2) return jsonRes(issue(Number(m[1]), m[1] === '2' ? { state: 'closed' } : {}));
   return jsonRes({ message: 'Not Found' }, 404);
@@ -81,7 +100,12 @@ describe('GitHub over REST', () => {
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).not.toContain(TOKEN);
-    expect(GithubStatusSchema.parse(JSON.parse(text))).toEqual({ enabled: true, configured: true, tokenSource: 'env', reason: null });
+    expect(GithubStatusSchema.parse(JSON.parse(text))).toEqual({
+      enabled: true,
+      configured: true,
+      tokenSource: 'env',
+      reason: null,
+    });
   });
 
   it('lists issues without PRs, imports them (200), re-import skips; tasks carry externalRef', async () => {
@@ -98,13 +122,18 @@ describe('GitHub over REST', () => {
     expect(imported.status).toBe(200);
     const result = ImportGithubIssuesResultSchema.parse(await imported.json());
     expect(result.created.map((c) => c.number)).toEqual([1, 2]);
-    expect(result.errors).toEqual([{ number: 9, error: 'Repository or issue not found (or token lacks access): octo/demo' }]);
+    expect(result.errors).toEqual([
+      { number: 9, error: 'Repository or issue not found (or token lacks access): octo/demo' },
+    ]);
     const again = ImportGithubIssuesResultSchema.parse(
       await (await request(`/api/projects/${p.id}/github/import`, json('POST', { state: 'all' }))).json(),
     );
     expect(again.created).toEqual([]);
     expect(again.skipped.map((s) => s.number)).toEqual([1, 2]);
-    const tasks = (await (await request(`/api/projects/${p.id}/tasks`)).json()) as { externalRef: string | null; status: string }[];
+    const tasks = (await (await request(`/api/projects/${p.id}/tasks`)).json()) as {
+      externalRef: string | null;
+      status: string;
+    }[];
     expect(tasks.map((t) => [t.externalRef, t.status])).toEqual([
       ['github:octo/demo#1', 'todo'],
       ['github:octo/demo#2', 'done'],
@@ -179,7 +208,10 @@ describe('GitHub over REST', () => {
     expect(bad.status).toBe(400);
     const cleared = await request(`/api/projects/${p.id}`, json('PATCH', { githubRepo: null }));
     expect(((await cleared.json()) as { githubRepo: string | null }).githubRepo).toBeNull();
-    const foreign = await request(`/api/projects/${p.id}/github/import`, json('POST', {}, { origin: 'https://evil.example' }));
+    const foreign = await request(
+      `/api/projects/${p.id}/github/import`,
+      json('POST', {}, { origin: 'https://evil.example' }),
+    );
     expect(foreign.status).toBe(403);
   });
 });

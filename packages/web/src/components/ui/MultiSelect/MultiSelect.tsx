@@ -1,11 +1,11 @@
-import { useId } from 'react';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
-import { countLabel } from '@/lib/format';
+import { useId } from 'react';
 import { Icon } from '@/components/ui/Icon';
-import { type InputSize } from '@/components/ui/Input';
+import type { InputSize } from '@/components/ui/Input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
 import { selectTriggerVariants } from '@/components/ui/Select';
+import { countLabel } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 export interface MultiSelectOption {
   value: string;

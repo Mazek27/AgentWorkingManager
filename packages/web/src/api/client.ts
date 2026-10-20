@@ -1,4 +1,4 @@
-import { CREDENTIALS_CHANGED_EVENT, UNAUTHORIZED_EVENT, isCredentialChange } from '@/lib/agents/auth';
+import { CREDENTIALS_CHANGED_EVENT, isCredentialChange, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import { OFFLINE_HEADER, offlineStore } from '@/lib/browser/offline';
 import { wsRead } from '@/lib/live/rpc';
 import type { WsResponse } from '@/lib/live/ws';

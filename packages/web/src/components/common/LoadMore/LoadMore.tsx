@@ -1,6 +1,6 @@
+import { Button } from '@/components/ui/Button';
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/Button';
 
 /**
  * Whether the sentinel may load the next page by itself: more pages, no fetch running (a next page, or a refetch of
@@ -49,7 +49,11 @@ export function LoadMore({
   });
   if (!hasNextPage && !isFetchingNextPage) return null;
   return (
-    <div ref={sentinel} className={cn('flex justify-center gap-2 py-2 text-xs text-muted', className)} aria-live="polite">
+    <div
+      ref={sentinel}
+      className={cn('flex justify-center gap-2 py-2 text-xs text-muted', className)}
+      aria-live="polite"
+    >
       {isFetchingNextPage ? (
         <span>Loading more...</span>
       ) : (

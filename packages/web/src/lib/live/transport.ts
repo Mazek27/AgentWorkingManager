@@ -1,5 +1,5 @@
-import { ServerEventSchema } from '@awm/shared';
 import type { ServerEvent } from '@awm/shared';
+import { ServerEventSchema } from '@awm/shared';
 
 /** Connection state shown in the sidebar. */
 export type LiveStatus = 'connecting' | 'open' | 'closed';

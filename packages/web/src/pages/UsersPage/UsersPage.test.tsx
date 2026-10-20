@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { AuthMe, User } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { UsersPage } from './UsersPage';
@@ -21,7 +21,12 @@ const ola = user('u2', 'Ola');
 const gone = user('u3', 'Zed', { deactivatedAt: '2026-10-02T00:00:00.000Z' });
 
 const render = (me: AuthMe, list: User[] = [admin, ola, gone]) =>
-  renderStatic(<UsersPage />, { data: [[keys.users(), list], [keys.me(), me]] });
+  renderStatic(<UsersPage />, {
+    data: [
+      [keys.users(), list],
+      [keys.me(), me],
+    ],
+  });
 
 describe('UsersPage', () => {
   it('an admin gets the add form and row actions; the bootstrap user has none', () => {
@@ -40,14 +45,20 @@ describe('UsersPage', () => {
 
   it('an admin gets the collapsed email panel and row overflow menus; a member gets neither', () => {
     const withMail = user('u2', 'Ola', { email: 'ola@example.com' });
-    const adminHtml = render({ user: admin, authRequired: true, canManageUsers: true, canInvite: false }, [admin, withMail]);
+    const adminHtml = render({ user: admin, authRequired: true, canManageUsers: true, canInvite: false }, [
+      admin,
+      withMail,
+    ]);
     expect(adminHtml).toContain('>Email<');
     expect(adminHtml).toContain('Server status');
     expect(adminHtml).toContain('aria-expanded="false"');
     expect(adminHtml).not.toContain('Recent deliveries');
     expect(adminHtml).toContain('aria-label="More actions for Ola"');
     expect(adminHtml).toContain('ola@example.com');
-    const memberHtml = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false }, [admin, user('u2', 'Ola', { email: 'ola@example.com' })]);
+    const memberHtml = render({ user: ola, authRequired: true, canManageUsers: false, canInvite: false }, [
+      admin,
+      user('u2', 'Ola', { email: 'ola@example.com' }),
+    ]);
     expect(memberHtml).not.toContain('>Email<');
     expect(memberHtml).not.toContain('Server status');
     expect(memberHtml).not.toContain('More actions');
@@ -63,15 +74,12 @@ describe('UsersPage', () => {
     expect(html).toContain('Member');
   });
 
-  it('lists each user\'s projects in the row, linked to the Access section', () => {
+  it("lists each user's projects in the row, linked to the Access section", () => {
     const html = renderStatic(<UsersPage />, {
       data: [
         [keys.users(), [admin, ola]],
         [keys.me(), { user: admin, authRequired: true, canManageUsers: true, canInvite: false }],
-        [
-          keys.memberships(),
-          [{ userId: 'u2', projectId: 'p9', projectName: 'Beta', role: 'owner' }],
-        ],
+        [keys.memberships(), [{ userId: 'u2', projectId: 'p9', projectName: 'Beta', role: 'owner' }]],
       ],
     });
     expect(html).toContain('All projects');

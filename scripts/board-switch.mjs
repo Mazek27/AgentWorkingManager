@@ -22,7 +22,17 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { hostname } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -71,8 +81,12 @@ function parseArgs(argv) {
 
 function usage(msg) {
   console.error(`[board-switch] ${msg}`);
-  console.error('usage: node scripts/board-switch.mjs leave  --to   <dir> [--project <name>] [--native [--db <file>]] [--dry-run]');
-  console.error('       node scripts/board-switch.mjs arrive --from <dir> [--project <name>] [--native [--db <file>]] [--yes] [--dry-run]');
+  console.error(
+    'usage: node scripts/board-switch.mjs leave  --to   <dir> [--project <name>] [--native [--db <file>]] [--dry-run]',
+  );
+  console.error(
+    '       node scripts/board-switch.mjs arrive --from <dir> [--project <name>] [--native [--db <file>]] [--yes] [--dry-run]',
+  );
   process.exit(2);
 }
 
@@ -97,7 +111,10 @@ function docker(args, { mutating = true, allowFail = false, quiet = false } = {}
   }
   if (r.status !== 0 && !allowFail) {
     if (!mutating || quiet) process.stderr.write(r.stderr ?? '');
-    if (r.status === 1 && !r.stdout && !r.stderr) console.error('[board-switch] docker failed silently; if the docker group is missing in this session try `sg docker -c "node scripts/board-switch.mjs ..."`');
+    if (r.status === 1 && !r.stdout && !r.stderr)
+      console.error(
+        '[board-switch] docker failed silently; if the docker group is missing in this session try `sg docker -c "node scripts/board-switch.mjs ..."`',
+      );
     fail(`command failed (${r.status}): ${line}`);
   }
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
@@ -110,7 +127,10 @@ function parsePs(out) {
   const text = out.trim();
   if (!text) return [];
   if (text.startsWith('[')) return JSON.parse(text);
-  return text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  return text
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
 }
 
 function runningColours() {
@@ -120,8 +140,13 @@ function runningColours() {
 
 function checkNoLegacy() {
   if (opts.project && opts.project !== DEFAULT_PROJECT) return;
-  const out = docker(['ps', '-a', '--filter', `name=^${LEGACY_CONTAINER}$`, '--format', '{{.ID}}'], { mutating: false }).stdout;
-  if (out.trim()) fail(`a container named "${LEGACY_CONTAINER}" exists (the old single-container layout); run \`node scripts/deploy.mjs --migrate-legacy\` once first`);
+  const out = docker(['ps', '-a', '--filter', `name=^${LEGACY_CONTAINER}$`, '--format', '{{.ID}}'], {
+    mutating: false,
+  }).stdout;
+  if (out.trim())
+    fail(
+      `a container named "${LEGACY_CONTAINER}" exists (the old single-container layout); run \`node scripts/deploy.mjs --migrate-legacy\` once first`,
+    );
 }
 
 /**
@@ -145,7 +170,9 @@ function streamDocker(args, file, direction) {
     child.stderr.on('data', (d) => (stderr += d));
     const done = new Promise((ok, ko) => {
       child.on('error', ko);
-      child.on('close', (code) => (code === 0 ? ok() : ko(new SwitchError(`docker exited ${code}: ${stderr.trim() || '(no output)'}`))));
+      child.on('close', (code) =>
+        code === 0 ? ok() : ko(new SwitchError(`docker exited ${code}: ${stderr.trim() || '(no output)'}`)),
+      );
     });
     let pipeDone;
     if (direction === 'out') {
@@ -198,10 +225,23 @@ async function publish(tmp, counts, mode) {
   const bytes = statSync(tmp).size;
   if (existsSync(target)) renameSync(target, join(opts.dir, PREV_FILE));
   renameSync(tmp, target);
-  const sidecar = { host: hostname(), os: process.platform, at: new Date().toISOString(), mode, ...(opts.project ? { project: opts.project } : {}), ...counts, bytes, sha256 };
+  const sidecar = {
+    host: hostname(),
+    os: process.platform,
+    at: new Date().toISOString(),
+    mode,
+    ...(opts.project ? { project: opts.project } : {}),
+    ...counts,
+    bytes,
+    sha256,
+  };
   writeFileSync(join(opts.dir, SIDECAR), `${JSON.stringify(sidecar, null, 2)}\n`);
-  log(`board written to ${target} (${bytes} bytes${counts.tasks !== undefined ? `, ${counts.projects} projects, ${counts.tasks} tasks` : ''}); sidecar ${join(opts.dir, SIDECAR)}`);
-  log('changes made on this board from now on are not in the file: shut down now, then run `arrive` on the other system.');
+  log(
+    `board written to ${target} (${bytes} bytes${counts.tasks !== undefined ? `, ${counts.projects} projects, ${counts.tasks} tasks` : ''}); sidecar ${join(opts.dir, SIDECAR)}`,
+  );
+  log(
+    'changes made on this board from now on are not in the file: shut down now, then run `arrive` on the other system.',
+  );
 }
 
 function prepareOutDir() {
@@ -225,7 +265,8 @@ async function leaveDocker() {
     await streamDocker([...composeBase, ...inVolume(colour, ['cat', OUT_IN_VOLUME])], tmp, 'out');
     const want = sha256InVolume(colour, OUT_IN_VOLUME);
     const got = await sha256File(tmp);
-    if (want !== got) fail(`copy is corrupt (sha256 ${got} != ${want} in the volume); nothing was replaced in ${opts.dir}`);
+    if (want !== got)
+      fail(`copy is corrupt (sha256 ${got} != ${want} in the volume); nothing was replaced in ${opts.dir}`);
     await publish(tmp, parseCounts(r.stdout), 'docker');
   } finally {
     rmSync(tmp, { force: true });
@@ -281,7 +322,10 @@ async function inspectSwitchFile() {
   const s = JSON.parse(readFileSync(sidecarPath, 'utf8'));
   const counts = s.tasks !== undefined ? `, ${s.projects} projects, ${s.tasks} tasks` : '';
   log(`switch file: written ${s.at} on ${s.host} (${s.os}, ${s.mode}${counts})`);
-  if (s.sha256 && s.sha256 !== sha256) fail(`${file} does not match its sidecar (sha256 ${sha256} != ${s.sha256}): incomplete copy? Run leave again on the other system`);
+  if (s.sha256 && s.sha256 !== sha256)
+    fail(
+      `${file} does not match its sidecar (sha256 ${sha256} != ${s.sha256}): incomplete copy? Run leave again on the other system`,
+    );
   if (s.os === process.platform && s.host === hostname()) {
     log('WARNING: this file was written by this same system; arriving replaces the board here with that copy');
   }
@@ -290,7 +334,8 @@ async function inspectSwitchFile() {
 
 async function confirm(what) {
   if (opts.yes || opts.dryRun) return;
-  if (!process.stdin.isTTY) fail('refusing to replace the board without confirmation: stdin is not a terminal, pass --yes');
+  if (!process.stdin.isTTY)
+    fail('refusing to replace the board without confirmation: stdin is not a terminal, pass --yes');
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await rl.question(`[board-switch] ${what} Continue? [y/N] `);
   rl.close();
@@ -300,7 +345,15 @@ async function confirm(what) {
 function healthOf(service) {
   const id = compose(['ps', '-q', service], { mutating: false }).stdout.trim().split('\n')[0];
   if (!id) return 'missing';
-  const r = docker(['inspect', '-f', '{{if .State.Running}}{{if .State.Health}}{{.State.Health.Status}}{{else}}nohealth{{end}}{{else}}stopped{{end}}', id], { mutating: false, allowFail: true });
+  const r = docker(
+    [
+      'inspect',
+      '-f',
+      '{{if .State.Running}}{{if .State.Health}}{{.State.Health.Status}}{{else}}nohealth{{end}}{{else}}stopped{{end}}',
+      id,
+    ],
+    { mutating: false, allowFail: true },
+  );
   return r.status === 0 ? r.stdout.trim() : 'missing';
 }
 
@@ -342,10 +395,16 @@ async function arriveDocker() {
   const { file, sha256 } = await inspectSwitchFile();
   const running = runningColours();
   const target = running[0] ?? 'awm-blue';
-  await confirm(`This replaces the board of compose project ${opts.project || DEFAULT_PROJECT} with ${file}; its current data is kept as an awm-pre-import-*.db safety copy in the volume, and the board stops for a few seconds.`);
+  await confirm(
+    `This replaces the board of compose project ${opts.project || DEFAULT_PROJECT} with ${file}; its current data is kept as an awm-pre-import-*.db safety copy in the volume, and the board stops for a few seconds.`,
+  );
 
   // 1. copy the file into the volume while the board still runs (nothing is stopped if this fails)
-  const copyIn = inVolume(running[0] ?? '', ['sh', '-c', `mkdir -p ${dirname(IN_IN_VOLUME)} && cat > ${IN_IN_VOLUME}.tmp && mv ${IN_IN_VOLUME}.tmp ${IN_IN_VOLUME}`]);
+  const copyIn = inVolume(running[0] ?? '', [
+    'sh',
+    '-c',
+    `mkdir -p ${dirname(IN_IN_VOLUME)} && cat > ${IN_IN_VOLUME}.tmp && mv ${IN_IN_VOLUME}.tmp ${IN_IN_VOLUME}`,
+  ]);
   if (opts.dryRun) log(`(dry-run) docker ${[...composeBase, ...copyIn].join(' ')} < ${file}`);
   else {
     await streamDocker([...composeBase, ...copyIn], file, 'in');
@@ -357,7 +416,19 @@ async function arriveDocker() {
   for (const c of running) compose(['stop', '-t', String(STOP_TIMEOUT_S), c]);
   let importError = null;
   try {
-    compose(['run', '--rm', '-T', '--no-deps', '--entrypoint', 'node', 'awm-blue', CLI, 'import', IN_IN_VOLUME, '--yes']);
+    compose([
+      'run',
+      '--rm',
+      '-T',
+      '--no-deps',
+      '--entrypoint',
+      'node',
+      'awm-blue',
+      CLI,
+      'import',
+      IN_IN_VOLUME,
+      '--yes',
+    ]);
   } catch (e) {
     importError = e;
     console.error(`[board-switch] import failed; starting ${target} again on the unchanged board`);
@@ -367,20 +438,26 @@ async function arriveDocker() {
   await waitHealthy(target);
   await verifyProxy();
   if (importError) throw importError;
-  log(`${opts.dryRun ? '(dry-run) ' : ''}done: the board now holds ${file}. Agents call register_agent again on their next start.`);
+  log(
+    `${opts.dryRun ? '(dry-run) ' : ''}done: the board now holds ${file}. Agents call register_agent again on their next start.`,
+  );
 }
 
 async function arriveNative() {
   const cli = nativeCli();
   const { file } = await inspectSwitchFile();
-  await confirm(`This replaces the database ${opts.db ? resolve(opts.db) : '(AWM_DB_PATH or ~/.awm/awm.db)'} with ${file}; the current data is kept as an awm-pre-import-*.db safety copy.`);
+  await confirm(
+    `This replaces the database ${opts.db ? resolve(opts.db) : '(AWM_DB_PATH or ~/.awm/awm.db)'} with ${file}; the current data is kept as an awm-pre-import-*.db safety copy.`,
+  );
   // awm import itself refuses while an `awm serve` answers on AWM_PORT (default 4000)
   runNode([cli, 'import', file, '--yes', ...dbArgs()]);
   if (!opts.dryRun) log('done: start `awm serve` again (agents call register_agent again on their next start)');
 }
 
 async function main() {
-  log(`${opts.cmd} ${opts.cmd === 'leave' ? 'to' : 'from'} ${opts.dir}, ${opts.native ? 'native awm serve' : `docker project ${opts.project || '(from docker-compose.yml)'}, port ${port}`}${opts.dryRun ? ', DRY RUN' : ''}`);
+  log(
+    `${opts.cmd} ${opts.cmd === 'leave' ? 'to' : 'from'} ${opts.dir}, ${opts.native ? 'native awm serve' : `docker project ${opts.project || '(from docker-compose.yml)'}, port ${port}`}${opts.dryRun ? ', DRY RUN' : ''}`,
+  );
   if (opts.cmd === 'leave') await (opts.native ? leaveNative() : leaveDocker());
   else await (opts.native ? arriveNative() : arriveDocker());
 }

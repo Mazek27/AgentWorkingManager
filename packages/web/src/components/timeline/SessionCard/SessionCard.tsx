@@ -1,25 +1,25 @@
+import type { TimelineLane, TimelineSession } from '@awm/shared';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
-import type { TimelineLane, TimelineSession } from '@awm/shared';
-import {
-  LANE_STATE_WORD,
-  laneState,
-  sessionDurationMs,
-  sessionTaskNotes,
-  sessionTitle,
-  type LaneState,
-  type SessionTaskNote,
-  type Win,
-} from '@/lib/activity/timeline';
 import { ModelChip } from '@/components/common/ModelChip';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
 import { Tip } from '@/components/ui/Tooltip';
+import {
+  LANE_STATE_WORD,
+  type LaneState,
+  laneState,
+  type SessionTaskNote,
+  sessionDurationMs,
+  sessionTaskNotes,
+  sessionTitle,
+  type Win,
+} from '@/lib/activity/timeline';
+import type { DotTone } from '@/lib/common/tones';
 import { countLabel, formatDuration, formatWindowTime, timeAgo } from '@/lib/format';
 import { taskPath } from '@/lib/nav/hrefs';
-import type { DotTone } from '@/lib/common/tones';
 import { cn } from '@/lib/utils';
 
 const NOTE_CLASSES: Record<SessionTaskNote['tone'], string> = {
@@ -28,8 +28,20 @@ const NOTE_CLASSES: Record<SessionTaskNote['tone'], string> = {
   purple: 'text-purple-text',
 };
 
-const STATE_DOT: Record<LaneState, DotTone> = { live: 'live', idle: 'idle-attention', stale: 'stale', ui: 'neutral', waiting: 'waiting' };
-const STATE_TEXT: Record<LaneState, string> = { live: 'text-green-deep', idle: 'text-amber-text', stale: 'text-red-text', ui: 'text-muted', waiting: 'text-purple-text' };
+const STATE_DOT: Record<LaneState, DotTone> = {
+  live: 'live',
+  idle: 'idle-attention',
+  stale: 'stale',
+  ui: 'neutral',
+  waiting: 'waiting',
+};
+const STATE_TEXT: Record<LaneState, string> = {
+  live: 'text-green-deep',
+  idle: 'text-amber-text',
+  stale: 'text-red-text',
+  ui: 'text-muted',
+  waiting: 'text-purple-text',
+};
 
 /** Compact token count: `41k tok`, `1.2M tok`, `830 tok`. */
 function tokensLabel(n: number): string {
@@ -147,11 +159,15 @@ export function SessionCard({
       </div>
       {open && (
         <div id={listId} className="flex min-w-0 flex-col gap-1.5">
-          {session.taskIds.length === 0 && <span className="text-muted">No task touched (registration, notes, messages).</span>}
+          {session.taskIds.length === 0 && (
+            <span className="text-muted">No task touched (registration, notes, messages).</span>
+          )}
           {session.taskIds.map((id) => {
             const taskTitle = titles.get(id);
             const note = notes.get(id);
-            const right = note && <span className={cn('shrink-0 text-[13px]', NOTE_CLASSES[note.tone])}>{note.text}</span>;
+            const right = note && (
+              <span className={cn('shrink-0 text-[13px]', NOTE_CLASSES[note.tone])}>{note.text}</span>
+            );
             return taskTitle ? (
               <Link key={id} to={taskPath(projectId, id)} className="flex justify-between gap-3 hover:text-accent">
                 <span className="min-w-0 truncate">{taskTitle}</span>

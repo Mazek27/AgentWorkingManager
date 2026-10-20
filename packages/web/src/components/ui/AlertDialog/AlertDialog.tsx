@@ -1,7 +1,7 @@
-import type { ComponentProps, ReactNode } from 'react';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
-import { Icon } from '@/components/ui/Icon';
+import type { ComponentProps, ReactNode } from 'react';
 import { closeButtonClass, dialogBoxClass, overlayClass, useReturnFocus } from '@/components/ui/Dialog';
+import { Icon } from '@/components/ui/Icon';
 
 export const AlertDialog = AlertDialogPrimitive.Root;
 export const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
@@ -22,7 +22,14 @@ export interface AlertDialogContentProps extends Omit<ComponentProps<typeof Aler
  * closes without an extra handler). Unlike Dialog it does **not** close on a click outside; Esc and Cancel do.
  * Put the footer's Cancel **after** the `x` in the tree (it is, below the body) so it gets the initial focus.
  */
-export function AlertDialogContent({ title, description, className, children, onCloseAutoFocus, ...props }: AlertDialogContentProps) {
+export function AlertDialogContent({
+  title,
+  description,
+  className,
+  children,
+  onCloseAutoFocus,
+  ...props
+}: AlertDialogContentProps) {
   const focus = useReturnFocus({ onCloseAutoFocus });
   return (
     <AlertDialogPrimitive.Portal>
@@ -40,7 +47,9 @@ export function AlertDialogContent({ title, description, className, children, on
             <Icon name="close" />
           </AlertDialogPrimitive.Cancel>
         </div>
-        {description !== undefined && <AlertDialogPrimitive.Description className="sr-only">{description}</AlertDialogPrimitive.Description>}
+        {description !== undefined && (
+          <AlertDialogPrimitive.Description className="sr-only">{description}</AlertDialogPrimitive.Description>
+        )}
         {children}
       </AlertDialogPrimitive.Content>
     </AlertDialogPrimitive.Portal>

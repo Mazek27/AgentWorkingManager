@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm';
 import {
   formatGateNote,
   formatReviewNote,
@@ -7,13 +6,14 @@ import {
   type ReviewRecord,
   type ReviewRecordInput,
 } from '@awm/shared';
+import { eq } from 'drizzle-orm';
 import { projects, tasks } from '../db/schema.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
-import { emitTaskChanged } from './task-events.js';
 import type { NoteEntriesService } from './note-entries.js';
+import { emitTaskChanged } from './task-events.js';
 import { mustGetLiveTaskRef } from './task-queries.js';
 
 export type GatesService = ReturnType<typeof createGatesService>;
@@ -49,7 +49,8 @@ const sameReview = (a: ReviewRecord, b: ReviewRecordInput): boolean =>
   a.counts.filed === b.counts.filed;
 
 const sameResults = (a: GateCheck['results'], b: GateCheck['results']): boolean =>
-  a.length === b.length && a.every((r, i) => r.gate === b[i]!.gate && r.status === b[i]!.status && r.detail === b[i]!.detail);
+  a.length === b.length &&
+  a.every((r, i) => r.gate === b[i]!.gate && r.status === b[i]!.status && r.detail === b[i]!.detail);
 
 /** Same recorded commands (absent on both counts as the same). */
 const sameCommands = (a: GateCheck['commands'], b: GateCheck['commands']): boolean =>
@@ -74,7 +75,8 @@ export function createGatesService(
     recordCheck(taskId: string, input: RecordGateCheckInput, actor?: Actor): RecordGateCheckResult {
       const result = ctx.mutate(() => {
         const ref = mustGetLiveTaskRef(db, taskId);
-        const stored = db.select({ gateCheck: tasks.gateCheck }).from(tasks).where(eq(tasks.id, taskId)).get()?.gateCheck ?? null;
+        const stored =
+          db.select({ gateCheck: tasks.gateCheck }).from(tasks).where(eq(tasks.id, taskId)).get()?.gateCheck ?? null;
         if (
           stored &&
           stored.sha === input.sha &&
@@ -124,8 +126,10 @@ export function createGatesService(
     recordReview(taskId: string, input: ReviewRecordInput, actor?: Actor): RecordReviewResult {
       const result = ctx.mutate(() => {
         const ref = mustGetLiveTaskRef(db, taskId);
-        const stored = db.select({ gateCheck: tasks.gateCheck }).from(tasks).where(eq(tasks.id, taskId)).get()?.gateCheck ?? null;
-        if (stored?.review && sameReview(stored.review, input)) return { gateCheck: stored, unchanged: true, noteEntryId: null };
+        const stored =
+          db.select({ gateCheck: tasks.gateCheck }).from(tasks).where(eq(tasks.id, taskId)).get()?.gateCheck ?? null;
+        if (stored?.review && sameReview(stored.review, input))
+          return { gateCheck: stored, unchanged: true, noteEntryId: null };
         const review: ReviewRecord = {
           reviewedAt: now(),
           sha: input.sha,
@@ -141,7 +145,11 @@ export function createGatesService(
         let check: GateCheck;
         if (stored) check = { ...stored, review };
         else {
-          const gates = db.select({ gates: projects.gates }).from(projects).where(eq(projects.id, ref.projectId)).get()?.gates;
+          const gates = db
+            .select({ gates: projects.gates })
+            .from(projects)
+            .where(eq(projects.id, ref.projectId))
+            .get()?.gates;
           check = {
             checkedAt: review.reviewedAt,
             step: 'manual',

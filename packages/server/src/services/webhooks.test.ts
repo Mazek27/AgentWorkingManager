@@ -3,16 +3,17 @@ import { resetLogger } from '../log.js';
 import { captureLogs } from '../testing/log-capture.js';
 
 afterEach(() => resetLogger());
+
 import {
+  type CreateWebhookInput as CreateInput,
   CreateWebhookInput,
+  type ServerEvent,
+  type UpdateWebhookInput as UpdateInput,
   UpdateWebhookInput,
   WEBHOOK_LIMITS,
   WEBHOOK_RETRY_DELAYS_MS,
   WebhookDeliveryDetailSchema,
   WebhookSchema,
-  type CreateWebhookInput as CreateInput,
-  type ServerEvent,
-  type UpdateWebhookInput as UpdateInput,
 } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
@@ -39,7 +40,10 @@ afterEach(() => sqlite.close());
 
 const URL = 'https://hooks.example.com/services/T000/B000/secretTokenXYZ1';
 const create = (projectId: string, input: Partial<CreateInput> = {}) =>
-  svc.webhooks.create(projectId, CreateWebhookInput.parse({ name: 'hook', url: URL, events: ['task.status_changed'], ...input }));
+  svc.webhooks.create(
+    projectId,
+    CreateWebhookInput.parse({ name: 'hook', url: URL, events: ['task.status_changed'], ...input }),
+  );
 const update = (id: string, input: UpdateInput) => svc.webhooks.update(id, UpdateWebhookInput.parse(input));
 
 const deliveryRows = () =>
@@ -64,7 +68,9 @@ function setup() {
 describe('webhook config', () => {
   it('create validates URL scheme, credentials and blocked IP literals', () => {
     const { project } = setup();
-    expect(CreateWebhookInput.safeParse({ name: 'x', url: 'ftp://example.com/', events: ['note.added'] }).success).toBe(false);
+    expect(CreateWebhookInput.safeParse({ name: 'x', url: 'ftp://example.com/', events: ['note.added'] }).success).toBe(
+      false,
+    );
     expect(() => create(project.id, { url: 'https://user:pw@example.com/' })).toThrow(InvalidInputError);
     expect(() => create(project.id, { url: 'http://127.0.0.1:9/' })).toThrow(/private/);
     expect(() => create(project.id, { url: 'http://169.254.169.254/latest' })).toThrow(/blocked address/);
@@ -107,12 +113,21 @@ describe('webhook config', () => {
   it('create / update / delete record webhook.* activity without URL or secret values; no-op update records nothing', () => {
     const { project } = setup();
     const w = create(project.id, { secret: 'x'.repeat(16) });
-    update(w.id, { url: 'https://other.example.com/hook/abcdefgh', secret: 'y'.repeat(16), headers: { 'X-Token': 'v' } });
+    update(w.id, {
+      url: 'https://other.example.com/hook/abcdefgh',
+      secret: 'y'.repeat(16),
+      headers: { 'X-Token': 'v' },
+    });
     update(w.id, { name: 'hook', events: ['task.status_changed'], url: 'https://other.example.com/hook/abcdefgh' });
     svc.webhooks.delete(w.id);
     const rows = svc.activity.listForProject(project.id, 20).filter((a) => a.type.startsWith('webhook.'));
     expect(rows.map((a) => a.type)).toEqual(['webhook.deleted', 'webhook.updated', 'webhook.created']);
-    expect(rows[2]!.payload).toEqual({ name: 'hook', host: 'hooks.example.com', events: ['task.status_changed'], format: 'json' });
+    expect(rows[2]!.payload).toEqual({
+      name: 'hook',
+      host: 'hooks.example.com',
+      events: ['task.status_changed'],
+      format: 'json',
+    });
     expect(rows[1]!.payload).toEqual({ name: 'hook', changed: ['url', 'secret', 'headers'] });
     expect(rows[0]!.payload).toEqual({ name: 'hook', host: 'other.example.com' });
     const all = JSON.stringify(rows);
@@ -127,8 +142,14 @@ describe('webhook config', () => {
     const w = create(project.id, { secret: 'x'.repeat(16), headers: { A: '1' } });
     const cleared = update(w.id, { secret: null, headers: null });
     expect(cleared).toMatchObject({ hasSecret: false, headerNames: [] });
-    sqlite.prepare("UPDATE webhooks SET enabled = 0, consecutive_failures = 10, disabled_reason = 'x' WHERE id = ?").run(w.id);
-    expect(update(w.id, { enabled: true })).toMatchObject({ enabled: true, consecutiveFailures: 0, disabledReason: null });
+    sqlite
+      .prepare("UPDATE webhooks SET enabled = 0, consecutive_failures = 10, disabled_reason = 'x' WHERE id = ?")
+      .run(w.id);
+    expect(update(w.id, { enabled: true })).toMatchObject({
+      enabled: true,
+      consecutiveFailures: 0,
+      disabledReason: null,
+    });
   });
 });
 
@@ -173,7 +194,10 @@ describe('outbox', () => {
     svc.tasks.update(task.id, { status: 'blocked' });
     svc.subtasks.update(sub!.id, { status: 'done' });
     const envs = deliveryRows().map((r) => JSON.parse(r.envelope) as { event: string; data: { to: string } });
-    expect(envs.map((e) => `${e.event}:${e.data.to}`)).toEqual(['task.status_changed:blocked', 'subtask.status_changed:done']);
+    expect(envs.map((e) => `${e.event}:${e.data.to}`)).toEqual([
+      'task.status_changed:blocked',
+      'subtask.status_changed:done',
+    ]);
   });
 
   it('disabled webhooks and unsubscribed types enqueue nothing; webhook.* types never enqueue', () => {
@@ -201,7 +225,9 @@ describe('outbox', () => {
     expect(env.task.id).toBe(other.id);
     expect(env.data).toEqual({ added: [{ taskId: task.id, title: 'Fix login', relation: 'duplicates' }], removed: [] });
     // Both histories still show the change.
-    expect(svc.activity.listForTask(task.id, 5).find((a) => a.type === 'task.relations_changed')?.payload).toMatchObject({ mirror: true });
+    expect(
+      svc.activity.listForTask(task.id, 5).find((a) => a.type === 'task.relations_changed')?.payload,
+    ).toMatchObject({ mirror: true });
   });
 
   it('a rolled-back mutation leaves no delivery rows', () => {
@@ -224,7 +250,10 @@ describe('outbox', () => {
     sqlite.exec('DROP TABLE webhook_deliveries');
     svc.tasks.update(task.id, { status: 'done' });
     expect(svc.tasks.get(task.id)?.status).toBe('done');
-    expect(logs.records.find((r) => String(r.msg).includes('webhook enqueue failed'))).toMatchObject({ level: 'error', subsystem: 'webhooks' });
+    expect(logs.records.find((r) => String(r.msg).includes('webhook enqueue failed'))).toMatchObject({
+      level: 'error',
+      subsystem: 'webhooks',
+    });
   });
 
   it('the envelope of task.deleted uses the payload title and a null status', () => {
@@ -232,7 +261,10 @@ describe('outbox', () => {
     create(project.id, { events: ['task.deleted'] });
     svc.tasks.delete(task.id);
     const [row] = deliveryRows();
-    expect(JSON.parse(row!.envelope)).toMatchObject({ event: 'task.deleted', task: { id: task.id, title: 'Fix login', status: null } });
+    expect(JSON.parse(row!.envelope)).toMatchObject({
+      event: 'task.deleted',
+      task: { id: task.id, title: 'Fix login', status: null },
+    });
   });
 
   it('agent changes are attributed to the agent in the envelope', () => {
@@ -289,7 +321,13 @@ describe('delivery state', () => {
     const { w } = queued(1);
     sqlite.prepare('UPDATE webhooks SET consecutive_failures = 3 WHERE id = ?').run(w.id);
     const [job] = svc.webhooks.claimDue(Date.now() + 1000, 4, 30_000);
-    svc.webhooks.recordAttempt(job!.delivery.id, { ok: true, responseStatus: 200, snippet: 'ok', durationMs: 12, retryable: false });
+    svc.webhooks.recordAttempt(job!.delivery.id, {
+      ok: true,
+      responseStatus: 200,
+      snippet: 'ok',
+      durationMs: 12,
+      retryable: false,
+    });
     expect(svc.webhooks.getDeliverySummary(job!.delivery.id)).toMatchObject({
       status: 'success',
       attempts: 1,
@@ -299,7 +337,10 @@ describe('delivery state', () => {
       error: null,
       nextAttemptAt: null,
     });
-    expect(svc.webhooks.mustGet(w.id)).toMatchObject({ consecutiveFailures: 0, lastDelivery: { status: 'success', responseStatus: 200 } });
+    expect(svc.webhooks.mustGet(w.id)).toMatchObject({
+      consecutiveFailures: 0,
+      lastDelivery: { status: 'success', responseStatus: 200 },
+    });
   });
 
   it('recordAttempt: a retryable failure schedules backoff; the 6th failure marks it failed', () => {
@@ -310,7 +351,11 @@ describe('delivery state', () => {
     for (let attempt = 1; attempt <= WEBHOOK_LIMITS.maxAttempts; attempt++) {
       const claimed = svc.webhooks.claimById(id!, now, 30_000);
       expect(claimed).not.toBeNull();
-      svc.webhooks.recordAttempt(id!, { ok: false, responseStatus: 500, error: 'HTTP 500', durationMs: 5, retryable: true }, now);
+      svc.webhooks.recordAttempt(
+        id!,
+        { ok: false, responseStatus: 500, error: 'HTTP 500', durationMs: 5, retryable: true },
+        now,
+      );
       const d = svc.webhooks.getDeliverySummary(id!);
       expect(d.attempts).toBe(attempt);
       if (attempt < WEBHOOK_LIMITS.maxAttempts) {
@@ -340,7 +385,11 @@ describe('delivery state', () => {
     const [id] = deliveryRows().map((r) => r.id);
     const attempt = (retryAfterMs: number) => {
       svc.webhooks.claimById(id!, T0, 30_000);
-      svc.webhooks.recordAttempt(id!, { ok: false, responseStatus: 429, durationMs: 1, retryable: true, retryAfterMs }, T0);
+      svc.webhooks.recordAttempt(
+        id!,
+        { ok: false, responseStatus: 429, durationMs: 1, retryable: true, retryAfterMs },
+        T0,
+      );
       return Date.parse(svc.webhooks.getDeliverySummary(id!).nextAttemptAt!) - T0;
     };
     expect(attempt(42_000)).toBe(42_000);
@@ -352,7 +401,11 @@ describe('delivery state', () => {
     queued(1);
     const [id] = deliveryRows().map((r) => r.id);
     svc.webhooks.claimById(id!, T0, 30_000);
-    svc.webhooks.recordAttempt(id!, { ok: false, responseStatus: 404, error: 'HTTP 404', durationMs: 1, retryable: false }, T0);
+    svc.webhooks.recordAttempt(
+      id!,
+      { ok: false, responseStatus: 404, error: 'HTTP 404', durationMs: 1, retryable: false },
+      T0,
+    );
     expect(svc.webhooks.getDeliverySummary(id!)).toMatchObject({ status: 'failed', attempts: 1 });
   });
 
@@ -361,14 +414,22 @@ describe('delivery state', () => {
     const ids = deliveryRows().map((r) => r.id);
     for (const id of ids.slice(0, WEBHOOK_LIMITS.autoDisableAfter)) {
       svc.webhooks.claimById(id, T0, 30_000);
-      svc.webhooks.recordAttempt(id, { ok: false, responseStatus: 410, error: 'HTTP 410', durationMs: 1, retryable: false }, T0);
+      svc.webhooks.recordAttempt(
+        id,
+        { ok: false, responseStatus: 410, error: 'HTTP 410', durationMs: 1, retryable: false },
+        T0,
+      );
     }
     expect(svc.webhooks.mustGet(w.id)).toMatchObject({
       enabled: false,
       consecutiveFailures: WEBHOOK_LIMITS.autoDisableAfter,
       disabledReason: AUTO_DISABLE_REASON,
     });
-    expect(deliveryRows().slice(10).map((r) => [r.status, r.error])).toEqual([
+    expect(
+      deliveryRows()
+        .slice(10)
+        .map((r) => [r.status, r.error]),
+    ).toEqual([
       ['failed', CANCELLED_ERROR],
       ['failed', CANCELLED_ERROR],
     ]);
@@ -394,7 +455,11 @@ describe('delivery state', () => {
     const [id] = deliveryRows().map((r) => r.id);
     expect(() => svc.webhooks.retryDelivery(id!)).toThrow(ConflictError);
     svc.webhooks.claimById(id!, T0, 30_000);
-    svc.webhooks.recordAttempt(id!, { ok: false, responseStatus: 400, error: 'HTTP 400', durationMs: 1, retryable: false }, T0);
+    svc.webhooks.recordAttempt(
+      id!,
+      { ok: false, responseStatus: 400, error: 'HTTP 400', durationMs: 1, retryable: false },
+      T0,
+    );
     const retried = svc.webhooks.retryDelivery(id!);
     expect(retried).toMatchObject({ status: 'pending', attempts: 0, error: null, responseStatus: null });
     svc.webhooks.claimById(id!, T0, 30_000);
@@ -422,10 +487,20 @@ describe('delivery state', () => {
     update(w.id, { enabled: false });
     const ping = svc.webhooks.enqueueTest(w.id);
     expect(ping).toMatchObject({ event: 'ping', status: 'pending', activityId: null });
-    expect(svc.webhooks.getDelivery(ping.id).envelope).toMatchObject({ event: 'ping', data: { message: 'AWM test' }, task: null });
+    expect(svc.webhooks.getDelivery(ping.id).envelope).toMatchObject({
+      event: 'ping',
+      data: { message: 'AWM test' },
+      task: null,
+    });
     const [job] = svc.webhooks.claimDue(Date.now() + 1000, 4, 30_000);
     expect(job?.delivery.id).toBe(ping.id);
-    svc.webhooks.recordAttempt(ping.id, { ok: false, responseStatus: 500, durationMs: 1, retryable: true, error: 'HTTP 500' });
+    svc.webhooks.recordAttempt(ping.id, {
+      ok: false,
+      responseStatus: 500,
+      durationMs: 1,
+      retryable: true,
+      error: 'HTTP 500',
+    });
     expect(svc.webhooks.getDeliverySummary(ping.id)).toMatchObject({ status: 'failed', attempts: 1 });
     expect(svc.webhooks.mustGet(w.id).consecutiveFailures).toBe(0);
     expect(() => svc.webhooks.enqueueTest('nope')).toThrow(NotFoundError);
@@ -436,7 +511,9 @@ describe('delivery state', () => {
     const [job] = svc.webhooks.claimDue(Date.now() + 1000, 4, 30_000);
     svc.webhooks.delete(w.id);
     expect(deliveryRows()).toHaveLength(0);
-    expect(() => svc.webhooks.recordAttempt(job!.delivery.id, { ok: true, durationMs: 1, retryable: false })).not.toThrow();
+    expect(() =>
+      svc.webhooks.recordAttempt(job!.delivery.id, { ok: true, durationMs: 1, retryable: false }),
+    ).not.toThrow();
   });
 
   it('recoverExpiredLeases returns expired sending rows to pending; nextWakeAt reports due work', () => {
@@ -457,11 +534,14 @@ describe('delivery state', () => {
     );
     const now = T0;
     const at = (msAgo: number) => new Date(now - msAgo).toISOString();
-    for (let i = 0; i < 250; i++) insert.run(`r${String(i).padStart(3, '0')}`, w.id, project.id, 'success', at(250_000 - i * 1000), at(0));
+    for (let i = 0; i < 250; i++)
+      insert.run(`r${String(i).padStart(3, '0')}`, w.id, project.id, 'success', at(250_000 - i * 1000), at(0));
     insert.run('old', w.id, project.id, 'failed', at(8 * 86_400_000), at(0));
     insert.run('oldPending', w.id, project.id, 'pending', at(8 * 86_400_000), at(0));
     expect(svc.webhooks.prune(now)).toBe(51);
-    const left = (sqlite.prepare('SELECT id FROM webhook_deliveries ORDER BY id').pluck().all() as string[]).filter((x) => x.startsWith('r'));
+    const left = (sqlite.prepare('SELECT id FROM webhook_deliveries ORDER BY id').pluck().all() as string[]).filter(
+      (x) => x.startsWith('r'),
+    );
     expect(left).toHaveLength(WEBHOOK_LIMITS.keepPerWebhook);
     expect(left[0]).toBe('r050');
     expect(sqlite.prepare("SELECT COUNT(*) FROM webhook_deliveries WHERE id = 'oldPending'").pluck().get()).toBe(1);
@@ -489,7 +569,12 @@ describe('personal webhooks', () => {
     expect(CreateWebhookInput.safeParse({ name: 'x', url: URL, personal: true }).success).toBe(true);
 
     const personal = runAsUser(olaU, () => create(project.id, { personal: true }));
-    expect(WebhookSchema.parse(personal)).toMatchObject({ userId: ola.id, userName: 'Ola', events: [], toStatuses: null });
+    expect(WebhookSchema.parse(personal)).toMatchObject({
+      userId: ola.id,
+      userName: 'Ola',
+      events: [],
+      toStatuses: null,
+    });
     const shared = create(project.id);
     expect(shared).toMatchObject({ userId: null, userName: null });
 

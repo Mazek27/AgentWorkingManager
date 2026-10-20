@@ -1,28 +1,28 @@
-import { and, asc, count, eq, getTableColumns, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
-  PROJECT_NOTES_MAX,
-  ROOT_PATHS_MAX,
-  canonicalRepoUrl,
-  deriveProjectKey,
-  projectRoots,
-  sameRepoUrl,
   type AgentCleanup,
   type CreateProjectInput,
+  canonicalRepoUrl,
   type DodItem,
+  deriveProjectKey,
+  PROJECT_NOTES_MAX,
   type Project,
   type ProjectGates,
   type ProjectNotes,
   type ProjectWithCounts,
+  projectRoots,
+  ROOT_PATHS_MAX,
   type SetProjectNotesInput,
+  sameRepoUrl,
   type TaskCounts,
   type UpdateProjectInput,
 } from '@awm/shared';
+import { and, asc, count, eq, getTableColumns, isNotNull, isNull, sql } from 'drizzle-orm';
 import { agents, projectMembers, projectNotes, projects, questions, tasks, users } from '../db/schema.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
-import type { AccessService } from './access.js';
 import { emptyTaskCounts, newId, now } from '../util.js';
+import type { AccessService } from './access.js';
 import type { ActivityService } from './activity.js';
-import { isAgentActor, type Actor, type ServiceContext } from './context.js';
+import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import { isAbsolutePath, isUnderRoot, normalizeRepoUrl, samePath } from './links.js';
 import { currentUser } from './request-user.js';
 
@@ -89,7 +89,9 @@ const sameDod = (a: DodItem[], b: DodItem[]) =>
 const canonicalJson = (v: unknown): string =>
   JSON.stringify(v, (_k, val: unknown) =>
     val && typeof val === 'object' && !Array.isArray(val)
-      ? Object.fromEntries(Object.entries(val as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      ? Object.fromEntries(
+          Object.entries(val as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
       : val,
   );
 
@@ -113,7 +115,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
   const getByName = (name: string): Project | null =>
     db.select(projectColumns).from(projects).where(eq(projects.name, name)).get() ?? null;
 
-  const get = (id: string): Project | null => db.select(projectColumns).from(projects).where(eq(projects.id, id)).get() ?? null;
+  const get = (id: string): Project | null =>
+    db.select(projectColumns).from(projects).where(eq(projects.id, id)).get() ?? null;
 
   /** The project holding `key` (case-insensitive, like the unique index), or null. */
   const getByKey = (key: string): Project | null =>
@@ -155,7 +158,14 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       if (input.key !== undefined && getByKey(input.key)) throw keyTaken(input.key);
       const key =
         input.key ??
-        deriveProjectKey(input.name, db.select({ key: projects.key }).from(projects).all().flatMap((r) => (r.key ? [r.key] : [])));
+        deriveProjectKey(
+          input.name,
+          db
+            .select({ key: projects.key })
+            .from(projects)
+            .all()
+            .flatMap((r) => (r.key ? [r.key] : [])),
+        );
       const repoUrl = input.repoUrl ? normalizeRepoUrl(input.repoUrl) : null;
       assertRepoUrlFree(repoUrl);
       const ts = now();
@@ -241,7 +251,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         }
       }
       if (input.githubRepo !== undefined && input.githubRepo !== cur.githubRepo) patch.githubRepo = input.githubRepo;
-      if (input.description !== undefined && input.description !== cur.description) patch.description = input.description;
+      if (input.description !== undefined && input.description !== cur.description)
+        patch.description = input.description;
       if (input.definitionOfDone !== undefined) {
         const next = buildDefinitionOfDone(cur.definitionOfDone, input.definitionOfDone);
         if (!sameDod(next, cur.definitionOfDone)) patch.definitionOfDone = next;
@@ -272,7 +283,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       if (input.gates !== undefined) {
         // Merged: omitted fields keep their value, arrays replace (CONTRACT "Gates").
         const next: ProjectGates = { ...cur.gates, ...input.gates };
-        const commandsChanged = next.buildCommand !== cur.gates.buildCommand || next.testCommand !== cur.gates.testCommand;
+        const commandsChanged =
+          next.buildCommand !== cur.gates.buildCommand || next.testCommand !== cur.gates.testCommand;
         if (commandsChanged && !canChangeGateCommands(actor, opts)) throw new ForbiddenError(GATE_COMMANDS_FORBIDDEN);
         if (canonicalJson(next) !== canonicalJson(cur.gates)) patch.gates = next;
       }
@@ -380,7 +392,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
       }
       if (next === cur) return current;
       const agent = actor?.agentId
-        ? (db.select({ id: agents.id, name: agents.name }).from(agents).where(eq(agents.id, actor.agentId)).get() ?? null)
+        ? (db.select({ id: agents.id, name: agents.name }).from(agents).where(eq(agents.id, actor.agentId)).get() ??
+          null)
         : null;
       const version = current.version + 1;
       const values = {
@@ -398,7 +411,13 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         projectId,
         agentId: actor?.agentId,
         type: 'project.notes_updated',
-        payload: { mode, version, length: next.length, prevLength: cur.length, ...(excerpt !== undefined ? { excerpt } : {}) },
+        payload: {
+          mode,
+          version,
+          length: next.length,
+          prevLength: cur.length,
+          ...(excerpt !== undefined ? { excerpt } : {}),
+        },
       });
       ctx.emit({ type: 'project.changed', projectId });
       return {

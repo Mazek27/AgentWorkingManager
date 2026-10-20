@@ -8,6 +8,8 @@ export function useMobileColumn(
   hidden: readonly Status[],
   totals: Partial<Record<Status, number>>,
 ): [Status, (s: Status) => void] {
-  const [param, setParam] = useSearchParamState<string>('column', (raw) => parseColumnParam(raw) ?? '', { default: '' });
+  const [param, setParam] = useSearchParamState<string>('column', (raw) => parseColumnParam(raw) ?? '', {
+    default: '',
+  });
   return [pickMobileColumn(statuses, hidden, param || null, totals), (s) => setParam(s)];
 }

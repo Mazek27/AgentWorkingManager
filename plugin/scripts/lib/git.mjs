@@ -93,7 +93,10 @@ function linkedBaseBefore(cwd, claimSha, linkedCommits) {
   let oldestFirst;
   try {
     // newest first, one `<sha> <parent>...` line per linked commit; unknown shas are skipped
-    oldestFirst = git(['rev-list', '--no-walk', '--ignore-missing', '--parents', ...valid.map((c) => `${c}^{commit}`)], { cwd })
+    oldestFirst = git(
+      ['rev-list', '--no-walk', '--ignore-missing', '--parents', ...valid.map((c) => `${c}^{commit}`)],
+      { cwd },
+    )
       .split(/\r?\n/)
       .map((l) => l.trim().split(/\s+/))
       .filter((parts) => parts[0] !== '')
@@ -192,7 +195,11 @@ function untrackedFiles(top) {
  */
 export function diffFiles(cwd, baseSha, opts) {
   const top = topOf(cwd, opts);
-  const files = parseNumstatZ(git(['diff', '--no-color', '--no-ext-diff', '--numstat', '-z', '--no-renames', checkedBase(baseSha), '--'], { cwd: top }));
+  const files = parseNumstatZ(
+    git(['diff', '--no-color', '--no-ext-diff', '--numstat', '-z', '--no-renames', checkedBase(baseSha), '--'], {
+      cwd: top,
+    }),
+  );
   const untracked = untrackedFiles(top);
   return {
     files,
@@ -210,7 +217,9 @@ export function diffFiles(cwd, baseSha, opts) {
 export function uncommittedFiles(cwd, opts) {
   const top = topOf(cwd, opts);
   const against = knownHead(top, opts?.head) ? 'HEAD' : EMPTY_TREE;
-  const changed = splitZ(git(['diff', '--no-color', '--no-ext-diff', '--name-only', '-z', against, '--'], { cwd: top }));
+  const changed = splitZ(
+    git(['diff', '--no-color', '--no-ext-diff', '--name-only', '-z', against, '--'], { cwd: top }),
+  );
   return [...new Set([...changed, ...(opts?.untracked ?? untrackedFiles(top))])].sort();
 }
 
@@ -223,7 +232,9 @@ export function commitsSince(cwd, baseSha, max = 50, opts) {
   checkedBase(baseSha);
   if (!knownHead(top, opts?.head)) return [];
   const range = baseSha === EMPTY_TREE ? 'HEAD' : `${baseSha}..HEAD`;
-  const out = git(['log', '--no-color', '--no-show-signature', `--max-count=${max}`, '--format=%H%x1f%s%x1e', range], { cwd: top });
+  const out = git(['log', '--no-color', '--no-show-signature', `--max-count=${max}`, '--format=%H%x1f%s%x1e', range], {
+    cwd: top,
+  });
   return out
     .split('\x1e')
     .map((rec) => rec.replace(/^\s+/, ''))

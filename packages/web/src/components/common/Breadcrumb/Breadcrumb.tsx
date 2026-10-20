@@ -30,9 +30,7 @@ export function Breadcrumb({ items, className }: { items: BreadcrumbItem[]; clas
                 </Tip>
               ) : (
                 <Tip content={tip}>
-                  <span aria-current={last ? 'page' : undefined}>
-                    {item.label}
-                  </span>
+                  <span aria-current={last ? 'page' : undefined}>{item.label}</span>
                 </Tip>
               )}
               {!last && <span aria-hidden="true">›</span>}
@@ -43,4 +41,3 @@ export function Breadcrumb({ items, className }: { items: BreadcrumbItem[]; clas
     </nav>
   );
 }
-

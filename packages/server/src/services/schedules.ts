@@ -1,25 +1,25 @@
-import { and, asc, eq, getTableColumns, lte, type SQL } from 'drizzle-orm';
 import {
+  type CreateScheduleInput,
   canonicalTimeZone,
   DEFAULT_SCHEDULE_TIMEZONE,
   MAX_LABELS_PER_TASK,
   SCHEDULE_AUTO_DISABLE_AFTER,
   SCHEDULE_RETRY_BASE_MS,
   SCHEDULE_RETRY_MAX_MS,
-  zonedDate,
-  type CreateScheduleInput,
   type Schedule,
   type ScheduleRunResult,
   type SetScheduleInput,
   type UpdateScheduleInput,
+  zonedDate,
 } from '@awm/shared';
-import { labels, milestones, schedules, taskTemplates, tasks } from '../db/schema.js';
+import { and, asc, eq, getTableColumns, lte, type SQL } from 'drizzle-orm';
+import { labels, milestones, schedules, tasks, taskTemplates } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
-import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
 import type { LabelsService } from './labels.js';
 import type { MilestonesService } from './milestones.js';
 import type { ProjectsService } from './projects.js';
@@ -66,7 +66,17 @@ type ScheduleRow = typeof schedules.$inferSelect;
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** Field names in `schedule.updated {changed}` (the API names: `template` / `milestone`, not the ids). */
-const UPDATABLE = ['name', 'cron', 'timezone', 'title', 'description', 'template', 'milestone', 'labels', 'enabled'] as const;
+const UPDATABLE = [
+  'name',
+  'cron',
+  'timezone',
+  'title',
+  'description',
+  'template',
+  'milestone',
+  'labels',
+  'enabled',
+] as const;
 type Changed = (typeof UPDATABLE)[number];
 /** Edits that may fix a failing schedule: they reset its failure bookkeeping. */
 const RESETS_FAILURES: readonly Changed[] = ['template', 'labels', 'milestone', 'cron', 'timezone'];
@@ -126,8 +136,10 @@ export function createSchedulesService(
     );
 
   /** The row's label ids that still exist. */
-  const liveLabelIds = (row: Pick<ScheduleRow, 'projectId' | 'labelIds'>, names = labelNamesById(row.projectId)): string[] =>
-    row.labelIds.filter((id) => names.has(id));
+  const liveLabelIds = (
+    row: Pick<ScheduleRow, 'projectId' | 'labelIds'>,
+    names = labelNamesById(row.projectId),
+  ): string[] => row.labelIds.filter((id) => names.has(id));
 
   /** Schedules with their template / milestone / label names, by name. */
   const views = (where: SQL | undefined): Schedule[] => {
@@ -143,7 +155,10 @@ export function createSchedulesService(
     return rows.map(({ labelIds, ...rest }) => {
       let names = namesByProject.get(rest.projectId);
       if (!names) namesByProject.set(rest.projectId, (names = labelNamesById(rest.projectId)));
-      return { ...rest, labels: liveLabelIds({ projectId: rest.projectId, labelIds }, names).map((id) => names.get(id)!) };
+      return {
+        ...rest,
+        labels: liveLabelIds({ projectId: rest.projectId, labelIds }, names).map((id) => names.get(id)!),
+      };
     });
   };
 
@@ -151,7 +166,8 @@ export function createSchedulesService(
   const labelIdsFor = (projectId: string, names: string[]): string[] =>
     deps.labels.resolveNames(projectId, names).map((l) => l.id);
 
-  const getRow = (id: string): ScheduleRow | null => db.select().from(schedules).where(eq(schedules.id, id)).get() ?? null;
+  const getRow = (id: string): ScheduleRow | null =>
+    db.select().from(schedules).where(eq(schedules.id, id)).get() ?? null;
 
   const mustGetRow = (id: string): ScheduleRow => {
     const row = getRow(id);
@@ -193,7 +209,11 @@ export function createSchedulesService(
   /** Template / milestone names -> ids in the project (NotFoundError lists the available names); null clears. */
   const resolveRefs = (projectId: string, input: { template?: string | null; milestone?: string | null }) => ({
     templateId:
-      input.template === undefined ? undefined : input.template === null ? null : deps.templates.mustGetByName(projectId, input.template).id,
+      input.template === undefined
+        ? undefined
+        : input.template === null
+          ? null
+          : deps.templates.mustGetByName(projectId, input.template).id,
     milestoneId:
       input.milestone === undefined
         ? undefined
@@ -345,7 +365,11 @@ export function createSchedulesService(
   /** The previous run's task when it is still open (live and not done), for the new task's `blockedBy`. */
   const openPrevious = (taskId: string | null): string | null => {
     if (!taskId) return null;
-    const t = db.select({ status: tasks.status, deletedAt: tasks.deletedAt }).from(tasks).where(eq(tasks.id, taskId)).get();
+    const t = db
+      .select({ status: tasks.status, deletedAt: tasks.deletedAt })
+      .from(tasks)
+      .where(eq(tasks.id, taskId))
+      .get();
     return t && !t.deletedAt && t.status !== 'done' ? taskId : null;
   };
 
@@ -445,7 +469,8 @@ export function createSchedulesService(
      * Diffs the fields; a no-op writes no activity and emits nothing. A changed cron / time zone or `enabled`
      * recomputes `nextRunAt` from now (null while disabled). Rename conflict: ConflictError.
      */
-    update: (id: string, input: UpdateScheduleInput, actor?: Actor) => withTouch(actor, () => updateIn(id, input, actor)),
+    update: (id: string, input: UpdateScheduleInput, actor?: Actor) =>
+      withTouch(actor, () => updateIn(id, input, actor)),
 
     /**
      * MCP `set_schedule`: updates the given fields of the schedule with this name (omitted = keep), or creates it

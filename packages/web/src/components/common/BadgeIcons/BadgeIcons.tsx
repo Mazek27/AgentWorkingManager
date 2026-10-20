@@ -12,7 +12,13 @@ export function QuestionIcon({ className }: IconProps) {
   return (
     <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
       <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.3" fill="none" />
-      <path d="M4.6 4.7a1.5 1.5 0 1 1 2 1.4c-.4.2-.6.5-.6.9" stroke="currentColor" strokeWidth="1.3" fill="none" strokeLinecap="round" />
+      <path
+        d="M4.6 4.7a1.5 1.5 0 1 1 2 1.4c-.4.2-.6.5-.6.9"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        fill="none"
+        strokeLinecap="round"
+      />
       <circle cx="6" cy="8.8" r=".7" fill="currentColor" />
     </svg>
   );
@@ -51,7 +57,14 @@ export function PauseIcon({ className }: IconProps) {
 export function CheckIcon({ className }: IconProps) {
   return (
     <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
-      <path d="M2.5 6.4l2.3 2.3 4.7-5" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M2.5 6.4l2.3 2.3 4.7-5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -70,7 +83,13 @@ export function ClockIcon({ className }: IconProps) {
 export function FlagIcon({ className }: IconProps) {
   return (
     <svg {...base} width="10" height="11" viewBox="0 0 10 12" className={cn('shrink-0', className)}>
-      <path d="M1.5 11V1.5h6l-1.5 2.5 1.5 2.5h-6" stroke="currentColor" strokeWidth="1.3" fill="none" strokeLinejoin="round" />
+      <path
+        d="M1.5 11V1.5h6l-1.5 2.5 1.5 2.5h-6"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        fill="none"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -90,7 +109,12 @@ export function GlobeIcon({ className }: IconProps) {
   return (
     <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
       <circle cx="6" cy="6" r="4.8" stroke="currentColor" strokeWidth="1.3" fill="none" />
-      <path d="M1.2 6h9.6M6 1.2c1.6 1.5 1.6 7.1 0 9.6M6 1.2c-1.6 1.5-1.6 7.1 0 9.6" stroke="currentColor" strokeWidth="1.1" fill="none" />
+      <path
+        d="M1.2 6h9.6M6 1.2c1.6 1.5 1.6 7.1 0 9.6M6 1.2c-1.6 1.5-1.6 7.1 0 9.6"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        fill="none"
+      />
     </svg>
   );
 }
@@ -110,7 +134,16 @@ export function ModelMeter({ model, className }: IconProps & { model: SubtaskMod
   return (
     <svg {...base} width="10" height="10" viewBox="0 0 10 10" className={cn('shrink-0', className)}>
       {BARS.map((b, i) => (
-        <rect key={b.x} x={b.x} y={b.y} width="2" height={b.h} rx=".5" fill="currentColor" opacity={i < filled ? undefined : 0.25} />
+        <rect
+          key={b.x}
+          x={b.x}
+          y={b.y}
+          width="2"
+          height={b.h}
+          rx=".5"
+          fill="currentColor"
+          opacity={i < filled ? undefined : 0.25}
+        />
       ))}
     </svg>
   );
@@ -130,7 +163,14 @@ export function ArchiveIcon({ className }: IconProps) {
   return (
     <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
       <rect x="1.5" y="2" width="9" height="2.4" rx="0.6" stroke="currentColor" strokeWidth="1.2" fill="none" />
-      <path d="M2.5 4.4V10h7V4.4M4.8 6.6h2.4" stroke="currentColor" strokeWidth="1.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M2.5 4.4V10h7V4.4M4.8 6.6h2.4"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -139,7 +179,14 @@ export function ArchiveIcon({ className }: IconProps) {
 export function ArrowIcon({ className }: IconProps) {
   return (
     <svg {...base} width="11" height="11" viewBox="0 0 12 12" className={cn('shrink-0', className)}>
-      <path d="M2 6h7.5M6.5 3l3 3-3 3" stroke="currentColor" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M2 6h7.5M6.5 3l3 3-3 3"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

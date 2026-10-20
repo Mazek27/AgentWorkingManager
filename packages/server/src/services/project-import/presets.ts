@@ -84,7 +84,12 @@ const TRELLO: PresetTable = {
 /** Extra title headers of a file that matches no preset (the AWM names still apply). */
 const GENERIC_EXTRA: PresetTable = { name: 'title', task: 'title', subject: 'title' };
 
-const PRESETS: Record<Exclude<ImportPreset, 'generic'>, PresetTable> = { jira: JIRA, asana: ASANA, 'trello-csv': TRELLO, awm: AWM };
+const PRESETS: Record<Exclude<ImportPreset, 'generic'>, PresetTable> = {
+  jira: JIRA,
+  asana: ASANA,
+  'trello-csv': TRELLO,
+  awm: AWM,
+};
 /** Tie-break order: the foreign tools are more specific than the AWM names they share. */
 const PRESET_ORDER: Exclude<ImportPreset, 'generic'>[] = ['jira', 'asana', 'trello-csv', 'awm'];
 

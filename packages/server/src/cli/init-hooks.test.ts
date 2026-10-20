@@ -38,9 +38,12 @@ const scriptCommand = (script: string, pluginDir = plugin) =>
   `node "${posix(path.resolve(pluginDir))}/hooks/scripts/${script}" --awm-source=init`;
 
 /** All commands in a settings object, per event. */
-function commands(settings: { hooks?: Record<string, Array<{ hooks: Array<{ command: string }> }>> }): Record<string, string[]> {
+function commands(settings: {
+  hooks?: Record<string, Array<{ hooks: Array<{ command: string }> }>>;
+}): Record<string, string[]> {
   const out: Record<string, string[]> = {};
-  for (const [event, groups] of Object.entries(settings.hooks ?? {})) out[event] = groups.flatMap((g) => g.hooks.map((h) => h.command));
+  for (const [event, groups] of Object.entries(settings.hooks ?? {}))
+    out[event] = groups.flatMap((g) => g.hooks.map((h) => h.command));
   return out;
 }
 
@@ -53,7 +56,12 @@ describe('awm init --hooks', () => {
     const s = await readSettings();
     expect(s).toEqual({
       hooks: {
-        PostToolUse: [{ matcher: '^mcp__(plugin_awm_)?awm__', hooks: [{ type: 'command', command: scriptCommand('capture-state.mjs'), timeout: 10 }] }],
+        PostToolUse: [
+          {
+            matcher: '^mcp__(plugin_awm_)?awm__',
+            hooks: [{ type: 'command', command: scriptCommand('capture-state.mjs'), timeout: 10 }],
+          },
+        ],
         Stop: [{ hooks: [{ type: 'command', command: scriptCommand('stop-reminder.mjs'), timeout: 10 }] }],
       },
     });
@@ -92,13 +100,29 @@ describe('awm init --hooks', () => {
     await runInit({ targetDir: dir, hooks: ['pretool'], pluginDir: plugin });
     let s = await readSettings();
     expect(s.hooks.PreToolUse).toEqual([
-      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('pretool-reminder.mjs'), timeout: 5 }] },
-      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('push-gate.mjs'), timeout: 10 }] },
+      {
+        matcher: 'Bash|PowerShell',
+        hooks: [{ type: 'command', command: scriptCommand('pretool-reminder.mjs'), timeout: 5 }],
+      },
+      {
+        matcher: 'Bash|PowerShell',
+        hooks: [{ type: 'command', command: scriptCommand('push-gate.mjs'), timeout: 10 }],
+      },
     ]);
-    expect(commands(s).PostToolUse).toEqual([scriptCommand('capture-state.mjs'), scriptCommand('posttool-links.mjs'), scriptCommand('test-result.mjs')]);
+    expect(commands(s).PostToolUse).toEqual([
+      scriptCommand('capture-state.mjs'),
+      scriptCommand('posttool-links.mjs'),
+      scriptCommand('test-result.mjs'),
+    ]);
     expect(s.hooks.PostToolUseFailure).toEqual([
-      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('posttool-links.mjs'), timeout: 15 }] },
-      { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: scriptCommand('test-result.mjs'), timeout: 10 }] },
+      {
+        matcher: 'Bash|PowerShell',
+        hooks: [{ type: 'command', command: scriptCommand('posttool-links.mjs'), timeout: 15 }],
+      },
+      {
+        matcher: 'Bash|PowerShell',
+        hooks: [{ type: 'command', command: scriptCommand('test-result.mjs'), timeout: 10 }],
+      },
     ]);
     expect(s.hooks.Stop).toBeUndefined();
 
@@ -113,7 +137,9 @@ describe('awm init --hooks', () => {
     // Unique script names: one script may handle several events (subagent-lifecycle.mjs).
     expect(result.hookScripts.sort()).toEqual([...new Set(template.map((t) => t.script))].sort());
     for (const t of template) {
-      const group = s.hooks[t.event].find((g: { hooks: Array<{ command: string }> }) => g.hooks[0]!.command === scriptCommand(t.script));
+      const group = s.hooks[t.event].find(
+        (g: { hooks: Array<{ command: string }> }) => g.hooks[0]!.command === scriptCommand(t.script),
+      );
       expect(group, t.script).toBeDefined();
       expect(group.matcher).toBe(t.matcher);
       expect(group.hooks[0].timeout).toBe(t.timeout);
@@ -133,13 +159,19 @@ describe('awm init --hooks', () => {
     const refreshed = await runInit({ targetDir: dir, pluginDir: moved });
     expect(refreshed.hooksAction).toBe('updated');
     const s = await readSettings();
-    expect(commands(s).PreToolUse).toEqual([scriptCommand('pretool-reminder.mjs', moved), scriptCommand('push-gate.mjs', moved)]);
+    expect(commands(s).PreToolUse).toEqual([
+      scriptCommand('pretool-reminder.mjs', moved),
+      scriptCommand('push-gate.mjs', moved),
+    ]);
     expect(commands(s).PostToolUse).toEqual([
       scriptCommand('capture-state.mjs', moved),
       scriptCommand('posttool-links.mjs', moved),
       scriptCommand('test-result.mjs', moved),
     ]);
-    expect(commands(s).PostToolUseFailure).toEqual([scriptCommand('posttool-links.mjs', moved), scriptCommand('test-result.mjs', moved)]);
+    expect(commands(s).PostToolUseFailure).toEqual([
+      scriptCommand('posttool-links.mjs', moved),
+      scriptCommand('test-result.mjs', moved),
+    ]);
     expect(JSON.stringify(s)).not.toContain('awm checkout');
 
     // Plugin dir not found on a plain re-run: hooks left alone with a warning, the rest still written.
@@ -155,24 +187,32 @@ describe('awm init --hooks', () => {
     await runInit({ targetDir: dir, hooks: ['pretool'], pluginDir: plugin });
     // Entry written before the gates raised the timeout (5 s).
     const old = await readSettings();
-    for (const g of old.hooks.PreToolUse) for (const h of g.hooks) if (h.command.includes('push-gate.mjs')) h.timeout = 5;
+    for (const g of old.hooks.PreToolUse)
+      for (const h of g.hooks) if (h.command.includes('push-gate.mjs')) h.timeout = 5;
     await writeSettings(old);
     expect((await runCheck({ targetDir: dir, pluginDir: plugin })).hooks.state).toBe('outdated');
 
     const refreshed = await runInit({ targetDir: dir, pluginDir: plugin });
     expect(refreshed.hooksAction).toBe('updated');
-    const pushGate = (await readSettings()).hooks.PreToolUse.flatMap((g: { hooks: Array<{ command: string; timeout?: number }> }) => g.hooks)
-      .filter((h: { command: string }) => h.command.includes('push-gate.mjs'));
+    const pushGate = (await readSettings()).hooks.PreToolUse.flatMap(
+      (g: { hooks: Array<{ command: string; timeout?: number }> }) => g.hooks,
+    ).filter((h: { command: string }) => h.command.includes('push-gate.mjs'));
     expect(pushGate).toEqual([{ type: 'command', command: scriptCommand('push-gate.mjs'), timeout: 10 }]);
     expect((await runCheck({ targetDir: dir, pluginDir: plugin })).hooks.state).toBe('current');
   });
 
   it('--hooks none removes only AWM handlers and prunes groups/events it emptied', async () => {
-    await writeSettings({ permissions: { deny: [] }, hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo bye' }] }] } });
+    await writeSettings({
+      permissions: { deny: [] },
+      hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo bye' }] }] },
+    });
     await runInit({ targetDir: dir, hooks: ['all'], pluginDir: plugin });
     const result = await runInit({ targetDir: dir, hooks: 'none' });
     expect(result.hooksAction).toBe('removed');
-    expect(await readSettings()).toEqual({ permissions: { deny: [] }, hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo bye' }] }] } });
+    expect(await readSettings()).toEqual({
+      permissions: { deny: [] },
+      hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo bye' }] }] },
+    });
 
     // A file that held only AWM hooks is deleted.
     await rm(settingsFile());
@@ -188,18 +228,26 @@ describe('awm init --hooks', () => {
     expect(all.every((c) => c.endsWith(' --awm-source=init --awm-url=http://localhost:4555'))).toBe(true);
     // Back to the default URL: a plain re-run drops it.
     await runInit({ targetDir: dir, pluginDir: plugin });
-    expect(Object.values(commands(await readSettings())).flat().some((c) => c.includes('--awm-url'))).toBe(false);
+    expect(
+      Object.values(commands(await readSettings()))
+        .flat()
+        .some((c) => c.includes('--awm-url')),
+    ).toBe(false);
   });
 
   it('aborts without writing when settings.local.json is invalid JSON or the plugin dir is missing', async () => {
     await writeSettings('{ not json');
-    await expect(runInit({ targetDir: dir, hooks: ['stop'], pluginDir: plugin })).rejects.toThrow(/Cannot parse existing/);
+    await expect(runInit({ targetDir: dir, hooks: ['stop'], pluginDir: plugin })).rejects.toThrow(
+      /Cannot parse existing/,
+    );
     await expect(runInit({ targetDir: dir })).rejects.toThrow(/Cannot parse existing/);
     expect(existsSync(path.join(dir, '.mcp.json'))).toBe(false);
     expect(existsSync(path.join(dir, 'CLAUDE.md'))).toBe(false);
 
     await rm(settingsFile());
-    await expect(runInit({ targetDir: dir, hooks: ['stop'], pluginDir: path.join(root, 'nope') })).rejects.toThrow(/Not an AWM plugin directory/);
+    await expect(runInit({ targetDir: dir, hooks: ['stop'], pluginDir: path.join(root, 'nope') })).rejects.toThrow(
+      /Not an AWM plugin directory/,
+    );
     expect(existsSync(path.join(dir, '.mcp.json'))).toBe(false);
     expect(existsSync(settingsFile())).toBe(false);
   });
@@ -227,14 +275,20 @@ describe('awm init --remove', () => {
 
     const result = await runRemove({ targetDir: dir });
     expect(result).toMatchObject({ mcpJson: 'removed', claudeMd: 'removed', settings: 'removed' });
-    expect(JSON.parse(await readFile(path.join(dir, '.mcp.json'), 'utf8'))).toEqual({ mcpServers: { other: { command: 'x' } } });
+    expect(JSON.parse(await readFile(path.join(dir, '.mcp.json'), 'utf8'))).toEqual({
+      mcpServers: { other: { command: 'x' } },
+    });
     expect(await readFile(path.join(dir, 'CLAUDE.md'), 'utf8')).toBe('# Project\n\nNotes.\n');
     expect(await readSettings()).toEqual({ permissions: { allow: [] } });
 
     // A project that held only AWM content: every file is deleted.
     await rm(dir, { recursive: true });
     await runInit({ targetDir: dir, hooks: ['stop'], pluginDir: plugin });
-    expect(await runRemove({ targetDir: dir })).toMatchObject({ mcpJson: 'deleted', claudeMd: 'deleted', settings: 'deleted' });
+    expect(await runRemove({ targetDir: dir })).toMatchObject({
+      mcpJson: 'deleted',
+      claudeMd: 'deleted',
+      settings: 'deleted',
+    });
     expect(existsSync(path.join(dir, '.mcp.json'))).toBe(false);
     expect(existsSync(path.join(dir, 'CLAUDE.md'))).toBe(false);
     expect(existsSync(settingsFile())).toBe(false);
@@ -244,7 +298,11 @@ describe('awm init --remove', () => {
   it('on an uninitialised directory is a no-op (all absent)', async () => {
     await writeFile(path.join(dir, 'CLAUDE.md'), '# Project\n');
     await writeFile(path.join(dir, '.mcp.json'), '{"mcpServers":{}}');
-    expect(await runRemove({ targetDir: dir })).toMatchObject({ mcpJson: 'absent', claudeMd: 'absent', settings: 'absent' });
+    expect(await runRemove({ targetDir: dir })).toMatchObject({
+      mcpJson: 'absent',
+      claudeMd: 'absent',
+      settings: 'absent',
+    });
     expect(await runRemove({ targetDir: path.join(root, 'does-not-exist') })).toMatchObject({
       mcpJson: 'absent',
       claudeMd: 'absent',
@@ -292,7 +350,9 @@ describe('awm init --check (hooks)', () => {
     expect(check.hooks.message).toMatch(/run awm init/);
     expect(check.exitCode).toBe(1);
     // A different --url makes them outdated too.
-    expect((await runCheck({ targetDir: dir, pluginDir: plugin, url: 'http://localhost:4555/mcp' })).hooks.state).toBe('outdated');
+    expect((await runCheck({ targetDir: dir, pluginDir: plugin, url: 'http://localhost:4555/mcp' })).hooks.state).toBe(
+      'outdated',
+    );
 
     check = await runCheck({ targetDir: dir, pluginDir: path.join(root, 'gone') });
     expect(check.hooks.state).toBe('unknown');

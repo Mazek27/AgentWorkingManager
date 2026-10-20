@@ -18,7 +18,14 @@ describe('ConfirmDialog', () => {
   it('accepts a mutation (no reset during a static render)', () => {
     const reset = vi.fn();
     renderToStaticMarkup(
-      <ConfirmDialog open onOpenChange={() => {}} title="Delete" confirmLabel="Delete" mutation={{ isPending: true, error: null, reset }} onConfirm={() => {}}>
+      <ConfirmDialog
+        open
+        onOpenChange={() => {}}
+        title="Delete"
+        confirmLabel="Delete"
+        mutation={{ isPending: true, error: null, reset }}
+        onConfirm={() => {}}
+      >
         Sure?
       </ConfirmDialog>,
     );

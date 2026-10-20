@@ -1,45 +1,46 @@
 // Gates (CONTRACT "Gates"): the per-project gate settings, their PATCH merge and the admin-only gate commands.
-import type { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
 import {
   ACTIVITY_TYPES,
   CreateWebhookInput,
   DEFAULT_PROJECT_GATES,
   DEFAULT_REVIEW_GATE,
+  formatGateNote,
+  formatReviewNote,
   GATE_NAMES,
+  type GateCheck,
   GateCheckSchema,
+  gateSummary,
+  openReviewSubtaskCount,
+  type ProjectGates,
   ProjectGatesSchema,
-  RecordGateCheckInput,
   REVIEW_FOCUSES,
   REVIEW_SEVERITIES,
   REVIEW_STATES,
   REVIEW_VERDICTS,
+  RecordGateCheckInput,
+  type ReviewFindingLike,
   ReviewGateSchema,
+  type ReviewRecord,
   ReviewRecordInput,
-  WEBHOOK_EVENT_TYPES,
-  formatGateNote,
-  formatReviewNote,
-  gateSummary,
-  openReviewSubtaskCount,
+  type ReviewSeverity,
+  type ReviewSeverityLevel,
+  type ReviewState,
   reviewFindingsSummary,
   reviewState,
   reviewVerdict,
   staleCommandGates,
-  type GateCheck,
-  type ProjectGates,
-  type ReviewFindingLike,
-  type ReviewRecord,
-  type ReviewSeverity,
-  type ReviewSeverityLevel,
-  type ReviewState,
+  WEBHOOK_EVENT_TYPES,
 } from '@awm/shared';
+import type { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { ForbiddenError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
-import { GATE_COMMANDS_FORBIDDEN } from './projects.js';
 import { createServices, registerAgentResult, runAsUser, type Services } from './index.js';
+import { GATE_COMMANDS_FORBIDDEN } from './projects.js';
 
 let svc: Services;
 let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -70,9 +71,15 @@ describe('gate schemas and helpers', () => {
 
   it('accepts an open gate name and a 40- or 64-hex sha, rejects bad names, other sha lengths and a client ok', () => {
     const base = { step: 'push', sha: SHA, base: 'origin/main', dirty: false, mode: 'warn' } as const;
-    const parsed = RecordGateCheckInput.parse({ ...base, ok: true, results: [{ gate: 'review', status: 'pass', detail: '' }] });
+    const parsed = RecordGateCheckInput.parse({
+      ...base,
+      ok: true,
+      results: [{ gate: 'review', status: 'pass', detail: '' }],
+    });
     expect(parsed).not.toHaveProperty('ok');
-    expect(RecordGateCheckInput.safeParse({ ...base, results: [{ gate: 'Bad-name', status: 'pass', detail: '' }] }).success).toBe(false);
+    expect(
+      RecordGateCheckInput.safeParse({ ...base, results: [{ gate: 'Bad-name', status: 'pass', detail: '' }] }).success,
+    ).toBe(false);
     expect(RecordGateCheckInput.safeParse({ ...base, sha: 'abc1234', results: [] }).success).toBe(false);
     // SHA-256 repositories: 64 hex; nothing in between, no upper case
     expect(RecordGateCheckInput.safeParse({ ...base, sha: 'e'.repeat(64), results: [] }).success).toBe(true);
@@ -94,8 +101,30 @@ describe('gate schemas and helpers', () => {
     expect(staleCommandGates({}, gates)).toEqual([]);
     expect(staleCommandGates(null, gates)).toEqual([]);
     expect(staleCommandGates({ commands }, null)).toEqual([]);
-    expect(GateCheckSchema.safeParse({ checkedAt: 'x', step: 'push', sha: SHA, base: 'm', dirty: false, mode: 'warn', ok: true, results: [], commands }).success).toBe(true);
-    expect(RecordGateCheckInput.safeParse({ step: 'push', sha: SHA, base: 'm', dirty: false, mode: 'warn', results: [], commands: { build: 'x' } }).success).toBe(false);
+    expect(
+      GateCheckSchema.safeParse({
+        checkedAt: 'x',
+        step: 'push',
+        sha: SHA,
+        base: 'm',
+        dirty: false,
+        mode: 'warn',
+        ok: true,
+        results: [],
+        commands,
+      }).success,
+    ).toBe(true);
+    expect(
+      RecordGateCheckInput.safeParse({
+        step: 'push',
+        sha: SHA,
+        base: 'm',
+        dirty: false,
+        mode: 'warn',
+        results: [],
+        commands: { build: 'x' },
+      }).success,
+    ).toBe(false);
   });
 
   it('gateSummary counts results; null without a check', () => {
@@ -176,7 +205,12 @@ describe('project gates: service', () => {
   it('merges a patch (arrays replace), records project.updated [gates]; the same values are a no-op', () => {
     const p = svc.projects.create({ name: 'demo' });
     const next = svc.projects.update(p.id, { gates: { enabled: true, maxLines: 600, protectedPaths: ['deploy/**'] } });
-    expect(next.gates).toEqual({ ...DEFAULT_PROJECT_GATES, enabled: true, maxLines: 600, protectedPaths: ['deploy/**'] });
+    expect(next.gates).toEqual({
+      ...DEFAULT_PROJECT_GATES,
+      enabled: true,
+      maxLines: 600,
+      protectedPaths: ['deploy/**'],
+    });
     expect(svc.projects.mustGet(p.id).gates).toEqual(next.gates);
     expect(updates(p.id)).toEqual([{ changed: ['gates'] }]);
 
@@ -211,12 +245,18 @@ describe('project gates: service', () => {
 
     const { user: admin } = svc.users.create({ name: 'Root', role: 'admin' });
     const asAdmin = { id: admin.id, name: admin.name, role: admin.role };
-    const set = runAsUser(asAdmin, () => svc.projects.update(pid, { gates: { buildCommand: 'pnpm build', testCommand: 'pnpm test' } }));
+    const set = runAsUser(asAdmin, () =>
+      svc.projects.update(pid, { gates: { buildCommand: 'pnpm build', testCommand: 'pnpm test' } }),
+    );
     expect(set.gates).toMatchObject({ buildCommand: 'pnpm build', testCommand: 'pnpm test' });
 
     // Unchanged command values pass for anyone; the local owner (no request user) may change them.
-    expect(svc.projects.update(pid, { gates: { buildCommand: 'pnpm build', maxFiles: 20 } }, agent).gates.maxFiles).toBe(20);
-    expect(runAsUser(asMember, () => svc.projects.update(pid, { gates: { ...set.gates, mode: 'block' } })).gates.mode).toBe('block');
+    expect(
+      svc.projects.update(pid, { gates: { buildCommand: 'pnpm build', maxFiles: 20 } }, agent).gates.maxFiles,
+    ).toBe(20);
+    expect(
+      runAsUser(asMember, () => svc.projects.update(pid, { gates: { ...set.gates, mode: 'block' } })).gates.mode,
+    ).toBe('block');
     expect(svc.projects.update(pid, { gates: { testCommand: null } }).gates.testCommand).toBeNull();
   });
 
@@ -254,7 +294,9 @@ describe('project gates: REST', () => {
     const got = await app.request(`/api/projects/${p.id}`, { headers: { host: 'localhost:4000' } });
     expect(((await got.json()) as { gates: unknown }).gates).toEqual(DEFAULT_PROJECT_GATES);
 
-    const res = await patch(p.id, { gates: { enabled: true, buildCommand: '  ', testCommand: 'pnpm test', baseBranch: '' } });
+    const res = await patch(p.id, {
+      gates: { enabled: true, buildCommand: '  ', testCommand: 'pnpm test', baseBranch: '' },
+    });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { gates: Record<string, unknown> };
     expect(body.gates).toMatchObject({ enabled: true, buildCommand: null, testCommand: 'pnpm test', baseBranch: null });
@@ -292,13 +334,21 @@ describe('project gates: REST', () => {
     expect((await patch(pid, { gates: { maxLines: 300 } }, { 'x-awm-agent-id': reg.agent.id })).status).toBe(200);
 
     const member = svc.users.create({ name: 'Ola', role: 'member' });
-    const denied = await patch(pid, { gates: { testCommand: 'pnpm test' } }, { authorization: `Bearer ${member.token}` });
+    const denied = await patch(
+      pid,
+      { gates: { testCommand: 'pnpm test' } },
+      { authorization: `Bearer ${member.token}` },
+    );
     expect(denied.status).toBe(403);
 
     const admin = svc.users.create({ name: 'Root', role: 'admin' });
     const okRes = await patch(pid, { gates: { testCommand: 'pnpm test' } }, { authorization: `Bearer ${admin.token}` });
     expect(okRes.status).toBe(200);
-    expect(svc.projects.mustGet(pid).gates).toMatchObject({ maxLines: 300, testCommand: 'pnpm test', buildCommand: null });
+    expect(svc.projects.mustGet(pid).gates).toMatchObject({
+      maxLines: 300,
+      testCommand: 'pnpm test',
+      buildCommand: null,
+    });
   });
 });
 
@@ -392,7 +442,11 @@ describe('gate check recording', () => {
   it('delivers task.gate_checked to a subscribed webhook once per recorded check (not for a no-op repeat)', async () => {
     const hook = svc.webhooks.create(
       projectId,
-      CreateWebhookInput.parse({ name: 'gates', url: 'https://hooks.example.com/services/T000/B000/secretTokenXYZ1', events: ['task.gate_checked'] }),
+      CreateWebhookInput.parse({
+        name: 'gates',
+        url: 'https://hooks.example.com/services/T000/B000/secretTokenXYZ1',
+        events: ['task.gate_checked'],
+      }),
     );
     await post(taskId, input());
     await post(taskId, input());
@@ -401,7 +455,7 @@ describe('gate check recording', () => {
   });
 
   it('puts the note on a subtask; 404 for an unknown subtask, an unknown or a deleted task; 400 for a bad body', async () => {
-    const sub = svc.subtasks.add(taskId, { titles: ["Step"] })[0]!;
+    const sub = svc.subtasks.add(taskId, { titles: ['Step'] })[0]!;
     const ok = (await (await post(taskId, input({ subtaskId: sub.id }))).json()) as { noteEntryId: string };
     expect(svc.noteEntries.list(taskId, { subtaskId: sub.id }).entries.map((e) => e.id)).toEqual([ok.noteEntryId]);
 
@@ -435,7 +489,13 @@ const reviewRecord = (over: Partial<ReviewRecord> = {}): ReviewRecord => ({
 describe('review gate: schemas and helpers', () => {
   it('DEFAULT_REVIEW_GATE is valid, off and frozen; GATE_NAMES knows review', () => {
     expect(ReviewGateSchema.parse(DEFAULT_REVIEW_GATE)).toEqual(DEFAULT_REVIEW_GATE);
-    expect(DEFAULT_REVIEW_GATE).toEqual({ enabled: false, focus: 'any', model: null, maxFindingsSeverity: 'low', steps: ['pr-merge'] });
+    expect(DEFAULT_REVIEW_GATE).toEqual({
+      enabled: false,
+      focus: 'any',
+      model: null,
+      maxFindingsSeverity: 'low',
+      steps: ['pr-merge'],
+    });
     expect(Object.isFrozen(DEFAULT_REVIEW_GATE)).toBe(true);
     expect(Object.isFrozen(DEFAULT_REVIEW_GATE.steps)).toBe(true);
     expect(GATE_NAMES).toContain('review');
@@ -448,7 +508,11 @@ describe('review gate: schemas and helpers', () => {
     const old = JSON.parse(JSON.stringify(DEFAULT_PROJECT_GATES)) as Record<string, unknown>;
     expect(ProjectGatesSchema.parse(old)).not.toHaveProperty('review');
     const withReview = { ...old, review: { ...DEFAULT_REVIEW_GATE, enabled: true, focus: 'security', model: 'opus' } };
-    expect(ProjectGatesSchema.parse(withReview).review).toMatchObject({ enabled: true, focus: 'security', model: 'opus' });
+    expect(ProjectGatesSchema.parse(withReview).review).toMatchObject({
+      enabled: true,
+      focus: 'security',
+      model: 'opus',
+    });
     for (const review of [
       { ...DEFAULT_REVIEW_GATE, focus: 'style' },
       { ...DEFAULT_REVIEW_GATE, model: 'gpt' },
@@ -460,17 +524,37 @@ describe('review gate: schemas and helpers', () => {
       expect(ProjectGatesSchema.safeParse({ ...old, review }).success, JSON.stringify(review)).toBe(false);
     }
     // A gate check stored before reviews existed parses; RecordGateCheckInput drops a client review.
-    const bare = { checkedAt: 'x', step: 'push', sha: SHA, base: 'm', dirty: false, mode: 'warn', ok: true, results: [] };
+    const bare = {
+      checkedAt: 'x',
+      step: 'push',
+      sha: SHA,
+      base: 'm',
+      dirty: false,
+      mode: 'warn',
+      ok: true,
+      results: [],
+    };
     expect(GateCheckSchema.parse(bare)).not.toHaveProperty('review');
     expect(GateCheckSchema.parse({ ...bare, review: null }).review).toBeNull();
     expect(GateCheckSchema.parse({ ...bare, review: reviewRecord() }).review).toEqual(reviewRecord());
-    const parsed = RecordGateCheckInput.parse({ step: 'push', sha: SHA, base: 'm', dirty: false, mode: 'warn', results: [], review: reviewRecord() });
+    const parsed = RecordGateCheckInput.parse({
+      step: 'push',
+      sha: SHA,
+      base: 'm',
+      dirty: false,
+      mode: 'warn',
+      results: [],
+      review: reviewRecord(),
+    });
     expect(parsed).not.toHaveProperty('review');
     expect(ReviewRecordInput.parse(reviewRecord({ agentId: 'x' }))).not.toHaveProperty('agentId');
   });
 
   it('reviewVerdict / reviewFindingsSummary: a confirmed finding above the tolerated severity fails; uncertain never', () => {
-    const c = (severity?: ReviewSeverity): ReviewFindingLike => ({ status: 'confirmed', ...(severity ? { severity } : {}) });
+    const c = (severity?: ReviewSeverity): ReviewFindingLike => ({
+      status: 'confirmed',
+      ...(severity ? { severity } : {}),
+    });
     const cases: [ReviewFindingLike[], ReviewSeverityLevel, 'pass' | 'fail'][] = [
       [[], 'none', 'pass'],
       [[c('low')], 'none', 'fail'],
@@ -480,7 +564,14 @@ describe('review gate: schemas and helpers', () => {
       [[c()], 'medium', 'pass'],
       [[c('high')], 'medium', 'fail'],
       [[c('high')], 'high', 'pass'],
-      [[{ status: 'uncertain', severity: 'high' }, { status: 'rejected', severity: 'high' }], 'none', 'pass'],
+      [
+        [
+          { status: 'uncertain', severity: 'high' },
+          { status: 'rejected', severity: 'high' },
+        ],
+        'none',
+        'pass',
+      ],
       [[c('low'), c('high'), c('medium')], 'medium', 'fail'],
     ];
     for (const [findings, max, verdict] of cases) {
@@ -488,7 +579,13 @@ describe('review gate: schemas and helpers', () => {
     }
     expect(
       reviewFindingsSummary(
-        [c('low'), c(), { status: 'uncertain', severity: 'high' }, { status: 'rejected' }, { status: 'uncertain', severity: null }],
+        [
+          c('low'),
+          c(),
+          { status: 'uncertain', severity: 'high' },
+          { status: 'rejected' },
+          { status: 'uncertain', severity: null },
+        ],
         'low',
       ),
     ).toEqual({ verdict: 'fail', counts: { confirmed: 2, uncertain: 2, rejected: 1 }, maxSeverity: 'medium' });
@@ -556,7 +653,13 @@ describe('review gate: schemas and helpers', () => {
 
 describe('review gate: project setting over REST', () => {
   it('PATCH gates.review round-trips and replaces the whole object; a partial review is 400', async () => {
-    const app = createApp({ services: svc, bus: new EventBus(), mcp: createMcpHandler(svc), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+    const app = createApp({
+      services: svc,
+      bus: new EventBus(),
+      mcp: createMcpHandler(svc),
+      port: 4000,
+      staticDir: '/nonexistent-awm-static-dir',
+    });
     const reg = svc.agents.register({ name: 'alice', project: 'demo' });
     const pid = reg.project.id;
     const patch = (body: unknown) =>
@@ -566,7 +669,13 @@ describe('review gate: project setting over REST', () => {
         headers: { host: 'localhost:4000', 'content-type': 'application/json', 'x-awm-agent-id': reg.agent.id },
         body: JSON.stringify(body),
       });
-    const review = { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'none', steps: ['push', 'pr-merge'] };
+    const review = {
+      enabled: true,
+      focus: 'security',
+      model: 'opus',
+      maxFindingsSeverity: 'none',
+      steps: ['push', 'pr-merge'],
+    };
     const res = await patch({ gates: { enabled: true, review } });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { gates: ProjectGates }).gates.review).toEqual(review);
@@ -623,7 +732,15 @@ describe('review recording', () => {
     const body = (await res.json()) as Res;
     expect(body.unchanged).toBe(false);
     expect(body.noteEntryId).toEqual(expect.any(String));
-    expect(body.gateCheck).toMatchObject({ step: 'manual', sha: SHA, base: '', dirty: false, mode: 'block', ok: true, results: [] });
+    expect(body.gateCheck).toMatchObject({
+      step: 'manual',
+      sha: SHA,
+      base: '',
+      dirty: false,
+      mode: 'block',
+      ok: true,
+      results: [],
+    });
     expect(body.gateCheck.review).toEqual({ ...input(), reviewedAt: expect.any(String), agentId: agent.id });
     expect(body.gateCheck.checkedAt).toBe(body.gateCheck.review!.reviewedAt);
     expect(GateCheckSchema.parse(body.gateCheck)).toEqual(body.gateCheck);
@@ -634,7 +751,14 @@ describe('review recording', () => {
     const entry = svc.noteEntries.list(taskId, {}).entries.find((e) => e.id === body.noteEntryId);
     expect(entry?.body).toBe(formatReviewNote(body.gateCheck.review!));
     const act = svc.activity.listForProject(projectId, 50).find((a) => a.type === 'task.review_recorded');
-    expect(act?.payload).toEqual({ verdict: 'pass', sha: 'aaaaaaa', focus: 'security', model: 'opus', confirmed: 1, filed: 1 });
+    expect(act?.payload).toEqual({
+      verdict: 'pass',
+      sha: 'aaaaaaa',
+      focus: 'security',
+      model: 'opus',
+      confirmed: 1,
+      filed: 1,
+    });
     expect(act?.taskId).toBe(taskId);
     expect(act?.agentId).toBe(agent.id);
   });
@@ -683,7 +807,11 @@ describe('review recording', () => {
     const next = svc.gates.recordCheck(taskId, { ...check, sha: 'b'.repeat(40), results: [] });
     expect(next.unchanged).toBe(false);
     expect(next.gateCheck.review).toEqual(reviewed.gateCheck.review);
-    expect(svc.tasks.mustGet(taskId).gateCheck).toMatchObject({ sha: 'b'.repeat(40), ok: true, review: reviewed.gateCheck.review });
+    expect(svc.tasks.mustGet(taskId).gateCheck).toMatchObject({
+      sha: 'b'.repeat(40),
+      ok: true,
+      review: reviewed.gateCheck.review,
+    });
   });
 
   it('404 for an unknown or deleted task; 400 for a bad body', async () => {

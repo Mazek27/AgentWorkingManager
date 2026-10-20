@@ -1,6 +1,6 @@
+import { type Criterion, MAX_CRITERIA_PER_TASK, type ServerEvent, type TaskDetail } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_CRITERIA_PER_TASK, type Criterion, type ServerEvent, type TaskDetail } from '@awm/shared';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
@@ -20,7 +20,13 @@ beforeEach(() => {
   events = [];
   bus.subscribe((e) => events.push(e));
   svc = createServices(opened.db, bus);
-  app = createApp({ services: svc, bus, mcp: createMcpHandler(svc), port: 4000, staticDir: '/nonexistent-awm-static-dir' });
+  app = createApp({
+    services: svc,
+    bus,
+    mcp: createMcpHandler(svc),
+    port: 4000,
+    staticDir: '/nonexistent-awm-static-dir',
+  });
 });
 
 afterEach(() => sqlite.close());
@@ -83,16 +89,31 @@ describe('criteria service', () => {
     expect(svc.tasks.mustGet(task.id).status).toBe('done');
     expect(events).toContainEqual({ type: 'task.changed', projectId: project.id, taskId: task.id, status: 'done' });
     expect(criterionActivity(task.id).slice(1)).toEqual([
-      ['criterion.updated', { criterionId: c.id, text: 'Works', changed: ['done'], done: true, before: { done: false } }],
-      ['criterion.updated', { criterionId: c.id, text: 'Works offline', changed: ['text'], done: true, before: { text: 'Works' } }],
+      [
+        'criterion.updated',
+        { criterionId: c.id, text: 'Works', changed: ['done'], done: true, before: { done: false } },
+      ],
+      [
+        'criterion.updated',
+        { criterionId: c.id, text: 'Works offline', changed: ['text'], done: true, before: { text: 'Works' } },
+      ],
     ]);
     expect(() => svc.criteria.update('nope', { done: true }, actor)).toThrow(NotFoundError);
   });
 
   it('moves in front of a sibling (front / middle / end), stale beforeId = end, records position activity', () => {
     const { project, task, actor } = setup();
-    const [a, b, c, d] = svc.criteria.add(task.id, { texts: ['A', 'B', 'C', 'D'] }, actor) as [Criterion, Criterion, Criterion, Criterion];
-    const order = () => svc.criteria.listOf(task.id).map((x) => x.text).join('');
+    const [a, b, c, d] = svc.criteria.add(task.id, { texts: ['A', 'B', 'C', 'D'] }, actor) as [
+      Criterion,
+      Criterion,
+      Criterion,
+      Criterion,
+    ];
+    const order = () =>
+      svc.criteria
+        .listOf(task.id)
+        .map((x) => x.text)
+        .join('');
     sqlite.prepare("UPDATE tasks SET updated_at = '2000-01-01T00:00:00.000Z' WHERE id = ?").run(task.id);
     events.length = 0;
     expect(svc.criteria.move(d.id, { beforeId: a.id }, actor).text).toBe('D');
@@ -146,7 +167,10 @@ describe('criteria service', () => {
     const [c] = svc.criteria.add(task.id, { texts: ['Gone'] }, actor) as [Criterion];
     svc.criteria.remove(c.id, actor);
     expect(svc.criteria.listOf(task.id)).toEqual([]);
-    expect(criterionActivity(task.id).at(-1)).toEqual(['criterion.removed', { criterionId: c.id, text: 'Gone', done: false }]);
+    expect(criterionActivity(task.id).at(-1)).toEqual([
+      'criterion.removed',
+      { criterionId: c.id, text: 'Gone', done: false },
+    ]);
     expect(() => svc.criteria.remove(c.id, actor)).toThrow(NotFoundError);
   });
 
@@ -169,7 +193,9 @@ describe('criteria service', () => {
     const created = svc.activity.listForTask(t.id, 10).find((a) => a.type === 'task.created');
     expect(created?.payload).toMatchObject({ criteriaCount: 2 });
     const plain = svc.tasks.create({ projectId: project.id, title: 'Without' }, actor);
-    expect(svc.activity.listForTask(plain.id, 10).find((a) => a.type === 'task.created')?.payload).not.toHaveProperty('criteriaCount');
+    expect(svc.activity.listForTask(plain.id, 10).find((a) => a.type === 'task.created')?.payload).not.toHaveProperty(
+      'criteriaCount',
+    );
 
     const bulk = svc.tasks.createMany({ projectId: project.id, tasks: [{ title: 'B', criteria: ['x'] }] }, actor);
     const bulkId = bulk.tasks[0]?.id as string;
@@ -249,8 +275,12 @@ describe('requireCriteria gate', () => {
 
     const other = svc.tasks.create({ projectId: project.id, title: 'U', criteria: ['open'] });
     expect(svc.tasks.update(other.id, { status: 'done' }).status).toBe('done');
-    expect(() => svc.tasks.create({ projectId: project.id, title: 'V', status: 'done', criteria: ['x'] }, actor)).toThrow(ConflictError);
-    expect(svc.tasks.update(svc.tasks.create({ projectId: project.id, title: 'W' }).id, { status: 'done' }, actor).status).toBe('done');
+    expect(() =>
+      svc.tasks.create({ projectId: project.id, title: 'V', status: 'done', criteria: ['x'] }, actor),
+    ).toThrow(ConflictError);
+    expect(
+      svc.tasks.update(svc.tasks.create({ projectId: project.id, title: 'W' }).id, { status: 'done' }, actor).status,
+    ).toBe('done');
   });
 
   it('PATCH /api/projects/:id toggles requireCriteria and register_agent reports it', async () => {

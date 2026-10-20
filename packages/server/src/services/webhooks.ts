@@ -1,10 +1,3 @@
-import { and, asc, count, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
-import {
-  WEBHOOK_LIMITS,
-  WEBHOOK_RETRY_DELAYS_MS,
-  WEBHOOK_STATUS_EVENTS,
-  maskWebhookUrl,
-} from '@awm/shared';
 import type {
   Activity,
   CreateWebhookData,
@@ -15,18 +8,26 @@ import type {
   WebhookDeliveryDetail,
   WebhookFormat,
 } from '@awm/shared';
+import { maskWebhookUrl, WEBHOOK_LIMITS, WEBHOOK_RETRY_DELAYS_MS, WEBHOOK_STATUS_EVENTS } from '@awm/shared';
+import { and, asc, count, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { projectDigestNotices, projectDigests, users, webhookDeliveries, webhooks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
+import { logger } from '../log.js';
 import { newId, now } from '../util.js';
-import { buildEnvelope, digestEnvelope, notificationEnvelope, pingEnvelope, type DigestDeliveryData } from '../webhooks/envelope.js';
+import {
+  buildEnvelope,
+  type DigestDeliveryData,
+  digestEnvelope,
+  notificationEnvelope,
+  pingEnvelope,
+} from '../webhooks/envelope.js';
 import { staticUrlProblem, type WebhookPolicy } from '../webhooks/ssrf.js';
 import type { ActivityService } from './activity.js';
-import type { NotificationChannelAdapter, NotificationEvent, Recipient } from './notifications.js';
-import { currentUser } from './request-user.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
+import type { NotificationChannelAdapter, NotificationEvent, Recipient } from './notifications.js';
 import type { ProjectsService } from './projects.js';
-import { logger } from '../log.js';
+import { currentUser } from './request-user.js';
 
 /**
  * Runtime settings of webhooks. `startServer` passes one object and fills `selfPort` / `publicUrl` once the
@@ -59,7 +60,13 @@ export interface AttemptResult {
 /** A claimed delivery plus what the sender needs from its webhook (secret and headers included). */
 export interface DeliveryJob {
   delivery: WebhookDeliveryDetail;
-  webhook: { id: string; url: string; format: WebhookFormat; secret: string | null; headers: Record<string, string> | null };
+  webhook: {
+    id: string;
+    url: string;
+    format: WebhookFormat;
+    secret: string | null;
+    headers: Record<string, string> | null;
+  };
 }
 
 export type WebhooksService = ReturnType<typeof createWebhooksService>;
@@ -101,7 +108,10 @@ export function createWebhooksService(
 ) {
   const { db } = ctx;
 
-  const policy = (): WebhookPolicy => ({ allowPrivate: config.allowPrivate === true, selfPort: config.selfPort ?? null });
+  const policy = (): WebhookPolicy => ({
+    allowPrivate: config.allowPrivate === true,
+    selfPort: config.selfPort ?? null,
+  });
   const random = () => (config.random ?? Math.random)();
 
   const getRow = (id: string): WebhookRow | null => db.select().from(webhooks).where(eq(webhooks.id, id)).get() ?? null;
@@ -142,7 +152,9 @@ export function createWebhooksService(
       hasSecret: secret !== null,
       headerNames: Object.keys(headers ?? {}),
       lastDelivery: lastDelivery(row.id),
-      userName: rest.userId ? (db.select({ name: users.name }).from(users).where(eq(users.id, rest.userId)).get()?.name ?? null) : null,
+      userName: rest.userId
+        ? (db.select({ name: users.name }).from(users).where(eq(users.id, rest.userId)).get()?.name ?? null)
+        : null,
     };
   }
 
@@ -290,7 +302,8 @@ export function createWebhooksService(
       }
       if (input.format !== undefined && input.format !== cur.format) set('format', input.format);
       if (input.events !== undefined && !sameSet(input.events, cur.events)) set('events', input.events);
-      if (input.toStatuses !== undefined && !sameSet(input.toStatuses, cur.toStatuses)) set('toStatuses', input.toStatuses);
+      if (input.toStatuses !== undefined && !sameSet(input.toStatuses, cur.toStatuses))
+        set('toStatuses', input.toStatuses);
       if (input.secret !== undefined && input.secret !== cur.secret) set('secret', input.secret);
       if (input.headers !== undefined) {
         const next = input.headers && Object.keys(input.headers).length > 0 ? input.headers : null;
@@ -328,7 +341,11 @@ export function createWebhooksService(
     ctx.mutate(() => {
       const cur = mustGetRow(id);
       // The digest schedule goes with its webhook (cascade): leave a notice that survives it until dismissed.
-      const digestOff = db.select({ projectId: projectDigests.projectId }).from(projectDigests).where(eq(projectDigests.webhookId, id)).get();
+      const digestOff = db
+        .select({ projectId: projectDigests.projectId })
+        .from(projectDigests)
+        .where(eq(projectDigests.webhookId, id))
+        .get();
       db.delete(webhooks).where(eq(webhooks.id, id)).run();
       if (digestOff) {
         const notice = { reason: 'webhook_deleted', webhookName: cur.name, createdAt: now() };
@@ -351,7 +368,8 @@ export function createWebhooksService(
   /** Wait before the next attempt after `attempts` failed ones (backoff +-20 % jitter, or Retry-After). */
   function retryDelayMs(attempts: number, retryAfterMs?: number): number {
     if (retryAfterMs !== undefined) return Math.min(RETRY_AFTER_MAX_MS, Math.max(RETRY_AFTER_MIN_MS, retryAfterMs));
-    const base = WEBHOOK_RETRY_DELAYS_MS[Math.min(attempts, WEBHOOK_RETRY_DELAYS_MS.length) - 1] ?? WEBHOOK_RETRY_DELAYS_MS[0];
+    const base =
+      WEBHOOK_RETRY_DELAYS_MS[Math.min(attempts, WEBHOOK_RETRY_DELAYS_MS.length) - 1] ?? WEBHOOK_RETRY_DELAYS_MS[0];
     return Math.round(base * (0.8 + 0.4 * random()));
   }
 
@@ -397,7 +415,8 @@ export function createWebhooksService(
     mustGet: (id: string): Webhook => toWebhook(mustGetRow(id)),
 
     /** 404 unknown project, 409 over 20 per project, InvalidInputError (400) for a blocked URL. */
-    create: (projectId: string, input: CreateWebhookData, actor?: Actor) => withTouch(actor, () => createIn(projectId, input, actor)),
+    create: (projectId: string, input: CreateWebhookData, actor?: Actor) =>
+      withTouch(actor, () => createIn(projectId, input, actor)),
 
     /**
      * Diffs the fields (a no-op writes no activity). Re-enabling resets `consecutiveFailures` / `disabledReason`;
@@ -447,7 +466,13 @@ export function createWebhooksService(
         const hooks = db
           .select()
           .from(webhooks)
-          .where(and(eq(webhooks.projectId, event.projectId), eq(webhooks.enabled, true), eq(webhooks.userId, recipient.userId)))
+          .where(
+            and(
+              eq(webhooks.projectId, event.projectId),
+              eq(webhooks.enabled, true),
+              eq(webhooks.userId, recipient.userId),
+            ),
+          )
           .all();
         if (hooks.length === 0) return 0;
         const project = deps.projects.mustGet(event.projectId);
@@ -545,7 +570,8 @@ export function createWebhooksService(
     retryDelivery(id: string): WebhookDelivery {
       return ctx.mutate(() => {
         const d = mustGetDeliveryRow(id);
-        if (d.status !== 'failed') throw new ConflictError(`Only failed deliveries can be retried (status: ${d.status})`);
+        if (d.status !== 'failed')
+          throw new ConflictError(`Only failed deliveries can be retried (status: ${d.status})`);
         const hook = mustGetRow(d.webhookId);
         if (!hook.enabled && d.event !== 'ping') throw new ConflictError('Webhook is disabled');
         const ts = now();
@@ -637,7 +663,11 @@ export function createWebhooksService(
           updatedAt: ts,
         };
         const set = (patch: Partial<DeliveryRow>) =>
-          db.update(webhookDeliveries).set({ ...base, ...patch }).where(eq(webhookDeliveries.id, id)).run();
+          db
+            .update(webhookDeliveries)
+            .set({ ...base, ...patch })
+            .where(eq(webhookDeliveries.id, id))
+            .run();
 
         if (r.ok) {
           set({ status: 'success', nextAttemptAt: null });
@@ -652,7 +682,12 @@ export function createWebhooksService(
             const failures = hook.consecutiveFailures + 1;
             if (hook.enabled && failures >= WEBHOOK_LIMITS.autoDisableAfter) {
               db.update(webhooks)
-                .set({ consecutiveFailures: failures, enabled: false, disabledReason: AUTO_DISABLE_REASON, updatedAt: ts })
+                .set({
+                  consecutiveFailures: failures,
+                  enabled: false,
+                  disabledReason: AUTO_DISABLE_REASON,
+                  updatedAt: ts,
+                })
                 .where(eq(webhooks.id, hook.id))
                 .run();
               cancelPending(hook.id, ts);
@@ -673,12 +708,13 @@ export function createWebhooksService(
 
     /** `sending` rows whose lease expired (crash, `stop()`) -> `pending` (attempts unchanged); returns the count. */
     recoverExpiredLeases(nowMs: number = Date.now()): number {
-      return ctx.mutate(() =>
-        db
-          .update(webhookDeliveries)
-          .set({ status: 'pending', leaseUntil: null, updatedAt: iso(nowMs) })
-          .where(and(eq(webhookDeliveries.status, 'sending'), lt(webhookDeliveries.leaseUntil, iso(nowMs))))
-          .run().changes,
+      return ctx.mutate(
+        () =>
+          db
+            .update(webhookDeliveries)
+            .set({ status: 'pending', leaseUntil: null, updatedAt: iso(nowMs) })
+            .where(and(eq(webhookDeliveries.status, 'sending'), lt(webhookDeliveries.leaseUntil, iso(nowMs))))
+            .run().changes,
       );
     },
 
@@ -729,7 +765,9 @@ export function createWebhooksService(
 }
 
 /** The notification router's `webhook` channel: queues to the recipient's personal webhooks (durable outbox). */
-export function webhookChannelAdapter(webhooks: Pick<WebhooksService, 'enqueueNotification'>): NotificationChannelAdapter {
+export function webhookChannelAdapter(
+  webhooks: Pick<WebhooksService, 'enqueueNotification'>,
+): NotificationChannelAdapter {
   return {
     channel: 'webhook',
     deliver(recipient, event) {

@@ -1,9 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { LoadMore, autoLoadEnabled } from './LoadMore';
+import { autoLoadEnabled, LoadMore } from './LoadMore';
 
 const render = (hasNextPage: boolean, isFetchingNextPage: boolean) =>
-  renderToStaticMarkup(<LoadMore hasNextPage={hasNextPage} isFetchingNextPage={isFetchingNextPage} onLoadMore={() => {}} />);
+  renderToStaticMarkup(
+    <LoadMore hasNextPage={hasNextPage} isFetchingNextPage={isFetchingNextPage} onLoadMore={() => {}} />,
+  );
 
 describe('LoadMore', () => {
   it('offers a "Load more" button while more pages exist (also without IntersectionObserver)', () => {

@@ -32,7 +32,11 @@ describe('RemoteImportCard', () => {
 
 describe('RemoteSource', () => {
   it('names the remote project and URL, with the export time when known', () => {
-    const remote = { url: 'http://10.0.0.2:4000', project: { id: 'r1', name: 'Old board' }, exportedAt: '2026-10-14T10:00:00.000Z' };
+    const remote = {
+      url: 'http://10.0.0.2:4000',
+      project: { id: 'r1', name: 'Old board' },
+      exportedAt: '2026-10-14T10:00:00.000Z',
+    };
     const html = renderStatic(<RemoteSource remote={remote} now={Date.parse('2026-10-14T10:05:00.000Z')} />);
     expect(html).toContain('Old board');
     expect(html).toContain('http://10.0.0.2:4000');

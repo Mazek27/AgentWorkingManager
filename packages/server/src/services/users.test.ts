@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { createServices, runAsUser, type Services } from './index.js';
-import { USER_SEEN_THROTTLE_MS, createUsersService, hashToken, maskUser } from './users.js';
 import { createContext } from './context.js';
+import { createServices, runAsUser, type Services } from './index.js';
+import { createUsersService, hashToken, maskUser, USER_SEEN_THROTTLE_MS } from './users.js';
 
 let svc: Services;
 let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -24,7 +24,13 @@ const SERVER_TOKEN = 'server-token-abcdefghijklmnop';
 describe('users service', () => {
   it('creates users with a one-time token stored only as its hash; names are unique case-insensitively', () => {
     const { user, token, loginPath } = svc.users.create({ name: 'Ola', role: 'member' });
-    expect(user).toMatchObject({ name: 'Ola', role: 'member', isBootstrap: false, lastSeenAt: null, deactivatedAt: null });
+    expect(user).toMatchObject({
+      name: 'Ola',
+      role: 'member',
+      isBootstrap: false,
+      lastSeenAt: null,
+      deactivatedAt: null,
+    });
     expect(user).not.toHaveProperty('tokenHash');
     expect(loginPath).toBe(`/#token=${encodeURIComponent(token)}`);
     const stored = sqlite.prepare('SELECT token_hash FROM users WHERE id = ?').pluck().get(user.id);
@@ -192,16 +198,27 @@ describe('attribution to the request user', () => {
 
     const decision = runAsUser(ola, () => svc.decisions.create(project.id, { title: 'D', decision: 'Do it' }));
     expect(decision).toMatchObject({ agentId: null, userId: user.id, userName: 'Ola' });
-    expect(svc.decisions.propose({ projectId: project.id, title: 'P', decision: 'Maybe' }, actor)).toMatchObject({ userId: null });
+    expect(svc.decisions.propose({ projectId: project.id, title: 'P', decision: 'Maybe' }, actor)).toMatchObject({
+      userId: null,
+    });
 
     svc.tasks.update(task.id, { notes: 'first' }, actor);
     runAsUser(ola, () => {
       svc.tasks.update(task.id, { notes: 'second' });
       svc.tasks.update(task.id, { summary: { changed: 'Did it' } });
     });
-    expect(svc.noteVersions.list(task.id)[0]).toMatchObject({ body: 'first', agentId: null, userId: user.id, userName: 'Ola' });
+    expect(svc.noteVersions.list(task.id)[0]).toMatchObject({
+      body: 'first',
+      agentId: null,
+      userId: user.id,
+      userName: 'Ola',
+    });
     expect(svc.tasks.get(task.id).summary).toMatchObject({ agentId: null, userId: user.id, userName: 'Ola' });
-    expect(svc.tasks.recentHandoffs(project.id, 5)[0]).toMatchObject({ taskId: task.id, agentName: null, userName: 'Ola' });
+    expect(svc.tasks.recentHandoffs(project.id, 5)[0]).toMatchObject({
+      taskId: task.id,
+      agentName: null,
+      userName: 'Ola',
+    });
     svc.tasks.update(task.id, { summary: { changed: 'Agent did it' } }, actor);
     expect(svc.tasks.recentHandoffs(project.id, 5)[0]).toMatchObject({ agentName: 'bot', userName: null });
     expect(svc.tasks.get(task.id).summary).toMatchObject({ agentName: 'bot', userId: null, userName: null });

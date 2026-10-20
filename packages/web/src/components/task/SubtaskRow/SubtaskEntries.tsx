@@ -2,18 +2,32 @@ import { useNoteEntryPages } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { NoteEntryItem } from '@/components/task/NoteEntryItem';
 import { Button } from '@/components/ui/Button';
-import { SUBTASK_ENTRIES_FIRST_PAGE, entriesOldestFirst, entriesTotal, olderEntriesLabel } from '@/lib/notes/noteEntries';
+import {
+  entriesOldestFirst,
+  entriesTotal,
+  olderEntriesLabel,
+  SUBTASK_ENTRIES_FIRST_PAGE,
+} from '@/lib/notes/noteEntries';
 
 /**
  * Note entries of one subtask in its expanded details (`GET /api/tasks/:id/note-entries?subtaskId=`), oldest first,
  * the newest 20 at first and "Show N older entries" for more. Fetched while the details are open.
  */
-export function SubtaskEntries({ taskId, subtaskId, now = Date.now() }: { taskId: string; subtaskId: string; now?: number }) {
+export function SubtaskEntries({
+  taskId,
+  subtaskId,
+  now = Date.now(),
+}: {
+  taskId: string;
+  subtaskId: string;
+  now?: number;
+}) {
   const pages = useNoteEntryPages(taskId, { subtaskId, first: SUBTASK_ENTRIES_FIRST_PAGE, enabled: true });
   const loaded = pages.data?.pages ?? [];
   const entries = entriesOldestFirst(loaded);
   const older = olderEntriesLabel(entriesTotal(loaded), entries.length);
-  if (pages.error && entries.length === 0) return <MutationError error={pages.error} size="xs" prefix="Could not load the note entries: " />;
+  if (pages.error && entries.length === 0)
+    return <MutationError error={pages.error} size="xs" prefix="Could not load the note entries: " />;
   if (entries.length === 0) return null;
 
   return (

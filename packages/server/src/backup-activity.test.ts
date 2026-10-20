@@ -1,5 +1,5 @@
+import { type BackupLastRun, HINTED_ACTIVITY_TYPES, notificationFromActivity, type ServerEvent } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { HINTED_ACTIVITY_TYPES, notificationFromActivity, type BackupLastRun, type ServerEvent } from '@awm/shared';
 import { backupActivity } from './backup-scheduler.js';
 import { openDb } from './db/index.js';
 import { EventBus } from './events.js';
@@ -36,12 +36,22 @@ describe('backupActivity', () => {
   });
 
   it('maps failures, cutting long text', () => {
-    const f = backupActivity(run({ ok: false, stage: 'copy', error: 'x'.repeat(900), copy: { ok: false, target: 't'.repeat(300), error: 'e' } }));
+    const f = backupActivity(
+      run({
+        ok: false,
+        stage: 'copy',
+        error: 'x'.repeat(900),
+        copy: { ok: false, target: 't'.repeat(300), error: 'e' },
+      }),
+    );
     expect(f.type).toBe('backup.failed');
     expect(f.payload).toMatchObject({ stage: 'copy', file: 'awm-20261020-030000.db' });
     expect((f.payload.error as string).length).toBe(500);
     expect((f.payload.copyTarget as string).length).toBe(200);
-    expect(backupActivity(run({ ok: false, stage: 'backup', file: '', error: 'disk full' })).payload).toEqual({ stage: 'backup', error: 'disk full' });
+    expect(backupActivity(run({ ok: false, stage: 'backup', file: '', error: 'disk full' })).payload).toEqual({
+      stage: 'backup',
+      error: 'disk full',
+    });
   });
 });
 
@@ -65,7 +75,16 @@ describe('recordInAllProjects', () => {
   it('is not hinted and raises no notification', () => {
     expect(HINTED_ACTIVITY_TYPES as readonly string[]).not.toContain('backup.completed');
     for (const t of ['backup.completed', 'backup.failed'] as const) {
-      const row = { id: 'x', type: t, projectId: 'p', taskId: null, subtaskId: null, agentName: null, userName: null, payload: {} };
+      const row = {
+        id: 'x',
+        type: t,
+        projectId: 'p',
+        taskId: null,
+        subtaskId: null,
+        agentName: null,
+        userName: null,
+        payload: {},
+      };
       expect(notificationFromActivity(row)).toBeNull();
     }
   });

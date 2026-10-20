@@ -18,8 +18,10 @@ export function mergeActionOptions(reviewRequired: boolean): SelectOption<PrMerg
 /** The hint under the select for the current value. */
 export function mergeActionHint(action: PrMergeAction, reviewRequired: boolean): string {
   if (action === 'none') return 'A merge is only recorded in the task activity.';
-  if (action === 'done' && reviewRequired) return 'This project requires review, so a merge moves the task to In review instead.';
-  if (action === 'in_review' && !reviewRequired) return 'The review gate is off, so a merge does nothing; turn the gate on or pick Done.';
+  if (action === 'done' && reviewRequired)
+    return 'This project requires review, so a merge moves the task to In review instead.';
+  if (action === 'in_review' && !reviewRequired)
+    return 'The review gate is off, so a merge does nothing; turn the gate on or pick Done.';
   return `When the last open pull request of a task merges, the task moves to ${action === 'done' ? 'Done' : 'In review'}.`;
 }
 

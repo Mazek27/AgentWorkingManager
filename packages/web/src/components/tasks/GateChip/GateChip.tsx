@@ -1,4 +1,4 @@
-import { gateSummary, staleCommandGates, type GateCheck, type ProjectGates } from '@awm/shared';
+import { type GateCheck, gateSummary, type ProjectGates, staleCommandGates } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
 
 /** `gate: detail` of each failed result, joined by `; ` (the tooltip of a red chip). */
@@ -24,7 +24,15 @@ export function staleCommandsText(stale: readonly string[]): string {
  * `staleCommandGates`), neutral `gates skipped` when every gate was skipped.
  * Nothing without a check.
  */
-export function GateChip({ check, gates, className }: { check: GateCheck | null | undefined; gates?: GateCommandsSource; className?: string }) {
+export function GateChip({
+  check,
+  gates,
+  className,
+}: {
+  check: GateCheck | null | undefined;
+  gates?: GateCommandsSource;
+  className?: string;
+}) {
   const s = gateSummary(check);
   if (!check || !s) return null;
   // A stub check (no results) only carries a second-model review: ReviewVerdictChip shows that.
@@ -32,7 +40,13 @@ export function GateChip({ check, gates, className }: { check: GateCheck | null 
   const sha7 = check.sha.slice(0, 7);
   if (s.failed > 0) {
     return (
-      <Badge tone="red" semantic dot="red" className={className} tip={`Gates failed at ${sha7}: ${failedGateText(check)}`}>
+      <Badge
+        tone="red"
+        semantic
+        dot="red"
+        className={className}
+        tip={`Gates failed at ${sha7}: ${failedGateText(check)}`}
+      >
         gates {s.failed} failed
       </Badge>
     );
@@ -40,7 +54,13 @@ export function GateChip({ check, gates, className }: { check: GateCheck | null 
   const stale = staleCommandGates(check, gates);
   if (stale.length > 0) {
     return (
-      <Badge tone="amber" semantic dot="amber" className={className} tip={`The ${staleCommandsText(stale)} changed since the gate check at ${sha7}; run awm-gate again`}>
+      <Badge
+        tone="amber"
+        semantic
+        dot="amber"
+        className={className}
+        tip={`The ${staleCommandsText(stale)} changed since the gate check at ${sha7}; run awm-gate again`}
+      >
         gates stale
       </Badge>
     );

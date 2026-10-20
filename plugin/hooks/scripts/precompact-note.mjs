@@ -32,7 +32,13 @@ function lastTodos(transcriptPath) {
     if (!Array.isArray(content)) continue;
     for (let j = content.length - 1; j >= 0; j--) {
       const block = content[j];
-      if (block && block.type === 'tool_use' && block.name === 'TodoWrite' && block.input && Array.isArray(block.input.todos)) {
+      if (
+        block &&
+        block.type === 'tool_use' &&
+        block.name === 'TodoWrite' &&
+        block.input &&
+        Array.isArray(block.input.todos)
+      ) {
         return block.input.todos;
       }
     }

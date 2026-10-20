@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { DRAG_HANDLE_TIP, DragHandle, DragHandleProvider, type HandleProps } from './DragHandle';
 
 const handle = {
-  attributes: { role: 'button', tabIndex: 0, 'aria-describedby': 'dnd-instructions', 'aria-disabled': false, 'aria-pressed': undefined, 'aria-roledescription': 'sortable' },
+  attributes: {
+    role: 'button',
+    tabIndex: 0,
+    'aria-describedby': 'dnd-instructions',
+    'aria-disabled': false,
+    'aria-pressed': undefined,
+    'aria-roledescription': 'sortable',
+  },
   listeners: {},
   setActivatorNodeRef: () => {},
 } as unknown as HandleProps;

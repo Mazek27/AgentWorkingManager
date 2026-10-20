@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COMMENT_EXCERPT_MAX, COMMENTS_IN_DETAIL, type ServerEvent, type UserRole } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -105,7 +105,10 @@ describe('comments service', () => {
   it('embeds the newest not-deleted comments oldest first in TaskDetail', () => {
     const { task, actor } = setup();
     expect(svc.tasks.get(task.id)).toMatchObject({ comments: [], commentsTotal: 0 });
-    const ids = Array.from({ length: COMMENTS_IN_DETAIL + 2 }, (_, i) => svc.comments.add(task.id, { body: `c${i}` }, actor).comment.id);
+    const ids = Array.from(
+      { length: COMMENTS_IN_DETAIL + 2 },
+      (_, i) => svc.comments.add(task.id, { body: `c${i}` }, actor).comment.id,
+    );
     svc.comments.remove(ids.at(-1)!, actor);
     const detail = svc.tasks.get(task.id)!;
     expect(detail.commentsTotal).toBe(COMMENTS_IN_DETAIL + 1);
@@ -132,8 +135,14 @@ describe('comments service', () => {
     expect(svc.comments.list(task.id).comments[0]!.mentions).toEqual(comment.mentions);
 
     const [added, mentioned] = commentActivity(project.id);
-    expect(added).toEqual(['comment.added', { commentId: comment.id, excerpt: commentExcerpt(body), mentions: comment.mentions }]);
-    expect(mentioned).toEqual(['comment.mentioned', { commentId: comment.id, excerpt: commentExcerpt(body), mentions: comment.mentions }]);
+    expect(added).toEqual([
+      'comment.added',
+      { commentId: comment.id, excerpt: commentExcerpt(body), mentions: comment.mentions },
+    ]);
+    expect(mentioned).toEqual([
+      'comment.mentioned',
+      { commentId: comment.id, excerpt: commentExcerpt(body), mentions: comment.mentions },
+    ]);
   });
 
   it('skips removed agents, deactivated users and users who cannot see the project', () => {
@@ -168,9 +177,16 @@ describe('comments service', () => {
     expect(dms).toHaveLength(1);
     expect(dms[0]).toMatchObject({ fromAgentId: agent.id, toAgentId: bot2.id });
     expect(dms[0]!.text).toBe(
-      mentionMessageText(agent.name, task.id, 'Fix login', '@reviewer please check, @reviewer! and me @claude-code-3f2a/sub-1'),
+      mentionMessageText(
+        agent.name,
+        task.id,
+        'Fix login',
+        '@reviewer please check, @reviewer! and me @claude-code-3f2a/sub-1',
+      ),
     );
-    expect(dms[0]!.text).toMatch(/^You were mentioned by claude-code-3f2a\/sub-1 in a comment on task #\S+ "Fix login": @reviewer please check/);
+    expect(dms[0]!.text).toMatch(
+      /^You were mentioned by claude-code-3f2a\/sub-1 in a comment on task #\S+ "Fix login": @reviewer please check/,
+    );
     expect(dms[0]!.text).toMatch(/Reply with add_comment \(taskId \S+\); list_comments shows the thread\.$/);
 
     // A human author: null sender, both agents notified.
@@ -210,7 +226,11 @@ describe('comments service', () => {
       ],
       [
         'comment.mentioned',
-        { commentId: comment.id, excerpt: 'hi @Karol Kowalski (was @reviewer)', mentions: [{ kind: 'user', id: karol.id, name: 'Karol Kowalski' }] },
+        {
+          commentId: comment.id,
+          excerpt: 'hi @Karol Kowalski (was @reviewer)',
+          mentions: [{ kind: 'user', id: karol.id, name: 'Karol Kowalski' }],
+        },
       ],
     ]);
 

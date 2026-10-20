@@ -2,66 +2,72 @@ import { existsSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { BackupStatus } from '@awm/shared';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
+import type BetterSqlite3 from 'better-sqlite3';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
+import { unknownMigrations } from './db/migrate.js';
+import { createErrorCapture, type ErrorCapture } from './error-capture.js';
 import type { EventBus } from './events.js';
 import { agentCredentialsMiddleware } from './http/agent-credentials.js';
-import { type LoopbackPeerCheck, authRoutes, createAuthGuard, createMetricsGuard, isPublicInviteRequest } from './http/auth.js';
-import { type PeerAddress, type ProxyConfig, createClientResolver } from './http/client-ip.js';
+import {
+  authRoutes,
+  createAuthGuard,
+  createMetricsGuard,
+  isPublicInviteRequest,
+  type LoopbackPeerCheck,
+} from './http/auth.js';
+import { createClientResolver, type PeerAddress, type ProxyConfig } from './http/client-ip.js';
 import { createOriginGuards } from './http/csrf.js';
-import { projectAccessGuard } from './http/project-access.js';
+import { apiNotFound, createOnError } from './http/errors.js';
 import {
   type ClientIp,
+  createBodyLimit,
+  createRateLimiter,
   DEFAULT_LIMITS,
   INVITE_RATE_LIMIT,
   INVITE_RATE_WINDOW_MS,
-  type LimitsConfig,
-  createBodyLimit,
-  createRateLimiter,
   importBodyMax,
+  type LimitsConfig,
 } from './http/limits.js';
-import { apiNotFound, createOnError } from './http/errors.js';
-import { type ErrorCapture, createErrorCapture } from './error-capture.js';
-import { unknownMigrations } from './db/migrate.js';
-import type BetterSqlite3 from 'better-sqlite3';
+import { projectAccessGuard } from './http/project-access.js';
 import { accessLog, requestId } from './http/request-id.js';
 import { agentRoutes } from './http/routes/agents.js';
+import { commentRoutes } from './http/routes/comments.js';
+import { counterRoutes } from './http/routes/counters.js';
+import { criteriaRoutes } from './http/routes/criteria.js';
+import { decisionRoutes } from './http/routes/decisions.js';
+import { documentRoutes } from './http/routes/documents.js';
+import { fieldRoutes } from './http/routes/fields.js';
 import { githubRoutes } from './http/routes/github.js';
-import { messageRoutes } from './http/routes/messages.js';
 import { inviteRoutes } from './http/routes/invites.js';
-import { mailRoutes, meMailRoutes, type MailRuntime } from './http/routes/mail.js';
+import { labelRoutes } from './http/routes/labels.js';
+import { leaseRoutes } from './http/routes/leases.js';
+import { type MailRuntime, mailRoutes, meMailRoutes } from './http/routes/mail.js';
+import { meRoutes } from './http/routes/me.js';
+import { messageRoutes } from './http/routes/messages.js';
 import { healthDetailsRoutes, healthRoutes, metaRoutes } from './http/routes/meta.js';
+import { milestoneRoutes } from './http/routes/milestones.js';
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
-import { leaseRoutes } from './http/routes/leases.js';
-import { counterRoutes } from './http/routes/counters.js';
-import { pushRoutes, type PushRuntime } from './http/routes/push.js';
-import { meRoutes } from './http/routes/me.js';
+import { type PushRuntime, pushRoutes } from './http/routes/push.js';
 import { questionRoutes } from './http/routes/questions.js';
-import { commentRoutes } from './http/routes/comments.js';
-import { documentRoutes } from './http/routes/documents.js';
-import { subtaskRoutes } from './http/routes/subtasks.js';
-import { criteriaRoutes } from './http/routes/criteria.js';
-import { taskRoutes } from './http/routes/tasks.js';
-import { userRoutes } from './http/routes/users.js';
-import { fieldRoutes } from './http/routes/fields.js';
-import { labelRoutes } from './http/routes/labels.js';
-import { milestoneRoutes } from './http/routes/milestones.js';
-import { sprintRoutes } from './http/routes/sprints.js';
 import { scheduleRoutes } from './http/routes/schedules.js';
 import { searchRoutes } from './http/routes/search.js';
-import { decisionRoutes } from './http/routes/decisions.js';
+import { sprintRoutes } from './http/routes/sprints.js';
+import { subtaskRoutes } from './http/routes/subtasks.js';
+import { taskRoutes } from './http/routes/tasks.js';
 import { templateRoutes } from './http/routes/templates.js';
-import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
+import { userRoutes } from './http/routes/users.js';
+import { type DispatcherLike, webhookDeliveryRoutes, webhookRoutes } from './http/routes/webhooks.js';
 import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
-import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
-import type { BackupStatus } from '@awm/shared';
+import { selectProtocol, WsHub, type WsHubOptions, wsRoutes } from './http/ws.js';
 import type { ServerLifecycle } from './lifecycle.js';
-import { type AppMetrics, METRICS_CONTENT_TYPE, createAppMetrics, routeLabel } from './metrics/index.js';
 import type { McpHandler } from './mcp/index.js';
+import { type AppMetrics, createAppMetrics, METRICS_CONTENT_TYPE, routeLabel } from './metrics/index.js';
 import { type InterfaceMap, interfaceHosts, isLoopbackHost, isWildcardHost } from './net.js';
 import type { Services } from './services/index.js';
 
@@ -195,15 +201,20 @@ export function createApp(opts: CreateAppOptions): AwmApp {
 
   const bindHost = opts.hostname?.toLowerCase();
   let extraHosts: string[] = [];
-  if (bindHost && isWildcardHost(bindHost)) extraHosts = interfaceHosts((opts.networkInterfaces ?? networkInterfaces)());
-  else if (bindHost && !isLoopbackHost(bindHost)) extraHosts = [bindHost.includes(':') && !bindHost.startsWith('[') ? `[${bindHost}]` : bindHost];
+  if (bindHost && isWildcardHost(bindHost))
+    extraHosts = interfaceHosts((opts.networkInterfaces ?? networkInterfaces)());
+  else if (bindHost && !isLoopbackHost(bindHost))
+    extraHosts = [bindHost.includes(':') && !bindHost.startsWith('[') ? `[${bindHost}]` : bindHost];
   extraHosts = [...extraHosts, ...(opts.allowedHosts ?? [])];
   const { hostGuard, originGuard } = createOriginGuards({ port: opts.port, extraHosts });
   const auth = opts.auth ?? AUTH_OFF;
   // One client resolution for the auth guard, the rate limiters, the WebSocket keys and the cookie `Secure` flag.
   const client = createClientResolver(opts.proxy, opts.peerAddress);
   const clientIp = opts.clientIp ?? client.clientIp;
-  const authGuard = createAuthGuard(auth, { users: services.users, isLoopbackPeer: opts.isLoopbackPeer ?? client.isLocalPeer });
+  const authGuard = createAuthGuard(auth, {
+    users: services.users,
+    isLoopbackPeer: opts.isLoopbackPeer ?? client.isLocalPeer,
+  });
   if (opts.proxy && opts.proxy.trusted.length > 0) app.use('*', client.protoMiddleware);
   app.use('*', hostGuard);
 
@@ -232,13 +243,23 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     };
     // The public invite routes get a tighter budget of their own on top of the `/api` one (CONTRACT "Invites").
     // Mounted first, so it writes its `RateLimit-*` headers last: the client sees the binding budget.
-    const inviteLimit = createRateLimiter({ ...rate, limit: INVITE_RATE_LIMIT, windowMs: INVITE_RATE_WINDOW_MS, group: 'invite' });
-    app.use('/api/invites/*', async (c, next) => (isPublicInviteRequest(c.req.method, c.req.path) ? inviteLimit(c, next) : next()));
+    const inviteLimit = createRateLimiter({
+      ...rate,
+      limit: INVITE_RATE_LIMIT,
+      windowMs: INVITE_RATE_WINDOW_MS,
+      group: 'invite',
+    });
+    app.use('/api/invites/*', async (c, next) =>
+      isPublicInviteRequest(c.req.method, c.req.path) ? inviteLimit(c, next) : next(),
+    );
     app.use('/api/*', createRateLimiter({ ...rate, group: 'api' }));
     app.use('/mcp', createRateLimiter({ ...rate, group: 'mcp' }));
   }
   if (limits.maxBodyBytes > 0) {
-    app.use('/api/*', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false, importMaxBytes: importBodyMax(limits) }));
+    app.use(
+      '/api/*',
+      createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: false, importMaxBytes: importBodyMax(limits) }),
+    );
     app.use('/mcp', createBodyLimit({ maxBytes: limits.maxBodyBytes, mcp: true }));
   }
   // After the origin guard, so a cross-site POST /api/auth (login CSRF) is still refused.
@@ -257,7 +278,12 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     return c.body(metrics.render());
   });
 
-  const features = { ws: wsEnabled, wsReads: wsEnabled, email: opts.mail !== undefined, agentAuth: services.agentAuth.mode };
+  const features = {
+    ws: wsEnabled,
+    wsReads: wsEnabled,
+    email: opts.mail !== undefined,
+    agentAuth: services.agentAuth.mode,
+  };
   const api = new Hono();
   // Project access (CONTRACT "Project access"): hidden projects' resources answer 404 on every id-addressed route.
   api.use('*', projectAccessGuard(services));
@@ -336,7 +362,13 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   const staticDir = opts.staticDir ?? defaultStaticDir();
   // `/.well-known/*` answers 404 JSON (not the SPA), so MCP OAuth discovery after a 401 fails fast.
   const isReserved = (p: string) =>
-    p === '/api' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/') || p === '/metrics' || p === '/.well-known' || p.startsWith('/.well-known/');
+    p === '/api' ||
+    p.startsWith('/api/') ||
+    p === '/mcp' ||
+    p.startsWith('/mcp/') ||
+    p === '/metrics' ||
+    p === '/.well-known' ||
+    p.startsWith('/.well-known/');
 
   if (existsSync(path.join(staticDir, 'index.html'))) {
     // The service worker is re-checked on every navigation, so a deploy reaches open tabs (CONTRACT "Web Push").

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROJECT_GATES, type Project, type ProjectAccess, type ProjectMember, type User } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { AccessSection } from './AccessSection';
@@ -66,7 +66,10 @@ describe('AccessSection', () => {
   });
 
   it('lists members with the instance role and a project role select; the add-member form is there', () => {
-    const html = render(access({ members: [member(), member({ userId: 'u2', userName: 'Bob', role: 'member', active: false })] }), [user('u3', 'Cleo')]);
+    const html = render(
+      access({ members: [member(), member({ userId: 'u2', userName: 'Bob', role: 'member', active: false })] }),
+      [user('u3', 'Cleo')],
+    );
     expect(html).toContain('Anna');
     expect(html).toContain('aria-label="Project role of Anna"');
     expect(html).toContain('aria-label="Remove Bob"');
@@ -83,7 +86,9 @@ describe('AccessSection', () => {
   });
 
   it('owner is disabled for a viewer member (tip on the role select)', () => {
-    const html = render(access({ members: [member(), member({ userId: 'u2', userName: 'Vic', userRole: 'viewer', role: 'member' })] }));
+    const html = render(
+      access({ members: [member(), member({ userId: 'u2', userName: 'Vic', userRole: 'viewer', role: 'member' })] }),
+    );
     expect(html).toContain('data-tip="Viewers cannot be owners"');
   });
 

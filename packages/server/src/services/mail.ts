@@ -1,5 +1,3 @@
-import { and, count, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
-import { EmailSchema, MAIL_LIMITS, MAIL_RETRY_DELAYS_MS } from '@awm/shared';
 import type {
   MailDeliveriesPage,
   MailDeliveriesQuery,
@@ -9,10 +7,19 @@ import type {
   MailStatus,
   ProjectDigest,
 } from '@awm/shared';
+import { EmailSchema, MAIL_LIMITS, MAIL_RETRY_DELAYS_MS } from '@awm/shared';
+import { and, count, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import { mailDeliveries, users } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError, RateLimitedError } from '../errors.js';
 import type { MailConfig } from '../mail/config.js';
-import { renderDigestMail, renderMessageMail, renderNotificationMail, renderTestMail, subjectLine, type MessageMail } from '../mail/templates.js';
+import {
+  type MessageMail,
+  renderDigestMail,
+  renderMessageMail,
+  renderNotificationMail,
+  renderTestMail,
+  subjectLine,
+} from '../mail/templates.js';
 import { newId } from '../util.js';
 import type { ServiceContext } from './context.js';
 
@@ -105,7 +112,8 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
       for (const fn of listeners) fn();
     });
 
-  const getRow = (id: string): Row | null => db.select().from(mailDeliveries).where(eq(mailDeliveries.id, id)).get() ?? null;
+  const getRow = (id: string): Row | null =>
+    db.select().from(mailDeliveries).where(eq(mailDeliveries.id, id)).get() ?? null;
   const mustGetRow = (id: string): Row => {
     const row = getRow(id);
     if (!row) throw new NotFoundError('Mail delivery', id);
@@ -140,7 +148,8 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     createdAt: row.createdAt,
     sentAt: row.sentAt,
   });
-  const deliveryOf = (row: Row): MailDelivery => toDelivery(row, row.userId === null ? null : (getUser(row.userId)?.name ?? ''));
+  const deliveryOf = (row: Row): MailDelivery =>
+    toDelivery(row, row.userId === null ? null : (getUser(row.userId)?.name ?? ''));
 
   /** Active user with an address, else null. */
   const recipientOf = (userId: string) => {
@@ -185,7 +194,12 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     const batchId = newId();
     db.update(mailDeliveries)
       .set({ leaseUntil: iso(nowMs + leaseMs), batchId })
-      .where(inArray(mailDeliveries.id, rows.map((r) => r.id)))
+      .where(
+        inArray(
+          mailDeliveries.id,
+          rows.map((r) => r.id),
+        ),
+      )
       .run();
     const first = rows[0]!;
     return {
@@ -224,7 +238,15 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     ): MailDelivery | null {
       const u = recipientOf(userId);
       if (!u) return null;
-      const row = insert(u.id, u.email, 'notification', opts.projectId ?? null, item, clock(), opts.immediate ? 0 : MAIL_LIMITS.batchWindowMs);
+      const row = insert(
+        u.id,
+        u.email,
+        'notification',
+        opts.projectId ?? null,
+        item,
+        clock(),
+        opts.immediate ? 0 : MAIL_LIMITS.batchWindowMs,
+      );
       return toDelivery(row, u.name);
     },
 
@@ -424,18 +446,27 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
         .where(inArray(mailDeliveries.status, ['pending', 'failed']))
         .groupBy(mailDeliveries.status)
         .all();
-      return { pending: rows.find((r) => r.status === 'pending')?.n ?? 0, failed: rows.find((r) => r.status === 'failed')?.n ?? 0 };
+      return {
+        pending: rows.find((r) => r.status === 'pending')?.n ?? 0,
+        failed: rows.find((r) => r.status === 'failed')?.n ?? 0,
+      };
     },
 
     /** `GET /api/mail`: SMTP settings (never credentials) and outbox counters; `enabled: false` when `cfg` is null. */
     status(cfg: MailConfig | null): MailStatus {
-      const pending = db.select({ n: count() }).from(mailDeliveries).where(eq(mailDeliveries.status, 'pending')).get()?.n ?? 0;
+      const pending =
+        db.select({ n: count() }).from(mailDeliveries).where(eq(mailDeliveries.status, 'pending')).get()?.n ?? 0;
       const since = iso(clock() - 86_400_000);
       const failedLast24h =
         db
           .select({ n: count() })
           .from(mailDeliveries)
-          .where(and(eq(mailDeliveries.status, 'failed'), gte(sql`COALESCE(${mailDeliveries.lastAttemptAt}, ${mailDeliveries.createdAt})`, since)))
+          .where(
+            and(
+              eq(mailDeliveries.status, 'failed'),
+              gte(sql`COALESCE(${mailDeliveries.lastAttemptAt}, ${mailDeliveries.createdAt})`, since),
+            ),
+          )
           .get()?.n ?? 0;
       return {
         enabled: cfg !== null,
@@ -453,9 +484,9 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
       const conds = [];
       if (q.status) conds.push(eq(mailDeliveries.status, q.status));
       if (q.before !== undefined) {
-        const ref = db.$client.prepare('SELECT created_at AS createdAt, rowid AS rid FROM mail_deliveries WHERE id = ?').get(q.before) as
-          | { createdAt: string; rid: number }
-          | undefined;
+        const ref = db.$client
+          .prepare('SELECT created_at AS createdAt, rowid AS rid FROM mail_deliveries WHERE id = ?')
+          .get(q.before) as { createdAt: string; rid: number } | undefined;
         if (!ref) throw new InvalidInputError(`Unknown mail delivery id for before: ${q.before}`);
         conds.push(
           or(
@@ -490,7 +521,8 @@ export function createMailService(ctx: ServiceContext, config: MailServiceConfig
     retry(id: string): MailDelivery {
       return ctx.mutate(() => {
         const row = mustGetRow(id);
-        if (row.status !== 'failed') throw new ConflictError(`Only failed mails can be retried (status: ${row.status})`);
+        if (row.status !== 'failed')
+          throw new ConflictError(`Only failed mails can be retried (status: ${row.status})`);
         let toEmail = row.toEmail;
         let userName: string | null = null;
         if (row.userId !== null) {

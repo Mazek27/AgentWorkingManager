@@ -1,8 +1,7 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import type { Question } from '@awm/shared';
+import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { useProjectAgents } from '@/api/queries';
-import { useTick } from '@/hooks/useTick';
 import { AgentDot } from '@/components/common/AgentDot';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -12,6 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
+import { useTick } from '@/hooks/useTick';
 import { agentState } from '@/lib/agents/agents';
 import { QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
 import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from '@/lib/questions/kind';

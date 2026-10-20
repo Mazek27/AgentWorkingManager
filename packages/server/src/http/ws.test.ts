@@ -1,8 +1,5 @@
-import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { serve } from '@hono/node-server';
-import { afterEach, describe, expect, it } from 'vitest';
-import WebSocket from 'ws';
+import type { AddressInfo } from 'node:net';
 import {
   AUTH_COOKIE,
   AWM_WS_PROTOCOL,
@@ -13,6 +10,9 @@ import {
   type WsServerMessage,
   WsServerMessageSchema,
 } from '@awm/shared';
+import { serve } from '@hono/node-server';
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
 import { type AwmApp, createApp } from '../app.js';
 import { AUTH_OFF, type AuthConfig } from '../auth/config.js';
 import { openDb } from '../db/index.js';
@@ -55,7 +55,9 @@ async function startStack(opts: { auth?: AuthConfig; ws?: WsHubOptions; ip?: str
     ...(opts.ip ? { clientIp: () => opts.ip! } : {}),
   });
   const { server, port } = await new Promise<{ server: Server; port: number }>((resolve) => {
-    const s = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) => resolve({ server: s as Server, port: info.port }));
+    const s = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) =>
+      resolve({ server: s as Server, port: info.port }),
+    );
   });
   app.ws.inject(server);
   cleanup.push(async () => {
@@ -83,7 +85,9 @@ interface Conn {
 
 function connect(port: number, opts: { protocols?: string[] | null; headers?: Record<string, string> } = {}): Conn {
   const protocols = opts.protocols === null ? [] : (opts.protocols ?? [AWM_WS_PROTOCOL]);
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws`, protocols, { headers: { host: 'localhost:4000', ...opts.headers } });
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws`, protocols, {
+    headers: { host: 'localhost:4000', ...opts.headers },
+  });
   const queue: WsServerMessage[] = [];
   const waiters: Array<(m: WsServerMessage) => void> = [];
   ws.on('message', (data) => {
@@ -95,7 +99,9 @@ function connect(port: number, opts: { protocols?: string[] | null; headers?: Re
   ws.on('error', () => {});
   const closed = new Promise<number>((resolve) => ws.on('close', (code) => resolve(code)));
   const reason = new Promise<string>((resolve) => ws.on('close', (_code, why) => resolve(String(why))));
-  const refused = new Promise<number>((resolve) => ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0)));
+  const refused = new Promise<number>((resolve) =>
+    ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0)),
+  );
   cleanup.push(() => ws.terminate());
   return {
     ws,
@@ -126,14 +132,24 @@ async function expectSilence(conn: Conn, ms = 100) {
   await expect(conn.next(ms)).rejects.toThrow('timeout');
 }
 
-const ev = (type: ServerEvent['type'], projectId: string, extra: Partial<ServerEvent> = {}): ServerEvent => ({ type, projectId, ...extra });
+const ev = (type: ServerEvent['type'], projectId: string, extra: Partial<ServerEvent> = {}): ServerEvent => ({
+  type,
+  projectId,
+  ...extra,
+});
 
 describe('GET /api/ws', () => {
   it('sends hello and answers app-level ping with pong', async () => {
     const { port, app } = await startStack();
     const c = connect(port);
     const hello = await c.next();
-    expect(hello).toMatchObject({ type: 'hello', v: 1, instanceId: app.ws.hub.instanceId, seq: 0, features: { reads: true } });
+    expect(hello).toMatchObject({
+      type: 'hello',
+      v: 1,
+      instanceId: app.ws.hub.instanceId,
+      seq: 0,
+      features: { reads: true },
+    });
     expect(c.ws.protocol).toBe(AWM_WS_PROTOCOL);
     c.send({ type: 'ping' });
     expect(await c.next()).toEqual({ type: 'pong' });
@@ -181,7 +197,9 @@ describe('GET /api/ws', () => {
     const { port, services } = await startStack({ auth: tokenAuth });
     const user = services.users.create({ name: 'Vic', role: 'viewer' });
     expect((await connect(port, { headers: { authorization: `Bearer ${user.token}` } }).next()).type).toBe('hello');
-    expect(await connect(port, { headers: { origin: 'https://evil.example', authorization: `Bearer ${TOKEN}` } }).refused).toBe(403);
+    expect(
+      await connect(port, { headers: { origin: 'https://evil.example', authorization: `Bearer ${TOKEN}` } }).refused,
+    ).toBe(403);
   });
 
   it('delivers nothing before subscribe; the filter passes subscribed projects, agent/project changes and hints', async () => {
@@ -243,11 +261,18 @@ describe('GET /api/ws', () => {
     }
     server.send({ type: 'subscribe', projects: '*', hints: true });
     bus.emit(ev('notification.changed', 'p1', { userId: ola.user.id }));
-    expect(await olaWs.next()).toEqual({ type: 'event', seq: 1, event: ev('notification.changed', 'p1', { userId: ola.user.id }) });
+    expect(await olaWs.next()).toEqual({
+      type: 'event',
+      seq: 1,
+      event: ev('notification.changed', 'p1', { userId: ola.user.id }),
+    });
     await expectSilence(boWs);
     await expectSilence(server);
     // The resume replay applies the same rule.
-    for (const [token, gets] of [[ola.token, true], [bo.token, false]] as const) {
+    for (const [token, gets] of [
+      [ola.token, true],
+      [bo.token, false],
+    ] as const) {
       const again = connect(port, { headers: { authorization: `Bearer ${token}` } });
       await again.next();
       again.send({ type: 'resume', instanceId: app.ws.hub.instanceId, seq: 0 });
@@ -443,7 +468,9 @@ describe('credential re-check on open sockets', () => {
       ping: () => {},
       terminate: () => {},
     } as unknown as WebSocket;
-    const holders = new Map<string, { id: string; name: string; role: 'admin' | 'member' | 'viewer' }>([['cred', { id: 'u1', name: 'Ola', role: 'member' }]]);
+    const holders = new Map<string, { id: string; name: string; role: 'admin' | 'member' | 'viewer' }>([
+      ['cred', { id: 'u1', name: 'Ola', role: 'member' }],
+    ]);
     const roles: string[] = [];
     const hub = new WsHub(bus, {
       authenticate: (cred) => holders.get(cred) ?? null,
@@ -452,7 +479,13 @@ describe('credential re-check on open sockets', () => {
         return '*';
       },
     });
-    const client = hub.open(ws, 'user:u1', undefined, { id: 'u1', name: 'Ola', role: 'member' }, { credential: 'cred' })!;
+    const client = hub.open(
+      ws,
+      'user:u1',
+      undefined,
+      { id: 'u1', name: 'Ola', role: 'member' },
+      { credential: 'cred' },
+    )!;
     hub.message(client, JSON.stringify({ type: 'subscribe', projects: '*', hints: false }));
     bus.emit({ type: 'task.changed', projectId: 'p1' });
     holders.set('cred', { id: 'u1', name: 'Ola K', role: 'viewer' });
@@ -480,7 +513,9 @@ describe('credential re-check on open sockets', () => {
       ping: () => {},
       terminate: () => {},
     } as unknown as WebSocket;
-    const holders = new Map<string, { id: string; name: string; role: 'admin' | 'member' | 'viewer' }>([['cred', { id: 'u1', name: 'Ola', role: 'member' }]]);
+    const holders = new Map<string, { id: string; name: string; role: 'admin' | 'member' | 'viewer' }>([
+      ['cred', { id: 'u1', name: 'Ola', role: 'member' }],
+    ]);
     const hub = new WsHub(bus, {
       authenticate: (cred) => holders.get(cred) ?? null,
       visibility: (u) => {
@@ -488,7 +523,13 @@ describe('credential re-check on open sockets', () => {
         return '*';
       },
     });
-    const client = hub.open(ws, 'user:u1', undefined, { id: 'u1', name: 'Ola', role: 'member' }, { credential: 'cred', anonymousFallback: true })!;
+    const client = hub.open(
+      ws,
+      'user:u1',
+      undefined,
+      { id: 'u1', name: 'Ola', role: 'member' },
+      { credential: 'cred', anonymousFallback: true },
+    )!;
     hub.message(client, JSON.stringify({ type: 'subscribe', projects: '*', hints: false }));
     bus.emit({ type: 'task.changed', projectId: 'p1' });
     holders.delete('cred');
@@ -517,11 +558,18 @@ describe('reads over the socket (req / res)', () => {
     const c = connect(port, { headers: { authorization: `Bearer ${TOKEN}` } });
     expect((await c.next()).type).toBe('hello');
     const meta = await read(c, 'm1', '/api/meta');
-    expect(meta).toMatchObject({ type: 'res', id: 'm1', status: 200, body: { name: 'awm', features: { ws: true, wsReads: true } } });
+    expect(meta).toMatchObject({
+      type: 'res',
+      id: 'm1',
+      status: 200,
+      body: { name: 'awm', features: { ws: true, wsReads: true } },
+    });
     const projects = await read(c, 'p1', '/api/projects?limit=10');
     expect(projects.status).toBe(200);
     expect(JSON.stringify(projects.body)).toContain('Alpha');
-    const rest = await app.request('/api/projects?limit=10', { headers: { host: 'localhost:4000', authorization: `Bearer ${TOKEN}` } });
+    const rest = await app.request('/api/projects?limit=10', {
+      headers: { host: 'localhost:4000', authorization: `Bearer ${TOKEN}` },
+    });
     expect(projects.body).toEqual(await rest.json());
     // a missing resource keeps its REST status and error body
     expect(await read(c, 'nf', '/api/tasks/nope')).toMatchObject({ status: 404, body: { error: expect.any(String) } });
@@ -567,15 +615,29 @@ describe('reads over the socket (req / res)', () => {
   it('caps the requests in flight per socket with res 429', async () => {
     const hub = new WsHub(new EventBus(), { maxInflight: 2 });
     const sent: WsServerMessage[] = [];
-    const fake = { readyState: 1, OPEN: 1, send: (d: string) => sent.push(JSON.parse(d)), on: () => {}, close: () => {}, ping: () => {}, terminate: () => {} };
+    const fake = {
+      readyState: 1,
+      OPEN: 1,
+      send: (d: string) => sent.push(JSON.parse(d)),
+      on: () => {},
+      close: () => {},
+      ping: () => {},
+      terminate: () => {},
+    };
     const release: Array<() => void> = [];
     const dispatch = () => new Promise<Response>((r) => release.push(() => r(Response.json({ ok: true }))));
     const client = hub.open(fake as unknown as WebSocket, 'k', dispatch)!;
-    for (const id of ['1', '2', '3']) hub.message(client, JSON.stringify({ type: 'req', id, method: 'GET', path: '/api/meta' }));
+    for (const id of ['1', '2', '3'])
+      hub.message(client, JSON.stringify({ type: 'req', id, method: 'GET', path: '/api/meta' }));
     expect(sent.at(-1)).toMatchObject({ type: 'res', id: '3', status: 429 });
     release.forEach((r) => r());
     await new Promise((r) => setTimeout(r, 0));
-    expect(sent.filter((m) => m.type === 'res' && m.status === 200).map((m) => (m as { id: string }).id).sort()).toEqual(['1', '2']);
+    expect(
+      sent
+        .filter((m) => m.type === 'res' && m.status === 200)
+        .map((m) => (m as { id: string }).id)
+        .sort(),
+    ).toEqual(['1', '2']);
     hub.message(client, JSON.stringify({ type: 'req', id: '4', method: 'GET', path: '/api/meta' }));
     expect(release).toHaveLength(3);
     hub.dispose();
@@ -593,17 +655,27 @@ describe('reads over the socket (req / res)', () => {
 describe('live events per socket user (Project access)', () => {
   function fakeSocket() {
     const sent: WsServerMessage[] = [];
-    const ws = { readyState: 1, OPEN: 1, send: (d: string) => sent.push(JSON.parse(d)), on: () => {}, close: () => {}, ping: () => {}, terminate: () => {} };
+    const ws = {
+      readyState: 1,
+      OPEN: 1,
+      send: (d: string) => sent.push(JSON.parse(d)),
+      on: () => {},
+      close: () => {},
+      ping: () => {},
+      terminate: () => {},
+    };
     return { sent, ws: ws as unknown as WebSocket };
   }
   const user = (id: string, role: 'admin' | 'member' = 'member') => ({ id, name: id, role }) as never;
-  const types = (sent: WsServerMessage[]) => sent.filter((m) => m.type === 'event').map((m) => (m as { event: ServerEvent }).event.type);
+  const types = (sent: WsServerMessage[]) =>
+    sent.filter((m) => m.type === 'event').map((m) => (m as { event: ServerEvent }).event.type);
 
   it('drops events of hidden projects, picks up membership changes via project.changed, honours the TTL', () => {
     const bus = new EventBus();
     let clock = 0;
     const members = new Map<string, Set<string>>([['alice', new Set()]]);
-    const visibility = (u: { id: string } | null) => (u === null || u.id === 'root' ? '*' : new Set(members.get(u.id) ?? []));
+    const visibility = (u: { id: string } | null) =>
+      u === null || u.id === 'root' ? '*' : new Set(members.get(u.id) ?? []);
     const hub = new WsHub(bus, { visibility: visibility as never, accessTtlMs: 1000, now: () => clock });
     const a = fakeSocket();
     const anon = fakeSocket();

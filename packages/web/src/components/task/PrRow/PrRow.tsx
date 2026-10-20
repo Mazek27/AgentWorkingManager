@@ -41,7 +41,13 @@ export function PrRow({
       {status && <PrStatusChip status={status} />}
       {status && <PrStatusCaption status={status} />}
       {onRemove && (
-        <RemoveButton label={`Unlink ${url}`} tip="Unlink" className="ml-auto text-xs" disabled={removing} onClick={() => onRemove(url)} />
+        <RemoveButton
+          label={`Unlink ${url}`}
+          tip="Unlink"
+          className="ml-auto text-xs"
+          disabled={removing}
+          onClick={() => onRemove(url)}
+        />
       )}
     </li>
   );

@@ -30,7 +30,10 @@ describe('createBackupCopy', () => {
     writeFileSync(join(target, 'awm-20200101-000000.db'), 'old');
     writeFileSync(join(target, 'awm-20200102-000000.db'), 'old');
     const file = mk('awm-20260101-000000.db');
-    const copy = createBackupCopy({ AWM_BACKUP_COPY: target }, { prune: (d) => applyRetention(d, { keep: 2, maxAgeDays: 0 }) })!;
+    const copy = createBackupCopy(
+      { AWM_BACKUP_COPY: target },
+      { prune: (d) => applyRetention(d, { keep: 2, maxAgeDays: 0 }) },
+    )!;
     const res = await copy(file);
     expect(res).toEqual({ ok: true, target });
     expect(readFileSync(join(target, 'awm-20260101-000000.db'), 'utf8')).toBe('data');
@@ -53,7 +56,9 @@ describe('createBackupCopy', () => {
     expect(res.ok).toBe(true);
     expect(res.target).toContain('cp {file}');
     expect(existsSync(join(out, 'my backup.db'))).toBe(true);
-    const res2 = await createBackupCopy({ AWM_BACKUP_COPY: `cp "$AWM_BACKUP_FILE" ${shellQuote(out)}/second.db && test -d "$AWM_BACKUP_DIR"` })!(file);
+    const res2 = await createBackupCopy({
+      AWM_BACKUP_COPY: `cp "$AWM_BACKUP_FILE" ${shellQuote(out)}/second.db && test -d "$AWM_BACKUP_DIR"`,
+    })!(file);
     expect(res2.ok).toBe(true);
     expect(existsSync(join(out, 'second.db'))).toBe(true);
   });
@@ -67,7 +72,9 @@ describe('createBackupCopy', () => {
 
   sh('command: timeout kills the command', async () => {
     const started = Date.now();
-    const res = await createBackupCopy({ AWM_BACKUP_COPY: 'sleep 30', AWM_BACKUP_COPY_TIMEOUT_SEC: '0.2' })!(mk('a.db'));
+    const res = await createBackupCopy({ AWM_BACKUP_COPY: 'sleep 30', AWM_BACKUP_COPY_TIMEOUT_SEC: '0.2' })!(
+      mk('a.db'),
+    );
     expect(res.ok).toBe(false);
     expect(res.error).toContain('timed out');
     expect(Date.now() - started).toBeLessThan(5000);

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MAX_VIEWS_PER_PROJECT, type ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -35,8 +35,18 @@ const changed = () => events.filter((e) => e.type === 'view.changed');
 describe('views service', () => {
   it('creates views listed by name; names unique case-insensitively; activity + view.changed', () => {
     const { project, actor } = setup();
-    const b = svc.views.create(project.id, { name: 'bugs', tab: 'list', query: { priority: 'p0,p1', sort: 'priority' } }, actor);
-    expect(b).toMatchObject({ projectId: project.id, name: 'bugs', tab: 'list', query: { priority: 'p0,p1', sort: 'priority' }, isDefault: false });
+    const b = svc.views.create(
+      project.id,
+      { name: 'bugs', tab: 'list', query: { priority: 'p0,p1', sort: 'priority' } },
+      actor,
+    );
+    expect(b).toMatchObject({
+      projectId: project.id,
+      name: 'bugs',
+      tab: 'list',
+      query: { priority: 'p0,p1', sort: 'priority' },
+      isDefault: false,
+    });
     svc.views.create(project.id, { name: 'Alpha', tab: 'board', query: {} });
     expect(svc.views.list(project.id).map((v) => v.name)).toEqual(['Alpha', 'bugs']);
     expect(() => svc.views.create(project.id, { name: 'BUGS', tab: 'board', query: {} })).toThrow(
@@ -46,14 +56,19 @@ describe('views service', () => {
       { type: 'view.changed', projectId: project.id },
       { type: 'view.changed', projectId: project.id },
     ]);
-    expect(viewActivity(project.id)).toContainEqual(['view.created', null, { name: 'bugs', tab: 'list', isDefault: false }]);
+    expect(viewActivity(project.id)).toContainEqual([
+      'view.created',
+      null,
+      { name: 'bugs', tab: 'list', isDefault: false },
+    ]);
     expect(() => svc.views.list('nope')).toThrow(NotFoundError);
     expect(() => svc.views.create('nope', { name: 'x', tab: 'board', query: {} })).toThrow(NotFoundError);
   });
 
   it('caps views per project', () => {
     const { project } = setup();
-    for (let i = 0; i < MAX_VIEWS_PER_PROJECT; i++) svc.views.create(project.id, { name: `v${i}`, tab: 'board', query: {} });
+    for (let i = 0; i < MAX_VIEWS_PER_PROJECT; i++)
+      svc.views.create(project.id, { name: `v${i}`, tab: 'board', query: {} });
     expect(() => svc.views.create(project.id, { name: 'one more', tab: 'board', query: {} })).toThrow(
       new ConflictError(`Too many views in the project (max ${MAX_VIEWS_PER_PROJECT})`),
     );
@@ -63,7 +78,11 @@ describe('views service', () => {
     const { project } = setup();
     const a = svc.views.create(project.id, { name: 'a', tab: 'board', query: {}, isDefault: true });
     const b = svc.views.create(project.id, { name: 'b', tab: 'board', query: {}, isDefault: true });
-    const defaults = () => svc.views.list(project.id).filter((v) => v.isDefault).map((v) => v.name);
+    const defaults = () =>
+      svc.views
+        .list(project.id)
+        .filter((v) => v.isDefault)
+        .map((v) => v.name);
     expect(defaults()).toEqual(['b']);
     svc.views.update(project.id, a.id, { isDefault: true });
     expect(defaults()).toEqual(['a']);
@@ -82,14 +101,28 @@ describe('views service', () => {
     const taken = svc.views.create(project.id, { name: 'b', tab: 'board', query: {} });
     events.length = 0;
     const before = viewActivity(project.id).length;
-    const same = svc.views.update(project.id, v.id, { name: 'a', tab: 'board', query: { agent: 'me', q: 'x' }, isDefault: false }, actor);
+    const same = svc.views.update(
+      project.id,
+      v.id,
+      { name: 'a', tab: 'board', query: { agent: 'me', q: 'x' }, isDefault: false },
+      actor,
+    );
     expect(same).toEqual(v);
     expect(events).toEqual([]);
     expect(viewActivity(project.id)).toHaveLength(before);
 
-    const up = svc.views.update(project.id, v.id, { name: 'A2', tab: 'list', query: { q: 'y' }, isDefault: true }, actor);
+    const up = svc.views.update(
+      project.id,
+      v.id,
+      { name: 'A2', tab: 'list', query: { q: 'y' }, isDefault: true },
+      actor,
+    );
     expect(up).toMatchObject({ name: 'A2', tab: 'list', query: { q: 'y' }, isDefault: true });
-    expect(viewActivity(project.id)).toContainEqual(['view.updated', null, { name: 'A2', changed: ['name', 'tab', 'query', 'isDefault'] }]);
+    expect(viewActivity(project.id)).toContainEqual([
+      'view.updated',
+      null,
+      { name: 'A2', changed: ['name', 'tab', 'query', 'isDefault'] },
+    ]);
     expect(changed()).toHaveLength(1);
     expect(() => svc.views.update(project.id, v.id, { name: taken.name.toUpperCase() })).toThrow(ConflictError);
     // renaming to its own name in another case is allowed

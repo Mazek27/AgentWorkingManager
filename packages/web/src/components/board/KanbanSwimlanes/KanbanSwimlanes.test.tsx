@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BoardGrouping, CustomField, Status, TaskWithCounts, WorkerCurrentRun } from '@awm/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { collapsedLanesKey } from '@/lib/tasks/collapsedLanes';
 import { renderStatic } from '@/test/renderStatic';
 import { applyDrop, withPendingDrops } from './pending';
-import { dropFor, type ActiveCard } from './useSwimlaneDrag';
+import { type ActiveCard, dropFor } from './useSwimlaneDrag';
 
 const ts = '2026-10-08T00:00:00.000Z';
 const task = (id: string, extra: Partial<TaskWithCounts> = {}): TaskWithCounts =>
@@ -155,7 +155,11 @@ describe('KanbanSwimlanes', () => {
   });
 
   it('renders field rows per option (option chip) with No <field> last, counted from the index fields', () => {
-    const withSev = [task('t1', { fields: { fSev: 'oLo' } }), task('t2', { fields: {} }), task('t3', { status: 'done', fields: { fSev: 'oLo' } })];
+    const withSev = [
+      task('t1', { fields: { fSev: 'oLo' } }),
+      task('t2', { fields: {} }),
+      task('t3', { status: 'done', fields: { fSev: 'oLo' } }),
+    ];
     const idx = (id: string, fields: Record<string, string | boolean>) => ({
       id,
       status: 'todo' as const,
@@ -188,14 +192,24 @@ describe('KanbanSwimlanes', () => {
 
   it('renders no rows for a field grouping whose field is unknown (the Board passes the effective grouping)', () => {
     const html = renderStatic(
-      <KanbanBoard projectId="p1" tasks={tasks} disabled={false} statuses={statuses} group="field:nope" fields={[sev]} />,
+      <KanbanBoard
+        projectId="p1"
+        tasks={tasks}
+        disabled={false}
+        statuses={statuses}
+        group="field:nope"
+        fields={[sev]}
+      />,
     );
     expect(html).not.toContain('data-lane-row');
   });
 
   it('renders a collapsed row (remembered per browser) as its header only', () => {
     const store: Record<string, string> = { [collapsedLanesKey('p1', 'agent')]: '["agent:none"]' };
-    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = v) });
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store[k] ?? null,
+      setItem: (k: string, v: string) => void (store[k] = v),
+    });
     const html = render('agent');
     const unassigned = rowOf(html, 'Unassigned (2)')!;
     expect(unassigned).toContain('aria-expanded="false"');
@@ -237,12 +251,21 @@ describe('KanbanSwimlanes', () => {
 });
 
 describe('swimlane drops', () => {
-  const active = (t: TaskWithCounts, laneKey: string, laneValue: string | null): ActiveCard => ({ id: `${laneKey}|${t.id}`, task: t, laneKey, laneValue });
+  const active = (t: TaskWithCounts, laneKey: string, laneValue: string | null): ActiveCard => ({
+    id: `${laneKey}|${t.id}`,
+    task: t,
+    laneKey,
+    laneValue,
+  });
 
   it('refuses the Unassigned x In progress cell and patches agent + status elsewhere', () => {
     const card = active(tasks[0], 'agent:a1', 'a1');
-    expect(dropFor('agent', card, 'cell:in_progress:agent:none')).toEqual({ refuse: 'An in-progress task needs an agent' });
-    expect(dropFor('agent', card, 'cell:todo:agent:none')).toEqual({ patch: { status: 'todo', assignedAgentId: null } });
+    expect(dropFor('agent', card, 'cell:in_progress:agent:none')).toEqual({
+      refuse: 'An in-progress task needs an agent',
+    });
+    expect(dropFor('agent', card, 'cell:todo:agent:none')).toEqual({
+      patch: { status: 'todo', assignedAgentId: null },
+    });
     expect(dropFor('agent', card, 'cell:in_progress:agent:a1')).toBeNull();
     expect(dropFor('agent', card, 'not-a-cell')).toBeNull();
   });
@@ -250,7 +273,9 @@ describe('swimlane drops', () => {
   it('field rows: sets fieldValues, refuses the No <field> row of a required field', () => {
     const card = active(task('t9', { fields: { fSev: 'oHi' } }), 'field.fSev:oHi', 'oHi');
     const ctx = { fields: [sev] };
-    expect(dropFor('field:fSev', card, 'cell:done:field.fSev:oLo', ctx)).toEqual({ patch: { status: 'done', fieldValues: { fSev: 'oLo' } } });
+    expect(dropFor('field:fSev', card, 'cell:done:field.fSev:oLo', ctx)).toEqual({
+      patch: { status: 'done', fieldValues: { fSev: 'oLo' } },
+    });
     expect(dropFor('field:fSev', card, 'cell:todo:field.fSev:none', ctx)).toEqual({ refuse: 'Severity is required' });
     expect(dropFor('field:fSev', card, 'cell:todo:field.fSev:oHi', ctx)).toBeNull();
   });
@@ -279,7 +304,10 @@ describe('swimlane drops', () => {
   });
 
   it('applies a pending drop so the card sits in its target cell until the PATCH settles', () => {
-    const moved = applyDrop(tasks[1], { status: 'blocked', labelIds: ['l2'], milestoneId: 'm1', priority: 'p0' }, [bug, ui]);
+    const moved = applyDrop(tasks[1], { status: 'blocked', labelIds: ['l2'], milestoneId: 'm1', priority: 'p0' }, [
+      bug,
+      ui,
+    ]);
     expect(moved).toMatchObject({ status: 'blocked', labels: [ui], milestoneId: 'm1', priority: 'p0' });
     expect(withPendingDrops(tasks, new Map(), [])).toBe(tasks);
     const shown = withPendingDrops(tasks, new Map([['t3', { assignedAgentId: 'a1' }]]), []);

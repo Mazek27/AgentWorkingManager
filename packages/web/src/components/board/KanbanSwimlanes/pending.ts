@@ -1,4 +1,4 @@
-import { FieldValueSchema, type TaskLabelRef, type TaskCard, type UpdateTaskInput } from '@awm/shared';
+import { FieldValueSchema, type TaskCard, type TaskLabelRef, type UpdateTaskInput } from '@awm/shared';
 
 /** Drops sent but not settled yet: task id -> the PATCH body. */
 export type PendingDrops = ReadonlyMap<string, UpdateTaskInput>;

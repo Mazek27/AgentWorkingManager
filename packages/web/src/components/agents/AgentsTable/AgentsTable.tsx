@@ -1,10 +1,18 @@
-import { sortAgentRows } from '@/lib/agents/agents';
-import { eyebrowClass } from '@/components/ui/Eyebrow';
-import { cardVariants } from '@/components/ui/Card';
 import { AGENT_GRID, AgentRow, type AgentRowData } from '@/components/agents/AgentRow';
+import { cardVariants } from '@/components/ui/Card';
+import { eyebrowClass } from '@/components/ui/Eyebrow';
+import { sortAgentRows } from '@/lib/agents/agents';
 
 /** The agents table card (horizontal scroll under 860px): eyebrow header row + one `AgentRow` per agent. */
-export function AgentsTable({ rows, now, emptyText }: { rows: readonly AgentRowData[]; now: number; emptyText: string }) {
+export function AgentsTable({
+  rows,
+  now,
+  emptyText,
+}: {
+  rows: readonly AgentRowData[];
+  now: number;
+  emptyText: string;
+}) {
   return (
     <div className={cardVariants({ className: 'overflow-x-auto' })}>
       <div className="min-w-[860px]">

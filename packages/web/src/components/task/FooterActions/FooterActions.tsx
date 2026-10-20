@@ -6,7 +6,11 @@ import { useConfirm } from '@/hooks/useConfirm';
 import { deleteTaskText } from '@/lib/tasks/trash';
 
 /** Label, enabled state and tooltip of the Archive button: "Unarchive" when archived, enabled only for done tasks. */
-export function archiveAction(task: Pick<TaskDetail, 'status' | 'archivedAt'>): { label: string; enabled: boolean; title: string } {
+export function archiveAction(task: Pick<TaskDetail, 'status' | 'archivedAt'>): {
+  label: string;
+  enabled: boolean;
+  title: string;
+} {
   if (task.archivedAt) return { label: 'Unarchive', enabled: true, title: 'Show the task in the list again' };
   if (task.status === 'done') {
     return { label: 'Archive', enabled: true, title: 'Hide the task from the list and from agents (reversible)' };

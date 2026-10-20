@@ -39,14 +39,26 @@ describe('agents/reviewer.md', () => {
     for (const s of ['confirmed', 'uncertain', 'rejected', 'scenario', 'diffCommand', 'existingReview', '"findings"']) {
       expect(text).toContain(s);
     }
-    expect(text).toContain('awm-review.mjs" apply --task <taskId> --agent <agentId> --level <level> --base-sha <sha> --focus <focus> --model <model> --findings "<file>"');
+    expect(text).toContain(
+      'awm-review.mjs" apply --task <taskId> --agent <agentId> --level <level> --base-sha <sha> --focus <focus> --model <model> --findings "<file>"',
+    );
     expect(text).toContain("<<'EOF'");
     expect(text).toContain('UTF8Encoding $false');
     expect(text).toContain('partialFailure');
   });
 
   it('carries the focus, the severity and the verdict', () => {
-    for (const s of ['focus', 'security', 'correctness', 'injection', 'authz', 'secrets', 'severity', '`low`, `medium` or `high`', 'verdict']) {
+    for (const s of [
+      'focus',
+      'security',
+      'correctness',
+      'injection',
+      'authz',
+      'secrets',
+      'severity',
+      '`low`, `medium` or `high`',
+      'verdict',
+    ]) {
       expect(text).toContain(s);
     }
     expect(text).toContain('Never edit a file in the repository');

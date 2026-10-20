@@ -1,10 +1,16 @@
+import {
+  EXPORT_SUMMARY_MAX_CHARS,
+  type ProjectChangelog,
+  ProjectChangelogSchema,
+  resolveChangelogRange,
+  type ServerEvent,
+} from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EXPORT_SUMMARY_MAX_CHARS, ProjectChangelogSchema, resolveChangelogRange, type ProjectChangelog, type ServerEvent } from '@awm/shared';
 import { openDb } from '../db/index.js';
 import { NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { renderChangelogMarkdown } from './changelog-markdown.js';
 import { noteSummary, pickSummary } from './changelog.js';
+import { renderChangelogMarkdown } from './changelog-markdown.js';
 import { createServices, type Services } from './index.js';
 
 let svc: Services;
@@ -32,7 +38,9 @@ const setup = () => svc.agents.register({ name: 'alice', project: 'demo' });
 
 describe('pickSummary', () => {
   it('returns the last timestamped note without its prefix', () => {
-    expect(pickSummary('[2026-01-01T00:00:00Z] first\n\n[2026-01-02T00:00:00Z] final summary\nline 2')).toBe('final summary\nline 2');
+    expect(pickSummary('[2026-01-01T00:00:00Z] first\n\n[2026-01-02T00:00:00Z] final summary\nline 2')).toBe(
+      'final summary\nline 2',
+    );
   });
 
   it('falls back to the whole untimestamped notes', () => {
@@ -70,7 +78,10 @@ describe('resolveChangelogRange', () => {
       since: '2026-01-01T00:00:00.000Z',
       until: '2026-01-31T23:59:59.999Z',
     });
-    expect(resolveChangelogRange('2026-01-01T12:00:00+02:00')).toEqual({ since: '2026-01-01T10:00:00.000Z', until: null });
+    expect(resolveChangelogRange('2026-01-01T12:00:00+02:00')).toEqual({
+      since: '2026-01-01T10:00:00.000Z',
+      until: null,
+    });
     expect(resolveChangelogRange()).toEqual({ since: null, until: null });
   });
 });
@@ -82,7 +93,11 @@ describe('changelog service', () => {
     const b = svc.tasks.create({ projectId: project.id, title: 'B' });
     svc.tasks.create({ projectId: project.id, title: 'open' });
     at('2026-03-02T09:00:00Z');
-    svc.tasks.update(a.id, { status: 'done', summary: { changed: 'Did A', files: ['a.ts'], remaining: 'docs' } }, { agentId: agent.id });
+    svc.tasks.update(
+      a.id,
+      { status: 'done', summary: { changed: 'Did A', files: ['a.ts'], remaining: 'docs' } },
+      { agentId: agent.id },
+    );
     at('2026-03-03T09:00:00Z');
     svc.tasks.update(b.id, { status: 'done' });
     const c = svc.changelog.build(project.id);
@@ -110,7 +125,10 @@ describe('changelog service', () => {
     svc.tasks.addNote(t.id, { text: 'progress' }, { agentId: agent.id });
     svc.tasks.addNote(t.id, { text: 'Final: shipped it' }, { agentId: agent.id });
     svc.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
-    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ summary: 'Final: shipped it', summarySource: 'notes' });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({
+      summary: 'Final: shipped it',
+      summarySource: 'notes',
+    });
   });
 
   it('prefers the newest task-level note entry over subtask entries and the notes text', () => {
@@ -121,7 +139,10 @@ describe('changelog service', () => {
     at('2026-03-01T11:00:00Z');
     svc.tasks.addNote(t.id, { text: 'subtask detail', subtaskId: t.subtasks[0]!.id }, { agentId: agent.id });
     svc.tasks.update(t.id, { status: 'done' }, { agentId: agent.id });
-    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ summary: 'Final: entry', summarySource: 'notes' });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({
+      summary: 'Final: entry',
+      summarySource: 'notes',
+    });
   });
 
   it('falls back to the notes text of boards from before note entries', () => {
@@ -129,7 +150,10 @@ describe('changelog service', () => {
     const t = svc.tasks.create({ projectId: project.id, title: 'T' });
     svc.tasks.update(t.id, { notes: '[2026-01-01T00:00:00Z] old\n\n[2026-01-02T00:00:00Z] legacy final' });
     svc.tasks.update(t.id, { status: 'done' });
-    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ summary: 'legacy final', summarySource: 'notes' });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({
+      summary: 'legacy final',
+      summarySource: 'notes',
+    });
   });
 
   it('uses the latest done transition after a reopen', () => {
@@ -152,10 +176,17 @@ describe('changelog service', () => {
     const t = svc.tasks.create({ projectId: project.id, title: 'T' });
     svc.tasks.claim(t.id, agent.id);
     at('2026-03-02T00:00:00Z');
-    svc.tasks.update(t.id, { status: 'in_review', summary: { changed: 'Did T', files: [], remaining: '' } }, { agentId: agent.id });
+    svc.tasks.update(
+      t.id,
+      { status: 'in_review', summary: { changed: 'Did T', files: [], remaining: '' } },
+      { agentId: agent.id },
+    );
     at('2026-03-03T00:00:00Z');
     svc.tasks.update(t.id, { status: 'done' });
-    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ completedAt: '2026-03-03T00:00:00.000Z', completedBy: 'alice' });
+    expect(svc.changelog.build(project.id).entries[0]).toMatchObject({
+      completedAt: '2026-03-03T00:00:00.000Z',
+      completedBy: 'alice',
+    });
     const plain = svc.agents.register({ name: 'bob', project: 'plain' });
     const u = svc.tasks.create({ projectId: plain.project.id, title: 'U' });
     svc.tasks.update(u.id, { status: 'done' });
@@ -186,7 +217,8 @@ describe('changelog service', () => {
       at(day);
       svc.tasks.create({ projectId: project.id, title, status: 'done' });
     }
-    const titles = (since?: string, until?: string) => svc.changelog.build(project.id, { since, until }).entries.map((e) => e.title);
+    const titles = (since?: string, until?: string) =>
+      svc.changelog.build(project.id, { since, until }).entries.map((e) => e.title);
     expect(titles('2026-03-02', '2026-03-03')).toEqual(['d3', 'd2']);
     expect(titles('2026-03-03')).toEqual(['d4', 'd3']);
     expect(titles(undefined, '2026-03-01')).toEqual(['d1']);
@@ -200,7 +232,10 @@ describe('changelog service', () => {
     svc.tasks.addNote(old.id, { text: 'old summary' }, { agentId: agent.id });
     svc.tasks.update(old.id, { status: 'done' }, { agentId: agent.id });
     // Created long before the window, finished inside it after a reopen: its whole history still counts.
-    const reopened = svc.tasks.create({ projectId: project.id, title: 'reopened', subtasks: ['s'] }, { agentId: agent.id });
+    const reopened = svc.tasks.create(
+      { projectId: project.id, title: 'reopened', subtasks: ['s'] },
+      { agentId: agent.id },
+    );
     svc.tasks.update(reopened.id, { status: 'done' }, { agentId: agent.id });
     at('2026-03-04T00:00:00Z');
     svc.tasks.update(reopened.id, { status: 'todo' });
@@ -222,7 +257,11 @@ describe('changelog service', () => {
 
     const c = svc.changelog.build(project.id, { since: '2026-03-03', until: '2026-03-07', includeSubtasks: true });
     expect(c.entries.map((e) => e.title)).toEqual(['legacy', 'reopened']);
-    expect(c.entries[1]).toMatchObject({ completedAt: '2026-03-05T00:00:00.000Z', completedBy: 'alice', subtasks: [{ title: 's', status: 'done' }] });
+    expect(c.entries[1]).toMatchObject({
+      completedAt: '2026-03-05T00:00:00.000Z',
+      completedBy: 'alice',
+      subtasks: [{ title: 's', status: 'done' }],
+    });
     expect(() => svc.changelog.build(project.id)).toThrow();
   });
 
@@ -233,7 +272,9 @@ describe('changelog service', () => {
     svc.subtasks.update(subs[1]!.id, { status: 'done' });
     svc.tasks.update(t.id, { status: 'done' });
     expect(svc.changelog.build(project.id).entries[0]).toMatchObject({ openSubtasks: 2 });
-    expect(svc.changelog.build(project.id, { includeSubtasks: true }).entries[0]!.subtasks).toEqual([{ title: 'two', status: 'done' }]);
+    expect(svc.changelog.build(project.id, { includeSubtasks: true }).entries[0]!.subtasks).toEqual([
+      { title: 'two', status: 'done' },
+    ]);
   });
 
   it('includes archived tasks by default; includeArchived false leaves them out', () => {
@@ -310,7 +351,13 @@ describe('renderChangelogMarkdown', () => {
             commits: ['abcdef1234567890', 'fedcba9'],
             subtasks: [{ title: 'Wire toggle', status: 'done' }],
           }),
-          entry({ taskId: 'b', title: 'Fix SSE reconnect', completedAt: '2026-03-03T01:00:00.000Z', openSubtasks: 2, dueDate: '2026-03-04' }),
+          entry({
+            taskId: 'b',
+            title: 'Fix SSE reconnect',
+            completedAt: '2026-03-03T01:00:00.000Z',
+            openSubtasks: 2,
+            dueDate: '2026-03-04',
+          }),
           entry({ taskId: 'c', title: 'Older', openSubtasks: 1 }),
         ],
       }),
@@ -348,7 +395,8 @@ describe('renderChangelogMarkdown', () => {
   });
 
   it('header variants', () => {
-    const header = (since: string | null, until: string | null) => renderChangelogMarkdown(base({ since, until })).split('\n')[2];
+    const header = (since: string | null, until: string | null) =>
+      renderChangelogMarkdown(base({ since, until })).split('\n')[2];
     expect(header('2026-03-01T00:00:00.000Z', null)).toBe('_Completed since 2026-03-01 · 0 tasks_');
     expect(header(null, '2026-03-07T23:59:59.999Z')).toBe('_Completed through 2026-03-07 · 0 tasks_');
     expect(header('2026-03-01T12:30:00.000Z', null)).toBe('_Completed since 2026-03-01T12:30:00Z · 0 tasks_');
@@ -369,7 +417,9 @@ describe('changelog cost', () => {
     const { project } = setup();
     const priced = svc.tasks.create({ projectId: project.id, title: 'Priced', subtasks: ['a'] });
     const plain = svc.tasks.create({ projectId: project.id, title: 'Plain' });
-    svc.subtasks.update(priced.subtasks[0]!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'claude-haiku-4-5' } });
+    svc.subtasks.update(priced.subtasks[0]!.id, {
+      effort: { seconds: 1, inputTokens: 1_000_000, model: 'claude-haiku-4-5' },
+    });
     svc.tasks.update(priced.id, { status: 'done' });
     svc.tasks.update(plain.id, { status: 'done' });
     const log = ProjectChangelogSchema.parse(svc.changelog.build(project.id));
@@ -380,6 +430,8 @@ describe('changelog cost', () => {
     expect(md).toContain('_Cost: ~$1.00_');
     expect(md.match(/_Cost:/g)).toHaveLength(1);
     expect(md).toContain('2 tasks · ~$1.00_');
-    expect(renderChangelogMarkdown({ ...log, costUsd: null, entries: log.entries.map((e) => ({ ...e, costUsd: null })) })).not.toContain('Cost');
+    expect(
+      renderChangelogMarkdown({ ...log, costUsd: null, entries: log.entries.map((e) => ({ ...e, costUsd: null })) }),
+    ).not.toContain('Cost');
   });
 });

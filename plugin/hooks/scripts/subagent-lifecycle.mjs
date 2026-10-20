@@ -42,47 +42,17 @@
 //   their own AWM tasks).
 import {
   createReadStream,
-  readFileSync,
+  mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   statSync,
   unlinkSync,
   utimesSync,
   writeFileSync,
-  mkdirSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import {
-  PROTOCOL_VERSION,
-  TRANSCRIPT_MAX_BYTES,
-  agentCredentialOf,
-  agentHeaders,
-  agentName,
-  rememberSecret,
-  secretPatch,
-  api,
-  debug,
-  effortOf,
-  emit,
-  loadState,
-  loadSubagent,
-  main,
-  parentSubagent,
-  pendingDir,
-  pendingPath,
-  projectIdentity,
-  readSubagentMeta,
-  removeStraySubtask,
-  removeSubagent,
-  restoreStepSubtask,
-  saveSubagent,
-  sendOrQueue,
-  subagentPrompt,
-  subtaskTitle,
-  transcriptUsage,
-  verifySubagent,
-} from './lib.mjs';
 import {
   BOARD_REVIEW_AGENT_TYPE,
   INBOX_DIGEST_AGENT_TYPE,
@@ -91,6 +61,36 @@ import {
   lightAgentType,
 } from './agent-types.mjs';
 import { parseDelegateMarker } from './delegate-marker.mjs';
+import {
+  agentCredentialOf,
+  agentHeaders,
+  agentName,
+  api,
+  debug,
+  effortOf,
+  emit,
+  loadState,
+  loadSubagent,
+  main,
+  PROTOCOL_VERSION,
+  parentSubagent,
+  pendingDir,
+  pendingPath,
+  projectIdentity,
+  readSubagentMeta,
+  rememberSecret,
+  removeStraySubtask,
+  removeSubagent,
+  restoreStepSubtask,
+  saveSubagent,
+  secretPatch,
+  sendOrQueue,
+  subagentPrompt,
+  subtaskTitle,
+  TRANSCRIPT_MAX_BYTES,
+  transcriptUsage,
+  verifySubagent,
+} from './lib.mjs';
 import { hookEnabled } from './settings.mjs';
 
 const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
@@ -207,7 +207,11 @@ function claimPending(sessionId, agentType, meta) {
     const entry = claimExact(sessionId, meta.toolUseId);
     if (entry) return { entry, exact: true };
   }
-  const guessed = guessPending(sessionId, agentType, meta && typeof meta.description === 'string' ? meta.description : '');
+  const guessed = guessPending(
+    sessionId,
+    agentType,
+    meta && typeof meta.description === 'string' ? meta.description : '',
+  );
   return guessed ? { entry: guessed, exact: false } : null;
 }
 
@@ -305,7 +309,10 @@ function sharedRole(candidates) {
 }
 
 /** First 8 chars of the agent_id after a leading `agent-` (real ids may all start with it). */
-const subagentSuffix = (id) => String(id).replace(/^agent-/i, '').slice(0, 8) || String(id).slice(0, 8);
+const subagentSuffix = (id) =>
+  String(id)
+    .replace(/^agent-/i, '')
+    .slice(0, 8) || String(id).slice(0, 8);
 
 /**
  * PreToolUse on SubagentHandback inside a known subagent: keeps the hand-back message (the subagent's report) in its
@@ -421,7 +428,8 @@ async function subagentStart(input) {
   // Without a delegation marker the subagent becomes a step of its spawner's task: the mapped subagent that started
   // it (a nested spawn, e.g. an Explore from an implementer), else the session's current task.
   const spawner = delegated || unbound ? null : parentSubagent(input, meta, callerId);
-  const owner = spawner && spawner.taskId ? { taskId: spawner.taskId, agentId: spawner.agentId || state.agentId } : state;
+  const owner =
+    spawner && spawner.taskId ? { taskId: spawner.taskId, agentId: spawner.agentId || state.agentId } : state;
   // A guessed binding is ambiguous when the burst's calls of this type could belong to another delegated subagent: a
   // delegated guess when they name more than one target, an unmarked guess (or no claimed call) when any of them is
   // delegated (this start may be one of those delegates). The subagent then reads its task from its own prompt, and
@@ -437,7 +445,8 @@ async function subagentStart(input) {
   const taskId = delegated ? delegated.taskId : unbound || orphan ? null : owner.taskId;
   const title = subtaskTitle(pending, agentType);
   const role = ambiguous ? sharedRole(candidates) : delegated ? delegated.role : unbound ? 'implementer' : null;
-  if (ambiguous) debug(`subagent ${subagentId}: ambiguous binding (${candidates.length} parallel calls), guessed task ${taskId}`);
+  if (ambiguous)
+    debug(`subagent ${subagentId}: ambiguous binding (${candidates.length} parallel calls), guessed task ${taskId}`);
 
   // Delegated: its own task (no subtask) or the named subtask; otherwise a new subtask of the current task.
   let subtaskId = delegated ? delegated.subtaskId : null;
@@ -580,7 +589,8 @@ async function subagentStop(input) {
   const last = typeof input.last_assistant_message === 'string' ? input.last_assistant_message.trim() : '';
   const saved = typeof sub.handback === 'string' ? sub.handback.trim() : '';
   const fromTranscript = saved ? null : await transcriptReport(input.agent_transcript_path);
-  const report = saved || (fromTranscript && fromTranscript.handback) || last || (fromTranscript && fromTranscript.text) || '';
+  const report =
+    saved || (fromTranscript && fromTranscript.handback) || last || (fromTranscript && fromTranscript.text) || '';
   const agentType = typeof input.agent_type === 'string' && input.agent_type ? input.agent_type : 'subagent';
   const text = report
     ? `Subagent report (${agentType}):\n\n${clip(report, REPORT_MAX)}`
@@ -595,7 +605,9 @@ async function subagentStop(input) {
   } catch (err) {
     debug(`subagent report note failed: ${errText(err)}`);
   }
-  const effort = agentId ? effortOf(sub.startedAt, await transcriptUsage(input.agent_transcript_path, null, null, { sidechain: true })) : null;
+  const effort = agentId
+    ? effortOf(sub.startedAt, await transcriptUsage(input.agent_transcript_path, null, null, { sidechain: true }))
+    : null;
   if (!agentId) debug('no agentId for the subagent or its session: subagent effort not sent');
   if (effort) {
     try {

@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
 import type { TaskIndex } from '@awm/shared';
-import { NO_COUNTS, archivableCount, epicsOf, moreFiltersCount, reorderHint, taskIndexOf } from './projectTasks';
+import { describe, expect, it } from 'vitest';
+import { archivableCount, epicsOf, moreFiltersCount, NO_COUNTS, reorderHint, taskIndexOf } from './projectTasks';
 import { EMPTY_FILTERS, type UiFilters } from './taskFilters';
 
-const t = (id: string, status: 'todo' | 'in_progress' | 'blocked' | 'done', extra: Partial<{ orphaned: boolean; openQuestions: number; archivedAt: string | null }> = {}) => ({
+const t = (
+  id: string,
+  status: 'todo' | 'in_progress' | 'blocked' | 'done',
+  extra: Partial<{ orphaned: boolean; openQuestions: number; archivedAt: string | null }> = {},
+) => ({
   id,
   title: `Task ${id}`,
   status,
@@ -30,7 +34,17 @@ describe('taskIndexOf', () => {
 
   it('takes the task index entries of GET /tasks/index', () => {
     const entries: TaskIndex['tasks'] = [
-      { id: 'x', title: 'X', status: 'blocked', archivedAt: null, priority: 'p2', assignedAgentId: null, parentId: null, milestoneId: null, labelIds: [] },
+      {
+        id: 'x',
+        title: 'X',
+        status: 'blocked',
+        archivedAt: null,
+        priority: 'p2',
+        assignedAgentId: null,
+        parentId: null,
+        milestoneId: null,
+        labelIds: [],
+      },
     ];
     const index = taskIndexOf(entries);
     expect(index.get('x')).toEqual({ id: 'x', title: 'X', status: 'blocked' });
@@ -52,17 +66,29 @@ describe('moreFiltersCount', () => {
     expect(moreFiltersCount({ ...EMPTY_FILTERS, label: ['l1', 'l2'] })).toBe(1);
     expect(moreFiltersCount({ ...EMPTY_FILTERS, label: 'none', priority: ['p0'] })).toBe(2);
     expect(moreFiltersCount({ ...EMPTY_FILTERS, label: [] })).toBe(0);
-    expect(moreFiltersCount({ ...EMPTY_FILTERS, fields: [{ fieldId: 'f1', op: 'any' }, { fieldId: 'f2', op: 'none' }] })).toBe(1);
+    expect(
+      moreFiltersCount({
+        ...EMPTY_FILTERS,
+        fields: [
+          { fieldId: 'f1', op: 'any' },
+          { fieldId: 'f2', op: 'none' },
+        ],
+      }),
+    ).toBe(1);
   });
 });
 
 describe('reorderHint', () => {
   it('names what to undo to get the full list in board order back', () => {
     expect(reorderHint(EMPTY_FILTERS, true)).toBe('Clear the filters to reorder');
-    expect(reorderHint({ ...EMPTY_FILTERS, archived: true }, true)).toBe('Clear the filters and hide archived tasks to reorder');
+    expect(reorderHint({ ...EMPTY_FILTERS, archived: true }, true)).toBe(
+      'Clear the filters and hide archived tasks to reorder',
+    );
     expect(reorderHint({ ...EMPTY_FILTERS, archived: true }, false)).toBe('Hide archived tasks to reorder');
     expect(reorderHint({ ...EMPTY_FILTERS, sort: 'priority' }, false)).toBe('Sort by board order to reorder');
-    expect(reorderHint({ ...EMPTY_FILTERS, sort: 'priority' }, true)).toBe('Clear the filters and sort by board order to reorder');
+    expect(reorderHint({ ...EMPTY_FILTERS, sort: 'priority' }, true)).toBe(
+      'Clear the filters and sort by board order to reorder',
+    );
     expect(reorderHint({ ...EMPTY_FILTERS, sort: 'due' }, false)).toBe('Sort by board order to reorder');
     expect(reorderHint({ ...EMPTY_FILTERS, sort: 'field:f1' }, false)).toBe('Sort by board order to reorder');
   });

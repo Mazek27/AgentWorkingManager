@@ -62,7 +62,9 @@ describe('describeCounts', () => {
   });
 
   it('prefers the created numbers of a real run', () => {
-    expect(describeCounts({ counts, created: { tasks: 9, subtasks: 1, labels: 0, milestones: 0, taskIds: [] } })).toBe('9 tasks, 1 subtask');
+    expect(describeCounts({ counts, created: { tasks: 9, subtasks: 1, labels: 0, milestones: 0, taskIds: [] } })).toBe(
+      '9 tasks, 1 subtask',
+    );
   });
 });
 

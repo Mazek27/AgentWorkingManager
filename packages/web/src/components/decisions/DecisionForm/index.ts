@@ -1,1 +1,1 @@
-export { DecisionForm, decisionFormTitle, type DecisionFormTarget } from './DecisionForm';
+export { DecisionForm, type DecisionFormTarget, decisionFormTitle } from './DecisionForm';

@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import {
   AttachDocumentInput,
   AttachDocumentMcpInput,
@@ -9,6 +8,7 @@ import {
   ListNoteEntriesQuery,
   utf8Bytes,
 } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 
 describe('document and note-entry schemas', () => {
   it('utf8Bytes counts UTF-8 bytes', () => {
@@ -24,7 +24,20 @@ describe('document and note-entry schemas', () => {
       expect(DocumentName.safeParse(ok).success, ok).toBe(true);
     }
     expect(DocumentName.parse('  spec.md  ')).toBe('spec.md');
-    for (const bad of ['', '.md', 'a.txt', 'a.md.txt', '../x.md', 'dir/x.md', 'dir\\x.md', 'a\nb.md', 'a\rb.md', 'a"b.md', 'C:x.md', `${'a'.repeat(118)}.md`]) {
+    for (const bad of [
+      '',
+      '.md',
+      'a.txt',
+      'a.md.txt',
+      '../x.md',
+      'dir/x.md',
+      'dir\\x.md',
+      'a\nb.md',
+      'a\rb.md',
+      'a"b.md',
+      'C:x.md',
+      `${'a'.repeat(118)}.md`,
+    ]) {
       expect(DocumentName.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
   });
@@ -39,7 +52,9 @@ describe('document and note-entry schemas', () => {
   });
 
   it('AttachDocumentMcpInput caps inline content at DOCUMENT_MCP_MAX_CHARS and points to the plugin script', () => {
-    expect(AttachDocumentMcpInput.safeParse({ name: 'a.md', content: 'x'.repeat(DOCUMENT_MCP_MAX_CHARS) }).success).toBe(true);
+    expect(
+      AttachDocumentMcpInput.safeParse({ name: 'a.md', content: 'x'.repeat(DOCUMENT_MCP_MAX_CHARS) }).success,
+    ).toBe(true);
     const tooLong = AttachDocumentMcpInput.safeParse({ name: 'a.md', content: 'x'.repeat(DOCUMENT_MCP_MAX_CHARS + 1) });
     expect(tooLong.success).toBe(false);
     expect(JSON.stringify(tooLong.error?.issues)).toContain('awm-doc.mjs');

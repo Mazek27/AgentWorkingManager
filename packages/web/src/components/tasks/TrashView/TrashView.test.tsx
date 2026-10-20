@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Trash } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { TrashView } from './TrashView';
 
@@ -48,9 +48,13 @@ describe('TrashView', () => {
   });
 
   it('shows the empty trash and load errors', () => {
-    expect(renderStatic(<TrashView projectId="p1" query={{ isPending: false, error: null, data: { tasks: [], subtasks: [] } }} />)).toContain(
-      'Trash is empty',
+    expect(
+      renderStatic(
+        <TrashView projectId="p1" query={{ isPending: false, error: null, data: { tasks: [], subtasks: [] } }} />,
+      ),
+    ).toContain('Trash is empty');
+    expect(renderStatic(<TrashView projectId="p1" query={{ isPending: false, error: new Error('boom') }} />)).toContain(
+      'Could not load the trash',
     );
-    expect(renderStatic(<TrashView projectId="p1" query={{ isPending: false, error: new Error('boom') }} />)).toContain('Could not load the trash');
   });
 });

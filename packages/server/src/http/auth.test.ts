@@ -1,8 +1,8 @@
+import { AUTH_COOKIE, AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Hono } from 'hono';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTH_COOKIE, AWM_PROTOCOL_VERSION } from '@awm/shared';
 import { createApp } from '../app.js';
 import { AUTH_OFF, type AuthConfig } from '../auth/config.js';
 import { openDb } from '../db/index.js';
@@ -11,7 +11,12 @@ import { createMcpHandler, type McpHandler } from '../mcp/index.js';
 import { createServices, type Services } from '../services/index.js';
 
 const TOKEN = 'test-token-abcdefghijklmnop';
-const token = (over: Partial<AuthConfig> = {}): AuthConfig => ({ token: TOKEN, source: 'flag', requireLoopback: false, ...over });
+const token = (over: Partial<AuthConfig> = {}): AuthConfig => ({
+  token: TOKEN,
+  source: 'flag',
+  requireLoopback: false,
+  ...over,
+});
 
 let cleanup: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -20,7 +25,10 @@ afterEach(async () => {
 });
 
 /** createApp with `auth`; `loopback` decides whether the (injected) peer is loopback. Host defaults to localhost:4000. */
-function makeApp(auth: AuthConfig, opts: { loopback?: boolean; staticDir?: string } = {}): { app: Hono; mcp: McpHandler; services: Services } {
+function makeApp(
+  auth: AuthConfig,
+  opts: { loopback?: boolean; staticDir?: string } = {},
+): { app: Hono; mcp: McpHandler; services: Services } {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   const services = createServices(db, bus);
@@ -49,8 +57,15 @@ function makeApp(auth: AuthConfig, opts: { loopback?: boolean; staticDir?: strin
 
 const bearer = (t = TOKEN) => ({ authorization: `Bearer ${t}` });
 const login = (app: Hono, body: unknown, headers: Record<string, string> = {}) =>
-  app.request('/api/auth', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
-const mcpInit = { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } };
+  app.request('/api/auth', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+const mcpInit = {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+};
 
 describe('authGuard', () => {
   it('remote peer without token -> 401 with WWW-Authenticate on /api and /mcp', async () => {
@@ -70,9 +85,15 @@ describe('authGuard', () => {
     const res = await app.request('/api/health');
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({ status: 'ok', name: 'awm', serverVersion: expect.any(String), protocolVersion: AWM_PROTOCOL_VERSION, features: { ws: true, wsReads: true, email: false, agentAuth: 'off' },
+    expect(await res.json()).toEqual({
+      status: 'ok',
+      name: 'awm',
+      serverVersion: expect.any(String),
+      protocolVersion: AWM_PROTOCOL_VERSION,
+      features: { ws: true, wsReads: true, email: false, agentAuth: 'off' },
       // Semantic-search state: the two flags only (no model, counts, error text or URL).
-      embeddings: { enabled: expect.any(Boolean), ready: expect.any(Boolean) } });
+      embeddings: { enabled: expect.any(Boolean), ready: expect.any(Boolean) },
+    });
     expect((await app.request('/api/health', { method: 'POST' })).status).not.toBe(200);
     expect((await app.request('/api/health', { headers: { host: 'evil.example' } })).status).toBe(403);
     // also without a token configured
@@ -138,7 +159,10 @@ describe('authGuard', () => {
 
   it('cookie does not authenticate /mcp', async () => {
     const { app } = makeApp(token());
-    const mcp = await app.request('/mcp', { ...mcpInit, headers: { ...mcpInit.headers, cookie: `${AUTH_COOKIE}=${TOKEN}` } });
+    const mcp = await app.request('/mcp', {
+      ...mcpInit,
+      headers: { ...mcpInit.headers, cookie: `${AUTH_COOKIE}=${TOKEN}` },
+    });
     expect(mcp.status).toBe(401);
   });
 
@@ -182,7 +206,11 @@ describe('/.well-known', () => {
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
     writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>AWM</title>');
     const { app } = makeApp(token(), { staticDir: dir });
-    for (const p of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server']) {
+    for (const p of [
+      '/.well-known/oauth-protected-resource',
+      '/.well-known/oauth-protected-resource/mcp',
+      '/.well-known/oauth-authorization-server',
+    ]) {
       const res = await app.request(p);
       expect(res.status).toBe(404);
       expect(res.headers.get('content-type')).toContain('application/json');
@@ -235,7 +263,11 @@ describe('named users', () => {
     const { app, services } = makeApp(token());
     const boot = services.users.ensureBootstrap(TOKEN);
     const me = await (await app.request('/api/auth/me', { headers: bearer() })).json();
-    expect(me).toMatchObject({ user: { id: boot.id, name: 'admin', role: 'admin' }, authRequired: true, canManageUsers: true });
+    expect(me).toMatchObject({
+      user: { id: boot.id, name: 'admin', role: 'admin' },
+      authRequired: true,
+      canManageUsers: true,
+    });
 
     const created = await app.request('/api/users', { method: 'POST', ...json({ name: 'Ola' }, bearer()) });
     expect(created.status).toBe(201);
@@ -274,7 +306,10 @@ describe('named users', () => {
     expect((await app.request('/mcp', { ...mcpInit, headers: { ...mcpInit.headers, ...v } })).status).toBe(403);
     expect((await app.request('/api/auth', { method: 'DELETE', headers: v })).status).toBe(204);
     // A push subscription is the viewer's own browser setting: not 403.
-    const push = await app.request('/api/push/unsubscribe', { method: 'POST', ...json({ endpoint: 'https://push.example/x' }, v) });
+    const push = await app.request('/api/push/unsubscribe', {
+      method: 'POST',
+      ...json({ endpoint: 'https://push.example/x' }, v),
+    });
     expect(push.status).toBe(204);
     // So is watching a task (and the /api/me notification routes): not 403.
     const { project } = services.agents.register({ name: 'bot', project: 'demo' });
@@ -283,10 +318,14 @@ describe('named users', () => {
     expect(watch.status).toBe(200);
     expect(await watch.json()).toMatchObject({ count: 1, watching: true });
     expect((await app.request(`/api/tasks/${task.id}/watch`, { method: 'DELETE', headers: v })).status).toBe(200);
-    expect((await app.request(`/api/tasks/${task.id}`, { method: 'PATCH', ...json({ title: 'x' }, v) })).status).toBe(403);
+    expect((await app.request(`/api/tasks/${task.id}`, { method: 'PATCH', ...json({ title: 'x' }, v) })).status).toBe(
+      403,
+    );
 
     services.users.update(member.user.id, { active: false });
-    expect((await app.request('/api/projects', { headers: { authorization: `Bearer ${member.token}` } })).status).toBe(401);
+    expect((await app.request('/api/projects', { headers: { authorization: `Bearer ${member.token}` } })).status).toBe(
+      401,
+    );
     expect((await login(app, { token: member.token })).status).toBe(401);
   });
 
@@ -295,17 +334,24 @@ describe('named users', () => {
     expect((await login(app, { token: 'whatever-token-123456' })).status).toBe(404);
     const anon = await (await app.request('/api/auth/me')).json();
     expect(anon).toEqual({ user: null, authRequired: false, canManageUsers: true, canInvite: true });
-    const created = await (await app.request('/api/users', { method: 'POST', ...json({ name: 'Ola', role: 'admin' }) })).json();
+    const created = await (
+      await app.request('/api/users', { method: 'POST', ...json({ name: 'Ola', role: 'admin' }) })
+    ).json();
     const res = await login(app, { token: created.token });
     expect(res.status).toBe(204);
     const cookie = cookieOf(res);
     expect((await (await app.request('/api/auth/me', { headers: { cookie } })).json()).user.name).toBe('Ola');
-    expect((await app.request('/api/projects', { headers: { cookie: 'awm_token=unknown-token-abcdef' } })).status).toBe(200);
+    expect((await app.request('/api/projects', { headers: { cookie: 'awm_token=unknown-token-abcdef' } })).status).toBe(
+      200,
+    );
     expect((await login(app, { token: 'unknown-token-abcdef' })).status).toBe(401);
 
     // a human message posted with the cookie is signed with the user name
     const project = services.projects.getOrCreateByName('demo');
-    const msg = await app.request('/api/messages', { method: 'POST', ...json({ projectId: project.id, text: 'hello' }, { cookie }) });
+    const msg = await app.request('/api/messages', {
+      method: 'POST',
+      ...json({ projectId: project.id, text: 'hello' }, { cookie }),
+    });
     expect(await msg.json()).toMatchObject({ fromAgentId: null, fromUserId: created.user.id, fromName: 'Ola' });
   });
 });

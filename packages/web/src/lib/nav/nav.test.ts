@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  PROJECT_TABS,
   activeProjectTab,
   inboxCount,
   isNavActive,
   legacySettingsRedirect,
   liveCount,
+  PROJECT_TABS,
   projectIdFromPath,
   projectSubline,
   projectSublineTip,
@@ -16,7 +16,17 @@ import {
 
 describe('project tabs', () => {
   it('lists Board · List · Graph · Milestones · Sprints · Timeline · Metrics · Notes · Settings and builds their hrefs', () => {
-    expect(PROJECT_TABS.map((t) => t.label)).toEqual(['Board', 'List', 'Graph', 'Milestones', 'Sprints', 'Timeline', 'Metrics', 'Notes', 'Settings']);
+    expect(PROJECT_TABS.map((t) => t.label)).toEqual([
+      'Board',
+      'List',
+      'Graph',
+      'Milestones',
+      'Sprints',
+      'Timeline',
+      'Metrics',
+      'Notes',
+      'Settings',
+    ]);
     expect(projectTabHref('p1', 'board')).toBe('/projects/p1');
     expect(projectTabHref('p1', 'list')).toBe('/projects/p1/list');
     expect(projectTabHref('p1', 'graph')).toBe('/projects/p1/graph');
@@ -142,7 +152,12 @@ describe('project subline', () => {
   });
 
   it('shows the root of the browser OS with +N and lists every root in the tooltip', () => {
-    const p = { rootPath: '/home/me/repo', rootPaths: ['C:\\Users\\me\\repo', '/srv/other'], repoUrl: 'https://github.com/o/r', githubRepo: null };
+    const p = {
+      rootPath: '/home/me/repo',
+      rootPaths: ['C:\\Users\\me\\repo', '/srv/other'],
+      repoUrl: 'https://github.com/o/r',
+      githubRepo: null,
+    };
     expect(projectSubline(p, false)).toBe('/home/me/repo +2 · github.com/o/r');
     expect(projectSubline(p, true)).toBe('C:\\Users\\me\\repo +2 · github.com/o/r');
     expect(projectSublineTip(p)).toBe('/home/me/repo\nC:\\Users\\me\\repo\n/srv/other\ngithub.com/o/r');

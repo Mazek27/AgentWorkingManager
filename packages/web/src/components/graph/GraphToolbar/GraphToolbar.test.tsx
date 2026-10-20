@@ -35,7 +35,9 @@ describe('GraphToolbar', () => {
     expect(off).toMatch(/aria-pressed="false"[^>]*class="[^"]*rounded-ctl[^"]*px-2\.5[^"]*text-xs font-medium[^"]*"/);
     expect(off).not.toContain('bg-primary-btn');
     const on = renderStatic(<GraphToolbar {...props({ showDone: true })} />);
-    expect(on).toMatch(/aria-pressed="true"[^>]*class="[^"]*border-accent-glow bg-accent-chip[^"]*text-accent-text[^"]*"/);
+    expect(on).toMatch(
+      /aria-pressed="true"[^>]*class="[^"]*border-accent-glow bg-accent-chip[^"]*text-accent-text[^"]*"/,
+    );
     expect(on).not.toContain('bg-primary-btn');
   });
 
@@ -58,7 +60,9 @@ describe('GraphToolbar', () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>Show relations</);
     expect(html).toContain('related');
     expect(html).toContain('duplicate');
-    const off = renderStatic(<GraphToolbar {...props({ hasRelations: true, showRelations: false, onShowRelationsChange: () => {} })} />);
+    const off = renderStatic(
+      <GraphToolbar {...props({ hasRelations: true, showRelations: false, onShowRelationsChange: () => {} })} />,
+    );
     expect(off).toMatch(/aria-pressed="false"[^>]*>Show relations</);
     expect(off).not.toContain('related');
   });

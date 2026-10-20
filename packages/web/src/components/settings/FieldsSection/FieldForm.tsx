@@ -1,15 +1,15 @@
-import { useRef, useState } from 'react';
-import { FIELD_TYPES, isChoiceFieldType } from '@awm/shared';
 import type { CreateFieldInput, CustomFieldWithCount, FieldType, LabelColor, UpdateFieldInput } from '@awm/shared';
+import { FIELD_TYPES, isChoiceFieldType } from '@awm/shared';
+import { useRef, useState } from 'react';
 import { useCreateField, useUpdateField } from '@/api/queries';
-import { NameField } from '@/components/common/NameField';
-import { NamedEntityForm } from '@/components/common/NamedEntityForm';
 import { FormField } from '@/components/common/FormField';
+import { NamedEntityForm } from '@/components/common/NamedEntityForm';
+import { NameField } from '@/components/common/NameField';
+import { labelVariants } from '@/components/ui/Label';
 import { Select } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
-import { labelVariants } from '@/components/ui/Label';
-import { FIELD_FLAGS, FIELD_TYPE_LABELS } from './fieldTypes';
 import { FieldOptionsEditor, nextOptionColor, type OptionDraft } from './FieldOptionsEditor';
+import { FIELD_FLAGS, FIELD_TYPE_LABELS } from './fieldTypes';
 
 export interface FieldFormProps {
   projectId: string;
@@ -65,7 +65,11 @@ export function FieldForm({ projectId, field, onDone }: FieldFormProps) {
     }
     const base = { name: n, ...flags };
     const input: CreateFieldInput = choice
-      ? { ...base, type: type as 'choice' | 'multi_choice', options: named.map((o) => ({ name: o.name, color: o.color })) }
+      ? {
+          ...base,
+          type: type as 'choice' | 'multi_choice',
+          options: named.map((o) => ({ name: o.name, color: o.color })),
+        }
       : { ...base, type: type as 'text' | 'number' | 'date' | 'boolean' };
     create.mutate(input, { onSuccess: onDone });
   };
@@ -80,8 +84,18 @@ export function FieldForm({ projectId, field, onDone }: FieldFormProps) {
       onBack={onDone}
     >
       <NameField id="field-name" value={name} onChange={setName} maxLength={40} placeholder="Customer" error={error} />
-      <FormField id="field-type" label="Type" hint={field ? 'The type cannot change; create a new field instead.' : undefined}>
-        <Select id="field-type" value={type} onValueChange={pickType} options={TYPE_OPTIONS} disabled={field !== null} />
+      <FormField
+        id="field-type"
+        label="Type"
+        hint={field ? 'The type cannot change; create a new field instead.' : undefined}
+      >
+        <Select
+          id="field-type"
+          value={type}
+          onValueChange={pickType}
+          options={TYPE_OPTIONS}
+          disabled={field !== null}
+        />
       </FormField>
       <div role="group" aria-labelledby="field-flags-heading">
         <p id="field-flags-heading" className={labelVariants()}>
@@ -105,7 +119,12 @@ export function FieldForm({ projectId, field, onDone }: FieldFormProps) {
           <p id="field-options-heading" className={labelVariants()}>
             Options
           </p>
-          <FieldOptionsEditor options={options} onChange={setOptions} optionCounts={field?.optionCounts} makeDraft={makeDraft} />
+          <FieldOptionsEditor
+            options={options}
+            onChange={setOptions}
+            optionCounts={field?.optionCounts}
+            makeDraft={makeDraft}
+          />
         </div>
       )}
     </NamedEntityForm>

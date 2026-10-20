@@ -1,12 +1,18 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
-import { WEBHOOK_FORMATS } from '@awm/shared';
 import type { Webhook, WebhookFormat } from '@awm/shared';
+import { WEBHOOK_FORMATS } from '@awm/shared';
+import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { useCreateWebhook, useMe, useUpdateWebhook } from '@/api/queries';
+import { FormField } from '@/components/common/FormField';
+import { MutationError } from '@/components/common/MutationError';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Select, type SelectOption } from '@/components/ui/Select';
+import { Toggle } from '@/components/ui/Toggle';
 import {
+  emptyForm,
   FORMAT_HINTS,
   FORMAT_LABELS,
-  emptyForm,
   formFromWebhook,
   formProblems,
   isStatusEvent,
@@ -15,18 +21,15 @@ import {
   toUpdatePatch,
   type WebhookFormState,
 } from '@/lib/projects/webhooks';
-import { FormField } from '@/components/common/FormField';
-import { MutationError } from '@/components/common/MutationError';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Select, type SelectOption } from '@/components/ui/Select';
-import { Toggle } from '@/components/ui/Toggle';
 import { EventsField } from './EventsField';
 import { HeadersField } from './HeadersField';
 import { SecretField } from './SecretField';
 import { StatusFilterField } from './StatusFilterField';
 
-const FORMAT_OPTIONS: ReadonlyArray<SelectOption<WebhookFormat>> = WEBHOOK_FORMATS.map((f) => ({ value: f, label: FORMAT_LABELS[f] }));
+const FORMAT_OPTIONS: ReadonlyArray<SelectOption<WebhookFormat>> = WEBHOOK_FORMATS.map((f) => ({
+  value: f,
+  label: FORMAT_LABELS[f],
+}));
 
 export interface WebhookFormProps {
   projectId: string;
@@ -94,7 +97,10 @@ export function WebhookForm({ projectId, webhook, onDone }: WebhookFormProps) {
         hint={
           <>
             {FORMAT_HINTS[s.format]}
-            {!editing && !s.personal && s.format !== 'json' && ' Preset: status changes to done / blocked and questions.'}
+            {!editing &&
+              !s.personal &&
+              s.format !== 'json' &&
+              ' Preset: status changes to done / blocked and questions.'}
           </>
         }
       >
@@ -107,7 +113,9 @@ export function WebhookForm({ projectId, webhook, onDone }: WebhookFormProps) {
             Personal (only my notifications)
           </Toggle>
           {s.personal && (
-            <p className="text-xs text-muted">Receives only the notifications routed to you, as configured in your notification settings.</p>
+            <p className="text-xs text-muted">
+              Receives only the notifications routed to you, as configured in your notification settings.
+            </p>
           )}
         </div>
       )}

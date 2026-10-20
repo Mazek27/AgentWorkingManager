@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react';
-import { useMarkdownRaw } from '@/hooks/useMarkdownRaw';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/ToggleGroup';
+import { useMarkdownRaw } from '@/hooks/useMarkdownRaw';
 
 /** The toggle may sit inside a click-to-edit block: switching the view must not start editing. */
 const stop = (e: MouseEvent) => e.stopPropagation();

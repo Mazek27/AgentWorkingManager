@@ -22,7 +22,9 @@ describe('AgentDot', () => {
   });
 
   it('stale agent: red, named with the stale time', () => {
-    const html = renderToStaticMarkup(<AgentDot agent={{ lastSeenAt: ago(60 * 60_000), staleAt: ago(30 * 60_000) }} now={NOW} />);
+    const html = renderToStaticMarkup(
+      <AgentDot agent={{ lastSeenAt: ago(60 * 60_000), staleAt: ago(30 * 60_000) }} now={NOW} />,
+    );
     expect(html).toContain('bg-red');
     expect(html).toMatch(/aria-label="Stale since [^"]+"/);
   });

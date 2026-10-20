@@ -28,12 +28,9 @@ const e = escapeHtml;
 
 const base = (ctx: MailContext) => ctx.publicUrl.replace(/\/+$/, '');
 /** A subject as every template writes it: one line (whitespace runs collapsed), trimmed, at most 200 characters. */
-export const subjectLine = (s: string) =>
-  s
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, SUBJECT_MAX);
-const absLink = (ctx: MailContext, path: string): string | null => (path.startsWith('/') && !path.startsWith('//') ? base(ctx) + path : null);
+export const subjectLine = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, SUBJECT_MAX);
+const absLink = (ctx: MailContext, path: string): string | null =>
+  path.startsWith('/') && !path.startsWith('//') ? base(ctx) + path : null;
 const settingsUrl = (ctx: MailContext) => `${base(ctx)}/settings/notifications`;
 
 const FONT = 'font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif';
@@ -53,10 +50,14 @@ function shell(ctx: MailContext, heading: string, inner: string): string {
 
 const footerText = (ctx: MailContext) => `\n--\nManage notifications: ${settingsUrl(ctx)}`;
 
-export function renderNotificationMail(items: NotificationMailItem[], ctx: MailContext): { subject: string; text: string; html: string } {
+export function renderNotificationMail(
+  items: NotificationMailItem[],
+  ctx: MailContext,
+): { subject: string; text: string; html: string } {
   const shown = items.slice(0, MAIL_ITEM_CAP);
   const more = items.length - shown.length;
-  const subject = items.length === 1 ? subjectLine(`AWM: ${items[0]!.title}`) : subjectLine(`AWM: ${items.length} updates`);
+  const subject =
+    items.length === 1 ? subjectLine(`AWM: ${items[0]!.title}`) : subjectLine(`AWM: ${items.length} updates`);
 
   const textParts = shown.map((it) => {
     const link = absLink(ctx, it.url);
@@ -83,7 +84,11 @@ export function renderNotificationMail(items: NotificationMailItem[], ctx: MailC
     .join('');
   const moreRow = more > 0 ? `<tr><td style="padding:10px 0;color:#71717a">+${more} more</td></tr>` : '';
   const heading = items.length === 1 ? items[0]!.title : `${items.length} updates`;
-  const html = shell(ctx, heading, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}${moreRow}</table>`);
+  const html = shell(
+    ctx,
+    heading,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}${moreRow}</table>`,
+  );
   return { subject, text, html };
 }
 
@@ -98,10 +103,18 @@ const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const b = (s: string) => `<strong>${e(s)}</strong>`;
 
-function htmlSection<T>(title: string, s: { total: number; items: T[] }, line: (item: T) => string, noun: string): string {
+function htmlSection<T>(
+  title: string,
+  s: { total: number; items: T[] },
+  line: (item: T) => string,
+  noun: string,
+): string {
   if (s.total === 0) return '';
   const lis = s.items.map((i) => `<li style="margin:0 0 6px">${line(i)}</li>`).join('');
-  const more = s.total > s.items.length ? `<li style="margin:0 0 6px;color:#71717a">… and ${s.total - s.items.length} more ${noun}</li>` : '';
+  const more =
+    s.total > s.items.length
+      ? `<li style="margin:0 0 6px;color:#71717a">… and ${s.total - s.items.length} more ${noun}</li>`
+      : '';
   return `<h3 style="margin:16px 0 6px;font-size:15px">${e(title)} (${s.total})</h3><ul style="margin:0;padding-left:20px">${lis}${more}</ul>`;
 }
 
@@ -124,7 +137,9 @@ export function renderDigestMail(d: ProjectDigest, ctx: MailContext): { subject:
     'Closed',
     d.closed,
     (t) => {
-      const by = [t.completedBy ? `by ${t.completedBy}` : null, t.commits > 0 ? plural(t.commits, 'commit') : null].filter(Boolean).join(', ');
+      const by = [t.completedBy ? `by ${t.completedBy}` : null, t.commits > 0 ? plural(t.commits, 'commit') : null]
+        .filter(Boolean)
+        .join(', ');
       return `${b(t.title)}${t.summary ? ` — ${e(t.summary)}` : ''}${by ? ` (${e(by)})` : ''}${t.remaining ? ` Left: ${e(t.remaining)}` : ''}`;
     },
     'tasks',
@@ -133,28 +148,48 @@ export function renderDigestMail(d: ProjectDigest, ctx: MailContext): { subject:
   inner += htmlSection(
     'Blocked',
     d.blocked,
-    (x) => `${b(x.title)}${x.subtaskId ? ` (step of ${e(x.taskTitle)})` : ''}${x.reason ? ` — ${e(x.reason)}` : ''}${x.agentName ? ` (${e(x.agentName)})` : ''}`,
+    (x) =>
+      `${b(x.title)}${x.subtaskId ? ` (step of ${e(x.taskTitle)})` : ''}${x.reason ? ` — ${e(x.reason)}` : ''}${x.agentName ? ` (${e(x.agentName)})` : ''}`,
     'blocked items',
   );
-  inner += htmlSection('Open questions', d.questions, (q) => `${e(q.question)} — on ${b(q.taskTitle)}${q.askedBy ? `, asked by ${e(q.askedBy)}` : ''}`, 'questions');
+  inner += htmlSection(
+    'Open questions',
+    d.questions,
+    (q) => `${e(q.question)} — on ${b(q.taskTitle)}${q.askedBy ? `, asked by ${e(q.askedBy)}` : ''}`,
+    'questions',
+  );
   inner += htmlSection(
     'In review',
     d.inReview,
-    (t) => `${b(t.title)}${t.summary ? ` — ${e(t.summary)}` : ''}${t.agentName ? ` (${e(t.agentName)})` : ''}, waiting since ${e(stamp(t.waitingSince))}`,
+    (t) =>
+      `${b(t.title)}${t.summary ? ` — ${e(t.summary)}` : ''}${t.agentName ? ` (${e(t.agentName)})` : ''}, waiting since ${e(stamp(t.waitingSince))}`,
     'tasks',
   );
-  inner += htmlSection('Orphaned', d.orphaned, (o) => `${b(o.title)} — ${e(o.agentName)} stopped responding ${e(stamp(o.staleSince))}`, 'tasks');
+  inner += htmlSection(
+    'Orphaned',
+    d.orphaned,
+    (o) => `${b(o.title)} — ${e(o.agentName)} stopped responding ${e(stamp(o.staleSince))}`,
+    'tasks',
+  );
   inner += htmlSection(
     'Overdue',
     d.overdue,
-    (o) => `${b(o.title)} — due ${e(o.dueDate)} (${plural(o.daysOverdue, 'day')} overdue)${o.agentName ? ` (${e(o.agentName)})` : ''}`,
+    (o) =>
+      `${b(o.title)} — due ${e(o.dueDate)} (${plural(o.daysOverdue, 'day')} overdue)${o.agentName ? ` (${e(o.agentName)})` : ''}`,
     'tasks',
   );
-  inner += htmlSection('Agents', d.agents, (a) => `${b(a.name)} — ${plural(a.changes, 'change')}, ${plural(a.tasksClosed, 'task')} closed, ${plural(a.commits, 'commit')}`, 'agents');
+  inner += htmlSection(
+    'Agents',
+    d.agents,
+    (a) =>
+      `${b(a.name)} — ${plural(a.changes, 'change')}, ${plural(a.tasksClosed, 'task')} closed, ${plural(a.commits, 'commit')}`,
+    'agents',
+  );
   inner += htmlSection(
     'Sprints completed',
     d.completedSprints,
-    (c) => `${b(c.name)} — ${c.stats.done}/${c.stats.total} tasks done${c.stats.carriedOver > 0 ? `, ${c.stats.carriedOver} carried over` : ''}`,
+    (c) =>
+      `${b(c.name)} — ${c.stats.done}/${c.stats.total} tasks done${c.stats.carriedOver > 0 ? `, ${c.stats.carriedOver} carried over` : ''}`,
     'sprints',
   );
   if (d.review && d.review.total > 0) {
@@ -163,12 +198,24 @@ export function renderDigestMail(d: ProjectDigest, ctx: MailContext): { subject:
     inner += htmlSection(
       'Board review',
       { total: d.review.total, items: shown },
-      (f) => `${b(f.title)} (${e(REVIEW_KIND_LABEL[f.kind])}${f.ageDays !== undefined ? `, ${f.ageDays} d` : ''}): ${e(f.detail)}`,
+      (f) =>
+        `${b(f.title)} (${e(REVIEW_KIND_LABEL[f.kind])}${f.ageDays !== undefined ? `, ${f.ageDays} d` : ''}): ${e(f.detail)}`,
       'findings',
     );
   }
-  const sections = [d.completedSprints, d.closed, d.opened, d.blocked, d.questions, d.inReview, d.orphaned, d.overdue, d.agents];
-  if (!d.activeSprint && !(d.review && d.review.total > 0) && sections.every((s) => s.total === 0)) inner += `<p style="color:#71717a"><em>Nothing to report for this period.</em></p>`;
+  const sections = [
+    d.completedSprints,
+    d.closed,
+    d.opened,
+    d.blocked,
+    d.questions,
+    d.inReview,
+    d.orphaned,
+    d.overdue,
+    d.agents,
+  ];
+  if (!d.activeSprint && !(d.review && d.review.total > 0) && sections.every((s) => s.total === 0))
+    inner += `<p style="color:#71717a"><em>Nothing to report for this period.</em></p>`;
   return { subject, text, html: shell(ctx, `${d.project.name} digest`, inner) };
 }
 

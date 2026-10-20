@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'vitest';
 import type { TimeTravelTask } from '@awm/shared';
-import { clampMoment, diffSummary, fieldsText, parseAt, restoreScope, timeTravelColumns, timeTravelStatusLabel } from './timeTravel';
+import { describe, expect, it } from 'vitest';
+import {
+  clampMoment,
+  diffSummary,
+  fieldsText,
+  parseAt,
+  restoreScope,
+  timeTravelColumns,
+  timeTravelStatusLabel,
+} from './timeTravel';
 
 const task = (id: string, status: string, over: Partial<TimeTravelTask> = {}): TimeTravelTask => ({
   id,
@@ -45,17 +53,25 @@ describe('timeTravelColumns', () => {
       ['some future status', ['b']],
     ]);
     // In review (review gate) is a known column, shown only when a task was in review at the moment.
-    expect(timeTravelColumns([task('a', 'done'), task('r', 'in_review')]).map((c) => [c.label, c.tasks.map((t) => t.id)])).toEqual([
+    expect(
+      timeTravelColumns([task('a', 'done'), task('r', 'in_review')]).map((c) => [c.label, c.tasks.map((t) => t.id)]),
+    ).toEqual([
       ['To do', []],
       ['In progress', []],
       ['Blocked', []],
       ['In review', ['r']],
       ['Done', ['a']],
     ]);
-    expect(timeTravelColumns([task('d', 'done', { archived: true })], true).find((c) => c.status === 'done')!.tasks).toHaveLength(1);
+    expect(
+      timeTravelColumns([task('d', 'done', { archived: true })], true).find((c) => c.status === 'done')!.tasks,
+    ).toHaveLength(1);
     // An archived task that differs from now is counted by the diff summary and the restore, so it is shown.
     const changed = task('e', 'done', { archived: true, change: 'changed', changedFields: ['title'] });
-    expect(timeTravelColumns([changed]).find((c) => c.status === 'done')!.tasks.map((t) => t.id)).toEqual(['e']);
+    expect(
+      timeTravelColumns([changed])
+        .find((c) => c.status === 'done')!
+        .tasks.map((t) => t.id),
+    ).toEqual(['e']);
   });
 
   it('labels opaque statuses', () => {

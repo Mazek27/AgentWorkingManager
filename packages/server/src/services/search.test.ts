@@ -1,21 +1,21 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SEARCH_MARK_END as E, SEARCH_MARK_START as S, SearchQuery } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
-import { ensureVecTable, vecAvailable } from '../db/vec.js';
 import { runMigrations } from '../db/migrate.js';
+import { ensureVecTable, vecAvailable } from '../db/vec.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
 import {
+  createSearchService,
+  ftsQuery,
   KIND_WEIGHTS,
   PLAIN_SNIPPET_CHARS,
+  plainSnippet,
   RRF_K,
   SEMANTIC_FAR_WEIGHT,
   SEMANTIC_NEAR_RATIO,
   SHORT_KNN_ONLY_CHARS,
   SHORT_KNN_ONLY_WEIGHT,
-  createSearchService,
-  ftsQuery,
-  plainSnippet,
 } from './search.js';
 
 let svc: Services;
@@ -37,7 +37,8 @@ const setup = () => {
   const { agent, project } = svc.agents.register({ name: 'alice', project: 'demo' });
   return { agent, project, actor: { agentId: agent.id } };
 };
-const find = (q: string, extra: Record<string, unknown> = {}) => svc.search.search(SearchQuery.parse({ q, ...extra })).results;
+const find = (q: string, extra: Record<string, unknown> = {}) =>
+  svc.search.search(SearchQuery.parse({ q, ...extra })).results;
 const kinds = (q: string) => find(q).map((h) => `${h.kind}:${h.id}`);
 const docCount = () => (sqlite.prepare('SELECT count(*) AS n FROM search_docs').get() as { n: number }).n;
 
@@ -67,13 +68,19 @@ describe('search service', () => {
       openQuestions: 1,
       orphaned: true,
       dueDate: '2026-01-02',
-      assignedAgent: { id: agent.id, name: 'alice', lastSeenAt: expect.any(String), staleAt: '2026-01-01T00:00:00.000Z' },
+      assignedAgent: {
+        id: agent.id,
+        name: 'alice',
+        lastSeenAt: expect.any(String),
+        staleAt: '2026-01-01T00:00:00.000Z',
+      },
     };
     const check = (hits: ReturnType<typeof find>) => {
       expect(hits.find((h) => h.kind === 'task')).toMatchObject(expected);
       expect(hits.find((h) => h.kind === 'subtask')).toMatchObject(expected);
       const msg = hits.find((h) => h.kind === 'message')!;
-      for (const k of ['openQuestions', 'orphaned', 'dueDate', 'assignedAgent'] as const) expect(msg[k]).toBeUndefined();
+      for (const k of ['openQuestions', 'orphaned', 'dueDate', 'assignedAgent'] as const)
+        expect(msg[k]).toBeUndefined();
     };
     check(find('narwhalquest'));
     expect(find(t.id)[0]).toMatchObject(expected);
@@ -96,7 +103,11 @@ describe('search service', () => {
 
   it('finds tasks by title, description and notes, marks the matches and ranks title hits first', () => {
     const { project } = setup();
-    const inBody = svc.tasks.create({ projectId: project.id, title: 'Unrelated', description: 'The blue/green proxy drains' });
+    const inBody = svc.tasks.create({
+      projectId: project.id,
+      title: 'Unrelated',
+      description: 'The blue/green proxy drains',
+    });
     const inTitle = svc.tasks.create({ projectId: project.id, title: 'Caddy proxy in front' });
     const inNotes = svc.tasks.create({ projectId: project.id, title: 'Other' });
     svc.tasks.update(inNotes.id, { notes: 'proxy notes here' });
@@ -132,13 +143,21 @@ describe('search service', () => {
     const { project, actor } = setup();
     const task = svc.tasks.create({ projectId: project.id, title: 'Parent', subtasks: ['Write the zebra step'] });
     const subtaskId = svc.tasks.get(task.id).subtasks[0]!.id;
-    svc.tasks.update(task.id, { summary: { changed: 'Shipped the walrus', files: [], remaining: 'Check the narwhal' } }, actor);
+    svc.tasks.update(
+      task.id,
+      { summary: { changed: 'Shipped the walrus', files: [], remaining: 'Check the narwhal' } },
+      actor,
+    );
     const note = svc.noteEntries.add(task.id, { text: 'Seen an okapi' }, actor);
     const msg = svc.messages.post({ projectId: project.id, text: 'Deploying the quokka' }, actor);
     svc.projects.setNotes(project.id, { text: 'Convention: the axolotl rule' });
 
     expect(kinds('zebra')).toEqual([`subtask:${subtaskId}`]);
-    expect(find('zebra')[0]).toMatchObject({ taskId: task.id, taskTitle: 'Parent', title: `Write the ${S}zebra${E} step` });
+    expect(find('zebra')[0]).toMatchObject({
+      taskId: task.id,
+      taskTitle: 'Parent',
+      title: `Write the ${S}zebra${E} step`,
+    });
     expect(kinds('walrus')).toEqual([`handoff:${task.id}`]);
     expect(kinds('narwhal')).toEqual([`handoff:${task.id}`]);
     expect(kinds('okapi')).toEqual([`note:${note.id}`]);
@@ -184,11 +203,26 @@ describe('search service', () => {
   it('indexes decisions and task documents, follows updates and deletes, and backfills old rows', () => {
     const { project, actor } = setup();
     const task = svc.tasks.create({ projectId: project.id, title: 'Owner', subtasks: ['step'] });
-    const adr = svc.decisions.create(project.id, { title: 'Use SQLite', decision: 'Pick the lemur store', context: 'Because ocelot' }, actor);
+    const adr = svc.decisions.create(
+      project.id,
+      { title: 'Use SQLite', decision: 'Pick the lemur store', context: 'Because ocelot' },
+      actor,
+    );
     const doc = svc.documents.attach(task.id, { name: 'plan.md', content: 'Phase one: the capybara' }, actor);
-    expect(find('lemur')[0]).toMatchObject({ kind: 'decision', id: adr.id, taskId: null, title: `ADR-${adr.number} Use SQLite` });
+    expect(find('lemur')[0]).toMatchObject({
+      kind: 'decision',
+      id: adr.id,
+      taskId: null,
+      title: `ADR-${adr.number} Use SQLite`,
+    });
     expect(kinds('ocelot')).toEqual([`decision:${adr.id}`]);
-    expect(find('capybara')[0]).toMatchObject({ kind: 'document', id: doc.id, taskId: task.id, taskTitle: 'Owner', title: 'plan.md' });
+    expect(find('capybara')[0]).toMatchObject({
+      kind: 'document',
+      id: doc.id,
+      taskId: task.id,
+      taskTitle: 'Owner',
+      title: 'plan.md',
+    });
     svc.documents.attach(task.id, { name: 'plan.md', content: 'Phase two: the tapir' }, actor);
     expect(kinds('capybara')).toEqual([]);
     expect(kinds('tapir')).toEqual([`document:${doc.id}`]);
@@ -196,7 +230,10 @@ describe('search service', () => {
 
     sqlite.exec("DELETE FROM search_docs WHERE kind IN ('decision', 'document')");
     expect(kinds('tapir')).toEqual([]);
-    const migration = sqlite.prepare("SELECT id FROM _migrations WHERE id LIKE '%_search_decisions_documents'").pluck().get() as string;
+    const migration = sqlite
+      .prepare("SELECT id FROM _migrations WHERE id LIKE '%_search_decisions_documents'")
+      .pluck()
+      .get() as string;
     sqlite.prepare('DELETE FROM _migrations WHERE id = ?').run(migration);
     expect(runMigrations(sqlite)).toEqual([migration]);
     expect(kinds('lemur')).toEqual([`decision:${adr.id}`]);
@@ -229,10 +266,15 @@ describe('search service', () => {
     sqlite.prepare("UPDATE tasks SET summary = '{not json' WHERE id = ?").run(task.id);
     sqlite.exec('DELETE FROM search_docs');
     expect(find('ibis')).toEqual([]);
-    const migration = sqlite.prepare("SELECT id FROM _migrations WHERE id LIKE '%_search_index'").pluck().get() as string;
+    const migration = sqlite
+      .prepare("SELECT id FROM _migrations WHERE id LIKE '%_search_index'")
+      .pluck()
+      .get() as string;
     sqlite.prepare('DELETE FROM _migrations WHERE id = ?').run(migration);
     expect(runMigrations(sqlite)).toEqual([migration]); // IF NOT EXISTS DDL, then the backfill
-    expect(kinds('ibis').sort()).toEqual([`subtask:${svc.tasks.get(task.id).subtasks[0]!.id}`, `task:${task.id}`].sort());
+    expect(kinds('ibis').sort()).toEqual(
+      [`subtask:${svc.tasks.get(task.id).subtasks[0]!.id}`, `task:${task.id}`].sort(),
+    );
     svc.tasks.update(task.id, { title: 'Renamed ibis' });
     expect(find('renamed')).toHaveLength(1);
   });
@@ -245,7 +287,9 @@ describe('search kinds filter and dates', () => {
     const adr = svc.decisions.create(project.id, { title: 'Gecko rule', decision: 'Keep the gecko' }, actor);
     const msg = svc.messages.post({ projectId: project.id, text: 'gecko spotted' }, actor);
     expect(find('gecko')).toHaveLength(3);
-    expect(find('gecko', { kinds: 'decision,message' }).map(docKeyOf).sort()).toEqual([`decision:${adr.id}`, `message:${msg.id}`].sort());
+    expect(find('gecko', { kinds: 'decision,message' }).map(docKeyOf).sort()).toEqual(
+      [`decision:${adr.id}`, `message:${msg.id}`].sort(),
+    );
     expect(find('gecko', { kinds: ['task'] }).map(docKeyOf)).toEqual([`task:${task.id}`]);
     expect(SearchQuery.parse({ q: 'x', kinds: ' decision , decision,' }).kinds).toEqual(['decision']);
     expect(SearchQuery.parse({ q: 'x', kinds: '' }).kinds).toBeUndefined();
@@ -265,7 +309,9 @@ describe('search kinds filter and dates', () => {
     svc.projects.setNotes(project.id, { text: 'marmot convention' });
     const res = svc.search.search(SearchQuery.parse({ q: 'marmot' }));
     expect(res.mode).toBe('fts');
-    expect(new Set(res.results.map((h) => h.kind))).toEqual(new Set(['task', 'subtask', 'note', 'message', 'decision', 'document', 'project_notes']));
+    expect(new Set(res.results.map((h) => h.kind))).toEqual(
+      new Set(['task', 'subtask', 'note', 'message', 'decision', 'document', 'project_notes']),
+    );
     for (const h of res.results) {
       expect(h.date, h.kind).toMatch(/^\d{4}-\d\d-\d\dT/);
       expect(h.score).toBeUndefined();
@@ -288,7 +334,9 @@ describe('hybrid search', () => {
   const DIMS = 4;
   const v = (...xs: number[]) => new Float32Array(xs);
   const putVec = (kind: string, refId: string, vec: Float32Array) =>
-    sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run(`${kind}:${refId}`, Buffer.from(vec.buffer));
+    sqlite
+      .prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)')
+      .run(`${kind}:${refId}`, Buffer.from(vec.buffer));
   const stubQuery = (vec: Float32Array | null) => vi.spyOn(svc.embeddings, 'embedQuery').mockResolvedValue(vec);
   const hybrid = (q: string, extra: Record<string, unknown> = {}, visible?: Set<string>) =>
     svc.search.searchHybrid(SearchQuery.parse({ q, mode: 'hybrid', ...extra }), visible);
@@ -301,7 +349,11 @@ describe('hybrid search', () => {
     const { project } = setup();
     const both = svc.tasks.create({ projectId: project.id, title: 'Rollout plan', description: 'blue green rollout' });
     const ftsOnly = svc.tasks.create({ projectId: project.id, title: 'Rollout notes' });
-    const knnOnly = svc.tasks.create({ projectId: project.id, title: 'Zero downtime', description: 'Drain the old colour\n\nthen switch the proxy' });
+    const knnOnly = svc.tasks.create({
+      projectId: project.id,
+      title: 'Zero downtime',
+      description: 'Drain the old colour\n\nthen switch the proxy',
+    });
     putVec('task', knnOnly.id, v(1, 0, 0, 0));
     putVec('task', both.id, v(0.9, 0.1, 0, 0));
     const embed = stubQuery(v(1, 0, 0, 0));
@@ -310,14 +362,19 @@ describe('hybrid search', () => {
     expect(embed).toHaveBeenCalledWith('rollout');
     expect(res.mode).toBe('hybrid');
     const ids = res.results.map((h) => h.id);
-    const ftsRank = svc.search.search(SearchQuery.parse({ q: 'rollout' })).results.findIndex((h) => h.id === both.id) + 1;
+    const ftsRank =
+      svc.search.search(SearchQuery.parse({ q: 'rollout' })).results.findIndex((h) => h.id === both.id) + 1;
     expect(ids[0]).toBe(both.id); // FTS rank 1 or 2 + KNN rank 2 beats one ranking alone
     expect(new Set(ids)).toEqual(new Set([both.id, ftsOnly.id, knnOnly.id]));
     const first = res.results[0]!;
     expect(first.title).toBe(`${S}Rollout${E} plan`);
     expect(first.score).toBeCloseTo(KIND_WEIGHTS.task * (1 / (RRF_K + ftsRank) + 1 / (RRF_K + 2)));
     const plain = res.results.find((h) => h.id === knnOnly.id)!;
-    expect(plain).toMatchObject({ kind: 'task', title: 'Zero downtime', snippet: 'Drain the old colour then switch the proxy' });
+    expect(plain).toMatchObject({
+      kind: 'task',
+      title: 'Zero downtime',
+      snippet: 'Drain the old colour then switch the proxy',
+    });
     expect(plain.date).toMatch(/^\d{4}-/);
     const scores = res.results.map((h) => h.score!);
     expect([...scores].sort((a, b) => b - a)).toEqual(scores);
@@ -341,9 +398,13 @@ describe('hybrid search', () => {
     const { project, actor } = setup();
     const host = svc.tasks.create({ projectId: project.id, title: 'Ideas' });
     // No query word; long, so the short KNN-only factor leaves it alone (this test is about the gate).
-    const answer = svc.noteEntries.add(host.id, {
-      text: 'Global lookup over all boards: one shared index for all workspaces, ranked together, so an agent gets a decision or a handoff wherever it was written, with no need to open each board in turn',
-    }, actor);
+    const answer = svc.noteEntries.add(
+      host.id,
+      {
+        text: 'Global lookup over all boards: one shared index for all workspaces, ranked together, so an agent gets a decision or a handoff wherever it was written, with no need to open each board in turn',
+      },
+      actor,
+    );
     const shipped = svc.tasks.create({ projectId: project.id, title: 'Release checklist' });
     svc.tasks.update(shipped.id, { summary: { changed: 'Renamed the project', files: [], remaining: '' } }, actor); // "project" only
     const literal = svc.tasks.create({ projectId: project.id, title: 'Find text across every project' }); // every word
@@ -356,13 +417,18 @@ describe('hybrid search', () => {
 
     const res = await hybrid('find text across every project');
     const at = (kind: string, id: string) => res.results.findIndex((h) => h.kind === kind && h.id === id);
-    const [lit, note, handoff, msg] = [at('task', literal.id), at('note', answer.id), at('handoff', shipped.id), at('message', chatter.id)];
+    const [lit, note, handoff, msg] = [
+      at('task', literal.id),
+      at('note', answer.id),
+      at('handoff', shipped.id),
+      at('message', chatter.id),
+    ];
     expect(lit).toBe(0); // bm25 rank 1 + KNN, unpenalised
     expect(note).toBe(1);
     expect(handoff).toBeGreaterThan(note);
     const score = (i: number) => res.results[i]!.score!;
     expect(score(handoff) / SEMANTIC_FAR_WEIGHT).toBeGreaterThan(score(note)); // without the gate it would rank above the answer
-    expect(score(msg)).toBeGreaterThan(KIND_WEIGHTS.message * SEMANTIC_FAR_WEIGHT / (RRF_K + 1)); // unknown vector: not far
+    expect(score(msg)).toBeGreaterThan((KIND_WEIGHTS.message * SEMANTIC_FAR_WEIGHT) / (RRF_K + 1)); // unknown vector: not far
     // Each hit with a vector carries its query cosine (KNN and bm25 candidates alike); the unembedded one has none.
     const cos = (i: number) => res.results[i]!.cosine;
     expect(cos(note)).toBeCloseTo(1);
@@ -383,11 +449,25 @@ describe('hybrid search', () => {
     const BEST = 0.65; // real top-50 candidates sit at 0.39-0.69
     const host = svc.tasks.create({ projectId: project.id, title: 'Ideas' });
     // No query word, best cosine; long, so the short KNN-only factor leaves it alone (this test is about the gate).
-    const top = svc.noteEntries.add(host.id, {
-      text: 'A note without the words of the query that still sits at the best cosine: it explains how secrets are kept, who may read them, and how an expired credential gets replaced in place',
-    }, actor);
+    const top = svc.noteEntries.add(
+      host.id,
+      {
+        text: 'A note without the words of the query that still sits at the best cosine: it explains how secrets are kept, who may read them, and how an expired credential gets replaced in place',
+      },
+      actor,
+    );
     const long = svc.tasks.create({ projectId: project.id, title: 'Credentials' });
-    svc.tasks.update(long.id, { summary: { changed: 'Added the rotation job for API tokens, a schedule, audit entries and docs', files: [], remaining: '' } }, actor);
+    svc.tasks.update(
+      long.id,
+      {
+        summary: {
+          changed: 'Added the rotation job for API tokens, a schedule, audit entries and docs',
+          files: [],
+          remaining: '',
+        },
+      },
+      actor,
+    );
     const noise = svc.tasks.create({ projectId: project.id, title: 'Infra' });
     svc.tasks.update(noise.id, { summary: { changed: 'Vault upgrade', files: [], remaining: '' } }, actor);
     putVec('note', top.id, at(BEST));
@@ -417,7 +497,10 @@ describe('hybrid search', () => {
     const farLong = svc.tasks.create({ projectId: project.id, title: 'Proxy drain', description: pad('Proxy drain') });
     const farShort = svc.tasks.create({ projectId: project.id, title: 'Certificates' });
     const length = (id: string) =>
-      (sqlite.prepare("SELECT length(trim(title)) + length(trim(body)) FROM search_docs WHERE kind = 'task' AND ref_id = ?").pluck().get(id) as number);
+      sqlite
+        .prepare("SELECT length(trim(title)) + length(trim(body)) FROM search_docs WHERE kind = 'task' AND ref_id = ?")
+        .pluck()
+        .get(id) as number;
     expect(length(short.id)).toBeLessThan(SHORT_KNN_ONLY_CHARS);
     expect(length(long.id)).toBe(SHORT_KNN_ONLY_CHARS);
     expect(length(farLong.id)).toBe(SHORT_KNN_ONLY_CHARS);
@@ -465,7 +548,11 @@ describe('hybrid search', () => {
     expect(exact.results[0]).toMatchObject({ kind: 'task', id: mine.id });
     expect(exact.results[0]!.score).toBeUndefined();
     expect(exact.results[0]!.cosine).toBeUndefined();
-    expect(all.results.map((h) => h.cosine)).toEqual([expect.closeTo(1), expect.closeTo(0.9 / Math.hypot(0.9, 0.1)), expect.closeTo(Math.SQRT1_2)]);
+    expect(all.results.map((h) => h.cosine)).toEqual([
+      expect.closeTo(1),
+      expect.closeTo(0.9 / Math.hypot(0.9, 0.1)),
+      expect.closeTo(Math.SQRT1_2),
+    ]);
     expect(exact.results.filter((h) => h.id === mine.id && h.kind === 'task')).toHaveLength(1);
     expect((await hybrid(key, { limit: 1 })).results).toHaveLength(1);
   });
@@ -502,14 +589,19 @@ describe('hybrid search', () => {
 
     // A filtered set above the prefilter threshold tries the table's nearest first, and runs inside the filter only
     // when too few of them pass.
-    const wide = createSearchService({ db: { $client: sqlite } } as unknown as Parameters<typeof createSearchService>[0], {
-      embedQuery: async () => v(1, 0, 0, 0),
-      prefilterMax: 0,
-    });
+    const wide = createSearchService(
+      { db: { $client: sqlite } } as unknown as Parameters<typeof createSearchService>[0],
+      {
+        embedQuery: async () => v(1, 0, 0, 0),
+        prefilterMax: 0,
+      },
+    );
     const prepare = vi.spyOn(sqlite, 'prepare');
     const within = () => prepare.mock.calls.filter(([sql]) => sql.includes('doc_id IN')).length;
     const wideIds = async (extra: Record<string, unknown>) =>
-      (await wide.searchHybrid(SearchQuery.parse({ q: 'semantic', mode: 'hybrid', ...extra }))).results.map((h) => `${h.kind}:${h.id}`).sort();
+      (await wide.searchHybrid(SearchQuery.parse({ q: 'semantic', mode: 'hybrid', ...extra }))).results
+        .map((h) => `${h.kind}:${h.id}`)
+        .sort();
     expect(await wideIds({ projectId: project.id })).toEqual(mine); // none of the nearest 200 is in A: second KNN
     expect(within()).toBe(1);
     const noise = await wideIds({ projectId: other.id, limit: 50 }); // 200 of 200 pass: the first KNN is exact
@@ -536,7 +628,9 @@ describe('hybrid search', () => {
     sqlite.exec('DROP TABLE search_vec');
     expect(await hybrid('badger')).toEqual(fts);
     // No embedder at all.
-    const bare = createSearchService({ db: { $client: sqlite } } as unknown as Parameters<typeof createSearchService>[0]);
+    const bare = createSearchService({ db: { $client: sqlite } } as unknown as Parameters<
+      typeof createSearchService
+    >[0]);
     expect((await bare.searchHybrid(SearchQuery.parse({ q: 'badger', mode: 'hybrid' }))).mode).toBe('fts');
   });
 
@@ -600,7 +694,9 @@ describe('hybrid ranking probe set', () => {
     return x;
   };
   const putVec = (kind: string, refId: string, v: Float32Array) =>
-    sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run(`${kind}:${refId}`, Buffer.from(v.buffer));
+    sqlite
+      .prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)')
+      .run(`${kind}:${refId}`, Buffer.from(v.buffer));
 
   type Probe = { q: string; axis: Axis | null; target: string; kind: string; why: string };
   type Ref = { kind: string; id: string };
@@ -635,13 +731,25 @@ describe('hybrid ranking probe set', () => {
     };
     adr('access', 'Bearer tokens per agent', 'Sessions expire after a day; every request carries a token', 'auth');
     adr('engine', 'Use SQLite with WAL', 'Embedded, zero setup, one file to copy', 'db');
-    const slow = svc.tasks.create({ projectId: project.id, title: 'Vector scan takes 400ms on a cold cache', description: 'Profile the index walk' });
+    const slow = svc.tasks.create({
+      projectId: project.id,
+      title: 'Vector scan takes 400ms on a cold cache',
+      description: 'Profile the index walk',
+    });
     putVec('task', slow.id, vec('search'));
     t.latency = { kind: 'task', id: slow.id };
-    const toast = svc.documents.attach(noteHost.id, { name: 'toasts.md', content: 'Desktop pings fire on every answered question' }, actor);
+    const toast = svc.documents.attach(
+      noteHost.id,
+      { name: 'toasts.md', content: 'Desktop pings fire on every answered question' },
+      actor,
+    );
     putVec('document', toast.id, vec('notify'));
     t.ping = { kind: 'document', id: toast.id };
-    const ci = svc.tasks.create({ projectId: project.id, title: 'CI gate', subtasks: ['run vitest related on changed files before the pull request'] });
+    const ci = svc.tasks.create({
+      projectId: project.id,
+      title: 'CI gate',
+      subtasks: ['run vitest related on changed files before the pull request'],
+    });
     const ciStep = svc.tasks.get(ci.id).subtasks[0]!.id;
     putVec('subtask', ciStep, vec('tests'));
     t.gate = { kind: 'subtask', id: ciStep };
@@ -659,27 +767,51 @@ describe('hybrid ranking probe set', () => {
     handoff('Badge palette', 'Picked colours for the storage badge', 'ui', 0.7);
     handoff('Shared package', 'Typing fixes in the shared package', 'tests', 0.8);
     // Neutral filler across kinds and a second project.
-    const msg = svc.messages.post({ projectId: project.id, text: 'Heads up: the proxy gets a new certificate on Friday' }, actor);
+    const msg = svc.messages.post(
+      { projectId: project.id, text: 'Heads up: the proxy gets a new certificate on Friday' },
+      actor,
+    );
     putVec('message', msg.id, vec('deploy', 0.5));
-    const fill = svc.tasks.create({ projectId: other.id, title: 'Onboarding copy', description: 'Words for the first-run screen' });
+    const fill = svc.tasks.create({
+      projectId: other.id,
+      title: 'Onboarding copy',
+      description: 'Words for the first-run screen',
+    });
     putVec('task', fill.id, vec('ui', 0.9));
     const otherNote = svc.noteEntries.add(fill.id, { text: 'Colour tokens live in one stylesheet' }, actor);
     putVec('note', otherNote.id, vec('ui', 0.8));
-    const otherAdr = svc.decisions.create(other.id, { title: 'Monorepo', decision: 'One workspace for every package' }, actor);
+    const otherAdr = svc.decisions.create(
+      other.id,
+      { title: 'Monorepo', decision: 'One workspace for every package' },
+      actor,
+    );
     putVec('decision', otherAdr.id, vec('tests', 0.9));
 
     // Length bias (AWM-411): on live bge-m3 short texts sit closest to almost any query, so short titles that share
     // no query word (a subtask, an ADR) come before the long handoff that answers it. No word overlaps any probe.
-    const recall = svc.tasks.create({ projectId: project.id, title: 'Vector recall', subtasks: ['Try a few phrasings'] });
-    svc.tasks.update(recall.id, {
-      summary: {
-        changed: 'Embedded every task, note and handoff with bge-m3 on a background worker, saved each vector beside its row, and fused nearest neighbours with bm25 ranks using reciprocal rank fusion so paraphrased questions land on answers',
-        files: [],
-        remaining: '',
+    const recall = svc.tasks.create({
+      projectId: project.id,
+      title: 'Vector recall',
+      subtasks: ['Try a few phrasings'],
+    });
+    svc.tasks.update(
+      recall.id,
+      {
+        summary: {
+          changed:
+            'Embedded every task, note and handoff with bge-m3 on a background worker, saved each vector beside its row, and fused nearest neighbours with bm25 ranks using reciprocal rank fusion so paraphrased questions land on answers',
+          files: [],
+          remaining: '',
+        },
       },
-    }, actor);
+      actor,
+    );
     putVec('subtask', svc.tasks.get(recall.id).subtasks[0]!.id, vec('embed')); // KNN 1
-    const model = svc.decisions.create(project.id, { title: 'Use bge-m3', decision: 'Multilingual, runs on a GPU box' }, actor);
+    const model = svc.decisions.create(
+      project.id,
+      { title: 'Use bge-m3', decision: 'Multilingual, runs on a GPU box' },
+      actor,
+    );
     putVec('decision', model.id, vec('embed', 0.1)); // KNN 2
     putVec('handoff', recall.id, vec('embed', 0.3)); // KNN 3, near (0.98 x the best cosine)
     t.recall = { kind: 'handoff', id: recall.id };
@@ -688,13 +820,49 @@ describe('hybrid ranking probe set', () => {
 
   const buildProbes = (key: string): Probe[] => [
     // Paraphrases: the target shares no word with the query; a handoff from another topic shares one.
-    { q: 'keep the site online while releasing', axis: 'deploy', target: 'rollout', kind: 'note', why: 'note vs handoff "site"' },
-    { q: 'who may open the board after logging in', axis: 'auth', target: 'access', kind: 'decision', why: 'decision vs handoff "board"' },
+    {
+      q: 'keep the site online while releasing',
+      axis: 'deploy',
+      target: 'rollout',
+      kind: 'note',
+      why: 'note vs handoff "site"',
+    },
+    {
+      q: 'who may open the board after logging in',
+      axis: 'auth',
+      target: 'access',
+      kind: 'decision',
+      why: 'decision vs handoff "board"',
+    },
     { q: 'recovering lost records', axis: 'backup', target: 'restore', kind: 'note', why: 'note vs handoff "records"' },
-    { q: 'why are results slow to appear', axis: 'search', target: 'latency', kind: 'task', why: 'task vs handoff "slow"' },
-    { q: 'alert me when someone replies', axis: 'notify', target: 'ping', kind: 'document', why: 'document vs handoff "replies"' },
-    { q: 'automated checks before merging', axis: 'tests', target: 'gate', kind: 'subtask', why: 'subtask vs handoff "merging"' },
-    { q: 'which storage engine did we pick', axis: 'db', target: 'engine', kind: 'decision', why: 'decision vs handoff "storage"' },
+    {
+      q: 'why are results slow to appear',
+      axis: 'search',
+      target: 'latency',
+      kind: 'task',
+      why: 'task vs handoff "slow"',
+    },
+    {
+      q: 'alert me when someone replies',
+      axis: 'notify',
+      target: 'ping',
+      kind: 'document',
+      why: 'document vs handoff "replies"',
+    },
+    {
+      q: 'automated checks before merging',
+      axis: 'tests',
+      target: 'gate',
+      kind: 'subtask',
+      why: 'subtask vs handoff "merging"',
+    },
+    {
+      q: 'which storage engine did we pick',
+      axis: 'db',
+      target: 'engine',
+      kind: 'decision',
+      why: 'decision vs handoff "storage"',
+    },
     { q: 'narrow the list by typing', axis: 'ui', target: 'debounce', kind: 'note', why: 'note vs handoff "typing"' },
     // Controls: the target also matches by words; it must stay first.
     { q: 'nightly snapshot', axis: 'backup', target: 'restore', kind: 'note', why: 'control: words and meaning agree' },
@@ -702,7 +870,13 @@ describe('hybrid ranking probe set', () => {
     // Exact task key: the exact hit stays first whatever the vectors say.
     { q: key, axis: null, target: 'keyed', kind: 'task', why: 'exact key hit stays first' },
     // Length bias: short KNN-only titles nearer the query than the long handoff that answers it.
-    { q: 'semantic lookup without keywords', axis: 'embed', target: 'recall', kind: 'handoff', why: 'long handoff vs short titles' },
+    {
+      q: 'semantic lookup without keywords',
+      axis: 'embed',
+      target: 'recall',
+      kind: 'handoff',
+      why: 'long handoff vs short titles',
+    },
   ];
   const PARAPHRASES = 8;
   /** Controls and the exact key, after the paraphrases: they must stay first. */
@@ -756,7 +930,12 @@ describe('hybrid ranking probe set', () => {
     const { kind, id } = targets[p.target]!;
     expect(kind).toBe(p.kind);
     if (process.env.PROBE_DEBUG) {
-      const top = res.results.slice(0, 8).map((h) => `${h.kind === kind && h.id === id ? '*' : ' '} ${h.score?.toFixed(5) ?? 'exact  '} ${h.kind} ${h.title} | ${h.snippet.slice(0, 60)}`);
+      const top = res.results
+        .slice(0, 8)
+        .map(
+          (h) =>
+            `${h.kind === kind && h.id === id ? '*' : ' '} ${h.score?.toFixed(5) ?? 'exact  '} ${h.kind} ${h.title} | ${h.snippet.slice(0, 60)}`,
+        );
       console.log([p.q, ...top].join('\n  '));
     }
     return res.results.findIndex((h) => h.kind === kind && h.id === id) + 1;
@@ -765,10 +944,38 @@ describe('hybrid ranking probe set', () => {
   it('paraphrase probes share no query word with their target, and a handoff distractor matches by one word', () => {
     for (const p of probes.slice(0, PARAPHRASES)) {
       const { kind, id } = targets[p.target]!;
-      const stop = new Set(['the', 'a', 'are', 'to', 'me', 'by', 'in', 'of', 'did', 'we', 'who', 'may', 'when', 'why', 'after', 'before', 'which', 'while']);
-      const byWord = p.q.split(' ').filter((w) => !stop.has(w)).map((w) => svc.search.search(SearchQuery.parse({ q: w, limit: 50 })).results);
-      expect(byWord.some((res) => res.some((h) => h.kind === kind && h.id === id)), `${p.q}: target must not match by words`).toBe(false);
-      expect(byWord.some((res) => res.some((h) => h.kind === 'handoff')), `${p.q}: needs a handoff distractor`).toBe(true);
+      const stop = new Set([
+        'the',
+        'a',
+        'are',
+        'to',
+        'me',
+        'by',
+        'in',
+        'of',
+        'did',
+        'we',
+        'who',
+        'may',
+        'when',
+        'why',
+        'after',
+        'before',
+        'which',
+        'while',
+      ]);
+      const byWord = p.q
+        .split(' ')
+        .filter((w) => !stop.has(w))
+        .map((w) => svc.search.search(SearchQuery.parse({ q: w, limit: 50 })).results);
+      expect(
+        byWord.some((res) => res.some((h) => h.kind === kind && h.id === id)),
+        `${p.q}: target must not match by words`,
+      ).toBe(false);
+      expect(
+        byWord.some((res) => res.some((h) => h.kind === 'handoff')),
+        `${p.q}: needs a handoff distractor`,
+      ).toBe(true);
     }
   });
 

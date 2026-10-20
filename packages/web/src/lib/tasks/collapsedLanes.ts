@@ -4,7 +4,8 @@ import type { BoardGrouping } from '@awm/shared';
 export type LaneStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** `awm.collapsedLanes.<projectId>.<group>` (a field grouping: `.field:<fieldId>`, one set per field). */
-export const collapsedLanesKey = (projectId: string, group: BoardGrouping) => `awm.collapsedLanes.${projectId}.${group}`;
+export const collapsedLanesKey = (projectId: string, group: BoardGrouping) =>
+  `awm.collapsedLanes.${projectId}.${group}`;
 
 /** The swimlane rows (lane keys) this browser collapsed for a project and grouping; any storage or parse failure reads as "none". */
 export function readCollapsedLanes(projectId: string, group: BoardGrouping, storage?: LaneStorage): string[] {

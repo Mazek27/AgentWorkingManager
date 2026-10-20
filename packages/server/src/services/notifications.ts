@@ -1,32 +1,32 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import {
+  type Activity,
   defaultNotificationSettings,
   effectiveNotificationSetting,
-  notificationFromActivity,
-  NOTIFICATION_FEED_LIMIT_MAX,
-  NOTIFY_KIND_META,
-  parseStoredNotificationSettings,
-  type Activity,
   type InAppNotification,
   type MarkNotificationsReadInput,
   type MyNotificationSettings,
+  NOTIFICATION_FEED_LIMIT_MAX,
+  NOTIFY_KIND_META,
   type NotificationChannel,
   type NotificationFeed,
   type NotificationReason,
   type NotificationSettings,
   type NotifyKind,
+  notificationFromActivity,
   type ProjectNotificationOverride,
+  parseStoredNotificationSettings,
   type Status,
 } from '@awm/shared';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { notifications, projects, subtasks, tasks, userNotificationSettings, users, webhooks } from '../db/schema.js';
 import { InvalidInputError, NotFoundError } from '../errors.js';
+import { logger } from '../log.js';
 import { newId, now } from '../util.js';
 import type { AccessService } from './access.js';
 import type { ActivityService, RecordActivityOptions } from './activity.js';
 import type { ServiceContext } from './context.js';
 import { currentUser } from './request-user.js';
 import type { WatchersService } from './watchers.js';
-import { logger } from '../log.js';
 
 export type { NotificationReason } from '@awm/shared';
 
@@ -103,7 +103,11 @@ export type NotificationsService = ReturnType<typeof createNotificationsService>
 
 export function createNotificationsService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; watchers: WatchersService; access: Pick<AccessService, 'userCanSee' | 'assertProject' | 'visibleProjectIds'> },
+  deps: {
+    activity: ActivityService;
+    watchers: WatchersService;
+    access: Pick<AccessService, 'userCanSee' | 'assertProject' | 'visibleProjectIds'>;
+  },
 ) {
   const { db } = ctx;
   const adapters = new Map<NotificationChannel, NotificationChannelAdapter>();
@@ -112,12 +116,20 @@ export function createNotificationsService(
 
   /** Settings rows of `userIds` for the global scope and `projectId`. */
   function settingsOf(userIds: string[], projectId: string) {
-    const out = new Map<string, { global: NotificationSettings | null; override: ProjectNotificationOverride | null }>();
+    const out = new Map<
+      string,
+      { global: NotificationSettings | null; override: ProjectNotificationOverride | null }
+    >();
     if (userIds.length === 0) return out;
     const rows = db
       .select()
       .from(userNotificationSettings)
-      .where(and(inArray(userNotificationSettings.userId, userIds), inArray(userNotificationSettings.scope, [GLOBAL_SCOPE, projectId])))
+      .where(
+        and(
+          inArray(userNotificationSettings.userId, userIds),
+          inArray(userNotificationSettings.scope, [GLOBAL_SCOPE, projectId]),
+        ),
+      )
       .all();
     for (const row of rows) {
       const entry = out.get(row.userId) ?? { global: null, override: null };
@@ -138,7 +150,11 @@ export function createNotificationsService(
     const direct = new Set(event.directUserIds ?? []);
     const watching = new Set(meta.taskScoped && event.taskId ? deps.watchers.activeWatcherIds(event.taskId) : []);
     // Every active user is a candidate: a kind set to `all` tasks reaches users who neither watch nor are addressed.
-    const candidates = db.select({ id: users.id, name: users.name }).from(users).where(isNull(users.deactivatedAt)).all();
+    const candidates = db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(isNull(users.deactivatedAt))
+      .all();
     const settings = settingsOf(
       candidates.map((u) => u.id),
       event.projectId,
@@ -156,8 +172,8 @@ export function createNotificationsService(
           : meta.directOnly
             ? null
             : effective.scope === 'all'
-            ? 'subscribed'
-            : null;
+              ? 'subscribed'
+              : null;
       if (!reason) continue;
       // Project access: a user who cannot see the project (restricted, not a member) is never notified about it.
       if (!deps.access.userCanSee(user.id, event.projectId)) continue;
@@ -215,7 +231,9 @@ export function createNotificationsService(
   /** Producer: notifications for activity rows (`activity.onRecorded`, registered after auto-watch). */
   function fromActivity(row: Activity, opts: RecordActivityOptions): void {
     try {
-      const taskTitle = row.taskId ? db.select({ t: tasks.title }).from(tasks).where(eq(tasks.id, row.taskId)).get()?.t : undefined;
+      const taskTitle = row.taskId
+        ? db.select({ t: tasks.title }).from(tasks).where(eq(tasks.id, row.taskId)).get()?.t
+        : undefined;
       const subtaskTitle = row.subtaskId
         ? db.select({ t: subtasks.title }).from(subtasks).where(eq(subtasks.id, row.subtaskId)).get()?.t
         : undefined;
@@ -246,11 +264,18 @@ export function createNotificationsService(
    * WHERE part limiting the user's rows to projects they currently see (rows of hidden projects are kept, so they
    * come back if access returns). undefined = no filter; the request's own user keeps an OAuth token's projectScope.
    */
-  function visibleFilter(userId: string, column: typeof notifications.projectId | typeof webhooks.projectId = notifications.projectId) {
+  function visibleFilter(
+    userId: string,
+    column: typeof notifications.projectId | typeof webhooks.projectId = notifications.projectId,
+  ) {
     const me = currentUser();
     let principal = me && me.id === userId ? me : null;
     if (!principal) {
-      const u = db.select({ id: users.id, name: users.name, role: users.role }).from(users).where(eq(users.id, userId)).get();
+      const u = db
+        .select({ id: users.id, name: users.name, role: users.role })
+        .from(users)
+        .where(eq(users.id, userId))
+        .get();
       if (!u) return sql`0`;
       principal = { id: u.id, name: u.name, role: u.role };
     }
@@ -308,7 +333,10 @@ export function createNotificationsService(
   function upsertSettings(userId: string, scope: string, settings: unknown) {
     db.insert(userNotificationSettings)
       .values({ userId, scope, settings, updatedAt: now() })
-      .onConflictDoUpdate({ target: [userNotificationSettings.userId, userNotificationSettings.scope], set: { settings, updatedAt: now() } })
+      .onConflictDoUpdate({
+        target: [userNotificationSettings.userId, userNotificationSettings.scope],
+        set: { settings, updatedAt: now() },
+      })
       .run();
   }
 
@@ -357,12 +385,23 @@ export function createNotificationsService(
           .where(and(eq(notifications.userId, userId), eq(notifications.id, query.before)))
           .get();
         if (!ref) throw new InvalidInputError(`Unknown notification id for before: ${query.before}`);
-        keyset = or(lt(notifications.createdAt, ref.createdAt), and(eq(notifications.createdAt, ref.createdAt), lt(rowid, ref.rowid)));
+        keyset = or(
+          lt(notifications.createdAt, ref.createdAt),
+          and(eq(notifications.createdAt, ref.createdAt), lt(rowid, ref.rowid)),
+        );
       }
       const rows = db
         .select()
         .from(notifications)
-        .where(and(eq(notifications.userId, userId), query.unread ? isNull(notifications.readAt) : undefined, query.kind ? eq(notifications.kind, query.kind) : undefined, keyset, visibleFilter(userId)))
+        .where(
+          and(
+            eq(notifications.userId, userId),
+            query.unread ? isNull(notifications.readAt) : undefined,
+            query.kind ? eq(notifications.kind, query.kind) : undefined,
+            keyset,
+            visibleFilter(userId),
+          ),
+        )
         .orderBy(desc(notifications.createdAt), desc(rowid))
         .limit(limit + 1)
         .all();
@@ -384,7 +423,11 @@ export function createNotificationsService(
           isNull(notifications.readAt),
           'ids' in input ? inArray(notifications.id, input.ids) : undefined,
         );
-        const affected = db.selectDistinct({ projectId: notifications.projectId }).from(notifications).where(scope).all();
+        const affected = db
+          .selectDistinct({ projectId: notifications.projectId })
+          .from(notifications)
+          .where(scope)
+          .all();
         if (affected.length === 0) return;
         db.update(notifications).set({ readAt: now() }).where(scope).run();
         for (const { projectId } of affected) changed(projectId, userId);
@@ -405,7 +448,11 @@ export function createNotificationsService(
     },
 
     /** Replaces the user's override for one project (404 unknown project). */
-    setProjectOverride(userId: string, projectId: string, override: ProjectNotificationOverride): MyNotificationSettings {
+    setProjectOverride(
+      userId: string,
+      projectId: string,
+      override: ProjectNotificationOverride,
+    ): MyNotificationSettings {
       ctx.mutate(() => {
         mustProject(projectId);
         upsertSettings(userId, projectId, { kinds: override.kinds, muted: override.muted });
@@ -434,7 +481,10 @@ export function createNotificationsService(
     prune(nowMs = Date.now()): number {
       const cutoff = new Date(nowMs - NOTIFICATION_READ_RETENTION_DAYS * DAY_MS).toISOString();
       return ctx.mutate(() => {
-        const old = db.delete(notifications).where(and(isNotNull(notifications.readAt), lt(notifications.createdAt, cutoff))).run().changes;
+        const old = db
+          .delete(notifications)
+          .where(and(isNotNull(notifications.readAt), lt(notifications.createdAt, cutoff)))
+          .run().changes;
         const over = db.$client
           .prepare(
             `DELETE FROM notifications WHERE id IN (

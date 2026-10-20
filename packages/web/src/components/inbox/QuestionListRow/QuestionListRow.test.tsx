@@ -29,7 +29,16 @@ const q = {
 } as QuestionWithProject;
 
 const render = (askerState: 'live' | 'idle' | 'stale' | null) =>
-  renderStatic(<QuestionListRow question={q} href="/inbox?question=q1" selected={false} task={{ key: 'AWM-12', title: 'Import labels' }} askerState={askerState} now={NOW} />);
+  renderStatic(
+    <QuestionListRow
+      question={q}
+      href="/inbox?question=q1"
+      selected={false}
+      task={{ key: 'AWM-12', title: 'Import labels' }}
+      askerState={askerState}
+      now={NOW}
+    />,
+  );
 
 describe('QuestionListRow', () => {
   it('puts the asker state dot before the name, no chips while the asker is live', () => {
@@ -67,7 +76,14 @@ describe('QuestionListRow', () => {
 
   it('kind chip on line 1 after the age; none for a question without kind and options', () => {
     const html = renderStatic(
-      <QuestionListRow question={{ ...q, kind: 'approval' }} href="/inbox?question=q1" selected={false} task={null} askerState="live" now={NOW} />,
+      <QuestionListRow
+        question={{ ...q, kind: 'approval' }}
+        href="/inbox?question=q1"
+        selected={false}
+        task={null}
+        askerState="live"
+        now={NOW}
+      />,
     );
     expect(html).toContain('Approval');
     expect(html.indexOf('asked')).toBeLessThan(html.indexOf('Approval'));

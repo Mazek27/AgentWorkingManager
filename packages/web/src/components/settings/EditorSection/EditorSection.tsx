@@ -4,8 +4,8 @@ import { SectionCard } from '@/components/common/SectionCard';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useEditorPrefs } from '@/hooks/useEditorPrefs';
-import { CUSTOM_PLACEHOLDERS, EDITOR_PRESETS, MAX_TEMPLATE_LENGTH, fileLink, presetOf } from '@/lib/links/editor';
 import type { EditorId } from '@/lib/links/editor';
+import { CUSTOM_PLACEHOLDERS, EDITOR_PRESETS, fileLink, MAX_TEMPLATE_LENGTH, presetOf } from '@/lib/links/editor';
 
 const OPTIONS = EDITOR_PRESETS.map((p) => ({ value: p.id, label: p.label }));
 
@@ -30,7 +30,12 @@ export function EditorSection({ project }: { project: Project }) {
     >
       <div className="flex flex-col gap-3.5">
         <FormField id="ed-editor" label="Open files in" labelVariant="strong" hint={preset.hint}>
-          <Select id="ed-editor" value={prefs.editor} onValueChange={(editor: EditorId) => setPrefs({ ...prefs, editor })} options={OPTIONS} />
+          <Select
+            id="ed-editor"
+            value={prefs.editor}
+            onValueChange={(editor: EditorId) => setPrefs({ ...prefs, editor })}
+            options={OPTIONS}
+          />
         </FormField>
         {preset.spec.kind === 'custom' && (
           <FormField

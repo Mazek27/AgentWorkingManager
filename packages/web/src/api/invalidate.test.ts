@@ -28,7 +28,10 @@ describe('invalidateForEvent: notes history', () => {
     expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(
       expect.arrayContaining(['note-versions']),
     );
-    expect(invalidatedBy({ type: 'activity.added', projectId: 'p', taskId: 't' })).not.toContainEqual(['note-versions', 't']);
+    expect(invalidatedBy({ type: 'activity.added', projectId: 'p', taskId: 't' })).not.toContainEqual([
+      'note-versions',
+      't',
+    ]);
   });
 });
 
@@ -37,7 +40,11 @@ describe('invalidateForEvent: project access', () => {
     const calls = invalidatedBy({ type: 'project.changed', projectId: 'p' });
     expect(calls).toContainEqual(['project', 'p', 'access']);
     expect(calls).toContainEqual(['users', 'memberships']);
-    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['project', 'p', 'access']);
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p', taskId: 't' })).not.toContainEqual([
+      'project',
+      'p',
+      'access',
+    ]);
   });
 });
 
@@ -153,10 +160,19 @@ describe('invalidateForEvent: trash', () => {
 describe('invalidateForEvent: webhooks', () => {
   it('webhook.changed refreshes the project list of webhooks and every delivery log of that webhook', () => {
     const calls = invalidatedBy({ type: 'webhook.changed', projectId: 'p', webhookId: 'w' });
-    expect(calls).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings'], ['notifications', 'settings'], ['webhookDeliveries', 'w']]);
+    expect(calls).toEqual([
+      ['webhooks', 'p'],
+      ['project', 'p', 'digest-settings'],
+      ['notifications', 'settings'],
+      ['webhookDeliveries', 'w'],
+    ]);
     const prefix = keys.webhookDeliveries('w');
     expect(keys.webhookDeliveriesFor('w', 'failed').slice(0, prefix.length)).toEqual([...prefix]);
-    expect(invalidatedBy({ type: 'webhook.changed', projectId: 'p' })).toEqual([['webhooks', 'p'], ['project', 'p', 'digest-settings'], ['notifications', 'settings']]);
+    expect(invalidatedBy({ type: 'webhook.changed', projectId: 'p' })).toEqual([
+      ['webhooks', 'p'],
+      ['project', 'p', 'digest-settings'],
+      ['notifications', 'settings'],
+    ]);
   });
 });
 
@@ -186,7 +202,11 @@ describe('invalidateForEvent: cross-project lists (useQuestionsAcross, useAgents
   });
 
   it('agent.changed (a heartbeat) refetches only the agent lists, not the board, overview, workers, metrics or timeline', () => {
-    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toEqual([keys.agents(), keys.agentsWithRemoved(), keys.agentsFor('p')]);
+    expect(invalidatedBy({ type: 'agent.changed', projectId: 'p' })).toEqual([
+      keys.agents(),
+      keys.agentsWithRemoved(),
+      keys.agentsFor('p'),
+    ]);
     expect(invalidatedBy({ type: 'question.changed', projectId: 'p', taskId: 't' })).not.toContainEqual(['agents']);
   });
 });
@@ -198,7 +218,9 @@ describe('invalidateForEvent: note entries and documents', () => {
     expect(invalidated).toContainEqual(['documents', 't']);
     expect(keys.noteEntries('t')).toEqual(['note-entries', 't']);
     expect(keys.documents('t')).toEqual(['documents', 't']);
-    expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(expect.arrayContaining(['note-entries']));
+    expect(invalidatedBy({ type: 'task.changed', projectId: 'p' })).not.toContainEqual(
+      expect.arrayContaining(['note-entries']),
+    );
   });
 });
 
@@ -219,7 +241,10 @@ describe('invalidateForEvent: watchers and notifications', () => {
 
 describe('invalidateForEvent: comments', () => {
   it('comment.changed refreshes the comment pages and the task detail of the task only', () => {
-    expect(invalidatedBy({ type: 'comment.changed', projectId: 'p', taskId: 't' })).toEqual([keys.comments('t'), keys.task('t')]);
+    expect(invalidatedBy({ type: 'comment.changed', projectId: 'p', taskId: 't' })).toEqual([
+      keys.comments('t'),
+      keys.task('t'),
+    ]);
   });
 
   it('comment.changed without a task invalidates nothing', () => {

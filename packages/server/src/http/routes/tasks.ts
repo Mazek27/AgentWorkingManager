@@ -1,4 +1,3 @@
-import { type Context, Hono } from 'hono';
 import {
   AddCommentInput,
   AddCriteriaInput,
@@ -6,11 +5,12 @@ import {
   AddNoteInput,
   AddSubtasksInput,
   AttachDocumentInput,
+  type ClaimTaskResult,
   CloneTaskInput,
   CreateTaskInput,
   GetTaskQuery,
-  ListCommentsQuery,
   LinkTasksInput,
+  ListCommentsQuery,
   ListDocumentsQuery,
   ListNoteEntriesQuery,
   ListNoteVersionsQuery,
@@ -22,11 +22,11 @@ import {
   SyncSubtasksInput,
   TaskActivityQuerySchema,
   UpdateTaskInput,
-  type ClaimTaskResult,
 } from '@awm/shared';
+import { type Context, Hono } from 'hono';
 import type { Services } from '../../services/index.js';
-import { AGENT_HEADER, actorFrom } from '../actor.js';
 import { unmodelled, withModelWarning } from '../../services/model-warning.js';
+import { AGENT_HEADER, actorFrom } from '../actor.js';
 import { originalTimestamp } from '../original-time.js';
 import { parseBody, parseQuery } from '../validate.js';
 
@@ -209,7 +209,6 @@ export function taskRoutes(s: Services) {
     const id = taskId(c);
     s.tasks.addLinks(id, input, actorFrom(c, s), { at: originalTimestamp(c), commitMetaSource: 'plugin' });
     return c.json(s.tasks.mustGet(id));
-
   });
 
   /** Relates the task to targets (CONTRACT "Task relations"); 200 with LinkTasksResult, 400 / 404 / 409. */

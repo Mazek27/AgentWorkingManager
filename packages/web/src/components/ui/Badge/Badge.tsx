@@ -1,15 +1,15 @@
-import type { ComponentProps, ReactNode } from 'react';
 import { cva } from 'class-variance-authority';
+import type { ComponentProps, ReactNode } from 'react';
+import { Tip } from '@/components/ui/Tooltip';
 import {
   BADGE_RING_CLASSES,
   BADGE_SOLID_CLASSES,
   BADGE_TONE_CLASSES,
-  DOT_TONE_CLASSES,
   type BadgeTone,
+  DOT_TONE_CLASSES,
   type DotTone,
 } from '@/lib/common/tones';
 import { cn } from '@/lib/utils';
-import { Tip } from '@/components/ui/Tooltip';
 
 /**
  * Badge / chip box (`padding 1px 8px; 12px; radius 999px`) in a `BadgeTone`. `semantic` (status, counts, "needs
@@ -43,14 +43,31 @@ export const badgeVariants = cva('inline-flex items-center whitespace-nowrap rou
   },
   // Order matters (later classes win in tailwind-merge): ring, then solid (replaces the tint), then bare (overrides all).
   compoundVariants: [
-    ...(Object.entries(BADGE_RING_CLASSES) as [BadgeTone, string][]).map(([tone, cls]) => ({ tone, ring: true, class: cls })),
+    ...(Object.entries(BADGE_RING_CLASSES) as [BadgeTone, string][]).map(([tone, cls]) => ({
+      tone,
+      ring: true,
+      class: cls,
+    })),
     { tone: 'neutral', ring: true, class: 'bg-transparent' },
-    ...(Object.entries(BADGE_SOLID_CLASSES) as [BadgeTone, string][]).map(([tone, cls]) => ({ tone, solid: true, class: cls })),
+    ...(Object.entries(BADGE_SOLID_CLASSES) as [BadgeTone, string][]).map(([tone, cls]) => ({
+      tone,
+      solid: true,
+      class: cls,
+    })),
     { bare: true, class: 'bg-transparent shadow-none px-0.5 text-muted' },
     // A measurement that needs attention (effort ran on another model): amber text, still no box.
     { bare: true, tone: 'amber', class: 'text-amber-text' },
   ],
-  defaultVariants: { tone: 'neutral', semantic: false, mono: false, shape: 'pill', ring: false, solid: false, bare: false, lead: 'none' },
+  defaultVariants: {
+    tone: 'neutral',
+    semantic: false,
+    mono: false,
+    shape: 'pill',
+    ring: false,
+    solid: false,
+    bare: false,
+    lead: 'none',
+  },
 });
 
 /**
@@ -135,7 +152,10 @@ export function Badge({
       );
   return (
     <Tip content={tip}>
-      <span className={cn(badgeVariants({ tone, semantic, mono, shape, ring, solid, bare, lead }), className)} {...rest}>
+      <span
+        className={cn(badgeVariants({ tone, semantic, mono, shape, ring, solid, bare, lead }), className)}
+        {...rest}
+      >
         {leading}
         {children}
       </span>

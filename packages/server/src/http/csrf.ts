@@ -18,7 +18,10 @@ export interface OriginGuardOptions {
  * - originGuard: state-changing requests and WebSocket upgrades (`GET /api/ws`, cross-site WebSocket hijacking) with an
  *   `Origin` header must come from an allowed host or the Vite dev server. Requests without Origin (curl, MCP clients) pass.
  */
-export function createOriginGuards(opts: OriginGuardOptions): { hostGuard: MiddlewareHandler; originGuard: MiddlewareHandler } {
+export function createOriginGuards(opts: OriginGuardOptions): {
+  hostGuard: MiddlewareHandler;
+  originGuard: MiddlewareHandler;
+} {
   const bare = ['localhost', '127.0.0.1', '[::1]', ...(opts.extraHosts ?? []).map((h) => h.toLowerCase())];
   const hosts = new Set(bare.flatMap((h) => [h, `${h}:${opts.port}`]));
   const origins = new Set([...DEV_ORIGINS, ...[...hosts].flatMap((h) => [`http://${h}`, `https://${h}`])]);

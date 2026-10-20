@@ -1,5 +1,5 @@
 /** Pure helpers for custom field values on cards, rows, the task page and the new-task form. */
-import { isChoiceFieldType, type CustomField, type FieldOption, type FieldValue } from '@awm/shared';
+import { type CustomField, type FieldOption, type FieldValue, isChoiceFieldType } from '@awm/shared';
 
 /** Where a value is shown: Board / Overview cards (`onCard`) or List rows (`inList`). */
 export type FieldSurface = 'card' | 'list';

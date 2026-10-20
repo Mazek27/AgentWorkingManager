@@ -1,6 +1,6 @@
+import type { SavedView, ViewTab } from '@awm/shared';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import type { SavedView, ViewTab } from '@awm/shared';
 import { useDeleteView, useUpdateView, useViews } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';

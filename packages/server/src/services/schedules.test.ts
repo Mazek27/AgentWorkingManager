@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
@@ -39,7 +39,14 @@ describe('schedules service: config', () => {
     events.length = 0;
     const s = svc.schedules.create(
       project.id,
-      { name: 'Deps', cron: '0 9 * * 1', timezone: 'Europe/Warsaw', title: 'Dependency update', template: 'CHORE', milestone: 'q4' },
+      {
+        name: 'Deps',
+        cron: '0 9 * * 1',
+        timezone: 'Europe/Warsaw',
+        title: 'Dependency update',
+        template: 'CHORE',
+        milestone: 'q4',
+      },
       actor,
     );
     expect(s).toMatchObject({
@@ -59,7 +66,11 @@ describe('schedules service: config', () => {
     });
     expect(svc.schedules.list(project.id).map((x) => x.name)).toEqual(['Deps']);
     const act = svc.activity.listForProject(project.id, 5).find((a) => a.type === 'schedule.created');
-    expect(act).toMatchObject({ taskId: null, agentName: 'alice', payload: { name: 'Deps', cron: '0 9 * * 1', timezone: 'Europe/Warsaw', enabled: true } });
+    expect(act).toMatchObject({
+      taskId: null,
+      agentName: 'alice',
+      payload: { name: 'Deps', cron: '0 9 * * 1', timezone: 'Europe/Warsaw', enabled: true },
+    });
     expect(events).toContainEqual({ type: 'schedule.changed', projectId: project.id });
   });
 
@@ -70,7 +81,9 @@ describe('schedules service: config', () => {
       enabled: true,
       nextRunAt: '2026-10-10T00:00:00.000Z',
     });
-    expect(svc.schedules.create(project.id, { name: 'b', cron: '@daily', title: 'B', enabled: false }).nextRunAt).toBeNull();
+    expect(
+      svc.schedules.create(project.id, { name: 'b', cron: '@daily', title: 'B', enabled: false }).nextRunAt,
+    ).toBeNull();
   });
 
   it('names are unique per project case-insensitively; unknown template / milestone / project are NotFound', () => {
@@ -80,8 +93,12 @@ describe('schedules service: config', () => {
     expect(() => svc.schedules.create(project.id, { name: 'x', cron: '@daily', title: 'A', template: 'nope' })).toThrow(
       'Template not found: nope (none defined)',
     );
-    expect(() => svc.schedules.create(project.id, { name: 'x', cron: '@daily', title: 'A', milestone: 'nope' })).toThrow(NotFoundError);
-    expect(() => svc.schedules.create('nope', { name: 'x', cron: '@daily', title: 'A' })).toThrow('Project not found: nope');
+    expect(() =>
+      svc.schedules.create(project.id, { name: 'x', cron: '@daily', title: 'A', milestone: 'nope' }),
+    ).toThrow(NotFoundError);
+    expect(() => svc.schedules.create('nope', { name: 'x', cron: '@daily', title: 'A' })).toThrow(
+      'Project not found: nope',
+    );
     const other = svc.schedules.create(project.id, { name: 'Other', cron: '@daily', title: 'B' });
     expect(() => svc.schedules.update(other.id, { name: 'DEPS' })).toThrow('Schedule name already exists: DEPS');
   });
@@ -115,25 +132,44 @@ describe('schedules service: config', () => {
 
   it('upsertByName creates (needing cron and title) or updates; deleteByName lists the available names', () => {
     const { project, actor } = setup();
-    expect(() => svc.schedules.upsertByName({ projectId: project.id, name: 'Deps', title: 'A' })).toThrow(InvalidInputError);
-    const made = svc.schedules.upsertByName({ projectId: project.id, name: 'Deps', cron: '@weekly', title: 'A', description: 'Bump' }, actor);
+    expect(() => svc.schedules.upsertByName({ projectId: project.id, name: 'Deps', title: 'A' })).toThrow(
+      InvalidInputError,
+    );
+    const made = svc.schedules.upsertByName(
+      { projectId: project.id, name: 'Deps', cron: '@weekly', title: 'A', description: 'Bump' },
+      actor,
+    );
     expect(made).toMatchObject({ created: true, schedule: { name: 'Deps', description: 'Bump' } });
     const upd = svc.schedules.upsertByName({ projectId: project.id, name: 'DEPS', description: null }, actor);
     expect(upd).toMatchObject({ created: false, schedule: { name: 'Deps', description: null, cron: '@weekly' } });
     expect(() => svc.schedules.deleteByName(project.id, 'nope')).toThrow('Schedule not found: nope (available: Deps)');
     expect(svc.schedules.deleteByName(project.id, 'deps', actor).name).toBe('Deps');
     expect(svc.schedules.list(project.id)).toEqual([]);
-    expect(svc.activity.listForProject(project.id, 5)[0]).toMatchObject({ type: 'schedule.deleted', payload: { name: 'Deps' } });
+    expect(svc.activity.listForProject(project.id, 5)[0]).toMatchObject({
+      type: 'schedule.deleted',
+      payload: { name: 'Deps' },
+    });
   });
 
   it('deleting the template or milestone keeps the schedule without it', () => {
     const { project } = setup();
     const tpl = svc.templates.create(project.id, { name: 'chore', subtasks: ['x'] });
     const ms = svc.milestones.create(project.id, { name: 'Q4' });
-    const s = svc.schedules.create(project.id, { name: 'Deps', cron: '@daily', title: 'A', template: 'chore', milestone: 'Q4' });
+    const s = svc.schedules.create(project.id, {
+      name: 'Deps',
+      cron: '@daily',
+      title: 'A',
+      template: 'chore',
+      milestone: 'Q4',
+    });
     svc.templates.delete(tpl.id);
     svc.milestones.delete(ms.id);
-    expect(svc.schedules.mustGet(s.id)).toMatchObject({ templateId: null, template: null, milestoneId: null, milestone: null });
+    expect(svc.schedules.mustGet(s.id)).toMatchObject({
+      templateId: null,
+      template: null,
+      milestoneId: null,
+      milestone: null,
+    });
   });
 });
 
@@ -169,7 +205,14 @@ describe('schedules service: runs', () => {
     expect(task.subtasks.map((x) => x.title)).toEqual(['Update', 'Test']);
     expect(task.activity.find((a) => a.type === 'task.created')).toMatchObject({
       agentId: null,
-      payload: { title: 'Dependency update 2026-10-12', template: 'chore', milestone: 'Q4', scheduleId: s.id, schedule: 'Deps', scheduleRun: 'auto' },
+      payload: {
+        title: 'Dependency update 2026-10-12',
+        template: 'chore',
+        milestone: 'Q4',
+        scheduleId: s.id,
+        schedule: 'Deps',
+        scheduleRun: 'auto',
+      },
     });
     expect(created[0]!.schedule).toMatchObject({
       lastRunAt: '2026-10-12T07:00:20.000Z',
@@ -230,7 +273,10 @@ describe('schedules service: runs', () => {
     const r1 = svc.schedules.runNow(s.id, actor);
     const t1 = svc.tasks.mustGet(r1.taskId);
     expect(t1.title).toBe('Weekly 2026-10-09');
-    expect(t1.activity.find((a) => a.type === 'task.created')).toMatchObject({ agentName: 'alice', payload: { scheduleId: s.id, scheduleRun: 'manual' } });
+    expect(t1.activity.find((a) => a.type === 'task.created')).toMatchObject({
+      agentName: 'alice',
+      payload: { scheduleId: s.id, scheduleRun: 'manual' },
+    });
     expect(r1.schedule).toMatchObject({ lastRunAt: '2026-10-09T10:00:00.000Z', lastTaskId: t1.id, nextRunAt: null });
     const r2 = svc.schedules.runNow(s.id);
     expect(svc.tasks.mustGet(r2.taskId).blockedBy).toEqual([t1.id]);
@@ -286,7 +332,11 @@ describe('schedules service: runs', () => {
       // A success resets the count.
       failing = false;
       expect(tick(8 * 60_000).created).toHaveLength(1);
-      expect(svc.schedules.mustGet(s.id)).toMatchObject({ consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+      expect(svc.schedules.mustGet(s.id)).toMatchObject({
+        consecutiveFailures: 0,
+        lastError: null,
+        lastFailedAt: null,
+      });
 
       failing = true;
       events.length = 0;
@@ -295,7 +345,12 @@ describe('schedules service: runs', () => {
         last = tick(60 * 60_000).failed[0];
         expect(last).toMatchObject({ failures: i, disabled: i === 10 });
       }
-      expect(svc.schedules.mustGet(s.id)).toMatchObject({ enabled: false, nextRunAt: null, consecutiveFailures: 10, lastError: 'boom' });
+      expect(svc.schedules.mustGet(s.id)).toMatchObject({
+        enabled: false,
+        nextRunAt: null,
+        consecutiveFailures: 10,
+        lastError: 'boom',
+      });
       const act = svc.activity.listForProject(project.id, 5).find((a) => a.type === 'schedule.disabled');
       expect(act).toMatchObject({ agentId: null, taskId: null, payload: { name: 'b', failures: 10, error: 'boom' } });
       expect(events).toContainEqual({ type: 'schedule.changed', projectId: project.id });
@@ -303,7 +358,11 @@ describe('schedules service: runs', () => {
 
       // Re-enabling starts afresh.
       failing = false;
-      expect(svc.schedules.update(s.id, { enabled: true })).toMatchObject({ enabled: true, consecutiveFailures: 0, lastError: null });
+      expect(svc.schedules.update(s.id, { enabled: true })).toMatchObject({
+        enabled: true,
+        consecutiveFailures: 0,
+        lastError: null,
+      });
     } finally {
       svc.tasks.create = create;
     }
@@ -315,7 +374,11 @@ describe('schedules service: runs', () => {
     const bug = svc.labels.create(project.id, { name: 'bug' });
     svc.labels.create(project.id, { name: 'tpl' });
     svc.templates.create(project.id, { name: 'steps', subtasks: ['x'], labels: ['tpl'] });
-    const s = svc.schedules.create(project.id, { name: 'd', cron: '0 9 * * *', title: 'Daily', template: 'steps', labels: ['CHORE', 'bug'] }, actor);
+    const s = svc.schedules.create(
+      project.id,
+      { name: 'd', cron: '0 9 * * *', title: 'Daily', template: 'steps', labels: ['CHORE', 'bug'] },
+      actor,
+    );
     expect(s.labels).toEqual(['chore', 'bug']);
     const t1 = svc.tasks.mustGet(svc.schedules.runDue(at('2026-10-10T09:00:00.000Z')).created[0]!.taskId);
     expect(t1.labels.map((l) => l.name).sort()).toEqual(['bug', 'chore', 'tpl']);
@@ -340,14 +403,18 @@ describe('schedules service: labels and time zones', () => {
     const s = svc.schedules.create(project.id, { name: 'd', cron: '@daily', title: 'A' });
     expect(s.labels).toEqual([]);
     expect(svc.schedules.update(s.id, { labels: ['ops', 'chore'] }, actor).labels).toEqual(['ops', 'chore']);
-    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({ type: 'schedule.updated', payload: { name: 'd', changed: ['labels'] } });
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'schedule.updated',
+      payload: { name: 'd', changed: ['labels'] },
+    });
     const before = svc.activity.listForProject(project.id, 50).length;
     svc.schedules.update(s.id, { labels: ['CHORE', 'ops'] });
     expect(svc.activity.listForProject(project.id, 50)).toHaveLength(before);
     expect(svc.schedules.upsertByName({ projectId: project.id, name: 'D', labels: [] }).schedule.labels).toEqual([]);
-    expect(svc.schedules.upsertByName({ projectId: project.id, name: 'new', cron: '@daily', title: 'N', labels: ['ops'] }).schedule.labels).toEqual([
-      'ops',
-    ]);
+    expect(
+      svc.schedules.upsertByName({ projectId: project.id, name: 'new', cron: '@daily', title: 'N', labels: ['ops'] })
+        .schedule.labels,
+    ).toEqual(['ops']);
   });
 
   it('stores the canonical time zone name', () => {
@@ -373,7 +440,13 @@ describe('schedules service: labels and time zones', () => {
     expect(() => svc.schedules.create(project.id, tooMany)).toThrow(ConflictError);
     expect(() => svc.schedules.create(project.id, tooMany)).toThrow(msg);
     // Overlap is counted once: 10 own (incl. the template's 5) + the template's = 10 distinct.
-    const s = svc.schedules.create(project.id, { name: 'ok', cron: '@daily', title: 'A', template: 'tpl', labels: names.slice(0, 10) });
+    const s = svc.schedules.create(project.id, {
+      name: 'ok',
+      cron: '@daily',
+      title: 'A',
+      template: 'tpl',
+      labels: names.slice(0, 10),
+    });
     expect(s.labels).toHaveLength(10);
     // Switching to a template whose labels push the union over the max.
     expect(() => svc.schedules.update(s.id, { template: 'other' })).toThrow(msg);
@@ -397,11 +470,24 @@ describe('schedules service: labels and time zones', () => {
         .prepare("UPDATE schedules SET consecutive_failures = 3, last_error = 'boom', last_failed_at = ? WHERE id = ?")
         .run('2026-10-09T09:00:00.000Z', s.id);
     fail();
-    expect(svc.schedules.update(s.id, { title: 'B2', description: 'd' })).toMatchObject({ consecutiveFailures: 3, lastError: 'boom' });
-    const patches = [{ template: 'tpl' }, { labels: ['ops'] }, { milestone: 'Q4' }, { cron: '0 10 * * *' }, { timezone: 'Europe/Warsaw' }];
+    expect(svc.schedules.update(s.id, { title: 'B2', description: 'd' })).toMatchObject({
+      consecutiveFailures: 3,
+      lastError: 'boom',
+    });
+    const patches = [
+      { template: 'tpl' },
+      { labels: ['ops'] },
+      { milestone: 'Q4' },
+      { cron: '0 10 * * *' },
+      { timezone: 'Europe/Warsaw' },
+    ];
     for (const patch of patches) {
       fail();
-      expect(svc.schedules.update(s.id, patch)).toMatchObject({ consecutiveFailures: 0, lastError: null, lastFailedAt: null });
+      expect(svc.schedules.update(s.id, patch)).toMatchObject({
+        consecutiveFailures: 0,
+        lastError: null,
+        lastFailedAt: null,
+      });
     }
   });
 });

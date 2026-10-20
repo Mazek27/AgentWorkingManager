@@ -1,8 +1,7 @@
-import { and, eq, inArray, or } from 'drizzle-orm';
 import {
-  MAX_RELATIONS_PER_TASK,
   type LinkTasksInput,
   type LinkTasksResult,
+  MAX_RELATIONS_PER_TASK,
   type RelationChange,
   type TaskRelationEdge,
   type TaskRelationKind,
@@ -10,14 +9,15 @@ import {
   type TaskRelationsChangedPayload,
   type UnlinkTasksInput,
 } from '@awm/shared';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { taskRelations, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import type { Actor, ServiceContext } from './context.js';
-import { emitTaskChanged } from './task-events.js';
 import type { ProjectsService } from './projects.js';
+import { emitTaskChanged } from './task-events.js';
 import { projectRelations, relationRefs } from './task-queries.js';
 import type { TasksService } from './tasks.js';
 
@@ -36,7 +36,11 @@ const mirrorSide = (side: TaskRelationSide): TaskRelationSide =>
 
 /** `#A relates to #B` / `#A duplicates #B` / `#A is duplicated by #B` (error texts). */
 const describeSide = (a: string, side: TaskRelationSide, b: string): string =>
-  side === 'relates' ? `#${a} relates to #${b}` : side === 'duplicates' ? `#${a} duplicates #${b}` : `#${a} is duplicated by #${b}`;
+  side === 'relates'
+    ? `#${a} relates to #${b}`
+    : side === 'duplicates'
+      ? `#${a} duplicates #${b}`
+      : `#${a} is duplicated by #${b}`;
 
 /**
  * Non-blocking relations between two tasks of one project (CONTRACT "Task relations"): `relates` (symmetric) and
@@ -56,7 +60,11 @@ export function createRelationsService(
   /** The live task and the deduped live targets (404 unknown / deleted; 409 self / another project for `strict`). */
   const lookup = (taskId: string, targets: string[], strict: boolean): { task: TaskRow; others: TaskRow[] } => {
     const wanted = [...new Set(targets)];
-    const rows = db.select().from(tasks).where(inArray(tasks.id, [taskId, ...wanted])).all();
+    const rows = db
+      .select()
+      .from(tasks)
+      .where(inArray(tasks.id, [taskId, ...wanted]))
+      .all();
     const byId = new Map(rows.map((r) => [r.id, r]));
     const live = (id: string): TaskRow => {
       const row = byId.get(id);
@@ -144,7 +152,12 @@ export function createRelationsService(
     deps.activity.record({ ...base, taskId: task.id, type: 'task.relations_changed', payload: payload(own, false) });
     for (const c of changes) {
       const seen: RelationChange = { taskId: task.id, title: task.title, relation: mirrorSide(c.side) };
-      deps.activity.record({ ...base, taskId: c.other.id, type: 'task.relations_changed', payload: payload([seen], true) });
+      deps.activity.record({
+        ...base,
+        taskId: c.other.id,
+        type: 'task.relations_changed',
+        payload: payload([seen], true),
+      });
     }
     for (const id of ids) emitTaskChanged(ctx, task.projectId, id);
   };
@@ -172,7 +185,9 @@ export function createRelationsService(
           if (existing) {
             const side = sideFrom(existing, task.id);
             if (side === kind) continue;
-            throw new ConflictError(`#${task.id} and #${other.id} are already related (${describeSide(task.id, side, other.id)}); unlink_tasks first`);
+            throw new ConflictError(
+              `#${task.id} and #${other.id} are already related (${describeSide(task.id, side, other.id)}); unlink_tasks first`,
+            );
           }
           toAdd.push(other);
         }
@@ -190,12 +205,18 @@ export function createRelationsService(
             { id: task.id, n: liveCount(task.id) + toAdd.length },
             ...toAdd.map((o) => ({ id: o.id, n: liveCount(o.id) + 1 })),
           ].find((e) => e.n > MAX_RELATIONS_PER_TASK);
-          if (limited) throw new ConflictError(`Task #${limited.id} can have at most ${MAX_RELATIONS_PER_TASK} relations`);
+          if (limited)
+            throw new ConflictError(`Task #${limited.id} can have at most ${MAX_RELATIONS_PER_TASK} relations`);
           const ts = now();
           for (const other of toAdd) {
             db.insert(taskRelations).values({ taskId: task.id, relatedTaskId: other.id, kind, createdAt: ts }).run();
           }
-          recordChange(task, toAdd.map((other) => ({ other, side: kind })), 'added', actor);
+          recordChange(
+            task,
+            toAdd.map((other) => ({ other, side: kind })),
+            'added',
+            actor,
+          );
         }
         let closed = false;
         if (input.close === true && kind === 'duplicates' && task.status !== 'done') {
@@ -221,7 +242,9 @@ export function createRelationsService(
           const existing = pairRow(task.id, other.id);
           if (!existing) continue;
           db.delete(taskRelations)
-            .where(and(eq(taskRelations.taskId, existing.taskId), eq(taskRelations.relatedTaskId, existing.relatedTaskId)))
+            .where(
+              and(eq(taskRelations.taskId, existing.taskId), eq(taskRelations.relatedTaskId, existing.relatedTaskId)),
+            )
             .run();
           changes.push({ other, side: sideFrom(existing, task.id) });
         }

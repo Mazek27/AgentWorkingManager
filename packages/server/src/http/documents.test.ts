@@ -1,13 +1,13 @@
-import type { Hono } from 'hono';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  DOCUMENT_MAX_BYTES,
   type AttachDocumentResult,
+  DOCUMENT_MAX_BYTES,
   type DocumentMeta,
   type DocumentVersionMeta,
   type NoteEntriesPage,
   type TaskDetail,
 } from '@awm/shared';
+import type { Hono } from 'hono';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -63,7 +63,9 @@ const seed = () => {
 describe('contentDisposition', () => {
   it('sends an ASCII fallback and the RFC 5987 UTF-8 name', () => {
     expect(contentDisposition('spec.md')).toBe(`attachment; filename="spec.md"; filename*=UTF-8''spec.md`);
-    expect(contentDisposition("plan ł (v2)'.md")).toBe(`attachment; filename="plan _ (v2)'.md"; filename*=UTF-8''plan%20%C5%82%20%28v2%29%27.md`);
+    expect(contentDisposition("plan ł (v2)'.md")).toBe(
+      `attachment; filename="plan _ (v2)'.md"; filename*=UTF-8''plan%20%C5%82%20%28v2%29%27.md`,
+    );
   });
 });
 
@@ -71,7 +73,8 @@ describe('documents over REST', () => {
   it('POST attaches (201); the same content again is 200 unchanged; attributed to the header agent', async () => {
     const app = makeApp();
     const { agent, task } = seed();
-    const post = (body: unknown, agentId?: string) => app.request(`/api/tasks/${task.id}/documents`, json('POST', body, agentId));
+    const post = (body: unknown, agentId?: string) =>
+      app.request(`/api/tasks/${task.id}/documents`, json('POST', body, agentId));
     const res = await post({ name: 'spec.md', content: '# Spec' }, agent.id);
     expect(res.status).toBe(201);
     const meta = (await res.json()) as AttachDocumentResult;
@@ -106,7 +109,10 @@ describe('documents over REST', () => {
   it('413 when the body exceeds the configured AWM_MAX_BODY_BYTES (before validation)', async () => {
     const small = makeApp({ ...DEFAULT_LIMITS, maxBodyBytes: 1000 });
     const { task } = seed();
-    const res = await small.request(`/api/tasks/${task.id}/documents`, json('POST', { name: 'a.md', content: 'x'.repeat(2000) }));
+    const res = await small.request(
+      `/api/tasks/${task.id}/documents`,
+      json('POST', { name: 'a.md', content: 'x'.repeat(2000) }),
+    );
     expect(res.status).toBe(413);
     expect(services.documents.list(task.id)).toEqual([]);
   });
@@ -122,19 +128,26 @@ describe('documents over REST', () => {
     const all = (await (await app.request(`/api/tasks/${task.id}/documents`)).json()) as DocumentMeta[];
     expect(all.map((d) => d.name)).toEqual(['plan ł.md', 'step.md']);
     expect(all[0]).not.toHaveProperty('content');
-    const subOnly = (await (await app.request(`/api/tasks/${task.id}/documents?subtaskId=${sub.id}`)).json()) as DocumentMeta[];
+    const subOnly = (await (
+      await app.request(`/api/tasks/${task.id}/documents?subtaskId=${sub.id}`)
+    ).json()) as DocumentMeta[];
     expect(subOnly.map((d) => d.name)).toEqual(['step.md']);
     expect((await app.request('/api/tasks/nope/documents')).status).toBe(404);
 
     expect(await (await app.request(`/api/documents/${first.id}`)).json()).toMatchObject({ version: 2, content: 'v2' });
-    expect(await (await app.request(`/api/documents/${first.id}?version=1`)).json()).toMatchObject({ version: 1, content: 'v1' });
+    expect(await (await app.request(`/api/documents/${first.id}?version=1`)).json()).toMatchObject({
+      version: 1,
+      content: 'v1',
+    });
     expect((await app.request(`/api/documents/${first.id}?version=9`)).status).toBe(404);
     expect((await app.request(`/api/documents/${first.id}?version=0`)).status).toBe(400);
 
     const raw = await app.request(`/api/documents/${first.id}?raw=1`);
     expect(raw.status).toBe(200);
     expect(raw.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
-    expect(raw.headers.get('content-disposition')).toBe(`attachment; filename="plan _.md"; filename*=UTF-8''plan%20%C5%82.md`);
+    expect(raw.headers.get('content-disposition')).toBe(
+      `attachment; filename="plan _.md"; filename*=UTF-8''plan%20%C5%82.md`,
+    );
     expect(await raw.text()).toBe('v2');
 
     const versions = (await (await app.request(`/api/documents/${first.id}/versions`)).json()) as DocumentVersionMeta[];
@@ -160,7 +173,8 @@ describe('note entries over REST', () => {
     await app.request(`/api/tasks/${task.id}/notes`, json('POST', { text: 'sub', subtaskId: task.subtasks[0]!.id }));
     vi.useRealTimers();
 
-    const page = async (q = '') => (await (await app.request(`/api/tasks/${task.id}/note-entries${q}`)).json()) as NoteEntriesPage;
+    const page = async (q = '') =>
+      (await (await app.request(`/api/tasks/${task.id}/note-entries${q}`)).json()) as NoteEntriesPage;
     const all = await page();
     expect(all.total).toBe(4);
     expect(all.entries.map((e) => e.body)).toEqual(['sub', 'n2', 'n1', 'n0']);

@@ -24,23 +24,27 @@
 // Dependency-free Node >= 20 ESM.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { ApiError, agentHeaders, api, plainAgentId } from '../hooks/scripts/lib.mjs';
-import { UsageError, parseArgs } from './lib/cli.mjs';
+import { parseArgs, UsageError } from './lib/cli.mjs';
 import {
-  DEFAULT_LEASE_NAME,
-  DEFAULT_PARK_SEC,
-  LEASE_NAME_RE,
-  LEASE_POLL_MAX_SEC,
-  DEFAULT_TTL_SEC,
-  DEFAULT_WAIT_SEC,
-  MAX_PARK_SEC,
-  MAX_TTL_SEC,
-  MAX_WAIT_SEC,
-  TICKET_RE,
   clampLeaseTtl,
   cleanOwner,
+  DEFAULT_LEASE_NAME,
+  DEFAULT_PARK_SEC,
+  DEFAULT_TTL_SEC,
+  DEFAULT_WAIT_SEC,
   describeLeaseBusy,
   describeLeaseHolder,
   describeLeaseQueue,
@@ -49,12 +53,18 @@ import {
   formatLeaseToken,
   formatTicket,
   holderArgs,
+  LEASE_NAME_RE,
+  LEASE_POLL_MAX_SEC,
   lockPaths,
+  MAX_PARK_SEC,
+  MAX_TTL_SEC,
+  MAX_WAIT_SEC,
   mayTry,
   onlyParkedAhead,
   parseLeaseToken,
   parseOwner,
   parseTicket,
+  TICKET_RE,
   ticketName,
   ticketState,
 } from './lib/lock.mjs';
@@ -113,7 +123,9 @@ function readQueue(lock, { prune = false } = {}) {
   const dir = lockPaths(lock).queue;
   let names;
   try {
-    names = readdirSync(dir).filter((n) => TICKET_RE.test(n)).sort();
+    names = readdirSync(dir)
+      .filter((n) => TICKET_RE.test(n))
+      .sort();
   } catch {
     return [];
   }
@@ -154,7 +166,12 @@ function enqueue(lock, { token, owner, park }) {
   const mine = label ? readQueue(lock, { prune: true }).find((e) => e.state === 'parked' && e.owner === label) : null;
   const since = mine ? mine.since || new Date().toISOString() : new Date().toISOString();
   const path = mine ? mine.path : join(dir, ticketName(Date.now(), token));
-  const ticket = { path, name: basename(path), data: { pid: process.pid, owner: label, since, park, parked: false }, adopted: Boolean(mine) };
+  const ticket = {
+    path,
+    name: basename(path),
+    data: { pid: process.pid, owner: label, since, park, parked: false },
+    adopted: Boolean(mine),
+  };
   writeTicket(path, ticket.data);
   return ticket;
 }
@@ -204,7 +221,17 @@ async function acquire(args) {
         held = true;
         child.unref();
         leave();
-        return { held: true, mode: 'file', lock, token, pid: o.pid, owner: o.owner, since: o.since, ttl: ttlSec, release: `node "${process.argv[1]}" release --token ${token} --lock "${lock}"` };
+        return {
+          held: true,
+          mode: 'file',
+          lock,
+          token,
+          pid: o.pid,
+          owner: o.owner,
+          since: o.since,
+          ttl: ttlSec,
+          release: `node "${process.argv[1]}" release --token ${token} --lock "${lock}"`,
+        };
       }
       const now = Date.now();
       if (!child) {
@@ -212,7 +239,10 @@ async function acquire(args) {
         const free = onlyParkedAhead(queue, ticket.name) ? isFree(lock) : false;
         if (mayTry(queue, ticket.name, free)) {
           const left = Math.max(0, Math.ceil((start + waitSec * 1000 - now) / 1000));
-          child = spawn('flock', holderArgs({ lock, token, waitSec: left, ttlSec, owner, waiterPid: process.pid }), { detached: true, stdio: 'ignore' });
+          child = spawn('flock', holderArgs({ lock, token, waitSec: left, ttlSec, owner, waiterPid: process.pid }), {
+            detached: true,
+            stdio: 'ignore',
+          });
           child.on('exit', (code) => (exited = code ?? 1));
           child.on('error', () => (exited = 1));
         } else if (now >= start + waitSec * 1000) {
@@ -247,7 +277,8 @@ function notAcquired(lock, waitSec, name, parkSec) {
   const queue = readQueue(lock);
   const me = queue.find((e) => e.name === name);
   const place = me ? `queue position ${me.position} of ${queue.length}` : 'not queued';
-  const kept = parkSec > 0 ? `kept for ${parkSec}s: run acquire again with the same --owner to keep it` : 'run acquire again';
+  const kept =
+    parkSec > 0 ? `kept for ${parkSec}s: run acquire again with the same --owner to keep it` : 'run acquire again';
   return `not acquired within ${waitSec}s: held by ${describeOwner(readOwner(lock))}; ${place}, ${kept}`;
 }
 
@@ -255,7 +286,10 @@ async function release(args) {
   const lock = args.lock;
   if (!args.token) throw new UsageError('release needs --token');
   const o = readOwner(lock);
-  if (!o || o.token !== args.token) throw new NotHeld(`not held by token ${args.token} (already released, or the ttl ran out); now: ${isFree(lock) ? 'free' : `held by ${describeOwner(o)}`}`);
+  if (!o || o.token !== args.token)
+    throw new NotHeld(
+      `not held by token ${args.token} (already released, or the ttl ran out); now: ${isFree(lock) ? 'free' : `held by ${describeOwner(o)}`}`,
+    );
   writeFileSync(lockPaths(lock, args.token).release, `${new Date().toISOString()}\n`);
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline) {
@@ -270,7 +304,13 @@ function status(args) {
   const lock = args.lock;
   const free = isFree(lock);
   const o = free ? null : readOwner(lock);
-  const queue = readQueue(lock).map(({ position, owner, state, pid, since }) => ({ position, owner, state, pid, since }));
+  const queue = readQueue(lock).map(({ position, owner, state, pid, since }) => ({
+    position,
+    owner,
+    state,
+    pid,
+    since,
+  }));
   return { mode: 'file', lock, free, holder: o, exists: existsSync(lock), queue };
 }
 
@@ -281,7 +321,12 @@ class Fallback extends Error {}
 
 const retryMs = () => {
   const n = Number(process.env.AWM_LOCK_RETRY_MS);
-  return Number.isFinite(n) && n >= 0 && process.env.AWM_LOCK_RETRY_MS !== undefined && process.env.AWM_LOCK_RETRY_MS !== '' ? n : 20000;
+  return Number.isFinite(n) &&
+    n >= 0 &&
+    process.env.AWM_LOCK_RETRY_MS !== undefined &&
+    process.env.AWM_LOCK_RETRY_MS !== ''
+    ? n
+    : 20000;
 };
 
 /** Runs a REST call; network errors and 5xx are retried every 2 s for the retry window, then become a Fallback. */
@@ -293,7 +338,10 @@ async function call(fn) {
     } catch (err) {
       const transient = !(err instanceof ApiError) || err.status >= 500;
       if (!transient) throw err;
-      if (Date.now() + 2000 > until) throw new Fallback(err instanceof ApiError ? err.message : `AWM unreachable (${err && err.message ? err.message : err})`);
+      if (Date.now() + 2000 > until)
+        throw new Fallback(
+          err instanceof ApiError ? err.message : `AWM unreachable (${err && err.message ? err.message : err})`,
+        );
       await sleep(2000);
     }
   }
@@ -329,7 +377,8 @@ async function listLeases(projectId) {
   try {
     return (await call(() => api(leasesPath(projectId)))).leases || [];
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) throw new Fallback('this board has no project leases (HTTP 404)');
+    if (err instanceof ApiError && err.status === 404)
+      throw new Fallback('this board has no project leases (HTTP 404)');
     throw err;
   }
 }
@@ -368,7 +417,14 @@ async function leaseAcquire(args, agent) {
       if (args.task) body.taskId = args.task;
       const t0 = Date.now();
       queued = true;
-      const r = await call(() => api(leasePath(projectId, name, 'acquire'), { method: 'POST', headers, body, timeoutMs: (timeoutSec + 15) * 1000 }));
+      const r = await call(() =>
+        api(leasePath(projectId, name, 'acquire'), {
+          method: 'POST',
+          headers,
+          body,
+          timeoutMs: (timeoutSec + 15) * 1000,
+        }),
+      );
       last = r;
       if (r.acquired) {
         acquiredAt = r;
@@ -415,20 +471,49 @@ function agentForToken(args, tok) {
 }
 
 async function leaseRelease(args, tok) {
-  const r = await api(leasePath(tok.projectId, tok.name, 'release'), { method: 'POST', headers: leaseHeaders(agentForToken(args, tok)), timeoutMs: 15000 });
-  if (!r || !r.released) throw new NotHeld(`lease ${tok.name} not held by token ${args.token} (already released or expired); now: ${r && r.state && r.state.holder ? `held by ${describeLeaseHolder(r.state.holder)}` : 'free'}`);
-  return { released: true, mode: 'lease', name: tok.name, projectId: tok.projectId, agentId: tok.agentId, token: args.token };
+  const r = await api(leasePath(tok.projectId, tok.name, 'release'), {
+    method: 'POST',
+    headers: leaseHeaders(agentForToken(args, tok)),
+    timeoutMs: 15000,
+  });
+  if (!r || !r.released)
+    throw new NotHeld(
+      `lease ${tok.name} not held by token ${args.token} (already released or expired); now: ${r && r.state && r.state.holder ? `held by ${describeLeaseHolder(r.state.holder)}` : 'free'}`,
+    );
+  return {
+    released: true,
+    mode: 'lease',
+    name: tok.name,
+    projectId: tok.projectId,
+    agentId: tok.agentId,
+    token: args.token,
+  };
 }
 
 async function leaseRenew(args, tok) {
   const body = {};
   if (args.ttl !== undefined) body.ttlSeconds = clampLeaseTtl(intArg(args.ttl, 'ttl', undefined, 1, 100000));
   try {
-    const r = await api(leasePath(tok.projectId, tok.name, 'renew'), { method: 'POST', headers: leaseHeaders(agentForToken(args, tok)), body, timeoutMs: 15000 });
+    const r = await api(leasePath(tok.projectId, tok.name, 'renew'), {
+      method: 'POST',
+      headers: leaseHeaders(agentForToken(args, tok)),
+      body,
+      timeoutMs: 15000,
+    });
     const h = r.state.holder;
-    return { renewed: true, mode: 'lease', name: tok.name, projectId: tok.projectId, agentId: tok.agentId, token: args.token, ttl: h ? h.ttlSeconds : null, expiresAt: h ? h.expiresAt : null };
+    return {
+      renewed: true,
+      mode: 'lease',
+      name: tok.name,
+      projectId: tok.projectId,
+      agentId: tok.agentId,
+      token: args.token,
+      ttl: h ? h.ttlSeconds : null,
+      expiresAt: h ? h.expiresAt : null,
+    };
   } catch (err) {
-    if (err instanceof ApiError && err.status === 409) throw new NotHeld(`lease ${tok.name} not held by token ${args.token} (released or expired): ${err.message}`);
+    if (err instanceof ApiError && err.status === 409)
+      throw new NotHeld(`lease ${tok.name} not held by token ${args.token} (released or expired): ${err.message}`);
     throw err;
   }
 }
@@ -437,12 +522,20 @@ async function leaseStatus(args, agent) {
   const name = leaseName(args);
   const projectId = await projectOf(agent);
   const state = (await listLeases(projectId)).find((l) => l.name === name);
-  return { mode: 'lease', name, projectId, free: !(state && state.holder), holder: state ? state.holder : null, queue: state ? state.queue : [] };
+  return {
+    mode: 'lease',
+    name,
+    projectId,
+    free: !(state && state.holder),
+    holder: state ? state.holder : null,
+    queue: state ? state.queue : [],
+  };
 }
 
 function render(cmd, r) {
   if (r.mode === 'lease') {
-    if (cmd === 'acquire') return `held lease ${r.name} token=${r.token} ttl=${r.ttl}s expires=${r.expiresAt}\nrelease: ${r.release}`;
+    if (cmd === 'acquire')
+      return `held lease ${r.name} token=${r.token} ttl=${r.ttl}s expires=${r.expiresAt}\nrelease: ${r.release}`;
     if (cmd === 'renew') return `renewed lease ${r.name} token=${r.token} ttl=${r.ttl}s expires=${r.expiresAt}`;
     if (cmd === 'release') return `released lease ${r.name} (token ${r.token})`;
     const head = r.free ? `free lease ${r.name}` : `held lease ${r.name} by ${describeLeaseHolder(r.holder)}`;
@@ -457,9 +550,13 @@ function render(cmd, r) {
 const warn = (msg) => process.stderr.write(`awm-lock: ${msg}\n`);
 
 async function main(argv) {
-  const args = parseArgs(argv, { values: ['lock', 'owner', 'wait', 'ttl', 'park', 'token', 'agent', 'name', 'task'], booleans: ['json', 'local'] });
+  const args = parseArgs(argv, {
+    values: ['lock', 'owner', 'wait', 'ttl', 'park', 'token', 'agent', 'name', 'task'],
+    booleans: ['json', 'local'],
+  });
   const [cmd, ...rest] = args._;
-  if (!['acquire', 'release', 'renew', 'status'].includes(cmd) || rest.length) throw new UsageError(cmd ? `unknown command ${[cmd, ...rest].join(' ')}` : 'missing command');
+  if (!['acquire', 'release', 'renew', 'status'].includes(cmd) || rest.length)
+    throw new UsageError(cmd ? `unknown command ${[cmd, ...rest].join(' ')}` : 'missing command');
   args.lock = args.lock || DEFAULT_LOCK;
   if (args.name !== undefined) leaseName(args);
   let r;
@@ -473,7 +570,7 @@ async function main(argv) {
     }
   } else {
     const agent = agentRef(args);
-    let fileWhy = args.local ? 'forced by --local' : agent ? '' : 'no agent (--agent / AWM_AGENT_ID)';
+    const fileWhy = args.local ? 'forced by --local' : agent ? '' : 'no agent (--agent / AWM_AGENT_ID)';
     if (!fileWhy) {
       try {
         r = cmd === 'acquire' ? await leaseAcquire(args, agent) : await leaseStatus(args, agent);

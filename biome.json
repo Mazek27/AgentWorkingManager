@@ -24,6 +24,12 @@
     }
   },
   "css": { "parser": { "tailwindDirectives": true } },
+  "overrides": [
+    {
+      "includes": ["packages/web/src/components/board/BoardFilters/BoardFilters.tsx"],
+      "formatter": { "enabled": false }
+    }
+  ],
   "linter": { "enabled": true, "rules": { "recommended": true } },
   "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } }
 }

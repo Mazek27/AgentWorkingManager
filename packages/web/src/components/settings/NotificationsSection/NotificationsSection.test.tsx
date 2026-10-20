@@ -1,11 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { defaultNotificationSettings } from '@awm/shared';
 import type { AuthMe, MyNotificationSettings } from '@awm/shared';
+import { defaultNotificationSettings } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { NotificationsSection } from './NotificationsSection';
 
-const user = { id: 'u1', name: 'Ola', role: 'member', isBootstrap: false, createdAt: '', lastSeenAt: null, deactivatedAt: null };
+const user = {
+  id: 'u1',
+  name: 'Ola',
+  role: 'member',
+  isBootstrap: false,
+  createdAt: '',
+  lastSeenAt: null,
+  deactivatedAt: null,
+};
 const signedIn = { user, authRequired: true, canManageUsers: false } as unknown as AuthMe;
 const anonymous: AuthMe = { user: null, authRequired: false, canManageUsers: true, canInvite: false };
 const defaults = defaultNotificationSettings();
@@ -36,7 +44,9 @@ describe('NotificationsSection', () => {
   it('signed in: mute switch, the override grid and Remove override for an existing override', () => {
     const html = render(signedIn, settings(true));
     expect(html).toContain('Mute this project');
-    expect(/<button[^>]*role="switch"[^>]*aria-checked="true"[^>]*aria-labelledby="mute-project-label"/.test(html)).toBe(true);
+    expect(
+      /<button[^>]*role="switch"[^>]*aria-checked="true"[^>]*aria-labelledby="mute-project-label"/.test(html),
+    ).toBe(true);
     expect(html).toContain('Nothing from this project notifies you');
     expect(html).toContain('Project notification override');
     expect(html).toContain('data-kind="blocked" data-inherited="true"');
@@ -55,7 +65,8 @@ describe('NotificationsSection', () => {
   describe('Webhook column availability', () => {
     const webhookBtn = (html: string) => /<button[^>]*aria-label="[^"]* via Webhook"[^>]*>/.exec(html)?.[0] ?? '';
     // "done" has an override entry in settings(), so its row is editable
-    const doneWebhook = (html: string) => /<button[^>]*aria-label="Task done via Webhook"[^>]*>/.exec(html)?.[0] ?? webhookBtn(html);
+    const doneWebhook = (html: string) =>
+      /<button[^>]*aria-label="Task done via Webhook"[^>]*>/.exec(html)?.[0] ?? webhookBtn(html);
 
     it('is disabled without a personal webhook in this project', () => {
       const html = render(signedIn, { ...settings(false), personalWebhookProjectIds: ['p2'] });

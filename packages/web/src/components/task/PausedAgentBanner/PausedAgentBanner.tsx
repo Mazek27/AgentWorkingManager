@@ -1,5 +1,5 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useCancelStop, usePauseAgent } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Button } from '@/components/ui/Button';

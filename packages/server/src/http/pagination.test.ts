@@ -1,19 +1,19 @@
-import type { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type Activity,
+  type MilestonesPage,
   MilestonesPageSchema,
   TaskCardPageSchema,
   TaskCardSchema,
-  TaskGraphPageSchema,
-  TaskIndexSchema,
-  TaskPageSchema,
-  type Activity,
-  type MilestonesPage,
   type TaskDetail,
+  TaskGraphPageSchema,
   type TaskIndex,
+  TaskIndexSchema,
   type TaskPage,
+  TaskPageSchema,
   type TaskWithCounts,
 } from '@awm/shared';
+import type { Hono } from 'hono';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
@@ -56,7 +56,8 @@ async function getJson<T>(url: string): Promise<T> {
 
 const project = (name = 'demo') => services.projects.create({ name });
 
-const makeTasks = (projectId: string, titles: string[]) => titles.map((title) => services.tasks.create({ projectId, title }));
+const makeTasks = (projectId: string, titles: string[]) =>
+  titles.map((title) => services.tasks.create({ projectId, title }));
 
 /** Every page of `/tasks/page` (following nextCursor), validated against TaskPageSchema. */
 async function allPages(projectId: string, qs: string, limit: number) {
@@ -96,10 +97,15 @@ describe('GET /tasks/page sort=due and due filter', () => {
 describe('GET /tasks/page sort=field:<id> and the index fields', () => {
   it('pages by a field value (no value last), 400 on a bad field or a cursor of another field; index carries choice / boolean values', async () => {
     const p = project();
-    const sev = services.fields.create(p.id, { name: 'Sev', type: 'choice', options: [{ name: 'low' }, { name: 'high' }] });
+    const sev = services.fields.create(p.id, {
+      name: 'Sev',
+      type: 'choice',
+      options: [{ name: 'low' }, { name: 'high' }],
+    });
     const pts = services.fields.create(p.id, { name: 'Pts', type: 'number' });
     const area = services.fields.create(p.id, { name: 'Area', type: 'multi_choice', options: [{ name: 'api' }] });
-    const mk = (title: string, fields: Record<string, unknown>) => services.tasks.create({ projectId: p.id, title, fields });
+    const mk = (title: string, fields: Record<string, unknown>) =>
+      services.tasks.create({ projectId: p.id, title, fields });
     const a = mk('a', { sev: 'high', pts: 3 });
     mk('b', {});
     mk('c', { sev: 'low', pts: 1 });
@@ -146,7 +152,13 @@ describe('GET /api/projects/:id/tasks/page', () => {
     expect(exact[0]!.nextCursor).toBeNull();
     // Items carry the full list enrichment.
     const first = pages[0]!.items[0]!;
-    expect(first).toMatchObject({ subtaskCounts: { total: 0 }, blockedBy: [], isReady: true, orphaned: false, openQuestions: 0 });
+    expect(first).toMatchObject({
+      subtaskCounts: { total: 0 },
+      blockedBy: [],
+      isReady: true,
+      orphaned: false,
+      openQuestions: 0,
+    });
   });
 
   it('keeps /tasks order when createdAt ties (id breaks them) and after a reorder', async () => {
@@ -158,7 +170,8 @@ describe('GET /api/projects/:id/tasks/page', () => {
     services.tasks.move(ts[1]!.id, {});
     const expected = await listTitles(p.id);
     expect(expected).toEqual(['E', 'A', 'C', 'D', 'B']);
-    for (const limit of [1, 2, 4]) expect(titlesOf(await allPages(p.id, '', limit)), `limit ${limit}`).toEqual(expected);
+    for (const limit of [1, 2, 4])
+      expect(titlesOf(await allPages(p.id, '', limit)), `limit ${limit}`).toEqual(expected);
   });
 
   it('the cursor survives inserts, edits and deleting the cursor row itself', async () => {
@@ -190,7 +203,14 @@ describe('GET /api/projects/:id/tasks/page', () => {
     const done = services.tasks.create({ projectId: p.id, title: 'Old login', status: 'done' });
     services.tasks.update(done.id, { archived: true });
 
-    for (const qs of ['?q=login', '?status=blocked', `?agent=${agent.id}`, '?agent=none&q=log', '?q=login&includeArchived=true', '?status=done']) {
+    for (const qs of [
+      '?q=login',
+      '?status=blocked',
+      `?agent=${agent.id}`,
+      '?agent=none&q=log',
+      '?q=login&includeArchived=true',
+      '?status=done',
+    ]) {
       const pages = await allPages(p.id, qs, 1);
       expect(titlesOf(pages), qs).toEqual(await listTitles(p.id, qs));
       expect(pages[0]!.total, qs).toBe((await listTitles(p.id, qs)).length);
@@ -314,16 +334,49 @@ describe('GET /api/projects/:id/tasks/index', () => {
 
     const index: TaskIndex = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index`));
     expect(index.tasks.map((t) => t.title)).toEqual(['A', 'B', 'C']);
-    expect(index.tasks[0]).toEqual({ id: a.id, key: a.key, title: 'A', status: 'todo', archivedAt: null, priority: 'p2', assignedAgentId: agent.id, parentId: null, milestoneId: null, sprintId: null, labelIds: [], fields: {} });
+    expect(index.tasks[0]).toEqual({
+      id: a.id,
+      key: a.key,
+      title: 'A',
+      status: 'todo',
+      archivedAt: null,
+      priority: 'p2',
+      assignedAgentId: agent.id,
+      parentId: null,
+      milestoneId: null,
+      sprintId: null,
+      labelIds: [],
+      fields: {},
+    });
     expect(index.tasks[0]!.key).toMatch(/^[A-Z0-9]+-\d+$/);
     expect(index.tasks[1]).toMatchObject({ title: 'B', milestoneId: null, labelIds: [la.id, lz.id] });
     expect(index.tasks[2]).toMatchObject({ title: 'C', milestoneId: ms.id, sprintId: sp.id, labelIds: [] });
-    expect(index.counts).toEqual({ all: 3, todo: 1, in_progress: 0, in_review: 0, blocked: 1, done: 1, orphaned: 1, needsInput: 1, archived: 0 });
+    expect(index.counts).toEqual({
+      all: 3,
+      todo: 1,
+      in_progress: 0,
+      in_review: 0,
+      blocked: 1,
+      done: 1,
+      orphaned: 1,
+      needsInput: 1,
+      archived: 0,
+    });
 
     const withArchived = TaskIndexSchema.parse(await getJson(`/api/projects/${p.id}/tasks/index?includeArchived=true`));
     expect(withArchived.tasks.map((t) => t.title)).toEqual(['A', 'B', 'C', 'D']);
     expect(withArchived.tasks[3]!.archivedAt).toEqual(expect.any(String));
-    expect(withArchived.counts).toEqual({ all: 4, todo: 1, in_progress: 0, in_review: 0, blocked: 1, done: 2, orphaned: 1, needsInput: 1, archived: 1 });
+    expect(withArchived.counts).toEqual({
+      all: 4,
+      todo: 1,
+      in_progress: 0,
+      in_review: 0,
+      blocked: 1,
+      done: 2,
+      orphaned: 1,
+      needsInput: 1,
+      archived: 1,
+    });
 
     expect((await get('/api/projects/nope/tasks/index')).status).toBe(404);
     expect((await get(`/api/projects/${p.id}/tasks/index?includeArchived=bogus`)).status).toBe(400);
@@ -348,7 +401,9 @@ describe('activity cursors', () => {
     const seen: Activity[] = [];
     let before: string | undefined;
     for (;;) {
-      const page = await getJson<Activity[]>(`/api/projects/${p.id}/activity?limit=2${before ? `&before=${before}` : ''}`);
+      const page = await getJson<Activity[]>(
+        `/api/projects/${p.id}/activity?limit=2${before ? `&before=${before}` : ''}`,
+      );
       seen.push(...page);
       if (page.length < 2) break;
       before = page.at(-1)!.id;
@@ -401,7 +456,7 @@ describe('activity cursors', () => {
     expect((await getJson<TaskDetail>(`/api/tasks/${t.id}?activityLimit=`)).activity).toHaveLength(50);
     expect((await getJson<TaskDetail>(`/api/tasks/${t.id}?activityLimit=0`)).activity).toEqual([]);
     const two = (await getJson<TaskDetail>(`/api/tasks/${t.id}?activityLimit=2`)).activity;
-    expect(two).toEqual((await getJson<Activity[]>(`/api/tasks/${t.id}/activity?limit=2`)));
+    expect(two).toEqual(await getJson<Activity[]>(`/api/tasks/${t.id}/activity?limit=2`));
     for (const v of ['51', '-1', 'x']) expect((await get(`/api/tasks/${t.id}?activityLimit=${v}`)).status, v).toBe(400);
   });
 });
@@ -425,7 +480,14 @@ describe('GET /api/projects/:id/milestones/page', () => {
     expect(plain(last.items)).toEqual(all.slice(10));
     const mid = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page?limit=3&offset=1`));
     expect(mid.items.map((m) => m.name)).toEqual(all.slice(1, 4).map((m) => m.name));
-    expect(all.find((m) => m.id === beta.id)!.taskCounts).toEqual({ total: 2, todo: 0, in_progress: 0, in_review: 0, done: 1, blocked: 1 });
+    expect(all.find((m) => m.id === beta.id)!.taskCounts).toEqual({
+      total: 2,
+      todo: 0,
+      in_progress: 0,
+      in_review: 0,
+      done: 1,
+      blocked: 1,
+    });
     const past = MilestonesPageSchema.parse(await getJson(`/api/projects/${p.id}/milestones/page?offset=100`));
     expect(past).toEqual({ items: [], total: 12 });
 
@@ -467,13 +529,28 @@ describe('GET /api/projects/:id/milestones/page', () => {
 });
 
 describe('task list views (view=card | graph)', () => {
-  const GRAPH_KEYS = ['blockedBy', 'hasHandoff', 'id', 'key', 'milestoneId', 'openQuestions', 'orphaned', 'parentId', 'position', 'priority', 'projectId', 'status', 'title'];
+  const GRAPH_KEYS = [
+    'blockedBy',
+    'hasHandoff',
+    'id',
+    'key',
+    'milestoneId',
+    'openQuestions',
+    'orphaned',
+    'parentId',
+    'position',
+    'priority',
+    'projectId',
+    'status',
+    'title',
+  ];
   const AGENT_KEYS = ['id', 'lastSeenAt', 'name', 'staleAt'];
 
   function seed() {
     const p = project('views');
     const { agent } = services.agents.register({ name: 'alice', project: 'views' });
-    for (const t of ['A', 'B', 'C']) services.tasks.create({ projectId: p.id, title: t, description: `desc ${t}`, agentId: agent.id });
+    for (const t of ['A', 'B', 'C'])
+      services.tasks.create({ projectId: p.id, title: t, description: `desc ${t}`, agentId: agent.id });
     services.tasks.create({ projectId: p.id, title: 'D', description: 'desc D' });
     return p;
   }
@@ -497,7 +574,11 @@ describe('task list views (view=card | graph)', () => {
     page.items.forEach((t, i) => {
       const f = full.items[i]!;
       expect('description' in t).toBe(false);
-      expect(Object.keys(t).sort()).toEqual(Object.keys(f).filter((k) => k !== 'description').sort());
+      expect(Object.keys(t).sort()).toEqual(
+        Object.keys(f)
+          .filter((k) => k !== 'description')
+          .sort(),
+      );
       expect(t.subtaskModels).toEqual(f.subtaskModels);
       if (t.assignedAgent) expect(Object.keys(t.assignedAgent).sort()).toEqual(AGENT_KEYS);
       expect(TaskCardSchema.parse(t)).toEqual(t);
@@ -530,8 +611,18 @@ describe('task list views (view=card | graph)', () => {
 
     const full = await getJson<TaskWithCounts[]>(`/api/projects/${p.id}/tasks`);
     const pick = (t: TaskWithCounts) => ({
-      id: t.id, projectId: t.projectId, key: t.key, title: t.title, status: t.status, priority: t.priority, position: t.position,
-      blockedBy: t.blockedBy, milestoneId: t.milestoneId, parentId: t.parentId, openQuestions: t.openQuestions, orphaned: t.orphaned,
+      id: t.id,
+      projectId: t.projectId,
+      key: t.key,
+      title: t.title,
+      status: t.status,
+      priority: t.priority,
+      position: t.position,
+      blockedBy: t.blockedBy,
+      milestoneId: t.milestoneId,
+      parentId: t.parentId,
+      openQuestions: t.openQuestions,
+      orphaned: t.orphaned,
       hasHandoff: t.hasHandoff,
     });
     const graph = await getJson<unknown[]>(`/api/projects/${p.id}/tasks?view=graph`);
@@ -579,7 +670,9 @@ describe('task list views (view=card | graph)', () => {
     const first = await getJson<TaskPage>(`/api/projects/${p.id}/tasks/page?view=card&limit=2`);
     expect(first.items.map((t) => t.title)).toEqual(['A', 'B']);
     expect(first.nextCursor).toBeTruthy();
-    const next = await getJson<TaskPage>(`/api/projects/${p.id}/tasks/page?view=card&limit=2&cursor=${first.nextCursor}`);
+    const next = await getJson<TaskPage>(
+      `/api/projects/${p.id}/tasks/page?view=card&limit=2&cursor=${first.nextCursor}`,
+    );
     expect(next.items.map((t) => t.title)).toEqual(['C', 'D']);
     const plain = await getJson<TaskPage>(`/api/projects/${p.id}/tasks/page?limit=2&cursor=${first.nextCursor}`);
     expect(plain.items.map((t) => t.title)).toEqual(['C', 'D']);

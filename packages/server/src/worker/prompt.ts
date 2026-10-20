@@ -34,7 +34,10 @@ export function installedPluginDir(registryText: string | null): string | null {
 }
 
 /** The orchestrator body (frontmatter stripped) from `--plugin-dir`, else the installed plugin; null when not found. */
-export function loadOrchestratorBody(opts: Pick<WorkerOptions, 'pluginDir'>, deps: Pick<WorkerDeps, 'fs' | 'env' | 'homedir'>): string | null {
+export function loadOrchestratorBody(
+  opts: Pick<WorkerOptions, 'pluginDir'>,
+  deps: Pick<WorkerDeps, 'fs' | 'env' | 'homedir'>,
+): string | null {
   const dir = opts.pluginDir ?? installedPluginDir(deps.fs.readText(installedPluginsPath(deps.env, deps.homedir)));
   if (!dir) return null;
   const text = deps.fs.readText(path.join(dir, ORCHESTRATOR_FILE));
@@ -57,7 +60,12 @@ export function buildPrompt({ task, attempt, maxAttempts, previousError }: Promp
     `Attempt ${attempt} of ${maxAttempts} by an awm worker (headless).`,
   ];
   if (attempt > 1 && previousError) {
-    lines.push('', 'The previous attempt failed with:', previousError.trim().slice(0, 1500), 'Avoid repeating that failure.');
+    lines.push(
+      '',
+      'The previous attempt failed with:',
+      previousError.trim().slice(0, 1500),
+      'Avoid repeating that failure.',
+    );
   }
   lines.push('', 'Read the task with get_task, then work through its plan as the system prompt describes.');
   return lines.join('\n');
@@ -77,7 +85,9 @@ export interface SystemPromptInput {
 export function workerRules({ taskId, branch, worktree, base, pr }: Omit<SystemPromptInput, 'orchestrator'>): string {
   const finish =
     pr === 'none'
-      ? [`- Finish: run the related tests, commit, \`git push -u origin ${branch}\` (no pull request in this setup), then \`update_task\` status "in_review" with \`summary\` {changed, files, remaining} and \`dodConfirmed\`.`]
+      ? [
+          `- Finish: run the related tests, commit, \`git push -u origin ${branch}\` (no pull request in this setup), then \`update_task\` status "in_review" with \`summary\` {changed, files, remaining} and \`dodConfirmed\`.`,
+        ]
       : [
           `- Finish: run the related tests, commit, \`git push -u origin ${branch}\`, then \`gh pr create --base ${base}\` with \`[awm:${taskId}]\` in the title, then \`update_task\` status "in_review" with \`summary\` {changed, files, remaining} and \`dodConfirmed\`.`,
         ];

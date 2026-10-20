@@ -1,20 +1,20 @@
-import { Link } from 'react-router';
 import type { TaskRef } from '@awm/shared';
-import { useNarrow } from '@/hooks/useNarrow';
-import { useTick } from '@/hooks/useTick';
-import { cn } from '@/lib/utils';
-import { cardVariants } from '@/components/ui/Card';
-import { ProgressBar } from '@/components/ui/ProgressBar';
-import { EpicProgress } from '@/components/tasks/EpicProgress';
+import { Link } from 'react-router';
 import { AgentAvatar } from '@/components/common/AgentAvatar';
 import { DragHandle } from '@/components/common/DragHandle';
 import { StatusBadge } from '@/components/common/StatusBadge';
-import { TaskChips, type ChipTask } from '@/components/tasks/TaskChips';
 import { DeleteTaskButton } from '@/components/tasks/DeleteTaskButton';
+import { EpicProgress } from '@/components/tasks/EpicProgress';
+import { PriorityStripe } from '@/components/tasks/PriorityStripe';
+import { type ChipTask, TaskChips } from '@/components/tasks/TaskChips';
 import { TaskKey } from '@/components/tasks/TaskKey';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
+import { cardVariants } from '@/components/ui/Card';
+import { ProgressBar } from '@/components/ui/ProgressBar';
+import { useNarrow } from '@/hooks/useNarrow';
+import { useTick } from '@/hooks/useTick';
 import { taskHref } from '@/lib/nav/hrefs';
-import { PriorityStripe } from '@/components/tasks/PriorityStripe';
+import { cn } from '@/lib/utils';
 import { TaskCardFooter } from './TaskCardFooter';
 
 /** What a card needs: a task list item; description / notes are never shown (overview items omit them). */

@@ -1,12 +1,12 @@
-import { and, eq, sql } from 'drizzle-orm';
 import { effectiveGithubRepo, shaMatches } from '@awm/shared';
+import { and, eq, sql } from 'drizzle-orm';
 import { commitMeta } from '../db/schema.js';
-import { GitHubError, type GitHubClient } from '../github/client.js';
+import { type GitHubClient, GitHubError } from '../github/client.js';
 import type { RateLimitPause } from '../github/rate-limit.js';
+import { logger } from '../log.js';
 import type { ServiceContext } from './context.js';
 import { emitTaskChanged } from './task-events.js';
-import { commitMetaOf, upsertCommitMeta, type CommitMetaRow } from './task-queries.js';
-import { logger } from '../log.js';
+import { type CommitMetaRow, commitMetaOf, upsertCommitMeta } from './task-queries.js';
 
 // GitHub fallback for commit metadata (CONTRACT "Commit metadata"): a leader-only job (`refreshDue`) fills the rows
 // the plugin did not send. GitHub is called first, outside any transaction; the results are written in one `ctx.mutate`.
@@ -51,7 +51,12 @@ interface Fetched {
   row: CommitMetaRow;
 }
 
-export function createCommitMetaService(ctx: ServiceContext, client: GitHubClient, pause: RateLimitPause, config: CommitMetaConfig = {}) {
+export function createCommitMetaService(
+  ctx: ServiceContext,
+  client: GitHubClient,
+  pause: RateLimitPause,
+  config: CommitMetaConfig = {},
+) {
   const { db } = ctx;
   const clock = config.now ?? (() => Date.now());
   const log = config.log ?? ((message: string) => logger('github').info(message));
@@ -65,7 +70,13 @@ export function createCommitMetaService(ctx: ServiceContext, client: GitHubClien
 
   /** SHAs of live, non-archived, not-done tasks (and their live subtasks) of github.com projects that need a fetch. */
   function dueCandidates(nowMs: number): Candidate[] {
-    const rows = db.all<{ projectId: string; taskId: string; sha: string; githubRepo: string | null; repoUrl: string | null }>(sql`
+    const rows = db.all<{
+      projectId: string;
+      taskId: string;
+      sha: string;
+      githubRepo: string | null;
+      repoUrl: string | null;
+    }>(sql`
       SELECT t.project_id AS projectId, t.id AS taskId, j.value AS sha, p.github_repo AS githubRepo, p.repo_url AS repoUrl
       FROM tasks t JOIN projects p ON p.id = t.project_id,
         json_each(CASE WHEN json_valid(t.commits) THEN t.commits ELSE '[]' END) j
@@ -108,7 +119,11 @@ export function createCommitMetaService(ctx: ServiceContext, client: GitHubClien
       }
     }
     // never attempted first, then the oldest attempt
-    due.sort((a, b) => (a.fetchedAt === null ? -1 : 0) - (b.fetchedAt === null ? -1 : 0) || (a.fetchedAt ?? '').localeCompare(b.fetchedAt ?? ''));
+    due.sort(
+      (a, b) =>
+        (a.fetchedAt === null ? -1 : 0) - (b.fetchedAt === null ? -1 : 0) ||
+        (a.fetchedAt ?? '').localeCompare(b.fetchedAt ?? ''),
+    );
     return due.slice(0, COMMIT_META_BUDGET);
   }
 
@@ -126,7 +141,13 @@ export function createCommitMetaService(ctx: ServiceContext, client: GitHubClien
           // identical error again: the attempt time still moves, so the next retry is an hour away
           db.update(commitMeta)
             .set({ fetchedAt: at })
-            .where(and(eq(commitMeta.projectId, r.projectId), eq(commitMeta.sha, r.row.sha.toLowerCase()), eq(commitMeta.source, 'github')))
+            .where(
+              and(
+                eq(commitMeta.projectId, r.projectId),
+                eq(commitMeta.sha, r.row.sha.toLowerCase()),
+                eq(commitMeta.source, 'github'),
+              ),
+            )
             .run();
         }
       }
@@ -139,7 +160,10 @@ export function createCommitMetaService(ctx: ServiceContext, client: GitHubClien
      * One round (leader only, from the scheduler): fetches up to COMMIT_META_BUDGET missing commits one after another,
      * then writes them in one transaction. Without a token or while paused after a rate limit it does nothing.
      */
-    async refreshDue(now: Date = new Date(clock()), opts: { signal?: AbortSignal } = {}): Promise<CommitMetaPollResult> {
+    async refreshDue(
+      now: Date = new Date(clock()),
+      opts: { signal?: AbortSignal } = {},
+    ): Promise<CommitMetaPollResult> {
       const nowMs = now.getTime();
       const aborted = () => opts.signal?.aborted === true;
       if (pause.isPaused(nowMs)) return { fetched: 0, stopped: 'rate_limit' };
@@ -161,7 +185,13 @@ export function createCommitMetaService(ctx: ServiceContext, client: GitHubClien
           results.push({
             projectId: c.projectId,
             linked: c.sha,
-            row: { sha: g.sha, subject: g.subject, author: g.author, authorLogin: g.authorLogin, committedAt: g.committedAt },
+            row: {
+              sha: g.sha,
+              subject: g.subject,
+              author: g.author,
+              authorLogin: g.authorLogin,
+              committedAt: g.committedAt,
+            },
           });
         } catch (err) {
           if (aborted()) return { fetched: 0, stopped: 'aborted' };

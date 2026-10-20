@@ -27,7 +27,9 @@ export function runMigrations(sqlite: BetterSqlite3.Database, migrations: Migrat
           if (m.foreignKeysOff) {
             const broken = sqlite.pragma('foreign_key_check') as unknown[];
             if (broken.length > brokenBefore) {
-              throw new Error(`Migration ${m.id}: foreign_key_check found ${broken.length - brokenBefore} new violation(s)`);
+              throw new Error(
+                `Migration ${m.id}: foreign_key_check found ${broken.length - brokenBefore} new violation(s)`,
+              );
             }
           }
           insert.run(m.id, now());

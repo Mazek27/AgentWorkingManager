@@ -19,7 +19,10 @@ describe('agents/board-review.md', () => {
   });
 
   it('allows only the review, read, note, message and create tools, under both MCP prefixes; nothing that claims or updates', () => {
-    const tools = field('tools').split(',').map((t) => t.trim()).sort();
+    const tools = field('tools')
+      .split(',')
+      .map((t) => t.trim())
+      .sort();
     const names = ['get_board_review', 'get_task', 'list_tasks', 'add_note', 'post_message', 'create_task'];
     expect(tools).toEqual(names.flatMap((n) => [`mcp__plugin_awm_awm__${n}`, `mcp__awm__${n}`]).sort());
     for (const t of tools) expect(t).not.toMatch(/claim_task|update_task|update_subtask|register_agent|release_task/);

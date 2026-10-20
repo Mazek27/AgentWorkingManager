@@ -1,8 +1,8 @@
 import type { TaskRelationEdge } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
+import { layoutGraph } from '@/lib/tasks/graphLayout';
 import { graphTask } from '@/test/graphFixtures';
 import { renderStatic } from '@/test/renderStatic';
-import { layoutGraph } from '@/lib/tasks/graphLayout';
 import { DependencyGraph } from './DependencyGraph';
 
 const tasks = [
@@ -23,7 +23,9 @@ describe('DependencyGraph', () => {
     expect(html).toContain(
       `<div role="group" aria-label="Dependency graph" data-graph="" class="relative select-none" style="width:${layout.width}px;height:${layout.height}px">`,
     );
-    expect(html).toContain(`<svg aria-hidden="true" width="${layout.width}" height="${layout.height}" class="pointer-events-none absolute inset-0 block">`);
+    expect(html).toContain(
+      `<svg aria-hidden="true" width="${layout.width}" height="${layout.height}" class="pointer-events-none absolute inset-0 block">`,
+    );
     expect(html).toContain('<marker id="awm-graph-arrow"');
     expect(html).not.toContain('foreignObject');
     // The nodes are HTML boxes after the SVG, not inside it.
@@ -36,7 +38,11 @@ describe('DependencyGraph', () => {
     const { html } = render();
     for (const t of tasks) {
       // What the drag's drop lookup (`closest('[data-node-id]')`) and the refocus selector find: box > link, then handle.
-      expect(html).toMatch(new RegExp(`<div data-node-id="${t.id}"[^>]*class="absolute"[^>]*><a href="/projects/p1/tasks/${t.id}" aria-label="#${t.id} ${t.title} \\(To do\\)"`));
+      expect(html).toMatch(
+        new RegExp(
+          `<div data-node-id="${t.id}"[^>]*class="absolute"[^>]*><a href="/projects/p1/tasks/${t.id}" aria-label="#${t.id} ${t.title} \\(To do\\)"`,
+        ),
+      );
       expect(html).toMatch(new RegExp(`<span data-handle="${t.id}" role="button" tabindex="0"`));
     }
     expect([...html.matchAll(/data-edge="/g)]).toHaveLength(3);
@@ -45,8 +51,12 @@ describe('DependencyGraph', () => {
 
   it('draws edges 1.5px grey with small arrowheads; the critical chain is only marked, not thicker', () => {
     const { html } = render();
-    expect(html).toMatch(/<marker id="awm-graph-arrow" viewBox="0 0 6 9" refX="6" refY="4.5" markerWidth="6" markerHeight="9" markerUnits="userSpaceOnUse"[^>]*><path d="M0 0l6 4.5L0 9z" class="fill-dot-idle"/);
-    expect(html).toMatch(/data-edge="a-&gt;b" data-critical="true" d="[^"]*" stroke-width="1.5" marker-end="url\(#awm-graph-arrow\)" class="stroke-dot-idle"/);
+    expect(html).toMatch(
+      /<marker id="awm-graph-arrow" viewBox="0 0 6 9" refX="6" refY="4.5" markerWidth="6" markerHeight="9" markerUnits="userSpaceOnUse"[^>]*><path d="M0 0l6 4.5L0 9z" class="fill-dot-idle"/,
+    );
+    expect(html).toMatch(
+      /data-edge="a-&gt;b" data-critical="true" d="[^"]*" stroke-width="1.5" marker-end="url\(#awm-graph-arrow\)" class="stroke-dot-idle"/,
+    );
     expect(html).toMatch(/data-edge="a-&gt;d" d="[^"]*" stroke-width="1.5"/);
     expect(html).not.toContain('stroke-width="2.5"');
     const critical = [...html.matchAll(/data-node-id="(\w+)" data-critical="true"/g)].map((m) => m[1]);
@@ -54,10 +64,16 @@ describe('DependencyGraph', () => {
   });
 
   it('draws the blocked chain red with a red arrowhead', () => {
-    const blocked = [graphTask('x', { title: 'Stuck', status: 'blocked' }), graphTask('y', { blockedBy: ['x'] }), graphTask('z', { blockedBy: ['y'] })];
+    const blocked = [
+      graphTask('x', { title: 'Stuck', status: 'blocked' }),
+      graphTask('y', { blockedBy: ['x'] }),
+      graphTask('z', { blockedBy: ['y'] }),
+    ];
     const html = renderStatic(<DependencyGraph layout={layoutGraph(blocked, { showDone: false })} />);
     expect(html).toMatch(/<marker id="awm-graph-arrow-blocked"[^>]*><path d="M0 0l6 4.5L0 9z" class="fill-red"/);
-    expect(html).toMatch(/data-edge="x-&gt;y"[^>]*data-blocked="true"[^>]*marker-end="url\(#awm-graph-arrow-blocked\)" class="stroke-red"/);
+    expect(html).toMatch(
+      /data-edge="x-&gt;y"[^>]*data-blocked="true"[^>]*marker-end="url\(#awm-graph-arrow-blocked\)" class="stroke-red"/,
+    );
     expect(html).toMatch(/data-edge="y-&gt;z"[^>]*data-blocked="true"/);
     expect(render().html).not.toContain('data-blocked');
   });
@@ -77,7 +93,9 @@ describe('DependencyGraph', () => {
     const html = renderStatic(<DependencyGraph layout={layout} />);
     expect(html).toContain('aria-label="Dependency graph with relations"');
     expect(html).toMatch(/data-relation="c-&gt;d" data-kind="relates"[^>]*stroke-dasharray="4 3"/);
-    expect(html).toMatch(/data-relation="d-&gt;a" data-kind="duplicates"[^>]*stroke-dasharray="1 3" stroke-linecap="round" marker-end="url\(#awm-graph-arrow\)" class="stroke-muted"/);
+    expect(html).toMatch(
+      /data-relation="d-&gt;a" data-kind="duplicates"[^>]*stroke-dasharray="1 3" stroke-linecap="round" marker-end="url\(#awm-graph-arrow\)" class="stroke-muted"/,
+    );
     expect(html.indexOf('data-relation=')).toBeLessThan(html.indexOf('data-edge='));
     expect([...html.matchAll(/data-relation="c-&gt;d"[^>]*marker-end/g)]).toHaveLength(0);
   });

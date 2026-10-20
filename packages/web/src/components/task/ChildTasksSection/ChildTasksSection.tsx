@@ -1,5 +1,5 @@
-import type { TaskDetail } from '@/api/queries/taskDetail';
 import { useCreateTask } from '@/api/queries';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { TaskLink } from '@/components/task/PropertyCard/TaskLink';
 import { QuickAddForm } from '@/components/task/QuickAddForm';
 import { TaskSection } from '@/components/task/TaskSection';
@@ -10,7 +10,8 @@ import { Tip } from '@/components/ui/Tooltip';
 import { STATUS_STYLE, statusLabel } from '@/lib/tasks/status';
 
 /** `3 child tasks are still open.` (singular: `1 child task is still open.`). */
-export const openChildrenWarning = (open: number): string => `${open} child ${open === 1 ? 'task is' : 'tasks are'} still open.`;
+export const openChildrenWarning = (open: number): string =>
+  `${open} child ${open === 1 ? 'task is' : 'tasks are'} still open.`;
 
 /**
  * Child tasks of an epic (CONTRACT "Parent tasks (epics)"): progress, the child list (status dot / check + link), the
@@ -28,7 +29,11 @@ export function ChildTasksSection({ task, readOnly = false }: { task: TaskDetail
       headingId="child-tasks-heading"
       title="Child tasks"
       headerClassName="flex-nowrap gap-4"
-      actions={task.childCounts && task.childCounts.total > 0 ? <EpicProgress counts={task.childCounts} compact className="w-[200px]" /> : null}
+      actions={
+        task.childCounts && task.childCounts.total > 0 ? (
+          <EpicProgress counts={task.childCounts} compact className="w-[200px]" />
+        ) : null
+      }
     >
       {warn && (
         <p role="status" className="rounded-ctl bg-amber-chip px-3 py-2 text-sm text-amber-text">

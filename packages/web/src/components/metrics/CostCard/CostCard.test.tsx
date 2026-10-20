@@ -8,12 +8,50 @@ type Effort = ProjectMetrics['effort'];
 const effort = (cost: Effort['cost']): Effort => ({
   steps: [],
   agents: [
-    { agentId: 'a1', name: 'claude-code-1', count: 2, totalSeconds: 100, avgSeconds: 50, avgInputTokens: 1, avgOutputTokens: 1, costUsd: 1.5 },
-    { agentId: null, name: 'You (UI)', count: 1, totalSeconds: 10, avgSeconds: 10, avgInputTokens: null, avgOutputTokens: null, costUsd: null },
+    {
+      agentId: 'a1',
+      name: 'claude-code-1',
+      count: 2,
+      totalSeconds: 100,
+      avgSeconds: 50,
+      avgInputTokens: 1,
+      avgOutputTokens: 1,
+      costUsd: 1.5,
+    },
+    {
+      agentId: null,
+      name: 'You (UI)',
+      count: 1,
+      totalSeconds: 10,
+      avgSeconds: 10,
+      avgInputTokens: null,
+      avgOutputTokens: null,
+      costUsd: null,
+    },
   ],
   models: [
-    { model: 'claude-sonnet-5', count: 2, totalSeconds: 100, avgSeconds: 50, withTokens: 2, inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, costUsd: 0.0123 },
-    { model: null, count: 1, totalSeconds: 10, avgSeconds: 10, withTokens: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: null },
+    {
+      model: 'claude-sonnet-5',
+      count: 2,
+      totalSeconds: 100,
+      avgSeconds: 50,
+      withTokens: 2,
+      inputTokens: 1000,
+      outputTokens: 500,
+      cacheReadTokens: 0,
+      costUsd: 0.0123,
+    },
+    {
+      model: null,
+      count: 1,
+      totalSeconds: 10,
+      avgSeconds: 10,
+      withTokens: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      costUsd: null,
+    },
   ],
   cost,
 });
@@ -44,7 +82,9 @@ describe('CostCard', () => {
 
   it('is hidden without a cost block and shows an empty state without priced entries', () => {
     expect(renderStatic(<CostCard effort={effort(undefined)} projectId="p1" />)).toBe('');
-    const html = renderStatic(<CostCard effort={effort({ ...full, totalUsd: 0, pricedEntries: 0, tasks: [] })} projectId="p1" />);
+    const html = renderStatic(
+      <CostCard effort={effort({ ...full, totalUsd: 0, pricedEntries: 0, tasks: [] })} projectId="p1" />,
+    );
     expect(html).toContain('No priced token usage in this window');
     expect(html).not.toContain('Top tasks');
   });

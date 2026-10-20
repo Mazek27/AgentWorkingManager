@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Backoff, EmbedError, createEmbeddingsClient, embedConfigFromEnv } from './embeddings-client.js';
+import { Backoff, createEmbeddingsClient, EmbedError, embedConfigFromEnv } from './embeddings-client.js';
 
 const cfg = { url: 'http://x:1', model: 'm', timeoutMs: 50, batchSize: 2 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -7,12 +7,20 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 describe('embedConfigFromEnv', () => {
   it('defaults', () => {
     expect(embedConfigFromEnv({})).toEqual({
-      enabled: 'auto', url: 'http://llm:11434', model: 'bge-m3', timeoutMs: 30000, batchSize: 16,
+      enabled: 'auto',
+      url: 'http://llm:11434',
+      model: 'bge-m3',
+      timeoutMs: 30000,
+      batchSize: 16,
     });
   });
   it('parses overrides, empty model, trailing slash', () => {
     const c = embedConfigFromEnv({
-      AWM_EMBED: 'off', AWM_EMBED_URL: 'http://h:1/', AWM_EMBED_MODEL: '  ', AWM_EMBED_TIMEOUT_MS: '5', AWM_EMBED_BATCH: '3',
+      AWM_EMBED: 'off',
+      AWM_EMBED_URL: 'http://h:1/',
+      AWM_EMBED_MODEL: '  ',
+      AWM_EMBED_TIMEOUT_MS: '5',
+      AWM_EMBED_BATCH: '3',
     });
     expect(c).toEqual({ enabled: 'off', url: 'http://h:1', model: 'bge-m3', timeoutMs: 5, batchSize: 3 });
     expect(embedConfigFromEnv({ AWM_EMBED: 'true' }).enabled).toBe('on');
@@ -43,26 +51,48 @@ describe('embeddings client', () => {
       new Promise((_r, rej) => {
         init.signal!.addEventListener('abort', () => rej(init.signal!.reason));
       })) as unknown as typeof fetch;
-    const err = await createEmbeddingsClient(cfg, { fetch: f }).embed(['a']).catch((e) => e);
+    const err = await createEmbeddingsClient(cfg, { fetch: f })
+      .embed(['a'])
+      .catch((e) => e);
     expect(err).toBeInstanceOf(EmbedError);
     expect(err.retryable).toBe(true);
   });
 
   it('500 retryable, 400 not', async () => {
-    const mk = (s: number) => createEmbeddingsClient(cfg, { fetch: (async () => json({ error: 'boom' }, s)) as unknown as typeof fetch });
-    expect(await mk(500).embed(['a']).catch((e) => e)).toMatchObject({ retryable: true });
-    expect(await mk(400).embed(['a']).catch((e) => e)).toMatchObject({ retryable: false });
+    const mk = (s: number) =>
+      createEmbeddingsClient(cfg, { fetch: (async () => json({ error: 'boom' }, s)) as unknown as typeof fetch });
+    expect(
+      await mk(500)
+        .embed(['a'])
+        .catch((e) => e),
+    ).toMatchObject({ retryable: true });
+    expect(
+      await mk(400)
+        .embed(['a'])
+        .catch((e) => e),
+    ).toMatchObject({ retryable: false });
   });
 
   it('network error is retryable', async () => {
-    const f = (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch;
-    expect(await createEmbeddingsClient(cfg, { fetch: f }).embed(['a']).catch((e) => e)).toMatchObject({ retryable: true });
+    const f = (async () => {
+      throw new TypeError('fetch failed');
+    }) as unknown as typeof fetch;
+    expect(
+      await createEmbeddingsClient(cfg, { fetch: f })
+        .embed(['a'])
+        .catch((e) => e),
+    ).toMatchObject({ retryable: true });
   });
 
   it('model not found (404) is not retryable and does not fall back', async () => {
     const urls: string[] = [];
-    const f = (async (u: string) => { urls.push(u); return json({ error: 'model "m" not found, try pulling it first' }, 404); }) as unknown as typeof fetch;
-    const err = await createEmbeddingsClient(cfg, { fetch: f }).embed(['a']).catch((e) => e);
+    const f = (async (u: string) => {
+      urls.push(u);
+      return json({ error: 'model "m" not found, try pulling it first' }, 404);
+    }) as unknown as typeof fetch;
+    const err = await createEmbeddingsClient(cfg, { fetch: f })
+      .embed(['a'])
+      .catch((e) => e);
     expect(err).toMatchObject({ retryable: false });
     expect(err.message).toMatch(/not found/);
     expect(urls).toEqual(['http://x:1/api/embed']);
@@ -84,7 +114,13 @@ describe('embeddings client', () => {
   });
 
   it('dims mismatch and count mismatch throw', async () => {
-    const f1 = (async () => json({ embeddings: [[1, 2], [1, 2, 3]] })) as unknown as typeof fetch;
+    const f1 = (async () =>
+      json({
+        embeddings: [
+          [1, 2],
+          [1, 2, 3],
+        ],
+      })) as unknown as typeof fetch;
     await expect(createEmbeddingsClient(cfg, { fetch: f1 }).embed(['a', 'b'])).rejects.toBeInstanceOf(EmbedError);
     const f2 = (async () => json({ embeddings: [[1]] })) as unknown as typeof fetch;
     await expect(createEmbeddingsClient(cfg, { fetch: f2 }).embed(['a', 'b'])).rejects.toThrow(/count mismatch/);
@@ -96,9 +132,15 @@ describe('embeddings client', () => {
   });
 
   it('probe never throws', async () => {
-    const ok = createEmbeddingsClient(cfg, { fetch: (async () => json({ embeddings: [[1, 2, 3]] })) as unknown as typeof fetch });
+    const ok = createEmbeddingsClient(cfg, {
+      fetch: (async () => json({ embeddings: [[1, 2, 3]] })) as unknown as typeof fetch,
+    });
     expect(await ok.probe()).toEqual({ ok: true, dims: 3 });
-    const bad = createEmbeddingsClient(cfg, { fetch: (async () => { throw new Error('down'); }) as unknown as typeof fetch });
+    const bad = createEmbeddingsClient(cfg, {
+      fetch: (async () => {
+        throw new Error('down');
+      }) as unknown as typeof fetch,
+    });
     const r = await bad.probe();
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/down/);

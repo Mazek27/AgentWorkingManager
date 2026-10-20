@@ -1,11 +1,11 @@
+import type { Project } from '@awm/shared';
+import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Project } from '@awm/shared';
-import { DEFAULT_PROJECT_GATES } from '@awm/shared';
+import { activeSettingsSection, SETTINGS_SECTIONS } from '@/components/settings/SettingsNav';
 import type { ProjectOutletContext } from '@/components/shell/ProjectLayout';
-import { SETTINGS_SECTIONS, activeSettingsSection } from '@/components/settings/SettingsNav';
 import { SettingsPage } from './SettingsPage';
 
 const project: Project = {
@@ -58,7 +58,18 @@ describe('SettingsPage', () => {
     }
     expect(html).toContain('aria-label="Settings sections"');
     // Section headings per the mock
-    for (const title of ['General', 'Access', 'Editor', 'Definition of Done', 'Task templates', 'Recurring tasks', 'Webhooks', 'GitHub', 'Pull requests', 'Data']) {
+    for (const title of [
+      'General',
+      'Access',
+      'Editor',
+      'Definition of Done',
+      'Task templates',
+      'Recurring tasks',
+      'Webhooks',
+      'GitHub',
+      'Pull requests',
+      'Data',
+    ]) {
       expect(html).toContain(`>${title}</h2>`);
     }
   });

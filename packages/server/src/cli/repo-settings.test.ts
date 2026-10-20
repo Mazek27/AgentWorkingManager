@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_REPO_SETTINGS, REPO_SETTINGS_FILE, defaultRepoSettingsText, inspectRepoSettings, isDefaultRepoSettings } from './repo-settings.js';
+import {
+  DEFAULT_REPO_SETTINGS,
+  defaultRepoSettingsText,
+  inspectRepoSettings,
+  isDefaultRepoSettings,
+  REPO_SETTINGS_FILE,
+} from './repo-settings.js';
 
 describe('repo settings defaults', () => {
   it('has a stable text and file name', () => {
@@ -35,7 +41,10 @@ describe('repo settings defaults', () => {
 
 describe('inspectRepoSettings', () => {
   it('reports absent / valid / invalid', () => {
-    expect(inspectRepoSettings(null)).toEqual({ state: 'absent', message: 'no repo settings (awm init creates .claude/awm.json)' });
+    expect(inspectRepoSettings(null)).toEqual({
+      state: 'absent',
+      message: 'no repo settings (awm init creates .claude/awm.json)',
+    });
     expect(inspectRepoSettings('{"autoClaim":true}')).toEqual({ state: 'valid', message: 'repo settings present' });
     const bad = inspectRepoSettings('{nope');
     expect(bad.state).toBe('invalid');
@@ -64,6 +73,8 @@ describe('isDefaultRepoSettings', () => {
 
   it('ignores a leading BOM (an editor that saved the defaults with one did not customise them)', () => {
     expect(isDefaultRepoSettings(`﻿${defaultRepoSettingsText()}`)).toBe(true);
-    expect(isDefaultRepoSettings(`﻿${JSON.stringify({ ...DEFAULT_REPO_SETTINGS, autoClaim: true }, null, 2)}`)).toBe(false);
+    expect(isDefaultRepoSettings(`﻿${JSON.stringify({ ...DEFAULT_REPO_SETTINGS, autoClaim: true }, null, 2)}`)).toBe(
+      false,
+    );
   });
 });

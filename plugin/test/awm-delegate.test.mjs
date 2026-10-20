@@ -7,16 +7,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { isDelegateMarkerLine } from '../hooks/scripts/delegate-marker.mjs';
 import {
   AGENT_ROLES,
-  SUBTASK_MODELS,
   buildBrief,
   delegateMarker,
   normalizeRole,
   parseDelegateMarker,
   pickSubtask,
+  SUBTASK_MODELS,
 } from '../scripts/lib/delegate.mjs';
-import { isDelegateMarkerLine } from '../hooks/scripts/delegate-marker.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-delegate.mjs');
@@ -46,14 +46,26 @@ describe('delegation marker', () => {
   it('round-trips task, subtask and role', () => {
     const line = delegateMarker({ taskId: 'SaUAWyxYbtVH', subtaskId: 'gaNtspVbZ77E', role: 'Implementer' });
     expect(line).toBe('AWM-Delegate: task=SaUAWyxYbtVH subtask=gaNtspVbZ77E role=implementer');
-    expect(parseDelegateMarker(`${line}\n\nGoal: ...`)).toEqual({ taskId: 'SaUAWyxYbtVH', subtaskId: 'gaNtspVbZ77E', role: 'implementer' });
+    expect(parseDelegateMarker(`${line}\n\nGoal: ...`)).toEqual({
+      taskId: 'SaUAWyxYbtVH',
+      subtaskId: 'gaNtspVbZ77E',
+      role: 'implementer',
+    });
     expect(delegateMarker({ taskId: 't-1_x' })).toBe('AWM-Delegate: task=t-1_x');
     expect(parseDelegateMarker('AWM-Delegate: task=t-1_x')).toEqual({ taskId: 't-1_x', subtaskId: null, role: null });
   });
 
   it('finds the marker on any line (also bulleted or quoted), first one wins; ignores invalid values', () => {
-    expect(parseDelegateMarker('Intro\n- awm-delegate: role=reviewer task=abc.\n')).toEqual({ taskId: 'abc', subtaskId: null, role: 'reviewer' });
-    expect(parseDelegateMarker('AWM-Delegate: task=a1 role=boss subtask=x/y')).toEqual({ taskId: 'a1', subtaskId: null, role: null });
+    expect(parseDelegateMarker('Intro\n- awm-delegate: role=reviewer task=abc.\n')).toEqual({
+      taskId: 'abc',
+      subtaskId: null,
+      role: 'reviewer',
+    });
+    expect(parseDelegateMarker('AWM-Delegate: task=a1 role=boss subtask=x/y')).toEqual({
+      taskId: 'a1',
+      subtaskId: null,
+      role: null,
+    });
     expect(parseDelegateMarker('AWM-Delegate: task=a1\nAWM-Delegate: task=a2')).toMatchObject({ taskId: 'a1' });
     expect(parseDelegateMarker('AWM-Delegate: subtask=s1 role=planner')).toBeNull();
     expect(parseDelegateMarker('see AWM-Delegate: task=a1 in the middle of a line')).toBeNull();
@@ -74,7 +86,9 @@ describe('buildBrief', () => {
 
   it('implementer: only the marker and the scope line (the awm:implementer agent carries the rules)', () => {
     const own = buildBrief({ task, role: 'implementer', project: 'AgentWorkingManager' });
-    expect(own).toBe('AWM-Delegate: task=t1 role=implementer\n\nYou are the implementer for AWM task #t1 "Agent roles".');
+    expect(own).toBe(
+      'AWM-Delegate: task=t1 role=implementer\n\nYou are the implementer for AWM task #t1 "Agent roles".',
+    );
     const sub = buildBrief({ task, subtask: { id: 's2', title: 'Step' }, role: 'implementer' });
     expect(sub).toBe(
       'AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" of AWM task #t1 "Agent roles".',
@@ -88,9 +102,15 @@ describe('buildBrief', () => {
     expect(slim).toBe(
       'AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" (model haiku) of AWM task #t1 "Agent roles".',
     );
-    expect(buildBrief({ task, subtask, role: 'reviewer' })).toContain('step subtask #s2 "Step" (model haiku) of AWM task #t1');
-    expect(buildBrief({ task, subtask: { id: 's2', title: 'Step', model: null }, role: 'implementer' })).not.toContain('(model');
-    expect(buildBrief({ task, subtask: { id: 's2', title: 'Step', model: 'gpt' }, role: 'implementer' })).not.toContain('(model');
+    expect(buildBrief({ task, subtask, role: 'reviewer' })).toContain(
+      'step subtask #s2 "Step" (model haiku) of AWM task #t1',
+    );
+    expect(buildBrief({ task, subtask: { id: 's2', title: 'Step', model: null }, role: 'implementer' })).not.toContain(
+      '(model',
+    );
+    expect(buildBrief({ task, subtask: { id: 's2', title: 'Step', model: 'gpt' }, role: 'implementer' })).not.toContain(
+      '(model',
+    );
   });
 
   it('other roles keep the full header without --full', () => {
@@ -129,7 +149,11 @@ describe('buildBrief', () => {
   it('pickSubtask finds a subtask of the task or throws', () => {
     const detail = {
       id: 't1',
-      subtasks: [{ id: 's1', title: 'One', status: 'todo' }, { id: 's2', title: 'Two', model: 'opus' }, { id: 's3', title: 'Three', model: 'gpt' }],
+      subtasks: [
+        { id: 's1', title: 'One', status: 'todo' },
+        { id: 's2', title: 'Two', model: 'opus' },
+        { id: 's3', title: 'Three', model: 'gpt' },
+      ],
     };
     expect(pickSubtask(detail, undefined)).toBeNull();
     expect(pickSubtask(detail, 's1')).toEqual({ id: 's1', title: 'One', model: null });
@@ -242,7 +266,13 @@ describe('awm-delegate.mjs brief', () => {
   });
 
   it('usage errors (exit 1, nothing sent) and an unknown task / unreachable server (exit 2)', async () => {
-    for (const args of [[], ['nope', '--task', 't1', '--role', 'other'], ['brief', '--role', 'other'], ['brief', '--task', 't1'], ['brief', '--task', 't1', '--role', 'boss']]) {
+    for (const args of [
+      [],
+      ['nope', '--task', 't1', '--role', 'other'],
+      ['brief', '--role', 'other'],
+      ['brief', '--task', 't1'],
+      ['brief', '--task', 't1', '--role', 'boss'],
+    ]) {
       const r = await runDelegate(args);
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.stderr).toContain('usage: node awm-delegate.mjs brief');
@@ -263,7 +293,12 @@ describe('awm-delegate skill', () => {
   it('has the frontmatter, LF endings and the trigger phrases', () => {
     expect(text).toMatch(/^---\nname: awm-delegate\ndescription: This skill should be used when .+\n---\n/);
     expect(text).not.toContain('\r');
-    for (const phrase of ['awm delegate', 'delegate this to a subagent', 'hand this off to a subagent', 'spawn an implementer']) {
+    for (const phrase of [
+      'awm delegate',
+      'delegate this to a subagent',
+      'hand this off to a subagent',
+      'spawn an implementer',
+    ]) {
       expect(text).toContain(`"${phrase}"`);
     }
   });

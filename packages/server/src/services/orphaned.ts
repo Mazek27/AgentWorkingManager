@@ -1,5 +1,5 @@
-import { and, asc, count, eq, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { NOT_ORPHANABLE_STATUSES } from '@awm/shared';
+import { and, asc, count, eq, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { agents, tasks } from '../db/schema.js';
 
@@ -24,7 +24,9 @@ export function orphanedTasks(db: Db, projectId: string, limit: number): { total
     isNotNull(agents.staleAt),
   );
   return {
-    total: db.select({ n: count() }).from(tasks).innerJoin(agents, eq(agents.id, tasks.assignedAgentId)).where(stale).get()?.n ?? 0,
+    total:
+      db.select({ n: count() }).from(tasks).innerJoin(agents, eq(agents.id, tasks.assignedAgentId)).where(stale).get()
+        ?.n ?? 0,
     items: db
       .select({ taskId: tasks.id, title: tasks.title, agentName: agents.name, staleSince: agents.staleAt })
       .from(tasks)

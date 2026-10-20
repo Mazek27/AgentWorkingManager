@@ -29,7 +29,9 @@ export function archivableCount(counts: Pick<TaskCounts, 'done' | 'archived'>): 
 }
 
 /** Dependency / question titles by task id, from the task index (or any unfiltered list). */
-export function taskIndexOf(tasks: ReadonlyArray<Pick<TaskWithCounts, 'id' | 'title' | 'status'>>): Map<string, TaskRef> {
+export function taskIndexOf(
+  tasks: ReadonlyArray<Pick<TaskWithCounts, 'id' | 'title' | 'status'>>,
+): Map<string, TaskRef> {
   return new Map(tasks.map((t) => [t.id, { id: t.id, title: t.title, status: t.status }]));
 }
 
@@ -70,7 +72,20 @@ export function reorderHint(filters: Pick<UiFilters, 'archived' | 'sort'>, filte
 export function moreFiltersCount(
   filters: Pick<
     UiFilters,
-    'milestone' | 'sprint' | 'parent' | 'epic' | 'priority' | 'label' | 'role' | 'due' | 'from' | 'to' | 'fields' | 'orphaned' | 'needsInput' | 'archived'
+    | 'milestone'
+    | 'sprint'
+    | 'parent'
+    | 'epic'
+    | 'priority'
+    | 'label'
+    | 'role'
+    | 'due'
+    | 'from'
+    | 'to'
+    | 'fields'
+    | 'orphaned'
+    | 'needsInput'
+    | 'archived'
   >,
   trashOpen = false,
 ): number {

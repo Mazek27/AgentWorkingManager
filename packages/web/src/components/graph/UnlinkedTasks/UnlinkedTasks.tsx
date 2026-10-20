@@ -1,12 +1,12 @@
-import { memo, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
-import { Link } from 'react-router';
 import type { TaskGraphNode } from '@awm/shared';
+import { type KeyboardEvent, type MouseEvent, memo, type PointerEvent, useState } from 'react';
+import { Link } from 'react-router';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
-import { handleKeyLabel, handleTip, pickLabel } from '@/lib/tasks/graphLayout';
 import { taskHref } from '@/lib/nav/hrefs';
+import { handleKeyLabel, handleTip, pickLabel } from '@/lib/tasks/graphLayout';
 import { cn } from '@/lib/utils';
 
 /** Rows shown before "Show all". */
@@ -32,7 +32,14 @@ export interface UnlinkedTasksProps {
  * two such tasks, or to a graph node, can be drawn here too. The handle is a button for the keyboard path as well
  * (Enter picks the prerequisite, then Enter on a task picks the dependent; see `keyConnectStep`).
  */
-function UnlinkedTasksView({ tasks, dropTarget = null, onHandlePointerDown, pickFrom = null, pickFromKey = null, onPick }: UnlinkedTasksProps) {
+function UnlinkedTasksView({
+  tasks,
+  dropTarget = null,
+  onHandlePointerDown,
+  pickFrom = null,
+  pickFromKey = null,
+  onPick,
+}: UnlinkedTasksProps) {
   const [expanded, setExpanded] = useState(false);
   const capped = !expanded && tasks.length > UNLINKED_CAP;
   // A picked prerequisite stays rendered even beyond the cap, so the pick (and focus) is not lost.
@@ -64,12 +71,22 @@ function UnlinkedTasksView({ tasks, dropTarget = null, onHandlePointerDown, pick
       </div>
       <ul className="grid grid-cols-1 gap-x-7 sm:grid-cols-2">
         {shown.map((t) => (
-          <li key={t.id} data-node-id={t.id} className={cn('flex items-center gap-2 border-b border-divider py-1.5 last:border-b-0 sm:nth-last-2:odd:border-b-0', (dropTarget === t.id || pickFrom === t.id) && 'bg-accent-row ring-2 ring-accent ring-inset')}>
+          <li
+            key={t.id}
+            data-node-id={t.id}
+            className={cn(
+              'flex items-center gap-2 border-b border-divider py-1.5 last:border-b-0 sm:nth-last-2:odd:border-b-0',
+              (dropTarget === t.id || pickFrom === t.id) && 'bg-accent-row ring-2 ring-accent ring-inset',
+            )}
+          >
             <Link
               to={taskHref(t)}
               onClick={(e) => onRowClick(t.id, e)}
-              aria-label={pickFrom !== null && pickFrom !== t.id ? `${t.title}, ${pickLabel(pickFrom, pickFromKey)}` : undefined}
-              className="flex min-w-0 flex-1 items-center gap-2 text-[13px]">
+              aria-label={
+                pickFrom !== null && pickFrom !== t.id ? `${t.title}, ${pickLabel(pickFrom, pickFromKey)}` : undefined
+              }
+              className="flex min-w-0 flex-1 items-center gap-2 text-[13px]"
+            >
               <StatusBadge status={t.status} />
               <span className="min-w-0 truncate">{t.title}</span>
             </Link>

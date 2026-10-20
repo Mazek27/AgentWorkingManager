@@ -126,7 +126,9 @@ describe('control helpers', () => {
     expect(cachedControl(state, 'a1', now + 10_000)).toBeUndefined();
     expect(cachedControl(state, 'a2', now)).toBeUndefined();
     expect(controlLine(PAUSED)).toMatch(/^AWM: PAUSED by Karol \(wrong branch\)\./);
-    expect(controlLine({ ...PAUSED, stopRequested: true, stopReason: 'enough' })).toMatch(/^AWM: STOP requested \(enough\)/);
+    expect(controlLine({ ...PAUSED, stopRequested: true, stopReason: 'enough' })).toMatch(
+      /^AWM: STOP requested \(enough\)/,
+    );
     expect(controlDenyReason(PAUSED)).toContain('you were paused by Karol (wrong branch)');
     expect(isAwmTool('mcp__plugin_awm_awm__release_task')).toBe(true);
     expect(isAwmTool('mcp__awm__add_note')).toBe(true);
@@ -135,7 +137,13 @@ describe('control helpers', () => {
 });
 
 describe('pause-gate', () => {
-  const pre = (tool, extra = {}) => ({ session_id: 'pg', hook_event_name: 'PreToolUse', tool_name: tool, tool_input: {}, ...extra });
+  const pre = (tool, extra = {}) => ({
+    session_id: 'pg',
+    hook_event_name: 'PreToolUse',
+    tool_name: tool,
+    tool_input: {},
+    ...extra,
+  });
 
   it('denies non-AWM tools of a paused agent and lets AWM tools through; checks the board at most every 5 s', async () => {
     writeState('pg', { agentId: 'a1' });
@@ -197,7 +205,9 @@ describe('pause-gate', () => {
     expect((await runHook('pause-gate.mjs', pre('Edit', { agent_id: 'x3' }))).stdout).toBe('');
     writeState('pg', { agentId: 'a1' });
     routes['GET /api/agents/sub1'] = () => [200, agent({ id: 'sub1', pausedAt: T })];
-    expect((await runHook('pause-gate.mjs', pre('Edit', { agent_id: 'x3' }))).json.hookSpecificOutput.permissionDecision).toBe('deny');
+    expect(
+      (await runHook('pause-gate.mjs', pre('Edit', { agent_id: 'x3' }))).json.hookSpecificOutput.permissionDecision,
+    ).toBe('deny');
     expect(requests.some((r) => r.url === '/api/agents/a1')).toBe(false);
   });
 });
@@ -205,9 +215,16 @@ describe('pause-gate', () => {
 describe('pause / stop in the other hooks', () => {
   it('prompt-context puts the PAUSED line first from the heartbeat answer', async () => {
     writeState('pc', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-pc' });
-    routes['POST /api/agents/a1/heartbeat'] = () => [200, heartbeatBody({ paused: true, pausedAt: T, pausedBy: 'Karol' })];
+    routes['POST /api/agents/a1/heartbeat'] = () => [
+      200,
+      heartbeatBody({ paused: true, pausedAt: T, pausedBy: 'Karol' }),
+    ];
     routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 0, latest: null }];
-    const res = await runHook('prompt-context.mjs', { session_id: 'pc', hook_event_name: 'UserPromptSubmit', prompt: 'go' });
+    const res = await runHook('prompt-context.mjs', {
+      session_id: 'pc',
+      hook_event_name: 'UserPromptSubmit',
+      prompt: 'go',
+    });
     expect(res.json.hookSpecificOutput.additionalContext).toMatch(/^AWM: PAUSED by Karol\. Do not start/);
     expect(readState('pc').agentControls.a1.control).toMatchObject({ paused: true });
   });
@@ -243,19 +260,33 @@ describe('pause / stop in the other hooks', () => {
   it('stop-reminder never blocks a paused agent', async () => {
     writeState('sr', { agentId: 'a1', taskId: 't1' });
     routes['POST /api/agents/a1/heartbeat'] = () => [200, heartbeatBody({ paused: true, pausedAt: T })];
-    const res = await runHook('stop-reminder.mjs', { session_id: 'sr', hook_event_name: 'Stop', stop_hook_active: false });
+    const res = await runHook('stop-reminder.mjs', {
+      session_id: 'sr',
+      hook_event_name: 'Stop',
+      stop_hook_active: false,
+    });
     expect(res.stdout).toBe('');
     expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/agents/a1/heartbeat']);
   });
 
   it('stop-reminder releases the open tasks with a note and acknowledges a stop request', async () => {
     writeState('st', { agentId: 'a1', projectId: 'p1', taskId: 't1', taskTitle: 'Build' });
-    routes['POST /api/agents/a1/heartbeat'] = () => [200, heartbeatBody({ stopRequested: true, stopRequestedAt: T, stopReason: 'enough' })];
-    routes['GET /api/projects/p1/tasks?agent=a1&status=todo,in_progress,blocked'] = () => [200, [{ id: 't1' }, { id: 't2' }]];
+    routes['POST /api/agents/a1/heartbeat'] = () => [
+      200,
+      heartbeatBody({ stopRequested: true, stopRequestedAt: T, stopReason: 'enough' }),
+    ];
+    routes['GET /api/projects/p1/tasks?agent=a1&status=todo,in_progress,blocked'] = () => [
+      200,
+      [{ id: 't1' }, { id: 't2' }],
+    ];
     routes['POST /api/tasks/t1/release'] = () => [200, { taskId: 't1', status: 'todo' }];
     routes['POST /api/tasks/t2/release'] = () => [409, { error: 'Task is not assigned to you' }];
     routes['POST /api/agents/a1/stop-ack'] = () => [204, undefined];
-    const res = await runHook('stop-reminder.mjs', { session_id: 'st', hook_event_name: 'Stop', stop_hook_active: false });
+    const res = await runHook('stop-reminder.mjs', {
+      session_id: 'st',
+      hook_event_name: 'Stop',
+      stop_hook_active: false,
+    });
     expect(res.stdout).toBe('');
     const release = requests.find((r) => r.url === '/api/tasks/t1/release');
     expect(release.headers['x-awm-agent-id']).toBe('a1');

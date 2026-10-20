@@ -7,7 +7,7 @@ import { ErrorCode, McpError, type ReadResourceResult } from '@modelcontextproto
 import { NotFoundError } from '../errors.js';
 import type { Services } from '../services/index.js';
 import { type RequestUser, runAsUser } from '../services/request-user.js';
-import { MCP_TASK_ACTIVITY_LIMIT, listItem, taskResult } from './results.js';
+import { listItem, MCP_TASK_ACTIVITY_LIMIT, taskResult } from './results.js';
 
 export const PROJECT_TASKS_URI = 'awm://project/{projectId}/tasks';
 export const TASK_URI = 'awm://task/{taskId}';
@@ -107,7 +107,11 @@ export function registerResources(server: McpServer, services: Services, user: R
         readOrFail(uri, () => {
           access.assertResource('task', taskId);
           const detail = tasks.mustGet(taskId);
-          return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
+          return taskResult(
+            detail,
+            projects.mustGet(detail.projectId).definitionOfDone,
+            fields.liveOf(detail.projectId),
+          );
         }),
       );
     },

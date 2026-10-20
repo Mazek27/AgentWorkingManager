@@ -23,7 +23,9 @@ const props = (query: EntityListSectionProps<Item>['query']): EntityListSectionP
 
 describe('EntityListSection', () => {
   it('section card with the New button and intro; the dialog is closed', () => {
-    const html = renderToStaticMarkup(<EntityListSection {...props({ isPending: false, error: null, data: [{ id: 'm1', name: 'v1' }] })} />);
+    const html = renderToStaticMarkup(
+      <EntityListSection {...props({ isPending: false, error: null, data: [{ id: 'm1', name: 'v1' }] })} />,
+    );
     expect(html).toContain('aria-labelledby="h-milestones"');
     expect(html).toContain('>New milestone</button>');
     expect(html).toContain('Groups of tasks.');
@@ -32,30 +34,42 @@ describe('EntityListSection', () => {
   });
 
   it('loading, error and empty states', () => {
-    expect(renderToStaticMarkup(<EntityListSection {...props({ isPending: true, error: null })} />)).toContain('Loading...');
-    const err = renderToStaticMarkup(<EntityListSection {...props({ isPending: false, error: new Error('Boom') })} loadErrorTitle="Could not load" />);
-    expect(err).toContain('<p role="alert" class="text-sm text-red-text">Could not load: Boom</p>');
-    expect(renderToStaticMarkup(<EntityListSection {...props({ isPending: false, error: null, data: [] })} />)).toContain(
-      '<p class="text-sm text-muted">No milestones yet.</p>',
+    expect(renderToStaticMarkup(<EntityListSection {...props({ isPending: true, error: null })} />)).toContain(
+      'Loading...',
     );
+    const err = renderToStaticMarkup(
+      <EntityListSection {...props({ isPending: false, error: new Error('Boom') })} loadErrorTitle="Could not load" />,
+    );
+    expect(err).toContain('<p role="alert" class="text-sm text-red-text">Could not load: Boom</p>');
+    expect(
+      renderToStaticMarkup(<EntityListSection {...props({ isPending: false, error: null, data: [] })} />),
+    ).toContain('<p class="text-sm text-muted">No milestones yet.</p>');
   });
 
   it('padding none pads the loading / error / empty states', () => {
-    const html = renderToStaticMarkup(<EntityListSection {...props({ isPending: false, error: null, data: [] })} padding="none" />);
+    const html = renderToStaticMarkup(
+      <EntityListSection {...props({ isPending: false, error: null, data: [] })} padding="none" />,
+    );
     expect(html).toContain('px-5 pb-5');
     expect(html).toContain('No milestones yet.');
   });
 
   it('padding none keeps the list and the footer in one block (no gap above the footer)', () => {
     const html = renderToStaticMarkup(
-      <EntityListSection {...props({ isPending: false, error: null, data: [{ id: 'm1', name: 'v1' }] })} padding="none" footer={<nav>pager</nav>} />,
+      <EntityListSection
+        {...props({ isPending: false, error: null, data: [{ id: 'm1', name: 'v1' }] })}
+        padding="none"
+        footer={<nav>pager</nav>}
+      />,
     );
     expect(html).toContain('<div><ul><li>v1</li></ul><nav>pager</nav></div>');
   });
 
   it('primary New button variant', () => {
-    expect(renderToStaticMarkup(<EntityListSection {...props({ isPending: false, error: null, data: [] })} newVariant="primary" />)).toContain(
-      'bg-primary-btn',
-    );
+    expect(
+      renderToStaticMarkup(
+        <EntityListSection {...props({ isPending: false, error: null, data: [] })} newVariant="primary" />,
+      ),
+    ).toContain('bg-primary-btn');
   });
 });

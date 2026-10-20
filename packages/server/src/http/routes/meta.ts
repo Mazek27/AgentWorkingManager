@@ -1,10 +1,17 @@
 import { statSync } from 'node:fs';
+import {
+  type AgentAuthMode,
+  AWM_PROTOCOL_VERSION,
+  type BackupStatus,
+  type EmbeddingsHealth,
+  type HealthDetails,
+  type Meta,
+} from '@awm/shared';
 import { Hono } from 'hono';
-import { AWM_PROTOCOL_VERSION, type AgentAuthMode, type BackupStatus, type EmbeddingsHealth, type HealthDetails, type Meta } from '@awm/shared';
 import type { ErrorCapture } from '../../error-capture.js';
-import { canManageUsers } from '../auth.js';
 import type { ServerLifecycle } from '../../lifecycle.js';
 import { serverVersion } from '../../util.js';
+import { canManageUsers } from '../auth.js';
 
 export interface MetaFeatures {
   ws: boolean;
@@ -44,7 +51,9 @@ export function metaRoutes(features?: MetaFeatures, embeddings?: () => Embedding
   return app;
 }
 
-const publicEmbeddingsBody = (embeddings?: () => EmbeddingsHealth): { embeddings?: { enabled: boolean; ready: boolean } } => {
+const publicEmbeddingsBody = (
+  embeddings?: () => EmbeddingsHealth,
+): { embeddings?: { enabled: boolean; ready: boolean } } => {
   const full = embeddingsBody(embeddings).embeddings;
   return full ? { embeddings: { enabled: full.enabled, ready: full.ready } } : {};
 };
@@ -65,7 +74,8 @@ export function healthRoutes(
   const app = new Hono();
   app.get('/', (c) => {
     c.header('Cache-Control', 'no-store');
-    if (c.req.query('ready') === '1' && lifecycle?.isDraining()) return c.json({ status: 'draining' as const, ...metaBody(features) }, 503);
+    if (c.req.query('ready') === '1' && lifecycle?.isDraining())
+      return c.json({ status: 'draining' as const, ...metaBody(features) }, 503);
     return c.json({ status: 'ok' as const, ...metaBody(features), ...publicEmbeddingsBody(embeddings) });
   });
   return app;
@@ -114,7 +124,11 @@ export function healthDetailsRoutes(d: HealthDetailsDeps) {
     c.header('Cache-Control', 'no-store');
     if (!canManageUsers()) return c.json({ error: 'Forbidden: only an admin can read the health details' }, 403);
     const none = { pending: 0, failed: 0 };
-    const errors = soft(() => d.errors.snapshot(), { total: 0, bySource: { http: 0, unhandledRejection: 0, uncaughtException: 0 }, recent: [] });
+    const errors = soft(() => d.errors.snapshot(), {
+      total: 0,
+      bySource: { http: 0, unhandledRejection: 0, uncaughtException: 0 },
+      recent: [],
+    });
     const body: HealthDetails = {
       status: soft(() => d.lifecycle?.isDraining(), false) ? 'draining' : 'ok',
       serverVersion: soft(serverVersion, 'unknown'),

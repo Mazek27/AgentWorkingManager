@@ -4,7 +4,9 @@ import { ProgressBar } from './ProgressBar';
 
 describe('ProgressBar', () => {
   it('stacks every subtask status (blocked included) and keeps the done / total label', () => {
-    const html = renderToStaticMarkup(<ProgressBar counts={{ total: 6, todo: 2, in_progress: 1, blocked: 1, done: 2 }} />);
+    const html = renderToStaticMarkup(
+      <ProgressBar counts={{ total: 6, todo: 2, in_progress: 1, blocked: 1, done: 2 }} />,
+    );
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('aria-valuenow="2"');
     expect(html).toContain('aria-valuemax="6"');

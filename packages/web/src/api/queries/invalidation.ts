@@ -1,5 +1,5 @@
-import type { QueryClient } from '@tanstack/react-query';
 import type { Question } from '@awm/shared';
+import type { QueryClient } from '@tanstack/react-query';
 import { invalidateForEvent } from '@/api/invalidate';
 
 // Invalidation helpers shared by the mutation modules (live events also invalidate; double invalidation is fine).

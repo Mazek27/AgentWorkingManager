@@ -1,42 +1,69 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, notLike, sql } from 'drizzle-orm';
 import {
   canonicalTimeZone,
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
-  effortCostUsd,
-  priceForModel,
-  SCHEDULE_AUTO_DISABLE_AFTER,
-  STATUSES,
-  daysBetween,
-  notifyPath,
-  resolveChangelogRange,
-  utcDay,
   type DigestNotice,
-  type ProjectDigest,
   type DigestRecipient,
+  daysBetween,
+  effortCostUsd,
+  notifyPath,
+  type ProjectDigest,
   type ProjectDigestSettings,
+  priceForModel,
+  resolveChangelogRange,
+  SCHEDULE_AUTO_DISABLE_AFTER,
   type SendDigestInput,
   type SetProjectDigestInput,
+  STATUSES,
+  utcDay,
   type WebhookDelivery,
 } from '@awm/shared';
-import { activity, agents, noteEntries, projectDigestNotices, projectDigests, questions, subtasks, tasks, users, webhooks } from '../db/schema.js';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  notLike,
+  sql,
+} from 'drizzle-orm';
+import {
+  activity,
+  agents,
+  noteEntries,
+  projectDigestNotices,
+  projectDigests,
+  questions,
+  subtasks,
+  tasks,
+  users,
+  webhooks,
+} from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { now as isoNow } from '../util.js';
 import type { DigestDeliveryData } from '../webhooks/envelope.js';
 import type { ActivityService } from './activity.js';
 import type { ChangelogService } from './changelog.js';
-import type { MailService } from './mail.js';
-import type { NotificationRouter, Recipient } from './notifications.js';
 import { noteSummary, truncateSummary } from './changelog.js';
 import type { Actor, ServiceContext } from './context.js';
 import { latestRunUpTo, nextCronRunIso } from './cron-due.js';
-import { scheduleRetryDelayMs } from './schedules.js';
 import { renderDigestMarkdown } from './digest-markdown.js';
+import type { MailService } from './mail.js';
+import { getModelPrices } from './model-prices.js';
+import type { NotificationRouter, Recipient } from './notifications.js';
+import { orphanedTasks } from './orphaned.js';
 import type { ProjectsService } from './projects.js';
 import type { ReviewService } from './review.js';
-import { orphanedTasks } from './orphaned.js';
+import { scheduleRetryDelayMs } from './schedules.js';
 import { daysLeftUtc, type SprintsService } from './sprints.js';
-import { getModelPrices } from './model-prices.js';
 import { parseSummary } from './task-queries.js';
 import type { WebhooksService } from './webhooks.js';
 
@@ -70,7 +97,9 @@ const errorText = (error: unknown): string => {
 const { listMax, textMax } = DIGEST_LIMITS;
 /** Exclusive upper bound of the window: a date-only `until` is the start of the next UTC day, else the instant. */
 const exclusiveUntil = (until: string): string =>
-  /^\d{4}-\d{2}-\d{2}$/.test(until) ? new Date(Date.parse(`${until}T00:00:00.000Z`) + DAY_MS).toISOString() : new Date(until).toISOString();
+  /^\d{4}-\d{2}-\d{2}$/.test(until)
+    ? new Date(Date.parse(`${until}T00:00:00.000Z`) + DAY_MS).toISOString()
+    : new Date(until).toISOString();
 const clip = (text: string | null | undefined): string | null => {
   const t = text?.replace(/\s+/g, ' ').trim();
   return t ? truncateSummary(t, textMax) : null;
@@ -119,7 +148,8 @@ export function createDigestService(
   const clock = config.clock ?? (() => new Date());
   const mailEnabled = config.mailEnabled ?? (() => false);
 
-  const live = (projectId: string) => and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), isNull(tasks.archivedAt));
+  const live = (projectId: string) =>
+    and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), isNull(tasks.archivedAt));
 
   /**
    * The report for the half-open window `[since, until)` (date-only bounds are whole UTC days: a date-only `until`
@@ -127,7 +157,11 @@ export function createDigestService(
    * never share an instant. Window sections (closed, opened, agents) come from the activity-based history; blocked, questions,
    * orphaned and overdue are the board's state at `nowMs`.
    */
-  function build(projectId: string, q: { since?: string; until?: string } = {}, nowMs: number = clock().getTime()): ProjectDigest {
+  function build(
+    projectId: string,
+    q: { since?: string; until?: string } = {},
+    nowMs: number = clock().getTime(),
+  ): ProjectDigest {
     const project = deps.projects.mustGet(projectId);
     const range = resolveChangelogRange(q.since, undefined);
     const until = q.until ? exclusiveUntil(q.until) : new Date(nowMs).toISOString();
@@ -152,7 +186,12 @@ export function createDigestService(
         })),
       };
 
-      const createdIn = and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt), gte(tasks.createdAt, since), lt(tasks.createdAt, until));
+      const createdIn = and(
+        eq(tasks.projectId, projectId),
+        isNull(tasks.deletedAt),
+        gte(tasks.createdAt, since),
+        lt(tasks.createdAt, until),
+      );
       const opened = {
         total: db.select({ n: count() }).from(tasks).where(createdIn).get()?.n ?? 0,
         items: db
@@ -165,7 +204,12 @@ export function createDigestService(
       };
 
       const statusCounts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as ProjectDigest['statusCounts'];
-      for (const r of db.select({ status: tasks.status, n: count() }).from(tasks).where(live(projectId)).groupBy(tasks.status).all()) {
+      for (const r of db
+        .select({ status: tasks.status, n: count() })
+        .from(tasks)
+        .where(live(projectId))
+        .groupBy(tasks.status)
+        .all()) {
         statusCounts[r.status] = r.n;
       }
 
@@ -213,18 +257,34 @@ export function createDigestService(
   }
 
   /** Active sprint now and the sprints completed in `[since, until)` (CONTRACT "Project digest"). */
-  function sprintSections(projectId: string, since: string, until: string, nowMs: number): Pick<ProjectDigest, 'activeSprint' | 'completedSprints'> {
+  function sprintSections(
+    projectId: string,
+    since: string,
+    until: string,
+    nowMs: number,
+  ): Pick<ProjectDigest, 'activeSprint' | 'completedSprints'> {
     const all = deps.sprints.list(projectId);
     const active = all.find((s) => s.state === 'active');
     // `list` orders completed sprints newest first.
-    const done = all.filter((s) => s.state === 'completed' && s.completedAt && s.completedAt >= since && s.completedAt < until && s.completedStats);
+    const done = all.filter(
+      (s) =>
+        s.state === 'completed' && s.completedAt && s.completedAt >= since && s.completedAt < until && s.completedStats,
+    );
     return {
       activeSprint: active
-        ? { name: active.name, startDate: active.startDate, endDate: active.endDate, daysLeft: daysLeftUtc(active.endDate, nowMs), stats: active.stats }
+        ? {
+            name: active.name,
+            startDate: active.startDate,
+            endDate: active.endDate,
+            daysLeft: daysLeftUtc(active.endDate, nowMs),
+            stats: active.stats,
+          }
         : null,
       completedSprints: {
         total: done.length,
-        items: done.slice(0, listMax).map((s) => ({ name: s.name, completedAt: s.completedAt!, stats: s.completedStats! })),
+        items: done
+          .slice(0, listMax)
+          .map((s) => ({ name: s.name, completedAt: s.completedAt!, stats: s.completedStats! })),
       },
     };
   }
@@ -232,10 +292,20 @@ export function createDigestService(
   function blockedSection(projectId: string): ProjectDigest['blocked'] {
     const blockedTasks = and(live(projectId), eq(tasks.status, 'blocked'));
     // A step of a finished task (done, or in review: the agent submitted it) is not blocking anyone.
-    const blockedSteps = and(live(projectId), isNull(subtasks.deletedAt), eq(subtasks.status, 'blocked'), notInArray(tasks.status, ['done', 'in_review']));
+    const blockedSteps = and(
+      live(projectId),
+      isNull(subtasks.deletedAt),
+      eq(subtasks.status, 'blocked'),
+      notInArray(tasks.status, ['done', 'in_review']),
+    );
     const total =
       (db.select({ n: count() }).from(tasks).where(blockedTasks).get()?.n ?? 0) +
-      (db.select({ n: count() }).from(subtasks).innerJoin(tasks, eq(tasks.id, subtasks.taskId)).where(blockedSteps).get()?.n ?? 0);
+      (db
+        .select({ n: count() })
+        .from(subtasks)
+        .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
+        .where(blockedSteps)
+        .get()?.n ?? 0);
     // At most listMax of each kind are read; blocked tasks come first, then steps.
     const picked = [
       ...db
@@ -246,9 +316,23 @@ export function createDigestService(
         .orderBy(desc(tasks.updatedAt), asc(tasks.id))
         .limit(listMax)
         .all()
-        .map((t) => ({ taskId: t.id, subtaskId: null as string | null, title: t.title, taskTitle: t.title, agentName: t.agentName, notes: t.notes })),
+        .map((t) => ({
+          taskId: t.id,
+          subtaskId: null as string | null,
+          title: t.title,
+          taskTitle: t.title,
+          agentName: t.agentName,
+          notes: t.notes,
+        })),
       ...db
-        .select({ id: subtasks.id, taskId: tasks.id, title: subtasks.title, notes: subtasks.notes, taskTitle: tasks.title, agentName: agents.name })
+        .select({
+          id: subtasks.id,
+          taskId: tasks.id,
+          title: subtasks.title,
+          notes: subtasks.notes,
+          taskTitle: tasks.title,
+          agentName: agents.name,
+        })
         .from(subtasks)
         .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
         .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
@@ -256,7 +340,14 @@ export function createDigestService(
         .orderBy(desc(subtasks.updatedAt), asc(subtasks.id))
         .limit(listMax)
         .all()
-        .map((s) => ({ taskId: s.taskId, subtaskId: s.id as string | null, title: s.title, taskTitle: s.taskTitle, agentName: s.agentName, notes: s.notes })),
+        .map((s) => ({
+          taskId: s.taskId,
+          subtaskId: s.id as string | null,
+          title: s.title,
+          taskTitle: s.taskTitle,
+          agentName: s.agentName,
+          notes: s.notes,
+        })),
     ].slice(0, listMax);
     return {
       total,
@@ -265,7 +356,11 @@ export function createDigestService(
         const newest = db
           .select({ body: noteEntries.body })
           .from(noteEntries)
-          .where(i.subtaskId ? eq(noteEntries.subtaskId, i.subtaskId) : and(eq(noteEntries.taskId, i.taskId), isNull(noteEntries.subtaskId)))
+          .where(
+            i.subtaskId
+              ? eq(noteEntries.subtaskId, i.subtaskId)
+              : and(eq(noteEntries.taskId, i.taskId), isNull(noteEntries.subtaskId)),
+          )
           .orderBy(desc(noteEntries.createdAt), desc(sql`${noteEntries}.rowid`))
           .limit(1)
           .get();
@@ -277,7 +372,9 @@ export function createDigestService(
   function questionsSection(projectId: string): ProjectDigest['questions'] {
     const open = and(eq(questions.projectId, projectId), eq(questions.status, 'open'), isNull(tasks.deletedAt));
     return {
-      total: db.select({ n: count() }).from(questions).innerJoin(tasks, eq(tasks.id, questions.taskId)).where(open).get()?.n ?? 0,
+      total:
+        db.select({ n: count() }).from(questions).innerJoin(tasks, eq(tasks.id, questions.taskId)).where(open).get()
+          ?.n ?? 0,
       items: db
         .select({
           questionId: questions.id,
@@ -350,7 +447,12 @@ export function createDigestService(
     };
   }
 
-  function agentsSection(projectId: string, since: string, until: string, closed: Array<{ completedBy: string | null }>): ProjectDigest['agents'] {
+  function agentsSection(
+    projectId: string,
+    since: string,
+    until: string,
+    closed: Array<{ completedBy: string | null }>,
+  ): ProjectDigest['agents'] {
     const inWindow = and(
       eq(activity.projectId, projectId),
       isNotNull(activity.agentId),
@@ -393,9 +495,14 @@ export function createDigestService(
             .from(agents)
             .where(and(eq(agents.projectId, projectId), inArray(agents.name, idle)))
             .all()
-            .map((a) => ({ agentId: a.agentId, name: a.name, changes: 0, tasksClosed: closedBy.get(a.name) ?? 0, commits: 0 }));
-    const all = [...active, ...credited]
-      .sort((a, b) => b.changes - a.changes || a.name.localeCompare(b.name));
+            .map((a) => ({
+              agentId: a.agentId,
+              name: a.name,
+              changes: 0,
+              tasksClosed: closedBy.get(a.name) ?? 0,
+              commits: 0,
+            }));
+    const all = [...active, ...credited].sort((a, b) => b.changes - a.changes || a.name.localeCompare(b.name));
     return { total: all.length, items: all.slice(0, listMax) };
   }
 
@@ -415,13 +522,25 @@ export function createDigestService(
         : db
             .select({ id: users.id })
             .from(users)
-            .where(and(inArray(users.id, mailed.map((r) => r.userId)), isNotNull(users.email), ne(users.email, ''), isNull(users.deactivatedAt)))
+            .where(
+              and(
+                inArray(
+                  users.id,
+                  mailed.map((r) => r.userId),
+                ),
+                isNotNull(users.email),
+                ne(users.email, ''),
+                isNull(users.deactivatedAt),
+              ),
+            )
             .all()
             .map((u) => u.id),
     );
     const recipients: DigestRecipient[] = [
       { kind: 'webhook', id: row.webhookId, name: webhookName },
-      ...mailed.filter((r) => reachable.has(r.userId)).map((r): DigestRecipient => ({ kind: 'user', id: r.userId, name: r.userName })),
+      ...mailed
+        .filter((r) => reachable.has(r.userId))
+        .map((r): DigestRecipient => ({ kind: 'user', id: r.userId, name: r.userName })),
     ];
     return { ...row, webhookName, recipients };
   }
@@ -453,7 +572,8 @@ export function createDigestService(
   function dismissNotice(projectId: string): void {
     ctx.mutate(() => {
       deps.projects.mustGet(projectId);
-      if (db.delete(projectDigestNotices).where(eq(projectDigestNotices.projectId, projectId)).run().changes > 0) emitProject(projectId);
+      if (db.delete(projectDigestNotices).where(eq(projectDigestNotices.projectId, projectId)).run().changes > 0)
+        emitProject(projectId);
     });
   }
 
@@ -471,7 +591,8 @@ export function createDigestService(
       const timezone = canonicalTimeZone(input.timezone ?? cur?.timezone ?? DEFAULT_SCHEDULE_TIMEZONE);
       const at = clock();
       const stuck = cur !== null && (cur.consecutiveFailures > 0 || cur.nextRunAt === null);
-      if (cur && !stuck && cur.cron === input.cron && cur.timezone === timezone && cur.webhookId === input.webhookId) return toSettings(cur);
+      if (cur && !stuck && cur.cron === input.cron && cur.timezone === timezone && cur.webhookId === input.webhookId)
+        return toSettings(cur);
       const ts = isoNow();
       const nextRunAt = nextCronRunIso(input.cron, at, timezone);
       const row = db
@@ -489,11 +610,25 @@ export function createDigestService(
         .onConflictDoUpdate({
           target: projectDigests.projectId,
           // Saving also restarts the failure streak (re-enables an auto-disabled digest).
-          set: { cron: input.cron, timezone, webhookId: input.webhookId, nextRunAt, consecutiveFailures: 0, lastError: null, lastFailedAt: null, updatedAt: ts },
+          set: {
+            cron: input.cron,
+            timezone,
+            webhookId: input.webhookId,
+            nextRunAt,
+            consecutiveFailures: 0,
+            lastError: null,
+            lastFailedAt: null,
+            updatedAt: ts,
+          },
         })
         .returning()
         .get();
-      deps.activity.record({ projectId, agentId: actor?.agentId, type: 'project.updated', payload: { changed: ['digest'] } });
+      deps.activity.record({
+        projectId,
+        agentId: actor?.agentId,
+        type: 'project.updated',
+        payload: { changed: ['digest'] },
+      });
       emitProject(projectId);
       return toSettings(row);
     });
@@ -504,7 +639,12 @@ export function createDigestService(
     ctx.mutate(() => {
       deps.projects.mustGet(projectId);
       if (db.delete(projectDigests).where(eq(projectDigests.projectId, projectId)).run().changes === 0) return;
-      deps.activity.record({ projectId, agentId: actor?.agentId, type: 'project.updated', payload: { changed: ['digest'] } });
+      deps.activity.record({
+        projectId,
+        agentId: actor?.agentId,
+        type: 'project.updated',
+        payload: { changed: ['digest'] },
+      });
       emitProject(projectId);
     });
   }
@@ -548,15 +688,24 @@ export function createDigestService(
    * report is also mailed to the users who opted in (`projectDigest` on `email`; only with SMTP on). Does not touch
    * the schedule.
    */
-  function sendNow(projectId: string, input: Pick<SendDigestInput, 'webhookId' | 'since' | 'until' | 'email'> = {}): WebhookDelivery {
+  function sendNow(
+    projectId: string,
+    input: Pick<SendDigestInput, 'webhookId' | 'since' | 'until' | 'email'> = {},
+  ): WebhookDelivery {
     return ctx.mutate(() => {
       deps.projects.mustGet(projectId);
       const webhookId = input.webhookId ?? getRow(projectId)?.webhookId;
-      if (!webhookId) throw new ConflictError('No digest webhook configured; pass webhookId or set the digest schedule first');
+      if (!webhookId)
+        throw new ConflictError('No digest webhook configured; pass webhookId or set the digest schedule first');
       mustOwnWebhook(projectId, webhookId);
       const digest = build(projectId, input);
       const delivery = deps.webhooks.enqueueDigest(webhookId, digestDeliveryData(digest));
-      if (input.email !== false) enqueueMails(mailRecipients(projectId).map((r) => r.userId), projectId, digest);
+      if (input.email !== false)
+        enqueueMails(
+          mailRecipients(projectId).map((r) => r.userId),
+          projectId,
+          digest,
+        );
       return delivery;
     });
   }
@@ -583,7 +732,13 @@ export function createDigestService(
           })
           .where(eq(projectDigests.projectId, projectId))
           .run();
-        if (disabled) deps.activity.record({ projectId, agentId: null, type: 'digest.disabled', payload: { failures, error: lastError } });
+        if (disabled)
+          deps.activity.record({
+            projectId,
+            agentId: null,
+            type: 'digest.disabled',
+            payload: { failures, error: lastError },
+          });
         emitProject(projectId);
         return { failures, disabled };
       });
@@ -605,7 +760,9 @@ export function createDigestService(
     const atMs = at.getTime();
     /** A failing digest waits for its backoff (same delays as recurring schedules). */
     const backingOff = (r: Pick<DigestRow, 'consecutiveFailures' | 'lastFailedAt'>) =>
-      r.consecutiveFailures > 0 && r.lastFailedAt !== null && Date.parse(r.lastFailedAt) + scheduleRetryDelayMs(r.consecutiveFailures) > atMs;
+      r.consecutiveFailures > 0 &&
+      r.lastFailedAt !== null &&
+      Date.parse(r.lastFailedAt) + scheduleRetryDelayMs(r.consecutiveFailures) > atMs;
     const due = db
       .select({
         projectId: projectDigests.projectId,
@@ -625,11 +782,18 @@ export function createDigestService(
           const cur = getRow(projectId);
           if (!cur || cur.nextRunAt === null || cur.nextRunAt > iso || backingOff(cur)) return;
           const date = latestRunUpTo(cur, at);
-          const hook = db.select({ enabled: webhooks.enabled }).from(webhooks).where(eq(webhooks.id, cur.webhookId)).get();
+          const hook = db
+            .select({ enabled: webhooks.enabled })
+            .from(webhooks)
+            .where(eq(webhooks.id, cur.webhookId))
+            .get();
           if (!hook) throw new NotFoundError('Webhook', cur.webhookId);
           const mailTo = mailRecipients(projectId).map((r) => r.userId);
           if (hook.enabled || mailTo.length > 0) {
-            const since = cur.lastRunAt < date.toISOString() ? cur.lastRunAt : new Date(date.getTime() - DIGEST_LIMITS.defaultDays * DAY_MS).toISOString();
+            const since =
+              cur.lastRunAt < date.toISOString()
+                ? cur.lastRunAt
+                : new Date(date.getTime() - DIGEST_LIMITS.defaultDays * DAY_MS).toISOString();
             // One build for both deliveries.
             const digest = build(projectId, { since, until: date.toISOString() }, at.getTime());
             if (hook.enabled) {
@@ -643,7 +807,14 @@ export function createDigestService(
             result.skipped.push({ projectId, reason: 'webhook disabled' });
           }
           db.update(projectDigests)
-            .set({ lastRunAt: date.toISOString(), nextRunAt: nextCronRunIso(cur.cron, at, cur.timezone), consecutiveFailures: 0, lastError: null, lastFailedAt: null, updatedAt: isoNow() })
+            .set({
+              lastRunAt: date.toISOString(),
+              nextRunAt: nextCronRunIso(cur.cron, at, cur.timezone),
+              consecutiveFailures: 0,
+              lastError: null,
+              lastFailedAt: null,
+              updatedAt: isoNow(),
+            })
             .where(eq(projectDigests.projectId, projectId))
             .run();
           emitProject(projectId);

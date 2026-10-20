@@ -1,5 +1,5 @@
-import { and, count, desc, eq, gt, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { AGENT_LIVE_WINDOW_MS, type AgentRef, type Message } from '@awm/shared';
+import { and, count, desc, eq, gt, isNull, ne, or, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { agents, messageCursors, messages } from '../db/schema.js';
 
@@ -52,7 +52,8 @@ export function unreadCountFor(db: Db, agent: AgentKey): number {
 /** Newest unread message of the agent, or null. */
 export function latestUnreadFor(db: Db, agent: AgentKey): Message | null {
   return (
-    db.select(messageColumns).from(messages).where(unreadOf(db, agent)).orderBy(desc(messages.seq)).limit(1).get() ?? null
+    db.select(messageColumns).from(messages).where(unreadOf(db, agent)).orderBy(desc(messages.seq)).limit(1).get() ??
+    null
   );
 }
 

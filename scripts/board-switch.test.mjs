@@ -1,13 +1,14 @@
 // Tests for scripts/board-switch.mjs. Run: node --test scripts/board-switch.test.mjs
 // board-switch.mjs runs as a child process against a fake `docker` first on PATH; no real docker needed.
-import { test, before, after } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname, resolve, delimiter } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -79,16 +80,33 @@ after(() => {
 function run(args, env = {}) {
   rmSync(logFile, { force: true });
   rmSync(fakeIn, { force: true });
-  const e = { ...process.env, PATH: `${join(tmp, 'bin')}${delimiter}${process.env.PATH}`, FAKE_LOG: logFile, FAKE_OUT: fakeOut, FAKE_IN: fakeIn, AWM_PORT: healthPort, ...env };
+  const e = {
+    ...process.env,
+    PATH: `${join(tmp, 'bin')}${delimiter}${process.env.PATH}`,
+    FAKE_LOG: logFile,
+    FAKE_OUT: fakeOut,
+    FAKE_IN: fakeIn,
+    AWM_PORT: healthPort,
+    ...env,
+  };
   for (const k of ['FAKE_PS', 'FAKE_SHA', 'FAKE_IMPORT_EXIT']) if (!(k in env)) delete e[k];
   return new Promise((res) => {
-    const child = spawn(process.execPath, ['scripts/board-switch.mjs', ...args], { cwd: root, env: e, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, ['scripts/board-switch.mjs', ...args], {
+      cwd: root,
+      env: e,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
     child.on('close', (status) => {
-      const calls = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+      const calls = existsSync(logFile)
+        ? readFileSync(logFile, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .map((l) => JSON.parse(l))
+        : [];
       res({ status, stdout, stderr, calls });
     });
   });
@@ -114,12 +132,17 @@ test('leave --dry-run runs no mutating docker command and writes nothing', { ski
   const dir = freshDir('dry');
   const r = await run(['leave', '--to', dir, '--dry-run'], { FAKE_PS: RUNNING_BLUE });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /\(dry-run\) docker compose exec -T awm-blue node packages\/server\/dist\/cli\.js backup --out \/data\/backups\/switch-out\.db --force/);
+  assert.match(
+    r.stdout,
+    /\(dry-run\) docker compose exec -T awm-blue node packages\/server\/dist\/cli\.js backup --out \/data\/backups\/switch-out\.db --force/,
+  );
   assert.ok(!has(r.calls, 'backup'), JSON.stringify(r.calls));
   assert.ok(!existsSync(dir));
 });
 
-test('leave copies the backup out byte for byte, writes the sidecar and keeps the previous file', { skip }, async () => {
+test('leave copies the backup out byte for byte, writes the sidecar and keeps the previous file', {
+  skip,
+}, async () => {
   const dir = freshDir('out');
   const r1 = await run(['leave', '--to', dir, '-p', 'awmtest'], { FAKE_PS: RUNNING_BLUE });
   assert.equal(r1.status, 0, r1.stderr);
@@ -166,7 +189,16 @@ function switchDir(name, { badSha = false } = {}) {
   mkdirSync(dir);
   const bytes = Buffer.from('SQLite format 3\0 board from the other system');
   writeFileSync(join(dir, 'awm.db'), bytes);
-  const sidecar = { host: 'other-host', os: 'win32', at: '2026-10-14T10:00:00.000Z', mode: 'native', projects: 3, tasks: 9, bytes: bytes.length, sha256: badSha ? '0'.repeat(64) : sha(bytes) };
+  const sidecar = {
+    host: 'other-host',
+    os: 'win32',
+    at: '2026-10-14T10:00:00.000Z',
+    mode: 'native',
+    projects: 3,
+    tasks: 9,
+    bytes: bytes.length,
+    sha256: badSha ? '0'.repeat(64) : sha(bytes),
+  };
   writeFileSync(join(dir, 'awm-switch.json'), JSON.stringify(sidecar));
   return { dir, bytes };
 }
@@ -188,14 +220,33 @@ test('arrive refuses a file that does not match its sidecar', { skip }, async ()
   assert.ok(!has(r.calls, 'stop') && !has(r.calls, 'import'));
 });
 
-test('arrive --yes copies in, stops, imports in a one-off container and starts the colour again', { skip }, async () => {
+test('arrive --yes copies in, stops, imports in a one-off container and starts the colour again', {
+  skip,
+}, async () => {
   const { dir, bytes } = switchDir('arrive');
   const r = await run(['arrive', '--from', dir, '--yes'], { FAKE_PS: RUNNING_BLUE });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.deepEqual(readFileSync(fakeIn), bytes);
   const order = ['sh', 'stop', 'import', 'up'].map((w) => r.calls.findIndex((c) => c.includes(w)));
-  assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), JSON.stringify(r.calls));
-  assert.ok(has(r.calls, 'run', '--rm', '-T', '--no-deps', '--entrypoint', 'node', 'awm-blue', 'import', '/data/backups/switch-in.db', '--yes'));
+  assert.ok(
+    order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])),
+    JSON.stringify(r.calls),
+  );
+  assert.ok(
+    has(
+      r.calls,
+      'run',
+      '--rm',
+      '-T',
+      '--no-deps',
+      '--entrypoint',
+      'node',
+      'awm-blue',
+      'import',
+      '/data/backups/switch-in.db',
+      '--yes',
+    ),
+  );
   assert.ok(has(r.calls, 'up', '-d', '--no-deps', 'awm-blue'));
   assert.ok(has(r.calls, 'up', '-d', '--no-recreate', 'proxy'));
   assert.match(r.stdout, /done: the board now holds/);

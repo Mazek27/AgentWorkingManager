@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { ImportResult } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ColumnMapping, TrelloOptions } from './ColumnMapping';
 import { ImportBody } from './ImportBody';
@@ -39,7 +39,9 @@ const result: ImportResult = {
 
 describe('ImportDialog', () => {
   it('renders nothing but the closed dialog', () => {
-    expect(renderStatic(<ImportDialog projectId="p1" open={false} onOpenChange={() => {}} />)).not.toContain('Import tasks');
+    expect(renderStatic(<ImportDialog projectId="p1" open={false} onOpenChange={() => {}} />)).not.toContain(
+      'Import tasks',
+    );
   });
 
   it('starts at the file step with a Choose file button and a disabled Next', () => {
@@ -69,7 +71,9 @@ describe('ColumnMapping', () => {
     expect(html).toContain('>skip</span>');
     expect(html).not.toContain('unknown value');
     const unknown = { ...result, statusValues: [{ value: 'Weird', count: 1, mapsTo: null }] } as ImportResult;
-    expect(renderStatic(<ColumnMapping result={unknown} options={{}} onColumn={() => {}} onStatus={() => {}} />)).toContain('1 unknown value</span>');
+    expect(
+      renderStatic(<ColumnMapping result={unknown} options={{}} onColumn={() => {}} onStatus={() => {}} />),
+    ).toContain('1 unknown value</span>');
   });
 
   it('lists the status values with a select', () => {
@@ -79,7 +83,11 @@ describe('ColumnMapping', () => {
 
 describe('TrelloOptions', () => {
   it('shows the lists, the archived toggle and the checklist select', () => {
-    const t = { ...result, source: 'trello' as const, statusValues: [{ value: 'Doing', count: 1, mapsTo: 'in_progress' as const }] };
+    const t = {
+      ...result,
+      source: 'trello' as const,
+      statusValues: [{ value: 'Doing', count: 1, mapsTo: 'in_progress' as const }],
+    };
     const html = renderStatic(<TrelloOptions result={t} options={{ includeClosed: true }} onChange={() => {}} />);
     expect(html).toContain('Trello list');
     expect(html).toContain('Include archived cards and lists');
@@ -90,7 +98,9 @@ describe('TrelloOptions', () => {
 
 describe('ImportPreview', () => {
   it('shows counts, new label / milestone chips, the duplicate option, capped warnings and the sample', () => {
-    const html = renderStatic(<ImportPreview result={result} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />);
+    const html = renderStatic(
+      <ImportPreview result={result} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />,
+    );
     expect(html).toContain('3 tasks');
     expect(html).toContain('Label: api');
     expect(html).toContain('>v1<');
@@ -101,17 +111,21 @@ describe('ImportPreview', () => {
   });
 
   it('shows how many open tasks the preview assigns by agent name', () => {
-    expect(renderStatic(<ImportPreview result={result} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />)).not.toContain(
-      'assigned to the agent',
-    );
+    expect(
+      renderStatic(<ImportPreview result={result} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />),
+    ).not.toContain('assigned to the agent');
     const mapped: ImportResult = { ...result, counts: { ...result.counts, assigneesMapped: 2 } };
-    const html = renderStatic(<ImportPreview result={mapped} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />);
+    const html = renderStatic(
+      <ImportPreview result={mapped} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />,
+    );
     expect(html).toContain('2 open tasks will be assigned to the agent with the same name.');
   });
 
   it('says nothing is imported while there are errors', () => {
     const bad: ImportResult = { ...result, ok: false, errors: [{ row: 4, message: 'no title' }], errorCount: 1 };
-    const html = renderStatic(<ImportPreview result={bad} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />);
+    const html = renderStatic(
+      <ImportPreview result={bad} skipDuplicateTitles={false} onSkipDuplicateTitles={() => {}} />,
+    );
     expect(html).toContain('Nothing will be imported');
     expect(html).toContain('Row 4: no title');
   });

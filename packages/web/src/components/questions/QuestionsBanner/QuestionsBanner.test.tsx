@@ -1,9 +1,9 @@
+import type { Question, TaskRef } from '@awm/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { Question, TaskRef } from '@awm/shared';
-import { QuestionsBanner } from './QuestionsBanner';
 import { inboxQuestionHref } from '@/lib/nav/hrefs';
+import { QuestionsBanner } from './QuestionsBanner';
 
 const question = (id: string, createdAt: string, extra: Partial<Question> = {}): Question => ({
   id,
@@ -28,7 +28,9 @@ const question = (id: string, createdAt: string, extra: Partial<Question> = {}):
   ...extra,
 });
 
-const index = new Map<string, TaskRef>([['t1', { id: 't1', title: 'GitHub import: map labels to templates', status: 'in_progress' }]]);
+const index = new Map<string, TaskRef>([
+  ['t1', { id: 't1', title: 'GitHub import: map labels to templates', status: 'in_progress' }],
+]);
 
 const render = (questions: Question[], taskIndex?: Map<string, TaskRef>) =>
   renderToStaticMarkup(

@@ -1,19 +1,19 @@
-import { and, asc, count, eq, inArray, ne } from 'drizzle-orm';
 import {
-  estimateMinutes,
-  MAX_SPRINTS_PER_PROJECT,
-  SPRINT_DEFAULT_DAYS,
-  SPRINT_RESERVED_NAMES,
   type CompleteSprintInput,
   type CompleteSprintResult,
   type CreateSprintInput,
+  estimateMinutes,
+  MAX_SPRINTS_PER_PROJECT,
   type SetSprintInput,
+  SPRINT_DEFAULT_DAYS,
+  SPRINT_RESERVED_NAMES,
   type Sprint,
   type SprintCompletedStats,
   type SprintStats,
   type SprintWithStats,
   type UpdateSprintInput,
 } from '@awm/shared';
+import { and, asc, count, eq, inArray, ne } from 'drizzle-orm';
 import { sprints, tasks } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -57,13 +57,21 @@ type SprintRow = typeof sprints.$inferSelect;
 const UPDATABLE = ['name', 'goal', 'startDate', 'endDate', 'capacityHours'] as const;
 const DAY_MS = 86_400_000;
 
-const emptyStats = (): SprintStats => ({ total: 0, done: 0, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 });
+const emptyStats = (): SprintStats => ({
+  total: 0,
+  done: 0,
+  open: 0,
+  estimatedMinutes: 0,
+  doneMinutes: 0,
+  unestimated: 0,
+});
 
 /** `YYYY-MM-DD` of `ms` in UTC. */
 const utcDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /** `date` (`YYYY-MM-DD`) plus `days` days. */
-export const addDays = (date: string, days: number): string => utcDate(Date.parse(`${date}T00:00:00.000Z`) + days * DAY_MS);
+export const addDays = (date: string, days: number): string =>
+  utcDate(Date.parse(`${date}T00:00:00.000Z`) + days * DAY_MS);
 
 /**
  * Days left in a sprint ending on `endDate` (`YYYY-MM-DD`), counted in UTC days with today and the end day both
@@ -71,7 +79,9 @@ export const addDays = (date: string, days: number): string => utcDate(Date.pars
  * the viewer's local day.
  */
 export const daysLeftUtc = (endDate: string, nowMs: number): number => {
-  const diff = Math.round((Date.parse(`${endDate}T00:00:00.000Z`) - Date.parse(`${utcDate(nowMs)}T00:00:00.000Z`)) / DAY_MS);
+  const diff = Math.round(
+    (Date.parse(`${endDate}T00:00:00.000Z`) - Date.parse(`${utcDate(nowMs)}T00:00:00.000Z`)) / DAY_MS,
+  );
   return Math.max(0, diff + 1);
 };
 
@@ -145,7 +155,8 @@ export function createSprintsService(
       .where(and(eq(sprints.projectId, projectId), eq(sprints.state, 'active')))
       .get() ?? null;
 
-  const rowsOf = (projectId: string): SprintRow[] => db.select().from(sprints).where(eq(sprints.projectId, projectId)).all();
+  const rowsOf = (projectId: string): SprintRow[] =>
+    db.select().from(sprints).where(eq(sprints.projectId, projectId)).all();
 
   /** Live stats per sprint id (live tasks: deleted excluded, archived included); sprints without tasks are absent. */
   const statsOf = (sprintIds: string[]): Map<string, SprintStats> => {
@@ -252,7 +263,8 @@ export function createSprintsService(
       checkName(name);
       if (getRowByName(projectId, name)) throw nameTaken(name);
       const total = db.select({ n: count() }).from(sprints).where(eq(sprints.projectId, projectId)).get()!.n;
-      if (total >= MAX_SPRINTS_PER_PROJECT) throw new ConflictError(`Too many sprints in the project (max ${MAX_SPRINTS_PER_PROJECT})`);
+      if (total >= MAX_SPRINTS_PER_PROJECT)
+        throw new ConflictError(`Too many sprints in the project (max ${MAX_SPRINTS_PER_PROJECT})`);
       const startDate = input.startDate ?? defaultStart(projectId);
       const endDate = input.endDate ?? addDays(startDate, SPRINT_DEFAULT_DAYS - 1);
       checkDates(startDate, endDate);
@@ -307,7 +319,8 @@ export function createSprintsService(
       if (input.goal !== undefined && input.goal !== cur.goal) patch.goal = input.goal;
       if (input.startDate !== undefined && input.startDate !== cur.startDate) patch.startDate = input.startDate;
       if (input.endDate !== undefined && input.endDate !== cur.endDate) patch.endDate = input.endDate;
-      if (input.capacityHours !== undefined && input.capacityHours !== cur.capacityHours) patch.capacityHours = input.capacityHours;
+      if (input.capacityHours !== undefined && input.capacityHours !== cur.capacityHours)
+        patch.capacityHours = input.capacityHours;
       checkDates(patch.startDate ?? cur.startDate, patch.endDate ?? cur.endDate);
       const changed = UPDATABLE.filter((k) => k in patch);
       if (changed.length === 0) return toSprint(cur);
@@ -352,7 +365,8 @@ export function createSprintsService(
           .get()!;
       } catch (err) {
         // The partial unique index: another process started a sprint first.
-        if (isUnique(err)) throw new ConflictError(`Sprint ${activeRow(cur.projectId)?.name ?? 'another sprint'} is already active`);
+        if (isUnique(err))
+          throw new ConflictError(`Sprint ${activeRow(cur.projectId)?.name ?? 'another sprint'} is already active`);
         throw err;
       }
       deps.activity.record({
@@ -375,7 +389,8 @@ export function createSprintsService(
       if (input.openTasks === 'move') {
         if (!input.toSprintId) throw new InvalidInputError('toSprintId is required when openTasks is move');
         target = mustGetRow(input.toSprintId);
-        if (target.projectId !== cur.projectId) throw new ConflictError(`Sprint ${target.name} belongs to another project`);
+        if (target.projectId !== cur.projectId)
+          throw new ConflictError(`Sprint ${target.name} belongs to another project`);
         if (target.state !== 'planned') throw new ConflictError(`Sprint ${target.name} is not planned`);
       }
       // Snapshot BEFORE the carry-over, so the frozen stats (and velocity) describe the sprint as it ended.
@@ -424,14 +439,20 @@ export function createSprintsService(
     return ctx.mutate(() => {
       const cur = mustGetRow(id);
       if (cur.state === 'completed') throw readOnly(cur);
-      if (cur.state !== 'planned') throw new ConflictError(`Sprint ${cur.name} is ${cur.state}; only a planned sprint can be deleted`);
+      if (cur.state !== 'planned')
+        throw new ConflictError(`Sprint ${cur.name} is ${cur.state}; only a planned sprint can be deleted`);
       const detached = db
         .select({ n: count() })
         .from(tasks)
         .where(and(eq(tasks.sprintId, id), liveTask))
         .get()!.n;
       // Every task that loses the sprint (deleted ones too).
-      const taskIds = db.select({ id: tasks.id }).from(tasks).where(eq(tasks.sprintId, id)).all().map((r) => r.id);
+      const taskIds = db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(eq(tasks.sprintId, id))
+        .all()
+        .map((r) => r.id);
       // ON DELETE SET NULL detaches the tasks in the same statement.
       db.delete(sprints).where(eq(sprints.id, id)).run();
       deps.activity.record({
@@ -469,7 +490,8 @@ export function createSprintsService(
     },
 
     /** New planned sprint with default dates; name taken / cap -> ConflictError, end before start -> InvalidInputError. */
-    create: (projectId: string, input: CreateSprintInput, actor?: Actor) => withTouch(actor, () => createIn(projectId, input, actor)),
+    create: (projectId: string, input: CreateSprintInput, actor?: Actor) =>
+      withTouch(actor, () => createIn(projectId, input, actor)),
 
     /** Diffs the fields (no-op writes nothing); completed -> ConflictError (read-only). */
     update: (id: string, input: UpdateSprintInput, actor?: Actor) => withTouch(actor, () => updateIn(id, input, actor)),
@@ -481,7 +503,8 @@ export function createSprintsService(
      * active -> completed: freezes `completedStats` (taken before the carry-over), then carries the open tasks over
      * (`backlog` / `keep` / `move` into a planned sprint of the same project). Returns the sprint and the moved ids.
      */
-    complete: (id: string, input: CompleteSprintInput, actor?: Actor) => withTouch(actor, () => completeIn(id, input, actor)),
+    complete: (id: string, input: CompleteSprintInput, actor?: Actor) =>
+      withTouch(actor, () => completeIn(id, input, actor)),
 
     /** Deletes a planned sprint; its tasks go back to the backlog. Active / completed -> ConflictError. */
     delete: (id: string, actor?: Actor) => withTouch(actor, () => deleteIn(id, actor)),

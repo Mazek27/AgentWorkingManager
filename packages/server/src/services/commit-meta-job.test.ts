@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerEvent } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { GitHubError, type GhCommit, type GitHubClient } from '../github/client.js';
+import { type GhCommit, type GitHubClient, GitHubError } from '../github/client.js';
 import { COMMIT_META_BUDGET, COMMIT_META_RETRY_MS } from './commit-meta.js';
 import { createServices, type Services } from './index.js';
 
@@ -81,7 +81,14 @@ describe('commit-meta job', () => {
     expect(await run()).toEqual({ fetched: 2, stopped: null });
     expect(metaOf(t.id)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ sha: full(1), subject: 'First line\n\nbody', author: 'Ann', authorLogin: 'ann', source: 'github', error: null }),
+        expect.objectContaining({
+          sha: full(1),
+          subject: 'First line\n\nbody',
+          author: 'Ann',
+          authorLogin: 'ann',
+          source: 'github',
+          error: null,
+        }),
         expect.objectContaining({ sha: full(2), source: 'github' }),
       ]),
     );
@@ -105,7 +112,12 @@ describe('commit-meta job', () => {
   it('does not overwrite a plugin row', async () => {
     const { t } = mk();
     gh.add(full(1), 'from github');
-    svc.tasks.addLinks(t.id, { commits: [full(1)], commitMeta: [{ sha: full(1), subject: 'from plugin' }] }, undefined, { commitMetaSource: 'plugin' });
+    svc.tasks.addLinks(
+      t.id,
+      { commits: [full(1)], commitMeta: [{ sha: full(1), subject: 'from plugin' }] },
+      undefined,
+      { commitMetaSource: 'plugin' },
+    );
     expect(await run()).toEqual({ fetched: 0, stopped: null });
     expect(metaOf(t.id)[0]).toMatchObject({ subject: 'from plugin', source: 'plugin' });
   });

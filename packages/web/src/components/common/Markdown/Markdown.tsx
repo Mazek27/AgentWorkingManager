@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
 import type { MentionRef } from '@awm/shared';
-import ReactMarkdown from 'react-markdown';
+import { useMemo } from 'react';
 import type { Components, Options } from 'react-markdown';
+import ReactMarkdown from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import { mentionSpans } from '@/lib/comments/mentions';
@@ -30,9 +30,7 @@ const components: Components = {
   ol: ({ children }) => <ol className="my-1.5 list-decimal space-y-0.5 pl-5">{children}</ol>,
   li: ({ children }) => <li className="break-words">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="my-1.5 border-l-2 border-line-input pl-3 text-muted">
-      {children}
-    </blockquote>
+    <blockquote className="my-1.5 border-l-2 border-line-input pl-3 text-muted">{children}</blockquote>
   ),
   hr: () => <hr className="my-3 border-line" />,
   pre: ({ children }) => (
@@ -41,28 +39,34 @@ const components: Components = {
     </pre>
   ),
   code: ({ children, className }) => (
-    <code className={`rounded bg-chip px-1 py-0.5 font-mono text-[0.9em] ${className ?? ''}`}>
-      {children}
-    </code>
+    <code className={`rounded bg-chip px-1 py-0.5 font-mono text-[0.9em] ${className ?? ''}`}>{children}</code>
   ),
   table: ({ children }) => (
     <div className="my-1.5 overflow-x-auto">
       <table className="border-collapse text-left text-xs">{children}</table>
     </div>
   ),
-  th: ({ children }) => (
-    <th className="border border-line-input px-2 py-1 font-semibold">{children}</th>
-  ),
+  th: ({ children }) => <th className="border border-line-input px-2 py-1 font-semibold">{children}</th>,
   td: ({ children }) => <td className="border border-line-input px-2 py-1">{children}</td>,
   // GFM task lists: read-only checkboxes (editing happens in the raw text).
-  input: ({ checked }) => <input type="checkbox" checked={!!checked} disabled readOnly className="mr-1.5 align-middle" />,
+  input: ({ checked }) => (
+    <input type="checkbox" checked={!!checked} disabled readOnly className="mr-1.5 align-middle" />
+  ),
 };
 
 /**
  * Safe Markdown (GFM) renderer: React elements only, raw HTML skipped, `safeUrl` link allowlist, images shown as
  * alt text. `mentions` highlights their `@name` in the text. Single newlines stay line breaks (remark-breaks), matching how notes looked as plain text.
  */
-export function Markdown({ source, className = '', mentions }: { source: string; className?: string; mentions?: readonly MentionRef[] }) {
+export function Markdown({
+  source,
+  className = '',
+  mentions,
+}: {
+  source: string;
+  className?: string;
+  mentions?: readonly MentionRef[];
+}) {
   const plugins = useMemo<PluggableList>(() => {
     const spans = mentions?.length ? mentionSpans(source, mentions) : [];
     return spans.length ? [...remarkPlugins, [remarkMentions, spans]] : remarkPlugins;

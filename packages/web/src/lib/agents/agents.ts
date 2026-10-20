@@ -2,8 +2,9 @@
  * Pure helpers over the cross-project agent list (`GET /api/agents`): the Agents page row state and filter,
  * session length, grouping by project and the Projects-page "agents line" / "active N ago".
  */
-import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS } from '@awm/shared';
+
 import type { Agent, Project } from '@awm/shared';
+import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS } from '@awm/shared';
 import { formatDuration, timeAgo } from '@/lib/format';
 
 export function isLive(agent: Pick<Agent, 'lastSeenAt'>, now: number = Date.now()): boolean {
@@ -26,7 +27,10 @@ export function agentState(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, now: nu
 export type MetricsAgentState = AgentState | 'gone';
 
 /** `gone` when the agent has `removedAt` (whatever `staleAt` / `lastSeenAt` say), else `agentState`. */
-export function metricsAgentState(agent: Pick<Agent, 'lastSeenAt' | 'staleAt' | 'removedAt'>, now: number = Date.now()): MetricsAgentState {
+export function metricsAgentState(
+  agent: Pick<Agent, 'lastSeenAt' | 'staleAt' | 'removedAt'>,
+  now: number = Date.now(),
+): MetricsAgentState {
   return agent.removedAt ? 'gone' : agentState(agent, now);
 }
 
@@ -43,7 +47,10 @@ export function agentStateTitle(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, no
  */
 export function agentInitials(name: string): string {
   const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const chars = words.length >= 2 ? [...words[0]!].slice(0, 1).concat([...words[1]!].slice(0, 1)) : [...(words[0] ?? '')].slice(0, 2);
+  const chars =
+    words.length >= 2
+      ? [...words[0]!].slice(0, 1).concat([...words[1]!].slice(0, 1))
+      : [...(words[0] ?? '')].slice(0, 2);
   return chars.length > 0 ? chars.join('').toUpperCase() : '?';
 }
 
@@ -117,7 +124,11 @@ export function filterCounts(agents: ReadonlyArray<AgentLike>, now: number = Dat
 }
 
 /** The agents a filter shows (same rule as `filterCounts`). */
-export function filterAgents<T extends AgentLike>(agents: readonly T[], filter: AgentFilter, now: number = Date.now()): T[] {
+export function filterAgents<T extends AgentLike>(
+  agents: readonly T[],
+  filter: AgentFilter,
+  now: number = Date.now(),
+): T[] {
   if (filter === 'all') return [...agents];
   if (filter === 'paused') return agents.filter(isPausedOrStopping);
   return agents.filter((a) => agentState(a, now) === filter);
@@ -127,7 +138,10 @@ export function filterAgents<T extends AgentLike>(agents: readonly T[], filter: 
  * Length of the agent's session in ms while it is live (`now - registeredAt`: each Claude Code session is its own
  * agent, so the session runs since registration and grows with the clock); null once it is idle or stale.
  */
-export function sessionDurationMs(agent: AgentLike & Pick<Agent, 'registeredAt'>, now: number = Date.now()): number | null {
+export function sessionDurationMs(
+  agent: AgentLike & Pick<Agent, 'registeredAt'>,
+  now: number = Date.now(),
+): number | null {
   if (agentState(agent, now) !== 'live') return null;
   const start = Date.parse(agent.registeredAt);
   return Number.isNaN(start) ? null : Math.max(0, now - start);
@@ -154,7 +168,10 @@ export function groupByProject<T extends Pick<Agent, 'projectId'>>(agents: reado
  * ISO time of the project's last activity as the UI can tell: the later of `project.updatedAt` and the
  * project's agents' `lastSeenAt`. An approximation (`updatedAt` only moves on project edits); feed it to `timeAgo`.
  */
-export function lastActiveAt(project: Pick<Project, 'updatedAt'>, agents: ReadonlyArray<Pick<Agent, 'lastSeenAt'>>): string {
+export function lastActiveAt(
+  project: Pick<Project, 'updatedAt'>,
+  agents: ReadonlyArray<Pick<Agent, 'lastSeenAt'>>,
+): string {
   let best = project.updatedAt;
   let bestMs = Date.parse(best);
   if (Number.isNaN(bestMs)) bestMs = -Infinity;
@@ -178,7 +195,10 @@ export interface AgentsSummary {
 }
 
 /** The project card footer: which agents are connected and in which state (live wins over idle). */
-export function agentsSummary(agents: ReadonlyArray<AgentLike & Pick<Agent, 'name'>>, now: number = Date.now()): AgentsSummary {
+export function agentsSummary(
+  agents: ReadonlyArray<AgentLike & Pick<Agent, 'name'>>,
+  now: number = Date.now(),
+): AgentsSummary {
   const live = agents.filter((a) => agentState(a, now) === 'live').map((a) => a.name);
   if (live.length > 0) return { state: 'live', names: live, text: `${live.join(', ')} live` };
   const idle = agents.filter((a) => agentState(a, now) === 'idle').map((a) => a.name);
@@ -194,7 +214,9 @@ export function staleLast<T extends Pick<Agent, 'staleAt'>>(agents: ReadonlyArra
 const STATE_RANK: Record<AgentRowState, number> = { waiting: 0, live: 1, idle: 2, stale: 3 };
 
 /** Agents-table rows ordered waiting -> live -> idle -> stale, newest-seen first within a state, then by name. */
-export function sortAgentRows<T extends { state: AgentRowState; agent: Pick<Agent, 'lastSeenAt' | 'name'> }>(rows: readonly T[]): T[] {
+export function sortAgentRows<T extends { state: AgentRowState; agent: Pick<Agent, 'lastSeenAt' | 'name'> }>(
+  rows: readonly T[],
+): T[] {
   return [...rows].sort(
     (a, b) =>
       STATE_RANK[a.state] - STATE_RANK[b.state] ||

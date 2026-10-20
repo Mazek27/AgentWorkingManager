@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import { WEBHOOK_EVENT_TYPES, type Webhook } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { BADGE_TONE_CLASSES } from '@/lib/common/tones';
 import {
   DELIVERY_STATUS_TONES,
@@ -50,9 +50,13 @@ describe('event picker', () => {
     expect(all.some((t) => t.startsWith('webhook.'))).toBe(false);
     expect(groups[0]!.label).toBe('Task');
     expect(groups.find((g) => g.label === 'Questions')?.types).toContain('question.asked');
-    expect(groups.find((g) => g.label === 'Notes & links')?.types).toEqual(expect.arrayContaining(['document.attached', 'document.deleted']));
+    expect(groups.find((g) => g.label === 'Notes & links')?.types).toEqual(
+      expect.arrayContaining(['document.attached', 'document.deleted']),
+    );
     expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('document.attached');
-    expect(groups.find((g) => g.label === 'Project')?.types).toEqual(expect.arrayContaining(['view.created', 'view.updated', 'view.deleted']));
+    expect(groups.find((g) => g.label === 'Project')?.types).toEqual(
+      expect.arrayContaining(['view.created', 'view.updated', 'view.deleted']),
+    );
     expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('view.created');
     expect(groups.find((g) => g.label === 'Users')?.types).toEqual(['user.invited', 'invite.accepted']);
   });
@@ -63,7 +67,10 @@ describe('event picker', () => {
     expect(eventLabel('task.due_soon')).toBe('due soon');
     expect(eventLabel('task.overdue')).toBe('overdue');
     expect(presetFor('json')).toBeNull();
-    expect(presetFor('ntfy')).toEqual({ events: ['task.status_changed', 'question.asked'], toStatuses: ['done', 'blocked'] });
+    expect(presetFor('ntfy')).toEqual({
+      events: ['task.status_changed', 'question.asked'],
+      toStatuses: ['done', 'blocked'],
+    });
   });
 
   it('generates 32-char alphanumeric secrets', () => {
@@ -75,26 +82,65 @@ describe('event picker', () => {
 
 describe('form -> API', () => {
   it('create input: toStatuses only with a status event, secret / headers only when given', () => {
-    const s = { ...emptyForm(), name: ' n ', url: 'https://x.test/h', events: ['note.added' as const], toStatuses: ['done' as const] };
-    expect(toCreateInput(s)).toEqual({ name: 'n', url: 'https://x.test/h', format: 'json', events: ['note.added'], toStatuses: null, enabled: true });
-    const full = { ...s, events: ['task.status_changed' as const], secret: 'x'.repeat(20), headers: [{ name: 'Authorization', value: 'Bearer t' }, { name: '', value: '' }] };
-    expect(toCreateInput(full)).toMatchObject({ toStatuses: ['done'], secret: 'x'.repeat(20), headers: { Authorization: 'Bearer t' } });
+    const s = {
+      ...emptyForm(),
+      name: ' n ',
+      url: 'https://x.test/h',
+      events: ['note.added' as const],
+      toStatuses: ['done' as const],
+    };
+    expect(toCreateInput(s)).toEqual({
+      name: 'n',
+      url: 'https://x.test/h',
+      format: 'json',
+      events: ['note.added'],
+      toStatuses: null,
+      enabled: true,
+    });
+    const full = {
+      ...s,
+      events: ['task.status_changed' as const],
+      secret: 'x'.repeat(20),
+      headers: [
+        { name: 'Authorization', value: 'Bearer t' },
+        { name: '', value: '' },
+      ],
+    };
+    expect(toCreateInput(full)).toMatchObject({
+      toStatuses: ['done'],
+      secret: 'x'.repeat(20),
+      headers: { Authorization: 'Bearer t' },
+    });
   });
 
   it('update patch: unchanged form sends nothing; write-only fields only when replaced or cleared', () => {
     const s = formFromWebhook(hook);
-    expect(s).toMatchObject({ url: '', secretMode: 'keep', headersMode: 'keep', headers: [{ name: 'X-Token', value: '' }] });
+    expect(s).toMatchObject({
+      url: '',
+      secretMode: 'keep',
+      headersMode: 'keep',
+      headers: [{ name: 'X-Token', value: '' }],
+    });
     expect(toUpdatePatch(s, hook)).toEqual({});
     expect(toUpdatePatch({ ...s, toStatuses: ['blocked', 'done'] }, hook)).toEqual({});
     expect(toUpdatePatch({ ...s, toStatuses: [] }, hook)).toEqual({ toStatuses: null });
     expect(toUpdatePatch({ ...s, secretMode: 'clear' }, hook)).toEqual({ secret: null });
-    expect(toUpdatePatch({ ...s, secretMode: 'set', secret: 'y'.repeat(16) }, hook)).toEqual({ secret: 'y'.repeat(16) });
+    expect(toUpdatePatch({ ...s, secretMode: 'set', secret: 'y'.repeat(16) }, hook)).toEqual({
+      secret: 'y'.repeat(16),
+    });
     expect(toUpdatePatch({ ...s, headersMode: 'replace', headers: [] }, hook)).toEqual({ headers: null });
-    expect(toUpdatePatch({ ...s, url: ' https://new.test/x ', name: 'New' }, hook)).toEqual({ url: 'https://new.test/x', name: 'New' });
+    expect(toUpdatePatch({ ...s, url: ' https://new.test/x ', name: 'New' }, hook)).toEqual({
+      url: 'https://new.test/x',
+      name: 'New',
+    });
   });
 
   it('formProblems mirrors the server rules', () => {
-    expect(formProblems(emptyForm(), false)).toEqual(['Name is required.', 'URL is required.', 'Pick at least one event.']);
+    expect(formProblems(emptyForm(), false)).toEqual([
+      'Name is required.',
+      'URL is required.',
+      'Pick at least one event.',
+    ]);
     const base = { ...emptyForm(), name: 'n', url: 'https://x.test', events: ['note.added' as const] };
     expect(formProblems(base, false)).toEqual([]);
     expect(formProblems({ ...base, url: 'ftp://x' }, false)).toHaveLength(1);
@@ -110,7 +156,13 @@ describe('form -> API', () => {
 describe('settings tab: status, nav suffix and card summary', () => {
   const NOW = Date.parse('2026-10-08T12:00:00.000Z');
   const off: Webhook = { ...hook, id: 'w2', enabled: false };
-  const disabled: Webhook = { ...hook, id: 'w3', enabled: false, disabledReason: '10 consecutive failed deliveries', consecutiveFailures: 10 };
+  const disabled: Webhook = {
+    ...hook,
+    id: 'w3',
+    enabled: false,
+    disabledReason: '10 consecutive failed deliveries',
+    consecutiveFailures: 10,
+  };
 
   it('webhookStatus: enabled = delivering, off by hand = off, server-disabled = disabled', () => {
     expect(webhookStatus(hook)).toBe('delivering');
@@ -139,22 +191,39 @@ describe('settings tab: status, nav suffix and card summary', () => {
   });
 
   it('eventsSummary expands status events to the subscribed statuses and shortens the rest', () => {
-    expect(eventsSummary({ events: ['question.asked', 'task.status_changed'], toStatuses: ['blocked', 'done'] })).toBe('2 events · questions, blocked, done');
+    expect(eventsSummary({ events: ['question.asked', 'task.status_changed'], toStatuses: ['blocked', 'done'] })).toBe(
+      '2 events · questions, blocked, done',
+    );
     expect(eventsSummary({ events: ['task.status_changed'], toStatuses: null })).toBe('1 event · status changes');
-    expect(eventsSummary({ events: ['subtask.status_changed', 'task.status_changed'], toStatuses: ['done'] })).toBe('2 events · subtask done, done');
-    expect(eventsSummary({ events: ['note.added', 'task.handoff', 'project.notes_updated'], toStatuses: null })).toBe('3 events · notes, handoffs, project notes');
-    expect(eventsSummary({ events: ['document.attached', 'document.deleted'], toStatuses: null })).toBe('2 events · documents, deleted documents');
+    expect(eventsSummary({ events: ['subtask.status_changed', 'task.status_changed'], toStatuses: ['done'] })).toBe(
+      '2 events · subtask done, done',
+    );
+    expect(eventsSummary({ events: ['note.added', 'task.handoff', 'project.notes_updated'], toStatuses: null })).toBe(
+      '3 events · notes, handoffs, project notes',
+    );
+    expect(eventsSummary({ events: ['document.attached', 'document.deleted'], toStatuses: null })).toBe(
+      '2 events · documents, deleted documents',
+    );
     // Unknown / future types fall back to the generic label; duplicates collapse.
-    expect(eventsSummary({ events: ['template.created', 'template.created'], toStatuses: null })).toBe('2 events · created');
+    expect(eventsSummary({ events: ['template.created', 'template.created'], toStatuses: null })).toBe(
+      '2 events · created',
+    );
     expect(eventsSummary({ events: [], toStatuses: null })).toBe('0 events');
   });
 
   it('lastDeliveryText / webhookMetaLine', () => {
     expect(lastDeliveryText(null, NOW)).toBe('no deliveries yet');
-    expect(lastDeliveryText({ status: 'success', at: '2026-10-08T11:56:00.000Z', responseStatus: 200 }, NOW)).toBe('last delivery HTTP 200, 4m ago');
-    expect(lastDeliveryText({ status: 'failed', at: '2026-10-08T11:00:00.000Z', responseStatus: null }, NOW)).toBe('last delivery failed, 1h ago');
+    expect(lastDeliveryText({ status: 'success', at: '2026-10-08T11:56:00.000Z', responseStatus: 200 }, NOW)).toBe(
+      'last delivery HTTP 200, 4m ago',
+    );
+    expect(lastDeliveryText({ status: 'failed', at: '2026-10-08T11:00:00.000Z', responseStatus: null }, NOW)).toBe(
+      'last delivery failed, 1h ago',
+    );
     expect(
-      webhookMetaLine({ ...hook, lastDelivery: { status: 'success', at: '2026-10-08T11:56:00.000Z', responseStatus: 200 } }, NOW),
+      webhookMetaLine(
+        { ...hook, lastDelivery: { status: 'success', at: '2026-10-08T11:56:00.000Z', responseStatus: 200 } },
+        NOW,
+      ),
     ).toBe('2 events · done, blocked, questions · last delivery HTTP 200, 4m ago');
   });
 
@@ -173,14 +242,22 @@ describe('personal webhooks', () => {
   it('create input carries personal: true without events / statuses, and needs no event', () => {
     const s = { ...emptyForm(), name: 'Mine', url: 'https://x.test/h', personal: true };
     expect(formProblems(s, false)).toEqual([]);
-    expect(toCreateInput(s)).toEqual({ name: 'Mine', url: 'https://x.test/h', format: 'json', personal: true, enabled: true });
+    expect(toCreateInput(s)).toEqual({
+      name: 'Mine',
+      url: 'https://x.test/h',
+      format: 'json',
+      personal: true,
+      enabled: true,
+    });
   });
 });
 
 describe('webhook field events', () => {
   it('groups field events under Project with short summary labels', () => {
     const groups = groupWebhookEvents();
-    expect(groups.find((g) => g.label === 'Project')?.types).toEqual(expect.arrayContaining(['field.created', 'field.updated', 'field.deleted']));
+    expect(groups.find((g) => g.label === 'Project')?.types).toEqual(
+      expect.arrayContaining(['field.created', 'field.updated', 'field.deleted']),
+    );
     expect(groups.find((g) => g.label === 'Other')?.types ?? []).not.toContain('field.created');
   });
 });

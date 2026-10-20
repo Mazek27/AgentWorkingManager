@@ -3,8 +3,8 @@
 // declares the AWM_PROTOCOL_VERSION it implements. See CONTRACT "Protocol versioning".
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
 import { AWM_PROTOCOL_VERSION, protocolStatus } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { CLAUDE_MD_BLOCK } from './cli/claude-md-block.js';
 import { MCP_INSTRUCTIONS } from './mcp/server.js';
 

@@ -29,7 +29,8 @@ export function repoHost(base: string): RepoHost {
   }
   if (host.includes('gitlab')) return 'gitlab';
   if (host === 'bitbucket.org' || host.endsWith('.bitbucket.org')) return 'bitbucket';
-  if (host === 'codeberg.org' || host.endsWith('.codeberg.org') || host.includes('gitea') || host.includes('forgejo')) return 'gitea';
+  if (host === 'codeberg.org' || host.endsWith('.codeberg.org') || host.includes('gitea') || host.includes('forgejo'))
+    return 'gitea';
   return 'github';
 }
 

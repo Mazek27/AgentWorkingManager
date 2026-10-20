@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OPEN_OVERLAY_SELECTOR, isOverlayOpen, topOverlay } from './overlay';
+import { isOverlayOpen, OPEN_OVERLAY_SELECTOR, topOverlay } from './overlay';
 
 describe('OPEN_OVERLAY_SELECTOR', () => {
   it('matches open Radix dialogs, alert dialogs, listboxes and menus', () => {

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** The task (`data-node-id`: a graph node or an unlinked-task row) an element belongs to, else null. */
 export function nodeIdAt(el: Pick<Element, 'closest'> | null): string | null {
@@ -73,7 +73,11 @@ export function useEdgeDrag(onDrop: (from: string, to: string) => void) {
       const d = current.current;
       update(null);
       if (!d) return;
-      const to = dropTarget(d, { x: e.clientX, y: e.clientY }, nodeIdAt(document.elementFromPoint(e.clientX, e.clientY)));
+      const to = dropTarget(
+        d,
+        { x: e.clientX, y: e.clientY },
+        nodeIdAt(document.elementFromPoint(e.clientX, e.clientY)),
+      );
       if (to) latestDrop.current(d.from, to);
     };
     window.addEventListener('pointermove', onMove);

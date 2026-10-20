@@ -1,12 +1,19 @@
-import { memo, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { type KeyboardEvent, type MouseEvent, memo, type PointerEvent } from 'react';
 import { useLinkClickHandler } from 'react-router';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { Badge } from '@/components/ui/Badge';
 import { cardVariants } from '@/components/ui/Card';
 import { Tip } from '@/components/ui/Tooltip';
-import { NODE_H, NODE_W, handleKeyLabel, handleTip, pickLabel, type GraphNode as GraphNodeData } from '@/lib/tasks/graphLayout';
 import { taskHref } from '@/lib/nav/hrefs';
+import {
+  type GraphNode as GraphNodeData,
+  handleKeyLabel,
+  handleTip,
+  NODE_H,
+  NODE_W,
+  pickLabel,
+} from '@/lib/tasks/graphLayout';
 import { statusLabel } from '@/lib/tasks/status';
 import { cn } from '@/lib/utils';
 
@@ -57,7 +64,14 @@ export interface GraphNodeCardProps {
  * this task as the prerequisite, then Enter on another node picks the dependent). `data-node-id` on the outer box is
  * what a drag's drop lookup finds (`nodeIdAt`); `data-critical` marks the critical path.
  */
-function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pickFrom = null, pickFromKey = null, onPick }: GraphNodeCardProps) {
+function GraphNodeCardView({
+  node,
+  dropTarget = false,
+  onHandlePointerDown,
+  pickFrom = null,
+  pickFromKey = null,
+  onPick,
+}: GraphNodeCardProps) {
   const { task, critical, hiddenEdges } = node;
   const href = taskHref(task);
   const onLinkClick = useLinkClickHandler(href);
@@ -83,7 +97,8 @@ function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pick
   const needsInput = task.openQuestions > 0;
   // Outer ring first, so the inner one (and the card) lies above it: each ring's visible band takes its own hover.
   const rings: Array<{ kind: NodeOutline; box: string }> = [];
-  if (task.orphaned) rings.push({ kind: 'orphaned', box: needsInput ? '-inset-2 rounded-[18px]' : '-inset-1 rounded-[14px]' });
+  if (task.orphaned)
+    rings.push({ kind: 'orphaned', box: needsInput ? '-inset-2 rounded-[18px]' : '-inset-1 rounded-[14px]' });
   if (needsInput) rings.push({ kind: 'needs-input', box: '-inset-1 rounded-[14px]' });
   // A done task without a handoff summary: the board's amber "no handoff" chip (TaskChips), named in the link's label.
   const noHandoff = task.status === 'done' && !task.hasHandoff;
@@ -105,7 +120,11 @@ function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pick
           <span
             aria-hidden="true"
             data-outline={r.kind}
-            className={cn('absolute border-2', r.box, r.kind === 'orphaned' ? 'border-dashed border-red' : 'border-purple')}
+            className={cn(
+              'absolute border-2',
+              r.box,
+              r.kind === 'orphaned' ? 'border-dashed border-red' : 'border-purple',
+            )}
           />
         </Tip>
       ))}
@@ -142,7 +161,12 @@ function GraphNodeCardView({ node, dropTarget = false, onHandlePointerDown, pick
         </span>
       </a>
       {hiddenEdges > 0 && (
-        <Badge role="img" aria-label={hiddenEdgesTip(hiddenEdges)} tip={hiddenEdgesTip(hiddenEdges)} className="absolute top-2 right-2.5">
+        <Badge
+          role="img"
+          aria-label={hiddenEdgesTip(hiddenEdges)}
+          tip={hiddenEdgesTip(hiddenEdges)}
+          className="absolute top-2 right-2.5"
+        >
           +{hiddenEdges}
         </Badge>
       )}

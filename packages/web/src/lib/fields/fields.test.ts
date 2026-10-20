@@ -1,9 +1,27 @@
 import type { CustomField } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { fieldsFor, fieldValueText, formatFieldDate, isEmptyValue, liveFields, missingRequired, pickedOptions, valueOf } from './fields';
+import {
+  fieldsFor,
+  fieldValueText,
+  formatFieldDate,
+  isEmptyValue,
+  liveFields,
+  missingRequired,
+  pickedOptions,
+  valueOf,
+} from './fields';
 
 const ts = '2026-10-08T00:00:00.000Z';
-const base = { projectId: 'p1', onCard: false, inList: false, filterable: false, required: false, archivedAt: null, createdAt: ts, updatedAt: ts };
+const base = {
+  projectId: 'p1',
+  onCard: false,
+  inList: false,
+  filterable: false,
+  required: false,
+  archivedAt: null,
+  createdAt: ts,
+  updatedAt: ts,
+};
 
 export const severity: CustomField = {
   ...base,
@@ -29,10 +47,44 @@ const tags: CustomField = {
     { id: 'a2', name: 'ui', color: 'pink' },
   ],
 };
-const due: CustomField = { ...base, id: 'f3', name: 'Due', type: 'date', position: 3, onCard: true, inList: true, options: [] };
-const points: CustomField = { ...base, id: 'f4', name: 'Points', type: 'number', position: 4, required: true, options: [] };
-const flag: CustomField = { ...base, id: 'f5', name: 'Blocked upstream', type: 'boolean', position: 5, onCard: true, options: [] };
-const old: CustomField = { ...base, id: 'f6', name: 'Old', type: 'text', position: 0, onCard: true, archivedAt: ts, options: [] };
+const due: CustomField = {
+  ...base,
+  id: 'f3',
+  name: 'Due',
+  type: 'date',
+  position: 3,
+  onCard: true,
+  inList: true,
+  options: [],
+};
+const points: CustomField = {
+  ...base,
+  id: 'f4',
+  name: 'Points',
+  type: 'number',
+  position: 4,
+  required: true,
+  options: [],
+};
+const flag: CustomField = {
+  ...base,
+  id: 'f5',
+  name: 'Blocked upstream',
+  type: 'boolean',
+  position: 5,
+  onCard: true,
+  options: [],
+};
+const old: CustomField = {
+  ...base,
+  id: 'f6',
+  name: 'Old',
+  type: 'text',
+  position: 0,
+  onCard: true,
+  archivedAt: ts,
+  options: [],
+};
 
 describe('isEmptyValue', () => {
   it('treats null, blank text and empty lists as unset, but not false or 0', () => {
@@ -85,7 +137,9 @@ describe('fieldsFor', () => {
 
 describe('missingRequired / liveFields', () => {
   it('names live required fields without a value', () => {
-    expect(missingRequired([severity, points, { ...points, id: 'f9', name: 'Gone', archivedAt: ts }], {}).map((f) => f.name)).toEqual(['Points']);
+    expect(
+      missingRequired([severity, points, { ...points, id: 'f9', name: 'Gone', archivedAt: ts }], {}).map((f) => f.name),
+    ).toEqual(['Points']);
     expect(missingRequired([points], { f4: 0 })).toEqual([]);
     expect(missingRequired([points], { f4: null })).toHaveLength(1);
   });

@@ -1,7 +1,7 @@
 import { WEBHOOK_LIMITS, type Webhook } from '@awm/shared';
-import { formFromWebhook, type HeaderRow } from '@/lib/projects/webhooks';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { formFromWebhook, type HeaderRow } from '@/lib/projects/webhooks';
 import { legendClass, type WebhookFieldProps } from './fieldProps';
 
 /**
@@ -9,15 +9,20 @@ import { legendClass, type WebhookFieldProps } from './fieldProps';
  * are write-only, so saving replaces all headers).
  */
 export function HeadersField({ s, set, webhook }: WebhookFieldProps & { webhook?: Webhook }) {
-  const setRow = (i: number, patch: Partial<HeaderRow>) => set({ headers: s.headers.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const setRow = (i: number, patch: Partial<HeaderRow>) =>
+    set({ headers: s.headers.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const stored = webhook?.headerNames ?? [];
   return (
     <fieldset>
-      <legend className={legendClass}>Custom headers (optional, max {WEBHOOK_LIMITS.maxHeaders}; values are write-only)</legend>
+      <legend className={legendClass}>
+        Custom headers (optional, max {WEBHOOK_LIMITS.maxHeaders}; values are write-only)
+      </legend>
       {s.headersMode === 'keep' ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">{stored.length > 0 ? stored.join(', ') : 'None'}</span>
-          <Button onClick={() => set({ headersMode: 'replace' })}>{stored.length > 0 ? 'Replace headers' : 'Add headers'}</Button>
+          <Button onClick={() => set({ headersMode: 'replace' })}>
+            {stored.length > 0 ? 'Replace headers' : 'Add headers'}
+          </Button>
         </div>
       ) : (
         <div className="space-y-2">
@@ -50,9 +55,17 @@ export function HeadersField({ s, set, webhook }: WebhookFieldProps & { webhook?
             {s.headers.length < WEBHOOK_LIMITS.maxHeaders && (
               <Button onClick={() => set({ headers: [...s.headers, { name: '', value: '' }] })}>Add header</Button>
             )}
-            {webhook && <Button onClick={() => set({ headersMode: 'keep', headers: formFromWebhook(webhook).headers })}>Keep current</Button>}
+            {webhook && (
+              <Button onClick={() => set({ headersMode: 'keep', headers: formFromWebhook(webhook).headers })}>
+                Keep current
+              </Button>
+            )}
           </div>
-          {webhook && <p className="text-xs text-muted">Saving replaces all headers; enter every value again (no rows = remove all).</p>}
+          {webhook && (
+            <p className="text-xs text-muted">
+              Saving replaces all headers; enter every value again (no rows = remove all).
+            </p>
+          )}
         </div>
       )}
     </fieldset>

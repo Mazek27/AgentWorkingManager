@@ -1,13 +1,23 @@
 import type { TimelineMarker as TimelineMarkerData } from '@awm/shared';
 import { Link } from 'react-router';
 import { Tip } from '@/components/ui/Tooltip';
+import { MARKER_CLASSES, MARKER_LABELS, toPercent, type Win } from '@/lib/activity/timeline';
 import { formatClock } from '@/lib/format';
 import { taskPath } from '@/lib/nav/hrefs';
-import { MARKER_CLASSES, MARKER_LABELS, toPercent, type Win } from '@/lib/activity/timeline';
 import { cn } from '@/lib/utils';
 
 /** Marker: 9px square rotated 45° above the lane track (done green, blocked amber, question purple). */
-export function TimelineMarker({ marker, win, projectId, titles }: { marker: TimelineMarkerData; win: Win; projectId: string; titles: Map<string, string> }) {
+export function TimelineMarker({
+  marker,
+  win,
+  projectId,
+  titles,
+}: {
+  marker: TimelineMarkerData;
+  win: Win;
+  projectId: string;
+  titles: Map<string, string>;
+}) {
   const at = Date.parse(marker.at);
   const title = marker.taskId ? titles.get(marker.taskId) : undefined;
   const label = `${MARKER_LABELS[marker.kind]}${marker.subtaskId ? ' (subtask)' : ''}: ${title ?? 'deleted task'}, ${formatClock(at)}`;

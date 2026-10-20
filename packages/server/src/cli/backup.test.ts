@@ -54,7 +54,9 @@ describe('awm backup', () => {
     const code = await runBackupCommand({ dbPath, now: new Date(2026, 9, 8, 13, 14, 15) }, t.io);
     expect(code).toBe(0);
     const out = join(dir, 'backups', 'awm-20261008-131415.db');
-    expect(t.out).toEqual([expect.stringMatching(/^Backup written: .*awm-20261008-131415\.db \(\d+(\.\d)? KB; 1 project, 2 tasks\)$/)]);
+    expect(t.out).toEqual([
+      expect.stringMatching(/^Backup written: .*awm-20261008-131415\.db \(\d+(\.\d)? KB; 1 project, 2 tasks\)$/),
+    ]);
     expect(names(out)).toEqual(['A']);
   });
 
@@ -77,7 +79,10 @@ describe('awm backup', () => {
 
   it('does not migrate the source database', async () => {
     const sqlite = new Database(dbPath);
-    runMigrations(sqlite, (await import('../db/migrations.js')).MIGRATIONS.filter((m) => m.id < '0003'));
+    runMigrations(
+      sqlite,
+      (await import('../db/migrations.js')).MIGRATIONS.filter((m) => m.id < '0003'),
+    );
     sqlite.close();
     expect(await runBackupCommand({ dbPath, out: join(dir, 'o.db') }, io().io)).toBe(0);
     const check = new Database(dbPath, { readonly: true });
@@ -114,8 +119,12 @@ describe('awm import', () => {
     expect(names(dbPath)).toEqual(['Current']);
 
     const yes = io({ isTTY: true, answer: 'Y' });
-    expect(await runImportCommand({ file, dbPath, restore: { ...noServer, backupDir: join(dir, 'safety') } }, yes.io)).toBe(0);
-    expect(yes.out[0]).toMatch(/^Restored .*awm\.db from .*B\.bak\.db \(1 project, 1 task; migrated: none\)\. Safety copy: .*safety.*awm-pre-import-.*\.db\. Restart 'awm serve'/);
+    expect(
+      await runImportCommand({ file, dbPath, restore: { ...noServer, backupDir: join(dir, 'safety') } }, yes.io),
+    ).toBe(0);
+    expect(yes.out[0]).toMatch(
+      /^Restored .*awm\.db from .*B\.bak\.db \(1 project, 1 task; migrated: none\)\. Safety copy: .*safety.*awm-pre-import-.*\.db\. Restart 'awm serve'/,
+    );
     expect(names(dbPath)).toEqual(['B']);
     expect(readdirSync(join(dir, 'safety'))).toHaveLength(1);
   });
@@ -124,11 +133,15 @@ describe('awm import', () => {
     seed(dbPath, 'Current', 0);
     const file = await makeBackup('B');
     const running = io();
-    expect(await runImportCommand({ file, dbPath, yes: true, port: 4321, restore: { probe: async () => true } }, running.io)).toBe(1);
+    expect(
+      await runImportCommand({ file, dbPath, yes: true, port: 4321, restore: { probe: async () => true } }, running.io),
+    ).toBe(1);
     expect(running.err[0]).toMatch(/server is running on port 4321/);
 
     const bad = io();
-    expect(await runImportCommand({ file: join(dir, 'missing.db'), dbPath, yes: true, restore: noServer }, bad.io)).toBe(1);
+    expect(
+      await runImportCommand({ file: join(dir, 'missing.db'), dbPath, yes: true, restore: noServer }, bad.io),
+    ).toBe(1);
     expect(bad.err[0]).toMatch(/not found/);
     expect(names(dbPath)).toEqual(['Current']);
 

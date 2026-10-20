@@ -1,10 +1,10 @@
 import type { Invite, InviteResult, InviteStatus } from '@awm/shared';
 import { useResendInvite } from '@/api/queries';
+import { CheckIcon } from '@/components/common/BadgeIcons';
 import { MutationError } from '@/components/common/MutationError';
+import type { BadgeProps } from '@/components/ui/Badge';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { CheckIcon } from '@/components/common/BadgeIcons';
-import type { BadgeProps } from '@/components/ui/Badge';
 import { inviteCaption } from '@/lib/agents/invites';
 import { ROLE_LABELS } from '@/lib/agents/users';
 
@@ -36,7 +36,10 @@ export function InviteRow({
   const resend = useResendInvite();
   const live = invite.status === 'pending';
   const canResend = live || invite.status === 'expired';
-  const detail = [invite.projects.length > 0 ? invite.projects.map((p) => p.name).join(', ') : 'no projects', invite.createdBy ? `by ${invite.createdBy.name}` : '']
+  const detail = [
+    invite.projects.length > 0 ? invite.projects.map((p) => p.name).join(', ') : 'no projects',
+    invite.createdBy ? `by ${invite.createdBy.name}` : '',
+  ]
     .filter(Boolean)
     .join(' · ');
   return (

@@ -34,6 +34,10 @@ describe('due notifications', () => {
 
   it('is router-only with defaults', () => {
     expect(BROWSER_NOTIFY_KINDS).not.toContain('due');
-    expect(NOTIFY_KIND_META.due).toMatchObject({ taskScoped: true, defaultScope: 'all', defaultChannels: ['inApp', 'push'] });
+    expect(NOTIFY_KIND_META.due).toMatchObject({
+      taskScoped: true,
+      defaultScope: 'all',
+      defaultChannels: ['inApp', 'push'],
+    });
   });
 });

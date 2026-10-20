@@ -127,13 +127,19 @@ function safeStringify(record: LogFields): string {
   }
 }
 
-const COLORS: Record<RecordLevel, string> = { debug: '\x1b[90m', info: '\x1b[36m', warn: '\x1b[33m', error: '\x1b[31m' };
+const COLORS: Record<RecordLevel, string> = {
+  debug: '\x1b[90m',
+  info: '\x1b[36m',
+  warn: '\x1b[33m',
+  error: '\x1b[31m',
+};
 const RESET = '\x1b[0m';
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
 function prettyValue(value: unknown): string {
   if (typeof value === 'string') return /^[^\s"=]+$/.test(value) ? value : JSON.stringify(value);
-  if (typeof value === 'number' || typeof value === 'boolean' || value === null || value === undefined) return String(value);
+  if (typeof value === 'number' || typeof value === 'boolean' || value === null || value === undefined)
+    return String(value);
   if (typeof value === 'bigint') return value.toString();
   if (value instanceof Error) return JSON.stringify(`${value.name}: ${value.message}`);
   const json = safeStringify({ v: value });
@@ -182,7 +188,12 @@ export function createLogger(opts: CreateLoggerOptions = {}): Logger {
       } else {
         const { subsystem, ...rest } = merged;
         // Fixed keys first and never overridden by a field of the same name.
-        const record: LogFields = { time: time.toISOString(), level, ...(subsystem !== undefined ? { subsystem } : {}), msg };
+        const record: LogFields = {
+          time: time.toISOString(),
+          level,
+          ...(subsystem !== undefined ? { subsystem } : {}),
+          msg,
+        };
         for (const [k, v] of Object.entries(rest)) if (!(k in record)) record[k] = v;
         line = safeStringify(record);
       }

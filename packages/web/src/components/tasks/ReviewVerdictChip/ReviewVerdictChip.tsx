@@ -1,4 +1,4 @@
-import { reviewState, type GateCheck, type ReviewState } from '@awm/shared';
+import { type GateCheck, type ReviewState, reviewState } from '@awm/shared';
 import { Badge } from '@/components/ui/Badge';
 
 /** Does the linked commit sha (maybe abbreviated) name the same commit as the recorded one? */
@@ -43,31 +43,61 @@ export function ReviewVerdictChip({
   switch (state) {
     case 'failed':
       return (
-        <Badge tone="red" semantic dot="red" className={className} tip={`${review.counts.confirmed} confirmed findings at ${sha7} (${review.focus} review by ${review.model})`}>
+        <Badge
+          tone="red"
+          semantic
+          dot="red"
+          className={className}
+          tip={`${review.counts.confirmed} confirmed findings at ${sha7} (${review.focus} review by ${review.model})`}
+        >
           review failed
         </Badge>
       );
     case 'open-findings':
       return (
-        <Badge tone="red" semantic dot="red" className={className} tip={`${openReviewCount} open review: subtasks (${review.focus} review by ${review.model} at ${sha7})`}>
+        <Badge
+          tone="red"
+          semantic
+          dot="red"
+          className={className}
+          tip={`${openReviewCount} open review: subtasks (${review.focus} review by ${review.model} at ${sha7})`}
+        >
           {`review: ${openReviewCount} open`}
         </Badge>
       );
     case 'stale':
       return (
-        <Badge tone="amber" semantic dot="amber" className={className} tip={`Reviewed ${sha7}, but newer commits were linked since`}>
+        <Badge
+          tone="amber"
+          semantic
+          dot="amber"
+          className={className}
+          tip={`Reviewed ${sha7}, but newer commits were linked since`}
+        >
           review stale
         </Badge>
       );
     case 'dirty':
       return (
-        <Badge tone="amber" semantic dot="amber" className={className} tip={`The review at ${sha7} ran on uncommitted changes`}>
+        <Badge
+          tone="amber"
+          semantic
+          dot="amber"
+          className={className}
+          tip={`The review at ${sha7} ran on uncommitted changes`}
+        >
           review uncommitted
         </Badge>
       );
     default:
       return (
-        <Badge tone="green" semantic dot="green" className={className} tip={`${review.focus} review by ${review.model} at ${sha7}`}>
+        <Badge
+          tone="green"
+          semantic
+          dot="green"
+          className={className}
+          tip={`${review.focus} review by ${review.model} at ${sha7}`}
+        >
           review ok
         </Badge>
       );

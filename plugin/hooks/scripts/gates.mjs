@@ -38,7 +38,12 @@ export function git(args, { cwd, timeoutMs = 10000 } = {}) {
   } catch (err) {
     const stderr = typeof err?.stderr === 'string' ? err.stderr : String(err?.stderr ?? '');
     const first = stderr.split(/\r?\n/).find((l) => l.trim() !== '');
-    const fallback = err?.code === 'ETIMEDOUT' ? `git ${args[0] ?? ''} timed out` : err?.code === 'ENOENT' ? 'git not found' : (err?.message ?? 'git failed').split(/\r?\n/)[0];
+    const fallback =
+      err?.code === 'ETIMEDOUT'
+        ? `git ${args[0] ?? ''} timed out`
+        : err?.code === 'ENOENT'
+          ? 'git not found'
+          : (err?.message ?? 'git failed').split(/\r?\n/)[0];
     throw new GitError(first ? first.trim() : fallback);
   }
 }
@@ -50,7 +55,8 @@ const gitOpts = (cwd, opts) => ({ cwd, timeoutMs: opts?.timeoutMs ?? GATE_GIT_TI
 
 /** A ref from settings or a caller must not be read as an option by git. */
 function checkedRef(ref) {
-  if (typeof ref !== 'string' || ref.trim() === '' || ref.trim().startsWith('-')) throw new GitError(`invalid ref: ${ref}`);
+  if (typeof ref !== 'string' || ref.trim() === '' || ref.trim().startsWith('-'))
+    throw new GitError(`invalid ref: ${ref}`);
   return ref.trim();
 }
 
@@ -102,7 +108,10 @@ export function resolveGateBase(cwd, baseBranch, opts) {
  * Throws GitError.
  */
 export function diffStats(cwd, baseRef, opts) {
-  const out = git(['diff', '--no-color', '--no-ext-diff', '--numstat', '-z', '--no-renames', `${checkedRef(baseRef)}...HEAD`, '--'], gitOpts(cwd, opts));
+  const out = git(
+    ['diff', '--no-color', '--no-ext-diff', '--numstat', '-z', '--no-renames', `${checkedRef(baseRef)}...HEAD`, '--'],
+    gitOpts(cwd, opts),
+  );
   const files = [];
   for (const chunk of out.split('\0')) {
     const m = /^(\d+|-)\t(\d+|-)\t([\s\S]+)$/.exec(chunk);
@@ -254,7 +263,11 @@ function globSource(glob) {
 }
 
 /** Repo-relative path with `/` separators and no leading `./` or `/`. */
-const normalizePath = (p) => String(p ?? '').replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/^\/+/, '');
+const normalizePath = (p) =>
+  String(p ?? '')
+    .replace(/\\/g, '/')
+    .replace(/^(?:\.\/)+/, '')
+    .replace(/^\/+/, '');
 
 /**
  * A RegExp for a gate glob, matched against repo-relative `/` paths: `**` (any depth, also none, as a whole segment),
@@ -304,7 +317,8 @@ const globsOf = (v) => (Array.isArray(v) ? v.filter((g) => typeof g === 'string'
 const commandOf = (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 const result = (gate, status, detail) => ({ gate, status, detail: clip(detail) });
 const statsOf = (stats) => (Array.isArray(stats) ? stats.filter((f) => f && typeof f.path === 'string') : []);
-const listed = (paths) => paths.slice(0, MAX_LISTED).join(', ') + (paths.length > MAX_LISTED ? ` (+${paths.length - MAX_LISTED})` : '');
+const listed = (paths) =>
+  paths.slice(0, MAX_LISTED).join(', ') + (paths.length > MAX_LISTED ? ` (+${paths.length - MAX_LISTED})` : '');
 
 /** `size`: lines (added + deleted) and files of the diff, without `ignorePaths`. Off when both limits are null. */
 function sizeGate(gates, stats) {
@@ -317,7 +331,8 @@ function sizeGate(gates, stats) {
   const files = counted.length;
   const linesOver = maxLines !== null && lines > maxLines;
   const filesOver = maxFiles !== null && files > maxFiles;
-  if (linesOver && filesOver) return result('size', 'fail', `${lines} changed lines > ${maxLines} max; ${files} files > ${maxFiles} max`);
+  if (linesOver && filesOver)
+    return result('size', 'fail', `${lines} changed lines > ${maxLines} max; ${files} files > ${maxFiles} max`);
   if (linesOver) return result('size', 'fail', `${lines} changed lines > ${maxLines} max (${files} files)`);
   if (filesOver) return result('size', 'fail', `${files} files > ${maxFiles} max`);
   return result('size', 'pass', `${lines} lines, ${files} files`);
@@ -328,7 +343,9 @@ function protectedPathsGate(gates, stats) {
   const globs = globsOf(gates.protectedPaths);
   if (globs.length === 0) return null;
   const hits = stats.map((f) => f.path).filter((p) => matchesAny(p, globs));
-  return hits.length > 0 ? result('protectedPaths', 'fail', `touches protected paths: ${listed(hits)}`) : result('protectedPaths', 'pass', 'no protected path touched');
+  return hits.length > 0
+    ? result('protectedPaths', 'fail', `touches protected paths: ${listed(hits)}`)
+    : result('protectedPaths', 'pass', 'no protected path touched');
 }
 
 /**
@@ -340,10 +357,17 @@ function testChangeGate(gates, stats) {
   const patterns = globsOf(gates.testPathPatterns);
   const ignore = globsOf(gates.ignorePaths);
   const tests = stats.filter((f) => matchesAny(f.path, patterns));
-  const sources = stats.filter((f) => !matchesAny(f.path, patterns) && !matchesAny(f.path, ['*.md']) && !matchesAny(f.path, ignore));
-  if (tests.length > 0) return result('testChange', 'pass', `${tests.length} test file${tests.length === 1 ? '' : 's'} changed`);
+  const sources = stats.filter(
+    (f) => !matchesAny(f.path, patterns) && !matchesAny(f.path, ['*.md']) && !matchesAny(f.path, ignore),
+  );
+  if (tests.length > 0)
+    return result('testChange', 'pass', `${tests.length} test file${tests.length === 1 ? '' : 's'} changed`);
   if (sources.length === 0) return result('testChange', 'pass', 'no source file changed');
-  return result('testChange', 'fail', `no test file changed (patterns: ${patterns.length > 0 ? listed(patterns) : 'none'})`);
+  return result(
+    'testChange',
+    'fail',
+    `no test file changed (patterns: ${patterns.length > 0 ? listed(patterns) : 'none'})`,
+  );
 }
 
 /**
@@ -366,7 +390,9 @@ export const GATES = Object.freeze([
 /** Number of the task's open `review:` subtasks (title starts with `review: `, status not done). */
 export function openReviewSubtasks(task) {
   const subtasks = Array.isArray(task?.subtasks) ? task.subtasks : [];
-  return subtasks.filter((s) => s && typeof s.title === 'string' && s.title.startsWith('review: ') && s.status !== 'done' && !s.deletedAt).length;
+  return subtasks.filter(
+    (s) => s && typeof s.title === 'string' && s.title.startsWith('review: ') && s.status !== 'done' && !s.deletedAt,
+  ).length;
 }
 
 /**
@@ -443,7 +469,8 @@ export function gateCommands(gates) {
  * than `command` (the current one). A check without `commands` (older plugin or server) is not judged.
  */
 export function ranWithOtherCommand(gateCheck, name, command) {
-  const recorded = gateCheck && gateCheck.commands && typeof gateCheck.commands === 'object' ? gateCheck.commands : null;
+  const recorded =
+    gateCheck && gateCheck.commands && typeof gateCheck.commands === 'object' ? gateCheck.commands : null;
   if (!recorded) return false;
   return commandOf(recorded[name]) !== command;
 }
@@ -453,7 +480,9 @@ export const COMMAND_CHANGED = 'command changed since the check';
 
 /** `gate <name>: <detail>` for each failed result. */
 export function gateFindingLines(results) {
-  return (Array.isArray(results) ? results : []).filter((r) => r && r.status === 'fail').map((r) => `gate ${r.gate}: ${r.detail}`);
+  return (Array.isArray(results) ? results : [])
+    .filter((r) => r && r.status === 'fail')
+    .map((r) => `gate ${r.gate}: ${r.detail}`);
 }
 
 /**
@@ -524,7 +553,8 @@ function killTree(child, signal) {
  * On timeout the process group gets SIGTERM, then SIGKILL after 2 s.
  */
 export function runCommandGate(gate, command, { cwd, timeoutSec } = {}) {
-  const limitSec = typeof timeoutSec === 'number' && Number.isFinite(timeoutSec) && timeoutSec > 0 ? timeoutSec : DEFAULT_TIMEOUT_SEC;
+  const limitSec =
+    typeof timeoutSec === 'number' && Number.isFinite(timeoutSec) && timeoutSec > 0 ? timeoutSec : DEFAULT_TIMEOUT_SEC;
   const started = Date.now();
   return new Promise((resolve) => {
     let buffer = '';

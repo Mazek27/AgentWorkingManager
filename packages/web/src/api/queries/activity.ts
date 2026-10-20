@@ -1,5 +1,5 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
 import type { Activity } from '@awm/shared';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 import { ACTIVITY_PAGE, activityPageQuery, nextActivityCursor } from '@/lib/activity/activityFeed';

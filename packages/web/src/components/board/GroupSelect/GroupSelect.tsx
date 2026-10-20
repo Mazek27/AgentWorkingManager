@@ -1,4 +1,4 @@
-import { BOARD_GROUPS, fieldRef, isGroupableFieldType, type BoardGrouping, type CustomField } from '@awm/shared';
+import { BOARD_GROUPS, type BoardGrouping, type CustomField, fieldRef, isGroupableFieldType } from '@awm/shared';
 import { Select } from '@/components/ui/Select';
 
 /** The menu's options: the built-in groupings, then `Group: <field name>` per live choice / boolean field (position order). */
@@ -11,7 +11,10 @@ export function groupOptions(
     .filter((f) => !f.archivedAt && isGroupableFieldType(f.type))
     .sort((a, b) => a.position - b.position);
   return [
-    ...BOARD_GROUPS.filter((g) => g !== 'sprint' || withSprint).map((g) => ({ value: g as BoardGrouping, label: `Group: ${g}` })),
+    ...BOARD_GROUPS.filter((g) => g !== 'sprint' || withSprint).map((g) => ({
+      value: g as BoardGrouping,
+      label: `Group: ${g}`,
+    })),
     ...groupable.map((f) => ({ value: fieldRef(f.id) as BoardGrouping, label: `Group: ${f.name}` })),
   ];
 }
@@ -33,5 +36,13 @@ export function GroupSelect({
   /** The project has sprints: `Group: sprint` is offered (also whenever it is the current value). */
   hasSprints?: boolean;
 }) {
-  return <Select aria-label="Group" variant="button" value={value} onValueChange={onChange} options={groupOptions(fields, hasSprints || value === 'sprint')} />;
+  return (
+    <Select
+      aria-label="Group"
+      variant="button"
+      value={value}
+      onValueChange={onChange}
+      options={groupOptions(fields, hasSprints || value === 'sprint')}
+    />
+  );
 }

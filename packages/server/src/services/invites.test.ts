@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INVITE_TTL_MS, type User } from '@awm/shared';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { createServices, runAsUser, type RequestUser, type Services } from './index.js';
+import { createServices, type RequestUser, runAsUser, type Services } from './index.js';
 import { INVITE_CONFLICT } from './invites.js';
 import { hashToken } from './users.js';
 
@@ -25,7 +25,9 @@ const asUser = (u: User): RequestUser => ({ id: u.id, name: u.name, role: u.role
 const mkUser = (name: string, role: User['role'] = 'member') => svc.users.create({ name, role }).user;
 const inviteActivity = () =>
   sqlite
-    .prepare(`SELECT project_id AS projectId, type, user_name AS userName, payload FROM activity WHERE type IN ('user.invited', 'invite.accepted') ORDER BY rowid`)
+    .prepare(
+      `SELECT project_id AS projectId, type, user_name AS userName, payload FROM activity WHERE type IN ('user.invited', 'invite.accepted') ORDER BY rowid`,
+    )
     .all() as Array<{ projectId: string; type: string; userName: string | null; payload: string }>;
 
 /** A restricted project owned by Olga, an open one, plus an admin and a plain member. */
@@ -66,13 +68,20 @@ describe('invites service', () => {
   it('anonymous owner: createdBy null, any role; unknown project 404', () => {
     const res = svc.invites.create({ role: 'admin' });
     expect(res.invite.createdBy).toBeNull();
-    expect(svc.invites.preview(res.token)).toMatchObject({ status: 'pending', role: 'admin', invitedBy: null, projects: [] });
+    expect(svc.invites.preview(res.token)).toMatchObject({
+      status: 'pending',
+      role: 'admin',
+      invitedBy: null,
+      projects: [],
+    });
     expect(() => svc.invites.create({ projectIds: ['nope'] })).toThrow(NotFoundError);
   });
 
   it('accept: creates the user with the role, joins the projects, single use; activity per project', () => {
     const { owner, secret } = setup();
-    const res = runAsUser(asUser(owner), () => svc.invites.create({ role: 'viewer', projectIds: [secret.id, secret.id] }));
+    const res = runAsUser(asUser(owner), () =>
+      svc.invites.create({ role: 'viewer', projectIds: [secret.id, secret.id] }),
+    );
     expect(res.invite.projectIds).toEqual([secret.id]);
     expect(svc.invites.preview(res.token)).toEqual({
       status: 'pending',
@@ -91,7 +100,12 @@ describe('invites service', () => {
     expect(svc.access.canSeeProject(secret.id, asUser(issued.user))).toBe(true);
 
     const [listed] = svc.invites.list(null);
-    expect(listed).toMatchObject({ status: 'accepted', usedAt: new Date(T0 + 1000).toISOString(), usedByUserId: issued.user.id, usedByName: 'Nowy' });
+    expect(listed).toMatchObject({
+      status: 'accepted',
+      usedAt: new Date(T0 + 1000).toISOString(),
+      usedByUserId: issued.user.id,
+      usedByName: 'Nowy',
+    });
     expect(svc.invites.preview(res.token).status).toBe('accepted');
 
     expect(() => svc.invites.accept(res.token, 'Drugi')).toThrow(new ConflictError(INVITE_CONFLICT.accepted));
@@ -136,7 +150,11 @@ describe('invites service', () => {
     t = T0 + INVITE_TTL_MS + 5000;
     const again = svc.invites.resend(res.invite.id);
     expect(again.token).not.toBe(res.token);
-    expect(again.invite).toMatchObject({ id: res.invite.id, status: 'pending', expiresAt: new Date(t + INVITE_TTL_MS).toISOString() });
+    expect(again.invite).toMatchObject({
+      id: res.invite.id,
+      status: 'pending',
+      expiresAt: new Date(t + INVITE_TTL_MS).toISOString(),
+    });
     expect(() => svc.invites.preview(res.token)).toThrow(NotFoundError);
     expect(inviteActivity().filter((a) => a.type === 'user.invited')).toHaveLength(2);
 
@@ -193,9 +211,15 @@ describe('invites service', () => {
     const theirs = runAsUser(asUser(member), () => svc.invites.create({ projectIds: [open.id] }));
     t += 1;
     const byAdmin = runAsUser(asUser(admin), () => svc.invites.create({}));
-    expect(runAsUser(asUser(admin), () => svc.invites.list()).map((i) => i.id)).toEqual([byAdmin.invite.id, theirs.invite.id, mine.invite.id]);
+    expect(runAsUser(asUser(admin), () => svc.invites.list()).map((i) => i.id)).toEqual([
+      byAdmin.invite.id,
+      theirs.invite.id,
+      mine.invite.id,
+    ]);
     expect(runAsUser(asUser(owner), () => svc.invites.list()).map((i) => i.id)).toEqual([mine.invite.id]);
-    expect(runAsUser(asUser(owner), () => svc.invites.list())[0]!.projects).toEqual([{ id: secret.id, name: 'secret' }]);
+    expect(runAsUser(asUser(owner), () => svc.invites.list())[0]!.projects).toEqual([
+      { id: secret.id, name: 'secret' },
+    ]);
     runAsUser(asUser(owner), () => {
       expect(() => svc.invites.revoke(theirs.invite.id)).toThrow(NotFoundError);
       expect(() => svc.invites.resend(byAdmin.invite.id)).toThrow(NotFoundError);
@@ -225,16 +249,26 @@ describe('invites service', () => {
     const res = svc.invites.create({ projectIds: [open.id, secret.id] });
     sqlite.prepare('DELETE FROM projects WHERE id = ?').run(open.id);
     expect(svc.invites.preview(res.token).projects).toEqual([{ name: 'secret' }]);
-    expect(svc.invites.list(null)[0]).toMatchObject({ projectIds: [open.id, secret.id], projects: [{ id: secret.id, name: 'secret' }] });
+    expect(svc.invites.list(null)[0]).toMatchObject({
+      projectIds: [open.id, secret.id],
+      projects: [{ id: secret.id, name: 'secret' }],
+    });
     const { user } = svc.invites.accept(res.token, 'Nowy');
-    expect(svc.access.memberships(null).filter((m) => m.userId === user.id).map((m) => m.projectName)).toEqual(['secret']);
+    expect(
+      svc.access
+        .memberships(null)
+        .filter((m) => m.userId === user.id)
+        .map((m) => m.projectName),
+    ).toEqual(['secret']);
   });
 
   it('the conditional UPDATE refuses an invite used concurrently (rollback, no second user)', () => {
     const res = svc.invites.create({});
     // Simulate another accept that committed between the read and the update: the status read sees "pending" only
     // because we flip used_at under it via a trigger on the user insert.
-    sqlite.exec(`CREATE TRIGGER race AFTER INSERT ON users BEGIN UPDATE invites SET used_at = '2026-01-01T00:00:00.000Z'; END`);
+    sqlite.exec(
+      `CREATE TRIGGER race AFTER INSERT ON users BEGIN UPDATE invites SET used_at = '2026-01-01T00:00:00.000Z'; END`,
+    );
     const before = svc.users.list().length;
     expect(() => svc.invites.accept(res.token, 'Racer')).toThrow(new ConflictError(INVITE_CONFLICT.accepted));
     expect(svc.users.list()).toHaveLength(before);
@@ -245,7 +279,11 @@ describe('invites service', () => {
 
 describe('invites.deliver (e-mail)', () => {
   const mails = () =>
-    sqlite.prepare(`SELECT to_email AS "to", kind, payload FROM mail_deliveries ORDER BY rowid`).all() as Array<{ to: string; kind: string; payload: string }>;
+    sqlite.prepare(`SELECT to_email AS "to", kind, payload FROM mail_deliveries ORDER BY rowid`).all() as Array<{
+      to: string;
+      kind: string;
+      payload: string;
+    }>;
   const withMail = (enabled: boolean) => {
     svc = createServices(openDbShared(), new EventBus(), {
       invites: { now: () => t, publicUrl: () => 'https://awm.example.com/' },
@@ -263,7 +301,9 @@ describe('invites.deliver (e-mail)', () => {
     withMail(true);
     const admin = mkUser('Ada <b>', 'admin');
     const p = svc.projects.create({ name: 'Rock & Roll' });
-    const issued = runAsUser(asUser(admin), () => svc.invites.create({ role: 'member', projectIds: [p.id], email: 'ola@example.com' }));
+    const issued = runAsUser(asUser(admin), () =>
+      svc.invites.create({ role: 'member', projectIds: [p.id], email: 'ola@example.com' }),
+    );
     expect(svc.invites.deliver(issued, 'http://ignored')).toEqual({ emailed: true });
     const [row] = mails();
     expect(mails()).toHaveLength(1);

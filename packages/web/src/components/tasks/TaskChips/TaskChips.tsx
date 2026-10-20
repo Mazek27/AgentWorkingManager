@@ -1,12 +1,10 @@
-import { Fragment, useContext, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { TaskAgentRef, TaskRef, TaskWithCounts } from '@awm/shared';
-import { useTick } from '@/hooks/useTick';
-import { externalRefChip, externalRefLabel } from '@/lib/links/github';
+import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useContext, useState } from 'react';
 import { FieldChips } from '@/components/fields/FieldValue';
 import { LabelChips } from '@/components/labels/LabelChips';
+import { AgentIdleBadge } from '@/components/tasks/AgentIdleBadge';
 import { CriteriaChip } from '@/components/tasks/CriteriaChip';
 import { DodChip } from '@/components/tasks/DodChip';
-import { AgentIdleBadge } from '@/components/tasks/AgentIdleBadge';
 import { DueChip, isOverdue } from '@/components/tasks/DueChip';
 import { epicProgressText } from '@/components/tasks/EpicProgress';
 import { EstimateChip } from '@/components/tasks/EstimateChip';
@@ -20,9 +18,11 @@ import { PrRollupChip } from '@/components/tasks/PrRollupChip';
 import { ReviewVerdictChip } from '@/components/tasks/ReviewVerdictChip';
 import { Badge } from '@/components/ui/Badge';
 import { Icon } from '@/components/ui/Icon';
+import { useTick } from '@/hooks/useTick';
 import { agentState } from '@/lib/agents/agents';
-import { fieldsFor, type FieldSurface } from '@/lib/fields/fields';
+import { type FieldSurface, fieldsFor } from '@/lib/fields/fields';
 import { countLabel, timeAgo } from '@/lib/format';
+import { externalRefChip, externalRefLabel } from '@/lib/links/github';
 import { localToday } from '@/lib/tasks/dueDate';
 import { FieldDefsContext } from './FieldDefsContext';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
@@ -35,7 +35,9 @@ export { LABEL_CHIPS_SHOWN } from '@/components/labels/LabelChips';
  * What the chips need: a task list item; description / notes are never shown (overview and card items omit them) and
  * the assignee is the compact `TaskAgentRef` (a card item's; a full item's `Agent` fits it).
  */
-export type ChipTask = Omit<TaskWithCounts, 'description' | 'notes' | 'assignedAgent'> & { assignedAgent: TaskAgentRef | null };
+export type ChipTask = Omit<TaskWithCounts, 'description' | 'notes' | 'assignedAgent'> & {
+  assignedAgent: TaskAgentRef | null;
+};
 
 /** Parent chip text cap: `↑ ` + at most this many characters of the parent title (then `…`). */
 const PARENT_CHIP_CHARS = 24;
@@ -124,7 +126,8 @@ export function TaskChips({
   const parent = task.parentId ? taskIndex?.get(task.parentId) : undefined;
 
   const alerts: AlertChip[] = [];
-  if (task.openQuestions > 0) alerts.push({ name: 'needs input', node: <NeedsInputBadge count={task.openQuestions} /> });
+  if (task.openQuestions > 0)
+    alerts.push({ name: 'needs input', node: <NeedsInputBadge count={task.openQuestions} /> });
   if (isOverdue(task, localToday(now))) alerts.push({ name: 'overdue', node: <DueChip task={task} only="alert" /> });
   if (task.orphaned) alerts.push({ name: 'orphaned', node: <OrphanedPill task={task} /> });
   if (idleHint && task.status === 'in_progress' && agent && agentState(agent, now) === 'idle') {

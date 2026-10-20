@@ -1,11 +1,10 @@
 import type { CustomField } from '@awm/shared';
-import { FieldDefsContext } from '@/components/tasks/TaskChips';
-import { describe, expect, it } from 'vitest';
 import { addDays } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
+import { FieldDefsContext, MilestoneNamesContext } from '@/components/tasks/TaskChips';
 import { localToday } from '@/lib/tasks/dueDate';
 import { renderStatic } from '@/test/renderStatic';
-import { MilestoneNamesContext } from '@/components/tasks/TaskChips';
-import { TaskCard, type CardTask } from './TaskCard';
+import { type CardTask, TaskCard } from './TaskCard';
 
 const ts = '2026-10-08T00:00:00.000Z';
 const task = (extra: Partial<CardTask> = {}): CardTask => ({
@@ -47,7 +46,10 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   ...extra,
 });
 
-const stripeOf = (html: string) => /<span aria-hidden="true" data-priority-stripe="p[0-3]" class="absolute inset-y-0 left-0 w-\[3px\][^"]*"/.exec(html)?.[0];
+const stripeOf = (html: string) =>
+  /<span aria-hidden="true" data-priority-stripe="p[0-3]" class="absolute inset-y-0 left-0 w-\[3px\][^"]*"/.exec(
+    html,
+  )?.[0];
 
 describe('TaskCard board variant', () => {
   it('has a decorative left stripe in the priority colour (none for p2) and the priority chip', () => {
@@ -55,7 +57,9 @@ describe('TaskCard board variant', () => {
     expect(stripeOf(urgent)).toContain('bg-red-solid');
     expect(urgent).toContain('>P0<');
     expect(stripeOf(renderStatic(<TaskCard task={task({ priority: 'p1' })} variant="board" />))).toContain('bg-amber');
-    expect(stripeOf(renderStatic(<TaskCard task={task({ priority: 'p3' })} variant="board" />))).toContain('bg-dot-idle');
+    expect(stripeOf(renderStatic(<TaskCard task={task({ priority: 'p3' })} variant="board" />))).toContain(
+      'bg-dot-idle',
+    );
     const normal = renderStatic(<TaskCard task={task()} variant="board" />);
     expect(stripeOf(normal)).toBeUndefined();
     expect(normal).not.toContain('>P2<');
@@ -64,11 +68,15 @@ describe('TaskCard board variant', () => {
   it('shows an overdue chip on the card of an open task past its due date', () => {
     const past = addDays(localToday(), -1);
     expect(renderStatic(<TaskCard task={task({ dueDate: past })} variant="board" />)).toContain('1d overdue');
-    expect(renderStatic(<TaskCard task={task({ dueDate: past, status: 'done' })} variant="board" />)).not.toContain('overdue');
+    expect(renderStatic(<TaskCard task={task({ dueDate: past, status: 'done' })} variant="board" />)).not.toContain(
+      'overdue',
+    );
   });
 
   it('shows the notes icon on the card when the task has notes', () => {
-    expect(renderStatic(<TaskCard task={task({ hasNotes: true })} variant="board" />)).toContain('aria-label="Has notes"');
+    expect(renderStatic(<TaskCard task={task({ hasNotes: true })} variant="board" />)).toContain(
+      'aria-label="Has notes"',
+    );
     expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('Has notes');
   });
 
@@ -80,13 +88,22 @@ describe('TaskCard board variant', () => {
   });
 
   it('board card of a done task without a handoff shows the "no handoff" chip', () => {
-    expect(renderStatic(<TaskCard task={task({ status: 'done', hasHandoff: false })} variant="board" />)).toContain('no handoff');
+    expect(renderStatic(<TaskCard task={task({ status: 'done', hasHandoff: false })} variant="board" />)).toContain(
+      'no handoff',
+    );
     expect(renderStatic(<TaskCard task={task({ status: 'done' })} variant="board" />)).not.toContain('no handoff');
   });
 
   it('key row: key + avatar of the assigned agent; title alone; done cards slightly faded', () => {
-    const agent = { id: 'a1', name: 'claude-code-1', lastSeenAt: new Date().toISOString(), staleAt: null } as unknown as CardTask['assignedAgent'];
-    const html = renderStatic(<TaskCard task={task({ key: 'AWM-9', assignedAgent: agent, assignedAgentId: 'a1' })} variant="board" />);
+    const agent = {
+      id: 'a1',
+      name: 'claude-code-1',
+      lastSeenAt: new Date().toISOString(),
+      staleAt: null,
+    } as unknown as CardTask['assignedAgent'];
+    const html = renderStatic(
+      <TaskCard task={task({ key: 'AWM-9', assignedAgent: agent, assignedAgentId: 'a1' })} variant="board" />,
+    );
     expect(html).toContain('data-agent-avatar');
     expect(html).toContain('>CC<');
     expect(html).toMatch(/<h3 class="text-sm leading-\[18px\] font-semibold break-words">Priority stripe<\/h3>/);
@@ -118,8 +135,27 @@ const sevField: CustomField = {
     { id: 'o2', name: 'high', color: 'red' },
   ],
 };
-const dueField: CustomField = { ...fbase, id: 'f3', name: 'Due', type: 'text', position: 2, onCard: false, inList: true, options: [] };
-const reqField: CustomField = { ...fbase, id: 'f4', name: 'Points', type: 'number', position: 3, required: true, onCard: false, inList: false, options: [] };
+const dueField: CustomField = {
+  ...fbase,
+  id: 'f3',
+  name: 'Due',
+  type: 'text',
+  position: 2,
+  onCard: false,
+  inList: true,
+  options: [],
+};
+const reqField: CustomField = {
+  ...fbase,
+  id: 'f4',
+  name: 'Points',
+  type: 'number',
+  position: 3,
+  required: true,
+  onCard: false,
+  inList: false,
+  options: [],
+};
 
 describe('TaskCard custom fields', () => {
   const withFields = (variant: 'board' | 'card') =>
@@ -171,7 +207,8 @@ describe('TaskCard narrow variant', () => {
 
   it('moves the status chip to the top right beside the key', () => {
     const html = narrow();
-    const head = /data-narrow[^>]*><div class="flex items-center justify-between[^>]*>(.*?)<\/div><h3/s.exec(html)?.[1] ?? '';
+    const head =
+      /data-narrow[^>]*><div class="flex items-center justify-between[^>]*>(.*?)<\/div><h3/s.exec(html)?.[1] ?? '';
     expect(head).toContain('>AWM-9<');
     expect(head).toContain('In progress');
     expect(wide()).not.toContain('data-narrow');
@@ -208,7 +245,14 @@ describe('TaskCard board narrow', () => {
       key: 'AWM-9',
       status: 'in_progress',
       assignedAgentId: 'a1',
-      assignedAgent: { id: 'a1', name: 'agent-zed', projectId: 'p1', role: 'implementer', lastSeenAt: ts, createdAt: ts } as never,
+      assignedAgent: {
+        id: 'a1',
+        name: 'agent-zed',
+        projectId: 'p1',
+        role: 'implementer',
+        lastSeenAt: ts,
+        createdAt: ts,
+      } as never,
     });
   it('puts the status chip beside the key, drops the avatar and the footer', () => {
     const html = renderStatic(<TaskCard task={t()} variant="board" narrow />);

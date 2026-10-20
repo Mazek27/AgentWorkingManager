@@ -18,18 +18,26 @@ import {
   main,
   normalizeControl,
   plainAgentId,
-  secretOfCredential,
-  secretPatch,
   rememberControl,
   saveState,
   saveSubagent,
+  secretOfCredential,
+  secretPatch,
   sessionActor,
   syncedTransitions,
   trackSubtaskTransitions,
 } from './lib.mjs';
 
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
-const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'add_note', 'sync_subtasks', 'claim_task', 'restore_task']);
+const TASK_TOOLS = new Set([
+  'create_task',
+  'get_task',
+  'update_task',
+  'add_note',
+  'sync_subtasks',
+  'claim_task',
+  'restore_task',
+]);
 // Deliberately ignored (no task in their result; must not change the current task): list_projects, list_tasks,
 // post_message, read_messages, get_project_notes, set_project_notes, list_templates, set_template, delete_template,
 // list_milestones, set_milestone, delete_milestone, attach_document, list_documents, get_document (their results
@@ -107,7 +115,9 @@ function handoffRemaining(result, args) {
 function subtaskTransitions(tool, result, args) {
   if (!result) return [];
   if (tool === 'update_subtask') {
-    return typeof result.id === 'string' && result.status ? [{ subtaskId: result.id, status: result.status, effort: result.effort ?? null }] : [];
+    return typeof result.id === 'string' && result.status
+      ? [{ subtaskId: result.id, status: result.status, effort: result.effort ?? null }]
+      : [];
   }
   if (tool === 'sync_subtasks') return syncedTransitions(args.items, result);
   return [];
@@ -173,7 +183,10 @@ await main(async (input) => {
       const remaining = tool === 'update_task' ? handoffRemaining(result, args) : '';
       const nudged = Array.isArray(state.followUpsNudged) ? state.followUpsNudged : [];
       if (remaining && !nudged.includes(result.id)) {
-        patch.followUpsDue = { ...(isObj(state.followUpsDue) ? state.followUpsDue : {}), [result.id]: { title: result.title, remaining } };
+        patch.followUpsDue = {
+          ...(isObj(state.followUpsDue) ? state.followUpsDue : {}),
+          [result.id]: { title: result.title, remaining },
+        };
       }
     } else if (!done) {
       if (result.id !== state.taskId) patch.lastRemindedAt = null;
@@ -205,5 +218,6 @@ await main(async (input) => {
     rebindDelegated(input, tool, result);
   }
   if (Object.keys(patch).length > 0) saveState(sessionId, patch);
-  if (!inSubagent) await trackSubtaskTransitions(sessionId, subtaskTransitions(tool, result, args), input.transcript_path);
+  if (!inSubagent)
+    await trackSubtaskTransitions(sessionId, subtaskTransitions(tool, result, args), input.transcript_path);
 });

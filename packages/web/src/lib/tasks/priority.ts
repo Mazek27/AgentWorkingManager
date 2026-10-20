@@ -2,7 +2,7 @@
  * Task priority labels and colours (CONTRACT "Priority and WIP limit") and the per-agent WIP status of the board's
  * In progress column. `p2` (normal, the default) is deliberately invisible: no stripe, no badge.
  */
-import { PRIORITIES, type Agent, type Priority, type TaskIndexEntry } from '@awm/shared';
+import { type Agent, PRIORITIES, type Priority, type TaskIndexEntry } from '@awm/shared';
 import type { BadgeTone } from '@/lib/common/tones';
 
 export interface PriorityStyle {
@@ -34,7 +34,10 @@ export function priorityOptions(): { value: Priority; label: string; textValue: 
 /** The `n / limit` chip's tooltip: the agents above the limit, or the limit and the busiest agent's count. */
 export function wipTip(wip: WipStatus): string {
   if (wip.over.length === 0) return `WIP limit per agent: ${wip.limit} (most held by one agent: ${wip.max})`;
-  return [`Over the WIP limit (${wip.limit} per agent):`, ...wip.over.map((a) => `${a.name}: ${a.count} / ${wip.limit}`)].join('\n');
+  return [
+    `Over the WIP limit (${wip.limit} per agent):`,
+    ...wip.over.map((a) => `${a.name}: ${a.count} / ${wip.limit}`),
+  ].join('\n');
 }
 
 export interface WipStatus {

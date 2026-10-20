@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
 import type { Project } from '@awm/shared';
 import { DEFAULT_PROJECT_GATES } from '@awm/shared';
+import { afterEach, describe, expect, it } from 'vitest';
 import { setEditorPrefs } from '@/hooks/useEditorPrefs';
 import { DEFAULT_EDITOR_PREFS, EDITOR_PRESETS } from '@/lib/links/editor';
 import { renderStatic } from '@/test/renderStatic';
@@ -43,7 +43,10 @@ describe('EditorSection', () => {
   it('shows a labelled select with the chosen preset and its hint (VS Code by default)', () => {
     const html = render();
     expect(html).toMatch(/<label[^>]*for="ed-editor"[^>]*>Open files in<\/label>/);
-    const trigger = /<button[^>]*id="ed-editor"[^>]*role="combobox"[^>]*>|<button[^>]*role="combobox"[^>]*id="ed-editor"[^>]*>/.exec(html)?.[0];
+    const trigger =
+      /<button[^>]*id="ed-editor"[^>]*role="combobox"[^>]*>|<button[^>]*role="combobox"[^>]*id="ed-editor"[^>]*>/.exec(
+        html,
+      )?.[0];
     expect(trigger).toBeDefined();
     expect(html).toContain('VS Code');
     expect(html).toContain('vscode:// URL handler');
@@ -63,7 +66,9 @@ describe('EditorSection', () => {
   });
 
   it('previews plain text with the reason when there is no link', () => {
-    expect(render({ ...project, rootPath: null })).toContain('plain text: Set the project root path in Settings → General to open files in VS Code.');
+    expect(render({ ...project, rootPath: null })).toContain(
+      'plain text: Set the project root path in Settings → General to open files in VS Code.',
+    );
     setEditorPrefs({ editor: 'none', customTemplate: '' });
     expect(render()).toContain('plain text: Editor links are off');
     setEditorPrefs({ editor: 'repo', customTemplate: '' });

@@ -1,27 +1,27 @@
-import { and, asc, eq, gt, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   AWM_PROTOCOL_VERSION,
+  type CustomField,
+  type Estimate,
   EXPORT_FORMAT,
   EXPORT_VERSION,
-  type Estimate,
   type ExportEnvelope,
   type ExportScope,
   type ExportTask,
   type ExportTaskFormat,
-  type CustomField,
   type FieldValue,
   type Priority,
   type Status,
   type SubtaskStatus,
 } from '@awm/shared';
+import { and, asc, eq, gt, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import {
   activity,
   agents,
   customFields,
-  sprints,
   labels,
   milestones,
   noteEntries,
+  sprints,
   subtasks,
   taskComments,
   taskCriteria,
@@ -246,7 +246,13 @@ function fieldCell(v: unknown): string {
 
 /** CSV header row text. */
 export function exportCsvHeader(extras: ExportCsvExtras = {}): string {
-  return stringifyCsv([[...EXPORT_CSV_COLUMNS, ...(extras.sprint ? ['sprint'] : []), ...(extras.fieldNames ?? []).map((n) => `field:${n}`)]]);
+  return stringifyCsv([
+    [
+      ...EXPORT_CSV_COLUMNS,
+      ...(extras.sprint ? ['sprint'] : []),
+      ...(extras.fieldNames ?? []).map((n) => `field:${n}`),
+    ],
+  ]);
 }
 
 /** The custom field definitions of a project (archived included), in position order. */
@@ -298,7 +304,11 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
         .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
         .where(and(where, liveSubtask))
         .get()?.n ?? 0;
-    return { project: { id: project.id, name: project.name, key: project.key ?? null }, ids, counts: { tasks: ids.length, subtasks: subtaskCount } };
+    return {
+      project: { id: project.id, name: project.name, key: project.key ?? null },
+      ids,
+      counts: { tasks: ids.length, subtasks: subtaskCount },
+    };
   }
 
   /** Reads one keyset page `(position, id) > cursor` and builds its export tasks with per-page batch maps. */
@@ -312,7 +322,9 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
   ): ExportTask[] {
     const where = and(
       scopeWhere(projectId, opts),
-      cursor ? or(gt(tasks.position, cursor.position), and(eq(tasks.position, cursor.position), gt(tasks.id, cursor.id))) : undefined,
+      cursor
+        ? or(gt(tasks.position, cursor.position), and(eq(tasks.position, cursor.position), gt(tasks.id, cursor.id)))
+        : undefined,
     );
     const rows = db
       .select({
@@ -519,14 +531,23 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
               .from(activity)
               .where(
                 and(
-                  inArray(activity.taskId, doneRows.map((r) => r.id)),
+                  inArray(
+                    activity.taskId,
+                    doneRows.map((r) => r.id),
+                  ),
                   isNull(activity.subtaskId),
                   inArray(activity.type, [...REPLAY_TYPES]),
                 ),
               )
               .orderBy(asc(activity.createdAt), asc(sql`rowid`))
               .all(),
-            tasks: doneRows.map((r) => ({ id: r.id, title: r.title, status: r.status, createdAt: r.createdAt, archivedAt: r.archivedAt })),
+            tasks: doneRows.map((r) => ({
+              id: r.id,
+              title: r.title,
+              status: r.status,
+              createdAt: r.createdAt,
+              archivedAt: r.archivedAt,
+            })),
           });
 
     return rows.map((r) =>
@@ -667,9 +688,13 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
     const sprintRows = readSprints(projectId);
     const sprintNames: SprintNames = sprintRows.length > 0 ? new Map(sprintRows.map((x) => [x.id, x.name])) : null;
     if (format === 'csv') {
-      const csvExtras: ExportCsvExtras = { ...(sprintNames ? { sprint: true } : {}), fieldNames: defs.map((f) => f.name) };
+      const csvExtras: ExportCsvExtras = {
+        ...(sprintNames ? { sprint: true } : {}),
+        fieldNames: defs.map((f) => f.name),
+      };
       yield exportCsvHeader(csvExtras);
-      for (const t of tasksIn(projectId, opts, inScope, defs, sprintNames)) yield stringifyCsv([exportCsvRow(t, csvExtras)]);
+      for (const t of tasksIn(projectId, opts, inScope, defs, sprintNames))
+        yield stringifyCsv([exportCsvRow(t, csvExtras)]);
       return;
     }
     const text = JSON.stringify(head(projectId, opts, resolved, nowMs, defs, sprintRows), null, 2);
@@ -684,7 +709,12 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
   }
 
   /** Whole export as one string (CLI, tests). */
-  function render(projectId: string, format: ExportTaskFormat, opts: ProjectExportOptions = {}, nowMs?: number): string {
+  function render(
+    projectId: string,
+    format: ExportTaskFormat,
+    opts: ProjectExportOptions = {},
+    nowMs?: number,
+  ): string {
     return [...chunks(projectId, format, opts, undefined, nowMs)].join('');
   }
 

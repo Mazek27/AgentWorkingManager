@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { User, UserMembership, UserRole, UserTokenResult } from '@awm/shared';
+import { useState } from 'react';
 import { useIssueUserToken, useUpdateUser } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
@@ -7,10 +7,10 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
 import { Select } from '@/components/ui/Select';
-import { ROLE_LABELS, userState } from '@/lib/agents/users';
 import { ROLE_OPTIONS } from '@/components/users/AddUserForm';
 import { UserEmailEditor } from '@/components/users/UserEmailEditor';
 import { UserProjects } from '@/components/users/UserProjects';
+import { ROLE_LABELS, userState } from '@/lib/agents/users';
 
 /** Column template shared by the `UsersTable` header and every `UserRow`: Name, Projects, Role, Last seen, actions. */
 export const USER_GRID = 'grid grid-cols-[180px_minmax(0,1fr)_120px_100px_120px] gap-3 px-4';
@@ -53,7 +53,13 @@ export function UserRow({
     <li className="border-b border-divider py-3 last:border-b-0">
       <div className={`${USER_GRID} items-center`}>
         <span className="flex min-w-0 flex-col items-start gap-1">
-          <span className={deactivated ? 'max-w-full truncate font-bold text-muted line-through' : 'max-w-full truncate font-bold'}>{user.name}</span>
+          <span
+            className={
+              deactivated ? 'max-w-full truncate font-bold text-muted line-through' : 'max-w-full truncate font-bold'
+            }
+          >
+            {user.name}
+          </span>
           {(isMe || user.isBootstrap || deactivated) && (
             <span className="flex flex-wrap items-center gap-1.5">
               {isMe && <Badge tone="accent">you</Badge>}
@@ -86,15 +92,16 @@ export function UserRow({
           )}
         </span>
         <span className="text-xs text-muted">
-          {user.lastSeenAt ? (
-            <RelativeTime iso={user.lastSeenAt} now={now} />
-          ) : (
-            'never signed in'
-          )}
+          {user.lastSeenAt ? <RelativeTime iso={user.lastSeenAt} now={now} /> : 'never signed in'}
         </span>
         <span className="flex items-center justify-end gap-1.5">
           {editable && !deactivated && (
-            <Button size="xs" className="py-[5px] px-2.5" disabled={issue.isPending} onClick={() => issue.mutate(user.id, { onSuccess: onToken })}>
+            <Button
+              size="xs"
+              className="py-[5px] px-2.5"
+              disabled={issue.isPending}
+              onClick={() => issue.mutate(user.id, { onSuccess: onToken })}
+            >
               Login link
             </Button>
           )}

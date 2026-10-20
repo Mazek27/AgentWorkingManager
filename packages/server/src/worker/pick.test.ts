@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
 import type { ClaimTaskResult, TaskWithCounts } from '@awm/shared';
+import { describe, expect, it, vi } from 'vitest';
 import { CliError } from '../cli/client.js';
 import { candidateReason, claimNext, pickCandidates } from './pick.js';
 
@@ -50,7 +50,10 @@ describe('pickCandidates', () => {
   });
 
   it('treats every id of the set as mine', () => {
-    const tasks = [task({ id: 'a', assignedAgentId: 'slot1', status: 'in_progress' }), task({ id: 'b', assignedAgentId: 'slot2', status: 'in_progress' })];
+    const tasks = [
+      task({ id: 'a', assignedAgentId: 'slot1', status: 'in_progress' }),
+      task({ id: 'b', assignedAgentId: 'slot2', status: 'in_progress' }),
+    ];
     expect(pickCandidates(tasks, new Set(['slot1', 'slot2'])).map((t) => t.id)).toEqual(['a', 'b']);
     expect(candidateReason(tasks[1]!, new Set(['slot2']))).toBe('mine');
     expect(candidateReason(tasks[1]!, 'slot1')).toBeNull();

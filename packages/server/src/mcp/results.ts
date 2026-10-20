@@ -12,7 +12,18 @@ export const MCP_TASK_QUESTIONS_LIMIT = 10;
 export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 
 /** Fields dropped from MCP results while null (REST always includes them). */
-const NULLABLE_LEAN = ['deletedAt', 'effort', 'estimate', 'model', 'actualMinutes', 'actualSource', 'parentId', 'dueDate', 'sprintId', 'gateCheck'] as const;
+const NULLABLE_LEAN = [
+  'deletedAt',
+  'effort',
+  'estimate',
+  'model',
+  'actualMinutes',
+  'actualSource',
+  'parentId',
+  'dueDate',
+  'sprintId',
+  'gateCheck',
+] as const;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
@@ -61,7 +72,9 @@ export function listItem(task: TaskWithCounts): McpTaskListItem {
 }
 
 /** A criterion for agents: just `{id, text, done}` (token economy). */
-export const leanCriterion = (c: Pick<Criterion, 'id' | 'text' | 'done'>): { id: string; text: string; done: boolean } => ({
+export const leanCriterion = (
+  c: Pick<Criterion, 'id' | 'text' | 'done'>,
+): { id: string; text: string; done: boolean } => ({
   id: c.id,
   text: c.text,
   done: c.done,
@@ -100,7 +113,6 @@ const trimmed = (detail: TaskDetail, defs: readonly CustomField[]): TaskDetail =
   questions: detail.questions.filter((q) => q.status !== 'cancelled').slice(0, MCP_TASK_QUESTIONS_LIMIT),
   noteEntries: detail.noteEntries.slice(-MCP_TASK_NOTE_ENTRIES_LIMIT),
 });
-
 
 /** The `get_task` result: the trimmed detail plus the project's current Definition of Done. */
 export const taskResult = (

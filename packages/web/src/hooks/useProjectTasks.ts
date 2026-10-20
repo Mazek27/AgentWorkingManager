@@ -1,26 +1,35 @@
+import type { Status, TaskCard } from '@awm/shared';
+import { isFieldRef } from '@awm/shared';
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { isFieldRef } from '@awm/shared';
-import type { Status, TaskCard } from '@awm/shared';
-import { useFields, useLabels, useMilestones, useTaskIndex, useTaskPages, useTrash, useProjectCounts, type PagedTasks } from '@/api/queries';
-import { STATUS_ORDER, showReviewColumn } from '@/lib/tasks/status';
 import {
-  NO_COUNTS,
+  type PagedTasks,
+  useFields,
+  useLabels,
+  useMilestones,
+  useProjectCounts,
+  useTaskIndex,
+  useTaskPages,
+  useTrash,
+} from '@/api/queries';
+import {
   archivableCount,
   epicsOf,
   moreFiltersCount,
-  taskIndexOf,
+  NO_COUNTS,
   type TaskView,
+  taskIndexOf,
 } from '@/lib/tasks/projectTasks';
+import { STATUS_ORDER, showReviewColumn } from '@/lib/tasks/status';
 import {
   applyFilterPatch,
   clearFiltersPatch,
+  effectiveGroup,
+  effectiveSort,
+  type FilterChange,
   hasActiveFilters,
   parseFilters,
   toPageFilter,
-  type FilterChange,
-  effectiveGroup,
-  effectiveSort,
 } from '@/lib/tasks/taskFilters';
 import { columnPageParams, listPageParams } from '@/lib/tasks/taskPages';
 import { toggleTrashParam } from '@/lib/tasks/trash';
@@ -80,7 +89,9 @@ export function useProjectTasks({
   const index = useTaskIndex(projectId, filters.archived);
   const pageFilter = useMemo(() => toPageFilter(filters), [filters]);
   const trashOpen = searchParams.get('trash') === '1';
-  const list = useTaskPages(projectId, listPageParams(pageFilter, 'card'), { enabled: !board && !trashOpen && !fieldSortPending });
+  const list = useTaskPages(projectId, listPageParams(pageFilter, 'card'), {
+    enabled: !board && !trashOpen && !fieldSortPending,
+  });
   const boardOn = { enabled: board && !trashOpen };
   const counts = index.data?.counts ?? NO_COUNTS;
   // The In review column is fetched only with the review gate or while tasks are in review (CONTRACT "Review gate").
@@ -88,7 +99,9 @@ export function useProjectTasks({
   const columns: Record<Status, PagedTasks<TaskCard>> = {
     todo: useTaskPages(projectId, columnPageParams(pageFilter, 'todo', 'card'), boardOn),
     in_progress: useTaskPages(projectId, columnPageParams(pageFilter, 'in_progress', 'card'), boardOn),
-    in_review: useTaskPages(projectId, columnPageParams(pageFilter, 'in_review', 'card'), { enabled: boardOn.enabled && reviewColumn }),
+    in_review: useTaskPages(projectId, columnPageParams(pageFilter, 'in_review', 'card'), {
+      enabled: boardOn.enabled && reviewColumn,
+    }),
     blocked: useTaskPages(projectId, columnPageParams(pageFilter, 'blocked', 'card'), boardOn),
     done: useTaskPages(projectId, columnPageParams(pageFilter, 'done', 'card'), boardOn),
   };
@@ -103,7 +116,12 @@ export function useProjectTasks({
   const trashCounts = useProjectCounts(projectId);
   const toggleTrash = useCallback(() => setSearchParams((prev) => toggleTrashParam(prev)), [setSearchParams]);
   const trash = useMemo(
-    () => ({ query: trashQuery, open: trashOpen, toggle: toggleTrash, count: trashCounts.data ? trashCounts.data.trash.tasks + trashCounts.data.trash.subtasks : 0 }),
+    () => ({
+      query: trashQuery,
+      open: trashOpen,
+      toggle: toggleTrash,
+      count: trashCounts.data ? trashCounts.data.trash.tasks + trashCounts.data.trash.subtasks : 0,
+    }),
     [trashQuery, trashOpen, toggleTrash, trashCounts.data],
   );
 
@@ -146,7 +164,13 @@ export function useProjectTasks({
         isPlaceholderData: columnLists.some((c) => c.isPlaceholderData),
         total: columnLists.reduce((n, c) => n + c.total, 0),
       }
-    : { loaded: list.loaded, isPending: list.isPending, error: list.error, isPlaceholderData: list.isPlaceholderData, total: list.total };
+    : {
+        loaded: list.loaded,
+        isPending: list.isPending,
+        error: list.error,
+        isPlaceholderData: list.isPlaceholderData,
+        total: list.total,
+      };
 
   return {
     /** The effective filters (the URL's; `status` and `sort` dropped on the board, `group` per `effectiveGroup`). */

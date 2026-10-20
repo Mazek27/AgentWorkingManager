@@ -1,10 +1,22 @@
+import {
+  AGENT_SECRET_RE,
+  type AgentAuthMode,
+  agentCredentialOf,
+  plainAgentId,
+  splitAgentCredential,
+} from '@awm/shared';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AGENT_SECRET_RE, agentCredentialOf, plainAgentId, splitAgentCredential, type AgentAuthMode } from '@awm/shared';
 import { openDb } from '../db/index.js';
-import { EventBus } from '../events.js';
 import { ForbiddenError } from '../errors.js';
-import { agentSecretMatches, generateAgentSecret, hashAgentSecret, runWithAgentRequest, type PresentedAgentCredential } from './agent-credentials.js';
+import { EventBus } from '../events.js';
 import { AGENT_AUTH_LOG_WINDOW_MS } from './agent-auth.js';
+import {
+  agentSecretMatches,
+  generateAgentSecret,
+  hashAgentSecret,
+  type PresentedAgentCredential,
+  runWithAgentRequest,
+} from './agent-credentials.js';
 import { createServices, runAsUser, type Services } from './index.js';
 
 let close: (() => void) | undefined;
@@ -17,14 +29,17 @@ function setup(mode: AgentAuthMode = 'warn', clock = { t: 1_000_000 }) {
   const { sqlite, db } = openDb(':memory:');
   close = () => sqlite.close();
   const lines: string[] = [];
-  const services = createServices(db, new EventBus(), { agentAuth: { mode, log: (l) => lines.push(l), now: () => clock.t } });
+  const services = createServices(db, new EventBus(), {
+    agentAuth: { mode, log: (l) => lines.push(l), now: () => clock.t },
+  });
   const outcomes: string[] = [];
   services.agentAuth.onOutcome((o) => outcomes.push(o));
   return { services, sqlite, lines, outcomes, clock };
 }
 
 /** Runs `fn` as a request presenting `credentials`. */
-const presenting = <T>(credentials: PresentedAgentCredential[], fn: () => T): T => runWithAgentRequest({ credentials, ip: '10.0.0.7' }, fn);
+const presenting = <T>(credentials: PresentedAgentCredential[], fn: () => T): T =>
+  runWithAgentRequest({ credentials, ip: '10.0.0.7' }, fn);
 
 const register = (s: Services, name = 'a1', creds: PresentedAgentCredential[] = []) =>
   presenting(creds, () => s.agents.register({ name, project: 'demo' }));
@@ -76,7 +91,11 @@ describe('register: issue / keep / withhold / rotate', () => {
       expect(kept).toMatchObject({ credential: 'kept', secret: null });
     }
     // no proof, a wrong secret, or the secret presented for another agent: withheld, the stored hash is unchanged
-    for (const creds of [[], [{ secret: 'wrong', source: 'header' as const }], [{ agentId: 'other', secret: first.secret!, source: 'bearer' as const }]]) {
+    for (const creds of [
+      [],
+      [{ secret: 'wrong', source: 'header' as const }],
+      [{ agentId: 'other', secret: first.secret!, source: 'bearer' as const }],
+    ]) {
       expect(register(services, 'a1', creds)).toMatchObject({ credential: 'withheld', secret: null });
     }
     expect(sqlite.prepare('SELECT secret_hash FROM agents WHERE id = ?').pluck().get(id)).toBe(stored);
@@ -92,12 +111,16 @@ describe('register: issue / keep / withhold / rotate', () => {
     expect(rotated.secret).not.toBe(first.secret);
     expect(services.agents.secretHashOf(id)).toBe(hashAgentSecret(rotated.secret!));
     // silent for longer than the stale threshold counts as stale too
-    sqlite.prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?').run(new Date(Date.now() - 2 * services.agents.staleAfterMs).toISOString(), id);
+    sqlite
+      .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 2 * services.agents.staleAfterMs).toISOString(), id);
     expect(register(services).credential).toBe('issued');
     sqlite.prepare('UPDATE agents SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), id);
     expect(register(services).credential).toBe('issued');
     // canRotate lets a live agent rotate
-    expect(services.agents.register({ name: 'a1', project: 'demo' }, { canRotate: () => true }).credential).toBe('issued');
+    expect(services.agents.register({ name: 'a1', project: 'demo' }, { canRotate: () => true }).credential).toBe(
+      'issued',
+    );
   });
 
   it('issues a secret to a legacy agent (none stored yet)', () => {
@@ -132,7 +155,12 @@ describe('agentAuth.verify / enforce', () => {
     expect(v([{ agentId: 'other', secret: secret!, source: 'agent-header' }])).toBe('missing');
     expect(v([{ secret: 'nope', source: 'header' }])).toBe('mismatch');
     // one valid candidate among others is enough
-    expect(v([{ secret: 'nope', source: 'header' }, { agentId: agent.id, secret: secret!, source: 'bearer' }])).toBe('ok');
+    expect(
+      v([
+        { secret: 'nope', source: 'header' },
+        { agentId: agent.id, secret: secret!, source: 'bearer' },
+      ]),
+    ).toBe('ok');
     sqlite.prepare('UPDATE agents SET secret_hash = NULL WHERE id = ?').run(agent.id);
     expect(v([{ secret: secret!, source: 'header' }])).toBe('legacy');
     expect(services.agentAuth.verify('unknown', where)).toBeNull();
@@ -144,12 +172,15 @@ describe('agentAuth.verify / enforce', () => {
       const { services, outcomes } = setup(mode);
       const { agent, secret } = register(services);
       expect(services.agentAuth.mode).toBe(mode);
-      const enforce = (creds: PresentedAgentCredential[]) => () => presenting(creds, () => services.agentAuth.enforce(agent.id, where));
+      const enforce = (creds: PresentedAgentCredential[]) => () =>
+        presenting(creds, () => services.agentAuth.enforce(agent.id, where));
       expect(enforce([{ secret: secret!, source: 'header' }])()).toBe(mode === 'off' ? null : 'ok');
       if (mode === 'on') {
         expect(enforce([])).toThrow(ForbiddenError);
         expect(enforce([])).toThrow(`Forbidden: agent credential required for ${agent.id}`);
-        expect(enforce([{ secret: 'x', source: 'header' }])).toThrow(`Forbidden: invalid agent credential for ${agent.id}`);
+        expect(enforce([{ secret: 'x', source: 'header' }])).toThrow(
+          `Forbidden: invalid agent credential for ${agent.id}`,
+        );
       } else {
         expect(enforce([])()).toBe(mode === 'off' ? null : 'missing');
         expect(enforce([{ secret: 'x', source: 'header' }])()).toBe(mode === 'off' ? null : 'mismatch');
@@ -166,7 +197,9 @@ describe('agentAuth.verify / enforce', () => {
     const { agent, secret } = register(services);
     const user = services.users.create({ name: 'Ola', role: 'member' }).user;
     const call = (creds: PresentedAgentCredential[]) =>
-      runAsUser({ id: user.id, name: user.name, role: user.role }, () => presenting(creds, () => services.agentAuth.verify(agent.id, where)));
+      runAsUser({ id: user.id, name: user.name, role: user.role }, () =>
+        presenting(creds, () => services.agentAuth.verify(agent.id, where)),
+      );
     call([]);
     call([]);
     call([{ secret: `${secret}x`, source: 'header' }]);

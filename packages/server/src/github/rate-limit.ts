@@ -30,6 +30,7 @@ export function createRateLimitPause(): RateLimitPause {
     clear() {
       until = 0;
     },
-    error: () => new GitHubError(`GitHub rate limit, paused until ${new Date(until).toISOString()}`, 'rate_limit', 502, until),
+    error: () =>
+      new GitHubError(`GitHub rate limit, paused until ${new Date(until).toISOString()}`, 'rate_limit', 502, until),
   };
 }

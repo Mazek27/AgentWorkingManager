@@ -3,8 +3,8 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { useConfirm } from './useConfirm';
 import { useDisclosure } from './useDisclosure';
-import { useMediaQuery } from './useMediaQuery';
 import { editDialogState, useEditDialog } from './useEditDialog';
+import { useMediaQuery } from './useMediaQuery';
 import { hashTarget, useScrollToHash } from './useScrollToHash';
 import { useSearchParamState, withSearchParam } from './useSearchParamState';
 

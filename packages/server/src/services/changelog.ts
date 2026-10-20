@@ -1,14 +1,14 @@
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import {
-  EXPORT_SUMMARY_MAX_CHARS,
-  resolveChangelogRange,
   type ActivityType,
   type ChangelogEntry,
   type ChangelogSummarySource,
   type CustomField,
   type Effort,
+  EXPORT_SUMMARY_MAX_CHARS,
   type ProjectChangelog,
+  resolveChangelogRange,
 } from '@awm/shared';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 import { activity, customFields, noteEntries, subtasks, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
 import { taskCompletions } from './metrics.js';
@@ -47,7 +47,13 @@ export function noteSummary(lastEntryBody: string | null | undefined, notes: str
 }
 
 /** Activity types the status replay needs for task completions (task-level rows only). */
-const REPLAY_TYPES: ActivityType[] = ['task.created', 'task.status_changed', 'task.claimed', 'task.released', 'task.deleted'];
+const REPLAY_TYPES: ActivityType[] = [
+  'task.created',
+  'task.status_changed',
+  'task.claimed',
+  'task.released',
+  'task.deleted',
+];
 
 export interface ChangelogOptions {
   /** `YYYY-MM-DD` or ISO-8601 (see `resolveChangelogRange`); validated at the boundary. */
@@ -70,7 +76,10 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
     // an activity row of the task (or, for legacy tasks without one, its creation), so with a bound only tasks with a
     // replay row or their creation in the window are candidates; their whole history is replayed.
     const within = (col: SQLWrapper): SQL | undefined =>
-      and(range.since !== null ? gte(col, range.since) : undefined, range.until !== null ? lte(col, range.until) : undefined);
+      and(
+        range.since !== null ? gte(col, range.since) : undefined,
+        range.until !== null ? lte(col, range.until) : undefined,
+      );
     const touched =
       range.since === null && range.until === null
         ? undefined
@@ -81,7 +90,14 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
               db
                 .select({ id: sql<string>`${activity.taskId}` })
                 .from(activity)
-                .where(and(eq(activity.projectId, projectId), within(activity.createdAt), isNull(activity.subtaskId), inArray(activity.type, REPLAY_TYPES))),
+                .where(
+                  and(
+                    eq(activity.projectId, projectId),
+                    within(activity.createdAt),
+                    isNull(activity.subtaskId),
+                    inArray(activity.type, REPLAY_TYPES),
+                  ),
+                ),
             ),
           );
     const candidates = and(eq(tasks.projectId, projectId), eq(tasks.status, 'done'), liveTask, touched);
@@ -89,9 +105,18 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
     // One read transaction: tasks, summaries, activity and subtasks come from the same snapshot.
     const data = db.$client.transaction(() => {
       const project = deps.projects.mustGet(projectId);
-      const done = queryTasks(db, and(candidates, (opts.includeArchived ?? true) ? undefined : isNull(tasks.archivedAt)));
+      const done = queryTasks(
+        db,
+        and(candidates, (opts.includeArchived ?? true) ? undefined : isNull(tasks.archivedAt)),
+      );
       const extras = db
-        .select({ id: tasks.id, summary: tasks.summary, notes: tasks.notes, files: tasks.files, commits: tasks.commits })
+        .select({
+          id: tasks.id,
+          summary: tasks.summary,
+          notes: tasks.notes,
+          files: tasks.files,
+          commits: tasks.commits,
+        })
         .from(tasks)
         .where(candidates)
         .all();
@@ -106,7 +131,9 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
           createdAt: activity.createdAt,
         })
         .from(activity)
-        .where(and(inArray(activity.taskId, candidateIds), isNull(activity.subtaskId), inArray(activity.type, REPLAY_TYPES)))
+        .where(
+          and(inArray(activity.taskId, candidateIds), isNull(activity.subtaskId), inArray(activity.type, REPLAY_TYPES)),
+        )
         .orderBy(asc(activity.createdAt), asc(sql`rowid`))
         .all();
       const effortRows = db
@@ -197,7 +224,9 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
         ...(opts.includeSubtasks ? { subtasks: subsByTask.get(t.id) ?? [] } : {}),
       });
     }
-    entries.sort((a, b) => (a.completedAt < b.completedAt ? 1 : a.completedAt > b.completedAt ? -1 : a.taskId < b.taskId ? -1 : 1));
+    entries.sort((a, b) =>
+      a.completedAt < b.completedAt ? 1 : a.completedAt > b.completedAt ? -1 : a.taskId < b.taskId ? -1 : 1,
+    );
 
     const priced = entries.filter((e) => e.costUsd != null);
     return {
@@ -207,7 +236,8 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
       generatedAt: new Date(nowMs).toISOString(),
       total: entries.length,
       entries,
-      costUsd: priced.length > 0 ? Math.round(priced.reduce((n, e) => n + (e.costUsd ?? 0), 0) * 10_000) / 10_000 : null,
+      costUsd:
+        priced.length > 0 ? Math.round(priced.reduce((n, e) => n + (e.costUsd ?? 0), 0) * 10_000) / 10_000 : null,
     };
   }
 

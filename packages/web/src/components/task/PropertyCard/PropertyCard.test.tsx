@@ -1,13 +1,12 @@
-import { addDays, type Agent, type CustomField } from '@awm/shared';
-import type { TaskDetail } from '@/api/queries/taskDetail';
+import { type Agent, addDays, type CustomField } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { renderStatic } from '@/test/renderStatic';
+import type { TaskDetail } from '@/api/queries/taskDetail';
 import { localToday } from '@/lib/tasks/dueDate';
-import { PropertyCard } from './PropertyCard';
+import { renderStatic } from '@/test/renderStatic';
 import { parentCandidates } from './ParentValue';
+import { PropertyCard } from './PropertyCard';
 
 const NOW = Date.parse('2026-10-08T12:00:00.000Z');
-
 
 const agent: Agent = {
   id: 'ag1',
@@ -25,7 +24,6 @@ const agent: Agent = {
   stopRequestedAt: null,
   stopReason: null,
 };
-
 
 function task(over: Partial<TaskDetail> = {}): TaskDetail {
   return {
@@ -70,12 +68,11 @@ function task(over: Partial<TaskDetail> = {}): TaskDetail {
   } as TaskDetail;
 }
 
-
 const noop = () => {};
 
 /** The resting `Edit <name>` button's start tag ('' when missing). */
-const editButton = (html: string, name: string) => html.match(new RegExp(`<button[^>]*aria-label="Edit ${name}"[^>]*>`))?.[0] ?? '';
-
+const editButton = (html: string, name: string) =>
+  html.match(new RegExp(`<button[^>]*aria-label="Edit ${name}"[^>]*>`))?.[0] ?? '';
 
 function card(t: TaskDetail, extra: Partial<Parameters<typeof PropertyCard>[0]> = {}) {
   return renderStatic(
@@ -96,7 +93,6 @@ function card(t: TaskDetail, extra: Partial<Parameters<typeof PropertyCard>[0]> 
     />,
   );
 }
-
 
 describe('PropertyCard', () => {
   it('shows Unassign only when an agent is assigned', () => {
@@ -143,7 +139,9 @@ describe('PropertyCard', () => {
     expect(editButton(none, 'estimate')).not.toContain('disabled=""');
     expect(editButton(card(task()), 'estimate')).toContain('disabled=""');
     expect(editButton(card(task(), { onEstimateChange: noop, pending: true }), 'estimate')).toContain('disabled=""');
-    const html = card(task({ estimate: 'L', actualMinutes: 220, actualSource: 'activity' }), { onEstimateChange: noop });
+    const html = card(task({ estimate: 'L', actualMinutes: 220, actualSource: 'activity' }), {
+      onEstimateChange: noop,
+    });
     expect(html).toMatch(/aria-label="Edit estimate"[^>]*>.*?est L · 3h40</);
   });
 
@@ -164,7 +162,9 @@ describe('PropertyCard', () => {
     const eff = { seconds: 60, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, measured: 1, withTokens: 1 };
     expect(card(task())).not.toContain('task-cost');
     expect(card(task({ effort: { ...eff, costUsd: null } as TaskDetail['effort'] }))).not.toContain('task-cost');
-    expect(card(task({ effort: { ...eff, costUsd: 0.0421 } as TaskDetail['effort'] }))).toMatch(/data-testid="task-cost"[^>]*>\$0\.0421</);
+    expect(card(task({ effort: { ...eff, costUsd: 0.0421 } as TaskDetail['effort'] }))).toMatch(
+      /data-testid="task-cost"[^>]*>\$0\.0421</,
+    );
   });
 
   it('rests Due as the due chip plus the date in muted 12px (or none), editable only with a callback', () => {
@@ -180,7 +180,9 @@ describe('PropertyCard', () => {
     expect(editButton(html, 'due date')).not.toContain('disabled=""');
     expect(html).toContain('2d overdue');
     expect(html).toMatch(/2d overdue<\/span>.*?text-\[12px\] text-muted">[A-Z][a-z]{2} \d{1,2}(, \d{4})?<\/span>/);
-    expect(editButton(card(task({ dueDate: past }), { onDueDateChange: noop, pending: true }), 'due date')).toContain('disabled=""');
+    expect(editButton(card(task({ dueDate: past }), { onDueDateChange: noop, pending: true }), 'due date')).toContain(
+      'disabled=""',
+    );
   });
 
   it('renders the updated time in 12px muted text', () => {
@@ -212,7 +214,9 @@ describe('PropertyCard', () => {
 
   it('shows the Milestone row only when the project has milestones (or the task keeps one); rests as the flag chip', () => {
     expect(card(task())).not.toContain('task-milestone');
-    const milestones = [{ id: 'm1', projectId: 'p1', name: 'v1.0', dueDate: null, createdAt: '', updatedAt: '' } as never];
+    const milestones = [
+      { id: 'm1', projectId: 'p1', name: 'v1.0', dueDate: null, createdAt: '', updatedAt: '' } as never,
+    ];
     const withList = card(task(), { milestones });
     expect(editButton(withList, 'milestone')).toContain('id="task-milestone"');
     expect(withList).toMatch(/aria-label="Edit milestone"[^>]*><span class="text-muted">none</);
@@ -223,8 +227,17 @@ describe('PropertyCard', () => {
     expect(editButton(card(task(), { milestones, pending: true }), 'milestone')).toContain('disabled=""');
   });
 
-const sprint = (id: string, name: string, state: 'planned' | 'active' | 'completed') =>
-  ({ id, projectId: 'p1', name, goal: null, startDate: '2026-10-01', endDate: '2026-10-14', state, stats: {} }) as never;
+  const sprint = (id: string, name: string, state: 'planned' | 'active' | 'completed') =>
+    ({
+      id,
+      projectId: 'p1',
+      name,
+      goal: null,
+      startDate: '2026-10-01',
+      endDate: '2026-10-14',
+      state,
+      stats: {},
+    }) as never;
 
   it('shows the Sprint row only with onSprintChange and sprints (or a sprint on the task); rests as a meta chip or Backlog', () => {
     const sprints = [sprint('s1', 'Sprint 1', 'active'), sprint('s0', 'Sprint 0', 'completed')];
@@ -233,10 +246,14 @@ const sprint = (id: string, name: string, state: 'planned' | 'active' | 'complet
     const withList = card(task(), { sprints, onSprintChange: noop });
     expect(editButton(withList, 'sprint')).toContain('id="task-sprint"');
     expect(withList).toMatch(/aria-label="Edit sprint"[^>]*><span class="text-muted">Backlog</);
-    expect(card(task({ sprintId: 's1' }), { sprints, onSprintChange: noop })).toMatch(/aria-label="Edit sprint"[^>]*><span class="[^"]*rounded-full[^"]*">Sprint 1</);
+    expect(card(task({ sprintId: 's1' }), { sprints, onSprintChange: noop })).toMatch(
+      /aria-label="Edit sprint"[^>]*><span class="[^"]*rounded-full[^"]*">Sprint 1</,
+    );
     expect(card(task({ sprintId: 's0' }), { sprints, onSprintChange: noop })).toContain('>Sprint 0<');
     expect(card(task({ sprintId: 'gone' }), { onSprintChange: noop })).toContain('>Unknown sprint<');
-    expect(editButton(card(task(), { sprints, onSprintChange: noop, pending: true }), 'sprint')).toContain('disabled=""');
+    expect(editButton(card(task(), { sprints, onSprintChange: noop, pending: true }), 'sprint')).toContain(
+      'disabled=""',
+    );
   });
 
   it('shows the Labels row only when the project has labels or the task carries some; rests as label chips', () => {
@@ -259,17 +276,28 @@ const sprint = (id: string, name: string, state: 'planned' | 'active' | 'complet
   });
 
   it('renders the Related row', () => {
-    const html = card(task({ relations: [{ id: 'r1', title: 'Twin', status: 'todo', relation: 'relates', createdAt: '2026-10-08T00:00:00.000Z' }] }));
+    const html = card(
+      task({
+        relations: [
+          { id: 'r1', title: 'Twin', status: 'todo', relation: 'relates', createdAt: '2026-10-08T00:00:00.000Z' },
+        ],
+      }),
+    );
     expect(html).toContain('Related');
     expect(html).toContain('Twin');
     expect(card(task())).toContain('Related');
   });
 
   it('renders the Parent row: parent link with remove, or none, plus Set parent', () => {
-    const none = card(task({ ancestors: [] }), { onParentChange: noop, parentCandidates: [{ id: 'x', title: 'Other', status: 'todo' }] });
+    const none = card(task({ ancestors: [] }), {
+      onParentChange: noop,
+      parentCandidates: [{ id: 'x', title: 'Other', status: 'todo' }],
+    });
     expect(none).toContain('>Parent<');
     expect(none).toContain('aria-label="Set parent"');
-    const withParent = card(task({ ancestors: [{ id: 'root', title: 'Big epic', status: 'in_progress' }] }), { onParentChange: noop });
+    const withParent = card(task({ ancestors: [{ id: 'root', title: 'Big epic', status: 'in_progress' }] }), {
+      onParentChange: noop,
+    });
     expect(withParent).toContain('Big epic');
     expect(withParent).toContain('Remove parent Big epic');
     expect(card(task())).not.toContain('>Parent<');
@@ -302,8 +330,27 @@ const sevField: CustomField = {
     { id: 'o2', name: 'high', color: 'red' },
   ],
 };
-const dueField: CustomField = { ...fbase, id: 'f3', name: 'Due', type: 'text', position: 2, onCard: false, inList: true, options: [] };
-const reqField: CustomField = { ...fbase, id: 'f4', name: 'Points', type: 'number', position: 3, required: true, onCard: false, inList: false, options: [] };
+const dueField: CustomField = {
+  ...fbase,
+  id: 'f3',
+  name: 'Due',
+  type: 'text',
+  position: 2,
+  onCard: false,
+  inList: true,
+  options: [],
+};
+const reqField: CustomField = {
+  ...fbase,
+  id: 'f4',
+  name: 'Points',
+  type: 'number',
+  position: 3,
+  required: true,
+  onCard: false,
+  inList: false,
+  options: [],
+};
 
 describe('PropertyCard custom fields', () => {
   it('renders one editor row per live field after Labels, with a required marker', () => {
@@ -323,7 +370,9 @@ describe('PropertyCard custom fields', () => {
 
   it('renders no field rows without definitions, and disables the editors without a change handler', () => {
     expect(card(task())).not.toContain('task-field-');
-    expect(card(task(), { fields: [dueField] })).toMatch(/id="task-field-f3"[^>]*disabled=""|disabled=""[^>]*id="task-field-f3"/);
+    expect(card(task(), { fields: [dueField] })).toMatch(
+      /id="task-field-f3"[^>]*disabled=""|disabled=""[^>]*id="task-field-f3"/,
+    );
   });
 });
 

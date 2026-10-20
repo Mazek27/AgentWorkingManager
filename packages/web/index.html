@@ -17,7 +17,7 @@
     <script>
       // No-flash theme: apply the stored preference before the first paint.
       // Keep in sync with src/lib/theme.ts (parseThemePref, resolveTheme, applyTheme, THEME_COLORS).
-      (function () {
+      (() => {
         var pref = 'system';
         try {
           var raw = localStorage.getItem('awm.theme');

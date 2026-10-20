@@ -1,5 +1,5 @@
-import { useId, type ReactNode } from 'react';
 import type { TaskCard } from '@awm/shared';
+import { type ReactNode, useId } from 'react';
 import { Loading } from '@/components/common/Loading';
 import { SprintTaskRow } from '@/components/sprints/SprintTaskRow';
 import { cardVariants } from '@/components/ui/Card';
@@ -15,7 +15,14 @@ export interface SprintTaskSectionProps {
 }
 
 /** A card of the active sprint's tasks ("Planned 4" / "Completed 9"): count next to the title, rows, optional footer. */
-export function SprintTaskSection({ title, tasks, emptyText, footer, loading = false, headingId }: SprintTaskSectionProps) {
+export function SprintTaskSection({
+  title,
+  tasks,
+  emptyText,
+  footer,
+  loading = false,
+  headingId,
+}: SprintTaskSectionProps) {
   const generated = useId();
   const hId = headingId ?? generated;
   return (

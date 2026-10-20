@@ -54,7 +54,11 @@ export function createErrorCapture(now: () => Date = () => new Date()): ErrorCap
         // capturing must never make things worse
       }
     },
-    snapshot: () => ({ total: bySource.http + bySource.unhandledRejection + bySource.uncaughtException, bySource: { ...bySource }, recent: recent.map((r) => ({ ...r })) }),
+    snapshot: () => ({
+      total: bySource.http + bySource.unhandledRejection + bySource.uncaughtException,
+      bySource: { ...bySource },
+      recent: recent.map((r) => ({ ...r })),
+    }),
     onRecord: (fn) => {
       listeners.push(fn);
     },

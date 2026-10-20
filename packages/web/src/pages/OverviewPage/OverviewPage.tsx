@@ -1,15 +1,15 @@
-import { useMemo } from 'react';
 import { OVERVIEW_GROUPS } from '@awm/shared';
+import { useMemo } from 'react';
 import { useOverview, useProjects, useQuestionsAcross } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
 import { AgentsAside } from '@/components/overview/AgentsAside';
 import { MilestonesAtRisk } from '@/components/overview/MilestonesAtRisk';
-import { ReviewCard } from '@/components/overview/ReviewCard';
-import { ThroughputCard } from '@/components/overview/ThroughputCard';
-import { StatTiles } from '@/components/overview/StatTiles';
 import { OverviewTaskList } from '@/components/overview/OverviewTaskList';
+import { ReviewCard } from '@/components/overview/ReviewCard';
+import { StatTiles } from '@/components/overview/StatTiles';
+import { ThroughputCard } from '@/components/overview/ThroughputCard';
 import { useScrollToHash } from '@/hooks/useScrollToHash';
 import { useTick } from '@/hooks/useTick';
 import { latestQuestionByTask, questionsByAgent } from '@/lib/inbox/inbox';
@@ -56,13 +56,7 @@ export function OverviewPage() {
             <EmptyState title="All quiet" description="No task needs input, is blocked or is in progress." />
           ) : (
             OVERVIEW_GROUPS.map((g) => (
-              <OverviewTaskList
-                key={g}
-                group={g}
-                tasks={groups.get(g)!}
-                questions={questions}
-                now={now}
-              />
+              <OverviewTaskList key={g} group={g} tasks={groups.get(g)!} questions={questions} now={now} />
             ))
           )}
         </div>

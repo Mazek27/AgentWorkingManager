@@ -1,21 +1,21 @@
 import type { NetworkInterfaceInfo } from 'node:os';
+import { AUTH_COOKIE } from '@awm/shared';
 import type { Hono } from 'hono';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTH_COOKIE } from '@awm/shared';
 import { createApp } from '../app.js';
 import type { AuthConfig } from '../auth/config.js';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
-import { type InterfaceMap, cidrContains, normalizeIp, parseCidr } from '../net.js';
+import { cidrContains, type InterfaceMap, normalizeIp, parseCidr } from '../net.js';
 import { createServices } from '../services/index.js';
 import {
-  NO_PROXY,
-  type ProxyConfig,
-  ProxyConfigError,
   defaultGateways,
   interfaceSubnets,
   loadProxyConfig,
+  NO_PROXY,
+  type ProxyConfig,
+  ProxyConfigError,
   proxyLogLines,
   resolveClientIp,
 } from './client-ip.js';
@@ -33,7 +33,19 @@ describe('normalizeIp / parseCidr / cidrContains', () => {
     expect(normalizeIp('::1')).toBe('::1');
     expect(normalizeIp('::')).toBe('::');
     expect(normalizeIp('1:0:0:2:0:0:0:3')).toBe('1:0:0:2::3');
-    for (const bad of ['', '256.0.0.1', '1.2.3', '1.2.3.4.5', '01.2.3.4x', 'a::b::c', '1:2:3:4:5:6:7:8:9', 'unknown', '1.2.3.4:80', 'gggg::1', '::1/128']) {
+    for (const bad of [
+      '',
+      '256.0.0.1',
+      '1.2.3',
+      '1.2.3.4.5',
+      '01.2.3.4x',
+      'a::b::c',
+      '1:2:3:4:5:6:7:8:9',
+      'unknown',
+      '1.2.3.4:80',
+      'gggg::1',
+      '::1/128',
+    ]) {
       expect(normalizeIp(bad), bad).toBeNull();
     }
   });
@@ -56,7 +68,8 @@ describe('normalizeIp / parseCidr / cidrContains', () => {
     expect(cidrContains(parseCidr('fd00:1::/48')!, 'fd00:1:0:ffff::1')).toBe(true);
     expect(cidrContains(parseCidr('fd00:1::/48')!, 'fd00:2::1')).toBe(false);
     expect(parseCidr('::ffff:10.0.0.0/104')!.text).toBe('10.0.0.0/8');
-    for (const bad of ['10.0.0.0/33', '10.0.0.0/-1', '10.0.0.0/', '/8', 'fd00::/129', 'nope/8', '10.0.0.0/8/8']) expect(parseCidr(bad), bad).toBeNull();
+    for (const bad of ['10.0.0.0/33', '10.0.0.0/-1', '10.0.0.0/', '/8', 'fd00::/129', 'nope/8', '10.0.0.0/8/8'])
+      expect(parseCidr(bad), bad).toBeNull();
   });
 });
 
@@ -106,7 +119,14 @@ describe('resolveClientIp', () => {
 });
 
 const iface = (cidr: string | null, internal = false): NetworkInterfaceInfo =>
-  ({ address: cidr?.split('/')[0] ?? '0.0.0.0', netmask: '', family: cidr?.includes(':') ? 'IPv6' : 'IPv4', mac: '', internal, cidr }) as NetworkInterfaceInfo;
+  ({
+    address: cidr?.split('/')[0] ?? '0.0.0.0',
+    netmask: '',
+    family: cidr?.includes(':') ? 'IPv6' : 'IPv4',
+    mac: '',
+    internal,
+    cidr,
+  }) as NetworkInterfaceInfo;
 
 const IFACES: InterfaceMap = {
   lo: [iface('127.0.0.1/8', true), iface('::1/128', true)],
@@ -125,7 +145,13 @@ const ROUTE = [
 describe('defaultGateways / interfaceSubnets', () => {
   it('reads the IPv4 default gateway of /proc/net/route', () => {
     expect(defaultGateways(ROUTE)).toEqual(['172.18.0.1']);
-    expect(defaultGateways(ROUTE.split('\n').filter((l) => !l.includes('010012AC')).join('\n'))).toEqual([]);
+    expect(
+      defaultGateways(
+        ROUTE.split('\n')
+          .filter((l) => !l.includes('010012AC'))
+          .join('\n'),
+      ),
+    ).toEqual([]);
     expect(defaultGateways('')).toEqual([]);
     // a default route without RTF_GATEWAY (on-link) has no gateway
     expect(defaultGateways(ROUTE.replace('010012AC\t0003', '010012AC\t0001'))).toEqual([]);
@@ -146,8 +172,16 @@ describe('loadProxyConfig', () => {
   });
 
   it('parses addresses, CIDRs and the keywords', () => {
-    const cfg = loadProxyConfig({ AWM_TRUST_PROXY: 'subnet, 10.0.0.5, 192.168.0.0/24', AWM_LOCAL_PEERS: 'GATEWAY, ::ffff:10.1.1.1' }, sources);
-    expect(cfg.trusted.map((c) => c.text)).toEqual(['172.18.0.0/16', 'fd00:1:2:3::/64', '10.0.0.5/32', '192.168.0.0/24']);
+    const cfg = loadProxyConfig(
+      { AWM_TRUST_PROXY: 'subnet, 10.0.0.5, 192.168.0.0/24', AWM_LOCAL_PEERS: 'GATEWAY, ::ffff:10.1.1.1' },
+      sources,
+    );
+    expect(cfg.trusted.map((c) => c.text)).toEqual([
+      '172.18.0.0/16',
+      'fd00:1:2:3::/64',
+      '10.0.0.5/32',
+      '192.168.0.0/24',
+    ]);
     expect(cfg.localPeers.map((c) => c.text)).toEqual(['172.18.0.1/32', '10.1.1.1/32']);
     expect(cfg.warnings).toEqual([]);
     expect(proxyLogLines(cfg).lines).toEqual([
@@ -157,7 +191,10 @@ describe('loadProxyConfig', () => {
   });
 
   it('a keyword that resolves to nothing is a warning, not an error', () => {
-    const cfg = loadProxyConfig({ AWM_TRUST_PROXY: 'subnet', AWM_LOCAL_PEERS: 'gateway' }, { networkInterfaces: () => ({ lo: IFACES.lo }), routeTable: () => null });
+    const cfg = loadProxyConfig(
+      { AWM_TRUST_PROXY: 'subnet', AWM_LOCAL_PEERS: 'gateway' },
+      { networkInterfaces: () => ({ lo: IFACES.lo }), routeTable: () => null },
+    );
     expect(cfg.trusted).toEqual([]);
     expect(cfg.localPeers).toEqual([]);
     expect(proxyLogLines(cfg).warnings).toEqual([
@@ -168,10 +205,14 @@ describe('loadProxyConfig', () => {
 
   it('an invalid entry throws naming the variable and the entry', () => {
     expect(() => loadProxyConfig({ AWM_TRUST_PROXY: '10.0.0.0/33' }, sources)).toThrow(ProxyConfigError);
-    expect(() => loadProxyConfig({ AWM_TRUST_PROXY: 'caddy' }, sources)).toThrow('Invalid AWM_TRUST_PROXY entry "caddy"');
+    expect(() => loadProxyConfig({ AWM_TRUST_PROXY: 'caddy' }, sources)).toThrow(
+      'Invalid AWM_TRUST_PROXY entry "caddy"',
+    );
     // `gateway` is a keyword of AWM_LOCAL_PEERS only, `subnet` of AWM_TRUST_PROXY only
     expect(() => loadProxyConfig({ AWM_TRUST_PROXY: 'gateway' }, sources)).toThrow('AWM_TRUST_PROXY');
-    expect(() => loadProxyConfig({ AWM_LOCAL_PEERS: 'subnet' }, sources)).toThrow('Invalid AWM_LOCAL_PEERS entry "subnet"');
+    expect(() => loadProxyConfig({ AWM_LOCAL_PEERS: 'subnet' }, sources)).toThrow(
+      'Invalid AWM_LOCAL_PEERS entry "subnet"',
+    );
   });
 });
 
@@ -180,7 +221,10 @@ describe('loadProxyConfig', () => {
 const TOKEN = 'test-token-abcdefghijklmnop';
 const PROXY_PEER = '172.18.0.3';
 const proxyCfg = (): ProxyConfig =>
-  loadProxyConfig({ AWM_TRUST_PROXY: 'subnet', AWM_LOCAL_PEERS: 'gateway' }, { networkInterfaces: () => IFACES, routeTable: () => ROUTE });
+  loadProxyConfig(
+    { AWM_TRUST_PROXY: 'subnet', AWM_LOCAL_PEERS: 'gateway' },
+    { networkInterfaces: () => IFACES, routeTable: () => ROUTE },
+  );
 
 let cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -219,7 +263,9 @@ function makeApp(opts: { auth?: Partial<AuthConfig>; limits?: Partial<LimitsConf
   return { app: app as Hono, peer };
 }
 
-const via = (xff?: string, extra: Record<string, string> = {}) => ({ headers: { ...(xff === undefined ? {} : { 'x-forwarded-for': xff }), ...extra } });
+const via = (xff?: string, extra: Record<string, string> = {}) => ({
+  headers: { ...(xff === undefined ? {} : { 'x-forwarded-for': xff }), ...extra },
+});
 
 describe('createApp behind a trusted proxy', () => {
   it('a LAN client without a token gets 401; the host itself (gateway) and loopback pass', async () => {
@@ -227,7 +273,9 @@ describe('createApp behind a trusted proxy', () => {
     expect((await app.request('/api/projects', via('192.168.1.50'))).status).toBe(401);
     // a spoofed loopback entry left of Caddy's does not help
     expect((await app.request('/api/projects', via('127.0.0.1, 192.168.1.50'))).status).toBe(401);
-    expect((await app.request('/api/projects', via('192.168.1.50', { authorization: `Bearer ${TOKEN}` }))).status).toBe(200);
+    expect((await app.request('/api/projects', via('192.168.1.50', { authorization: `Bearer ${TOKEN}` }))).status).toBe(
+      200,
+    );
     // the Docker host's own clients reach Caddy as the compose gateway
     expect((await app.request('/api/projects', via('172.18.0.1'))).status).toBe(200);
     expect((await app.request('/api/projects', via('::1'))).status).toBe(200);
@@ -246,7 +294,9 @@ describe('createApp behind a trusted proxy', () => {
   it('AWM_TOKEN_LOOPBACK=1 requires the token from local peers too', async () => {
     const { app } = makeApp({ auth: { requireLoopback: true } });
     expect((await app.request('/api/projects', via('172.18.0.1'))).status).toBe(401);
-    expect((await app.request('/api/projects', via('172.18.0.1', { authorization: `Bearer ${TOKEN}` }))).status).toBe(200);
+    expect((await app.request('/api/projects', via('172.18.0.1', { authorization: `Bearer ${TOKEN}` }))).status).toBe(
+      200,
+    );
   });
 
   it('forwarded clients get separate rate-limit buckets; local peers are exempt unless AWM_RATE_LIMIT_LOOPBACK=1', async () => {

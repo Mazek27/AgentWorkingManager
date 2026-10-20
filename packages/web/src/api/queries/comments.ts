@@ -1,15 +1,15 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  COMMENTS_PAGE_DEFAULT,
   type AddCommentInput,
+  COMMENTS_PAGE_DEFAULT,
   type Comment,
   type CommentsPage,
   type EditCommentInput,
   type Mentionable,
 } from '@awm/shared';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
-import { commentsQuery, nextCommentsParam, type CommentsParam } from '@/lib/comments/comments';
+import { type CommentsParam, commentsQuery, nextCommentsParam } from '@/lib/comments/comments';
 
 /**
  * Comments of a task, newest first (`GET /api/tasks/:id/comments`, `beforeId` = the oldest comment loaded). Lazy:

@@ -34,7 +34,11 @@ export function LinkAnchor({
   const web = isWebHref(href);
   return (
     <Tip content={tip}>
-      <a href={href} {...(web ? { target: '_blank', rel: 'noreferrer noopener' } : {})} className={cn(className, linkClassName)}>
+      <a
+        href={href}
+        {...(web ? { target: '_blank', rel: 'noreferrer noopener' } : {})}
+        className={cn(className, linkClassName)}
+      >
         {children}
       </a>
     </Tip>

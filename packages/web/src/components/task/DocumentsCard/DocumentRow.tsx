@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { DocumentMeta } from '@awm/shared';
+import { useState } from 'react';
 import { documentUrl } from '@/api/queries';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
@@ -27,11 +27,14 @@ export function documentType(name: string): string {
  * is a second row, and of those only the newest upload (`updatedAt`, then `version`) is current. The rest are
  * superseded.
  */
-export function supersededDocumentIds(docs: Pick<DocumentMeta, 'id' | 'name' | 'version' | 'updatedAt'>[]): Set<string> {
+export function supersededDocumentIds(
+  docs: Pick<DocumentMeta, 'id' | 'name' | 'version' | 'updatedAt'>[],
+): Set<string> {
   const newest = new Map<string, (typeof docs)[number]>();
   for (const d of docs) {
     const cur = newest.get(d.name);
-    if (!cur || d.updatedAt > cur.updatedAt || (d.updatedAt === cur.updatedAt && d.version > cur.version)) newest.set(d.name, d);
+    if (!cur || d.updatedAt > cur.updatedAt || (d.updatedAt === cur.updatedAt && d.version > cur.version))
+      newest.set(d.name, d);
   }
   return new Set(docs.filter((d) => newest.get(d.name) !== d).map((d) => d.id));
 }
@@ -69,20 +72,23 @@ export function DocumentRow({
         {/* No opacity on a superseded row: the muted name and chip stay >= 4.5:1 (opacity-70 dropped them to ~3:1). */}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className={cn('break-all text-left font-mono text-[13px] hover:underline', superseded ? 'text-muted' : 'text-fg')}
-            aria-expanded={open}
-            aria-controls={previewId}
-            onClick={() => setOpen((v) => !v)}
-          >
-            {doc.name}
-          </button>
-          <Badge tone="neutral">{documentType(doc.name)}</Badge>
-          {superseded && <SupersededBadge tip={`A newer upload of ${doc.name} is attached to this task`} />}
-          <Badge tone="neutral" mono ring>
-            v{doc.version} · {formatBytes(doc.size)}
-          </Badge>
+            <button
+              type="button"
+              className={cn(
+                'break-all text-left font-mono text-[13px] hover:underline',
+                superseded ? 'text-muted' : 'text-fg',
+              )}
+              aria-expanded={open}
+              aria-controls={previewId}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {doc.name}
+            </button>
+            <Badge tone="neutral">{documentType(doc.name)}</Badge>
+            {superseded && <SupersededBadge tip={`A newer upload of ${doc.name} is attached to this task`} />}
+            <Badge tone="neutral" mono ring>
+              v{doc.version} · {formatBytes(doc.size)}
+            </Badge>
           </div>
           <p className="text-xs text-muted">
             {doc.agentName ?? doc.userName ?? 'You'} · <RelativeTime iso={doc.updatedAt} now={now} />
@@ -90,24 +96,46 @@ export function DocumentRow({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <Button variant="link" className="text-xs" aria-expanded={open} aria-controls={previewId} onClick={() => setOpen((v) => !v)}>
+          <Button
+            variant="link"
+            className="text-xs"
+            aria-expanded={open}
+            aria-controls={previewId}
+            onClick={() => setOpen((v) => !v)}
+          >
             {open ? 'Hide' : 'Preview'}
           </Button>
           <Tip content={picked === null ? 'Download the Markdown file' : `Download version ${picked}`}>
-            <a href={documentUrl(doc.id, picked ?? undefined, true)} download className={buttonVariants({ variant: 'link', className: 'text-xs' })}>
+            <a
+              href={documentUrl(doc.id, picked ?? undefined, true)}
+              download
+              className={buttonVariants({ variant: 'link', className: 'text-xs' })}
+            >
               Download
             </a>
           </Tip>
           {!readOnly && (
             <Tip content="Delete the document and its versions">
-              <button type="button" onClick={onDelete} className="text-xs text-red-text underline-offset-2 hover:underline">
+              <button
+                type="button"
+                onClick={onDelete}
+                className="text-xs text-red-text underline-offset-2 hover:underline"
+              >
                 Delete
               </button>
             </Tip>
           )}
         </div>
       </div>
-      {open && <DocumentPreview id={previewId} doc={doc} version={version} now={now} onPickVersion={(v) => setPicked(v === doc.version ? null : v)} />}
+      {open && (
+        <DocumentPreview
+          id={previewId}
+          doc={doc}
+          version={version}
+          now={now}
+          onPickVersion={(v) => setPicked(v === doc.version ? null : v)}
+        />
+      )}
     </li>
   );
 }

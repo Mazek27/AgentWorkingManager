@@ -1,5 +1,5 @@
-import { NOTIFY_KINDS } from '@awm/shared';
 import type { NotifyKind, PushConfig } from '@awm/shared';
+import { NOTIFY_KINDS } from '@awm/shared';
 import type { NotificationPrefs, NotifySupport } from './notify';
 
 /**

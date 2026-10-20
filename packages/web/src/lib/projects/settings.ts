@@ -1,8 +1,8 @@
 // Pure helpers of the project Settings tab (docs/plans/ui-redesign-a.md section 3.9): the General form's
 // dirty state and patch, server 400 details per field, and the "Export and trash" counts line.
-import { WIP_LIMIT_MAX, type Project, type UpdateProjectInput } from '@awm/shared';
-import { countLabel } from '@/lib/format';
+import { type Project, type UpdateProjectInput, WIP_LIMIT_MAX } from '@awm/shared';
 import { isApiError, zodIssues } from '@/lib/common/errors';
+import { countLabel } from '@/lib/format';
 
 /** The General form's fields as strings (null values of the project show as ''). */
 export interface GeneralDraft {
@@ -16,7 +16,14 @@ export interface GeneralDraft {
   wipLimit: string;
 }
 
-export const GENERAL_FIELDS = ['name', 'rootPath', 'rootPaths', 'repoUrl', 'description', 'wipLimit'] as const satisfies readonly (keyof GeneralDraft)[];
+export const GENERAL_FIELDS = [
+  'name',
+  'rootPath',
+  'rootPaths',
+  'repoUrl',
+  'description',
+  'wipLimit',
+] as const satisfies readonly (keyof GeneralDraft)[];
 
 type GeneralSource = Pick<Project, 'name' | 'rootPath' | 'repoUrl' | 'description' | 'wipLimit'> &
   Partial<Pick<Project, 'rootPaths'>>;
@@ -105,9 +112,11 @@ export function fieldErrorsOf(err: unknown): FieldErrors {
   return { form: err instanceof Error ? err.message : String(err) };
 }
 
-
 /** `14 archived tasks · 2 tasks in the trash` (`· 1 subtask` appended when subtasks are in the trash). */
 export function exportCountsText(archived: number, trash: { tasks: number; subtasks: number }): string {
-  const inTrash = trash.subtasks > 0 ? `${countLabel(trash.tasks, 'task')} and ${countLabel(trash.subtasks, 'subtask')}` : countLabel(trash.tasks, 'task');
+  const inTrash =
+    trash.subtasks > 0
+      ? `${countLabel(trash.tasks, 'task')} and ${countLabel(trash.subtasks, 'subtask')}`
+      : countLabel(trash.tasks, 'task');
   return `${countLabel(archived, 'archived task')} · ${inTrash} in the trash`;
 }

@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL_PRICES, ModelPricesSchema, type ModelPrices } from '@awm/shared';
+import { DEFAULT_MODEL_PRICES, type ModelPrices, ModelPricesSchema } from '@awm/shared';
 
 export interface EffectiveModelPrices {
   prices: Readonly<ModelPrices>;
@@ -7,7 +7,10 @@ export interface EffectiveModelPrices {
 }
 
 /** Defaults merged with `AWM_MODEL_PRICES` (JSON, keys = model-id prefixes); invalid JSON / schema -> one warning, defaults. */
-export function parseModelPrices(raw: string | undefined, warn: (msg: string) => void = (m) => console.warn(m)): EffectiveModelPrices {
+export function parseModelPrices(
+  raw: string | undefined,
+  warn: (msg: string) => void = (m) => console.warn(m),
+): EffectiveModelPrices {
   const defaults: EffectiveModelPrices = { prices: DEFAULT_MODEL_PRICES, source: 'default' };
   if (!raw || !raw.trim()) return defaults;
   let json: unknown;

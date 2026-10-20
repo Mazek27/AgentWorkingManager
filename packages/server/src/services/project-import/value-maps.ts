@@ -5,11 +5,11 @@
 import {
   ESTIMATE_MAX_MINUTES,
   ESTIMATE_SIZES,
-  PRIORITIES,
-  STATUSES,
   type Estimate,
   type EstimateSize,
+  PRIORITIES,
   type Priority,
+  STATUSES,
   type Status,
 } from '@awm/shared';
 
@@ -23,7 +23,17 @@ export const normaliseValue = (raw: string): string =>
 const STATUS_SYNONYMS: Record<string, Status> = {};
 for (const [status, words] of Object.entries({
   todo: ['to do', 'todo', 'open', 'backlog', 'new', 'ready', 'selected for development', 'reopened'],
-  in_progress: ['in progress', 'inprogress', 'doing', 'wip', 'started', 'active', 'ongoing', 'in development', 'in dev'],
+  in_progress: [
+    'in progress',
+    'inprogress',
+    'doing',
+    'wip',
+    'started',
+    'active',
+    'ongoing',
+    'in development',
+    'in dev',
+  ],
   in_review: ['in review', 'review', 'reviewing', 'code review', 'qa', 'testing', 'in qa', 'in testing'],
   blocked: ['blocked', 'on hold', 'waiting', 'paused', 'stuck', 'impeded'],
   done: ['done', 'closed', 'complete', 'completed', 'resolved', 'shipped', 'finished', 'released', 'fixed'],
@@ -94,7 +104,10 @@ export function parseEstimate(raw: string, opts: { seconds?: boolean } = {}): Es
     minutes = opts.seconds ? n / 60 : n;
   } else {
     const parts = [...v.toLowerCase().matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/g)];
-    const rest = v.toLowerCase().replace(/(\d+(?:\.\d+)?)\s*([a-z]+)/g, '').trim();
+    const rest = v
+      .toLowerCase()
+      .replace(/(\d+(?:\.\d+)?)\s*([a-z]+)/g, '')
+      .trim();
     if (parts.length === 0 || rest !== '') return undefined;
     minutes = 0;
     for (const [, n, unit] of parts) {
@@ -132,7 +145,9 @@ export function parseDateOnly(raw: string): string | null | undefined {
   if (iso) {
     const [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
     const t = new Date(Date.UTC(y, m - 1, d));
-    return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? `${iso[1]}-${iso[2]}-${iso[3]}` : undefined;
+    return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d
+      ? `${iso[1]}-${iso[2]}-${iso[3]}`
+      : undefined;
   }
   const t = new Date(v);
   if (Number.isNaN(t.getTime())) return undefined;

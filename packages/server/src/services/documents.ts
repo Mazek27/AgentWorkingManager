@@ -1,13 +1,13 @@
-import { and, asc, desc, eq, isNull, notInArray, type SQL } from 'drizzle-orm';
 import {
-  DOCUMENT_VERSIONS_KEPT,
-  utf8Bytes,
   type AttachDocumentInput,
   type AttachDocumentResult,
+  DOCUMENT_VERSIONS_KEPT,
   type DocumentMeta,
   type DocumentVersionMeta,
   type TaskDocument,
+  utf8Bytes,
 } from '@awm/shared';
+import { and, asc, desc, eq, isNull, notInArray, type SQL } from 'drizzle-orm';
 import { documentVersions, subtasks, taskDocuments, tasks } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -51,7 +51,10 @@ const visible = (taskId: string, subtaskId?: string): SQL =>
  * Task documents (CONTRACT "Documents"): named Markdown attached to a task or subtask, versioned by name. Writes
  * record `document.attached` / `document.deleted` and emit `task.changed`.
  */
-export function createDocumentsService(ctx: ServiceContext, deps: { activity: ActivityService; agents: AgentsService }) {
+export function createDocumentsService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService; agents: AgentsService },
+) {
   const { db } = ctx;
 
   const touch = (actor: Actor) => {
@@ -70,7 +73,9 @@ export function createDocumentsService(ctx: ServiceContext, deps: { activity: Ac
   /** The document while its task (and subtask) are live; `Document not found: <id>` otherwise. */
   const mustGetVisible = (documentId: string): DocumentRow => {
     const row = db.select().from(taskDocuments).where(eq(taskDocuments.id, documentId)).get();
-    const task = row ? db.select({ deletedAt: tasks.deletedAt }).from(tasks).where(eq(tasks.id, row.taskId)).get() : undefined;
+    const task = row
+      ? db.select({ deletedAt: tasks.deletedAt }).from(tasks).where(eq(tasks.id, row.taskId)).get()
+      : undefined;
     const sub = row?.subtaskId
       ? db.select({ deletedAt: subtasks.deletedAt }).from(subtasks).where(eq(subtasks.id, row.subtaskId)).get()
       : undefined;

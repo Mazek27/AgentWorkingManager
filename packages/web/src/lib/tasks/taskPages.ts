@@ -1,4 +1,3 @@
-import type { InfiniteData, QueryKey } from '@tanstack/react-query';
 import type {
   Status,
   TaskCard,
@@ -12,6 +11,7 @@ import type {
   TaskPageSort,
   TaskWithCounts,
 } from '@awm/shared';
+import type { InfiniteData, QueryKey } from '@tanstack/react-query';
 import { moveBefore } from './reorder';
 import { taskFilterParams } from './taskFilters';
 
@@ -49,7 +49,10 @@ export type AnyTaskPage = TaskPage | TaskCardPage | TaskGraphPage;
 export type TaskPageParams<V extends MaybeListView = undefined> = TaskPageFilter & { limit: number; view?: V };
 
 /** The List tab's paged query: every filter (status included), `LIST_PAGE` rows a page. */
-export function listPageParams<V extends MaybeListView = undefined>(filter: TaskPageFilter, view?: V): TaskPageParams<V> {
+export function listPageParams<V extends MaybeListView = undefined>(
+  filter: TaskPageFilter,
+  view?: V,
+): TaskPageParams<V> {
   return { ...filter, limit: LIST_PAGE, ...(view ? { view } : {}) };
 }
 
@@ -129,7 +132,10 @@ export type CachedTask = TaskWithCounts | TaskCard;
 const isCardShaped = (t: CachedRow): t is CachedTask => 'createdAt' in t;
 
 const isTaskPages = (data: unknown): data is TaskPages =>
-  !!data && typeof data === 'object' && Array.isArray((data as TaskPages).pages) && Array.isArray((data as TaskPages).pageParams);
+  !!data &&
+  typeof data === 'object' &&
+  Array.isArray((data as TaskPages).pages) &&
+  Array.isArray((data as TaskPages).pageParams);
 
 const isTaskIndex = (data: unknown): data is TaskIndex =>
   !!data && typeof data === 'object' && Array.isArray((data as TaskIndex).tasks) && !!(data as TaskIndex).counts;
@@ -139,7 +145,9 @@ const isTaskIndex = (data: unknown): data is TaskIndex =>
  * rows: `['milestone-tasks', projectId, milestoneId]`).
  */
 function pageParamsOf(key: QueryKey): TaskPageParams<MaybeListView> | null {
-  return key[0] === 'task-pages' && key[2] && typeof key[2] === 'object' ? (key[2] as TaskPageParams<MaybeListView>) : null;
+  return key[0] === 'task-pages' && key[2] && typeof key[2] === 'object'
+    ? (key[2] as TaskPageParams<MaybeListView>)
+    : null;
 }
 
 /**
@@ -171,7 +179,11 @@ function onlyStatusFilter(p: TaskPageParams<MaybeListView>): boolean {
  */
 export function findCachedTask(datas: readonly unknown[], id: string): CachedTask | undefined {
   for (const data of datas) {
-    const list: CachedRow[] = Array.isArray(data) ? (data as CachedRow[]) : isTaskPages(data) ? data.pages.flatMap((p) => p.items) : [];
+    const list: CachedRow[] = Array.isArray(data)
+      ? (data as CachedRow[])
+      : isTaskPages(data)
+        ? data.pages.flatMap((p) => p.items)
+        : [];
     const hit = list.find((t) => t.id === id && isCardShaped(t));
     if (hit && isCardShaped(hit)) return hit;
   }
@@ -190,7 +202,12 @@ function repage(data: TaskPages, items: CachedRow[], totalDelta: number): TaskPa
   return { ...data, pages } as TaskPages;
 }
 
-function movePages(data: TaskPages, params: TaskPageParams<MaybeListView> | null, move: TaskMove, task: CachedTask | undefined): TaskPages {
+function movePages(
+  data: TaskPages,
+  params: TaskPageParams<MaybeListView> | null,
+  move: TaskMove,
+  task: CachedTask | undefined,
+): TaskPages {
   const loaded: CachedRow[] = data.pages.flatMap((p) => p.items);
   const held = loaded.find((t) => t.id === move.id);
   const current = held ?? task;
@@ -218,7 +235,11 @@ function movePages(data: TaskPages, params: TaskPageParams<MaybeListView> | null
 function moveInIndex(data: TaskIndex, move: TaskMove): TaskIndex {
   const entry = data.tasks.find((t) => t.id === move.id);
   if (!entry || !move.status || move.status === entry.status) return data;
-  const counts = { ...data.counts, [entry.status]: data.counts[entry.status] - 1, [move.status]: data.counts[move.status] + 1 };
+  const counts = {
+    ...data.counts,
+    [entry.status]: data.counts[entry.status] - 1,
+    [move.status]: data.counts[move.status] + 1,
+  };
   return { tasks: data.tasks.map((t) => (t.id === move.id ? { ...t, status: move.status! } : t)), counts };
 }
 

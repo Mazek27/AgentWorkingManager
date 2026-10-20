@@ -22,7 +22,9 @@ const sprint = (over: Partial<SprintWithStats>): SprintWithStats => ({
 
 describe('SprintList', () => {
   it('planned rows: Start enabled without an active sprint, Edit and Delete', () => {
-    const html = renderStatic(<SprintList projectId="p1" kind="planned" sprints={[sprint({})]} hasActive={false} onEdit={() => {}} />);
+    const html = renderStatic(
+      <SprintList projectId="p1" kind="planned" sprints={[sprint({})]} hasActive={false} onEdit={() => {}} />,
+    );
     expect(html).toContain('Sprint 7');
     expect(html).toContain('3 tasks');
     expect(html).toContain('3h estimated');
@@ -32,7 +34,9 @@ describe('SprintList', () => {
   });
 
   it('planned rows: Start is disabled with a tip while a sprint is active', () => {
-    const html = renderStatic(<SprintList projectId="p1" kind="planned" sprints={[sprint({})]} hasActive onEdit={() => {}} />);
+    const html = renderStatic(
+      <SprintList projectId="p1" kind="planned" sprints={[sprint({})]} hasActive onEdit={() => {}} />,
+    );
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Start<\/button>/);
     expect(html).toContain('data-tip="Complete the active sprint first');
   });
@@ -48,7 +52,17 @@ describe('SprintList', () => {
           sprint({
             id: 'c1',
             state: 'completed',
-            completedStats: { total: 5, done: 4, open: 1, estimatedMinutes: 300, doneMinutes: 240, unestimated: 0, carriedOver: 1, openTasks: 'backlog', toSprintId: null },
+            completedStats: {
+              total: 5,
+              done: 4,
+              open: 1,
+              estimatedMinutes: 300,
+              doneMinutes: 240,
+              unestimated: 0,
+              carriedOver: 1,
+              openTasks: 'backlog',
+              toSprintId: null,
+            },
           }),
         ]}
       />,
@@ -63,8 +77,12 @@ describe('SprintList', () => {
 
   it('compact rows hide the goal line', () => {
     const list = [sprint({ goal: 'Ship it' })];
-    expect(renderStatic(<SprintList projectId="p1" kind="planned" sprints={list} hasActive={false} onEdit={() => {}} />)).toContain('Ship it');
-    const html = renderStatic(<SprintList compact projectId="p1" kind="planned" sprints={list} hasActive={false} onEdit={() => {}} />);
+    expect(
+      renderStatic(<SprintList projectId="p1" kind="planned" sprints={list} hasActive={false} onEdit={() => {}} />),
+    ).toContain('Ship it');
+    const html = renderStatic(
+      <SprintList compact projectId="p1" kind="planned" sprints={list} hasActive={false} onEdit={() => {}} />,
+    );
     expect(html).not.toContain('Ship it');
     expect(html).toContain('>Edit</button>');
   });

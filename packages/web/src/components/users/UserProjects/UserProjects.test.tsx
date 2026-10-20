@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { User, UserMembership } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { UserProjects } from './UserProjects';
 
@@ -37,7 +37,9 @@ describe('UserProjects', () => {
   });
 
   it('links each membership to the project Access section and marks owners', () => {
-    const html = renderStatic(<UserProjects user={user('member')} memberships={[membership('Beta', 'owner'), membership('Alpha')]} />);
+    const html = renderStatic(
+      <UserProjects user={user('member')} memberships={[membership('Beta', 'owner'), membership('Alpha')]} />,
+    );
     expect(html).toContain('href="/projects/p-alpha/settings#access"');
     expect(html).toContain('href="/projects/p-beta/settings#access"');
     expect(html).toContain('owner</span>');

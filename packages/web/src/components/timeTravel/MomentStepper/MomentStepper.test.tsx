@@ -4,7 +4,8 @@ import { MomentStepper, momentLabel } from './MomentStepper';
 
 const from = new Date(2026, 9, 8, 0, 0).getTime();
 const to = new Date(2026, 9, 9, 0, 0).getTime();
-const render = (value: number) => renderStatic(<MomentStepper fromMs={from} toMs={to} value={value} onChange={() => {}} />);
+const render = (value: number) =>
+  renderStatic(<MomentStepper fromMs={from} toMs={to} value={value} onChange={() => {}} />);
 
 describe('MomentStepper', () => {
   it('formats the moment as local YYYY-MM-DD HH:mm', () => {

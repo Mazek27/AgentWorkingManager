@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
 import { USER_NAME_MAX, USER_ROLES, type UserRole, type UserTokenResult } from '@awm/shared';
+import { type FormEvent, useState } from 'react';
 import { useCreateUser } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
@@ -7,7 +7,11 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ROLE_HINTS, ROLE_LABELS } from '@/lib/agents/users';
 
-export const ROLE_OPTIONS = USER_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r], textValue: `${ROLE_LABELS[r]} ${ROLE_HINTS[r]}` }));
+export const ROLE_OPTIONS = USER_ROLES.map((r) => ({
+  value: r,
+  label: ROLE_LABELS[r],
+  textValue: `${ROLE_LABELS[r]} ${ROLE_HINTS[r]}`,
+}));
 
 /** One row: Name (260px) + role (160px) + Add. Creates a user (admin only) and hands the one-time login link to `onCreated`. The email is set later on the row. */
 export function AddUserForm({ onCreated }: { onCreated: (result: UserTokenResult) => void }) {
@@ -43,7 +47,14 @@ export function AddUserForm({ onCreated }: { onCreated: (result: UserTokenResult
           size="sm"
           className="w-[260px] max-w-full"
         />
-        <Select aria-label="Role" value={role} onValueChange={setRole} options={ROLE_OPTIONS} size="sm" className="w-[160px]" />
+        <Select
+          aria-label="Role"
+          value={role}
+          onValueChange={setRole}
+          options={ROLE_OPTIONS}
+          size="sm"
+          className="w-[160px]"
+        />
         <Button type="submit" variant="primary" size="sm" disabled={create.isPending || name.trim() === ''}>
           {create.isPending ? 'Adding…' : 'Add'}
         </Button>

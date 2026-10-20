@@ -19,7 +19,11 @@ function Probe() {
 
 describe('renderStatic', () => {
   it('provides the QueryClient (seeded), router and TooltipProvider', () => {
-    const html = renderStatic(<Probe />, { route: '/projects/p1/tasks/t1', path: '/projects/:projectId/tasks/:taskId', data: [[['greeting'], 'hello']] });
+    const html = renderStatic(<Probe />, {
+      route: '/projects/p1/tasks/t1',
+      path: '/projects/:projectId/tasks/:taskId',
+      data: [[['greeting'], 'hello']],
+    });
     expect(html).toContain('hello /projects/p1/tasks/t1 t1');
     expect(html).toContain('data-tip="tip"');
   });

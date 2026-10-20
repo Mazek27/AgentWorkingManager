@@ -1,10 +1,17 @@
+import {
+  EXPORT_VERSION,
+  type ExportEnvelope,
+  ExportEnvelopeSchema,
+  IMPORT_MAX_TASKS,
+  type ImportRequest,
+  type ServerEvent,
+} from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { EXPORT_VERSION, ExportEnvelopeSchema, IMPORT_MAX_TASKS, type ExportEnvelope, type ImportRequest, type ServerEvent } from '@awm/shared';
-import { importedCommentBody } from './project-import.js';
 import { openDb } from '../db/index.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
+import { importedCommentBody } from './project-import.js';
 
 let svc: Services;
 let sqlite: ReturnType<typeof openDb>['sqlite'];
@@ -41,12 +48,26 @@ function seedSource() {
   svc.labels.create(project.id, { name: 'bug', color: 'red' });
   svc.labels.create(project.id, { name: 'ui', color: 'teal' });
   svc.milestones.create(project.id, { name: 'v1', description: 'first', dueDate: '2026-12-01' });
-  const a = svc.tasks.create({ projectId: project.id, title: 'A open', labels: ['bug', 'ui'], milestone: 'v1', estimate: 'M', priority: 'p1', description: 'desc A' });
+  const a = svc.tasks.create({
+    projectId: project.id,
+    title: 'A open',
+    labels: ['bug', 'ui'],
+    milestone: 'v1',
+    estimate: 'M',
+    priority: 'p1',
+    description: 'desc A',
+  });
   const subs = svc.subtasks.add(a.id, { titles: [{ title: 'one', estimate: 'S', model: 'sonnet' }, 'two'] });
   svc.subtasks.update(subs[0]!.id, { status: 'done', notes: 'sub notes', files: ['src/x.ts'], commits: ['abcdef1'] });
   svc.tasks.addNote(a.id, { text: 'task entry' }, { agentId: agent.id });
   svc.tasks.addNote(a.id, { text: 'sub entry', subtaskId: subs[1]!.id }, { agentId: agent.id });
-  svc.tasks.update(a.id, { notes: 'task notes', summary: { changed: 'did it', remaining: 'nothing' }, files: ['a.ts'], commits: ['1234567'], prs: ['https://github.com/o/r/pull/1'] });
+  svc.tasks.update(a.id, {
+    notes: 'task notes',
+    summary: { changed: 'did it', remaining: 'nothing' },
+    files: ['a.ts'],
+    commits: ['1234567'],
+    prs: ['https://github.com/o/r/pull/1'],
+  });
   svc.documents.attach(a.id, { name: 'spec.md', content: '# spec' });
   const b = svc.tasks.create({ projectId: project.id, title: 'B done', status: 'done', blockedBy: [a.id] });
   const c = svc.tasks.create({ projectId: project.id, title: 'C archived', status: 'done' });
@@ -63,19 +84,34 @@ function normalised(env: ExportEnvelope) {
     milestones: env.milestones,
     counts: env.counts,
     relations: (env.relations ?? []).map((r) => ({ from: titleOf.get(r.from), to: titleOf.get(r.to), kind: r.kind })),
-    tasks: env.tasks.map(({ ref: _r, key: _k, position: _p, createdAt: _c, updatedAt: _u, completedAt, assignee: _a, noteEntries, blockedBy, parentRef, ...t }) => ({
-      ...t,
-      parentRef: parentRef ? titleOf.get(parentRef) : null,
-      completed: completedAt !== null,
-      blockedBy: (blockedBy ?? []).map((r) => titleOf.get(r)),
-      noteEntries: (noteEntries ?? []).map(({ createdAt: _t, ...e }) => e),
-    })),
+    tasks: env.tasks.map(
+      ({
+        ref: _r,
+        key: _k,
+        position: _p,
+        createdAt: _c,
+        updatedAt: _u,
+        completedAt,
+        assignee: _a,
+        noteEntries,
+        blockedBy,
+        parentRef,
+        ...t
+      }) => ({
+        ...t,
+        parentRef: parentRef ? titleOf.get(parentRef) : null,
+        completed: completedAt !== null,
+        blockedBy: (blockedBy ?? []).map((r) => titleOf.get(r)),
+        noteEntries: (noteEntries ?? []).map(({ createdAt: _t, ...e }) => e),
+      }),
+    ),
   };
 }
 
 describe('importedCommentBody', () => {
   it('prefixes author and UTC date; degrades when one is missing', () => {
-    const b = (author: string | null, createdAt: string | null) => importedCommentBody({ body: 'hi', author, createdAt }).body;
+    const b = (author: string | null, createdAt: string | null) =>
+      importedCommentBody({ body: 'hi', author, createdAt }).body;
     expect(b('alice', '2026-03-04T23:59:00.000Z')).toBe('**alice, 2026-03-04:**\n\nhi');
     expect(b(null, '2026-03-04T10:00:00.000Z')).toBe('**2026-03-04:**\n\nhi');
     expect(b('alice', 'garbage')).toBe('**alice:**\n\nhi');
@@ -113,18 +149,30 @@ describe('projectImport comments', () => {
     ]);
     expect(back.comments!.every((c) => c.author === 'importer')).toBe(true);
     expect(sqlite.prepare('select count(*) n from comment_mentions').get()).toEqual({ n: 0 });
-    expect(sqlite.prepare("select count(*) n from activity where project_id = ? and type like 'comment.%'").get(dest.id)).toEqual({ n: 0 });
+    expect(
+      sqlite.prepare("select count(*) n from activity where project_id = ? and type like 'comment.%'").get(dest.id),
+    ).toEqual({ n: 0 });
     expect((sqlite.prepare('select count(*) n from messages').get() as { n: number }).n).toBe(dmsBefore);
     void other;
     expect(events.filter((e) => e.type === 'comment.changed')).toHaveLength(1);
-    const imported = sqlite.prepare("select payload from activity where project_id = ? and type = 'project.imported'").get(dest.id) as { payload: string };
+    const imported = sqlite
+      .prepare("select payload from activity where project_id = ? and type = 'project.imported'")
+      .get(dest.id) as { payload: string };
     expect(JSON.parse(imported.payload)).toMatchObject({ comments: 2 });
   });
 
   it('a dry run writes nothing; empty comments are dropped with a warning; no comments key without comments', () => {
     const dest = target();
     const file = envelope([
-      { ref: 'a', title: 'A', status: 'todo', comments: [{ body: 'keep', author: null, createdAt: 'nope' }, { body: '   ', author: 'x', createdAt: '2026-01-01T00:00:00.000Z' }] },
+      {
+        ref: 'a',
+        title: 'A',
+        status: 'todo',
+        comments: [
+          { body: 'keep', author: null, createdAt: 'nope' },
+          { body: '   ', author: 'x', createdAt: '2026-01-01T00:00:00.000Z' },
+        ],
+      },
     ]);
     const dry = svc.projectImport.run(dest.id, req(file, true));
     expect(dry.warnings.map((w) => w.message)).toContain('1 empty comment dropped');
@@ -133,7 +181,9 @@ describe('projectImport comments', () => {
     expect(sqlite.prepare('select body from task_comments').all()).toEqual([{ body: 'keep' }]);
     const dest2 = svc.projects.getOrCreateByName('plain');
     svc.projectImport.run(dest2.id, req(envelope([{ ref: 'a', title: 'A', status: 'todo' }]), false));
-    const rec = sqlite.prepare("select payload from activity where project_id = ? and type = 'project.imported'").get(dest2.id) as { payload: string };
+    const rec = sqlite
+      .prepare("select payload from activity where project_id = ? and type = 'project.imported'")
+      .get(dest2.id) as { payload: string };
     expect(JSON.parse(rec.payload)).not.toHaveProperty('comments');
   });
 });
@@ -160,7 +210,11 @@ describe('projectImport awm-json', () => {
     expect(newChild.parentRef).toBe(back.tasks.find((t) => t.title === 'Epic')!.ref);
     expect(newChild.key).toMatch(/-\d+$/);
     expect(newChild.key).not.toBe(exported.tasks.find((t) => t.title === 'Child')!.key);
-    expect(back.relations).toContainEqual({ from: back.tasks.find((t) => t.title === 'Dup')!.ref, to: newChild.ref, kind: 'duplicates' });
+    expect(back.relations).toContainEqual({
+      from: back.tasks.find((t) => t.title === 'Dup')!.ref,
+      to: newChild.ref,
+      kind: 'duplicates',
+    });
   });
 
   it('drops unknown parent refs and relation edges with warnings; a bad due date is dropped', () => {
@@ -211,7 +265,14 @@ describe('projectImport awm-json', () => {
     const result = svc.projectImport.run(dest.id, req(exported, false));
     expect(result).toMatchObject({ ok: true, dryRun: false, errorCount: 0 });
     expect(result.created).toMatchObject({ tasks: 4, subtasks: 2, labels: 2, milestones: 1 });
-    expect(result.counts).toMatchObject({ rows: 4, tasks: 4, subtasks: 2, blockedByEdges: 3, labelsExisting: 0, milestonesNew: ['v1'] });
+    expect(result.counts).toMatchObject({
+      rows: 4,
+      tasks: 4,
+      subtasks: 2,
+      blockedByEdges: 3,
+      labelsExisting: 0,
+      milestonesNew: ['v1'],
+    });
     expect(result.counts.labelsNew).toEqual([
       { name: 'bug', color: 'red' },
       { name: 'ui', color: 'teal' },
@@ -226,7 +287,7 @@ describe('projectImport awm-json', () => {
 
   it('keeps note entry authors, imports tasks unassigned and records the originals in task.created', () => {
     const { project, agent } = seedSource();
-    svc.tasks.claim((svc.tasks.list(project.id).find((t) => t.title === 'A open'))!.id, agent.id);
+    svc.tasks.claim(svc.tasks.list(project.id).find((t) => t.title === 'A open')!.id, agent.id);
     const exported = exportOf(project.id);
     const dest = target();
     svc.projectImport.run(dest.id, req(JSON.stringify(exported), false, { fileName: 'board.json' }));
@@ -323,7 +384,9 @@ describe('projectImport awm-json', () => {
     // No gate: in_review is imported as done with a warning.
     const plain = svc.projectImport.run(dest.id, req(content, true), { agentId: agent.id });
     expect(plain.counts.byStatus).toEqual({ done: 2 });
-    expect(plain.warnings.map((w) => w.message)).toContain('1 task in_review imported as done (the project has no review gate)');
+    expect(plain.warnings.map((w) => w.message)).toContain(
+      '1 task in_review imported as done (the project has no review gate)',
+    );
     svc.projects.update(dest.id, { reviewRequired: true });
     const gated = svc.projectImport.run(dest.id, req(content, false), { agentId: agent.id });
     expect(gated.ok).toBe(true);
@@ -357,13 +420,24 @@ describe('projectImport awm-json', () => {
     );
     const result = svc.projectImport.run(dest.id, req(content, false));
     expect(result.ok).toBe(true);
-    expect(result.warnings[0]?.message).toBe('Ignored fields: futureThing (1 task), extraThing (1 task), subtasks.due (1 task)');
+    expect(result.warnings[0]?.message).toBe(
+      'Ignored fields: futureThing (1 task), extraThing (1 task), subtasks.due (1 task)',
+    );
   });
 
   it('round-trips custom field definitions and values (text, choice, multi_choice, boolean, archived)', () => {
     const { project } = svc.agents.register({ name: 'alice', project: 'source' });
     svc.fields.create(project.id, { name: 'Note', type: 'text', inList: true });
-    svc.fields.create(project.id, { name: 'Severity', type: 'choice', options: [{ name: 'low', color: 'green' }, { name: 'high', color: 'red' }], filterable: true, required: true });
+    svc.fields.create(project.id, {
+      name: 'Severity',
+      type: 'choice',
+      options: [
+        { name: 'low', color: 'green' },
+        { name: 'high', color: 'red' },
+      ],
+      filterable: true,
+      required: true,
+    });
     svc.fields.create(project.id, { name: 'Areas', type: 'multi_choice', options: [{ name: 'ui' }, { name: 'api' }] });
     svc.fields.create(project.id, { name: 'Hot', type: 'boolean' });
     svc.fields.create(project.id, { name: 'Old', type: 'number', onCard: true });
@@ -385,12 +459,20 @@ describe('projectImport awm-json', () => {
     const back = exportOf(dest.id);
     expect(back.customFields).toEqual(exported.customFields);
     expect(back.tasks.map((t) => [t.title, t.fields])).toEqual(exported.tasks.map((t) => [t.title, t.fields]));
-    expect(exported.tasks.find((t) => t.title === 'A')!.fields).toEqual({ Note: 'hello', Severity: 'high', Areas: ['api'], Hot: true, Old: 7 });
+    expect(exported.tasks.find((t) => t.title === 'A')!.fields).toEqual({
+      Note: 'hello',
+      Severity: 'high',
+      Areas: ['api'],
+      Hot: true,
+      Old: 7,
+    });
 
     // Importing again: the definitions exist now; only values are written (the archived field drops them).
     const again = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false));
     expect(again.counts.fieldsNew).toBeUndefined();
-    expect(again.warnings.map((w) => w.message)).toEqual(['Custom field "Old" is archived in the project: values dropped']);
+    expect(again.warnings.map((w) => w.message)).toEqual([
+      'Custom field "Old" is archived in the project: values dropped',
+    ]);
   });
 
   it('uses existing fields, drops bad values and unknown options with row warnings, and undefined fields once', () => {
@@ -408,8 +490,12 @@ describe('projectImport awm-json', () => {
     expect(result.ok).toBe(true);
     const messages = result.warnings.map((w) => w.message);
     expect(messages).toContain('Custom field "Size" is number in the project but text in the file: values dropped');
-    expect(messages.filter((m) => m.includes('"Ghost"'))).toEqual(['Custom field "Ghost" is not defined in the project: values dropped']);
-    expect(messages.some((m) => m.startsWith('Field Severity: unknown option "urgent"') && m.endsWith('dropped'))).toBe(true);
+    expect(messages.filter((m) => m.includes('"Ghost"'))).toEqual([
+      'Custom field "Ghost" is not defined in the project: values dropped',
+    ]);
+    expect(messages.some((m) => m.startsWith('Field Severity: unknown option "urgent"') && m.endsWith('dropped'))).toBe(
+      true,
+    );
     const back = exportOf(dest.id);
     expect(back.tasks.find((t) => t.title === 'A')!.fields).toEqual({ Severity: 'high' });
     expect(back.tasks.find((t) => t.title === 'B')!.fields).toEqual({});
@@ -426,7 +512,9 @@ describe('projectImport awm-json', () => {
     });
     const result = svc.projectImport.run(dest.id, req(file, false));
     expect(result.counts.fieldsNew).toEqual(['N1']);
-    expect(result.warnings.map((w) => w.message)).toEqual(['Too many custom fields in the project (max 30): "N2" not created, values dropped']);
+    expect(result.warnings.map((w) => w.message)).toEqual([
+      'Too many custom fields in the project (max 30): "N2" not created, values dropped',
+    ]);
     expect(svc.fields.allOf(dest.id)).toHaveLength(30);
     expect(exportOf(dest.id).tasks[0]!.fields).toMatchObject({ N1: 'x' });
   });
@@ -446,7 +534,9 @@ describe('projectImport awm-json', () => {
     expect(() => svc.projectImport.run(dest.id, req(envelope([], { version: EXPORT_VERSION + 1 }), true))).toThrow(
       `Export file is from a newer AWM (version ${EXPORT_VERSION + 1})`,
     );
-    expect(() => svc.projectImport.run(dest.id, req(JSON.stringify({ format: 'awm-export', version: 1 }), true))).toThrow(InvalidInputError);
+    expect(() =>
+      svc.projectImport.run(dest.id, req(JSON.stringify({ format: 'awm-export', version: 1 }), true)),
+    ).toThrow(InvalidInputError);
     expect(() => svc.projectImport.run('nope', req(envelope([]), true))).toThrow(NotFoundError);
   });
 
@@ -465,7 +555,9 @@ describe('projectImport awm-json', () => {
       { row: 3, message: 'Duplicate ref "b"' },
       { row: 2, message: 'Unknown blocked_by ref "zzz"' },
     ]);
-    expect(() => svc.projectImport.run(dest.id, req(content, false))).toThrow(/^Import has 3 errors \(first: row 1: Task 1: status/);
+    expect(() => svc.projectImport.run(dest.id, req(content, false))).toThrow(
+      /^Import has 3 errors \(first: row 1: Task 1: status/,
+    );
     expect(svc.tasks.list(dest.id)).toEqual([]);
   });
 
@@ -507,8 +599,11 @@ describe('projectImport awm-json', () => {
 
   it(`refuses more than ${IMPORT_MAX_TASKS} tasks and imports more than the bulk cap of 200`, () => {
     const dest = target();
-    const many = (n: number) => envelope(Array.from({ length: n }, (_, i) => ({ ref: `r${i}`, title: `T${i}`, status: 'todo' })));
-    expect(() => svc.projectImport.run(dest.id, req(many(IMPORT_MAX_TASKS + 1), true))).toThrow(`Too many rows (max ${IMPORT_MAX_TASKS})`);
+    const many = (n: number) =>
+      envelope(Array.from({ length: n }, (_, i) => ({ ref: `r${i}`, title: `T${i}`, status: 'todo' })));
+    expect(() => svc.projectImport.run(dest.id, req(many(IMPORT_MAX_TASKS + 1), true))).toThrow(
+      `Too many rows (max ${IMPORT_MAX_TASKS})`,
+    );
     const result = svc.projectImport.run(dest.id, req(many(250), false));
     expect(result.created?.tasks).toBe(250);
     expect(result.created?.taskIds).toHaveLength(200);
@@ -534,9 +629,17 @@ describe('projectImport awm-json', () => {
     const dest = target();
     svc.labels.create(dest.id, { name: 'Bug', color: 'blue' });
     svc.milestones.create(dest.id, { name: 'V1' });
-    const content = envelope([{ ref: 'a', title: 'A', status: 'todo', labels: ['bug', 'other'], milestone: 'v1' }, { ref: 'b', title: 'B', status: 'todo', milestone: 'v2' }]);
+    const content = envelope([
+      { ref: 'a', title: 'A', status: 'todo', labels: ['bug', 'other'], milestone: 'v1' },
+      { ref: 'b', title: 'B', status: 'todo', milestone: 'v2' },
+    ]);
     const preview = svc.projectImport.run(dest.id, req(content, true));
-    expect(preview.counts).toMatchObject({ labelsExisting: 1, labelsNew: [{ name: 'other', color: 'gray' }], milestonesExisting: 1, milestonesNew: ['v2'] });
+    expect(preview.counts).toMatchObject({
+      labelsExisting: 1,
+      labelsNew: [{ name: 'other', color: 'gray' }],
+      milestonesExisting: 1,
+      milestonesNew: ['v2'],
+    });
     const off = svc.projectImport.run(dest.id, req(content, false, { createLabels: false, createMilestones: false }));
     expect(off.created).toMatchObject({ labels: 0, milestones: 0 });
     expect(off.warnings.map((w) => w.message)).toEqual([
@@ -549,13 +652,22 @@ describe('projectImport awm-json', () => {
 
   it('rejects files the csv and trello parsers cannot read', () => {
     const dest = target();
-    expect(() => svc.projectImport.run(dest.id, { source: 'csv', content: '', dryRun: true })).toThrow(InvalidInputError);
-    expect(() => svc.projectImport.run(dest.id, { source: 'trello', content: '{}', dryRun: true })).toThrow(InvalidInputError);
+    expect(() => svc.projectImport.run(dest.id, { source: 'csv', content: '', dryRun: true })).toThrow(
+      InvalidInputError,
+    );
+    expect(() => svc.projectImport.run(dest.id, { source: 'trello', content: '{}', dryRun: true })).toThrow(
+      InvalidInputError,
+    );
   });
 
   it('round-trips sprints (planned / active / completed) and the tasks in them; dry run equals the real run', () => {
     const { project } = svc.agents.register({ name: 'alice', project: 'source' });
-    const old = svc.sprints.create(project.id, { name: 'Sprint 1', goal: 'Old goal', startDate: '2026-01-01', endDate: '2026-01-14' });
+    const old = svc.sprints.create(project.id, {
+      name: 'Sprint 1',
+      goal: 'Old goal',
+      startDate: '2026-01-01',
+      endDate: '2026-01-14',
+    });
     const now = svc.sprints.create(project.id, { name: 'Sprint 2', startDate: '2026-02-01', endDate: '2026-02-14' });
     svc.sprints.create(project.id, { name: 'Sprint 3', goal: 'Plan', startDate: '2026-03-01', endDate: '2026-03-14' });
     svc.tasks.create({ projectId: project.id, title: 'A', sprintId: old.id });
@@ -570,7 +682,9 @@ describe('projectImport awm-json', () => {
     const dest = target();
     const dry = svc.projectImport.run(dest.id, req(JSON.stringify(exported), true));
     expect(dry).toMatchObject({ ok: true, counts: { sprintsNew: ['Sprint 1', 'Sprint 2', 'Sprint 3'] } });
-    expect(dry.warnings.map((w) => w.message)).toEqual(['Sprints "Sprint 1", "Sprint 2" were active or completed in the file: created as planned']);
+    expect(dry.warnings.map((w) => w.message)).toEqual([
+      'Sprints "Sprint 1", "Sprint 2" were active or completed in the file: created as planned',
+    ]);
     expect(svc.sprints.list(dest.id)).toHaveLength(0);
 
     const real = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false));
@@ -580,7 +694,12 @@ describe('projectImport awm-json', () => {
     const back = exportOf(dest.id);
     expect(back.sprints).toEqual(exported.sprints!.map((x) => ({ ...x, state: 'planned' })));
     expect(back.tasks.map((t) => [t.title, t.sprint])).toEqual(exported.tasks.map((t) => [t.title, t.sprint]));
-    expect(exported.tasks.map((t) => [t.title, t.sprint])).toEqual([['A', 'Sprint 1'], ['B', 'Sprint 3'], ['C backlog', null], ['D', 'Sprint 2']]);
+    expect(exported.tasks.map((t) => [t.title, t.sprint])).toEqual([
+      ['A', 'Sprint 1'],
+      ['B', 'Sprint 3'],
+      ['C backlog', null],
+      ['D', 'Sprint 2'],
+    ]);
 
     // Again: the sprints exist now (planned): nothing new, no warning, tasks planned into them.
     const again = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false));
@@ -600,13 +719,21 @@ describe('projectImport awm-json', () => {
         { ref: 'b', title: 'B', status: 'todo', sprint: 'SPRINT 1' },
         { ref: 'c', title: 'C', status: 'todo', sprint: 'next' },
       ],
-      { sprints: [{ name: 'Sprint 1', goal: null, startDate: '2026-01-01', endDate: '2026-01-14', state: 'completed' }] },
+      {
+        sprints: [{ name: 'Sprint 1', goal: null, startDate: '2026-01-01', endDate: '2026-01-14', state: 'completed' }],
+      },
     );
     const result = svc.projectImport.run(dest.id, req(file, false));
     expect(result.ok).toBe(true);
-    expect(result.warnings.map((w) => w.message)).toEqual(['2 tasks in the completed sprint "Sprint 1" (read-only) imported into the backlog']);
+    expect(result.warnings.map((w) => w.message)).toEqual([
+      '2 tasks in the completed sprint "Sprint 1" (read-only) imported into the backlog',
+    ]);
     expect(result.counts.sprintsNew).toBeUndefined();
-    expect(exportOf(dest.id).tasks.map((t) => [t.title, t.sprint])).toEqual([['A', null], ['B', null], ['C', 'Next']]);
+    expect(exportOf(dest.id).tasks.map((t) => [t.title, t.sprint])).toEqual([
+      ['A', null],
+      ['B', null],
+      ['C', 'Next'],
+    ]);
   });
 
   it('drops an invalid sprint name with a row warning and keeps the task in the backlog', () => {
@@ -631,7 +758,8 @@ describe('projectImport awm-json', () => {
   });
 
   describe('acceptance criteria', () => {
-    const critsOf = (projectId: string, title: string) => exportOf(projectId).tasks.find((t) => t.title === title)!.criteria;
+    const critsOf = (projectId: string, title: string) =>
+      exportOf(projectId).tasks.find((t) => t.title === title)!.criteria;
 
     it('round-trips texts, order and tick state; dry run writes none', () => {
       const { project, a } = seedSource();
@@ -649,7 +777,9 @@ describe('projectImport awm-json', () => {
         { text: '=third', done: true },
       ]);
       expect(critsOf(dest.id, 'B done')).toEqual([]);
-      const created = svc.activity.listForProject(dest.id, 200).find((e) => e.type === 'task.created' && (e.payload as { title?: string }).title === 'A open');
+      const created = svc.activity
+        .listForProject(dest.id, 200)
+        .find((e) => e.type === 'task.created' && (e.payload as { title?: string }).title === 'A open');
       expect((created!.payload as { criteriaCount?: number }).criteriaCount).toBe(3);
       expect(svc.activity.listForProject(dest.id, 200).some((e) => e.type === 'criterion.added')).toBe(false);
     });
@@ -659,7 +789,17 @@ describe('projectImport awm-json', () => {
       const many = Array.from({ length: 52 }, (_, i) => ({ text: `c${i}`, done: i === 0 }));
       const result = svc.projectImport.run(
         dest.id,
-        req(envelope([{ ref: 'a', title: 'A', status: 'todo', criteria: [{ text: '  ' }, { text: 'x'.repeat(600), done: true }, ...many] }]), false),
+        req(
+          envelope([
+            {
+              ref: 'a',
+              title: 'A',
+              status: 'todo',
+              criteria: [{ text: '  ' }, { text: 'x'.repeat(600), done: true }, ...many],
+            },
+          ]),
+          false,
+        ),
       );
       expect(result.ok).toBe(true);
       expect(result.warnings.map((w) => w.message)).toEqual([
@@ -707,17 +847,29 @@ describe('project import: migration options', () => {
     expect(createdA.payload).toMatchObject({ status: srcA.status, imported: { originalCreatedAt: srcA.createdAt } });
     expect(rowsA.some((e) => e.type === 'task.status_changed')).toBe(false);
     const rowsB = svc.activity.listForTask(b.id, 50);
-    expect(rowsB.find((e) => e.type === 'task.created')).toMatchObject({ createdAt: srcB.createdAt, payload: { status: 'todo' } });
+    expect(rowsB.find((e) => e.type === 'task.created')).toMatchObject({
+      createdAt: srcB.createdAt,
+      payload: { status: 'todo' },
+    });
     expect(rowsB.find((e) => e.type === 'task.status_changed')).toMatchObject({
       createdAt: srcB.completedAt,
       payload: { from: 'todo', to: 'done', imported: true },
     });
     const reExported = exportOf(dest.id);
-    expect(reExported.tasks.find((t) => t.title === 'B done')).toMatchObject({ createdAt: srcB.createdAt, completedAt: srcB.completedAt });
-    expect(reExported.tasks.find((t) => t.title === 'A open')).toMatchObject({ createdAt: srcA.createdAt, completedAt: null });
+    expect(reExported.tasks.find((t) => t.title === 'B done')).toMatchObject({
+      createdAt: srcB.createdAt,
+      completedAt: srcB.completedAt,
+    });
+    expect(reExported.tasks.find((t) => t.title === 'A open')).toMatchObject({
+      createdAt: srcA.createdAt,
+      completedAt: null,
+    });
     // The archived done task keeps its completion too.
     const srcC = exported.tasks.find((t) => t.title === 'C archived')!;
-    expect(reExported.tasks.find((t) => t.title === 'C archived')).toMatchObject({ completedAt: srcC.completedAt, archived: true });
+    expect(reExported.tasks.find((t) => t.title === 'C archived')).toMatchObject({
+      completedAt: srcC.completedAt,
+      archived: true,
+    });
   });
 
   it('preserveTimestamps drops invalid or inconsistent times with a row warning; off by default', () => {
@@ -725,9 +877,21 @@ describe('project import: migration options', () => {
     const content = envelope([
       { ref: 'a', title: 'bad created', status: 'todo', createdAt: 'yesterday' },
       { ref: 'b', title: 'bad completed', status: 'done', createdAt: '2026-01-02T00:00:00.000Z', completedAt: 'soon' },
-      { ref: 'c', title: 'completed before created', status: 'done', createdAt: '2026-01-02T00:00:00.000Z', completedAt: '2026-01-01T00:00:00.000Z' },
+      {
+        ref: 'c',
+        title: 'completed before created',
+        status: 'done',
+        createdAt: '2026-01-02T00:00:00.000Z',
+        completedAt: '2026-01-01T00:00:00.000Z',
+      },
       { ref: 'd', title: 'completed without created', status: 'done', completedAt: '2026-01-01T00:00:00.000Z' },
-      { ref: 'e', title: 'open with completed', status: 'todo', createdAt: '2026-01-02T00:00:00+02:00', completedAt: '2026-01-03T00:00:00.000Z' },
+      {
+        ref: 'e',
+        title: 'open with completed',
+        status: 'todo',
+        createdAt: '2026-01-02T00:00:00+02:00',
+        completedAt: '2026-01-03T00:00:00.000Z',
+      },
     ]);
     const preview = svc.projectImport.run(dest.id, req(content, true, { preserveTimestamps: true }));
     expect(preview.ok).toBe(true);
@@ -747,10 +911,15 @@ describe('project import: migration options', () => {
     expect(svc.activity.listForTask(e.id, 50).some((r) => r.type === 'task.status_changed')).toBe(false);
     const b = byTitle.get('bad completed')!;
     expect(b.createdAt).toBe('2026-01-02T00:00:00.000Z');
-    expect(svc.activity.listForTask(b.id, 50).find((r) => r.type === 'task.created')!.payload).toMatchObject({ status: 'done' });
+    expect(svc.activity.listForTask(b.id, 50).find((r) => r.type === 'task.created')!.payload).toMatchObject({
+      status: 'done',
+    });
     // Default: the import time, as before.
     const other = svc.projects.getOrCreateByName('other');
-    svc.projectImport.run(other.id, req(envelope([{ ref: 'x', title: 'X', status: 'todo', createdAt: '2026-01-02T00:00:00.000Z' }]), false));
+    svc.projectImport.run(
+      other.id,
+      req(envelope([{ ref: 'x', title: 'X', status: 'todo', createdAt: '2026-01-02T00:00:00.000Z' }]), false),
+    );
     expect(svc.tasks.list(other.id)[0]!.createdAt).not.toBe('2026-01-02T00:00:00.000Z');
   });
 
@@ -765,7 +934,9 @@ describe('project import: migration options', () => {
     const { agent: targetAlice, project: dest } = svc.agents.register({ name: 'Alice', project: 'target' });
     const preview = svc.projectImport.run(dest.id, req(JSON.stringify(exported), true, { mapAssignees: true }));
     expect(preview.counts.assigneesMapped).toBe(1);
-    expect(preview.warnings).toEqual([{ message: '1 assignee not found in the project: "Bob" (tasks imported unassigned)' }]);
+    expect(preview.warnings).toEqual([
+      { message: '1 assignee not found in the project: "Bob" (tasks imported unassigned)' },
+    ]);
     const result = svc.projectImport.run(dest.id, req(JSON.stringify(exported), false, { mapAssignees: true }));
     expect(result.counts.assigneesMapped).toBe(1);
     const byTitle = new Map(svc.tasks.list(dest.id, { includeDone: true }).map((t) => [t.title, t]));
@@ -783,7 +954,14 @@ describe('project import: migration options', () => {
 describe('project import: runRemote (pull from another AWM)', () => {
   type Route = (url: URL, init: RequestInit) => Response | Promise<Response>;
   /** An in-memory remote AWM: `GET /api/projects` and the export route, served by this test's own services. */
-  function remoteOf(opts: { token?: string; projects?: { id: string; name: string }[]; exportOf?: (id: string, url: URL) => string; extra?: Route } = {}) {
+  function remoteOf(
+    opts: {
+      token?: string;
+      projects?: { id: string; name: string }[];
+      exportOf?: (id: string, url: URL) => string;
+      extra?: Route;
+    } = {},
+  ) {
     const calls: { url: string; auth: string | null }[] = [];
     const fetchImpl: typeof fetch = async (input, init = {}) => {
       const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
@@ -791,19 +969,26 @@ describe('project import: runRemote (pull from another AWM)', () => {
       calls.push({ url: url.href, auth: headers.get('authorization') });
       // A reverse-proxy prefix (`/awm`) in front of the API.
       url.pathname = url.pathname.replace(/^\/awm(?=\/)/, '');
-      if (opts.token !== undefined && headers.get('authorization') !== `Bearer ${opts.token}`) return new Response('{"error":"Unauthorized"}', { status: 401 });
+      if (opts.token !== undefined && headers.get('authorization') !== `Bearer ${opts.token}`)
+        return new Response('{"error":"Unauthorized"}', { status: 401 });
       if (opts.extra) {
         const r = await opts.extra(url, init);
         if (r.status !== 404) return r;
       }
       if (url.pathname === '/api/projects') return Response.json(opts.projects ?? []);
       const m = /^\/api\/projects\/([^/]+)\/export\/tasks$/.exec(url.pathname);
-      if (m && opts.exportOf) return new Response(opts.exportOf(decodeURIComponent(m[1]!), url), { headers: { 'content-type': 'application/json' } });
+      if (m && opts.exportOf)
+        return new Response(opts.exportOf(decodeURIComponent(m[1]!), url), {
+          headers: { 'content-type': 'application/json' },
+        });
       return new Response('{"error":"Not found"}', { status: 404 });
     };
     return { fetchImpl, calls };
   }
-  const withRemote = (fetchImpl: typeof fetch, more: Partial<Parameters<typeof createServices>[2]['remoteImport'] & {}> = {}) => {
+  const withRemote = (
+    fetchImpl: typeof fetch,
+    more: Partial<Parameters<typeof createServices>[2]['remoteImport'] & {}> = {},
+  ) => {
     const opened = openDb(':memory:');
     const s = createServices(opened.db, new EventBus(), { remoteImport: { fetch: fetchImpl, ...more } });
     return { s, close: () => opened.sqlite.close() };
@@ -813,19 +998,38 @@ describe('project import: runRemote (pull from another AWM)', () => {
     const { project } = seedSource();
     const remote = remoteOf({
       token: 'secret-token-123456',
-      projects: [{ id: 'rp1', name: 'Source Board' }, { id: 'rp2', name: 'Other' }],
+      projects: [
+        { id: 'rp1', name: 'Source Board' },
+        { id: 'rp2', name: 'Other' },
+      ],
       exportOf: (id, url) => {
         expect(id).toBe('rp1');
-        expect(Object.fromEntries(url.searchParams)).toEqual({ format: 'json', scope: 'open', includeArchived: 'false', documents: 'true' });
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+          format: 'json',
+          scope: 'open',
+          includeArchived: 'false',
+          documents: 'true',
+        });
         return svc.projectExport.render(project.id, 'json', { scope: 'open', includeArchived: false, documents: true });
       },
     });
     const { s, close } = withRemote(remote.fetchImpl);
     try {
       const dest = s.projects.getOrCreateByName('dest');
-      const base = { url: 'http://192.168.1.20:4000/', token: 'secret-token-123456', project: 'source board', scope: 'open' as const, includeArchived: false };
+      const base = {
+        url: 'http://192.168.1.20:4000/',
+        token: 'secret-token-123456',
+        project: 'source board',
+        scope: 'open' as const,
+        includeArchived: false,
+      };
       const preview = await s.projectImport.runRemote(dest.id, { ...base, dryRun: true });
-      expect(preview).toMatchObject({ ok: true, dryRun: true, source: 'awm-json', remote: { url: 'http://192.168.1.20:4000', project: { id: 'rp1', name: 'Source Board' } } });
+      expect(preview).toMatchObject({
+        ok: true,
+        dryRun: true,
+        source: 'awm-json',
+        remote: { url: 'http://192.168.1.20:4000', project: { id: 'rp1', name: 'Source Board' } },
+      });
       expect(typeof preview.remote.exportedAt).toBe('string');
       expect(preview.counts.tasks).toBe(2); // A open, D blocked
       expect(s.tasks.list(dest.id)).toEqual([]);
@@ -834,11 +1038,25 @@ describe('project import: runRemote (pull from another AWM)', () => {
         'http://192.168.1.20:4000/api/projects/rp1/export/tasks?format=json&scope=open&includeArchived=false&documents=true',
       ]);
       expect(remote.calls.every((c) => c.auth === 'Bearer secret-token-123456')).toBe(true);
-      const real = await s.projectImport.runRemote(dest.id, { ...base, project: 'rp1', dryRun: false, options: { preserveTimestamps: true } });
+      const real = await s.projectImport.runRemote(dest.id, {
+        ...base,
+        project: 'rp1',
+        dryRun: false,
+        options: { preserveTimestamps: true },
+      });
       expect(real.created?.tasks).toBe(2);
-      expect(s.tasks.list(dest.id).map((t) => t.title).sort()).toEqual(['A open', 'D blocked']);
+      expect(
+        s.tasks
+          .list(dest.id)
+          .map((t) => t.title)
+          .sort(),
+      ).toEqual(['A open', 'D blocked']);
       const imported = s.activity.listForProject(dest.id, 100).find((e) => e.type === 'project.imported')!;
-      expect(imported.payload).toMatchObject({ source: 'awm-json', fileName: 'Source Board @ 192.168.1.20:4000', tasks: 2 });
+      expect(imported.payload).toMatchObject({
+        source: 'awm-json',
+        fileName: 'Source Board @ 192.168.1.20:4000',
+        tasks: 2,
+      });
       expect(JSON.stringify(real)).not.toContain('secret-token');
     } finally {
       close();
@@ -851,11 +1069,21 @@ describe('project import: runRemote (pull from another AWM)', () => {
     try {
       const dest = s.projects.getOrCreateByName('dest');
       const base = { project: 'x', dryRun: true };
-      await expect(s.projectImport.runRemote('nope', { ...base, url: 'http://10.0.0.5:4000' })).rejects.toThrow(NotFoundError);
-      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'ftp://10.0.0.5' })).rejects.toThrow(/Remote URL: Only http and https/);
-      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'http://user:pw@10.0.0.5' })).rejects.toThrow(/Remote URL: URL must not contain credentials/);
-      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'http://169.254.169.254/latest' })).rejects.toThrow(/Remote URL: blocked address 169.254.169.254/);
-      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'not a url' })).rejects.toThrow(InvalidInputError);
+      await expect(s.projectImport.runRemote('nope', { ...base, url: 'http://10.0.0.5:4000' })).rejects.toThrow(
+        NotFoundError,
+      );
+      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'ftp://10.0.0.5' })).rejects.toThrow(
+        /Remote URL: Only http and https/,
+      );
+      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'http://user:pw@10.0.0.5' })).rejects.toThrow(
+        /Remote URL: URL must not contain credentials/,
+      );
+      await expect(
+        s.projectImport.runRemote(dest.id, { ...base, url: 'http://169.254.169.254/latest' }),
+      ).rejects.toThrow(/Remote URL: blocked address 169.254.169.254/);
+      await expect(s.projectImport.runRemote(dest.id, { ...base, url: 'not a url' })).rejects.toThrow(
+        InvalidInputError,
+      );
       expect(remote.calls).toEqual([]);
     } finally {
       close();
@@ -865,18 +1093,30 @@ describe('project import: runRemote (pull from another AWM)', () => {
   it('resolves host names before fetching: a name on a metadata address is 400, an unresolvable one 502, a LAN one is used', async () => {
     const remote = remoteOf({ projects: [{ id: 'p', name: 'P' }], exportOf: () => envelope([]) });
     const resolve: Parameters<typeof withRemote>[1]['resolve'] = (host, _o, cb) => {
-      if (host === 'meta.example') cb(null, [{ address: '10.1.1.1', family: 4 }, { address: '169.254.169.254', family: 4 }]);
+      if (host === 'meta.example')
+        cb(null, [
+          { address: '10.1.1.1', family: 4 },
+          { address: '169.254.169.254', family: 4 },
+        ]);
       else if (host === 'nas.local') cb(null, [{ address: '192.168.1.7', family: 4 }]);
       else cb(Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }), []);
     };
     const { s, close } = withRemote(remote.fetchImpl, { resolve });
     try {
       const dest = s.projects.getOrCreateByName('dest');
-      await expect(s.projectImport.runRemote(dest.id, { url: 'http://meta.example:4000', project: 'P', dryRun: true })).rejects.toThrow(/blocked address 169.254.169.254 \(resolved from meta.example\)/);
-      await expect(s.projectImport.runRemote(dest.id, { url: 'http://gone.example', project: 'P', dryRun: true })).rejects.toThrow(/Remote AWM unreachable: cannot resolve gone.example \(ENOTFOUND\)/);
+      await expect(
+        s.projectImport.runRemote(dest.id, { url: 'http://meta.example:4000', project: 'P', dryRun: true }),
+      ).rejects.toThrow(/blocked address 169.254.169.254 \(resolved from meta.example\)/);
+      await expect(
+        s.projectImport.runRemote(dest.id, { url: 'http://gone.example', project: 'P', dryRun: true }),
+      ).rejects.toThrow(/Remote AWM unreachable: cannot resolve gone.example \(ENOTFOUND\)/);
       expect(remote.calls).toEqual([]);
       // `/mcp`, trailing slashes, query and hash are dropped from the base; a path prefix (reverse proxy) is kept.
-      const r = await s.projectImport.runRemote(dest.id, { url: 'https://nas.local/awm/mcp/?x=1#y', project: 'P', dryRun: true });
+      const r = await s.projectImport.runRemote(dest.id, {
+        url: 'https://nas.local/awm/mcp/?x=1#y',
+        project: 'P',
+        dryRun: true,
+      });
       expect(r.remote.url).toBe('https://nas.local/awm');
       expect(remote.calls[0]!.url).toBe('https://nas.local/awm/api/projects');
     } finally {
@@ -892,7 +1132,9 @@ describe('project import: runRemote (pull from another AWM)', () => {
     const down = withRemote(async () => {
       throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
     });
-    await expect(run(down.s)).rejects.toThrow(/Remote AWM unreachable: http:\/\/10.0.0.5:4000\/api\/projects \(ECONNREFUSED\)/);
+    await expect(run(down.s)).rejects.toThrow(
+      /Remote AWM unreachable: http:\/\/10.0.0.5:4000\/api\/projects \(ECONNREFUSED\)/,
+    );
     down.close();
 
     const locked = withRemote(remoteOf({ token: 't0ken-t0ken-t0ken' }).fetchImpl);
@@ -900,25 +1142,45 @@ describe('project import: runRemote (pull from another AWM)', () => {
     await expect(run(locked.s)).rejects.toMatchObject({ name: 'UpstreamError', status: 502 });
     locked.close();
 
-    const redirecting = withRemote(async () => new Response(null, { status: 302, headers: { location: 'https://10.0.0.5/api/projects' } }));
-    await expect(run(redirecting.s)).rejects.toThrow(/redirected http:\/\/10.0.0.5:4000\/api\/projects to https:\/\/10.0.0.5\/api\/projects: use the final URL/);
+    const redirecting = withRemote(
+      async () => new Response(null, { status: 302, headers: { location: 'https://10.0.0.5/api/projects' } }),
+    );
+    await expect(run(redirecting.s)).rejects.toThrow(
+      /redirected http:\/\/10.0.0.5:4000\/api\/projects to https:\/\/10.0.0.5\/api\/projects: use the final URL/,
+    );
     redirecting.close();
 
     const notAwm = withRemote(async () => new Response('<html>hello</html>', { status: 200 }));
-    await expect(run(notAwm.s)).rejects.toThrow(/did not answer with a project list: is http:\/\/10.0.0.5:4000 an AWM board\?/);
+    await expect(run(notAwm.s)).rejects.toThrow(
+      /did not answer with a project list: is http:\/\/10.0.0.5:4000 an AWM board\?/,
+    );
     notAwm.close();
 
     const missing = withRemote(async () => new Response('nope', { status: 404 }));
-    await expect(run(missing.s)).rejects.toThrow(/answered 404 for http:\/\/10.0.0.5:4000\/api\/projects: is http:\/\/10.0.0.5:4000 an AWM board\?/);
+    await expect(run(missing.s)).rejects.toThrow(
+      /answered 404 for http:\/\/10.0.0.5:4000\/api\/projects: is http:\/\/10.0.0.5:4000 an AWM board\?/,
+    );
     missing.close();
 
     const failing = withRemote(async () => new Response('boom', { status: 500 }));
     await expect(run(failing.s)).rejects.toThrow(/answered 500 for/);
     failing.close();
 
-    const projects = withRemote(remoteOf({ projects: [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }, { id: 'c', name: 'beta' }] }).fetchImpl);
-    await expect(run(projects.s, { project: 'gamma' })).rejects.toThrow('Remote project not found: "gamma" (available: Alpha, Beta, beta)');
-    await expect(run(projects.s, { project: 'BETA' })).rejects.toThrow('Remote project "BETA" is ambiguous (2 projects with that name): pass its id');
+    const projects = withRemote(
+      remoteOf({
+        projects: [
+          { id: 'a', name: 'Alpha' },
+          { id: 'b', name: 'Beta' },
+          { id: 'c', name: 'beta' },
+        ],
+      }).fetchImpl,
+    );
+    await expect(run(projects.s, { project: 'gamma' })).rejects.toThrow(
+      'Remote project not found: "gamma" (available: Alpha, Beta, beta)',
+    );
+    await expect(run(projects.s, { project: 'BETA' })).rejects.toThrow(
+      'Remote project "BETA" is ambiguous (2 projects with that name): pass its id',
+    );
     projects.close();
 
     const empty = withRemote(remoteOf({ projects: [] }).fetchImpl);
@@ -932,26 +1194,39 @@ describe('project import: runRemote (pull from another AWM)', () => {
     const capped = withRemote(remote.fetchImpl, { maxBytes: 1024 });
     try {
       const dest = capped.s.projects.getOrCreateByName('dest');
-      await expect(capped.s.projectImport.runRemote(dest.id, { url: 'http://10.0.0.5:4000', project: 'p', dryRun: true })).rejects.toThrow(
+      await expect(
+        capped.s.projectImport.runRemote(dest.id, { url: 'http://10.0.0.5:4000', project: 'p', dryRun: true }),
+      ).rejects.toThrow(
         /Remote export http:\/\/10.0.0.5:4000\/api\/projects\/p\/export\/tasks is larger than the import cap \(1024 bytes; raise AWM_IMPORT_MAX_BYTES\)/,
       );
     } finally {
       capped.close();
     }
-    const bad = withRemote(remoteOf({ projects: [{ id: 'p', name: 'P' }], exportOf: () => '{"format":"trello"}' }).fetchImpl, { maxBytes: 1024 });
+    const bad = withRemote(
+      remoteOf({ projects: [{ id: 'p', name: 'P' }], exportOf: () => '{"format":"trello"}' }).fetchImpl,
+      { maxBytes: 1024 },
+    );
     try {
       const dest = bad.s.projects.getOrCreateByName('dest');
-      await expect(bad.s.projectImport.runRemote(dest.id, { url: 'http://10.0.0.5:4000', project: 'p', dryRun: true })).rejects.toThrow(/Not an AWM export/);
+      await expect(
+        bad.s.projectImport.runRemote(dest.id, { url: 'http://10.0.0.5:4000', project: 'p', dryRun: true }),
+      ).rejects.toThrow(/Not an AWM export/);
     } finally {
       bad.close();
     }
   });
 
   it('times out a slow remote with a 502', async () => {
-    const slow = withRemote((_url, init) => new Promise((_ok, fail) => init?.signal?.addEventListener('abort', () => fail(init.signal!.reason))), { timeoutMs: 20 });
+    const slow = withRemote(
+      (_url, init) =>
+        new Promise((_ok, fail) => init?.signal?.addEventListener('abort', () => fail(init.signal!.reason))),
+      { timeoutMs: 20 },
+    );
     try {
       const dest = slow.s.projects.getOrCreateByName('dest');
-      await expect(slow.s.projectImport.runRemote(dest.id, { url: 'http://10.0.0.5:4000', project: 'p', dryRun: true })).rejects.toThrow(/Remote AWM unreachable: .*\(timeout after 20 ms\)/);
+      await expect(
+        slow.s.projectImport.runRemote(dest.id, { url: 'http://10.0.0.5:4000', project: 'p', dryRun: true }),
+      ).rejects.toThrow(/Remote AWM unreachable: .*\(timeout after 20 ms\)/);
     } finally {
       slow.close();
     }

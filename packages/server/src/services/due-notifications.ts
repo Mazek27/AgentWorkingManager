@@ -1,5 +1,12 @@
+import {
+  addDays,
+  DUE_OVERDUE_NOTIFY_LOOKBACK_DAYS,
+  DUE_SOON_DAYS,
+  type DueNotifyState,
+  daysBetween,
+  utcDay,
+} from '@awm/shared';
 import { and, asc, gte, isNull, lte, ne, sql } from 'drizzle-orm';
-import { DUE_OVERDUE_NOTIFY_LOOKBACK_DAYS, DUE_SOON_DAYS, addDays, daysBetween, utcDay, type DueNotifyState } from '@awm/shared';
 import { taskDueNotifications, tasks } from '../db/schema.js';
 import { now as isoNow } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -20,7 +27,11 @@ export const DUE_SCAN_LIMIT = 200;
  * the server itself (`agentId` null); the notification router and the webhook outbox pick the rows up through
  * `activity.onRecorded`.
  */
-export function createDueNotificationsService(ctx: ServiceContext, deps: { activity: ActivityService }, config: DueNotificationsConfig = {}) {
+export function createDueNotificationsService(
+  ctx: ServiceContext,
+  deps: { activity: ActivityService },
+  config: DueNotificationsConfig = {},
+) {
   const { db } = ctx;
   const clock = config.clock ?? (() => new Date());
 
@@ -65,7 +76,10 @@ export function createDueNotificationsService(ctx: ServiceContext, deps: { activ
               taskId: r.id,
               agentId: null,
               type: state === 'soon' ? 'task.due_soon' : 'task.overdue',
-              payload: state === 'soon' ? { dueDate, daysLeft: daysBetween(today, dueDate) } : { dueDate, daysOverdue: daysBetween(dueDate, today) },
+              payload:
+                state === 'soon'
+                  ? { dueDate, daysLeft: daysBetween(today, dueDate) }
+                  : { dueDate, daysOverdue: daysBetween(dueDate, today) },
             });
             out[state].push(r.id);
           }

@@ -1,21 +1,31 @@
 // Pure logic of awm-delegate.mjs (/awm:awm-delegate): the AWM header of a delegated subagent's prompt. The header's
 // first line is the delegation marker the SubagentStart hook reads (hooks/scripts/delegate-marker.mjs).
-import { AGENT_ROLES, delegateMarker, normalizeRole, parseDelegateMarker } from '../../hooks/scripts/delegate-marker.mjs';
+import {
+  AGENT_ROLES,
+  delegateMarker,
+  normalizeRole,
+  parseDelegateMarker,
+} from '../../hooks/scripts/delegate-marker.mjs';
 
 export { AGENT_ROLES, delegateMarker, normalizeRole, parseDelegateMarker };
 
 /** What each role is asked to do (one line in the header). */
 export const ROLE_DUTY = {
-  planner: 'plan the work: break it down into subtasks (add_subtasks) and record decisions; write code only if the brief asks for it',
+  planner:
+    'plan the work: break it down into subtasks (add_subtasks) and record decisions; write code only if the brief asks for it',
   implementer: 'implement the brief: change the code, run the tests, commit',
-  reviewer: 'review the changes named in the brief and report findings; do not edit files unless the brief asks for fixes',
+  reviewer:
+    'review the changes named in the brief and report findings; do not edit files unless the brief asks for fixes',
   other: 'do what the brief asks',
 };
 
 /** The subtask models the board knows (SUBTASK_MODELS in @awm/shared). */
 export const SUBTASK_MODELS = ['opus', 'sonnet', 'haiku'];
 
-const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+const clean = (text) =>
+  String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
 const quoted = (text) => `"${clean(text).replace(/"/g, "'")}"`;
 
 /**

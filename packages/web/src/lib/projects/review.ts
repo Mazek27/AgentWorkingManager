@@ -103,7 +103,9 @@ export function reviewFormKey(s: ReviewSettings): string {
 
 const intIn = (v: string, min: number, max: number) => /^\d+$/.test(v.trim()) && Number(v) >= min && Number(v) <= max;
 
-export type ReviewFormErrors = Partial<Record<'staleDays' | 'questionDays' | 'minSteps' | 'duplicateThreshold', string>>;
+export type ReviewFormErrors = Partial<
+  Record<'staleDays' | 'questionDays' | 'minSteps' | 'duplicateThreshold', string>
+>;
 
 /** Per-field validity (bounds of the shared schema: days 1..90, minSteps 0..10, threshold 0.5..1). */
 export function reviewFormErrors(f: ReviewFormState): ReviewFormErrors {
@@ -112,12 +114,18 @@ export function reviewFormErrors(f: ReviewFormState): ReviewFormErrors {
   if (!intIn(f.questionDays, 1, 90)) out.questionDays = 'Whole days, 1 to 90.';
   if (!intIn(f.minSteps, 0, 10)) out.minSteps = 'A whole number, 0 to 10.';
   const t = Number(f.duplicateThreshold);
-  if (f.duplicateThreshold.trim() === '' || !Number.isFinite(t) || t < 0.5 || t > 1) out.duplicateThreshold = 'A number from 0.5 to 1.';
+  if (f.duplicateThreshold.trim() === '' || !Number.isFinite(t) || t < 0.5 || t > 1)
+    out.duplicateThreshold = 'A number from 0.5 to 1.';
   return out;
 }
 
 export function canSubmitReview(f: ReviewFormState, preview: RunsPreview): boolean {
-  return Object.keys(reviewFormErrors(f)).length === 0 && f.cron.trim() !== '' && f.timezone.trim() !== '' && preview.error === null;
+  return (
+    Object.keys(reviewFormErrors(f)).length === 0 &&
+    f.cron.trim() !== '' &&
+    f.timezone.trim() !== '' &&
+    preview.error === null
+  );
 }
 
 export function toSetReviewInput(f: ReviewFormState): SetReviewSettingsInput {
@@ -143,6 +151,8 @@ export function isReviewFormDirty(f: ReviewFormState, cur: ReviewSettings): bool
 }
 
 /** The schedule was turned off by repeated failures (`enabled` but no next run). */
-export function isReviewAutoDisabled(s: Pick<ReviewSettings, 'enabled' | 'nextRunAt' | 'consecutiveFailures'>): boolean {
+export function isReviewAutoDisabled(
+  s: Pick<ReviewSettings, 'enabled' | 'nextRunAt' | 'consecutiveFailures'>,
+): boolean {
   return s.enabled && s.nextRunAt === null && s.consecutiveFailures > 0;
 }

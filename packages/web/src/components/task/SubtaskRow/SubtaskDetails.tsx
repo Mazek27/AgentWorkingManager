@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { Project, Subtask, SubtaskStatus } from '@awm/shared';
+import { useState } from 'react';
 import { useAddLinks, useUpdateSubtask } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { MarkdownToggle } from '@/components/common/MarkdownToggle';
@@ -108,11 +108,20 @@ export function SubtaskDetails({
             onSave={(next) => update.mutateAsync({ ...ids, patch: { notes: next } })}
           />
         ) : (
-          <Button variant="subtle" className="border-line text-muted hover:bg-chip" onClick={() => setEditingNotes(true)}>
+          <Button
+            variant="subtle"
+            className="border-line text-muted hover:bg-chip"
+            onClick={() => setEditingNotes(true)}
+          >
             Edit notes
           </Button>
         )}
-        <NoteHistory taskId={subtask.taskId} projectId={projectId} subtaskId={subtask.id} currentNotes={subtask.notes} />
+        <NoteHistory
+          taskId={subtask.taskId}
+          projectId={projectId}
+          subtaskId={subtask.id}
+          currentNotes={subtask.notes}
+        />
         <SubtaskEntries taskId={subtask.taskId} subtaskId={subtask.id} />
         <LinkList
           files={subtask.files}
@@ -121,7 +130,9 @@ export function SubtaskDetails({
           idPrefix={`sub-${subtask.id}`}
           removing={update.isPending}
           onRemove={(kind, value) => update.mutate({ ...ids, patch: removeLinkPatch(subtask, kind, value) })}
-          onAdd={(links) => addLinks.mutateAsync({ taskId: subtask.taskId, projectId, subtaskId: subtask.id, ...links })}
+          onAdd={(links) =>
+            addLinks.mutateAsync({ taskId: subtask.taskId, projectId, subtaskId: subtask.id, ...links })
+          }
         />
         <MutationError error={update.error} size="xs" />
       </div>

@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateDecisionInput, Decision, DecisionVote, DecisionVoter, UpdateDecisionInput } from '@awm/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateDecisions } from '@/api/queries/invalidation';
@@ -31,7 +31,8 @@ export function useDecisionVoters(projectId: string, decisionId: string, enabled
 export function useCreateDecision(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateDecisionInput) => apiFetch<Decision>(decisionsUrl(projectId), { method: 'POST', ...jsonBody(input) }),
+    mutationFn: (input: CreateDecisionInput) =>
+      apiFetch<Decision>(decisionsUrl(projectId), { method: 'POST', ...jsonBody(input) }),
     onSettled: () => invalidateDecisions(qc, projectId),
   });
 }
@@ -60,7 +61,8 @@ export function useVoteDecision() {
 export function useClearDecisionVote() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: { id: string; projectId: string }) => apiFetch<Decision>(`/api/decisions/${encodeURIComponent(id)}/vote`, { method: 'DELETE' }),
+    mutationFn: ({ id }: { id: string; projectId: string }) =>
+      apiFetch<Decision>(`/api/decisions/${encodeURIComponent(id)}/vote`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => invalidateDecisions(qc, vars.projectId),
   });
 }

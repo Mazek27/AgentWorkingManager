@@ -1,5 +1,5 @@
-import type { TasksService } from './services/index.js';
 import { logger } from './log.js';
+import type { TasksService } from './services/index.js';
 
 export const ARCHIVE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -25,7 +25,8 @@ export function startArchiveSweeper(
 ): { stop(): void } {
   if (!(opts.afterDays > 0)) return { stop() {} };
   const log = opts.log ?? ((message: string) => logger('sweeper').info(message, { sweeper: 'archive' }));
-  const onError = opts.onError ?? ((err: unknown) => logger('sweeper').error('archive sweep failed', { sweeper: 'archive', err }));
+  const onError =
+    opts.onError ?? ((err: unknown) => logger('sweeper').error('archive sweep failed', { sweeper: 'archive', err }));
   const sweep = () => {
     try {
       const { archived } = tasks.archiveDone({ olderThanDays: opts.afterDays, auto: true });

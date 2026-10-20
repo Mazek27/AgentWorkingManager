@@ -18,6 +18,12 @@ describe('LazyMount', () => {
 
   it('mounts at once when forced', () => {
     vi.stubGlobal('IntersectionObserver', class {});
-    expect(renderToStaticMarkup(<LazyMount id="labels" force>hello</LazyMount>)).toBe('hello');
+    expect(
+      renderToStaticMarkup(
+        <LazyMount id="labels" force>
+          hello
+        </LazyMount>,
+      ),
+    ).toBe('hello');
   });
 });

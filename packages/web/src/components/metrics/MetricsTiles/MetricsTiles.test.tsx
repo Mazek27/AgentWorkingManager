@@ -20,7 +20,12 @@ const group = (count: number, buckets: number[]) => ({
   actualMinutes: 0,
   buckets,
 });
-const render = (medianMs: number | null, buckets: ReturnType<typeof week>[], total: ReturnType<typeof group>, extra: Record<string, unknown> = {}) =>
+const render = (
+  medianMs: number | null,
+  buckets: ReturnType<typeof week>[],
+  total: ReturnType<typeof group>,
+  extra: Record<string, unknown> = {},
+) =>
   renderToStaticMarkup(
     <MetricsTiles
       totals={{ ...totals(medianMs), ...extra }}
@@ -43,7 +48,10 @@ describe('MetricsTiles', () => {
   });
 
   it('shows the median lead time and the WIP count', () => {
-    const html = render(2.1 * DAY, [week(4)], group(4, [0, 1, 3, 0, 0]), { leadMs: { count: 3, medianMs: 3.5 * DAY, avgMs: 4 * DAY }, wip: 6 });
+    const html = render(2.1 * DAY, [week(4)], group(4, [0, 1, 3, 0, 0]), {
+      leadMs: { count: 3, medianMs: 3.5 * DAY, avgMs: 4 * DAY },
+      wip: 6,
+    });
     expect(html).toContain('>3.5d<');
     expect(html).toContain('>6<');
   });

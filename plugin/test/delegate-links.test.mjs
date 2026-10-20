@@ -68,10 +68,19 @@ function runHook(name, payload) {
 
 const SID = 'pd-session';
 const PR = 'https://github.com/o/r/pull/66';
-const parent = { agentId: 'a1', projectId: 'p1', projectName: 'MyRepo', agentName: 'claude-code-pd0001', taskId: 'tParent' };
+const parent = {
+  agentId: 'a1',
+  projectId: 'p1',
+  projectName: 'MyRepo',
+  agentName: 'claude-code-pd0001',
+  taskId: 'tParent',
+};
 const task = (over = {}) => ({ id: 't1', projectId: 'p1', title: 'T', status: 'in_progress', subtasks: [], ...over });
 const mcpResult = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data });
-const register = (agentId) => () => [200, { agentId, projectId: 'p1', projectName: 'MyRepo', protocolVersion: PROTOCOL_VERSION }];
+const register = (agentId) => () => [
+  200,
+  { agentId, projectId: 'p1', projectName: 'MyRepo', protocolVersion: PROTOCOL_VERSION },
+];
 
 const sessionsDir = () => join(awmHome, 'sessions');
 const readState = () => JSON.parse(readFileSync(join(sessionsDir(), `${SID}.json`), 'utf8'));
@@ -83,7 +92,10 @@ const mappingFile = (id) => join(sessionsDir(), `${SID}.subagents`, `agent-${id}
 const mapping = (id) => JSON.parse(readFileSync(mappingFile(id), 'utf8'));
 function writeMapping(id, obj) {
   mkdirSync(dirname(mappingFile(id)), { recursive: true });
-  writeFileSync(mappingFile(id), JSON.stringify({ agentName: 'n', title: 'x', startedAt: new Date().toISOString(), ...obj }));
+  writeFileSync(
+    mappingFile(id),
+    JSON.stringify({ agentName: 'n', title: 'x', startedAt: new Date().toISOString(), ...obj }),
+  );
 }
 
 // Claude Code's layout: <project dir>/<sid>.jsonl, the subagents' files in <project dir>/<sid>/subagents/agent-<id>.*.
@@ -92,10 +104,24 @@ const subDir = () => join(awmHome, 'cc-project', SID, 'subagents');
 function writeSubagentFiles(id, { prompt, toolUseId, meta } = {}) {
   mkdirSync(subDir(), { recursive: true });
   if (meta) writeFileSync(join(subDir(), `agent-${id}.meta.json`), JSON.stringify(meta));
-  else if (toolUseId) writeFileSync(join(subDir(), `agent-${id}.meta.json`), JSON.stringify({ agentType: 'general-purpose', description: 'd', toolUseId }));
+  else if (toolUseId)
+    writeFileSync(
+      join(subDir(), `agent-${id}.meta.json`),
+      JSON.stringify({ agentType: 'general-purpose', description: 'd', toolUseId }),
+    );
   if (prompt !== undefined) {
-    const first = { parentUuid: null, isSidechain: true, agentId: id, type: 'user', message: { role: 'user', content: prompt } };
-    const second = { isSidechain: true, type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } };
+    const first = {
+      parentUuid: null,
+      isSidechain: true,
+      agentId: id,
+      type: 'user',
+      message: { role: 'user', content: prompt },
+    };
+    const second = {
+      isSidechain: true,
+      type: 'assistant',
+      message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+    };
     writeFileSync(join(subDir(), `agent-${id}.jsonl`), `${JSON.stringify(first)}\n${JSON.stringify(second)}\n`);
   }
 }
@@ -137,7 +163,13 @@ describe('parallel delegated subagents', () => {
     writeSubagentFiles('bbbbbbbb11', { toolUseId: 'toolu_B' });
     const res = await start('agent-bbbbbbbb11');
     expect(res.json.hookSpecificOutput.additionalContext).toContain('Your AWM task is #taskB (delegated to you)');
-    expect(mapping('bbbbbbbb11')).toMatchObject({ taskId: 'taskB', subtaskId: null, delegated: true, verified: true, title: 'Do B' });
+    expect(mapping('bbbbbbbb11')).toMatchObject({
+      taskId: 'taskB',
+      subtaskId: null,
+      delegated: true,
+      verified: true,
+      title: 'Do B',
+    });
     // A's call stays for its own subagent.
     expect(existsSync(join(sessionsDir(), `${SID}.pending`, 'toolu_A.json'))).toBe(true);
   });
@@ -150,13 +182,25 @@ describe('parallel delegated subagents', () => {
     writeSubagentFiles('bbbbbbbb22', { prompt: 'AWM-Delegate: task=taskB role=reviewer\nDo B' });
     const res = await start('agent-bbbbbbbb22');
     expect(res.json.hookSpecificOutput.additionalContext).toContain('Your AWM task is #taskB (delegated to you)');
-    expect(mapping('bbbbbbbb22')).toMatchObject({ taskId: 'taskB', delegated: true, role: 'reviewer', verified: true, title: 'Do B' });
+    expect(mapping('bbbbbbbb22')).toMatchObject({
+      taskId: 'taskB',
+      delegated: true,
+      role: 'reviewer',
+      verified: true,
+      title: 'Do B',
+    });
   });
 
   it('a swapped mapping is corrected from the subagent prompt: gh pr create links to its own task, the session task stays', async () => {
     writeState(parent);
     // SubagentStart bound B to A's call (no meta and no transcript yet at that moment).
-    writeMapping('bbbbbbbb33', { subtaskId: null, taskId: 'taskA', agentId: 'subB', delegated: true, role: 'implementer' });
+    writeMapping('bbbbbbbb33', {
+      subtaskId: null,
+      taskId: 'taskA',
+      agentId: 'subB',
+      delegated: true,
+      role: 'implementer',
+    });
     writeSubagentFiles('bbbbbbbb33', { prompt: 'AWM-Delegate: task=taskB role=implementer\nDo B' });
     routes['POST /api/tasks/taskB/links'] = () => [200, task({ id: 'taskB' })];
     const res = await runHook('posttool-links.mjs', prCreate('agent-bbbbbbbb33'));
@@ -228,7 +272,13 @@ describe('parallel delegated subagents', () => {
 
   it('a delegated mapping whose prompt has no marker falls back to the session task and gets its step subtask back', async () => {
     writeState(parent);
-    writeMapping('cccccccc44', { subtaskId: null, taskId: 'taskA', agentId: 'subC', delegated: true, agentType: 'general-purpose' });
+    writeMapping('cccccccc44', {
+      subtaskId: null,
+      taskId: 'taskA',
+      agentId: 'subC',
+      delegated: true,
+      agentType: 'general-purpose',
+    });
     writeSubagentFiles('cccccccc44', { prompt: 'Search the code for X\nand report' });
     routes['POST /api/tasks/tParent/links'] = () => [200, task({ id: 'tParent' })];
     routes['POST /api/tasks/tParent/subtasks'] = () => [201, [{ id: 'stC' }]];
@@ -244,7 +294,13 @@ describe('parallel delegated subagents', () => {
     expect(requests[2].body).toEqual({ status: 'in_progress' });
     expect(requests[2].headers['x-awm-agent-id']).toBe('subC');
     const saved = mapping('cccccccc44');
-    expect(saved).toMatchObject({ taskId: 'tParent', subtaskId: 'stC', autoSubtask: true, delegated: false, verified: true });
+    expect(saved).toMatchObject({
+      taskId: 'tParent',
+      subtaskId: 'stC',
+      autoSubtask: true,
+      delegated: false,
+      verified: true,
+    });
     expect(saved.needsStep).toBeUndefined();
     // Created once: a later hook finds the step in place.
     await runHook('posttool-links.mjs', prCreate('agent-cccccccc44'));
@@ -268,7 +324,13 @@ describe('parallel delegated subagents', () => {
 
   it('a delegate-type mapping whose prompt has no marker gets no step subtask', async () => {
     writeState(parent);
-    writeMapping('cccccccc46', { subtaskId: null, taskId: 'taskA', agentId: 'subC', delegated: true, agentType: 'awm:implementer' });
+    writeMapping('cccccccc46', {
+      subtaskId: null,
+      taskId: 'taskA',
+      agentId: 'subC',
+      delegated: true,
+      agentType: 'awm:implementer',
+    });
     writeSubagentFiles('cccccccc46', { prompt: 'Implement Z' });
     routes['POST /api/tasks/tParent/links'] = () => [200, task({ id: 'tParent' })];
     await runHook('posttool-links.mjs', prCreate('agent-cccccccc46'));
@@ -360,7 +422,11 @@ describe('nested subagent whose prompt is unreadable at SubagentStart', () => {
     expect(notes().map((r) => r.url)).toEqual(['/api/tasks/taskI/notes']);
     expect(notes()[0].body).toMatchObject({ subtaskId: 'stI' });
     expect(notes()[0].body.text).toContain('All done');
-    expect(patches().filter((r) => r.body.status).map((r) => [r.url, r.body.status])).toEqual([['/api/subtasks/stI', 'done']]);
+    expect(
+      patches()
+        .filter((r) => r.body.status)
+        .map((r) => [r.url, r.body.status]),
+    ).toEqual([['/api/subtasks/stI', 'done']]);
     expect(requests.some((r) => r.url.includes('stAuto') && r.method !== 'DELETE')).toBe(false);
     expect(existsSync(mappingFile(ID))).toBe(false);
   });
@@ -372,7 +438,11 @@ describe('nested subagent whose prompt is unreadable at SubagentStart', () => {
     expect(deletes().map((r) => r.url)).toEqual(['/api/subtasks/stAuto']);
     expect(notes().map((r) => r.url)).toEqual(['/api/tasks/taskI/notes']);
     expect(notes()[0].body).toMatchObject({ subtaskId: 'stI' });
-    expect(patches().filter((r) => r.body.status).map((r) => [r.url, r.body.status])).toEqual([['/api/subtasks/stI', 'done']]);
+    expect(
+      patches()
+        .filter((r) => r.body.status)
+        .map((r) => [r.url, r.body.status]),
+    ).toEqual([['/api/subtasks/stI', 'done']]);
     expect(requests.some((r) => r.url.includes('stAuto') && r.method !== 'DELETE')).toBe(false);
     expect(existsSync(mappingFile(ID))).toBe(false);
   });
@@ -394,7 +464,11 @@ describe('nested subagent whose prompt is unreadable at SubagentStart', () => {
     expect(deletes()).toHaveLength(0);
     expect(notes().map((r) => r.url)).toEqual(['/api/tasks/tParent/notes']);
     expect(notes()[0].body).toMatchObject({ subtaskId: 'stAuto' });
-    expect(patches().filter((r) => r.body.status).map((r) => [r.url, r.body.status])).toEqual([['/api/subtasks/stAuto', 'done']]);
+    expect(
+      patches()
+        .filter((r) => r.body.status)
+        .map((r) => [r.url, r.body.status]),
+    ).toEqual([['/api/subtasks/stAuto', 'done']]);
     expect(existsSync(mappingFile(ID))).toBe(false);
   });
 });
