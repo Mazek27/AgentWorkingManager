@@ -24,6 +24,7 @@ import {
   defaultBackupPath,
   gunzipFile,
   inspectBackup,
+  isGzipFile,
   isServerRunning,
   restoreDb,
   runMaintenance,
@@ -241,10 +242,26 @@ describe('compressed backups', () => {
     expect(readdirSync(dir).filter((f) => f.includes('.gunzip-') || f.includes('.import-'))).toEqual([]);
   });
 
-  it('a file that is not gzip fails with a clear reason and leaves the DB untouched', async () => {
+  it('a raw SQLite file named .db.gz (written by an AWM before compression) is imported as it is', async () => {
+    seed(join(dir, 'src.db'), 'RawNamedGz', 2);
+    const src = new Database(join(dir, 'src.db'), { readonly: true });
+    const raw = join(dir, 'awm-deploy-20261020-124839.db');
+    await backupDb(src, raw);
+    src.close();
+    const misnamed = `${raw}.gz`;
+    copyFileSync(raw, misnamed);
+    expect(isGzipFile(misnamed)).toBe(false);
+    seed(dbPath, 'Current', 1);
+    const r = await restoreDb(misnamed, dbPath, { probe: noServer });
+    expect(r).toMatchObject({ projects: 1, tasks: 2 });
+    expect(projectNames(dbPath)).toEqual(['RawNamedGz']);
+  });
+
+  it('a corrupt gzip stream fails with a clear reason and leaves the DB untouched', async () => {
     seed(dbPath, 'Current', 1);
     const bad = join(dir, 'bad.db.gz');
-    writeFileSync(bad, 'not gzip at all');
+    writeFileSync(bad, Buffer.concat([Buffer.from([0x1f, 0x8b]), Buffer.from('not really gzip')]));
+    expect(isGzipFile(bad)).toBe(true);
     await expect(restoreDb(bad, dbPath, { probe: noServer })).rejects.toThrow(/Cannot decompress/);
     expect(projectNames(dbPath)).toEqual(['Current']);
     expect(readdirSync(dir).filter((f) => f.includes('.gunzip-'))).toEqual([]);
