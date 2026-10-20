@@ -2,6 +2,7 @@ import type { ServerEvent } from '@awm/shared';
 import type { EventListener } from './events.js';
 import { Backoff } from './services/embeddings-client.js';
 import { EMBED_EVENT_TYPES, type EmbeddingsService } from './services/embeddings.js';
+import { logger } from './log.js';
 
 export const EMBED_DEBOUNCE_MS = 500;
 export const EMBED_POLL_MS = 5000;
@@ -23,9 +24,9 @@ export interface EmbeddingsWorkerOptions {
   batchSize?: number;
   /** Backoff while the model is unreachable (default 1 s doubling to 5 min). */
   backoff?: Backoff;
-  /** Info sink (default console.log). */
+  /** Info sink (default logger). */
   log?: (message: string) => void;
-  /** Warning sink (default console.warn); mode `on` reports the model going down / up here. */
+  /** Warning sink (default logger); mode `on` reports the model going down / up here. */
   warn?: (message: string) => void;
   /** Clock in ms for the backfill timing (default Date.now). */
   now?: () => number;
@@ -47,11 +48,11 @@ export function startEmbeddingsWorker(
   opts: EmbeddingsWorkerOptions = {},
 ): { stop(): void } {
   const { mode, model, url } = embeddings.config;
-  const log = opts.log ?? ((m: string) => console.log(m));
-  const warn = opts.warn ?? ((m: string) => console.warn(m));
+  const log = opts.log ?? ((m: string) => logger('embeddings').info(m));
+  const warn = opts.warn ?? ((m: string) => logger('embeddings').warn(m));
   if (mode === 'off') return { stop() {} };
   if (!embeddings.status().enabled) {
-    (mode === 'on' ? warn : log)('[awm] embeddings: sqlite-vec is not loaded, semantic search off (FTS only)');
+    (mode === 'on' ? warn : log)('embeddings: sqlite-vec is not loaded, semantic search off (FTS only)');
     return { stop() {} };
   }
   const stateLog = mode === 'on' ? warn : log;
@@ -95,13 +96,13 @@ export function startEmbeddingsWorker(
     ready = false;
     if (up !== false) {
       const why = err instanceof Error ? err.message : String(err ?? 'unknown error');
-      stateLog(`[awm] embeddings: model ${model} at ${url} unavailable (${why}); semantic search waits, FTS keeps working`);
+      stateLog(`embeddings: model ${model} at ${url} unavailable (${why}); semantic search waits, FTS keeps working`);
     }
     up = false;
   };
   const backUp = () => {
-    if (up === false) stateLog(`[awm] embeddings: model ${model} is back; resuming`);
-    else if (up === null && mode === 'on') log(`[awm] embeddings: model ${model} at ${url} ready`);
+    if (up === false) stateLog(`embeddings: model ${model} is back; resuming`);
+    else if (up === null && mode === 'on') log(`embeddings: model ${model} at ${url} ready`);
     up = true;
     backoff.reset();
   };
@@ -114,7 +115,7 @@ export function startEmbeddingsWorker(
     if (done === 0 || stopped) return;
     const pendingAtStart = done + embeddings.status({ fresh: true }).pending;
     const logged = pendingAtStart >= EMBED_BACKFILL_LOG_MIN;
-    if (logged) log(`[awm] embeddings: backfill of ${pendingAtStart} doc(s) started (model ${model})`);
+    if (logged) log(`embeddings: backfill of ${pendingAtStart} doc(s) started (model ${model})`);
     let nextProgress = EMBED_PROGRESS_EVERY;
     for (;;) {
       // Let requests in between batches (a batch of skipped docs never awaits the network).
@@ -124,11 +125,11 @@ export function startEmbeddingsWorker(
       if (n === 0) break;
       done += n;
       if (logged && done >= nextProgress) {
-        log(`[awm] embeddings: backfill ${done}/${pendingAtStart}`);
+        log(`embeddings: backfill ${done}/${pendingAtStart}`);
         nextProgress += EMBED_PROGRESS_EVERY;
       }
     }
-    if (logged && !stopped) log(`[awm] embeddings: backfill done, ${done} doc(s) in ${((now() - started) / 1000).toFixed(1)} s`);
+    if (logged && !stopped) log(`embeddings: backfill done, ${done} doc(s) in ${((now() - started) / 1000).toFixed(1)} s`);
   }
 
   async function tick() {

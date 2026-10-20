@@ -13,6 +13,9 @@ import {
   type PermissionMode,
   PR_MODES,
   type PrMode,
+  DEFAULT_SANDBOX_IMAGE,
+  SANDBOX_MODES,
+  type SandboxMode,
   type WorkerOptions,
 } from './types.js';
 
@@ -38,6 +41,11 @@ export interface WorkerFlags {
   pluginDir?: string;
   claudeBin?: string;
   ghBin?: string;
+  sandbox?: string;
+  sandboxImage?: string;
+  sandboxNetwork?: string;
+  sandboxProxy?: string;
+  dockerBin?: string;
   once?: boolean;
   dryRun?: boolean;
   setReviewGate?: boolean;
@@ -65,6 +73,11 @@ const SETTING_KEYS = [
   'pluginDir',
   'claudeBin',
   'ghBin',
+  'sandbox',
+  'sandboxImage',
+  'sandboxNetwork',
+  'sandboxProxy',
+  'dockerBin',
 ] as const;
 type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -91,10 +104,26 @@ export function workerSettings(repoSettings: unknown): Partial<Record<SettingKey
   return out;
 }
 
-function pick(key: SettingKey, flags: WorkerFlags, settings: Partial<Record<SettingKey, unknown>>): Source | undefined {
+/** Environment variable of the sandbox settings (lowest precedence before the default). */
+const ENV_KEYS: Partial<Record<SettingKey, string>> = {
+  sandbox: 'AWM_WORKER_SANDBOX',
+  sandboxImage: 'AWM_WORKER_SANDBOX_IMAGE',
+  sandboxNetwork: 'AWM_WORKER_SANDBOX_NETWORK',
+  sandboxProxy: 'AWM_WORKER_SANDBOX_PROXY',
+};
+
+function pick(
+  key: SettingKey,
+  flags: WorkerFlags,
+  settings: Partial<Record<SettingKey, unknown>>,
+  env: Record<string, string | undefined> = {},
+): Source | undefined {
   const flag = (flags as Record<string, unknown>)[key];
   if (flag !== undefined && flag !== null && flag !== '') return { value: flag, from: flagName(key) };
   if (settings[key] !== undefined) return { value: settings[key], from: `.claude/awm.json worker.${key}` };
+  const envName = ENV_KEYS[key];
+  const envValue = envName ? env[envName] : undefined;
+  if (envName && envValue !== undefined && envValue.trim() !== '') return { value: envValue, from: envName };
   return undefined;
 }
 
@@ -152,7 +181,7 @@ export function parseWorkerOptions(
   cwd: string,
 ): WorkerOptions {
   const settings = workerSettings(repoSettings);
-  const p = (key: SettingKey) => pick(key, flags, settings);
+  const p = (key: SettingKey) => pick(key, flags, settings, env);
   const topProject =
     repoSettings && typeof repoSettings === 'object' && typeof (repoSettings as Record<string, unknown>).project === 'string'
       ? ((repoSettings as Record<string, unknown>).project as string).trim() || undefined
@@ -185,6 +214,11 @@ export function parseWorkerOptions(
     })(),
     claudeBin: str(p('claudeBin')) ?? 'claude',
     ghBin: str(p('ghBin')) ?? 'gh',
+    sandbox: oneOf<SandboxMode>(p('sandbox'), SANDBOX_MODES, 'none'),
+    sandboxImage: str(p('sandboxImage')) ?? DEFAULT_SANDBOX_IMAGE,
+    sandboxNetwork: str(p('sandboxNetwork')),
+    sandboxProxy: str(p('sandboxProxy')),
+    dockerBin: str(p('dockerBin')) ?? 'docker',
     once,
     dryRun: flags.dryRun === true,
     setReviewGate: flags.setReviewGate === true,
@@ -204,5 +238,6 @@ export function displayConfig(opts: WorkerOptions): Record<string, unknown> {
     pr: opts.pr,
     base: opts.base,
     concurrency: opts.concurrency,
+    sandbox: opts.sandbox,
   };
 }

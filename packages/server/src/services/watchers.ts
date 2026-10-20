@@ -6,6 +6,7 @@ import { now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { ServiceContext } from './context.js';
 import { currentUser } from './request-user.js';
+import { logger } from '../log.js';
 
 export type WatchersService = ReturnType<typeof createWatchersService>;
 
@@ -88,7 +89,7 @@ export function createWatchersService(ctx: ServiceContext, deps: { activity: Act
           autoWatch(row.taskId!, row.payload.toUserId, 'asked');
       });
     } catch (err) {
-      console.error('auto-watch failed:', err);
+      logger('server').error('auto-watch failed', { err });
     }
   }
 
