@@ -540,9 +540,9 @@ describe('computeEffort', () => {
       { title: 'Ghost', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null, model: null },
     ]);
     expect(m.agents).toEqual([
-      { agentId: null, name: METRICS_UI_AGENT_NAME, count: 1, totalSeconds: 600, avgSeconds: 600, avgInputTokens: 50, avgOutputTokens: null },
-      { agentId: 'a1', name: 'alice', count: 2, totalSeconds: 180, avgSeconds: 90, avgInputTokens: 100, avgOutputTokens: 10 },
-      { agentId: 'gone', name: 'gone', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null },
+      { agentId: null, name: METRICS_UI_AGENT_NAME, count: 1, totalSeconds: 600, avgSeconds: 600, avgInputTokens: 50, avgOutputTokens: null, costUsd: null },
+      { agentId: 'a1', name: 'alice', count: 2, totalSeconds: 180, avgSeconds: 90, avgInputTokens: 100, avgOutputTokens: 10, costUsd: null },
+      { agentId: 'gone', name: 'gone', count: 1, totalSeconds: 5, avgSeconds: 5, avgInputTokens: null, avgOutputTokens: null, costUsd: null },
     ]);
   });
 
@@ -580,10 +580,10 @@ describe('computeEffort', () => {
       T0 + HOUR,
     );
     expect(m.models).toEqual([
-      { model: 'claude-opus-4-1', count: 1, totalSeconds: 120, avgSeconds: 120, withTokens: 1, inputTokens: 200, outputTokens: 500, cacheReadTokens: 0 },
+      { model: 'claude-opus-4-1', count: 1, totalSeconds: 120, avgSeconds: 120, withTokens: 1, inputTokens: 200, outputTokens: 500, cacheReadTokens: 0, costUsd: 0.0405 },
       // Entries without tokens count for time only.
-      { model: 'claude-haiku-4-5', count: 3, totalSeconds: 130, avgSeconds: 43, withTokens: 2, inputTokens: 150, outputTokens: 15, cacheReadTokens: 1010 },
-      { model: null, count: 1, totalSeconds: 90, avgSeconds: 90, withTokens: 1, inputTokens: 1, outputTokens: 9999, cacheReadTokens: 0 },
+      { model: 'claude-haiku-4-5', count: 3, totalSeconds: 130, avgSeconds: 43, withTokens: 2, inputTokens: 150, outputTokens: 15, cacheReadTokens: 1010, costUsd: 0.0003 },
+      { model: null, count: 1, totalSeconds: 90, avgSeconds: 90, withTokens: 1, inputTokens: 1, outputTokens: 9999, cacheReadTokens: 0, costUsd: null },
     ]);
   });
 
@@ -598,7 +598,67 @@ describe('computeEffort', () => {
   });
 
   it('computeMetrics without effort gives empty lists', () => {
-    expect(computeMetrics(input({})).effort).toEqual({ steps: [], agents: [], models: [] });
+    const e = computeMetrics(input({})).effort;
+    expect(e).toMatchObject({ steps: [], agents: [], models: [] });
+    expect(e.cost).toMatchObject({ totalUsd: 0, pricedEntries: 0, unpricedEntries: 0, tasks: [], source: 'default' });
+  });
+
+  describe('cost', () => {
+    const csub = (id: string, taskId: string, effort: MetricsInput['subtasks'][number]['effort']) => ({
+      id,
+      taskId,
+      title: id,
+      status: 'done' as Status,
+      position: 1,
+      createdAt: iso(T0),
+      effort,
+    });
+    const ceff = (agentId: string | null, tokens: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; model?: string }) => ({
+      seconds: 10,
+      measuredAt: iso(T0 + MIN),
+      agentId,
+      ...tokens,
+    });
+    const agents = [{ id: 'a1', name: 'alice', lastSeenAt: iso(T0) }];
+    const tasks = [
+      { id: 't1', title: 'One', taskKey: 'AWM-1', status: 'done' as Status, createdAt: iso(T0), archivedAt: null },
+      { id: 't2', title: 'Two', taskKey: null, status: 'done' as Status, createdAt: iso(T0), archivedAt: null },
+    ];
+    // sonnet-5: 2 / 10 / 0.2 per 1M; haiku-4-5: 1 / 5 / 0.1 per 1M
+    const subs = [
+      csub('s1', 't1', ceff('a1', { inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 1_000_000, model: 'claude-sonnet-5' })), // 2 + 1 + 0.2 = 3.2
+      csub('s2', 't2', ceff(null, { inputTokens: 1_000_000, model: 'claude-haiku-4-5[1m]' })), // 1
+      csub('s3', 't2', ceff('a1', { inputTokens: 500, model: 'mystery-model' })), // unpriced
+      csub('s4', 't2', ceff('a1', { inputTokens: 500 })), // unknown model: unpriced
+      csub('s5', 't2', ceff('a1', { model: 'claude-sonnet-5' })), // no tokens: not counted
+    ];
+
+    it('prices entries per model, agent and task; counts unpriced ones', () => {
+      const m = computeEffort(subs, agents, T0, T0 + HOUR, tasks);
+      expect(m.cost.totalUsd).toBe(4.2);
+      expect(m.cost.pricedEntries).toBe(2);
+      expect(m.cost.unpricedEntries).toBe(2);
+      expect(m.cost.source).toBe('default');
+      expect(m.cost.tasks).toEqual([
+        { taskId: 't1', taskKey: 'AWM-1', title: 'One', costUsd: 3.2 },
+        { taskId: 't2', taskKey: null, title: 'Two', costUsd: 1 },
+      ]);
+      const byModel = Object.fromEntries(m.models.map((x) => [String(x.model), x.costUsd]));
+      expect(byModel).toEqual({ 'claude-sonnet-5': 3.2, 'claude-haiku-4-5[1m]': 1, 'mystery-model': null, null: null });
+      const byAgent = Object.fromEntries(m.agents.map((x) => [x.name, x.costUsd]));
+      expect(byAgent).toEqual({ alice: 3.2, [METRICS_UI_AGENT_NAME]: 1 });
+      expect(m.cost.prices.find((p) => p.model === 'claude-sonnet-5')).toEqual({ model: 'claude-sonnet-5', input: 2, output: 10, cacheRead: 0.2 });
+      expect(m.cost.prices.map((p) => p.model)).toEqual([...m.cost.prices.map((p) => p.model)].sort());
+    });
+
+    it('uses an injected price table and keeps only the top 10 tasks', () => {
+      const many = Array.from({ length: 12 }, (_, i) => csub(`x${i}`, `task${i}`, ceff('a1', { inputTokens: (i + 1) * 1000, model: 'custom-m' })));
+      const m = computeEffort(many, agents, T0, T0 + HOUR, [], { prices: { 'custom-': { input: 1000, output: 0 } }, source: 'env' });
+      expect(m.cost.source).toBe('env');
+      expect(m.cost.tasks).toHaveLength(10);
+      expect(m.cost.tasks[0]).toMatchObject({ taskId: 'task11', taskKey: null, title: 'task11', costUsd: 12 });
+      expect(m.cost.prices).toEqual([{ model: 'custom-', input: 1000, output: 0, cacheRead: 100 }]);
+    });
   });
 });
 
@@ -725,15 +785,16 @@ describe('metrics service', () => {
       ['Plan', 40],
     ]);
     expect(m.effort.agents).toEqual([
-      { agentId: agent.id, name: 'alice', count: 2, totalSeconds: 120, avgSeconds: 60, avgInputTokens: 400, avgOutputTokens: 40 },
+      { agentId: agent.id, name: 'alice', count: 2, totalSeconds: 120, avgSeconds: 60, avgInputTokens: 400, avgOutputTokens: 40, costUsd: 0.0018 },
     ]);
+    expect(m.effort.cost?.tasks).toEqual([{ taskId: t.id, taskKey: expect.stringMatching(/-1$/), title: 'T', costUsd: 0.0018 }]);
     expect(m.effort.models.map((x) => [x.model, x.count, x.outputTokens])).toEqual([
       ['claude-sonnet-4-5', 1, 40],
       [null, 1, 0],
     ]);
     // A window that ends before the measurements has none.
     const past = svc.metrics.forProject(project.id, { from: project.createdAt, to: iso(Date.parse(project.createdAt) + 1) });
-    expect(past.effort).toEqual({ steps: [], agents: [], models: [] });
+    expect(past.effort).toMatchObject({ steps: [], agents: [], models: [] });
   });
 
   it('metrics: read does not write activity or emit events', () => {

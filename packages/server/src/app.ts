@@ -6,7 +6,6 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { logger } from 'hono/logger';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import type { EventBus } from './events.js';
 import { agentCredentialsMiddleware } from './http/agent-credentials.js';
@@ -24,15 +23,20 @@ import {
   createRateLimiter,
   importBodyMax,
 } from './http/limits.js';
-import { apiNotFound, onError } from './http/errors.js';
+import { apiNotFound, createOnError } from './http/errors.js';
+import { type ErrorCapture, createErrorCapture } from './error-capture.js';
+import { unknownMigrations } from './db/migrate.js';
+import type BetterSqlite3 from 'better-sqlite3';
+import { accessLog, requestId } from './http/request-id.js';
 import { agentRoutes } from './http/routes/agents.js';
 import { githubRoutes } from './http/routes/github.js';
 import { messageRoutes } from './http/routes/messages.js';
 import { inviteRoutes } from './http/routes/invites.js';
 import { mailRoutes, meMailRoutes, type MailRuntime } from './http/routes/mail.js';
-import { healthRoutes, metaRoutes } from './http/routes/meta.js';
+import { healthDetailsRoutes, healthRoutes, metaRoutes } from './http/routes/meta.js';
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
+import { leaseRoutes } from './http/routes/leases.js';
 import { pushRoutes, type PushRuntime } from './http/routes/push.js';
 import { meRoutes } from './http/routes/me.js';
 import { questionRoutes } from './http/routes/questions.js';
@@ -53,6 +57,7 @@ import { templateRoutes } from './http/routes/templates.js';
 import { webhookDeliveryRoutes, webhookRoutes, type DispatcherLike } from './http/routes/webhooks.js';
 import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
 import { WsHub, type WsHubOptions, selectProtocol, wsRoutes } from './http/ws.js';
+import type { BackupStatus } from '@awm/shared';
 import type { ServerLifecycle } from './lifecycle.js';
 import { type AppMetrics, METRICS_CONTENT_TYPE, createAppMetrics, routeLabel } from './metrics/index.js';
 import type { McpHandler } from './mcp/index.js';
@@ -104,6 +109,8 @@ export interface CreateAppOptions {
   mail?: MailRuntime;
   /** Graceful shutdown state: health 503 while draining (absent = never draining). */
   lifecycle?: ServerLifecycle;
+  /** Scheduled-backup status for `GET /api/health/details` `backup` (absent = the key is left out). */
+  backupStatus?: () => BackupStatus;
   /** WebSocket hub tuning (heartbeat, socket cap, resume buffer); injectable for tests. */
   ws?: WsHubOptions;
   /** Mount `GET /api/ws` and report `features.ws` / `features.wsReads` in `/api/meta` (default true; env `AWM_WS=off` via `startServer`). */
@@ -114,6 +121,12 @@ export interface CreateAppOptions {
   dbPath?: string;
   /** Dedicated bearer token for `GET /metrics` (env `AWM_METRICS_TOKEN`); null / absent = only the regular auth rule applies. */
   metricsToken?: string | null;
+  /** Unhandled-error capture (default: a fresh one); exposed as `app.errors`. Feeds `/api/health/details` and `awm_unhandled_errors_total`. */
+  errors?: ErrorCapture;
+  /** Process start time for `/api/health/details` (default: when `createApp` ran). */
+  startedAt?: Date;
+  /** Open database, for the migration state in `/api/health/details` (absent = zeros). */
+  sqlite?: BetterSqlite3.Database;
 }
 
 /** The WebSocket side of the app: call `inject(httpServer)` once the server listens; `hub` holds the open sockets. */
@@ -122,7 +135,7 @@ export interface AppWebSocket {
   inject: (server: Parameters<ReturnType<typeof createNodeWebSocket>['injectWebSocket']>[0]) => void;
 }
 
-export type AwmApp = Hono & { ws: AppWebSocket; metrics: AppMetrics };
+export type AwmApp = Hono & { ws: AppWebSocket; metrics: AppMetrics; errors: ErrorCapture };
 
 /** Default location of the built web UI, resolved relative to this file (works from src/ and dist/). */
 export function defaultStaticDir(): string {
@@ -152,13 +165,18 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   services.users.onChange(() => wsHub.recheckAuth());
   const wsEnabled = opts.wsEnabled ?? true;
 
+  // First of all, so every answer (also the Host guard's 403, 401, 429) carries `x-request-id`. The access log
+  // records each request at debug level, at info with `AWM_LOG=1` (`GET /api/health` stays at debug).
+  app.use('*', requestId());
+  app.use('*', accessLog({ level: process.env.AWM_LOG === '1' ? 'info' : 'debug' }));
+
   const metrics = opts.metrics ?? createAppMetrics();
   metrics.setWsClients(() => wsHub.size);
   if (opts.dbPath !== undefined) metrics.setDbPath(opts.dbPath);
   metrics.setServices(services);
   // Every verification of an acting agent is counted (`awm_agent_auth_total{outcome}`, CONTRACT "Agent credentials").
   services.agentAuth.onOutcome((outcome) => metrics.recordAgentAuth(outcome));
-  // First middleware, so the time includes the guards. The long-lived WebSocket upgrade and `/metrics` are skipped.
+  // Before the guards, so the time includes them. The long-lived WebSocket upgrade and `/metrics` are skipped.
   app.use('*', async (c, next) => {
     const path = c.req.path;
     if (path === '/api/ws' || path === '/metrics') return next();
@@ -170,9 +188,9 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     }
   });
 
-  if (process.env.AWM_LOG === '1') app.use('*', logger());
-
-  app.onError(onError);
+  const errors = opts.errors ?? createErrorCapture();
+  errors.onRecord((source) => metrics.recordUnhandledError(source));
+  app.onError(createOnError(errors));
 
   const bindHost = opts.hostname?.toLowerCase();
   let extraHosts: string[] = [];
@@ -192,7 +210,9 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     '/api/*',
     cors({
       origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
-      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],    }),
+      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      exposeHeaders: ['x-request-id'],
+    }),
   );
 
   app.use('/api/*', originGuard);
@@ -250,8 +270,32 @@ export function createApp(opts: CreateAppOptions): AwmApp {
       }
     : undefined;
   api.route('/health', healthRoutes(opts.lifecycle, features, embeddingsHealth));
+  const sqliteDb = opts.sqlite;
+  api.route(
+    '/health/details',
+    healthDetailsRoutes({
+      lifecycle: opts.lifecycle,
+      errors,
+      startedAt: opts.startedAt ?? new Date(),
+      isLeader: () => metrics.leader(),
+      dbPath: opts.dbPath,
+      queues: { mail: () => services.mail.queueCounts(), webhooks: () => services.webhooks.queueCounts() },
+      embeddings: embeddingsHealth,
+      emailEnabled: opts.mail !== undefined,
+      backup: opts.backupStatus,
+      ...(sqliteDb
+        ? {
+            migrations: () => {
+              const ids = sqliteDb.prepare('SELECT id FROM _migrations ORDER BY id').pluck().all() as string[];
+              return { applied: ids.length, latest: ids[ids.length - 1] ?? null, unknown: unknownMigrations(sqliteDb) };
+            },
+          }
+        : {}),
+    }),
+  );
   api.route('/meta', metaRoutes(features, embeddingsHealth));
   api.route('/projects', projectRoutes(services));
+  api.route('/projects', leaseRoutes(services));
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));
   api.route('/criteria', criteriaRoutes(services));
@@ -308,5 +352,5 @@ export function createApp(opts: CreateAppOptions): AwmApp {
 
   app.notFound(apiNotFound);
 
-  return Object.assign(app, { ws: { hub: wsHub, inject: nodeWs.injectWebSocket }, metrics });
+  return Object.assign(app, { ws: { hub: wsHub, inject: nodeWs.injectWebSocket }, metrics, errors });
 }

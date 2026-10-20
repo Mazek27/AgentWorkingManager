@@ -86,6 +86,8 @@ export const keys = {
   mail: () => ['mail'] as const,
   /** Mail log (`GET /api/mail/deliveries`, admin): child of mail(). */
   mailDeliveries: (status?: string) => ['mail', 'deliveries', status ?? 'all'] as const,
+  /** Server health detail (`GET /api/health/details`, admin). */
+  healthDetails: () => ['health-details'] as const,
   /** `GET /api/meta` (feature flags). */
   meta: () => ['meta'] as const,
   /** Invites for the Users page (`GET /api/invites`). */
@@ -96,6 +98,8 @@ export const keys = {
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`GET /api/agents?includeRemoved=true`). */
   agentsWithRemoved: () => ['agents-with-removed'] as const,
+  /** Project leases (`GET /api/projects/:id/leases`); refreshed by `lease.changed`. */
+  leases: (projectId: string) => ['leases', projectId] as const,
   /** Prefix of every workers list (any project / includeStopped). */
   allWorkers: () => ['workers'] as const,
   /** Workers (`GET /api/workers`): child of allWorkers(). */

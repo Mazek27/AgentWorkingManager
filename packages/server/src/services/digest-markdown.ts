@@ -42,6 +42,7 @@ export function renderDigestMarkdown(d: ProjectDigest): string {
     (st) => `${STATUS_LABEL[st]} ${d.statusCounts[st] ?? 0}`,
   );
   lines.push('', `**Board now:** ${board.join(' · ')}`);
+  if (d.costUsd != null) lines.push('', `**Cost:** ~${d.costUsd < 1 ? `$${d.costUsd.toFixed(4)}` : `$${d.costUsd.toFixed(2)}`} (estimate from captured tokens)`);
 
   if (d.activeSprint) {
     const a = d.activeSprint;

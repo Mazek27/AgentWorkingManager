@@ -14,3 +14,6 @@ plugin/.claude-plugin/types/
 
 # Claude Code local instructions (per machine, git-ignored)
 CLAUDE.local.md
+
+packages/web/test-results/
+packages/web/playwright-report/
