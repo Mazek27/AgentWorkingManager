@@ -1,11 +1,11 @@
-import type { HealthDetails, UnhandledError } from '@awm/shared';
+import type { BackupStatus, HealthDetails, UnhandledError } from '@awm/shared';
 import type { ReactNode } from 'react';
 import { useHealthDetails } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { SectionCard } from '@/components/common/SectionCard';
 import { Badge } from '@/components/ui/Badge';
-import { formatBytes, formatDuration } from '@/lib/format';
+import { absoluteTime, formatBytes, formatDuration } from '@/lib/format';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -23,6 +23,43 @@ function embeddingsText(e: HealthDetails['embeddings']): string {
   return e.ready
     ? `Ready, model ${e.model}, ${counts}`
     : `Not ready, model ${e.model}, ${counts}: vector recall is not working yet`;
+}
+
+function BackupRows({ b, now }: { b: BackupStatus; now: number }) {
+  const last = b.last;
+  return (
+    <>
+      <Row label="Backups">
+        {b.enabled ? (
+          <>
+            On, <span className="font-mono text-xs">{b.cron}</span> ({b.timeZone}), next{' '}
+            {b.nextRunAt ? absoluteTime(b.nextRunAt) : 'unknown'}, keep {b.keep}, max age {b.maxAgeDays} days
+          </>
+        ) : (
+          'Off: no scheduled backups'
+        )}
+      </Row>
+      <Row label="Last backup">
+        {last ? (
+          <>
+            <Badge tone={last.ok ? 'green' : 'red'} semantic>
+              {last.ok ? 'ok' : 'failed'}
+            </Badge>{' '}
+            <RelativeTime iso={last.lastRunAt} now={now} />
+            {last.file && `, ${last.file}`}
+            {last.ok && `, ${formatBytes(last.bytes)}`}
+            {last.stage && `, ${last.stage} stage`}
+            {last.copy &&
+              (last.copy.ok ? `, copied${last.copy.target ? ` to ${last.copy.target}` : ''}` : ', copy failed')}
+            {last.error && <p className="break-words text-xs text-red-600">{last.error}</p>}
+            {last.copy?.error && <p className="break-words text-xs text-red-600">Copy: {last.copy.error}</p>}
+          </>
+        ) : (
+          'No run yet'
+        )}
+      </Row>
+    </>
+  );
 }
 
 function ErrorItem({ e, now }: { e: UnhandledError; now: number }) {
@@ -92,6 +129,7 @@ export function StatusPanel({ now }: { now: number }) {
             </Row>
             <Row label="Embeddings">{embeddingsText(h.embeddings)}</Row>
             <Row label="Email">{h.email.enabled ? 'On' : 'Off'}</Row>
+            {h.backup && <BackupRows b={h.backup} now={now} />}
             <Row label="Errors">
               {h.errors.total} since start (http {h.errors.bySource.http}, unhandledRejection{' '}
               {h.errors.bySource.unhandledRejection}, uncaughtException {h.errors.bySource.uncaughtException})
