@@ -34,6 +34,9 @@ x-awm: &awm
     AWM_EMBED_URL: ${AWM_EMBED_URL:-http://llm:11434}
     AWM_EMBED_MODEL: ${AWM_EMBED_MODEL:-bge-m3}
     AWM_EMBED: ${AWM_EMBED:-auto}
+    # Per-request timeout and texts per request; raise the timeout / lower the batch for a CPU-only llm (README "Local LLM").
+    AWM_EMBED_TIMEOUT_MS: ${AWM_EMBED_TIMEOUT_MS:-30000}
+    AWM_EMBED_BATCH: ${AWM_EMBED_BATCH:-16}
     # Email channel (CONTRACT "Email"): empty = mail off. Set them in the deploy environment, e.g.
     # AWM_SMTP_URL='smtps://user:pass@smtp.example.com' AWM_MAIL_FROM='AWM <awm@example.com>' node scripts/deploy.mjs
     AWM_SMTP_URL: ${AWM_SMTP_URL:-}
