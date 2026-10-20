@@ -101,7 +101,7 @@ export function createContext(db: Db, bus: EventBus): ServiceContext {
       else bus.emit(event);
     },
     subscribe(listener) {
-      return bus.subscribe(listener);
+      return bus.subscribe(listener, { relayed: true });
     },
     afterCommit(fn) {
       if (depth > 0) after.push(fn);

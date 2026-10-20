@@ -174,7 +174,7 @@ export class WsHub {
       ws.close(WS_CLOSE_TOO_MANY, 'Too many sockets');
       return null;
     }
-    this.unsubscribe ??= this.bus.subscribe((event) => this.publish(event));
+    this.unsubscribe ??= this.bus.subscribe((event) => this.publish(event), { relayed: true });
     const client: Client = {
       ws,
       key,
