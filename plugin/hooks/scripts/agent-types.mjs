@@ -74,7 +74,7 @@ export const INBOX_DIGEST_DEFAULT_MIN = 10;
 export function inboxAdvice(unread, threshold, agentId, taskId) {
   if (!(threshold > 0) || !(unread > threshold)) return 'Call read_messages and act on them';
   const ids = `${agentId ? `your agentId ${agentId}` : 'your agentId'}${taskId ? ` and current task #${taskId} (plus branch and key paths)` : ''}`;
-  return `Do not read them yourself: spawn the ${INBOX_DIGEST_AGENT_TYPE} subagent (Agent tool, subagent_type "${INBOX_DIGEST_AGENT_TYPE}") with ${ids}, then act on its digest`;
+  return `Do not read them yourself: spawn the ${INBOX_DIGEST_AGENT_TYPE} subagent (Agent tool, subagent_type "${INBOX_DIGEST_AGENT_TYPE}") with ${ids}, then act on its digest (it marks your whole inbox read)`;
 }
 
 /** True for an agent type without AWM tools (exact built-in name, case-insensitive). */

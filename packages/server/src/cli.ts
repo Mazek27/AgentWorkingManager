@@ -13,6 +13,8 @@ import {
   runInit,
   runRemove,
 } from './cli/init.js';
+import { gitHookLines, installGitHook, removeGitHook } from './cli/git-hook.js';
+import { taskLinkCommit } from './cli/link-commit.js';
 import { checkLines, initLines, removeLines } from './cli/init-output.js';
 import { runStatus } from './cli/status-cmd.js';
 import { parseStatusLineMode } from './cli/statusline.js';
@@ -198,6 +200,12 @@ program
     console.log('Pending: 0');
   });
 
+/** URL baked into the post-commit hook: an explicit `--url`, else env `AWM_URL` / `AWM_MCP_URL`, else the default. */
+function hookUrl(url: string): string {
+  if (url !== DEFAULT_MCP_URL) return url;
+  return process.env.AWM_URL || process.env.AWM_MCP_URL || url;
+}
+
 program
   .command('init')
   .description(
@@ -208,6 +216,7 @@ program
   .option('--hooks [sets]', 'install AWM hooks: stop (default), pretool, all (comma-separated), or none to remove them')
   .option('--statusline [mode]', 'install the AWM statusline segment into .claude/settings.local.json ("none" removes it)')
   .option('--plugin-dir <path>', 'AWM plugin directory with the hook and statusline scripts (env AWM_PLUGIN_DIR; default: this checkout)')
+  .option('--git-hook', 'install a git post-commit hook that links commits by [awm:<id>] / [KEY-12] / branch key (with --remove: remove only that hook)')
   .option('--remove', 'undo awm init: remove mcpServers.awm, the CLAUDE.md block, the AWM hooks and the AWM statusline')
   .option('--check', 'only report the CLAUDE.md block, hooks and statusline state (exit 0 current, 1 awm init would fix it, 2 newer/corrupt)')
   .option('--force', 'replace a block written by a newer awm (protocol downgrade)')
@@ -226,11 +235,22 @@ program
         statusline?: string | true;
         pluginDir?: string;
         remove?: boolean;
+        gitHook?: boolean;
         token?: string | boolean;
         tokenEnv?: string | true;
         repoSettings?: boolean;
       },
     ) => {
+      if (opts.gitHook) {
+        try {
+          const res = opts.remove ? await removeGitHook({ targetDir }) : await installGitHook({ targetDir, url: hookUrl(opts.url) });
+          for (const line of gitHookLines(res)) console.log(line);
+        } catch (err) {
+          console.error(err instanceof Error ? err.message : String(err));
+          process.exitCode = 2;
+        }
+        return;
+      }
       if (opts.check) {
         const check = await runCheck({ targetDir, pluginDir: opts.pluginDir, url: opts.url });
         for (const line of checkLines(check)) console.log(line);
@@ -657,6 +677,18 @@ withCommon(
     .option('--dry-run', 'only print the preview; write nothing'),
 ).action((url: string, project: string, opts: MigrateCliOptions) => runTask((ctx) => taskMigrate(ctx, url, project, opts)));
 
+withCommon(
+  task
+    .command('link-commit')
+    .description('Link a git commit to the task named by [awm:<id>] / [KEY-12] in its message (else the key in the branch name); used by the post-commit hook, always exits 0')
+    .option('--rev <rev>', 'commit to link (default HEAD)'),
+  false,
+).action((opts: CommonOptions & { rev?: string }) =>
+  taskLinkCommit(defaultCliContext(), opts).then((code) => {
+    process.exitCode = code;
+  }),
+);
+
 program
   .command('status')
   .description('One-line task summary of the current project for a shell prompt; prints nothing when the server is down')
@@ -695,6 +727,11 @@ withCommon(
     .option('--plugin-dir <dir>', 'AWM plugin directory (default: the installed awm@awm plugin)')
     .option('--claude-bin <path>', 'Claude Code binary (default claude)')
     .option('--gh-bin <path>', 'GitHub CLI binary (default gh)')
+    .option('--sandbox <mode>', 'none (default) or docker: run claude and --setup in a disposable container (env AWM_WORKER_SANDBOX)')
+    .option('--sandbox-image <ref>', 'image of the sandbox container (default awm-worker:local; env AWM_WORKER_SANDBOX_IMAGE)')
+    .option('--sandbox-network <name>', 'docker network of the sandbox container (default: docker bridge; env AWM_WORKER_SANDBOX_NETWORK)')
+    .option('--sandbox-proxy <url>', 'egress proxy for the container, set as HTTP(S)_PROXY (env AWM_WORKER_SANDBOX_PROXY)')
+    .option('--docker-bin <path>', 'docker binary (default docker)')
     .option('--once', 'take one task, run it and exit (0 when it reached in_review, else 1)')
     .option('--dry-run', 'run the checks, print the candidate tasks and exit (writes nothing)')
     .option('--set-review-gate', "turn the project's review gate on if it is off (as a human)")
