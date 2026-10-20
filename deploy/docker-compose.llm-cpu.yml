@@ -1,0 +1,6 @@
+# Override added by `node scripts/deploy.mjs --llm --cpu`: runs the llm service (Ollama) on the CPU, for hosts without
+# an nvidia GPU or without nvidia-container-toolkit. `!reset` drops the base file's `runtime: nvidia` (Compose >= 2.24).
+# Paths resolve relative to docker-compose.yml (the first -f file), so no build/context here.
+services:
+  llm:
+    runtime: !reset null

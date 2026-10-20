@@ -8,6 +8,7 @@ import type { LabelWithCount, ProjectWithCounts } from '@awm/shared';
 import { CliError } from '../cli/client.js';
 import { pickProject } from '../cli/resolve.js';
 import { httpStatus } from './api.js';
+import { resolveGhToken, resolvePluginDir } from './sandbox.js';
 import type { WorkerDeps, WorkerOptions } from './types.js';
 
 export interface PreflightResult {
@@ -15,6 +16,8 @@ export interface PreflightResult {
   label: LabelWithCount;
   /** The review gate was off and `--set-review-gate` turned it on. */
   reviewGateSet: boolean;
+  /** Docker sandbox: the GitHub token resolved on the host (injected as GH_TOKEN); undefined = none / no sandbox. */
+  ghToken?: string;
 }
 
 function fail(message: string): never {
@@ -95,9 +98,14 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
       problems.push((err as Error).message);
     }
   }
-  const claude = await deps.exec(opts.claudeBin, ['--version'], { timeoutMs: 30_000 });
-  if (claude.code !== 0) {
-    problems.push(`"${opts.claudeBin} --version" failed: ${(claude.stderr || claude.stdout).trim() || `exit ${claude.code}`} (install Claude Code or pass --claude-bin)`);
+  let ghToken: string | undefined;
+  if (opts.sandbox === 'docker') {
+    ghToken = await sandboxChecks(opts, deps, problems);
+  } else {
+    const claude = await deps.exec(opts.claudeBin, ['--version'], { timeoutMs: 30_000 });
+    if (claude.code !== 0) {
+      problems.push(`"${opts.claudeBin} --version" failed: ${(claude.stderr || claude.stdout).trim() || `exit ${claude.code}`} (install Claude Code or pass --claude-bin)`);
+    }
   }
   if (opts.pluginDir) {
     if (!deps.fs.exists(opts.pluginDir)) problems.push(`--plugin-dir ${opts.pluginDir} does not exist`);
@@ -105,14 +113,38 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
     const registry = installedPluginsPath(deps.env, deps.homedir);
     if (!registryHasAwm(deps.fs.readText(registry))) {
       problems.push(`the AWM plugin (awm@awm) is not installed (${registry}): install it, or pass --plugin-dir <awm>/plugin`);
+    } else if (opts.sandbox === 'docker') {
+      const dir = resolvePluginDir(opts, deps);
+      if (!dir || !deps.fs.exists(dir)) problems.push(`the installed AWM plugin directory${dir ? ` ${dir}` : ''} does not exist: reinstall the plugin, or pass --plugin-dir <awm>/plugin`);
     }
   }
-  if (opts.pr === 'github') {
+  if (opts.pr === 'github' && opts.sandbox !== 'docker') {
     const gh = await deps.exec(opts.ghBin, ['auth', 'status'], { timeoutMs: 30_000 });
     if (gh.code !== 0) {
       problems.push(`"${opts.ghBin} auth status" failed: ${(gh.stderr || gh.stdout).trim().split('\n')[0] || `exit ${gh.code}`} (run gh auth login, or pass --pr none)`);
     }
   }
   if (problems.length) fail(`awm worker preflight failed:\n${problems.map((p) => `- ${p}`).join('\n')}`);
-  return { project: proj, label, reviewGateSet };
+  return { project: proj, label, reviewGateSet, ...(ghToken ? { ghToken } : {}) };
+}
+
+/** Docker-mode checks: the docker CLI and image, a Claude credential, a GitHub token. Returns the GitHub token. */
+async function sandboxChecks(opts: WorkerOptions, deps: WorkerDeps, problems: string[]): Promise<string | undefined> {
+  const docker = await deps.exec(opts.dockerBin, ['version'], { timeoutMs: 30_000 });
+  if (docker.code !== 0) {
+    problems.push(`"${opts.dockerBin} version" failed: ${(docker.stderr || docker.stdout).trim().split('\n')[0] || `exit ${docker.code}`} (is docker installed and running? pass --docker-bin)`);
+  } else {
+    const image = await deps.exec(opts.dockerBin, ['image', 'inspect', opts.sandboxImage], { timeoutMs: 30_000 });
+    if (image.code !== 0) {
+      problems.push(`docker image ${opts.sandboxImage} not found: build it with "docker build -f deploy/Dockerfile.worker -t awm-worker:local deploy", or pass --sandbox-image`);
+    }
+  }
+  if (!deps.env.ANTHROPIC_API_KEY?.trim() && !deps.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) {
+    problems.push('the sandbox needs a Claude credential: set ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN (run "claude setup-token")');
+  }
+  const ghToken = await resolveGhToken(deps.env, deps.exec, opts.ghBin);
+  if (!ghToken && opts.pr === 'github') {
+    problems.push(`the sandbox needs a GitHub token for --pr github: set GH_TOKEN, or run gh auth login ("${opts.ghBin} auth token" returned none)`);
+  }
+  return ghToken;
 }

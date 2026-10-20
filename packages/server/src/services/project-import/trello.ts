@@ -1,7 +1,7 @@
 /**
  * Trello board JSON import (plan 3.5): a board export (`lists`, `cards`, `checklists`, `labels`; `actions` ignored)
  * into the normalised draft. Pure, no DB access. Lists become statuses (`options.listStatus`, then the status
- * synonyms; unknown lists -> todo and listed in `statusValues` with `mapsTo: null`), checklists become subtasks,
+ * synonyms; unknown lists -> todo and listed in `statusValues` with `mapsTo: null`), checklists become subtasks or acceptance criteria (`options.checklists`),
  * labels keep their name (else their colour name), `due` becomes `dueDate`, `shortUrl` the original external ref.
  */
 import { LABEL_COLORS, type ImportOptions, type ImportResult, type LabelColor } from '@awm/shared';
@@ -44,6 +44,9 @@ function createdFromId(id: string): string | undefined {
   return secs > 0 ? new Date(secs * 1000).toISOString() : undefined;
 }
 
+/** `auto` mode: a checklist named like acceptance criteria (accept..., criteri..., definition of done, DoD, AC as a whole word). */
+const CRITERIA_NAME = /accept|criteri|definition of done|\bdod\b|\bac\b/i;
+
 /** Parses a Trello board export into a draft. InvalidInputError (400) for a file that is not a board export. */
 export function parseTrello(content: string, options: ImportOptions): TrelloImportDraft {
   let json: unknown;
@@ -57,7 +60,7 @@ export function parseTrello(content: string, options: ImportOptions): TrelloImpo
   }
 
   const draft: TrelloImportDraft = { ...emptyDraft(), statusValues: [] };
-  if (options.checklists === 'criteria') warn(draft, 'Checklists as acceptance criteria are not supported yet, imported as subtasks');
+  const checklistMode = options.checklists ?? 'auto';
   const includeClosed = options.includeClosed === true;
 
   // Lists in board order (`pos`, then file order).
@@ -171,9 +174,15 @@ export function parseTrello(content: string, options: ImportOptions): TrelloImpo
         .filter((it) => str(it.name).trim() !== '')
         .sort((a, b) => num(a.pos) - num(b.pos));
     const withItems = ordered.filter((cl) => itemsOf(cl).length > 0);
+    const asCriteria = (cl: Obj) => checklistMode === 'criteria' || (checklistMode === 'auto' && CRITERIA_NAME.test(str(cl.name)));
+    const criteria: DraftTask['criteria'] = [];
+    for (const cl of withItems.filter(asCriteria)) {
+      for (const it of itemsOf(cl)) criteria.push({ text: str(it.name).trim(), done: it.state === 'complete' });
+    }
+    const subtaskLists = withItems.filter((cl) => !asCriteria(cl));
     const subtasks: DraftSubtask[] = [];
-    for (const cl of withItems) {
-      const prefix = withItems.length > 1 ? `${str(cl.name).trim() || 'Checklist'}: ` : '';
+    for (const cl of subtaskLists) {
+      const prefix = subtaskLists.length > 1 ? `${str(cl.name).trim() || 'Checklist'}: ` : '';
       for (const it of itemsOf(cl)) {
         subtasks.push(draftSubtask(prefix + str(it.name).trim(), { status: it.state === 'complete' ? 'done' : 'todo' }));
       }
@@ -203,6 +212,7 @@ export function parseTrello(content: string, options: ImportOptions): TrelloImpo
         archived,
         labels,
         subtasks,
+        criteria,
         dueDate,
         original,
       }),

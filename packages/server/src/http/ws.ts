@@ -513,7 +513,8 @@ export function wsRoutes(
 }
 
 /** Upgrade-request headers every `req` carries: the identity (Host), the credentials (Authorization, Cookie), the Origin. */
-const FORWARDED_HEADERS = ['host', 'authorization', 'cookie', 'origin', 'user-agent'] as const;
+// The proxy headers too: a read resolves the same client (trusted-proxy X-Forwarded-For) as the upgrade.
+const FORWARDED_HEADERS = ['host', 'authorization', 'cookie', 'origin', 'user-agent', 'x-forwarded-for', 'x-forwarded-proto'] as const;
 
 /**
  * A WsDispatch for the socket of upgrade `c`: each read becomes `GET <origin><path>` with the upgrade's identity

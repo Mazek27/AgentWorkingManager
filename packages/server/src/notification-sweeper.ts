@@ -1,11 +1,12 @@
 import type { NotificationsService } from './services/index.js';
+import { logger } from './log.js';
 
 export const NOTIFICATION_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
 export interface NotificationSweeperOptions {
   /** Time between sweeps (default 1 h). The first sweep runs at start. */
   intervalMs?: number;
-  /** Error sink (default console.error). */
+  /** Error sink (default logger). */
   onError?: (err: unknown) => void;
 }
 
@@ -17,7 +18,7 @@ export function startNotificationSweeper(
   notifications: Pick<NotificationsService, 'prune'>,
   opts: NotificationSweeperOptions = {},
 ): { stop(): void } {
-  const onError = opts.onError ?? ((err: unknown) => console.error('[awm] notification sweep failed', err));
+  const onError = opts.onError ?? ((err: unknown) => logger('sweeper').error('notification sweep failed', { sweeper: 'notification', err }));
   const sweep = () => {
     try {
       notifications.prune();

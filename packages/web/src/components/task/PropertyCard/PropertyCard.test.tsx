@@ -160,6 +160,13 @@ describe('PropertyCard', () => {
     expect(card(task({ actualMinutes: 130, actualSource: 'activity' }))).toContain('2h10');
   });
 
+  it('shows a cost chip from effort.costUsd only when present', () => {
+    const eff = { seconds: 60, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, measured: 1, withTokens: 1 };
+    expect(card(task())).not.toContain('task-cost');
+    expect(card(task({ effort: { ...eff, costUsd: null } as TaskDetail['effort'] }))).not.toContain('task-cost');
+    expect(card(task({ effort: { ...eff, costUsd: 0.0421 } as TaskDetail['effort'] }))).toMatch(/data-testid="task-cost"[^>]*>\$0\.0421</);
+  });
+
   it('rests Due as the due chip plus the date in muted 12px (or none), editable only with a callback', () => {
     const none = card(task());
     expect(none).toContain('for="task-due"');

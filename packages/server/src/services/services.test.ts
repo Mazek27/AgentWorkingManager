@@ -10,6 +10,7 @@ import {
   ServerEventSchema,
   UpdateSubtaskInput,
   UpdateTaskInput,
+  READ_MESSAGES_CURSOR_MAX,
   shortenProjectNotes,
   type ServerEvent,
 } from '@awm/shared';
@@ -811,7 +812,18 @@ describe('subtask effort', () => {
       cacheReadTokens: 1000,
       measured: 3,
       withTokens: 2,
+      costUsd: null,
     });
+  });
+
+  it('TaskDetail.effort.costUsd prices the entries whose model has a price', () => {
+    const { project } = register();
+    const t = svc.tasks.create({ projectId: project.id, title: 'T', subtasks: ['a', 'b', 'c'] });
+    const [a, b, c] = t.subtasks;
+    svc.subtasks.update(a!.id, { effort: { seconds: 1, inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 1_000_000, model: 'claude-sonnet-5' } });
+    svc.subtasks.update(b!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'unknown-model' } });
+    svc.subtasks.update(c!.id, { effort: { seconds: 1, inputTokens: 1_000_000, model: 'claude-haiku-4-5' } });
+    expect(svc.tasks.get(t.id)!.effort?.costUsd).toBe(4.2);
   });
 });
 
@@ -2127,6 +2139,121 @@ describe('messages', () => {
         InvalidInputError,
       );
       expect(() => svc.messages.read({ agentId: bob.id, cursor: sinceCursor })).toThrow(InvalidInputError);
+    });
+
+    it("markRead 'page' marks the whole backlog read on the first page and still pages through the older ones", () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 250);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 100, markRead: 'page' });
+      expect([p1.messages.length, p1.skipped]).toEqual([100, 150]);
+      expect(p1.nextCursor).not.toBeNull();
+      expect(svc.messages.unreadCount(bob.id)).toBe(0);
+      expect(p1.nextCursor!.length).toBeLessThanOrEqual(READ_MESSAGES_CURSOR_MAX);
+      const p2 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p1.nextCursor!, markRead: 'page' });
+      expect([p2.messages.length, p2.skipped]).toEqual([100, 50]);
+      const p3 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p2.nextCursor!, markRead: 'page' });
+      expect([p3.messages.length, p3.skipped, p3.nextCursor]).toEqual([50, 0, null]);
+      expect([...texts(p3), ...texts(p2), ...texts(p1)]).toEqual(order(250));
+      expect(svc.messages.unreadCount(bob.id)).toBe(0);
+    });
+
+    it("a walk started with markRead 'page' keeps paging when later pages omit markRead", () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 30);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 10, markRead: 'page' });
+      const p2 = svc.messages.read({ agentId: bob.id, limit: 10, cursor: p1.nextCursor! });
+      const p3 = svc.messages.read({ agentId: bob.id, limit: 10, cursor: p2.nextCursor! });
+      expect([...texts(p3), ...texts(p2), ...texts(p1)]).toEqual(order(30));
+      expect(p3.nextCursor).toBeNull();
+    });
+
+    it("markRead 'page': an abandoned walk leaves nothing unread", () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 20);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 5, markRead: 'page' });
+      expect(p1.skipped).toBe(15);
+      expect(svc.messages.unreadCount(bob.id)).toBe(0);
+      expect(svc.messages.read({ agentId: bob.id })).toEqual({ messages: [], skipped: 0, nextCursor: null });
+    });
+
+    it("markRead 'all' returns no nextCursor, counts the older ones in skipped and leaves nothing unread", () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 20);
+      const r = svc.messages.read({ agentId: bob.id, limit: 5, markRead: 'all' });
+      expect(texts(r)).toEqual(order(20).slice(15));
+      expect([r.skipped, r.nextCursor]).toEqual([15, null]);
+      expect(svc.messages.unreadCount(bob.id)).toBe(0);
+    });
+
+    it.each(['page', 'all'] as const)("markRead '%s': a message posted mid-walk stays unread", (markRead) => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 20);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 5, markRead });
+      svc.messages.post({ projectId: project.id, text: 'late', agentId: alice.id });
+      if (p1.nextCursor) {
+        const p2 = svc.messages.read({ agentId: bob.id, limit: 100, cursor: p1.nextCursor, markRead });
+        expect(texts(p2)).toEqual(order(20).slice(0, 15));
+      }
+      expect(svc.messages.unreadCount(bob.id)).toBe(1);
+      expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['late']);
+    });
+
+    it('markRead with since is rejected', () => {
+      const { alice } = setup();
+      expect(() => svc.messages.read({ agentId: alice.id, since: '2000-01-01T00:00:00Z', markRead: 'page' })).toThrow(
+        /markRead applies to unread messages only/,
+      );
+    });
+
+    it('an old-style unread cursor without f still works', () => {
+      const { project, alice, bob } = setup();
+      postMany(project.id, alice.id, 10);
+      const p1 = svc.messages.read({ agentId: bob.id, limit: 4 });
+      const decoded = JSON.parse(Buffer.from(p1.nextCursor!, 'base64url').toString('utf8'));
+      expect(decoded).not.toHaveProperty('f');
+      const old = Buffer.from(JSON.stringify({ m: 'u', b: decoded.b, t: decoded.t }), 'utf8').toString('base64url');
+      const p2 = svc.messages.read({ agentId: bob.id, limit: 10, cursor: old });
+      expect(texts(p2)).toEqual(order(10).slice(0, 6));
+      expect(svc.messages.unreadCount(bob.id)).toBe(0);
+    });
+  });
+
+  describe('markRead', () => {
+    it('without upTo marks everything visible read; returns marked and unread', () => {
+      const { project, alice, bob } = setup();
+      svc.messages.post({ projectId: project.id, text: 'a', agentId: alice.id });
+      svc.messages.post({ projectId: project.id, text: 'b', agentId: alice.id });
+      svc.messages.post({ projectId: project.id, text: 'own', agentId: bob.id });
+      events.length = 0;
+      expect(svc.messages.markRead({ agentId: bob.id })).toEqual({ marked: 2, unread: 0 });
+      expect(events).toEqual([]);
+      expect(svc.messages.markRead({ agentId: bob.id })).toEqual({ marked: 0, unread: 0 });
+    });
+
+    it('with upTo marks up to that message; the rest stays unread', () => {
+      const { project, alice, bob } = setup();
+      const ids = ['a', 'b', 'c', 'd'].map((t) => svc.messages.post({ projectId: project.id, text: t, agentId: alice.id }).id);
+      expect(svc.messages.markRead({ agentId: bob.id, upTo: ids[1]! })).toEqual({ marked: 2, unread: 2 });
+      expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['c', 'd']);
+    });
+
+    it('never moves backwards', () => {
+      const { project, alice, bob } = setup();
+      const ids = ['a', 'b', 'c'].map((t) => svc.messages.post({ projectId: project.id, text: t, agentId: alice.id }).id);
+      expect(svc.messages.markRead({ agentId: bob.id, upTo: ids[2]! })).toEqual({ marked: 3, unread: 0 });
+      expect(svc.messages.markRead({ agentId: bob.id, upTo: ids[0]! })).toEqual({ marked: 0, unread: 0 });
+      expect(svc.messages.unreadCount(bob.id)).toBe(0);
+    });
+
+    it('rejects an unknown, invisible or other-project upTo and unknown agents', () => {
+      const { project, alice, bob, carol } = setup();
+      const direct = svc.messages.post({ projectId: project.id, text: 'to carol', agentId: alice.id, toAgentId: carol.id });
+      const other = register('dave', 'other');
+      const foreign = svc.messages.post({ projectId: other.project.id, text: 'x', agentId: other.agent.id });
+      expect(() => svc.messages.markRead({ agentId: bob.id, upTo: 'nope' })).toThrow(NotFoundError);
+      expect(() => svc.messages.markRead({ agentId: bob.id, upTo: direct.id })).toThrow(NotFoundError);
+      expect(() => svc.messages.markRead({ agentId: bob.id, upTo: foreign.id })).toThrow(NotFoundError);
+      expect(() => svc.messages.markRead({ agentId: 'ghost' })).toThrow(NotFoundError);
     });
   });
 });
