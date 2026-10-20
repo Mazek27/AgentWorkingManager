@@ -10,6 +10,7 @@ import { SectionCard } from '@/components/common/SectionCard';
 import { InvitesSection } from '@/components/invites/InvitesSection';
 import { AddUserForm } from '@/components/users/AddUserForm';
 import { MailPanel } from '@/components/users/MailPanel';
+import { StatusPanel } from '@/components/users/StatusPanel';
 import { LoginLinkCard } from '@/components/users/LoginLinkCard';
 import { UserRow } from '@/components/users/UserRow';
 import { UsersTable } from '@/components/users/UsersTable';
@@ -85,6 +86,7 @@ export function UsersPage() {
           ))}
         </UsersTable>
       )}
+      {canManage && <StatusPanel now={now} />}
       {canManage && <MailPanel now={now} />}
       <ConfirmDialog
         {...deactivate.dialogProps}

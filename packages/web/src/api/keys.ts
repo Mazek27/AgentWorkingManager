@@ -86,6 +86,8 @@ export const keys = {
   mail: () => ['mail'] as const,
   /** Mail log (`GET /api/mail/deliveries`, admin): child of mail(). */
   mailDeliveries: (status?: string) => ['mail', 'deliveries', status ?? 'all'] as const,
+  /** Server health detail (`GET /api/health/details`, admin). */
+  healthDetails: () => ['health-details'] as const,
   /** `GET /api/meta` (feature flags). */
   meta: () => ['meta'] as const,
   /** Invites for the Users page (`GET /api/invites`). */
