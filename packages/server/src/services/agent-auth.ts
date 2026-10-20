@@ -1,5 +1,6 @@
 import type { AgentAuthMode, AgentAuthOutcome } from '@awm/shared';
 import { ForbiddenError } from '../errors.js';
+import { type Logger, logger } from '../log.js';
 import {
   currentAgentRequest,
   type PresentedAgentCredential,
@@ -15,8 +16,8 @@ export const AGENT_AUTH_LOG_WINDOW_MS = 10 * 60_000;
 export interface AgentAuthConfig {
   /** `AWM_AGENT_AUTH` (default `off` here; `awm serve` defaults to `warn`). */
   mode?: AgentAuthMode;
-  /** Log sink of the audit line (default `console.warn`). */
-  log?: (line: string) => void;
+  /** Logger of the audit record (default the structured logger, subsystem `agent-auth`). */
+  log?: Pick<Logger, 'warn'>;
   /** Clock of the log rate limit (default `Date.now`). */
   now?: () => number;
 }
@@ -41,7 +42,7 @@ export function createAgentAuthService(
   config: AgentAuthConfig = {},
 ) {
   const mode: AgentAuthMode = config.mode ?? 'off';
-  const log = config.log ?? ((line: string) => console.warn(line));
+  const log = config.log ?? logger('agent-auth');
   const clock = config.now ?? Date.now;
   const lastLogged = new Map<string, number>();
   const listeners: ((outcome: AgentAuthOutcome) => void)[] = [];
@@ -54,10 +55,16 @@ export function createAgentAuthService(
     lastLogged.set(key, t);
     const ip = currentAgentRequest()?.ip;
     const user = currentUser();
-    log(
-      `[awm] agent-auth: ${outcome} for agent ${agentId} ${JSON.stringify(name)} via ${where.transport} ${where.route}` +
-        ` (ip ${ip ?? 'unknown'}, user ${user ? user.name : 'none'}, mode ${mode})`,
-    );
+    log.warn(`agent credential ${outcome}`, {
+      agentId,
+      agentName: name,
+      outcome,
+      transport: where.transport,
+      route: where.route,
+      ip: ip ?? null,
+      user: user ? user.name : null,
+      mode,
+    });
   };
 
   const verify = (
