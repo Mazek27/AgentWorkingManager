@@ -18,6 +18,8 @@ export interface PreflightResult {
   reviewGateSet: boolean;
   /** Docker sandbox: the GitHub token resolved on the host (injected as GH_TOKEN); undefined = none / no sandbox. */
   ghToken?: string;
+  /** Docker sandbox: the repo's object database (`<git common dir>/objects`), mounted read-only; undefined = no sandbox. */
+  gitObjects?: string;
 }
 
 function fail(message: string): never {
@@ -105,8 +107,9 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
     }
   }
   let ghToken: string | undefined;
+  let gitObjects: string | undefined;
   if (opts.sandbox === 'docker') {
-    ghToken = await sandboxChecks(opts, deps, problems);
+    ({ ghToken, gitObjects } = await sandboxChecks(opts, deps, problems));
   } else {
     const claude = await deps.exec(opts.claudeBin, ['--version'], { timeoutMs: 30_000 });
     if (claude.code !== 0) {
@@ -140,11 +143,21 @@ export async function preflight(opts: WorkerOptions, deps: WorkerDeps): Promise<
     }
   }
   if (problems.length) fail(`awm worker preflight failed:\n${problems.map((p) => `- ${p}`).join('\n')}`);
-  return { project: proj, label, reviewGateSet, ...(ghToken ? { ghToken } : {}) };
+  return {
+    project: proj,
+    label,
+    reviewGateSet,
+    ...(ghToken ? { ghToken } : {}),
+    ...(gitObjects ? { gitObjects } : {}),
+  };
 }
 
-/** Docker-mode checks: the docker CLI and image, a Claude credential, a GitHub token. Returns the GitHub token. */
-async function sandboxChecks(opts: WorkerOptions, deps: WorkerDeps, problems: string[]): Promise<string | undefined> {
+/** Docker-mode checks: the docker CLI and image, a Claude credential, a GitHub token. Returns the GitHub token and the object database to mount. */
+async function sandboxChecks(
+  opts: WorkerOptions,
+  deps: WorkerDeps,
+  problems: string[],
+): Promise<{ ghToken: string | undefined; gitObjects: string | undefined }> {
   const docker = await deps.exec(opts.dockerBin, ['version'], { timeoutMs: 30_000 });
   if (docker.code !== 0) {
     problems.push(
@@ -158,12 +171,9 @@ async function sandboxChecks(opts: WorkerOptions, deps: WorkerDeps, problems: st
       );
     }
   }
-  // The sandbox mounts <root>/.git/objects (the clone's alternates): a linked worktree has a .git file instead.
-  if (!deps.fs.exists(path.join(opts.root, '.git', 'objects'))) {
-    problems.push(
-      `--root ${opts.root} has no .git/objects (a linked worktree or a bare repo?): the docker sandbox needs the main checkout, pass --root <main checkout>`,
-    );
-  }
+  // The sandbox mounts the object database read-only (the clone's alternates); `--root` may be a linked worktree.
+  const gitObjects = (await deps.git.objectsDir(opts.root)) ?? undefined;
+  if (!gitObjects) problems.push(`--root ${opts.root} is not a git repository with an object database`);
   if (!deps.env.ANTHROPIC_API_KEY?.trim() && !deps.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) {
     problems.push(
       'the sandbox needs a Claude credential: set ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN (run "claude setup-token")',
@@ -175,5 +185,5 @@ async function sandboxChecks(opts: WorkerOptions, deps: WorkerDeps, problems: st
       `the sandbox needs a GitHub token for --pr github: set GH_TOKEN, or run gh auth login ("${opts.ghBin} auth token" returned none)`,
     );
   }
-  return ghToken;
+  return { ghToken, gitObjects };
 }

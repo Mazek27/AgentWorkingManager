@@ -154,6 +154,7 @@ function fake(setup: FakeSetup = {}): Fake {
   };
   const git: WorkerGit = {
     isRepo: async () => true,
+    objectsDir: async (dir) => `${dir}/.git/objects`,
     hasRemote: async () => true,
     originUrl: async () => 'git@github.com:o/r.git',
     remoteHasBranch: async () => true,
@@ -489,9 +490,14 @@ describe('preflight', () => {
       );
     });
 
-    it('fails early when --root is a linked worktree (.git is a file, no .git/objects to mount)', async () => {
-      const f = dockerFake({ exists: (p) => !p.endsWith('objects') });
-      expect(await failure(run(f, sb))).toMatch(/--root .* has no \.git\/objects.*main checkout/);
+    it('accepts a linked worktree as --root: the objects dir comes from the git common dir', async () => {
+      const f = dockerFake({ git: { objectsDir: async () => '/main/checkout/.git/objects' } });
+      expect((await run(f, sb)).gitObjects).toBe('/main/checkout/.git/objects');
+    });
+
+    it('fails early when --root has no resolvable object database', async () => {
+      const f = dockerFake({ git: { objectsDir: async () => null } });
+      expect(await failure(run(f, sb))).toMatch(/--root .* is not a git repository with an object database/);
     });
 
     it('needs no GitHub token with --pr none and checks --sandbox-image / --docker-bin', async () => {
@@ -516,6 +522,7 @@ describe('preflight', () => {
       f.api.listTasks.mockResolvedValue([task('t1')]);
       expect(await runWorker(opts({ once: true, ...sb }), f.deps)).toBe(0);
       expect(runTask.mock.calls[0]![2].ghToken).toBe('ghp_from_gh');
+      expect(runTask.mock.calls[0]![2].gitObjects).toBe(`${ROOT}/.git/objects`);
     });
   });
 

@@ -43,6 +43,8 @@ interface Shared {
   windDown: string | null;
   /** Docker sandbox: GitHub token resolved by the preflight. */
   ghToken?: string;
+  /** Docker sandbox: object database of the repo, resolved by the preflight. */
+  gitObjects?: string;
 }
 
 interface SlotEnd {
@@ -165,6 +167,7 @@ async function runOne(shared: Shared, state: SlotState, task: TaskDetail): Promi
     control: () => state.control,
     refreshControl: () => beat(state, deps),
     ...(shared.ghToken ? { ghToken: shared.ghToken } : {}),
+    ...(shared.gitObjects ? { gitObjects: shared.gitObjects } : {}),
   };
   deps.log(`${slot.agentName}: claimed ${taskRef(task)} "${task.title}"`);
   let result: RunTaskResult;
@@ -291,6 +294,7 @@ export async function runWorker(opts: WorkerOptions, deps: WorkerDeps): Promise<
     signalName: null,
     windDown: null,
     ...(pre.ghToken ? { ghToken: pre.ghToken } : {}),
+    ...(pre.gitObjects ? { gitObjects: pre.gitObjects } : {}),
   };
   if (opts.dryRun) return dryRun(shared, pre);
 
