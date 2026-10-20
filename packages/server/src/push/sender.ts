@@ -6,6 +6,7 @@ import type { EventBus } from '../events.js';
 import type { NotificationChannelAdapter, PushService, PushTarget } from '../services/index.js';
 import { blockedReason, guardedLookup, targetOf, type WebhookPolicy } from '../webhooks/ssrf.js';
 import type { VapidKeys } from './vapid.js';
+import { logger } from '../log.js';
 
 /** Push request deadline. */
 export const PUSH_TIMEOUT_MS = 10_000;
@@ -74,7 +75,7 @@ export interface PushSenderOptions {
    * project); absent = every subscription.
    */
   canReceive?: (target: PushTarget, projectId: string) => boolean;
-  /** Error sink (default console.error). */
+  /** Error sink (default logger). */
   onError?: (err: unknown) => void;
 }
 
@@ -99,7 +100,7 @@ export interface PushSender {
  * change, so blue/green colours never send it twice.
  */
 export function createPushSender(push: Pick<PushService, 'recipients' | 'forUser' | 'recordSuccess' | 'recordFailure'>, bus: EventBus, opts: PushSenderOptions): PushSender {
-  const onError = opts.onError ?? ((err: unknown) => console.error('[awm] push sender', err));
+  const onError = opts.onError ?? ((err: unknown) => logger('push').error('push sender failed', { err }));
   const inFlight = new Set<Promise<void>>();
   let unsubscribe: (() => void) | undefined;
 

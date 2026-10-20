@@ -9,11 +9,23 @@ x-awm: &awm
   # no published ports and no container_name: only the proxy owns the host port
   environment:
     AWM_PORT: ${AWM_PORT:-4000}   # must equal the host-published proxy port (Host allowlist)
-    AWM_AUTH: "off"               # local tool: no API token
+    # API token on by default: the server generates one on the first start into $AWM_HOME/token (= the volume, shared by
+    # blue and green) and prints it in the container log as a `#token=` link. AWM_TOKEN pins your own (>= 16 chars);
+    # AWM_AUTH=off in the host `.env` is the explicit opt-out (no token at all). CONTRACT "Authentication".
+    AWM_AUTH: ${AWM_AUTH:-}
+    AWM_TOKEN: ${AWM_TOKEN:-}     # empty = unset
+    AWM_HOME: /data               # token file /data/token (and worker logs) on the volume, not in the container
     AWM_DRAIN_DELAY_MS: "3000"    # SIGTERM -> keep accepting 3 s while the proxy notices, then drain
-    # Every request reaches the server from the proxy's container IP, so a per-IP limit would be one shared bucket
-    # for the whole board. Loopback-only port + no token: nothing to throttle (see CONTRACT "Limits").
-    AWM_RATE_LIMIT: "0"
+    # Per-IP request limit (CONTRACT "Limits"). Requests arrive from the proxy's container IP, so the server must read
+    # the real client from the proxy's X-Forwarded-For: AWM_TRUST_PROXY=subnet trusts the compose network (the proxy is
+    # the only thing on it that talks to the server) and takes the right-most untrusted hop. Caddy overwrites a
+    # client-sent X-Forwarded-For/-Proto itself (deploy/Caddyfile), so a LAN client cannot spoof its address.
+    AWM_RATE_LIMIT: ${AWM_RATE_LIMIT:-600}
+    AWM_TRUST_PROXY: ${AWM_TRUST_PROXY:-subnet}
+    # Clients on the Docker host itself (loopback published port -> docker-proxy) reach Caddy as the compose network
+    # gateway; `gateway` = the container's default route = the host. They count like loopback: no token, no rate limit.
+    # LAN clients keep their real IP and need the token.
+    AWM_LOCAL_PEERS: ${AWM_LOCAL_PEERS:-gateway}
     # LAN access (README "Docker" > "Open the board on the LAN"): the server's Host guard only accepts loopback and the
     # container's own interface IPs, so list the names and the LAN IP the board is reached by (comma-separated).
     AWM_ALLOWED_HOSTS: ${AWM_ALLOWED_HOSTS:-}
@@ -26,9 +38,14 @@ x-awm: &awm
     # AWM_SMTP_URL='smtps://user:pass@smtp.example.com' AWM_MAIL_FROM='AWM <awm@example.com>' node scripts/deploy.mjs
     AWM_SMTP_URL: ${AWM_SMTP_URL:-}
     AWM_MAIL_FROM: ${AWM_MAIL_FROM:-}
+    # Bearer token that may scrape GET /metrics only (CONTRACT "Metrics endpoint"); empty = unset
+    AWM_METRICS_TOKEN: ${AWM_METRICS_TOKEN:-}
+    # Logging (README "Operations" > "Logging"): JSON lines on stdout/stderr (`docker compose logs`), one record per line.
+    AWM_LOG_FORMAT: json
+    AWM_LOG_LEVEL: ${AWM_LOG_LEVEL:-info}
     # Model price table for the cost cards (JSON, USD per 1M tokens, keyed by model-id prefix; merged over the defaults).
     AWM_MODEL_PRICES: ${AWM_MODEL_PRICES:-}
-    # AWM_LOG: "1"
+    # AWM_LOG: "1"                # access log of every request at info (else at debug)
   volumes:
     - awm-data:/data
   restart: unless-stopped
@@ -47,8 +64,9 @@ services:
       dockerfile: Dockerfile.proxy   # Caddyfile baked into the image (no bind mount): survives a deleted checkout
     image: awm-proxy:local
     ports:
-      # loopback by default (no API token). AWM_BIND=0.0.0.0 publishes it on the LAN; then everyone on that network
-      # has full access (README "Docker" > "Open the board on the LAN"). A changed value needs `deploy.mjs --proxy`.
+      # loopback by default. AWM_BIND=0.0.0.0 publishes it on the LAN; LAN clients then need the API token (and are
+      # rate limited), clients on this host stay token-free (README "Docker" > "Open the board on the LAN").
+      # A changed value needs `deploy.mjs --proxy`.
       - "${AWM_BIND:-127.0.0.1}:${AWM_PORT:-4000}:${AWM_PORT:-4000}"
     environment:
       AWM_PORT: ${AWM_PORT:-4000}

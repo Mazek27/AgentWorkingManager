@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetLogger } from './log.js';
+import { captureLogs } from './testing/log-capture.js';
+
+afterEach(() => resetLogger());
 import type { Meta } from '@awm/shared';
 import type { MailMessage } from './mail/transport.js';
 import { startServer } from './server.js';
@@ -35,10 +39,10 @@ const post = (url: string) => fetch(url, { method: 'POST', headers: { 'content-t
 describe('startServer email', () => {
   it('SMTP unset: starts, logs "mail: off", features.email false, test mail 503', async () => {
     vi.stubEnv('AWM_SMTP_URL', '');
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logs = captureLogs();
     const server = await startServer(await base());
     try {
-      expect(log.mock.calls.map((c) => String(c[0]))).toContain('mail: off');
+      expect(logs.msgs()).toContain('mail: off');
       const meta = (await (await fetch(`${server.url}/api/meta`)).json()) as Meta;
       expect(meta.features?.email).toBe(false);
       expect((await post(`${server.url}/api/me/email/test`)).status).toBe(503);
@@ -50,7 +54,7 @@ describe('startServer email', () => {
   it('SMTP set: boot line without the password, features.email true, the injected transport is verified', async () => {
     vi.stubEnv('AWM_SMTP_URL', 'smtp://user:s3cret@smtp.example.com:2525');
     vi.stubEnv('AWM_MAIL_FROM', 'Board <board@example.com>');
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logs = captureLogs();
     const sent: MailMessage[] = [];
     let verified = false;
     const server = await startServer({
@@ -66,7 +70,7 @@ describe('startServer email', () => {
       },
     });
     try {
-      const lines = log.mock.calls.map((c) => String(c[0]));
+      const lines = logs.msgs();
       expect(lines).toContain('mail: SMTP on (smtp.example.com:2525, from Board <board@example.com>)');
       expect(lines.join('\n')).not.toContain('s3cret');
       expect(verified).toBe(true);

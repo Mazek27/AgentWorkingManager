@@ -28,8 +28,17 @@ import {
 } from '@awm/shared';
 import { branchName, worktreePath } from './git.js';
 import { buildPrompt, buildSystemPrompt, claudeArgs, loadOrchestratorBody } from './prompt.js';
+import {
+  buildDockerRun,
+  prepareSandboxDir,
+  removeContainer,
+  removeSandboxDir,
+  resolvePluginDir,
+  sandboxDir,
+  sandboxIds,
+} from './sandbox.js';
 import { parseUsageReset, type StreamEvent, type StreamResult, StreamTracker, USAGE_LIMIT_RE } from './stream.js';
-import type { RunTask, RunTaskContext, RunTaskResult, Slot, WorkerDeps } from './types.js';
+import type { ExecResult, RunTask, RunTaskContext, RunTaskResult, Slot, WorkerDeps } from './types.js';
 
 export interface RunnerConfig {
   /** Watchdog tick: timeouts, stop and pause checks while the session runs. */
@@ -108,6 +117,9 @@ class Attempt {
   private lastEnd: SessionEnd | undefined;
   private branch = '';
   private readonly wt: string;
+  /** Docker sandbox: the per-task dir (HOME, git-config copy, empty hooks) and the container counter. */
+  private readonly sbDir: string;
+  private sandboxN = 0;
   private sessionId = '';
   private phase: WorkerPhase = 'claim';
   private prUrl: string | null = null;
@@ -128,6 +140,7 @@ class Attempt {
   ) {
     this.deps = ctx.deps;
     this.wt = worktreePath(ctx.opts.root, task.id);
+    this.sbDir = sandboxDir(ctx.deps, task.id);
   }
 
   private log(line: string): void {
@@ -177,13 +190,21 @@ class Attempt {
     // 2. Worktree + setup.
     await this.setPhase('worktree', { branch: this.branch, worktree: this.wt });
     try {
-      await this.deps.git.addWorktree(opts.root, this.wt, this.branch, opts.base);
+      if (opts.sandbox === 'docker') await this.deps.git.addClone(opts.root, this.wt, this.branch, opts.base);
+      else await this.deps.git.addWorktree(opts.root, this.wt, this.branch, opts.base);
     } catch (err) {
       return this.finish('failed', `worktree: ${errText(err)}`);
     }
     if (this.ctx.signal.aborted) return this.finish('interrupted', null);
+    if (opts.sandbox === 'docker') {
+      try {
+        prepareSandboxDir(this.sbDir);
+      } catch (err) {
+        return this.finish('failed', `sandbox: cannot prepare ${this.sbDir}: ${errText(err)}`);
+      }
+    }
     if (opts.setup) {
-      const res = await this.deps.exec('sh', ['-c', opts.setup], { cwd: this.wt, env: this.deps.env, timeoutMs: this.config.setupTimeoutMs });
+      const res = await this.runSetup(opts.setup);
       if (res.code !== 0) {
         return this.finish('failed', `setup "${opts.setup}" failed${res.code === null ? '' : ` (exit ${res.code})`}: ${tail(res.stderr || res.stdout) || 'no output'}`);
       }
@@ -227,7 +248,7 @@ class Attempt {
       if (handedOff) {
         this.prUrl ??= current.prs[0] ?? null;
         if (opts.pr === 'none') {
-          const pushed = await this.deps.git.remoteHasBranch(this.wt, this.branch).catch(() => false);
+          const pushed = await this.deps.git.remoteHasBranch(opts.sandbox === 'docker' ? opts.root : this.wt, this.branch).catch(() => false);
           if (pushed) return this.finish('in_review', null);
           incomplete = `the task is ${current.status} but origin has no branch ${this.branch}`;
         } else if (this.prUrl) {
@@ -256,7 +277,7 @@ class Attempt {
         continue;
       }
       if (!nudged) {
-        const ahead = await this.deps.git.aheadCount(this.wt, opts.base).catch(() => 0);
+        const ahead = await this.aheadCount().catch(() => 0);
         if (ahead > 0 || incomplete) {
           nudged = true;
           this.log(`${ahead} commit(s) ahead but not handed off: one nudge`);
@@ -265,6 +286,56 @@ class Attempt {
         }
       }
       return this.finish('failed', incomplete ?? this.failure(end));
+    }
+  }
+
+  /** Commits ahead of `origin/<base>`: on the host, or (docker) in a throwaway container: the host never runs git in the clone. */
+  private async aheadCount(): Promise<number> {
+    const { opts } = this.ctx;
+    if (opts.sandbox !== 'docker') return this.deps.git.aheadCount(this.wt, opts.base);
+    const cmd = buildDockerRun({
+      opts,
+      taskId: this.task.id,
+      attempt: this.attempt,
+      n: ++this.sandboxN,
+      worktree: this.wt,
+      ...sandboxIds(this.deps),
+      sandboxDir: this.sbDir,
+      hostEnv: this.deps.env,
+      command: ['git', 'rev-list', '--count', `origin/${opts.base}..HEAD`],
+      kind: 'ahead',
+    });
+    try {
+      const res = await this.deps.exec(opts.dockerBin, cmd.args, { cwd: this.wt, env: cmd.env, timeoutMs: 60_000 });
+      return res.code === 0 ? Number(res.stdout.trim()) || 0 : 0;
+    } finally {
+      await removeContainer(this.deps.exec, opts.dockerBin, cmd.name, this.deps.env);
+    }
+  }
+
+  /** `--setup` on the host, or in a container (`docker run ... sh -c <setup>`) in docker mode. */
+  private async runSetup(setup: string): Promise<ExecResult> {
+    const { opts } = this.ctx;
+    if (opts.sandbox !== 'docker') {
+      return this.deps.exec('sh', ['-c', setup], { cwd: this.wt, env: this.deps.env, timeoutMs: this.config.setupTimeoutMs });
+    }
+    const cmd = buildDockerRun({
+      opts,
+      taskId: this.task.id,
+      attempt: this.attempt,
+      n: 0,
+      worktree: this.wt,
+      ...sandboxIds(this.deps),
+      sandboxDir: this.sbDir,
+      hostEnv: this.deps.env,
+      ghToken: this.ctx.ghToken,
+      command: ['sh', '-c', setup],
+      kind: 'setup',
+    });
+    try {
+      return await this.deps.exec(opts.dockerBin, cmd.args, { cwd: this.wt, env: cmd.env, timeoutMs: this.config.setupTimeoutMs });
+    } finally {
+      await removeContainer(this.deps.exec, opts.dockerBin, cmd.name, this.deps.env);
     }
   }
 
@@ -368,7 +439,10 @@ class Attempt {
   private session(prompt: string, system: string, resume: boolean): Promise<SessionEnd> {
     const { opts } = this.ctx;
     const { deps } = this;
-    const args = claudeArgs(opts, { prompt, system, sessionId: this.sessionId, resume });
+    const docker = opts.sandbox === 'docker';
+    // In the container the plugin sits at the same absolute path; resolve the installed one now so it can be mounted.
+    const pluginDir = docker ? (resolvePluginDir(opts, deps) ?? undefined) : opts.pluginDir;
+    const args = claudeArgs(docker ? { ...opts, pluginDir } : opts, { prompt, system, sessionId: this.sessionId, resume });
     const env: Record<string, string | undefined> = {
       ...deps.env,
       AWM_AGENT_ID: this.slot.agentId,
@@ -385,9 +459,35 @@ class Attempt {
     if (path.isAbsolute(opts.ghBin)) env.PATH = `${path.dirname(opts.ghBin)}${path.delimiter}${env.PATH ?? ''}`;
     // The child is a top-level session of its own, even when the worker itself was started from a Claude session.
     delete env.CLAUDECODE;
+    let spawnCmd = opts.claudeBin;
+    let spawnArgs = args;
+    let spawnEnv: Record<string, string | undefined> = env;
+    let container: string | null = null;
+    if (docker) {
+      // The image's own claude runs inside; `claudeBin` and the host PATH are irrelevant there.
+      const built = buildDockerRun({
+        opts,
+        taskId: this.task.id,
+        attempt: this.attempt,
+        n: ++this.sandboxN,
+        worktree: this.wt,
+        ...sandboxIds(deps),
+        sandboxDir: this.sbDir,
+        hostEnv: deps.env,
+        runnerEnv: env,
+        ghToken: this.ctx.ghToken,
+        pluginDir,
+        command: ['claude', ...args],
+        kind: 'session',
+      });
+      spawnCmd = opts.dockerBin;
+      spawnArgs = built.args;
+      spawnEnv = built.env;
+      container = built.name;
+    }
     this.log(`${resume ? 'resuming' : 'starting'} claude session ${this.sessionId}${resume ? `: ${prompt.slice(0, 80)}` : ''}`);
 
-    return new Promise<SessionEnd>((resolve) => {
+    const ended = new Promise<SessionEnd>((resolve) => {
       const tracker = new StreamTracker();
       const logStream = this.openLog();
       let stderr = '';
@@ -418,15 +518,15 @@ class Attempt {
       };
 
       try {
-        child = deps.spawn(opts.claudeBin, args, {
+        child = deps.spawn(spawnCmd, spawnArgs, {
           cwd: this.wt,
-          env: env as NodeJS.ProcessEnv,
+          env: spawnEnv as NodeJS.ProcessEnv,
           detached: true,
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
         });
       } catch (err) {
-        settle(null, `cannot start ${opts.claudeBin}: ${errText(err)}`);
+        settle(null, `cannot start ${spawnCmd}: ${errText(err)}`);
         return;
       }
 
@@ -506,10 +606,17 @@ class Attempt {
       });
       // Without a pid the spawn itself failed (missing binary); a later error (a failed kill) is only logged.
       child.on('error', (err) => {
-        if (child.pid === undefined) settle(null, `cannot start ${opts.claudeBin}: ${err.message}`);
+        if (child.pid === undefined) settle(null, `cannot start ${spawnCmd}: ${err.message}`);
         else this.log(`claude session: ${err.message}`);
       });
       child.on('close', (code) => settle(code));
+    });
+    if (container === null) return ended;
+    // A SIGKILLed docker CLI can leave the container running: remove it after every session, killed or not.
+    const name = container;
+    return ended.then(async (end) => {
+      await removeContainer(deps.exec, opts.dockerBin, name, deps.env);
+      return end;
     });
   }
 
@@ -557,10 +664,12 @@ class Attempt {
     }
     if (!escalate) {
       try {
-        await this.deps.git.removeWorktree(opts.root, this.wt);
+        if (opts.sandbox === 'docker') await this.deps.git.removeClone(opts.root, this.wt);
+        else await this.deps.git.removeWorktree(opts.root, this.wt);
       } catch (err) {
         this.log(`cannot remove the worktree ${this.wt}: ${errText(err)}`);
       }
+      if (opts.sandbox === 'docker') removeSandboxDir(this.sbDir);
     }
     return {
       outcome,

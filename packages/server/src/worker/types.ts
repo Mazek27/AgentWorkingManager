@@ -17,6 +17,12 @@ export type PrMode = (typeof PR_MODES)[number];
 /** Tools the headless run never gets, whatever the permission mode: a worker stops at in_review. */
 export const DEFAULT_DISALLOWED_TOOLS = ['Bash(gh pr merge:*)', 'Bash(node scripts/deploy.mjs:*)'] as const;
 
+/** Where the headless Claude run (and `--setup`) executes: on the host, or in a disposable docker container. */
+export const SANDBOX_MODES = ['none', 'docker'] as const;
+export type SandboxMode = (typeof SANDBOX_MODES)[number];
+
+export const DEFAULT_SANDBOX_IMAGE = 'awm-worker:local';
+
 export const DEFAULT_BASE_BRANCH = 'main';
 export const DEFAULT_MAX_TURNS = 200;
 
@@ -48,6 +54,14 @@ export interface WorkerOptions {
   pluginDir: string | undefined;
   claudeBin: string;
   ghBin: string;
+  /** `docker`: claude and `--setup` run in a container (`sandbox.ts`); `none` (default) = on the host. */
+  sandbox: SandboxMode;
+  sandboxImage: string;
+  /** `--network` of the container (undefined = docker's default bridge). */
+  sandboxNetwork: string | undefined;
+  /** Egress proxy URL set as HTTP(S)_PROXY in the container. */
+  sandboxProxy: string | undefined;
+  dockerBin: string;
   once: boolean;
   dryRun: boolean;
   setReviewGate: boolean;
@@ -92,6 +106,8 @@ export interface RunTaskContext {
   control: () => AgentControl | null;
   /** Heartbeats now and returns the fresh state. */
   refreshControl: () => Promise<AgentControl | null>;
+  /** Docker sandbox only: the GitHub token resolved once at startup (preflight), injected as GH_TOKEN. */
+  ghToken?: string;
 }
 
 /** How one task run ended, as seen by the slot loop. */
@@ -132,6 +148,8 @@ export interface WorkerDeps {
   pid: number;
   version: string;
   homedir: string;
+  /** uid / gid the sandbox container runs as (the worker's own); undefined = `process.getuid()` / `getgid()`. */
+  ids?: () => { uid: number; gid: number };
   /** File reads for the preflight (plugin registry, plugin dir). */
   fs: { exists: (p: string) => boolean; readText: (p: string) => string | null };
   /** Subscribes to SIGTERM / SIGINT; returns the unsubscribe. */

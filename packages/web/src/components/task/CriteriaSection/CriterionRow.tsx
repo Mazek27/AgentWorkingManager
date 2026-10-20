@@ -1,4 +1,5 @@
 import { CRITERION_TEXT_MAX, type Criterion } from '@awm/shared';
+import { DragHandle } from '@/components/common/DragHandle';
 import { InlineText } from '@/components/common/InlineText';
 import { RemoveButton } from '@/components/task/RemoveButton';
 import { Checkbox } from '@/components/ui/Checkbox';
@@ -18,6 +19,7 @@ export interface CriterionRowProps {
 export function CriterionRow({ criterion, onToggle, onEdit, onRemove, readOnly = false }: CriterionRowProps) {
   return (
     <div className="flex items-start gap-3 px-4 py-[11px]">
+      <DragHandle className="-ml-2 mt-px" />
       <Checkbox
         className="mt-0.5"
         checked={criterion.done}
