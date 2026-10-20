@@ -128,9 +128,21 @@ export interface AgentsConfig {
    * created within this window as unread, older ones are read. `0` = no backlog (every existing message is read).
    */
   inboxBacklogMinutes?: number;
+  /**
+   * Silence in ms after which an existing agent re-registering without proof gets a new secret (default
+   * AGENT_SECRET_ROTATE_AFTER_MS, CONTRACT "Agent credentials"); `<= 0` = never on silence alone.
+   */
+  secretRotateAfterMs?: number;
 }
 
 export const DEFAULT_INBOX_BACKLOG_MINUTES = 60;
+
+/**
+ * Default silence (`lastSeenAt` age) after which a register call without proof rotates an agent's secret: 60 min.
+ * Independent of the stale and removed marks, which live sessions get too (a parent waiting on a long subagent, the
+ * idle cleanup, the cleanup after its last task is done), so those never cost a live session its secret.
+ */
+export const AGENT_SECRET_ROTATE_AFTER_MS = 60 * 60 * 1000;
 
 /** `AWM_INBOX_BACKLOG_MINUTES` (`0` = no backlog; default 60). Invalid values warn and fall back to 60. */
 export function inboxBacklogMinutes(value: string | undefined): number {
@@ -174,6 +186,10 @@ export function createAgentsService(
   const staleHooks: AgentStaleHook[] = [];
   const staleAfterMs = config.staleAfterMs ?? AGENT_STALE_AFTER_MS;
   const inboxBacklogMs = (config.inboxBacklogMinutes ?? DEFAULT_INBOX_BACKLOG_MINUTES) * 60_000;
+  const secretRotateAfterMs = config.secretRotateAfterMs ?? AGENT_SECRET_ROTATE_AFTER_MS;
+  /** Silent (no call, no heartbeat) for longer than the rotation threshold. */
+  const silentForRotation = (agent: Agent, nowMs: number): boolean =>
+    secretRotateAfterMs > 0 && nowMs - Date.parse(agent.lastSeenAt) > secretRotateAfterMs;
 
   const get = (id: string): Agent | null => db.select().from(agents).where(eq(agents.id, id)).get() ?? null;
 
@@ -315,8 +331,9 @@ export function createAgentsService(
     /**
      * Registers or refreshes the agent (idempotent per name + project). Credentials (CONTRACT "Agent credentials"): a
      * new agent, or one without a secret (legacy), gets one (`issued`); an existing agent whose valid secret the
-     * request presents keeps it (`kept`); without proof a stale or removed agent (or one `canRotate` allows) gets a
-     * new one, the old one stops working (`issued`); a live agent keeps its secret and none is returned (`withheld`).
+     * request presents keeps it (`kept`); without proof an agent silent for longer than `secretRotateAfterMs` (or one
+     * `canRotate` allows) gets a new one, the old one stops working (`issued`); otherwise it keeps its secret and none
+     * is returned (`withheld`), also when it is marked stale or removed (a live session waiting on a subagent).
      */
     register(input: RegisterAgentInput, opts: RegisterOptions = {}): RegisterResult {
       const status = protocolStatus(input.protocolVersion);
@@ -339,10 +356,7 @@ export function createAgentsService(
           if (hash !== null) {
             if (presentsValidSecret(presentedAgentCredentials(), existing.id, hash)) credential = 'kept';
             else {
-              const rotatable =
-                existing.removedAt !== null ||
-                isAgentStale(existing, Date.now(), staleAfterMs) ||
-                (opts.canRotate?.(existing) ?? false);
+              const rotatable = silentForRotation(existing, Date.now()) || (opts.canRotate?.(existing) ?? false);
               credential = rotatable ? 'issued' : 'withheld';
             }
           }
@@ -741,6 +755,9 @@ export function createAgentsService(
 
     /** The configured stale threshold in ms (`<= 0` = time-based staleness off). */
     staleAfterMs,
+
+    /** The configured secret rotation threshold in ms (`<= 0` = no rotation on silence). */
+    secretRotateAfterMs,
 
     /** isAgentStale with the configured threshold: marked stale, or silent for longer than it. */
     isStale(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, nowMs: number = Date.now()): boolean {
