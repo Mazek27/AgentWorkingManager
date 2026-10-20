@@ -25,7 +25,7 @@ describe('agents/orchestrator.md', () => {
       'awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer', 'awm:implementer', "subtask's `model`",
       'different files', 'no Agent tool', 'add_links', 'ask_human', 'wait_for_answer', 'update_task', 'summary', 'dodConfirmed',
       'release_task', 'awm-review skill', 'related to the files changed', 'one-paragraph report',
-      'every 10 minutes', '`timeout: 600000`', 'one heartbeat per retry', 'only AFTER you hold the lock']) {
+      'every 10 minutes', '`timeout: 600000`', 'one heartbeat per retry', 'only AFTER you hold the lease', 'merge-deploy', 'acquire --agent']) {
       expect(body, s).toContain(s);
     }
     expect(body).not.toMatch(/protocolVersion \d|protocol (v|version )\d/i);

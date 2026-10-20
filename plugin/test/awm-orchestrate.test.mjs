@@ -116,17 +116,20 @@ describe('helpers', () => {
   it('briefSkeleton: the lock, merge, deploy from the worktree at origin/main, heartbeat and handoff', () => {
     const text = briefSkeleton({ scope: 'milestone "v1"', lock: '/tmp/l.lock', project: 'Demo' });
     expect(text).toContain('## Brief (task orchestrator, milestone "v1")');
-    expect(text).toContain('awm-lock.mjs" acquire --lock /tmp/l.lock');
-    expect(text).toContain('awm-lock.mjs" release --lock /tmp/l.lock --token <token>');
-    expect(text).toContain('`flock` on `/tmp/l.lock`');
+    expect(text).toContain('awm-lock.mjs" acquire --agent <your agentId> --task <taskId> --owner "<ticket>"');
+    expect(text).toContain('awm-lock.mjs" renew --agent <your agentId> --token <token>');
+    expect(text).toContain('awm-lock.mjs" release --agent <your agentId> --token <token>');
+    expect(text).toContain('board lease `merge-deploy`');
+    expect(text).toContain('acquire_lease');
+    expect(text).toContain('reserve_number');
+    expect(text).toContain('`superseded` = renumber');
+    expect(text).toContain('the flock file `/tmp/l.lock`');
     expect(text).toContain('never delete it');
     expect(text).toContain('never use a noclobber');
-    expect(text).toContain('A plain `flock /tmp/l.lock <cmd>` waits on the same lock');
-    expect(text).toContain('the worktree guard refuses git inside `flock ... bash -c`');
     expect(text).toContain('`add_note` right before `acquire`');
     expect(text).toContain('`timeout: 600000`');
     expect(text).toContain('"still queued on the merge lock" (one heartbeat per retry');
-    expect(text).toContain('re-checked AFTER you acquire the lock, never before');
+    expect(text).toContain('INSIDE the lease at merge time');
     expect(text).toContain('then re-check the numbers on that freshly merged main');
     expect(text).not.toContain("bash -c '<steps>'");
     expect(text).toContain('git fetch origin && git merge origin/main');
@@ -138,7 +141,7 @@ describe('helpers', () => {
     expect(text).toContain('every 10 minutes');
     expect(text).toContain('summary {changed, files, remaining}');
     expect(text).toContain('TODO');
-    expect(briefSkeleton()).toContain(`acquire --lock ${DEFAULT_LOCK}`);
+    expect(briefSkeleton()).toContain(`the flock file \`${DEFAULT_LOCK}\``);
   });
 });
 
@@ -260,7 +263,7 @@ describe('awm-orchestrate.mjs', () => {
     const r = await runOrchestrate(['brief', '--milestone', 'v1', '--lock', '/tmp/x.lock']);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('## Brief (task orchestrator, milestone "v1")');
-    expect(r.stdout).toContain('flock /tmp/x.lock');
+    expect(r.stdout).toContain('the flock file `/tmp/x.lock`');
     expect(requests).toHaveLength(0);
   });
 

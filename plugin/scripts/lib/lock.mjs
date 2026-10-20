@@ -10,6 +10,8 @@
 // awm-lock.mjs versions still exclude and wait on the new one (they are just not ordered). A ticket never blocks for
 // long: a dead or silent waiter's ticket is skipped and pruned, a parked one (exit 3) expires after its park time.
 // Importing this module has no side effects.
+// Lease mode (awm-lock.mjs with an agent): the same lock as a server project lease (CONTRACT "Project leases"); the
+// helpers at the end of this file are the pure parts of it (token format, ttl clamp, holder / queue wording).
 
 /** Holder lifetime when nobody releases it (a crashed orchestrator must not block the others forever). */
 export const DEFAULT_TTL_SEC = 1800;
@@ -149,4 +151,56 @@ export function describeOwner(o) {
   return [o.owner ? `owner=${o.owner}` : null, o.pid ? `pid=${o.pid}` : null, o.since ? `since=${o.since}` : null, `token=${o.token}`]
     .filter(Boolean)
     .join(' ');
+}
+
+// --- Lease mode (server project leases) ---
+
+/** Lease name rule of the server (`LEASE_NAME_RE` in shared); the default lease is the merge + deploy one. */
+export const LEASE_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+export const DEFAULT_LEASE_NAME = 'merge-deploy';
+export const LEASE_TTL_MIN_SEC = 10;
+export const LEASE_TTL_MAX_SEC = 7200;
+/** One acquire long-poll lasts at most this long on the server. */
+export const LEASE_POLL_MAX_SEC = 120;
+/** A queued waiter that does not call acquire again within this long loses its place (server waiter TTL). */
+export const LEASE_WAITER_TTL_SEC = 180;
+
+/** Clamps a ttl to the server range 10..7200 (non-numbers give the default 1800). */
+export function clampLeaseTtl(sec) {
+  const n = Math.trunc(Number(sec));
+  if (!Number.isFinite(n)) return DEFAULT_TTL_SEC;
+  return Math.min(LEASE_TTL_MAX_SEC, Math.max(LEASE_TTL_MIN_SEC, n));
+}
+
+/** `lease:<projectId>:<plainAgentId>:<name>` (ids are nanoid, names have no colon). */
+export function formatLeaseToken({ projectId, agentId, name }) {
+  return `lease:${projectId}:${agentId}:${name}`;
+}
+
+/** {projectId, agentId, name} of a lease token, or null for anything else (a file-lock token is hex). */
+export function parseLeaseToken(token) {
+  const m = /^lease:([^:\s]+):([^:\s]+):([a-z0-9][a-z0-9._-]{0,63})$/.exec(String(token || ''));
+  return m ? { projectId: m[1], agentId: m[2], name: m[3] } : null;
+}
+
+const refName = (e) => (e.agent && e.agent.name) || e.agentId;
+
+/** `agent=<name> task=<key> note=<text> since=<iso> expires=<iso>` for a LeaseHolder; 'nobody' for null. */
+export function describeLeaseHolder(holder) {
+  if (!holder) return 'nobody';
+  return [`agent=${refName(holder)}`, holder.taskKey ? `task=${holder.taskKey}` : null, holder.note ? `note=${holder.note}` : null, `since=${holder.acquiredAt}`, `expires=${holder.expiresAt}`]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** `1. <agent> [task] since=<iso>; 2. ...` for the waiters of a LeaseState; 'empty' without any. */
+export function describeLeaseQueue(queue) {
+  if (!queue || !queue.length) return 'empty';
+  return queue.map((w) => `${w.position}. ${refName(w)}${w.taskKey ? ` task=${w.taskKey}` : ''} since=${w.enqueuedAt}`).join('; ');
+}
+
+/** The message of an acquire that ran out of --wait, naming the holder and the queue position. */
+export function describeLeaseBusy(state, position, waitSec) {
+  const place = position ? `queue position ${position} of ${(state.queue || []).length}` : 'not queued';
+  return `not acquired within ${waitSec}s: lease ${state.name} held by ${describeLeaseHolder(state.holder)}; ${place}; run acquire again within ${LEASE_WAITER_TTL_SEC}s to keep your place`;
 }
