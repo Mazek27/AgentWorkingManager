@@ -1351,6 +1351,50 @@ export const projectLeaseWaiters = sqliteTable(
   ],
 );
 
+/** Named counter per project (CONTRACT "Number reservations"): kind/width fixed at creation, `floor` only grows. */
+export const projectCounters = sqliteTable(
+  'project_counters',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    kind: text('kind').notNull(),
+    width: integer('width').notNull().default(0),
+    floor: text('floor'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.name] })],
+);
+
+/** A number taken for a task (CONTRACT "Number reservations"); one active row per (project, counter, value). */
+export const numberReservations = sqliteTable(
+  'number_reservations',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    counter: text('counter').notNull(),
+    value: text('value').notNull(),
+    taskId: text('task_id'),
+    agentId: text('agent_id'),
+    userId: text('user_id'),
+    note: text('note'),
+    status: text('status').notNull().default('active'),
+    releaseReason: text('release_reason'),
+    createdAt: text('created_at').notNull(),
+    releasedAt: text('released_at'),
+  },
+  (t) => [
+    uniqueIndex('number_reservations_active_uq')
+      .on(t.projectId, t.counter, t.value)
+      .where(sql`status = 'active'`),
+    index('idx_number_reservations_counter').on(t.projectId, t.counter, t.status),
+  ],
+);
+
 /**
  * One attempt of a worker on a task (CONTRACT "Workers"). `phase` / `outcome` are validated by zod only (no CHECK in
  * the DDL); `outcome` null = the run is open (at most one open run per agent, enforced by the workers service).

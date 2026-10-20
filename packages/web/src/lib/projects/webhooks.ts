@@ -347,6 +347,8 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'lease.acquired': 'lease acquisitions',
   'lease.released': 'lease releases',
   'lease.queued': 'lease queue entries',
+  'reservation.created': 'number reservations',
+  'reservation.released': 'released reservations',
   'label.created': 'new labels',
   'label.updated': 'label edits',
   'label.deleted': 'deleted labels',
