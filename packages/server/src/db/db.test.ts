@@ -2117,7 +2117,7 @@ describe('EventBus', () => {
 });
 
 describe('migration 0021_agent_cleanup', () => {
-  it('adds projects.agent_cleanup (existing projects read as DEFAULT_AGENT_CLEANUP) and agents.removed_at; idempotent', () => {
+  it('adds projects.agent_cleanup (existing projects read as the 0021 DDL default, off / 30 min) and agents.removed_at; idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
     runMigrations(
@@ -2136,14 +2136,19 @@ describe('migration 0021_agent_cleanup', () => {
     expect(runMigrations(sqlite, upTo0021)).toEqual(['0021_agent_cleanup']);
     expect(runMigrations(sqlite, upTo0021)).toEqual([]);
     const raw = sqlite.prepare('SELECT agent_cleanup FROM projects WHERE id = ?').pluck().get('p') as string;
-    expect(JSON.parse(raw)).toEqual(DEFAULT_AGENT_CLEANUP);
+    // The DDL default is the setting as it was when the column was added (off / 30 min); it stays even though
+    // DEFAULT_AGENT_CLEANUP (new projects, via the drizzle $defaultFn) is on / 10 min since AWM-541.
+    const ddlDefault = { enabled: false, idleMinutes: 30, onTaskDone: true };
+    expect(JSON.parse(raw)).toEqual(ddlDefault);
     expect(sqlite.prepare('SELECT removed_at FROM agents WHERE id = ?').pluck().get('a')).toBeNull();
 
     // Read through the services (on the full schema: later migrations add columns the services select): the stored
-    // default is the Project field.
+    // default is the Project field, and a project created now gets DEFAULT_AGENT_CLEANUP.
     runMigrations(sqlite);
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
-    expect(services.projects.mustGet('p').agentCleanup).toEqual(DEFAULT_AGENT_CLEANUP);
+    expect(services.projects.mustGet('p').agentCleanup).toEqual(ddlDefault);
+    expect(services.projects.create({ name: 'fresh' }).agentCleanup).toEqual(DEFAULT_AGENT_CLEANUP);
+    expect(DEFAULT_AGENT_CLEANUP).toEqual({ enabled: true, idleMinutes: 10, onTaskDone: true });
     expect(services.agents.mustGet('a').removedAt).toBeNull();
     sqlite.close();
   });

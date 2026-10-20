@@ -449,8 +449,8 @@ export const AgentCleanupSchema = z.object({
 });
 export type AgentCleanup = z.infer<typeof AgentCleanupSchema>;
 
-/** The setting of a project that never changed it: off, 30 minutes, on task done. */
-export const DEFAULT_AGENT_CLEANUP: AgentCleanup = Object.freeze({ enabled: false, idleMinutes: 30, onTaskDone: true });
+/** The setting of a new project (AWM-541): on, 10 idle minutes, on task done. Projects from before migration 0021 keep its DDL default (off, 30 minutes) until edited. */
+export const DEFAULT_AGENT_CLEANUP: AgentCleanup = Object.freeze({ enabled: true, idleMinutes: 10, onTaskDone: true });
 
 /** `UpdateProjectInput.agentCleanup`: the fields to change (omitted ones are kept). */
 export const AgentCleanupPatchInput = AgentCleanupSchema.partial();
