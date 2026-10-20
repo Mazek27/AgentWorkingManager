@@ -19,6 +19,7 @@ import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { listItem } from '../mcp/results.js';
 import { createActivityService } from './activity.js';
+import { inboxBacklogMinutes } from './agents.js';
 import { createContext } from './context.js';
 import { createServices, type Services } from './index.js';
 import { computeMilestoneForecast } from './milestone-forecast.js';
@@ -2252,6 +2253,46 @@ describe('messages', () => {
     expect(carol.liveAgents.map((a) => a.name).sort()).toEqual(['alice', 'bob']);
     expect(Object.keys(carol.liveAgents[0]!).sort()).toEqual(['id', 'name']);
     expect(register('alice').unreadMessages).toBe(0);
+  });
+
+  describe('inbox backlog for new agents', () => {
+    const ageMessages = (minutes: number) =>
+      sqlite.prepare('UPDATE messages SET created_at = ?').run(new Date(Date.now() - minutes * 60_000).toISOString());
+
+    it('a new agent sees only messages within the backlog window as unread', () => {
+      const { project, alice } = setup();
+      svc.messages.post({ projectId: project.id, text: 'old', agentId: alice.id });
+      ageMessages(120);
+      svc.messages.post({ projectId: project.id, text: 'recent', agentId: alice.id });
+      expect(register('dave').unreadMessages).toBe(1);
+    });
+
+    it('re-registering does not move the read cursor', () => {
+      const { project, alice } = setup();
+      svc.messages.post({ projectId: project.id, text: 'm1', agentId: alice.id });
+      const bob = register('bob'); // existing agent from setup
+      expect(bob.unreadMessages).toBe(1);
+      ageMessages(600);
+      expect(register('bob').unreadMessages).toBe(1);
+    });
+
+    it('window 0 marks every existing message read; a custom window is honoured', () => {
+      const zero = openDb(':memory:');
+      const zsvc = createServices(zero.db, new EventBus(), { inboxBacklogMinutes: 0 });
+      const a = zsvc.agents.register({ name: 'a', project: 'p' });
+      zsvc.messages.post({ projectId: a.project.id, text: 'x', agentId: a.agent.id });
+      expect(zsvc.agents.register({ name: 'b', project: 'p' }).unreadMessages).toBe(0);
+      zero.sqlite.close();
+    });
+
+    it('inboxBacklogMinutes parses the env value', () => {
+      expect(inboxBacklogMinutes(undefined)).toBe(60);
+      expect(inboxBacklogMinutes('')).toBe(60);
+      expect(inboxBacklogMinutes('15')).toBe(15);
+      expect(inboxBacklogMinutes('0')).toBe(0);
+      expect(inboxBacklogMinutes('-1')).toBe(60);
+      expect(inboxBacklogMinutes('abc')).toBe(60);
+    });
   });
 
   describe('read paging with nextCursor', () => {
