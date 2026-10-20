@@ -16,7 +16,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 39 as const;
+export const AWM_PROTOCOL_VERSION = 40 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -2084,6 +2084,8 @@ export const ACTIVITY_TYPES = [
   'lease.acquired',
   'lease.released',
   'lease.queued',
+  'reservation.created',
+  'reservation.released',
   'project.restored',
   'label.created',
   'label.updated',
@@ -6242,6 +6244,142 @@ export const ReleaseLeaseResultSchema = z.object({
 });
 export type ReleaseLeaseResult = z.infer<typeof ReleaseLeaseResultSchema>;
 
+// --- Number reservations (CONTRACT "Number reservations") ---
+export const COUNTER_NAME_RE = /^[a-z][a-z0-9-]{0,39}$/;
+export const CounterNameSchema = z.string().regex(COUNTER_NAME_RE);
+export type CounterName = z.infer<typeof CounterNameSchema>;
+export const CounterKindSchema = z.enum(['int', 'semver']);
+export type CounterKind = z.infer<typeof CounterKindSchema>;
+export const CounterBumpSchema = z.enum(['major', 'minor', 'patch']);
+export type CounterBump = z.infer<typeof CounterBumpSchema>;
+
+/** Kind + zero-pad width of the well-known counters; any other name is derived from its first floor. */
+export const COUNTER_PRESETS: Record<string, { kind: CounterKind; width: number }> = {
+  migration: { kind: 'int', width: 4 },
+  protocol: { kind: 'int', width: 0 },
+  'plugin-version': { kind: 'semver', width: 0 },
+};
+
+export const ReservationStatusSchema = z.enum(['active', 'released']);
+export type ReservationStatus = z.infer<typeof ReservationStatusSchema>;
+export const ReservationReleaseReasonSchema = z.enum(['released', 'superseded']);
+export type ReservationReleaseReason = z.infer<typeof ReservationReleaseReasonSchema>;
+
+export const NumberReservationSchema = z.object({
+  id: Id,
+  projectId: Id,
+  counter: CounterNameSchema,
+  value: z.string(),
+  taskId: Id.nullable(),
+  taskKey: z.string().nullable(),
+  agent: LeaseAgentRefSchema.nullable(),
+  userId: z.string().nullable(),
+  note: z.string().nullable(),
+  status: ReservationStatusSchema,
+  releaseReason: ReservationReleaseReasonSchema.nullable(),
+  createdAt: z.string(),
+  releasedAt: z.string().nullable(),
+});
+export type NumberReservation = z.infer<typeof NumberReservationSchema>;
+
+export const CounterStateSchema = z.object({
+  name: CounterNameSchema,
+  kind: CounterKindSchema,
+  width: z.number().int().min(0),
+  floor: z.string().nullable(),
+  /** max(floor, active values); null while the floor is null and nothing is reserved. */
+  current: z.string().nullable(),
+  /** What a reserve would give now with the default bump; null while the floor is null. */
+  next: z.string().nullable(),
+  /** Active reservations by value; plus the newest 20 released ones when includeReleased. */
+  reservations: z.array(NumberReservationSchema),
+});
+export type CounterState = z.infer<typeof CounterStateSchema>;
+
+export const ListReservationsInputSchema = z.object({
+  counter: CounterNameSchema.optional(),
+  includeReleased: z.boolean().optional(),
+});
+export type ListReservationsInput = z.infer<typeof ListReservationsInputSchema>;
+/** Every counter of the project, sorted by name. */
+export const ListReservationsResultSchema = z.object({ counters: z.array(CounterStateSchema) });
+export type ListReservationsResult = z.infer<typeof ListReservationsResultSchema>;
+
+export const ReserveNumberInputSchema = z.object({
+  counter: CounterNameSchema,
+  /** Task id or key the number is reserved for. */
+  taskId: z.string().min(1),
+  /** Highest value currently on the main branch; raises the counter floor. Required on the first reservation. */
+  floor: z.string().min(1).max(40).optional(),
+  /** Semver counters only; default 'patch'. */
+  bump: CounterBumpSchema.optional(),
+  note: z.string().max(500).optional(),
+});
+export type ReserveNumberInput = z.input<typeof ReserveNumberInputSchema>;
+export const ReserveNumberResultSchema = z.object({
+  reservation: NumberReservationSchema,
+  /** The task already held a still-valid reservation, returned unchanged. */
+  reused: z.boolean(),
+  /** The task's earlier reservation that was released because main passed it. */
+  superseded: NumberReservationSchema.nullable(),
+  counter: CounterStateSchema,
+});
+export type ReserveNumberResult = z.infer<typeof ReserveNumberResultSchema>;
+
+export const ReleaseReservationInputSchema = z.object({ reservationId: Id });
+export type ReleaseReservationInput = z.infer<typeof ReleaseReservationInputSchema>;
+export const ReleaseReservationResultSchema = z.object({ reservation: NumberReservationSchema });
+export type ReleaseReservationResult = z.infer<typeof ReleaseReservationResultSchema>;
+
+const COUNTER_SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
+const COUNTER_INT_RE = /^\d+$/;
+
+/** Parses a raw value for a counter kind (int -> number, semver -> [major, minor, patch]); null when it does not match. */
+export function parseCounterValue(kind: CounterKind, raw: string): number | [number, number, number] | null {
+  const s = raw.trim();
+  if (kind === 'int') return COUNTER_INT_RE.test(s) ? Number(s) : null;
+  const m = COUNTER_SEMVER_RE.exec(s);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+/** Kind + width for a counter: the preset for a known name, else derived from its first floor. */
+export function inferCounterShape(name: string, floor: string): { kind: CounterKind; width: number } {
+  const preset = COUNTER_PRESETS[name];
+  if (preset) return preset;
+  const f = floor.trim();
+  if (COUNTER_SEMVER_RE.test(f)) return { kind: 'semver', width: 0 };
+  return { kind: 'int', width: f.length > 1 && f.startsWith('0') ? f.length : 0 };
+}
+
+/** Numeric comparison (-1, 0, 1) of two values of one kind; unparsable values sort lowest. */
+export function compareCounterValues(kind: CounterKind, a: string, b: string): number {
+  const pa = parseCounterValue(kind, a);
+  const pb = parseCounterValue(kind, b);
+  if (pa === null || pb === null) return pa === pb ? 0 : pa === null ? -1 : 1;
+  if (typeof pa === 'number' && typeof pb === 'number') return Math.sign(pa - pb);
+  const ta = pa as [number, number, number];
+  const tb = pb as [number, number, number];
+  for (let i = 0; i < 3; i++) if (ta[i] !== tb[i]) return Math.sign(ta[i]! - tb[i]!);
+  return 0;
+}
+
+/** Renders an int zero-padded to `width`; a semver triplet as `x.y.z`. */
+export function formatCounterValue(kind: CounterKind, width: number, value: number | [number, number, number]): string {
+  if (kind === 'semver') return (value as [number, number, number]).join('.');
+  return String(value).padStart(width, '0');
+}
+
+/** The value after `base`: int + 1, semver bumped by `bump` (default patch; lower parts reset to 0). */
+export function bumpCounterValue(kind: CounterKind, width: number, base: string, bump: CounterBump = 'patch'): string {
+  const p = parseCounterValue(kind, base);
+  if (p === null) throw new Error(`invalid ${kind} value "${base}"`);
+  if (kind === 'int') return formatCounterValue('int', width, (p as number) + 1);
+  const [ma, mi, pa] = p as [number, number, number];
+  const next: [number, number, number] =
+    bump === 'major' ? [ma + 1, 0, 0] : bump === 'minor' ? [ma, mi + 1, 0] : [ma, mi, pa + 1];
+  return formatCounterValue('semver', 0, next);
+}
+
 export const ServerEventSchema = z.object({
   type: z.enum([
     'project.changed',
@@ -6266,6 +6404,7 @@ export const ServerEventSchema = z.object({
     'comment.changed',
     'worker.changed',
     'lease.changed',
+    'reservation.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),

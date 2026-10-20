@@ -37,6 +37,7 @@ import { healthDetailsRoutes, healthRoutes, metaRoutes } from './http/routes/met
 import { overviewRoutes } from './http/routes/overview.js';
 import { projectRoutes } from './http/routes/projects.js';
 import { leaseRoutes } from './http/routes/leases.js';
+import { counterRoutes } from './http/routes/counters.js';
 import { pushRoutes, type PushRuntime } from './http/routes/push.js';
 import { meRoutes } from './http/routes/me.js';
 import { questionRoutes } from './http/routes/questions.js';
@@ -296,6 +297,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/meta', metaRoutes(features, embeddingsHealth));
   api.route('/projects', projectRoutes(services));
   api.route('/projects', leaseRoutes(services));
+  api.route('/projects', counterRoutes(services));
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));
   api.route('/criteria', criteriaRoutes(services));
