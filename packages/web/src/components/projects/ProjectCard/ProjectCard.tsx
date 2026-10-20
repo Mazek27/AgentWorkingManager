@@ -2,10 +2,12 @@ import { type Agent, projectRoots } from '@awm/shared';
 import { Link } from 'react-router';
 import type { ProjectWithCounts } from '@/api/queries';
 import { DashedCircleIcon } from '@/components/common/BadgeIcons';
+import { ProjectTypeBadge } from '@/components/projects/ProjectTypeBadge';
 import { ProjectVisibilityBadge } from '@/components/projects/ProjectVisibilityBadge';
 import { Badge } from '@/components/ui/Badge';
 import { cardVariants } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
+import { ProjectTile } from '@/components/ui/ProjectTile';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
 import { Tip } from '@/components/ui/Tooltip';
 import { agentsSummary, lastActiveAt } from '@/lib/agents/agents';
@@ -52,8 +54,10 @@ export function ProjectCard({
     >
       {/* Title row: name + visibility chip, alert chips pushed right (they wrap under the name rather than truncate it). */}
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+        <ProjectTile projectKey={project.key ?? project.name} size="md" empty={c.total === 0} />
         <span className="min-w-0 break-words text-[17px] font-bold leading-tight">{project.name}</span>
         <ProjectVisibilityBadge visibility={project.visibility} chip />
+        <ProjectTypeBadge project={project} chip />
         {(project.openQuestions > 0 || orphaned > 0) && (
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
             {project.openQuestions > 0 && (
