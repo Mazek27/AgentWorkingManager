@@ -1525,13 +1525,18 @@ export async function ensureRegistered(input, state, { projects, liveness } = {}
   const identity = projectIdentity(cwd);
   // Worker mode (README "Worker mode"): `awm worker` pre-registered this session's agent and passes it in
   // AWM_AGENT_ID. Adopt it (instead of registering `claude-code-<id>`) when the board still knows it.
-  const envId = (process.env.AWM_AGENT_ID || '').trim();
+  // It may be the compound credential `<agentId>.<secret>` (or come with AWM_AGENT_SECRET): keep the plain id and the
+  // secret apart in the state.
+  const envRaw = (process.env.AWM_AGENT_ID || '').trim();
+  const envId = plainAgentId(envRaw);
+  const envSecret = secretOfCredential(envRaw) || (process.env.AWM_AGENT_SECRET || '').trim();
   if (envId && state.agentId !== envId && sessionId) {
+    if (envSecret) rememberSecret(envId, envSecret);
     const envLive = await agentLiveness(envId);
     if (envLive === 'live' || envLive === 'error') {
       const agentName = (process.env.AWM_AGENT_NAME || '').trim() || envId;
       const projectId = (process.env.AWM_PROJECT_ID || '').trim() || null;
-      saveState(sessionId, { agentId: envId, projectId, agentName });
+      saveState(sessionId, { agentId: envId, projectId, agentName, ...(envSecret ? { agentSecret: envSecret } : {}) });
       return { status: 'kept', identity, agentId: envId, projectId, agentName, adopted: true };
     }
     if (envLive === 'unknown') debug(`AWM_AGENT_ID ${envId} is unknown to the board: registering normally`);
