@@ -224,8 +224,8 @@ function secretFromFile(file, plain) {
 }
 
 /**
- * The secret of an agent: a compound id's own, else this process's memory, the session state and its subagent
- * files (`sessionId` or the session of this run), the env of a worker (AWM_AGENT_ID + AWM_AGENT_SECRET), and last
+ * The secret of an agent: a compound id's own, else this process's memory, the session state, its subagent
+ * files and its subagent credentials (`<sid>.creds/`; `sessionId` or the session of this run), the env of a worker (AWM_AGENT_ID + AWM_AGENT_SECRET), and last
  * a scan of all session states (scripts run outside a hook, without a session id). '' when none is known.
  */
 export function agentSecretFor(agentId, sessionId) {
@@ -239,10 +239,11 @@ export function agentSecretFor(agentId, sessionId) {
   if (sid) {
     found = secretFromFile(statePath(sid), plain);
     if (!found) {
-      try {
-        for (const f of readdirSync(subagentDir(sid)))
-          found = found || secretFromFile(join(subagentDir(sid), f), plain);
-      } catch {}
+      for (const dir of [subagentDir(sid), credsDir(sid)]) {
+        try {
+          for (const f of readdirSync(dir)) found = found || secretFromFile(join(dir, f), plain);
+        } catch {}
+      }
     }
   }
   if (
@@ -556,20 +557,27 @@ const SUBAGENT_FILES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /**
  * Deletes subagent / pending files (`<sid>.subagents/`, `<sid>.pending/` of any session) older than 24 h: left
  * behind by a subagent whose SubagentStop never ran, or a call whose subagent never started; subtask timer files
- * (`<sid>.timers/`) after 7 days. A directory is removed once it is empty and itself that old (so a session that
+ * (`<sid>.timers/`) and subagent credentials (`<sid>.creds/`) after 7 days; ancestor heartbeat marks (`<sid>.beats/`)
+ * after 24 h like the subagent files. A directory is removed once it is empty and itself that old (so a session that
  * is using it is never raced). Called from SessionStart. Never throws.
  */
 export function pruneSubagentFiles(now = Date.now()) {
   let dirs;
   try {
     dirs = readdirSync(stateDir()).filter(
-      (n) => n.endsWith('.subagents') || n.endsWith('.pending') || n.endsWith('.timers'),
+      (n) =>
+        n.endsWith('.subagents') ||
+        n.endsWith('.pending') ||
+        n.endsWith('.timers') ||
+        n.endsWith('.creds') ||
+        n.endsWith('.beats'),
     );
   } catch {
     return;
   }
   for (const name of dirs) {
-    const maxAge = name.endsWith('.timers') ? SUBTASK_TIMER_MAX_AGE_MS : SUBAGENT_FILES_MAX_AGE_MS;
+    const maxAge =
+      name.endsWith('.timers') || name.endsWith('.creds') ? SUBTASK_TIMER_MAX_AGE_MS : SUBAGENT_FILES_MAX_AGE_MS;
     const old = (path) => now - statSync(path).mtimeMs > maxAge;
     const dir = join(stateDir(), name);
     try {
@@ -642,6 +650,45 @@ export function removeSubagent(sessionId, agentId) {
     unlinkSync(subagentPath(sessionId, agentId));
   } catch {
     // already gone
+  }
+}
+
+/**
+ * Directory of the session's subagent credentials: `<agent_id>.json` = `{agentId, agentName, agentSecret}` per
+ * Claude Code subagent the hook registered. Unlike the subagent file it outlives SubagentStop: Claude Code starts a
+ * background subagent again (a message, a task notification) with the same agent id and fires SubagentStart again,
+ * and that re-registration must present the secret, or the board would answer `withheld` / rotate it (AWM-534).
+ */
+export function credsDir(sessionId) {
+  return join(stateDir(), `${safeName(sessionId)}.creds`);
+}
+
+const credsPath = (sessionId, subagentId) => join(credsDir(sessionId), `${safeName(subagentId)}.json`);
+
+/** The saved credential of a subagent (`{agentId, agentName, agentSecret}`), or null. Never throws. */
+export function loadSubagentCredential(sessionId, subagentId) {
+  if (!sessionId || !subagentId) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(credsPath(sessionId, subagentId), 'utf8'));
+    return parsed && typeof parsed.agentSecret === 'string' && parsed.agentSecret && typeof parsed.agentId === 'string'
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saves a subagent's credential (0600, atomic); no-op without an agentId and a secret. Never throws. */
+export function saveSubagentCredential(sessionId, subagentId, { agentId, agentName, agentSecret }) {
+  if (!sessionId || !subagentId || !agentId || !agentSecret) return;
+  try {
+    mkdirSync(credsDir(sessionId), { recursive: true, mode: 0o700 });
+    const file = credsPath(sessionId, subagentId);
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ agentId, agentName: agentName || null, agentSecret }), { mode: 0o600 });
+    renameSync(tmp, file);
+  } catch (err) {
+    debug(`subagent credential not saved: ${err && err.message ? err.message : String(err)}`);
   }
 }
 
@@ -943,6 +990,83 @@ export function parentSubagent(input, meta, fallbackId = null) {
   );
 }
 
+/** How often a subagent's tool calls heartbeat its ancestors' agents (well under the 9+ min idle / 15 min stale marks). */
+export const ANCESTOR_HEARTBEAT_MS = 3 * 60 * 1000;
+const ANCESTOR_HEARTBEAT_TIMEOUT_MS = 1000;
+const ANCESTOR_DEPTH_MAX = 4;
+
+/** Directory of the session's ancestor heartbeat marks (`<sid>.beats/<agentId>`, mtime = the last heartbeat). */
+export function beatsDir(sessionId) {
+  return join(stateDir(), `${safeName(sessionId)}.beats`);
+}
+
+/**
+ * The AWM agents waiting on this subagent: the agent of each mapped (or credential-saved) ancestor subagent, walked
+ * up through Claude Code's `parentAgentId` metas (at most ANCESTOR_DEPTH_MAX levels), then the session's own agent.
+ * [] outside a subagent. Never throws.
+ */
+export function ancestorAgentIds(input, state = {}) {
+  const sessionId = input && input.session_id;
+  if (!sessionId || !input.agent_id) return [];
+  const ids = [];
+  const seen = new Set([String(input.agent_id).replace(/^agent-/i, '')]);
+  let cur = input;
+  for (let depth = 0; depth < ANCESTOR_DEPTH_MAX; depth++) {
+    const parentId = parentSubagentId(cur, readSubagentMeta(cur));
+    if (!parentId || seen.has(parentId)) break;
+    seen.add(parentId);
+    const mapped = loadSubagent(sessionId, parentId);
+    const agentId = (mapped && mapped.agentId) || (loadSubagentCredential(sessionId, parentId) || {}).agentId;
+    if (agentId) ids.push(plainAgentId(agentId));
+    cur = { session_id: sessionId, transcript_path: input.transcript_path, agent_id: parentId };
+  }
+  if (state.agentId) ids.push(plainAgentId(state.agentId));
+  return [...new Set(ids)];
+}
+
+/**
+ * Mechanical heartbeat (AWM-534): a parent (an orchestrator, the main session) that waits on a long-running subagent
+ * makes no AWM call of its own, so the board would mark it idle / stale and its task orphaned. Every tool call of a
+ * subagent (pause-gate, PreToolUse on every tool) heartbeats each ancestor agent (ancestorAgentIds) at most every
+ * ANCESTOR_HEARTBEAT_MS per session (a mark file written before the call, so parallel hooks do not all send one).
+ * Returns the agent ids it heartbeated. Never throws.
+ */
+export async function heartbeatAncestors(input, state = {}, now = Date.now()) {
+  let ids;
+  try {
+    ids = ancestorAgentIds(input, state);
+  } catch {
+    return [];
+  }
+  const due = [];
+  for (const id of ids) {
+    const mark = join(beatsDir(input.session_id), safeName(id));
+    try {
+      if (now - statSync(mark).mtimeMs < ANCESTOR_HEARTBEAT_MS) continue;
+    } catch {
+      // no mark yet
+    }
+    try {
+      mkdirSync(beatsDir(input.session_id), { recursive: true, mode: 0o700 });
+      writeFileSync(mark, '');
+      utimesSync(mark, now / 1000, now / 1000);
+    } catch {
+      continue;
+    }
+    due.push(id);
+  }
+  await Promise.all(
+    due.map((id) =>
+      api(`/api/agents/${encodeURIComponent(id)}/heartbeat`, {
+        method: 'POST',
+        headers: agentHeaders(id),
+        timeoutMs: ANCESTOR_HEARTBEAT_TIMEOUT_MS,
+      }).catch((err) => debug(`ancestor heartbeat ${id} failed: ${err && err.message ? err.message : String(err)}`)),
+    ),
+  );
+  return due;
+}
+
 /**
  * Who a hook acts as: `{agentId, taskId, subtaskId, inSubagent}`. Inside a subagent (`input.agent_id`) with a saved
  * subagent file: its agentId (fallback the session's), taskId and subtaskId. Inside a subagent without one (a light
@@ -979,7 +1103,8 @@ export function sessionActor(input, state = {}) {
  * versions), versionNotifiedKey (version drift the Stop hook already reported), followUpsDue ({taskId: {title,
  * remaining}}: finished tasks whose handoff left follow-ups to file as board tasks), followUpsNudged (task ids
  * the Stop hook already asked about), gates (the project's gate settings from register_agent / session start:
- * push-gate's fallback when it cannot fetch the project), updatedAt. Missing/corrupt file -> {}. Subtask timers live in their own
+ * push-gate's fallback when it cannot fetch the project), agentSecret, credentialChanged (a hook's register call
+ * replaced the stored secret: the next prompt names the new credential), updatedAt. Missing/corrupt file -> {}. Subtask timers live in their own
  * files (`<sid>.timers/`, see trackSubtaskTransitions); the legacy key subtaskTimers is migrated there.
  */
 export function loadState(sessionId) {
@@ -1626,12 +1751,17 @@ export async function registerSession(sessionId, projectName, identity) {
   if (!result || typeof result.agentId !== 'string' || typeof result.projectId !== 'string')
     return { status: 'failed' };
   const secret = secretPatch(result);
+  // A new secret replacing a stored one: the model still passes the old credential, so the next prompt names the
+  // new one (prompt-context, `credentialChanged`).
+  const changed =
+    typeof storedSecret === 'string' && storedSecret && secret.agentSecret && secret.agentSecret !== storedSecret;
   saveState(sessionId, {
     agentId: result.agentId,
     projectId: result.projectId,
     projectName: result.projectName,
     agentName: name,
     ...secret,
+    ...(changed ? { credentialChanged: true } : {}),
   });
   rememberSecret(result.agentId, secret.agentSecret || (typeof storedSecret === 'string' ? storedSecret : ''));
   return { status: 'registered', result };
