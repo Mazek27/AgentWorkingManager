@@ -4,7 +4,7 @@
  * All commands of one process go through a mutex: slots share the main checkout's `.git`, and concurrent
  * `worktree add` / `fetch` calls race on its lock files.
  */
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { ExecFn, ExecResult } from './types.js';
 
@@ -60,6 +60,8 @@ export interface WorktreeInfo {
 export interface WorkerGit {
   /** True when `dir` is inside a git work tree. */
   isRepo(dir: string): Promise<boolean>;
+  /** Object database of the repo `dir` belongs to (`<git common dir>/objects`, also for a linked worktree); null = not a repo or no such dir. */
+  objectsDir(dir: string): Promise<string | null>;
   hasRemote(dir: string, remote: string): Promise<boolean>;
   /** `git remote get-url origin` of `dir`; '' when there is none or git fails. */
   originUrl(dir: string): Promise<string>;
@@ -131,6 +133,13 @@ export function createGit(
 
   const git: WorkerGit = {
     isRepo: async (dir) => (await raw(dir, ['rev-parse', '--is-inside-work-tree'])).stdout.trim() === 'true',
+    objectsDir: async (dir) => {
+      const res = await raw(dir, ['rev-parse', '--git-common-dir']);
+      const common = res.code === 0 ? res.stdout.trim() : '';
+      if (!common) return null;
+      const objects = path.join(path.resolve(dir, common), 'objects');
+      return existsSync(objects) ? objects : null;
+    },
     hasRemote: async (dir, remote) => (await raw(dir, ['remote', 'get-url', remote])).code === 0,
     originUrl: async (dir) => {
       const res = await raw(dir, ['remote', 'get-url', 'origin']);
