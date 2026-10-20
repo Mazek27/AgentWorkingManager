@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -18,13 +19,17 @@ import { EventBus } from '../events.js';
 import { createServices } from '../services/index.js';
 import { openDb } from './index.js';
 import {
+  backupCompress,
   backupDb,
   defaultBackupPath,
+  gunzipFile,
   inspectBackup,
+  isGzipFile,
   isServerRunning,
   restoreDb,
   runMaintenance,
   shouldVacuum,
+  uniquePath,
   VACUUM_MIN_FREE_BYTES,
 } from './maintenance.js';
 import { runMigrations } from './migrate.js';
@@ -54,6 +59,17 @@ function seedOpen(path: string, project: string, tasks: number) {
 
 function seed(path: string, project: string, tasks: number): void {
   seedOpen(path, project, tasks).sqlite.close();
+}
+
+/** Project names of a backup; a `.gz` is gunzipped to a temp file first. */
+async function gzProjectNames(path: string): Promise<string[]> {
+  const plain = join(dir, `peek-${basename(path)}.db`);
+  await gunzipFile(path, plain);
+  try {
+    return projectNames(plain);
+  } finally {
+    rmSync(plain, { force: true });
+  }
 }
 
 function projectNames(path: string): string[] {
@@ -167,14 +183,88 @@ describe('backupDb', () => {
 });
 
 describe('defaultBackupPath', () => {
-  it('uses <dbdir>/backups/awm-YYYYMMDD-HHmmss.db and honours AWM_BACKUP_DIR', () => {
+  it('uses <dbdir>/backups/awm-YYYYMMDD-HHmmss.db.gz and honours AWM_BACKUP_DIR', () => {
     const now = new Date(2026, 9, 8, 7, 5, 3);
     const p = defaultBackupPath(join(dir, 'awm.db'), now, {});
-    expect(p).toBe(join(dir, 'backups', 'awm-20261008-070503.db'));
+    expect(p).toBe(join(dir, 'backups', 'awm-20261008-070503.db.gz'));
     expect(p.slice(2)).not.toContain(':'); // skip a Windows drive letter
     expect(defaultBackupPath(join(dir, 'awm.db'), now, { AWM_BACKUP_DIR: join(dir, 'elsewhere') })).toBe(
-      join(dir, 'elsewhere', 'awm-20261008-070503.db'),
+      join(dir, 'elsewhere', 'awm-20261008-070503.db.gz'),
     );
+  });
+
+  it('AWM_BACKUP_COMPRESS=off writes a raw .db', () => {
+    const now = new Date(2026, 9, 8, 7, 5, 3);
+    expect(defaultBackupPath(join(dir, 'awm.db'), now, { AWM_BACKUP_COMPRESS: 'off' })).toBe(
+      join(dir, 'backups', 'awm-20261008-070503.db'),
+    );
+    expect(backupCompress({})).toBe(true);
+    expect(backupCompress({ AWM_BACKUP_COMPRESS: 'on' })).toBe(true);
+    for (const v of ['off', 'OFF', 'false', '0', 'none', 'no'])
+      expect(backupCompress({ AWM_BACKUP_COMPRESS: v })).toBe(false);
+  });
+});
+
+describe('uniquePath', () => {
+  it('numbers before .db.gz and .db', () => {
+    writeFileSync(join(dir, 'awm-1.db.gz'), 'x');
+    writeFileSync(join(dir, 'awm-1.db'), 'x');
+    expect(uniquePath(join(dir, 'awm-1.db.gz'))).toBe(join(dir, 'awm-1-2.db.gz'));
+    expect(uniquePath(join(dir, 'awm-1.db'))).toBe(join(dir, 'awm-1-2.db'));
+    expect(uniquePath(join(dir, 'awm-2.db.gz'))).toBe(join(dir, 'awm-2.db.gz'));
+  });
+});
+
+describe('compressed backups', () => {
+  it('backupDb to .db.gz writes gzip (smaller than the DB), no temp files, and restoreDb brings the same rows back', async () => {
+    seed(join(dir, 'src.db'), 'Gz', 200);
+    const src = new Database(join(dir, 'src.db'), { readonly: true });
+    const out = join(dir, 'out', 'awm-20260101-000000.db.gz');
+    const r = await backupDb(src, out);
+    src.close();
+    expect(r).toMatchObject({ path: out, projects: 1, tasks: 200 });
+    expect(r.bytes).toBe(statSync(out).size);
+    expect(r.bytes).toBeLessThan(statSync(join(dir, 'src.db')).size / 3);
+    const head = readFileSync(out).subarray(0, 2);
+    expect([head[0], head[1]]).toEqual([0x1f, 0x8b]);
+    expect(readdirSync(join(dir, 'out'))).toEqual(['awm-20260101-000000.db.gz']);
+    expect(await gzProjectNames(out)).toEqual(['Gz']);
+
+    seed(dbPath, 'Current', 1);
+    const restored = await restoreDb(out, dbPath, { probe: noServer, env: {} });
+    expect(restored).toMatchObject({ projects: 1, tasks: 200 });
+    expect(basename(restored.safetyCopy!)).toMatch(/^awm-pre-import-\d{8}-\d{6}\.db\.gz$/);
+    expect(await gzProjectNames(restored.safetyCopy!)).toEqual(['Current']);
+    expect(projectNames(dbPath)).toEqual(['Gz']);
+    const live = new Database(dbPath, { readonly: true });
+    expect(live.prepare('SELECT COUNT(*) FROM tasks').pluck().get()).toBe(200);
+    live.close();
+    expect(readdirSync(dir).filter((f) => f.includes('.gunzip-') || f.includes('.import-'))).toEqual([]);
+  });
+
+  it('a raw SQLite file named .db.gz (written by an AWM before compression) is imported as it is', async () => {
+    seed(join(dir, 'src.db'), 'RawNamedGz', 2);
+    const src = new Database(join(dir, 'src.db'), { readonly: true });
+    const raw = join(dir, 'awm-deploy-20261020-124839.db');
+    await backupDb(src, raw);
+    src.close();
+    const misnamed = `${raw}.gz`;
+    copyFileSync(raw, misnamed);
+    expect(isGzipFile(misnamed)).toBe(false);
+    seed(dbPath, 'Current', 1);
+    const r = await restoreDb(misnamed, dbPath, { probe: noServer });
+    expect(r).toMatchObject({ projects: 1, tasks: 2 });
+    expect(projectNames(dbPath)).toEqual(['RawNamedGz']);
+  });
+
+  it('a corrupt gzip stream fails with a clear reason and leaves the DB untouched', async () => {
+    seed(dbPath, 'Current', 1);
+    const bad = join(dir, 'bad.db.gz');
+    writeFileSync(bad, Buffer.concat([Buffer.from([0x1f, 0x8b]), Buffer.from('not really gzip')]));
+    expect(isGzipFile(bad)).toBe(true);
+    await expect(restoreDb(bad, dbPath, { probe: noServer })).rejects.toThrow(/Cannot decompress/);
+    expect(projectNames(dbPath)).toEqual(['Current']);
+    expect(readdirSync(dir).filter((f) => f.includes('.gunzip-'))).toEqual([]);
   });
 });
 
@@ -241,6 +331,7 @@ describe('restoreDb', () => {
       probe: noServer,
       backupDir: join(dir, 'safety'),
       now: new Date(2026, 0, 2, 3, 4, 5),
+      env: { AWM_BACKUP_COMPRESS: 'off' },
     });
     expect(r).toMatchObject({ projects: 1, tasks: 3, pendingMigrations: [] });
     expect(r.safetyCopy).toBe(join(dir, 'safety', 'awm-pre-import-20260102-030405.db'));
@@ -260,6 +351,7 @@ describe('restoreDb', () => {
       probe: noServer,
       backupDir: join(dir, 'safety'),
       now: new Date(2026, 0, 2, 3, 4, 5),
+      env: { AWM_BACKUP_COMPRESS: 'off' },
     });
     expect(r2.safetyCopy).toBe(join(dir, 'safety', 'awm-pre-import-20260102-030405-2.db'));
   });
@@ -268,11 +360,11 @@ describe('restoreDb', () => {
     seed(dbPath, 'Current', 0);
     const backup = join(dir, 'old.db');
     oldDb(backup, '0005', 'Ancient');
-    const r = await restoreDb(backup, dbPath, { probe: noServer });
+    const r = await restoreDb(backup, dbPath, { probe: noServer, env: {} });
     expect(r.pendingMigrations.length).toBe(MIGRATIONS.filter((m) => m.id >= '0005').length);
     expect(dirname(r.safetyCopy!)).toBe(join(dir, 'backups'));
-    expect(basename(r.safetyCopy!)).toMatch(/^awm-pre-import-\d{8}-\d{6}\.db$/);
-    expect(projectNames(r.safetyCopy!)).toEqual(['Current']);
+    expect(basename(r.safetyCopy!)).toMatch(/^awm-pre-import-\d{8}-\d{6}\.db\.gz$/);
+    expect(await gzProjectNames(r.safetyCopy!)).toEqual(['Current']);
     const { sqlite, db } = openDb(dbPath);
     expect(runMigrations(sqlite)).toEqual([]);
     expect(
