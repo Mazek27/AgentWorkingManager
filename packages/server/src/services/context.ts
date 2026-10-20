@@ -38,11 +38,12 @@ export interface ServiceContext {
 
 /**
  * Dedupe key within one transaction; events with an activity hint are never merged (the key has its row id),
- * nor are `webhook.changed` events of different webhooks or `notification.changed` events of different users.
+ * nor are `webhook.changed` events of different webhooks, `notification.changed` events of different users or
+ * `lease.changed` events of different lease names.
  * `status` / `from` of `task.changed` are not in the key: duplicates of one task merge them (`mergeTaskChanged`).
  */
 const eventKey = (e: ServerEvent) =>
-  `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}|${e.questionId ?? ''}|${e.webhookId ?? ''}|${e.userId ?? ''}|${e.activity?.id ?? ''}`;
+  `${e.type}|${e.projectId}|${e.taskId ?? ''}|${e.subtaskId ?? ''}|${e.questionId ?? ''}|${e.webhookId ?? ''}|${e.userId ?? ''}|${e.name ?? ''}|${e.activity?.id ?? ''}`;
 
 export function createContext(db: Db, bus: EventBus): ServiceContext {
   let depth = 0;

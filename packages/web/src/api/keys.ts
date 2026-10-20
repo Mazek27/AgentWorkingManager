@@ -98,6 +98,8 @@ export const keys = {
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`GET /api/agents?includeRemoved=true`). */
   agentsWithRemoved: () => ['agents-with-removed'] as const,
+  /** Project leases (`GET /api/projects/:id/leases`); refreshed by `lease.changed`. */
+  leases: (projectId: string) => ['leases', projectId] as const,
   /** Prefix of every workers list (any project / includeStopped). */
   allWorkers: () => ['workers'] as const,
   /** Workers (`GET /api/workers`): child of allWorkers(). */

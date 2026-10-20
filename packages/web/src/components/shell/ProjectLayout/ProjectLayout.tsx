@@ -9,6 +9,7 @@ import { Loading } from '@/components/common/Loading';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { NewTaskForm } from '@/components/tasks/NewTaskForm';
+import { LeasePanel } from '@/components/leases/LeasePanel';
 import { ProjectHeader } from '@/components/shell/ProjectHeader';
 import { ProjectTabs } from '@/components/shell/ProjectTabs';
 import { TabBarInlineSlotContext, TabBarSlotContext } from '@/components/shell/TabBarSlot';
@@ -67,6 +68,7 @@ export function ProjectLayout() {
         onNewTask={newTask.onOpen}
       />
       <ProjectTabs projectId={projectId} active={tab} slotRef={setSlotEl} inlineSlotRef={setInlineSlotEl} orphanedCount={orphanedCount} atRiskMilestones={atRiskMilestones} />
+      <LeasePanel projectId={projectId} />
       <TabBarSlotContext.Provider value={slotEl}>
         <TabBarInlineSlotContext.Provider value={inlineSlotEl}>
           <Outlet context={ctx} />
