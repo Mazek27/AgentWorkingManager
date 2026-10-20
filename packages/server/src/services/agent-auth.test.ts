@@ -17,6 +17,7 @@ import {
   type PresentedAgentCredential,
   runWithAgentRequest,
 } from './agent-credentials.js';
+import { AGENT_SECRET_ROTATE_AFTER_MS } from './agents.js';
 import { createServices, runAsUser, type Services } from './index.js';
 
 let close: (() => void) | undefined;
@@ -101,26 +102,71 @@ describe('register: issue / keep / withhold / rotate', () => {
     expect(sqlite.prepare('SELECT secret_hash FROM agents WHERE id = ?').pluck().get(id)).toBe(stored);
   });
 
-  it('rotates the secret of a stale or removed agent re-registering without proof', () => {
+  it('rotates the secret only of an agent silent for longer than the rotation threshold (default 60 min)', () => {
     const { services, sqlite } = setup();
+    expect(services.agents.secretRotateAfterMs).toBe(AGENT_SECRET_ROTATE_AFTER_MS);
     const first = register(services);
     const id = first.agent.id;
-    sqlite.prepare('UPDATE agents SET stale_at = ? WHERE id = ?').run(new Date().toISOString(), id);
+    const seenAgo = (ms: number) =>
+      sqlite
+        .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+        .run(new Date(Date.now() - ms).toISOString(), id);
+    // silent past the threshold: a new secret, the old one stops working
+    seenAgo(AGENT_SECRET_ROTATE_AFTER_MS + 60_000);
     const rotated = register(services);
     expect(rotated.credential).toBe('issued');
     expect(rotated.secret).not.toBe(first.secret);
     expect(services.agents.secretHashOf(id)).toBe(hashAgentSecret(rotated.secret!));
-    // silent for longer than the stale threshold counts as stale too
-    sqlite
-      .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
-      .run(new Date(Date.now() - 2 * services.agents.staleAfterMs).toISOString(), id);
-    expect(register(services).credential).toBe('issued');
-    sqlite.prepare('UPDATE agents SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), id);
-    expect(register(services).credential).toBe('issued');
     // canRotate lets a live agent rotate
     expect(services.agents.register({ name: 'a1', project: 'demo' }, { canRotate: () => true }).credential).toBe(
       'issued',
     );
+  });
+
+  it('withholds the secret of a stale or removed agent that is not silent past the threshold (AWM-534)', () => {
+    const { services, sqlite } = setup();
+    const first = register(services);
+    const id = first.agent.id;
+    const stored = services.agents.secretHashOf(id);
+    // An orchestrator waiting 20 min on its implementer: idle-removed (cleanup), then marked stale.
+    sqlite
+      .prepare('UPDATE agents SET last_seen_at = ?, stale_at = ?, removed_at = ? WHERE id = ?')
+      .run(
+        new Date(Date.now() - 20 * 60_000).toISOString(),
+        new Date(Date.now() - 5 * 60_000).toISOString(),
+        new Date(Date.now() - 11 * 60_000).toISOString(),
+        id,
+      );
+    expect(register(services)).toMatchObject({ credential: 'withheld', secret: null });
+    expect(services.agents.secretHashOf(id)).toBe(stored);
+    // the re-register still restores and un-marks it; its own secret keeps working (kept)
+    expect(services.agents.get(id)).toMatchObject({ staleAt: null, removedAt: null });
+    expect(register(services, 'a1', [{ secret: first.secret!, source: 'header' }])).toMatchObject({
+      credential: 'kept',
+    });
+    // removed after its last task was done, re-registering right away (e.g. /awm:awm-update): withheld as well
+    sqlite.prepare('UPDATE agents SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), id);
+    expect(register(services).credential).toBe('withheld');
+    expect(services.agents.secretHashOf(id)).toBe(stored);
+  });
+
+  it('secretRotateAfterMs: a custom threshold, <= 0 never rotates on silence', () => {
+    for (const [after, expected] of [
+      [5 * 60_000, 'issued'],
+      [0, 'withheld'],
+    ] as const) {
+      const { sqlite, db } = openDb(':memory:');
+      try {
+        const services = createServices(db, new EventBus(), { secretRotateAfterMs: after });
+        const id = register(services).agent.id;
+        sqlite
+          .prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?')
+          .run(new Date(Date.now() - 10 * 60_000).toISOString(), id);
+        expect(register(services).credential).toBe(expected);
+      } finally {
+        sqlite.close();
+      }
+    }
   });
 
   it('issues a secret to a legacy agent (none stored yet)', () => {
