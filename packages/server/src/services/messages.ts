@@ -10,7 +10,7 @@ import {
   type ReadMessagesInput,
   type ReadMessagesResult,
 } from '@awm/shared';
-import { and, count, desc, eq, gt, lt, notInArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNotNull, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { messageCursors, messages } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
@@ -288,6 +288,21 @@ export function createMessagesService(
     /** Applies the retention rules to a project at `nowMs` (also done on every post). Emits nothing. */
     pruneRetention(projectId: string, nowMs?: number): void {
       ctx.mutate(() => prune(projectId, nowMs));
+    },
+
+    /**
+     * Retention sweep (leader loop): deletes agent broadcasts (from an agent, to nobody) older than
+     * `olderThanDays` in every project. Human and direct messages stay. No activity, no bus event.
+     */
+    pruneAgentBroadcasts(olderThanDays: number, nowMs: number = Date.now()): { deleted: number } {
+      const cutoff = new Date(nowMs - olderThanDays * DAY_MS).toISOString();
+      return ctx.mutate(() => {
+        const r = db
+          .delete(messages)
+          .where(and(isNotNull(messages.fromAgentId), isNull(messages.toAgentId), lt(messages.createdAt, cutoff)))
+          .run();
+        return { deleted: r.changes };
+      });
     },
   };
 }
