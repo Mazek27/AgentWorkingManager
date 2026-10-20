@@ -1,5 +1,8 @@
 import type { ChangelogEntry, ProjectChangelog } from '@awm/shared';
 
+/** `$0.0123` under $1, `$12.34` from $1. */
+const usd = (n: number) => (n < 1 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
+
 /** Commit SHAs are shown abbreviated to this many hex chars. */
 export const SHORT_SHA_LENGTH = 7;
 
@@ -46,6 +49,7 @@ function entryLines(e: ChangelogEntry): string[] {
   if (e.commits.length > 0) {
     lines.push(`  Commits: ${e.commits.map((sha) => `\`${sha.slice(0, SHORT_SHA_LENGTH)}\``).join(', ')}`);
   }
+  if (e.costUsd != null) lines.push(`  _Cost: ~${usd(e.costUsd)}_`);
   if (e.openSubtasks > 0) lines.push(`  _(${plural(e.openSubtasks, 'subtask')} not done)_`);
   for (const s of e.subtasks ?? []) lines.push(`  - [x] ${s.title}`);
   return lines;
@@ -56,7 +60,8 @@ function entryLines(e: ChangelogEntry): string[] {
  * deterministic (no `generatedAt`), `\n` line endings, ends with a newline.
  */
 export function renderChangelogMarkdown(c: ProjectChangelog): string {
-  const out = [`# Changelog: ${c.project.name}`, '', `_${rangeText(c)} · ${plural(c.total, 'task')}_`, ''];
+  const cost = c.costUsd != null ? ` · ~${usd(c.costUsd)}` : '';
+  const out = [`# Changelog: ${c.project.name}`, '', `_${rangeText(c)} · ${plural(c.total, 'task')}${cost}_`, ''];
   if (c.entries.length === 0) {
     out.push('_No completed tasks in this range._', '');
     return out.join('\n');

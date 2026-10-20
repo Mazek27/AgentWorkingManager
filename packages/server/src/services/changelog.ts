@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, lte, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import {
   EXPORT_SUMMARY_MAX_CHARS,
   resolveChangelogRange,
@@ -6,6 +6,7 @@ import {
   type ChangelogEntry,
   type ChangelogSummarySource,
   type CustomField,
+  type Effort,
   type ProjectChangelog,
 } from '@awm/shared';
 import { activity, customFields, noteEntries, subtasks, tasks } from '../db/schema.js';
@@ -13,7 +14,7 @@ import type { ServiceContext } from './context.js';
 import { taskCompletions } from './metrics.js';
 import type { ProjectsService } from './projects.js';
 import { fieldValuesByTask, namedFieldValues } from './task-fields.js';
-import { liveTask, parseSummary, queryTasks } from './task-queries.js';
+import { effortTotals, liveTask, parseSummary, queryTasks } from './task-queries.js';
 
 /** Truncates to `max` chars, ending in "…". */
 export function truncateSummary(text: string, max: number = EXPORT_SUMMARY_MAX_CHARS): string {
@@ -108,6 +109,12 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
         .where(and(inArray(activity.taskId, candidateIds), isNull(activity.subtaskId), inArray(activity.type, REPLAY_TYPES)))
         .orderBy(asc(activity.createdAt), asc(sql`rowid`))
         .all();
+      const effortRows = db
+        .select({ taskId: subtasks.taskId, effort: subtasks.effort })
+        .from(subtasks)
+        .innerJoin(tasks, eq(subtasks.taskId, tasks.id))
+        .where(and(candidates, isNull(subtasks.deletedAt), isNotNull(subtasks.effort)))
+        .all();
       const doneSubtasks = opts.includeSubtasks
         ? db
             .select({ taskId: subtasks.taskId, title: subtasks.title, status: subtasks.status })
@@ -134,7 +141,7 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
         .all()
         .map((f) => ({ ...f, options: f.options ?? [] }) as CustomField);
       const fieldValues = liveFields.length > 0 ? fieldValuesByTask(db, candidates!, 'all') : new Map();
-      return { project, done, extras, rows, doneSubtasks, lastEntries, liveFields, fieldValues };
+      return { project, done, extras, rows, effortRows, doneSubtasks, lastEntries, liveFields, fieldValues };
     })();
 
     const completions = taskCompletions({ rows: data.rows, tasks: data.done });
@@ -145,6 +152,13 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
       const list = subsByTask.get(s.taskId) ?? [];
       list.push({ title: s.title, status: 'done' });
       subsByTask.set(s.taskId, list);
+    }
+
+    const effortByTask = new Map<string, Array<{ effort: Effort | null }>>();
+    for (const r of data.effortRows) {
+      const list = effortByTask.get(r.taskId) ?? [];
+      list.push({ effort: r.effort });
+      effortByTask.set(r.taskId, list);
     }
 
     const entries: ChangelogEntry[] = [];
@@ -178,12 +192,14 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
         openSubtasks: t.subtaskCounts.total - t.subtaskCounts.done,
         archived: t.archivedAt !== null,
         dueDate: t.dueDate,
+        costUsd: effortTotals(effortByTask.get(t.id) ?? [])?.costUsd ?? null,
         ...(Object.keys(fields).length > 0 ? { fields } : {}),
         ...(opts.includeSubtasks ? { subtasks: subsByTask.get(t.id) ?? [] } : {}),
       });
     }
     entries.sort((a, b) => (a.completedAt < b.completedAt ? 1 : a.completedAt > b.completedAt ? -1 : a.taskId < b.taskId ? -1 : 1));
 
+    const priced = entries.filter((e) => e.costUsd != null);
     return {
       project: { id: data.project.id, name: data.project.name },
       since: range.since,
@@ -191,6 +207,7 @@ export function createChangelogService(ctx: ServiceContext, deps: { projects: Pr
       generatedAt: new Date(nowMs).toISOString(),
       total: entries.length,
       entries,
+      costUsd: priced.length > 0 ? Math.round(priced.reduce((n, e) => n + (e.costUsd ?? 0), 0) * 10_000) / 10_000 : null,
     };
   }
 
