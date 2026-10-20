@@ -220,7 +220,7 @@ const flush = () => new Promise((r) => setImmediate(r));
 
 const SLOT: Slot = { slot: 1, agentId: 'A1', agentName: 'worker-box-1', projectId: 'P1', labelId: 'L1' };
 const runner = () => createRunTask({ logDir });
-const go = (h: Harness) => runner()(SLOT, h.task, h.ctx);
+const go = (h: Harness, slot: Slot = SLOT) => runner()(slot, h.task, h.ctx);
 
 /** A session that does the whole job: commit, push, PR, in_review. */
 const success =
@@ -235,6 +235,13 @@ const success =
   };
 
 describe('runTask', () => {
+  it('hands the slot credential to the session: AWM_AGENT_ID=<agentId>.<secret> and AWM_AGENT_SECRET', async () => {
+    let hh: Harness;
+    const h = (hh = harness([success(() => hh)]));
+    await go(h, { ...SLOT, agentSecret: 'S'.repeat(22) });
+    expect(h.spawns[0]!.opts.env).toMatchObject({ AWM_AGENT_ID: `A1.${'S'.repeat(22)}`, AWM_AGENT_SECRET: 'S'.repeat(22) });
+  });
+
   it('success: run start note, worktree, claude args + env, phases, finish in_review with PR, no release', async () => {
     let hh: Harness;
     const h = (hh = harness([success(() => hh)]));
@@ -251,6 +258,7 @@ describe('runTask', () => {
     expect(opts.cwd).toBe(path.join(ROOT, '.claude', 'worktrees', 'awm-worker-T1'));
     expect(opts.env).toMatchObject({ AWM_AGENT_ID: 'A1', AWM_PROJECT_ID: 'P1', AWM_AGENT_NAME: 'worker-box-1', AWM_URL: 'http://awm.test', AWM_MCP_URL: 'http://awm.test/mcp', AWM_TOKEN: 'tok', AWM_WORKER_RUN: 'R1', PATH: '/bin' });
     expect(opts.env.CLAUDECODE).toBeUndefined();
+    expect(opts.env.AWM_AGENT_SECRET).toBeUndefined();
     const phases = h.patches.map((p) => p.phase).filter(Boolean);
     expect(phases).toEqual(['worktree', 'agent', 'gates', 'push', 'pr', 'review']);
     expect(h.patches[0]).toMatchObject({ branch: 'awm/T1' });

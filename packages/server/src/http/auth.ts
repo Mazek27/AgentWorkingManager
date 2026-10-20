@@ -8,6 +8,7 @@ import { isLoopbackAddress } from '../net.js';
 import { currentUser, runAsUser } from '../services/request-user.js';
 import type { InvitesService } from '../services/invites.js';
 import { maskUser, type UsersService } from '../services/users.js';
+import { rememberBearerAgentCredential, splitBearerAgentCredential } from './agent-credentials.js';
 import { isWebSocketUpgrade } from './csrf.js';
 import { isHealthRequest } from './routes/meta.js';
 import { isSecureRequest } from './client-ip.js';
@@ -59,11 +60,17 @@ function bearerToken(header: string | undefined): string | undefined {
   return m?.[1];
 }
 
+/** The token part of a Bearer value `<token>.<agentId>.<secret>` the guard split (CONTRACT "Agent credentials"). */
+const splitBearerTokens = new WeakMap<Request, string>();
+
 /**
- * The credential a request presents for user identification: the `Authorization: Bearer` token, else (on `/api/*`
- * only) the `awm_token` cookie; undefined when neither. Never log or echo it.
+ * The credential a request presents for user identification: the `Authorization: Bearer` token (without an agent
+ * credential suffix the guard split off), else (on `/api/*` only) the `awm_token` cookie; undefined when neither.
+ * Never log or echo it.
  */
 export function presentedCredential(c: Context): string | undefined {
+  const split = splitBearerTokens.get(c.req.raw);
+  if (split !== undefined) return split;
   return bearerToken(c.req.header('authorization')) ?? (c.req.path.startsWith('/api/') ? getCookie(c, AUTH_COOKIE) : undefined);
 }
 
@@ -135,8 +142,20 @@ export function createAuthGuard(
     const p = c.req.path;
     // An invitee has no credential yet; a stale cookie of another user must not change who accepts.
     if (isPublicInviteRequest(c.req.method, p)) return runAsUser(null, () => next());
-    const presented = presentedCredential(c);
-    const user = presented !== undefined && opts.users ? opts.users.authenticate(presented) : null;
+    let presented = presentedCredential(c);
+    let user = presented !== undefined && opts.users ? opts.users.authenticate(presented) : null;
+    // `Bearer <token>.<agentId>.<secret>` (CONTRACT "Agent credentials"): only when the whole value is no token (tokens
+    // may contain `.`), the agent credential is split off from the right and the rest is checked as the token.
+    const bearer = bearerToken(c.req.header('authorization'));
+    if (bearer !== undefined && user === null && !(expected !== null && tokenMatches(bearer, expected))) {
+      const split = splitBearerAgentCredential(bearer);
+      if (split) {
+        splitBearerTokens.set(c.req.raw, split.token);
+        rememberBearerAgentCredential(c, { agentId: split.agentId, secret: split.secret });
+        presented = split.token;
+        user = opts.users ? opts.users.authenticate(split.token) : null;
+      }
+    }
     if (expected !== null && user === null) {
       const open =
         (p === '/api/auth' && c.req.method === 'POST') ||
