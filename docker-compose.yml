@@ -43,6 +43,8 @@ x-awm: &awm
     # Logging (README "Operations" > "Logging"): JSON lines on stdout/stderr (`docker compose logs`), one record per line.
     AWM_LOG_FORMAT: json
     AWM_LOG_LEVEL: ${AWM_LOG_LEVEL:-info}
+    # Model price table for the cost cards (JSON, USD per 1M tokens, keyed by model-id prefix; merged over the defaults).
+    AWM_MODEL_PRICES: ${AWM_MODEL_PRICES:-}
     # AWM_LOG: "1"                # access log of every request at info (else at debug)
   volumes:
     - awm-data:/data
