@@ -274,7 +274,8 @@ async function waitHealthy(service, { timeoutMs = HEALTHY_TIMEOUT_MS, keepOnFail
 
 function backup(execTarget) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
-  const path = `/data/backups/awm-deploy-${stamp}.db`;
+  // `.db.gz`: `awm backup` gzips an output ending in `.gz` (AWM-525); retention prunes it with the older raw `.db` files.
+  const path = `/data/backups/awm-deploy-${stamp}.db.gz`;
   const cmd = ['node', CLI, 'backup', '--out', path, '--force'];
   // Piped, not inherited: `docker compose exec -T` exits 1 without output when its stdout is a regular file
   // (`node scripts/deploy.mjs > deploy.log`), although the backup itself is written.

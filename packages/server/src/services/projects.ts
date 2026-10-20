@@ -25,6 +25,7 @@ import type { ActivityService } from './activity.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import { isAbsolutePath, isUnderRoot, normalizeRepoUrl, samePath } from './links.js';
 import { currentUser } from './request-user.js';
+import { orphanedTask } from './task-queries.js';
 
 /** `taskCounts` exclude archived tasks; `archivedCount` counts them (CONTRACT "Archiving"). */
 
@@ -466,6 +467,15 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           .all()
           .map((r) => [r.projectId, r.n]),
       );
+      const orphaned = new Map(
+        db
+          .select({ projectId: tasks.projectId, n: count() })
+          .from(tasks)
+          .where(and(isNull(tasks.archivedAt), isNull(tasks.deletedAt), orphanedTask))
+          .groupBy(tasks.projectId)
+          .all()
+          .map((r) => [r.projectId, r.n]),
+      );
       const members = new Map(
         db
           .select({ projectId: projectMembers.projectId, n: count() })
@@ -482,6 +492,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         taskCounts: byProject.get(p.id) ?? emptyTaskCounts(),
         archivedCount: archived.get(p.id) ?? 0,
         openQuestions: open.get(p.id) ?? 0,
+        orphanedCount: orphaned.get(p.id) ?? 0,
       }));
     },
     get,

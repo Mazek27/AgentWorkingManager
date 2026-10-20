@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -53,11 +53,29 @@ describe('awm backup', () => {
     const t = io();
     const code = await runBackupCommand({ dbPath, now: new Date(2026, 9, 8, 13, 14, 15) }, t.io);
     expect(code).toBe(0);
-    const out = join(dir, 'backups', 'awm-20261008-131415.db');
+    const out = join(dir, 'backups', 'awm-20261008-131415.db.gz');
     expect(t.out).toEqual([
-      expect.stringMatching(/^Backup written: .*awm-20261008-131415\.db \(\d+(\.\d)? KB; 1 project, 2 tasks\)$/),
+      expect.stringMatching(/^Backup written: .*awm-20261008-131415\.db\.gz \(\d+(\.\d)? KB; 1 project, 2 tasks\)$/),
     ]);
-    expect(names(out)).toEqual(['A']);
+    expect(readFileSync(out).subarray(0, 2).toString('hex')).toBe('1f8b');
+
+    // ... and `awm import` restores that .db.gz.
+    const target = join(dir, 'restored.db');
+    const imp = io();
+    expect(await runImportCommand({ file: out, dbPath: target, yes: true, restore: noServer }, imp.io)).toBe(0);
+    expect(imp.out[0]).toMatch(/^Restored .*restored\.db from .*awm-20261008-131415\.db\.gz \(1 project, 2 tasks;/);
+    expect(names(target)).toEqual(['A']);
+    expect(readdirSync(dir).filter((f) => f.includes('.gunzip-'))).toEqual([]);
+  });
+
+  it('--out ending in .db writes a raw database, .gz a compressed one', async () => {
+    seed(dbPath, 'A', 1);
+    const raw = join(dir, 'raw.db');
+    expect(await runBackupCommand({ dbPath, out: raw }, io().io)).toBe(0);
+    expect(names(raw)).toEqual(['A']);
+    const gz = join(dir, 'packed.db.gz');
+    expect(await runBackupCommand({ dbPath, out: gz }, io().io)).toBe(0);
+    expect(readFileSync(gz).subarray(0, 2).toString('hex')).toBe('1f8b');
   });
 
   it('exits 1 for a missing DB, :memory: and an existing --out without --force', async () => {
@@ -123,7 +141,7 @@ describe('awm import', () => {
       await runImportCommand({ file, dbPath, restore: { ...noServer, backupDir: join(dir, 'safety') } }, yes.io),
     ).toBe(0);
     expect(yes.out[0]).toMatch(
-      /^Restored .*awm\.db from .*B\.bak\.db \(1 project, 1 task; migrated: none\)\. Safety copy: .*safety.*awm-pre-import-.*\.db\. Restart 'awm serve'/,
+      /^Restored .*awm\.db from .*B\.bak\.db \(1 project, 1 task; migrated: none\)\. Safety copy: .*safety.*awm-pre-import-.*\.db\.gz\. Restart 'awm serve'/,
     );
     expect(names(dbPath)).toEqual(['B']);
     expect(readdirSync(join(dir, 'safety'))).toHaveLength(1);
