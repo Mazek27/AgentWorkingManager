@@ -467,6 +467,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'paused / pauseReason (true = a human paused you: start no work, claim nothing, tell the user and wait) and ' +
         'stopRequested / stopReason (true = a human asked you to stop: release_task with a note and end your turn), ' +
         'and the server protocolVersion; protocolNotice is present only on a protocol mismatch (relay it to the user once). ' +
+        'credential ("issued" | "kept" | "withheld"): when "issued", agentSecret and agentCredential (<agentId>.<agentSecret>) are returned once: ' +
+        'pass agentCredential as agentId in every later call and never share it (messages, prompts, toAgentId take the plain agentId). ' +
         'While you are paused or asked to stop, every result of a call with your agentId carries agentControl.',
       inputSchema: {
         ...RegisterAgentInput.shape,
