@@ -46,7 +46,17 @@ export function AppShell() {
   const inbox = inboxCount(projects.data ?? []) + unreadNotifications;
   const live = liveCount(agents.data ?? [], now);
   const idle = idleCount(agents.data ?? [], now);
-  const list = projects.data ?? [];
+  const list = (projects.data ?? []).map((p) => ({
+    id: p.id,
+    name: p.name,
+    openQuestions: p.openQuestions,
+    visibility: p.visibility,
+    key: p.key ?? undefined,
+    inProgress: p.taskCounts.in_progress,
+    total: p.taskCounts.total,
+    repoUrl: p.repoUrl,
+    githubRepo: p.githubRepo,
+  }));
   // Saved views of the project the page is in, listed under its sidebar row (the active one is highlighted).
   const activeProjectId = projectIdFromPath(pathname);
   const projectViews = useViews(activeProjectId ?? '', { enabled: activeProjectId !== null });

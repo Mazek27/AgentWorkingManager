@@ -176,4 +176,47 @@ describe('Sidebar', () => {
     expect(render('/', { controls: <button type="button">theme</button> })).toContain('[&amp;_button]:size-6');
     expect(render('/')).not.toContain('theme');
   });
+
+  it('renders project rows with tile, type glyph and counters, each hidden at 0', () => {
+    const rich = render('/', {
+      projects: [
+        {
+          id: 'p1',
+          name: 'Alpha',
+          key: 'AWM',
+          openQuestions: 2,
+          inProgress: 3,
+          orphaned: 1,
+          total: 9,
+          githubRepo: 'o/r',
+        },
+      ],
+    });
+    const row = linkOf(rich, '/projects/p1')!;
+    expect(row).toContain('>AW<');
+    expect(row).toContain('aria-label="GitHub project"');
+    expect(row).toContain('bg-purple text-white');
+    expect(row).toContain('data-tip="2 open questions"');
+    expect(row).toContain('data-tip="3 in progress"');
+    expect(row).toContain('bg-amber-chip text-amber-text');
+    expect(row).toContain('data-tip="1 orphaned task"');
+    expect(row).not.toContain('empty');
+
+    const quiet = linkOf(
+      render('/', { projects: [{ id: 'p1', name: 'Alpha', key: 'AWM', openQuestions: 0, total: 4 }] }),
+      '/projects/p1',
+    )!;
+    expect(quiet).toContain('aria-label="Local project"');
+    expect(quiet).not.toContain('rounded-full');
+  });
+
+  it('mutes an empty project and shows the empty caption instead of counters', () => {
+    const row = linkOf(
+      render('/', { projects: [{ id: 'p1', name: 'Alpha', key: 'AWM', openQuestions: 2, total: 0 }] }),
+      '/projects/p1',
+    )!;
+    expect(row).toContain('empty');
+    expect(row).toContain('text-muted');
+    expect(row).not.toContain('rounded-full');
+  });
 });

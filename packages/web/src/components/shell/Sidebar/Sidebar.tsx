@@ -1,6 +1,7 @@
 import type { ProjectVisibility } from '@awm/shared';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
+import { ProjectTypeBadge } from '@/components/projects/ProjectTypeBadge';
 import { ProjectVisibilityBadge } from '@/components/projects/ProjectVisibilityBadge';
 import { Brand } from '@/components/shell/Brand';
 import { Counter } from '@/components/ui/Counter';
@@ -8,6 +9,7 @@ import { Dot } from '@/components/ui/Dot';
 import { Eyebrow } from '@/components/ui/Eyebrow';
 import { Icon } from '@/components/ui/Icon';
 import { navItemVariants } from '@/components/ui/NavItem';
+import { ProjectTile } from '@/components/ui/ProjectTile';
 import { Tip } from '@/components/ui/Tooltip';
 import type { LiveStatus } from '@/hooks/useLiveUpdates';
 import type { DotTone } from '@/lib/common/tones';
@@ -23,6 +25,16 @@ export interface SidebarProject {
   openQuestions: number;
   /** `restricted` shows a lock after the name. */
   visibility?: ProjectVisibility;
+  /** Project key (e.g. "AWM"): the tile monogram; falls back to the name. */
+  key?: string;
+  /** Tasks in progress (neutral counter, hidden at 0). */
+  inProgress?: number;
+  /** Orphaned tasks (amber counter, hidden at 0); not delivered per project yet. */
+  orphaned?: number;
+  repoUrl?: string | null;
+  githubRepo?: string | null;
+  /** Task count: 0 mutes the row and shows `empty` instead of counters. */
+  total?: number;
 }
 
 export interface SidebarProps {
@@ -159,40 +171,69 @@ export function Sidebar({
           All projects
         </NavLink>
         <ul className="flex flex-col gap-0.5">
-          {projects.map((p) => (
-            <li key={p.id}>
-              <Tip content={p.name}>
-                <Link
-                  to={`/projects/${encodeURIComponent(p.id)}`}
-                  className={navItemVariants({ active: p.id === activeProjectId, className: ROW })}
-                  aria-current={p.id === activeProjectId ? 'page' : undefined}
-                >
-                  <span className="truncate">{p.name}</span>
-                  {p.visibility && <ProjectVisibilityBadge visibility={p.visibility} />}
-                  {p.openQuestions > 0 && <Dot tone="purple" label={countLabel(p.openQuestions, 'open question')} />}
-                </Link>
-              </Tip>
-              {views && views.projectId === p.id && views.items.length > 0 && (
-                <ul
-                  className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-line pl-1.5"
-                  aria-label={`Saved views of ${p.name}`}
-                >
-                  {views.items.map((v) => (
-                    <li key={v.id}>
-                      <Link
-                        to={v.href}
-                        className={navItemVariants({ active: v.active, className: 'min-h-6 px-2 py-1 text-[13px]' })}
-                        aria-current={v.active ? 'true' : undefined}
-                      >
-                        <span className="truncate">{v.label}</span>
-                        {v.isDefault && <span className="ml-auto text-xs font-normal text-muted">default</span>}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
+          {projects.map((p) => {
+            const empty = p.total === 0;
+            const inProgress = p.inProgress ?? 0;
+            const orphaned = p.orphaned ?? 0;
+            return (
+              <li key={p.id}>
+                <Tip content={p.name}>
+                  <Link
+                    to={`/projects/${encodeURIComponent(p.id)}`}
+                    className={navItemVariants({
+                      active: p.id === activeProjectId,
+                      className: cn(ROW, empty && 'text-muted'),
+                    })}
+                    aria-current={p.id === activeProjectId ? 'page' : undefined}
+                  >
+                    <ProjectTile projectKey={p.key || p.name} size="sm" empty={empty} />
+                    <span className="truncate">{p.name}</span>
+                    <ProjectTypeBadge project={{ githubRepo: p.githubRepo, repoUrl: p.repoUrl }} />
+                    {p.visibility && <ProjectVisibilityBadge visibility={p.visibility} />}
+                    <span className="flex-1" />
+                    {empty ? (
+                      <span className="text-xs font-normal text-muted">empty</span>
+                    ) : (
+                      <>
+                        {p.openQuestions > 0 && (
+                          <Counter
+                            tone="inbox"
+                            count={p.openQuestions}
+                            tip={countLabel(p.openQuestions, 'open question')}
+                          />
+                        )}
+                        {inProgress > 0 && (
+                          <Counter tone="neutral" count={inProgress} tip={`${inProgress} in progress`} />
+                        )}
+                        {orphaned > 0 && (
+                          <Counter tone="amber" count={orphaned} tip={countLabel(orphaned, 'orphaned task')} />
+                        )}
+                      </>
+                    )}
+                  </Link>
+                </Tip>
+                {views && views.projectId === p.id && views.items.length > 0 && (
+                  <ul
+                    className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-line pl-1.5"
+                    aria-label={`Saved views of ${p.name}`}
+                  >
+                    {views.items.map((v) => (
+                      <li key={v.id}>
+                        <Link
+                          to={v.href}
+                          className={navItemVariants({ active: v.active, className: 'min-h-6 px-2 py-1 text-[13px]' })}
+                          aria-current={v.active ? 'true' : undefined}
+                        >
+                          <span className="truncate">{v.label}</span>
+                          {v.isDefault && <span className="ml-auto text-xs font-normal text-muted">default</span>}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
         </ul>
         <Link to="/?new=1" className={navItemVariants({ className: cn(ROW, 'text-muted hover:text-fg') })}>
           + New project
