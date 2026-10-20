@@ -40,4 +40,5 @@ export * from './meta';
 export * from './comments';
 export * from './workers';
 export * from './taskDetail';
+export * from './counters';
 export * from './leases';

@@ -13,6 +13,7 @@ import { GeneralSection } from '@/components/settings/GeneralSection';
 import { GithubSection } from '@/components/settings/GithubSection';
 import { FieldsSection } from '@/components/settings/FieldsSection';
 import { LabelsSection } from '@/components/settings/LabelsSection';
+import { CountersSection } from '@/components/settings/CountersSection';
 import { NotificationsSection } from '@/components/settings/NotificationsSection';
 import { PrMergeSection } from '@/components/settings/PrMergeSection';
 import { SchedulesSection } from '@/components/settings/SchedulesSection';
@@ -28,7 +29,7 @@ import { disabledCount } from '@/lib/projects/webhooks';
 
 /**
  * `/projects/:id/settings` (docs/plans/ui-redesign-a.md section 3.9): anchor nav + the General, Access, Editor, Definition of
- * Done, Review gate, Gates, Agents, Templates, Labels, Recurring tasks, Webhooks, Notifications, Project digest, Board review, GitHub and "Data" (export, import, trash) sections. `#<section>` (also from the
+ * Done, Review gate, Gates, Agents, Templates, Labels, Counters, Recurring tasks, Webhooks, Notifications, Project digest, Board review, GitHub and "Data" (export, import, trash) sections. `#<section>` (also from the
  * retired /webhooks route) scrolls to the section; the old
  * `#milestones` anchor redirects to the Milestones tab.
  */
@@ -60,6 +61,7 @@ export function SettingsPage() {
         <AgentCleanupSection key={`cleanup-${project.id}`} project={project} />
         <LazyMount id="templates" force={target === 'templates'}><TemplatesSection projectId={project.id} /></LazyMount>
         <LazyMount id="labels" force={target === 'labels'}><LabelsSection projectId={project.id} /></LazyMount>
+        <LazyMount id="counters" force={target === 'counters'}><CountersSection projectId={project.id} /></LazyMount>
         <LazyMount id="fields" force={target === 'fields'}><FieldsSection projectId={project.id} /></LazyMount>
         <LazyMount id="schedules" force={target === 'schedules'}><SchedulesSection projectId={project.id} /></LazyMount>
         <LazyMount id="webhooks" force={target === 'webhooks'}><WebhooksSection projectId={project.id} /></LazyMount>
