@@ -1718,4 +1718,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS number_reservations_active_uq ON number_reserv
 CREATE INDEX IF NOT EXISTS idx_number_reservations_counter ON number_reservations(project_id, counter, status);
 `,
   },
+  {
+    // Event outbox (CONTRACT "Live updates across processes"): every bus emit of a server or CLI process is
+    // inserted here so other processes (blue/green overlap, CLI writes) can relay it to their WebSocket clients.
+    // Expand-only: a new table that older servers ignore.
+    id: '0075_server_events',
+    sql: `
+CREATE TABLE IF NOT EXISTS server_events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id TEXT,
+  origin TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_server_events_created ON server_events(created_at);
+`,
+  },
 ];

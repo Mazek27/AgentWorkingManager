@@ -1447,6 +1447,19 @@ export const numberReservations = sqliteTable(
   ],
 );
 
+/** Cross-process event outbox (CONTRACT "Live updates across processes"): one row per bus emit, `payload` = JSON ServerEvent. */
+export const serverEvents = sqliteTable(
+  'server_events',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    projectId: text('project_id'),
+    origin: text('origin').notNull(),
+    payload: text('payload').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_server_events_created').on(t.createdAt)],
+);
+
 /**
  * One attempt of a worker on a task (CONTRACT "Workers"). `phase` / `outcome` are validated by zod only (no CHECK in
  * the DDL); `outcome` null = the run is open (at most one open run per agent, enforced by the workers service).

@@ -14,7 +14,7 @@ import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
 import { usePushSync } from '@/hooks/usePush';
 import { useTick } from '@/hooks/useTick';
-import { activeProjectTab, idleCount, inboxCount, liveCount, projectIdFromPath } from '@/lib/nav/nav';
+import { activeProjectTab, idleCount, inboxCount, liveCount, projectIdFromPath, sidebarProjects } from '@/lib/nav/nav';
 import { sidebarViews } from '@/lib/nav/views';
 import { useShellOverlays } from './useShellOverlays';
 
@@ -46,7 +46,7 @@ export function AppShell() {
   const inbox = inboxCount(projects.data ?? []) + unreadNotifications;
   const live = liveCount(agents.data ?? [], now);
   const idle = idleCount(agents.data ?? [], now);
-  const list = projects.data ?? [];
+  const list = sidebarProjects(projects.data ?? []);
   // Saved views of the project the page is in, listed under its sidebar row (the active one is highlighted).
   const activeProjectId = projectIdFromPath(pathname);
   const projectViews = useViews(activeProjectId ?? '', { enabled: activeProjectId !== null });

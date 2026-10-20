@@ -28,9 +28,11 @@ describe('AccountFooter', () => {
     expect(html).toContain('Viewer');
     expect(html).toContain('Sign out');
     expect(html).toMatch(/<a[^>]*href="\/settings\/notifications"[^>]*>Notifications<\/a>/);
-    expect(html).toMatch(
-      /Signed in as<\/span><b class="min-w-0 truncate font-semibold text-fg"[^>]*>Ola<\/b><span class="shrink-0">· Viewer/,
-    );
+    expect(html).not.toContain('Signed in as');
+    expect(html).toMatch(/rounded-full[^>]*size-\[22px\]|size-\[22px\][^>]*rounded-full/);
+    expect(html).toMatch(/>OL<\/span>/);
+    expect(html).toMatch(/<p class="truncate font-semibold text-fg">Ola<\/p>/);
+    expect(html).toMatch(/Viewer<\/span><span aria-hidden="true">·<\/span><a/);
     expect(html).toMatch(/class="text-accent-text[^"]*"[^>]*>Notifications</);
   });
 

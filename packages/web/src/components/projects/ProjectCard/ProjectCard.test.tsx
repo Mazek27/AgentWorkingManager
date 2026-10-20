@@ -81,6 +81,26 @@ describe('ProjectCard', () => {
     for (const s of ['todo', 'in_progress', 'blocked', 'done']) expect(html).toContain(`data-status="${s}"`);
   });
 
+  it('shows the project tile and the type chip', () => {
+    const html = render(<ProjectCard project={{ ...project(), key: 'AWM', githubRepo: 'Mazek27/awm' }} now={NOW} />);
+    expect(html).toContain('size-7');
+    expect(html).toContain('>AW</span>');
+    expect(html).toContain('>github</span>');
+    expect(html).not.toContain('bg-chip text-muted');
+    const empty = render(
+      <ProjectCard
+        project={{
+          ...project(),
+          key: 'AWM',
+          taskCounts: { total: 0, todo: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0 },
+        }}
+        now={NOW}
+      />,
+    );
+    expect(empty).toContain('bg-chip text-muted');
+    expect(empty).toContain('>local<');
+  });
+
   it('shows one root path and how many other checkouts there are', () => {
     const html = render(
       <ProjectCard project={project({ rootPath: '/home/me/awm', rootPaths: ['D:\\awm'] })} now={NOW} />,
