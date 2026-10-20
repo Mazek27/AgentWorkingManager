@@ -18,7 +18,7 @@ import { isNavActive, projectIdFromPath } from '@/lib/nav/nav';
 import type { SidebarViews } from '@/lib/nav/views';
 import { cn } from '@/lib/utils';
 
-/** A project row of the sidebar: the name and whether it has open questions (purple dot). */
+/** A project row of the sidebar: tile, name, type glyph and counters. */
 export interface SidebarProject {
   id: string;
   name: string;
@@ -94,8 +94,8 @@ function NavLink({
 }
 
 /**
- * Left navigation (spec 2.1): brand, Inbox / Overview / Agents / Users, the projects group with purple dots for open
- * questions and the "+" new-project button, the signed-in user (`account`) and the live-updates footer. Pure: every count arrives as a prop.
+ * Left navigation (spec 2.1): brand, Inbox / Overview / Agents / Users, the projects group (tile, type glyph, counters for open
+ * questions / in-progress / orphaned tasks) with the "+" new-project button, the signed-in user (`account`) and the live-updates footer. Pure: every count arrives as a prop.
  */
 export function Sidebar({
   projects,
