@@ -13,7 +13,9 @@
 //   unmarked guess still gets its subtask of the current task (if any), and is told to prefer an `AWM-Delegate:` line
 //   of its prompt; without a current task it is registered and mapped without a task. A mapping bound by a guess is
 //   checked again on the subagent's first hook (verifySubagent in lib.mjs). Then it
-//   creates a subtask titled after it, registers the subagent as `<parent agent>/sub-<8 chars of agent_id>`, saves the
+//   creates a subtask titled after it, registers the subagent as `<parent agent>/sub-<8 chars of agent_id>` (presenting
+//   the secret saved in `<sid>.creds/` when Claude Code starts the same subagent again, e.g. a resumed background
+//   orchestrator, so the board keeps it), saves the
 //   mapping (`autoSubtask` when it created the subtask itself; verifySubagent deletes that subtask when it later
 //   rebinds the subagent to another one), sets the subtask in_progress and tells the subagent
 //   its agentId and subtask. In a mixed burst of one type, an unmarked subagent that took a delegated call loses
@@ -71,6 +73,7 @@ import {
   emit,
   loadState,
   loadSubagent,
+  loadSubagentCredential,
   main,
   PROTOCOL_VERSION,
   parentSubagent,
@@ -83,6 +86,7 @@ import {
   removeSubagent,
   restoreStepSubtask,
   saveSubagent,
+  saveSubagentCredential,
   secretPatch,
   sendOrQueue,
   subagentPrompt,
@@ -470,9 +474,14 @@ async function subagentStart(input) {
   let registered = null;
   // A tool-less agent could not use its agentId: no registration, its subtask is written as the parent.
   if (!toolless) {
+    // A start of a subagent the hook registered before (Claude Code fires SubagentStart again when it resumes a
+    // background subagent) presents its secret, so the board keeps it (`kept`) instead of withholding or rotating it.
+    const prior = loadSubagentCredential(sessionId, subagentId);
+    const priorSecret = prior && prior.agentName === name ? prior.agentSecret : '';
     try {
       const r = await api('/api/agents/register', {
         method: 'POST',
+        headers: priorSecret ? { 'x-awm-agent-secret': priorSecret } : {},
         body: {
           name,
           project: state.projectName || identity.name,
@@ -482,8 +491,11 @@ async function subagentStart(input) {
         },
       });
       if (r && typeof r.agentId === 'string') {
-        registered = r;
-        rememberSecret(r.agentId, secretPatch(r).agentSecret);
+        // The issued secret, else (kept / withheld) the one this subagent already had.
+        const agentSecret = secretPatch(r).agentSecret || (prior && prior.agentId === r.agentId ? priorSecret : '');
+        registered = agentSecret ? { ...r, agentSecret } : r;
+        rememberSecret(r.agentId, agentSecret);
+        saveSubagentCredential(sessionId, subagentId, { agentId: r.agentId, agentName: name, agentSecret });
       }
     } catch (err) {
       debug(`subagent register failed: ${errText(err)}`);
@@ -497,7 +509,7 @@ async function subagentStart(input) {
     subtaskId: subtaskId || null,
     taskId,
     agentId: subAgentId,
-    ...(registered ? secretPatch(registered) : {}),
+    ...(registered && registered.agentSecret ? { agentSecret: registered.agentSecret } : {}),
     agentName: registered ? name : null,
     title,
     startedAt: new Date().toISOString(),
