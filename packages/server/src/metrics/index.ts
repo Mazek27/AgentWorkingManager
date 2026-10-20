@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs';
+import { AGENT_AUTH_OUTCOMES, type AgentAuthOutcome } from '@awm/shared';
 import type { Context } from 'hono';
 import type { Services } from '../services/index.js';
 import type { SweepReport } from '../stale-sweeper.js';
@@ -31,6 +32,8 @@ export interface AppMetrics {
   setLeader(fn: () => boolean): void;
   /** Records one stale-sweeper tick (`startStaleSweeper`'s `onSweep`). */
   recordSweep(report: SweepReport): void;
+  /** Records one verification of an acting agent (CONTRACT "Agent credentials"). */
+  recordAgentAuth(outcome: AgentAuthOutcome): void;
   /** Counts one unhandled error (`awm_unhandled_errors_total{source}`). */
   recordUnhandledError(source: string): void;
   /** Whether this instance holds the leader lease (as set by `setLeader`; false when unset or throwing). */
@@ -89,6 +92,8 @@ export function createAppMetrics(opts: AppMetricsOptions = {}): AppMetrics {
   const orphaned = registry.counter('awm_tasks_orphaned_total', 'Open tasks orphaned by the stale sweep.');
   const removed = registry.counter('awm_agents_removed_total', 'Idle agents removed by the cleanup sweep.');
   for (const c of [sweeps, sweepErrors, markedStale, orphaned, removed]) c.inc(undefined, 0);
+  const agentAuth = registry.counter('awm_agent_auth_total', 'Verifications of the acting agent by outcome (ok, missing, mismatch, legacy).');
+  for (const outcome of AGENT_AUTH_OUTCOMES) agentAuth.inc({ outcome }, 0);
   const unhandled = registry.counter('awm_unhandled_errors_total', 'Unhandled errors caught (route handler, unhandled rejection, uncaught exception).');
   for (const source of ['http', 'unhandledRejection', 'uncaughtException']) unhandled.inc({ source }, 0);
   const lastSweep = registry.gauge('awm_stale_sweep_last_run_timestamp_seconds', 'Unix time of the last stale-sweeper tick (0 = none yet on this instance).');
@@ -119,6 +124,7 @@ export function createAppMetrics(opts: AppMetricsOptions = {}): AppMetrics {
       removed.inc(undefined, r.removed?.agentIds.length ?? 0);
       lastSweep.set(Date.now() / 1000);
     },
+    recordAgentAuth: (outcome) => agentAuth.inc({ outcome }),
   };
 }
 

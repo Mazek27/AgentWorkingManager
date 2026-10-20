@@ -56,8 +56,11 @@ import { createInterface } from 'node:readline';
 import {
   PROTOCOL_VERSION,
   TRANSCRIPT_MAX_BYTES,
+  agentCredentialOf,
   agentHeaders,
   agentName,
+  rememberSecret,
+  secretPatch,
   api,
   debug,
   effortOf,
@@ -379,7 +382,7 @@ function lightStart(light, state) {
   emit({
     hookSpecificOutput: {
       hookEventName: 'SubagentStart',
-      additionalContext: `You work on the AWM board as your parent agent${who}: pass its agentId ${state.agentId}${project} to every AWM call ${what}. Skip register_agent; the AWM plugin creates no subtask for you.`,
+      additionalContext: `You work on the AWM board as your parent agent${who}: pass its agentId ${agentCredentialOf(state.agentId)}${project} to every AWM call ${what}. Skip register_agent; the AWM plugin creates no subtask for you.`,
     },
   });
 }
@@ -469,7 +472,10 @@ async function subagentStart(input) {
           ...(role ? { role } : {}),
         },
       });
-      if (r && typeof r.agentId === 'string') registered = r;
+      if (r && typeof r.agentId === 'string') {
+        registered = r;
+        rememberSecret(r.agentId, secretPatch(r).agentSecret);
+      }
     } catch (err) {
       debug(`subagent register failed: ${errText(err)}`);
     }
@@ -482,6 +488,7 @@ async function subagentStart(input) {
     subtaskId: subtaskId || null,
     taskId,
     agentId: subAgentId,
+    ...(registered ? secretPatch(registered) : {}),
     agentName: registered ? name : null,
     title,
     startedAt: new Date().toISOString(),
@@ -517,7 +524,7 @@ async function subagentStart(input) {
   if (registered) {
     const withRole = role ? ` with role ${role}` : '';
     lines.push(
-      `You are registered on the AWM board as agent "${name}" (agentId ${registered.agentId}, projectId ${registered.projectId})${withRole} by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent.`,
+      `You are registered on the AWM board as agent "${name}" (agentId ${agentCredentialOf(registered.agentId)}, projectId ${registered.projectId})${withRole} by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent.`,
     );
   }
   if (ambiguous && !delegated) {

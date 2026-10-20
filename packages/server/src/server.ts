@@ -4,7 +4,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { serve } from '@hono/node-server';
-import { DEFAULT_ARCHIVE_AFTER_DAYS, WS_CLOSE_SERVICE_RESTART } from '@awm/shared';
+import { AGENT_AUTH_MODES, DEFAULT_ARCHIVE_AFTER_DAYS, WS_CLOSE_SERVICE_RESTART, type AgentAuthMode } from '@awm/shared';
 import { startArchiveSweeper } from './archive-sweeper.js';
 import { startEmbeddingsWorker } from './embeddings-worker.js';
 import { startNotificationSweeper } from './notification-sweeper.js';
@@ -132,6 +132,26 @@ export interface StartServerOptions {
   metricsToken?: string;
   /** Leader lease timing (default TTL 15 s, renew every 5 s; CONTRACT "Leader lease"); injectable for tests. */
   leaderLease?: { ttlMs?: number; renewMs?: number };
+  /**
+   * Verification of the acting agent's identity (CONTRACT "Agent credentials"); default env `AWM_AGENT_AUTH`, else
+   * `warn` (an invalid value refuses to start).
+   */
+  agentAuth?: AgentAuthMode;
+}
+
+/** `AWM_AGENT_AUTH`: `off` | `warn` | `on` (any case); unset / empty = `warn`; anything else throws (the start fails). */
+export function agentAuthModeFromEnv(value: string | undefined): AgentAuthMode {
+  const v = value?.trim().toLowerCase();
+  if (!v) return 'warn';
+  if ((AGENT_AUTH_MODES as readonly string[]).includes(v)) return v as AgentAuthMode;
+  throw new Error(`Invalid AWM_AGENT_AUTH=${JSON.stringify(value)}: use off, warn or on`);
+}
+
+/** The startup log line of the agent identity verification mode. */
+export function agentAuthLogLine(mode: AgentAuthMode): string {
+  if (mode === 'on') return 'agent auth: on (AWM_AGENT_AUTH): calls acting as an agent without its valid credential are rejected (403 / isError)';
+  if (mode === 'warn') return 'agent auth: warn (AWM_AGENT_AUTH): agent credentials are verified; failures are logged and counted, not rejected';
+  return 'WARNING agent auth: off (AWM_AGENT_AUTH=off): agent ids are taken on trust (credentials are still issued)';
 }
 
 export const DEFAULT_DRAIN_DELAY_MS = 0;
@@ -221,6 +241,8 @@ export interface RunningServer {
 }
 
 export async function startServer(opts: StartServerOptions = {}): Promise<RunningServer> {
+  // An invalid AWM_AGENT_AUTH stops the start before the database is opened.
+  const agentAuthMode = opts.agentAuth ?? agentAuthModeFromEnv(process.env.AWM_AGENT_AUTH);
   const limits = opts.limits ?? loadLimits(process.env);
   // An invalid AWM_TRUST_PROXY / AWM_LOCAL_PEERS entry stops the start here.
   const proxy = opts.proxy ?? loadProxyConfig(process.env);
@@ -265,6 +287,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     invites: { publicUrl: () => webhookConfig.publicUrl },
     // A pulled export is bounded like an uploaded one (CONTRACT "Export and import" -> "Remote import").
     remoteImport: { maxBytes: importBodyMax(limits) },
+    agentAuth: { mode: agentAuthMode },
   });
   // The server token becomes the bootstrap admin (CONTRACT "Users"); idempotent, so both blue/green colours run it.
   if (auth.token !== null) services.users.ensureBootstrap(auth.token);
@@ -520,6 +543,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     log.info(`AWM listening on ${url}  (MCP: /mcp, UI: /, DB: ${dbPath})`, { url, db: dbPath });
     for (const line of authLogLines(auth, host, port, tls ? 'https' : 'http')) (line.startsWith('WARNING') ? log.warn(line) : log.info(line));
     log.info(limitsLogLine(limits));
+    const agentAuthLine = agentAuthLogLine(agentAuthMode);
+    if (agentAuthLine.startsWith('WARNING')) log.warn(agentAuthLine);
+    else log.info(agentAuthLine);
     const proxyLines = proxyLogLines(proxy);
     for (const line of proxyLines.lines) log.info(line);
     for (const line of proxyLines.warnings) log.warn(line);

@@ -16,7 +16,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 38 as const;
+export const AWM_PROTOCOL_VERSION = 39 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -60,6 +60,8 @@ export const MetaSchema = z.object({
       wsReads: z.boolean().optional(),
       /** SMTP is configured (`AWM_SMTP_URL`, CONTRACT "Email"); absent on older servers = off. */
       email: z.boolean().optional(),
+      /** Agent identity verification mode (`AWM_AGENT_AUTH`, CONTRACT "Agent credentials"); absent on older servers. */
+      agentAuth: z.enum(['off', 'warn', 'on']).optional(),
     })
     .optional(),
   /** Semantic-search state with model and counts; only on the authenticated `/api/meta`, not on `/api/health`. */
@@ -3664,6 +3666,50 @@ export const FieldBriefSchema = z.object({
 });
 export type FieldBrief = z.infer<typeof FieldBriefSchema>;
 
+// ---------------------------------------------------------------------------
+// Agent credentials (CONTRACT "Agent credentials")
+// ---------------------------------------------------------------------------
+
+/** Verification of the acting agent's identity (`AWM_AGENT_AUTH`): off | warn (log + count only) | on (reject). */
+export const AGENT_AUTH_MODES = ['off', 'warn', 'on'] as const;
+export type AgentAuthMode = (typeof AGENT_AUTH_MODES)[number];
+/** Outcome of verifying the acting agent: ok | missing (no secret presented) | mismatch | legacy (agent has no secret). */
+export const AGENT_AUTH_OUTCOMES = ['ok', 'missing', 'mismatch', 'legacy'] as const;
+export type AgentAuthOutcome = (typeof AGENT_AUTH_OUTCOMES)[number];
+/** What a registration did with the agent's secret: issued (returned now) | kept (proof presented) | withheld. */
+export const AGENT_CREDENTIAL_STATES = ['issued', 'kept', 'withheld'] as const;
+export type AgentCredentialState = (typeof AGENT_CREDENTIAL_STATES)[number];
+/** REST / MCP request header carrying the acting agent's secret. */
+export const AGENT_SECRET_HEADER = 'x-awm-agent-secret';
+/** Shape of an issued agent secret: 16 random bytes, base64url (22 characters). */
+export const AGENT_SECRET_RE = /^[A-Za-z0-9_-]{22}$/;
+
+/**
+ * Splits an agent credential `<agentId>.<secret>` at its first `.` (agent ids never contain one); null for a plain id
+ * or an empty part. The secret is not shape-checked here: a malformed one is a mismatch, not a plain id.
+ */
+export function splitAgentCredential(value: string): { agentId: string; secret: string } | null {
+  const i = value.indexOf('.');
+  if (i <= 0 || i === value.length - 1) return null;
+  return { agentId: value.slice(0, i), secret: value.slice(i + 1) };
+}
+
+/** The plain agent id of a plain id or a compound `<agentId>.<secret>`. */
+export const plainAgentId = (value: string): string => splitAgentCredential(value)?.agentId ?? value;
+
+/** `<agentId>.<secret>`. */
+export const agentCredentialOf = (agentId: string, secret: string): string => `${agentId}.${secret}`;
+
+/** Credential fields of the register results (`register_agent`, `POST /api/agents/register`, `POST /api/workers/register`). */
+const AgentCredentialFields = {
+  /** The agent's new secret: present only when this call issued one (`credential: 'issued'`); returned once. */
+  agentSecret: z.string().optional(),
+  /** `<agentId>.<agentSecret>`: pass it where you pass your agentId; present only with `agentSecret`. */
+  agentCredential: z.string().optional(),
+  /** issued (new secret above) | kept (you presented the valid secret) | withheld (live agent, no proof: none returned). */
+  credential: z.enum(AGENT_CREDENTIAL_STATES).optional(),
+};
+
 /** Result of the `register_agent` MCP tool. */
 export const RegisterAgentResultSchema = z.object({
   agentId: Id,
@@ -3728,8 +3774,18 @@ export const RegisterAgentResultSchema = z.object({
   gates: ProjectGatesSchema,
   /** Names of the active users (CONTRACT "Users", sorted); pass one as ask_human `toUser`. [] = no named users. */
   users: z.array(z.string()),
+  ...AgentCredentialFields,
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
+
+/** `POST /api/agents/:id/secret` (CONTRACT "Agent credentials"): a new secret for the agent, returned once. */
+export const RotateAgentSecretResultSchema = z.object({
+  agentId: Id,
+  agentSecret: z.string(),
+  /** `<agentId>.<agentSecret>`. */
+  agentCredential: z.string(),
+});
+export type RotateAgentSecretResult = z.infer<typeof RotateAgentSecretResultSchema>;
 
 /**
  * `POST /api/tasks/:id/claim` response: the task detail plus `wipWarning` when the agent now holds more live
@@ -4320,6 +4376,7 @@ export const RegisterWorkerResultSchema = z.object({
   reviewRequired: z.boolean(),
   /** Id of the marker label; null when no label was given. */
   labelId: Id.nullable(),
+  ...AgentCredentialFields,
 });
 export type RegisterWorkerResult = z.infer<typeof RegisterWorkerResultSchema>;
 

@@ -15,6 +15,7 @@
 import {
   ApiError,
   FINISHED_STATUSES,
+  agentCredentialOf,
   agentHeaders,
   agentLiveness,
   api,
@@ -64,7 +65,7 @@ async function inboxReason(sessionId, state, cwd) {
   }
   if (!box || !(box.unread > 0) || !box.latest || box.latest.id === state.inboxNotifiedId) return '';
   saveState(sessionId, { inboxNotifiedId: box.latest.id });
-  return `AWM: ${box.unread} unread message(s) (latest from ${messagePreview(box.latest)}). ${inboxAdvice(box.unread, inboxDigestMin(cwd), state.agentId, state.taskId)}, then stop.`;
+  return `AWM: ${box.unread} unread message(s) (latest from ${messagePreview(box.latest)}). ${inboxAdvice(box.unread, inboxDigestMin(cwd), agentCredentialOf(state.agentId), state.taskId)}, then stop.`;
 }
 
 /**
@@ -290,7 +291,7 @@ async function followUpReason(sessionId, state, live) {
 async function windDown(state, control) {
   const agentId = state.agentId;
   let projectId = state.projectId;
-  if (!projectId) projectId = (await api(`/api/agents/${encodeURIComponent(agentId)}`)).projectId;
+  if (!projectId) projectId = (await api(`/api/agents/${encodeURIComponent(agentId)}`, { headers: agentHeaders(agentId) })).projectId;
   const open = await api(
     `/api/projects/${encodeURIComponent(projectId)}/tasks?agent=${encodeURIComponent(agentId)}&status=todo,in_progress,blocked`,
   );

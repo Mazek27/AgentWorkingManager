@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type AgentControl, AWM_PROTOCOL_VERSION, type TaskDetail } from '@awm/shared';
+import { type AgentControl, AWM_PROTOCOL_VERSION, type RegisterWorkerResult, type TaskDetail } from '@awm/shared';
 import type { CliContext, CommonOptions } from '../cli/client.js';
 import { serverVersion } from '../util.js';
 import { createWorkerApi, httpStatus } from './api.js';
@@ -237,6 +237,25 @@ async function slotLoop(shared: Shared, state: SlotState): Promise<SlotEnd> {
   }
 }
 
+/**
+ * The slot agent's secret (CONTRACT "Agent credentials"): the one registration issued, else (withheld: the agent is
+ * still live from an earlier process) a new one from `POST /api/agents/:id/secret`, which needs an admin token or the
+ * local owner. Remembered by the API client for every later call of the slot. Undefined when there is none (an older
+ * server, or no right to rotate: the board's `AWM_AGENT_AUTH` decides whether calls without it still pass).
+ */
+async function slotSecret(deps: WorkerDeps, reg: RegisterWorkerResult): Promise<string | undefined> {
+  let secret = reg.agentSecret;
+  if (!secret && reg.credential === 'withheld' && deps.api.rotateAgentSecret) {
+    try {
+      secret = (await deps.api.rotateAgentSecret(reg.agentId)).agentSecret;
+    } catch (err) {
+      deps.log(`${reg.agentName}: the board withheld the agent secret and issuing a new one failed: ${errText(err)}`);
+    }
+  }
+  if (secret) deps.api.useAgentSecret?.(reg.agentId, secret);
+  return secret;
+}
+
 /** Runs the worker until a signal, a stop request on every slot, or (`--once`) one task. Returns the exit code. */
 export async function runWorker(opts: WorkerOptions, deps: WorkerDeps): Promise<number> {
   const pre = await preflight(opts, deps);
@@ -283,8 +302,16 @@ export async function runWorker(opts: WorkerOptions, deps: WorkerDeps): Promise<
         ...(repoUrl ? { repoUrl } : {}),
         protocolVersion: AWM_PROTOCOL_VERSION,
       });
+      const agentSecret = await slotSecret(deps, reg);
       states.push({
-        slot: { slot: n, agentId: reg.agentId, agentName: reg.agentName, projectId: reg.projectId, labelId: reg.labelId ?? pre.label.id },
+        slot: {
+          slot: n,
+          agentId: reg.agentId,
+          agentName: reg.agentName,
+          projectId: reg.projectId,
+          labelId: reg.labelId ?? pre.label.id,
+          ...(agentSecret ? { agentSecret } : {}),
+        },
         control: null,
       });
     }

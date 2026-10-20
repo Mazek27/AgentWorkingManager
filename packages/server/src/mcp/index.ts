@@ -3,6 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Services } from '../services/index.js';
 import { currentUser } from '../services/request-user.js';
+import { currentAgentRequest } from '../services/agent-credentials.js';
 import { createMcpServer, type McpServerOptions } from './server.js';
 
 export { createMcpServer, type McpServerOptions } from './server.js';
@@ -39,7 +40,8 @@ export function createMcpHandler(services: Services, opts: McpServerOptions = {}
     async handle(request) {
       if (request.method !== 'POST') return methodNotAllowed();
 
-      const server = createMcpServer(services, { ...opts, user: currentUser() });
+      const agentRequest = currentAgentRequest();
+      const server = createMcpServer(services, { ...opts, user: currentUser(), ...(agentRequest ? { agentRequest } : {}) });
       const transport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

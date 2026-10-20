@@ -4,6 +4,7 @@ import type { EventBus } from '../events.js';
 import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { createAgentsService, type AgentsConfig } from './agents.js';
+import { createAgentAuthService, type AgentAuthConfig } from './agent-auth.js';
 import { createChangelogService } from './changelog.js';
 import { createCommentsService } from './comments.js';
 import { createDigestService, type DigestConfig } from './digest.js';
@@ -60,6 +61,7 @@ export type { Actor } from './context.js';
 export { isAgentActor } from './context.js';
 export type { AccessKind, AccessService, Principal, VisibleProjects } from './access.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
+export type { AgentAuthConfig, AgentAuthService, AgentAuthWhere } from './agent-auth.js';
 export type { AgentsConfig, AgentsService, AgentStaleHook, CleanupSweepResult, RegisterResult, SweepResult } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { CommentsService } from './comments.js';
@@ -121,6 +123,8 @@ export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.
 export type { WorkersService } from './workers.js';
 
 export type ServicesConfig = AgentsConfig & {
+  /** Agent identity verification (CONTRACT "Agent credentials"; default mode `off`, `awm serve` reads `AWM_AGENT_AUTH`). */
+  agentAuth?: AgentAuthConfig;
   /** Outgoing webhooks (policy, links); the object is read on every call, so `startServer` can fill it later. */
   webhooks?: WebhooksConfig;
   /** GitHub REST client (default: `createGitHubClient()`, token from env / `gh auth token`, resolved lazily). */
@@ -168,6 +172,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const projects = createProjectsService(ctx, { activity, access });
   const views = createViewsService(ctx, { activity, projects });
   const agents = createAgentsService(ctx, { activity, projects }, config);
+  const agentAuth = createAgentAuthService({ agents }, config.agentAuth);
   const questions = createQuestionsService(ctx, { activity, agents, projects, users });
   const labels = createLabelsService(ctx, { activity, agents, projects });
   const fields = createFieldsService(ctx, { activity, agents, projects });
@@ -254,6 +259,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   return {
     projects,
     agents,
+    agentAuth,
     tasks,
     subtasks,
     criteria,

@@ -1,4 +1,4 @@
-import { AWM_PROTOCOL_VERSION, type ProtocolStatus, type RegisterAgentResult } from '@awm/shared';
+import { AWM_PROTOCOL_VERSION, agentCredentialOf, type ProtocolStatus, type RegisterAgentResult } from '@awm/shared';
 import type { RegisterResult } from './agents.js';
 
 /**
@@ -23,6 +23,8 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
   const notice = protocolNotice(r.protocolStatus, clientProtocol);
   return {
     agentId: r.agent.id,
+    // CONTRACT "Agent credentials": `credential`, plus `agentSecret` / `agentCredential` when this call issued one.
+    ...credentialFields(r),
     projectId: r.project.id,
     projectName: r.project.name,
     role: r.agent.role,
@@ -50,4 +52,17 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
     ...(r.fields.length > 0 ? { fields: r.fields } : {}),
     definitionOfDone: r.definitionOfDone,
   };
+}
+
+/**
+ * The credential fields of a register result (CONTRACT "Agent credentials"): `credential`, plus `agentSecret` and
+ * `agentCredential` only when this call issued a secret.
+ */
+export function credentialFields(r: Pick<RegisterResult, 'agent' | 'credential' | 'secret'>): Pick<
+  RegisterAgentResult,
+  'agentSecret' | 'agentCredential' | 'credential'
+> {
+  return r.secret !== null
+    ? { agentSecret: r.secret, agentCredential: agentCredentialOf(r.agent.id, r.secret), credential: r.credential }
+    : { credential: r.credential };
 }
