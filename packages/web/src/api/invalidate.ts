@@ -232,6 +232,9 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
     case 'lease.changed':
       inv(keys.leases(ev.projectId));
       break;
+    case 'reservation.changed':
+      inv(keys.counters(ev.projectId));
+      break;
     case 'worker.changed':
       // Workers lists (Agents page, board cards) only.
       inv(keys.allWorkers());

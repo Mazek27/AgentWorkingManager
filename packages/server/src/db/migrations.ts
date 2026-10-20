@@ -1659,4 +1659,39 @@ CREATE TABLE IF NOT EXISTS project_lease_waiters (
 CREATE INDEX IF NOT EXISTS idx_project_lease_waiters_queue ON project_lease_waiters(project_id, name, enqueued_at);
 `,
   },
+  {
+    // Number reservations (CONTRACT "Number reservations"): per-project named counters (migration number, protocol
+    // version, plugin version) and the reservations an agent takes for its task. The partial unique index on active
+    // values is the atomic guard against two tasks holding the same number. Additive (expand-safe): two new tables and
+    // two indexes; an older server ignores them.
+    id: '0073_number_reservations',
+    sql: `
+CREATE TABLE IF NOT EXISTS project_counters (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  width INTEGER NOT NULL DEFAULT 0,
+  floor TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, name)
+);
+CREATE TABLE IF NOT EXISTS number_reservations (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  counter TEXT NOT NULL,
+  value TEXT NOT NULL,
+  task_id TEXT,
+  agent_id TEXT,
+  user_id TEXT,
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  release_reason TEXT,
+  created_at TEXT NOT NULL,
+  released_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS number_reservations_active_uq ON number_reservations(project_id, counter, value) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS idx_number_reservations_counter ON number_reservations(project_id, counter, status);
+`,
+  },
 ];
