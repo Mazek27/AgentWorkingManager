@@ -1660,11 +1660,20 @@ CREATE INDEX IF NOT EXISTS idx_project_lease_waiters_queue ON project_lease_wait
 `,
   },
   {
+    // Agent credentials (CONTRACT "Agent credentials"): the sha256 hex of the agent's secret, issued on registration.
+    // Nullable, no backfill (NULL = a legacy agent registered before this release; its next registration issues one).
+    // Additive (expand-safe): an old server ignores the column and its inserts leave it NULL.
+    id: '0073_agent_secret',
+    sql: `
+ALTER TABLE agents ADD COLUMN secret_hash TEXT;
+`,
+  },
+  {
     // Number reservations (CONTRACT "Number reservations"): per-project named counters (migration number, protocol
     // version, plugin version) and the reservations an agent takes for its task. The partial unique index on active
     // values is the atomic guard against two tasks holding the same number. Additive (expand-safe): two new tables and
     // two indexes; an older server ignores them.
-    id: '0073_number_reservations',
+    id: '0074_number_reservations',
     sql: `
 CREATE TABLE IF NOT EXISTS project_counters (
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

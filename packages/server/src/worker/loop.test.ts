@@ -517,3 +517,43 @@ describe('shortHostname', () => {
     expect(shortHostname('box')).toBe('box');
   });
 });
+
+describe('runWorker: slot credentials', () => {
+  it('keeps an issued secret, asks for a new one when registration withheld it, and hands it to the slot', async () => {
+    for (const credential of ['issued', 'withheld', 'withheld-denied'] as const) {
+      const f = fake({ tasks: [task('t1')], claim: (agentId, taskId) => ({ ...task(taskId), assignedAgentId: agentId }) as unknown as ClaimTaskResult });
+      f.api.register.mockImplementation(async () => ({
+        agentId: 'A1',
+        agentName: 'worker-box-1',
+        projectId: 'P1',
+        reviewRequired: true,
+        labelId: 'L1',
+        ...(credential === 'issued' ? { credential, agentSecret: 'S1', agentCredential: 'A1.S1' } : { credential: 'withheld' }),
+      }));
+      const used: Array<[string, string]> = [];
+      (f.api as WorkerApi).useAgentSecret = (agentId, secret) => {
+        used.push([agentId, secret]);
+      };
+      (f.api as WorkerApi).rotateAgentSecret = vi.fn(async (agentId: string) => {
+        if (credential === 'withheld-denied') throw new CliError('Forbidden: only an admin can issue an agent secret', 1, 403);
+        return { agentId, agentSecret: 'S2', agentCredential: `${agentId}.S2` };
+      });
+      const runTask = vi.fn<RunTask>(async () => ({ outcome: 'in_review' }));
+      f.deps.runTask = runTask;
+      expect(await runWorker(opts({ once: true }), f.deps)).toBe(0);
+      const slot = runTask.mock.calls[0]![0];
+      if (credential === 'issued') {
+        expect(slot.agentSecret).toBe('S1');
+        expect(used).toEqual([['A1', 'S1']]);
+        expect((f.api as WorkerApi).rotateAgentSecret).not.toHaveBeenCalled();
+      } else if (credential === 'withheld') {
+        expect(slot.agentSecret).toBe('S2');
+        expect(used).toEqual([['A1', 'S2']]);
+      } else {
+        expect(slot.agentSecret).toBeUndefined();
+        expect(used).toEqual([]);
+        expect(f.logs.join('\n')).toContain('worker-box-1: the board withheld the agent secret and issuing a new one failed: Forbidden');
+      }
+    }
+  });
+});

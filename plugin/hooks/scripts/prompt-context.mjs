@@ -7,6 +7,7 @@ import { inboxAdvice } from './agent-types.mjs';
 import {
   ApiError,
   FINISHED_STATUSES,
+  agentCredentialOf,
   agentLiveness,
   api,
   controlLine,
@@ -76,7 +77,7 @@ await main(async (input) => {
     : `AWM: you are ${who} (agentId ${reg.agentId}${project}); no task claimed — claim_task or create_task (/awm:awm-plan) before changing code.`;
   const unread = reg.result ? reg.result.unreadMessages : reg.agentId === state.agentId && box ? box.unread : 0;
   if (unread > 0) {
-    const advice = inboxAdvice(unread, inboxDigestMin(input.cwd || process.cwd()), reg.agentId, current ? current.id : null);
+    const advice = inboxAdvice(unread, inboxDigestMin(input.cwd || process.cwd()), agentCredentialOf(reg.agentId), current ? current.id : null);
     text += advice.startsWith('Call') ? ` ${unread} unread AWM message(s): read_messages.` : ` ${unread} unread AWM message(s). ${advice}.`;
   }
 

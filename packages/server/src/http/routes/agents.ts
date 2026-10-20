@@ -1,8 +1,19 @@
-import { ListAgentsQuery, MarkMessagesReadInput, RegisterAgentInput, StopAckInput, StopAgentInput, UpdateAgentInput } from '@awm/shared';
+import {
+  ListAgentsQuery,
+  MarkMessagesReadInput,
+  RegisterAgentInput,
+  StopAckInput,
+  StopAgentInput,
+  UpdateAgentInput,
+  agentCredentialOf,
+  type RotateAgentSecretResult,
+} from '@awm/shared';
+import { ForbiddenError } from '../../errors.js';
 import { Hono } from 'hono';
 import { controlOf } from '../../services/agents.js';
 import { registerAgentResult, type Services } from '../../services/index.js';
-import { actorFrom } from '../actor.js';
+import { actorFrom, verifyActingAgent } from '../actor.js';
+import { canManageUsers } from '../auth.js';
 import { parseBody, parseQuery } from '../validate.js';
 
 export function agentRoutes(s: Services) {
@@ -12,10 +23,24 @@ export function agentRoutes(s: Services) {
     const { includeRemoved } = parseQuery(c, ListAgentsQuery);
     return c.json(s.access.filterVisible(s.agents.list(undefined, { includeRemoved })));
   });
-  /** Register (plugin hooks): same input and result as the MCP register_agent tool; idempotent per name+project. */
+  /**
+   * Register (plugin hooks): same input and result as the MCP register_agent tool; idempotent per name+project. The
+   * agent's secret is issued / kept / withheld by the credentials the request presents (CONTRACT "Agent credentials").
+   */
   app.post('/register', async (c) => {
     const input = await parseBody(c, RegisterAgentInput);
     return c.json(registerAgentResult(s.agents.register(input), input.protocolVersion));
+  });
+  /**
+   * Issues a new secret for the agent (CONTRACT "Agent credentials": recovery); the old one stops working. Admin user
+   * or the anonymous local owner only (403 otherwise); 404 unknown agent. The secret is returned once.
+   */
+  app.post('/:id/secret', (c) => {
+    if (!canManageUsers()) throw new ForbiddenError('Forbidden: only an admin can issue an agent secret');
+    const agentId = c.req.param('id');
+    const agentSecret = s.agents.rotateSecret(agentId);
+    const result: RotateAgentSecretResult = { agentId, agentSecret, agentCredential: agentCredentialOf(agentId, agentSecret) };
+    return c.json(result);
   });
   /** One agent (CONTRACT "Agent pause and stop": the poll target of hooks and workers). 404 unknown agent. */
   app.get('/:id', (c) => c.json(s.agents.mustGet(c.req.param('id'))));
@@ -41,6 +66,7 @@ export function agentRoutes(s: Services) {
   app.delete('/:id/stop', (c) => c.json(s.agents.cancelStop(c.req.param('id'), actorFrom(c, s))));
   /** The agent confirms a stop request (plugin Stop hook, worker): clears it and records the released tasks. */
   app.post('/:id/stop-ack', async (c) => {
+    verifyActingAgent(c, s, c.req.param('id'));
     const { releasedTaskIds } = await parseBody(c, StopAckInput);
     s.agents.ackStop(c.req.param('id'), releasedTaskIds);
     return c.body(null, 204);
@@ -50,7 +76,10 @@ export function agentRoutes(s: Services) {
    * holds an open task (CONTRACT "Agent cleanup"). Answers the agent's `AgentControl` (CONTRACT "Agent pause and
    * stop"). 404 for unknown ids.
    */
-  app.post('/:id/heartbeat', (c) => c.json(controlOf(s.agents.heartbeat(c.req.param('id')))));
+  app.post('/:id/heartbeat', (c) => {
+    verifyActingAgent(c, s, c.req.param('id'));
+    return c.json(controlOf(s.agents.heartbeat(c.req.param('id'))));
+  });
   /** Inbox summary for hooks: unread count and newest unread message. Does not mark anything read. */
   app.get('/:id/inbox', (c) => c.json(s.messages.inbox(c.req.param('id'))));
   /**
@@ -58,6 +87,7 @@ export function agentRoutes(s: Services) {
    * is optional (empty = everything). 404 unknown agent / message, 400 invalid body.
    */
   app.post('/:id/inbox/read', async (c) => {
+    verifyActingAgent(c, s, c.req.param('id'));
     const raw = await c.req.text();
     const body = raw.trim() === '' ? {} : await parseBody(c, MarkMessagesReadInput.omit({ agentId: true }));
     return c.json(s.messages.markRead({ agentId: c.req.param('id'), upTo: body.upTo }));

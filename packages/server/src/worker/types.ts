@@ -93,6 +93,8 @@ export interface Slot {
   projectId: string;
   /** Id of the marker label. */
   labelId: string;
+  /** The slot agent's secret (CONTRACT "Agent credentials"), in memory only; absent = none issued to this process. */
+  agentSecret?: string;
 }
 
 /** What `runTask` gets besides the slot and the task. */
