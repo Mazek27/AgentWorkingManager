@@ -14,6 +14,8 @@ x-awm: &awm
     # AWM_AUTH=off in the host `.env` is the explicit opt-out (no token at all). CONTRACT "Authentication".
     AWM_AUTH: ${AWM_AUTH:-}
     AWM_TOKEN: ${AWM_TOKEN:-}     # empty = unset
+    # Agent identity verification (CONTRACT "Agent credentials"): off | warn | on; empty = warn.
+    AWM_AGENT_AUTH: ${AWM_AGENT_AUTH:-}
     AWM_HOME: /data               # token file /data/token (and worker logs) on the volume, not in the container
     AWM_DRAIN_DELAY_MS: "3000"    # SIGTERM -> keep accepting 3 s while the proxy notices, then drain
     # Per-IP request limit (CONTRACT "Limits"). Requests arrive from the proxy's container IP, so the server must read
