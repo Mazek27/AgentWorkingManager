@@ -229,6 +229,9 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.agentsWithRemoved());
       inv(keys.agentsFor(ev.projectId));
       break;
+    case 'lease.changed':
+      inv(keys.leases(ev.projectId));
+      break;
     case 'worker.changed':
       // Workers lists (Agents page, board cards) only.
       inv(keys.allWorkers());
