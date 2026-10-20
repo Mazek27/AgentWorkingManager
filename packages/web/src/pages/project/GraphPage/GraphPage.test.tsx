@@ -103,7 +103,7 @@ describe('GraphPage', () => {
     // The rendered markup has what the selectors name: a [data-graph] ancestor > [data-node-id] > <a>, and an
     // unlinked row [data-node-id] > <a>.
     const html = page('/projects/p1/graph', [[[...keys.tasks('p1'), { view: 'graph' }], tasks]]);
-    expect(html).toMatch(/data-graph=""[^>]*>[^]*<div data-node-id="b"[^>]*><a href=/);
+    expect(html).toMatch(/data-graph=""[^>]*>[\s\S]*<div data-node-id="b"[^>]*><a href=/);
     expect(html).toMatch(/<li data-node-id="lone"[^>]*><a [^>]*href="\/projects\/p1\/tasks\/lone"/);
   });
 

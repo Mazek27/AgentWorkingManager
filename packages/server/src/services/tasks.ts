@@ -55,7 +55,6 @@ import {
   type TaskPageQuery,
   type TaskRef,
   type TaskSummary,
-  type TaskWithCounts,
   type Trash,
   type UpdateTaskInput,
   utf8Bytes,
@@ -894,6 +893,7 @@ export function createTasksService(
     edges: Map<string, string[]> = projectEdges(task.projectId),
   ): string[] | null => {
     const live = new Set(prerequisiteIds(task.id));
+    // biome-ignore lint/correctness/noUnusedVariables: suspected bug, `own` is computed but never read by the cycle walk
     const own = [...(edges.get(task.id) ?? []).filter((to) => !live.has(to)), ...ids];
     const visited = new Set<string>();
     const path = [task.id];

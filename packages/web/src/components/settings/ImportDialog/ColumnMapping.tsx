@@ -66,7 +66,7 @@ export function StatusValueTable({
                     aria-label={`Status for ${v.value === '' ? 'empty value' : v.value}`}
                     size="sm"
                     value={mapping?.[v.value] ?? v.mapsTo ?? IGNORE}
-                    options={statusOptions(v.mapsTo ? statusLabel(v.mapsTo) + ' (detected)' : 'Default')}
+                    options={statusOptions(v.mapsTo ? `${statusLabel(v.mapsTo)} (detected)` : 'Default')}
                     onValueChange={(s) => onChange(v.value, s === IGNORE ? null : (s as Status))}
                     id={`import-status-${i}`}
                   />

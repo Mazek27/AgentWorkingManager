@@ -93,7 +93,7 @@ describe('findingTitle / parseReviewTitle', () => {
 
   it('collapses whitespace and clips to 300 characters', () => {
     expect(findingTitle(finding({ summary: '  two\n\n lines\t here ' }))).toBe('review: src/a.ts:10 two lines here');
-    const long = findingTitle(finding({ summary: 'x'.repeat(200), file: 'f/' + 'd'.repeat(150) + '.ts' }));
+    const long = findingTitle(finding({ summary: 'x'.repeat(200), file: `f/${'d'.repeat(150)}.ts` }));
     expect(long.length).toBeLessThanOrEqual(300);
     expect(long.startsWith('review: f/')).toBe(true);
     expect(parseReviewTitle(long)).not.toBeNull();
@@ -263,7 +263,7 @@ describe('planApply', () => {
   });
 
   it('a clipped existing title and the same long finding are still duplicates', () => {
-    const long = finding({ summary: 'y'.repeat(200), file: 'f/' + 'd'.repeat(150) + '.ts', line: undefined });
+    const long = finding({ summary: 'y'.repeat(200), file: `f/${'d'.repeat(150)}.ts`, line: undefined });
     const t = findingTitle(long);
     expect(planApply([long], [sub('s1', t, 'done')]).create).toEqual([]);
   });
@@ -542,7 +542,7 @@ describe('awm-review.mjs apply', () => {
     const r = await runApply(
       ['--task', 't1', '--agent', 'ag1', '--level', 'medium', '--base-sha', 'abcdef0123456', '--findings', '-'],
       {
-        stdin: '﻿' + JSON.stringify({ findings }),
+        stdin: `﻿${JSON.stringify({ findings })}`,
       },
     );
     expect(r.stderr).toBe('');
@@ -583,7 +583,7 @@ describe('awm-review.mjs apply', () => {
   it('reads the findings from a file and falls back to AWM_AGENT_ID', async () => {
     setup();
     const file = join(dir, 'f ł.json');
-    writeFileSync(file, '﻿' + JSON.stringify([finding({ scenario: 's' })]));
+    writeFileSync(file, `﻿${JSON.stringify([finding({ scenario: 's' })])}`);
     const r = await runApply(['--task', 't1', '--findings', file], { env: { AWM_AGENT_ID: 'envagent' } });
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout).created).toHaveLength(1);
@@ -593,7 +593,7 @@ describe('awm-review.mjs apply', () => {
 
   it('accepts two leading BOMs on stdin (Windows PowerShell 5.1) and in a file', async () => {
     setup();
-    const doc = '﻿﻿' + JSON.stringify([finding({ scenario: 's' })]);
+    const doc = `﻿﻿${JSON.stringify([finding({ scenario: 's' })])}`;
     const viaStdin = await runApply(['--task', 't1', '--agent', 'ag1', '--findings', '-'], { stdin: doc });
     expect(viaStdin.stderr).toBe('');
     expect(viaStdin.code).toBe(0);
@@ -953,7 +953,7 @@ describe('awm-review.mjs scope', () => {
     const { repo, commit, write } = makeRepo();
     write('a.txt', 'one\n');
     const c1 = commit('2026-01-01T10:00:00Z', 'first');
-    write('big.txt', Array.from({ length: 250 }, (_, i) => `line ${i}`).join('\n') + '\n');
+    write('big.txt', `${Array.from({ length: 250 }, (_, i) => `line ${i}`).join('\n')}\n`);
     commit('2026-01-03T10:00:00Z', 'second');
     routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
     routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];

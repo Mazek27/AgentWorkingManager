@@ -302,7 +302,7 @@ describe('invite rate limit', () => {
     const s = seed(services);
     const { token } = await json<InviteResult>(create(app, s.admin.token, {}));
     for (let i = 0; i < INVITE_RATE_LIMIT; i++) {
-      const res = await call(app, `/api/invites/${i % 2 ? token : 'guess-' + i}`);
+      const res = await call(app, `/api/invites/${i % 2 ? token : `guess-${i}`}`);
       expect(res.status, `request ${i + 1}`).not.toBe(429);
       expect(res.headers.get('ratelimit-limit')).toBe(String(INVITE_RATE_LIMIT));
     }

@@ -55,7 +55,7 @@ describe('NotificationItem', () => {
     const over = render(
       row({ kind: 'due', title: 'Task overdue', body: 'Fix login - 2 days overdue (due 2020-01-01)' }),
     );
-    expect(over).toMatch(/bg-red-bg[^"]*font-semibold[^>]*><svg[^]*?<\/svg>[^<]*overdue/);
+    expect(over).toMatch(/bg-red-bg[^"]*font-semibold[^>]*><svg[\s\S]*?<\/svg>[^<]*overdue/);
     const soon = render(row({ kind: 'due', title: 'Task due soon', body: 'Fix login - due tomorrow' }));
     expect(soon).toContain('due soon');
     expect(soon).toContain('bg-amber-chip');

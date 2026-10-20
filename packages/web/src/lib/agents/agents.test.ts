@@ -3,7 +3,6 @@ import {
   AGENT_FILTERS,
   agentInitials,
   agentRowState,
-  agentsSummary,
   filterAgents,
   filterCounts,
   groupByProject,

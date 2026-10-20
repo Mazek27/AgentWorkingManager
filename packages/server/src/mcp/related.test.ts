@@ -8,7 +8,7 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
-import { createServices, runAsUser, type Services } from '../services/index.js';
+import { createServices, type Services } from '../services/index.js';
 import { createMcpHandler, type McpHandler } from './index.js';
 import { RELATED_CONTEXT_CHARS, RELATED_LIMIT, relatedFor } from './related.js';
 

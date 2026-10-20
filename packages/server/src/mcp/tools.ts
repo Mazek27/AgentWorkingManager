@@ -471,10 +471,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
 
   // Every tool runs as the token's user and passes the generic args check (CONTRACT "Project access"): an id of a
   // project the user cannot see answers the same `isError` "not found" as an unknown one. Unknown ids pass through.
+  // biome-ignore lint/suspicious/noExplicitAny: generic wrapper over registerTool handlers of any arity
   const register = ((name: string, config: { inputSchema?: unknown }, handler: (...a: any[]) => unknown) =>
     server.registerTool(
       name,
       config as never,
+      // biome-ignore lint/suspicious/noExplicitAny: see above
       ((...a: any[]) =>
         runAsUser(opts.user ?? null, () => {
           if (config.inputSchema) {

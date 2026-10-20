@@ -29,7 +29,7 @@ export function useUpdateUser() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateUserInput }) =>
-      apiFetch<User>('/api/users/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+      apiFetch<User>(`/api/users/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(patch) }),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.users() });
       void qc.invalidateQueries({ queryKey: keys.me() });
@@ -42,7 +42,7 @@ export function useIssueUserToken() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
-      apiFetch<UserTokenResult>('/api/users/' + encodeURIComponent(id) + '/token', { method: 'POST' }),
+      apiFetch<UserTokenResult>(`/api/users/${encodeURIComponent(id)}/token`, { method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.users() }),
   });
 }

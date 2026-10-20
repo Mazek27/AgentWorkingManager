@@ -122,7 +122,7 @@ const sevField: CustomField = {
     { id: 'o2', name: 'high', color: 'red' },
   ],
 };
-const dueField: CustomField = {
+const _dueField: CustomField = {
   ...fbase,
   id: 'f3',
   name: 'Due',

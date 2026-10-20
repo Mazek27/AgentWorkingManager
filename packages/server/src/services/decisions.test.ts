@@ -44,7 +44,7 @@ describe('shortenNotesAndDecisions', () => {
   const lines = (n: number, len = 100) => Array.from({ length: n }, (_, i) => `ADR-${n - i} `.padEnd(len, 'x'));
 
   it('no decisions: the notes short form is unchanged (shortenProjectNotes at the full budget)', () => {
-    const notes = 'a'.repeat(1400) + '\n' + 'b'.repeat(400);
+    const notes = `${'a'.repeat(1400)}\n${'b'.repeat(400)}`;
     expect(shortenNotesAndDecisions(notes, [])).toEqual({ notes: shortenProjectNotes(notes), decisions: null });
     expect(shortenNotesAndDecisions(null, [])).toEqual({ notes: null, decisions: null });
     expect(shortenNotesAndDecisions('', [])).toEqual({ notes: null, decisions: null });

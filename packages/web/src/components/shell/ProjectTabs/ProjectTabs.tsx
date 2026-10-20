@@ -63,7 +63,7 @@ export function ProjectTabs({
                   tone="amber"
                   count={atRiskMilestones}
                   className="ml-1.5"
-                  tip={countLabel(atRiskMilestones, 'milestone') + ' at risk'}
+                  tip={`${countLabel(atRiskMilestones, 'milestone')} at risk`}
                 />
               )}
             </Link>

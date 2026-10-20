@@ -1279,7 +1279,7 @@ describe('canonicalRepoUrl (plugin copy of @awm/shared)', () => {
       ...repoUrlCases.canonical.map(([raw]) => raw),
       ...repoUrlCases.invalid,
       ...repoUrlCases.odd,
-      ...repoUrlCases.same.flatMap(([a, b]) => [a, b]),
+      ...repoUrlCases.same.flat(),
       undefined,
       'x'.repeat(10_000),
     ];

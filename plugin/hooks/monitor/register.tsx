@@ -321,7 +321,7 @@ export const register: Register = (on) => {
     await safe($, 'write monitorOpen', () => setOpen($, false));
     autoOpenWanted = false;
     return next(e);
-  }).catch(($, e, next) => next(e));
+  }).catch((_$, e, next) => next(e));
 
   // Sniffs `viewport.isFullscreen` once (the terminal draws the prompt hint from the
   // start) and opens the pane unasked only where it would be a sidebar. Draws nothing.
@@ -370,7 +370,7 @@ export const register: Register = (on) => {
       });
     });
     return result;
-  }).catch(($, e, next) => next(e));
+  }).catch((_$, e, next) => next(e));
 
   // The tool ring is the main session's: a subagent's tool calls (e.agentId) are left out.
   on('tool.call', async ($, e, next) => {
@@ -392,7 +392,7 @@ export const register: Register = (on) => {
       });
     }
     return result;
-  }).catch(($, e, next) => next(e));
+  }).catch((_$, e, next) => next(e));
 
   // Main-loop turns only; a subagent's run raises turn.complete with its agentId.
   on('turn.start', async ($, e, next) => {

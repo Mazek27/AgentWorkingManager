@@ -31,12 +31,6 @@ function fixturePlugin(hooks: unknown): string {
   return plugin;
 }
 
-const cmd = (script: string) => ({
-  type: 'command',
-  command: `node "\${CLAUDE_PLUGIN_ROOT}/hooks/scripts/${script}"`,
-  timeout: 5,
-});
-
 describe('loadHookTemplate', () => {
   it('parses the real plugin/hooks/hooks.json (sync guard against the repo file)', () => {
     const tpl = loadHookTemplate(REPO_PLUGIN);

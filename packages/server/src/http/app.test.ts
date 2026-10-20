@@ -25,7 +25,6 @@ import {
   ScheduleSchema,
   SESSION_GAP_MS,
   SearchResultSchema,
-  ServerEventSchema,
   TimelineSchema,
 } from '@awm/shared';
 import type { Hono } from 'hono';

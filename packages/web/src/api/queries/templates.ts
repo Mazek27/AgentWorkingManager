@@ -8,7 +8,7 @@ import { invalidateTemplates } from '@/api/queries/invalidation';
 export function useTemplates(projectId: string) {
   return useQuery({
     queryKey: keys.templates(projectId),
-    queryFn: () => apiFetch<TaskTemplate[]>('/api/projects/' + encodeURIComponent(projectId) + '/templates'),
+    queryFn: () => apiFetch<TaskTemplate[]>(`/api/projects/${encodeURIComponent(projectId)}/templates`),
   });
 }
 
@@ -17,7 +17,7 @@ export function useCreateTemplate(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateTemplateInput) =>
-      apiFetch<TaskTemplate>('/api/projects/' + encodeURIComponent(projectId) + '/templates', {
+      apiFetch<TaskTemplate>(`/api/projects/${encodeURIComponent(projectId)}/templates`, {
         method: 'POST',
         ...jsonBody(input),
       }),
@@ -30,7 +30,7 @@ export function useUpdateTemplate() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; projectId: string; patch: UpdateTemplateInput }) =>
-      apiFetch<TaskTemplate>('/api/templates/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+      apiFetch<TaskTemplate>(`/api/templates/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(patch) }),
     onSettled: (_data, _err, vars) => invalidateTemplates(qc, vars.projectId),
   });
 }
@@ -39,7 +39,7 @@ export function useDeleteTemplate() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id }: { id: string; projectId: string }) =>
-      apiFetch<void>('/api/templates/' + encodeURIComponent(id), { method: 'DELETE' }),
+      apiFetch<void>(`/api/templates/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => invalidateTemplates(qc, vars.projectId),
   });
 }

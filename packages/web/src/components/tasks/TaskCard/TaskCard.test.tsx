@@ -145,7 +145,7 @@ const dueField: CustomField = {
   inList: true,
   options: [],
 };
-const reqField: CustomField = {
+const _reqField: CustomField = {
   ...fbase,
   id: 'f4',
   name: 'Points',

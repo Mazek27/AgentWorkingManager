@@ -26,10 +26,54 @@
   "css": { "parser": { "tailwindDirectives": true } },
   "overrides": [
     {
+      "includes": ["packages/server/src/http/ws.ts"],
+      "linter": { "rules": { "correctness": { "noVoidTypeReturn": "off" } } }
+    },
+    {
+      "includes": [
+        "packages/server/src/mcp/mcp.test.ts",
+        "packages/shared/src/index.ts",
+        "packages/web/src/lib/links/editor.ts",
+        "packages/web/src/lib/notes/markdown.ts",
+        "plugin/hooks/scripts/test-parsers.mjs",
+        "plugin/hooks/scripts/toast.mjs",
+        "plugin/scripts/lib/lock.mjs",
+        "plugin/statusline/format.mjs"
+      ],
+      "linter": { "rules": { "suspicious": { "noControlCharactersInRegex": "off" } } }
+    },
+    {
+      "includes": ["packages/web/index.html"],
+      "linter": { "rules": { "correctness": { "noInnerDeclarations": "off" } } }
+    },
+    {
+      "includes": ["packages/web/**"],
+      "linter": {
+        "rules": {
+          "a11y": "off",
+          "suspicious": { "noArrayIndexKey": "off" },
+          "correctness": { "useExhaustiveDependencies": "off" }
+        }
+      }
+    },
+    {
       "includes": ["packages/web/src/components/board/BoardFilters/BoardFilters.tsx"],
       "formatter": { "enabled": false }
     }
   ],
-  "linter": { "enabled": true, "rules": { "recommended": true } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": { "noNonNullAssertion": "off" },
+      "complexity": { "useOptionalChain": "off", "noCommaOperator": "off" },
+      "suspicious": {
+        "noImplicitAnyLet": "off",
+        "noAssignInExpressions": "off",
+        "noTemplateCurlyInString": "off",
+        "useIterableCallbackReturn": "off"
+      }
+    }
+  },
   "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } }
 }

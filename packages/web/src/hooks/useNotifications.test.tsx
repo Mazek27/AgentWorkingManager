@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
+  // biome-ignore lint/suspicious/noConfusingVoidType: matches React's EffectCallback return type
   useEffect: (effect: () => void | (() => void)) => {
     const cleanup = effect();
     if (typeof cleanup === 'function') h.cleanups.push(cleanup);

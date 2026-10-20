@@ -77,7 +77,7 @@ describe('OverviewTaskRow', () => {
     expect(html).toContain('href="/projects/p1/tasks/t1?focus=question"');
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('w-[120px]');
-    expect(html).toMatch(/<a [^>]*href="\/inbox\?question=q1"[^>]*>[^]*needs input/);
+    expect(html).toMatch(/<a [^>]*href="\/inbox\?question=q1"[^>]*>[\s\S]*needs input/);
     expect(html).not.toContain('Answer');
     expect(html).not.toContain('Should unmapped');
     expect(html).not.toContain('AgentWorkingManager');

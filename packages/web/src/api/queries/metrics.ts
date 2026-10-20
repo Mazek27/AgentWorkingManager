@@ -1,6 +1,6 @@
 import { METRICS_THROUGHPUT_WEEKS_DEFAULT, type ProjectMetrics } from '@awm/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { apiFetch, jsonBody } from '@/api/client';
+import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 import { DERIVED_STALE_MS } from '@/api/staleTime';
 import { type MetricsRange, metricsSearch } from '@/lib/projects/metrics';

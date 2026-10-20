@@ -8,7 +8,7 @@ import { invalidateSchedules, invalidateTask } from '@/api/queries/invalidation'
 export function useSchedules(projectId: string) {
   return useQuery({
     queryKey: keys.schedules(projectId),
-    queryFn: () => apiFetch<Schedule[]>('/api/projects/' + encodeURIComponent(projectId) + '/schedules'),
+    queryFn: () => apiFetch<Schedule[]>(`/api/projects/${encodeURIComponent(projectId)}/schedules`),
   });
 }
 
@@ -17,7 +17,7 @@ export function useCreateSchedule(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateScheduleInput) =>
-      apiFetch<Schedule>('/api/projects/' + encodeURIComponent(projectId) + '/schedules', {
+      apiFetch<Schedule>(`/api/projects/${encodeURIComponent(projectId)}/schedules`, {
         method: 'POST',
         ...jsonBody(input),
       }),
@@ -30,7 +30,7 @@ export function useUpdateSchedule() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; projectId: string; patch: UpdateScheduleInput }) =>
-      apiFetch<Schedule>('/api/schedules/' + encodeURIComponent(id), { method: 'PATCH', ...jsonBody(patch) }),
+      apiFetch<Schedule>(`/api/schedules/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody(patch) }),
     onSettled: (_data, _err, vars) => invalidateSchedules(qc, vars.projectId),
   });
 }
@@ -40,7 +40,7 @@ export function useDeleteSchedule() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id }: { id: string; projectId: string }) =>
-      apiFetch<void>('/api/schedules/' + encodeURIComponent(id), { method: 'DELETE' }),
+      apiFetch<void>(`/api/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => invalidateSchedules(qc, vars.projectId),
   });
 }
@@ -50,7 +50,7 @@ export function useRunSchedule() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id }: { id: string; projectId: string }) =>
-      apiFetch<ScheduleRunResult>('/api/schedules/' + encodeURIComponent(id) + '/run', { method: 'POST' }),
+      apiFetch<ScheduleRunResult>(`/api/schedules/${encodeURIComponent(id)}/run`, { method: 'POST' }),
     onSuccess: (result, vars) => invalidateTask(qc, vars.projectId, result.taskId),
     onSettled: (_data, _err, vars) => invalidateSchedules(qc, vars.projectId),
   });

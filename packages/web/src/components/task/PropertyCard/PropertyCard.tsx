@@ -36,7 +36,7 @@ import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
-import { liveFields, valueOf } from '@/lib/fields/fields';
+import { fieldValueOf, liveFields } from '@/lib/fields/fields';
 import { dueLabel, dueState, localToday, shortDate } from '@/lib/tasks/dueDate';
 import { formatUsd } from '@/lib/tasks/effort';
 import { labelOptions } from '@/lib/tasks/labels';
@@ -442,7 +442,7 @@ export function PropertyCard({
           <FieldValueEditor
             id={`task-field-${f.id}`}
             field={f}
-            value={valueOf(task.fields, f)}
+            value={fieldValueOf(task.fields, f)}
             disabled={pending || !onFieldChange}
             onChange={(v) => onFieldChange?.(f.id, v)}
           />
