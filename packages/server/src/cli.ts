@@ -400,7 +400,10 @@ program
 program
   .command('backup')
   .description('Write a consistent snapshot of the database (safe while the server runs); reads the database directly')
-  .option('-o, --out <file>', 'backup file (default <db dir>/backups/awm-YYYYMMDD-HHmmss.db, or env AWM_BACKUP_DIR)')
+  .option(
+    '-o, --out <file>',
+    'backup file; a name ending in .gz is gzip-compressed (default <db dir>/backups/awm-YYYYMMDD-HHmmss.db.gz, or env AWM_BACKUP_DIR; .db with AWM_BACKUP_COMPRESS=off)',
+  )
   .option('--db <path>', 'SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)')
   .option('--force', 'overwrite an existing --out file')
   .action(async (opts: { out?: string; db?: string; force?: boolean }) => {
@@ -417,7 +420,7 @@ program
   .description(
     'Replace the database with a backup (full replace; stop the server first). Writes a safety copy of the current database',
   )
-  .argument('<file>', 'backup file written by awm backup')
+  .argument('<file>', 'backup file written by awm backup (.db or .db.gz)')
   .option('--db <path>', 'SQLite database file to replace (env AWM_DB_PATH, default ~/.awm/awm.db)')
   .option('-p, --port <n>', 'port of awm serve to check for a running server (env AWM_PORT, default 4000)', parsePort)
   .option('-y, --yes', 'do not ask for confirmation (required when stdin is not a terminal)')
