@@ -14,7 +14,7 @@ Connect this session to the AWM task board, show what is open, and start working
    - `project`: the repository name: the folder name of the main checkout (also inside a git worktree such as `<repo>/.claude/worktrees/<name>`, use `<repo>`'s name); the `project "..."` of the session-start context when it names one; when the repository has .claude/awm.json with a "project" value, use that name
    - `rootPath`: the main checkout's absolute path
    - `repoUrl`: the output of `git remote get-url origin` (omit when the repository has none)
-   - `protocolVersion`: `42` (the AWM protocol version these instructions implement)
+   - `protocolVersion`: `44` (the AWM protocol version these instructions implement)
 
    Keep the returned `agentId` and `projectId` (they match the plugin's when you used its name and project). If the result has `protocolNotice`, tell the user in one line, then continue.
 
@@ -31,7 +31,7 @@ Connect this session to the AWM task board, show what is open, and start working
    - **New work:** hand off to the `awm-plan` skill (`/awm:awm-plan`) with the user's description.
    - **Waiting task** (`isReady: false`, from `list_tasks`): do not start it. Call `get_task` and show its `blockedByTasks` (title, status, `#id`), then ask the user whether to pick another task or work on one of the blockers first. `claim_task` rejects it until every `blockedBy` task is `done`.
    - **Task with questions** (`openQuestions` > 0, or answered questions in `get_task`): after claiming, read `questions` from `get_task`; act on the answered ones and continue; show the still-open ones to the user (they can answer in the AWM UI or tell you directly; then `cancel_question` the open one).
-   - **Blocked task** (from `list_tasks`; blocked tasks are not claimable): read its notes with `get_task`, tell the user what blocked it, and ask whether the blocker is resolved. If so, set it to `todo` with `update_task` `status`, then `claim_task` it.
+   - **Blocked task** (from `list_tasks`; blocked tasks are not claimable): read its notes with `get_task` `view: "full"`, tell the user what blocked it, and ask whether the blocker is resolved. If so, set it to `todo` with `update_task` `status`, then `claim_task` it.
 
 ## While working
 

@@ -95,7 +95,7 @@ describe('related hits on claim_task / create_task / create_tasks', () => {
     expect(created.related!.some((h) => h.taskId === created.id)).toBe(false);
     expect(JSON.stringify(created.related)).not.toContain('Zorbulant elsewhere');
 
-    const claimed = await call<WithRelated>('claim_task', { taskId: created.id, agentId: a.agentId });
+    const claimed = await call<WithRelated>('claim_task', { view: 'full', taskId: created.id, agentId: a.agentId });
     expect(claimed.related!.map((h) => h.kind)).toEqual(expect.arrayContaining(['handoff', 'decision']));
     expect(claimed.related!.some((h) => h.taskId === created.id)).toBe(false);
   });
@@ -129,6 +129,35 @@ describe('related hits on claim_task / create_task / create_tasks', () => {
       expect(t.related?.some((h) => h.taskId === done.id)).toBe(true);
       expect(t.related!.some((h) => h.taskId && batch.has(h.taskId))).toBe(false);
     }
+  });
+
+  it('claim_task: brief by default (no related, but dependencyHandoffs and wipWarning); view full adds related', async () => {
+    vi.spyOn(services.embeddings, 'embedQuery').mockResolvedValue(null);
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'rl9', project: 'related-i' });
+    services.projects.update(a.projectId, { wipLimit: 1 });
+    const dep = await doneTask(a.agentId, a.projectId, 'Quibblewomp base', 'Built the quibblewomp base');
+    const mk = (title: string) =>
+      call<TaskDetail>('create_task', { projectId: a.projectId, agentId: a.agentId, title, blockedBy: [dep.id] });
+    const first = await mk('Quibblewomp base follow-up');
+    const second = await mk('Quibblewomp base second');
+    type Claimed = WithRelated & { dependencyHandoffs?: Array<{ taskId: string }>; wipWarning?: string };
+
+    const brief = await call<Claimed>('claim_task', { taskId: first.id, agentId: a.agentId });
+    expect(brief).toMatchObject({ id: first.id, status: 'in_progress' });
+    expect(brief).not.toHaveProperty('related');
+    expect(brief).not.toHaveProperty('activity');
+    expect(brief.dependencyHandoffs?.map((h) => h.taskId)).toEqual([dep.id]);
+
+    const full = await call<Claimed>('claim_task', { taskId: second.id, agentId: a.agentId, view: 'full' });
+    expect(full.related?.some((h) => h.kind === 'handoff' && h.taskId === dep.id)).toBe(true);
+    expect(full).toHaveProperty('activity');
+    expect(full.dependencyHandoffs?.map((h) => h.taskId)).toEqual([dep.id]);
+    expect(full.wipWarning).toContain('WIP limit exceeded');
+
+    const third = await mk('Quibblewomp base third');
+    const briefWip = await call<Claimed>('claim_task', { taskId: third.id, agentId: a.agentId });
+    expect(briefWip).not.toHaveProperty('related');
+    expect(briefWip.wipWarning).toContain('WIP limit exceeded');
   });
 
   it('has no related key when nothing matches', async () => {
