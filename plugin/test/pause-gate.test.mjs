@@ -127,7 +127,7 @@ describe('control helpers', () => {
     expect(cachedControl(state, 'a2', now)).toBeUndefined();
     expect(controlLine(PAUSED)).toMatch(/^AWM: PAUSED by Karol \(wrong branch\)\./);
     expect(controlLine({ ...PAUSED, stopRequested: true, stopReason: 'enough' })).toMatch(
-      /^AWM: STOP requested \(enough\)/,
+      /^AWM: finish and hand back requested \(enough\)/,
     );
     expect(controlDenyReason(PAUSED)).toContain('you were paused by Karol (wrong branch)');
     expect(isAwmTool('mcp__plugin_awm_awm__release_task')).toBe(true);
@@ -168,7 +168,9 @@ describe('pause-gate', () => {
     writeState('pg', { agentId: 'a1' });
     routes['GET /api/agents/a1'] = () => [200, agent({ stopRequestedAt: T, stopReason: 'enough' })];
     const res = await runHook('pause-gate.mjs', pre('Write'));
-    expect(res.json.hookSpecificOutput.permissionDecisionReason).toContain('asked you to stop (enough)');
+    expect(res.json.hookSpecificOutput.permissionDecisionReason).toContain(
+      'asked you to finish and hand back (enough)',
+    );
   });
 
   it('says nothing for a working agent, without an agent, or when the board is down (fail-open)', async () => {
