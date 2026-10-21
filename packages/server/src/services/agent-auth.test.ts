@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { ForbiddenError } from '../errors.js';
 import { EventBus } from '../events.js';
-import { AGENT_AUTH_LOG_WINDOW_MS } from './agent-auth.js';
+import { AGENT_AUTH_LOG_WINDOW_MS, AGENT_AUTH_REMEDY } from './agent-auth.js';
 import {
   agentSecretMatches,
   generateAgentSecret,
@@ -223,9 +223,9 @@ describe('agentAuth.verify / enforce', () => {
       expect(enforce([{ secret: secret!, source: 'header' }])()).toBe(mode === 'off' ? null : 'ok');
       if (mode === 'on') {
         expect(enforce([])).toThrow(ForbiddenError);
-        expect(enforce([])).toThrow(`Forbidden: agent credential required for ${agent.id}`);
+        expect(enforce([])).toThrow(`Forbidden: agent credential required for ${agent.id}: ${AGENT_AUTH_REMEDY}`);
         expect(enforce([{ secret: 'x', source: 'header' }])).toThrow(
-          `Forbidden: invalid agent credential for ${agent.id}`,
+          `Forbidden: invalid agent credential for ${agent.id}: ${AGENT_AUTH_REMEDY}`,
         );
       } else {
         expect(enforce([])()).toBe(mode === 'off' ? null : 'missing');

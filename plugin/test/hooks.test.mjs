@@ -5900,7 +5900,7 @@ describe('subagent-lifecycle', () => {
   });
 
   it('light agent awm:inbox-digest: no subtask, no registration, told to use the parent agentId (also without a current task)', async () => {
-    writeState('li1', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0001' });
+    writeState('li1', { agentId: 'a1', agentSecret: 's1', projectId: 'p1', agentName: 'claude-code-li0001' });
     await preTool('li1', 'toolu_i', {
       prompt: 'AWM-Delegate: task=t1\nDigest the inbox',
       description: 'd',
@@ -5911,7 +5911,7 @@ describe('subagent-lifecycle', () => {
     expect(res.json.hookSpecificOutput.hookEventName).toBe('SubagentStart');
     const ctx = res.json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain(
-      'as your parent agent "claude-code-li0001": pass its agentId a1 (projectId p1) to every AWM call',
+      'as your parent agent "claude-code-li0001": pass its agentId a1.s1 (projectId p1) to every AWM call',
     );
     expect(ctx).not.toContain('subtask #');
     expect(existsSync(join(awmHome, 'sessions', 'li1.subagents', `${SUB}.json`))).toBe(false);
@@ -5920,17 +5920,18 @@ describe('subagent-lifecycle', () => {
     expect(requests).toHaveLength(0);
 
     // The bare name (no plugin prefix) matches as well.
-    writeState('li2', parentState);
+    writeState('li2', { ...parentState, agentSecret: 's1' });
     const bare = await start('li2', SUB, 'Inbox-Digest');
     expect(requests).toHaveLength(0);
-    expect(bare.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a1');
+    expect(bare.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a1.s1');
   });
 
   it("light agent spawned by a mapped subagent (meta parentAgentId): told to use that subagent's agentId, not the session's", async () => {
-    writeState('li3', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0003' });
+    writeState('li3', { agentId: 'a1', agentSecret: 's1', projectId: 'p1', agentName: 'claude-code-li0003' });
     // The spawning subagent (an orchestrator on its own delegated task) has its own AWM agent.
     writeSubagent('li3', 'aparent01', {
       agentId: 'a2',
+      agentSecret: 's2',
       agentName: 'claude-code-li0003/sub-aparent0',
       taskId: 't2',
       subtaskId: null,
@@ -5952,12 +5953,12 @@ describe('subagent-lifecycle', () => {
     });
     expect(requests).toHaveLength(0);
     expect(res.json.hookSpecificOutput.additionalContext).toContain(
-      'as your parent agent "claude-code-li0003/sub-aparent0": pass its agentId a2 (projectId p1) to every AWM call',
+      'as your parent agent "claude-code-li0003/sub-aparent0": pass its agentId a2.s2 (projectId p1) to every AWM call',
     );
     expect(existsSync(join(awmHome, 'sessions', 'li3.subagents', 'adigest01.json'))).toBe(false);
 
     // An unmapped parent (or a top-level spawn without parentAgentId): the session's agent, as before.
-    writeState('li4', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0004' });
+    writeState('li4', { agentId: 'a1', agentSecret: 's1', projectId: 'p1', agentName: 'claude-code-li0004' });
     const t4 = writeSubagentMeta('li4', 'adigest02', {
       agentType: 'awm:inbox-digest',
       toolUseId: 'toolu_m',
@@ -5972,13 +5973,14 @@ describe('subagent-lifecycle', () => {
       transcript_path: t4,
     });
     expect(res4.json.hookSpecificOutput.additionalContext).toContain(
-      'as your parent agent "claude-code-li0004": pass its agentId a1',
+      'as your parent agent "claude-code-li0004": pass its agentId a1.s1',
     );
 
     // No meta yet (Claude Code writes it after SubagentStart): the caller's agent_id recorded with the Agent call.
     writeState('li5', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0005' });
     writeSubagent('li5', 'aparent05', {
       agentId: 'a5',
+      agentSecret: 's5',
       agentName: 'claude-code-li0005/sub-aparent0',
       taskId: 't5',
       subtaskId: null,
@@ -5994,16 +5996,16 @@ describe('subagent-lifecycle', () => {
     expect(JSON.parse(readFileSync(pendingPath('li5', 'toolu_c'), 'utf8')).callerAgentId).toBe('aparent05');
     const res5 = await start('li5', 'adigest05', 'awm:inbox-digest');
     expect(requests).toHaveLength(0);
-    expect(res5.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a5 (projectId p1)');
+    expect(res5.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a5.s5 (projectId p1)');
   });
 
   it('light agent awm:board-review: no subtask, no registration, told to act as the parent agent', async () => {
-    writeState('lb1', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-lb0001' });
+    writeState('lb1', { agentId: 'a1', agentSecret: 's1', projectId: 'p1', agentName: 'claude-code-lb0001' });
     const res = await start('lb1', SUB, 'awm:board-review');
     expect(requests).toHaveLength(0);
     const ctx = res.json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain(
-      'as your parent agent "claude-code-lb0001": pass its agentId a1 (projectId p1) to every AWM call unless your prompt names another agentId',
+      'as your parent agent "claude-code-lb0001": pass its agentId a1.s1 (projectId p1) to every AWM call unless your prompt names another agentId',
     );
     expect(ctx).not.toContain('inbox');
     expect(existsSync(join(awmHome, 'sessions', 'lb1.subagents', `${SUB}.json`))).toBe(false);
@@ -6193,24 +6195,28 @@ describe('subagent-lifecycle', () => {
     expect(res2.stdout).toBe('');
   });
 
-  it('server unreachable at start -> no output, no saved mapping', async () => {
+  it('server unreachable at start -> only the no-identity context, no saved mapping', async () => {
     writeState('sa5', parentState);
     const res = await start('sa5', SUB, 'Explore', { url: 'http://127.0.0.1:1' });
     expect(res.code).toBe(0);
-    expect(res.stdout).toBe('');
+    expect(res.json.hookSpecificOutput.additionalContext).toBe(
+      'You have no AWM identity in this run: do not call AWM tools (they will fail with 403); report progress and results to your parent in your final message.',
+    );
     expect(existsSync(join(awmHome, 'sessions', 'sa5.subagents', `${SUB}.json`))).toBe(false);
   });
 
-  it('subtask creation refused (404/409) -> no output, no register, no saved mapping', async () => {
+  it('subtask creation refused (404/409) -> only the no-identity context, no register, no saved mapping', async () => {
     writeState('sa5b', parentState);
     routes['POST /api/tasks/t1/subtasks'] = () => [409, { error: 'Task is not ready' }];
     const res = await start('sa5b', SUB, 'Explore');
-    expect(res.stdout).toBe('');
+    expect(res.json.hookSpecificOutput.additionalContext).toContain(
+      'You have no AWM identity in this run: do not call AWM tools',
+    );
     expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/subtasks']);
     expect(existsSync(join(awmHome, 'sessions', 'sa5b.subagents', `${SUB}.json`))).toBe(false);
   });
 
-  it('register fails -> keeps the subtask (agentId null), PATCH as the parent, context without the registration sentence', async () => {
+  it('register fails -> keeps the subtask (agentId null), PATCH as the parent, context is only the no-identity sentence', async () => {
     writeState('sa6', parentState);
     startRoutes();
     routes['POST /api/agents/register'] = () => [500, { error: 'boom' }];
@@ -6218,8 +6224,9 @@ describe('subagent-lifecycle', () => {
     expect(requests.at(-1)).toMatchObject({ method: 'PATCH', url: '/api/subtasks/st1' });
     expect(requests.at(-1).headers['x-awm-agent-id']).toBe('a1');
     const ctx = res.json.hookSpecificOutput.additionalContext;
-    expect(ctx).not.toContain('You are registered');
-    expect(ctx.startsWith("Your step is subtask #st1 'Subagent (Explore)' of task #t1")).toBe(true);
+    expect(ctx).toBe(
+      'You have no AWM identity in this run: do not call AWM tools (they will fail with 403); report progress and results to your parent in your final message.',
+    );
     const saved = JSON.parse(readFileSync(join(awmHome, 'sessions', 'sa6.subagents', `${SUB}.json`), 'utf8'));
     expect(saved).toMatchObject({ subtaskId: 'st1', taskId: 't1', agentId: null });
   });
