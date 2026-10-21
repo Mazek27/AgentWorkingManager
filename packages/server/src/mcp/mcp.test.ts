@@ -373,6 +373,19 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       text: expect.stringMatching(/^Task is held by agent-a \(last seen /),
     });
 
+    const other = await call<TaskDetail>('create_task', { projectId: a.projectId, title: 'Free one' });
+    const held = (await client.callTool({
+      name: 'claim_task',
+      arguments: { taskId: t.id, agentId: b.agentId },
+    })) as CallToolResult;
+    expect(held.isError).toBe(true);
+    const heldText = (held.content[0] as { text: string }).text;
+    expect(heldText).toMatch(/^Task is held by agent-a \(last seen .*\)\. Ready instead: /);
+    expect(heldText).toContain(`"Free one"`);
+    expect(heldText).not.toContain(`"${t.title}"`);
+    expect(held.structuredContent).toMatchObject({ nextReady: [{ id: other.id, title: 'Free one' }] });
+    expect((held.structuredContent as { nextReady: unknown[] }).nextReady).toHaveLength(1);
+
     const viaUpdate = (await client.callTool({
       name: 'update_task',
       arguments: { taskId: t.id, agentId: b.agentId, assignedAgentId: b.agentId },
@@ -2744,7 +2757,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         title: 'X',
       });
       expect(await errorText('update_task', { taskId: task.id, agentId: reg.agentId, status: 'in_review' })).toMatch(
-        /no review gate/,
+        /no review gate.*set status "done" instead/,
       );
 
       services.projects.update(reg.projectId, { reviewRequired: true });
@@ -4264,5 +4277,74 @@ describe('MCP reservation tools', () => {
       true,
     );
     expect(await fails('list_reservations', { agentId: 'nope' })).toBe(true);
+  });
+});
+
+describe('MCP argument conveniences', () => {
+  const failMsg = async (name: string, args: Record<string, unknown>) => {
+    let text: string;
+    try {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError).toBe(true);
+      text = (res.content[0] as { text: string }).text;
+    } catch (err) {
+      text = (err as Error).message;
+    }
+    return text;
+  };
+
+  it('update_task unassigns with assignedAgentId "null", "" or unassign: true', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+      name: 'conv-unassign',
+      project: 'conv-p',
+    });
+    for (const patch of [{ assignedAgentId: 'null' }, { assignedAgentId: '' }, { unassign: true }]) {
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'U' });
+      const claimed = await call<TaskDetail>('claim_task', { taskId: t.id, agentId });
+      expect(claimed.assignedAgentId).toBe(agentId);
+      const after = await call<TaskDetail>('update_task', { taskId: t.id, agentId, ...patch });
+      expect(after.assignedAgentId).toBeNull();
+    }
+  });
+
+  it('list_tasks and add_note work without projectId when agentId is given', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+      name: 'conv-default',
+      project: 'conv-d',
+    });
+    const t = await call<TaskDetail>('create_task', { agentId, title: 'Defaulted' });
+    expect(t.projectId).toBe(projectId);
+    const list = await call<{ tasks: { id: string }[] }>('list_tasks', { agentId });
+    expect(list.tasks.map((x) => x.id)).toContain(t.id);
+    await call('add_note', { taskId: t.id, text: 'hello', agentId });
+    await call('get_project_notes', { agentId });
+    expect(await failMsg('list_tasks', {})).toMatch(/Pass projectId or agentId/);
+  });
+
+  it('accepts note for text and subtasks for titles', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+      name: 'conv-alias',
+      project: 'conv-a',
+    });
+    const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Alias' });
+    const withNote = await call<TaskDetail>('add_note', { taskId: t.id, note: 'via alias', agentId });
+    expect(JSON.stringify(withNote)).toContain('via alias');
+    const added = await call<{ subtasks: { title: string }[] }>('add_subtasks', {
+      taskId: t.id,
+      subtasks: ['Step A'],
+      agentId,
+    });
+    expect(added.subtasks.map((s) => s.title)).toEqual(['Step A']);
+  });
+
+  it('a missing required argument names the field and gives an example', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+      name: 'conv-missing',
+      project: 'conv-m',
+    });
+    const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Missing' });
+    const msg = await failMsg('add_note', { taskId: t.id, agentId });
+    expect(msg).toContain('add_note: missing required argument "text". Example: {"taskId":"AWM-12","text":');
+    expect(await failMsg('claim_task', { agentId })).toContain('missing required argument "taskId"');
   });
 });

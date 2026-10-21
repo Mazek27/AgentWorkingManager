@@ -238,7 +238,7 @@ const WIP_TITLE_MAX = 60;
 
 /** 409 for `in_review` in a project without the review gate (CONTRACT "Review gate"). */
 export const REVIEW_GATE_OFF_MESSAGE =
-  'This project has no review gate: in_review is not available; set the task to done (the gate is turned on in the project Settings)';
+  'This project has no review gate: in_review is not available; set status "done" instead (the gate is turned on in the project Settings)';
 /** 409 / isError for an agent setting `done` while the project requires review. */
 export const REVIEW_REQUIRED_MESSAGE =
   'This project requires review: finish with status "in_review" (+ summary, dodConfirmed); a human approves it (done) or sends it back';
