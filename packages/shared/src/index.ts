@@ -16,7 +16,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 41 as const;
+export const AWM_PROTOCOL_VERSION = 42 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -2344,6 +2344,14 @@ export type AgentRef = z.infer<typeof AgentRefSchema>;
 export const InboxSummarySchema = z.object({
   unread: z.number().int(),
   latest: MessageSchema.nullable(),
+  /** Unread messages that need the agent: addressed to it or sent by a human (`read_messages` kind "direct"). */
+  unreadDirect: z.number().int(),
+  /** Unread messages sent by a human (fromAgentId null), broadcast or not. */
+  unreadHuman: z.number().int(),
+  /** Newest unread "direct" message, or null. */
+  latestDirect: MessageSchema.nullable(),
+  /** Newest unread agent broadcast (from an agent, to nobody), or null. */
+  latestBroadcast: MessageSchema.nullable(),
 });
 export type InboxSummary = z.infer<typeof InboxSummarySchema>;
 
@@ -5132,6 +5140,13 @@ export type PostMessageInput = z.infer<typeof PostMessageInput>;
 export const READ_MESSAGES_MARK_READ_MODES = ['page', 'all'] as const;
 export type ReadMessagesMarkRead = (typeof READ_MESSAGES_MARK_READ_MODES)[number];
 
+/**
+ * `read_messages` `kind` filter: `direct` = addressed to the agent or sent by a human; `broadcast` = agent
+ * broadcasts (informational); `all` (default) = both.
+ */
+export const READ_MESSAGES_KINDS = ['direct', 'broadcast', 'all'] as const;
+export type ReadMessagesKind = (typeof READ_MESSAGES_KINDS)[number];
+
 /** Max length of the opaque `read_messages` `cursor`. */
 export const READ_MESSAGES_CURSOR_MAX = 200;
 
@@ -5147,6 +5162,7 @@ export const ReadMessagesInput = z.object({
   limit: z.number().int().min(1).max(READ_MESSAGES_MAX_LIMIT).optional(),
   cursor: z.string().min(1).max(READ_MESSAGES_CURSOR_MAX).optional(),
   markRead: z.enum(READ_MESSAGES_MARK_READ_MODES).optional(),
+  kind: z.enum(READ_MESSAGES_KINDS).optional(),
 });
 export type ReadMessagesInput = z.infer<typeof ReadMessagesInput>;
 
