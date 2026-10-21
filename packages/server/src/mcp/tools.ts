@@ -108,13 +108,17 @@ import { modelWarning, unmodelled } from '../services/model-warning.js';
 import { runAsUser } from '../services/request-user.js';
 import { RECALL_CONTEXT_CHARS, relatedFor, toRecallHits } from './related.js';
 import {
+  briefTask,
+  criterionAck,
   lean,
   leanCriterion,
+  linksAck,
   listItem,
   MCP_LIST_DESCRIPTION_CHARS,
   MCP_TASK_ACTIVITY_LIMIT,
   MCP_TASK_NOTE_ENTRIES_LIMIT,
   MCP_TASK_QUESTIONS_LIMIT,
+  noteAck,
   taskResult,
   trim,
 } from './results.js';
@@ -693,7 +697,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update task',
       description:
-        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" (or "in_review" when the project requires review) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. May return dodWarning, criteriaWarning, childrenWarning.',
+        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" (or "in_review" when the project requires review) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task} (brief view), plus dodWarning, criteriaWarning, childrenWarning when they apply.',
       inputSchema: {
         taskId: Id,
         ...agentIdField,
@@ -744,7 +748,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const cWarning = finishing && isDodStatus(detail.status) ? criteriaWarning(detail.criteria) : undefined;
         const open = isDodStatus(detail.status) && finishing ? childrenWarning(tasks.openChildren(taskId)) : undefined;
         return {
-          ...detail,
+          ok: true,
+          task: briefTask(detail),
           ...(open ? { childrenWarning: open } : {}),
           ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
           ...(warning ? { dodWarning: warning } : {}),
@@ -949,7 +954,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Add links',
       description:
-        'Appends (de-duplicated) files you changed and commit SHAs to a task, or to a subtask with subtaskId; prs link to the task only.',
+        'Appends (de-duplicated) files you changed and commit SHAs to a task, or to a subtask with subtaskId; prs link to the task only. Returns {ok, added, total} counts.',
       inputSchema: {
         taskId: Id,
         subtaskId: AddLinksInput.shape.subtaskId.describe('Link to this subtask instead of the task.'),
@@ -963,7 +968,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId), { commitMetaSource: 'manual' })),
+      run(() =>
+        linksAck(tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId), { commitMetaSource: 'manual' })),
+      ),
   );
 
   register(
@@ -1010,7 +1017,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update acceptance criterion',
       description:
-        'Ticks (done: true) or unticks an acceptance criterion, edits its text or moves it. Tick only what you verified.',
+        'Ticks (done: true) or unticks an acceptance criterion, edits its text or moves it. Tick only what you verified. Returns {ok, criterion, criteriaOpen}.',
       inputSchema: {
         criterionId: Id,
         text: CriterionText.optional(),
@@ -1022,8 +1029,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     ({ criterionId, agentId, position, ...rest }) =>
       run(() => {
         const actor = actorOf(agentId);
-        if (position === undefined)
-          return { ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor)) };
+        const ack = (c: Criterion) => criterionAck(c, criteria.listOf(c.taskId).filter((x) => !x.done).length);
+        if (position === undefined) return ack(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor));
         // Position alone must not trip the text / done refine; parse those only when given.
         let current: Criterion | undefined;
         if (rest.text !== undefined || rest.done !== undefined)
@@ -1032,7 +1039,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           .listOf((current ?? criteria.get(criterionId)).taskId)
           .filter((c) => c.id !== criterionId);
         const moved = criteria.move(criterionId, { beforeId: siblings[position - 1]?.id ?? null }, actor);
-        return { ...leanCriterion(moved) };
+        return ack(moved);
       }),
   );
 
@@ -1055,7 +1062,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Add note',
       description:
-        'Adds one short note entry to a task (or a subtask with subtaskId): blockers, decisions, progress. Long Markdown goes into attach_document.',
+        'Adds one short note entry to a task (or a subtask with subtaskId): blockers, decisions, progress. Long Markdown goes into attach_document. Returns {ok, noteEntryId}.',
       inputSchema: {
         taskId: Id,
         ...AddNoteInput.shape,
@@ -1064,7 +1071,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => trimTask(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+      run(() => noteAck(tasks.addNoteEntry(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
   );
 
   register(
