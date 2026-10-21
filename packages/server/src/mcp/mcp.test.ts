@@ -87,8 +87,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
   it('exposes the server instructions and 46 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
     expect(client.getInstructions()).toContain('register_agent');
-    expect(client.getInstructions()?.length).toBeLessThanOrEqual(6000);
-    expect(client.getInstructions()).toContain('attach it to the task as a document (attach_document');
+    expect(client.getInstructions()?.length).toBeLessThanOrEqual(3600);
+    expect(MCP_GUIDE).toContain('attach it to the task as a document (attach_document');
     expect(client.getInstructions()).toContain('agent name unique to this session');
     expect(client.getInstructions()).toContain('ask_human');
     expect(client.getInstructions()).toContain('read_messages');
@@ -97,7 +97,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(client.getInstructions()).toContain('recentHandoffs');
     expect(client.getInstructions()).toContain('After each commit, call add_links');
     expect(client.getInstructions()).toContain('Read projectNotes');
-    expect(client.getInstructions()).toContain('set_project_notes mode "append"');
+    expect(MCP_GUIDE).toContain('set_project_notes mode "append"');
     expect(client.getInstructions()).toContain('Read projectNotes and decisions');
     expect(client.getInstructions()).toContain('propose_decision');
     expect(client.getInstructions()).toContain(GUIDE_URI);
@@ -217,7 +217,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
   });
 
   it('asks for Markdown in every free-text field the UI renders (protocol 13)', async () => {
-    expect(client.getInstructions()).toContain('are Markdown (GFM)');
+    expect(MCP_GUIDE).toContain('are Markdown (GFM)');
     const { tools } = await client.listTools();
     type Schema = { description?: string; properties?: Record<string, Schema>; items?: Schema };
     const prop = (tool: string, ...path: string[]) => {
@@ -847,8 +847,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   it('instructions cover priority order, priority and labels on create, and wipWarning (since protocol 22)', () => {
     const text = client.getInstructions() ?? '';
-    expect(text).toContain('take the highest-priority ready one');
-    expect(text).toContain('claim_task may return wipWarning');
+    expect(text).toContain('claim_task the highest-priority task from claimableTasks');
+    expect(text).toContain('WIP limit');
     // the long form lives in the awm://guide resource
     expect(MCP_GUIDE).toContain('claimableTasks lists your own tasks first, then the others by priority');
     expect(MCP_GUIDE).toContain('take the highest-priority ready task');
@@ -3818,7 +3818,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     it('restore_task restores a deleted task and, with subtaskId, a deleted subtask', async () => {
       const { agentId, task } = await setup('sd-restore');
       expect(MCP_GUIDE).toContain('restore_task brings one back');
-      expect(client.getInstructions()).toContain('"not found (deleted)": stop working on it');
+      expect(MCP_GUIDE).toContain('report "not found (deleted)"');
+      expect(client.getInstructions()).toContain('deleted tasks');
       services.tasks.delete(task.id);
       const restored = await call<TaskDetail & { definitionOfDone: unknown[] }>('restore_task', {
         taskId: task.id,
@@ -4001,8 +4002,9 @@ describe('MCP resources', () => {
     const caps = client.getServerCapabilities();
     expect(caps?.resources).toBeDefined();
     expect(caps?.resources?.subscribe).toBeFalsy();
-    expect(client.getInstructions()).toContain('awm://task/{taskId}');
-    expect(client.getInstructions()).toContain('awm://project/{projectId}/tasks');
+    expect(MCP_GUIDE).toContain('awm://task/{taskId}');
+    expect(MCP_GUIDE).toContain('awm://project/{projectId}/tasks');
+    expect(client.getInstructions()).toContain('read-only resources');
     expect(client.getInstructions()).toContain('awm://guide');
   });
 
