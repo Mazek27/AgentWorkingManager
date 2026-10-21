@@ -1,5 +1,5 @@
 {
-  "description": "AWM task board: agent self-registration + session context, pause / stop gate, per-prompt agent/task line, state capture, TodoWrite -> subtasks sync, git commit reminder + commit auto-link, a subtask + agentId per subagent, stale-task / handoff reminder, test results as DoD evidence, pre-compaction snapshot",
+  "description": "AWM task board: agent self-registration + session context, pause / stop gate, per-prompt agent/task line, first-edit no-task reminder, state capture, TodoWrite -> subtasks sync, git commit reminder + commit auto-link, a subtask + agentId per subagent, stale-task / handoff reminder, test results as DoD evidence, pre-compaction snapshot",
   "modules": ["./monitor/register.tsx"],
   "hooks": {
     "SessionStart": [
@@ -47,6 +47,16 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.mjs\"",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pretool-reminder.mjs\"",
+            "timeout": 5
           }
         ]
       },
