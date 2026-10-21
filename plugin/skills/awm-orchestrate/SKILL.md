@@ -49,7 +49,7 @@ Arguments: `[<milestone>] [--parent <epicId>] [--tasks <id,id,...>] [--max <n>] 
 
 5. **Loop until every ticket is finished.**
    - Keep a status check every 10 minutes (a Monitor or a short `status` run while you wait): it keeps your heartbeat and shows stale orchestrators early.
-   - When an orchestrator finishes, read its ticket on the board, not only its final message: `get_task` (`status`, `summary`, `prs`, `commits`). Not `done`: read its notes, then relaunch it with a sharper brief, take it over, or ask the user.
+   - When an orchestrator finishes, read its ticket on the board, not only its final message: `get_task` with `view: "full"` (`status`, `summary`, `prs`, `commits`). Not `done`: read its notes, then relaunch it with a sharper brief, take it over, or ask the user.
    - Worktree cleanup: once an orchestrator's ticket is `done` and merged, remove its worktree (path from the Agent result or its report) from this main session: `git worktree remove <path>`. Orchestrators cannot remove the worktree they stand in and may not run git on other worktrees.
    - `read_messages`: merges, deploys, renumbered migrations and blockers from the orchestrators.
    - Refill: run `next` again and launch the newly ready tickets (dependents unblock when their `blockedBy` tickets are done) up to the cap.
