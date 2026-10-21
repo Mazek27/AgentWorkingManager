@@ -108,6 +108,10 @@ describe('awm init --hooks', () => {
         matcher: 'Bash|PowerShell',
         hooks: [{ type: 'command', command: scriptCommand('push-gate.mjs'), timeout: 10 }],
       },
+      {
+        matcher: 'Edit|Write|MultiEdit|NotebookEdit',
+        hooks: [{ type: 'command', command: scriptCommand('pretool-reminder.mjs'), timeout: 5 }],
+      },
     ]);
     expect(commands(s).PostToolUse).toEqual([
       scriptCommand('capture-state.mjs'),
@@ -128,7 +132,7 @@ describe('awm init --hooks', () => {
 
     await runInit({ targetDir: dir, hooks: ['stop', 'pretool', 'stop'], pluginDir: plugin });
     s = await readSettings();
-    expect(Object.values(commands(s)).flat()).toHaveLength(8);
+    expect(Object.values(commands(s)).flat()).toHaveLength(9);
 
     const result = await runInit({ targetDir: dir, hooks: ['all'], pluginDir: plugin });
     s = await readSettings();
@@ -138,7 +142,8 @@ describe('awm init --hooks', () => {
     expect(result.hookScripts.sort()).toEqual([...new Set(template.map((t) => t.script))].sort());
     for (const t of template) {
       const group = s.hooks[t.event].find(
-        (g: { hooks: Array<{ command: string }> }) => g.hooks[0]!.command === scriptCommand(t.script),
+        (g: { matcher?: string; hooks: Array<{ command: string }> }) =>
+          g.hooks[0]!.command === scriptCommand(t.script) && g.matcher === t.matcher,
       );
       expect(group, t.script).toBeDefined();
       expect(group.matcher).toBe(t.matcher);
@@ -162,6 +167,7 @@ describe('awm init --hooks', () => {
     expect(commands(s).PreToolUse).toEqual([
       scriptCommand('pretool-reminder.mjs', moved),
       scriptCommand('push-gate.mjs', moved),
+      scriptCommand('pretool-reminder.mjs', moved),
     ]);
     expect(commands(s).PostToolUse).toEqual([
       scriptCommand('capture-state.mjs', moved),
