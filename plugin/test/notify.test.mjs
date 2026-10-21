@@ -364,7 +364,7 @@ describe('awm-ask skill', () => {
     expect(text).toContain('1..240');
     expect(text).toContain('ask_human');
     expect(text).toContain('wait_for_answer');
-    expect(text).toContain('timeoutSec: 120');
+    expect(text).toContain('timeoutSec: 50');
     expect(text).toContain('cancel_question');
     expect(text).toContain('get_task');
     expect(text).toContain('awm-doc.mjs');

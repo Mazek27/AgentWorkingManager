@@ -2247,9 +2247,14 @@ export type QuestionStatus = z.infer<typeof QuestionStatusSchema>;
 
 /** Max `open` questions per task; asking more is a conflict. */
 export const MAX_OPEN_QUESTIONS_PER_TASK = 5;
-/** Upper bound (and default) of `wait_for_answer`'s `timeoutSec`. */
-export const WAIT_FOR_ANSWER_MAX_SEC = 120;
-export const WAIT_FOR_ANSWER_DEFAULT_SEC = 60;
+/**
+ * Longest an MCP long-poll (`wait_for_answer`, `acquire_lease` with wait) may block: the MCP client
+ * aborts a tool call after ~60 s, so the server clamps to this and the caller repeats the call.
+ */
+export const MCP_LONG_POLL_MAX_SEC = 50;
+/** Upper bound and default of `wait_for_answer`'s `timeoutSec` (larger input is clamped, not rejected). */
+export const WAIT_FOR_ANSWER_MAX_SEC = MCP_LONG_POLL_MAX_SEC;
+export const WAIT_FOR_ANSWER_DEFAULT_SEC = 45;
 /** Max choices in `options` and max length of each. */
 export const MAX_QUESTION_OPTIONS = 6;
 export const MAX_QUESTION_OPTION_LENGTH = 80;
@@ -5075,7 +5080,7 @@ export type AnswerQuestionInput = z.infer<typeof AnswerQuestionInput>;
 /** `wait_for_answer`: `timeoutSec` 0 = just check. */
 export const WaitForAnswerInput = z.object({
   questionId: Id,
-  timeoutSec: z.number().int().min(0).max(WAIT_FOR_ANSWER_MAX_SEC).optional(),
+  timeoutSec: z.number().int().min(0).optional(),
 });
 export type WaitForAnswerInput = z.infer<typeof WaitForAnswerInput>;
 
