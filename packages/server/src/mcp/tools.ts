@@ -42,6 +42,8 @@ import {
   ListReservationsInputSchema,
   ListTasksInput,
   MAX_BULK_TASKS,
+  MAX_QUESTION_OPTION_LENGTH,
+  MAX_QUESTION_OPTIONS,
   MAX_RELATION_TARGETS,
   MarkMessagesReadInput,
   MESSAGE_TEXT_MAX,
@@ -77,6 +79,9 @@ import {
   SprintName,
   SprintRef,
   STATUSES,
+  SUMMARY_MAX_FILES,
+  SUMMARY_OVERFLOW_MAX,
+  SUMMARY_TEXT_MAX,
   SyncSubtasksInput,
   splitAgentCredential,
   type TaskDetail,
@@ -87,7 +92,7 @@ import {
   UnlinkTasksInput,
   UpdateCriterionInput,
   UpdateSubtaskInput,
-  UpdateTaskInput,
+  UpdateTaskMcpInput,
   VoteDecisionInput,
   WAIT_FOR_ANSWER_DEFAULT_SEC,
   WAIT_FOR_ANSWER_MAX_SEC,
@@ -95,6 +100,7 @@ import {
 } from '@awm/shared';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, UpstreamError } from '../errors.js';
 import {
@@ -118,7 +124,6 @@ import {
   MCP_LIST_DESCRIPTION_CHARS,
   MCP_TASK_ACTIVITY_LIMIT,
   MCP_TASK_NOTE_ENTRIES_LIMIT,
-  MCP_TASK_QUESTIONS_LIMIT,
   noteAck,
   taskResult,
   trim,
@@ -200,7 +205,7 @@ const RELATED_TEXT = 'May return related: similar earlier items.';
 const ViewField = z
   .enum(['brief', 'full'])
   .optional()
-  .describe('"brief" (default) or "full": full adds activity, notes, files, commits, comments, all noteEntries.');
+  .describe('"full" adds notes, activity, files, commits, comments (default "brief").');
 
 const agentIdField = {
   agentId: Id.optional(),
@@ -213,8 +218,28 @@ const ok = (data: Record<string, unknown>): CallToolResult => ({
 
 const fail = (message: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: message }] });
 
+/** claim_task on a task a live other agent holds: the 409 plus up to 3 tasks the agent could claim instead. */
+class HeldClaimFailure extends Error {
+  constructor(
+    message: string,
+    readonly nextReady: { id: string; key: string | null; title: string }[],
+  ) {
+    super(message);
+  }
+}
+
 /** Turns domain/validation errors into `isError` results; rethrows anything else (JSON-RPC error). */
 const toFailure = (err: unknown): CallToolResult => {
+  if (err instanceof HeldClaimFailure) {
+    const line = err.nextReady.length
+      ? `Ready instead: ${err.nextReady.map((r) => `${r.key ?? r.id} "${r.title}"`).join(', ')}`
+      : 'No other ready task';
+    return {
+      isError: true,
+      content: [{ type: 'text', text: `${err.message}. ${line}` }],
+      structuredContent: { error: err.message, nextReady: err.nextReady },
+    };
+  }
   if (
     err instanceof NotFoundError ||
     err instanceof ConflictError ||
@@ -289,6 +314,27 @@ function guardArgs(services: Services, args: unknown): void {
   }
 }
 
+/** MCP-only argument aliases: tool -> alias -> canonical field. The alias is mapped before the handler runs. */
+const ARG_ALIASES: Record<string, Record<string, string>> = {
+  add_note: { note: 'text' },
+  add_subtasks: { subtasks: 'titles' },
+};
+
+/** One-line example arguments per tool for "missing required argument" errors. */
+const TOOL_EXAMPLES: Record<string, string> = {
+  add_note: '{"taskId":"AWM-12","text":"Blocked on X","agentId":"..."}',
+  add_subtasks: '{"taskId":"AWM-12","titles":["Step one","Step two"],"agentId":"..."}',
+  list_tasks: '{"projectId":"...","agentId":"..."}',
+  update_task: '{"taskId":"AWM-12","status":"in_progress","agentId":"..."}',
+  claim_task: '{"taskId":"AWM-12","agentId":"..."}',
+};
+
+/** The error for a missing required argument: names the field and shows an example call. */
+export function missingArgMessage(tool: string, field: string): string {
+  const example = TOOL_EXAMPLES[tool] ?? `{"${field}":"...","agentId":"..."}`;
+  return `${tool}: missing required argument "${field}". Example: ${example}`;
+}
+
 const projectIdField = { projectId: Id };
 
 /** `agentControl` of an MCP result (CONTRACT "Agent pause and stop"): only for a paused or stopping agent. */
@@ -308,8 +354,8 @@ export function agentControlField(agent: Agent | null): McpAgentControl | undefi
 export function agentControlLine(control: McpAgentControl): string {
   if ('stopRequested' in control) {
     return (
-      `AWM: a human asked you to STOP${control.stopReason ? ` (${control.stopReason})` : ''}. ` +
-      'Record your state (update_subtask / add_note), release_task with a note, start nothing new and end your turn.'
+      `AWM: a human asked you to finish and hand back${control.stopReason ? ` (${control.stopReason})` : ''}. ` +
+      'Record your state (update_subtask / add_note), hand the task back with release_task and a note, start nothing new and close this turn.'
     );
   }
   return (
@@ -415,6 +461,22 @@ const TASK_REF_DESCRIPTION = 'Task id or key (AWM-12).';
 
 export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const server = controlAwareServer(mcpServer, services, opts);
+  // The SDK validates the input before the handler runs: name a missing required argument and give an example.
+  const sdk = mcpServer as unknown as {
+    validateToolInput: (tool: unknown, args: unknown, name: string) => Promise<unknown>;
+  };
+  const validateToolInput = sdk.validateToolInput.bind(mcpServer);
+  sdk.validateToolInput = async (tool, args, name) => {
+    try {
+      return await validateToolInput(tool, args, name);
+    } catch (err) {
+      const missing = err instanceof McpError ? /received undefined at (\S+)$/m.exec(err.message) : null;
+      if (missing?.[1]) {
+        throw new McpError(ErrorCode.InvalidParams, `Input validation error: ${missingArgMessage(name, missing[1])}`);
+      }
+      throw err;
+    }
+  };
   const {
     access,
     agents,
@@ -469,8 +531,29 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
   // Every tool runs as the token's user and passes the generic args check (CONTRACT "Project access"): an id of a
   // project the user cannot see answers the same `isError` "not found" as an unknown one. Unknown ids pass through.
   // biome-ignore lint/suspicious/noExplicitAny: generic wrapper over registerTool handlers of any arity
-  const register = ((name: string, config: { inputSchema?: unknown }, handler: (...a: any[]) => unknown) =>
-    server.registerTool(
+  const register = ((name: string, config: { inputSchema?: unknown }, handler: (...a: any[]) => unknown) => {
+    const aliases = ARG_ALIASES[name] ?? {};
+    // projectId defaults to the agent's project and aliases are accepted: both make the schema field optional here
+    // (MCP only; the shared schemas and REST keep their required fields). The wrapper below fills them in.
+    let defaultsProject = false;
+    const shape = config.inputSchema as Record<string, z.ZodType> | undefined;
+    if (shape && typeof shape === 'object') {
+      const next: Record<string, z.ZodType> = { ...shape };
+      const pid = next.projectId;
+      if (pid && !pid.safeParse(undefined).success) {
+        next.projectId = pid.optional().describe('Default: the project of agentId.');
+        defaultsProject = true;
+      }
+      for (const [alias, canon] of Object.entries(aliases)) {
+        const field = next[canon];
+        if (!field) continue;
+        const text = field.description ? `${field.description} ` : '';
+        next[canon] = field.optional().describe(`${text}(Also accepted as "${alias}".)`);
+        next[alias] = field.optional().describe(`Alias of ${canon}.`);
+      }
+      config = { ...config, inputSchema: next };
+    }
+    return server.registerTool(
       name,
       config as never,
       // biome-ignore lint/suspicious/noExplicitAny: see above
@@ -478,6 +561,21 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         runAsUser(opts.user ?? null, () => {
           if (config.inputSchema) {
             try {
+              let args = a[0];
+              if (args && typeof args === 'object') {
+                args = { ...(args as Record<string, unknown>) };
+                for (const [alias, canon] of Object.entries(aliases)) {
+                  if (args[canon] === undefined && args[alias] !== undefined) args[canon] = args[alias];
+                  delete args[alias];
+                  if (args[canon] === undefined) throw new InvalidInputError(missingArgMessage(name, canon));
+                }
+                if (defaultsProject && args.projectId === undefined) {
+                  const agentId = typeof args.agentId === 'string' ? args.agentId : undefined;
+                  if (!agentId) throw new InvalidInputError('Pass projectId or agentId');
+                  args.projectId = agents.mustGet(agentId).projectId;
+                }
+                a = [args, ...a.slice(1)];
+              }
               guardArgs(services, a[0]);
             } catch (err) {
               return toFailure(err);
@@ -485,7 +583,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           }
           return handler(...a);
         })) as never,
-    )) as unknown as McpServer['registerTool'];
+    );
+  }) as unknown as McpServer['registerTool'];
 
   register(
     'register_agent',
@@ -584,7 +683,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'get_task',
     {
       title: 'Get task',
-      description: `Returns one task: brief by default (fields, subtasks, summary, latest noteEntries, documents, blockedByTasks, blocks, questions, dodCheck, definitionOfDone, parent/children). view "full" adds notes, noteEntries (newest ${MCP_TASK_NOTE_ENTRIES_LIMIT}), files, commits, last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, comments.`,
+      description: `Returns one task (brief by default): subtasks, criteria, summary, newest noteEntries, documents, questions, blockedByTasks, blocks, dodCheck, definitionOfDone, parent/children. view "full" adds notes, ${MCP_TASK_NOTE_ENTRIES_LIMIT} noteEntries, files, commits, ${MCP_TASK_ACTIVITY_LIMIT} activity entries, comments.`,
       inputSchema: { taskId: Id, view: ViewField, ...agentIdField },
     },
     ({ taskId, view, agentId }) =>
@@ -609,7 +708,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       description: `Creates a task assigned to you (with agentId), optionally with a plan (subtasks), blockedBy and a template. Milestone, sprint, labels and fields take names (see register_agent). Returns the task with subtask ids. ${RELATED_TEXT}`,
       inputSchema: {
         ...CreateTaskInput.shape,
-        description: CreateTaskInput.shape.description.describe(MARKDOWN_TEXT),
+        title: CreateTaskInput.shape.title.describe('Max 300 chars.'),
+        description: CreateTaskInput.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
         sprint: CreateTaskInput.shape.sprint.describe('Sprint name or "active".'),
         sprintId: CreateTaskInput.shape.sprintId.describe(UI_ID_TEXT),
         milestone: CreateTaskInput.shape.milestone,
@@ -658,7 +758,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           .array(
             CreateTasksItem.extend({
               key: CreateTasksItem.shape.key.describe('Batch-local name, usable in blockedBy / parentId.'),
-              description: CreateTasksItem.shape.description.describe(MARKDOWN_TEXT),
+              title: CreateTasksItem.shape.title.describe('Max 300 chars.'),
+              description: CreateTasksItem.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
               blockedBy: CreateTasksItem.shape.blockedBy.describe('Batch keys or task ids that must be done first.'),
               subtasks: CreateTasksItem.shape.subtasks.describe(SUBTASKS_TEXT),
               template: CreateTasksItem.shape.template.describe(
@@ -710,45 +811,61 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update task',
       description:
-        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" (or "in_review" when the project requires review) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task} (brief view), plus dodWarning, criteriaWarning, childrenWarning when they apply.',
+        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task (brief)}; may add dodWarning, criteriaWarning, childrenWarning.',
       inputSchema: {
         taskId: Id,
         ...agentIdField,
-        ...UpdateTaskInput.shape,
-        description: UpdateTaskInput.shape.description.describe(MARKDOWN_TEXT),
-        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the notes scratchpad. ${MARKDOWN_TEXT}`),
-        blockedBy: UpdateTaskInput.shape.blockedBy.describe('Replaces the dependencies.'),
-        summary: UpdateTaskInput.shape.summary.describe(
-          `Handoff {changed, files, remaining}; null clears. ${MARKDOWN_TEXT}`,
+        ...UpdateTaskMcpInput.shape,
+        status: UpdateTaskMcpInput.shape.status.describe(
+          'To finish a task use "done" ("in_review" only when register_agent reviewRequired is true).',
         ),
-        files: UpdateTaskInput.shape.files.describe('REPLACES the linked files.'),
-        commits: UpdateTaskInput.shape.commits.describe('REPLACES the linked SHAs.'),
-        prs: UpdateTaskInput.shape.prs.describe('REPLACES the linked PR URLs.'),
-        dodConfirmed: UpdateTaskInput.shape.dodConfirmed.describe(
+        title: UpdateTaskMcpInput.shape.title.describe('Max 300 chars.'),
+        description: UpdateTaskMcpInput.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
+        notes: UpdateTaskMcpInput.shape.notes.describe(
+          `REPLACES the notes scratchpad. Max 20000 chars. ${MARKDOWN_TEXT}`,
+        ),
+        blockedBy: UpdateTaskMcpInput.shape.blockedBy.describe('Replaces the dependencies.'),
+        summary: UpdateTaskMcpInput.shape.summary.describe(
+          `Handoff {changed, files, remaining}; changed / remaining up to ${SUMMARY_OVERFLOW_MAX} chars each (over ${SUMMARY_TEXT_MAX} is cut and the full text goes to a task document), files max ${SUMMARY_MAX_FILES}; null clears. ${MARKDOWN_TEXT}`,
+        ),
+        files: UpdateTaskMcpInput.shape.files.describe('REPLACES the linked files.'),
+        commits: UpdateTaskMcpInput.shape.commits.describe('REPLACES the linked SHAs.'),
+        prs: UpdateTaskMcpInput.shape.prs.describe('REPLACES the linked PR URLs.'),
+        dodConfirmed: UpdateTaskMcpInput.shape.dodConfirmed.describe(
           'Verified Definition-of-Done ids; send with done / in_review.',
         ),
-        archived: UpdateTaskInput.shape.archived.describe('true archives a done task, false restores it.'),
-        milestone: UpdateTaskInput.shape.milestone.describe('Milestone name; null removes it.'),
-        milestoneId: UpdateTaskInput.shape.milestoneId.describe(UI_ID_TEXT),
-        sprint: UpdateTaskInput.shape.sprint.describe('Sprint name or "active"; null = backlog.'),
-        sprintId: UpdateTaskInput.shape.sprintId.describe(UI_ID_TEXT),
-        priority: UpdateTaskInput.shape.priority.describe(PRIORITY_TEXT),
-        labels: UpdateTaskInput.shape.labels.describe(
+        archived: UpdateTaskMcpInput.shape.archived.describe('true archives a done task, false restores it.'),
+        milestone: UpdateTaskMcpInput.shape.milestone.describe('Milestone name; null removes it.'),
+        milestoneId: UpdateTaskMcpInput.shape.milestoneId.describe(UI_ID_TEXT),
+        sprint: UpdateTaskMcpInput.shape.sprint.describe('Sprint name or "active"; null = backlog.'),
+        sprintId: UpdateTaskMcpInput.shape.sprintId.describe(UI_ID_TEXT),
+        priority: UpdateTaskMcpInput.shape.priority.describe(PRIORITY_TEXT),
+        labels: UpdateTaskMcpInput.shape.labels.describe(
           'REPLACES the labels ([] clears). Names only; an unknown name fails.',
         ),
-        labelIds: UpdateTaskInput.shape.labelIds.describe(
+        labelIds: UpdateTaskMcpInput.shape.labelIds.describe(
           `REPLACES the task's labels by id ([] clears). ${UI_ID_TEXT}`,
         ),
-        estimate: UpdateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
-        parentId: UpdateTaskInput.shape.parentId.describe('Parent (epic) task id or key; null = top-level.'),
-        dueDate: UpdateTaskInput.shape.dueDate,
-        fields: UpdateTaskInput.shape.fields.describe(FIELDS_TEXT),
+        estimate: UpdateTaskMcpInput.shape.estimate.describe(ESTIMATE_TEXT),
+        parentId: UpdateTaskMcpInput.shape.parentId.describe('Parent (epic) task id or key; null = top-level.'),
+        dueDate: UpdateTaskMcpInput.shape.dueDate,
+        fields: UpdateTaskMcpInput.shape.fields.describe(FIELDS_TEXT),
+        assignedAgentId: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('null (or unassign: true) removes the assignee; take tasks with claim_task.'),
+        unassign: z.boolean().optional().describe('true removes the assignee (same as assignedAgentId: null).'),
       },
     },
-    ({ taskId, agentId, ...rest }) =>
+    ({ taskId, agentId, unassign, ...rest }) =>
       run(() => {
-        const input = UpdateTaskInput.parse(rest);
-        const detail = trimTask(tasks.update(taskId, input, actorOf(agentId)));
+        // "null" and "" mean null: agents often send the word (CONTRACT "Unassign").
+        const assigned = rest.assignedAgentId;
+        const unassigning = unassign === true || assigned === 'null' || assigned === '';
+        const input = UpdateTaskMcpInput.parse(unassigning ? { ...rest, assignedAgentId: null } : rest);
+        const updated = tasks.updateWithHandoffOverflow(taskId, input, actorOf(agentId));
+        const detail = trimTask(updated.detail);
         // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
         const finishing = input.status !== undefined && isDodStatus(input.status);
         const missing = finishing && input.summary === undefined && detail.summary === null;
@@ -763,6 +880,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         return {
           ok: true,
           task: briefTask(detail),
+          ...(updated.summaryOverflow ? { summaryOverflow: updated.summaryOverflow } : {}),
           ...(open ? { childrenWarning: open } : {}),
           ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
           ...(warning ? { dodWarning: warning } : {}),
@@ -775,7 +893,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'claim_task',
     {
       title: 'Claim task',
-      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task plus dependencyHandoffs and wipWarning; view "full": the whole task and related (similar earlier items).`,
+      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning; view "full" adds related.`,
       inputSchema: {
         taskId: Id,
         view: ViewField,
@@ -785,7 +903,16 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     ({ taskId, view, ...rest }) =>
       runAsync(async () => {
         const { agentId } = ClaimTaskInput.parse(rest);
-        const detail = trimTask(tasks.claim(taskId, agentId));
+        let claimed: TaskDetail;
+        try {
+          claimed = tasks.claim(taskId, agentId);
+        } catch (err) {
+          if (err instanceof ConflictError && err.message.startsWith('Task is held by ')) {
+            throw new HeldClaimFailure(err.message, agents.nextReady(agentId, taskId));
+          }
+          throw err;
+        }
+        const detail = trimTask(claimed);
         // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
         const warning = tasks.wipWarning(agentId);
         if (view !== 'full') {
@@ -819,7 +946,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       inputSchema: {
         taskId: Id,
         agentId: ReleaseTaskInput.shape.agentId,
-        note: ReleaseTaskInput.shape.note.describe(`Where you left off, what remains. ${MARKDOWN_TEXT}`),
+        note: ReleaseTaskInput.shape.note.describe(
+          `Where you left off, what remains. Max 20000 chars. ${MARKDOWN_TEXT}`,
+        ),
       },
     },
     ({ taskId, ...rest }) =>
@@ -960,7 +1089,10 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         subtaskId: Id,
         ...agentIdField,
         ...UpdateSubtaskInput.shape,
-        notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the notes scratchpad. ${MARKDOWN_TEXT}`),
+        title: UpdateSubtaskInput.shape.title.describe('Max 300 chars.'),
+        notes: UpdateSubtaskInput.shape.notes.describe(
+          `REPLACES the notes scratchpad. Max 20000 chars. ${MARKDOWN_TEXT}`,
+        ),
         effort: UpdateSubtaskInput.shape.effort.describe('Measured time; sent by the AWM plugin, leave it out.'),
         estimate: UpdateSubtaskInput.shape.estimate.describe(ESTIMATE_TEXT),
         model: UpdateSubtaskInput.shape.model.describe(MODEL_TEXT),
@@ -975,7 +1107,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Add links',
       description:
-        'Appends (de-duplicated) files you changed and commit SHAs to a task, or to a subtask with subtaskId; prs link to the task only. Returns {ok, added, total} counts.',
+        'Appends (de-duplicated) files you changed and commit SHAs to a task, or to a subtask with subtaskId; prs link to the task only.',
       inputSchema: {
         taskId: Id,
         subtaskId: AddLinksInput.shape.subtaskId.describe('Link to this subtask instead of the task.'),
@@ -1038,7 +1170,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update acceptance criterion',
       description:
-        'Ticks (done: true) or unticks an acceptance criterion, edits its text or moves it. Tick only what you verified. Returns {ok, criterion, criteriaOpen}.',
+        'Ticks (done: true) or unticks an acceptance criterion, edits its text or moves it. Tick only what you verified.',
       inputSchema: {
         criterionId: Id,
         text: CriterionText.optional(),
@@ -1083,11 +1215,11 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Add note',
       description:
-        'Adds one short note entry to a task (or a subtask with subtaskId): blockers, decisions, progress. Long Markdown goes into attach_document. Returns {ok, noteEntryId}.',
+        'Adds one short note entry to a task (or a subtask with subtaskId): blockers, decisions, progress. Long Markdown goes into attach_document.',
       inputSchema: {
         taskId: Id,
         ...AddNoteInput.shape,
-        text: AddNoteInput.shape.text.describe(MARKDOWN_TEXT),
+        text: AddNoteInput.shape.text.describe(`Max 20000 chars. ${MARKDOWN_TEXT}`),
         ...agentIdField,
       },
     },
@@ -1243,9 +1375,11 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Asks the human a question about a task (status unchanged). Returns { questionId }; then wait_for_answer, or keep working and check get_task later. Fails when the task is done or has 5 open questions.',
       inputSchema: {
         taskId: Id,
-        question: AskHumanInput.shape.question,
+        question: AskHumanInput.shape.question.describe('Max 2000 chars.'),
         subtaskId: AskHumanInput.shape.subtaskId.describe('The subtask it is about.'),
-        options: AskHumanInput.shape.options.describe('Up to 6 short choices to pick with one click.'),
+        options: AskHumanInput.shape.options.describe(
+          `Up to ${MAX_QUESTION_OPTIONS} short choices (max ${MAX_QUESTION_OPTION_LENGTH} chars each) to pick with one click.`,
+        ),
         kind: AskHumanInput.shape.kind.describe(
           'decision = pick an option, approval = yes/no, info = a fact only the human has, blocker = the human must act.',
         ),
@@ -1299,7 +1433,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Acquire lease',
       description:
-        'Takes the project lease `name` (e.g. "merge-deploy"): one holder, FIFO queue, for steps that must not run twice at once. Returns { acquired, position, state }. acquired: false = held by someone else; with wait: true you queue and long-poll up to timeoutSec, call again until acquired. Release it right after the work; a stale agent or expired TTL loses it.',
+        'Takes the project lease `name` (e.g. "merge-deploy"): one holder, FIFO queue, for steps that must not run twice at once. Returns { acquired, position, state }. acquired: false = held by someone else; with wait: true you queue and long-poll up to timeoutSec, call again until acquired. End it with release_lease right after the work; it also ends when the holder goes stale or the TTL runs out.',
       inputSchema: {
         name: AcquireLeaseInputSchema.shape.name.describe('Lease name, e.g. "merge-deploy".'),
         ttlSeconds: AcquireLeaseInputSchema.shape.ttlSeconds.describe(
@@ -1962,7 +2096,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'delete_label',
     {
       title: 'Delete label',
-      description: 'Deletes a label by name; its tasks lose it.',
+      description: 'Deletes a label by name; its tasks no longer carry it.',
       inputSchema: { ...projectIdField, name: LabelName, ...agentIdField },
     },
     ({ projectId, name, agentId }) =>

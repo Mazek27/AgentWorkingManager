@@ -418,7 +418,7 @@ const withReason = (reason) => (reason ? ` (${reason})` : '');
 export function controlLine(control) {
   if (!control) return '';
   if (control.stopRequested) {
-    return `AWM: STOP requested${withReason(control.stopReason)}. Record your state (update_subtask / add_note), release_task with a note and end your turn; start nothing new.`;
+    return `AWM: finish and hand back requested${withReason(control.stopReason)}. Record your state (update_subtask / add_note), hand the task back with release_task and a note and close this turn; start nothing new.`;
   }
   const by = control.pausedBy ? ` by ${control.pausedBy}` : '';
   return `AWM: PAUSED${by}${withReason(control.pauseReason)}. Do not start or continue work until a human resumes you: only AWM tools work (add_note, release_task); tell the user you are paused.`;
@@ -427,10 +427,10 @@ export function controlLine(control) {
 /** The pause gate's deny reason for a non-AWM tool while paused / stopping. */
 export function controlDenyReason(control) {
   if (control.stopRequested) {
-    return `AWM: a human asked you to stop${withReason(control.stopReason)}. Do not continue: record your state with add_note / update_subtask, release_task with a note and end your turn. Only AWM tools work.`;
+    return `AWM: a human asked you to finish and hand back${withReason(control.stopReason)}. Record your state with add_note / update_subtask, hand the task back with release_task and a note and close this turn. Only AWM tools are available now.`;
   }
   const by = control.pausedBy ? ` by ${control.pausedBy}` : '';
-  return `AWM: you were paused${by}${withReason(control.pauseReason)}. Do not continue; AWM tools still work (add_note, release_task). Tell the user and wait for a human to resume you.`;
+  return `AWM: you were paused${by}${withReason(control.pauseReason)}. Hold further work; AWM tools are still available (add_note, release_task). Tell the user and wait for a human to resume you.`;
 }
 
 /** True for an AWM MCP tool name (`mcp__awm__*`, `mcp__plugin_awm_awm__*`): allowed while paused. */
@@ -1323,8 +1323,8 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     `13. Long Markdown (over ~2000 chars, or an existing .md file: spec, plan, report) never goes into tool args: attach it to the task as a document (attach_document, inline up to 20000 chars; for a file: node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>) and mention it in a short add_note; add_note = one short progress entry per call.`,
     "14. claim_task may return wipWarning (you now hold more in_progress tasks than the project's WIP limit; never blocks): finish or release_task one before claiming more; tell the user if you cannot.",
     '15. Roles and delegation: register_agent takes an optional role (planner | implementer | reviewer | other; omitted = keep the stored one). Hand work to a subagent with /awm:awm-delegate (its own task or a subtask of yours, a role and a brief; read its handoff with get_task when it is done; a subtask\'s subagent runs on the subtask\'s model). A whole planned task can go to one awm:orchestrator agent that runs a subagent per subtask. Delegated to you (an "AWM-Delegate:" line in your prompt): work only on that task or subtask and finish it as your brief says.',
-    '16. Pause and stop: a human can pause you or ask you to stop on the board. Results of calls with your agentId then carry agentControl (an "AWM: PAUSED" / "AWM: STOP requested" line in the context too) and the plugin denies every non-AWM tool. Paused: finish the current call, start no new work, claim nothing, tell the user and wait for a human to resume you. Stop requested: record your state (update_subtask / add_note), release_task with a note and end your turn.',
-    '17. Leases: work that must not run twice at once across agents and machines (merge + deploy) takes a project lease: acquire_lease name "merge-deploy" + wait: true (timeoutSec up to 120); while acquired is false call it again (your queue position holds only if you call again within 3 min); then do the work, renew_lease if it outlasts the TTL (default 30 min) and release_lease right away, also when a step failed. A stale agent\'s lease or one past its TTL is released by the server.',
+    '16. Pause and stop: a human can pause you or ask you to finish and hand back on the board. Results of calls with your agentId then carry agentControl (an "AWM: PAUSED" / "AWM: finish and hand back requested" line in the context too) and the plugin pauses every non-AWM tool. Paused: finish the current call, start no new work, claim nothing, tell the user and wait for a human to resume you. Stop requested (stopRequested): record your state (update_subtask / add_note), hand the task back with release_task and a note and close this turn.',
+    '17. Leases: work that must not run twice at once across agents and machines (merge + deploy) takes a project lease: acquire_lease name "merge-deploy" + wait: true (timeoutSec up to 120); while acquired is false call it again (your queue position holds only if you call again within 3 min); then do the work, renew_lease if it outlasts the TTL (default 30 min) and release_lease right away, also when a step failed. The server also ends the lease of a stale agent or one past its TTL.',
     '18. Numbers: never take a migration number, protocol version or plugin version from the main branch alone (parallel branches pick the same one). Reserve it with reserve_number: counter ("migration", "protocol", "plugin-version" or another project counter), taskId, floor = the highest value on the freshly pulled main branch, bump for versions (patch | minor | major). At merge time, inside the merge-deploy lease, call it again with the floor from the freshly merged main: you get the same value back while it is still free, else a new one (renumber yours). release_reservation when the work is abandoned; list_reservations shows the counters and the open reservations.',
   ];
 }
