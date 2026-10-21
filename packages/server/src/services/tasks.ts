@@ -33,6 +33,7 @@ import {
   MAX_TASK_DEPTH,
   MESSAGE_TEXT_MAX,
   type MoveTaskInput,
+  type NoteEntry,
   type PrLinkSource,
   type PrMatchedIn,
   type Project,
@@ -663,6 +664,39 @@ export function createTasksService(
     if (!t) throw new NotFoundError('Task', id);
     if (t.deletedAt) throw new NotFoundError('Task', id, DELETED_TASK_HINT);
     return t;
+  };
+
+  /** The write of `addNote` (doc there); returns the entry. */
+  const addNoteEntry = (id: string, input: AddNoteInput, actor?: Actor, opts: { at?: string } = {}): NoteEntry => {
+    const written = ctx.mutate(() => {
+      const task = mustGetTask(id);
+      const ts = now();
+      const entry = deps.noteEntries.add(id, input, actor, opts.at ?? ts);
+      db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
+      if (entry.subtaskId) {
+        const cur = db
+          .select({ updatedAt: subtasks.updatedAt })
+          .from(subtasks)
+          .where(eq(subtasks.id, entry.subtaskId))
+          .get();
+        const updatedAt = subtaskStamp(cur?.updatedAt ?? ts, opts.at, ts);
+        db.update(subtasks).set({ updatedAt }).where(eq(subtasks.id, entry.subtaskId)).run();
+        ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: entry.subtaskId });
+      }
+      deps.activity.record({
+        projectId: task.projectId,
+        taskId: id,
+        subtaskId: entry.subtaskId,
+        agentId: actor?.agentId,
+        type: 'note.added',
+        payload: { text: input.text, subtaskId: entry.subtaskId, entryId: entry.id },
+        createdAt: opts.at,
+      });
+      emitTask(task.projectId, id, task.status);
+      return entry;
+    });
+    touch(actor);
+    return written;
   };
 
   /**
@@ -2479,34 +2513,11 @@ export function createTasksService(
      * `at` (never earlier than before, see `subtaskStamp`).
      */
     addNote(id: string, input: AddNoteInput, actor?: Actor, opts: { at?: string } = {}): TaskDetail {
-      ctx.mutate(() => {
-        const task = mustGetTask(id);
-        const ts = now();
-        const entry = deps.noteEntries.add(id, input, actor, opts.at ?? ts);
-        db.update(tasks).set({ updatedAt: ts }).where(eq(tasks.id, id)).run();
-        if (entry.subtaskId) {
-          const cur = db
-            .select({ updatedAt: subtasks.updatedAt })
-            .from(subtasks)
-            .where(eq(subtasks.id, entry.subtaskId))
-            .get();
-          const updatedAt = subtaskStamp(cur?.updatedAt ?? ts, opts.at, ts);
-          db.update(subtasks).set({ updatedAt }).where(eq(subtasks.id, entry.subtaskId)).run();
-          ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: id, subtaskId: entry.subtaskId });
-        }
-        deps.activity.record({
-          projectId: task.projectId,
-          taskId: id,
-          subtaskId: entry.subtaskId,
-          agentId: actor?.agentId,
-          type: 'note.added',
-          payload: { text: input.text, subtaskId: entry.subtaskId, entryId: entry.id },
-          createdAt: opts.at,
-        });
-        emitTask(task.projectId, id, task.status);
-      });
-      touch(actor);
+      addNoteEntry(id, input, actor, opts);
       return mustGetDetail(id);
     },
+
+    /** `addNote` without the task detail: returns the entry that was written (the MCP `add_note` ack). */
+    addNoteEntry,
   };
 }

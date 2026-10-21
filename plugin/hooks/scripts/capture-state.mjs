@@ -29,15 +29,7 @@ import {
 } from './lib.mjs';
 
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
-const TASK_TOOLS = new Set([
-  'create_task',
-  'get_task',
-  'update_task',
-  'add_note',
-  'sync_subtasks',
-  'claim_task',
-  'restore_task',
-]);
+const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'sync_subtasks', 'claim_task', 'restore_task']);
 // Deliberately ignored (no task in their result; must not change the current task): list_projects, list_tasks,
 // post_message, read_messages, get_project_notes, set_project_notes, list_templates, set_template, delete_template,
 // list_milestones, set_milestone, delete_milestone, attach_document, list_documents, get_document (their results
@@ -87,6 +79,17 @@ function fromContent(blocks) {
  * ({content, structuredContent, isError}), a bare content-block array, a JSON string, or the data itself.
  */
 function extractResult(resp) {
+  const data = rawResult(resp);
+  // update_task answers `{ok, task, ...warnings}` since protocol 42 (CONTRACT "MCP task views and acks"): the task
+  // with the top-level warnings / agentControl folded in, so older (flat) and newer servers read the same.
+  if (isObj(data) && data.ok === true && isObj(data.task)) {
+    const { task, ...rest } = data;
+    return { ...task, ...rest };
+  }
+  return data;
+}
+
+function rawResult(resp) {
   if (typeof resp === 'string') return parseText(resp);
   if (Array.isArray(resp)) return fromContent(resp);
   if (!isObj(resp)) return null;
@@ -200,8 +203,16 @@ await main(async (input) => {
       patch.taskTitle = null;
       patch.lastRemindedAt = null;
     }
-  } else if (tool === 'update_subtask' || tool === 'add_subtasks' || tool === 'add_links' || QUESTION_TOOLS.has(tool)) {
-    // Result is a Subtask (or {subtasks}, a links result or a question result) carrying taskId: its task becomes current.
+  } else if (
+    tool === 'update_subtask' ||
+    tool === 'add_subtasks' ||
+    tool === 'add_links' ||
+    tool === 'add_note' ||
+    tool === 'update_criterion' ||
+    QUESTION_TOOLS.has(tool)
+  ) {
+    // Result is a Subtask (or {subtasks}, an add_links / add_note / update_criterion ack or a question result) carrying
+    // taskId: its task becomes current. An older server's add_note answered the task (no taskId): args.taskId.
     const sub = tool === 'add_subtasks' ? result && Array.isArray(result.subtasks) && result.subtasks[0] : result;
     // A failed question call (no result) must not switch tasks, e.g. ask_human on a done task.
     const taskId = (sub && sub.taskId) || (QUESTION_TOOLS.has(tool) ? null : args.taskId);
