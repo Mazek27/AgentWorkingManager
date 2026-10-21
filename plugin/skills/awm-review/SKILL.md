@@ -5,13 +5,11 @@ description: This skill should be used when the user says "awm review", "review 
 
 # AWM review: review a task's changes and file the findings as subtasks
 
-Review the changes made for an AWM task with ONE reviewer subagent, file every confirmed finding as a `review:` subtask of the task, then fix them. Use the AWM MCP tools (server `awm`) by their bare names and pass your `agentId` to every call. Reuse the `agentId` and `projectId` of this session (AWM session-start context, "AWM: you are agent ..." prompt line, or `register_agent` earlier in the conversation); if there is none, run `/awm:awm-start` first.
+Review the changes made for an AWM task with ONE reviewer subagent, file every confirmed finding as a `review:` subtask, then fix them. Reuse this session's `agentId` (none: run `/awm:awm-start`).
 
-Arguments: `[--base <ref>] [--level low|medium|high] [--focus security|correctness|any]`. `--base <ref>` reviews the changes since that git ref instead of the point where you claimed the task. `--level` forces a review level (default: chosen from the size of the diff). `--focus` narrows the review (`security`, `correctness` or `any`; default: the project's review gate focus, else `any`).
+Arguments: `[--base <ref>] [--level low|medium|high] [--focus security|correctness|any]`. `--base` reviews from that ref instead of the claim point (default: the parent of the task's oldest linked commit, so earlier sessions of a resumed task are included). `--level` forces a level (default: by diff size). `--focus` narrows the review (default: the project's review gate focus, else `any`).
 
 Commit your work first: a review of uncommitted changes is recorded as dirty and does not satisfy the merge gate.
-
-The base covers all linked work of the task, also the commits of earlier sessions of a resumed task (it reaches back to the parent of the oldest linked commit); `--base <ref>` always overrides it.
 
 ## Levels
 
@@ -21,40 +19,36 @@ The base covers all linked work of the task, also the commits of earlier session
 | `medium` | up to 1000 changed lines | `sonnet` | `low` plus edge cases, error handling, Windows paths |
 | `high` | more than 1000 changed lines | `opus` | `medium` plus security, concurrency, performance, API contract |
 
-"Changed lines" = insertions + deletions of the tracked files since the base (untracked files are listed, not counted). The script picks the level and model; `--level` overrides it.
+Changed lines = insertions + deletions of tracked files since the base (untracked files are listed, not counted).
 
 ## Steps
 
-1. **Task.** Use the current task: the `Current task #T` part of the "AWM: you are agent ..." prompt line, else the `You were working on task #T` line of the session-start context. If there is neither, ask the user which task to review.
+1. **Task.** The current task (`Current task #T` in the "AWM: you are agent ..." line, else `You were working on task #T` in the session-start context); else ask.
 
-2. **Scope.** Run the script with Bash or PowerShell, from the repository the task is about (or pass `--cwd <dir>`):
+2. **Scope**, from the task's repository (or `--cwd <dir>`):
 
    ```
    node "<dir>/awm-review.mjs" scope --task <taskId> [--base <ref>] [--level <level>] [--focus <focus>]
    ```
 
-   **Script location rule:** `<dir>` is the directory of the `awm-doc.mjs` path printed in the AWM session-start context (protocol step 13: `node "<dir>/awm-doc.mjs" ...`). If the context has no such path, tell the user this skill needs the AWM plugin's session-start context (start a new session) and stop. The `scope` command only reads (AWM and git) and prints one JSON object; exit 1 means bad input (read the message and fix the arguments), exit 2 means AWM or git failed (tell the user the message).
+   `<dir>` is the directory of the `awm-doc.mjs` path in the session-start context (none: tell the user to start a new session and stop). It only reads and prints one JSON object; exit 1 = bad input, exit 2 = AWM or git failed (tell the user).
 
-   Fields: `base` (`ref`, `sha`, `source`: `arg` = `--base`, `claim` = last commit before you claimed the task, `linked` = parent of the task's oldest linked commit when that lies before the claim (a resumed task), else of its first linked commit, `root` = whole history), `diffCommand` (`git diff <sha>`: committed, staged and unstaged changes since the base), `files` (`path`, `insertions`, `deletions`), `untracked` (new files, not in the diff), `stat` (`files`, `insertions`, `deletions`, `lines`), `level`, `model` (the review gate's model when the project sets one, else the level's), `focus`, `reviewGate` (`enabled`, `focus`, `model`, `maxFindingsSeverity` of the project's gate, or null) and `existingReview` (titles of the task's earlier `review:` subtasks).
+   Fields: `base` (`ref`, `sha`, `source`: `arg`, `claim`, `linked`, `root`), `diffCommand` (`git diff <sha>`), `files` (`path`, `insertions`, `deletions`), `untracked`, `stat`, `level`, `model` (the gate's model when set, else the level's), `focus`, `reviewGate` (`enabled`, `focus`, `model`, `maxFindingsSeverity`, or null) and `existingReview` (titles of earlier `review:` subtasks).
 
-   If `stat.files` is 0 and `untracked` is empty, there is nothing to review: tell the user and stop. If `base.source` is `root` or the file list looks far too large for the task (for example `main` was merged in after the claim), say so and offer to re-run with `--base <ref>` before spending a review on it.
+   `stat.files` 0 and no `untracked`: nothing to review, stop. `base.source` `root` or a far too large file list (e.g. main merged in after the claim): say so and offer `--base <ref>` first.
 
-3. **Reviewer subagent.** Spawn ONE subagent with the Agent (Task) tool: `subagent_type: "awm:reviewer"` and `model` = the `model` from `scope` (it overrides the agent's default `sonnet`). The agent's system prompt (`agents/reviewer.md` in the plugin) holds the fixed rules: the candidate -> verify -> `confirmed`/`uncertain`/`rejected` loop, the findings JSON format, safe JSON writing, running `apply`, and never editing files or changing statuses. It has none of your context, so the prompt carries only the data of this run:
-   - `taskId` (and its title), your `agentId`, the `level` and its focus (see Levels), the `focus` and the `model` from `scope`;
-   - the scripts directory `<dir>` (from the Script location rule);
-   - from `scope`: `base.sha`, `diffCommand`, the `files` list, the `untracked` files and `existingReview`.
+3. **Reviewer subagent.** Spawn ONE with the Agent (Task) tool: `subagent_type: "awm:reviewer"`, `model` = the `model` from `scope`. Its system prompt (`agents/reviewer.md`) holds the rules (candidate -> verify -> `confirmed`/`uncertain`/`rejected`, the findings JSON, running `apply`, never editing files). It has none of your context, so the prompt carries only: `taskId` and title, your `agentId`, `level` and its focus, `focus`, `model`, the scripts directory `<dir>`, and from `scope`: `base.sha`, `diffCommand`, `files`, `untracked`, `existingReview`.
 
-   If the `awm:reviewer` type is not available (an older plugin or no plugin agents), use `general-purpose` instead and put the rules of `agents/reviewer.md` into the prompt (read that file from the plugin directory next to `<dir>`).
+   No `awm:reviewer` type (older plugin): use `general-purpose` and put the rules of `agents/reviewer.md` into the prompt.
 
-   `apply` files every `confirmed` finding (the optional `severity` goes first into its notes) as a subtask `review: <file>:<line> <summary>` (the scenario goes into that subtask's notes), skips findings that match an earlier `review:` subtask (attaching the scenario to it when that subtask has no notes yet), and adds one task note listing the `uncertain` and `rejected` findings that were not filed.
+   `apply` files every `confirmed` finding as a subtask `review: <file>:<line> <summary>` (optional `severity` first in its notes, the scenario in its notes), skips findings matching an earlier `review:` subtask (attaching the scenario if it has no notes yet) and adds one task note listing the uncertain and rejected ones.
 
-4. **Relay.** Read the `apply` output the subagent returned (`created`, `skipped`, `invalid`, `noteAdded`, `verdict`, `recorded`) and tell the user the `verdict` (`pass` or `fail`, by the project's tolerated severity; a verdict is recorded on the task for the current HEAD when `recorded` is true, else say `recordError`) and: N filed as `review:` subtasks (titles), M skipped as duplicates of earlier review subtasks, and the uncertain/rejected findings from the task note. If `invalid` is not empty, say which findings were malformed. If the subagent did not run `apply` or it failed, run it yourself with the findings it returned; re-running is safe (filed findings are skipped, a missing scenario note is added to the existing subtask).
+4. **Relay** the `apply` output (`created`, `skipped`, `invalid`, `noteAdded`, `verdict`, `recorded`): the `verdict` (`pass`/`fail` by the project's tolerated severity; recorded on the task for the current HEAD when `recorded` is true, else say `recordError`), N filed (titles), M skipped as duplicates, the uncertain/rejected findings from the task note, and any malformed (`invalid`). If the subagent did not run `apply` or it failed, run it yourself with its findings; re-running is safe.
 
-5. **Fix.** Work through the new `review:` subtasks: `update_subtask` to `in_progress`, fix the problem (the subtask notes hold the scenario), re-check it, then `update_subtask` to `done`. After every commit call `add_links` as usual. After fixing the `review:` subtasks (and committing), run the review again to record a passing verdict. Rejected findings need no action; ask the user about the uncertain ones if they look important.
+5. **Fix.** Work through the new `review:` subtasks (notes hold the scenario) (`update_subtask` in_progress, then done) with `add_links`; rejected findings need no action, ask the user about important uncertain ones. After fixing and committing, run the review again to record a passing verdict.
 
 ## Notes
 
-- Re-running the review later does not duplicate earlier `review:` subtasks: a finding in the same file with the same summary, or within 3 lines of an existing `review:` subtask (any status, also `done`), is skipped.
-- `scope` never changes anything. Only `apply` writes to AWM (subtasks and notes, never a task or subtask status), and neither touches the repository.
-- Review subtasks are plain subtasks, so the task can only be finished once they are `done` (or you say in the summary why one is not fixed).
-- Notes and subtask notes are Markdown (GFM).
+- A re-run does not duplicate: a finding in the same file with the same summary, or within 3 lines of an existing `review:` subtask (any status), is skipped.
+- `scope` changes nothing; only `apply` writes (subtasks and notes, never a status), and neither touches the repository.
+- Finish the task once the review subtasks are `done`, or say why one is not fixed.

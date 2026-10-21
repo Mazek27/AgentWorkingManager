@@ -371,7 +371,7 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('20');
     expect(text).toContain('flock');
     expect(text).toContain('awm-lock.mjs');
-    expect(text).toContain('never removed');
+    expect(text).toContain('never delete that file');
     expect(text).toContain('noclobber');
     expect(text).toContain('release --token');
     expect(text).toContain('origin/main');
@@ -379,7 +379,7 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('10 minutes');
     expect(text).toContain('`timeout: 600000`');
     expect(text).toContain('one heartbeat per retry');
-    expect(text).toContain('re-checked AFTER the lock is acquired, never before');
+    expect(text).toContain('INSIDE the lease');
     expect(text).toContain('create_tasks');
     expect(text).toContain('/api/health');
     expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);

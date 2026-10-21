@@ -283,15 +283,15 @@ describe('priorityRank', () => {
   });
 });
 
-describe('protocolLines (priority, labels, WIP)', () => {
-  it('tells the agent to pick by priority, set priority / labels and act on wipWarning', () => {
-    const text = protocolLines('claude-code').join('\n');
-    expect(text).toContain('Take the highest-priority ready task');
-    expect(text).toContain('priority p0..p3 (default p2');
-    expect(text).toContain('labels = names from register_agent labels / the "Labels:" line');
-    expect(text).toContain('set_label only when the user asks');
-    expect(text).toContain('update_task labels replaces the whole set');
-    expect(text).toMatch(/^14\. claim_task may return wipWarning .*release_task/m);
+describe('protocolLines (short form + awm://guide)', () => {
+  it('keeps at most 8 numbered rules under 3 KB and points to awm://guide for priority, labels and WIP', () => {
+    const lines = protocolLines('claude-code');
+    const text = lines.join('\n');
+    expect(text.length).toBeLessThan(3000);
+    expect(lines.filter((l) => /^\d+\. /.test(l))).toHaveLength(8);
+    expect(text).toContain('claim_task the highest-priority ready task');
+    expect(text).toMatch(/^More in the MCP resource awm:\/\/guide: .*priority, labels, WIP limit/m);
+    expect(text).toContain('Stopping unfinished: release_task with a note');
   });
 });
 
@@ -661,7 +661,6 @@ describe('session-start', () => {
     expect(lines).toContain(line);
     expect(lines.indexOf(line)).toBeGreaterThan(lines.findIndex((l) => l.includes('#t1')));
     expect(lines.indexOf(line)).toBeLessThan(lines.findIndex((l) => l.startsWith('Protocol v')));
-    expect(ctx).toContain('(+ template: "<name>" when a project template fits');
   });
 
   it('session-start omits the templates line when there are none or the request fails', async () => {
@@ -706,7 +705,7 @@ describe('session-start', () => {
     expect(header).toBeGreaterThan(lines.findIndex((l) => l.startsWith('Templates:')));
     expect(lines.slice(header + 1, header + 3)).toEqual(['- Tests pass #d1', '- Docs updated #d2']);
     expect(header).toBeLessThan(lines.findIndex((l) => l.startsWith('Protocol v')));
-    expect(ctx).toContain('+ dodConfirmed (ids of the Definition-of-Done items you verified');
+    expect(ctx).toContain('+ dodConfirmed (Definition-of-Done ids you verified');
   });
 
   it('session-start omits the DoD section when the list is empty or missing', async () => {
@@ -831,10 +830,8 @@ describe('session-start', () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('11. Project notes and accepted decisions (ADR-<n>) are durable rules: follow them');
-    expect(ctx).toContain('get_project_notes / list_decisions when truncated');
-    expect(ctx).toContain('propose_decision (title, context, decision, consequences, taskId; supersedes =');
-    expect(ctx).toContain('set_project_notes mode "append"');
+    expect(ctx).toContain('Follow projectNotes and decisions (ADR-<n>).');
+    expect(ctx).toMatch(/^More in the MCP resource awm:\/\/guide: .*decisions \/ project notes/m);
   });
 
   it('marks not-ready tasks "waiting on #id" and lists ready ones first within a status', async () => {
@@ -893,7 +890,7 @@ describe('session-start', () => {
       'register_agent (name "claude-code-3f2a9c", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion',
     );
     expect(ctx).toContain(
-      '1. Registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent.',
+      '1. Identity: registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent.',
     );
   });
 
@@ -903,10 +900,10 @@ describe('session-start', () => {
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('name "claude-code-abc123"');
     expect(ctx).toContain(
-      '2. claim_task an open task with isReady (orphaned ones too: their agent stopped responding; fails if a live agent holds it or a blockedBy task is not done: pick another)',
+      '3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too)',
     );
-    expect(ctx).toContain('10. agentId is your heartbeat');
-    expect(ctx).toContain('8. Stopping unfinished: release_task with a note.');
+    expect(ctx).toContain('2. agentId is your heartbeat');
+    expect(ctx).toContain('Stopping unfinished: release_task with a note.');
     expect(ctx).not.toContain('assignedAgentId');
   });
 
@@ -914,7 +911,7 @@ describe('session-start', () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: 'abc123ff-0000', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('6. After each commit: add_links (commit SHA + key files, repo-relative)');
+    expect(ctx).toContain('6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId)');
   });
 
   it('shows [needs input: N] and the ask_human protocol line', async () => {
@@ -927,9 +924,7 @@ describe('session-start', () => {
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('- [in_progress] Pick DB (1/3 subtasks) #q1 [needs input: 2]');
     expect(ctx).toMatch(/- \[todo\] Plain \(1\/3 subtasks\) #q2$/m);
-    expect(ctx).toContain(
-      '5. Need a human decision: ask_human (taskId, question, options?, toUser? = a name from register_agent users to ask one person), then wait_for_answer',
-    );
+    expect(ctx).toContain('5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer');
   });
 
   it('marks tasks held by a live other agent', async () => {
@@ -1035,7 +1030,7 @@ describe('session-start', () => {
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain(
-      '9. Messages: direct messages (to you) and human ones (fromAgentId null, fromName = their user name or null: follow it) need you: read_messages kind "direct"',
+      '8. Messages: direct messages (to you) and human ones (fromAgentId null: follow them) need read_messages kind "direct"',
     );
     expect(ctx).toContain('post_message');
     expect(ctx).toContain(
@@ -1165,11 +1160,11 @@ describe('session-start', () => {
     expect(ctx.endsWith(protocolLines('claude-code-s1', DOC_SCRIPT_PATH).join('\n'))).toBe(true);
   });
 
-  it('protocol step 13 sends long Markdown to documents with the absolute awm-doc.mjs path', async () => {
+  it('protocol guide line sends long Markdown to documents with the absolute awm-doc.mjs path', async () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain('13. Long Markdown');
+    expect(ctx).toContain('Long Markdown (over ~2000 chars or a .md file) goes to attach_document');
     expect(ctx).toContain(`node "${DOC_SCRIPT_PATH}" --agent <agentId> --task <taskId>`);
     expect(existsSync(DOC_SCRIPT_PATH)).toBe(true);
     expect(DOC_SCRIPT_PATH).not.toContain('\\');
@@ -3075,7 +3070,7 @@ describe('follow-up tasks', () => {
   const stop = (sid, over = {}) =>
     runHook('stop-reminder.mjs', { session_id: sid, hook_event_name: 'Stop', stop_hook_active: false, ...over });
   const REASON =
-    "AWM: Task #t1 'Build plugin' was finished with open follow-ups in its handoff (remaining). Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: omit agentId so they stay unassigned and claimable, give each a short description that references #t1, a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks) or need no work, and tell the user which tasks you created (ids). Then stop.";
+    "AWM: Task #t1 'Build plugin' was finished with open follow-ups in its handoff (remaining). Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: omit agentId so they stay unassigned and claimable, give each a short description that references #t1, a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks; max 25 compact items per page, limit + cursor = nextCursor) or need no work, and tell the user which tasks you created (ids). Then stop.";
 
   it('capture-state records followUpsDue for update_task done with a non-empty remaining (result, else the call)', async () => {
     writeState('f1', { agentId: 'a1', taskId: 't1' });
