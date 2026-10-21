@@ -502,7 +502,7 @@ export function createAgentsService(
       if (!agent) throw new NotFoundError('Agent', agentId);
       if (agent.stopRequestedAt) {
         throw new ConflictError(
-          `Agent ${agent.name} has a stop request${agent.stopReason ? `: ${agent.stopReason}` : ''}; release your task and end your turn`,
+          `Agent ${agent.name} has a stop request${agent.stopReason ? `: ${agent.stopReason}` : ''}; hand your task back with release_task and close this turn`,
         );
       }
       if (agent.pausedAt) {
