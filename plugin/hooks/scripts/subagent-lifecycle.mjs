@@ -67,6 +67,7 @@ import {
   agentCredentialOf,
   agentHeaders,
   agentName,
+  agentSecretFor,
   api,
   debug,
   effortOf,
@@ -376,14 +377,27 @@ async function transcriptReport(path, { maxBytes = TRANSCRIPT_MAX_BYTES } = {}) 
   return found;
 }
 
+/** The whole SubagentStart context of a subagent the board gave no credential: it must not call AWM tools (AWM-545). */
+export const NO_AWM_IDENTITY =
+  'You have no AWM identity in this run: do not call AWM tools (they will fail with 403); report progress and results to your parent in your final message.';
+
+function emitContext(additionalContext) {
+  emit({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext } });
+}
+
 /**
  * SubagentStart of a light plugin agent (LIGHT_AGENT_TYPES): no subtask, no agent. inbox-digest is told to act as the
  * parent agent (the inbox is the parent's); test-runner gets nothing (its result goes back to the parent). The parent is
  * the subagent that spawned it when that one has its own AWM agent (a nested spawn, e.g. from an orchestrator), else
  * the session's agent.
  */
-function lightStart(light, state) {
+function lightStart(light, state, sessionId) {
   if ((light !== INBOX_DIGEST_AGENT_TYPE && light !== BOARD_REVIEW_AGENT_TYPE) || !state.agentId) return;
+  const credential = agentSecretFor(state.agentId, sessionId) ? agentCredentialOf(state.agentId, sessionId) : '';
+  if (!credential) {
+    emitContext(NO_AWM_IDENTITY);
+    return;
+  }
   const who = state.agentName ? ` "${state.agentName}"` : '';
   const project = state.projectId ? ` (projectId ${state.projectId})` : '';
   const what =
@@ -393,7 +407,7 @@ function lightStart(light, state) {
   emit({
     hookSpecificOutput: {
       hookEventName: 'SubagentStart',
-      additionalContext: `You work on the AWM board as your parent agent${who}: pass its agentId ${agentCredentialOf(state.agentId)}${project} to every AWM call ${what}. Skip register_agent; the AWM plugin creates no subtask for you.`,
+      additionalContext: `You work on the AWM board as your parent agent${who}: pass its agentId ${credential}${project} to every AWM call ${what}. Skip register_agent; the AWM plugin creates no subtask for you.`,
     },
   });
 }
@@ -415,7 +429,7 @@ async function subagentStart(input) {
     const parent = parentSubagent(input, meta, callerId);
     const identity =
       parent && parent.agentId ? { ...state, agentId: parent.agentId, agentName: parent.agentName || null } : state;
-    lightStart(light, identity);
+    lightStart(light, identity, sessionId);
     return;
   }
   // The subagent's own prompt (its transcript), when already written, beats a guessed pending call: parallel
@@ -464,14 +478,19 @@ async function subagentStart(input) {
       subtaskId = Array.isArray(created) && created[0] && typeof created[0].id === 'string' ? created[0].id : '';
     } catch (err) {
       debug(`subagent subtask not created: ${errText(err)}`);
+      if (!toolless) emitContext(NO_AWM_IDENTITY);
       return;
     }
-    if (!subtaskId) return;
+    if (!subtaskId) {
+      if (!toolless) emitContext(NO_AWM_IDENTITY);
+      return;
+    }
   }
 
   const name = `${state.agentName || agentName(sessionId)}/sub-${subagentSuffix(subagentId)}`;
   const identity = projectIdentity(input.cwd || process.cwd());
   let registered = null;
+  let noCredential = false;
   // A tool-less agent could not use its agentId: no registration, its subtask is written as the parent.
   if (!toolless) {
     // A start of a subagent the hook registered before (Claude Code fires SubagentStart again when it resumes a
@@ -494,6 +513,8 @@ async function subagentStart(input) {
         // The issued secret, else (kept / withheld) the one this subagent already had.
         const agentSecret = secretPatch(r).agentSecret || (prior && prior.agentId === r.agentId ? priorSecret : '');
         registered = agentSecret ? { ...r, agentSecret } : r;
+        // An answer that names a credential state but leaves no secret in hand (withheld): no usable identity.
+        noCredential = Boolean(r.credential) && !agentSecret;
         rememberSecret(r.agentId, agentSecret);
         saveSubagentCredential(sessionId, subagentId, { agentId: r.agentId, agentName: name, agentSecret });
       }
@@ -541,6 +562,10 @@ async function subagentStart(input) {
 
   // A tool-less agent cannot call AWM: no instruction line (the hook records its subtask and report itself).
   if (toolless) return;
+  if (!registered || noCredential) {
+    emitContext(NO_AWM_IDENTITY);
+    return;
+  }
   const lines = [];
   if (registered) {
     const withRole = role ? ` with role ${role}` : '';
