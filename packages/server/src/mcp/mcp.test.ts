@@ -199,12 +199,19 @@ describe('MCP over Streamable HTTP (stateless)', () => {
   it('keeps the tools/list JSON lean (client limit) without the size-only schema parts', async () => {
     const { tools } = await client.listTools();
     expect(tools).toHaveLength(66);
-    expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55500);
+    expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55000);
     const text = JSON.stringify(tools);
     expect(text).not.toContain('$schema');
     expect(text).not.toContain('taskSupport');
     expect(text).not.toContain('"pattern":"^(?:(?:\\\\d\\\\d[2468][048]');
-    // Validation is unchanged: the date format stays server-side.
+    expect(text).not.toContain('"minLength":1');
+    expect(text).not.toContain('9007199254740991');
+    const getTask = tools.find((t) => t.name === 'get_task');
+    const view = (getTask?.inputSchema.properties as Record<string, { description?: string }> | undefined)?.view;
+    expect(view?.description).toBeTruthy();
+    // Validation is unchanged: empty ids and the date format stay server-side.
+    const empty = await client.callTool({ name: 'get_task', arguments: { taskId: '' } });
+    expect((empty as CallToolResult).isError).toBe(true);
     const update = await client.callTool({ name: 'update_task', arguments: { taskId: 'x', dueDate: '2026-02-30' } });
     expect((update as CallToolResult).isError).toBe(true);
   });
