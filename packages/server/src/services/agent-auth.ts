@@ -10,6 +10,10 @@ import {
 import type { AgentsService } from './agents.js';
 import { currentUser } from './request-user.js';
 
+/** Appended to every agent-auth 403 so the model knows the fix, not only the refusal. */
+export const AGENT_AUTH_REMEDY =
+  'pass the agentCredential (<agentId>.<secret>) that register_agent returned as agentId. Without one, call register_agent with your own name, or, as a subagent, do not call AWM tools and report to your parent in your final message.';
+
 /** At most one log line per agent + outcome in this window (a busy agent must not flood the log). */
 export const AGENT_AUTH_LOG_WINDOW_MS = 10 * 60_000;
 
@@ -101,8 +105,8 @@ export function createAgentAuthService(
       if (mode === 'on' && outcome !== null && outcome !== 'ok') {
         throw new ForbiddenError(
           outcome === 'mismatch'
-            ? `Forbidden: invalid agent credential for ${agentId}`
-            : `Forbidden: agent credential required for ${agentId}`,
+            ? `Forbidden: invalid agent credential for ${agentId}: ${AGENT_AUTH_REMEDY}`
+            : `Forbidden: agent credential required for ${agentId}: ${AGENT_AUTH_REMEDY}`,
         );
       }
       return outcome;

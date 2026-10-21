@@ -437,8 +437,12 @@ export function controlDenyReason(control) {
 export const isAwmTool = (name) => /^mcp__(plugin_awm_)?awm__/.test(String(name || ''));
 
 /**
- * `GET /api/agents/:id/inbox`: `{ unread, latest }` (latest = newest unread message or null). Does not mark
- * anything read. Throws like `api` (ApiError 404 with "Agent not found" for an unknown agent).
+ * `GET /api/agents/:id/inbox`: `{ unread, latest, unreadDirect, unreadHuman, latestDirect, latestBroadcast }`
+ * (CONTRACT "Messages"): `unread` / `latest` count and show every unread message; "direct" = addressed to the agent
+ * or from a human (`fromAgentId` null), a broadcast = an agent's message to everyone; `latestDirect` /
+ * `latestBroadcast` = the newest unread one of that kind or null. Older servers answer only `{ unread, latest }`:
+ * read it through `inboxSummary`. Does not mark anything read. Throws like `api` (ApiError 404 with "Agent not
+ * found" for an unknown agent).
  */
 export async function inbox(agentId) {
   return api(`/api/agents/${encodeURIComponent(plainAgentId(agentId))}/inbox`, { headers: agentHeaders(agentId) });
@@ -457,6 +461,74 @@ export function messagePreview(m, max = 60) {
     .trim();
   const text = flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
   return `${who}: "${text}"`;
+}
+
+/** True for a message the agent must act on: addressed to it (`toAgentId` set) or from a human (`fromAgentId` null). */
+export const isDirectMessage = (m) => Boolean(m) && (Boolean(m.toAgentId) || m.fromAgentId == null);
+
+const count = (n) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+
+/**
+ * The inbox answer split by kind: `{ unread, unreadDirect, unreadBroadcast, latestDirect, latestBroadcast, legacy }`,
+ * or null for no answer. An older server's `{ unread, latest }` (no `unreadDirect`) is classified by its `latest`
+ * message: all unread count as direct when it is direct, else as broadcasts; `legacy: true` then, because older
+ * direct messages may hide behind a broadcast (callers must not mark anything read on that guess). Never throws.
+ */
+export function inboxSummary(box) {
+  if (!box || typeof box !== 'object') return null;
+  const unread = count(box.unread);
+  const latest = box.latest && typeof box.latest === 'object' ? box.latest : null;
+  if (typeof box.unreadDirect !== 'number') {
+    const direct = !latest || isDirectMessage(latest);
+    return {
+      unread,
+      unreadDirect: direct ? unread : 0,
+      unreadBroadcast: direct ? 0 : unread,
+      latestDirect: direct ? latest : null,
+      latestBroadcast: direct ? null : latest,
+      legacy: true,
+    };
+  }
+  const unreadDirect = Math.min(count(box.unreadDirect), unread);
+  const obj = (m) => (m && typeof m === 'object' ? m : null);
+  return {
+    unread,
+    unreadDirect,
+    unreadBroadcast: unread - unreadDirect,
+    latestDirect: obj(box.latestDirect),
+    latestBroadcast: obj(box.latestBroadcast),
+    legacy: false,
+  };
+}
+
+/**
+ * `<n> broadcast(s), informational: <name>: "<80 chars>" (+<n-1> more)` for the unread agent broadcasts of an
+ * `inboxSummary`, or '' when there are none (or the newest one is unknown).
+ */
+export function broadcastDigest(sum) {
+  if (!sum || !(sum.unreadBroadcast > 0) || !sum.latestBroadcast) return '';
+  const more = sum.unreadBroadcast > 1 ? ` (+${sum.unreadBroadcast - 1} more)` : '';
+  return `${sum.unreadBroadcast} broadcast(s), informational: ${messagePreview(sum.latestBroadcast, 80)}${more}`;
+}
+
+/**
+ * After a broadcast digest was shown: remember its newest broadcast (`broadcastDigestId`, so the next prompt does not
+ * repeat it) and, when no direct message is unread and the summary is not a legacy guess, mark the inbox read up to
+ * that broadcast (`POST /api/agents/:id/inbox/read {upTo}`) so the count does not pile up. Fail-open.
+ */
+export async function settleBroadcasts(sessionId, agentId, sum) {
+  if (!sum || !sum.latestBroadcast) return;
+  if (sessionId) saveState(sessionId, { broadcastDigestId: sum.latestBroadcast.id });
+  if (sum.legacy || sum.unreadDirect > 0 || !agentId) return;
+  try {
+    await api(`/api/agents/${encodeURIComponent(plainAgentId(agentId))}/inbox/read`, {
+      method: 'POST',
+      headers: agentHeaders(agentId, sessionId),
+      body: { upTo: sum.latestBroadcast.id },
+    });
+  } catch (err) {
+    debug(`marking broadcasts read failed: ${err && err.message ? err.message : String(err)}`);
+  }
 }
 
 /** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */
@@ -1096,8 +1168,9 @@ export function sessionActor(input, state = {}) {
 /**
  * Per-session state. Fields: agentId, projectId, projectName, agentName (set when a hook registered the
  * agent), taskId, taskTitle,
- * lastRemindedAt, tipShown, waitWarnedTaskId, inboxNotifiedId (id of the newest unread message the Stop hook
- * already nudged about), handoffRemindedTaskId (task the Stop hook already asked for a handoff),
+ * lastRemindedAt, tipShown, waitWarnedTaskId, inboxNotifiedId (id of the newest unread direct message the Stop
+ * hook already nudged about), broadcastDigestId (newest agent broadcast the prompt / session context already showed
+ * as a digest), handoffRemindedTaskId (task the Stop hook already asked for a handoff),
  * lastCommitRemindedAt (PreToolUse commit reminder), versionBaseline ({pluginVersion, serverVersion,
  * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks
  * versions), versionNotifiedKey (version drift the Stop hook already reported), followUpsDue ({taskId: {title,
@@ -1316,7 +1389,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     '6. After each commit: add_links (commit SHA + key files, repo-relative) on the task, or on the step with subtaskId; the plugin links commits and the PRs of gh pr create / gh pr merge itself. A PR opened or merged another way (e.g. the GitHub MCP): add_links with prs: [url] on the task (task-level, never with subtaskId).',
     '7. Finished: update_task status "done" + summary {changed, files, remaining} (the handoff the next agent reads; its files are linked to the task; also when handing off unfinished work) + dodConfirmed (ids of the Definition-of-Done items you verified; never unchecked ones; explain unmet items in the notes). Acceptance criteria (get_task criteria): tick each one you verified with update_criterion done: true before finishing, never one you did not check; unticked ones warn (criteriaWarning: tick or explain in add_note), and with register_agent requireCriteria: true done / in_review is rejected until they are ticked. Review gate (register_agent reviewRequired: true, the "Review gate" line): status "in_review" instead of "done" ("done" from an agent is rejected); a human approves it or sends it back (in_progress + a note and a direct message to you: read_messages, rework, in_review again). Leave tasks in review alone. Follow-ups in your remaining that need work: file them with ONE create_tasks call (no agentId = unassigned; description references the finished task id; skip ones already on the board), and tell the user the ids. New work that overlaps an existing task: link_tasks (relates; duplicates + close: true for the same work) instead of filing it twice or blockedBy (only for order).',
     '8. Stopping unfinished: release_task with a note.',
-    '9. Messages: read_messages (page with cursor while nextCursor is set) when register_agent shows unreadMessages > 0 (and before a new task; fromAgentId null = a human, fromName = their user name or null: follow it); post_message (no toAgentId = everyone) to tell others what you change/finish. Comments: tasks have a discussion thread (get_task `comments`, list_comments). A direct message saying you were mentioned in a comment is addressed to you: read the thread and reply with add_comment (`@name` notifies a person or agent). Use comments to talk to people; add_note stays the progress log.',
+    '9. Messages: direct messages (to you) and human ones (fromAgentId null, fromName = their user name or null: follow it) need you: read_messages kind "direct" (page with cursor while nextCursor is set; also before a new task). Agent broadcasts are informational: the hooks show them as one digest line, no read_messages needed. Wait for subagents through the Agent tool notification, not by polling read_messages. post_message (no toAgentId = everyone) to tell others what you change/finish. Comments: tasks have a discussion thread (get_task `comments`, list_comments). A direct message saying you were mentioned in a comment is addressed to you: read the thread and reply with add_comment (`@name` notifies a person or agent). Use comments to talk to people; add_note stays the progress log.',
     '10. agentId is your heartbeat: ~15 min without AWM calls marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
     '11. Project notes and accepted decisions (ADR-<n>) are durable rules: follow them (projectNotes / decisions in register_agent or the session context; get_project_notes / list_decisions when truncated). Project-wide decisions (architecture, technology, a convention chosen over alternatives): propose_decision (title, context, decision, consequences, taskId; supersedes = number of the accepted ADR it replaces), the human accepts or rejects it; do not wait, never contradict an accepted one (propose a superseding one). Smaller conventions: set_project_notes mode "append" (one or two sentences; not task progress). Before planning, designing or deciding (and when you need earlier context), call recall with the topic (query, optional kinds) instead of reading through messages, and re-use what earlier handoffs and decisions say.',
     '12. Descriptions, notes (task, subtask, add_note), summary changed/remaining and release_task notes are Markdown (GFM, rendered on the board): short paragraphs, "-" lists for enumerations (not inline "(1) ... (2) ..."), backticks for paths/commands/ids/SHAs, fenced code blocks for multi-line code/output; titles stay plain text.',
@@ -1324,7 +1397,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     "14. claim_task may return wipWarning (you now hold more in_progress tasks than the project's WIP limit; never blocks): finish or release_task one before claiming more; tell the user if you cannot.",
     '15. Roles and delegation: register_agent takes an optional role (planner | implementer | reviewer | other; omitted = keep the stored one). Hand work to a subagent with /awm:awm-delegate (its own task or a subtask of yours, a role and a brief; read its handoff with get_task when it is done; a subtask\'s subagent runs on the subtask\'s model). A whole planned task can go to one awm:orchestrator agent that runs a subagent per subtask. Delegated to you (an "AWM-Delegate:" line in your prompt): work only on that task or subtask and finish it as your brief says.',
     '16. Pause and stop: a human can pause you or ask you to finish and hand back on the board. Results of calls with your agentId then carry agentControl (an "AWM: PAUSED" / "AWM: finish and hand back requested" line in the context too) and the plugin pauses every non-AWM tool. Paused: finish the current call, start no new work, claim nothing, tell the user and wait for a human to resume you. Stop requested (stopRequested): record your state (update_subtask / add_note), hand the task back with release_task and a note and close this turn.',
-    '17. Leases: work that must not run twice at once across agents and machines (merge + deploy) takes a project lease: acquire_lease name "merge-deploy" + wait: true (timeoutSec up to 120); while acquired is false call it again (your queue position holds only if you call again within 3 min); then do the work, renew_lease if it outlasts the TTL (default 30 min) and release_lease right away, also when a step failed. The server also ends the lease of a stale agent or one past its TTL.',
+    '17. Leases: work that must not run twice at once across agents and machines (merge + deploy) takes a project lease: acquire_lease name "merge-deploy" + wait: true (timeoutSec up to 50); while acquired is false call it again (your queue position holds only if you call again within 3 min); then do the work, renew_lease if it outlasts the TTL (default 30 min) and release_lease right away, also when a step failed. The server also ends the lease of a stale agent or one past its TTL.',
     '18. Numbers: never take a migration number, protocol version or plugin version from the main branch alone (parallel branches pick the same one). Reserve it with reserve_number: counter ("migration", "protocol", "plugin-version" or another project counter), taskId, floor = the highest value on the freshly pulled main branch, bump for versions (patch | minor | major). At merge time, inside the merge-deploy lease, call it again with the floor from the freshly merged main: you get the same value back while it is still free, else a new one (renumber yours). release_reservation when the work is abandoned; list_reservations shows the counters and the open reservations.',
   ];
 }

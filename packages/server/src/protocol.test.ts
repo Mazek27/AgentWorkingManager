@@ -218,16 +218,22 @@ const FINGERPRINTS: Record<number, Record<string, string>> = {
     pluginProtocolLines: '1ab107eabee3cfd1a7b7f5c02f0c9c9f0723d516ae964bcaf041bd00628ea775',
   },
   41: {
-    claudeMdBlock: 'aad4927a2378d19ecca781a6ead6162ed5b50812924963d5c628c1cd071b3845',
+    claudeMdBlock: '4acd276bd27ad7a5c6312c9a697487874426c961cf48a38176af8021638dbed3',
     mcpInstructions: '4cc1cbf8c5548866efd73f5156f8a622c7e82a194bc0a05053a1c7859c68b30a',
-    mcpGuide: '287c588d7a2b328895cfaeafeb2a1a8da7891ee0bbb0fbc2203d18f9a2574bdc',
-    pluginProtocolLines: '886624e8c4f6941d77bddca2acf829ff865a044b2651215877e7f410c42a9ffa',
+    mcpGuide: '06d4340440c8c8215d5a809aeea16e59e058aa5f9477b0c2d19a8dc04e0a3c4f',
+    pluginProtocolLines: 'f7b035f373d9c824a7b5b0f9a62301d8e4f2cf4b466aa3f4a459f22f6e42a87b',
+  },
+  42: {
+    claudeMdBlock: 'bd78f90413a7839d11dab6bdf4bd8724c010a6d44d8d04eab1e8eb07a5ad4e6c',
+    mcpInstructions: '5c3e2f776b965992bb0eb3dc0a17d06f91c9e242793bdcfee64f5ebe80a43623',
+    mcpGuide: 'b78efe4b7d6f594eb953fdcb8958df60003bb26785eb6b82406ac5b0d0ab4c10',
+    pluginProtocolLines: '2d4d5342c8e33ea99f119dc7e282c9fe95a82cea1283b591e213bd76ce9692cc',
   },
   43: {
-    claudeMdBlock: '1263ab1811d20d8bcdd26e932cce0362a0970db19c705c80748fe486edeeef64',
-    mcpInstructions: 'e9fe1bfd005c629203d09f9fd7a0e129d0eb7a8ad317abc90ebc80301812e623',
-    mcpGuide: '1c40e7ab8c6fe680f8c9fc544d8ae2ffa8eaae30592a3ad7a69ace61d81cddd2',
-    pluginProtocolLines: '1e4dba2a962213614a285c04449da4374bf2a668906ff8b0daef3c9a7f22c141',
+    claudeMdBlock: 'b355d88cfa610ea15699844fe94853a6fc4508e3ea6b106121b34070e713208c',
+    mcpInstructions: 'adfd54c1687d5b1c92c2adf49940aca5affe15fa96b42c2fb87948098e0feb52',
+    mcpGuide: '2ed6d6d6217ae984a3690afd12ddb4dde72c2c68729bae1b692ee7bf2d2a4d02',
+    pluginProtocolLines: '9dca216f4b93057ca967076d5a3040b7cbfb0822761b7612911f8d62d75957a3',
   },
 };
 

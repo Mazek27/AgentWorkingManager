@@ -1035,7 +1035,7 @@ describe('session-start', () => {
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain(
-      '9. Messages: read_messages (page with cursor while nextCursor is set) when register_agent shows unreadMessages > 0',
+      '9. Messages: direct messages (to you) and human ones (fromAgentId null, fromName = their user name or null: follow it) need you: read_messages kind "direct"',
     );
     expect(ctx).toContain('post_message');
     expect(ctx).toContain(
@@ -1045,6 +1045,48 @@ describe('session-start', () => {
     routes['GET /api/agents/me/inbox'] = () => [200, { unread: 0, latest: null }];
     const quiet = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
     expect(quiet.json.hookSpecificOutput.additionalContext).not.toContain('Inbox:');
+  });
+
+  it('splits the inbox: direct messages get read_messages kind "direct", broadcasts one digest line (marked read)', async () => {
+    writeState('s1', { agentId: 'me' });
+    routes['GET /api/projects'] = () => [200, []];
+    const bc = {
+      id: 'b3',
+      fromAgentId: 'a2',
+      fromName: 'claude-code-b',
+      toAgentId: null,
+      text: 'merged AWM-77: inbox kinds',
+    };
+    const direct = { id: 'd1', fromAgentId: 'a2', fromName: 'claude-code-b', toAgentId: 'me', text: 'rebase please' };
+    routes['GET /api/agents/me/inbox'] = () => [
+      200,
+      { unread: 4, latest: bc, unreadDirect: 1, unreadHuman: 0, latestDirect: direct, latestBroadcast: bc },
+    ];
+    routes['POST /api/agents/me/inbox/read'] = () => [200, { marked: 3, unread: 1 }];
+    const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
+    const lines = json.hookSpecificOutput.additionalContext.split('\n');
+    expect(lines).toContain(
+      'Inbox: 1 unread direct AWM message(s), latest from claude-code-b: "rebase please" — call read_messages with kind "direct".',
+    );
+    expect(lines).toContain(
+      'Inbox: 3 broadcast(s), informational: claude-code-b: "merged AWM-77: inbox kinds" (+2 more).',
+    );
+    // A direct message is waiting: nothing is marked read (read_messages kind "direct" does that).
+    expect(requests.some((r) => r.url.endsWith('/inbox/read'))).toBe(false);
+    expect(readState('s1').broadcastDigestId).toBe('b3');
+
+    routes['GET /api/agents/me/inbox'] = () => [
+      200,
+      { unread: 1, latest: bc, unreadDirect: 0, unreadHuman: 0, latestDirect: null, latestBroadcast: bc },
+    ];
+    const only = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
+    const ctx = only.json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('Inbox: 1 broadcast(s), informational: claude-code-b: "merged AWM-77: inbox kinds".');
+    expect(ctx).not.toContain('unread direct');
+    const mark = requests.find((r) => r.url === '/api/agents/me/inbox/read');
+    expect(mark.method).toBe('POST');
+    expect(mark.body).toEqual({ upTo: 'b3' });
+    expect(mark.headers['x-awm-agent-id']).toBe('me');
   });
 
   it('makes no heartbeat request without an agentId in state', async () => {
@@ -1481,8 +1523,9 @@ describe('session-start registration', () => {
     expect(lines).toContain('Labels: bug, frontend — create_task labels: ["<name>"] tags a task.');
     expect(lines).toContain('- Tests pass #d1');
     expect(lines.join('\n')).not.toContain('You are already registered');
-    // Notes, handoffs, templates, labels and unread count come with the register result.
-    expect(requests.filter((r) => /notes|handoffs|templates|labels|inbox|heartbeat/.test(r.url))).toEqual([]);
+    // Notes, handoffs, templates, labels and unread count come with the register result; the inbox is read only to
+    // split the unread count (a 404 here keeps the count line).
+    expect(requests.filter((r) => /notes|handoffs|templates|labels|heartbeat/.test(r.url))).toEqual([]);
     expect(json.systemMessage).toBe(
       `AWM: registered as claude-code-s1abcd · project MyRepo · 1 ready task · board ${fakeUrl}`,
     );
@@ -1692,6 +1735,65 @@ describe('prompt-context', () => {
     expect(text).toContain(`'${'x'.repeat(79)}…'`);
     expect(text.endsWith(' 3 unread AWM message(s): read_messages.')).toBe(true);
     expect(text.length).toBeLessThanOrEqual(300);
+  });
+
+  it('direct messages get read_messages kind "direct"; broadcasts one digest line, once per newest broadcast', async () => {
+    writeState('s1', { agentId: 'a1', projectId: 'p1' });
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+    const bc = (id, text) => ({ id, fromAgentId: 'a2', fromName: 'claude-code-b', toAgentId: null, text });
+    const long = `merged   AWM-77:\n${'inbox kinds and the stop hook '.repeat(5)}`;
+    const direct = { id: 'd1', fromAgentId: null, fromName: null, toAgentId: null, text: 'stop' };
+    const box = (over) => ({ unread: 0, latest: null, unreadDirect: 0, unreadHuman: 0, latestDirect: null, ...over });
+    routes['GET /api/agents/a1/inbox'] = () => [
+      200,
+      box({ unread: 4, unreadDirect: 1, unreadHuman: 1, latestDirect: direct, latestBroadcast: bc('b3', long) }),
+    ];
+    routes['POST /api/agents/a1/inbox/read'] = () => [200, { marked: 3, unread: 0 }];
+    const first = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
+    const [line, digestLine] = first.split('\n');
+    expect(line).toBe(
+      `AWM: you are agent (agentId a1, projectId p1); ${NO_TASK} 1 unread direct AWM message(s): read_messages kind "direct".`,
+    );
+    const flat = long.replace(/\s+/g, ' ').trim();
+    expect(digestLine).toBe(`AWM: 3 broadcast(s), informational: claude-code-b: "${flat.slice(0, 79)}…" (+2 more)`);
+    expect(digestLine).not.toContain('read_messages');
+    expect(readState('s1').broadcastDigestId).toBe('b3');
+    // A direct message is waiting: the broadcasts stay unread (read_messages kind "direct" marks them).
+    expect(requests.some((r) => r.url.endsWith('/inbox/read'))).toBe(false);
+
+    // Same newest broadcast: no repeat.
+    const again = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
+    expect(again).not.toContain('broadcast(s)');
+
+    // Only broadcasts, a newer one: the digest line once, then they are marked read up to it.
+    routes['GET /api/agents/a1/inbox'] = () => [200, box({ unread: 1, latestBroadcast: bc('b4', 'deployed') })];
+    const only = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
+    expect(only).toBe(
+      `AWM: you are agent (agentId a1, projectId p1); ${NO_TASK}\nAWM: 1 broadcast(s), informational: claude-code-b: "deployed"`,
+    );
+    const mark = requests.find((r) => r.url === '/api/agents/a1/inbox/read');
+    expect(mark.method).toBe('POST');
+    expect(mark.body).toEqual({ upTo: 'b4' });
+    expect(mark.headers['x-awm-agent-id']).toBe('a1');
+
+    // Marking fails (older server, network): fail-open, the context is still emitted.
+    routes['POST /api/agents/a1/inbox/read'] = () => [500, { error: 'boom' }];
+    routes['GET /api/agents/a1/inbox'] = () => [200, box({ unread: 1, latestBroadcast: bc('b5', 'x') })];
+    const res = await runHook('prompt-context.mjs', prompt('s1'));
+    expect(res.code).toBe(0);
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('AWM: 1 broadcast(s), informational');
+  });
+
+  it('an older server ({unread, latest}) with a broadcast as latest gets the digest and nothing is marked read', async () => {
+    writeState('s1', { agentId: 'a1', projectId: 'p1' });
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+    const latest = { id: 'b1', fromAgentId: 'a2', fromName: 'claude-code-b', toAgentId: null, text: 'merged' };
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 2, latest }];
+    const text = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
+    expect(text).toBe(
+      `AWM: you are agent (agentId a1, projectId p1); ${NO_TASK}\nAWM: 2 broadcast(s), informational: claude-code-b: "merged" (+1 more)`,
+    );
+    expect(requests.some((r) => r.url.endsWith('/inbox/read'))).toBe(false);
   });
 
   it('a done or deleted task is forgotten; a task held by another agent is not current', async () => {
@@ -2507,16 +2609,99 @@ describe('stop-reminder', () => {
     expect(res.json.decision).toBe('block');
   });
 
+  // A message addressed to this agent (direct); the tests below with `{ unread, latest }` are an older server's answer.
   const inboxMsg = (id, over = {}) => ({
     id,
     projectId: 'p1',
     fromAgentId: 'a2',
     fromName: 'claude-code-b',
-    toAgentId: null,
-    toName: null,
+    toAgentId: 'a1',
+    toName: 'claude-code-a',
     text: 'I am refactoring db/',
     createdAt: minutesAgo(1),
     ...over,
+  });
+  const broadcastMsg = (id, over = {}) =>
+    inboxMsg(id, { toAgentId: null, toName: null, text: 'merged AWM-77', ...over });
+  /** The current server's inbox summary (CONTRACT "Messages"). */
+  const splitBox = ({ direct = 0, human = 0, broadcasts = 0, latestDirect = null, latestBroadcast = null }) => ({
+    unread: direct + broadcasts,
+    latest: latestDirect || latestBroadcast,
+    unreadDirect: direct,
+    unreadHuman: human,
+    latestDirect,
+    latestBroadcast,
+  });
+
+  it('only unread agent broadcasts never block the stop', async () => {
+    writeState('b1', { agentId: 'a1' });
+    routes['GET /api/agents/a1/inbox'] = () => [200, splitBox({ broadcasts: 5, latestBroadcast: broadcastMsg('b5') })];
+    const res = await runHook('stop-reminder.mjs', { session_id: 'b1', stop_hook_active: false });
+    expect(res.code).toBe(0);
+    expect(res.stdout).toBe('');
+    expect(readState('b1').inboxNotifiedId).toBeUndefined();
+    // Nothing is marked read by the Stop hook.
+    expect(requests.some((r) => r.method === 'POST' && r.url.includes('/inbox'))).toBe(false);
+  });
+
+  it('one unread direct message blocks once (kind "direct"), even among broadcasts; a newer one nudges again', async () => {
+    writeState('b2', { agentId: 'a1' });
+    routes['GET /api/agents/a1/inbox'] = () => [
+      200,
+      splitBox({ direct: 1, broadcasts: 4, latestDirect: inboxMsg('d1'), latestBroadcast: broadcastMsg('b9') }),
+    ];
+    const first = await runHook('stop-reminder.mjs', { session_id: 'b2', stop_hook_active: false });
+    expect(first.json).toEqual({
+      decision: 'block',
+      reason:
+        'AWM: 1 unread direct message(s) (latest from claude-code-b: "I am refactoring db/"). Call read_messages with kind "direct" and act on them, then stop.',
+    });
+    expect(readState('b2').inboxNotifiedId).toBe('d1');
+    // Same newest direct message, a newer broadcast: quiet.
+    routes['GET /api/agents/a1/inbox'] = () => [
+      200,
+      splitBox({ direct: 1, broadcasts: 5, latestDirect: inboxMsg('d1'), latestBroadcast: broadcastMsg('b10') }),
+    ];
+    expect((await runHook('stop-reminder.mjs', { session_id: 'b2', stop_hook_active: false })).stdout).toBe('');
+    routes['GET /api/agents/a1/inbox'] = () => [
+      200,
+      splitBox({ direct: 2, latestDirect: inboxMsg('d2', { text: 'rebase please' }) }),
+    ];
+    const third = await runHook('stop-reminder.mjs', { session_id: 'b2', stop_hook_active: false });
+    expect(third.json.reason).toContain('AWM: 2 unread direct message(s) (latest from claude-code-b: "rebase please")');
+  });
+
+  it('a human broadcast counts as direct and blocks', async () => {
+    writeState('b3', { agentId: 'a1' });
+    const human = broadcastMsg('h1', { fromAgentId: null, fromName: null, text: 'Everyone: stop merging' });
+    routes['GET /api/agents/a1/inbox'] = () => [
+      200,
+      splitBox({ direct: 1, human: 1, broadcasts: 2, latestDirect: human, latestBroadcast: broadcastMsg('b2') }),
+    ];
+    const res = await runHook('stop-reminder.mjs', { session_id: 'b3', stop_hook_active: false });
+    expect(res.json.decision).toBe('block');
+    expect(res.json.reason).toBe(
+      'AWM: 1 unread direct message(s) (latest from human: "Everyone: stop merging"). Call read_messages with kind "direct" and act on them, then stop.',
+    );
+  });
+
+  it('an older server ({unread, latest} only) is classified by its latest message', async () => {
+    writeState('b4', { agentId: 'a1' });
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 4, latest: broadcastMsg('b1') }];
+    const quiet = await runHook('stop-reminder.mjs', { session_id: 'b4', stop_hook_active: false });
+    expect(quiet.code).toBe(0);
+    expect(quiet.stdout).toBe('');
+    const human = broadcastMsg('h2', { fromAgentId: null, fromName: null, text: 'stop' });
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 4, latest: human }];
+    const res = await runHook('stop-reminder.mjs', { session_id: 'b4', stop_hook_active: false });
+    expect(res.json.reason).toBe(
+      'AWM: 4 unread message(s) (latest from human: "stop"). Call read_messages and act on them, then stop.',
+    );
+    // A garbled answer never crashes the hook.
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 'x', latest: 7, unreadDirect: 'y' }];
+    const odd = await runHook('stop-reminder.mjs', { session_id: 'b4', stop_hook_active: false });
+    expect(odd.code).toBe(0);
+    expect(odd.stdout).toBe('');
   });
 
   it('blocks once for unread messages and stays quiet for the same latest id; a newer message nudges again', async () => {
@@ -5781,7 +5966,7 @@ describe('subagent-lifecycle', () => {
   });
 
   it('light agent awm:inbox-digest: no subtask, no registration, told to use the parent agentId (also without a current task)', async () => {
-    writeState('li1', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0001' });
+    writeState('li1', { agentId: 'a1', agentSecret: 's1', projectId: 'p1', agentName: 'claude-code-li0001' });
     await preTool('li1', 'toolu_i', {
       prompt: 'AWM-Delegate: task=t1\nDigest the inbox',
       description: 'd',
@@ -5792,7 +5977,7 @@ describe('subagent-lifecycle', () => {
     expect(res.json.hookSpecificOutput.hookEventName).toBe('SubagentStart');
     const ctx = res.json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain(
-      'as your parent agent "claude-code-li0001": pass its agentId a1 (projectId p1) to every AWM call',
+      'as your parent agent "claude-code-li0001": pass its agentId a1.s1 (projectId p1) to every AWM call',
     );
     expect(ctx).not.toContain('subtask #');
     expect(existsSync(join(awmHome, 'sessions', 'li1.subagents', `${SUB}.json`))).toBe(false);
@@ -5801,17 +5986,18 @@ describe('subagent-lifecycle', () => {
     expect(requests).toHaveLength(0);
 
     // The bare name (no plugin prefix) matches as well.
-    writeState('li2', parentState);
+    writeState('li2', { ...parentState, agentSecret: 's1' });
     const bare = await start('li2', SUB, 'Inbox-Digest');
     expect(requests).toHaveLength(0);
-    expect(bare.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a1');
+    expect(bare.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a1.s1');
   });
 
   it("light agent spawned by a mapped subagent (meta parentAgentId): told to use that subagent's agentId, not the session's", async () => {
-    writeState('li3', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0003' });
+    writeState('li3', { agentId: 'a1', agentSecret: 's1', projectId: 'p1', agentName: 'claude-code-li0003' });
     // The spawning subagent (an orchestrator on its own delegated task) has its own AWM agent.
     writeSubagent('li3', 'aparent01', {
       agentId: 'a2',
+      agentSecret: 's2',
       agentName: 'claude-code-li0003/sub-aparent0',
       taskId: 't2',
       subtaskId: null,
@@ -5833,12 +6019,12 @@ describe('subagent-lifecycle', () => {
     });
     expect(requests).toHaveLength(0);
     expect(res.json.hookSpecificOutput.additionalContext).toContain(
-      'as your parent agent "claude-code-li0003/sub-aparent0": pass its agentId a2 (projectId p1) to every AWM call',
+      'as your parent agent "claude-code-li0003/sub-aparent0": pass its agentId a2.s2 (projectId p1) to every AWM call',
     );
     expect(existsSync(join(awmHome, 'sessions', 'li3.subagents', 'adigest01.json'))).toBe(false);
 
     // An unmapped parent (or a top-level spawn without parentAgentId): the session's agent, as before.
-    writeState('li4', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0004' });
+    writeState('li4', { agentId: 'a1', agentSecret: 's1', projectId: 'p1', agentName: 'claude-code-li0004' });
     const t4 = writeSubagentMeta('li4', 'adigest02', {
       agentType: 'awm:inbox-digest',
       toolUseId: 'toolu_m',
@@ -5853,13 +6039,14 @@ describe('subagent-lifecycle', () => {
       transcript_path: t4,
     });
     expect(res4.json.hookSpecificOutput.additionalContext).toContain(
-      'as your parent agent "claude-code-li0004": pass its agentId a1',
+      'as your parent agent "claude-code-li0004": pass its agentId a1.s1',
     );
 
     // No meta yet (Claude Code writes it after SubagentStart): the caller's agent_id recorded with the Agent call.
     writeState('li5', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-li0005' });
     writeSubagent('li5', 'aparent05', {
       agentId: 'a5',
+      agentSecret: 's5',
       agentName: 'claude-code-li0005/sub-aparent0',
       taskId: 't5',
       subtaskId: null,
@@ -5875,16 +6062,16 @@ describe('subagent-lifecycle', () => {
     expect(JSON.parse(readFileSync(pendingPath('li5', 'toolu_c'), 'utf8')).callerAgentId).toBe('aparent05');
     const res5 = await start('li5', 'adigest05', 'awm:inbox-digest');
     expect(requests).toHaveLength(0);
-    expect(res5.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a5 (projectId p1)');
+    expect(res5.json.hookSpecificOutput.additionalContext).toContain('pass its agentId a5.s5 (projectId p1)');
   });
 
   it('light agent awm:board-review: no subtask, no registration, told to act as the parent agent', async () => {
-    writeState('lb1', { agentId: 'a1', projectId: 'p1', agentName: 'claude-code-lb0001' });
+    writeState('lb1', { agentId: 'a1', agentSecret: 's1', projectId: 'p1', agentName: 'claude-code-lb0001' });
     const res = await start('lb1', SUB, 'awm:board-review');
     expect(requests).toHaveLength(0);
     const ctx = res.json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain(
-      'as your parent agent "claude-code-lb0001": pass its agentId a1 (projectId p1) to every AWM call unless your prompt names another agentId',
+      'as your parent agent "claude-code-lb0001": pass its agentId a1.s1 (projectId p1) to every AWM call unless your prompt names another agentId',
     );
     expect(ctx).not.toContain('inbox');
     expect(existsSync(join(awmHome, 'sessions', 'lb1.subagents', `${SUB}.json`))).toBe(false);
@@ -6074,24 +6261,28 @@ describe('subagent-lifecycle', () => {
     expect(res2.stdout).toBe('');
   });
 
-  it('server unreachable at start -> no output, no saved mapping', async () => {
+  it('server unreachable at start -> only the no-identity context, no saved mapping', async () => {
     writeState('sa5', parentState);
     const res = await start('sa5', SUB, 'Explore', { url: 'http://127.0.0.1:1' });
     expect(res.code).toBe(0);
-    expect(res.stdout).toBe('');
+    expect(res.json.hookSpecificOutput.additionalContext).toBe(
+      'You have no AWM identity in this run: do not call AWM tools (they will fail with 403); report progress and results to your parent in your final message.',
+    );
     expect(existsSync(join(awmHome, 'sessions', 'sa5.subagents', `${SUB}.json`))).toBe(false);
   });
 
-  it('subtask creation refused (404/409) -> no output, no register, no saved mapping', async () => {
+  it('subtask creation refused (404/409) -> only the no-identity context, no register, no saved mapping', async () => {
     writeState('sa5b', parentState);
     routes['POST /api/tasks/t1/subtasks'] = () => [409, { error: 'Task is not ready' }];
     const res = await start('sa5b', SUB, 'Explore');
-    expect(res.stdout).toBe('');
+    expect(res.json.hookSpecificOutput.additionalContext).toContain(
+      'You have no AWM identity in this run: do not call AWM tools',
+    );
     expect(requests.map((r) => r.url)).toEqual(['/api/tasks/t1/subtasks']);
     expect(existsSync(join(awmHome, 'sessions', 'sa5b.subagents', `${SUB}.json`))).toBe(false);
   });
 
-  it('register fails -> keeps the subtask (agentId null), PATCH as the parent, context without the registration sentence', async () => {
+  it('register fails -> keeps the subtask (agentId null), PATCH as the parent, context is only the no-identity sentence', async () => {
     writeState('sa6', parentState);
     startRoutes();
     routes['POST /api/agents/register'] = () => [500, { error: 'boom' }];
@@ -6099,8 +6290,9 @@ describe('subagent-lifecycle', () => {
     expect(requests.at(-1)).toMatchObject({ method: 'PATCH', url: '/api/subtasks/st1' });
     expect(requests.at(-1).headers['x-awm-agent-id']).toBe('a1');
     const ctx = res.json.hookSpecificOutput.additionalContext;
-    expect(ctx).not.toContain('You are registered');
-    expect(ctx.startsWith("Your step is subtask #st1 'Subagent (Explore)' of task #t1")).toBe(true);
+    expect(ctx).toBe(
+      'You have no AWM identity in this run: do not call AWM tools (they will fail with 403); report progress and results to your parent in your final message.',
+    );
     const saved = JSON.parse(readFileSync(join(awmHome, 'sessions', 'sa6.subagents', `${SUB}.json`), 'utf8'));
     expect(saved).toMatchObject({ subtaskId: 'st1', taskId: 't1', agentId: null });
   });
