@@ -460,7 +460,7 @@ export type AgentCleanupPatchInput = z.infer<typeof AgentCleanupPatchInput>;
 // Gates (per-project checks before push / PR / merge, CONTRACT "Gates")
 // ---------------------------------------------------------------------------
 
-/** `warn`: gate findings are shown to the agent; `block`: the plugin denies the step while a gate fails. */
+/** `warn`: gate findings are shown to the agent; `block`: the plugin holds the step back while a gate fails. */
 export const GATE_MODES = ['warn', 'block'] as const;
 export type GateMode = (typeof GATE_MODES)[number];
 
@@ -2247,9 +2247,14 @@ export type QuestionStatus = z.infer<typeof QuestionStatusSchema>;
 
 /** Max `open` questions per task; asking more is a conflict. */
 export const MAX_OPEN_QUESTIONS_PER_TASK = 5;
-/** Upper bound (and default) of `wait_for_answer`'s `timeoutSec`. */
-export const WAIT_FOR_ANSWER_MAX_SEC = 120;
-export const WAIT_FOR_ANSWER_DEFAULT_SEC = 60;
+/**
+ * Longest an MCP long-poll (`wait_for_answer`, `acquire_lease` with wait) may block: the MCP client
+ * aborts a tool call after ~60 s, so the server clamps to this and the caller repeats the call.
+ */
+export const MCP_LONG_POLL_MAX_SEC = 50;
+/** Upper bound and default of `wait_for_answer`'s `timeoutSec` (larger input is clamped, not rejected). */
+export const WAIT_FOR_ANSWER_MAX_SEC = MCP_LONG_POLL_MAX_SEC;
+export const WAIT_FOR_ANSWER_DEFAULT_SEC = 45;
 /** Max choices in `options` and max length of each. */
 export const MAX_QUESTION_OPTIONS = 6;
 export const MAX_QUESTION_OPTION_LENGTH = 80;
@@ -3479,6 +3484,20 @@ export const SummaryInput = z.object({
 });
 export type SummaryInput = z.infer<typeof SummaryInput>;
 
+/** MCP `update_task` accepts a longer `changed` / `remaining`; over SUMMARY_TEXT_MAX it is cut and the full text goes to a task document. */
+export const SUMMARY_OVERFLOW_MAX = 20000;
+export const SummaryMcpInput = SummaryInput.extend({
+  changed: z.string().trim().min(1).max(SUMMARY_OVERFLOW_MAX),
+  remaining: z.string().trim().max(SUMMARY_OVERFLOW_MAX).default(''),
+});
+export type SummaryMcpInput = z.infer<typeof SummaryMcpInput>;
+
+/** `update_task` result `summaryOverflow`: the document that holds the full handoff. */
+export interface SummaryOverflow {
+  documentId: string;
+  name: string;
+}
+
 /** Stored handoff: the input plus author and time (set by the server). */
 export const TaskSummarySchema = z.object({
   changed: z.string(),
@@ -3816,7 +3835,7 @@ export const RegisterAgentResultSchema = z.object({
    */
   paused: z.boolean(),
   pauseReason: z.string().nullable(),
-  /** A human asked this agent to stop: record your state, release_task with a note and end your turn. */
+  /** A human asked this agent to stop: record your state, hand the task back with release_task and a note and close this turn. */
   stopRequested: z.boolean(),
   stopReason: z.string().nullable(),
   protocolVersion: z.number().int(),
@@ -4796,6 +4815,10 @@ export const UpdateTaskInput = z.object({
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
+/** MCP `update_task` input: `summary` may exceed SUMMARY_TEXT_MAX (see SummaryMcpInput). */
+export const UpdateTaskMcpInput = UpdateTaskInput.extend({ summary: SummaryMcpInput.nullable().optional() });
+export type UpdateTaskMcpInput = z.infer<typeof UpdateTaskMcpInput>;
+
 /**
  * The fields a bulk update (`PATCH /api/projects/:id/tasks/bulk`, CONTRACT "Bulk update") sets on every selected task.
  * Omitted = unchanged. Labels are added / removed (not replaced), so each task keeps its other labels.
@@ -5065,7 +5088,7 @@ export type AnswerQuestionInput = z.infer<typeof AnswerQuestionInput>;
 /** `wait_for_answer`: `timeoutSec` 0 = just check. */
 export const WaitForAnswerInput = z.object({
   questionId: Id,
-  timeoutSec: z.number().int().min(0).max(WAIT_FOR_ANSWER_MAX_SEC).optional(),
+  timeoutSec: z.number().int().min(0).optional(),
 });
 export type WaitForAnswerInput = z.infer<typeof WaitForAnswerInput>;
 
