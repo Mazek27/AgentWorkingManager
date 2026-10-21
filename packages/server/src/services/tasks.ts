@@ -41,8 +41,10 @@ import {
   parseTaskKey,
   type ReturnTaskInput,
   type Status,
+  SUMMARY_TEXT_MAX,
   type SubtaskStatus,
   type SummaryInput,
+  type SummaryOverflow,
   shaMatches,
   subtaskSpecOf,
   TASK_DETAIL_ACTIVITY_LIMIT,
@@ -57,6 +59,7 @@ import {
   type TaskSummary,
   type Trash,
   type UpdateTaskInput,
+  type UpdateTaskMcpInput,
   utf8Bytes,
 } from '@awm/shared';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, type SQL, sql } from 'drizzle-orm';
@@ -83,6 +86,7 @@ import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import type { CountersService } from './counters.js';
 import type { DocumentsService } from './documents.js';
 import type { FieldsService } from './fields.js';
+import { cutSummaryText, handoffDocument } from './handoff-overflow.js';
 import type { LabelsService } from './labels.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, mergePrs, normalizeLinks, rootPathOf } from './links.js';
 import type { MessagesService } from './messages.js';
@@ -2009,6 +2013,44 @@ export function createTasksService(
       touch(actor);
       ctx.mutate(() => applyUpdate(id, input, actor));
       return mustGetDetail(id);
+    },
+
+    /**
+     * MCP `update_task`: like `update`, but `summary.changed` / `remaining` may exceed SUMMARY_TEXT_MAX. A field over
+     * the limit is cut (pointer line to the document) and the full handoff is attached as task document
+     * `handoff-<UTC date>.md`, in the same transaction as the update, so a rejected update attaches nothing.
+     */
+    updateWithHandoffOverflow(
+      id: string,
+      input: UpdateTaskMcpInput,
+      actor?: Actor,
+    ): { detail: TaskDetail; summaryOverflow?: SummaryOverflow } {
+      const full = input.summary;
+      if (!full || (full.changed.length <= SUMMARY_TEXT_MAX && full.remaining.length <= SUMMARY_TEXT_MAX)) {
+        touch(actor);
+        ctx.mutate(() => applyUpdate(id, input as UpdateTaskInput, actor));
+        return { detail: mustGetDetail(id) };
+      }
+      const date = now().slice(0, 10);
+      const name = `handoff-${date}.md`;
+      touch(actor);
+      const summaryOverflow = ctx.mutate((): SummaryOverflow => {
+        applyUpdate(
+          id,
+          {
+            ...input,
+            summary: {
+              ...full,
+              changed: cutSummaryText(full.changed, name),
+              remaining: cutSummaryText(full.remaining, name),
+            },
+          },
+          actor,
+        );
+        const doc = deps.documents.attach(id, { name, content: handoffDocument(date, full) }, actor);
+        return { documentId: doc.id, name: doc.name };
+      });
+      return { detail: mustGetDetail(id), summaryOverflow };
     },
 
     /**
