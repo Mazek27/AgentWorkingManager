@@ -42,6 +42,8 @@ import {
   ListReservationsInputSchema,
   ListTasksInput,
   MAX_BULK_TASKS,
+  MAX_QUESTION_OPTION_LENGTH,
+  MAX_QUESTION_OPTIONS,
   MAX_RELATION_TARGETS,
   MarkMessagesReadInput,
   MESSAGE_TEXT_MAX,
@@ -77,6 +79,8 @@ import {
   SprintName,
   SprintRef,
   STATUSES,
+  SUMMARY_MAX_FILES,
+  SUMMARY_TEXT_MAX,
   SyncSubtasksInput,
   splitAgentCredential,
   type TaskDetail,
@@ -592,7 +596,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       description: `Creates a task assigned to you (with agentId), optionally with a plan (subtasks), blockedBy and a template. Milestone, sprint, labels and fields take names (see register_agent). Returns the task with subtask ids. ${RELATED_TEXT}`,
       inputSchema: {
         ...CreateTaskInput.shape,
-        description: CreateTaskInput.shape.description.describe(MARKDOWN_TEXT),
+        title: CreateTaskInput.shape.title.describe('Max 300 chars.'),
+        description: CreateTaskInput.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
         sprint: CreateTaskInput.shape.sprint.describe('Sprint name or "active".'),
         sprintId: CreateTaskInput.shape.sprintId.describe(UI_ID_TEXT),
         milestone: CreateTaskInput.shape.milestone,
@@ -641,7 +646,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           .array(
             CreateTasksItem.extend({
               key: CreateTasksItem.shape.key.describe('Batch-local name, usable in blockedBy / parentId.'),
-              description: CreateTasksItem.shape.description.describe(MARKDOWN_TEXT),
+              title: CreateTasksItem.shape.title.describe('Max 300 chars.'),
+              description: CreateTasksItem.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
               blockedBy: CreateTasksItem.shape.blockedBy.describe('Batch keys or task ids that must be done first.'),
               subtasks: CreateTasksItem.shape.subtasks.describe(SUBTASKS_TEXT),
               template: CreateTasksItem.shape.template.describe(
@@ -698,11 +704,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         taskId: Id,
         ...agentIdField,
         ...UpdateTaskInput.shape,
-        description: UpdateTaskInput.shape.description.describe(MARKDOWN_TEXT),
-        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the notes scratchpad. ${MARKDOWN_TEXT}`),
+        title: UpdateTaskInput.shape.title.describe('Max 300 chars.'),
+        description: UpdateTaskInput.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
+        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the notes scratchpad. Max 20000 chars. ${MARKDOWN_TEXT}`),
         blockedBy: UpdateTaskInput.shape.blockedBy.describe('Replaces the dependencies.'),
         summary: UpdateTaskInput.shape.summary.describe(
-          `Handoff {changed, files, remaining}; null clears. ${MARKDOWN_TEXT}`,
+          `Handoff {changed, files, remaining}; changed / remaining max ${SUMMARY_TEXT_MAX} chars each, files max ${SUMMARY_MAX_FILES}; null clears. ${MARKDOWN_TEXT}`,
         ),
         files: UpdateTaskInput.shape.files.describe('REPLACES the linked files.'),
         commits: UpdateTaskInput.shape.commits.describe('REPLACES the linked SHAs.'),
@@ -793,7 +800,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       inputSchema: {
         taskId: Id,
         agentId: ReleaseTaskInput.shape.agentId,
-        note: ReleaseTaskInput.shape.note.describe(`Where you left off, what remains. ${MARKDOWN_TEXT}`),
+        note: ReleaseTaskInput.shape.note.describe(
+          `Where you left off, what remains. Max 20000 chars. ${MARKDOWN_TEXT}`,
+        ),
       },
     },
     ({ taskId, ...rest }) =>
@@ -934,7 +943,10 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         subtaskId: Id,
         ...agentIdField,
         ...UpdateSubtaskInput.shape,
-        notes: UpdateSubtaskInput.shape.notes.describe(`REPLACES the notes scratchpad. ${MARKDOWN_TEXT}`),
+        title: UpdateSubtaskInput.shape.title.describe('Max 300 chars.'),
+        notes: UpdateSubtaskInput.shape.notes.describe(
+          `REPLACES the notes scratchpad. Max 20000 chars. ${MARKDOWN_TEXT}`,
+        ),
         effort: UpdateSubtaskInput.shape.effort.describe('Measured time; sent by the AWM plugin, leave it out.'),
         estimate: UpdateSubtaskInput.shape.estimate.describe(ESTIMATE_TEXT),
         model: UpdateSubtaskInput.shape.model.describe(MODEL_TEXT),
@@ -1059,7 +1071,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       inputSchema: {
         taskId: Id,
         ...AddNoteInput.shape,
-        text: AddNoteInput.shape.text.describe(MARKDOWN_TEXT),
+        text: AddNoteInput.shape.text.describe(`Max 20000 chars. ${MARKDOWN_TEXT}`),
         ...agentIdField,
       },
     },
@@ -1215,9 +1227,11 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         'Asks the human a question about a task (status unchanged). Returns { questionId }; then wait_for_answer, or keep working and check get_task later. Fails when the task is done or has 5 open questions.',
       inputSchema: {
         taskId: Id,
-        question: AskHumanInput.shape.question,
+        question: AskHumanInput.shape.question.describe('Max 2000 chars.'),
         subtaskId: AskHumanInput.shape.subtaskId.describe('The subtask it is about.'),
-        options: AskHumanInput.shape.options.describe('Up to 6 short choices to pick with one click.'),
+        options: AskHumanInput.shape.options.describe(
+          `Up to ${MAX_QUESTION_OPTIONS} short choices (max ${MAX_QUESTION_OPTION_LENGTH} chars each) to pick with one click.`,
+        ),
         kind: AskHumanInput.shape.kind.describe(
           'decision = pick an option, approval = yes/no, info = a fact only the human has, blocker = the human must act.',
         ),
