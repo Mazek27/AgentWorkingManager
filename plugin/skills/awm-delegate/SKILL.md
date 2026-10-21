@@ -62,7 +62,7 @@ The role is stored on the subagent's AWM agent (`register_agent` `role`) and sho
 5. **Launch.** Start the subagent with the Agent (Task) tool: `description` = a 3-5 word summary, `prompt` = header + brief, `subagent_type` per the Roles table (`awm:implementer` for an implementer; a read-only type such as `Explore` only for a planner or reviewer that writes nothing but AWM), `model` = the subtask's `model` when it has one (see "Model from the subtask"), else per the Roles table (omit it for `awm:implementer` unless you want opus). Independent subagents go out in one message so they run in parallel. Do not do the delegated work yourself meanwhile.
 
 6. **Handoff.** When the subagent finishes, read the result from the board, not only its final message:
-   - Own task: `get_task <taskId>`: `status`, `summary` (`changed`, `files`, `remaining`), the subtasks, `commits` / `prs`, `openQuestions`.
+   - Own task: `get_task <taskId>` with `view: "full"`: `status`, `summary` (`changed`, `files`, `remaining`), the subtasks, `commits` / `prs`, `openQuestions`.
    - Subtask: `get_task <taskId>`: that subtask's `status`, `files`, `commits` and its newest note entries (`noteEntries` with its `subtaskId`; the plugin adds the subagent's final report there).
 
    Summarise it for the user (or for your own next step) in a few lines: done or not, what changed, files, commits / PR, what is left, open questions. If the task is not `done` (`in_progress`, `blocked`, released) or the subtask is not `done`, say why from its notes and decide: delegate again with a sharper brief, finish it yourself (`claim_task` the task), or ask the user. Follow-ups listed in `remaining` of an own task become board tasks as usual.
