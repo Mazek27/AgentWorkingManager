@@ -14,6 +14,7 @@ import {
   agentName,
   api,
   baseUrl,
+  broadcastDigest,
   controlLine,
   DOC_SCRIPT_PATH,
   debug,
@@ -26,6 +27,7 @@ import {
   gatesLine,
   heartbeatControl,
   inbox,
+  inboxSummary,
   initHookTimeoutLine,
   inReviewLine,
   isStale,
@@ -46,6 +48,7 @@ import {
   rememberControl,
   reviewGateLine,
   saveState,
+  settleBroadcasts,
   shortenNotes,
   templatesLine,
   versionsLine,
@@ -313,22 +316,34 @@ await main(async (input) => {
     lines.push(`No tasks yet for project "${identity.name}" (register_agent creates it).`);
   }
 
-  // "call read_messages", or the awm:inbox-digest subagent above the inboxDigestMin threshold.
-  const inboxHint = (unread) => {
-    const advice = inboxAdvice(unread, inboxDigestMin(cwd), agentCredentialOf(agentId), state.taskId);
-    return advice.startsWith('Call') ? 'call read_messages' : advice.charAt(0).toLowerCase() + advice.slice(1);
+  // "call read_messages [with kind "direct"]", or the awm:inbox-digest subagent above the inboxDigestMin threshold.
+  const inboxHint = (unread, kind) => {
+    const advice = inboxAdvice(unread, inboxDigestMin(cwd), agentCredentialOf(agentId), state.taskId, kind);
+    return advice.startsWith('Call')
+      ? `call read_messages${kind ? ` with kind "${kind}"` : ''}`
+      : advice.charAt(0).toLowerCase() + advice.slice(1);
   };
   const resume = resumeLine(state, agentId, onBoard);
   if (resume) lines.push(resume);
-  if (result) {
-    if (result.unreadMessages > 0)
-      lines.push(`Inbox: ${result.unreadMessages} unread AWM message(s) — ${inboxHint(result.unreadMessages)}.`);
-  } else if (agentId) {
-    const box = await inbox(agentId).catch(() => null);
-    if (box && box.unread > 0) {
-      const latest = box.latest ? `, latest from ${messagePreview(box.latest)}` : '';
-      lines.push(`Inbox: ${box.unread} unread AWM message(s)${latest} — ${inboxHint(box.unread)}.`);
+  // Direct messages (to this agent or from a human) get the read_messages advice, agent broadcasts one informational
+  // digest line. A register result carries only the count: the inbox is read only when something is unread.
+  const box = agentId && (!result || result.unreadMessages > 0) ? await inbox(agentId).catch(() => null) : null;
+  const sum = inboxSummary(box);
+  if (sum) {
+    if (sum.unreadDirect > 0) {
+      const kind = sum.legacy ? undefined : 'direct';
+      const latest = sum.latestDirect ? `, latest from ${messagePreview(sum.latestDirect)}` : '';
+      lines.push(
+        `Inbox: ${sum.unreadDirect} unread ${kind ? 'direct ' : ''}AWM message(s)${latest} — ${inboxHint(sum.unreadDirect, kind)}.`,
+      );
     }
+    const digest = broadcastDigest(sum);
+    if (digest) {
+      lines.push(`Inbox: ${digest}.`);
+      await settleBroadcasts(input.session_id, agentId, sum);
+    }
+  } else if (result && result.unreadMessages > 0) {
+    lines.push(`Inbox: ${result.unreadMessages} unread AWM message(s) — ${inboxHint(result.unreadMessages)}.`);
   }
   const meta = metaFromSettled(metaRes);
   const running = pluginVersion();

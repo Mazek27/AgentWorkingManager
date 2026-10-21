@@ -1395,12 +1395,26 @@ describe('messages over REST', () => {
 
   it('GET /api/agents/:id/inbox reports unread without marking read', async () => {
     const { projectId, alice, bob } = setup();
-    expect(await (await app.request(`/api/agents/${bob}/inbox`)).json()).toEqual({ unread: 0, latest: null });
-    services.messages.post({ projectId, text: 'one', agentId: alice });
+    expect(await (await app.request(`/api/agents/${bob}/inbox`)).json()).toEqual({
+      unread: 0,
+      latest: null,
+      unreadDirect: 0,
+      unreadHuman: 0,
+      latestDirect: null,
+      latestBroadcast: null,
+    });
+    const one = services.messages.post({ projectId, text: 'one', agentId: alice });
     const last = services.messages.post({ projectId, text: 'two' });
     const inbox = await app.request(`/api/agents/${bob}/inbox`);
     expect(inbox.status).toBe(200);
-    expect(await inbox.json()).toEqual({ unread: 2, latest: last });
+    expect(await inbox.json()).toEqual({
+      unread: 2,
+      latest: last,
+      unreadDirect: 1,
+      unreadHuman: 1,
+      latestDirect: last,
+      latestBroadcast: one,
+    });
     expect(((await (await app.request(`/api/agents/${bob}/inbox`)).json()) as { unread: number }).unread).toBe(2);
     expect((await app.request('/api/agents/ghost/inbox')).status).toBe(404);
   });
