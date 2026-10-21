@@ -2184,9 +2184,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         markRead: ReadMessagesInput.shape.markRead.describe(
           'Unread mode: "page" marks the inbox up to this page read and keeps nextCursor; "all" marks all.',
         ),
-        kind: ReadMessagesInput.shape.kind.describe(
-          'direct = to you or from a human; broadcast = agent broadcasts (informational); default all.',
-        ),
+        kind: ReadMessagesInput.shape.kind.describe('direct = to you or from a human; default all.'),
       },
     },
     (args) => run(() => ({ ...messages.read(ReadMessagesInput.parse(args)) })),
