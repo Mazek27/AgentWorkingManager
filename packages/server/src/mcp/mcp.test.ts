@@ -76,6 +76,13 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
   return res.structuredContent as T;
 }
 
+/** update_task answers {ok, task, ...warnings}; flattens it to the brief task with the warnings next to it. */
+async function updateTask<T>(args: Record<string, unknown>): Promise<T> {
+  const { ok, task, ...rest } = await call<{ ok: true; task: Record<string, unknown> }>('update_task', args);
+  expect(ok).toBe(true);
+  return { ...task, ...rest } as T;
+}
+
 describe('MCP over Streamable HTTP (stateless)', () => {
   it('exposes the server instructions and 46 tools', async () => {
     expect(client.getServerVersion()?.name).toBe('awm');
@@ -256,7 +263,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const ui = await call<TaskDetail>('create_task', { projectId, title: 'From the UI' });
     const again = await call<RegisterAgentResult>('register_agent', { name: 'claude-code', project: 'demo' });
     expect(again.claimableTasks.map((t) => t.id)).toEqual([ui.id]);
-    const claimed = await call<TaskDetail>('claim_task', { taskId: ui.id, agentId });
+    const claimed = await call<TaskDetail>('claim_task', { view: 'full', taskId: ui.id, agentId });
     expect(claimed).toMatchObject({ assignedAgentId: agentId, status: 'in_progress' });
     expect(claimed.activity.map((a) => a.type)).toContain('task.claimed');
     await call('update_task', { taskId: ui.id, agentId, status: 'done' });
@@ -276,14 +283,24 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const sub = await call<Subtask>('update_subtask', { subtaskId: first.id, agentId, status: 'in_progress' });
     expect(sub.status).toBe('in_progress');
 
-    const detail = await call<TaskDetail>('get_task', { taskId: created.id, agentId });
+    const detail = await call<TaskDetail>('get_task', { view: 'full', taskId: created.id, agentId });
     expect(detail.status).toBe('in_progress');
     expect(detail.activity.length).toBeLessThanOrEqual(20);
     expect(detail.activity[0]?.agentName).toBe('claude-code');
 
-    const noted = await call<TaskDetail>('add_note', { taskId: created.id, agentId, text: 'Chose stateless mode.' });
-    expect(noted.notes).toBeNull();
-    expect(noted.noteEntries.at(-1)).toMatchObject({ body: 'Chose stateless mode.', agentName: 'claude-code' });
+    const noted = await call<{ ok: true; taskId: string; noteEntryId: string }>('add_note', {
+      taskId: created.id,
+      agentId,
+      text: 'Chose stateless mode.',
+    });
+    expect(noted).toEqual({ ok: true, taskId: created.id, noteEntryId: expect.any(String) });
+    const afterNote = await call<TaskDetail>('get_task', { view: 'full', taskId: created.id, agentId });
+    expect(afterNote.notes).toBeNull();
+    expect(afterNote.noteEntries.at(-1)).toMatchObject({
+      id: noted.noteEntryId,
+      body: 'Chose stateless mode.',
+      agentName: 'claude-code',
+    });
 
     const added = await call<{ subtasks: Subtask[] }>('add_subtasks', {
       taskId: created.id,
@@ -312,14 +329,16 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const { tasks } = await call<{ tasks: unknown[] }>('list_tasks', { projectId, status: 'in_progress', agentId });
     expect(tasks).toHaveLength(1);
 
-    const done = await call<TaskDetail>('update_task', {
+    const done = await updateTask<TaskDetail>({
       taskId: created.id,
       agentId,
       status: 'done',
       notes: 'Done: server, tools. Remaining: docs.',
     });
     expect(done.status).toBe('done');
-    expect(done.notes).toBe('Done: server, tools. Remaining: docs.');
+    expect((await call<TaskDetail>('get_task', { view: 'full', taskId: created.id, agentId })).notes).toBe(
+      'Done: server, tools. Remaining: docs.',
+    );
 
     expect(events).toContainEqual({
       type: 'task.changed',
@@ -349,7 +368,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const t1 = await mk();
     const changed = Array.from({ length: 50 }, (_, i) => `Paragraph ${i} ${'x'.repeat(90)}`).join('\n\n');
     expect(changed.length).toBeGreaterThan(4500);
-    const r1 = await call<TaskDetail & { summaryOverflow?: { documentId: string; name: string } }>('update_task', {
+    const r1 = await updateTask<TaskDetail & { summaryOverflow?: { documentId: string; name: string } }>({
       taskId: t1.id,
       agentId,
       summary: { changed, files: ['a.ts'], remaining: 'short' },
@@ -367,7 +386,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
     // remaining alone
     const t2 = await mk();
-    const r2 = await call<TaskDetail & { summaryOverflow?: { name: string } }>('update_task', {
+    const r2 = await updateTask<TaskDetail & { summaryOverflow?: { name: string } }>({
       taskId: t2.id,
       agentId,
       summary: { changed: 'ok', remaining: 'r'.repeat(5000) },
@@ -379,7 +398,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
     // short summary: no document
     const t3 = await mk();
-    const r3 = await call<TaskDetail & { summaryOverflow?: unknown }>('update_task', {
+    const r3 = await updateTask<TaskDetail & { summaryOverflow?: unknown }>({
       taskId: t3.id,
       agentId,
       summary: { changed: 'c'.repeat(2000), remaining: '' },
@@ -485,7 +504,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(orphan?.assignedAgent?.staleAt).toEqual(expect.any(String));
 
     // Any call that passes agentId is a heartbeat: the agent is back and the task is no longer orphaned.
-    const back = await call<TaskDetail>('get_task', { taskId: t.id, agentId: a.agentId });
+    const back = await call<TaskDetail>('get_task', { view: 'full', taskId: t.id, agentId: a.agentId });
     expect(back.activity.map((x) => x.type)).toContain('task.orphaned');
     const { tasks } = await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId: a.projectId });
     // List items carry the agent as {id, name}; staleness is in `orphaned`.
@@ -529,7 +548,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(b).toMatchObject({ blockedBy: [a.id], isReady: false });
     expect(b.blockedByTasks).toEqual([{ id: a.id, key: expect.any(String), title: 'Schema', status: 'todo' }]);
     const c = await call<TaskDetail>('create_task', { projectId, agentId, title: 'UI' });
-    const updated = await call<TaskDetail>('update_task', { taskId: c.id, agentId, blockedBy: [b.id] });
+    const updated = await updateTask<TaskDetail>({ taskId: c.id, agentId, blockedBy: [b.id] });
     expect(updated.blockedBy).toEqual([b.id]);
     expect((await call<TaskDetail>('get_task', { taskId: a.id })).blocks.map((t) => t.id)).toEqual([b.id]);
 
@@ -556,7 +575,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       project: 'lean',
     });
     const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Noted' });
-    await call<TaskDetail>('update_task', { taskId: t.id, agentId, notes: 'x'.repeat(5000) });
+    await updateTask<TaskDetail>({ taskId: t.id, agentId, notes: 'x'.repeat(5000) });
     const { tasks } = await call<{ tasks: Array<Record<string, unknown>> }>('list_tasks', { projectId, agentId });
     expect(tasks).toHaveLength(1);
     expect(tasks[0]).toMatchObject({ id: t.id, hasNotes: true });
@@ -564,7 +583,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     const reg = await call<RegisterAgentResult>('register_agent', { name: 'lean-agent', project: 'lean' });
     expect(reg.claimableTasks[0]).toMatchObject({ id: t.id, hasNotes: true });
     expect(reg.claimableTasks[0]).not.toHaveProperty('notes');
-    expect((await call<TaskDetail>('get_task', { taskId: t.id, agentId })).notes).toBe('x'.repeat(5000));
+    expect((await call<TaskDetail>('get_task', { view: 'full', taskId: t.id, agentId })).notes).toBe('x'.repeat(5000));
   });
 
   it('get_task and list_tasks omit gateCheck while null; get_task carries it after a record', async () => {
@@ -601,7 +620,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       description: 'd'.repeat(400),
     });
     const done = await call<TaskDetail>('create_task', { projectId, title: 'Finished', description: 'short' });
-    await call<TaskDetail>('update_task', { taskId: done.id, agentId, status: 'done' });
+    await updateTask<TaskDetail>({ taskId: done.id, agentId, status: 'done' });
     const titles = async (args: Record<string, unknown>) =>
       (await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, agentId, ...args })).tasks.map(
         (t) => t.title,
@@ -882,7 +901,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         project: 'handoff-a',
       });
       const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Work' });
-      const done = await call<WithHint>('update_task', {
+      const done = await updateTask<WithHint>({
         taskId: t.id,
         agentId,
         status: 'done',
@@ -896,8 +915,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         agentName: 'h1',
       });
       expect(done).not.toHaveProperty('hint');
-      expect(done.activity.map((a) => a.type)).toContain('task.handoff');
-      const got = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      const got = await call<TaskDetail>('get_task', { view: 'full', taskId: t.id, agentId });
+      expect(got.activity.map((a) => a.type)).toContain('task.handoff');
       expect(got.summary).toEqual(done.summary);
     });
 
@@ -907,16 +926,16 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         project: 'handoff-b',
       });
       const bare = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Bare' });
-      const done = await call<WithHint>('update_task', { taskId: bare.id, agentId, status: 'done' });
+      const done = await updateTask<WithHint>({ taskId: bare.id, agentId, status: 'done' });
       expect(done.status).toBe('done');
       expect(done.summary).toBeNull();
       expect(done.hint).toContain('summary {changed, files, remaining}');
 
       const prior = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Prior' });
       await call('update_task', { taskId: prior.id, agentId, summary: { changed: 'half way' } });
-      const done2 = await call<WithHint>('update_task', { taskId: prior.id, agentId, status: 'done' });
+      const done2 = await updateTask<WithHint>({ taskId: prior.id, agentId, status: 'done' });
       expect(done2).not.toHaveProperty('hint');
-      const progress = await call<WithHint>('update_task', { taskId: bare.id, agentId, title: 'Renamed' });
+      const progress = await updateTask<WithHint>({ taskId: bare.id, agentId, title: 'Renamed' });
       expect(progress).not.toHaveProperty('hint');
     });
 
@@ -1255,7 +1274,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         arguments: { taskId: task.id, question: 'x', subtaskId: 'nope', agentId },
       })) as CallToolResult;
       expect(badSub.isError).toBe(true);
-      await call<TaskDetail>('update_task', { taskId: task.id, status: 'done', agentId });
+      await updateTask<TaskDetail>({ taskId: task.id, status: 'done', agentId });
       const done = (await client.callTool({
         name: 'ask_human',
         arguments: { taskId: task.id, question: 'x', agentId },
@@ -1322,12 +1341,11 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   describe('links', () => {
     type LinksRes = {
+      ok: true;
       taskId: string;
-      subtaskId: string | null;
-      files: string[];
-      commits: string[];
-      prs: string[];
-      added: { files: string[]; commits: string[]; prs?: string[] };
+      subtaskId?: string;
+      added: { files: number; commits: number; prs?: number };
+      total: { files: number; commits: number; prs: number };
     };
 
     it('add_links stores commitMeta (source manual) and get_task returns it; a non-matching sha is an error', async () => {
@@ -1343,7 +1361,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         commits: ['abc1234'],
         commitMeta: [{ sha: 'abc1234', subject: 'Hi', author: 'Bo' }],
       });
-      const d = await call<TaskDetail>('get_task', { taskId: t.id });
+      const d = await call<TaskDetail>('get_task', { view: 'full', taskId: t.id });
       expect(d.commitMeta).toEqual([
         expect.objectContaining({ sha: 'abc1234', subject: 'Hi', author: 'Bo', source: 'manual' }),
       ]);
@@ -1368,24 +1386,25 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         commits: ['ABC1234'],
       });
       expect(r).toEqual({
+        ok: true,
         taskId: t.id,
-        subtaskId: null,
-        files: ['src/a.ts', 'b.ts'],
-        commits: ['abc1234'],
-        prs: [],
-        added: { files: ['src/a.ts', 'b.ts'], commits: ['abc1234'] },
+        added: { files: 2, commits: 1 },
+        total: { files: 2, commits: 1, prs: 0 },
       });
       const sub = t.subtasks[0]!;
       const s = await call<LinksRes>('add_links', { taskId: t.id, subtaskId: sub.id, agentId, commits: ['def5678'] });
-      expect(s).toMatchObject({ subtaskId: sub.id, files: [], commits: ['def5678'] });
+      expect(s).toMatchObject({ subtaskId: sub.id, added: { files: 0, commits: 1 }, total: { files: 0, commits: 1 } });
 
-      const d = await call<TaskDetail>('get_task', { taskId: t.id });
+      const d = await call<TaskDetail>('get_task', { view: 'full', taskId: t.id });
       expect(d).toMatchObject({ files: ['src/a.ts', 'b.ts'], commits: ['abc1234'] });
       expect(d.subtasks[0]).toMatchObject({ files: [], commits: ['def5678'] });
       expect(d.activity[0]).toMatchObject({ type: 'links.changed', agentName: 'l1' });
 
-      const replaced = await call<TaskDetail>('update_task', { taskId: t.id, agentId, files: ['b.ts'], commits: [] });
-      expect(replaced).toMatchObject({ files: ['b.ts'], commits: [] });
+      await updateTask({ taskId: t.id, agentId, files: ['b.ts'], commits: [] });
+      expect(await call<TaskDetail>('get_task', { view: 'full', taskId: t.id })).toMatchObject({
+        files: ['b.ts'],
+        commits: [],
+      });
       const subReplaced = await call<Subtask>('update_subtask', { subtaskId: sub.id, agentId, commits: [] });
       expect(subReplaced.commits).toEqual([]);
       const listed = await call<{ tasks: Record<string, unknown>[] }>('list_tasks', { projectId });
@@ -1418,7 +1437,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         arguments: { taskId: 'nope', files: ['a'] },
       })) as CallToolResult;
       expect(unknown.content[0]).toMatchObject({ text: 'Task not found: nope' });
-      expect((await call<TaskDetail>('get_task', { taskId: t.id })).files).toEqual([]);
+      expect((await call<TaskDetail>('get_task', { view: 'full', taskId: t.id })).files).toEqual([]);
     });
 
     it('add_links links PR URLs to the task only; update_task prs replaces them', async () => {
@@ -1429,9 +1448,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'P', subtasks: ['step'] });
       const pr = 'https://github.com/o/r/pull/12';
       const r = await call<LinksRes>('add_links', { taskId: t.id, agentId, prs: [`${pr}/`], commits: ['abc1234'] });
-      expect(r).toMatchObject({ prs: [pr], added: { prs: [pr], commits: ['abc1234'] } });
+      expect(r).toMatchObject({ total: { prs: 1 }, added: { prs: 1, commits: 1 } });
       const again = await call<LinksRes>('add_links', { taskId: t.id, agentId, prs: [`${pr}?x=1`] });
-      expect(again.added).toEqual({ files: [], commits: [] });
+      expect(again.added).toEqual({ files: 0, commits: 0 });
 
       const sub = (await client.callTool({
         name: 'add_links',
@@ -1444,12 +1463,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const listed = await call<{ tasks: Array<Record<string, unknown>> }>('list_tasks', { projectId });
       expect(listed.tasks[0]).toMatchObject({ prCount: 1 });
       expect(listed.tasks[0]).not.toHaveProperty('prs');
-      const replaced = await call<TaskDetail>('update_task', {
-        taskId: t.id,
-        agentId,
-        prs: ['https://github.com/o/r/pull/13'],
-      });
-      expect(replaced.prs).toEqual(['https://github.com/o/r/pull/13']);
+      await updateTask({ taskId: t.id, agentId, prs: ['https://github.com/o/r/pull/13'] });
+      expect((await call<TaskDetail>('get_task', { taskId: t.id })).prs).toEqual(['https://github.com/o/r/pull/13']);
     });
   });
 
@@ -1681,11 +1696,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(await titles({ milestone: 'v1.0', includeDone: true })).toEqual(['A', 'B']);
       expect(await titles({ milestone: 'NONE' })).toEqual(['C']);
       expect(await titles({ milestone: 'v1.0', status: 'done' })).toEqual(['B']);
-      const moved = await call<TaskDetail>('update_task', { taskId: c.id, agentId, milestone: 'beta' });
+      const moved = await updateTask<TaskDetail>({ taskId: c.id, agentId, milestone: 'beta' });
       expect(moved.milestoneId).not.toBeNull();
-      expect(
-        (await call<TaskDetail>('update_task', { taskId: c.id, agentId, milestone: null })).milestoneId,
-      ).toBeNull();
+      expect((await updateTask<TaskDetail>({ taskId: c.id, agentId, milestone: null })).milestoneId).toBeNull();
       expect(await call('delete_milestone', { projectId, agentId, name: 'V1.0' })).toEqual({ deleted: 'v1.0' });
       expect((await call<TaskDetail>('get_task', { taskId: a.id })).milestoneId).toBeNull();
       expect((await call<Listed>('list_milestones', { projectId })).milestones.map((m) => m.name)).toEqual(['Beta']);
@@ -1781,10 +1794,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
           .completedSprints,
       ).toBe(1);
       // update_task: plan into a planned sprint by name, back to the backlog with null.
-      expect((await call<TaskDetail>('update_task', { taskId: a.id, agentId, sprint: 's2' })).sprintId).toBeTruthy();
-      expect('sprintId' in (await call<TaskDetail>('update_task', { taskId: a.id, agentId, sprint: null }))).toBe(
-        false,
-      );
+      expect((await updateTask<TaskDetail>({ taskId: a.id, agentId, sprint: 's2' })).sprintId).toBeTruthy();
+      expect('sprintId' in (await updateTask<TaskDetail>({ taskId: a.id, agentId, sprint: null }))).toBe(false);
       // Errors come back as isError results.
       expect(
         (
@@ -2264,7 +2275,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect((await call<Named>('get_task', { taskId: a.id })).fields).toEqual({ Area: 'api', Points: 3 });
       const set = await call<Named>('set_field', { taskId: bare.id, agentId, name: 'AREA', value: 'cli' });
       expect(set.fields).toEqual({ Area: 'cli' });
-      expect((await call<Named>('update_task', { taskId: bare.id, agentId, fields: { Points: 5 } })).fields).toEqual({
+      expect((await updateTask<Named>({ taskId: bare.id, agentId, fields: { Points: 5 } })).fields).toEqual({
         Area: 'cli',
         Points: 5,
       });
@@ -2375,9 +2386,10 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       ]);
       expect(a.activity.find((x) => x.type === 'task.created')?.payload).toMatchObject({ labels: ['Frontend', 'bug'] });
       const b = await call<WithLabels>('create_task', { projectId, agentId, title: 'B' });
-      const updated = await call<WithLabels>('update_task', { taskId: b.id, agentId, labels: ['bug'] });
+      const updated = await updateTask<WithLabels>({ taskId: b.id, agentId, labels: ['bug'] });
       expect(updated.labels.map((l) => l.name)).toEqual(['bug']);
-      expect(updated.activity.find((x) => x.type === 'task.updated')?.payload).toEqual({
+      const bFull = await call<WithLabels>('get_task', { view: 'full', taskId: b.id });
+      expect(bFull.activity.find((x) => x.type === 'task.updated')?.payload).toEqual({
         changed: ['labels'],
         labels: { added: ['bug'], removed: [] },
       });
@@ -2393,7 +2405,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         { name: 'bug', color: 'red', taskCount: 2 },
         { name: 'Frontend', color: 'gray', taskCount: 1 },
       ]);
-      expect((await call<WithLabels>('update_task', { taskId: a.id, agentId, labels: [] })).labels).toEqual([]);
+      expect((await updateTask<WithLabels>({ taskId: a.id, agentId, labels: [] })).labels).toEqual([]);
       expect(await call('delete_label', { projectId, agentId, name: 'BUG' })).toEqual({ deleted: 'bug' });
       expect((await call<WithLabels>('get_task', { taskId: b.id })).labels).toEqual([]);
       const acts = services.activity.listForProject(projectId, 30).filter((x) => x.type.startsWith('label.'));
@@ -2692,12 +2704,20 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         texts: ['three'],
       });
       expect(added.criteria).toHaveLength(1);
-      const ticked = await call<{ id: string; text: string; done: boolean }>('update_criterion', {
-        criterionId: added.criteria[0]!.id,
-        agentId,
-        done: true,
+      const ticked = await call<{ ok: true; taskId: string; criterion: Record<string, unknown>; criteriaOpen: number }>(
+        'update_criterion',
+        {
+          criterionId: added.criteria[0]!.id,
+          agentId,
+          done: true,
+        },
+      );
+      expect(ticked).toEqual({
+        ok: true,
+        taskId: created.id,
+        criterion: { id: added.criteria[0]!.id, text: 'three', done: true },
+        criteriaOpen: 2,
       });
-      expect(ticked).toEqual({ id: added.criteria[0]!.id, text: 'three', done: true });
       const got = await call<TaskDetail>('get_task', { taskId: created.id, agentId });
       expect(got.criteria.map((c) => c.done)).toEqual([false, false, true]);
       expect(await call('remove_criterion', { criterionId: added.criteria[0]!.id, agentId })).toEqual({
@@ -2706,22 +2726,24 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(await errorText('update_criterion', { criterionId: 'nope', agentId, done: true })).toContain('nope');
       // position alone / with done: 1-based target index among the task's criteria, past the end = last
       const first = got.criteria[0]!.id;
-      const moved = await call<{ id: string; text: string; done: boolean }>('update_criterion', {
+      const moved = await call<{ criterion: { id: string }; criteriaOpen: number }>('update_criterion', {
         criterionId: first,
         agentId,
         position: 3,
       });
-      expect(moved.id).toBe(first);
+      expect(moved.criterion.id).toBe(first);
+      expect(moved.criteriaOpen).toBe(2);
       expect(
         (await call<TaskDetail>('get_task', { taskId: created.id, agentId })).criteria.map((c) => c.id).at(-1),
       ).toBe(first);
-      const both = await call<{ id: string; done: boolean }>('update_criterion', {
+      const both = await call<{ criterion: { done: boolean }; criteriaOpen: number }>('update_criterion', {
         criterionId: first,
         agentId,
         position: 1,
         done: true,
       });
-      expect(both.done).toBe(true);
+      expect(both.criterion.done).toBe(true);
+      expect(both.criteriaOpen).toBe(1);
       expect((await call<TaskDetail>('get_task', { taskId: created.id, agentId })).criteria.map((c) => c.id)[0]).toBe(
         first,
       );
@@ -2738,12 +2760,12 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         project: 'crit-b',
       });
       const task = await call<TaskDetail>('create_task', { projectId, agentId, title: 'A', criteria: ['one', 'two'] });
-      const warned = await call<WithCriteria>('update_task', { taskId: task.id, agentId, status: 'done' });
+      const warned = await updateTask<WithCriteria>({ taskId: task.id, agentId, status: 'done' });
       expect(warned.criteriaWarning).toBe(
         '2/2 acceptance criteria not ticked: one; two. Verify them and tick them with update_criterion, or explain in add_note.',
       );
       for (const c of task.criteria) await call('update_criterion', { criterionId: c.id, agentId, done: true });
-      const clean = await call<WithCriteria>('update_task', { taskId: task.id, agentId, status: 'done' });
+      const clean = await updateTask<WithCriteria>({ taskId: task.id, agentId, status: 'done' });
       expect(clean.criteriaWarning).toBeUndefined();
     });
   });
@@ -2784,7 +2806,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
     it('update_task done returns dodWarning when items are unconfirmed and none when all are confirmed', async () => {
       const { agentId, items, taskId } = await setup('dod-b');
-      const partial = await call<WithDod>('update_task', {
+      const partial = await updateTask<WithDod>({
         taskId,
         agentId,
         status: 'done',
@@ -2795,10 +2817,10 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         '1/2 DoD items unconfirmed: Docs updated. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.',
       );
       expect(partial.hint).toBeDefined();
-      const all = await call<WithDod>('update_task', { taskId, agentId, dodConfirmed: items.map((i) => i.id) });
+      const all = await updateTask<WithDod>({ taskId, agentId, dodConfirmed: items.map((i) => i.id) });
       expect(all.dodWarning).toBeUndefined();
       expect(all.dodCheck?.items.every((i) => i.confirmed)).toBe(true);
-      const notes = await call<WithDod>('update_task', { taskId, agentId, notes: 'later' });
+      const notes = await updateTask<WithDod>({ taskId, agentId, notes: 'later' });
       expect(notes.dodWarning).toBeUndefined();
     });
 
@@ -2842,7 +2864,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       );
       // An MCP call without agentId is still an agent.
       expect(await errorText('update_task', { taskId: task.id, status: 'done' })).toMatch(/requires review/);
-      const r = await call<TaskDetail>('update_task', {
+      const r = await updateTask<TaskDetail>({
         taskId: task.id,
         agentId: reg.agentId,
         status: 'in_review',
@@ -2867,7 +2889,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         agentId: reg.agentId,
         title: 'X',
       });
-      const bare = await call<Finished>('update_task', {
+      const bare = await updateTask<Finished>({
         taskId: task.id,
         agentId: reg.agentId,
         status: 'in_review',
@@ -2879,7 +2901,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         '1/2 DoD items unconfirmed: Docs updated. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.',
       );
       // Confirming the rest on the task in review clears the warning; a handoff clears the hint.
-      const all = await call<Finished>('update_task', {
+      const all = await updateTask<Finished>({
         taskId: task.id,
         agentId: reg.agentId,
         dodConfirmed: items.map((i) => i.id),
@@ -2893,7 +2915,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         agentId: reg.agentId,
         title: 'Y',
       });
-      const none = await call<Finished>('update_task', {
+      const none = await updateTask<Finished>({
         taskId: other.id,
         agentId: reg.agentId,
         status: 'in_review',
@@ -2904,6 +2926,84 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
   });
 
+  describe('slim acks', () => {
+    const textOf = async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(res.isError).toBeFalsy();
+      return (res.content[0] as { text: string }).text;
+    };
+
+    it('add_note / add_links / update_criterion answer < 1 KB with the ack shape on a task with 20+ activity entries', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+        name: 'acks',
+        project: 'acks-p',
+      });
+      const t = await call<TaskDetail>('create_task', {
+        projectId,
+        agentId,
+        title: 'Busy',
+        subtasks: ['s'],
+        criteria: ['one', 'two'],
+      });
+      for (let i = 0; i < 25; i++) services.tasks.addNote(t.id, { text: `padding note ${i} `.repeat(10) });
+      expect(
+        (await call<TaskDetail>('get_task', { view: 'full', taskId: t.id, agentId })).activity.length,
+      ).toBeGreaterThanOrEqual(20);
+
+      const note = await textOf('add_note', { taskId: t.id, agentId, text: 'hello' });
+      expect(note.length).toBeLessThan(1024);
+      expect(JSON.parse(note)).toEqual({ ok: true, taskId: t.id, noteEntryId: expect.any(String) });
+      const subNote = JSON.parse(
+        await textOf('add_note', { taskId: t.id, subtaskId: t.subtasks[0]!.id, agentId, text: 'sub' }),
+      );
+      expect(subNote).toEqual({
+        ok: true,
+        taskId: t.id,
+        noteEntryId: expect.any(String),
+        subtaskId: t.subtasks[0]!.id,
+      });
+
+      const links = await textOf('add_links', { taskId: t.id, agentId, files: ['a.ts'], commits: ['abc1234'] });
+      expect(links.length).toBeLessThan(1024);
+      expect(JSON.parse(links)).toEqual({
+        ok: true,
+        taskId: t.id,
+        added: { files: 1, commits: 1 },
+        total: { files: 1, commits: 1, prs: 0 },
+      });
+
+      const crit = await textOf('update_criterion', { criterionId: t.criteria[0]!.id, agentId, done: true });
+      expect(crit.length).toBeLessThan(1024);
+      expect(JSON.parse(crit)).toEqual({
+        ok: true,
+        taskId: t.id,
+        criterion: { id: t.criteria[0]!.id, text: 'one', done: true },
+        criteriaOpen: 1,
+      });
+    });
+
+    it('update_task answers {ok, task} (brief) with the summary after a handoff and the warnings top-level', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+        name: 'upd',
+        project: 'upd-p',
+      });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Finish', criteria: ['open one'] });
+      services.tasks.addLinks(t.id, { files: ['a.ts'], commits: ['abc1234'] });
+      const bare = await call<Record<string, unknown>>('update_task', { taskId: t.id, agentId, status: 'done' });
+      expect(Object.keys(bare).sort()).toEqual(['criteriaWarning', 'hint', 'ok', 'task'].sort());
+      expect(bare.ok).toBe(true);
+      expect(bare.hint).toEqual(expect.any(String));
+      const handed = await call<{ ok: true; task: Record<string, unknown> }>('update_task', {
+        taskId: t.id,
+        agentId,
+        summary: { changed: 'Did it', remaining: 'nothing' },
+      });
+      expect(handed.ok).toBe(true);
+      expect(handed.task).toMatchObject({ id: t.id, status: 'done', summary: { changed: 'Did it' } });
+      for (const k of ['activity', 'notes', 'files', 'commits']) expect(handed.task).not.toHaveProperty(k);
+    });
+  });
+
   describe('note entries', () => {
     it('add_note adds one entry per call; task results embed the newest entries with the total', async () => {
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
@@ -2911,13 +3011,15 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         project: 'entries-p',
       });
       const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Entries' });
-      const noted = await call<TaskDetail>('add_note', { taskId: t.id, agentId, text: 'first' });
-      expect(noted.noteEntries).toEqual([
+      const noted = await call('add_note', { taskId: t.id, agentId, text: 'first' });
+      expect(noted).toEqual({ ok: true, taskId: t.id, noteEntryId: expect.any(String) });
+      const first = await call<TaskDetail>('get_task', { view: 'full', taskId: t.id, agentId });
+      expect(first.noteEntries).toEqual([
         expect.objectContaining({ body: 'first', agentName: 'entries', subtaskId: null }),
       ]);
-      expect(noted.notes).toBeNull();
+      expect(first.notes).toBeNull();
       for (let i = 0; i < 24; i++) services.tasks.addNote(t.id, { text: `n${i}` });
-      const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      const detail = await call<TaskDetail>('get_task', { view: 'full', taskId: t.id, agentId });
       expect(detail.noteEntries).toHaveLength(MCP_TASK_NOTE_ENTRIES_LIMIT);
       expect(detail.noteEntries.at(-1)!.body).toBe('n23');
       expect(detail.noteEntriesTotal).toBe(25);
@@ -2980,7 +3082,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         content: '# Spec',
       });
 
-      const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      const detail = await call<TaskDetail>('get_task', { view: 'full', taskId: t.id, agentId });
       expect(detail.documents.map((d) => d.name)).toEqual(['spec.md', 'step.md']);
       expect(detail.documents[0]).not.toHaveProperty('content');
     });
@@ -3094,8 +3196,11 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const t = await call<TaskDetail>('create_task', { projectId, title: 'History', subtasks: ['a'], agentId });
       await call('update_task', { taskId: t.id, agentId, notes: 'Draft.' });
       await call('add_note', { taskId: t.id, agentId, text: 'progress' });
-      const updated = await call<TaskDetail>('update_task', { taskId: t.id, agentId, notes: 'Final summary.' });
-      expect(updated.notes).toBe('Final summary.');
+      const updated = await updateTask<TaskDetail>({ taskId: t.id, agentId, notes: 'Final summary.' });
+      expect((await call<TaskDetail>('get_task', { view: 'full', taskId: t.id, agentId })).notes).toBe(
+        'Final summary.',
+      );
+      expect(updated.hasNotes).toBe(true);
       expect(Object.keys(updated)).not.toContain('noteVersions');
       const sub = await call<Record<string, unknown>>('update_subtask', {
         subtaskId: t.subtasks[0]!.id,
@@ -3170,9 +3275,9 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const none = await call<{ tasks: Array<{ title: string }> }>('list_tasks', { projectId, agentId, due: 'none' });
       expect(none.tasks.map((t) => t.title)).toEqual(['Plain']);
 
-      const moved = await call<TaskDetail>('update_task', { taskId: late.id, agentId, dueDate: '2099-02-01' });
+      const moved = await updateTask<TaskDetail>({ taskId: late.id, agentId, dueDate: '2099-02-01' });
       expect(moved.dueDate).toBe('2099-02-01');
-      const cleared = await call<TaskDetail>('update_task', { taskId: late.id, agentId, dueDate: null });
+      const cleared = await updateTask<TaskDetail>({ taskId: late.id, agentId, dueDate: null });
       expect(Object.keys(cleared)).not.toContain('dueDate');
       const bad = (await client.callTool({
         name: 'update_task',
@@ -3287,7 +3392,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         agentId,
       });
       expect(sub.status).toBe('todo');
-      const detail = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+      const detail = await call<TaskDetail>('get_task', { view: 'full', taskId: t.id, agentId });
       expect(detail.status).toBe('todo');
       expect(detail.effort).toEqual({
         seconds: 120,
@@ -3332,7 +3437,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(res.isError).toBe(true);
       expect((res.content[0] as { text: string }).text).toBe('Only done tasks can be archived (status: todo)');
 
-      const archived = await call<TaskDetail>('update_task', { taskId: done.id, agentId, archived: true });
+      const archived = await updateTask<TaskDetail>({ taskId: done.id, agentId, archived: true });
       expect(archived.archivedAt).not.toBeNull();
       const titles = async (args: Record<string, unknown>) =>
         (await call<{ tasks: TaskDetail[] }>('list_tasks', { projectId, ...args })).tasks.map((t) => t.title);
@@ -3369,9 +3474,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
           { title: 'High', priority: 'p1' },
         ],
       });
-      expect((await call<TaskDetail>('update_task', { taskId: normal.id, agentId, priority: 'p1' })).priority).toBe(
-        'p1',
-      );
+      expect((await updateTask<TaskDetail>({ taskId: normal.id, agentId, priority: 'p1' })).priority).toBe('p1');
       const bad = (await client.callTool({
         name: 'create_task',
         arguments: { projectId, title: 'X', priority: 'p9' },
@@ -3386,6 +3489,26 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       await call('create_task', { projectId, title: 'Mine', agentId, priority: 'p3' });
       const reg = await call<RegisterAgentResult>('register_agent', { name: 'prio', project: 'prio-p' });
       expect(reg.claimableTasks.map((t) => t.title)).toEqual(['Mine', 'Urgent', 'Normal', 'High', 'Low']);
+    });
+
+    it('get_task is brief by default (no activity, files, commits, comments, notes text); view full adds them', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', { name: 'vw', project: 'vw-p' });
+      const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'View' });
+      await call('update_task', { taskId: t.id, agentId, notes: 'scratch' });
+      await call('add_links', { taskId: t.id, agentId, files: ['a.ts'], commits: ['abc1234'] });
+      await call('add_note', { taskId: t.id, agentId, text: 'one note' });
+      const brief = await call<Record<string, unknown>>('get_task', { taskId: t.id, agentId });
+      expect(brief).toMatchObject({ id: t.id, title: 'View', status: 'todo', projectId });
+      for (const k of ['activity', 'files', 'commits', 'comments', 'notes', 'related'])
+        expect(brief).not.toHaveProperty(k);
+      expect((brief as { noteEntries: unknown[] }).noteEntries).toHaveLength(1);
+      const full = await call<TaskDetail>('get_task', { taskId: t.id, agentId, view: 'full' });
+      expect(full.activity.length).toBeGreaterThan(0);
+      expect(full.files).toEqual(['a.ts']);
+      expect(full.commits).toEqual(['abc1234']);
+      expect(full.notes).toBe('scratch');
+      // get_task never carries related hits, in either view
+      expect(full).not.toHaveProperty('related');
     });
 
     it('claim_task returns wipWarning only above the project wipLimit', async () => {
@@ -3497,7 +3620,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const got = await call<TaskDetail>('get_task', { taskId: epic.id });
       expect(got.children.map((c) => c.id)).toEqual([child.id]);
       expect(got.childCounts).toEqual({ total: 1, done: 0 });
-      const moved = await call<TaskDetail>('update_task', { taskId: child.id, agentId, parentId: null });
+      const moved = await updateTask<TaskDetail>({ taskId: child.id, agentId, parentId: null });
       expect(moved).not.toHaveProperty('parentId');
       expect(moved).not.toHaveProperty('ancestors');
       expect(await call<TaskDetail>('get_task', { taskId: epic.id })).not.toHaveProperty('children');
@@ -3560,14 +3683,14 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const open = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Open kid', parentId: epic.id });
       const summary = { changed: 'x', files: [], remaining: '' };
       type Upd = TaskDetail & { childrenWarning?: string };
-      const early = await call<Upd>('update_task', { taskId: epic.id, agentId, status: 'in_progress' });
+      const early = await updateTask<Upd>({ taskId: epic.id, agentId, status: 'in_progress' });
       expect(early).not.toHaveProperty('childrenWarning');
-      const done = await call<Upd>('update_task', { taskId: epic.id, agentId, status: 'done', summary });
+      const done = await updateTask<Upd>({ taskId: epic.id, agentId, status: 'done', summary });
       expect(done.childrenWarning).toBe(
         `1 child task(s) still open: #${open.id} 'Open kid' (todo); the epic is done anyway.`,
       );
       await call('update_task', { taskId: open.id, agentId, status: 'done', summary });
-      const again = await call<Upd>('update_task', { taskId: epic.id, agentId, status: 'done', summary });
+      const again = await updateTask<Upd>({ taskId: epic.id, agentId, status: 'done', summary });
       expect(again).not.toHaveProperty('childrenWarning');
     });
   });
@@ -3696,9 +3819,9 @@ describe('MCP and outgoing webhooks', () => {
       title: 'Ship it',
       agentId: reg.agentId,
     });
-    await call<TaskDetail>('update_task', { taskId: task.id, status: 'in_progress', agentId: reg.agentId });
+    await updateTask<TaskDetail>({ taskId: task.id, status: 'in_progress', agentId: reg.agentId });
     expect(services.webhooks.listDeliveries(hook.id, { limit: 10 })).toHaveLength(0);
-    await call<TaskDetail>('update_task', { taskId: task.id, status: 'done', agentId: reg.agentId });
+    await updateTask<TaskDetail>({ taskId: task.id, status: 'done', agentId: reg.agentId });
     const [delivery] = services.webhooks.listDeliveries(hook.id, { limit: 10 });
     expect(delivery).toMatchObject({ event: 'task.status_changed', status: 'pending' });
     expect(services.webhooks.getDelivery(delivery!.id).envelope).toMatchObject({
@@ -3730,13 +3853,14 @@ describe('MCP and GitHub issues', () => {
       ['Imported', 'github:octo/demo#7'],
       ['Plain', undefined],
     ]);
-    const updated = await call<TaskDetail>('update_task', {
+    const updated = await updateTask<TaskDetail>({
       taskId: plain.id,
       agentId,
       externalRef: 'github:octo/demo#8',
       notes: 'x',
     });
-    expect(updated.externalRef).toBeNull();
+    expect(updated.externalRef).toBeUndefined();
+    expect(services.tasks.get(plain.id)!.externalRef).toBeNull();
     const { projects } = await call<{ projects: { name: string; githubRepo: string | null }[] }>('list_projects');
     expect(projects.find((p) => p.name === 'gh-mcp')?.githubRepo).toBe('octo/demo');
   });
@@ -3768,7 +3892,7 @@ describe('MCP resources', () => {
     const reg = await call<RegisterAgentResult>('register_agent', { name: 'res-agent', project: 'resources-mcp' });
     ({ projectId, agentId } = reg);
     done = await call<TaskDetail>('create_task', { projectId, title: 'Finished', agentId });
-    await call<TaskDetail>('update_task', { taskId: done.id, status: 'done', agentId });
+    await updateTask<TaskDetail>({ taskId: done.id, status: 'done', agentId });
     open = await call<TaskDetail>('create_task', { projectId, title: 'Readable', subtasks: ['one', 'two'], agentId });
     await call('add_note', { taskId: open.id, text: 'a note', agentId });
   });
@@ -3818,8 +3942,8 @@ describe('MCP resources', () => {
   });
 
   it('reads awm://task/{id} with the same JSON as get_task (done tasks too)', async () => {
-    expect(await readJson(`awm://task/${open.id}`)).toEqual(await call('get_task', { taskId: open.id }));
-    expect(await readJson(`awm://task/${done.id}`)).toEqual(await call('get_task', { taskId: done.id }));
+    expect(await readJson(`awm://task/${open.id}`)).toEqual(await call('get_task', { view: 'full', taskId: open.id }));
+    expect(await readJson(`awm://task/${done.id}`)).toEqual(await call('get_task', { view: 'full', taskId: done.id }));
     const detail = (await readJson(`awm://task/${open.id}`)) as TaskDetail;
     expect(detail.subtasks.map((s) => s.title)).toEqual(['one', 'two']);
     expect(detail).toHaveProperty('externalRef', null);
@@ -3872,7 +3996,7 @@ describe('agent cleanup over MCP', () => {
     const task = services.tasks.create({ projectId, title: 'Only task' });
     await call<TaskDetail>('claim_task', { taskId: task.id, agentId });
 
-    const done = await call<TaskDetail>('update_task', {
+    const done = await updateTask<TaskDetail>({
       taskId: task.id,
       agentId,
       status: 'done',
@@ -3913,7 +4037,7 @@ describe('agent cleanup over MCP', () => {
     });
     services.projects.update(projectId, { agentCleanup: { enabled: true, onTaskDone: true } });
     const own = services.tasks.create({ projectId, title: 'Mine', agentId });
-    await call<TaskDetail>('update_task', { taskId: own.id, agentId, status: 'done' });
+    await updateTask<TaskDetail>({ taskId: own.id, agentId, status: 'done' });
     expect(services.agents.get(agentId)?.removedAt).toEqual(expect.any(String));
     await call<TaskDetail>('create_task', { projectId, agentId, title: 'Follow-up' });
     expect(services.agents.get(agentId)?.removedAt).toBeNull();
@@ -4177,7 +4301,7 @@ describe('comment tools', () => {
     expect(edited.body).toBe('First, edited');
     expect(edited.editedAt).not.toBeNull();
 
-    const detail = await call<TaskDetail>('get_task', { taskId: t.id });
+    const detail = await call<TaskDetail>('get_task', { view: 'full', taskId: t.id });
     expect(detail.commentsTotal).toBe(2);
     expect(detail.comments.map((c) => c.body)).toEqual(['First, edited', 'Second']);
 
@@ -4386,7 +4510,7 @@ describe('MCP argument conveniences', () => {
       const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'U' });
       const claimed = await call<TaskDetail>('claim_task', { taskId: t.id, agentId });
       expect(claimed.assignedAgentId).toBe(agentId);
-      const after = await call<TaskDetail>('update_task', { taskId: t.id, agentId, ...patch });
+      const after = await updateTask<TaskDetail>({ taskId: t.id, agentId, ...patch });
       expect(after.assignedAgentId).toBeNull();
     }
   });
@@ -4411,8 +4535,9 @@ describe('MCP argument conveniences', () => {
       project: 'conv-a',
     });
     const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Alias' });
-    const withNote = await call<TaskDetail>('add_note', { taskId: t.id, note: 'via alias', agentId });
-    expect(JSON.stringify(withNote)).toContain('via alias');
+    await call('add_note', { taskId: t.id, note: 'via alias', agentId });
+    const withNote = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+    expect(JSON.stringify(withNote.noteEntries)).toContain('via alias');
     const added = await call<{ subtasks: { title: string }[] }>('add_subtasks', {
       taskId: t.id,
       subtasks: ['Step A'],
