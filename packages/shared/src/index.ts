@@ -16,7 +16,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 41 as const;
+export const AWM_PROTOCOL_VERSION = 42 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -2247,9 +2247,14 @@ export type QuestionStatus = z.infer<typeof QuestionStatusSchema>;
 
 /** Max `open` questions per task; asking more is a conflict. */
 export const MAX_OPEN_QUESTIONS_PER_TASK = 5;
-/** Upper bound (and default) of `wait_for_answer`'s `timeoutSec`. */
-export const WAIT_FOR_ANSWER_MAX_SEC = 120;
-export const WAIT_FOR_ANSWER_DEFAULT_SEC = 60;
+/**
+ * Longest an MCP long-poll (`wait_for_answer`, `acquire_lease` with wait) may block: the MCP client
+ * aborts a tool call after ~60 s, so the server clamps to this and the caller repeats the call.
+ */
+export const MCP_LONG_POLL_MAX_SEC = 50;
+/** Upper bound and default of `wait_for_answer`'s `timeoutSec` (larger input is clamped, not rejected). */
+export const WAIT_FOR_ANSWER_MAX_SEC = MCP_LONG_POLL_MAX_SEC;
+export const WAIT_FOR_ANSWER_DEFAULT_SEC = 45;
 /** Max choices in `options` and max length of each. */
 export const MAX_QUESTION_OPTIONS = 6;
 export const MAX_QUESTION_OPTION_LENGTH = 80;
@@ -2339,6 +2344,14 @@ export type AgentRef = z.infer<typeof AgentRefSchema>;
 export const InboxSummarySchema = z.object({
   unread: z.number().int(),
   latest: MessageSchema.nullable(),
+  /** Unread messages that need the agent: addressed to it or sent by a human (`read_messages` kind "direct"). */
+  unreadDirect: z.number().int(),
+  /** Unread messages sent by a human (fromAgentId null), broadcast or not. */
+  unreadHuman: z.number().int(),
+  /** Newest unread "direct" message, or null. */
+  latestDirect: MessageSchema.nullable(),
+  /** Newest unread agent broadcast (from an agent, to nobody), or null. */
+  latestBroadcast: MessageSchema.nullable(),
 });
 export type InboxSummary = z.infer<typeof InboxSummarySchema>;
 
@@ -5075,7 +5088,7 @@ export type AnswerQuestionInput = z.infer<typeof AnswerQuestionInput>;
 /** `wait_for_answer`: `timeoutSec` 0 = just check. */
 export const WaitForAnswerInput = z.object({
   questionId: Id,
-  timeoutSec: z.number().int().min(0).max(WAIT_FOR_ANSWER_MAX_SEC).optional(),
+  timeoutSec: z.number().int().min(0).optional(),
 });
 export type WaitForAnswerInput = z.infer<typeof WaitForAnswerInput>;
 
@@ -5127,6 +5140,13 @@ export type PostMessageInput = z.infer<typeof PostMessageInput>;
 export const READ_MESSAGES_MARK_READ_MODES = ['page', 'all'] as const;
 export type ReadMessagesMarkRead = (typeof READ_MESSAGES_MARK_READ_MODES)[number];
 
+/**
+ * `read_messages` `kind` filter: `direct` = addressed to the agent or sent by a human; `broadcast` = agent
+ * broadcasts (informational); `all` (default) = both.
+ */
+export const READ_MESSAGES_KINDS = ['direct', 'broadcast', 'all'] as const;
+export type ReadMessagesKind = (typeof READ_MESSAGES_KINDS)[number];
+
 /** Max length of the opaque `read_messages` `cursor`. */
 export const READ_MESSAGES_CURSOR_MAX = 200;
 
@@ -5142,6 +5162,7 @@ export const ReadMessagesInput = z.object({
   limit: z.number().int().min(1).max(READ_MESSAGES_MAX_LIMIT).optional(),
   cursor: z.string().min(1).max(READ_MESSAGES_CURSOR_MAX).optional(),
   markRead: z.enum(READ_MESSAGES_MARK_READ_MODES).optional(),
+  kind: z.enum(READ_MESSAGES_KINDS).optional(),
 });
 export type ReadMessagesInput = z.infer<typeof ReadMessagesInput>;
 

@@ -1231,11 +1231,15 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         arguments: { questionId: asked.questionId },
       })) as CallToolResult;
       expect(again.isError).toBe(true);
-      const tooLong = (await client.callTool({
+      // 120 s (older plugins) is accepted and clamped to 50 s; the cancelled question returns at once.
+      const waitSpy = vi.spyOn(services.questions, 'waitForAnswer');
+      const long = (await client.callTool({
         name: 'wait_for_answer',
-        arguments: { questionId: asked.questionId, timeoutSec: 121 },
+        arguments: { questionId: asked.questionId, timeoutSec: 120 },
       })) as CallToolResult;
-      expect(tooLong.isError).toBe(true);
+      expect(long.isError).not.toBe(true);
+      expect(waitSpy).toHaveBeenCalledWith(asked.questionId, 50_000, expect.anything());
+      waitSpy.mockRestore();
       const missing = (await client.callTool({
         name: 'wait_for_answer',
         arguments: { questionId: 'nope' },
@@ -4259,6 +4263,17 @@ describe('MCP lease tools', () => {
       released: false,
       left: false,
     });
+
+    // timeoutSec 120 is accepted over MCP and clamped to 50 s before the lease is requested
+    const acquireSpy = vi.spyOn(services.leases, 'acquire');
+    const longPoll = (await client.callTool({
+      name: 'acquire_lease',
+      arguments: { name: 'merge-deploy', agentId: a.agentId, wait: true, timeoutSec: 120 },
+    })) as CallToolResult;
+    expect(longPoll.isError).not.toBe(true);
+    expect(acquireSpy).toHaveBeenCalledWith(a.agentId, expect.objectContaining({ timeoutSec: 50 }), expect.anything());
+    acquireSpy.mockRestore();
+    await call('release_lease', { name: 'merge-deploy', agentId: a.agentId });
 
     const badName = (await client.callTool({
       name: 'acquire_lease',

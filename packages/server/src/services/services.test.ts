@@ -2148,6 +2148,76 @@ describe('messages', () => {
     expect(texts(svc.messages.read({ agentId: alice.id }))).toEqual(['own', 'human']);
   });
 
+  describe('read kind filter', () => {
+    // bob's inbox, oldest first: b1 (alice broadcast), d1 (alice -> bob), b2 (carol broadcast), h1 (human broadcast)
+    const fill = () => {
+      const s = setup();
+      const post = (text: string, agentId?: string, toAgentId?: string) =>
+        svc.messages.post({ projectId: s.project.id, text, agentId, toAgentId });
+      post('b1', s.alice.id);
+      post('d1', s.alice.id, s.bob.id);
+      post('b2', s.carol.id);
+      post('h1');
+      return s;
+    };
+
+    it('direct = to the agent or from a human (unread mode); older unread broadcasts count as read', () => {
+      const { bob } = fill();
+      expect(texts(svc.messages.read({ agentId: bob.id, kind: 'direct' }))).toEqual(['d1', 'h1']);
+      expect(svc.messages.inbox(bob.id).unread).toBe(0);
+    });
+
+    it('broadcast = agent broadcasts only (unread mode)', () => {
+      const { bob } = fill();
+      expect(texts(svc.messages.read({ agentId: bob.id, kind: 'broadcast', limit: 5 }))).toEqual(['b1', 'b2']);
+    });
+
+    it('filters in since mode and never touches the read cursor', () => {
+      const { bob } = fill();
+      const since = '2000-01-01T00:00:00Z';
+      expect(texts(svc.messages.read({ agentId: bob.id, since, kind: 'direct' }))).toEqual(['d1', 'h1']);
+      expect(texts(svc.messages.read({ agentId: bob.id, since, kind: 'broadcast' }))).toEqual(['b1', 'b2']);
+      expect(svc.messages.unreadCount(bob.id)).toBe(4);
+    });
+
+    it('a broadcast read does not mark an unread direct message read', () => {
+      const { bob } = fill();
+      expect(texts(svc.messages.read({ agentId: bob.id, kind: 'broadcast' }))).toEqual(['b1', 'b2']);
+      // b1 (older than d1) is read, d1 / b2 / h1 are not
+      expect(svc.messages.unreadCount(bob.id)).toBe(3);
+      expect(svc.messages.inbox(bob.id).unreadDirect).toBe(2);
+      expect(texts(svc.messages.read({ agentId: bob.id, kind: 'broadcast' }))).toEqual(['b2']);
+      svc.messages.read({ agentId: bob.id, kind: 'broadcast', markRead: 'all' });
+      expect(svc.messages.inbox(bob.id).unreadDirect).toBe(2);
+      expect(texts(svc.messages.read({ agentId: bob.id }))).toEqual(['d1', 'b2', 'h1']);
+    });
+
+    it('a broadcast read marks everything when no direct message is unread', () => {
+      const { project, alice, bob } = setup();
+      svc.messages.post({ projectId: project.id, text: 'b1', agentId: alice.id });
+      svc.messages.read({ agentId: bob.id, kind: 'broadcast' });
+      expect(svc.messages.unreadCount(bob.id)).toBe(0);
+    });
+
+    it('rejects a cursor reused with another kind; a kind cursor pages on', () => {
+      const { bob } = fill();
+      const p1 = svc.messages.read({ agentId: bob.id, kind: 'broadcast', limit: 1 });
+      expect(texts(p1)).toEqual(['b2']);
+      expect(() => svc.messages.read({ agentId: bob.id, limit: 1, cursor: p1.nextCursor! })).toThrow(InvalidInputError);
+      const p2 = svc.messages.read({ agentId: bob.id, kind: 'broadcast', limit: 1, cursor: p1.nextCursor! });
+      expect(texts(p2)).toEqual(['b1']);
+    });
+
+    it('inbox reports per-kind counts and newest messages', () => {
+      const { bob } = fill();
+      const inbox = svc.messages.inbox(bob.id);
+      expect(inbox).toMatchObject({ unread: 4, unreadDirect: 2, unreadHuman: 1 });
+      expect(inbox.latest?.text).toBe('h1');
+      expect(inbox.latestDirect?.text).toBe('h1');
+      expect(inbox.latestBroadcast?.text).toBe('b2');
+    });
+  });
+
   it('read twice returns nothing new; a later post is unread again', () => {
     const { project, alice, bob } = setup();
     svc.messages.post({ projectId: project.id, text: 'one', agentId: alice.id });
@@ -2219,13 +2289,27 @@ describe('messages', () => {
 
   it('inbox and unreadCount match read without marking', () => {
     const { project, alice, bob } = setup();
-    expect(svc.messages.inbox(bob.id)).toEqual({ unread: 0, latest: null });
+    expect(svc.messages.inbox(bob.id)).toEqual({
+      unread: 0,
+      latest: null,
+      unreadDirect: 0,
+      unreadHuman: 0,
+      latestDirect: null,
+      latestBroadcast: null,
+    });
     svc.messages.post({ projectId: project.id, text: 'first', agentId: alice.id });
     const last = svc.messages.post({ projectId: project.id, text: 'second', agentId: alice.id, toAgentId: bob.id });
-    expect(svc.messages.inbox(bob.id)).toEqual({ unread: 2, latest: last });
+    expect(svc.messages.inbox(bob.id)).toMatchObject({ unread: 2, latest: last, unreadDirect: 1, latestDirect: last });
     expect(svc.messages.unreadCount(bob.id)).toBe(2);
     expect(svc.messages.read({ agentId: bob.id }).messages).toHaveLength(2);
-    expect(svc.messages.inbox(bob.id)).toEqual({ unread: 0, latest: null });
+    expect(svc.messages.inbox(bob.id)).toEqual({
+      unread: 0,
+      latest: null,
+      unreadDirect: 0,
+      unreadHuman: 0,
+      latestDirect: null,
+      latestBroadcast: null,
+    });
     expect(() => svc.messages.inbox('ghost')).toThrow(NotFoundError);
     expect(() => svc.messages.read({ agentId: 'ghost' })).toThrow(NotFoundError);
     expect(() => svc.messages.listForProject('nope')).toThrow(NotFoundError);
