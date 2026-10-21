@@ -80,6 +80,7 @@ import {
   SprintRef,
   STATUSES,
   SUMMARY_MAX_FILES,
+  SUMMARY_OVERFLOW_MAX,
   SUMMARY_TEXT_MAX,
   SyncSubtasksInput,
   splitAgentCredential,
@@ -91,7 +92,7 @@ import {
   UnlinkTasksInput,
   UpdateCriterionInput,
   UpdateSubtaskInput,
-  UpdateTaskInput,
+  UpdateTaskMcpInput,
   VoteDecisionInput,
   WAIT_FOR_ANSWER_DEFAULT_SEC,
   WAIT_FOR_ANSWER_MAX_SEC,
@@ -703,42 +704,45 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       inputSchema: {
         taskId: Id,
         ...agentIdField,
-        ...UpdateTaskInput.shape,
-        title: UpdateTaskInput.shape.title.describe('Max 300 chars.'),
-        description: UpdateTaskInput.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
-        notes: UpdateTaskInput.shape.notes.describe(`REPLACES the notes scratchpad. Max 20000 chars. ${MARKDOWN_TEXT}`),
-        blockedBy: UpdateTaskInput.shape.blockedBy.describe('Replaces the dependencies.'),
-        summary: UpdateTaskInput.shape.summary.describe(
-          `Handoff {changed, files, remaining}; changed / remaining max ${SUMMARY_TEXT_MAX} chars each, files max ${SUMMARY_MAX_FILES}; null clears. ${MARKDOWN_TEXT}`,
+        ...UpdateTaskMcpInput.shape,
+        title: UpdateTaskMcpInput.shape.title.describe('Max 300 chars.'),
+        description: UpdateTaskMcpInput.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
+        notes: UpdateTaskMcpInput.shape.notes.describe(
+          `REPLACES the notes scratchpad. Max 20000 chars. ${MARKDOWN_TEXT}`,
         ),
-        files: UpdateTaskInput.shape.files.describe('REPLACES the linked files.'),
-        commits: UpdateTaskInput.shape.commits.describe('REPLACES the linked SHAs.'),
-        prs: UpdateTaskInput.shape.prs.describe('REPLACES the linked PR URLs.'),
-        dodConfirmed: UpdateTaskInput.shape.dodConfirmed.describe(
+        blockedBy: UpdateTaskMcpInput.shape.blockedBy.describe('Replaces the dependencies.'),
+        summary: UpdateTaskMcpInput.shape.summary.describe(
+          `Handoff {changed, files, remaining}; changed / remaining up to ${SUMMARY_OVERFLOW_MAX} chars each (over ${SUMMARY_TEXT_MAX} is cut and the full text goes to a task document), files max ${SUMMARY_MAX_FILES}; null clears. ${MARKDOWN_TEXT}`,
+        ),
+        files: UpdateTaskMcpInput.shape.files.describe('REPLACES the linked files.'),
+        commits: UpdateTaskMcpInput.shape.commits.describe('REPLACES the linked SHAs.'),
+        prs: UpdateTaskMcpInput.shape.prs.describe('REPLACES the linked PR URLs.'),
+        dodConfirmed: UpdateTaskMcpInput.shape.dodConfirmed.describe(
           'Verified Definition-of-Done ids; send with done / in_review.',
         ),
-        archived: UpdateTaskInput.shape.archived.describe('true archives a done task, false restores it.'),
-        milestone: UpdateTaskInput.shape.milestone.describe('Milestone name; null removes it.'),
-        milestoneId: UpdateTaskInput.shape.milestoneId.describe(UI_ID_TEXT),
-        sprint: UpdateTaskInput.shape.sprint.describe('Sprint name or "active"; null = backlog.'),
-        sprintId: UpdateTaskInput.shape.sprintId.describe(UI_ID_TEXT),
-        priority: UpdateTaskInput.shape.priority.describe(PRIORITY_TEXT),
-        labels: UpdateTaskInput.shape.labels.describe(
+        archived: UpdateTaskMcpInput.shape.archived.describe('true archives a done task, false restores it.'),
+        milestone: UpdateTaskMcpInput.shape.milestone.describe('Milestone name; null removes it.'),
+        milestoneId: UpdateTaskMcpInput.shape.milestoneId.describe(UI_ID_TEXT),
+        sprint: UpdateTaskMcpInput.shape.sprint.describe('Sprint name or "active"; null = backlog.'),
+        sprintId: UpdateTaskMcpInput.shape.sprintId.describe(UI_ID_TEXT),
+        priority: UpdateTaskMcpInput.shape.priority.describe(PRIORITY_TEXT),
+        labels: UpdateTaskMcpInput.shape.labels.describe(
           'REPLACES the labels ([] clears). Names only; an unknown name fails.',
         ),
-        labelIds: UpdateTaskInput.shape.labelIds.describe(
+        labelIds: UpdateTaskMcpInput.shape.labelIds.describe(
           `REPLACES the task's labels by id ([] clears). ${UI_ID_TEXT}`,
         ),
-        estimate: UpdateTaskInput.shape.estimate.describe(ESTIMATE_TEXT),
-        parentId: UpdateTaskInput.shape.parentId.describe('Parent (epic) task id or key; null = top-level.'),
-        dueDate: UpdateTaskInput.shape.dueDate,
-        fields: UpdateTaskInput.shape.fields.describe(FIELDS_TEXT),
+        estimate: UpdateTaskMcpInput.shape.estimate.describe(ESTIMATE_TEXT),
+        parentId: UpdateTaskMcpInput.shape.parentId.describe('Parent (epic) task id or key; null = top-level.'),
+        dueDate: UpdateTaskMcpInput.shape.dueDate,
+        fields: UpdateTaskMcpInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => {
-        const input = UpdateTaskInput.parse(rest);
-        const detail = trimTask(tasks.update(taskId, input, actorOf(agentId)));
+        const input = UpdateTaskMcpInput.parse(rest);
+        const updated = tasks.updateWithHandoffOverflow(taskId, input, actorOf(agentId));
+        const detail = trimTask(updated.detail);
         // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
         const finishing = input.status !== undefined && isDodStatus(input.status);
         const missing = finishing && input.summary === undefined && detail.summary === null;
@@ -752,6 +756,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const open = isDodStatus(detail.status) && finishing ? childrenWarning(tasks.openChildren(taskId)) : undefined;
         return {
           ...detail,
+          ...(updated.summaryOverflow ? { summaryOverflow: updated.summaryOverflow } : {}),
           ...(open ? { childrenWarning: open } : {}),
           ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
           ...(warning ? { dodWarning: warning } : {}),
