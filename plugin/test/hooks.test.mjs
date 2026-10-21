@@ -5076,14 +5076,15 @@ describe('subagent-lifecycle', () => {
     expect(patch.body).toEqual({ status: 'in_progress' });
     expect(patch.headers['x-awm-agent-id']).toBe('sub1');
 
-    expect(res.json).toEqual({
-      hookSpecificOutput: {
-        hookEventName: 'SubagentStart',
-        additionalContext:
-          'You are registered on the AWM board as agent "claude-code-sa0001/sub-01234567" (agentId sub1, projectId p1) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. ' +
-          "Your step is subtask #st1 'Fix the login bug' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId st1 for add_note / add_links and leave the task status to the orchestrator. If you have no AWM tools, just return your report. When you finish, your final message is recorded as the step's report and the step is closed.",
-      },
-    });
+    expect(res.json.hookSpecificOutput.hookEventName).toBe('SubagentStart');
+    const ctx = res.json.hookSpecificOutput.additionalContext;
+    expect(ctx).toMatch(
+      /^You are registered on the AWM board as agent "claude-code-sa0001\/sub-01234567" \(agentId sub1, projectId p1\) by the AWM plugin: reuse this agentId \(pass it to every AWM call\) and skip register_agent\. /,
+    );
+    expect(ctx).toContain(
+      "Your step is subtask #st1 'Fix the login bug' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one instead (this step only records your report). Otherwise use subtaskId st1 for add_note / add_links.",
+    );
+    expect(ctx).toContain('awm://guide');
 
     const saved = JSON.parse(readFileSync(join(awmHome, 'sessions', 'sa2.subagents', `${SUB}.json`), 'utf8'));
     expect(saved).toMatchObject({

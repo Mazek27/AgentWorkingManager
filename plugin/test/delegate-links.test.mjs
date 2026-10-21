@@ -472,3 +472,48 @@ describe('nested subagent whose prompt is unreadable at SubagentStart', () => {
     expect(existsSync(mappingFile(ID))).toBe(false);
   });
 });
+
+// The subagent start context is the short, self-sufficient variant: identity, its task or step, five rules and a
+// pointer to awm://guide (no project notes, task list or protocol block).
+describe('SubagentStart context size', () => {
+  const CAP = 1536;
+  const RULES = ['heartbeat', 'update_subtask', 'add_note', 'add_links', 'handoff'];
+  const check = (ctx) => {
+    expect(Buffer.byteLength(ctx, 'utf8')).toBeLessThan(CAP);
+    for (const word of [...RULES, 'awm://guide']) expect(ctx).toContain(word);
+  };
+  const ctxOf = (res) => res.json.hookSpecificOutput.additionalContext;
+
+  it('a delegated task', async () => {
+    writeState(parent);
+    routes['POST /api/agents/register'] = register('subT');
+    await preTool('toolu_T', 'AWM-Delegate: task=taskT role=implementer\nDo T');
+    writeSubagentFiles('tttttttt11', { toolUseId: 'toolu_T' });
+    const ctx = ctxOf(await start('agent-tttttttt11'));
+    expect(ctx).toContain('taskT');
+    check(ctx);
+  });
+
+  it('a delegated subtask', async () => {
+    writeState(parent);
+    routes['POST /api/agents/register'] = register('subS');
+    await preTool('toolu_S', 'AWM-Delegate: task=taskS subtask=stS role=implementer\nDo S');
+    writeSubagentFiles('ssssssss11', { toolUseId: 'toolu_S' });
+    routes['PATCH /api/subtasks/stS'] = () => [200, {}];
+    const ctx = ctxOf(await start('agent-ssssssss11'));
+    expect(ctx).toContain('stS');
+    check(ctx);
+  });
+
+  it('an auto step', async () => {
+    writeState(parent);
+    routes['POST /api/agents/register'] = register('subA');
+    routes['POST /api/tasks/tParent/subtasks'] = () => [201, [{ id: 'stAuto' }]];
+    routes['PATCH /api/subtasks/stAuto'] = () => [200, {}];
+    await preTool('toolu_U', 'Explore the repo');
+    writeSubagentFiles('uuuuuuuu11', { toolUseId: 'toolu_U' });
+    const ctx = ctxOf(await start('agent-uuuuuuuu11'));
+    expect(ctx).toContain('stAuto');
+    check(ctx);
+  });
+});
