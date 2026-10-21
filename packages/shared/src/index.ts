@@ -460,7 +460,7 @@ export type AgentCleanupPatchInput = z.infer<typeof AgentCleanupPatchInput>;
 // Gates (per-project checks before push / PR / merge, CONTRACT "Gates")
 // ---------------------------------------------------------------------------
 
-/** `warn`: gate findings are shown to the agent; `block`: the plugin denies the step while a gate fails. */
+/** `warn`: gate findings are shown to the agent; `block`: the plugin holds the step back while a gate fails. */
 export const GATE_MODES = ['warn', 'block'] as const;
 export type GateMode = (typeof GATE_MODES)[number];
 
@@ -3808,7 +3808,7 @@ export const RegisterAgentResultSchema = z.object({
    */
   paused: z.boolean(),
   pauseReason: z.string().nullable(),
-  /** A human asked this agent to stop: record your state, release_task with a note and end your turn. */
+  /** A human asked this agent to stop: record your state, hand the task back with release_task and a note and close this turn. */
   stopRequested: z.boolean(),
   stopReason: z.string().nullable(),
   protocolVersion: z.number().int(),

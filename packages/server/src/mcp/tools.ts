@@ -298,8 +298,8 @@ export function agentControlField(agent: Agent | null): McpAgentControl | undefi
 export function agentControlLine(control: McpAgentControl): string {
   if ('stopRequested' in control) {
     return (
-      `AWM: a human asked you to STOP${control.stopReason ? ` (${control.stopReason})` : ''}. ` +
-      'Record your state (update_subtask / add_note), release_task with a note, start nothing new and end your turn.'
+      `AWM: a human asked you to finish and hand back${control.stopReason ? ` (${control.stopReason})` : ''}. ` +
+      'Record your state (update_subtask / add_note), hand the task back with release_task and a note, start nothing new and close this turn.'
     );
   }
   return (
@@ -1271,7 +1271,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Acquire lease',
       description:
-        'Takes the project lease `name` (e.g. "merge-deploy"): one holder, FIFO queue, for steps that must not run twice at once. Returns { acquired, position, state }. acquired: false = held by someone else; with wait: true you queue and long-poll up to timeoutSec, call again until acquired. Release it right after the work; a stale agent or expired TTL loses it.',
+        'Takes the project lease `name` (e.g. "merge-deploy"): one holder, FIFO queue, for steps that must not run twice at once. Returns { acquired, position, state }. acquired: false = held by someone else; with wait: true you queue and long-poll up to timeoutSec, call again until acquired. End it with release_lease right after the work; it also ends when the holder goes stale or the TTL runs out.',
       inputSchema: {
         name: AcquireLeaseInputSchema.shape.name.describe('Lease name, e.g. "merge-deploy".'),
         ttlSeconds: AcquireLeaseInputSchema.shape.ttlSeconds.describe(
@@ -1934,7 +1934,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'delete_label',
     {
       title: 'Delete label',
-      description: 'Deletes a label by name; its tasks lose it.',
+      description: 'Deletes a label by name; its tasks no longer carry it.',
       inputSchema: { ...projectIdField, name: LabelName, ...agentIdField },
     },
     ({ projectId, name, agentId }) =>
