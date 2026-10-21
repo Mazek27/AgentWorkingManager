@@ -36,7 +36,6 @@ import {
   LEASE_TTL_DEFAULT_SECONDS,
   LEASE_TTL_MAX_SECONDS,
   LEASE_TTL_MIN_SECONDS,
-  LEASE_WAIT_MAX_SECONDS,
   LinkTasksInput,
   ListCommentsQuery,
   ListReservationsInputSchema,
@@ -46,6 +45,7 @@ import {
   MAX_QUESTION_OPTIONS,
   MAX_RELATION_TARGETS,
   MarkMessagesReadInput,
+  MCP_LONG_POLL_MAX_SEC,
   MESSAGE_TEXT_MAX,
   MilestoneName,
   PostMessageInput,
@@ -1369,11 +1369,11 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Wait for answer',
       description:
-        'Waits up to timeoutSec for the answer. Returns { status: open (timedOut) | answered (answer) | cancelled }; call again to keep waiting.',
+        'Waits up to timeoutSec (max 50 s: the MCP client aborts calls after ~60 s) for the answer. Returns { status: open (timedOut) | answered (answer) | cancelled }; call again to keep waiting.',
       inputSchema: {
         questionId: WaitForAnswerInput.shape.questionId,
         timeoutSec: WaitForAnswerInput.shape.timeoutSec.describe(
-          `Seconds to wait (0-${WAIT_FOR_ANSWER_MAX_SEC}, default ${WAIT_FOR_ANSWER_DEFAULT_SEC}).`,
+          `Seconds to wait (0-${WAIT_FOR_ANSWER_MAX_SEC}, default ${WAIT_FOR_ANSWER_DEFAULT_SEC}; larger values are clamped).`,
         ),
         ...agentIdField,
       },
@@ -1382,7 +1382,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       runAsync(async () => {
         const input = WaitForAnswerInput.parse(rest);
         touch(agentId);
-        const timeoutMs = (input.timeoutSec ?? WAIT_FOR_ANSWER_DEFAULT_SEC) * 1000;
+        const timeoutMs = Math.min(input.timeoutSec ?? WAIT_FOR_ANSWER_DEFAULT_SEC, WAIT_FOR_ANSWER_MAX_SEC) * 1000;
         // Graceful shutdown ends the wait early with the normal timed-out result; the client repeats the call.
         const signal = opts.shutdown ? AbortSignal.any([extra.signal, opts.shutdown]) : extra.signal;
         const { question, timedOut } = await questions.waitForAnswer(input.questionId, timeoutMs, signal);
@@ -1414,7 +1414,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         ),
         wait: AcquireLeaseInputSchema.shape.wait.describe('true = queue when held (default false: just report).'),
         timeoutSec: AcquireLeaseInputSchema.shape.timeoutSec.describe(
-          `With wait: seconds to long-poll (0-${LEASE_WAIT_MAX_SECONDS}, default 0).`,
+          `With wait: seconds to long-poll (0-${MCP_LONG_POLL_MAX_SEC}, default 0; larger values are clamped: the MCP client aborts calls after ~60 s).`,
         ),
         taskId: AcquireLeaseInputSchema.shape.taskId.describe('Task the lease is held for (shown on the board).'),
         note: AcquireLeaseInputSchema.shape.note.describe('Short note shown on the board.'),
@@ -1426,7 +1426,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const input = AcquireLeaseInputSchema.parse(rest);
         // Graceful shutdown ends the long-poll early with the normal not-acquired result; the client repeats the call.
         const signal = opts.shutdown ? AbortSignal.any([extra.signal, opts.shutdown]) : extra.signal;
-        return { ...(await leases.acquire(agentId, input, { signal })) };
+        const clamped = { ...input, timeoutSec: Math.min(input.timeoutSec, MCP_LONG_POLL_MAX_SEC) };
+        return { ...(await leases.acquire(agentId, clamped, { signal })) };
       }),
   );
 
@@ -2183,6 +2184,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         markRead: ReadMessagesInput.shape.markRead.describe(
           'Unread mode: "page" marks the inbox up to this page read and keeps nextCursor; "all" marks all.',
         ),
+        kind: ReadMessagesInput.shape.kind.describe('direct = to you or from a human; default all.'),
       },
     },
     (args) => run(() => ({ ...messages.read(ReadMessagesInput.parse(args)) })),

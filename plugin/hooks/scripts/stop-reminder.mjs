@@ -1,5 +1,5 @@
-// Stop: heartbeat the session's agent; nudge (once per newest unread message) when the agent has unread AWM
-// messages; if every subtask of the current in_progress task is done, ask once per task for the handoff
+// Stop: heartbeat the session's agent; nudge (once per newest unread direct message) when the agent has unread
+// direct AWM messages (addressed to it or from a human; agent broadcasts never block); if every subtask of the current in_progress task is done, ask once per task for the handoff
 // (update_task done + summary; plus the DoD ids green tests evidenced, dodEvidence from test-result); otherwise,
 // if the task has gone quiet, ask Claude (once per 30 min) to update it. No task reminder while the task has open
 // questions (waiting on a human). After a finished task (versionCheckDue, set by capture-state) compare the plugin/server versions and, once per distinct change,
@@ -27,6 +27,7 @@ import {
   FINISHED_STATUSES,
   heartbeatControl,
   inbox,
+  inboxSummary,
   installedPluginVersion,
   isUnknownAgent,
   loadState,
@@ -54,19 +55,33 @@ const age = (iso, now) => {
   return Number.isNaN(t) ? Infinity : now - t;
 };
 
-/** Sentence about unread messages, or '' (no agent, nothing unread, already nudged for this latest message). */
+/**
+ * Sentence about unread direct messages (addressed to the agent or from a human), or '' (no agent, none unread,
+ * already nudged for this newest direct message). Agent broadcasts alone never block: the prompt context shows them
+ * as a one-line digest. An older server's summary is classified by its newest message (`inboxSummary`).
+ */
 async function inboxReason(sessionId, state, cwd) {
   if (!state.agentId) return '';
-  let box;
+  let sum;
   try {
-    box = await inbox(state.agentId);
+    sum = inboxSummary(await inbox(state.agentId));
   } catch (err) {
     if (isUnknownAgent(err)) saveState(sessionId, { agentId: null, inboxNotifiedId: null });
     return '';
   }
-  if (!box || !(box.unread > 0) || !box.latest || box.latest.id === state.inboxNotifiedId) return '';
-  saveState(sessionId, { inboxNotifiedId: box.latest.id });
-  return `AWM: ${box.unread} unread message(s) (latest from ${messagePreview(box.latest)}). ${inboxAdvice(box.unread, inboxDigestMin(cwd), agentCredentialOf(state.agentId), state.taskId)}, then stop.`;
+  const latest = sum ? sum.latestDirect : null;
+  if (!sum || !(sum.unreadDirect > 0) || !latest || latest.id === state.inboxNotifiedId) return '';
+  saveState(sessionId, { inboxNotifiedId: latest.id });
+  const n = sum.unreadDirect;
+  const advice = inboxAdvice(
+    n,
+    inboxDigestMin(cwd),
+    agentCredentialOf(state.agentId),
+    state.taskId,
+    sum.legacy ? undefined : 'direct',
+  );
+  const what = sum.legacy ? 'unread message(s)' : 'unread direct message(s)';
+  return `AWM: ${n} ${what} (latest from ${messagePreview(latest)}). ${advice}, then stop.`;
 }
 
 /**
