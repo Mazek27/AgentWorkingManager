@@ -1656,7 +1656,8 @@ describe('session-start registration', () => {
 describe('prompt-context', () => {
   const cwd = 'C:\\work\\MyRepo';
   const prompt = (sid, text = 'hi') => ({ session_id: sid, cwd, hook_event_name: 'UserPromptSubmit', prompt: text });
-  const NO_TASK = 'no task claimed — claim_task or create_task (/awm:awm-plan) before changing code.';
+  // The sentence moved to the first Edit / Write (pretool-reminder); a prompt never carries it.
+  const CLAIM_SENTENCE = 'claim_task or create_task';
 
   it('is silent when the server is unreachable, without a session id, or on an older server without an agent', async () => {
     writeState('s1', { agentId: 'a1' });
@@ -1671,7 +1672,7 @@ describe('prompt-context', () => {
     expect(requests.map((r) => r.url).sort()).toEqual(['/api/agents/register', '/api/projects']);
   });
 
-  it('registers a session without an agent (self-healing) and says no task is claimed', async () => {
+  it('registers a session without an agent (self-healing); no claim sentence without a task', async () => {
     routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
     routes['POST /api/agents/register'] = () => [200, regResult({ unreadMessages: 1 })];
     const { json } = await runHook('prompt-context.mjs', prompt('abcdef99'));
@@ -1682,8 +1683,9 @@ describe('prompt-context', () => {
     expect(readState('abcdef99')).toMatchObject({ agentId: 'aNew', projectId: 'p1', agentName: 'claude-code-abcdef' });
     expect(json.hookSpecificOutput).toEqual({
       hookEventName: 'UserPromptSubmit',
-      additionalContext: `AWM: you are agent "claude-code-abcdef" (agentId aNew, projectId p1); ${NO_TASK} 1 unread AWM message(s): read_messages.`,
+      additionalContext: `AWM: you are agent "claude-code-abcdef" (agentId aNew, projectId p1). 1 unread AWM message(s): read_messages.`,
     });
+    expect(json.hookSpecificOutput.additionalContext).not.toContain(CLAIM_SENTENCE);
     expect(json.systemMessage).toBe('AWM: registered as claude-code-abcdef · project MyRepo');
   });
 
@@ -1752,7 +1754,7 @@ describe('prompt-context', () => {
     const first = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
     const [line, digestLine] = first.split('\n');
     expect(line).toBe(
-      `AWM: you are agent (agentId a1, projectId p1); ${NO_TASK} 1 unread direct AWM message(s): read_messages kind "direct".`,
+      `AWM: you are agent (agentId a1, projectId p1). 1 unread direct AWM message(s): read_messages kind "direct".`,
     );
     const flat = long.replace(/\s+/g, ' ').trim();
     expect(digestLine).toBe(`AWM: 3 broadcast(s), informational: claude-code-b: "${flat.slice(0, 79)}…" (+2 more)`);
@@ -1769,7 +1771,7 @@ describe('prompt-context', () => {
     routes['GET /api/agents/a1/inbox'] = () => [200, box({ unread: 1, latestBroadcast: bc('b4', 'deployed') })];
     const only = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
     expect(only).toBe(
-      `AWM: you are agent (agentId a1, projectId p1); ${NO_TASK}\nAWM: 1 broadcast(s), informational: claude-code-b: "deployed"`,
+      `AWM: you are agent (agentId a1, projectId p1).\nAWM: 1 broadcast(s), informational: claude-code-b: "deployed"`,
     );
     const mark = requests.find((r) => r.url === '/api/agents/a1/inbox/read');
     expect(mark.method).toBe('POST');
@@ -1791,7 +1793,7 @@ describe('prompt-context', () => {
     routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 2, latest }];
     const text = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
     expect(text).toBe(
-      `AWM: you are agent (agentId a1, projectId p1); ${NO_TASK}\nAWM: 2 broadcast(s), informational: claude-code-b: "merged" (+1 more)`,
+      `AWM: you are agent (agentId a1, projectId p1).\nAWM: 2 broadcast(s), informational: claude-code-b: "merged" (+1 more)`,
     );
     expect(requests.some((r) => r.url.endsWith('/inbox/read'))).toBe(false);
   });
@@ -1802,18 +1804,18 @@ describe('prompt-context', () => {
     writeState('s1', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
     routes['GET /api/tasks/t1'] = () => [200, task({ status: 'done' })];
     let text = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
-    expect(text).toBe(`AWM: you are agent (agentId a1, projectId p1); ${NO_TASK}`);
+    expect(text).toBe(`AWM: you are agent (agentId a1, projectId p1).`);
     expect(readState('s1').taskId).toBeUndefined();
 
     writeState('s2', { agentId: 'a1', projectId: 'p1', taskId: 't2' });
     text = (await runHook('prompt-context.mjs', prompt('s2'))).json.hookSpecificOutput.additionalContext;
-    expect(text).toContain(NO_TASK);
+    expect(text).not.toContain(CLAIM_SENTENCE);
     expect(readState('s2').taskId).toBeUndefined();
 
     writeState('s3', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
     routes['GET /api/tasks/t1'] = () => [200, task({ assignedAgentId: 'o1' })];
     text = (await runHook('prompt-context.mjs', prompt('s3'))).json.hookSpecificOutput.additionalContext;
-    expect(text).toContain(NO_TASK);
+    expect(text).not.toContain(CLAIM_SENTENCE);
     expect(readState('s3').taskId).toBe('t1');
   });
 
@@ -1824,7 +1826,7 @@ describe('prompt-context', () => {
     routes['POST /api/agents/register'] = () => [200, regResult()];
     const { json } = await runHook('prompt-context.mjs', prompt('s1'));
     expect(json.hookSpecificOutput.additionalContext).toBe(
-      `AWM: you are agent "claude-code-s1" (agentId aNew, projectId p1); ${NO_TASK}`,
+      `AWM: you are agent "claude-code-s1" (agentId aNew, projectId p1).`,
     );
     expect(readState('s1').agentId).toBe('aNew');
   });
@@ -3465,6 +3467,67 @@ describe('pretool-reminder', () => {
     expect(first.json.hookSpecificOutput.additionalContext).toMatch(/^AWM: no current AWM task/);
     expect(readState('p4').tipShown).toBe(true);
     expect((await runHook('pretool-reminder.mjs', commit('p4'))).stdout).toBe('');
+  });
+
+  describe('first Edit / Write without a task', () => {
+    const edit = (sid, extra = {}, tool = 'Edit') => ({
+      session_id: sid,
+      hook_event_name: 'PreToolUse',
+      tool_name: tool,
+      tool_input: { file_path: '/x/y.ts' },
+      ...extra,
+    });
+    const TIP = 'AWM: no task claimed — claim_task or create_task (/awm:awm-plan) before changing code.';
+
+    it('emits once per session, not for the second Edit nor a Write; no request', async () => {
+      writeState('e1', { agentId: 'a1' });
+      const first = await runHook('pretool-reminder.mjs', edit('e1'));
+      expect(first.json.hookSpecificOutput).toEqual({ hookEventName: 'PreToolUse', additionalContext: TIP });
+      expect(readState('e1').editTipShown).toBe(true);
+      expect((await runHook('pretool-reminder.mjs', edit('e1'))).stdout).toBe('');
+      expect((await runHook('pretool-reminder.mjs', edit('e1', {}, 'Write'))).stdout).toBe('');
+      expect(requests).toHaveLength(0);
+    });
+
+    it('also fires for Write, MultiEdit and NotebookEdit as the first edit', async () => {
+      for (const tool of ['Write', 'MultiEdit', 'NotebookEdit']) {
+        writeState(`e-${tool}`, { agentId: 'a1' });
+        const res = await runHook('pretool-reminder.mjs', edit(`e-${tool}`, {}, tool));
+        expect(res.json.hookSpecificOutput.additionalContext).toBe(TIP);
+      }
+    });
+
+    it('silent with a current task, without agentId or session id, inside a subagent', async () => {
+      writeState('e2', { agentId: 'a1', taskId: 't1' });
+      expect((await runHook('pretool-reminder.mjs', edit('e2'))).stdout).toBe('');
+      expect((await runHook('pretool-reminder.mjs', edit('e3'))).stdout).toBe('');
+      writeState('e4', { agentId: 'a1' });
+      expect((await runHook('pretool-reminder.mjs', edit('e4', { agent_id: 'sub-1' }))).stdout).toBe('');
+      expect(readState('e4').editTipShown).toBeUndefined();
+      expect((await runHook('pretool-reminder.mjs', { ...edit('e4'), session_id: undefined })).stdout).toBe('');
+    });
+
+    it('silent while the agent is paused', async () => {
+      writeState('e5', {
+        agentId: 'a1',
+        agentControls: {
+          a1: { control: { paused: true, pausedReason: 'wait' }, checkedAt: new Date().toISOString() },
+        },
+      });
+      expect((await runHook('pretool-reminder.mjs', edit('e5'))).stdout).toBe('');
+      expect(readState('e5').editTipShown).toBeUndefined();
+    });
+
+    it('is not gated by hooks.commitReminder: false', async () => {
+      const repo = mkdtempSync(join(tmpdir(), 'awm-edit-tip-'));
+      mkdirSync(join(repo, '.claude'));
+      writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ hooks: { commitReminder: false } }));
+      writeState('e6', { agentId: 'a1' });
+      const res = await runHook('pretool-reminder.mjs', edit('e6', { cwd: repo }));
+      expect(res.json.hookSpecificOutput.additionalContext).toBe(TIP);
+      writeState('e7', { agentId: 'a1', taskId: 't1' });
+      expect((await runHook('pretool-reminder.mjs', { ...commit('e7'), cwd: repo })).stdout).toBe('');
+    });
   });
 
   it('never emits permissionDecision or decision', async () => {

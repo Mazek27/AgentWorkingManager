@@ -1,5 +1,6 @@
 // UserPromptSubmit: one compact line per prompt telling Claude which AWM agent it is and what its current task
-// and step are (or that it has none), plus unread direct messages (to the agent or from a human, with the
+// and step are (or just who it is when it has none: the "no task claimed" reminder moved to the session's first
+// Edit / Write, see pretool-reminder.mjs), plus unread direct messages (to the agent or from a human, with the
 // read_messages advice). Unread agent broadcasts add one informational digest line, once per newest broadcast, and
 // are then marked read when no direct message is waiting. Registers the session's agent when it has none yet
 // (server down at session start, plugin installed mid-session). The heartbeat, the task and the inbox are
@@ -84,7 +85,7 @@ await main(async (input) => {
   const current = currentTask(sessionId, state, task, reg.agentId);
   let text = current
     ? `AWM: you are ${who} (agentId ${reg.agentId}). ${taskSentence(current)}`
-    : `AWM: you are ${who} (agentId ${reg.agentId}${project}); no task claimed — claim_task or create_task (/awm:awm-plan) before changing code.`;
+    : `AWM: you are ${who} (agentId ${reg.agentId}${project}).`;
   // Direct messages (to this agent or from a human) get the read_messages advice; agent broadcasts only a digest.
   const sum = !reg.result && reg.agentId === state.agentId ? inboxSummary(box) : null;
   const unread = reg.result ? reg.result.unreadMessages : sum ? sum.unreadDirect : 0;
