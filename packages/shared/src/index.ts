@@ -3471,6 +3471,20 @@ export const SummaryInput = z.object({
 });
 export type SummaryInput = z.infer<typeof SummaryInput>;
 
+/** MCP `update_task` accepts a longer `changed` / `remaining`; over SUMMARY_TEXT_MAX it is cut and the full text goes to a task document. */
+export const SUMMARY_OVERFLOW_MAX = 20000;
+export const SummaryMcpInput = SummaryInput.extend({
+  changed: z.string().trim().min(1).max(SUMMARY_OVERFLOW_MAX),
+  remaining: z.string().trim().max(SUMMARY_OVERFLOW_MAX).default(''),
+});
+export type SummaryMcpInput = z.infer<typeof SummaryMcpInput>;
+
+/** `update_task` result `summaryOverflow`: the document that holds the full handoff. */
+export interface SummaryOverflow {
+  documentId: string;
+  name: string;
+}
+
 /** Stored handoff: the input plus author and time (set by the server). */
 export const TaskSummarySchema = z.object({
   changed: z.string(),
@@ -4787,6 +4801,10 @@ export const UpdateTaskInput = z.object({
   dueDate: DueDate.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
+
+/** MCP `update_task` input: `summary` may exceed SUMMARY_TEXT_MAX (see SummaryMcpInput). */
+export const UpdateTaskMcpInput = UpdateTaskInput.extend({ summary: SummaryMcpInput.nullable().optional() });
+export type UpdateTaskMcpInput = z.infer<typeof UpdateTaskMcpInput>;
 
 /**
  * The fields a bulk update (`PATCH /api/projects/:id/tasks/bulk`, CONTRACT "Bulk update") sets on every selected task.
