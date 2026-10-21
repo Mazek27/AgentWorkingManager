@@ -1,5 +1,7 @@
 // UserPromptSubmit: one compact line per prompt telling Claude which AWM agent it is and what its current task
-// and step are (or that it has none), plus unread messages. Registers the session's agent when it has none yet
+// and step are (or that it has none), plus unread direct messages (to the agent or from a human, with the
+// read_messages advice). Unread agent broadcasts add one informational digest line, once per newest broadcast, and
+// are then marked read when no direct message is waiting. Registers the session's agent when it has none yet
 // (server down at session start, plugin installed mid-session). The heartbeat, the task and the inbox are
 // read in parallel; silent when the server is unreachable or there is no agent. A paused / stopping agent (the
 // heartbeat answer, CONTRACT "Agent pause and stop") gets the PAUSED / STOP line first. When a hook's register call
@@ -10,16 +12,19 @@ import {
   agentCredentialOf,
   agentLiveness,
   api,
+  broadcastDigest,
   controlLine,
   emit,
   ensureRegistered,
   FINISHED_STATUSES,
   heartbeatControl,
   inbox,
+  inboxSummary,
   loadState,
   main,
   rememberControl,
   saveState,
+  settleBroadcasts,
 } from './lib.mjs';
 import { inboxDigestMin } from './settings.mjs';
 
@@ -80,17 +85,28 @@ await main(async (input) => {
   let text = current
     ? `AWM: you are ${who} (agentId ${reg.agentId}). ${taskSentence(current)}`
     : `AWM: you are ${who} (agentId ${reg.agentId}${project}); no task claimed — claim_task or create_task (/awm:awm-plan) before changing code.`;
-  const unread = reg.result ? reg.result.unreadMessages : reg.agentId === state.agentId && box ? box.unread : 0;
+  // Direct messages (to this agent or from a human) get the read_messages advice; agent broadcasts only a digest.
+  const sum = !reg.result && reg.agentId === state.agentId ? inboxSummary(box) : null;
+  const unread = reg.result ? reg.result.unreadMessages : sum ? sum.unreadDirect : 0;
   if (unread > 0) {
+    const kind = sum && !sum.legacy ? 'direct' : undefined;
     const advice = inboxAdvice(
       unread,
       inboxDigestMin(input.cwd || process.cwd()),
       agentCredentialOf(reg.agentId),
       current ? current.id : null,
+      kind,
     );
+    const what = kind ? 'unread direct AWM message(s)' : 'unread AWM message(s)';
     text += advice.startsWith('Call')
-      ? ` ${unread} unread AWM message(s): read_messages.`
-      : ` ${unread} unread AWM message(s). ${advice}.`;
+      ? ` ${unread} ${what}: read_messages${kind ? ` kind "${kind}"` : ''}.`
+      : ` ${unread} ${what}. ${advice}.`;
+  }
+  // Once per newest broadcast; settleBroadcasts marks them read when no direct message is waiting.
+  const digest = broadcastDigest(sum);
+  if (digest) {
+    if (sum.latestBroadcast.id !== state.broadcastDigestId) text += `\nAWM: ${digest}`;
+    await settleBroadcasts(sessionId, state.agentId, sum);
   }
 
   // A hook's register call got a new secret (the board rotated it): the model still holds the old credential.

@@ -84,7 +84,7 @@ export function agentRoutes(s: Services) {
     verifyActingAgent(c, s, c.req.param('id'));
     return c.json(controlOf(s.agents.heartbeat(c.req.param('id'))));
   });
-  /** Inbox summary for hooks: unread count and newest unread message. Does not mark anything read. */
+  /** Inbox summary for hooks: unread counts per kind and newest unread messages. Does not mark anything read. */
   app.get('/:id/inbox', (c) => c.json(s.messages.inbox(c.req.param('id'))));
   /**
    * Marks the agent's messages read (CONTRACT "Messages"): up to `upTo` (message id) or everything visible. The body
