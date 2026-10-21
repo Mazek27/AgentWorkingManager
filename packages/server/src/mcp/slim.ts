@@ -1,24 +1,28 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
-// The MCP SDK renders every tool's zod schema to JSON Schema on tools/list. Three parts of that output are pure
+// The MCP SDK renders every tool's zod schema to JSON Schema on tools/list. Some parts of that output are pure
 // size without information for a client (CONTRACT "MCP resources"): the draft-07 `$schema` marker on each
-// inputSchema, the `execution: { taskSupport: 'forbidden' }` default, and the long regex `pattern` zod emits next to
-// `format: date | date-time`. Validation is unchanged: the server still parses arguments with the zod schemas.
+// inputSchema, the `execution: { taskSupport: 'forbidden' }` default, the long regex `pattern` zod emits next to
+// `format: date | date-time`, `minLength: 1` (zod `.min(1)`) and the +-MAX_SAFE_INTEGER bounds zod adds to `.int()`.
+// Validation is unchanged: the server still parses arguments with the zod schemas.
 
 type Json = Record<string, unknown>;
 type ListHandler = (request: unknown, extra: unknown) => Promise<{ tools?: Json[] } & Json>;
 
 const FORMATS_WITH_PATTERN = new Set(['date', 'date-time']);
 
-function stripPatterns(node: unknown): void {
+function stripSizeOnly(node: unknown): void {
   if (Array.isArray(node)) {
-    for (const item of node) stripPatterns(item);
+    for (const item of node) stripSizeOnly(item);
     return;
   }
   if (!node || typeof node !== 'object') return;
   const obj = node as Json;
   if (typeof obj.format === 'string' && FORMATS_WITH_PATTERN.has(obj.format)) delete obj.pattern;
-  for (const value of Object.values(obj)) stripPatterns(value);
+  if (obj.minLength === 1) delete obj.minLength;
+  if (obj.minimum === -Number.MAX_SAFE_INTEGER) delete obj.minimum;
+  if (obj.maximum === Number.MAX_SAFE_INTEGER) delete obj.maximum;
+  for (const value of Object.values(obj)) stripSizeOnly(value);
 }
 
 /** Removes the size-only parts of one `tools/list` entry (see the module comment). */
@@ -28,7 +32,7 @@ export function slimTool(tool: Json): Json {
   const schema = tool.inputSchema as Json | undefined;
   if (schema) {
     delete schema.$schema;
-    stripPatterns(schema);
+    stripSizeOnly(schema);
   }
   return tool;
 }
