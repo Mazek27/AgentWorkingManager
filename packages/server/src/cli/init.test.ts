@@ -54,8 +54,7 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`read_messages`');
     expect(CLAUDE_MD_BLOCK).toContain('`post_message`');
     expect(CLAUDE_MD_BLOCK).toContain('`unreadMessages`');
-    expect(CLAUDE_MD_BLOCK).toContain('(see step 11)');
-    expect(CLAUDE_MD_BLOCK).toContain('\n11. Use an agent `name` unique');
+    expect(CLAUDE_MD_BLOCK).toContain('agents with the same name in a project share one `agentId`');
   });
 
   it('block tells the agent to link commits and files with add_links', () => {
@@ -69,12 +68,12 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`dependencyHandoffs`');
   });
 
-  it('block mentions task templates (create_task template, list_templates)', () => {
-    expect(CLAUDE_MD_BLOCK).toContain(
-      'If `register_agent` lists `templates`, add `template: "<name>"` to `create_task`',
+  it('block keeps at most 8 numbered rules and points to awm://guide for the rest', () => {
+    expect(CLAUDE_MD_BLOCK.match(/^\d+\. /gm)).toHaveLength(8);
+    expect(CLAUDE_MD_BLOCK).toContain('the MCP resource `awm://guide` has the full version');
+    expect(CLAUDE_MD_BLOCK).toMatch(
+      /^Read `awm:\/\/guide` for the rest: .*`reserve_number`.*`attach_document`.*templates/m,
     );
-    expect(CLAUDE_MD_BLOCK).toContain('template:');
-    expect(CLAUDE_MD_BLOCK).toContain('`list_templates`');
   });
 
   it('block asks for dodConfirmed (Definition of Done) when finishing', () => {
@@ -83,18 +82,16 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('Never confirm an item you did not check');
   });
 
-  it('block mentions get_project_notes and set_project_notes', () => {
+  it('block mentions project notes, decisions and set_project_notes', () => {
     expect(CLAUDE_MD_BLOCK).toContain(
-      'Read `projectNotes` in the result (call `get_project_notes` if `truncated` is true)',
+      'Read `projectNotes` and `decisions` (`get_project_notes` / `list_decisions` when `truncated`)',
     );
-    expect(CLAUDE_MD_BLOCK).toContain('\n12. When you make a project-wide decision');
-    expect(CLAUDE_MD_BLOCK).toContain('`set_project_notes` and `mode: "append"`');
+    expect(CLAUDE_MD_BLOCK).toContain('`propose_decision` / `set_project_notes`');
   });
 
-  it('block mentions ask_human, wait_for_answer and cancel_question', () => {
+  it('block mentions ask_human and wait_for_answer', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`ask_human`');
     expect(CLAUDE_MD_BLOCK).toContain('`wait_for_answer`');
-    expect(CLAUDE_MD_BLOCK).toContain('`cancel_question`');
     expect(CLAUDE_MD_BLOCK).toContain('Do not use `blocked` for questions');
   });
 

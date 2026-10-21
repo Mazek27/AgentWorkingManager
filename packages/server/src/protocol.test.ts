@@ -241,6 +241,12 @@ const FINGERPRINTS: Record<number, Record<string, string>> = {
     mcpGuide: '56751a0711a6f91873e3b30fbc523ef39053e6f9b515e27b09b2f6d2c68a4858',
     pluginProtocolLines: '5d7a293f5a752121f3e951bbb9209c5ae3cea52a4370d0683d4dfc52bb74ac4c',
   },
+  45: {
+    claudeMdBlock: '2d11c7396f4820814bf9000172d95d14c94e2039254194ca0106a3d36ebb7829',
+    mcpInstructions: '25cc97d9c16cf5627a863a3e255eb25d4b3f59ab995729c148baed4b45fb503e',
+    mcpGuide: '4aa6cfe6d972af4f0a7c6308d86a84592bf4e2e0fbadaec5383c83c2d95767e9',
+    pluginProtocolLines: 'f68f14a3768af5098fd788b44250edbc6c38dfc9c29c43b13a3a65d17c9a87a4',
+  },
 };
 
 describe('protocol versioning', () => {
@@ -278,7 +284,8 @@ describe('protocol versioning', () => {
     }
     expect(CLAUDE_MD_BLOCK).toContain(`<!-- awm:start protocol=${v} -->`);
     expect(MCP_INSTRUCTIONS.startsWith(`AWM agent protocol v${v}.`)).toBe(true);
-    expect(MCP_INSTRUCTIONS.length, 'MCP instructions must fit the client limit').toBeLessThanOrEqual(6000);
+    expect(MCP_INSTRUCTIONS.length, 'MCP instructions must fit the client limit').toBeLessThanOrEqual(3600);
+    expect(MCP_INSTRUCTIONS.match(/^\d+\. /gm)?.length ?? 0, 'at most 8 numbered rules').toBeLessThanOrEqual(8);
     expect(MCP_INSTRUCTIONS).toContain('awm://guide');
   });
 });
