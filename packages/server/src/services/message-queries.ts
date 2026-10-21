@@ -1,5 +1,5 @@
 import { AGENT_LIVE_WINDOW_MS, type AgentRef, type Message } from '@awm/shared';
-import { and, count, desc, eq, gt, isNull, lt, max, ne, or, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNotNull, isNull, lt, max, ne, or, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { agents, messageCursors, messages } from '../db/schema.js';
 
@@ -61,6 +61,41 @@ export function unreadOf(db: Db, agent: AgentKey): SQL {
 
 export function unreadCountFor(db: Db, agent: AgentKey): number {
   return db.select({ n: count() }).from(messages).where(unreadOf(db, agent)).get()?.n ?? 0;
+}
+
+/** Messages that need the agent: addressed to it, or sent by a human (broadcast or not). */
+export function directOf(agent: AgentKey): SQL {
+  return or(eq(messages.toAgentId, agent.id), isNull(messages.fromAgentId))!;
+}
+
+/** Agent broadcasts: from an agent, to nobody. */
+export function broadcastOf(): SQL {
+  return and(isNotNull(messages.fromAgentId), isNull(messages.toAgentId))!;
+}
+
+/** Unread messages of the agent matching `extra`: count and newest. */
+function unreadSlice(db: Db, agent: AgentKey, extra: SQL) {
+  const where = and(unreadOf(db, agent), extra);
+  return {
+    count: db.select({ n: count() }).from(messages).where(where).get()?.n ?? 0,
+    latest: db.select(messageColumns).from(messages).where(where).orderBy(desc(messages.seq)).limit(1).get() ?? null,
+  };
+}
+
+export const unreadDirectFor = (db: Db, agent: AgentKey) => unreadSlice(db, agent, directOf(agent));
+export const unreadBroadcastFor = (db: Db, agent: AgentKey) => unreadSlice(db, agent, broadcastOf());
+export const unreadHumanCountFor = (db: Db, agent: AgentKey) =>
+  unreadSlice(db, agent, isNull(messages.fromAgentId)).count;
+
+/** Seq of the agent's oldest unread direct message, or undefined. */
+export function oldestUnreadDirectSeq(db: Db, agent: AgentKey): number | undefined {
+  return db
+    .select({ seq: messages.seq })
+    .from(messages)
+    .where(and(unreadOf(db, agent), directOf(agent)))
+    .orderBy(messages.seq)
+    .limit(1)
+    .get()?.seq;
 }
 
 /** Newest unread message of the agent, or null. */

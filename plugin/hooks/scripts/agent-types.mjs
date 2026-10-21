@@ -69,10 +69,12 @@ export const INBOX_DIGEST_DEFAULT_MIN = 10;
 /**
  * What to do about `unread` AWM messages: the plain `read_messages` advice, or (more than `threshold` unread;
  * threshold 0 = never) spawn the `awm:inbox-digest` subagent so the messages stay out of the main context.
- * `agentId` / `taskId` go into the sentence when known.
+ * `agentId` / `taskId` go into the sentence when known; `kind` (e.g. "direct") is the read_messages kind filter to
+ * name in the plain advice (omitted: no filter, for an older server without kinds).
  */
-export function inboxAdvice(unread, threshold, agentId, taskId) {
-  if (!(threshold > 0) || !(unread > threshold)) return 'Call read_messages and act on them';
+export function inboxAdvice(unread, threshold, agentId, taskId, kind) {
+  if (!(threshold > 0) || !(unread > threshold))
+    return kind ? `Call read_messages with kind "${kind}" and act on them` : 'Call read_messages and act on them';
   const ids = `${agentId ? `your agentId ${agentId}` : 'your agentId'}${taskId ? ` and current task #${taskId} (plus branch and key paths)` : ''}`;
   return `Do not read them yourself: spawn the ${INBOX_DIGEST_AGENT_TYPE} subagent (Agent tool, subagent_type "${INBOX_DIGEST_AGENT_TYPE}") with ${ids}, then act on its digest (it marks your whole inbox read)`;
 }

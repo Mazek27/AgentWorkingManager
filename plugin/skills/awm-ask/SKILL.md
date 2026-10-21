@@ -28,13 +28,13 @@ Arguments: `[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question
 
    Pass only the two ids, never the question text: the script reads the question and its options from the board and shows the toast `AWM: question on #<taskId>` / `<question> [a / b / c]` itself, so no free text reaches the shell. **Script location rule:** `<dir>` is the directory of the `awm-doc.mjs` path printed in the AWM session-start context (protocol step 13: `node "<dir>/awm-doc.mjs" ...`). If the context has no such path, tell the user this skill needs the AWM plugin's session-start context (start a new session) and stop. The script prints `{"shown":true}` or `{"shown":false}`; ignore any failure, the question is on the board either way.
 
-4. **Wait.** `iterations = ceil(timeout * 60 / 120)`. Round `i` (1..iterations) calls `wait_for_answer { questionId, timeoutSec: 120, agentId }`; the last round uses the remaining seconds instead (`timeout * 60 - 120 * (iterations - 1)`, minimum 1). Stop as soon as the result's `status` is not `open`. After every 3rd round that is still `open`, print one line:
+4. **Wait.** `iterations = ceil(timeout * 60 / 50)`. Round `i` (1..iterations) calls `wait_for_answer { questionId, timeoutSec: 50, agentId }`; the last round uses the remaining seconds instead (`timeout * 60 - 50 * (iterations - 1)`, minimum 1). Stop as soon as the result's `status` is not `open`. After every 6th round (about every 5 minutes) that is still `open`, print one line:
 
    ```
    Still waiting for an answer to <questionId> (<elapsed> of <timeout> min).
    ```
 
-   `<elapsed>` = whole minutes waited so far. Example: the default 30 minutes are 15 rounds of 120 s, with a line after rounds 3, 6, 9 and 12.
+   `<elapsed>` = whole minutes waited so far. Example: the default 30 minutes are 36 rounds of 50 s, with a line after rounds 6, 12, 18, 24 and 30.
 
 5. **Answered** (`status: "answered"`): state the answer in ONE sentence ("The answer is ...: I will ...") and act on it.
 
