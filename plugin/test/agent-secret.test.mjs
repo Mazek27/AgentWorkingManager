@@ -19,6 +19,7 @@ import {
   plainAgentId,
   registerSession,
   saveState,
+  saveSubagent,
   saveSubagentCredential,
   secretPatch,
   setCurrentSession,
@@ -182,7 +183,7 @@ describe('registerSession and the stored secret', () => {
   });
 });
 
-function runHook(name, payload) {
+function runHook(name, payload, env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [join(SCRIPTS, name)], {
       env: {
@@ -194,6 +195,7 @@ function runHook(name, payload) {
         AWM_DEDUPE_MS: '0',
         CLAUDE_CONFIG_DIR: join(awmHome, 'claude'),
         CLAUDE_PLUGIN_ROOT: '',
+        ...env,
       },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -389,5 +391,227 @@ describe('mechanical heartbeat of the agents waiting on a subagent (AWM-534)', (
       ['/api/agents/aMain3/heartbeat', 'sec-m3'],
       ['/api/agents/aOrch3/heartbeat', 'sec-o3'],
     ]);
+  });
+});
+
+// AWM-545: a subagent either gets its OWN `<agentId>.<secret>` from SubagentStart, or an explicit "no identity"
+// context; never the parent's bare agentId and never the half-way state (no identity, but told to call add_note).
+describe('SubagentStart: an own credential or an explicit no-identity context (AWM-545)', () => {
+  const NO_ID =
+    'You have no AWM identity in this run: do not call AWM tools (they will fail with 403); report progress and results to your parent in your final message.';
+  const SUB = 'agent-0123456789abcdef';
+  /** Every `agentId <x>` the context names. */
+  const agentIdsIn = (ctx) => [...ctx.matchAll(/agentId ([A-Za-z0-9_.-]+)/g)].map((m) => m[1]);
+  const ctxOf = (out) => (out?.hookSpecificOutput ? out.hookSpecificOutput.additionalContext : '');
+  /** The session's agent (with its secret unless `over` drops it) on task t1. */
+  const session = (sid, over = {}) =>
+    saveState(sid, {
+      agentId: 'aMain',
+      agentSecret: 'sec-main',
+      projectId: 'p1',
+      projectName: 'proj',
+      agentName: `claude-code-${sid}`,
+      taskId: 't1',
+      taskTitle: 'Build plugin',
+      ...over,
+    });
+  const preTool = (sid, toolUseId, toolInput, over = {}) =>
+    runHook('subagent-lifecycle.mjs', {
+      session_id: sid,
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Agent',
+      tool_use_id: toolUseId,
+      tool_input: toolInput,
+      ...over,
+    });
+  const start = (sid, agentId, agentType, env) =>
+    runHook(
+      'subagent-lifecycle.mjs',
+      { session_id: sid, hook_event_name: 'SubagentStart', agent_id: agentId, agent_type: agentType },
+      env,
+    );
+  /** Numbered step subtasks of t1 (POST + PATCH). */
+  function stepRoutes() {
+    let created = 0;
+    routes['POST /api/tasks/t1/subtasks'] = (body) => {
+      created += 1;
+      return [201, [{ id: `st${created}`, taskId: 't1', title: body.titles[0], status: 'todo' }]];
+    };
+    for (let k = 1; k <= 10; k += 1) routes[`PATCH /api/subtasks/st${k}`] = () => [200, { id: `st${k}` }];
+  }
+  /** Register answers one issued credential per call: aSub1.sec-1, aSub2.sec-2, ... */
+  function issuingRegister() {
+    let n = 0;
+    routes['POST /api/agents/register'] = () => {
+      n += 1;
+      return [
+        200,
+        { agentId: `aSub${n}`, projectId: 'p1', projectName: 'proj', credential: 'issued', agentSecret: `sec-${n}` },
+      ];
+    };
+  }
+  /** The contract for a subagent without a credential: the sentence, no agentId, no AWM write instruction. */
+  function expectNoIdentity(ctx) {
+    expect(ctx).toContain(NO_ID);
+    expect(agentIdsIn(ctx)).toEqual([]);
+    expect(ctx).not.toContain('agentId');
+    expect(ctx).not.toContain('add_note');
+    expect(ctx).not.toContain('add_links');
+    expect(ctx).not.toContain('aMain');
+  }
+
+  describe('every registered subagent names its own credential', () => {
+    it('a burst of 3 unmarked subagents each gets its own agentId.secret in additionalContext', async () => {
+      session('b3');
+      stepRoutes();
+      issuingRegister();
+      for (const n of [1, 2, 3])
+        await preTool('b3', `toolu_${n}`, { prompt: `Look at part ${n}`, description: 'd', subagent_type: 'Explore' });
+      const outs = await Promise.all(['agent-u1', 'agent-u2', 'agent-u3'].map((id) => start('b3', id, 'Explore')));
+      const creds = outs.map((out) => agentIdsIn(ctxOf(out)));
+      for (const ids of creds) expect(ids).toHaveLength(1);
+      expect(creds.flat().sort()).toEqual(['aSub1.sec-1', 'aSub2.sec-2', 'aSub3.sec-3']);
+      for (const out of outs) expect(ctxOf(out)).not.toContain('aMain');
+    });
+
+    it('a burst of 3 delegated subagents of one type (ambiguous binding) each gets its own agentId.secret', async () => {
+      session('d3', { taskId: undefined, taskTitle: undefined });
+      issuingRegister();
+      for (const n of [1, 2, 3])
+        await preTool('d3', `toolu_${n}`, {
+          prompt: `AWM-Delegate: task=task${n} role=implementer\nDo part ${n}`,
+          description: 'd',
+          subagent_type: 'general-purpose',
+        });
+      const outs = await Promise.all(
+        ['agent-d1', 'agent-d2', 'agent-d3'].map((id) => start('d3', id, 'general-purpose')),
+      );
+      const creds = outs.map((out) => agentIdsIn(ctxOf(out)));
+      for (const ids of creds) expect(ids).toHaveLength(1);
+      expect(creds.flat().sort()).toEqual(['aSub1.sec-1', 'aSub2.sec-2', 'aSub3.sec-3']);
+    });
+
+    it('withheld with a secret saved for this subagent: the saved one, never the bare id', async () => {
+      session('w2');
+      stepRoutes();
+      saveSubagentCredential('w2', SUB, {
+        agentId: 'aSubW',
+        agentName: 'claude-code-w2/sub-01234567',
+        agentSecret: 'sec-saved',
+      });
+      routes['POST /api/agents/register'] = () => [
+        200,
+        { agentId: 'aSubW', projectId: 'p1', projectName: 'proj', credential: 'withheld' },
+      ];
+      const out = await start('w2', SUB, 'Explore');
+      expect(requests.find((r) => r.url === '/api/agents/register').headers['x-awm-agent-secret']).toBe('sec-saved');
+      expect(agentIdsIn(ctxOf(out))).toEqual(['aSubW.sec-saved']);
+    });
+  });
+
+  describe('no credential: the explicit no-identity context, no half-way state', () => {
+    it.each([500, 503, 403, 409])(
+      'register answers %i on an unmarked step: no-identity sentence, no agentId, no add_note',
+      async (status) => {
+        session(`rf${status}`);
+        stepRoutes();
+        routes['POST /api/agents/register'] = () => [status, { error: 'boom' }];
+        const out = await start(`rf${status}`, SUB, 'Explore');
+        expectNoIdentity(ctxOf(out));
+      },
+    );
+
+    it('register fails for a delegated subtask: no-identity sentence instead of "use subtaskId ... for add_note"', async () => {
+      session('rfs', { taskId: undefined, taskTitle: undefined });
+      routes['PATCH /api/subtasks/st9'] = () => [200, { id: 'st9' }];
+      routes['POST /api/agents/register'] = () => [500, { error: 'boom' }];
+      await preTool('rfs', 'toolu_s', {
+        prompt: 'AWM-Delegate: task=t9 subtask=st9 role=implementer\nDo the step',
+        description: 'd',
+        subagent_type: 'awm:implementer',
+      });
+      const out = await start('rfs', SUB, 'awm:implementer');
+      expectNoIdentity(ctxOf(out));
+    });
+
+    it('server unreachable for a delegated own task: no-identity sentence instead of "claim_task it"', async () => {
+      session('rfn', { taskId: undefined, taskTitle: undefined });
+      await preTool('rfn', 'toolu_n', {
+        prompt: 'AWM-Delegate: task=t9 role=implementer\nRun the ticket',
+        description: 'd',
+        subagent_type: 'awm:orchestrator',
+      });
+      // Nothing listens on port 1: register fails with a network error.
+      const out = await start('rfn', SUB, 'awm:orchestrator', { AWM_URL: 'http://127.0.0.1:1' });
+      const ctx = ctxOf(out);
+      expectNoIdentity(ctx);
+      expect(ctx).not.toContain('claim_task');
+    });
+
+    it('register answers withheld and no secret is saved: no-identity sentence, not the bare agentId', async () => {
+      session('w1');
+      stepRoutes();
+      routes['POST /api/agents/register'] = () => [
+        200,
+        { agentId: 'aSubW', projectId: 'p1', projectName: 'proj', credential: 'withheld' },
+      ];
+      const out = await start('w1', SUB, 'Explore');
+      const ctx = ctxOf(out);
+      expectNoIdentity(ctx);
+      expect(ctx).not.toContain('aSubW');
+    });
+  });
+
+  describe('light agents acting as the parent (inbox-digest, board-review)', () => {
+    for (const type of ['awm:inbox-digest', 'awm:board-review']) {
+      it(`${type}: the parent's full credential when its secret is in the hook state`, async () => {
+        session('lk');
+        const out = await start('lk', SUB, type);
+        expect(agentIdsIn(ctxOf(out))).toEqual(['aMain.sec-main']);
+      });
+
+      it(`${type}: no agentId (the no-identity sentence) when the parent's secret is unknown`, async () => {
+        session('lu', { agentSecret: undefined });
+        const out = await start('lu', SUB, type);
+        const ctx = ctxOf(out);
+        expect(ctx).toContain(NO_ID);
+        expect(agentIdsIn(ctx)).toEqual([]);
+        expect(ctx).not.toContain('aMain');
+      });
+    }
+
+    it("spawned by a mapped subagent: that subagent's full credential, or no agentId when its secret is unknown", async () => {
+      const parent = {
+        agentName: 'claude-code-ln/sub-aparent0',
+        taskId: 't2',
+        subtaskId: null,
+        delegated: true,
+        verified: true,
+      };
+      session('ln');
+      saveSubagent('ln', 'aparent01', { ...parent, agentId: 'aOrch', agentSecret: 'sec-o' });
+      await preTool(
+        'ln',
+        'toolu_k',
+        { prompt: 'Digest the inbox', description: 'd', subagent_type: 'awm:inbox-digest' },
+        { agent_id: 'aparent01' },
+      );
+      const known = await start('ln', 'adigest01', 'awm:inbox-digest');
+      expect(agentIdsIn(ctxOf(known))).toEqual(['aOrch.sec-o']);
+
+      session('lm');
+      saveSubagent('lm', 'aparent02', { ...parent, agentId: 'aOrch2' });
+      await preTool(
+        'lm',
+        'toolu_m',
+        { prompt: 'Digest the inbox', description: 'd', subagent_type: 'awm:inbox-digest' },
+        { agent_id: 'aparent02' },
+      );
+      const unknown = await start('lm', 'adigest02', 'awm:inbox-digest');
+      const ctx = ctxOf(unknown);
+      expect(ctx).toContain(NO_ID);
+      expect(agentIdsIn(ctx)).toEqual([]);
+      expect(ctx).not.toContain('aOrch2');
+    });
   });
 });
