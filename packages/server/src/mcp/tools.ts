@@ -201,8 +201,10 @@ const SUBTASKS_TEXT = `Steps in order: titles or {title, estimate, model}. ${MOD
 /** create_task / create_tasks `criteria` (CONTRACT "Acceptance criteria"). */
 const CRITERIA_TEXT = 'Acceptance criteria: observable conditions for done, created unticked (max 50).';
 const RELATED_TEXT = 'May return related: similar earlier items.';
-// No .describe(): the get_task / claim_task descriptions say what "full" adds (tools/list size cap).
-const ViewField = z.enum(['brief', 'full']).optional();
+const ViewField = z
+  .enum(['brief', 'full'])
+  .optional()
+  .describe('"brief" (default) or "full" (more fields, see the tool description).');
 
 const agentIdField = {
   agentId: Id.optional(),

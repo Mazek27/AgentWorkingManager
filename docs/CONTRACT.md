@@ -1475,6 +1475,8 @@ Import GitHub issues as tasks and export a task as a new issue, over REST / the 
 
 Read-only MCP resources on the `/mcp` endpoint (`packages/server/src/mcp/resources.ts`), next to the tools; tools stay the only write path and are unchanged. Not part of the REST / web contract; the task resources are not protocol-versioned (optional reads; `MCP_INSTRUCTIONS` mentions them in one sentence). Since protocol 41 the static `awm://guide` resource carries the long form of the agent protocol and is fingerprinted with the other protocol texts (`mcpGuide` in `protocol.test.ts`).
 
+`slimToolList` (`mcp/slim.ts`) strips from each `tools/list` entry the draft-07 `$schema`, the default `execution.taskSupport`, the `pattern` next to `format: date | date-time`, `minLength: 1` and zod's +-MAX_SAFE_INTEGER integer bounds; arguments are still validated by the zod schemas; the total JSON stays at most 55000 characters (Claude Code client limit).
+
 | Name | URI template | Read result (`contents[0]`, `mimeType: application/json`, `text` = compact JSON) |
 |---|---|---|
 | `project-tasks` | `awm://project/{projectId}/tasks` | `{ tasks: TaskWithCounts[] }` as MCP list items (see "Task list items"), like `list_tasks {includeDone: true}` (archived tasks excluded) |
