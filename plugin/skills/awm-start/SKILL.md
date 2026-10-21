@@ -31,7 +31,7 @@ Connect this session to the AWM task board, show what is open, and start working
    - **New work:** hand off to the `awm-plan` skill (`/awm:awm-plan`) with the user's description.
    - **Waiting task** (`isReady: false`, from `list_tasks`): do not start it. Call `get_task` and show its `blockedByTasks` (title, status, `#id`), then ask the user whether to pick another task or work on one of the blockers first. `claim_task` rejects it until every `blockedBy` task is `done`.
    - **Task with questions** (`openQuestions` > 0, or answered questions in `get_task`): after claiming, read `questions` from `get_task`; act on the answered ones and continue; show the still-open ones to the user (they can answer in the AWM UI or tell you directly; then `cancel_question` the open one).
-   - **Blocked task** (from `list_tasks`; blocked tasks are not claimable): read its notes with `get_task`, tell the user what blocked it, and ask whether the blocker is resolved. If so, set it to `todo` with `update_task` `status`, then `claim_task` it.
+   - **Blocked task** (from `list_tasks`; blocked tasks are not claimable): read its notes with `get_task` `view: "full"`, tell the user what blocked it, and ask whether the blocker is resolved. If so, set it to `todo` with `update_task` `status`, then `claim_task` it.
 
 ## While working
 

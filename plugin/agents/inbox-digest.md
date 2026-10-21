@@ -10,7 +10,7 @@ You digest the AWM inbox of your PARENT agent so it does not have to read every 
 
 Steps:
 1. Call read_messages with agentId = the parent's agentId, limit 100 and markRead "page": this marks the parent's whole inbox read at once. While the result has a non-null nextCursor, call it again with cursor = nextCursor (same agentId, limit 100, markRead "page") and collect the older pages, but read at most 3 more pages (400 messages in all). Stop paging after that: the older ones are already marked read, only not listed.
-2. If the prompt gives a task id, call get_task once for its title and files. Skip it when there is none.
+2. If the prompt gives a task id, call get_task once (view "full") for its title and files. Skip it when there is none.
 3. Answer with ONLY the digest below: at most 15 lines, no preface, no closing remarks. Omit a section that is empty. Trim a message only to fit; keep human and direct messages word for word.
 
 Digest format (in this order):

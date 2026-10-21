@@ -109,6 +109,7 @@ import { runAsUser } from '../services/request-user.js';
 import { RECALL_CONTEXT_CHARS, relatedFor, toRecallHits } from './related.js';
 import {
   briefTask,
+  briefTaskResult,
   criterionAck,
   lean,
   leanCriterion,
@@ -196,6 +197,11 @@ const SUBTASKS_TEXT = `Steps in order: titles or {title, estimate, model}. ${MOD
 /** create_task / create_tasks `criteria` (CONTRACT "Acceptance criteria"). */
 const CRITERIA_TEXT = 'Acceptance criteria: observable conditions for done, created unticked (max 50).';
 const RELATED_TEXT = 'May return related: similar earlier items.';
+const ViewField = z
+  .enum(['brief', 'full'])
+  .optional()
+  .describe('"brief" (default) or "full": full adds activity, notes, files, commits, comments, all noteEntries.');
+
 const agentIdField = {
   agentId: Id.optional(),
 };
@@ -578,13 +584,20 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'get_task',
     {
       title: 'Get task',
-      description: `Returns one task in full: subtasks, notes, noteEntries (newest ${MCP_TASK_NOTE_ENTRIES_LIMIT}), summary (latest handoff), documents (metadata), files, commits, last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, blockedByTasks, blocks, questions (up to ${MCP_TASK_QUESTIONS_LIMIT}), dodCheck, definitionOfDone, and parent/children for epics.`,
-      inputSchema: { taskId: Id, ...agentIdField },
+      description: `Returns one task: brief by default (fields, subtasks, summary, latest noteEntries, documents, blockedByTasks, blocks, questions, dodCheck, definitionOfDone, parent/children). view "full" adds notes, noteEntries (newest ${MCP_TASK_NOTE_ENTRIES_LIMIT}), files, commits, last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, comments.`,
+      inputSchema: { taskId: Id, view: ViewField, ...agentIdField },
     },
-    ({ taskId, agentId }) =>
+    ({ taskId, view, agentId }) =>
       run(() => {
         touch(agentId);
         const detail = tasks.mustGet(taskId);
+        if (view !== 'full') {
+          return briefTaskResult(
+            detail,
+            projects.mustGet(detail.projectId).definitionOfDone,
+            fields.liveOf(detail.projectId),
+          );
+        }
         return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
       }),
   );
@@ -762,18 +775,26 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'claim_task',
     {
       title: 'Claim task',
-      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the task plus dependencyHandoffs and wipWarning. ${RELATED_TEXT}`,
+      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task plus dependencyHandoffs and wipWarning; view "full": the whole task and related (similar earlier items).`,
       inputSchema: {
         taskId: Id,
+        view: ViewField,
         agentId: ClaimTaskInput.shape.agentId,
       },
     },
-    ({ taskId, ...rest }) =>
+    ({ taskId, view, ...rest }) =>
       runAsync(async () => {
         const { agentId } = ClaimTaskInput.parse(rest);
         const detail = trimTask(tasks.claim(taskId, agentId));
         // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
         const warning = tasks.wipWarning(agentId);
+        if (view !== 'full') {
+          return {
+            ...briefTask(detail),
+            dependencyHandoffs: tasks.dependencyHandoffs(taskId),
+            ...(warning ? { wipWarning: warning } : {}),
+          };
+        }
         const related = await relatedFor(services, {
           projectId: detail.projectId,
           title: detail.title,
