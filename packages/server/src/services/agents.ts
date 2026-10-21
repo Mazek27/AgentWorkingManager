@@ -781,6 +781,23 @@ export function createAgentsService(
 
     get,
 
+    /**
+     * Up to `limit` tasks the agent could claim now (same rule and order as register's claimableTasks: own first,
+     * then priority, then position), minus `excludeTaskId`. For the claim_task "held by" answer.
+     */
+    nextReady(agentId: string, excludeTaskId: string, limit = 3): { id: string; key: string | null; title: string }[] {
+      const agent = this.mustGet(agentId);
+      const t = Date.now();
+      const claimable = tasksInProject(db, agent.projectId, ['todo', 'in_progress', 'blocked']).filter(
+        (task) => task.id !== excludeTaskId && isTaskClaimableBy(task, agentId, t, staleAfterMs),
+      );
+      const own = byPriority(claimable.filter((task) => task.assignedAgentId === agentId));
+      const others = byPriority(claimable.filter((task) => task.assignedAgentId !== agentId));
+      return [...own, ...others]
+        .slice(0, limit)
+        .map((task) => ({ id: task.id, key: task.key ?? null, title: task.title }));
+    },
+
     mustGet(id: string): Agent {
       const a = get(id);
       if (!a) throw new NotFoundError('Agent', id);

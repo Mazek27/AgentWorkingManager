@@ -373,6 +373,19 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       text: expect.stringMatching(/^Task is held by agent-a \(last seen /),
     });
 
+    const other = await call<TaskDetail>('create_task', { projectId: a.projectId, title: 'Free one' });
+    const held = (await client.callTool({
+      name: 'claim_task',
+      arguments: { taskId: t.id, agentId: b.agentId },
+    })) as CallToolResult;
+    expect(held.isError).toBe(true);
+    const heldText = (held.content[0] as { text: string }).text;
+    expect(heldText).toMatch(/^Task is held by agent-a \(last seen .*\)\. Ready instead: /);
+    expect(heldText).toContain(`"Free one"`);
+    expect(heldText).not.toContain(`"${t.title}"`);
+    expect(held.structuredContent).toMatchObject({ nextReady: [{ id: other.id, title: 'Free one' }] });
+    expect((held.structuredContent as { nextReady: unknown[] }).nextReady).toHaveLength(1);
+
     const viaUpdate = (await client.callTool({
       name: 'update_task',
       arguments: { taskId: t.id, agentId: b.agentId, assignedAgentId: b.agentId },
@@ -2744,7 +2757,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         title: 'X',
       });
       expect(await errorText('update_task', { taskId: task.id, agentId: reg.agentId, status: 'in_review' })).toMatch(
-        /no review gate/,
+        /no review gate.*set status "done" instead/,
       );
 
       services.projects.update(reg.projectId, { reviewRequired: true });

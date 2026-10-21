@@ -204,8 +204,28 @@ const ok = (data: Record<string, unknown>): CallToolResult => ({
 
 const fail = (message: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: message }] });
 
+/** claim_task on a task a live other agent holds: the 409 plus up to 3 tasks the agent could claim instead. */
+class HeldClaimFailure extends Error {
+  constructor(
+    message: string,
+    readonly nextReady: { id: string; key: string | null; title: string }[],
+  ) {
+    super(message);
+  }
+}
+
 /** Turns domain/validation errors into `isError` results; rethrows anything else (JSON-RPC error). */
 const toFailure = (err: unknown): CallToolResult => {
+  if (err instanceof HeldClaimFailure) {
+    const line = err.nextReady.length
+      ? `Ready instead: ${err.nextReady.map((r) => `${r.key ?? r.id} "${r.title}"`).join(', ')}`
+      : 'No other ready task';
+    return {
+      isError: true,
+      content: [{ type: 'text', text: `${err.message}. ${line}` }],
+      structuredContent: { error: err.message, nextReady: err.nextReady },
+    };
+  }
   if (
     err instanceof NotFoundError ||
     err instanceof ConflictError ||
@@ -768,11 +788,14 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update task',
       description:
-        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" (or "in_review" when the project requires review) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. May return dodWarning, criteriaWarning, childrenWarning.',
+        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. May return dodWarning, criteriaWarning, childrenWarning.',
       inputSchema: {
         taskId: Id,
         ...agentIdField,
         ...UpdateTaskInput.shape,
+        status: UpdateTaskInput.shape.status.describe(
+          'To finish a task use "done" ("in_review" only when register_agent reviewRequired is true).',
+        ),
         description: UpdateTaskInput.shape.description.describe(MARKDOWN_TEXT),
         notes: UpdateTaskInput.shape.notes.describe(`REPLACES the notes scratchpad. ${MARKDOWN_TEXT}`),
         blockedBy: UpdateTaskInput.shape.blockedBy.describe('Replaces the dependencies.'),
@@ -850,7 +873,16 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     ({ taskId, ...rest }) =>
       runAsync(async () => {
         const { agentId } = ClaimTaskInput.parse(rest);
-        const detail = trimTask(tasks.claim(taskId, agentId));
+        let claimed: TaskDetail;
+        try {
+          claimed = tasks.claim(taskId, agentId);
+        } catch (err) {
+          if (err instanceof ConflictError && err.message.startsWith('Task is held by ')) {
+            throw new HeldClaimFailure(err.message, agents.nextReady(agentId, taskId));
+          }
+          throw err;
+        }
+        const detail = trimTask(claimed);
         // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
         const warning = tasks.wipWarning(agentId);
         const related = await relatedFor(services, {
