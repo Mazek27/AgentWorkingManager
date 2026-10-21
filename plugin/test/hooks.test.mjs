@@ -1965,6 +1965,72 @@ describe('capture-state', () => {
     expect(readState('s2d').taskId).toBeUndefined();
   });
 
+  it('update_task {ok, task} (protocol 43) clears the current task and records follow-ups like the flat result', async () => {
+    writeState('s2w', { agentId: 'a1', projectId: 'p1', taskId: 't1', taskTitle: 'Build plugin' });
+    const summary = {
+      changed: 'x',
+      files: [],
+      remaining: 'Wire the UI',
+      agentId: 'a1',
+      agentName: 'n',
+      createdAt: minutesAgo(0),
+    };
+    await runHook('capture-state.mjs', {
+      session_id: 's2w',
+      tool_name: 'mcp__awm__update_task',
+      tool_input: { taskId: 't1', status: 'done', agentId: 'a1' },
+      tool_response: mcpResult({ ok: true, task: task({ status: 'done', summary }), dodWarning: 'w' }),
+    });
+    const s = readState('s2w');
+    expect(s.taskId).toBeUndefined();
+    expect(s.lastFinishedTask).toMatchObject({ id: 't1', title: 'Build plugin' });
+    expect(s.versionCheckDue).toBe(true);
+    expect(s.followUpsDue).toEqual({ t1: { title: 'Build plugin', remaining: 'Wire the UI' } });
+
+    writeState('s2x', { agentId: 'a1', projectId: 'p1' });
+    await runHook('capture-state.mjs', {
+      session_id: 's2x',
+      tool_name: 'mcp__awm__update_task',
+      tool_input: { taskId: 't1', status: 'in_progress', agentId: 'a1' },
+      tool_response: mcpResult({ ok: true, task: task({ status: 'in_progress' }) }),
+    });
+    expect(readState('s2x')).toMatchObject({ taskId: 't1', taskTitle: 'Build plugin' });
+  });
+
+  it('add_note / update_criterion acks make their task current (ack taskId, else args.taskId)', async () => {
+    writeState('n1', { agentId: 'a1', taskId: 'old', taskTitle: 'Old' });
+    await runHook('capture-state.mjs', {
+      session_id: 'n1',
+      tool_name: 'mcp__awm__add_note',
+      tool_input: { taskId: 't9', text: 'progress', agentId: 'a1' },
+      tool_response: mcpResult({ ok: true, taskId: 't9', noteEntryId: 'e1' }),
+    });
+    expect(readState('n1').taskId).toBe('t9');
+    expect(readState('n1').taskTitle).toBeUndefined();
+
+    await runHook('capture-state.mjs', {
+      session_id: 'n1',
+      tool_name: 'mcp__awm__update_criterion',
+      tool_input: { criterionId: 'c1', done: true, agentId: 'a1' },
+      tool_response: mcpResult({
+        ok: true,
+        taskId: 't8',
+        criterion: { id: 'c1', text: 'x', done: true },
+        criteriaOpen: 0,
+      }),
+    });
+    expect(readState('n1').taskId).toBe('t8');
+
+    // An older server answered add_note with the task itself (no taskId): the call's taskId decides.
+    await runHook('capture-state.mjs', {
+      session_id: 'n1',
+      tool_name: 'mcp__awm__add_note',
+      tool_input: { taskId: 't1', text: 'progress', agentId: 'a1' },
+      tool_response: mcpResult(task({ status: 'in_progress' })),
+    });
+    expect(readState('n1').taskId).toBe('t1');
+  });
+
   it('add_links makes its task current (result taskId, else args.taskId)', async () => {
     writeState('l1', { agentId: 'a1', taskId: 'old', taskTitle: 'Old', lastRemindedAt: minutesAgo(5) });
     await runHook('capture-state.mjs', {

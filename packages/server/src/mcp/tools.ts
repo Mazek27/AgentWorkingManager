@@ -114,14 +114,16 @@ import { modelWarning, unmodelled } from '../services/model-warning.js';
 import { runAsUser } from '../services/request-user.js';
 import { RECALL_CONTEXT_CHARS, relatedFor, toRecallHits } from './related.js';
 import {
+  briefTask,
+  briefTaskResult,
   compactListItem,
+  criterionAck,
   lean,
   leanCriterion,
+  linksAck,
   listItem,
   MCP_LIST_DESCRIPTION_CHARS,
-  MCP_TASK_ACTIVITY_LIMIT,
-  MCP_TASK_NOTE_ENTRIES_LIMIT,
-  MCP_TASK_QUESTIONS_LIMIT,
+  noteAck,
   taskResult,
   trim,
 } from './results.js';
@@ -199,6 +201,9 @@ const SUBTASKS_TEXT = `Steps in order: titles or {title, estimate, model}. ${MOD
 /** create_task / create_tasks `criteria` (CONTRACT "Acceptance criteria"). */
 const CRITERIA_TEXT = 'Acceptance criteria: observable conditions for done, created unticked (max 50).';
 const RELATED_TEXT = 'May return related: similar earlier items.';
+// No .describe(): the get_task / claim_task descriptions say what "full" adds (tools/list size cap).
+const ViewField = z.enum(['brief', 'full']).optional();
+
 const agentIdField = {
   agentId: Id.optional(),
 };
@@ -702,13 +707,20 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'get_task',
     {
       title: 'Get task',
-      description: `Returns one task in full: subtasks, notes, noteEntries (newest ${MCP_TASK_NOTE_ENTRIES_LIMIT}), summary (latest handoff), documents (metadata), files, commits, last ${MCP_TASK_ACTIVITY_LIMIT} activity entries, blockedByTasks, blocks, questions (up to ${MCP_TASK_QUESTIONS_LIMIT}), dodCheck, definitionOfDone, and parent/children for epics.`,
-      inputSchema: { taskId: Id, ...agentIdField },
+      description: `One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); "full" adds notes, files, commits, activity, comments.`,
+      inputSchema: { taskId: Id, view: ViewField, ...agentIdField },
     },
-    ({ taskId, agentId }) =>
+    ({ taskId, view, agentId }) =>
       run(() => {
         touch(agentId);
         const detail = tasks.mustGet(taskId);
+        if (view !== 'full') {
+          return briefTaskResult(
+            detail,
+            projects.mustGet(detail.projectId).definitionOfDone,
+            fields.liveOf(detail.projectId),
+          );
+        }
         return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
       }),
   );
@@ -823,7 +835,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update task',
       description:
-        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. May return dodWarning, criteriaWarning, childrenWarning.',
+        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task}, maybe dodWarning, criteriaWarning, childrenWarning.',
       inputSchema: {
         taskId: Id,
         ...agentIdField,
@@ -890,7 +902,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const cWarning = finishing && isDodStatus(detail.status) ? criteriaWarning(detail.criteria) : undefined;
         const open = isDodStatus(detail.status) && finishing ? childrenWarning(tasks.openChildren(taskId)) : undefined;
         return {
-          ...detail,
+          ok: true,
+          task: briefTask(detail),
           ...(updated.summaryOverflow ? { summaryOverflow: updated.summaryOverflow } : {}),
           ...(open ? { childrenWarning: open } : {}),
           ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
@@ -904,13 +917,14 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'claim_task',
     {
       title: 'Claim task',
-      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the task plus dependencyHandoffs and wipWarning. ${RELATED_TEXT}`,
+      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning; "full" adds related.`,
       inputSchema: {
         taskId: Id,
+        view: ViewField,
         agentId: ClaimTaskInput.shape.agentId,
       },
     },
-    ({ taskId, ...rest }) =>
+    ({ taskId, view, ...rest }) =>
       runAsync(async () => {
         const { agentId } = ClaimTaskInput.parse(rest);
         let claimed: TaskDetail;
@@ -925,6 +939,13 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const detail = trimTask(claimed);
         // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
         const warning = tasks.wipWarning(agentId);
+        if (view !== 'full') {
+          return {
+            ...briefTask(detail),
+            dependencyHandoffs: tasks.dependencyHandoffs(taskId),
+            ...(warning ? { wipWarning: warning } : {}),
+          };
+        }
         const related = await relatedFor(services, {
           projectId: detail.projectId,
           title: detail.title,
@@ -1124,7 +1145,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId), { commitMetaSource: 'manual' })),
+      run(() =>
+        linksAck(tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId), { commitMetaSource: 'manual' })),
+      ),
   );
 
   register(
@@ -1183,8 +1206,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     ({ criterionId, agentId, position, ...rest }) =>
       run(() => {
         const actor = actorOf(agentId);
-        if (position === undefined)
-          return { ...leanCriterion(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor)) };
+        const ack = (c: Criterion) => criterionAck(c, criteria.listOf(c.taskId).filter((x) => !x.done).length);
+        if (position === undefined) return ack(criteria.update(criterionId, UpdateCriterionInput.parse(rest), actor));
         // Position alone must not trip the text / done refine; parse those only when given.
         let current: Criterion | undefined;
         if (rest.text !== undefined || rest.done !== undefined)
@@ -1193,7 +1216,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           .listOf((current ?? criteria.get(criterionId)).taskId)
           .filter((c) => c.id !== criterionId);
         const moved = criteria.move(criterionId, { beforeId: siblings[position - 1]?.id ?? null }, actor);
-        return { ...leanCriterion(moved) };
+        return ack(moved);
       }),
   );
 
@@ -1225,7 +1248,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() => trimTask(tasks.addNote(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+      run(() => noteAck(tasks.addNoteEntry(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
   );
 
   register(

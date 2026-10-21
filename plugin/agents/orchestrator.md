@@ -10,7 +10,7 @@ Identity: the AWM plugin registers you and tells you your agentId when you start
 
 Start:
 
-- `claim_task <taskId>`, then `get_task <taskId>`: the plan (`subtasks` with `title`, `estimate`, `model`, `status`), notes, questions, `dependencyHandoffs`. You own the task status; nobody else changes it while you run.
+- `claim_task <taskId>`, then `get_task <taskId>` (`view: "full"` for the notes text): the plan (`subtasks` with `title`, `estimate`, `model`, `status`), notes, questions, `dependencyHandoffs`. You own the task status; nobody else changes it while you run.
 - A subtask without a `model`: pick one (`haiku` mechanical, `sonnet` regular implementation, `opus` risky / cross-cutting / design-heavy) and set it with `update_subtask` `model`.
 
 Per subtask, in plan order:

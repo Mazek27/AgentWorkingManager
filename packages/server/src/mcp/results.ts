@@ -1,6 +1,16 @@
 // Result shaping shared by the MCP tools and resources, so `get_task` and `awm://task/{taskId}` return the
 // same JSON.
-import type { Activity, Criterion, CustomField, DodItem, Subtask, TaskDetail, TaskWithCounts } from '@awm/shared';
+import type {
+  Activity,
+  Criterion,
+  CustomField,
+  DodItem,
+  LinksResult,
+  NoteEntry,
+  Subtask,
+  TaskDetail,
+  TaskWithCounts,
+} from '@awm/shared';
 import { withoutUndoData } from '../services/activity.js';
 import { namedFieldValues } from '../services/task-fields.js';
 
@@ -8,8 +18,10 @@ import { namedFieldValues } from '../services/task-fields.js';
 export const MCP_TASK_ACTIVITY_LIMIT = 20;
 /** get_task returns at most this many questions (newest first, cancelled ones omitted). */
 export const MCP_TASK_QUESTIONS_LIMIT = 10;
-/** Task results (get_task, add_note, update_task, …) embed at most this many note entries, the newest; noteEntriesTotal counts all. */
+/** Full task results (get_task / claim_task `view: "full"`, awm://task/{taskId}) embed at most this many note entries, the newest; noteEntriesTotal counts all. */
 export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
+/** Brief task results (the default of get_task / claim_task, update_task's `task`) embed at most this many note entries, the newest. */
+export const MCP_BRIEF_NOTE_ENTRIES = 5;
 
 /** Fields dropped from MCP results while null (REST always includes them). */
 const NULLABLE_LEAN = [
@@ -166,4 +178,172 @@ export const taskResult = (
 ): TaskDetail & { definitionOfDone: DodItem[] } => ({
   ...trim(detail, defs),
   definitionOfDone,
+});
+
+/**
+ * What the brief task view (CONTRACT "MCP task views and acks") does with each TaskDetail field: `keep`, `nonNull`
+ * (kept only while not null) or `drop`.
+ *
+ * An allow-list on purpose: the brief is the default answer of get_task / claim_task / update_task and must stay
+ * small, so a new TaskDetail field (often another list) must not grow it unnoticed. `satisfies` makes the map
+ * exhaustive: a field added to TaskDetail fails the typecheck here until it is classified, so a new field is never
+ * dropped silently either. Keys that are not TaskDetail fields are dropped.
+ */
+const BRIEF_FIELDS = {
+  id: 'keep',
+  key: 'keep',
+  number: 'keep',
+  projectId: 'keep',
+  title: 'keep',
+  description: 'keep',
+  status: 'keep',
+  priority: 'keep',
+  assignedAgentId: 'keep',
+  assignedAgent: 'keep', // cut to {id, name} below
+  labels: 'keep',
+  milestoneId: 'keep',
+  sprintId: 'keep',
+  parentId: 'keep',
+  estimate: 'keep',
+  dueDate: 'keep',
+  isReady: 'keep',
+  orphaned: 'keep',
+  openQuestions: 'keep',
+  blockedBy: 'keep',
+  subtaskCounts: 'keep',
+  subtaskModels: 'keep',
+  criteriaCounts: 'keep',
+  childCounts: 'keep',
+  hasNotes: 'keep',
+  hasHandoff: 'keep',
+  prs: 'keep',
+  prCount: 'keep',
+  prState: 'keep',
+  prChecks: 'keep',
+  actualMinutes: 'keep',
+  fields: 'keep',
+  dodCheck: 'keep',
+  gateCheck: 'nonNull',
+  summary: 'keep',
+  createdAt: 'keep',
+  updatedAt: 'keep',
+  archivedAt: 'nonNull',
+  externalRef: 'nonNull',
+  deletedAt: 'nonNull',
+  ancestors: 'keep',
+  children: 'keep',
+  subtasks: 'keep',
+  criteria: 'keep',
+  questions: 'keep',
+  documents: 'keep',
+  blockedByTasks: 'keep',
+  blocks: 'keep',
+  relations: 'keep',
+  noteEntries: 'keep', // the newest MCP_BRIEF_NOTE_ENTRIES
+  noteEntriesTotal: 'keep',
+  commentsTotal: 'keep',
+  // Only in `view: "full"` (or awm://task/{taskId}): history, the scratchpad text, the link lists and the measurements.
+  position: 'drop',
+  notes: 'drop',
+  activity: 'drop',
+  files: 'drop',
+  commits: 'drop',
+  commitMeta: 'drop',
+  prSources: 'drop',
+  prStatuses: 'drop',
+  comments: 'drop',
+  effort: 'drop',
+  actualSource: 'drop',
+  subtaskActualMinutes: 'drop',
+} as const satisfies Record<keyof TaskDetail, 'keep' | 'nonNull' | 'drop'>;
+
+type BriefFields = typeof BRIEF_FIELDS;
+type FieldsAs<V> = { [K in keyof BriefFields]: BriefFields[K] extends V ? K : never }[keyof BriefFields];
+
+/** The brief task view (`briefTask`): the kept fields, `nonNull` ones optional, `assignedAgent` as `{id, name}`. */
+export type McpTaskBrief = Omit<Pick<TaskDetail, FieldsAs<'keep'>>, 'assignedAgent'> &
+  Partial<Pick<TaskDetail, FieldsAs<'nonNull'>>> & {
+    assignedAgent: { id: string; name: string } | null;
+  };
+
+/**
+ * The brief task view (CONTRACT "MCP task views and acks") of a `trim`med detail: the fields BRIEF_FIELDS keeps,
+ * `assignedAgent` as `{id, name}` (staleness is in `orphaned`) and only the newest MCP_BRIEF_NOTE_ENTRIES note
+ * entries (`noteEntriesTotal` counts all). Fields `trim` already left out stay out.
+ */
+export function briefTask(trimmed: TaskDetail): McpTaskBrief {
+  const src = trimmed as unknown as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(src)) {
+    const rule = (BRIEF_FIELDS as Record<string, string>)[k];
+    if (rule === 'keep' || (rule === 'nonNull' && v !== null && v !== undefined)) out[k] = v;
+  }
+  if (typeof out.hasNotes !== 'boolean') {
+    out.hasNotes = typeof trimmed.notes === 'string' && trimmed.notes.trim() !== '';
+  }
+  out.assignedAgent = trimmed.assignedAgent && { id: trimmed.assignedAgent.id, name: trimmed.assignedAgent.name };
+  if (Array.isArray(trimmed.noteEntries)) out.noteEntries = trimmed.noteEntries.slice(-MCP_BRIEF_NOTE_ENTRIES);
+  return out as McpTaskBrief;
+}
+
+/** The brief `get_task` result: `briefTask` of `taskResult`, with the project's current Definition of Done. */
+export const briefTaskResult = (
+  detail: TaskDetail,
+  definitionOfDone: DodItem[],
+  defs: readonly CustomField[],
+): McpTaskBrief & { definitionOfDone: DodItem[] } => ({
+  ...briefTask(trim(detail, defs)),
+  definitionOfDone,
+});
+
+/** The `add_note` result: which entry was written, not the task. */
+export type NoteAck = { ok: true; taskId: string; noteEntryId: string; subtaskId?: string };
+
+/** `add_note` ack: `{ok, taskId, noteEntryId, subtaskId?}` (`subtaskId` only for a subtask entry). */
+export const noteAck = (entry: NoteEntry): NoteAck => ({
+  ok: true,
+  taskId: entry.taskId,
+  noteEntryId: entry.id,
+  ...(entry.subtaskId !== null ? { subtaskId: entry.subtaskId } : {}),
+});
+
+/** The `add_links` result: counts of what this call added and of the target's lists, not the lists. */
+export type LinksAck = {
+  ok: true;
+  taskId: string;
+  subtaskId?: string;
+  added: { files: number; commits: number; prs?: number };
+  total: { files: number; commits: number; prs: number };
+};
+
+/**
+ * `add_links` ack: `added` counts this call's new links (`prs` only when it added any), `total` the target's lists
+ * after it (`prs` is task-level, also for a subtask target).
+ */
+export const linksAck = (r: LinksResult): LinksAck => ({
+  ok: true,
+  taskId: r.taskId,
+  ...(r.subtaskId !== null ? { subtaskId: r.subtaskId } : {}),
+  added: {
+    files: r.added.files.length,
+    commits: r.added.commits.length,
+    ...(r.added.prs ? { prs: r.added.prs.length } : {}),
+  },
+  total: { files: r.files.length, commits: r.commits.length, prs: r.prs.length },
+});
+
+/** The `update_criterion` result: the criterion and how many of the task's criteria are still open. */
+export type CriterionAck = {
+  ok: true;
+  taskId: string;
+  criterion: { id: string; text: string; done: boolean };
+  criteriaOpen: number;
+};
+
+/** `update_criterion` ack: `{ok, taskId, criterion: {id, text, done}, criteriaOpen}`. */
+export const criterionAck = (c: Criterion, criteriaOpen: number): CriterionAck => ({
+  ok: true,
+  taskId: c.taskId,
+  criterion: leanCriterion(c),
+  criteriaOpen,
 });
