@@ -122,8 +122,6 @@ import {
   linksAck,
   listItem,
   MCP_LIST_DESCRIPTION_CHARS,
-  MCP_TASK_ACTIVITY_LIMIT,
-  MCP_TASK_NOTE_ENTRIES_LIMIT,
   noteAck,
   taskResult,
   trim,
@@ -202,10 +200,8 @@ const SUBTASKS_TEXT = `Steps in order: titles or {title, estimate, model}. ${MOD
 /** create_task / create_tasks `criteria` (CONTRACT "Acceptance criteria"). */
 const CRITERIA_TEXT = 'Acceptance criteria: observable conditions for done, created unticked (max 50).';
 const RELATED_TEXT = 'May return related: similar earlier items.';
-const ViewField = z
-  .enum(['brief', 'full'])
-  .optional()
-  .describe('"full" adds notes, activity, files, commits, comments (default "brief").');
+// No .describe(): the get_task / claim_task descriptions say what "full" adds (tools/list size cap).
+const ViewField = z.enum(['brief', 'full']).optional();
 
 const agentIdField = {
   agentId: Id.optional(),
@@ -683,7 +679,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'get_task',
     {
       title: 'Get task',
-      description: `Returns one task (brief by default): subtasks, criteria, summary, newest noteEntries, documents, questions, blockedByTasks, blocks, dodCheck, definitionOfDone, parent/children. view "full" adds notes, ${MCP_TASK_NOTE_ENTRIES_LIMIT} noteEntries, files, commits, ${MCP_TASK_ACTIVITY_LIMIT} activity entries, comments.`,
+      description: `One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); "full" adds notes, files, commits, activity, comments.`,
       inputSchema: { taskId: Id, view: ViewField, ...agentIdField },
     },
     ({ taskId, view, agentId }) =>
@@ -811,7 +807,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update task',
       description:
-        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task (brief)}; may add dodWarning, criteriaWarning, childrenWarning.',
+        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task}, maybe dodWarning, criteriaWarning, childrenWarning.',
       inputSchema: {
         taskId: Id,
         ...agentIdField,
@@ -893,7 +889,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'claim_task',
     {
       title: 'Claim task',
-      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning; view "full" adds related.`,
+      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning; "full" adds related.`,
       inputSchema: {
         taskId: Id,
         view: ViewField,
