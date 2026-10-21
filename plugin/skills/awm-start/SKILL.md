@@ -14,7 +14,7 @@ Connect this session to the AWM task board, show what is open, and start working
    - `project`: the repository name: the folder name of the main checkout (also inside a git worktree such as `<repo>/.claude/worktrees/<name>`, use `<repo>`'s name); the `project "..."` of the session-start context when it names one; when the repository has .claude/awm.json with a "project" value, use that name
    - `rootPath`: the main checkout's absolute path
    - `repoUrl`: the output of `git remote get-url origin` (omit when the repository has none)
-   - `protocolVersion`: `41` (the AWM protocol version these instructions implement)
+   - `protocolVersion`: `43` (the AWM protocol version these instructions implement)
 
    Keep the returned `agentId` and `projectId` (they match the plugin's when you used its name and project). If the result has `protocolNotice`, tell the user in one line, then continue.
 

@@ -1863,7 +1863,7 @@ describe('capture-state', () => {
     expect(readState('s2d').taskId).toBeUndefined();
   });
 
-  it('update_task {ok, task} (protocol 42) clears the current task and records follow-ups like the flat result', async () => {
+  it('update_task {ok, task} (protocol 43) clears the current task and records follow-ups like the flat result', async () => {
     writeState('s2w', { agentId: 'a1', projectId: 'p1', taskId: 't1', taskTitle: 'Build plugin' });
     const summary = {
       changed: 'x',

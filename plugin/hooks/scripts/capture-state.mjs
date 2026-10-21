@@ -80,7 +80,7 @@ function fromContent(blocks) {
  */
 function extractResult(resp) {
   const data = rawResult(resp);
-  // update_task answers `{ok, task, ...warnings}` since protocol 42 (CONTRACT "MCP task views and acks"): the task
+  // update_task answers `{ok, task, ...warnings}` since protocol 43 (CONTRACT "MCP task views and acks"): the task
   // with the top-level warnings / agentControl folded in, so older (flat) and newer servers read the same.
   if (isObj(data) && data.ok === true && isObj(data.task)) {
     const { task, ...rest } = data;
