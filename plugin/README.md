@@ -69,7 +69,7 @@ When the server is unreachable, the hooks queue their board writes instead of dr
 A human can pause, resume or stop an agent on the board (Agents page, the task page's assignee; CONTRACT "Agent pause and stop"). The server refuses claims and assignments for it and tells it in every AWM result (`agentControl`); the hooks enforce it:
 
 - `pause-gate.mjs` denies every non-AWM tool while paused or stopping (see the table), so the agent can only report (`add_note`, `update_subtask`) and `release_task`.
-- `prompt-context.mjs` and `session-start.mjs` put an `AWM: PAUSED by <user> (<reason>) ...` / `AWM: STOP requested ...` line first.
+- `prompt-context.mjs` and `session-start.mjs` put an `AWM: PAUSED by <user> (<reason>) ...` / `AWM: finish and hand back requested ...` line first.
 - `push-gate.mjs` denies `git push` / `gh pr create` / `gh pr merge` while the cached state says paused or stopping, in any gate mode; `pretool-reminder.mjs` stays quiet.
 - `stop-reminder.mjs`: a paused agent gets no reminders (it may idle). On a stop request it releases the agent's open tasks (`POST /api/tasks/:id/release` with the note `Stopped by a human on the board: <reason>`), acknowledges with `POST /api/agents/:id/stop-ack {releasedTaskIds}` and never blocks the stop.
 

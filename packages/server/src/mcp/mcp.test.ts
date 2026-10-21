@@ -4122,7 +4122,7 @@ describe('agent pause and stop over MCP', () => {
       stopRequested: true,
       stopReason: 'done for today',
     });
-    expect(firstText(res)).toContain('asked you to STOP (done for today)');
+    expect(firstText(res)).toContain('asked you to finish and hand back (done for today)');
     const reg = await call<RegisterAgentResult>('register_agent', { name: 'stoppable', project: 'pause-mcp' });
     expect(reg).toMatchObject({ paused: true, stopRequested: true, stopReason: 'done for today' });
   });
