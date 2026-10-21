@@ -3924,12 +3924,12 @@ export type ReleaseTaskBody = z.infer<typeof ReleaseTaskBody>;
 export const ListTasksInput = z.object({
   projectId: Id,
   status: StatusSchema.optional(),
-  includeArchived: z.boolean().optional().describe('Include archived (old done) tasks.'),
-  includeDone: z.boolean().optional().describe('Include done tasks.'),
-  deleted: z.boolean().optional().describe('true = only deleted tasks (the trash).'),
-  milestone: z.string().trim().min(1).max(50).optional().describe('Milestone name, or "none".'),
+  includeArchived: z.boolean().optional().describe('Archived too.'),
+  includeDone: z.boolean().optional().describe('Done too.'),
+  deleted: z.boolean().optional().describe('Only deleted (trash).'),
+  milestone: z.string().trim().min(1).max(50).optional().describe('Name or "none".'),
   priority: PrioritySchema.optional(),
-  label: z.string().trim().min(1).max(40).optional().describe('Label name, or "none".'),
+  label: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),
   role: AgentRoleSchema.optional().describe('Role of the assigned agent.'),
   parentId: z
     .string()
@@ -3937,8 +3937,8 @@ export const ListTasksInput = z.object({
     .min(1)
     .max(50)
     .optional()
-    .describe('Direct children of this parent task (id or key), or "none" for top-level tasks.'),
-  due: z.enum(['overdue', 'soon', 'none', 'any']).optional().describe('"soon" = open, due within 2 days (UTC dates).'),
+    .describe('Children of this task (id or key), or "none" = top-level.'),
+  due: z.enum(['overdue', 'soon', 'none', 'any']).optional().describe('soon = open, due in 2 days.'),
   fields: z
     .record(
       z.string().trim().min(1).max(60),
@@ -3951,8 +3951,11 @@ export const ListTasksInput = z.object({
     )
     .refine((r) => Object.keys(r).length <= FIELD_FILTER_MAX, { message: `at most ${FIELD_FILTER_MAX} field filters` })
     .optional()
-    .describe('Field filters {name: expr}, ANDed: "none" | "any", option name(s), true | false, "min..max".'),
-  sprint: SprintRef.optional().describe('Sprint name, "active", or "none" (backlog).'),
+    .describe('{field: "none"|"any"|option(s)|bool|"min..max"}, ANDed.'),
+  sprint: SprintRef.optional().describe('Name, "active" or "none".'),
+  limit: z.number().int().min(1).max(200).default(25).describe('Default 25.'),
+  cursor: z.string().max(1000).optional().describe('Previous nextCursor.'),
+  compact: z.boolean().default(true).describe('false = fuller items.'),
 });
 export type ListTasksInput = z.infer<typeof ListTasksInput>;
 

@@ -71,6 +71,50 @@ export function listItem(task: TaskWithCounts): McpTaskListItem {
   return row as McpTaskListItem;
 }
 
+/** A one-line MCP task list item (`list_tasks` with `compact: true`): see `compactListItem`. */
+export interface McpCompactTaskItem {
+  id: string;
+  key?: string;
+  title: string;
+  status: string;
+  priority: string;
+  assignee?: string;
+  isReady: boolean;
+  blockedBy?: string[];
+  subtasks?: { done: number; total: number };
+  milestone?: string;
+  parentId?: string;
+  orphaned?: true;
+  openQuestions?: number;
+}
+
+/**
+ * A one-line list item (CONTRACT "Task list items", `list_tasks` default): id, key, title, status, priority,
+ * `assignee` (name), isReady, `blockedBy` as task keys (id when the key is unknown), `subtasks` {done, total},
+ * `milestone` (name, else id) and, only when set, parentId, orphaned and openQuestions. No description; get_task has it.
+ */
+export function compactListItem(
+  task: TaskWithCounts,
+  ctx: { keyOf: (id: string) => string; milestoneName: (id: string) => string },
+): McpCompactTaskItem {
+  const item: McpCompactTaskItem = {
+    id: task.id,
+    title: task.title,
+    status: task.status,
+    priority: task.priority,
+    isReady: task.isReady,
+  };
+  if (task.key) item.key = task.key;
+  if (task.assignedAgent) item.assignee = task.assignedAgent.name;
+  if (task.blockedBy.length > 0) item.blockedBy = task.blockedBy.map(ctx.keyOf);
+  if (task.subtaskCounts.total > 0) item.subtasks = { done: task.subtaskCounts.done, total: task.subtaskCounts.total };
+  if (task.milestoneId) item.milestone = ctx.milestoneName(task.milestoneId);
+  if (task.parentId) item.parentId = task.parentId;
+  if (task.orphaned) item.orphaned = true;
+  if (task.openQuestions > 0) item.openQuestions = task.openQuestions;
+  return item;
+}
+
 /** A criterion for agents: just `{id, text, done}` (token economy). */
 export const leanCriterion = (
   c: Pick<Criterion, 'id' | 'text' | 'done'>,

@@ -114,6 +114,7 @@ import { modelWarning, unmodelled } from '../services/model-warning.js';
 import { runAsUser } from '../services/request-user.js';
 import { RECALL_CONTEXT_CHARS, relatedFor, toRecallHits } from './related.js';
 import {
+  compactListItem,
   lean,
   leanCriterion,
   listItem,
@@ -617,7 +618,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'list_tasks',
     {
       title: 'List tasks',
-      description: `Lists a project's open tasks (done hidden unless status "done" or includeDone). Items are lean (description cut to ${MCP_LIST_DESCRIPTION_CHARS} chars, hasNotes); get_task has the rest. Only start tasks with isReady: true. "none" in a filter means tasks without that value.`,
+      description: `Lists open tasks (done hidden unless status "done" or includeDone), max limit per answer: total, truncated, nextCursor (pass as cursor). compact: false = lean items (description cut to ${MCP_LIST_DESCRIPTION_CHARS} chars, hasNotes). "none" in a filter = without that value.`,
       inputSchema: { ...ListTasksInput.shape, ...agentIdField },
     },
     ({ agentId, ...rest }) =>
@@ -644,28 +645,55 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               : [labels.mustGetByName(input.projectId, input.label).id];
         // Done tasks are most of a long-lived board and agents rarely need them (CONTRACT "Task list items").
         const withDone = input.includeDone || input.includeArchived || input.deleted;
+        const page = tasks.page(input.projectId, {
+          limit: input.limit,
+          cursor: input.cursor,
+          sort: 'position',
+          status: input.status ? [input.status] : withDone ? undefined : STATUSES.filter((s) => s !== 'done'),
+          priority: input.priority ? [input.priority] : undefined,
+          includeArchived: input.includeArchived,
+          deleted: input.deleted,
+          milestone,
+          sprint,
+          label,
+          role: input.role,
+          parent:
+            input.parentId === undefined
+              ? undefined
+              : input.parentId.toLowerCase() === 'none'
+                ? 'none'
+                : input.parentId,
+          due: input.due,
+          fields: input.fields === undefined ? undefined : fields.filterClausesByName(input.projectId, input.fields),
+        });
+        let items: unknown[];
+        if (input.compact) {
+          const milestoneNames = new Map(milestones.list(input.projectId).map((m) => [m.id, m.name]));
+          const keys = new Map<string, string>();
+          if (page.items.some((t) => t.blockedBy.length > 0)) {
+            for (const t of tasks.index(input.projectId, true).tasks) if (t.key) keys.set(t.id, t.key);
+          }
+          items = page.items.map((t) =>
+            compactListItem(t, {
+              keyOf: (id) => keys.get(id) ?? id,
+              milestoneName: (id) => milestoneNames.get(id) ?? id,
+            }),
+          );
+        } else {
+          items = page.items.map(listItem);
+        }
+        const truncated = page.nextCursor !== null;
+        const shown = items.length;
         return {
-          tasks: tasks
-            .list(input.projectId, {
-              status: input.status ? [input.status] : withDone ? undefined : STATUSES.filter((s) => s !== 'done'),
-              priority: input.priority ? [input.priority] : undefined,
-              includeArchived: input.includeArchived,
-              deleted: input.deleted,
-              milestone,
-              sprint,
-              label,
-              role: input.role,
-              parent:
-                input.parentId === undefined
-                  ? undefined
-                  : input.parentId.toLowerCase() === 'none'
-                    ? 'none'
-                    : input.parentId,
-              due: input.due,
-              fields:
-                input.fields === undefined ? undefined : fields.filterClausesByName(input.projectId, input.fields),
-            })
-            .map(listItem),
+          tasks: items,
+          total: page.total,
+          nextCursor: page.nextCursor,
+          truncated,
+          ...(truncated
+            ? {
+                hint: `${input.cursor ? 'More' : `${page.total - shown} more`} matches: pass cursor=nextCursor, or filter by status, milestone, label or parentId.`,
+              }
+            : {}),
         };
       }),
   );

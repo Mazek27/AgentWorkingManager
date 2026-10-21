@@ -300,7 +300,18 @@ const targetOf = (entry, i) => {
 
 /** How a subagent works from its own `AWM-Delegate:` line (the start hook could not tell its task). */
 const DELEGATE_LINE_HELP =
-  'With a subtask: use its subtaskId for add_note / add_links and leave the task status to the orchestrator; your final message is recorded as the step\'s report. With only a task: claim_task it, work through its subtasks, and finish with update_task status "done" (or "in_review" when the project requires review) and a summary {changed, files, remaining}; the orchestrator reads that handoff. The plugin links your commits to that task.';
+  'With a subtask: use its subtaskId for add_note / add_links. With only a task: claim_task it and work through its subtasks.';
+
+// The five rules of a subagent's start context, in the variant of what it owns (a task, a step, or not known yet).
+const GUIDE_POINTER = 'Everything else: MCP resource awm://guide.';
+const RULE_HEARTBEAT = '1 heartbeat: every AWM call carries your agentId; make one at least every 10 min.';
+const RULE_NOTE = '3 add_note for blockers (a subtask "blocked" plus the note when something external stops you).';
+const RULE_LINKS = '4 add_links after commits (the plugin links its own).';
+const RULES = {
+  task: `Rules: ${RULE_HEARTBEAT} 2 update_subtask in_progress before, done after each subtask. ${RULE_NOTE} ${RULE_LINKS} 5 handoff: update_task status "done" ("in_review" when the project requires review) with summary {changed, files, remaining}. ${GUIDE_POINTER}`,
+  step: `Rules: ${RULE_HEARTBEAT} 2 update_subtask: leave statuses to the orchestrator. ${RULE_NOTE} ${RULE_LINKS} 5 handoff: your final message is the step's report. ${GUIDE_POINTER}`,
+  either: `Rules: ${RULE_HEARTBEAT} 2 update_subtask in_progress/done only for a task you own (a step: leave statuses to the orchestrator). ${RULE_NOTE} ${RULE_LINKS} 5 handoff: update_task summary {changed, files, remaining} for a task you own; for a step your final message is the report. ${GUIDE_POINTER}`,
+};
 
 /** The role every delegated candidate names, or null when they differ or name none. */
 function sharedRole(candidates) {
@@ -573,10 +584,11 @@ async function subagentStart(input) {
       `You are registered on the AWM board as agent "${name}" (agentId ${agentCredentialOf(registered.agentId)}, projectId ${registered.projectId})${withRole} by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent.`,
     );
   }
+  let rules = RULES.either;
   if (ambiguous && !delegated) {
     // An unmarked guess in a burst with delegated calls: this start may be one of the delegates.
     const own = subtaskId
-      ? `Otherwise your step is subtask #${subtaskId} '${title}' of task #${taskId}: use subtaskId ${subtaskId} for add_note / add_links and leave the task status to the orchestrator; when you finish, your final message is recorded as the step's report and the step is closed.`
+      ? `Otherwise your step is subtask #${subtaskId} '${title}' of task #${taskId}: use subtaskId ${subtaskId} for add_note / add_links.`
       : 'Otherwise the plugin records no AWM step for you: just return your report.';
     lines.push(
       `Several subagents started at once, some of them delegated, so the plugin cannot tell which Agent call is yours. If your prompt has an "AWM-Delegate:" line at the top, your AWM task (and subtask, if the line names one) is named on the "AWM-Delegate:" line at the top of your prompt: ${DELEGATE_LINE_HELP} ${own}`,
@@ -590,18 +602,22 @@ async function subagentStart(input) {
       `Your AWM task (and subtask, if the line names one) is named on the "AWM-Delegate:" line at the top of your prompt; ${why}. ${DELEGATE_LINE_HELP}`,
     );
   } else if (delegated && !subtaskId) {
+    rules = RULES.task;
     lines.push(
-      `Your AWM task is #${taskId} (delegated to you): claim_task it, work through its subtasks, and finish with update_task status "done" (or "in_review" when the project requires review) and a summary {changed, files, remaining}; the orchestrator reads that handoff. The plugin links your commits to this task.`,
+      `Your AWM task is #${taskId} (delegated to you): claim_task it and work through its subtasks; the orchestrator reads your handoff. The plugin links your commits to it.`,
     );
   } else if (delegated) {
+    rules = RULES.step;
     lines.push(
-      `Your step is subtask #${subtaskId} of task #${taskId} (delegated to you): use subtaskId ${subtaskId} for add_note / add_links and leave the task status to the orchestrator. When you finish, your final message is recorded as the step's report and the step is closed.`,
+      `Your step is subtask #${subtaskId} of task #${taskId} (delegated to you): use subtaskId ${subtaskId} for add_note / add_links.`,
     );
   } else {
+    rules = RULES.step;
     lines.push(
-      `Your step is subtask #${subtaskId} '${title}' of task #${taskId}. If your prompt assigns you another AWM task or subtask, work on that one; this step only records your report. Otherwise use subtaskId ${subtaskId} for add_note / add_links and leave the task status to the orchestrator. If you have no AWM tools, just return your report. When you finish, your final message is recorded as the step's report and the step is closed.`,
+      `Your step is subtask #${subtaskId} '${title}' of task #${taskId}. If your prompt assigns you another AWM task or subtask, work on that one instead (this step only records your report). Otherwise use subtaskId ${subtaskId} for add_note / add_links. With no AWM tools, just return your report.`,
     );
   }
+  lines.push(rules);
   emit({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: lines.join(' ') } });
 }
 
