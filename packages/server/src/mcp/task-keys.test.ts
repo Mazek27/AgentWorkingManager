@@ -56,8 +56,12 @@ describe('MCP task keys', () => {
     expect(b).toMatchObject({ key: 'AWM-2', blockedBy: [a.id] });
     expect(await call<TaskDetail>('get_task', { taskId: 'awm-2', agentId })).toMatchObject({ id: b.id, key: 'AWM-2' });
     await call('add_note', { taskId: 'AWM-1', agentId, text: 'by key' });
-    const updated = await call<TaskDetail>('update_task', { taskId: 'AWM-1', agentId, title: 'Renamed' });
-    expect(updated).toMatchObject({ id: a.id, title: 'Renamed' });
+    const updated = await call<{ ok: true; task: TaskDetail }>('update_task', {
+      taskId: 'AWM-1',
+      agentId,
+      title: 'Renamed',
+    });
+    expect(updated.task).toMatchObject({ id: a.id, title: 'Renamed' });
     const listed = await call<{ tasks: { id: string; key: string }[] }>('list_tasks', { projectId, agentId });
     expect(listed.tasks.map((t) => t.key)).toEqual(['AWM-1', 'AWM-2']);
     const missing = await raw('get_task', { taskId: 'AWM-9', agentId });

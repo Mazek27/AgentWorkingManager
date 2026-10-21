@@ -18,6 +18,7 @@ import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
 import { createMcpHandler } from '../mcp/index.js';
 import { agentAuthLogLine, agentAuthModeFromEnv } from '../server.js';
+import { AGENT_AUTH_REMEDY } from '../services/agent-auth.js';
 import { hashAgentSecret } from '../services/agent-credentials.js';
 import { createServices, type Services } from '../services/index.js';
 import { splitBearerAgentCredential } from './agent-credentials.js';
@@ -177,10 +178,14 @@ describe('verification over REST', () => {
 
     const missing = await claim({ 'x-awm-agent-id': id });
     expect(missing.status).toBe(403);
-    expect(await missing.json()).toEqual({ error: `Forbidden: agent credential required for ${id}` });
+    expect(await missing.json()).toEqual({
+      error: `Forbidden: agent credential required for ${id}: ${AGENT_AUTH_REMEDY}`,
+    });
     const wrong = await claim({ 'x-awm-agent-id': id, 'x-awm-agent-secret': 'nope' });
     expect(wrong.status).toBe(403);
-    expect(await wrong.json()).toEqual({ error: `Forbidden: invalid agent credential for ${id}` });
+    expect(await wrong.json()).toEqual({
+      error: `Forbidden: invalid agent credential for ${id}: ${AGENT_AUTH_REMEDY}`,
+    });
     expect((await claim({ 'x-awm-agent-id': `${id}.nope` })).status).toBe(403);
     expect(s.services.tasks.mustGet(task.id).assignedAgentId).toBeNull();
 
@@ -249,7 +254,7 @@ describe('verification over REST', () => {
       s.req(`/api/tasks/${task.id}/claim`, { method: 'POST', headers });
     const res = await claim({ 'x-awm-agent-id': id, 'x-awm-agent-secret': secret });
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: `Forbidden: agent credential required for ${id}` });
+    expect(await res.json()).toEqual({ error: `Forbidden: agent credential required for ${id}: ${AGENT_AUTH_REMEDY}` });
     expect(s.lines[0]).toMatchObject({ outcome: 'legacy', agentId: id });
     const again = await registerRest(s);
     expect(again.credential).toBe('issued');
@@ -478,12 +483,12 @@ describe('MCP', () => {
       arguments: { projectId: result.projectId, agentId: result.agentId },
     })) as CallToolResult;
     expect(plain.isError).toBe(true);
-    expect(text(plain)).toBe(`Forbidden: agent credential required for ${result.agentId}`);
+    expect(text(plain)).toBe(`Forbidden: agent credential required for ${result.agentId}: ${AGENT_AUTH_REMEDY}`);
     const bad = (await c.callTool({
       name: 'list_tasks',
       arguments: { projectId: result.projectId, agentId: `${result.agentId}.bad` },
     })) as CallToolResult;
-    expect(text(bad)).toBe(`Forbidden: invalid agent credential for ${result.agentId}`);
+    expect(text(bad)).toBe(`Forbidden: invalid agent credential for ${result.agentId}: ${AGENT_AUTH_REMEDY}`);
 
     const created = (await c.callTool({
       name: 'create_task',
