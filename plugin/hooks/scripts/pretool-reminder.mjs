@@ -2,7 +2,9 @@
 // (at most once per 10 min) to update the task's subtasks first, and that the PostToolUse hook links the
 // commit to the task. Registered but no current task: a one-time tip. No network, never blocks or asks:
 // the output is only `hookSpecificOutput.additionalContext` (no permissionDecision / decision).
-// Inside a subagent (`input.agent_id`) it writes no session state: a known subagent gets a subtask-scoped line
+// PreToolUse on Edit / Write / MultiEdit / NotebookEdit: the first file edit of a session without a current task
+// (registered agent, not in a subagent) gets a one-time tip (`editTipShown`) to claim or create a task. Not gated by
+// `hooks.commitReminder`. Inside a subagent (`input.agent_id`) it writes no session state: a known subagent gets a subtask-scoped line
 // (never "finish the task"), an unknown one nothing. Nothing while the agent is paused or asked to stop (the cached
 // control of the pause gate): it should not be committing at all.
 import { cachedControl, emit, isGitCommit, loadState, main, saveState, sessionActor } from './lib.mjs';
@@ -14,11 +16,23 @@ function context(text) {
   emit({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: text } });
 }
 
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+
 await main(async (input) => {
-  if (!hookEnabled(input.cwd || process.cwd(), 'commitReminder')) return;
   const sessionId = input.session_id;
+  if (!sessionId) return;
+  if (EDIT_TOOLS.has(input.tool_name)) {
+    if (input.agent_id) return;
+    const state = loadState(sessionId);
+    if (state.taskId || !state.agentId || state.editTipShown) return;
+    if (cachedControl(state, sessionActor(input, state).agentId, Date.now(), Infinity)) return;
+    saveState(sessionId, { editTipShown: true });
+    context('AWM: no task claimed — claim_task or create_task (/awm:awm-plan) before changing code.');
+    return;
+  }
+  if (!hookEnabled(input.cwd || process.cwd(), 'commitReminder')) return;
   const command = input.tool_input && input.tool_input.command;
-  if (!sessionId || !isGitCommit(command)) return;
+  if (!isGitCommit(command)) return;
   const state = loadState(sessionId);
   if (cachedControl(state, sessionActor(input, state).agentId, Date.now(), Infinity)) return;
 

@@ -100,13 +100,15 @@ describe('selectHooks / buildHookCommand', () => {
         'posttool-links.mjs',
         'posttool-links.mjs',
         'pretool-reminder.mjs',
+        'pretool-reminder.mjs',
         'push-gate.mjs',
         'test-result.mjs',
         'test-result.mjs',
       ].sort(),
     );
-    // posttool-links.mjs and test-result.mjs run on PostToolUse and PostToolUseFailure: two template entries each.
-    expect(selectHooks(tpl, ['stop', 'pretool'])).toHaveLength(8);
+    // posttool-links.mjs and test-result.mjs run on PostToolUse and PostToolUseFailure, pretool-reminder.mjs on
+    // Bash and on file edits: two template entries each.
+    expect(selectHooks(tpl, ['stop', 'pretool'])).toHaveLength(9);
     expect(selectHooks(tpl, ['all', 'stop'])).toEqual(tpl);
   });
 
