@@ -930,15 +930,15 @@ export function dependentIds(db: Db, taskId: string): string[] {
 
 /**
  * Readiness gate (CONTRACT "Dependencies"): an agent actor may not start a task whose prerequisites
- * are not all done. The UI (no agentId) is never gated.
+ * are not all done. The UI (no agentId) is never gated. `hint` replaces the default advice at the end of the message.
  */
-export function assertReady(db: Db, task: Pick<Task, 'id'>, actor: Actor): void {
+export function assertReady(db: Db, task: Pick<Task, 'id'>, actor: Actor, hint?: string): void {
   if (!actor?.agentId) return;
   const unmet = unmetDependencies(db, task.id);
   if (unmet.length === 0) return;
   const list = unmet.map((t) => `#${t.id} '${t.title}' (${t.status})`).join(', ');
   throw new ConflictError(
-    `Task #${task.id} is waiting on: ${list}; finish those first or pick a task with isReady: true`,
+    `Task #${task.id} is waiting on: ${list}; ${hint ?? 'finish those first or pick a task with isReady: true'}`,
   );
 }
 

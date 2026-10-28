@@ -33,11 +33,47 @@ const activityOf = (projectId: string, prefix = 'reservation.') =>
     .reverse();
 
 describe('counters service', () => {
-  it('refuses the first reservation without a floor', () => {
+  it('starts a new counter from zero when the floor is omitted or "0"', () => {
     const a = agent('alice');
-    const t = task(a.projectId);
-    expect(() => svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t })).toThrow(ConflictError);
-    expect(svc.counters.list(a.projectId).counters).toEqual([]);
+    const r = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: task(a.projectId) });
+    expect(r.reservation.value).toBe('0001');
+    expect(r.values).toEqual(['0001']);
+    expect(r.counter).toMatchObject({ kind: 'int', width: 4, floor: '0000', current: '0001' });
+    const p = svc.counters.reserve(
+      { agentId: a.id },
+      { counter: 'plugin-version', taskId: task(a.projectId), floor: '0', bump: 'minor' },
+    );
+    expect(p.reservation.value).toBe('0.1.0');
+    expect(
+      svc.counters.reserve({ agentId: a.id }, { counter: 'custom', taskId: task(a.projectId), floor: '0' }).values,
+    ).toEqual(['1']);
+    expect(() =>
+      svc.counters.reserve({ agentId: a.id }, { counter: 'fresh', taskId: task(a.projectId), floor: '-1' }),
+    ).toThrow(InvalidInputError);
+  });
+
+  it('count reserves consecutive values in one call; reused while valid, re-reserved when main passes one or the count changes', () => {
+    const a = agent('alice');
+    const t1 = task(a.projectId);
+    const t2 = task(a.projectId);
+    const r = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t1, floor: '0072', count: 3 });
+    expect(r).toMatchObject({ reused: false, superseded: null, values: ['0073', '0074', '0075'] });
+    expect(r.reservation.value).toBe('0073');
+    expect(r.counter.reservations.map((x) => x.value)).toEqual(['0073', '0074', '0075']);
+    expect(activityOf(a.projectId).filter((x) => x.type === 'reservation.created')).toHaveLength(3);
+    const again = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t1, count: 3 });
+    expect(again).toMatchObject({ reused: true, values: ['0073', '0074', '0075'], reservation: { value: '0073' } });
+    expect(svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t2 }).values).toEqual(['0076']);
+    // main took 0073: the whole range is re-reserved after the highest value in flight
+    const renum = svc.counters.reserve(
+      { agentId: a.id },
+      { counter: 'migration', taskId: t1, floor: '0073', count: 3 },
+    );
+    expect(renum).toMatchObject({ reused: false, values: ['0077', '0078', '0079'], superseded: { value: '0073' } });
+    // a smaller count re-reserves too
+    const fewer = svc.counters.reserve({ agentId: a.id }, { counter: 'migration', taskId: t1, count: 1 });
+    expect(fewer.values).toEqual(['0077']); // the freed range is reused from the bottom
+    expect(svc.counters.list(a.projectId).counters[0]!.reservations.map((x) => x.value)).toEqual(['0076', '0077']);
   });
 
   it('seeds an int counter from the floor and keeps the zero padding', () => {
@@ -239,7 +275,9 @@ describe('counters service', () => {
     svc.counters.release({ agentId: a.id }, r.reservation.id);
     expect(reservationEvents()).toHaveLength(2);
     // a failed reserve emits nothing
-    expect(() => svc.counters.reserve({ agentId: a.id }, { counter: 'newone', taskId: t })).toThrow(ConflictError);
+    expect(() => svc.counters.reserve({ agentId: a.id }, { counter: 'newone', taskId: t, floor: 'x' })).toThrow(
+      InvalidInputError,
+    );
     expect(reservationEvents()).toHaveLength(2);
   });
 

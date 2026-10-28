@@ -2,7 +2,7 @@
 // into launch groups, picks the ones that fit the free orchestrator slots, builds each ticket's prompt (the
 // awm-delegate header plus the pointer to the shared brief) and the shared-brief skeleton. No I/O here.
 import { priorityRank } from '../../hooks/scripts/lib.mjs';
-import { buildBrief } from './delegate.mjs';
+import { buildBrief, formatContext } from './delegate.mjs';
 import { DEFAULT_TTL_SEC, DEFAULT_WAIT_SEC } from './lock.mjs';
 
 /** Live orchestrators of one session (the user can lower or raise it with --max). */
@@ -16,6 +16,10 @@ export const DEFAULT_MAX = 15;
 export const DEFAULT_BATCH = null;
 /** The harness's cap on concurrent subagents, nested implementers included. */
 export const HARNESS_SUBAGENT_CAP = 20;
+/** More opus agents than this need the user's confirmation (`--confirm-opus`). */
+export const OPUS_WARN_LIMIT = 5;
+/** The agent kinds of a ticket: flat = one sonnet implementer owns it, nested = an orchestrator delegates its steps. */
+export const AGENT_KINDS = ['auto', 'flat', 'nested'];
 /** Fallback lock file (flock only, never removed; see lock.mjs) for when the board lease is unavailable. */
 export const DEFAULT_LOCK = '/tmp/awm-merge-deploy.lock';
 /** The server lease that serialises merge + deploy across machines (awm-lock.mjs lease mode). */
@@ -81,9 +85,61 @@ export function groupOf(task) {
   if (status === 'in_progress') return task.orphaned ? 'stale' : 'running';
   // todo
   if (task.assignedAgentId && !task.orphaned) return 'held';
+  // One owner per task: a step already in progress means someone works on it (never launch a second agent).
+  if (task.subtaskCounts && task.subtaskCounts.in_progress > 0) return 'held';
   if (task.isReady === false) return 'waiting';
   if ((task.openQuestions || 0) > 0) return 'needsInput';
   return 'ready';
+}
+
+/**
+ * `flat` (one implementer owns the ticket) or `nested` (an orchestrator delegates its steps) for one ticket:
+ * nested = 3+ subtasks and not all of them estimate S, or any subtask on model opus; everything else is flat.
+ * Uses the full `subtasks[]` when present (estimates known), else `subtaskCounts.total` / `subtaskModels.opus` of the
+ * list item (estimates unknown: not all S). `override` = `flat` | `nested` forces it (`auto` or empty: the rule).
+ */
+export function agentKindOf(task, override = 'auto') {
+  if (override === 'flat' || override === 'nested') return override;
+  const subs = Array.isArray(task.subtasks) ? task.subtasks : null;
+  if (subs) {
+    if (subs.some((x) => x && x.model === 'opus')) return 'nested';
+    return subs.length >= 3 && !subs.every((x) => x && x.estimate === 'S') ? 'nested' : 'flat';
+  }
+  const total = task.subtaskCounts && Number.isInteger(task.subtaskCounts.total) ? task.subtaskCounts.total : 0;
+  const opus = task.subtaskModels && Number.isInteger(task.subtaskModels.opus) ? task.subtaskModels.opus : 0;
+  return opus > 0 || total >= 3 ? 'nested' : 'flat';
+}
+
+/**
+ * The opus guard: opus agents = the running nested tickets (when `model` is opus) + the new nested launches. Above
+ * `limit` without `confirm`, only nested launches within the budget go out (flat ones always do). `launch` = tickets
+ * `{id, kind}` in launch order, `runningKinds` = kinds of the running tickets. Returns `{ launch, heldForOpus, opusWarning }`
+ * (`opusWarning` = text or null; `heldForOpus` = ids).
+ */
+export function applyOpusGuard({
+  launch,
+  runningKinds = [],
+  model = 'opus',
+  confirm = false,
+  limit = OPUS_WARN_LIMIT,
+}) {
+  const opus = model === 'opus';
+  const live = opus ? runningKinds.filter((k) => k === 'nested').length : 0;
+  const fresh = launch.filter((x) => x.kind === 'nested').length;
+  const total = opus ? live + fresh : 0;
+  if (confirm || !opus || total <= limit) return { launch, heldForOpus: [], opusWarning: null };
+  let budget = Math.max(0, limit - live);
+  const kept = [];
+  const held = [];
+  for (const x of launch) {
+    if (x.kind !== 'nested' || budget-- > 0) kept.push(x);
+    else held.push(x.id);
+  }
+  return {
+    launch: kept,
+    heldForOpus: held,
+    opusWarning: `Warning: ${total} opus agents would run at once (${live} running, ${fresh} to launch; the limit without confirmation is ${limit}). Launching only ${kept.length} ticket(s); held: ${held.join(', ')}. Ask the user whether to start them (opus tokens are expensive), then rerun \`next\` with \`--confirm-opus\`.`,
+  };
 }
 
 /** Ready tickets first by priority (`p0` first), then by board position, then id. */
@@ -123,12 +179,13 @@ function openBlockers(task, byId) {
 }
 
 /** One line of a ticket in the status listing. */
-function ticketLine(task, key, byId) {
+function ticketLine(task, key, byId, kindOf) {
   const parts = [`- \`${task.id}\` ${quoted(task.title)}`];
   if (task.priority && task.priority !== 'p2') parts.push(task.priority);
   if (task.estimate !== undefined && task.estimate !== null) parts.push(`estimate ${task.estimate}`);
   if (key !== 'finished' && task.assignedAgent && task.assignedAgent.name)
     parts.push(`agent ${task.assignedAgent.name}`);
+  if (kindOf && (key === 'ready' || key === 'running')) parts.push(`${kindOf(task)} agent`);
   if (key === 'waiting') {
     const open = openBlockers(task, byId);
     if (open.length) parts.push(`waits on ${open.map((id) => `\`${id}\``).join(', ')}`);
@@ -185,9 +242,10 @@ function questionLines(list, byId, now) {
 /**
  * The Markdown status of a wave (`plan` from planWave, `scope` = a short label such as `milestone "v1"`).
  * `questions` = the scope's open questions (scopeQuestions; null = unreadable, undefined = not loaded), listed with
- * their age so the coordinator relays them to the user every cycle.
+ * their age so the coordinator relays them to the user every cycle. `kindOf` = optional task -> agent kind (shown for
+ * ready and running tickets).
  */
-export function renderStatus(plan, scope, { questions, now = Date.now() } = {}) {
+export function renderStatus(plan, scope, { questions, now = Date.now(), kindOf = null } = {}) {
   const byId = new Map(
     Object.values(plan.groups)
       .flat()
@@ -204,7 +262,7 @@ export function renderStatus(plan, scope, { questions, now = Date.now() } = {}) 
   for (const [key, heading] of GROUPS) {
     const list = plan.groups[key];
     if (!list.length) continue;
-    lines.push('', `## ${heading}`, '', ...list.map((t) => ticketLine(t, key, byId)));
+    lines.push('', `## ${heading}`, '', ...list.map((t) => ticketLine(t, key, byId, kindOf)));
   }
   if (questions !== undefined) lines.push(...questionLines(questions, byId, now));
   if (plan.total > 0 && plan.counts.finished === plan.total)
@@ -213,20 +271,33 @@ export function renderStatus(plan, scope, { questions, now = Date.now() } = {}) 
 }
 
 /**
- * The prompt of one ticket's orchestrator: the awm-delegate header (marker line + scope line, role implementer),
- * the pointer to the shared brief, the rule that the marker line wins over a mis-bound hook context, and the
- * end-to-end instruction. `task` = `{id, title}`; `briefPath` = the shared brief file; `branch` = optional branch name.
+ * The prompt of one ticket's agent: the awm-delegate header (marker line + scope line, role implementer), the inlined
+ * task context (`detail` = the task detail, `dod` = the project's Definition of Done; omitted: no context block), the
+ * role text of its `kind` (`flat`: one implementer owns the whole task and works the subtasks itself; `nested`, the
+ * default: the task orchestrator delegating each subtask), the pointer to the shared brief, the rule that the marker
+ * line wins over a mis-bound hook context, and the end-to-end instruction. `task` = `{id, title}`; `briefPath` = the
+ * shared brief file; `branch` = optional branch name.
  */
-export function buildPrompt({ task, briefPath, branch = '' }) {
+export function buildPrompt({ task, briefPath, branch = '', kind = 'nested', detail = null, dod = [] }) {
   if (!clean(briefPath)) throw new Error('a brief path is required');
   const header = buildBrief({ task: { id: task.id, title: task.title }, role: 'implementer' });
+  const onBranch = branch ? ` on branch \`${clean(branch)}\`` : '';
+  const read = `Before anything else read the shared brief (repo rules, the merge + deploy lock, the handoff rules): \`cat "${clean(briefPath)}"\`.`;
+  const role =
+    kind === 'flat'
+      ? [
+          `You are the implementer who owns this whole task: no subagents. ${read}`,
+          `Then claim_task ${task.id} (it returns what changed since the context below; do not re-read the task with get_task before starting) and work its subtasks yourself, in plan order (each in_progress before, done right after), end to end as the brief says${onBranch}: commit, merge and deploy under the lock, then the handoff (update_task done + summary).`,
+        ]
+      : [
+          `You are the task orchestrator for this ticket. ${read}`,
+          `Then claim_task ${task.id} (do not re-read the task with get_task before starting: the context below is its plan) and run it end to end as the brief says${onBranch}, delegating each subtask to an awm:implementer on the subtask's model: merge and deploy under the lock, then the handoff (update_task done + summary). Documents attached to the task are read with get_document.`,
+        ];
   return [
     header,
     '',
-    `You are the task orchestrator for this ticket. Before anything else read the shared brief (repo rules, the merge + deploy lock, the handoff rules): \`cat "${clean(briefPath)}"\`.`,
-    `Then claim_task ${task.id}, read its plan with get_task (description, subtasks with their model, notes, answered questions, attached documents) and run it end to end as the brief says${
-      branch ? ` on branch \`${clean(branch)}\`` : ''
-    }: merge and deploy under the lock, then the handoff (update_task done + summary).`,
+    ...(detail ? [formatContext(detail, { dod }), ''] : []),
+    ...role,
     `The \`AWM-Delegate:\` line at the top of this prompt names your task: if the plugin hook reports a different task id in your context, the id on that first line is the right one.`,
   ].join('\n');
 }
@@ -268,4 +339,180 @@ export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAU
     '',
     `**Report.** \`add_links\` after each commit, \`update_task\` status \`done\` + \`summary {changed, files, remaining}\` + \`dodConfirmed\`; the result goes in that handoff and your final hand-back, not in a message. No status broadcasts ("deploying", "verifying", "merged"): \`post_message\` only an instruction other live agents must act on (e.g. "rebase on <sha> before your merge"), with \`toAgentId\` when it concerns one agent. Real follow-ups only in \`remaining\`; file them with one \`create_tasks\` (unassigned). If you get truly stuck (external blocker), set the task \`blocked\` with a note instead of silently stopping. Don't touch the other tickets of ${s}: they run in parallel and belong to other agents.`,
   ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Wave state (wave-state.json next to the shared brief): what a new session needs to resume a wave.
+// ---------------------------------------------------------------------------
+
+export const STATE_VERSION = 1;
+export const STATE_FILE = 'wave-state.json';
+export const TICKET_STATUSES = ['launched', 'done', 'failed', 'released'];
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** An empty state (version 1). */
+export function emptyState() {
+  return { version: STATE_VERSION, tickets: {} };
+}
+
+/** Validates a parsed state file; returns it normalised (tickets always an object). Throws Error when unusable. */
+export function parseState(value) {
+  if (!isObj(value)) throw new Error('wave state is not a JSON object');
+  if (value.version !== STATE_VERSION) throw new Error(`unsupported wave state version ${value.version}`);
+  return { ...value, tickets: isObj(value.tickets) ? value.tickets : {} };
+}
+
+/**
+ * Merges `patch` into `existing` without dropping anything: top-level fields in `patch` (scope, project, brief, ...)
+ * override, `tickets` merge per ticket id and per field (undefined or empty fields keep the old value), `lease` is
+ * replaced (null clears it). `now` is the ISO timestamp for `updatedAt`. Pure: returns a new object.
+ */
+export function mergeState(existing, patch = {}, now = new Date().toISOString()) {
+  const base = isObj(existing) ? existing : emptyState();
+  const out = { ...base, version: STATE_VERSION, tickets: { ...(isObj(base.tickets) ? base.tickets : {}) } };
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === 'tickets' || key === 'updatedAt' || value === undefined) continue;
+    if (key === 'lease' && value === null) delete out.lease;
+    else out[key] = value;
+  }
+  for (const [id, fields] of Object.entries(isObj(patch.tickets) ? patch.tickets : {})) {
+    const merged = { ...(out.tickets[id] || {}) };
+    for (const [k, v] of Object.entries(fields || {})) if (v !== undefined && v !== '') merged[k] = v;
+    merged.updatedAt = now;
+    out.tickets[id] = merged;
+  }
+  out.updatedAt = now;
+  return out;
+}
+
+/** The scope object stored in the state from the CLI scope flags (`{milestone}` | `{parent}` | `{tasks: [ids]}`). */
+export function scopeFromArgs(args) {
+  if (args.milestone) return { milestone: args.milestone };
+  if (args.parent) return { parent: args.parent };
+  return { tasks: parseTaskIds(args.tasks) };
+}
+
+/** The args (`milestone` / `parent` / `tasks` string, `project`) for loadScope from a stored state. */
+export function argsFromState(state) {
+  const s = isObj(state.scope) ? state.scope : {};
+  const out = { project: state.project };
+  if (s.milestone) out.milestone = s.milestone;
+  else if (s.parent) out.parent = s.parent;
+  else if (Array.isArray(s.tasks) && s.tasks.length) out.tasks = s.tasks.join(',');
+  return out;
+}
+
+const shellArg = (v) => (/^[\w./:@=,-]+$/.test(String(v)) ? String(v) : JSON.stringify(String(v)));
+
+/** The scope flags to pass to `next` / `status` for this state (`--milestone x --project p`). */
+export function scopeFlags(state) {
+  const a = argsFromState(state);
+  const parts = [];
+  for (const k of ['milestone', 'parent', 'tasks', 'project']) if (a[k]) parts.push(`--${k} ${shellArg(a[k])}`);
+  return parts.join(' ');
+}
+
+function stateHeader(state) {
+  const scope = isObj(state.scope) ? state.scope : {};
+  const scopeText = scope.milestone
+    ? `milestone ${quoted(scope.milestone)}`
+    : scope.parent
+      ? `children of #${scope.parent}`
+      : `tasks ${(scope.tasks || []).join(', ')}`;
+  const lines = [`Scope: ${scopeText}${state.project ? ` (project ${state.project})` : ''}`];
+  if (state.brief) lines.push(`Brief: ${state.brief}`);
+  if (state.orchestratorTaskId) lines.push(`Orchestrator task: ${state.orchestratorTaskId}`);
+  if (state.updatedAt) lines.push(`Updated: ${state.updatedAt}`);
+  if (state.lease) {
+    const l = state.lease;
+    lines.push(
+      `Lease ${l.name}${l.token ? ` token=${l.token}` : ''}${l.holderTaskId ? ` held by ${l.holderTaskId}` : ''} since ${l.at}`,
+    );
+  }
+  return lines;
+}
+
+/** Markdown of a state file. */
+export function renderState(state) {
+  const lines = ['# Wave state', '', ...stateHeader(state), '', '## Tickets', ''];
+  const entries = Object.entries(isObj(state.tickets) ? state.tickets : {});
+  if (!entries.length) lines.push('(none recorded)');
+  for (const [id, tk] of entries) {
+    const parts = [`- \`${id}\` ${tk.status || '?'}`];
+    if (tk.agentName || tk.agentId) parts.push(`agent ${tk.agentName || tk.agentId}`);
+    if (tk.branch) parts.push(`branch ${tk.branch}`);
+    if (tk.worktree) parts.push(`worktree ${tk.worktree}`);
+    if (tk.launchedAt) parts.push(`launched ${tk.launchedAt}`);
+    if (tk.note) parts.push(tk.note);
+    lines.push(parts.join(' · '));
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Compares the recorded tickets with the board (`tasks` = TaskWithCounts[] of the stored scope). Returns
+ * `[{ taskId, title, recorded, board, action, detail, prompt? }]` in state order; `action` is one of
+ * `finished` | `running` | `relaunch` | `blocked` | `check` | `missing`.
+ */
+export function classifyResume(state, tasks) {
+  const byId = new Map((Array.isArray(tasks) ? tasks : []).map((t) => [t.id, t]));
+  const out = [];
+  for (const [id, tk] of Object.entries(isObj(state.tickets) ? state.tickets : {})) {
+    const task = byId.get(id);
+    const row = { taskId: id, title: task ? task.title : '', recorded: tk.status || 'launched', board: '' };
+    if (!task) {
+      out.push({
+        ...row,
+        board: 'not in scope',
+        action: 'missing',
+        detail: 'not in the board scope any more: check by hand',
+      });
+      continue;
+    }
+    row.board = `${task.status}${task.orphaned ? ', orphaned' : ''}${task.assignedAgent?.name ? `, agent ${task.assignedAgent.name}` : ''}`;
+    if (task.status === 'done' || task.status === 'in_review') {
+      const detail = tk.worktree ? `finished, remove worktree ${tk.worktree}` : 'finished';
+      out.push({ ...row, action: 'finished', detail });
+    } else if (task.status === 'blocked') {
+      out.push({ ...row, action: 'blocked', detail: 'blocked on the board: read its notes before relaunching' });
+    } else if (task.status === 'in_progress' && !task.orphaned) {
+      out.push({ ...row, action: 'running', detail: 'running, leave alone' });
+    } else if (task.status === 'todo' && task.assignedAgentId && !task.orphaned) {
+      out.push({ ...row, action: 'check', detail: 'todo but held by a live agent: leave alone, check later' });
+    } else if (tk.status === 'done') {
+      out.push({ ...row, action: 'check', detail: 'recorded done but the board says it is open: check the task' });
+    } else {
+      const kind = tk.kind === 'flat' || tk.kind === 'nested' ? tk.kind : agentKindOf(task);
+      out.push({
+        ...row,
+        action: 'relaunch',
+        detail: 'relaunch (claim_task takes it over)',
+        kind,
+        subagentType: kind === 'flat' ? 'awm:implementer' : 'awm:orchestrator',
+        model: kind === 'flat' ? 'sonnet' : tk.model || 'opus',
+        prompt: buildPrompt({ task, briefPath: state.brief, branch: tk.branch || '', kind }),
+      });
+    }
+  }
+  return out;
+}
+
+/** Markdown of a resume report (`rows` from classifyResume). */
+export function renderResume(state, rows) {
+  const lines = ['# Wave resume', '', ...stateHeader(state), '', '## Tickets', ''];
+  if (!rows.length) lines.push('(no tickets recorded)');
+  for (const r of rows)
+    lines.push(`- \`${r.taskId}\` ${quoted(r.title)} · recorded ${r.recorded} · board ${r.board} -> ${r.detail}`);
+  for (const r of rows.filter((x) => x.action === 'relaunch'))
+    lines.push(
+      '',
+      `----- ${r.taskId} ${JSON.stringify(r.title)} (${r.kind}: subagent_type "${r.subagentType}", model "${r.model}") -----`,
+      r.prompt,
+    );
+  lines.push(
+    '',
+    `Refill: \`next ${scopeFlags(state)} --brief ${shellArg(state.brief || '<brief>')} --running <live orchestrators>\` (no re-planning: the scope comes from the state file).`,
+  );
+  return lines.join('\n');
 }

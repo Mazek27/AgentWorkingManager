@@ -1412,6 +1412,32 @@ describe('task dependencies', () => {
 });
 
 describe('tasks.createMany (bulk create)', () => {
+  it('an agent plans todo (and blocked) tasks waiting on an in_progress or todo task: only in_progress items are gated', () => {
+    const { agent, project } = register();
+    const running = svc.tasks.create({ projectId: project.id, title: 'Running', status: 'in_progress' });
+    const res = svc.tasks.createMany(
+      {
+        projectId: project.id,
+        agentId: agent.id,
+        tasks: [
+          { key: 'a', title: 'After running', blockedBy: [running.id] },
+          { title: 'After a', blockedBy: ['a'], status: 'blocked' },
+        ],
+      },
+      { agentId: agent.id },
+    );
+    expect(res.tasks.map((t) => [t.title, t.status, t.isReady])).toEqual([
+      ['After running', 'todo', false],
+      ['After a', 'blocked', false],
+    ]);
+    expect(
+      svc.tasks.create(
+        { projectId: project.id, title: 'Single', blockedBy: [running.id], agentId: agent.id },
+        { agentId: agent.id },
+      ),
+    ).toMatchObject({ status: 'todo', isReady: false });
+  });
+
   const counts = () => ({
     tasks: sqlite.prepare('SELECT COUNT(*) FROM tasks').pluck().get(),
     subtasks: sqlite.prepare('SELECT COUNT(*) FROM subtasks').pluck().get(),
@@ -1557,7 +1583,7 @@ describe('tasks.createMany (bulk create)', () => {
         ],
         agent.id,
       ),
-    ).toThrow(/is waiting on/);
+    ).toThrow(/is waiting on: .*; create it as todo/);
     expect(() => svc.tasks.createMany({ projectId: 'nope', tasks: [{ title: 'A' }] })).toThrow(NotFoundError);
 
     expect(counts()).toEqual(before);
