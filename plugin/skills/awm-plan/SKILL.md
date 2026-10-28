@@ -9,7 +9,7 @@ Create an AWM task with a concrete subtask plan from the user's spec, then start
 
 ## Steps
 
-1. **Registration.** Reuse the agentId/projectId this session has. Only if there is none, call `register_agent` (`name` = per-session name from the session-start context, `project` = repository name or `.claude/awm.json` "project", `rootPath`, `repoUrl`, `protocolVersion` = `45`). Show `protocolNotice` in one line; read unread messages (a human's, `fromAgentId: null`, win).
+1. **Registration.** Reuse the agentId/projectId this session has. Only if there is none, call `register_agent` (`name` = per-session name from the session-start context, `project` = repository name or `.claude/awm.json` "project", `rootPath`, `repoUrl`, `protocolVersion` = `46`). Show `protocolNotice` in one line; read unread messages (a human's, `fromAgentId: null`, win).
 
 2. **Understand the work.** Read `projectNotes` and `decisions` and follow them; check `recentHandoffs` for related follow-ups; call `recall` with the topic; read the spec and relevant code. Ask at most one clarifying question, only if the goal is genuinely ambiguous.
 
