@@ -2215,6 +2215,11 @@ export const ACTIVITY_TYPES = [
   /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
   'task.review_recorded',
   'pr.linked',
+  /**
+   * `task.overlap_warned {taskId, otherTaskId, otherKey, files}` (AWM-578): written on BOTH tasks of a pair (each row's
+   * `taskId` = its own task) when files newly overlap with another open task; once per (task pair, file).
+   */
+  'task.overlap_warned',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -3903,10 +3908,37 @@ export const RotateAgentSecretResultSchema = z.object({
 export type RotateAgentSecretResult = z.infer<typeof RotateAgentSecretResultSchema>;
 
 /**
+ * A file-overlap warning (AWM-578): another open task (in_progress / in_review) of the project links some of the same
+ * files. Informational only: it never asks a human, pauses an agent or changes a status. `message` reads like
+ * `packages/x.ts also linked by AWM-123 (in_progress)`.
+ */
+export const OverlapWarningSchema = z.object({
+  kind: z.literal('file_overlap'),
+  otherTaskId: Id,
+  /** `AWM-123`; the task id when the task has no key. */
+  otherKey: z.string(),
+  otherTitle: z.string(),
+  otherStatus: StatusSchema,
+  /** The shared files, sorted. */
+  files: z.array(z.string()),
+  message: z.string(),
+});
+export type OverlapWarning = z.infer<typeof OverlapWarningSchema>;
+
+/** A task detail plus the current file-overlap `warnings` (only when there are any): `GET /api/tasks/:id`, `POST /api/tasks/:id/links`. */
+export const TaskDetailWithWarningsSchema = TaskDetailSchema.extend({
+  warnings: z.array(OverlapWarningSchema).optional(),
+});
+export type TaskDetailWithWarnings = z.infer<typeof TaskDetailWithWarningsSchema>;
+
+/**
  * `POST /api/tasks/:id/claim` response: the task detail plus `wipWarning` when the agent now holds more live
  * in_progress tasks than the project's `wipLimit` (the claim is never blocked by it).
  */
-export const ClaimTaskResultSchema = TaskDetailSchema.extend({ wipWarning: z.string().optional() });
+export const ClaimTaskResultSchema = TaskDetailSchema.extend({
+  wipWarning: z.string().optional(),
+  warnings: z.array(OverlapWarningSchema).optional(),
+});
 export type ClaimTaskResult = z.infer<typeof ClaimTaskResultSchema>;
 
 /** `claim_task`: agentId is required (unlike the optional agentId of other tools). */
@@ -5000,6 +5032,8 @@ export const LinksResultSchema = z.object({
   prs: z.array(z.string()),
   /** What this call added; `prs` only when it added any. */
   added: LinksSchema.extend({ prs: z.array(z.string()).optional() }),
+  /** File overlaps of the files this call added with other open tasks; only when there are any. */
+  warnings: z.array(OverlapWarningSchema).optional(),
 });
 export type LinksResult = z.infer<typeof LinksResultSchema>;
 
