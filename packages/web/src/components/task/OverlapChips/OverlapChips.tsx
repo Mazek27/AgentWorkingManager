@@ -6,6 +6,26 @@ import { taskPath } from '@/lib/nav/hrefs';
 
 type OverlapRef = Pick<TaskOverlapRef, 'otherTaskId' | 'otherKey'>;
 
+function OverlapChip({ projectId, overlap: o, link }: { projectId: string; overlap: OverlapRef; link: boolean }) {
+  const chip = (
+    <Badge
+      tone="amber"
+      semantic
+      icon={<WarningIcon />}
+      tip={`Another open task (${o.otherKey}) links the same files; the task notes list them`}
+    >
+      Overlap: {o.otherKey}
+    </Badge>
+  );
+  return link ? (
+    <Link to={taskPath(projectId, o.otherTaskId)} className="rounded-full">
+      {chip}
+    </Link>
+  ) : (
+    <span>{chip}</span>
+  );
+}
+
 /** Amber "Overlap: AWM-123" chips (Alert family) for the `overlaps` of a task list item / detail. */
 export function OverlapChipList({
   projectId,
@@ -19,25 +39,9 @@ export function OverlapChipList({
 }) {
   return (
     <>
-      {overlaps.map((o) => {
-        const chip = (
-          <Badge
-            tone="amber"
-            semantic
-            icon={<WarningIcon />}
-            tip={`Another open task (${o.otherKey}) links the same files; the task notes list them`}
-          >
-            Overlap: {o.otherKey}
-          </Badge>
-        );
-        return link ? (
-          <Link key={o.otherTaskId} to={taskPath(projectId, o.otherTaskId)} className="rounded-full">
-            {chip}
-          </Link>
-        ) : (
-          <span key={o.otherTaskId}>{chip}</span>
-        );
-      })}
+      {overlaps.map((o) => (
+        <OverlapChip key={o.otherTaskId} projectId={projectId} overlap={o} link={link} />
+      ))}
     </>
   );
 }
