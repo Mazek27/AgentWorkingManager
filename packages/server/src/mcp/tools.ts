@@ -181,6 +181,14 @@ export function childrenWarning(open: TaskRef[]): string | undefined {
 }
 /** Titles of the create-input steps without a `model`. */
 const Id = z.string().min(1);
+/** Max ids of one `taskIds` call (update_task / release_task, CONTRACT "Bulk edits over MCP"). */
+export const MCP_BULK_TASK_IDS_MAX = 50;
+const TaskIdsField = z
+  .array(Id)
+  .min(1)
+  .max(MCP_BULK_TASK_IDS_MAX)
+  .optional()
+  .describe(`Instead of taskId: up to ${MCP_BULK_TASK_IDS_MAX} task ids or keys, same change on each, all or nothing.`);
 /**
  * Formatting hint for free text agents write and the UI renders as Markdown (task description/notes, subtask notes,
  * add_note, handoff summary, release note). The full rule is in the instructions / awm://guide (CONTRACT "Notes semantics").
@@ -544,6 +552,22 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
   const touch = (agentId: string | undefined) => {
     if (agentId) agents.touch(agentId);
   };
+  /**
+   * `taskIds` of update_task / release_task (CONTRACT "Bulk edits over MCP"): resolved (keys) and access-checked ids,
+   * or undefined for a single-task call. Exactly one of taskId / taskIds.
+   */
+  const bulkTaskIds = (tool: string, taskId: string | undefined, taskIds: string[] | undefined) => {
+    if (taskIds === undefined) {
+      if (taskId === undefined) throw new InvalidInputError(missingArgMessage(tool, 'taskId'));
+      return undefined;
+    }
+    if (taskId !== undefined) throw new InvalidInputError(`${tool}: pass taskId or taskIds, not both`);
+    return taskIds.map((ref) => {
+      const id = tasks.resolveRef(ref);
+      access.assertResource('task', id);
+      return id;
+    });
+  };
 
   // Task keys (CONTRACT "Task keys"): every tool's `taskId` input also takes a task key (`AWM-12`, any case). The
   // handlers below always see the task id; tools registered on this server instance get it too.
@@ -878,9 +902,10 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update task',
       description:
-        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task}, maybe dodWarning, criteriaWarning, childrenWarning.',
+        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task}, maybe dodWarning, criteriaWarning, childrenWarning; with taskIds {ok, results}.',
       inputSchema: {
-        taskId: Id,
+        taskId: Id.optional(),
+        taskIds: TaskIdsField,
         ...agentIdField,
         ...UpdateTaskMcpInput.shape,
         status: UpdateTaskMcpInput.shape.status.describe(
@@ -925,13 +950,23 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         unassign: z.boolean().optional().describe('true removes the assignee (same as assignedAgentId: null).'),
       },
     },
-    ({ taskId, agentId, unassign, ...rest }) =>
+    ({ taskId, taskIds, agentId, unassign, ...rest }) =>
       run(() => {
         // "null" and "" mean null: agents often send the word (CONTRACT "Unassign").
         const assigned = rest.assignedAgentId;
         const unassigning = unassign === true || assigned === 'null' || assigned === '';
         const input = UpdateTaskMcpInput.parse(unassigning ? { ...rest, assignedAgentId: null } : rest);
-        const updated = tasks.updateWithHandoffOverflow(taskId, input, actorOf(agentId));
+        const ids = bulkTaskIds('update_task', taskId, taskIds);
+        if (ids) {
+          // One change on many tasks, one transaction (CONTRACT "Bulk edits over MCP"): lean per-task results.
+          const results = tasks.updateManyWithHandoffOverflow(ids, input, actorOf(agentId)).map(({ detail }) => ({
+            taskId: detail.id,
+            ...(detail.key ? { key: detail.key } : {}),
+            status: detail.status,
+          }));
+          return { ok: true, results };
+        }
+        const updated = tasks.updateWithHandoffOverflow(taskId!, input, actorOf(agentId));
         const detail = trimTask(updated.detail);
         // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
         const finishing = input.status !== undefined && isDodStatus(input.status);
@@ -943,7 +978,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
             : undefined;
         // Acceptance criteria never block here either (the requireCriteria gate rejects in the service).
         const cWarning = finishing && isDodStatus(detail.status) ? criteriaWarning(detail.criteria) : undefined;
-        const open = isDodStatus(detail.status) && finishing ? childrenWarning(tasks.openChildren(taskId)) : undefined;
+        const open =
+          isDodStatus(detail.status) && finishing ? childrenWarning(tasks.openChildren(detail.id)) : undefined;
         return {
           ok: true,
           task: briefTask(detail),
@@ -1009,19 +1045,23 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'release_task',
     {
       title: 'Release task',
-      description: 'Gives a task back (unassigns; in_progress -> todo) with an optional handoff note.',
+      description:
+        'Gives a task back (unassigns; in_progress -> todo) with an optional handoff note. With taskIds, several at once: {ok, results}.',
       inputSchema: {
-        taskId: Id,
+        taskId: Id.optional(),
+        taskIds: TaskIdsField,
         agentId: ReleaseTaskInput.shape.agentId,
         note: ReleaseTaskInput.shape.note.describe(
           `Where you left off, what remains. Max 20000 chars. ${MARKDOWN_TEXT}`,
         ),
       },
     },
-    ({ taskId, ...rest }) =>
+    ({ taskId, taskIds, ...rest }) =>
       run(() => {
         const { agentId, note } = ReleaseTaskInput.parse(rest);
-        return tasks.release(taskId, agentId, note);
+        const ids = bulkTaskIds('release_task', taskId, taskIds);
+        if (ids) return { ok: true, results: tasks.releaseMany(ids, agentId, note) };
+        return tasks.release(taskId!, agentId, note);
       }),
   );
 
@@ -1566,15 +1606,16 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Reserve number',
       description:
-        'Reserves the next free value of a project counter ("migration", "protocol", "plugin-version", ...) so parallel PRs never collide. floor = highest value on the freshly pulled main (required the first time). Same task again: same value while above the floor (reused), else a new one (renumber). Call again at merge time inside the merge-deploy lease. Use reservation.value.',
+        'Reserves the next free value of a project counter ("migration", "protocol", "plugin-version", ...) so parallel PRs never collide. floor = highest value on the freshly pulled main (omitted or "0" on a new counter = start from zero). count reserves consecutive values (values). Same task again: same values while above the floor (reused), else new ones (renumber). Call again at merge time inside the merge-deploy lease. Use reservation.value.',
       inputSchema: {
         counter: ReserveNumberInputSchema.shape.counter.describe(
           '"migration", "protocol", "plugin-version" or your own.',
         ),
         taskId: ReserveNumberInputSchema.shape.taskId.describe('Task the number is reserved for.'),
         floor: ReserveNumberInputSchema.shape.floor.describe(
-          'Highest value on the freshly pulled main (e.g. "0072", "38", "0.66.0"); required the first time.',
+          'Highest value on the freshly pulled main (e.g. "0072", "38", "0.66.0"); omit or "0" when the repo has none.',
         ),
+        count: ReserveNumberInputSchema.shape.count.describe('Consecutive values to reserve (default 1, max 20).'),
         bump: ReserveNumberInputSchema.shape.bump.describe('Semver counters: part to bump (default patch).'),
         note: ReserveNumberInputSchema.shape.note.describe('Short note shown on the board.'),
         agentId: Id,
