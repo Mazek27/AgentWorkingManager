@@ -143,9 +143,18 @@ describe('helpers', () => {
     expect(text).toContain('the flock file `/tmp/l.lock`');
     expect(text).toContain('never delete it');
     expect(text).toContain('never use a noclobber');
-    expect(text).toContain('`add_note` right before `acquire`');
     expect(text).toContain('`timeout: 600000`');
-    expect(text).toContain('"still queued on the merge lock" (one heartbeat per retry');
+    expect(text).toContain('Each `acquire` call is your heartbeat while you wait');
+    expect(text).toContain('One `add_note` for the whole merge cycle: the merged SHA and the health check result');
+    expect(text).toContain('No heartbeat or progress notes');
+    expect(text).toContain('No status broadcasts');
+    // AWM-560: no status broadcasts and no lease / heartbeat bookkeeping notes.
+    expect(text).not.toContain('"deploying <ticket>"');
+    expect(text).not.toContain('`post_message` what was merged');
+    expect(text).not.toContain('fits inside the lease');
+    expect(text).not.toContain('`add_note` right before `acquire`');
+    expect(text).not.toContain('still queued on the merge lock');
+    expect(text).not.toMatch(/`add_note` with progress/);
     expect(text).toContain('INSIDE the lease at merge time');
     expect(text).toContain('then re-check the numbers on that freshly merged main');
     expect(text).not.toContain("bash -c '<steps>'");
