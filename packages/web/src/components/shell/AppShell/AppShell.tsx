@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
-import { useAgents, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
+import { useAgents, useDevices, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { AccountFooter } from '@/components/shell/AccountFooter';
 import { CommandPalette, SearchButton } from '@/components/shell/CommandPalette';
@@ -46,6 +46,12 @@ export function AppShell() {
   const inbox = inboxCount(projects.data ?? []) + unreadNotifications;
   const live = liveCount(agents.data ?? [], now);
   const idle = idleCount(agents.data ?? [], now);
+  // Admins (and the anonymous local owner) get the Devices item; the list is the source of the pending count.
+  const canManageDevices = me.data?.canManageUsers ?? false;
+  const devices = useDevices(canManageDevices);
+  const pendingDevices = canManageDevices
+    ? (devices.data?.devices.filter((d) => d.status === 'pending').length ?? 0)
+    : undefined;
   const list = sidebarProjects(projects.data ?? []);
   // Saved views of the project the page is in, listed under its sidebar row (the active one is highlighted).
   const activeProjectId = projectIdFromPath(pathname);
@@ -69,6 +75,7 @@ export function AppShell() {
         unreadNotifications={unreadNotifications}
         liveCount={live}
         idleCount={idle}
+        pendingDevices={pendingDevices}
         views={views}
         status={status}
         account={me.data?.user ? account : undefined}
@@ -87,6 +94,7 @@ export function AppShell() {
           unreadNotifications={unreadNotifications}
           liveCount={live}
           idleCount={idle}
+          pendingDevices={pendingDevices}
           views={views}
           status={status}
           account={me.data?.user ? account : undefined}
