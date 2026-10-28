@@ -313,6 +313,38 @@ function guardArgs(services: Services, args: unknown): void {
   }
 }
 
+/** Task-scoped id args: a write naming one of these with an agentId must come from an agent of the task's project. */
+const TASK_SCOPED_ARGS = ['taskId', 'subtaskId', 'criterionId', 'questionId', 'documentId', 'commentId'] as const;
+
+/** Tools that only read: they stay open across projects (CONTRACT "Project scoping of agent writes"). */
+const READ_TOOLS = new Set([
+  'get_task',
+  'list_comments',
+  'list_documents',
+  'get_document',
+  'wait_for_answer',
+  'list_reservations',
+  'recall',
+]);
+
+/**
+ * CONTRACT "Project scoping of agent writes": a write tool called with an agentId and a task-scoped id of another
+ * project is refused with the same ConflictError as claim_task. Unknown ids and unknown agents pass through (the
+ * handler answers them).
+ */
+function guardAgentProject(services: Services, tool: string, args: unknown): void {
+  if (READ_TOOLS.has(tool) || !args || typeof args !== 'object') return;
+  const a = args as Record<string, unknown>;
+  const agentId = a.agentId;
+  if (typeof agentId !== 'string' || !agentId || !services.agents.get(agentId)) return;
+  for (const key of TASK_SCOPED_ARGS) {
+    const value = a[key];
+    if (typeof value !== 'string' || !value) continue;
+    const projectId = services.access.projectOf(ARG_KINDS[key] as AccessKind, value);
+    if (projectId !== null) services.agents.assertInProject(agentId, projectId);
+  }
+}
+
 /** MCP-only argument aliases: tool -> alias -> canonical field. The alias is mapped before the handler runs. */
 const ARG_ALIASES: Record<string, Record<string, string>> = {
   add_note: { note: 'text' },
@@ -617,6 +649,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
                 a = [args, ...a.slice(1)];
               }
               guardArgs(services, a[0]);
+              guardAgentProject(services, name, a[0]);
             } catch (err) {
               return toFailure(err);
             }
