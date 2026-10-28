@@ -162,7 +162,6 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'reserve_number',
         'reserve_paths',
         'release_paths',
-        'list_path_reservations',
         'restore_task',
         'run_schedule',
         'set_field',
@@ -205,7 +204,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   it('keeps the tools/list JSON lean (client limit) without the size-only schema parts', async () => {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(70);
+    expect(tools).toHaveLength(69);
     expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55000);
     const text = JSON.stringify(tools);
     expect(text).not.toContain('$schema');
@@ -4851,8 +4850,6 @@ describe('MCP argument conveniences', () => {
     });
     expect(second.warnings).toHaveLength(1);
     expect(second.warnings[0]).toMatchObject({ otherTaskId: t1.id, otherPattern: 'src/a' });
-    const listed = await call<{ reservations: unknown[] }>('list_path_reservations', { agentId: a.agentId });
-    expect(listed.reservations).toHaveLength(3);
     expect(await call('release_paths', { taskId: t2.id, agentId: a.agentId })).toMatchObject({ released: 1 });
   });
 
