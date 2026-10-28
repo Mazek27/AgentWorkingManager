@@ -5,6 +5,12 @@ export const keys = {
   projects: () => ['projects'] as const,
   project: (id: string) => ['project', id] as const,
   /** Child of keys.project(id), so `project.changed` invalidation refetches it too. */
+  /** Daily Features tips reports of a project (`GET /api/projects/:id/tips`): `tips.changed` invalidates it. */
+  projectTips: (id: string, days: number) => ['tips', id, days] as const,
+  /** Daily Features tips reports across all projects (`GET /api/tips`). */
+  globalTips: (days: number) => ['tips', 'global', days] as const,
+  /** Prefix of every tips query (project and global). */
+  tipsAll: () => ['tips'] as const,
   projectNotes: (id: string) => ['project', id, 'notes'] as const,
   /** Visibility and members of a project (`GET /api/projects/:id/access`): child of project(id), so `project.changed` refetches it. */
   projectAccess: (id: string) => ['project', id, 'access'] as const,

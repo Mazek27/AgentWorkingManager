@@ -243,7 +243,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.devices());
       break;
     case 'tips.changed':
-      // Tips tab / page wiring comes with the web step.
+      // Project tab and global page (the all-projects report has projectId `_board`): refetch both families.
+      inv(keys.tipsAll());
       break;
     case 'worker.changed':
       // Workers lists (Agents page, board cards) only.
