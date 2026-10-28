@@ -2270,7 +2270,7 @@ describe('per-session agent identity', () => {
         session_id: sid,
         tool_name: 'mcp__plugin_awm_awm__get_task',
         tool_input: { taskId: 't1', agentId },
-        tool_response: mcpResult(task()),
+        tool_response: mcpResult(task({ assignedAgentId: agentId })),
       });
     }
     expect(readState('aaaaaa11-0000')).toMatchObject({ agentId: 'agentA', taskId: 't1' });
@@ -3394,6 +3394,7 @@ describe('stop-reminder turn digest', () => {
     expect(readState('g7').transcriptOffset).toBeUndefined();
 
     writeState('g8', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    writeSubagent('g8', 'sub1', { taskId: 't1', agentId: 'a1', title: 'Build plugin' });
     const chat = transcript('g8', [JSON.stringify({ type: 'user', message: { content: 'hi' } })]);
     const sub = await runHook('stop-reminder.mjs', {
       session_id: 'g8',
@@ -3402,6 +3403,137 @@ describe('stop-reminder turn digest', () => {
       transcript_path: chat,
     });
     expect(sub.json.reason).toMatch(/no update for/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// stop-reminder: only this session's own task, only edits inside the work tree
+// ---------------------------------------------------------------------------
+
+describe("stop-reminder: someone else's task and out-of-tree edits", () => {
+  const allDone = { total: 1, todo: 0, in_progress: 0, done: 1, blocked: 0 };
+  const editLine = (file) =>
+    JSON.stringify({
+      type: 'assistant',
+      isSidechain: false,
+      timestamp: minutesAgo(1),
+      message: { content: [{ type: 'tool_use', id: 'x', name: 'Edit', input: { file_path: file } }] },
+    });
+  const transcript = (sid, files) => {
+    const file = join(awmHome, `${sid}.jsonl`);
+    writeFileSync(file, files.map((f) => `${editLine(f)}\n`).join(''));
+    return file;
+  };
+
+  it('a get_task read of a task assigned to another agent does not become the current task', async () => {
+    writeState('f1', { agentId: 'a1', projectId: 'p1', taskId: 'mine', taskTitle: 'Coordinate' });
+    for (const view of ['brief', 'full']) {
+      await runHook('capture-state.mjs', {
+        session_id: 'f1',
+        tool_name: 'mcp__plugin_awm_awm__get_task',
+        tool_input: { taskId: 't1', agentId: 'a1', view },
+        tool_response: mcpResult(task({ assignedAgentId: 'sub9', subtaskCounts: allDone })),
+      });
+      expect(readState('f1'), view).toMatchObject({ taskId: 'mine', taskTitle: 'Coordinate' });
+    }
+    // Its own task still becomes current on a read.
+    await runHook('capture-state.mjs', {
+      session_id: 'f1',
+      tool_name: 'mcp__plugin_awm_awm__get_task',
+      tool_input: { taskId: 't1', agentId: 'a1' },
+      tool_response: mcpResult(task({ assignedAgentId: 'a1' })),
+    });
+    expect(readState('f1').taskId).toBe('t1');
+  });
+
+  it('no handoff, no-step or quiet reminder about a current task held by another agent', async () => {
+    writeState('f2', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [
+      200,
+      task({ assignedAgentId: 'sub9', subtaskCounts: allDone, activity: [{ createdAt: minutesAgo(40) }] }),
+    ];
+    const file = transcript('f2', ['/repo/a.ts']);
+    const res = await runHook('stop-reminder.mjs', {
+      session_id: 'f2',
+      stop_hook_active: false,
+      transcript_path: file,
+      cwd: '/repo',
+    });
+    expect(res.stdout).toBe('');
+    expect(readState('f2').handoffRemindedTaskId).toBeUndefined();
+    expect(readState('f2').noStepRemindedTaskId).toBeUndefined();
+
+    // The same task held by this session's agent (credential form in the state) still gets the handoff reminder.
+    writeState('f3', { agentId: 'a1.secret', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [
+      200,
+      task({ subtaskCounts: allDone, activity: [{ createdAt: minutesAgo(1) }] }),
+    ];
+    const own = await runHook('stop-reminder.mjs', { session_id: 'f3', stop_hook_active: false });
+    expect(own.json.reason).toContain("all 1 subtasks of task #t1 'Build plugin' are done");
+  });
+
+  it("in a subagent: reminders follow its AWM-Delegate task and agent, never the coordinator's current task", async () => {
+    // The coordinator's current task t1 (its own) is all done; the subagent must not be told to close it.
+    writeState('f6', { agentId: 'a1', taskId: 't1', taskTitle: 'Coordinate' });
+    routes['GET /api/tasks/t1'] = () => [
+      200,
+      task({ subtaskCounts: allDone, activity: [{ createdAt: minutesAgo(1) }] }),
+    ];
+    const none = await runHook('stop-reminder.mjs', { session_id: 'f6', agent_id: 'subX', stop_hook_active: false });
+    expect(none.stdout).toBe('');
+
+    // Delegated task t2 held by the subagent's own agent: its handoff reminder fires.
+    writeSubagent('f6', 'subX', { taskId: 't2', agentId: 'sub9', title: 'Child' });
+    routes['GET /api/tasks/t2'] = () => [
+      200,
+      task({
+        id: 't2',
+        title: 'Child',
+        assignedAgentId: 'sub9',
+        subtaskCounts: allDone,
+        activity: [{ createdAt: minutesAgo(1) }],
+      }),
+    ];
+    const own = await runHook('stop-reminder.mjs', { session_id: 'f6', agent_id: 'subX', stop_hook_active: false });
+    expect(own.json.reason).toContain("all 1 subtasks of task #t2 'Child' are done");
+
+    // A step subagent (the task is held by the orchestrator): no reminder about the orchestrator's task.
+    writeSubagent('f6', 'subY', { taskId: 't2', subtaskId: 's1', agentId: 'sub8', title: 'Step' });
+    const step = await runHook('stop-reminder.mjs', { session_id: 'f6', agent_id: 'subY', stop_hook_active: false });
+    expect(step.stdout).toBe('');
+  });
+
+  it('edits outside the work tree (scratchpad, /tmp, ~/.claude) trigger no no-step reminder', async () => {
+    writeState('f4', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    routes['GET /api/tasks/t1'] = () => [
+      200,
+      task({ subtasks: [{ id: 's1', title: 'A', status: 'todo' }], activity: [{ createdAt: minutesAgo(40) }] }),
+    ];
+    const outside = transcript('f4', [
+      '/tmp/claude-1000/proj/session/scratchpad/brief.md',
+      '/home/u/.claude/plans/x.md',
+      '/repo-other/a.ts',
+    ]);
+    const res = await runHook('stop-reminder.mjs', {
+      session_id: 'f4',
+      stop_hook_active: false,
+      transcript_path: outside,
+      cwd: '/repo',
+    });
+    expect(res.stdout).toBe('');
+    expect(readState('f4').noStepRemindedTaskId).toBeUndefined();
+
+    // A repo edit in the same turn still fires it, naming only the repo file.
+    writeState('f5', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
+    const mixed = transcript('f5', ['/tmp/claude-1000/scratchpad/brief.md', '/repo/src/a.ts']);
+    const fired = await runHook('stop-reminder.mjs', {
+      session_id: 'f5',
+      stop_hook_active: false,
+      transcript_path: mixed,
+      cwd: '/repo',
+    });
+    expect(fired.json.reason).toMatch(/^AWM: you edited files this turn \(src\/a\.ts\) on task #t1 /);
   });
 });
 
