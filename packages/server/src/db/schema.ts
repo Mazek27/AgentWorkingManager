@@ -1461,6 +1461,25 @@ export const numberReservations = sqliteTable(
   ],
 );
 
+/** An advisory path reservation of a task (reserve_paths); one row per (task, pattern), overlaps only warn. */
+export const taskPathReservations = sqliteTable(
+  'task_path_reservations',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    projectId: text('project_id').notNull(),
+    agentId: text('agent_id'),
+    pattern: text('pattern').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('task_path_reservations_task_pattern_uq').on(t.taskId, t.pattern),
+    index('idx_task_path_reservations_project').on(t.projectId),
+  ],
+);
+
 /** Cross-process event outbox (CONTRACT "Live updates across processes"): one row per bus emit, `payload` = JSON ServerEvent. */
 export const serverEvents = sqliteTable(
   'server_events',

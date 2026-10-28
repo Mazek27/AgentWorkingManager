@@ -6,6 +6,7 @@
 // version check (awm-update), and the project's gate settings (`gates`) for push-gate's fallback.
 
 import { inboxAdvice } from './agent-types.mjs';
+import { fetchReservations, reservationsLine } from './lib/path-reservations.mjs';
 import {
   ApiError,
   agentCredentialOf,
@@ -299,6 +300,9 @@ await main(async (input) => {
       for (const t of open.slice(0, MAX_TASKS)) lines.push(taskLine(t, agentId));
       if (open.length > MAX_TASKS) lines.push(`- … and ${open.length - MAX_TASKS} more (list_tasks)`);
     }
+    // Advisory path reservations of other open tasks (protocol-independent, fail-open: [] on 404 / errors).
+    const reserved = reservationsLine(await fetchReservations(project.id), state.taskId);
+    if (reserved) lines.push(reserved);
     const dirty = await dirtyWorktreesLine(cwd, tasks);
     if (dirty) lines.push(dirty);
     const inReview = inReviewLine(tasks);

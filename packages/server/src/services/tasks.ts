@@ -100,6 +100,7 @@ import type { NoteEntriesService } from './note-entries.js';
 import { type NoteVersionsService, undoData } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import { currentOverlapWarnings, warnFileOverlaps } from './overlap.js';
+import type { PathReservationsService } from './path-reservations.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import { subtaskStamp } from './replay.js';
@@ -483,6 +484,7 @@ export function createTasksService(
     documents: DocumentsService;
     messages: MessagesService;
     counters: CountersService;
+    pathReservations: PathReservationsService;
   },
 ) {
   const { db } = ctx;
@@ -1418,6 +1420,7 @@ export function createTasksService(
     if (statusChanged && input.status === 'done') {
       deps.questions.cancelOpenForTask(cur, actor, 'task_done');
       deps.counters.releaseForTask(cur, 'task_done', actor);
+      deps.pathReservations.clearForTask(cur, 'task_done', actor);
       deps.agents.removeAfterTaskDone({ id, projectId: cur.projectId, assignedAgentId });
     } else if (
       assignedAgentId &&
@@ -1482,6 +1485,7 @@ export function createTasksService(
       emitTask(row.projectId, row.id, row.status);
       deps.questions.emitOpenForTask(row);
       deps.counters.releaseForTask(row, 'task_deleted', actor);
+      deps.pathReservations.clearForTask(row, 'task_deleted', actor);
       emitDependents(row);
     }
     emitParent(cur.projectId, cur.parentId);
@@ -2354,6 +2358,7 @@ export function createTasksService(
             payload: { text: note, subtaskId: null, entryId: entry.id },
           });
         }
+        deps.pathReservations.clearForTask(cur, 'task_released', { agentId });
         emitTask(cur.projectId, id, to, cur.status);
         return to;
       });

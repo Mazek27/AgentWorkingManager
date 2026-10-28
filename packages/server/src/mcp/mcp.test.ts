@@ -160,6 +160,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'release_task',
         'report_check',
         'reserve_number',
+        'reserve_paths',
+        'release_paths',
         'restore_task',
         'run_schedule',
         'set_field',
@@ -202,7 +204,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   it('keeps the tools/list JSON lean (client limit) without the size-only schema parts', async () => {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(67);
+    expect(tools).toHaveLength(69);
     expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55000);
     const text = JSON.stringify(tools);
     expect(text).not.toContain('$schema');
@@ -4828,6 +4830,27 @@ describe('MCP argument conveniences', () => {
     expect(got.noteEntries?.map((n) => n.body)).toContain('note via content');
     expect(got.commits).toEqual(['abc1234']);
     expect(got.files).toEqual(['src/a.ts', 'src/b.ts']);
+  });
+
+  it('reserve_paths warns about an overlap with another open task (no error), release_paths clears', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'paths-a', project: 'paths-proj' });
+    const t1 = await call<TaskDetail>('create_task', { title: 'one', projectId: a.projectId, agentId: a.agentId });
+    const t2 = await call<TaskDetail>('create_task', { title: 'two', projectId: a.projectId, agentId: a.agentId });
+    const first = await call<{ reservations: { pattern: string }[]; warnings: unknown[] }>('reserve_paths', {
+      taskId: t1.id,
+      paths: ['./src/a/', 'docs/x.md'],
+      agentId: a.agentId,
+    });
+    expect(first.reservations.map((r) => r.pattern).sort()).toEqual(['docs/x.md', 'src/a']);
+    expect(first.warnings).toEqual([]);
+    const second = await call<{ warnings: { otherTaskId: string; otherPattern: string }[] }>('reserve_paths', {
+      taskId: t2.id,
+      paths: ['src/a/b.ts'],
+      agentId: a.agentId,
+    });
+    expect(second.warnings).toHaveLength(1);
+    expect(second.warnings[0]).toMatchObject({ otherTaskId: t1.id, otherPattern: 'src/a' });
+    expect(await call('release_paths', { taskId: t2.id, agentId: a.agentId })).toMatchObject({ released: 1 });
   });
 
   it('add_links without files / commits / prs names the three fields and gives an example', async () => {

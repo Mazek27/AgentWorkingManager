@@ -1845,4 +1845,24 @@ CREATE TABLE IF NOT EXISTS flaky_tests (
 CREATE UNIQUE INDEX IF NOT EXISTS flaky_tests_uq ON flaky_tests(project_id, file, name);
 `,
   },
+  {
+    // Advisory path reservations (reserve_paths / release_paths): the paths or glob patterns an agent intends to touch
+    // for a task. Overlap with another open task's reservation is only a warning, never an error, so there is no
+    // cross-task constraint; one row per (task, pattern). `project_id` is denormalised for the per-project listing the
+    // plugin reads; rows go with the task (ON DELETE CASCADE) and are cleared when the task is done or released.
+    // Expand-only: one new table and its indexes, an old server ignores it.
+    id: '0081_task_path_reservations',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_path_reservations (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,
+  agent_id TEXT,
+  pattern TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS task_path_reservations_task_pattern_uq ON task_path_reservations(task_id, pattern);
+CREATE INDEX IF NOT EXISTS idx_task_path_reservations_project ON task_path_reservations(project_id);
+`,
+  },
 ];
