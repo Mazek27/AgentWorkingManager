@@ -223,6 +223,7 @@ class Attempt {
       attempt: this.attempt,
       maxAttempts: opts.maxAttempts,
       previousError,
+      ...(this.ctx.recover ? { recover: true } : {}),
     });
     const system = buildSystemPrompt({
       orchestrator: loadOrchestratorBody(opts, this.deps),

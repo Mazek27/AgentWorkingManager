@@ -107,6 +107,7 @@ import { emptyCounts, emptyModelCounts, type StatusCounts } from '../util.js';
 import type { Actor } from './context.js';
 import { inProgressTimes, subtaskActualMinutes, taskActual } from './metrics.js';
 import { getModelPrices } from './model-prices.js';
+import { overlapRefsFor } from './overlap.js';
 import { humanUserColumns } from './request-user.js';
 import {
   fieldFilterMatch,
@@ -562,8 +563,13 @@ export function queryTasks(
   const criteria = criteriaCountsByTask(db, scope);
   const fieldMap = fieldValuesByTask(db, scope, opts.fields ?? 'list');
   const children = childCounts(db, scope);
+  const overlaps = overlapRefsFor(
+    db,
+    rows.map((r) => r.task),
+  );
   return rows.map(({ task, prCount, prState, prChecks, agent, liveParentId }) => ({
     ...task,
+    ...(overlaps.has(task.id) ? { overlaps: overlaps.get(task.id) } : {}),
     // The effective parent: null while the parent is in the trash.
     parentId: liveParentId ?? null,
     subtaskCounts: counts.get(task.id)?.counts ?? emptyCounts(),

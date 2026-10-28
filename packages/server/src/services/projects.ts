@@ -1,5 +1,6 @@
 import {
   type AgentCleanup,
+  type AutoResumeSettings,
   type CreateProjectInput,
   canonicalRepoUrl,
   type DodItem,
@@ -225,12 +226,14 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           | 'description'
           | 'definitionOfDone'
           | 'agentCleanup'
+          | 'autoResume'
           | 'reviewRequired'
           | 'requireCriteria'
           | 'wipLimit'
           | 'prMergeAction'
           | 'gates'
           | 'prKeyMatch'
+          | 'budgetUsd'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -273,6 +276,11 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           patch.agentCleanup = next;
         }
       }
+      if (input.autoResume !== undefined) {
+        // Merged: omitted fields keep their value.
+        const next: AutoResumeSettings = { ...cur.autoResume, ...input.autoResume };
+        if (canonicalJson(next) !== canonicalJson(cur.autoResume)) patch.autoResume = next;
+      }
       if (input.wipLimit !== undefined && input.wipLimit !== cur.wipLimit) patch.wipLimit = input.wipLimit;
       if (input.reviewRequired !== undefined && input.reviewRequired !== cur.reviewRequired) {
         patch.reviewRequired = input.reviewRequired;
@@ -281,6 +289,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         patch.requireCriteria = input.requireCriteria;
       }
       if (input.prKeyMatch !== undefined && input.prKeyMatch !== cur.prKeyMatch) patch.prKeyMatch = input.prKeyMatch;
+      if (input.budgetUsd !== undefined && input.budgetUsd !== (cur.budgetUsd ?? null))
+        patch.budgetUsd = input.budgetUsd;
       if (input.prMergeAction !== undefined && input.prMergeAction !== cur.prMergeAction) {
         // `in_review` needs the review gate (after this update); `done` under the gate is applied as in_review.
         if (input.prMergeAction === 'in_review' && !(patch.reviewRequired ?? cur.reviewRequired)) {

@@ -1,4 +1,4 @@
-import { canonicalTimeZone, DEFAULT_PROJECT_GATES } from '@awm/shared';
+import { canonicalTimeZone, DEFAULT_AUTO_RESUME, DEFAULT_PROJECT_GATES } from '@awm/shared';
 import type BetterSqlite3 from 'better-sqlite3';
 import { healTaskKeys } from './task-keys.js';
 
@@ -1793,6 +1793,76 @@ CREATE INDEX IF NOT EXISTS idx_device_codes_expires ON device_codes(expires_at);
     id: '0077_question_cancel_reason',
     sql: `
 ALTER TABLE questions ADD COLUMN cancel_reason TEXT;
+`,
+  },
+  {
+    // Orphan auto-resume settings (JSON AutoResumeSettings). Additive (expand-safe): an old server ignores the column
+    // and the DDL default covers its inserts.
+    id: '0078_project_auto_resume',
+    sql: `
+ALTER TABLE projects ADD COLUMN auto_resume TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_AUTO_RESUME)}';
+`,
+  },
+  {
+    // Budget warnings (CONTRACT "Budgets"): a default budget per task on the project and an override on the task, in
+    // USD. Nullable columns (null = no budget): expand-only, the old server ignores them.
+    id: '0079_budget_usd',
+    sql: `
+ALTER TABLE projects ADD COLUMN budget_usd REAL;
+ALTER TABLE tasks ADD COLUMN budget_usd REAL;
+`,
+  },
+  {
+    // Test/lint/typecheck results per task (task_checks) and per-project flaky test counters (flaky_tests).
+    // failures / retried_pass / task_ids are JSON text. Additive (expand-safe): two new tables, no rebuilds.
+    id: '0080_task_checks',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_checks (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  subtask_id TEXT,
+  agent_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('test', 'lint', 'typecheck', 'check')),
+  status TEXT NOT NULL CHECK (status IN ('passed', 'failed')),
+  command TEXT NOT NULL,
+  duration_ms INTEGER,
+  total INTEGER,
+  failures TEXT NOT NULL DEFAULT '[]',
+  retried_pass TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_task_checks_task ON task_checks(task_id, created_at);
+CREATE TABLE IF NOT EXISTS flaky_tests (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  file TEXT NOT NULL,
+  name TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  first_seen TEXT NOT NULL,
+  last_seen TEXT NOT NULL,
+  task_ids TEXT NOT NULL DEFAULT '[]'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS flaky_tests_uq ON flaky_tests(project_id, file, name);
+`,
+  },
+  {
+    // Advisory path reservations (reserve_paths / release_paths): the paths or glob patterns an agent intends to touch
+    // for a task. Overlap with another open task's reservation is only a warning, never an error, so there is no
+    // cross-task constraint; one row per (task, pattern). `project_id` is denormalised for the per-project listing the
+    // plugin reads; rows go with the task (ON DELETE CASCADE) and are cleared when the task is done or released.
+    // Expand-only: one new table and its indexes, an old server ignores it.
+    id: '0081_task_path_reservations',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_path_reservations (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,
+  agent_id TEXT,
+  pattern TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS task_path_reservations_task_pattern_uq ON task_path_reservations(task_id, pattern);
+CREATE INDEX IF NOT EXISTS idx_task_path_reservations_project ON task_path_reservations(project_id);
 `,
   },
   {

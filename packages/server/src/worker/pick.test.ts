@@ -78,6 +78,14 @@ describe('claimNext', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('Task is held by x'));
   });
 
+  it('flags recover for an orphaned pick only', async () => {
+    const claim = vi.fn(async (_a: string, id: string) => ({ id, title: id }) as ClaimTaskResult);
+    const orphan = task({ id: 'o', assignedAgentId: 'stale', orphaned: true });
+    expect((await claimNext({ claim }, 'me', [orphan]))?.recover).toBe(true);
+    expect((await claimNext({ claim }, 'me', [task({ id: 'u' })]))?.recover).toBe(false);
+    expect((await claimNext({ claim }, 'me', [task({ id: 'm', assignedAgentId: 'me' })]))?.recover).toBe(false);
+  });
+
   it('returns null when nothing could be claimed', async () => {
     const claim = vi.fn(async () => {
       throw conflict('Agent worker-h-1 is paused');

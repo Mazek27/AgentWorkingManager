@@ -241,6 +241,14 @@ describe('TaskChips', () => {
     expect(render(task({ milestoneId: 'm9' }))).toBe('');
   });
 
+  it('shows an Overlap chip for an open task with overlaps, not for a done one', () => {
+    const overlaps = [{ otherTaskId: 't2', otherKey: 'AWM-2', otherStatus: 'in_progress' as const }];
+    const html = render(task({ status: 'in_progress', overlaps }));
+    expect(html).toContain('Overlap: AWM-2');
+    expect(html).not.toContain('<a');
+    expect(render(task({ status: 'done', overlaps }))).not.toContain('Overlap');
+  });
+
   it('flags a done task with open subtasks', () => {
     expect(
       render(task({ status: 'done', subtaskCounts: { total: 3, todo: 1, in_progress: 0, blocked: 0, done: 2 } })),

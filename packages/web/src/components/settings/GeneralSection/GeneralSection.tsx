@@ -6,6 +6,7 @@ import { useUpdateProject } from '@/api/queries';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
+import { ProjectBudgetForm } from '@/components/settings/ProjectBudgetForm';
 import { ProjectKeyForm } from '@/components/settings/ProjectKeyForm';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -176,6 +177,7 @@ export function GeneralSection({ project }: { project: Project }) {
           )}
         </div>
       </form>
+      <ProjectBudgetForm key={`budget-${project.id}:${project.budgetUsd ?? ''}`} project={project} />
       <ProjectKeyForm key={`${project.id}:${project.key ?? ''}`} project={project} embedded />
     </SectionCard>
   );
