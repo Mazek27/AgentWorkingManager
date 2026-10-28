@@ -33,6 +33,8 @@ const MilestonesPage = lazy(() =>
 const SprintsPage = lazy(() => import('@/pages/project/SprintsPage').then((m) => ({ default: m.SprintsPage })));
 const TimelinePage = lazy(() => import('@/pages/project/TimelinePage').then((m) => ({ default: m.TimelinePage })));
 const MetricsPage = lazy(() => import('@/pages/project/MetricsPage').then((m) => ({ default: m.MetricsPage })));
+const TipsPage = lazy(() => import('@/pages/project/TipsPage').then((m) => ({ default: m.TipsPage })));
+const GlobalTipsPage = lazy(() => import('@/pages/GlobalTipsPage').then((m) => ({ default: m.GlobalTipsPage })));
 const NotesPage = lazy(() => import('@/pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
 const SettingsPage = lazy(() => import('@/pages/project/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
@@ -109,6 +111,7 @@ export default function App() {
                 <Route element={<AppShell />}>
                   <Route path="/" element={page(<ProjectsPage />)} />
                   <Route path="/overview" element={page(<OverviewPage />)} />
+                  <Route path="/tips" element={page(<GlobalTipsPage />)} />
                   <Route path="/inbox" element={page(<InboxPage />)} />
                   <Route path="/agents" element={page(<AgentsPage />)} />
                   <Route path="/users" element={page(<UsersPage />)} />
@@ -124,6 +127,7 @@ export default function App() {
                     <Route path="timeline" element={page(<TimelinePage />)} />
                     <Route path="metrics" element={page(<MetricsPage />)} />
                     <Route path="notes" element={page(<NotesPage />)} />
+                    <Route path="tips" element={page(<TipsPage />)} />
                     <Route path="settings" element={page(<SettingsPage />)} />
                   </Route>
                   <Route path="/projects/:projectId/webhooks" element={<WebhooksRedirect />} />

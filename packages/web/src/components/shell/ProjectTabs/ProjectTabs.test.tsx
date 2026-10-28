@@ -17,11 +17,11 @@ describe('ProjectTabs', () => {
       </MemoryRouter>,
     );
 
-  it('is a tablist of nine links; only the active tab is aria-selected', () => {
+  it('is a tablist of ten links; only the active tab is aria-selected', () => {
     const html = render('list');
     expect(html).toContain('role="tablist"');
     const tabs = [...html.matchAll(/<a [^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
-    expect(tabs).toHaveLength(9);
+    expect(tabs).toHaveLength(10);
     expect(tabs.filter((t) => t.includes('aria-selected="true"'))).toHaveLength(1);
     expect(linkOf(html, '/projects/p1/list')).toContain('aria-selected="true"');
     expect(linkOf(html, '/projects/p1/list')).toContain('font-semibold');
@@ -56,6 +56,7 @@ describe('ProjectTabs', () => {
       'Timeline',
       'Metrics',
       'Notes',
+      'Features tips',
       'Settings',
     ]);
     expect(linkOf(html, '/projects/p1/milestones')).toContain('aria-selected="true"');

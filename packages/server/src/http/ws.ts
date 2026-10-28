@@ -1,6 +1,7 @@
 import {
   AWM_WS_PROTOCOL,
   AWM_WS_VERSION,
+  BOARD_EVENT_PROJECT_ID,
   type ServerEvent,
   WS_ACCESS_TTL_MS,
   WS_CLOSE_PROTOCOL_ERROR,
@@ -430,6 +431,8 @@ export function passesClient(
   if (event.type === 'notification.changed') return event.userId !== undefined && user?.id === event.userId;
   // Board-wide (CONTRACT "Devices and forward-auth"): only sockets whose user may manage users, whatever the filter.
   if (event.type === 'device.changed') return user === null || user.role === 'admin';
+  // The all-projects tips report spans every project: only sockets that see them all, whatever the project filter.
+  if (event.type === 'tips.changed' && event.projectId === BOARD_EVENT_PROJECT_ID) return visible === '*';
   return passes(filter, event, visible);
 }
 

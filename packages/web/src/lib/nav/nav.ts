@@ -15,6 +15,7 @@ export type ProjectTab =
   | 'timeline'
   | 'metrics'
   | 'notes'
+  | 'tips'
   | 'settings';
 
 /** The project tab bar, in display order; `segment` is the path segment after `/projects/:id` ('' = index). */
@@ -27,6 +28,7 @@ export const PROJECT_TABS: ReadonlyArray<{ id: ProjectTab; label: string; segmen
   { id: 'timeline', label: 'Timeline', segment: 'timeline' },
   { id: 'metrics', label: 'Metrics', segment: 'metrics' },
   { id: 'notes', label: 'Notes', segment: 'notes' },
+  { id: 'tips', label: 'Features tips', segment: 'tips' },
   { id: 'settings', label: 'Settings', segment: 'settings' },
 ];
 
@@ -84,7 +86,7 @@ export function activeProjectTab(pathname: string): ProjectTab | null {
 /** The global sidebar items; `/` matches exactly, the others by prefix (`/inbox?question=x` stays active). */
 export function isNavActive(
   pathname: string,
-  to: '/' | '/inbox' | '/overview' | '/agents' | '/users' | '/devices',
+  to: '/' | '/inbox' | '/overview' | '/tips' | '/agents' | '/users' | '/devices',
 ): boolean {
   if (to === '/') return pathname === '/';
   return pathname === to || pathname.startsWith(`${to}/`);
