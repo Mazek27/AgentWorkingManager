@@ -233,6 +233,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           | 'prMergeAction'
           | 'gates'
           | 'prKeyMatch'
+          | 'budgetUsd'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -288,6 +289,8 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         patch.requireCriteria = input.requireCriteria;
       }
       if (input.prKeyMatch !== undefined && input.prKeyMatch !== cur.prKeyMatch) patch.prKeyMatch = input.prKeyMatch;
+      if (input.budgetUsd !== undefined && input.budgetUsd !== (cur.budgetUsd ?? null))
+        patch.budgetUsd = input.budgetUsd;
       if (input.prMergeAction !== undefined && input.prMergeAction !== cur.prMergeAction) {
         // `in_review` needs the review gate (after this update); `done` under the gate is applied as in_review.
         if (input.prMergeAction === 'in_review' && !(patch.reviewRequired ?? cur.reviewRequired)) {

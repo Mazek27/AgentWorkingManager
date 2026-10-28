@@ -4,6 +4,7 @@ import { NotificationReasonSchema, NotifyKindSchema } from './notify.js';
 
 export * from './cron.js';
 export * from './notify.js';
+export * from './pathPatterns.js';
 export * from './repoUrl.js';
 
 // ---------------------------------------------------------------------------
@@ -16,7 +17,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 47 as const;
+export const AWM_PROTOCOL_VERSION = 49 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -1098,6 +1099,24 @@ export function deriveProjectKey(name: string, taken: Iterable<string>): string 
   return key;
 }
 
+/** A budget in USD: positive and finite (null clears it where nullable). */
+export const BudgetUsd = z.number().positive().finite();
+
+/** Budget warning thresholds in percent of the effective budget, ascending (CONTRACT "Budgets"); each fires once per task. */
+export const BUDGET_WARN_THRESHOLDS = [80, 100] as const;
+
+/**
+ * A task's budget status (CONTRACT "Budgets"): `limit` = the effective budget in USD (the task's `budgetUsd`, else the
+ * project's), `spent` = USD cost of the measured subtask effort (TaskDetail `effort.costUsd`, 4 decimals; 0 when
+ * nothing is priced), `pct` = spent / limit in whole percent, rounded down. Absent when no budget applies.
+ */
+export const TaskBudgetSchema = z.object({
+  limit: BudgetUsd,
+  spent: z.number().nonnegative(),
+  pct: z.number().int().nonnegative(),
+});
+export type TaskBudget = z.infer<typeof TaskBudgetSchema>;
+
 export const ProjectSchema = z.object({
   id: Id,
   /** Project key (`AWM`), unique board-wide; absent/null from a server without task keys. */
@@ -1150,6 +1169,8 @@ export const ProjectSchema = z.object({
    * holds a task key (`AWM-12`). Edited over REST / UI only; defaults to true (absent from an older server).
    */
   prKeyMatch: z.boolean().default(true),
+  /** Default budget per task in USD (CONTRACT "Budgets"); a task's own `budgetUsd` overrides it. Null = no budget. */
+  budgetUsd: BudgetUsd.nullish(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -1549,6 +1570,8 @@ export const TaskSchema = z.object({
   parentId: Id.nullable(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
   dueDate: DueDate.nullable(),
+  /** Budget in USD overriding the project's default (CONTRACT "Budgets"), else null. MCP results omit it while null. */
+  budgetUsd: BudgetUsd.nullish(),
   /**
    * The sprint this task is planned into (CONTRACT "Sprints"), else null = backlog. Cleared when the sprint is
    * deleted. MCP results omit it while null.
@@ -2258,6 +2281,13 @@ export const ACTIVITY_TYPES = [
   /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
   'task.review_recorded',
   'pr.linked',
+  /** `task.check_reported` {checkId, kind, status, failures: count, retriedPass: count, subtaskId?}: a test / lint / typecheck run was reported. */
+  'task.check_reported',
+  /**
+   * `task.budget_warned {pct, spentUsd, budgetUsd, threshold}` (CONTRACT "Budgets"): the task's measured effort cost
+   * reached `threshold`% (BUDGET_WARN_THRESHOLDS) of its effective budget; at most one row per task and threshold.
+   */
+  'task.budget_warned',
   /**
    * Orphan auto-resume (server job `orphan-resume`, no agent, no user): `task.auto_resumed {attempt, maxAttempts,
    * labelId, labelAdded, staleAgentId}` = the orphaned task was handed to the project's workers (marker label);
@@ -2270,6 +2300,14 @@ export const ACTIVITY_TYPES = [
    * `taskId` = its own task) when files newly overlap with another open task; once per (task pair, file).
    */
   'task.overlap_warned',
+  /**
+   * Advisory path reservations (reserve_paths / release_paths). `task.paths_reserved` {patterns};
+   * `task.paths_released` {patterns, reason?}; `task.path_conflict` {pattern, otherTaskId, otherTaskKey, otherPattern}
+   * (a warning on both tasks, never an error).
+   */
+  'task.paths_reserved',
+  'task.paths_released',
+  'task.path_conflict',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -3531,6 +3569,68 @@ export const REGISTER_HANDOFF_LIMIT = 3;
 /** `claim_task` dependencyHandoffs size (handoffs of the claimed task's blockedBy tasks). */
 export const CLAIM_DEPENDENCY_HANDOFF_LIMIT = 5;
 
+/** Per-task retro written with the handoff: friction points met while working, plus free notes. */
+export const RetroSchema = z.object({
+  friction: z.array(z.string().trim().min(1).max(500)).max(20).default([]),
+  notes: z.string().trim().max(5000).optional(),
+});
+export type Retro = z.infer<typeof RetroSchema>;
+
+// Reported checks (test / lint / typecheck results) and flaky tests
+export const CheckKindSchema = z.enum(['test', 'lint', 'typecheck', 'check']);
+export type CheckKind = z.infer<typeof CheckKindSchema>;
+export const CheckStatusSchema = z.enum(['passed', 'failed']);
+export type CheckStatus = z.infer<typeof CheckStatusSchema>;
+export const CheckFailureSchema = z.object({
+  file: z.string().max(500).optional(),
+  name: z.string().max(500),
+  message: z.string().max(2000).optional(),
+});
+export type CheckFailure = z.infer<typeof CheckFailureSchema>;
+export const RetriedPassSchema = z.object({ file: z.string().max(500), name: z.string().max(500) });
+export type RetriedPass = z.infer<typeof RetriedPassSchema>;
+/** Body of `POST /api/tasks/:id/checks` and the MCP `report_check` args (minus taskId / agentId). */
+export const ReportCheckInputSchema = z.object({
+  subtaskId: Id.optional(),
+  kind: CheckKindSchema,
+  status: CheckStatusSchema,
+  command: z.string().min(1).max(1000),
+  durationMs: z.number().int().min(0).optional(),
+  total: z.number().int().min(0).optional(),
+  failures: z.array(CheckFailureSchema).max(200).default([]),
+  retriedPass: z.array(RetriedPassSchema).max(200).default([]),
+});
+export type ReportCheckInput = z.infer<typeof ReportCheckInputSchema>;
+export const TaskCheckSchema = z.object({
+  id: Id,
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  agentId: Id.nullable(),
+  kind: CheckKindSchema,
+  status: CheckStatusSchema,
+  command: z.string(),
+  durationMs: z.number().int().nullable(),
+  total: z.number().int().nullable(),
+  failures: z.array(CheckFailureSchema),
+  retriedPass: z.array(RetriedPassSchema),
+  createdAt: Timestamp,
+});
+export type TaskCheck = z.infer<typeof TaskCheckSchema>;
+export const FlakyTestSchema = z.object({
+  id: Id,
+  projectId: Id,
+  file: z.string(),
+  name: z.string(),
+  count: z.number().int(),
+  firstSeen: Timestamp,
+  lastSeen: Timestamp,
+  taskIds: z.array(Id),
+});
+export type FlakyTest = z.infer<typeof FlakyTestSchema>;
+/** Query of `GET /api/projects/:id/flaky-tests`: page size (default 50, max 200). */
+export const ListFlakyTestsQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional() });
+export type ListFlakyTestsQuery = z.infer<typeof ListFlakyTestsQuery>;
+
 /** Handoff written by an agent (update_task / PATCH `summary`). */
 export const SummaryInput = z.object({
   /** What was done (1-3 sentences). */
@@ -3539,6 +3639,8 @@ export const SummaryInput = z.object({
   files: z.array(z.string().trim().min(1).max(SUMMARY_FILE_MAX)).max(SUMMARY_MAX_FILES).default([]),
   /** Follow-ups / known issues; '' = none. */
   remaining: z.string().trim().max(SUMMARY_TEXT_MAX).default(''),
+  /** Optional per-task retro (friction points, notes). */
+  retro: RetroSchema.optional(),
 });
 export type SummaryInput = z.infer<typeof SummaryInput>;
 
@@ -3561,6 +3663,7 @@ export const TaskSummarySchema = z.object({
   changed: z.string(),
   files: z.array(z.string()),
   remaining: z.string(),
+  retro: RetroSchema.optional(),
   /** Author agent; null = the human (UI). */
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
@@ -3645,6 +3748,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   subtasks: z.array(SubtaskSchema),
   /** Acceptance criteria (CONTRACT "Acceptance criteria"), in position order; only on the detail. */
   criteria: z.array(CriterionSchema),
+  /** Reported test / lint / typecheck runs, newest first (at most 20); only on the detail. Absent from an older server. */
+  checks: z.array(TaskCheckSchema).optional(),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
   blockedByTasks: z.array(TaskRefSchema),
@@ -3674,6 +3779,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
   effort: EffortTotalsSchema.nullable(),
+  /** Budget status (CONTRACT "Budgets"); absent when neither the task nor its project has a budget. */
+  budget: TaskBudgetSchema.optional(),
   /** Where `actualMinutes` comes from; null when it is null. */
   actualSource: ActualSourceSchema.nullable(),
   /**
@@ -3811,6 +3918,8 @@ export const UpdateProjectInput = z.object({
   prMergeAction: PrMergeActionSchema.optional(),
   /** Turns PR linking by task key on / off (CONTRACT "Links"). */
   prKeyMatch: z.boolean().optional(),
+  /** Default budget per task in USD (CONTRACT "Budgets"); null clears it. */
+  budgetUsd: BudgetUsd.nullable().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -4793,6 +4902,8 @@ export const CreateTaskInput = z.object({
   parentId: Id.optional(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"). */
   dueDate: DueDate.optional(),
+  /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default. */
+  budgetUsd: BudgetUsd.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -4904,6 +5015,8 @@ export const UpdateTaskInput = z.object({
   parentId: Id.nullable().optional(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"); null clears it. */
   dueDate: DueDate.nullable().optional(),
+  /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default; null clears it. */
+  budgetUsd: BudgetUsd.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -5667,6 +5780,8 @@ export const ProjectMetricsSchema = z.object({
             taskKey: z.string().nullable(),
             title: z.string(),
             costUsd: z.number().nonnegative(),
+            /** Effective budget (the task's own, else the project default); null / absent = none. */
+            budgetUsd: z.number().positive().nullable().optional(),
           }),
         ),
         /** The effective table (defaults + env), sorted by model key. */
@@ -6645,6 +6760,57 @@ export const ReleaseReservationInputSchema = z.object({ reservationId: Id });
 export type ReleaseReservationInput = z.infer<typeof ReleaseReservationInputSchema>;
 export const ReleaseReservationResultSchema = z.object({ reservation: NumberReservationSchema });
 export type ReleaseReservationResult = z.infer<typeof ReleaseReservationResultSchema>;
+
+// ---------------------------------------------------------------------------
+// Advisory path reservations (reserve_paths / release_paths)
+// ---------------------------------------------------------------------------
+
+/** Max patterns per reserve_paths / release_paths call and max length of one pattern. */
+export const RESERVE_PATHS_MAX = 50;
+export const PATH_PATTERN_MAX = 500;
+
+/** A repo-relative path or glob (`*`, `**`, `?`; see pathPatterns.ts), trimmed. */
+export const PathPatternSchema = z.string().trim().min(1).max(PATH_PATTERN_MAX);
+
+/** A path or glob a task's agent intends to touch; cleared when the task is done or released. */
+export const PathReservationSchema = z.object({
+  id: Id,
+  taskId: Id,
+  taskKey: z.string().nullable().optional(),
+  projectId: Id,
+  agentId: Id.nullable(),
+  pattern: z.string(),
+  createdAt: Timestamp,
+});
+export type PathReservation = z.infer<typeof PathReservationSchema>;
+
+export const ReservePathsInputSchema = z.object({
+  paths: z.array(PathPatternSchema).min(1).max(RESERVE_PATHS_MAX),
+});
+export type ReservePathsInput = z.infer<typeof ReservePathsInputSchema>;
+
+/** `paths` omitted = release every reservation of the task. */
+export const ReleasePathsInputSchema = z.object({
+  paths: z.array(PathPatternSchema).max(RESERVE_PATHS_MAX).optional(),
+});
+export type ReleasePathsInput = z.infer<typeof ReleasePathsInputSchema>;
+
+/** A reserved pattern overlaps another open task's reservation: a warning only, never an error. */
+export const PathConflictWarningSchema = z.object({
+  pattern: z.string(),
+  otherTaskId: Id,
+  otherTaskKey: z.string().nullable(),
+  otherPattern: z.string(),
+  message: z.string(),
+});
+export type PathConflictWarning = z.infer<typeof PathConflictWarningSchema>;
+
+export const ReservePathsResultSchema = z.object({
+  /** Every reservation the task holds after the call. */
+  reservations: z.array(PathReservationSchema),
+  warnings: z.array(PathConflictWarningSchema),
+});
+export type ReservePathsResult = z.infer<typeof ReservePathsResultSchema>;
 
 const COUNTER_SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
 const COUNTER_INT_RE = /^\d+$/;

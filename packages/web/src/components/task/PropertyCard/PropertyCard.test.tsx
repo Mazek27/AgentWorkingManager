@@ -106,6 +106,20 @@ describe('PropertyCard', () => {
     expect(assigned).not.toContain('Unassigned');
   });
 
+  it('shows the Budget row with the bar when a budget applies and an editable override with onBudgetChange', () => {
+    expect(card(task())).not.toContain('for="task-budget"');
+    const none = card(task(), { onBudgetChange: noop });
+    expect(none).toContain('for="task-budget"');
+    expect(editButton(none, 'budget')).toContain('id="task-budget"');
+    const inherited = card(task({ budget: { limit: 5, spent: 4.1, pct: 82 } }));
+    expect(inherited).toContain('project default');
+    expect(inherited).toContain('$4.10 of $5.00 (82%)');
+    expect(editButton(inherited, 'budget')).toContain('disabled=""');
+    const own = card(task({ budgetUsd: 5, budget: { limit: 5, spent: 5.5, pct: 110 } }), { onBudgetChange: noop });
+    expect(own).toContain('>$5.00<');
+    expect(own).toContain('data-tone="over"');
+  });
+
   it('rests Status as its badge in an Edit status button (label points at it; disabled while pending)', () => {
     const html = card(task());
     expect(html).toContain('for="task-status"');

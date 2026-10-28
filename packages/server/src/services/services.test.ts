@@ -2701,6 +2701,29 @@ describe('tasks.summary', () => {
     expect(events.filter((e) => e.type !== 'agent.changed')).toEqual([]);
   });
 
+  it('retro round-trips: trimmed, omitted when empty, a changed retro is a new handoff', () => {
+    const { task, actor } = setup();
+    const put = (retro: unknown) =>
+      svc.tasks.update(task.id, UpdateTaskInput.parse({ summary: { changed: 'x', files: ['a'], retro } }), actor);
+    const first = put({ friction: ['  flaky test '], notes: ' slow ' });
+    expect(first.summary?.retro).toEqual({ friction: ['flaky test'], notes: 'slow' });
+    expect(svc.tasks.get(task.id)!.summary?.retro).toEqual({ friction: ['flaky test'], notes: 'slow' });
+    expect(svc.activity.listForTask(task.id, 50).find((a) => a.type === 'task.handoff')?.payload).toMatchObject({
+      retro: { friction: ['flaky test'], notes: 'slow' },
+    });
+    // same retro: no-op
+    const n = svc.activity.listForTask(task.id, 50).length;
+    put({ friction: ['flaky test'], notes: 'slow' });
+    expect(svc.activity.listForTask(task.id, 50)).toHaveLength(n);
+    // changed retro: new handoff
+    put({ friction: ['flaky test', 'unclear brief'] });
+    expect(svc.tasks.get(task.id)!.summary?.retro).toEqual({ friction: ['flaky test', 'unclear brief'] });
+    expect(svc.activity.listForTask(task.id, 50).length).toBeGreaterThan(n);
+    // empty retro: omitted (and differs from the stored one, so it is a new handoff)
+    put({ friction: [], notes: '  ' });
+    expect(svc.tasks.get(task.id)!.summary).not.toHaveProperty('retro');
+  });
+
   it('summary null clears it and records task.updated {changed: [summary]}', () => {
     const { task, actor } = setup();
     svc.tasks.update(task.id, { summary: handoff('x') }, actor);
