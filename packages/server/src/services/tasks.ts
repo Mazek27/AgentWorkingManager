@@ -424,6 +424,7 @@ type TaskPatch = Partial<
     | 'estimate'
     | 'parentId'
     | 'dueDate'
+    | 'budgetUsd'
   >
 >;
 const PATCHABLE = [
@@ -438,6 +439,7 @@ const PATCHABLE = [
   'estimate',
   'parentId',
   'dueDate',
+  'budgetUsd',
 ] as const;
 
 /** ConflictError message for planning a task into a completed sprint (CONTRACT "Sprints": completed = read-only). */
@@ -1569,6 +1571,7 @@ export function createTasksService(
         number,
         parentId: input.parentId ?? null,
         dueDate: input.dueDate ?? null,
+        budgetUsd: input.budgetUsd ?? null,
         ...(extras ? importedTaskColumns(extras, status, root, author!, ts) : {}),
       })
       .returning()

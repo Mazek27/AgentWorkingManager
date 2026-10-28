@@ -1057,6 +1057,9 @@ export function deriveProjectKey(name: string, taken: Iterable<string>): string 
   return key;
 }
 
+/** A budget in USD: positive and finite (null clears it where nullable). */
+export const BudgetUsd = z.number().positive().finite();
+
 export const ProjectSchema = z.object({
   id: Id,
   /** Project key (`AWM`), unique board-wide; absent/null from a server without task keys. */
@@ -1107,6 +1110,8 @@ export const ProjectSchema = z.object({
    * holds a task key (`AWM-12`). Edited over REST / UI only; defaults to true (absent from an older server).
    */
   prKeyMatch: z.boolean().default(true),
+  /** Default budget per task in USD (CONTRACT "Budgets"); a task's own `budgetUsd` overrides it. Null = no budget. */
+  budgetUsd: BudgetUsd.nullish(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -1506,6 +1511,8 @@ export const TaskSchema = z.object({
   parentId: Id.nullable(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
   dueDate: DueDate.nullable(),
+  /** Budget in USD overriding the project's default (CONTRACT "Budgets"), else null. MCP results omit it while null. */
+  budgetUsd: BudgetUsd.nullish(),
   /**
    * The sprint this task is planned into (CONTRACT "Sprints"), else null = backlog. Cleared when the sprint is
    * deleted. MCP results omit it while null.
@@ -3752,6 +3759,8 @@ export const UpdateProjectInput = z.object({
   prMergeAction: PrMergeActionSchema.optional(),
   /** Turns PR linking by task key on / off (CONTRACT "Links"). */
   prKeyMatch: z.boolean().optional(),
+  /** Default budget per task in USD (CONTRACT "Budgets"); null clears it. */
+  budgetUsd: BudgetUsd.nullable().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -4707,6 +4716,8 @@ export const CreateTaskInput = z.object({
   parentId: Id.optional(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"). */
   dueDate: DueDate.optional(),
+  /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default. */
+  budgetUsd: BudgetUsd.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -4818,6 +4829,8 @@ export const UpdateTaskInput = z.object({
   parentId: Id.nullable().optional(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"); null clears it. */
   dueDate: DueDate.nullable().optional(),
+  /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default; null clears it. */
+  budgetUsd: BudgetUsd.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 

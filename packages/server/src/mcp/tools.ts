@@ -851,6 +851,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         criteria: CreateTaskInput.shape.criteria.describe(CRITERIA_TEXT),
         parentId: CreateTaskInput.shape.parentId.describe('Parent (epic) task id or key.'),
         dueDate: CreateTaskInput.shape.dueDate,
+        budgetUsd: CreateTaskInput.shape.budgetUsd,
         fields: CreateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
@@ -974,6 +975,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         estimate: UpdateTaskMcpInput.shape.estimate.describe(ESTIMATE_TEXT),
         parentId: UpdateTaskMcpInput.shape.parentId.describe('Parent (epic) task id or key; null = top-level.'),
         dueDate: UpdateTaskMcpInput.shape.dueDate,
+        budgetUsd: UpdateTaskMcpInput.shape.budgetUsd,
         fields: UpdateTaskMcpInput.shape.fields.describe(FIELDS_TEXT),
         assignedAgentId: z
           .string()
