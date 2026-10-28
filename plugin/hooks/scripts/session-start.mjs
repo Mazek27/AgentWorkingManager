@@ -158,6 +158,24 @@ function taskLine(t, myAgentId) {
   return `- [${t.status}]${prio} ${t.title}${counts} #${t.id}${held}${orphan}${waiting}${input}`;
 }
 
+/**
+ * `AWM: N worktree(s) with uncommitted work (path: k files, ...): run /awm:awm-resume --recover` for worktrees of the
+ * repository that hold >= DIRTY_THRESHOLD changed files (or any, when no in_progress task names their branch); ''
+ * when there are none. Cheap (a few git calls with short timeouts) and fail-open.
+ */
+async function dirtyWorktreesLine(cwd, tasks) {
+  try {
+    const { dirtyWorktrees, inspectWorktrees } = await import('../../scripts/lib/resume.mjs');
+    const dirty = dirtyWorktrees(inspectWorktrees(cwd, { max: 6, timeoutMs: 2000 }), tasks);
+    if (dirty.length === 0) return '';
+    const shown = dirty.slice(0, 3).map((w) => `${w.path}: ${w.dirty} files`);
+    const more = dirty.length > 3 ? `, +${dirty.length - 3} more` : '';
+    return `AWM: ${dirty.length} worktree(s) with uncommitted work (${shown.join(', ')}${more}): run /awm:awm-resume --recover`;
+  } catch {
+    return '';
+  }
+}
+
 await main(async (input) => {
   pruneLocks();
   pruneSubagentFiles();
@@ -281,6 +299,8 @@ await main(async (input) => {
       for (const t of open.slice(0, MAX_TASKS)) lines.push(taskLine(t, agentId));
       if (open.length > MAX_TASKS) lines.push(`- … and ${open.length - MAX_TASKS} more (list_tasks)`);
     }
+    const dirty = await dirtyWorktreesLine(cwd, tasks);
+    if (dirty) lines.push(dirty);
     const inReview = inReviewLine(tasks);
     if (inReview) lines.push(inReview);
     const followUps = followUpLines(handoffs);
