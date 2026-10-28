@@ -61,6 +61,7 @@ import {
   ReleaseReservationInputSchema,
   ReleaseTaskInput,
   RenewLeaseInputSchema,
+  ReportCheckInputSchema,
   ReserveNumberInputSchema,
   RestoreTaskInput,
   ReviewFindingKindSchema,
@@ -1379,6 +1380,25 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => noteAck(tasks.addNoteEntry(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+  );
+
+  register(
+    'report_check',
+    {
+      title: 'Report check',
+      description:
+        'Records a test/lint/typecheck/check run on a task; retried passes go to the flaky-test registry. plugin/scripts/awm-test.mjs calls it for you.',
+      inputSchema: {
+        taskId: Id,
+        ...ReportCheckInputSchema.shape,
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const { check, flaky } = services.checks.report(taskId, ReportCheckInputSchema.parse(rest), actorOf(agentId));
+        return { ok: true, check, flaky };
+      }),
   );
 
   register(

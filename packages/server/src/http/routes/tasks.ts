@@ -17,6 +17,7 @@ import {
   MoveTaskInput,
   RecordGateCheckInput,
   ReleaseTaskBody,
+  ReportCheckInputSchema,
   ReturnTaskInput,
   ReviewRecordInput,
   SyncSubtasksInput,
@@ -180,6 +181,18 @@ export function taskRoutes(s: Services) {
     const input = await parseBody(c, ReviewRecordInput);
     return c.json(s.gates.recordReview(c.req.param('id'), input, actorFrom(c, s)));
   });
+
+  /**
+   * Records a test / lint / typecheck run (AWM-582): 201 `{check: TaskCheck, flaky: FlakyTest[]}`; `x-awm-agent-id`
+   * credits the agent. 404 unknown / deleted task or a `subtaskId` that is not a live subtask of it, 400 invalid body.
+   */
+  app.post('/:id/checks', async (c) => {
+    const input = await parseBody(c, ReportCheckInputSchema);
+    return c.json(s.checks.report(taskId(c), input, actorFrom(c, s)), 201);
+  });
+
+  /** The task's reported checks, newest first; 404 unknown / deleted task. */
+  app.get('/:id/checks', (c) => c.json(s.checks.list(taskId(c))));
 
   /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */
   app.get('/:id/note-versions', (c) => {

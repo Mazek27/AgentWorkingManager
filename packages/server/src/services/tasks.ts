@@ -82,6 +82,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import { autoConfirmableDodIds, checksOf, TASK_DETAIL_CHECKS_LIMIT } from './checks.js';
 import type { CommentsService } from './comments.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import type { CountersService } from './counters.js';
@@ -881,6 +882,7 @@ export function createTasksService(
       commitMeta: commitMetaOf(db, task.projectId, [...new Set([...links.commits, ...subs.flatMap((x) => x.commits)])]),
       subtasks: subs,
       criteria: criteriaOf(db, id),
+      checks: checksOf(db, id, TASK_DETAIL_CHECKS_LIMIT),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       relations: relationRefs(db, id),
@@ -1155,6 +1157,7 @@ export function createTasksService(
     }
     // Definition of done (`done`, and `in_review` with the review gate): undefined = leave dod_check as is.
     let dodValue: DodCheck | null | undefined;
+    let dodAutoConfirmed: string[] = [];
     const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
     if (confirmed !== undefined && !isDodStatus(input.status ?? cur.status)) {
       throw new ConflictError(
@@ -1165,6 +1168,21 @@ export function createTasksService(
       // Approving a task in review without dodConfirmed keeps the confirmations recorded with in_review.
       const dod = isDodStatus(input.status!) ? project.definitionOfDone : [];
       dodValue = dodOnStatusChange(cur, input.status!, dod, confirmed, now());
+      // Reported checks confirm the "typecheck + tests green" item on their own when both newest runs passed.
+      if (dodValue && isDodStatus(input.status!)) {
+        const auto = autoConfirmableDodIds(
+          db,
+          id,
+          dodValue.items.filter((i) => !i.confirmed),
+        );
+        if (auto.length > 0) {
+          dodValue = {
+            ...dodValue,
+            items: dodValue.items.map((i) => (auto.includes(i.id) ? { ...i, confirmed: true } : i)),
+          };
+          dodAutoConfirmed = auto;
+        }
+      }
     } else if (confirmed !== undefined) {
       // Already done / in review: replace the confirmed set (validated against the snapshot), or take the snapshot now.
       const stored = cur.dodCheck;
@@ -1292,7 +1310,13 @@ export function createTasksService(
       deps.activity.record({
         ...base,
         type: 'task.status_changed',
-        payload: { from: cur.status, to: input.status, ...dodSummary(dodValue), ...statusExtra },
+        payload: {
+          from: cur.status,
+          to: input.status,
+          ...dodSummary(dodValue),
+          ...(dodAutoConfirmed.length > 0 ? { dodAutoConfirmed } : {}),
+          ...statusExtra,
+        },
       });
     }
     if (linksChanged) {

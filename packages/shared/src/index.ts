@@ -2215,6 +2215,8 @@ export const ACTIVITY_TYPES = [
   /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
   'task.review_recorded',
   'pr.linked',
+  /** `task.check_reported` {checkId, kind, status, failures: count, retriedPass: count, subtaskId?}: a test / lint / typecheck run was reported. */
+  'task.check_reported',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -3534,6 +3536,9 @@ export const FlakyTestSchema = z.object({
   taskIds: z.array(Id),
 });
 export type FlakyTest = z.infer<typeof FlakyTestSchema>;
+/** Query of `GET /api/projects/:id/flaky-tests`: page size (default 50, max 200). */
+export const ListFlakyTestsQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional() });
+export type ListFlakyTestsQuery = z.infer<typeof ListFlakyTestsQuery>;
 
 /** Handoff written by an agent (update_task / PATCH `summary`). */
 export const SummaryInput = z.object({
@@ -3652,6 +3657,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   subtasks: z.array(SubtaskSchema),
   /** Acceptance criteria (CONTRACT "Acceptance criteria"), in position order; only on the detail. */
   criteria: z.array(CriterionSchema),
+  /** Reported test / lint / typecheck runs, newest first (at most 20); only on the detail. Absent from an older server. */
+  checks: z.array(TaskCheckSchema).optional(),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
   blockedByTasks: z.array(TaskRefSchema),

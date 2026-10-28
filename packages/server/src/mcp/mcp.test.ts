@@ -158,6 +158,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'renew_lease',
         'release_reservation',
         'release_task',
+        'report_check',
         'reserve_number',
         'restore_task',
         'run_schedule',
@@ -201,7 +202,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   it('keeps the tools/list JSON lean (client limit) without the size-only schema parts', async () => {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(66);
+    expect(tools).toHaveLength(67);
     expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55000);
     const text = JSON.stringify(tools);
     expect(text).not.toContain('$schema');
@@ -4823,5 +4824,46 @@ describe('MCP argument conveniences', () => {
       expect(msg).toContain('add_links: provide files, commits or prs');
       expect(msg).toContain('Example: {"taskId":"AWM-12","commits":["abc1234"]');
     }
+  });
+});
+
+describe('report_check', () => {
+  it('records a check by task key, feeds the flaky registry and shows the checks in get_task view full', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'chk-a', project: 'chk-proj' });
+    const t = await call<{ id: string; key: string }>('create_task', {
+      title: 'checked',
+      projectId: a.projectId,
+      agentId: a.agentId,
+    });
+    const res = await call<{
+      ok: true;
+      check: { id: string; agentId: string; failures: unknown[]; retriedPass: unknown[] };
+      flaky: { name: string; count: number }[];
+    }>('report_check', {
+      taskId: t.key,
+      agentId: a.agentId,
+      kind: 'test',
+      status: 'failed',
+      command: 'vitest related --run src/x.ts',
+      failures: [{ file: 'x.test.ts', name: 'x > fails' }],
+      retriedPass: [{ file: 'y.test.ts', name: 'y > flaky' }],
+    });
+    expect(res.ok).toBe(true);
+    expect(res.check.agentId).toBe(a.agentId);
+    expect(res.check.failures).toHaveLength(1);
+    expect(res.flaky).toEqual([expect.objectContaining({ name: 'y > flaky', count: 1 })]);
+    const full = await call<{ checks?: { id: string }[] }>('get_task', {
+      taskId: t.id,
+      agentId: a.agentId,
+      view: 'full',
+    });
+    expect(full.checks?.map((c) => c.id)).toEqual([res.check.id]);
+    const brief = await call<{ checks?: unknown }>('get_task', { taskId: t.id, agentId: a.agentId });
+    expect(brief.checks).toBeUndefined();
+    const bad = (await client.callTool({
+      name: 'report_check',
+      arguments: { taskId: t.id, agentId: a.agentId, kind: 'test', status: 'passed', command: 'x', subtaskId: 'nope' },
+    })) as CallToolResult;
+    expect(bad.isError).toBe(true);
   });
 });
