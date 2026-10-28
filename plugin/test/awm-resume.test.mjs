@@ -6,7 +6,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LIMITS, latestSessionTask, nextStep, pickFilesToOpen, renderResume } from '../scripts/lib/resume.mjs';
+import {
+  buildRecovery,
+  DIRTY_THRESHOLD,
+  dirtyWorktrees,
+  LIMITS,
+  latestSessionTask,
+  nextStep,
+  orphanedTasks,
+  parseWorktrees,
+  pickFilesToOpen,
+  renderRecovery,
+  renderResume,
+} from '../scripts/lib/resume.mjs';
 import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -664,7 +676,7 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
       'Picked from session state (last updated 2026-03-01T12:00:00.000Z; agent ag-new): confirm with the user.',
     );
     expect(r.stdout).toContain("# Resume #t1 'Fix login'");
-    expect(requests.map((q) => q.url)).toEqual(['/api/tasks/t1?activityLimit=0']);
+    expect(requests.map((q) => q.url)).toEqual(['/api/tasks/t1?activityLimit=0', '/api/projects']);
   });
 
   it('--latest on a task held by another agent still prints the digest (read-only, holder shown)', async () => {
@@ -804,6 +816,108 @@ describe.skipIf(!HAS_GIT)('awm-resume.mjs with a repository', () => {
   });
 });
 
+describe('recovery (pure)', () => {
+  it('parseWorktrees reads the porcelain blocks and skips bare / prunable ones', () => {
+    const out = [
+      'worktree /r',
+      'HEAD abc',
+      'branch refs/heads/main',
+      '',
+      'worktree /r/.claude/worktrees/w1',
+      'HEAD def',
+      'branch refs/heads/feat/t9',
+      '',
+      'worktree /gone',
+      'HEAD 000',
+      'detached',
+      'prunable gitdir file points to non-existent location',
+      '',
+      'worktree /bare',
+      'bare',
+      '',
+    ].join('\n');
+    expect(parseWorktrees(out)).toEqual([
+      { path: '/r', branch: 'main' },
+      { path: '/r/.claude/worktrees/w1', branch: 'feat/t9' },
+    ]);
+    expect(parseWorktrees('')).toEqual([]);
+  });
+
+  it('orphanedTasks keeps only orphaned in_progress tasks', () => {
+    const tasks = [
+      task({ id: 'a', orphaned: true }),
+      task({ id: 'b', orphaned: false }),
+      task({ id: 'c', orphaned: true, status: 'todo' }),
+    ];
+    expect(orphanedTasks(tasks)).toEqual([{ id: 'a', title: 'Fix login', agentName: 'claude-code-abc123' }]);
+  });
+
+  it('dirtyWorktrees: many files always, few files only without an in_progress task on the branch', () => {
+    const tasks = [task({ id: 'T1' })];
+    const wts = [
+      { path: '/a', branch: 'feat/T1', dirty: 3 }, // owned by an in_progress task
+      { path: '/b', branch: 'feat/other', dirty: 3 }, // nobody's
+      { path: '/c', branch: 'feat/T1', dirty: DIRTY_THRESHOLD }, // too many
+      { path: '/d', branch: null, dirty: 0 },
+      { path: '/e', branch: 'x', dirty: null },
+    ];
+    expect(dirtyWorktrees(wts, tasks).map((w) => w.path)).toEqual(['/b', '/c']);
+  });
+
+  it('buildRecovery survives a failing inspector; renderRecovery is empty when there is nothing', () => {
+    const rec = buildRecovery([task({ orphaned: true })], '/x', () => {
+      throw new Error('git');
+    });
+    expect(rec.worktrees).toEqual([]);
+    expect(rec.orphaned).toHaveLength(1);
+    expect(renderRecovery({ orphaned: [], worktrees: [] })).toBe('');
+  });
+
+  it('renderRecovery gives one action line per item', () => {
+    const md = renderRecovery({
+      orphaned: [{ id: 't7', title: 'Old', agentName: 'ag' }],
+      worktrees: [{ path: '/w', branch: 'feat/t7', dirty: 42 }],
+    });
+    expect(md.split('\n')[0]).toBe('## Recovery');
+    expect(md).toContain("#t7 'Old' (stale agent ag): claim_task #t7 to re-claim (or release_task with a note)");
+    expect(md).toContain('worktree /w [feat/t7]: 42 uncommitted file(s): commit the work (WIP commit on its branch)');
+  });
+});
+
+describe.skipIf(!HAS_GIT)('awm-resume.mjs --recover', () => {
+  it('prints orphaned tasks and dirty worktrees first, needs no --task, and adds recovery to --json', async () => {
+    const repo = makeTempRepo({ parent: dir });
+    repo.write('a.txt', 'a');
+    repo.commit('2026-01-02T10:00:00Z', 'init');
+    repo.write('wip.txt', 'wip'); // uncommitted, no in_progress task names the branch
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'repo ż', rootPath: repo.repo }]];
+    routes['GET /api/projects/p1/tasks'] = () => [200, [task({ id: 'o1', title: 'Stuck', orphaned: true })]];
+    const r = await runResume(['--recover'], { cwd: repo.repo });
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('## Recovery');
+    expect(r.stdout).toContain('claim_task #o1');
+    expect(r.stdout).toContain('1 uncommitted file(s)');
+    const j = await runResume(['--recover', '--json'], { cwd: repo.repo });
+    const parsed = JSON.parse(j.stdout);
+    expect(parsed.recovery.orphaned[0].id).toBe('o1');
+    expect(parsed.recovery.worktrees).toHaveLength(1);
+    // with --task the report comes before the digest
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
+    const d = await runResume(['--task', 't1'], { cwd: repo.repo });
+    expect(d.stdout.indexOf('## Recovery')).toBeGreaterThanOrEqual(0);
+    expect(d.stdout.indexOf('## Recovery')).toBeLessThan(d.stdout.indexOf('# Resume #t1'));
+  });
+
+  it('an unreachable board does not break the report', async () => {
+    const repo = makeTempRepo({ parent: dir });
+    repo.write('a.txt', 'a');
+    repo.commit('2026-01-02T10:00:00Z', 'init');
+    const r = await runResume(['--recover'], { cwd: repo.repo, url: 'http://127.0.0.1:1' });
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('Nothing to recover');
+  });
+});
+
 describe('awm-resume skill', () => {
   const text = readFileSync(join(PLUGIN, 'skills', 'awm-resume', 'SKILL.md'), 'utf8');
 
@@ -820,6 +934,7 @@ describe('awm-resume skill', () => {
     expect(text).toContain('awm-doc.mjs');
     expect(text).toContain('awm-resume.mjs');
     expect(text).toContain('--latest');
+    expect(text).toContain('--recover');
     expect(text).toContain('claim_task');
     expect(text).toContain('blockedByTasks');
     expect(text).toContain('update_subtask');

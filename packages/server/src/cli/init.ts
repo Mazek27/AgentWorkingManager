@@ -16,6 +16,12 @@ import {
   upsertAwmHooks,
 } from './hooks.js';
 import {
+  type PermissionsAction,
+  PROJECT_SETTINGS_FILE,
+  removeAwmPermissions,
+  upsertAwmPermissions,
+} from './project-permissions.js';
+import {
   defaultRepoSettingsText,
   inspectRepoSettings,
   isDefaultRepoSettings,
@@ -76,6 +82,11 @@ export interface InitOptions {
   awmHome?: string;
   /** Create `.claude/awm.json` with the AWM plugin defaults when it does not exist (default true; never overwrites). */
   repoSettings?: boolean;
+  /**
+   * Add the AWM tool rules (`mcp__plugin_awm_awm__*`, `mcp__awm__*`) to `permissions.allow` in `.claude/settings.json`
+   * (default true; idempotent, other entries untouched).
+   */
+  permissions?: boolean;
 }
 
 export type TokenHeaderOption =
@@ -120,6 +131,9 @@ export interface InitResult {
   repoSettingsPath: string;
   /** `created` = written now, `kept` = the file already existed (left as is), `skipped` = disabled (repoSettings: false). */
   repoSettingsAction: 'created' | 'kept' | 'skipped';
+  projectSettingsPath: string;
+  /** What happened to the AWM `permissions.allow` rules in .claude/settings.json (`skipped` = permissions: false). */
+  permissionsAction: PermissionsAction;
   /** Non-fatal hints (printed by the CLI). */
   warnings: string[];
 }
@@ -137,6 +151,9 @@ export interface RemoveResult {
   repoSettingsPath: string;
   /** `deleted` = an unmodified default awm.json was removed, `kept` = it was customised (or unreadable), `absent` = none. */
   repoSettings: 'deleted' | 'kept' | 'absent';
+  projectSettingsPath: string;
+  /** The AWM rules in `permissions.allow` of .claude/settings.json. */
+  projectSettings: RemoveAction;
 }
 
 export type HooksState = 'none' | 'current' | 'outdated' | 'unknown';
@@ -605,6 +622,18 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   const hooks = planHooks(settings, opts, url);
   const statusline = planStatusLine(hooks.next, opts, url);
 
+  const projectSettingsPath = path.join(targetDir, PROJECT_SETTINGS_FILE);
+  // A settings.json awm cannot merge into is left alone with a warning (it is the user's shared file).
+  let permissions: ReturnType<typeof upsertAwmPermissions> | null = null;
+  let permissionsWarning: string | null = null;
+  if (opts.permissions !== false) {
+    try {
+      permissions = upsertAwmPermissions(await readJsonObject(projectSettingsPath), projectSettingsPath);
+    } catch (err) {
+      permissionsWarning = `${(err as Error).message}; the AWM permissions were not added (fix the file and re-run awm init).`;
+    }
+  }
+
   await mkdir(targetDir, { recursive: true });
 
   // (a) .mcp.json — merge, preserving other servers and (without a token option) the existing headers.
@@ -620,7 +649,12 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
   if (next !== existing) await writeFile(claudeMdPath, next, 'utf8');
 
   // (c) .claude/settings.local.json — AWM hook entries and statusLine, written once (only when something changes).
-  const warnings = [...token.warnings, ...hooks.warnings, ...statusline.warnings];
+  const warnings = [
+    ...token.warnings,
+    ...hooks.warnings,
+    ...statusline.warnings,
+    ...(permissionsWarning ? [permissionsWarning] : []),
+  ];
   const finalSettings = statusline.next;
   if (finalSettings !== null && !sameJson(settings, finalSettings)) {
     if (settings !== null && isEmptyObject(finalSettings)) {
@@ -650,6 +684,12 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     }
   }
 
+  // (e) .claude/settings.json — AWM tools in permissions.allow (shared file; only when a rule is missing).
+  if (permissions && permissions.action !== 'unchanged') {
+    await mkdir(path.dirname(projectSettingsPath), { recursive: true });
+    await writeFile(projectSettingsPath, jsonText(permissions.next), 'utf8');
+  }
+
   return {
     mcpJsonPath,
     claudeMdPath,
@@ -662,6 +702,8 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     tokenHeader: inspectTokenHeader(config),
     repoSettingsPath,
     repoSettingsAction,
+    projectSettingsPath,
+    permissionsAction: permissions?.action ?? 'skipped',
     warnings,
   };
 }
@@ -682,6 +724,9 @@ export async function runRemove(opts: { targetDir: string }): Promise<RemoveResu
   const config = await readJsonObject(mcpJsonPath);
   const settings = await readJsonObject(settingsPath);
   const repoSettingsRaw = await readRepoSettingsRaw(path.join(targetDir, REPO_SETTINGS_FILE));
+  const projectSettingsPath = path.join(targetDir, PROJECT_SETTINGS_FILE);
+  // An unreadable settings.json is not ours to repair: leave it (and the rest of --remove) going.
+  const projectSettingsJson = await readJsonObject(projectSettingsPath).catch(() => null);
 
   // .mcp.json
   let mcpJson: RemoveAction = 'absent';
@@ -737,7 +782,22 @@ export async function runRemove(opts: { targetDir: string }): Promise<RemoveResu
     }
   }
 
-  if (repoSettings === 'deleted') await rmdir(path.dirname(repoSettingsPath)).catch(() => undefined); // not empty: keep
+  // .claude/settings.json — only the AWM permission rules.
+  let projectSettings: RemoveAction = 'absent';
+  if (projectSettingsJson) {
+    const { next, changed } = removeAwmPermissions(projectSettingsJson);
+    if (changed && isEmptyObject(next)) {
+      await rm(projectSettingsPath, { force: true });
+      projectSettings = 'deleted';
+    } else if (changed) {
+      await writeFile(projectSettingsPath, jsonText(next), 'utf8');
+      projectSettings = 'removed';
+    }
+  }
+
+  if (repoSettings === 'deleted' || projectSettings === 'deleted') {
+    await rmdir(path.dirname(repoSettingsPath)).catch(() => undefined); // not empty: keep
+  }
 
   return {
     mcpJsonPath,
@@ -748,5 +808,7 @@ export async function runRemove(opts: { targetDir: string }): Promise<RemoveResu
     settings: settingsAction,
     repoSettingsPath,
     repoSettings,
+    projectSettingsPath,
+    projectSettings,
   };
 }

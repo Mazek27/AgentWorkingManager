@@ -50,7 +50,11 @@ describe('inboxAdvice', () => {
     const big = inboxAdvice(11, 10, 'a1', 't1');
     expect(big).toContain(`subagent_type "${INBOX_DIGEST_AGENT_TYPE}"`);
     expect(big).toContain('your agentId a1 and current task #t1');
-    expect(inboxAdvice(11, 10, 'a1', null)).not.toContain('current task');
+  });
+
+  it('never suggests the digest agent without a current task (AWM-559)', () => {
+    expect(inboxAdvice(500, 10, 'a1', null)).toBe('Call read_messages and act on them');
+    expect(inboxAdvice(500, 10, 'a1', '', 'direct')).toBe('Call read_messages with kind "direct" and act on them');
   });
 
   it('names the read_messages kind filter in the plain advice only', () => {

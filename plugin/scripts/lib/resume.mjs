@@ -3,6 +3,7 @@
 // on import.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { git } from '../../hooks/scripts/gates.mjs';
 
 /** Caps of the digest: files opened / listed, commits shown, lines per commit, and the text lengths. */
 export const LIMITS = {
@@ -244,5 +245,99 @@ export function renderResume(d) {
   if (open.length > 0) out.push(`## Files to open (${open.length})`, ...open.map((f) => `- ${f}`));
   if (rest.length > 0) out.push(`## Other linked files (${rest.length})`, ...rest.map((f) => `- ${f}`));
   out.push(...commitsSection(d));
+  return out.join('\n');
+}
+
+// ---- Recovery: orphaned tasks and worktrees with uncommitted work (after a usage limit / login interruption) ----
+
+/** A worktree counts as "dirty" from this many changed files (`git status --porcelain` lines), on any branch. */
+export const DIRTY_THRESHOLD = 20;
+/** At most this many worktrees are inspected / listed (each costs one git call). */
+export const MAX_WORKTREES = 8;
+
+/** `git worktree list --porcelain` output -> `[{ path, branch|null }]` (bare and prunable entries are skipped). */
+export function parseWorktrees(porcelain) {
+  const out = [];
+  for (const block of String(porcelain ?? '').split(/\r?\n\r?\n/)) {
+    let path = null;
+    let branch = null;
+    let skip = false;
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith('worktree ')) path = line.slice(9);
+      else if (line.startsWith('branch ')) branch = line.slice(7).replace(/^refs\/heads\//, '');
+      else if (line === 'bare' || line.startsWith('prunable')) skip = true;
+    }
+    if (path && !skip) out.push({ path, branch });
+  }
+  return out;
+}
+
+/** The project's orphaned tasks (`orphaned: true`, in_progress): `[{ id, title, agentName }]`. */
+export function orphanedTasks(tasks) {
+  return (Array.isArray(tasks) ? tasks : [])
+    .filter((t) => t && t.orphaned === true && t.status === 'in_progress')
+    .map((t) => ({ id: t.id, title: oneLine(t.title ?? ''), agentName: t.assignedAgent?.name ?? null }));
+}
+
+/**
+ * The worktrees to report, from `worktrees` (`[{ path, branch, dirty }]`, `dirty` = changed file count or null when
+ * unknown). Rule: dirty >= DIRTY_THRESHOLD, or dirty > 0 while no in_progress task of `tasks` is named by the branch
+ * (its id appears in the branch name, as in `feat/<taskId>`): such work belongs to nobody on the board.
+ */
+export function dirtyWorktrees(worktrees, tasks) {
+  const active = (Array.isArray(tasks) ? tasks : []).filter((t) => t && t.status === 'in_progress' && t.id);
+  return (Array.isArray(worktrees) ? worktrees : []).filter((w) => {
+    if (!Number.isInteger(w.dirty) || w.dirty <= 0) return false;
+    if (w.dirty >= DIRTY_THRESHOLD) return true;
+    return !(w.branch && active.some((t) => w.branch.includes(t.id)));
+  });
+}
+
+/** Worktrees of the repository at `cwd` with their changed-file counts (git failures: that entry / the list is skipped). */
+export function inspectWorktrees(cwd, { max = MAX_WORKTREES, timeoutMs = 4000 } = {}) {
+  let list;
+  try {
+    list = parseWorktrees(git(['worktree', 'list', '--porcelain'], { cwd, timeoutMs }));
+  } catch {
+    return [];
+  }
+  return list.slice(0, max).map((w) => {
+    try {
+      const out = git(['status', '--porcelain'], { cwd: w.path, timeoutMs });
+      return { ...w, dirty: out.split(/\r?\n/).filter((l) => l !== '').length };
+    } catch {
+      return { ...w, dirty: null };
+    }
+  });
+}
+
+/** `{ orphaned, worktrees }` for the project's `tasks` and the repository at `cwd` (never throws). */
+export function buildRecovery(tasks, cwd, inspect = inspectWorktrees) {
+  let worktrees = [];
+  try {
+    worktrees = dirtyWorktrees(inspect(cwd), tasks);
+  } catch {
+    worktrees = [];
+  }
+  return { orphaned: orphanedTasks(tasks), worktrees };
+}
+
+/** `## Recovery` Markdown with one suggested action per line; '' when there is nothing to recover. */
+export function renderRecovery(rec) {
+  const orphaned = rec?.orphaned ?? [];
+  const worktrees = rec?.worktrees ?? [];
+  if (orphaned.length === 0 && worktrees.length === 0) return '';
+  const out = ['## Recovery'];
+  for (const t of orphaned) {
+    const who = t.agentName ? ` (stale agent ${t.agentName})` : '';
+    out.push(
+      `- orphaned task #${t.id} '${t.title}'${who}: claim_task #${t.id} to re-claim (or release_task with a note)`,
+    );
+  }
+  for (const w of worktrees) {
+    out.push(
+      `- worktree ${w.path} [${w.branch ?? 'detached'}]: ${w.dirty} uncommitted file(s): commit the work (WIP commit on its branch) before anything else, then link it`,
+    );
+  }
   return out.join('\n');
 }

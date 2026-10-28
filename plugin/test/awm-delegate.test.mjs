@@ -242,11 +242,51 @@ describe('awm-delegate.mjs brief', () => {
     routes['GET /api/projects/p1'] = () => [200, { id: 'p1', name: 'AgentWorkingManager' }];
     const slim = await runDelegate(['brief', '--task', 't1', '--role', 'implementer']);
     expect(slim.code).toBe(0);
-    expect(slim.stdout.trim().split('\n')).toHaveLength(3);
+    expect(slim.stdout.split('\n').slice(0, 3)).toEqual([
+      'AWM-Delegate: task=t1 role=implementer',
+      '',
+      'You are the implementer for AWM task #t1 "Agent roles".',
+    ]);
     expect(slim.stdout).not.toContain('claim_task');
+    const bare = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--bare']);
+    expect(bare.stdout.trim().split('\n')).toHaveLength(3);
+    expect(bare.stdout).not.toContain('Context');
     const full = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--full']);
     expect(full.code).toBe(0);
     expect(full.stdout).toContain('claim_task t1');
+  });
+
+  it('a task-level brief inlines the context; a subtask brief the step notes and criteria', async () => {
+    const rich = {
+      ...detail,
+      description: 'Make roles work.',
+      criteria: [{ id: 'c1', text: 'Roles listed', done: true }],
+      subtasks: [
+        { id: 's1', title: 'Schema', status: 'todo', estimate: 'S', model: 'sonnet', notes: 'Use the zod enum' },
+        { id: 's2', title: 'Wire it', status: 'todo', estimate: 'M', model: null, notes: null },
+      ],
+      questions: [{ question: 'Keep old?', answer: 'Yes', status: 'answered' }],
+    };
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, rich];
+    routes['GET /api/projects/p1'] = () => [
+      200,
+      { id: 'p1', name: 'AgentWorkingManager', definitionOfDone: [{ id: 'd1', text: 'Tests pass' }] },
+    ];
+    const r = await runDelegate(['brief', '--task', 't1', '--role', 'implementer']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout.split('\n')[0]).toBe('AWM-Delegate: task=t1 role=implementer');
+    expect(r.stdout).toContain('Make roles work.');
+    expect(r.stdout).toContain('- d1: Tests pass');
+    expect(r.stdout).toContain('- c1: Roles listed [done]');
+    expect(r.stdout).toContain('- s1 [todo, estimate S, model sonnet] Schema - notes: Use the zod enum');
+    expect(r.stdout).toContain('Keep old? -> Yes');
+    const sub = await runDelegate(['brief', '--task', 't1', '--subtask', 's1', '--role', 'implementer']);
+    expect(sub.stdout.split('\n')[0]).toBe('AWM-Delegate: task=t1 subtask=s1 role=implementer');
+    expect(sub.stdout).toContain('Use the zod enum');
+    expect(sub.stdout).toContain('- c1: Roles listed [done]');
+    expect(sub.stdout).not.toContain('Make roles work.');
+    const bare = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--bare']);
+    expect(bare.stdout).not.toContain('Make roles work.');
   });
 
   it('prints the header for a subtask; a subtask of another task is a usage error', async () => {
@@ -316,6 +356,8 @@ describe('awm-delegate skill', () => {
     expect(text).toContain('hooks.subagents: false');
     expect(text).toContain('`awm:implementer`');
     expect(text).toContain('--full');
+    expect(text).toContain('--bare');
+    expect(text).toContain('flat');
     expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);
   });
 });

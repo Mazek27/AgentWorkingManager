@@ -3,17 +3,28 @@
 // the files to open and `git show --stat` of the linked commits). Read-only: it never claims or changes anything.
 //   --task <id>   the task to resume
 //   --latest      the newest task of this project in the AWM session state (the skill confirms it with the user)
-//   --json        the structured digest instead of Markdown
+//   --recover     only the Recovery report (orphaned tasks and worktrees with uncommitted work); no --task needed.
+//                 Without it the report is printed before the digest (when there is anything to recover).
+//   --json        the structured digest instead of Markdown (with a `recovery` object)
 // Exit 0 = done (Markdown or one JSON line on stdout), 1 = bad usage or input, 2 = server, network or git error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) and the session-state folder with the hooks.
 import { realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { normalizePath, projectIdentity, stateDir } from '../hooks/scripts/lib.mjs';
+import { api, findProject, normalizePath, projectIdentity, stateDir } from '../hooks/scripts/lib.mjs';
 import { fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import { git, linkedCommitsOf, repoRoot } from './lib/git.mjs';
-import { LIMITS, latestSessionTask, nextStep, pickFilesToOpen, renderResume } from './lib/resume.mjs';
+import {
+  buildRecovery,
+  LIMITS,
+  latestSessionTask,
+  nextStep,
+  pickFilesToOpen,
+  renderRecovery,
+  renderResume,
+} from './lib/resume.mjs';
 
-const USAGE = 'usage: node awm-resume.mjs (--task <id> | --latest) [--json] [--cwd <dir>] [--awm-url <url>]';
+const USAGE =
+  'usage: node awm-resume.mjs (--task <id> | --latest | --recover) [--json] [--cwd <dir>] [--awm-url <url>]';
 const SHA_RE = /^[0-9a-f]{4,64}$/i;
 
 /** `git show --stat` of one commit (the format line, then the file stat), or null when git cannot show it. */
@@ -65,13 +76,31 @@ function orderByCommitTime(shas, cwd) {
   return [...known, ...shas.filter((sha) => !times.has(sha))];
 }
 
+/** The Recovery report of the project at `cwd`; any failure (board, project, git) leaves the missing part out. */
+async function recoveryOf(cwd) {
+  let tasks = [];
+  try {
+    const projects = await api('/api/projects', { timeoutMs: 5000 });
+    const project = findProject(projects, projectIdentity(cwd), cwd);
+    if (project) tasks = await api(`/api/projects/${encodeURIComponent(project.id)}/tasks`, { timeoutMs: 8000 });
+  } catch {
+    tasks = [];
+  }
+  return buildRecovery(tasks, repoRoot(cwd) ?? cwd);
+}
+
 async function run(argv) {
-  const args = parseArgs(argv, { values: ['task', 'cwd', 'awm-url'], booleans: ['latest', 'json'] });
+  const args = parseArgs(argv, { values: ['task', 'cwd', 'awm-url'], booleans: ['latest', 'json', 'recover'] });
   if (args._.length > 0) throw new UsageError(`unexpected argument ${args._[0]}`);
   if (args.task && args.latest) throw new UsageError('use either --task or --latest, not both');
-  if (!args.task && !args.latest) throw new UsageError('--task <id> or --latest is required');
+  if (!args.task && !args.latest && !args.recover)
+    throw new UsageError('--task <id>, --latest or --recover is required');
   if (args['awm-url']) process.env.AWM_URL = args['awm-url'];
   const cwd = args.cwd || process.cwd();
+  if (args.recover && !args.task && !args.latest) {
+    const recovery = await recoveryOf(cwd);
+    return args.json ? { recovery } : renderRecovery(recovery) || '## Recovery\nNothing to recover.';
+  }
 
   let taskId = args.task;
   let picked = null;
@@ -82,6 +111,7 @@ async function run(argv) {
   }
 
   const task = await fetchTask(taskId);
+  const recovery = await recoveryOf(cwd);
   const root = repoRoot(cwd) ?? cwd;
   // Only regular files that really live inside the repository: a symlink (or a symlinked folder in the path) that
   // leads out of it, or one that cannot be resolved, is not offered for reading.
@@ -116,8 +146,11 @@ async function run(argv) {
     files,
     commits,
     commitsTotal: linked.length,
+    recovery,
   };
-  return args.json ? digest : renderResume(digest);
+  if (args.json) return digest;
+  const head = renderRecovery(recovery);
+  return head ? `${head}\n\n${renderResume(digest)}` : renderResume(digest);
 }
 
 await runCli('awm-resume', USAGE, run);
