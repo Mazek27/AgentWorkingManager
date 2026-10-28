@@ -47,6 +47,8 @@ export interface SidebarProps {
   liveCount: number;
   /** Idle agents (seen, but past the live window and not stale): the amber Agents counter (hidden at 0). */
   idleCount?: number;
+  /** Pending device requests (admins): shows the Devices item with this amber counter; `undefined` hides the item. */
+  pendingDevices?: number | undefined;
   /** Live (WebSocket) connection state of the "Live updates" footer. */
   status: LiveStatus;
   /** Footer controls (search, theme, notifications); omitted in tests and in the mobile sheet copy. */
@@ -103,6 +105,7 @@ export function Sidebar({
   unreadNotifications = 0,
   liveCount,
   idleCount = 0,
+  pendingDevices,
   status,
   controls,
   account,
@@ -163,6 +166,18 @@ export function Sidebar({
           <Icon name="users" className="size-3.5 text-muted" />
           Users
         </NavLink>
+        {pendingDevices !== undefined && (
+          <NavLink to="/devices" active={isNavActive(pathname, '/devices')}>
+            <Icon name="grid" className="size-3.5 text-muted" />
+            <span>Devices</span>
+            {pendingDevices > 0 && (
+              <>
+                <span className="flex-1" />
+                <Counter tone="amber" count={pendingDevices} tip={countLabel(pendingDevices, 'pending device')} />
+              </>
+            )}
+          </NavLink>
+        )}
       </div>
 
       <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
