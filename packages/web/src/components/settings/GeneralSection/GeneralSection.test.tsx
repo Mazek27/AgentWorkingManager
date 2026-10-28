@@ -13,6 +13,7 @@ const project: Project = {
   githubRepo: null,
   description: 'Local task board for Claude Code agents.',
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
+  autoResume: { enabled: false, delayMin: 30, maxAttempts: 2 },
   definitionOfDone: [],
   wipLimit: 0,
   reviewRequired: false,
@@ -86,7 +87,8 @@ describe('GeneralSection', () => {
     expect(keyAt).toBeGreaterThan(general.indexOf('Save changes'));
     expect(html.match(/<section /g)?.length).toBe(1);
     expect(html).toContain('>Project key</h3>');
-    expect(html.match(/<form /g)?.length).toBe(2);
+    expect(html).toContain('id="project-budget"');
+    expect(html.match(/<form /g)?.length).toBe(3);
     expect(html).toContain('value="AWM"');
   });
 

@@ -7,6 +7,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'criteria', label: 'Acceptance criteria' },
   { id: 'gates', label: 'Gates' },
   { id: 'agents', label: 'Agents' },
+  { id: 'auto-resume', label: 'Auto-resume' },
   { id: 'templates', label: 'Templates' },
   { id: 'labels', label: 'Labels' },
   { id: 'counters', label: 'Counters' },
