@@ -84,3 +84,77 @@ export function pickSubtask(task, id) {
   if (!sub) throw new Error(`subtask ${id} is not a subtask of task ${task.id}`);
   return { id: sub.id, title: sub.title, model: SUBTASK_MODELS.includes(sub.model) ? sub.model : null };
 }
+
+/** Cap on the inlined task description (characters). */
+export const DESCRIPTION_CAP = 6000;
+/** Cap on the inlined notes of one subtask (characters) in the task-level context block. */
+export const NOTES_CAP = 300;
+/** Cap on the notes of the step in a subtask-level context block. */
+export const STEP_NOTES_CAP = 3000;
+
+const cut = (text, cap, note = '') => (text.length > cap ? `${text.slice(0, cap).trimEnd()}${note}` : text);
+const flat = (text) =>
+  String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * The context block of a prompt (Markdown, LF), shared by awm-delegate and awm-orchestrate, so the subagent does not
+ * re-read the task with get_task: task-level (no `subtaskId`) = title, description (capped), Definition of Done,
+ * criteria (id, text, done), subtasks (id, status, estimate, model, title, first 300 chars of notes) and answered
+ * questions; subtask-level = the step with its notes plus the task's criteria. `task` = the task detail
+ * (`GET /api/tasks/:id`), `dod` = the project's `definitionOfDone` (`[{id, text}]`).
+ */
+export function formatContext(task, { dod = [], subtaskId = null } = {}) {
+  const criteria = Array.isArray(task.criteria) ? task.criteria : [];
+  const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
+  const out = [];
+  const crit = () => {
+    if (!criteria.length) return;
+    out.push(
+      '',
+      '### Acceptance criteria',
+      ...criteria.map((c) => `- ${c.id}: ${flat(c.text)} [${c.done ? 'done' : 'open'}]`),
+    );
+  };
+  if (subtaskId) {
+    const sub = subtasks.find((s) => s.id === subtaskId);
+    if (sub) {
+      out.push('## Context (do not re-read the task with get_task before starting)', '');
+      out.push(
+        `### Your step ${sub.id}: ${flat(sub.title)} (${sub.status}${sub.estimate != null ? `, estimate ${sub.estimate}` : ''}${sub.model ? `, model ${sub.model}` : ''})`,
+      );
+      const notes = String(sub.notes ?? '').trim();
+      if (notes) out.push('', cut(notes, STEP_NOTES_CAP, '... (truncated)'));
+    }
+    crit();
+    return out.join('\n');
+  }
+  out.push('## Context (do not re-read the task with get_task before starting)', '');
+  out.push(`### Task ${task.id}: ${flat(task.title)}`);
+  const desc = String(task.description ?? '').trim();
+  if (desc) out.push('', cut(desc, DESCRIPTION_CAP, '\n... (truncated, get_task for the rest)'));
+  if (Array.isArray(dod) && dod.length)
+    out.push('', '### Definition of Done', ...dod.map((d) => `- ${d.id}: ${flat(d.text)}`));
+  crit();
+  if (subtasks.length) {
+    out.push('', '### Subtasks (plan order)');
+    for (const s of subtasks) {
+      const bits = [
+        s.status,
+        s.estimate != null ? `estimate ${s.estimate}` : null,
+        s.model ? `model ${s.model}` : null,
+      ];
+      const notes = flat(s.notes);
+      out.push(
+        `- ${s.id} [${bits.filter(Boolean).join(', ')}] ${flat(s.title)}${notes ? ` - notes: ${cut(notes, NOTES_CAP, '...')}` : ''}`,
+      );
+    }
+  }
+  const answered = (Array.isArray(task.questions) ? task.questions : []).filter((q) => q && q.answer);
+  if (answered.length) {
+    out.push('', '### Answered questions');
+    for (const q of answered) out.push(`- ${flat(q.question)} -> ${flat(q.answer)}`);
+  }
+  return out.join('\n');
+}

@@ -240,7 +240,10 @@ program
     '--git-hook',
     'install a git post-commit hook that links commits by [awm:<id>] / [KEY-12] / branch key (with --remove: remove only that hook)',
   )
-  .option('--remove', 'undo awm init: remove mcpServers.awm, the CLAUDE.md block, the AWM hooks and the AWM statusline')
+  .option(
+    '--remove',
+    'undo awm init: remove mcpServers.awm, the CLAUDE.md block, the AWM hooks, the AWM statusline and the AWM permissions',
+  )
   .option(
     '--check',
     'only report the CLAUDE.md block, hooks and statusline state (exit 0 current, 1 awm init would fix it, 2 newer/corrupt)',
@@ -253,6 +256,10 @@ program
   .option('--token-env [var]', 'send the token from an env variable: Authorization "Bearer ${VAR}" (default AWM_TOKEN)')
   .option('--no-token', 'remove the Authorization header from mcpServers.awm')
   .option('--no-repo-settings', 'do not create .claude/awm.json with the AWM plugin defaults')
+  .option(
+    '--no-permissions',
+    'do not add the AWM board tools (mcp__plugin_awm_awm__*, mcp__awm__*) to permissions.allow in .claude/settings.json',
+  )
   .action(
     async (
       targetDir: string,
@@ -268,6 +275,7 @@ program
         token?: string | boolean;
         tokenEnv?: string | true;
         repoSettings?: boolean;
+        permissions?: boolean;
       },
     ) => {
       if (opts.gitHook) {
@@ -315,6 +323,7 @@ program
           pluginDir: opts.pluginDir,
           token,
           repoSettings: opts.repoSettings,
+          permissions: opts.permissions,
         });
       } catch (err) {
         if (!(err instanceof InitRefusedError)) throw err;

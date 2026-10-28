@@ -19,9 +19,9 @@ Arguments: `[--role planner|implementer|reviewer|other] [--subtask] [--orchestra
 | `other` | docs, data fixes, investigations | `general-purpose` | `sonnet`, `haiku` for mechanical work |
 | task orchestrator (role `implementer`) | a whole planned task, one subagent per subtask | `awm:orchestrator` | `opus` (default); `sonnet` for routine plans |
 
-**Model from the subtask.** When the work is a subtask with a `model` (`get_task` `subtasks[].model`; the brief header shows `(model sonnet)`), launch with exactly that `model`, also for `awm:implementer`. If it is null use the table and set it with `update_subtask` `model`.
+**Model from the subtask:** a subtask with a `model` (the header shows `(model sonnet)`) launches on exactly that `model`; null: use the table and set it with `update_subtask` `model`.
 
-Board roles are closed (`planner | implementer | reviewer | other`): the orchestrator registers as `implementer`. If `awm:implementer` is not an available agent type, use `general-purpose` with the full header (`brief ... --full`).
+Board roles are closed: the orchestrator registers as `implementer`. Without the `awm:implementer` agent type use `general-purpose` with `brief ... --full`.
 
 ## Steps
 
@@ -35,23 +35,23 @@ Board roles are closed (`planner | implementer | reviewer | other`): the orchest
    node "<dir>/awm-delegate.mjs" brief --task <taskId> [--subtask <subtaskId>] --role <role>
    ```
 
-   `<dir>` is the directory of the `awm-doc.mjs` path in the session-start context. Without it, write the first line yourself: `AWM-Delegate: task=<taskId> subtask=<subtaskId> role=<role>` (no `subtask=` for an own task). The script only reads; exit 1 = bad input, exit 2 = AWM unreadable. It prints the `AWM-Delegate:` marker line (the SubagentStart hook registers the subagent and binds it to the task or subtask) and who it is. For `--role implementer` that is all: the reporting rules live in the `awm:implementer` agent. Other roles, or `--full`, get the rules in the header too.
+   `<dir>` = the directory of `awm-doc.mjs` in the session-start context; without it, write the first line yourself: `AWM-Delegate: task=<taskId> subtask=<subtaskId> role=<role>` (no `subtask=` for an own task). The script only reads (exit 1 = bad input, 2 = AWM unreadable). It prints the `AWM-Delegate:` marker line (the SubagentStart hook binds the subagent to the task or subtask), who it is, and the task context inline (description, Definition of Done, criteria, subtasks, answered questions; for a subtask its notes and the criteria), so the subagent skips `get_task`; `--bare` omits the context. Reporting rules live in the `awm:implementer` agent; other roles, or `--full`, get them in the header.
 
 4. **Brief.** The subagent has none of your context. Prompt = the header, unchanged and first, then at most ~40 lines:
    - **Goal** (2-4 sentences, what and why); **Files** to read/change and to leave alone; **Contract** (binding interfaces, schemas, decisions, linked docs, how to verify);
    - **Workspace**: parallel code-changing subagents get `isolation: "worktree"`, a branch, and whether to commit, push or open a PR;
    - **Report**: what changed, files, what is left.
 
-5. **Launch** with the Agent (Task) tool: `description` 3-5 words, `prompt`, `subagent_type` per Roles, `model` per above. Independent subagents go out in one message; do not do their work meanwhile.
+5. **Launch** with the Agent (Task) tool: `description` 3-5 words, `prompt`, `subagent_type` per Roles, `model` per above. Independent ones in one message; don't do their work meanwhile.
 
-6. **Handoff.** Read the board, not only the final message. Own task: `get_task <taskId>` with `view: "full"` (`status`, `summary`, subtasks, `commits` / `prs`, `openQuestions`). Subtask: `get_task <taskId>`: that subtask's `status`, `files`, `commits`, newest `noteEntries` (the plugin adds the subagent's final report). Summarise in a few lines. Not finished: say why from the notes and decide: re-delegate, finish it yourself (`claim_task`), or ask the user.
+6. **Handoff.** Read the board, not only the final message: own task `get_task <taskId>` `view: "full"` (`status`, `summary`, `commits` / `prs`, `openQuestions`); subtask: its `status`, `files`, `commits`, newest `noteEntries` (with the subagent's report). Summarise briefly. Not finished: say why and re-delegate, finish it yourself (`claim_task`) or ask the user.
 
 ## Orchestrating a planned task
 
-For a task planned with `/awm:awm-plan` (a `model` per step): one `awm:orchestrator` per task owns its status and runs an `awm:implementer` per subtask.
+A task planned with `/awm:awm-plan` has one owning agent, never a task- and a subtask-level one. `flat` (0-2 subtasks, or only S steps, none on opus): ONE `awm:implementer` (`sonnet`) works the subtasks itself. Nested (otherwise): an `awm:orchestrator` runs an `awm:implementer` per subtask.
 
-- **Main session:** create the task unassigned (no `agentId`, or `release_task` it), run `brief --task <taskId> --role implementer` (no `--subtask`), add the brief (goal, repo and branch or worktree, the repo's finishing rules: commit / PR / merge / deploy per its CLAUDE.md) and launch `subagent_type: "awm:orchestrator"` (`model` omitted = opus, or `"sonnet"`). Do not touch the task while it runs; then step 6.
-- **Orchestrator:** `claim_task`; per subtask in plan order: `in_progress`, `brief --task <taskId> --subtask <subtaskId> --role implementer`, launch `awm:implementer` with the subtask's `model`, read the result (`get_task`), set the subtask `done` (or `blocked` with a note) itself. Schema, migration and shared-contract steps go first and alone; parallel only for different files (one message, `isolation: "worktree"` for code). Then verify, commit / link, finish per the repo's CLAUDE.md (delete its branches after the merge; the main session removes its worktree) and write the handoff.
+- **Main session:** the task unassigned (`release_task` it), `brief --task <taskId> --role implementer` (no `--subtask`) plus the brief (goal, branch or worktree, the repo's finishing rules), launch the flat `awm:implementer` or `subagent_type: "awm:orchestrator"` (`model` omitted = opus). Leave the task alone while it runs; then step 6.
+- **Orchestrator:** `claim_task`; per subtask in plan order: `in_progress`, `brief --task <taskId> --subtask <subtaskId> --role implementer`, launch `awm:implementer` on the subtask's `model`, read the result, set the subtask `done` (or `blocked` + note). Schema / migration / contract steps first and alone; parallel only on different files (`isolation: "worktree"`). Then verify, commit, finish per the repo's CLAUDE.md (delete its branches; the main session removes its worktree), handoff.
 - **Nesting limit:** with no Agent tool the orchestrator does the subtasks itself, in order.
 
 ## Notes

@@ -195,6 +195,17 @@ by other branches that merged first).
   a new step titled after its real prompt on the spawner's or the session's task, from `main()` after any of its hooks
   and in `SubagentStop` before the report. Re-create rather than hand over: the two subagents verify in either order,
   and nothing writes another subagent's mapping. No protocol bump (hook behaviour only).
+- Flat vs nested, inline context, enforced caps (AWM-561, `yEuqCrr56w3L`): a transcript audit found most opus
+  orchestrators launched exactly one implementer, 7 parallel opus agents hit the weekly limit, a "max 6 live" wave
+  started 15 agents with a task-level and subtask-level owner on the same tickets, and subagents re-read their task
+  with `get_task`. Now `agentKindOf` picks **flat** (0-2 subtasks, or only S steps, no opus step: one sonnet
+  `awm:implementer` owns the ticket and works its subtasks itself) or **nested** (an `awm:orchestrator`); `next` returns
+  `kind`, `subagentType` and `model` per prompt (`--kind` overrides). Prompts inline the task context (`formatContext` in
+  `lib/delegate.mjs`: description capped at 6000 chars, Definition of Done, criteria, subtasks with notes, answered
+  questions); `awm-delegate.mjs brief` appends the same block (`--bare` omits it). `--max` above 20 is refused, a todo
+  ticket with an in-progress subtask counts as held (one owner per task), and the opus guard (`applyOpusGuard`, limit 5)
+  holds nested launches beyond 5 live opus agents until the user confirms (`--confirm-opus`; JSON `opusWarning`,
+  `heldForOpus`). No protocol bump (orchestrate / delegate skills are not fingerprinted). Wave-state resume relaunches with the recorded or computed kind. Plugin 0.89.0.
 
 ## Cleanup after merge (dP1fCmWpMjUQ)
 
