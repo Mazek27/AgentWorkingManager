@@ -10,11 +10,14 @@ import { useCreateTemplate, useDeleteTemplate, useLabels, useUpdateTemplate } fr
 import { FormField } from '@/components/common/FormField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';
 import { NameField } from '@/components/common/NameField';
+import { TemplateParamRows } from '@/components/settings/TemplateParamRows';
 import { stepRowsOf, stepSpecs, TemplateStepRows } from '@/components/settings/TemplateStepRows';
 import { TemplateTaskFields } from '@/components/settings/TemplateTaskFields';
+import { TemplateVerificationRows } from '@/components/settings/TemplateVerificationRows';
 import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { splitLines } from '@/lib/format';
+import { paramRowsError, paramRowsOf, paramSpecs, verificationSpecs } from '@/lib/tasks/templateParams';
 
 export interface TemplateFormProps {
   projectId: string;
@@ -40,6 +43,9 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
   const [criteria, setCriteria] = useState((template?.criteria ?? []).join('\n'));
   const [priority, setPriority] = useState<Priority | null>(template?.priority ?? null);
   const [estimate, setEstimate] = useState<Estimate | null>(template?.estimate ?? null);
+  const [paramRows, setParamRows] = useState(() => paramRowsOf(template));
+  const [verification, setVerification] = useState<string[]>(template?.verification ?? []);
+  const paramsError = paramRowsError(paramRows);
   const specs = stepSpecs(steps);
   const criteriaLines = splitLines(criteria);
   const error = create.error ?? update.error ?? remove.error;
@@ -65,6 +71,8 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
             criteria: criteriaLines,
             priority,
             estimate,
+            params: paramSpecs(paramRows),
+            verification: verificationSpecs(verification),
           },
         },
         { onSuccess: onDone },
@@ -80,6 +88,8 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
           ...(criteriaLines.length ? { criteria: criteriaLines } : {}),
           ...(priority ? { priority } : {}),
           ...(estimate !== null ? { estimate } : {}),
+          ...(paramSpecs(paramRows).length ? { params: paramSpecs(paramRows) } : {}),
+          ...(verificationSpecs(verification).length ? { verification: verificationSpecs(verification) } : {}),
         },
         { onSuccess: onDone },
       );
@@ -90,7 +100,7 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
     <NamedEntityForm
       onSubmit={submit}
       submitLabel={template ? 'Save' : 'Create template'}
-      canSubmit={name.trim() !== '' && specs.length > 0 && !tooMany && !tooManyCriteria}
+      canSubmit={name.trim() !== '' && specs.length > 0 && !tooMany && !tooManyCriteria && !paramsError}
       pending={create.isPending || update.isPending || remove.isPending}
       error={error}
       onBack={onDone}
@@ -142,6 +152,21 @@ export function TemplateForm({ projectId, template, onDone }: TemplateFormProps)
         estimate={estimate}
         onEstimateChange={setEstimate}
       />
+      <FormField
+        id="tpl-params"
+        label="Parameters (optional)"
+        hint="Use {{name}} in steps, description and criteria. Asked for when a task is created from this template."
+        error={paramsError ?? undefined}
+      >
+        <TemplateParamRows id="tpl-params" rows={paramRows} onChange={setParamRows} />
+      </FormField>
+      <FormField
+        id="tpl-verification"
+        label="Verification checklist (optional)"
+        hint="Added as 'Verify: ...' subtasks after the steps."
+      >
+        <TemplateVerificationRows id="tpl-verification" items={verification} onChange={setVerification} />
+      </FormField>
       {(labelOptions.length > 0 || labels.length > 0) && (
         <FormField id="tpl-labels" label="Labels (optional)" hint="Added to every task created from this template.">
           <MultiSelect

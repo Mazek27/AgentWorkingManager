@@ -92,3 +92,18 @@ describe('TemplateForm', () => {
     expect(submit).toContain('disabled=""');
   });
 });
+
+describe('TemplateForm params and verification', () => {
+  it('shows the parameter and verification editors prefilled from the template', () => {
+    const html = renderStatic(
+      <TemplateForm
+        projectId="p1"
+        template={{ ...template, params: [{ name: 'version', required: true }], verification: ['Tests green'] }}
+        onDone={() => {}}
+      />,
+    );
+    expect(html).toContain('{{name}}');
+    expect(html).toContain('value="version"');
+    expect(html).toContain('value="Tests green"');
+  });
+});
