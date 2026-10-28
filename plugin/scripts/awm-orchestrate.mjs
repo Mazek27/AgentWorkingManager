@@ -12,8 +12,11 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { api, findProject, projectIdentity } from '../hooks/scripts/lib.mjs';
-import { parseArgs, runCli, UsageError } from './lib/cli.mjs';
+import { fetchProject, fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import {
+  AGENT_KINDS,
+  agentKindOf,
+  applyOpusGuard,
   argsFromState,
   briefSkeleton,
   buildPrompt,
@@ -23,6 +26,7 @@ import {
   DEFAULT_MAX,
   findMilestone,
   findProjectByRef,
+  HARNESS_SUBAGENT_CAP,
   mergeState,
   parseState,
   parseTaskIds,
@@ -41,8 +45,8 @@ import {
 
 const SCOPE = '(--milestone <name|id> | --parent <taskId> | --tasks <id,id,...>) [--project <name|id>]';
 const USAGE = [
-  `usage: node awm-orchestrate.mjs status ${SCOPE} [--max <n>] [--running <n>] [--json]`,
-  `       node awm-orchestrate.mjs next ${SCOPE} --brief <file> [--max <n>] [--running <n>] [--batch <n>] [--branch-prefix <p>] [--orchestrator <taskId>] [--no-state] [--state <file>] [--json]`,
+  `usage: node awm-orchestrate.mjs status ${SCOPE} [--max <n>] [--running <n>] [--kind auto|flat|nested] [--json]`,
+  `       node awm-orchestrate.mjs next ${SCOPE} --brief <file> [--max <n>] [--running <n>] [--batch <n>] [--branch-prefix <p>] [--kind auto|flat|nested] [--model opus|sonnet] [--confirm-opus] [--orchestrator <taskId>] [--no-state] [--state <file>] [--json]`,
   `       node awm-orchestrate.mjs brief [--milestone <name> | --scope <text>] [--project <name>] [--lock <file>]`,
   '       node awm-orchestrate.mjs state show (--brief <file> | --state <file>) [--json]',
   '       node awm-orchestrate.mjs state set (--brief <file> | --state <file>) --task <id> [--status launched|done|failed|released] [--agent <id>] [--agent-name <n>] [--worktree <path>] [--branch <b>] [--note <t>]',
@@ -111,8 +115,11 @@ async function loadQuestions(project, plan) {
 
 function waveOptions(args) {
   try {
+    const max = positiveInt(args.max, 'max', DEFAULT_MAX);
+    if (max > HARNESS_SUBAGENT_CAP)
+      throw new Error(`--max ${max} is above the harness cap of ${HARNESS_SUBAGENT_CAP} concurrent subagents`);
     return {
-      max: positiveInt(args.max, 'max', DEFAULT_MAX),
+      max,
       batch: positiveInt(args.batch, 'batch', DEFAULT_BATCH),
       running: args.running === undefined ? undefined : args.running === '0' ? 0 : positiveInt(args.running, 'running'),
     };
@@ -162,7 +169,14 @@ function recordLaunched(args, project, prompts) {
   const now = new Date().toISOString();
   const tickets = {};
   for (const p of prompts)
-    tickets[p.taskId] = { status: 'launched', branch: branchFor(args['branch-prefix'], p.taskId), launchedAt: now };
+    tickets[p.taskId] = {
+      status: 'launched',
+      branch: branchFor(args['branch-prefix'], p.taskId),
+      launchedAt: now,
+      kind: p.kind,
+      subagentType: p.subagentType,
+      model: p.model,
+    };
   try {
     updateState(statePath(args), {
       scope: scopeFromArgs(args),
@@ -244,6 +258,8 @@ async function run(argv) {
       'branch-prefix',
       'lock',
       'scope',
+      'kind',
+      'model',
       'awm-url',
       'state',
       'orchestrator',
@@ -257,7 +273,7 @@ async function run(argv) {
       'name',
       'token',
     ],
-    booleans: ['json', 'no-state', 'clear'],
+    booleans: ['json', 'confirm-opus', 'no-state', 'clear'],
   });
   const [command, ...rest] = args._;
   if (!['status', 'next', 'brief', 'state'].includes(command))
@@ -277,12 +293,17 @@ async function run(argv) {
   if (command === 'next' && !args.brief)
     throw new UsageError('next needs --brief <file> (write it with the brief command first)');
   const opts = waveOptions(args);
+  const kindFlag = args.kind || 'auto';
+  if (!AGENT_KINDS.includes(kindFlag)) throw new UsageError(`--kind must be one of ${AGENT_KINDS.join(', ')}`);
+  const model = args.model || 'opus';
+  if (!['opus', 'sonnet'].includes(model)) throw new UsageError('--model must be opus or sonnet');
+  const kindOf = (t) => agentKindOf(t, kindFlag);
   const { project, scope, tasks } = await loadScope(args);
   const plan = planWave(Array.isArray(tasks) ? tasks : [], opts);
 
   if (command === 'status') {
     const questions = await loadQuestions(project, plan);
-    if (!args.json) return renderStatus(plan, scope, { questions });
+    if (!args.json) return renderStatus(plan, scope, { questions, kindOf });
     const slim = (t) => ({
       id: t.id,
       title: t.title,
@@ -290,6 +311,7 @@ async function run(argv) {
       priority: t.priority ?? null,
       isReady: t.isReady !== false,
       blockedBy: t.blockedBy ?? [],
+      kind: kindOf(t),
     });
     return {
       project: { id: project.id, name: project.name },
@@ -316,11 +338,31 @@ async function run(argv) {
     };
   }
 
-  const prompts = plan.launch.map((t) => ({
+  // Each launched ticket in full (the prompt inlines its plan) and the project once (Definition of Done).
+  const full = await Promise.all(plan.launch.map((t) => fetchTask(t.id)));
+  const withKind = plan.launch.map((t, i) => ({ id: t.id, task: t, detail: full[i], kind: kindOf(full[i] || t) }));
+  const guard = applyOpusGuard({
+    launch: withKind,
+    runningKinds: plan.groups.running.map(kindOf),
+    model,
+    confirm: Boolean(args['confirm-opus']),
+  });
+  const dod = guard.launch.length ? ((await fetchProject(project.id)) || {}).definitionOfDone || [] : [];
+  const prompts = guard.launch.map(({ task: t, detail, kind }) => ({
     taskId: t.id,
     title: t.title,
-    description: `Orchestrate ticket ${t.id}`,
-    prompt: buildPrompt({ task: t, briefPath: args.brief, branch: branchFor(args['branch-prefix'], t.id) }),
+    description: `${kind === 'flat' ? 'Implement' : 'Orchestrate'} ticket ${t.id}`,
+    kind,
+    subagentType: kind === 'flat' ? 'awm:implementer' : 'awm:orchestrator',
+    model: kind === 'flat' ? 'sonnet' : model,
+    prompt: buildPrompt({
+      task: t,
+      briefPath: args.brief,
+      branch: branchFor(args['branch-prefix'], t.id),
+      kind,
+      detail,
+      dod,
+    }),
   }));
   if (prompts.length > 0 && !args['no-state']) recordLaunched(args, project, prompts);
   if (args.json)
@@ -330,17 +372,25 @@ async function run(argv) {
       max: plan.max,
       slots: plan.slots,
       waitingReady: plan.counts.ready - prompts.length,
+      opusWarning: guard.opusWarning,
+      heldForOpus: guard.heldForOpus,
       prompts,
     };
   if (prompts.length === 0) {
     return `No ticket to launch (${scope}: ${plan.counts.ready} ready, ${plan.running} running of max ${plan.max}, ${plan.slots} free slot(s)).`;
   }
   const out = [
+    ...(guard.opusWarning ? [guard.opusWarning, ''] : []),
     `${prompts.length} prompt(s) for ${scope} (${plan.slots} free slot(s), ${
       plan.batch ? `at most ${plan.batch} per message` : 'launch them all in one message'
     }):`,
   ];
-  for (const p of prompts) out.push('', `----- ${p.taskId} ${JSON.stringify(p.title)} -----`, p.prompt);
+  for (const p of prompts)
+    out.push(
+      '',
+      `----- ${p.taskId} ${JSON.stringify(p.title)} (${p.kind}: subagent_type "${p.subagentType}", model "${p.model}") -----`,
+      p.prompt,
+    );
   return out.join('\n');
 }
 
