@@ -232,9 +232,17 @@ export function commitsSince(cwd, baseSha, max = 50, opts) {
   checkedBase(baseSha);
   if (!knownHead(top, opts?.head)) return [];
   const range = baseSha === EMPTY_TREE ? 'HEAD' : `${baseSha}..HEAD`;
-  const out = git(['log', '--no-color', '--no-show-signature', `--max-count=${max}`, '--format=%H%x1f%s%x1e', range], {
-    cwd: top,
-  });
+  return logCommits(top, max, [range]);
+}
+
+/** `git log` of `revs` as `[{ sha, subject }]`, newest first, at most `max`. */
+function logCommits(top, max, revs) {
+  const out = git(
+    ['log', '--no-color', '--no-show-signature', `--max-count=${max}`, '--format=%H%x1f%s%x1e', ...revs],
+    {
+      cwd: top,
+    },
+  );
   return out
     .split('\x1e')
     .map((rec) => rec.replace(/^\s+/, ''))
@@ -243,4 +251,16 @@ export function commitsSince(cwd, baseSha, max = 50, opts) {
       const [sha, ...subject] = rec.split('\x1f');
       return { sha, subject: subject.join('\x1f').trim() };
     });
+}
+
+/**
+ * Commits on HEAD that no remote-tracking branch contains (`git log HEAD --not --remotes`), newest first, at most
+ * `max`: `[{ sha, subject }]`. null when the repository has no HEAD or no remote (nothing to compare with).
+ * Optional `opts`: `top` (resolved top level), `head` (known `hasHead(top)`).
+ */
+export function unpushedCommits(cwd, max = 50, opts) {
+  const top = topOf(cwd, opts);
+  if (!knownHead(top, opts?.head)) return null;
+  if (git(['remote'], { cwd: top }).trim() === '') return null;
+  return logCommits(top, max, ['HEAD', '--not', '--remotes']);
 }

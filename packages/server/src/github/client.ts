@@ -132,6 +132,13 @@ export interface GitHubClient {
   getChecks(repo: string, sha: string): Promise<PrChecks>;
   /** `GET /repos/{repo}/commits/{sha}` (a full SHA or a unique prefix): subject, author and date of the commit. */
   getCommit(repo: string, sha: string): Promise<GhCommit>;
+  /** `GET /repos/{repo}` -> `default_branch`. */
+  getDefaultBranch(repo: string): Promise<string>;
+  /**
+   * `GET /repos/{repo}/compare/{branch}...{sha}`: true when `sha` is reachable from `branch` (status `behind` /
+   * `identical`), false when it is not (`ahead` / `diverged`) or GitHub does not know the commit (404, unpushed).
+   */
+  isCommitOnBranch(repo: string, branch: string, sha: string): Promise<boolean>;
 }
 
 export interface GitHubClientOptions {
@@ -548,6 +555,25 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
         authorLogin: raw.author && typeof raw.author.login === 'string' && raw.author.login ? raw.author.login : null,
         committedAt: a && typeof a.date === 'string' && a.date ? a.date : null,
       };
+    },
+
+    async getDefaultBranch(repo) {
+      const raw = (await request('GET', `/repos/${repoPath(repo)}`, repo)) as { default_branch?: unknown } | null;
+      if (!raw || typeof raw.default_branch !== 'string' || !raw.default_branch) throw invalidResponse();
+      return raw.default_branch;
+    },
+
+    async isCommitOnBranch(repo, branch, sha) {
+      const path = `/repos/${repoPath(repo)}/compare/${encodeURIComponent(branch)}...${encodeURIComponent(sha)}`;
+      const { res, tok } = await call('GET', path);
+      // 404 / 422: GitHub has no such commit (never pushed), or it is not in this repository.
+      if (res.status === 404 || res.status === 422) return false;
+      if (!res.ok) throw await errorFor(res, repo, tok);
+      const raw = (await json(res)) as { status?: unknown } | null;
+      const status = raw && typeof raw === 'object' ? raw.status : undefined;
+      if (status === 'behind' || status === 'identical') return true;
+      if (status === 'ahead' || status === 'diverged') return false;
+      throw invalidResponse();
     },
 
     async getChecks(repo, sha) {

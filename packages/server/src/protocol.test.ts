@@ -253,6 +253,12 @@ const FINGERPRINTS: Record<number, Record<string, string>> = {
     mcpGuide: '22edd9092f2159c5d1e0b4aa22a562155eae05e94302bc81acfe9e922c4af2c7',
     pluginProtocolLines: '881f4f50f762b2b9eabf7a1369514fb997a1c78bd560c56e83e72bf27f3eb426',
   },
+  47: {
+    claudeMdBlock: 'c9425d9ad0e2e9b261bd88967e831400782f0e262ee1698b9e3d9088b195f30d',
+    mcpInstructions: '149dada604e63ab74eb93f40033c8fa3c4dd77c84909cb1254afac5ee10dab8c',
+    mcpGuide: 'e1502b0be6a7a2bab6ebc81981ff2c5a82568bce4eb81f7988c6e3fc72871dc5',
+    pluginProtocolLines: 'c6c01e1239d19e84147210bb74ef3ad2d431df967a239322166cf2c3f309f196',
+  },
 };
 
 describe('protocol versioning', () => {

@@ -23,6 +23,7 @@ import { inboxBacklogMinutes } from './agents.js';
 import { createContext } from './context.js';
 import { createServices, type Services } from './index.js';
 import { computeMilestoneForecast } from './milestone-forecast.js';
+import { DEFAULT_DEFINITION_OF_DONE } from './projects.js';
 
 let svc: Services;
 let events: ServerEvent[];
@@ -1446,6 +1447,7 @@ describe('tasks.createMany (bulk create)', () => {
 
   it('creates every task in input order at consecutive positions, with subtasks, template, milestone and activity', () => {
     const { agent, project } = register();
+    svc.projects.update(project.id, { definitionOfDone: [] });
     svc.tasks.create({ projectId: project.id, title: 'Existing' });
     svc.templates.create(project.id, { name: 'feature', subtasks: ['Write tests'] });
     svc.milestones.create(project.id, { name: 'v1' });
@@ -3752,9 +3754,34 @@ describe('definition of done', () => {
     return svc.projects.update(p.id, { definitionOfDone: texts });
   };
 
+  it('register_agent seeds the default DoD once into an existing project with an empty one', () => {
+    const p = svc.projects.create({ name: 'old' });
+    svc.projects.update(p.id, { definitionOfDone: [] });
+    // simulate a project from before the default: no activity about the DoD
+    sqlite.prepare('DELETE FROM activity WHERE project_id = ?').run(p.id);
+    const reg = svc.agents.register({ name: 'a1', project: 'old' });
+    expect(reg.project.definitionOfDone).toHaveLength(3);
+    const seeded = () => svc.activity.listForProject(p.id, 50).filter((a) => a.type === 'project.dod_seeded');
+    expect(seeded()).toHaveLength(1);
+    svc.agents.register({ name: 'a2', project: 'old' });
+    expect(seeded()).toHaveLength(1);
+  });
+
+  it('a DoD cleared by a human is not seeded again on register', () => {
+    const p = svc.projects.create({ name: 'cleared' });
+    svc.projects.update(p.id, { definitionOfDone: [] });
+    const reg = svc.agents.register({ name: 'a1', project: 'cleared' });
+    expect(reg.project.definitionOfDone).toEqual([]);
+    expect(svc.projects.get(p.id)?.definitionOfDone).toEqual([]);
+  });
+
   it('projects.update sets definitionOfDone, keeps ids for unchanged texts and records project.updated', () => {
     const p = svc.projects.create({ name: 'demo' });
-    expect(p.definitionOfDone).toEqual([]);
+    expect(p.definitionOfDone.map((i) => i.text)).toEqual([
+      'Merged to the default branch via PR',
+      'Typecheck and tests green on the merged main',
+      'No commits left on an unpushed branch',
+    ]);
     events.length = 0;
     const a = svc.projects.update(p.id, { definitionOfDone: ['Tests pass', ' Docs updated '] });
     expect(a.definitionOfDone.map((i) => i.text)).toEqual(['Tests pass', 'Docs updated']);
@@ -3867,7 +3894,7 @@ describe('definition of done', () => {
   });
 
   it('a project without DoD leaves dodCheck null; dodConfirmed ids are then unknown', () => {
-    const p = svc.projects.create({ name: 'demo' });
+    const p = svc.projects.update(svc.projects.create({ name: 'demo' }).id, { definitionOfDone: [] });
     const t = svc.tasks.create({ projectId: p.id, title: 'x' });
     expect(() => svc.tasks.update(t.id, { status: 'done', dodConfirmed: ['x'] })).toThrow(/Unknown DoD item ids: x/);
     const done = svc.tasks.update(t.id, { status: 'done', dodConfirmed: [] });
@@ -3899,7 +3926,7 @@ describe('definition of done', () => {
     const t = svc.tasks.create({ projectId: p.id, title: 'x', status: 'done' });
     expect(t.dodCheck?.items).toEqual([{ ...p.definitionOfDone[0], confirmed: false }]);
     expect(svc.agents.register({ name: 'alice', project: 'demo' }).definitionOfDone).toEqual(p.definitionOfDone);
-    expect(register('bob', 'other').definitionOfDone).toEqual([]);
+    expect(register('bob', 'other').definitionOfDone.map((i) => i.text)).toEqual([...DEFAULT_DEFINITION_OF_DONE]);
   });
 });
 

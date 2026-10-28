@@ -25,6 +25,9 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDb } from '../db/index.js';
 import { EventBus } from '../events.js';
+import type { GitHubClient } from '../github/client.js';
+import { createRateLimitPause } from '../github/rate-limit.js';
+import { createBranchCheckService } from '../services/branch-check.js';
 import { createServices, runAsUser, type Services } from '../services/index.js';
 import { GUIDE_URI, MCP_GUIDE } from './guide.js';
 import { createMcpHandler, type McpHandler } from './index.js';
@@ -2943,7 +2946,11 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     };
     const setup = async (project: string) => {
       const reg = await call<RegisterAgentResult>('register_agent', { name: 'd1', project });
-      expect(reg.definitionOfDone).toEqual([]);
+      expect(reg.definitionOfDone.map((i) => i.text)).toEqual([
+        'Merged to the default branch via PR',
+        'Typecheck and tests green on the merged main',
+        'No commits left on an unpushed branch',
+      ]);
       const p = services.projects.update(reg.projectId, { definitionOfDone: ['Tests pass', 'Docs updated'] });
       const task = await call<TaskDetail>('create_task', {
         projectId: reg.projectId,
@@ -2993,6 +3000,38 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'dodConfirmed only applies when the task is or becomes done',
       );
       expect((await call<TaskDetail>('get_task', { taskId })).status).toBe('todo');
+    });
+
+    it('update_task done returns branchWarning naming the commit and branch when a linked commit is off the default branch', async () => {
+      const { projectId, agentId, taskId } = await setup('dod-branch');
+      services.projects.update(projectId, { githubRepo: 'octo/demo' });
+      const onBranch = 'aaaaaaa1111111111111111111111111111111aa';
+      const offBranch = '8e43a55bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      const original = services.branchCheck;
+      const client = {
+        getDefaultBranch: async () => 'main',
+        isCommitOnBranch: async (_repo: string, _branch: string, sha: string) => sha === onBranch,
+      } as unknown as GitHubClient;
+      (services as { branchCheck: typeof original }).branchCheck = createBranchCheckService(
+        { projects: services.projects },
+        client,
+        createRateLimitPause(),
+      );
+      try {
+        // not finishing: no check
+        const linked = await updateTask<TaskDetail & { branchWarning?: string }>({
+          taskId,
+          agentId,
+          commits: [onBranch, offBranch],
+        });
+        expect(linked.branchWarning).toBeUndefined();
+        const done = await updateTask<TaskDetail & { branchWarning?: string }>({ taskId, agentId, status: 'done' });
+        expect(done.branchWarning).toBe(
+          '1 linked commit(s) not on the default branch main: 8e43a55 (unpushed or unmerged). Push and merge them, or explain in add_note.',
+        );
+      } finally {
+        (services as { branchCheck: typeof original }).branchCheck = original;
+      }
     });
   });
 
@@ -3150,7 +3189,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Finish', criteria: ['open one'] });
       services.tasks.addLinks(t.id, { files: ['a.ts'], commits: ['abc1234'] });
       const bare = await call<Record<string, unknown>>('update_task', { taskId: t.id, agentId, status: 'done' });
-      expect(Object.keys(bare).sort()).toEqual(['criteriaWarning', 'hint', 'ok', 'task'].sort());
+      // new projects start with the default Definition of Done, so a bare done also warns about it
+      expect(Object.keys(bare).sort()).toEqual(['criteriaWarning', 'dodWarning', 'hint', 'ok', 'task'].sort());
       expect(bare.ok).toBe(true);
       expect(bare.hint).toEqual(expect.any(String));
       const handed = await call<{ ok: true; task: Record<string, unknown> }>('update_task', {
@@ -3895,7 +3935,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         taskId: task.id,
         agentId,
       });
-      expect(restored).toMatchObject({ id: task.id, title: 'Trashed', definitionOfDone: [] });
+      expect(restored).toMatchObject({ id: task.id, title: 'Trashed', definitionOfDone: expect.any(Array) });
       expect(restored).not.toHaveProperty('deletedAt');
       expect(restored.activity[0]).toMatchObject({ type: 'task.restored', agentId });
 
