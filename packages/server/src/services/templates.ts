@@ -2,14 +2,15 @@ import type {
   CreateTemplateInput,
   SetTemplateInput,
   TaskTemplate,
+  TemplateParam,
   TemplateStep,
   TemplateStepSpec,
   UpdateTemplateInput,
 } from '@awm/shared';
-import { templateStepOf } from '@awm/shared';
+import { CRITERION_TEXT_MAX, templateStepOf } from '@awm/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import { labels, taskTemplates } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
@@ -19,6 +20,90 @@ import type { ProjectsService } from './projects.js';
 
 export type TemplatesService = ReturnType<typeof createTemplatesService>;
 
+/** Max length of a subtask title (`SubtaskTitle`). */
+const SUBTASK_TITLE_MAX = 300;
+/** Prefix of the subtasks made from a template's verification checklist. */
+export const VERIFY_PREFIX = 'Verify: ';
+
+/** `{{name}}` with optional inner whitespace (`{{ name }}`); the name grammar of `TemplateParam.name`. */
+const PLACEHOLDER = /\{\{\s*([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}/g;
+
+/** One line per parameter: `version (required) - Release version`, `branch (default "main")`. */
+const describeParams = (params: TemplateParam[]): string =>
+  params.length === 0
+    ? 'none'
+    : params
+        .map((p) => {
+          const flag = p.required ? ' (required)' : p.default != null ? ` (default ${JSON.stringify(p.default)})` : '';
+          return `${p.name}${flag}${p.description ? ` - ${p.description}` : ''}`;
+        })
+        .join('; ');
+
+/** What `applyTemplateParams` produces: the template's texts with every known `{{name}}` substituted. */
+export interface AppliedTemplate {
+  steps: TemplateStep[];
+  taskDescription: string | null;
+  criteria: string[];
+  /** Subtask titles `Verify: <text>` for the verification checklist, in order. */
+  verifySteps: string[];
+}
+
+/**
+ * Resolves the template's parameter values (`values[name]`, else the param's default; a value that is empty after
+ * trim counts as missing) and substitutes `{{name}}` / `{{ name }}` in the step titles, taskDescription, criteria and
+ * verification texts. Placeholders naming no parameter stay as written; keys of `values` that name no parameter are
+ * ignored. A parameter without a value has no substitution (its placeholder stays) unless it is required: a required
+ * one without value or default -> InvalidInputError listing the template's parameters. A substituted step title (or
+ * `Verify: <text>`) over 300 chars or criterion over 500 -> InvalidInputError. Pure (no DB).
+ */
+export function applyTemplateParams(
+  template: Pick<TaskTemplate, 'name' | 'steps' | 'taskDescription' | 'criteria' | 'params' | 'verification'>,
+  values: Record<string, string> = {},
+): AppliedTemplate {
+  const params = template.params ?? [];
+  const resolved = new Map<string, string>();
+  const missing: string[] = [];
+  for (const p of params) {
+    const given = values[p.name];
+    const value = given !== undefined && given.trim() !== '' ? given : p.default;
+    if (value != null) resolved.set(p.name, value);
+    else if (p.required) missing.push(p.name);
+  }
+  if (missing.length > 0) {
+    throw new InvalidInputError(
+      `Template "${template.name}" is missing required parameter(s): ${missing.join(', ')}. Parameters: ${describeParams(params)}`,
+    );
+  }
+  const sub = (text: string): string =>
+    resolved.size === 0 ? text : text.replace(PLACEHOLDER, (m, name: string) => resolved.get(name) ?? m);
+  const tooLong = (what: string, text: string, max: number): never => {
+    throw new InvalidInputError(
+      `Template "${template.name}": ${what} is ${text.length} chars after parameter substitution (max ${max}): ${text.slice(0, 80)}...`,
+    );
+  };
+  const steps = template.steps.map((s) => {
+    const title = sub(s.title);
+    if (title.length > SUBTASK_TITLE_MAX) tooLong('a step title', title, SUBTASK_TITLE_MAX);
+    return { ...s, title };
+  });
+  const criteria = template.criteria.map((c) => {
+    const text = sub(c);
+    if (text.length > CRITERION_TEXT_MAX) tooLong('an acceptance criterion', text, CRITERION_TEXT_MAX);
+    return text;
+  });
+  const verifySteps = (template.verification ?? []).map((v) => {
+    const title = `${VERIFY_PREFIX}${sub(v)}`;
+    if (title.length > SUBTASK_TITLE_MAX) tooLong('a verification step', title, SUBTASK_TITLE_MAX);
+    return title;
+  });
+  return {
+    steps,
+    taskDescription: template.taskDescription === null ? null : sub(template.taskDescription),
+    criteria,
+    verifySteps,
+  };
+}
+
 const UPDATABLE = [
   'name',
   'description',
@@ -26,6 +111,8 @@ const UPDATABLE = [
   'labels',
   'taskDescription',
   'criteria',
+  'params',
+  'verification',
   'priority',
   'estimate',
 ] as const;
@@ -92,13 +179,15 @@ export function createTemplatesService(
     row.labelIds.filter((id) => names.has(id));
 
   const toTemplate = (row: TemplateRow, names = labelNamesById(row.projectId)): TaskTemplate => {
-    const { labelIds: _ids, steps: _steps, ...rest } = row;
+    const { labelIds: _ids, steps: _steps, params: _params, verification: _verification, ...rest } = row;
     const steps = rowSteps(row);
     // `subtasks` (the titles) is derived from the steps, kept on the wire for older clients.
     return {
       ...rest,
       subtasks: steps.map((s) => s.title),
       steps,
+      params: Array.isArray(row.params) ? row.params : [],
+      verification: Array.isArray(row.verification) ? row.verification : [],
       labels: liveLabelIds(row, names)
         .map((id) => names.get(id)!)
         .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0)),
@@ -168,6 +257,8 @@ export function createTemplatesService(
             labelIds,
             taskDescription: input.taskDescription ?? null,
             criteria: input.criteria ?? [],
+            params: input.params ?? [],
+            verification: input.verification ?? [],
             priority: input.priority ?? null,
             estimate: input.estimate ?? null,
             createdAt: ts,
@@ -193,7 +284,16 @@ export function createTemplatesService(
       const patch: Partial<
         Pick<
           TemplateRow,
-          'name' | 'description' | 'steps' | 'labelIds' | 'taskDescription' | 'criteria' | 'priority' | 'estimate'
+          | 'name'
+          | 'description'
+          | 'steps'
+          | 'labelIds'
+          | 'taskDescription'
+          | 'criteria'
+          | 'params'
+          | 'verification'
+          | 'priority'
+          | 'estimate'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -216,6 +316,10 @@ export function createTemplatesService(
         patch.taskDescription = input.taskDescription;
       }
       if (input.criteria !== undefined && !sameSteps(input.criteria, cur.criteria)) patch.criteria = input.criteria;
+      if (input.params !== undefined && JSON.stringify(input.params) !== JSON.stringify(cur.params))
+        patch.params = input.params;
+      if (input.verification !== undefined && !sameSteps(input.verification, cur.verification))
+        patch.verification = input.verification;
       if (input.priority !== undefined && input.priority !== cur.priority) patch.priority = input.priority;
       if (input.estimate !== undefined && input.estimate !== cur.estimate) patch.estimate = input.estimate;
       const changed = UPDATABLE.filter((k) =>
@@ -312,6 +416,8 @@ export function createTemplatesService(
           const fieldsPart = {
             ...(input.taskDescription !== undefined ? { taskDescription: input.taskDescription } : {}),
             ...(input.criteria !== undefined ? { criteria: input.criteria } : {}),
+            ...(input.params !== undefined ? { params: input.params } : {}),
+            ...(input.verification !== undefined ? { verification: input.verification } : {}),
             ...(input.priority !== undefined ? { priority: input.priority } : {}),
             ...(input.estimate !== undefined ? { estimate: input.estimate } : {}),
           };

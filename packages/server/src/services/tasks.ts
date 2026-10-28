@@ -157,7 +157,7 @@ import {
   taskLinksOf,
   upsertCommitMeta,
 } from './task-queries.js';
-import type { TemplatesService } from './templates.js';
+import { applyTemplateParams, type TemplatesService } from './templates.js';
 
 /**
  * Import-only data of one `createMany` item (`internal.extras`, never reachable from REST / MCP; CONTRACT "Export and
@@ -1573,7 +1573,16 @@ export function createTasksService(
     if (opts.requireFields) assertRequiredFields(deps.fields.liveOf(project.id), resolvedFields, opts.requiredPrefix);
     // Read in this IMMEDIATE transaction: an unknown name throws before anything is written.
     const fromTemplate = input.template ? deps.templates.forTask(project.id, input.template) : null;
-    const template = fromTemplate?.template ?? null;
+    if (input.templateParams && Object.keys(input.templateParams).length > 0 && !fromTemplate) {
+      throw new InvalidInputError('templateParams needs template');
+    }
+    // The template's texts with its `{{param}}`s substituted (a required param without value -> InvalidInputError).
+    const template = fromTemplate
+      ? {
+          ...fromTemplate.template,
+          ...applyTemplateParams(fromTemplate.template, input.templateParams),
+        }
+      : null;
     const milestoneId = resolveMilestoneId(project.id, input) ?? null;
     const sprintId = resolveSprintId(project.id, input) ?? null;
     // Explicit labels, then the template's (union, deduplicated; labels deleted since were already skipped).
@@ -1652,10 +1661,11 @@ export function createTasksService(
       );
     }
     // Explicit subtasks first, then the template's steps with their estimate and model (a snapshot: later template
-    // edits never touch the task).
+    // edits never touch the task), then one `Verify: <text>` subtask per verification item, always last.
     const steps = [
       ...(input.subtasks ?? []).map(subtaskSpecOf),
       ...(template?.steps ?? []).map(({ title, estimate, model }) => ({ title, estimate, model })),
+      ...(template?.verifySteps ?? []).map((title) => ({ title, estimate: null, model: null })),
     ];
     // Acceptance criteria rows: the merged texts (explicit + template's, `mergeCriteria`, all unticked), then an
     // imported task's criteria with their tick state.

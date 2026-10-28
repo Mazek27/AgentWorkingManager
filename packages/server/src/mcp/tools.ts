@@ -542,6 +542,11 @@ function controlAwareServer(
 /** Description of a `taskId` input without its own (CONTRACT "Task keys"). */
 const TASK_REF_DESCRIPTION = 'Task id or key (AWM-12).';
 
+// Playbook inputs as the client sees them: loose shapes keep tools/list under its size cap; the handlers re-parse with
+// the shared schemas (TemplateParams, TemplateVerification, TemplateParamValues), so validation is unchanged.
+const LooseParamValues = z.record(z.string(), z.string()).optional();
+const LooseTemplateParams = z.array(z.looseObject({ name: z.string() })).optional();
+
 export function registerTools(mcpServer: McpServer, services: Services, opts: McpServerOptions = {}): void {
   const server = controlAwareServer(mcpServer, services, opts);
   // The SDK validates the input before the handler runs: name a missing required argument and give an example.
@@ -853,9 +858,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         milestoneId: CreateTaskInput.shape.milestoneId.describe(UI_ID_TEXT),
         subtasks: CreateTaskInput.shape.subtasks.describe(SUBTASKS_TEXT),
         blockedBy: CreateTaskInput.shape.blockedBy.describe('Task ids that must be done first.'),
-        template: CreateTaskInput.shape.template.describe(
-          'Template name: its steps are appended after yours and it fills what you left out.',
-        ),
+        template: CreateTaskInput.shape.template.describe('Template name: appends its steps, fills gaps.'),
+        templateParams: LooseParamValues,
         agentId: CreateTaskInput.shape.agentId.describe('Your agentId (assigns the task to you).'),
         priority: CreateTaskInput.shape.priority.describe(PRIORITY_TEXT),
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
@@ -900,9 +904,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               description: CreateTasksItem.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
               blockedBy: CreateTasksItem.shape.blockedBy.describe('Batch keys or task ids that must be done first.'),
               subtasks: CreateTasksItem.shape.subtasks.describe(SUBTASKS_TEXT),
-              template: CreateTasksItem.shape.template.describe(
-                'Template name: its steps are appended after yours and it fills what you left out.',
-              ),
+              template: CreateTasksItem.shape.template.describe('Template name: appends its steps, fills gaps.'),
+              templateParams: LooseParamValues,
               milestone: CreateTasksItem.shape.milestone,
               milestoneId: CreateTasksItem.shape.milestoneId.describe(UI_ID_TEXT),
               sprint: CreateTasksItem.shape.sprint.describe('Sprint name or "active".'),
@@ -1974,7 +1977,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'list_templates',
     {
       title: 'List templates',
-      description: "Lists the project's task templates. Pass a name as create_task template to append its steps.",
+      description: 'Lists task templates (create_task template + templateParams).',
       inputSchema: { ...projectIdField, ...agentIdField },
     },
     ({ projectId, agentId }) =>
@@ -1991,6 +1994,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
             ...(t.criteria.length > 0 ? { criteria: t.criteria } : {}),
             ...(t.priority !== null ? { priority: t.priority } : {}),
             ...(t.estimate !== null ? { estimate: t.estimate } : {}),
+            ...(t.params.length > 0 ? { params: t.params } : {}),
+            ...(t.verification.length > 0 ? { verification: t.verification } : {}),
           })),
         };
       }),
@@ -2001,29 +2006,21 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Set template',
       description:
-        'Creates or replaces a task template by name: ordered steps plus optional description, labels and defaults (taskDescription, criteria, priority, estimate) for tasks created from it. Only when the user asks.',
+        'Creates or replaces a task template (playbook) by name: steps, description, labels, defaults for its tasks (taskDescription, criteria, priority, estimate), params [{name, description?, default?, required?}] filling {{name}}, verification (last "Verify:" subtasks). Omitted fields keep, null / [] clears. Only when the user asks.',
       inputSchema: {
         ...projectIdField,
         name: TemplateName,
         subtasks: SetTemplateInput.shape.subtasks.describe(
           `Steps in order (1-${TEMPLATE_STEPS_MAX}): a title or { title, estimate?, model? }.`,
         ),
-        description: SetTemplateInput.shape.description.describe('null clears, omitted keeps.'),
-        labels: SetTemplateInput.shape.labels.describe(
-          'Label names added to tasks from the template; [] clears, omitted keeps.',
-        ),
-        taskDescription: SetTemplateInput.shape.taskDescription.describe(
-          `Description for tasks created from it when they have none. ${MARKDOWN_TEXT}`,
-        ),
-        criteria: SetTemplateInput.shape.criteria.describe(
-          'Criteria added to tasks from the template; [] clears, omitted keeps.',
-        ),
-        priority: SetTemplateInput.shape.priority.describe(
-          'Default priority unless the task sets one; null clears, omitted keeps.',
-        ),
-        estimate: SetTemplateInput.shape.estimate.describe(
-          'Default estimate unless the task sets one; null clears, omitted keeps.',
-        ),
+        description: SetTemplateInput.shape.description,
+        labels: SetTemplateInput.shape.labels,
+        taskDescription: SetTemplateInput.shape.taskDescription.describe(`Default task description. ${MARKDOWN_TEXT}`),
+        criteria: SetTemplateInput.shape.criteria,
+        priority: SetTemplateInput.shape.priority,
+        estimate: SetTemplateInput.shape.estimate,
+        params: LooseTemplateParams,
+        verification: z.array(z.string()).optional(),
         ...agentIdField,
       },
     },
@@ -2040,6 +2037,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           criteria: template.criteria,
           priority: template.priority,
           estimate: template.estimate,
+          params: template.params,
+          verification: template.verification,
           created,
         };
       }),
@@ -2049,7 +2048,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'delete_template',
     {
       title: 'Delete template',
-      description: 'Deletes a task template by name; existing tasks are unchanged.',
+      description: 'Deletes a task template by name (tasks stay).',
       inputSchema: { ...projectIdField, name: TemplateName, ...agentIdField },
     },
     ({ projectId, name, agentId }) =>

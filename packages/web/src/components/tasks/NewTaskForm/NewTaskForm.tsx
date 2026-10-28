@@ -8,6 +8,7 @@ import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
+import { TemplateParamFields } from '@/components/tasks/TemplateParamFields';
 import { TemplatePreview } from '@/components/tasks/TemplatePreview';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -17,6 +18,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { isEmptyValue, liveFields, missingRequired } from '@/lib/fields/fields';
 import { countLabel, splitLines } from '@/lib/format';
 import { labelOptions } from '@/lib/tasks/labels';
+import { initialParamValues, missingParams, paramPayload } from '@/lib/tasks/templateParams';
 import { templatePrefill } from '@/lib/tasks/templatePrefill';
 
 /**
@@ -46,6 +48,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const live = liveFields(fields.data ?? []);
   const requiredFields = live.filter((f) => f.required);
   const optionalFields = live.filter((f) => !f.required);
+  const [paramValues, setParamValues] = useState<Record<string, string>>({});
   const missing = missingRequired(live, fieldValues);
   const template = (templates.data ?? []).find((t) => t.name === templateName) ?? null;
   const selectTemplate = (name: string) => {
@@ -55,13 +58,17 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
     setPriority(filled.priority);
     setEstimate(filled.estimate);
     setTemplateName(name);
+    setParamValues(initialParamValues(next?.params ?? []));
   };
+  const templateParams = template?.params ?? [];
+  const missingTplParams = missingParams(templateParams, paramValues);
+  const templateParamsPayload = paramPayload(templateParams, paramValues);
   const openTasks = (tasks.data?.tasks ?? []).filter((t) => t.status !== 'done');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const t = title.trim();
-    if (!t || missing.length > 0) return;
+    if (!t || missing.length > 0 || missingTplParams.length > 0) return;
     const lines = splitLines(subtasks);
     const setValues = Object.entries(fieldValues).filter(([, v]) => !isEmptyValue(v));
     create.mutate(
@@ -74,6 +81,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
         ...(lines.length > 0 ? { subtasks: lines } : {}),
         ...(blockedBy.length > 0 ? { blockedBy } : {}),
         ...(template ? { template: template.name } : {}),
+        ...(templateParamsPayload ? { templateParams: templateParamsPayload } : {}),
         ...(milestoneId ? { milestoneId } : {}),
         ...(labelIds.length > 0 ? { labelIds } : {}),
         ...(setValues.length > 0 ? { fieldValues: Object.fromEntries(setValues) } : {}),
@@ -138,6 +146,9 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
         </FormField>
       )}
       {template && <TemplatePreview template={template} />}
+      {templateParams.length > 0 && (
+        <TemplateParamFields params={templateParams} values={paramValues} onChange={setParamValues} />
+      )}
       <FormField id="t-desc" label="Description">
         <Textarea id="t-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
       </FormField>
@@ -206,6 +217,11 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
           />
         </FormField>
       )}
+      {missingTplParams.length > 0 && (
+        <p className="text-xs text-muted" data-testid="required-params-hint">
+          Required parameters: {missingTplParams.map((p) => p.name).join(', ')}
+        </p>
+      )}
       {missing.length > 0 && (
         <p className="text-xs text-muted" data-testid="required-fields-hint">
           Required: {missing.map((f) => f.name).join(', ')}
@@ -214,7 +230,11 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
       <MutationError error={create.error} />
       <div className="flex justify-end gap-2">
         <Button onClick={onDone}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={create.isPending || !title.trim() || missing.length > 0}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={create.isPending || !title.trim() || missing.length > 0 || missingTplParams.length > 0}
+        >
           {create.isPending ? 'Creating...' : 'Create task'}
         </Button>
       </div>

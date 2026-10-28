@@ -14,6 +14,8 @@ const template = (id: string, name: string, subtasks: string[], extra: Partial<T
   labels: [],
   taskDescription: null,
   criteria: [],
+  params: [],
+  verification: [],
   priority: null,
   estimate: null,
   ...extra,
