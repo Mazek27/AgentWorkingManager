@@ -75,6 +75,7 @@ import {
   loadState,
   loadSubagent,
   loadSubagentCredential,
+  loadSubagentStep,
   main,
   PROTOCOL_VERSION,
   parentSubagent,
@@ -88,6 +89,7 @@ import {
   restoreStepSubtask,
   saveSubagent,
   saveSubagentCredential,
+  saveSubagentStep,
   secretPatch,
   sendOrQueue,
   subagentPrompt,
@@ -480,6 +482,12 @@ async function subagentStart(input) {
   // Delegated: its own task (no subtask) or the named subtask; otherwise a new subtask of the current task.
   let subtaskId = delegated ? delegated.subtaskId : null;
   if (!delegated && !unbound && !orphan) {
+    // Claude Code fires SubagentStart again when it resumes a subagent (SubagentStop closed its step and removed the
+    // mapping): the earlier step of the same task is reopened below instead of creating a second one.
+    const earlier = loadSubagentStep(sessionId, subagentId);
+    if (earlier && earlier.taskId === taskId) subtaskId = earlier.subtaskId;
+  }
+  if (!delegated && !unbound && !orphan && !subtaskId) {
     try {
       const created = await api(`/api/tasks/${encodeURIComponent(taskId)}/subtasks`, {
         method: 'POST',
@@ -496,6 +504,7 @@ async function subagentStart(input) {
       if (!toolless) emitContext(NO_AWM_IDENTITY);
       return;
     }
+    saveSubagentStep(sessionId, subagentId, { taskId, subtaskId });
   }
 
   const name = `${state.agentName || agentName(sessionId)}/sub-${subagentSuffix(subagentId)}`;

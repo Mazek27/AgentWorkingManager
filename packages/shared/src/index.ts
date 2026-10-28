@@ -5102,6 +5102,15 @@ export const ListQuestionsQuery = z.object({
 });
 export type ListQuestionsQuery = z.infer<typeof ListQuestionsQuery>;
 
+/** `GET /api/agents/:id/answers?since=`: answers to the agent's questions (CONTRACT "Questions"). */
+export const AgentAnswersQuery = z.object({
+  since: z.string().datetime().optional(),
+});
+export type AgentAnswersQuery = z.infer<typeof AgentAnswersQuery>;
+
+/** `GET /api/agents/:id/answers` max rows. */
+export const AGENT_ANSWERS_LIMIT = 20;
+
 /** `GET /api/questions` default / max `limit`. */
 export const ALL_QUESTIONS_LIMIT_DEFAULT = 200;
 export const ALL_QUESTIONS_LIMIT_MAX = 500;

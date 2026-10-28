@@ -1259,6 +1259,21 @@ describe('questions over REST', () => {
     return { projectId: reg.project.id, agentId: reg.agent.id, task, actor };
   };
 
+  it('GET /api/agents/:id/answers lists the answered questions of the agent after `since`; 404 unknown agent; 400 bad since', async () => {
+    const { agentId, task, actor } = await setup();
+    const q1 = services.questions.ask(task.id, { question: 'a' }, actor);
+    services.questions.ask(task.id, { question: 'b' }, actor);
+    const get = async (qs = '') => (await app.request(`/api/agents/${agentId}/answers${qs}`)).json() as Promise<Q[]>;
+    expect(await get()).toEqual([]);
+    const answered = services.questions.answer(q1.id, { answer: 'x' });
+    const list = await get();
+    expect(list.map((q) => [q.id, q.answer])).toEqual([[q1.id, 'x']]);
+    expect(await get(`?since=${encodeURIComponent(answered.answeredAt!)}`)).toEqual([]);
+    expect(await get('?since=2000-01-01T00:00:00.000Z')).toHaveLength(1);
+    expect((await app.request('/api/agents/ghost/answers')).status).toBe(404);
+    expect((await app.request(`/api/agents/${agentId}/answers?since=yesterday`)).status).toBe(400);
+  });
+
   it('GET /api/projects/:id/questions filters by status; 404 unknown project; 400 bad status', async () => {
     const { projectId, task, actor } = await setup();
     const q1 = services.questions.ask(task.id, { question: 'a' }, actor);
