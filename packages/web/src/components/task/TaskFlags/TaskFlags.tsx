@@ -25,12 +25,7 @@ export function TaskFlags({ task, now }: { task: TaskDetail; now: number }) {
     // Alert
     <NeedsInputBadge key="needs-input" count={task.openQuestions} />,
     <OrphanedPill key="orphaned" task={task} />,
-    <OverlapChips
-      key="overlaps"
-      taskId={task.id}
-      projectId={task.projectId}
-      includeDeleted={task.deletedAt !== null}
-    />,
+    <OverlapChips key="overlaps" projectId={task.projectId} overlaps={task.overlaps} />,
     done && !task.summary ? (
       <Badge
         key="no-handoff"
