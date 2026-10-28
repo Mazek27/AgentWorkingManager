@@ -2,14 +2,15 @@ import type {
   CreateTemplateInput,
   SetTemplateInput,
   TaskTemplate,
+  TemplateParam,
   TemplateStep,
   TemplateStepSpec,
   UpdateTemplateInput,
 } from '@awm/shared';
-import { templateStepOf } from '@awm/shared';
+import { CRITERION_TEXT_MAX, templateStepOf } from '@awm/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import { labels, taskTemplates } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
@@ -18,6 +19,90 @@ import type { LabelsService } from './labels.js';
 import type { ProjectsService } from './projects.js';
 
 export type TemplatesService = ReturnType<typeof createTemplatesService>;
+
+/** Max length of a subtask title (`SubtaskTitle`). */
+const SUBTASK_TITLE_MAX = 300;
+/** Prefix of the subtasks made from a template's verification checklist. */
+export const VERIFY_PREFIX = 'Verify: ';
+
+/** `{{name}}` with optional inner whitespace (`{{ name }}`); the name grammar of `TemplateParam.name`. */
+const PLACEHOLDER = /\{\{\s*([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}/g;
+
+/** One line per parameter: `version (required) - Release version`, `branch (default "main")`. */
+const describeParams = (params: TemplateParam[]): string =>
+  params.length === 0
+    ? 'none'
+    : params
+        .map((p) => {
+          const flag = p.required ? ' (required)' : p.default != null ? ` (default ${JSON.stringify(p.default)})` : '';
+          return `${p.name}${flag}${p.description ? ` - ${p.description}` : ''}`;
+        })
+        .join('; ');
+
+/** What `applyTemplateParams` produces: the template's texts with every known `{{name}}` substituted. */
+export interface AppliedTemplate {
+  steps: TemplateStep[];
+  taskDescription: string | null;
+  criteria: string[];
+  /** Subtask titles `Verify: <text>` for the verification checklist, in order. */
+  verifySteps: string[];
+}
+
+/**
+ * Resolves the template's parameter values (`values[name]`, else the param's default; a value that is empty after
+ * trim counts as missing) and substitutes `{{name}}` / `{{ name }}` in the step titles, taskDescription, criteria and
+ * verification texts. Placeholders naming no parameter stay as written; keys of `values` that name no parameter are
+ * ignored. A parameter without a value has no substitution (its placeholder stays) unless it is required: a required
+ * one without value or default -> InvalidInputError listing the template's parameters. A substituted step title (or
+ * `Verify: <text>`) over 300 chars or criterion over 500 -> InvalidInputError. Pure (no DB).
+ */
+export function applyTemplateParams(
+  template: Pick<TaskTemplate, 'name' | 'steps' | 'taskDescription' | 'criteria' | 'params' | 'verification'>,
+  values: Record<string, string> = {},
+): AppliedTemplate {
+  const params = template.params ?? [];
+  const resolved = new Map<string, string>();
+  const missing: string[] = [];
+  for (const p of params) {
+    const given = values[p.name];
+    const value = given !== undefined && given.trim() !== '' ? given : p.default;
+    if (value != null) resolved.set(p.name, value);
+    else if (p.required) missing.push(p.name);
+  }
+  if (missing.length > 0) {
+    throw new InvalidInputError(
+      `Template "${template.name}" is missing required parameter(s): ${missing.join(', ')}. Parameters: ${describeParams(params)}`,
+    );
+  }
+  const sub = (text: string): string =>
+    resolved.size === 0 ? text : text.replace(PLACEHOLDER, (m, name: string) => resolved.get(name) ?? m);
+  const tooLong = (what: string, text: string, max: number): never => {
+    throw new InvalidInputError(
+      `Template "${template.name}": ${what} is ${text.length} chars after parameter substitution (max ${max}): ${text.slice(0, 80)}...`,
+    );
+  };
+  const steps = template.steps.map((s) => {
+    const title = sub(s.title);
+    if (title.length > SUBTASK_TITLE_MAX) tooLong('a step title', title, SUBTASK_TITLE_MAX);
+    return { ...s, title };
+  });
+  const criteria = template.criteria.map((c) => {
+    const text = sub(c);
+    if (text.length > CRITERION_TEXT_MAX) tooLong('an acceptance criterion', text, CRITERION_TEXT_MAX);
+    return text;
+  });
+  const verifySteps = (template.verification ?? []).map((v) => {
+    const title = `${VERIFY_PREFIX}${sub(v)}`;
+    if (title.length > SUBTASK_TITLE_MAX) tooLong('a verification step', title, SUBTASK_TITLE_MAX);
+    return title;
+  });
+  return {
+    steps,
+    taskDescription: template.taskDescription === null ? null : sub(template.taskDescription),
+    criteria,
+    verifySteps,
+  };
+}
 
 const UPDATABLE = [
   'name',
