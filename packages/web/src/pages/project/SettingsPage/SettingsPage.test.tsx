@@ -18,6 +18,7 @@ const project: Project = {
   githubRepo: null,
   description: null,
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
+  autoResume: { enabled: false, delayMin: 30, maxAttempts: 2 },
   definitionOfDone: [
     { id: 'd1', text: 'pnpm test passes' },
     { id: 'd2', text: 'docs/CONTRACT.md updated together with any API change' },
