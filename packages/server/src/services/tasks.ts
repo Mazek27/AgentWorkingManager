@@ -234,6 +234,9 @@ function importedTaskColumns(
 /** Rows archived per transaction by `archiveDone` (keeps the write lock short on a large first sweep). */
 export const ARCHIVE_CHUNK = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** The readiness error of a create as in_progress: planning a waiting task needs no in_progress. */
+const CREATE_NOT_READY_HINT =
+  'create it as todo (the default; any blockedBy is fine then) and claim it once isReady: true';
 
 /** Statuses `listOpenRefs` includes (the open ones agents work on: not done, not waiting for review). */
 const OPEN_STATUSES = ['todo', 'in_progress', 'blocked'] as const satisfies readonly Status[];
@@ -1888,7 +1891,7 @@ export function createTasksService(
         });
         const creator = actorId ? { agentId: actorId } : undefined;
         if (input.blockedBy && input.blockedBy.length > 0) setDependencies(task, input.blockedBy, creator);
-        if (task.status === 'in_progress') assertReady(db, task, creator);
+        if (task.status === 'in_progress') assertReady(db, task, creator, CREATE_NOT_READY_HINT);
         if (input.agentId) deps.agents.restoreIfWorking(input.agentId); // CONTRACT "Agent cleanup"
         emitTask(task.projectId, task.id, task.status);
         emitParent(task.projectId, task.parentId);
@@ -1972,7 +1975,10 @@ export function createTasksService(
           assertParent(task, parentId);
           db.update(tasks).set({ parentId }).where(eq(tasks.id, task.id)).run();
         });
-        for (const { task } of rows) if (task.status === 'in_progress') assertReady(db, task, creator);
+        // Only items created as in_progress are gated: a todo (or blocked) item may wait on any task (planning).
+        for (const { task } of rows) {
+          if (task.status === 'in_progress') assertReady(db, task, creator, CREATE_NOT_READY_HINT);
+        }
         if (input.agentId) deps.agents.restoreIfWorking(input.agentId); // CONTRACT "Agent cleanup"
         ctx.emit({ type: 'task.changed', projectId: project.id });
         ctx.emit({ type: 'activity.added', projectId: project.id });
