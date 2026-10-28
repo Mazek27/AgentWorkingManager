@@ -96,7 +96,7 @@ import type { MilestonesService } from './milestones.js';
 import type { NoteEntriesService } from './note-entries.js';
 import { type NoteVersionsService, undoData } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
-import { warnFileOverlaps } from './overlap.js';
+import { currentOverlapWarnings, warnFileOverlaps } from './overlap.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import { subtaskStamp } from './replay.js';
@@ -2190,6 +2190,11 @@ export function createTasksService(
      * `task.overlap_warned` are written in the claim's transaction, once per (task pair, file); a repeat claim that
      * changes nothing writes nothing but still returns the current overlaps.
      */
+    /** Current file-overlap warnings of the task (read-only; nothing is written). */
+    overlapWarnings(task: { id: string; projectId: string }): OverlapWarning[] {
+      return currentOverlapWarnings(db, task);
+    },
+
     claimWithWarnings(id: string, agentId: string): { task: TaskDetail; warnings: OverlapWarning[] } {
       const warnings = ctx.mutate((): OverlapWarning[] => {
         const cur = mustGetTask(id);

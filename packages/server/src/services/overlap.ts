@@ -102,6 +102,19 @@ export function findFileOverlaps(db: Db, input: FindFileOverlapsInput): FileOver
 export const overlapMessage = (files: readonly string[], key: string, status: string): string =>
   `${files.join(', ')} also linked by ${key} (${status})`;
 
+/** `findFileOverlaps` in the `OverlapWarning` shape (all files of the task); read-only, writes no notes or activity. */
+export function currentOverlapWarnings(db: Db, task: { id: string; projectId: string }): OverlapWarning[] {
+  return findFileOverlaps(db, { projectId: task.projectId, taskId: task.id }).map((o) => ({
+    kind: 'file_overlap' as const,
+    otherTaskId: o.otherTaskId,
+    otherKey: o.otherKey,
+    otherTitle: o.otherTitle,
+    otherStatus: o.otherStatus as Status,
+    files: o.files,
+    message: overlapMessage(o.files, o.otherKey, o.otherStatus),
+  }));
+}
+
 /** The files already warned about for the unordered pair (a, b): the union of the pair's `task.overlap_warned` rows. */
 function warnedFiles(db: Db, a: string, b: string): Set<string> {
   const other = sql`json_extract(${activity.payload}, '$.otherTaskId')`;
