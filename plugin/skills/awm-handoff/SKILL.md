@@ -19,27 +19,27 @@ Arguments: `[taskId] [--yes] [--base <ref>]`. `--yes` skips the approval questio
    node "<dir>/awm-handoff.mjs" --task <taskId> [--base <ref>]
    ```
 
-   `<dir>` is the directory of the `awm-doc.mjs` path in the session-start context (none: tell the user to start a new session and stop). Run it from the task's repository (or `--cwd <dir>`). It only reads and prints one JSON object; exit 1 = bad input, exit 2 = AWM or git failed (tell the user).
+   `<dir>` is the directory of the `awm-doc.mjs` path in the session-start context (none: tell the user to start a new session; stop). Run it from the task's repository (or `--cwd <dir>`). It only reads and prints one JSON object: exit 1 = bad input, exit 2 = AWM or git failed (tell the user).
 
-   Fields: `base` (`ref`, `sha`, `source`: `arg`, `claim`, `linked`, `root` = whole history), `commits` (newest first), `diff`, `files` (max 50; `filesTruncated`), `uncommitted` (max 50; `uncommittedTruncated`), `openSubtasks`, `dod`, `dodRequired`, `unpushed` (commits no remote has; null = no remote), `openCriteria`, `reviewGate` (`required`; `state`: `none`, `failed`, `dirty`, `stale`, `open-findings`, `ok`) and `draft` (`changedHint`, `files`, `remaining`). With `base.source` = `root` or a file list too large for the task (e.g. main merged in after the claim), say so and re-run with `--base <ref>`.
+   Fields: `base` (`ref`, `sha`, `source`: `arg`, `claim`, `linked`, `root` = whole history), `commits` (newest first), `diff`, `files` (max 50; `filesTruncated`), `uncommitted` (max 50; `uncommittedTruncated`), `openSubtasks`, `dod`, `dodRequired`, `unpushed` (null = no remote), `openCriteria`, `reviewGate` (`required`; `state`: `none`, `failed`, `dirty`, `stale`, `open-findings`, `ok`) and `draft` (`changedHint`, `files`, `remaining`). With `base.source` = `root` or a file list too large for the task: say so, re-run with `--base <ref>`.
 
-3. **Write the `summary`.** `changed`: 1-3 sentences (what and why, not a commit list), from `draft.changedHint`, the diff and this conversation. `files`: exactly `draft.files` (never from memory; mention `filesTruncated` > 0). `remaining`: `draft.remaining` edited, plus known issues and follow-ups, `""` if none. Limits: 2000 characters each, 50 paths.
+3. **Write the `summary`.** `changed`: 1-3 sentences (what and why, not a commit list) from `draft.changedHint`, the diff and this conversation. `files`: exactly `draft.files` (never from memory; mention `filesTruncated` > 0). `remaining`: `draft.remaining` edited, plus known issues and follow-ups, `""` if none.
 
-4. **Definition of Done.** Use `dod` (else the project's `definitionOfDone`). List `- [ ] <text> #<id>` and say which were verified in this session and how; only those go into `dodConfirmed`. Test evidence from the hooks ("AWM: tests green ...", "Test evidence: ...") counts unless a later test run failed. With `dodRequired`, never finish with an empty `dodConfirmed`: verify first; if nothing can be verified, hand off unfinished (7 (c)).
-   **Criteria:** list `openCriteria` as `- [ ] <text>`; tick the verified ones with `update_criterion` (`done: true`, ids from `get_task` `criteria`), explain the others in `remaining` or `add_note`.
+4. **Definition of Done.** Use `dod` (else the project's `definitionOfDone`). List `- [ ] <text> #<id>` and say which were verified this session and how; only those go into `dodConfirmed`. Hook test evidence ("AWM: tests green ...", "Test evidence: ...") counts unless a later run failed. `dodRequired`: never finish with an empty `dodConfirmed`; nothing verifiable: hand off unfinished (7 (c)).
+   **Criteria:** list `openCriteria` as `- [ ] <text>`; tick the verified ones with `update_criterion` (`done: true`, ids from `get_task` `criteria`), explain the rest in `remaining` or `add_note`.
 
-5. **Uncommitted and unpushed changes.** If `uncommitted` is non-empty, warn ("N files are not committed: ...") and offer to commit first (then `add_links` and re-run the script). Non-empty `unpushed`: push (and merge per the repo's rules) before finishing.
+5. **Uncommitted and unpushed changes.** Non-empty `uncommitted`: warn ("N files are not committed: ..."), offer to commit (then `add_links`, re-run the script). Non-empty `unpushed`: push (and merge) before finishing.
 
-6. **Approval.** Show the draft (summary, DoD checklist with the ids to confirm) and wait for approval or edits; `--yes` skips this.
+6. **Approval.** Show the draft (summary, DoD checklist with the ids to confirm); wait for approval or edits (`--yes` skips this).
 
 7. **Finish.**
    - **Review gate:** `reviewGate.required` and `state` not `ok`: run `/awm:awm-review` first (ask the user; fix the `review:` subtasks, commit, re-run this script). With `--yes` do not finish: hand off unfinished (below) and tell the user the gate state.
    - **No open subtasks:** `update_task` `status: "done"` with `summary` and `dodConfirmed` (`in_review` when the project requires review).
-   - **Open subtasks, interactive:** ask: (a) mark them done with `update_subtask` and close, (b) close with them listed in `remaining`, (c) hand off unfinished: `update_task` with `summary` (no `status`), then `release_task` with `note: "Unfinished; see the handoff summary."`.
+   - **Open subtasks, interactive:** ask: (a) mark them done (`update_subtask`) and close, (b) close, listing them in `remaining`, (c) hand off unfinished: `update_task` with `summary` (no `status`), then `release_task` with `note: "Unfinished; see the handoff summary."`.
    - **Open subtasks with `--yes`:** always (c); tell the user it was released, not closed.
    - **After the PR is merged:** delete the merged local branch (`git branch -D <branch>` from a checkout that is not on it). Remove a worktree this session's task created: `ExitWorktree` with remove if entered via `EnterWorktree`, else `git worktree remove <path>` from outside it. Never touch other sessions' worktrees.
 
-8. **Result.** Handle `hint` (a summary field is missing), `dodWarning` (verify and call again with all verified ids, or explain in `add_note`), `branchWarning` (push and merge, or explain), `criteriaWarning` and a `requireCriteria` rejection (tick the verified criteria, finish again). End with one line: task `#id`, new status, number of files.
+8. **Result.** Handle `hint` (a summary field is missing), `dodWarning` (verify, call again with all verified ids, or explain in `add_note`), `branchWarning` (push and merge), `criteriaWarning` and a `requireCriteria` rejection (tick the verified criteria, finish again). End with one line: task `#id`, new status, number of files.
 
 ## Notes
 
