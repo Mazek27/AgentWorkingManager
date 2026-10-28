@@ -244,13 +244,13 @@ const FINGERPRINTS: Record<number, Record<string, string>> = {
   45: {
     claudeMdBlock: '2d11c7396f4820814bf9000172d95d14c94e2039254194ca0106a3d36ebb7829',
     mcpInstructions: '25cc97d9c16cf5627a863a3e255eb25d4b3f59ab995729c148baed4b45fb503e',
-    mcpGuide: '316785af7942a7ac039779ac30ced19637c43f958cfeee88c6fb33f16d0c1939',
+    mcpGuide: '4aa6cfe6d972af4f0a7c6308d86a84592bf4e2e0fbadaec5383c83c2d95767e9',
     pluginProtocolLines: 'f68f14a3768af5098fd788b44250edbc6c38dfc9c29c43b13a3a65d17c9a87a4',
   },
   46: {
     claudeMdBlock: '278296ba9c3a9221ef52a768fdd872cb1e7252e7c991364d4de0ac72476c7531',
     mcpInstructions: '9334e51d7143c59819d81e3c73dc613e7e06ea3a5ccf0a19fb2d19aed34366fa',
-    mcpGuide: '3272228768f6588f6a4529ce65ced2b426c1bdb944d6d12526da2149ab6850b5',
+    mcpGuide: '22edd9092f2159c5d1e0b4aa22a562155eae05e94302bc81acfe9e922c4af2c7',
     pluginProtocolLines: '881f4f50f762b2b9eabf7a1369514fb997a1c78bd560c56e83e72bf27f3eb426',
   },
 };
