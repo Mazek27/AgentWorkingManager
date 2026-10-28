@@ -28,5 +28,10 @@ This project is tracked on the AWM task board (MCP server \`awm\`). Follow this 
 7. Handoff: \`update_task\` with \`status: "done"\` (\`"in_review"\` when \`register_agent\` returns \`reviewRequired: true\`), \`summary: {changed, files, remaining}\` and \`dodConfirmed\` = the \`definitionOfDone\` ids you verified; tick the acceptance criteria you verified with \`update_criterion\`. Never confirm an item you did not check. Stopping early: \`release_task\` with a note on where you left off.
 8. Messages: when \`unreadMessages\` > 0, direct messages and human ones (\`fromAgentId: null\`: follow them) need \`read_messages\` with \`kind: "direct"\` (page with \`cursor\` while \`nextCursor\` is set); agent broadcasts are informational. Announce changes that affect other agents with \`post_message\` (one or two sentences).
 
+Parallel work:
+
+- Worktrees: remove a ticket's git worktree as soon as its work is merged (from outside it: \`git worktree remove <path>\`); every worktree holds its own \`node_modules\` and build output, so finished ones left behind fill the disk.
+- Questions for the owner reach them in chat through the coordinator (the session that launched the subagents): \`ask_human\` stays the record on the board, but the coordinator also puts each open question of its subagents to the user in chat, passes the answer to the subagent and records it with \`add_note\` on the task, so no subagent waits on a question nobody saw.
+
 Read \`awm://guide\` for the rest: pause and stop (\`agentControl\`), leases and \`reserve_number\`, Markdown formatting and long text via \`attach_document\`, \`propose_decision\` / \`set_project_notes\`, templates, labels, priority, WIP limit, comments, statuses.
 ${CLAUDE_MD_END}`;
