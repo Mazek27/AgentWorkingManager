@@ -35,7 +35,7 @@ Board roles are closed (`planner | implementer | reviewer | other`): the orchest
    node "<dir>/awm-delegate.mjs" brief --task <taskId> [--subtask <subtaskId>] --role <role>
    ```
 
-   `<dir>` is the directory of the `awm-doc.mjs` path in the session-start context. Without it, write the first line yourself: `AWM-Delegate: task=<taskId> subtask=<subtaskId> role=<role>` (no `subtask=` for an own task). The script only reads; exit 1 = bad input, exit 2 = AWM unreadable. It prints the `AWM-Delegate:` marker line (the SubagentStart hook registers the subagent and binds it to the task or subtask) and who it is. For `--role implementer` that is all: the reporting rules live in the `awm:implementer` agent. Other roles, or `--full`, get the rules in the header too.
+   `<dir>` is the directory of the `awm-doc.mjs` path in the session-start context. The brief ends with an inline context block (task: description, Definition of Done, criteria, subtasks with notes, answered questions; subtask: the step's notes and the task's criteria), so the subagent need not call `get_task`; `--bare` omits it. Without it, write the first line yourself: `AWM-Delegate: task=<taskId> subtask=<subtaskId> role=<role>` (no `subtask=` for an own task). The script only reads; exit 1 = bad input, exit 2 = AWM unreadable. It prints the `AWM-Delegate:` marker line (the SubagentStart hook registers the subagent and binds it to the task or subtask) and who it is. For `--role implementer` that is the marker, the scope line and the context: the reporting rules live in the `awm:implementer` agent. Other roles, or `--full`, get the rules in the header too.
 
 4. **Brief.** The subagent has none of your context. Prompt = the header, unchanged and first, then at most ~40 lines:
    - **Goal** (2-4 sentences, what and why); **Files** to read/change and to leave alone; **Contract** (binding interfaces, schemas, decisions, linked docs, how to verify);
@@ -48,9 +48,9 @@ Board roles are closed (`planner | implementer | reviewer | other`): the orchest
 
 ## Orchestrating a planned task
 
-For a task planned with `/awm:awm-plan` (a `model` per step): one `awm:orchestrator` per task owns its status and runs an `awm:implementer` per subtask.
+For a task planned with `/awm:awm-plan` (a `model` per step) the owner is one agent per task, never one per task and one per subtask. **Flat rule:** 0-2 subtasks, or only S steps and none on opus: ONE `awm:implementer` (`sonnet`) with the task-level brief owns the whole task and works the subtasks itself. **Nested:** 3+ subtasks not all S, or an opus step: one `awm:orchestrator` runs an `awm:implementer` per subtask.
 
-- **Main session:** create the task unassigned (no `agentId`, or `release_task` it), run `brief --task <taskId> --role implementer` (no `--subtask`), add the brief (goal, repo and branch or worktree, the repo's finishing rules: commit / PR / merge / deploy per its CLAUDE.md) and launch `subagent_type: "awm:orchestrator"` (`model` omitted = opus, or `"sonnet"`). Do not touch the task while it runs; then step 6.
+- **Main session (nested):** create the task unassigned (no `agentId`, or `release_task` it), run `brief --task <taskId> --role implementer` (no `--subtask`), add the brief (goal, repo and branch or worktree, the repo's finishing rules: commit / PR / merge / deploy per its CLAUDE.md) and launch `subagent_type: "awm:orchestrator"` (`model` omitted = opus, or `"sonnet"`). Do not touch the task while it runs; then step 6.
 - **Orchestrator:** `claim_task`; per subtask in plan order: `in_progress`, `brief --task <taskId> --subtask <subtaskId> --role implementer`, launch `awm:implementer` with the subtask's `model`, read the result (`get_task`), set the subtask `done` (or `blocked` with a note) itself. Schema, migration and shared-contract steps go first and alone; parallel only for different files (one message, `isolation: "worktree"` for code). Then verify, commit / link, finish per the repo's CLAUDE.md (delete its branches after the merge; the main session removes its worktree) and write the handoff.
 - **Nesting limit:** with no Agent tool the orchestrator does the subtasks itself, in order.
 
