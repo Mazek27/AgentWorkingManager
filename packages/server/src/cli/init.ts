@@ -16,8 +16,8 @@ import {
   upsertAwmHooks,
 } from './hooks.js';
 import {
-  PROJECT_SETTINGS_FILE,
   type PermissionsAction,
+  PROJECT_SETTINGS_FILE,
   removeAwmPermissions,
   upsertAwmPermissions,
 } from './project-permissions.js';

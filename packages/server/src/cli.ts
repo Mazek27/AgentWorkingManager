@@ -240,7 +240,10 @@ program
     '--git-hook',
     'install a git post-commit hook that links commits by [awm:<id>] / [KEY-12] / branch key (with --remove: remove only that hook)',
   )
-  .option('--remove', 'undo awm init: remove mcpServers.awm, the CLAUDE.md block, the AWM hooks, the AWM statusline and the AWM permissions')
+  .option(
+    '--remove',
+    'undo awm init: remove mcpServers.awm, the CLAUDE.md block, the AWM hooks, the AWM statusline and the AWM permissions',
+  )
   .option(
     '--check',
     'only report the CLAUDE.md block, hooks and statusline state (exit 0 current, 1 awm init would fix it, 2 newer/corrupt)',
