@@ -95,6 +95,10 @@ export const keys = {
   meta: () => ['meta'] as const,
   /** Invites for the Users page (`GET /api/invites`). */
   invites: () => ['invites'] as const,
+  /** Devices for the Devices page (`GET /api/devices`); `device.changed` invalidates it. */
+  devices: () => ['devices'] as const,
+  /** Public state of this browser's device request (`GET /api/devices/request`); polled, not event driven. */
+  deviceRequest: () => ['device-request'] as const,
   /** Public invite preview (`GET /api/invites/:token`). */
   invitePreview: (token: string) => ['invite-preview', token] as const,
   /** Every (user, project) membership the caller can see (`GET /api/users/memberships`): child of users(). */

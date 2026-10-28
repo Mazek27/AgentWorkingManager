@@ -31,6 +31,11 @@ x-awm: &awm
     # LAN access (README "Docker" > "Open the board on the LAN"): the server's Host guard only accepts loopback and the
     # container's own interface IPs, so list the names and the LAN IP the board is reached by (comma-separated).
     AWM_ALLOWED_HOSTS: ${AWM_ALLOWED_HOSTS:-}
+    # Devices and forward-auth (docs/CONTRACT.md "Devices and forward-auth"): the portal host, the service domains and
+    # who may approve devices while AWM_AUTH=off (addresses / CIDRs; unset = anyone who can open the board).
+    AWM_DEVICE_PORTAL: ${AWM_DEVICE_PORTAL:-}
+    AWM_DEVICE_DOMAINS: ${AWM_DEVICE_DOMAINS:-}
+    AWM_DEVICE_ADMIN_IPS: ${AWM_DEVICE_ADMIN_IPS:-}
     # Semantic search (CONTRACT "Search"): the leader embeds search docs with the `llm` service (profile `gpu`).
     # auto = use it when it answers, FTS only otherwise; off = never; on = like auto, louder logs.
     AWM_EMBED_URL: ${AWM_EMBED_URL:-http://llm:11434}
