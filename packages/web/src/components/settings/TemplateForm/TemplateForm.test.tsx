@@ -10,6 +10,8 @@ const template: TaskTemplate = {
   name: 'feature',
   description: 'New feature steps',
   subtasks: ['Run tests', 'Update docs'],
+  params: [],
+  verification: [],
   steps: [
     { title: 'Run tests', estimate: 'M', model: 'sonnet' },
     { title: 'Update docs', estimate: null, model: null },

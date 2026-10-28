@@ -2492,6 +2492,36 @@ export const templateStepOf = (spec: TemplateStepSpec): TemplateStep =>
 /** Ordered steps (copied into subtasks, with their estimate and model, when a task is created from the template). */
 export const TemplateSteps = z.array(TemplateStepSpec).min(1).max(TEMPLATE_STEPS_MAX);
 
+/** Max parameters per template. */
+export const MAX_TEMPLATE_PARAMS = 20;
+/** Max verification items per template (each up to the step title length). */
+export const MAX_TEMPLATE_VERIFICATION = 20;
+/** Max entries / value length of `templateParams` in create_task. */
+export const MAX_TEMPLATE_PARAM_VALUES = 50;
+export const MAX_TEMPLATE_PARAM_VALUE_LENGTH = 2000;
+
+/** A template parameter, substituted as `{{name}}` at create time. */
+export const TemplateParam = z.object({
+  name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,39}$/, 'identifier: letters, digits, _ and -, max 40'),
+  description: z.string().max(500).nullable().optional(),
+  default: z.string().max(2000).nullable().optional(),
+  required: z.boolean().default(false),
+});
+export type TemplateParam = z.infer<typeof TemplateParam>;
+
+const uniqueParamNames = (params: TemplateParam[]) => new Set(params.map((p) => p.name)).size === params.length;
+/** Template parameters: unique names, at most `MAX_TEMPLATE_PARAMS`. */
+export const TemplateParams = z
+  .array(TemplateParam)
+  .max(MAX_TEMPLATE_PARAMS)
+  .refine(uniqueParamNames, 'Parameter names must be unique');
+/** Verification checklist texts, at most `MAX_TEMPLATE_VERIFICATION`. */
+export const TemplateVerification = z.array(TemplateStepTitle).max(MAX_TEMPLATE_VERIFICATION);
+/** `create_task` `templateParams`: parameter name to value. */
+export const TemplateParamValues = z
+  .record(z.string(), z.string().max(MAX_TEMPLATE_PARAM_VALUE_LENGTH))
+  .refine((r) => Object.keys(r).length <= MAX_TEMPLATE_PARAM_VALUES, 'Too many template params');
+
 export const TaskTemplateSchema = z.object({
   id: Id,
   projectId: Id,
@@ -2507,6 +2537,10 @@ export const TaskTemplateSchema = z.object({
   taskDescription: z.string().nullable(),
   /** Acceptance criteria texts added (unticked) to tasks created from the template. */
   criteria: z.array(z.string()),
+  /** Parameters substituted as `{{name}}` in step titles, taskDescription and criteria on create. */
+  params: z.array(TemplateParam),
+  /** Verification checklist, appended after the steps as `Verify: ...` subtasks on create. */
+  verification: z.array(z.string()),
   /** Priority of tasks created from the template; null = not set. */
   priority: PrioritySchema.nullable(),
   /** Estimate of tasks created from the template; null = not set. */
@@ -2531,6 +2565,8 @@ export const CreateTemplateInput = z.object({
   priority: PrioritySchema.optional(),
   /** Estimate of tasks created from the template (an explicit create_task estimate wins). */
   estimate: EstimateSchema.optional(),
+  params: TemplateParams.optional(),
+  verification: TemplateVerification.optional(),
 });
 export type CreateTemplateInput = z.infer<typeof CreateTemplateInput>;
 
@@ -2547,6 +2583,8 @@ export const UpdateTemplateInput = z.object({
   criteria: CriteriaTexts.optional(),
   priority: PrioritySchema.nullable().optional(),
   estimate: EstimateSchema.nullable().optional(),
+  params: TemplateParams.optional(),
+  verification: TemplateVerification.optional(),
 });
 export type UpdateTemplateInput = z.infer<typeof UpdateTemplateInput>;
 
@@ -2564,6 +2602,8 @@ export const SetTemplateInput = z.object({
   criteria: CriteriaTexts.optional(),
   priority: PrioritySchema.nullable().optional(),
   estimate: EstimateSchema.nullable().optional(),
+  params: TemplateParams.optional(),
+  verification: TemplateVerification.optional(),
 });
 export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
@@ -4715,6 +4755,8 @@ export const CreateTaskInput = z.object({
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
   /** Template name (case-insensitive); its steps are appended after `subtasks`. */
   template: TemplateName.optional(),
+  /** Values for the template's parameters (`{{name}}`); see TemplateParam. */
+  templateParams: TemplateParamValues.optional(),
   /** Milestone to file the task under, by id (UI / REST). */
   milestoneId: Id.optional(),
   /** Milestone to file the task under, by name (case-insensitive); wins over `milestoneId` when both are given. */

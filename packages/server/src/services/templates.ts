@@ -26,6 +26,8 @@ const UPDATABLE = [
   'labels',
   'taskDescription',
   'criteria',
+  'params',
+  'verification',
   'priority',
   'estimate',
 ] as const;
@@ -92,13 +94,15 @@ export function createTemplatesService(
     row.labelIds.filter((id) => names.has(id));
 
   const toTemplate = (row: TemplateRow, names = labelNamesById(row.projectId)): TaskTemplate => {
-    const { labelIds: _ids, steps: _steps, ...rest } = row;
+    const { labelIds: _ids, steps: _steps, params: _params, verification: _verification, ...rest } = row;
     const steps = rowSteps(row);
     // `subtasks` (the titles) is derived from the steps, kept on the wire for older clients.
     return {
       ...rest,
       subtasks: steps.map((s) => s.title),
       steps,
+      params: Array.isArray(row.params) ? row.params : [],
+      verification: Array.isArray(row.verification) ? row.verification : [],
       labels: liveLabelIds(row, names)
         .map((id) => names.get(id)!)
         .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0)),
@@ -168,6 +172,8 @@ export function createTemplatesService(
             labelIds,
             taskDescription: input.taskDescription ?? null,
             criteria: input.criteria ?? [],
+            params: input.params ?? [],
+            verification: input.verification ?? [],
             priority: input.priority ?? null,
             estimate: input.estimate ?? null,
             createdAt: ts,
@@ -193,7 +199,16 @@ export function createTemplatesService(
       const patch: Partial<
         Pick<
           TemplateRow,
-          'name' | 'description' | 'steps' | 'labelIds' | 'taskDescription' | 'criteria' | 'priority' | 'estimate'
+          | 'name'
+          | 'description'
+          | 'steps'
+          | 'labelIds'
+          | 'taskDescription'
+          | 'criteria'
+          | 'params'
+          | 'verification'
+          | 'priority'
+          | 'estimate'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -216,6 +231,10 @@ export function createTemplatesService(
         patch.taskDescription = input.taskDescription;
       }
       if (input.criteria !== undefined && !sameSteps(input.criteria, cur.criteria)) patch.criteria = input.criteria;
+      if (input.params !== undefined && JSON.stringify(input.params) !== JSON.stringify(cur.params))
+        patch.params = input.params;
+      if (input.verification !== undefined && !sameSteps(input.verification, cur.verification))
+        patch.verification = input.verification;
       if (input.priority !== undefined && input.priority !== cur.priority) patch.priority = input.priority;
       if (input.estimate !== undefined && input.estimate !== cur.estimate) patch.estimate = input.estimate;
       const changed = UPDATABLE.filter((k) =>
@@ -312,6 +331,8 @@ export function createTemplatesService(
           const fieldsPart = {
             ...(input.taskDescription !== undefined ? { taskDescription: input.taskDescription } : {}),
             ...(input.criteria !== undefined ? { criteria: input.criteria } : {}),
+            ...(input.params !== undefined ? { params: input.params } : {}),
+            ...(input.verification !== undefined ? { verification: input.verification } : {}),
             ...(input.priority !== undefined ? { priority: input.priority } : {}),
             ...(input.estimate !== undefined ? { estimate: input.estimate } : {}),
           };

@@ -10,6 +10,8 @@ const tpl = (over: Partial<TaskTemplate> = {}): TaskTemplate => ({
   name: 'Release',
   description: 'Cut a release',
   subtasks: ['Bump version', 'Tag'],
+  params: [],
+  verification: [],
   steps: [
     { title: 'Bump version', estimate: null, model: null },
     { title: 'Tag', estimate: null, model: null },

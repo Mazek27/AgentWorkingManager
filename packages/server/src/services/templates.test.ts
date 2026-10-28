@@ -222,3 +222,25 @@ describe('template steps (estimate and model)', () => {
     expect(template.steps).toEqual([{ title: 'x', estimate: 'XL', model: 'haiku' }]);
   });
 });
+
+describe('template params and verification', () => {
+  it('roundtrips params and verification through create, update, list', () => {
+    const { project, actor } = setup();
+    const params = [
+      { name: 'service', description: 'Service name', default: null, required: true },
+      { name: 'env', default: 'prod', required: false },
+    ];
+    const t = svc.templates.create(
+      project.id,
+      { name: 'deploy', subtasks: ['Deploy {{service}}'], params, verification: ['Health check ok'] },
+      actor,
+    );
+    expect(t.params).toEqual(params);
+    expect(t.verification).toEqual(['Health check ok']);
+    expect(svc.templates.list(project.id)[0]).toMatchObject({ params, verification: ['Health check ok'] });
+    const bare = svc.templates.create(project.id, { name: 'bare', subtasks: ['a'] }, actor);
+    expect(bare).toMatchObject({ params: [], verification: [] });
+    const upd = svc.templates.update(t.id, { params: [], verification: ['x', 'y'] }, actor);
+    expect(upd).toMatchObject({ params: [], verification: ['x', 'y'] });
+  });
+});
