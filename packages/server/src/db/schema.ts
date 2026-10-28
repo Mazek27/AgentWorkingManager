@@ -1573,3 +1573,52 @@ export const deviceCodes = sqliteTable(
   },
   (t) => [index('idx_device_codes_expires').on(t.expiresAt)],
 );
+
+/** Test / lint / typecheck results reported for a task (migration 0080). */
+export const taskChecks = sqliteTable(
+  'task_checks',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    subtaskId: text('subtask_id'),
+    agentId: text('agent_id'),
+    kind: text('kind', { enum: ['test', 'lint', 'typecheck', 'check'] }).notNull(),
+    status: text('status', { enum: ['passed', 'failed'] }).notNull(),
+    command: text('command').notNull(),
+    durationMs: integer('duration_ms'),
+    total: integer('total'),
+    failures: text('failures', { mode: 'json' })
+      .$type<{ file?: string; name: string; message?: string }[]>()
+      .notNull()
+      .$defaultFn(() => []),
+    retriedPass: text('retried_pass', { mode: 'json' })
+      .$type<{ file: string; name: string }[]>()
+      .notNull()
+      .$defaultFn(() => []),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_task_checks_task').on(t.taskId, t.createdAt)],
+);
+
+/** Per-project counters of tests that passed only on a retry (migration 0080). */
+export const flakyTests = sqliteTable(
+  'flaky_tests',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    file: text('file').notNull(),
+    name: text('name').notNull(),
+    count: integer('count').notNull().default(0),
+    firstSeen: text('first_seen').notNull(),
+    lastSeen: text('last_seen').notNull(),
+    taskIds: text('task_ids', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
+  },
+  (t) => [uniqueIndex('flaky_tests_uq').on(t.projectId, t.file, t.name)],
+);
