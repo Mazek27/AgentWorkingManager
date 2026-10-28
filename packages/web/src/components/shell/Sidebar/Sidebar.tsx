@@ -155,6 +155,10 @@ export function Sidebar({
           <Icon name="overview" className="size-3.5 text-muted" />
           Overview
         </NavLink>
+        <NavLink to="/tips" active={isNavActive(pathname, '/tips')}>
+          <Icon name="chart" className="size-3.5 text-muted" />
+          Features tips
+        </NavLink>
         <NavLink to="/agents" active={isNavActive(pathname, '/agents')}>
           <Icon name="agents" className="size-3.5 text-muted" />
           <span>Agents</span>

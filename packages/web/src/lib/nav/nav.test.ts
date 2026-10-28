@@ -17,7 +17,7 @@ import {
 } from './nav';
 
 describe('project tabs', () => {
-  it('lists Board · List · Graph · Milestones · Sprints · Timeline · Metrics · Notes · Settings and builds their hrefs', () => {
+  it('lists Board · List · Graph · Milestones · Sprints · Timeline · Metrics · Notes · Features tips · Settings and builds their hrefs', () => {
     expect(PROJECT_TABS.map((t) => t.label)).toEqual([
       'Board',
       'List',
@@ -27,6 +27,7 @@ describe('project tabs', () => {
       'Timeline',
       'Metrics',
       'Notes',
+      'Features tips',
       'Settings',
     ]);
     expect(projectTabHref('p1', 'board')).toBe('/projects/p1');
