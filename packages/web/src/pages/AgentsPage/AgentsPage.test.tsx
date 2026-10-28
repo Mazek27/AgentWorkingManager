@@ -63,6 +63,7 @@ const question: Question = {
   answeredByUserId: null,
   answeredByUserName: null,
   answeredAt: null,
+  cancelReason: null,
   createdAt: iso(60_000),
   updatedAt: iso(60_000),
 };

@@ -21,6 +21,7 @@ const question: Question = {
   answeredByUserId: null,
   answeredByUserName: null,
   answeredAt: null,
+  cancelReason: null,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 };

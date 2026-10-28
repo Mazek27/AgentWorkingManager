@@ -1395,8 +1395,18 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       const asked = await call<QResult>('ask_human', { taskId: task.id, question: 'Proceed?', agentId });
       const polled = await call<QResult>('wait_for_answer', { questionId: asked.questionId, timeoutSec: 0, agentId });
       expect(polled).toMatchObject({ status: 'open', answer: null, timedOut: true });
-      const cancelled = await call<QResult>('cancel_question', { questionId: asked.questionId, agentId });
+      const cancelled = await call<QResult>('cancel_question', {
+        questionId: asked.questionId,
+        reason: 'moot; decided by the user in chat',
+        agentId,
+      });
       expect(cancelled).toEqual({ questionId: asked.questionId, taskId: task.id, status: 'cancelled' });
+      expect(services.questions.mustGet(asked.questionId).cancelReason).toBe('moot; decided by the user in chat');
+      const longReason = (await client.callTool({
+        name: 'cancel_question',
+        arguments: { questionId: asked.questionId, reason: 'x'.repeat(501) },
+      })) as CallToolResult;
+      expect(longReason.isError).toBe(true);
       const again = (await client.callTool({
         name: 'cancel_question',
         arguments: { questionId: asked.questionId },

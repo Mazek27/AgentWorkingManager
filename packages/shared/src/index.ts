@@ -2299,6 +2299,8 @@ export const QuestionSchema = z.object({
   answeredByUserName: z.string().nullable(),
   /** When the question was answered or cancelled (resolvedAt). */
   answeredAt: Timestamp.nullable(),
+  /** Why the question was cancelled (`cancel_question {reason}`); null = none given. Defaults to null for old payloads. */
+  cancelReason: z.string().nullable().default(null),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -5088,6 +5090,12 @@ export const AnswerQuestionInput = z.object({
   answer: z.string().min(1).max(10000),
 });
 export type AnswerQuestionInput = z.infer<typeof AnswerQuestionInput>;
+
+/** `POST /api/questions/:id/cancel` and MCP `cancel_question`: optional reason (who decided, where). */
+export const CancelQuestionInput = z.object({
+  reason: z.string().trim().min(1).max(500).optional(),
+});
+export type CancelQuestionInput = z.infer<typeof CancelQuestionInput>;
 
 /** `wait_for_answer`: `timeoutSec` 0 = just check. */
 export const WaitForAnswerInput = z.object({
