@@ -223,6 +223,15 @@ function describe(a: Activity): string {
         ? `gates passed on ${str(p.sha)}`
         : `gates failed on ${str(p.sha)}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`;
     }
+    case 'task.check_reported': {
+      const failures = typeof p.failures === 'number' ? p.failures : 0;
+      const retried = typeof p.retriedPass === 'number' ? p.retriedPass : 0;
+      const detail = [
+        failures > 0 ? countLabel(failures, 'failure') : '',
+        retried > 0 ? `${countLabel(retried, 'test')} passed on retry` : '',
+      ].filter(Boolean);
+      return `${str(p.kind)} ${p.status === 'passed' ? 'passed' : 'failed'}${detail.length > 0 ? ` (${detail.join(', ')})` : ''}`;
+    }
     case 'task.relations_changed': {
       const list = (v: unknown): { title: string; relation: string }[] =>
         Array.isArray(v)

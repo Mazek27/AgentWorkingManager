@@ -16,7 +16,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 47 as const;
+export const AWM_PROTOCOL_VERSION = 48 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -2280,6 +2280,8 @@ export const ACTIVITY_TYPES = [
   /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
   'task.review_recorded',
   'pr.linked',
+  /** `task.check_reported` {checkId, kind, status, failures: count, retriedPass: count, subtaskId?}: a test / lint / typecheck run was reported. */
+  'task.check_reported',
   /**
    * `task.budget_warned {pct, spentUsd, budgetUsd, threshold}` (CONTRACT "Budgets"): the task's measured effort cost
    * reached `threshold`% (BUDGET_WARN_THRESHOLDS) of its effective budget; at most one row per task and threshold.
@@ -3558,6 +3560,68 @@ export const REGISTER_HANDOFF_LIMIT = 3;
 /** `claim_task` dependencyHandoffs size (handoffs of the claimed task's blockedBy tasks). */
 export const CLAIM_DEPENDENCY_HANDOFF_LIMIT = 5;
 
+/** Per-task retro written with the handoff: friction points met while working, plus free notes. */
+export const RetroSchema = z.object({
+  friction: z.array(z.string().trim().min(1).max(500)).max(20).default([]),
+  notes: z.string().trim().max(5000).optional(),
+});
+export type Retro = z.infer<typeof RetroSchema>;
+
+// Reported checks (test / lint / typecheck results) and flaky tests
+export const CheckKindSchema = z.enum(['test', 'lint', 'typecheck', 'check']);
+export type CheckKind = z.infer<typeof CheckKindSchema>;
+export const CheckStatusSchema = z.enum(['passed', 'failed']);
+export type CheckStatus = z.infer<typeof CheckStatusSchema>;
+export const CheckFailureSchema = z.object({
+  file: z.string().max(500).optional(),
+  name: z.string().max(500),
+  message: z.string().max(2000).optional(),
+});
+export type CheckFailure = z.infer<typeof CheckFailureSchema>;
+export const RetriedPassSchema = z.object({ file: z.string().max(500), name: z.string().max(500) });
+export type RetriedPass = z.infer<typeof RetriedPassSchema>;
+/** Body of `POST /api/tasks/:id/checks` and the MCP `report_check` args (minus taskId / agentId). */
+export const ReportCheckInputSchema = z.object({
+  subtaskId: Id.optional(),
+  kind: CheckKindSchema,
+  status: CheckStatusSchema,
+  command: z.string().min(1).max(1000),
+  durationMs: z.number().int().min(0).optional(),
+  total: z.number().int().min(0).optional(),
+  failures: z.array(CheckFailureSchema).max(200).default([]),
+  retriedPass: z.array(RetriedPassSchema).max(200).default([]),
+});
+export type ReportCheckInput = z.infer<typeof ReportCheckInputSchema>;
+export const TaskCheckSchema = z.object({
+  id: Id,
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  agentId: Id.nullable(),
+  kind: CheckKindSchema,
+  status: CheckStatusSchema,
+  command: z.string(),
+  durationMs: z.number().int().nullable(),
+  total: z.number().int().nullable(),
+  failures: z.array(CheckFailureSchema),
+  retriedPass: z.array(RetriedPassSchema),
+  createdAt: Timestamp,
+});
+export type TaskCheck = z.infer<typeof TaskCheckSchema>;
+export const FlakyTestSchema = z.object({
+  id: Id,
+  projectId: Id,
+  file: z.string(),
+  name: z.string(),
+  count: z.number().int(),
+  firstSeen: Timestamp,
+  lastSeen: Timestamp,
+  taskIds: z.array(Id),
+});
+export type FlakyTest = z.infer<typeof FlakyTestSchema>;
+/** Query of `GET /api/projects/:id/flaky-tests`: page size (default 50, max 200). */
+export const ListFlakyTestsQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional() });
+export type ListFlakyTestsQuery = z.infer<typeof ListFlakyTestsQuery>;
+
 /** Handoff written by an agent (update_task / PATCH `summary`). */
 export const SummaryInput = z.object({
   /** What was done (1-3 sentences). */
@@ -3566,6 +3630,8 @@ export const SummaryInput = z.object({
   files: z.array(z.string().trim().min(1).max(SUMMARY_FILE_MAX)).max(SUMMARY_MAX_FILES).default([]),
   /** Follow-ups / known issues; '' = none. */
   remaining: z.string().trim().max(SUMMARY_TEXT_MAX).default(''),
+  /** Optional per-task retro (friction points, notes). */
+  retro: RetroSchema.optional(),
 });
 export type SummaryInput = z.infer<typeof SummaryInput>;
 
@@ -3588,6 +3654,7 @@ export const TaskSummarySchema = z.object({
   changed: z.string(),
   files: z.array(z.string()),
   remaining: z.string(),
+  retro: RetroSchema.optional(),
   /** Author agent; null = the human (UI). */
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
@@ -3672,6 +3739,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   subtasks: z.array(SubtaskSchema),
   /** Acceptance criteria (CONTRACT "Acceptance criteria"), in position order; only on the detail. */
   criteria: z.array(CriterionSchema),
+  /** Reported test / lint / typecheck runs, newest first (at most 20); only on the detail. Absent from an older server. */
+  checks: z.array(TaskCheckSchema).optional(),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
   blockedByTasks: z.array(TaskRefSchema),

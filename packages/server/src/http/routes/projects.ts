@@ -20,6 +20,7 @@ import {
   ListAgentsQuery,
   ListDecisionsQuery,
   ListFieldsQuery,
+  ListFlakyTestsQuery,
   ListHandoffsQuery,
   ListMessagesQuery,
   ListQuestionsQuery,
@@ -179,6 +180,9 @@ export function projectRoutes(s: Services) {
   });
 
   app.get('/:id/labels', (c) => c.json(s.labels.list(c.req.param('id'))));
+
+  /** The project's flaky tests (passed only on a retry), most retried first; `?limit=` 1..200 (default 50). */
+  app.get('/:id/flaky-tests', (c) => c.json(s.checks.listFlaky(c.req.param('id'), parseQuery(c, ListFlakyTestsQuery))));
 
   app.post('/:id/labels', async (c) => {
     const input = await parseBody(c, CreateLabelInput);
