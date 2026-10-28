@@ -85,6 +85,7 @@ import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import { taskBudgetById, taskBudgetOf } from './budget.js';
+import { autoConfirmableDodIds, checksOf, TASK_DETAIL_CHECKS_LIMIT } from './checks.js';
 import type { CommentsService } from './comments.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import type { CountersService } from './counters.js';
@@ -319,17 +320,31 @@ export interface ArchiveDoneOptions {
   auto?: boolean;
 }
 
-/** Trims and de-duplicates `files` (order kept), trims the texts. */
-export function normaliseSummary(input: SummaryInput): Pick<TaskSummary, 'changed' | 'files' | 'remaining'> {
+type NormalisedSummary = Pick<TaskSummary, 'changed' | 'files' | 'remaining' | 'retro'>;
+
+/** Trims and de-duplicates `files` (order kept), trims the texts; `retro` is trimmed and left out when empty. */
+export function normaliseSummary(input: SummaryInput): NormalisedSummary {
   const files = [...new Set((input.files ?? []).map((f) => f.trim()).filter(Boolean))];
-  return { changed: input.changed.trim(), files, remaining: (input.remaining ?? '').trim() };
+  const friction = (input.retro?.friction ?? []).map((f) => f.trim()).filter(Boolean);
+  const notes = input.retro?.notes?.trim() ?? '';
+  const retro = friction.length > 0 || notes ? { friction, ...(notes ? { notes } : {}) } : undefined;
+  return {
+    changed: input.changed.trim(),
+    files,
+    remaining: (input.remaining ?? '').trim(),
+    ...(retro ? { retro } : {}),
+  };
 }
 
-const sameHandoff = (a: Pick<TaskSummary, 'changed' | 'files' | 'remaining'>, b: typeof a) =>
+const sameRetro = (a: NormalisedSummary['retro'], b: NormalisedSummary['retro']) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+const sameHandoff = (a: NormalisedSummary, b: NormalisedSummary) =>
   a.changed === b.changed &&
   a.remaining === b.remaining &&
   a.files.length === b.files.length &&
-  a.files.every((f, i) => f === b.files[i]);
+  a.files.every((f, i) => f === b.files[i]) &&
+  sameRetro(a.retro, b.retro);
 
 /**
  * Throws ConflictError when `confirmed` has ids that are not in `items` (CONTRACT "Definition of done"); the message
@@ -892,6 +907,7 @@ export function createTasksService(
       commitMeta: commitMetaOf(db, task.projectId, [...new Set([...links.commits, ...subs.flatMap((x) => x.commits)])]),
       subtasks: subs,
       criteria: criteriaOf(db, id),
+      checks: checksOf(db, id, TASK_DETAIL_CHECKS_LIMIT),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       relations: relationRefs(db, id),
@@ -1173,6 +1189,7 @@ export function createTasksService(
     }
     // Definition of done (`done`, and `in_review` with the review gate): undefined = leave dod_check as is.
     let dodValue: DodCheck | null | undefined;
+    let dodAutoConfirmed: string[] = [];
     const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
     if (confirmed !== undefined && !isDodStatus(input.status ?? cur.status)) {
       throw new ConflictError(
@@ -1183,6 +1200,21 @@ export function createTasksService(
       // Approving a task in review without dodConfirmed keeps the confirmations recorded with in_review.
       const dod = isDodStatus(input.status!) ? project.definitionOfDone : [];
       dodValue = dodOnStatusChange(cur, input.status!, dod, confirmed, now());
+      // Reported checks confirm the "typecheck + tests green" item on their own when both newest runs passed.
+      if (dodValue && isDodStatus(input.status!)) {
+        const auto = autoConfirmableDodIds(
+          db,
+          id,
+          dodValue.items.filter((i) => !i.confirmed),
+        );
+        if (auto.length > 0) {
+          dodValue = {
+            ...dodValue,
+            items: dodValue.items.map((i) => (auto.includes(i.id) ? { ...i, confirmed: true } : i)),
+          };
+          dodAutoConfirmed = auto;
+        }
+      }
     } else if (confirmed !== undefined) {
       // Already done / in review: replace the confirmed set (validated against the snapshot), or take the snapshot now.
       const stored = cur.dodCheck;
@@ -1199,7 +1231,7 @@ export function createTasksService(
     // Summary: null clears (task.updated {changed: ['summary']}); an object writes a new handoff unless
     // it equals the stored one (task.handoff).
     let summaryValue: string | null | undefined;
-    let handoff: Pick<TaskSummary, 'changed' | 'files' | 'remaining'> | undefined;
+    let handoff: NormalisedSummary | undefined;
     if (input.summary === null) {
       if (rawSummaryOf(db, id) !== null) {
         summaryValue = null;
@@ -1310,7 +1342,13 @@ export function createTasksService(
       deps.activity.record({
         ...base,
         type: 'task.status_changed',
-        payload: { from: cur.status, to: input.status, ...dodSummary(dodValue), ...statusExtra },
+        payload: {
+          from: cur.status,
+          to: input.status,
+          ...dodSummary(dodValue),
+          ...(dodAutoConfirmed.length > 0 ? { dodAutoConfirmed } : {}),
+          ...statusExtra,
+        },
       });
     }
     if (linksChanged) {
