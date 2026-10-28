@@ -17,7 +17,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 48 as const;
+export const AWM_PROTOCOL_VERSION = 49 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -452,6 +452,47 @@ export type AgentCleanup = z.infer<typeof AgentCleanupSchema>;
 
 /** The setting of a new project (AWM-541): on, 10 idle minutes, on task done. Projects from before migration 0021 keep its DDL default (off, 30 minutes) until edited. */
 export const DEFAULT_AGENT_CLEANUP: AgentCleanup = Object.freeze({ enabled: true, idleMinutes: 10, onTaskDone: true });
+
+/** Bounds of `AutoResumeSettings.delayMin` (1 minute .. 7 days) and `maxAttempts`. */
+export const AUTO_RESUME_DELAY_MIN = 1;
+export const AUTO_RESUME_DELAY_MAX = 10_080;
+export const AUTO_RESUME_ATTEMPTS_MIN = 1;
+export const AUTO_RESUME_ATTEMPTS_MAX = 10;
+
+/**
+ * Orphan auto-resume of a project: with `enabled`, a task whose agent went stale is resumed after `delayMin` minutes,
+ * at most `maxAttempts` times.
+ */
+export const AutoResumeSettingsSchema = z.object({
+  enabled: z.boolean(),
+  delayMin: z.number().int().min(AUTO_RESUME_DELAY_MIN).max(AUTO_RESUME_DELAY_MAX),
+  maxAttempts: z.number().int().min(AUTO_RESUME_ATTEMPTS_MIN).max(AUTO_RESUME_ATTEMPTS_MAX),
+});
+export type AutoResumeSettings = z.infer<typeof AutoResumeSettingsSchema>;
+
+/** The setting of a project that never set it: off, 30 minutes, 2 attempts. */
+export const DEFAULT_AUTO_RESUME: AutoResumeSettings = Object.freeze({ enabled: false, delayMin: 30, maxAttempts: 2 });
+
+/** `UpdateProjectInput.autoResume`: the fields to change (omitted ones are kept). */
+export const UpdateAutoResumeInputSchema = AutoResumeSettingsSchema.partial();
+export type UpdateAutoResumeInput = z.infer<typeof UpdateAutoResumeInputSchema>;
+
+/** Stored value (JSON column, possibly null or malformed) -> settings; invalid or missing fields fall back to the defaults. */
+export function resolveAutoResume(stored: unknown): AutoResumeSettings {
+  const obj = typeof stored === 'string' ? safeJson(stored) : stored;
+  const parsed = AutoResumeSettingsSchema.safeParse({ ...DEFAULT_AUTO_RESUME, ...(isPlainObject(obj) ? obj : {}) });
+  return parsed.success ? parsed.data : { ...DEFAULT_AUTO_RESUME };
+}
+function safeJson(v: string): unknown {
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+}
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
 
 /** `UpdateProjectInput.agentCleanup`: the fields to change (omitted ones are kept). */
 export const AgentCleanupPatchInput = AgentCleanupSchema.partial();
@@ -1058,6 +1099,24 @@ export function deriveProjectKey(name: string, taken: Iterable<string>): string 
   return key;
 }
 
+/** A budget in USD: positive and finite (null clears it where nullable). */
+export const BudgetUsd = z.number().positive().finite();
+
+/** Budget warning thresholds in percent of the effective budget, ascending (CONTRACT "Budgets"); each fires once per task. */
+export const BUDGET_WARN_THRESHOLDS = [80, 100] as const;
+
+/**
+ * A task's budget status (CONTRACT "Budgets"): `limit` = the effective budget in USD (the task's `budgetUsd`, else the
+ * project's), `spent` = USD cost of the measured subtask effort (TaskDetail `effort.costUsd`, 4 decimals; 0 when
+ * nothing is priced), `pct` = spent / limit in whole percent, rounded down. Absent when no budget applies.
+ */
+export const TaskBudgetSchema = z.object({
+  limit: BudgetUsd,
+  spent: z.number().nonnegative(),
+  pct: z.number().int().nonnegative(),
+});
+export type TaskBudget = z.infer<typeof TaskBudgetSchema>;
+
 export const ProjectSchema = z.object({
   id: Id,
   /** Project key (`AWM`), unique board-wide; absent/null from a server without task keys. */
@@ -1082,6 +1141,8 @@ export const ProjectSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** When the project's agents are removed from the agent lists (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupSchema,
+  /** Orphan auto-resume settings (always present; defaults when never set). */
+  autoResume: AutoResumeSettingsSchema,
   /** Max live in_progress tasks per agent before claim_task warns (`wipWarning`, never blocks); 0 = off. */
   wipLimit: z.number().int(),
   /**
@@ -1108,6 +1169,8 @@ export const ProjectSchema = z.object({
    * holds a task key (`AWM-12`). Edited over REST / UI only; defaults to true (absent from an older server).
    */
   prKeyMatch: z.boolean().default(true),
+  /** Default budget per task in USD (CONTRACT "Budgets"); a task's own `budgetUsd` overrides it. Null = no budget. */
+  budgetUsd: BudgetUsd.nullish(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -1507,6 +1570,8 @@ export const TaskSchema = z.object({
   parentId: Id.nullable(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
   dueDate: DueDate.nullable(),
+  /** Budget in USD overriding the project's default (CONTRACT "Budgets"), else null. MCP results omit it while null. */
+  budgetUsd: BudgetUsd.nullish(),
   /**
    * The sprint this task is planned into (CONTRACT "Sprints"), else null = backlog. Cleared when the sprint is
    * deleted. MCP results omit it while null.
@@ -2216,6 +2281,25 @@ export const ACTIVITY_TYPES = [
   /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
   'task.review_recorded',
   'pr.linked',
+  /** `task.check_reported` {checkId, kind, status, failures: count, retriedPass: count, subtaskId?}: a test / lint / typecheck run was reported. */
+  'task.check_reported',
+  /**
+   * `task.budget_warned {pct, spentUsd, budgetUsd, threshold}` (CONTRACT "Budgets"): the task's measured effort cost
+   * reached `threshold`% (BUDGET_WARN_THRESHOLDS) of its effective budget; at most one row per task and threshold.
+   */
+  'task.budget_warned',
+  /**
+   * Orphan auto-resume (server job `orphan-resume`, no agent, no user): `task.auto_resumed {attempt, maxAttempts,
+   * labelId, labelAdded, staleAgentId}` = the orphaned task was handed to the project's workers (marker label);
+   * `task.auto_resume_gave_up {attempts, maxAttempts, removedLabelIds}` = out of attempts, the task stays orphaned.
+   */
+  'task.auto_resumed',
+  'task.auto_resume_gave_up',
+  /**
+   * `task.overlap_warned {taskId, otherTaskId, otherKey, files}` (AWM-578): written on BOTH tasks of a pair (each row's
+   * `taskId` = its own task) when files newly overlap with another open task; once per (task pair, file).
+   */
+  'task.overlap_warned',
   /**
    * Advisory path reservations (reserve_paths / release_paths). `task.paths_reserved` {patterns};
    * `task.paths_released` {patterns, reason?}; `task.path_conflict` {pattern, otherTaskId, otherTaskKey, otherPattern}
@@ -3485,6 +3569,68 @@ export const REGISTER_HANDOFF_LIMIT = 3;
 /** `claim_task` dependencyHandoffs size (handoffs of the claimed task's blockedBy tasks). */
 export const CLAIM_DEPENDENCY_HANDOFF_LIMIT = 5;
 
+/** Per-task retro written with the handoff: friction points met while working, plus free notes. */
+export const RetroSchema = z.object({
+  friction: z.array(z.string().trim().min(1).max(500)).max(20).default([]),
+  notes: z.string().trim().max(5000).optional(),
+});
+export type Retro = z.infer<typeof RetroSchema>;
+
+// Reported checks (test / lint / typecheck results) and flaky tests
+export const CheckKindSchema = z.enum(['test', 'lint', 'typecheck', 'check']);
+export type CheckKind = z.infer<typeof CheckKindSchema>;
+export const CheckStatusSchema = z.enum(['passed', 'failed']);
+export type CheckStatus = z.infer<typeof CheckStatusSchema>;
+export const CheckFailureSchema = z.object({
+  file: z.string().max(500).optional(),
+  name: z.string().max(500),
+  message: z.string().max(2000).optional(),
+});
+export type CheckFailure = z.infer<typeof CheckFailureSchema>;
+export const RetriedPassSchema = z.object({ file: z.string().max(500), name: z.string().max(500) });
+export type RetriedPass = z.infer<typeof RetriedPassSchema>;
+/** Body of `POST /api/tasks/:id/checks` and the MCP `report_check` args (minus taskId / agentId). */
+export const ReportCheckInputSchema = z.object({
+  subtaskId: Id.optional(),
+  kind: CheckKindSchema,
+  status: CheckStatusSchema,
+  command: z.string().min(1).max(1000),
+  durationMs: z.number().int().min(0).optional(),
+  total: z.number().int().min(0).optional(),
+  failures: z.array(CheckFailureSchema).max(200).default([]),
+  retriedPass: z.array(RetriedPassSchema).max(200).default([]),
+});
+export type ReportCheckInput = z.infer<typeof ReportCheckInputSchema>;
+export const TaskCheckSchema = z.object({
+  id: Id,
+  taskId: Id,
+  subtaskId: Id.nullable(),
+  agentId: Id.nullable(),
+  kind: CheckKindSchema,
+  status: CheckStatusSchema,
+  command: z.string(),
+  durationMs: z.number().int().nullable(),
+  total: z.number().int().nullable(),
+  failures: z.array(CheckFailureSchema),
+  retriedPass: z.array(RetriedPassSchema),
+  createdAt: Timestamp,
+});
+export type TaskCheck = z.infer<typeof TaskCheckSchema>;
+export const FlakyTestSchema = z.object({
+  id: Id,
+  projectId: Id,
+  file: z.string(),
+  name: z.string(),
+  count: z.number().int(),
+  firstSeen: Timestamp,
+  lastSeen: Timestamp,
+  taskIds: z.array(Id),
+});
+export type FlakyTest = z.infer<typeof FlakyTestSchema>;
+/** Query of `GET /api/projects/:id/flaky-tests`: page size (default 50, max 200). */
+export const ListFlakyTestsQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional() });
+export type ListFlakyTestsQuery = z.infer<typeof ListFlakyTestsQuery>;
+
 /** Handoff written by an agent (update_task / PATCH `summary`). */
 export const SummaryInput = z.object({
   /** What was done (1-3 sentences). */
@@ -3493,6 +3639,8 @@ export const SummaryInput = z.object({
   files: z.array(z.string().trim().min(1).max(SUMMARY_FILE_MAX)).max(SUMMARY_MAX_FILES).default([]),
   /** Follow-ups / known issues; '' = none. */
   remaining: z.string().trim().max(SUMMARY_TEXT_MAX).default(''),
+  /** Optional per-task retro (friction points, notes). */
+  retro: RetroSchema.optional(),
 });
 export type SummaryInput = z.infer<typeof SummaryInput>;
 
@@ -3515,6 +3663,7 @@ export const TaskSummarySchema = z.object({
   changed: z.string(),
   files: z.array(z.string()),
   remaining: z.string(),
+  retro: RetroSchema.optional(),
   /** Author agent; null = the human (UI). */
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
@@ -3599,6 +3748,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   subtasks: z.array(SubtaskSchema),
   /** Acceptance criteria (CONTRACT "Acceptance criteria"), in position order; only on the detail. */
   criteria: z.array(CriterionSchema),
+  /** Reported test / lint / typecheck runs, newest first (at most 20); only on the detail. Absent from an older server. */
+  checks: z.array(TaskCheckSchema).optional(),
   activity: z.array(ActivitySchema),
   /** Prerequisites (same order as blockedBy). */
   blockedByTasks: z.array(TaskRefSchema),
@@ -3622,10 +3773,14 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   comments: z.array(CommentSchema),
   /** Count of the task's not-deleted comments. */
   commentsTotal: z.number().int(),
+  /** Orphan auto-resume attempts so far: count of the task's `task.auto_resumed` activity rows. */
+  autoResumeAttempts: z.number().int().optional(),
   /** Metadata of the task's and its live subtasks' documents (never the content; CONTRACT "Documents"). */
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
   effort: EffortTotalsSchema.nullable(),
+  /** Budget status (CONTRACT "Budgets"); absent when neither the task nor its project has a budget. */
+  budget: TaskBudgetSchema.optional(),
   /** Where `actualMinutes` comes from; null when it is null. */
   actualSource: ActualSourceSchema.nullable(),
   /**
@@ -3746,6 +3901,8 @@ export const UpdateProjectInput = z.object({
   definitionOfDone: DodTextsInput.optional(),
   /** Merged into the project's agent cleanup setting (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupPatchInput.optional(),
+  /** Merged into the project's orphan auto-resume setting. */
+  autoResume: UpdateAutoResumeInputSchema.optional(),
   /** Max live in_progress tasks per agent before claim_task warns; 0 turns the warning off. */
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */
@@ -3761,6 +3918,8 @@ export const UpdateProjectInput = z.object({
   prMergeAction: PrMergeActionSchema.optional(),
   /** Turns PR linking by task key on / off (CONTRACT "Links"). */
   prKeyMatch: z.boolean().optional(),
+  /** Default budget per task in USD (CONTRACT "Budgets"); null clears it. */
+  budgetUsd: BudgetUsd.nullable().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -3912,10 +4071,37 @@ export const RotateAgentSecretResultSchema = z.object({
 export type RotateAgentSecretResult = z.infer<typeof RotateAgentSecretResultSchema>;
 
 /**
+ * A file-overlap warning (AWM-578): another open task (in_progress / in_review) of the project links some of the same
+ * files. Informational only: it never asks a human, pauses an agent or changes a status. `message` reads like
+ * `packages/x.ts also linked by AWM-123 (in_progress)`.
+ */
+export const OverlapWarningSchema = z.object({
+  kind: z.literal('file_overlap'),
+  otherTaskId: Id,
+  /** `AWM-123`; the task id when the task has no key. */
+  otherKey: z.string(),
+  otherTitle: z.string(),
+  otherStatus: StatusSchema,
+  /** The shared files, sorted. */
+  files: z.array(z.string()),
+  message: z.string(),
+});
+export type OverlapWarning = z.infer<typeof OverlapWarningSchema>;
+
+/** A task detail plus the current file-overlap `warnings` (only when there are any): `GET /api/tasks/:id`, `POST /api/tasks/:id/links`. */
+export const TaskDetailWithWarningsSchema = TaskDetailSchema.extend({
+  warnings: z.array(OverlapWarningSchema).optional(),
+});
+export type TaskDetailWithWarnings = z.infer<typeof TaskDetailWithWarningsSchema>;
+
+/**
  * `POST /api/tasks/:id/claim` response: the task detail plus `wipWarning` when the agent now holds more live
  * in_progress tasks than the project's `wipLimit` (the claim is never blocked by it).
  */
-export const ClaimTaskResultSchema = TaskDetailSchema.extend({ wipWarning: z.string().optional() });
+export const ClaimTaskResultSchema = TaskDetailSchema.extend({
+  wipWarning: z.string().optional(),
+  warnings: z.array(OverlapWarningSchema).optional(),
+});
 export type ClaimTaskResult = z.infer<typeof ClaimTaskResultSchema>;
 
 /** `claim_task`: agentId is required (unlike the optional agentId of other tools). */
@@ -4716,6 +4902,8 @@ export const CreateTaskInput = z.object({
   parentId: Id.optional(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"). */
   dueDate: DueDate.optional(),
+  /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default. */
+  budgetUsd: BudgetUsd.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -4827,6 +5015,8 @@ export const UpdateTaskInput = z.object({
   parentId: Id.nullable().optional(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"); null clears it. */
   dueDate: DueDate.nullable().optional(),
+  /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default; null clears it. */
+  budgetUsd: BudgetUsd.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -5009,6 +5199,8 @@ export const LinksResultSchema = z.object({
   prs: z.array(z.string()),
   /** What this call added; `prs` only when it added any. */
   added: LinksSchema.extend({ prs: z.array(z.string()).optional() }),
+  /** File overlaps of the files this call added with other open tasks; only when there are any. */
+  warnings: z.array(OverlapWarningSchema).optional(),
 });
 export type LinksResult = z.infer<typeof LinksResultSchema>;
 
@@ -5588,6 +5780,8 @@ export const ProjectMetricsSchema = z.object({
             taskKey: z.string().nullable(),
             title: z.string(),
             costUsd: z.number().nonnegative(),
+            /** Effective budget (the task's own, else the project default); null / absent = none. */
+            budgetUsd: z.number().positive().nullable().optional(),
           }),
         ),
         /** The effective table (defaults + env), sorted by model key. */

@@ -260,10 +260,16 @@ const FINGERPRINTS: Record<number, Record<string, string>> = {
     pluginProtocolLines: 'c6c01e1239d19e84147210bb74ef3ad2d431df967a239322166cf2c3f309f196',
   },
   48: {
-    claudeMdBlock: 'bee48c4593390764009f03a8cf87b0895357b3b148ee8b590a2a045de8131fa6',
-    mcpInstructions: 'a0806eb9485bb6d47356f447aa6a1677ac1b7373bcc0df30b7d283a2fe020250',
-    mcpGuide: '64db37db76a008185e5c6d4d9a248cf001a5664e9aaa642f6e93d16e8f3c170d',
-    pluginProtocolLines: '39f35e264c3f76d4243d8079ba44edcc230f1eaada035107deacb3de9b37ae4b',
+    claudeMdBlock: 'be936dd6d86df0fbeeac8d8ab9a5c6bfb9b3952b4632323491d03ea1aadb73ee',
+    mcpInstructions: '94b9aac04f59382f4a013948d24a6026bf4f7d5b23fa73f6789dd8f5681c1d54',
+    mcpGuide: '845e25946e9fd29b83f4cbccd193dab243662a213d0af4b044e2f348517fe679',
+    pluginProtocolLines: '79f80e0047ecbff3ada7253643ab63696832934b23248a4ab0115e87cd2b1873',
+  },
+  49: {
+    claudeMdBlock: 'fb3e5fe7fd0b1a01150194b9d1769279665b96230058f2e4a969bdcfb3d50e70',
+    mcpInstructions: 'be6641ff4d9defc64c32b802cc8405d661bc4d17885a48b1c5ab3c2ecdeb0929',
+    mcpGuide: 'fcbe2f1b89ebe8507f75d13365d6cb24a250d17f80c206bdc09a4ce43e96c721',
+    pluginProtocolLines: 'e2f33afb7e545daf9eac7b6248af80d8deecbb6be206a5ecda3d8dd8fc00b00b',
   },
 };
 

@@ -17,6 +17,7 @@ const project: Project = {
   requireCriteria: false,
   visibility: 'open',
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
+  autoResume: { enabled: false, delayMin: 30, maxAttempts: 2 },
   wipLimit: 0,
   prMergeAction: 'none',
   gates: DEFAULT_PROJECT_GATES,

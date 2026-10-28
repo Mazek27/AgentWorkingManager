@@ -34,6 +34,7 @@ import {
   MESSAGE_TEXT_MAX,
   type MoveTaskInput,
   type NoteEntry,
+  type OverlapWarning,
   type PrLinkSource,
   type PrMatchedIn,
   type Project,
@@ -63,8 +64,9 @@ import {
   type UpdateTaskMcpInput,
   utf8Bytes,
 } from '@awm/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, max, ne, type SQL, sql } from 'drizzle-orm';
 import {
+  activity,
   decisions,
   labels,
   noteEntries,
@@ -82,6 +84,8 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import { taskBudgetById, taskBudgetOf } from './budget.js';
+import { autoConfirmableDodIds, checksOf, TASK_DETAIL_CHECKS_LIMIT } from './checks.js';
 import type { CommentsService } from './comments.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import type { CountersService } from './counters.js';
@@ -96,6 +100,7 @@ import type { NoteEntriesService } from './note-entries.js';
 import { type NoteVersionsService, undoData } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import type { PathReservationsService } from './path-reservations.js';
+import { currentOverlapWarnings, warnFileOverlaps } from './overlap.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import { subtaskStamp } from './replay.js';
@@ -316,17 +321,31 @@ export interface ArchiveDoneOptions {
   auto?: boolean;
 }
 
-/** Trims and de-duplicates `files` (order kept), trims the texts. */
-export function normaliseSummary(input: SummaryInput): Pick<TaskSummary, 'changed' | 'files' | 'remaining'> {
+type NormalisedSummary = Pick<TaskSummary, 'changed' | 'files' | 'remaining' | 'retro'>;
+
+/** Trims and de-duplicates `files` (order kept), trims the texts; `retro` is trimmed and left out when empty. */
+export function normaliseSummary(input: SummaryInput): NormalisedSummary {
   const files = [...new Set((input.files ?? []).map((f) => f.trim()).filter(Boolean))];
-  return { changed: input.changed.trim(), files, remaining: (input.remaining ?? '').trim() };
+  const friction = (input.retro?.friction ?? []).map((f) => f.trim()).filter(Boolean);
+  const notes = input.retro?.notes?.trim() ?? '';
+  const retro = friction.length > 0 || notes ? { friction, ...(notes ? { notes } : {}) } : undefined;
+  return {
+    changed: input.changed.trim(),
+    files,
+    remaining: (input.remaining ?? '').trim(),
+    ...(retro ? { retro } : {}),
+  };
 }
 
-const sameHandoff = (a: Pick<TaskSummary, 'changed' | 'files' | 'remaining'>, b: typeof a) =>
+const sameRetro = (a: NormalisedSummary['retro'], b: NormalisedSummary['retro']) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+const sameHandoff = (a: NormalisedSummary, b: NormalisedSummary) =>
   a.changed === b.changed &&
   a.remaining === b.remaining &&
   a.files.length === b.files.length &&
-  a.files.every((f, i) => f === b.files[i]);
+  a.files.every((f, i) => f === b.files[i]) &&
+  sameRetro(a.retro, b.retro);
 
 /**
  * Throws ConflictError when `confirmed` has ids that are not in `items` (CONTRACT "Definition of done"); the message
@@ -425,6 +444,7 @@ type TaskPatch = Partial<
     | 'estimate'
     | 'parentId'
     | 'dueDate'
+    | 'budgetUsd'
   >
 >;
 const PATCHABLE = [
@@ -439,6 +459,7 @@ const PATCHABLE = [
   'estimate',
   'parentId',
   'dueDate',
+  'budgetUsd',
 ] as const;
 
 /** ConflictError message for planning a task into a completed sprint (CONTRACT "Sprints": completed = read-only). */
@@ -857,6 +878,9 @@ export function createTasksService(
       notePrChanges(id, prs.added, [], ts);
     }
     emitTask(task.projectId, id, task.status);
+    // File overlaps of the newly added files (task or subtask target alike: both count as the task's files).
+    const warnings = warnFileOverlaps(ctx, deps, { task, files: files.added, actor });
+    if (warnings.length > 0) out.warnings = warnings;
     return out;
   };
 
@@ -873,6 +897,8 @@ export function createTasksService(
     const subs = subtasksOf(db, id);
     const actual = actualOfTask(db, task);
     const links = taskLinksOf(db, id);
+    const effort = effortTotals(subs);
+    const budget = taskBudgetOf(db, task, effort?.costUsd);
     return {
       ...task,
       notes: notesOf(db, id),
@@ -883,6 +909,7 @@ export function createTasksService(
       commitMeta: commitMetaOf(db, task.projectId, [...new Set([...links.commits, ...subs.flatMap((x) => x.commits)])]),
       subtasks: subs,
       criteria: criteriaOf(db, id),
+      checks: checksOf(db, id, TASK_DETAIL_CHECKS_LIMIT),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       relations: relationRefs(db, id),
@@ -890,7 +917,14 @@ export function createTasksService(
       ...deps.noteEntries.forDetail(id),
       ...deps.comments.forDetail(id),
       documents: deps.documents.forDetail(id),
-      effort: effortTotals(subs),
+      autoResumeAttempts:
+        db
+          .select({ n: count() })
+          .from(activity)
+          .where(and(eq(activity.taskId, id), eq(activity.type, 'task.auto_resumed')))
+          .get()?.n ?? 0,
+      effort,
+      ...(budget ? { budget } : {}),
       actualMinutes: actual?.minutes ?? null,
       actualSource: actual?.source ?? null,
       subtaskActualMinutes: subtaskActuals(db, id, subs),
@@ -1157,6 +1191,7 @@ export function createTasksService(
     }
     // Definition of done (`done`, and `in_review` with the review gate): undefined = leave dod_check as is.
     let dodValue: DodCheck | null | undefined;
+    let dodAutoConfirmed: string[] = [];
     const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
     if (confirmed !== undefined && !isDodStatus(input.status ?? cur.status)) {
       throw new ConflictError(
@@ -1167,6 +1202,21 @@ export function createTasksService(
       // Approving a task in review without dodConfirmed keeps the confirmations recorded with in_review.
       const dod = isDodStatus(input.status!) ? project.definitionOfDone : [];
       dodValue = dodOnStatusChange(cur, input.status!, dod, confirmed, now());
+      // Reported checks confirm the "typecheck + tests green" item on their own when both newest runs passed.
+      if (dodValue && isDodStatus(input.status!)) {
+        const auto = autoConfirmableDodIds(
+          db,
+          id,
+          dodValue.items.filter((i) => !i.confirmed),
+        );
+        if (auto.length > 0) {
+          dodValue = {
+            ...dodValue,
+            items: dodValue.items.map((i) => (auto.includes(i.id) ? { ...i, confirmed: true } : i)),
+          };
+          dodAutoConfirmed = auto;
+        }
+      }
     } else if (confirmed !== undefined) {
       // Already done / in review: replace the confirmed set (validated against the snapshot), or take the snapshot now.
       const stored = cur.dodCheck;
@@ -1183,7 +1233,7 @@ export function createTasksService(
     // Summary: null clears (task.updated {changed: ['summary']}); an object writes a new handoff unless
     // it equals the stored one (task.handoff).
     let summaryValue: string | null | undefined;
-    let handoff: Pick<TaskSummary, 'changed' | 'files' | 'remaining'> | undefined;
+    let handoff: NormalisedSummary | undefined;
     if (input.summary === null) {
       if (rawSummaryOf(db, id) !== null) {
         summaryValue = null;
@@ -1294,7 +1344,13 @@ export function createTasksService(
       deps.activity.record({
         ...base,
         type: 'task.status_changed',
-        payload: { from: cur.status, to: input.status, ...dodSummary(dodValue), ...statusExtra },
+        payload: {
+          from: cur.status,
+          to: input.status,
+          ...dodSummary(dodValue),
+          ...(dodAutoConfirmed.length > 0 ? { dodAutoConfirmed } : {}),
+          ...statusExtra,
+        },
       });
     }
     if (linksChanged) {
@@ -1573,6 +1629,7 @@ export function createTasksService(
         number,
         parentId: input.parentId ?? null,
         dueDate: input.dueDate ?? null,
+        budgetUsd: input.budgetUsd ?? null,
         ...(extras ? importedTaskColumns(extras, status, root, author!, ts) : {}),
       })
       .returning()
@@ -2181,7 +2238,21 @@ export function createTasksService(
      * A repeat claim that changes nothing records no activity and emits no events.
      */
     claim(id: string, agentId: string): TaskDetail {
-      ctx.mutate(() => {
+      return this.claimWithWarnings(id, agentId).task;
+    },
+
+    /**
+     * `claim` plus the file-overlap warnings of ALL the task's files (AWM-578, `warnFileOverlaps`): notes and
+     * `task.overlap_warned` are written in the claim's transaction, once per (task pair, file); a repeat claim that
+     * changes nothing writes nothing but still returns the current overlaps.
+     */
+    /** Current file-overlap warnings of the task (read-only; nothing is written). */
+    overlapWarnings(task: { id: string; projectId: string }): OverlapWarning[] {
+      return currentOverlapWarnings(db, task);
+    },
+
+    claimWithWarnings(id: string, agentId: string): { task: TaskDetail; warnings: OverlapWarning[] } {
+      const warnings = ctx.mutate((): OverlapWarning[] => {
         const cur = mustGetTask(id);
         deps.agents.assertInProject(agentId, cur.projectId);
         if (cur.status === 'done') throw new ConflictError('Task is done');
@@ -2196,7 +2267,8 @@ export function createTasksService(
 
         const assigneeChanged = cur.assignedAgentId !== agentId;
         const statusChanged = cur.status !== 'in_progress';
-        if (!assigneeChanged && !statusChanged) return;
+        const actor = { agentId };
+        if (!assigneeChanged && !statusChanged) return warnFileOverlaps(ctx, deps, { task: cur, actor, write: false });
         db.update(tasks)
           .set({ assignedAgentId: agentId, status: 'in_progress', updatedAt: now() })
           .where(eq(tasks.id, id))
@@ -2220,9 +2292,10 @@ export function createTasksService(
         }
         deps.agents.restoreIfWorking(agentId); // CONTRACT "Agent cleanup"
         emitTask(cur.projectId, id, 'in_progress', cur.status);
+        return warnFileOverlaps(ctx, deps, { task: { ...cur, status: 'in_progress' }, actor });
       });
       deps.agents.touch(agentId);
-      return mustGetDetail(id);
+      return { task: mustGetDetail(id), warnings };
     },
 
     /**
@@ -2600,5 +2673,8 @@ export function createTasksService(
 
     /** `addNote` without the task detail: returns the entry that was written (the MCP `add_note` ack). */
     addNoteEntry,
+
+    /** The task's budget status `{limit, spent, pct}` (CONTRACT "Budgets"); null without a budget or for an unknown task. */
+    budgetOf: (id: string) => taskBudgetById(db, id),
   };
 }

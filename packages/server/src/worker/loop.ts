@@ -156,7 +156,7 @@ async function releaseHeld(shared: Shared, state: SlotState, note: string): Prom
   return released;
 }
 
-async function runOne(shared: Shared, state: SlotState, task: TaskDetail): Promise<RunTaskResult> {
+async function runOne(shared: Shared, state: SlotState, task: TaskDetail, recover = false): Promise<RunTaskResult> {
   const { deps, opts } = shared;
   const { slot } = state;
   const ctx: RunTaskContext = {
@@ -164,6 +164,7 @@ async function runOne(shared: Shared, state: SlotState, task: TaskDetail): Promi
     deps,
     project: shared.project,
     signal: shared.abort.signal,
+    ...(recover ? { recover: true } : {}),
     control: () => state.control,
     refreshControl: () => beat(state, deps),
     ...(shared.ghToken ? { ghToken: shared.ghToken } : {}),
@@ -246,7 +247,7 @@ async function slotLoop(shared: Shared, state: SlotState): Promise<SlotEnd> {
       continue;
     }
     idleShown = false;
-    const result = await runOne(shared, state, claimed.task);
+    const result = await runOne(shared, state, claimed.task, claimed.recover);
     if (opts.once) return { reason: `--once: ${result.outcome}`, exitCode: result.outcome === 'in_review' ? 0 : 1 };
     if (result.exitWorker) {
       shared.windDown ??= `${slot.agentName} asked the worker to exit (${result.outcome})`;

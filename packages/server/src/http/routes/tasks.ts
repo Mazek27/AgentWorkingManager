@@ -19,10 +19,12 @@ import {
   ReleasePathsInputSchema,
   ReleaseTaskBody,
   ReservePathsInputSchema,
+  ReportCheckInputSchema,
   ReturnTaskInput,
   ReviewRecordInput,
   SyncSubtasksInput,
   TaskActivityQuerySchema,
+  type TaskDetailWithWarnings,
   UpdateTaskInput,
 } from '@awm/shared';
 import { type Context, Hono } from 'hono';
@@ -52,7 +54,10 @@ export function taskRoutes(s: Services) {
    */
   app.get('/:id', (c) => {
     const { includeDeleted, activityLimit } = parseQuery(c, GetTaskQuery);
-    return c.json(s.tasks.mustGet(taskId(c), { includeDeleted, activityLimit }));
+    const detail = s.tasks.mustGet(taskId(c), { includeDeleted, activityLimit });
+    const warnings = detail.deletedAt ? [] : s.tasks.overlapWarnings(detail);
+    const result: TaskDetailWithWarnings = warnings.length ? { ...detail, warnings } : detail;
+    return c.json(result);
   });
 
   /** The task's worker runs, newest first (CONTRACT "Workers"); 404 unknown or deleted task. */
@@ -84,10 +89,14 @@ export function taskRoutes(s: Services) {
   app.post('/:id/claim', (c) => {
     const agentId = actorFrom(c, s)?.agentId;
     if (!agentId) return noAgent(c);
-    const detail = s.tasks.claim(taskId(c), agentId);
+    const { task: detail, warnings } = s.tasks.claimWithWarnings(taskId(c), agentId);
     // Computed after the claim committed: the WIP limit only warns, it never blocks (CONTRACT "Priority and WIP limit").
     const wipWarning = s.tasks.wipWarning(agentId);
-    const result: ClaimTaskResult = wipWarning ? { ...detail, wipWarning } : detail;
+    const result: ClaimTaskResult = {
+      ...detail,
+      ...(wipWarning ? { wipWarning } : {}),
+      ...(warnings.length ? { warnings } : {}),
+    };
     return c.json(result);
   });
 
@@ -197,6 +206,18 @@ export function taskRoutes(s: Services) {
     return c.json(s.gates.recordReview(c.req.param('id'), input, actorFrom(c, s)));
   });
 
+  /**
+   * Records a test / lint / typecheck run (AWM-582): 201 `{check: TaskCheck, flaky: FlakyTest[]}`; `x-awm-agent-id`
+   * credits the agent. 404 unknown / deleted task or a `subtaskId` that is not a live subtask of it, 400 invalid body.
+   */
+  app.post('/:id/checks', async (c) => {
+    const input = await parseBody(c, ReportCheckInputSchema);
+    return c.json(s.checks.report(taskId(c), input, actorFrom(c, s)), 201);
+  });
+
+  /** The task's reported checks, newest first; 404 unknown / deleted task. */
+  app.get('/:id/checks', (c) => c.json(s.checks.list(taskId(c))));
+
   /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */
   app.get('/:id/note-versions', (c) => {
     const { subtaskId } = parseQuery(c, ListNoteVersionsQuery);
@@ -223,8 +244,13 @@ export function taskRoutes(s: Services) {
   app.post('/:id/links', async (c) => {
     const input = await parseBody(c, AddLinksInput);
     const id = taskId(c);
-    s.tasks.addLinks(id, input, actorFrom(c, s), { at: originalTimestamp(c), commitMetaSource: 'plugin' });
-    return c.json(s.tasks.mustGet(id));
+    const { warnings } = s.tasks.addLinks(id, input, actorFrom(c, s), {
+      at: originalTimestamp(c),
+      commitMetaSource: 'plugin',
+    });
+    const detail = s.tasks.mustGet(id);
+    const result: TaskDetailWithWarnings = warnings?.length ? { ...detail, warnings } : detail;
+    return c.json(result);
   });
 
   /** Relates the task to targets (CONTRACT "Task relations"); 200 with LinkTasksResult, 400 / 404 / 409. */

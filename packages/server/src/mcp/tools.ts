@@ -49,6 +49,7 @@ import {
   MESSAGE_TEXT_MAX,
   MilestoneName,
   PathPatternSchema,
+  type OverlapWarning,
   PostMessageInput,
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
@@ -64,6 +65,7 @@ import {
   ReleaseReservationInputSchema,
   ReleaseTaskInput,
   RenewLeaseInputSchema,
+  ReportCheckInputSchema,
   ReserveNumberInputSchema,
   ReservePathsInputSchema,
   RestoreTaskInput,
@@ -813,21 +815,29 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'get_task',
     {
       title: 'Get task',
-      description: `One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); "full" adds notes, files, commits, activity, comments.`,
+      description: `One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); "full" adds notes, files, commits, activity, comments. May add warnings: other open tasks linking the same files (informational; you decide).`,
       inputSchema: { taskId: Id, view: ViewField, ...agentIdField },
     },
     ({ taskId, view, agentId }) =>
       run(() => {
         touch(agentId);
         const detail = tasks.mustGet(taskId);
+        const overlaps = tasks.overlapWarnings(detail);
+        const extra = overlaps.length ? { warnings: overlaps } : {};
         if (view !== 'full') {
-          return briefTaskResult(
-            detail,
-            projects.mustGet(detail.projectId).definitionOfDone,
-            fields.liveOf(detail.projectId),
-          );
+          return {
+            ...briefTaskResult(
+              detail,
+              projects.mustGet(detail.projectId).definitionOfDone,
+              fields.liveOf(detail.projectId),
+            ),
+            ...extra,
+          };
         }
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
+        return {
+          ...taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId)),
+          ...extra,
+        };
       }),
   );
 
@@ -857,6 +867,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         criteria: CreateTaskInput.shape.criteria.describe(CRITERIA_TEXT),
         parentId: CreateTaskInput.shape.parentId.describe('Parent (epic) task id or key.'),
         dueDate: CreateTaskInput.shape.dueDate,
+        budgetUsd: CreateTaskInput.shape.budgetUsd,
         fields: CreateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
@@ -957,7 +968,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         ),
         blockedBy: UpdateTaskMcpInput.shape.blockedBy.describe('Replaces the dependencies.'),
         summary: UpdateTaskMcpInput.shape.summary.describe(
-          `Handoff {changed, files, remaining}; changed / remaining up to ${SUMMARY_OVERFLOW_MAX} chars each (over ${SUMMARY_TEXT_MAX} is cut and the full text goes to a task document), files max ${SUMMARY_MAX_FILES}; null clears. ${MARKDOWN_TEXT}`,
+          `Handoff {changed, files, remaining, retro?: {friction: string[], notes?}}; changed / remaining up to ${SUMMARY_OVERFLOW_MAX} chars each (over ${SUMMARY_TEXT_MAX} is cut and the full text goes to a task document), files max ${SUMMARY_MAX_FILES}; null clears. ${MARKDOWN_TEXT}`,
         ),
         files: UpdateTaskMcpInput.shape.files.describe('REPLACES the linked files.'),
         commits: UpdateTaskMcpInput.shape.commits.describe('REPLACES the linked SHAs.'),
@@ -980,6 +991,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         estimate: UpdateTaskMcpInput.shape.estimate.describe(ESTIMATE_TEXT),
         parentId: UpdateTaskMcpInput.shape.parentId.describe('Parent (epic) task id or key; null = top-level.'),
         dueDate: UpdateTaskMcpInput.shape.dueDate,
+        budgetUsd: UpdateTaskMcpInput.shape.budgetUsd,
         fields: UpdateTaskMcpInput.shape.fields.describe(FIELDS_TEXT),
         assignedAgentId: z
           .string()
@@ -1042,7 +1054,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'claim_task',
     {
       title: 'Claim task',
-      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning; "full" adds related.`,
+      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning, maybe warnings (other open tasks linking the same files; informational, you decide); "full" adds related.`,
       inputSchema: {
         taskId: Id,
         view: ViewField,
@@ -1053,8 +1065,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       runAsync(async () => {
         const { agentId } = ClaimTaskInput.parse(rest);
         let claimed: TaskDetail;
+        let overlapWarnings: OverlapWarning[];
         try {
-          claimed = tasks.claim(taskId, agentId);
+          ({ task: claimed, warnings: overlapWarnings } = tasks.claimWithWarnings(taskId, agentId));
         } catch (err) {
           if (err instanceof ConflictError && err.message.startsWith('Task is held by ')) {
             throw new HeldClaimFailure(err.message, agents.nextReady(agentId, taskId));
@@ -1064,11 +1077,13 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const detail = trimTask(claimed);
         // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
         const warning = tasks.wipWarning(agentId);
+        const overlaps = overlapWarnings.length ? { warnings: overlapWarnings } : {};
         if (view !== 'full') {
           return {
             ...briefTask(detail),
             dependencyHandoffs: tasks.dependencyHandoffs(taskId),
             ...(warning ? { wipWarning: warning } : {}),
+            ...overlaps,
           };
         }
         const related = await relatedFor(services, {
@@ -1082,6 +1097,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           ...detail,
           dependencyHandoffs: tasks.dependencyHandoffs(taskId),
           ...(warning ? { wipWarning: warning } : {}),
+          ...overlaps,
           ...(related.length ? { related } : {}),
         };
       }),
@@ -1252,7 +1268,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ subtaskId, agentId, ...rest }) =>
-      run(() => lean(subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId)))),
+      run(() => {
+        const updated = lean(subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId)));
+        // The task's budget status (CONTRACT "Budgets"), only when a budget applies.
+        const budget = tasks.budgetOf(updated.taskId);
+        return budget ? { ...updated, budget } : updated;
+      }),
   );
 
   register(
@@ -1260,7 +1281,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Add links',
       description:
-        'Appends (de-duplicated) files you changed and commit SHAs to a task, or to a subtask with subtaskId; prs link to the task only.',
+        'Appends (de-duplicated) files you changed and commit SHAs to a task, or to a subtask with subtaskId; prs link to the task only. May return warnings: other open tasks linking the same files (informational, you decide).',
       inputSchema: {
         taskId: Id,
         subtaskId: AddLinksInput.shape.subtaskId.describe('Link to this subtask instead of the task.'),
@@ -1385,6 +1406,25 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     },
     ({ taskId, agentId, ...rest }) =>
       run(() => noteAck(tasks.addNoteEntry(taskId, AddNoteInput.parse(rest), actorOf(agentId)))),
+  );
+
+  register(
+    'report_check',
+    {
+      title: 'Report check',
+      description:
+        'Records a test/lint/typecheck/check run on a task; retried passes go to the flaky-test registry. plugin/scripts/awm-test.mjs calls it for you.',
+      inputSchema: {
+        taskId: Id,
+        ...ReportCheckInputSchema.shape,
+        ...agentIdField,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => {
+        const { check, flaky } = services.checks.report(taskId, ReportCheckInputSchema.parse(rest), actorOf(agentId));
+        return { ok: true, check, flaky };
+      }),
   );
 
   register(

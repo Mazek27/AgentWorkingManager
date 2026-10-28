@@ -7,6 +7,7 @@ import type {
   DodItem,
   LinksResult,
   NoteEntry,
+  OverlapWarning,
   Subtask,
   TaskDetail,
   TaskWithCounts,
@@ -18,6 +19,8 @@ import { namedFieldValues } from '../services/task-fields.js';
 export const MCP_TASK_ACTIVITY_LIMIT = 20;
 /** get_task returns at most this many questions (newest first, cancelled ones omitted). */
 export const MCP_TASK_QUESTIONS_LIMIT = 10;
+/** Full task results (get_task / claim_task `view: "full"`) embed at most this many reported checks, the newest. */
+export const MCP_TASK_CHECKS_LIMIT = 5;
 /** Full task results (get_task / claim_task `view: "full"`, awm://task/{taskId}) embed at most this many note entries, the newest; noteEntriesTotal counts all. */
 export const MCP_TASK_NOTE_ENTRIES_LIMIT = 20;
 /** Brief task results (the default of get_task / claim_task, update_task's `task`) embed at most this many note entries, the newest. */
@@ -33,6 +36,7 @@ const NULLABLE_LEAN = [
   'actualSource',
   'parentId',
   'dueDate',
+  'budgetUsd',
   'sprintId',
   'gateCheck',
 ] as const;
@@ -159,6 +163,10 @@ export const trim = (detail: TaskDetail, defs: readonly CustomField[]): TaskDeta
   if (detail.subtaskCounts.total === 0) delete out.subtaskModels;
   if (detail.ancestors.length === 0) delete out.ancestors;
   if (detail.children.length === 0) delete out.children;
+  if (detail.checks !== undefined) {
+    if (detail.checks.length === 0) delete out.checks;
+    else out.checks = detail.checks.slice(0, MCP_TASK_CHECKS_LIMIT);
+  }
   return out as TaskDetail;
 };
 const trimmed = (detail: TaskDetail, defs: readonly CustomField[]): TaskDetail => ({
@@ -224,6 +232,8 @@ const BRIEF_FIELDS = {
   fields: 'keep',
   dodCheck: 'keep',
   gateCheck: 'nonNull',
+  budgetUsd: 'nonNull',
+  budget: 'nonNull', // {limit, spent, pct}; absent without a budget (CONTRACT "Budgets")
   summary: 'keep',
   createdAt: 'keep',
   updatedAt: 'keep',
@@ -242,6 +252,7 @@ const BRIEF_FIELDS = {
   noteEntries: 'keep', // the newest MCP_BRIEF_NOTE_ENTRIES
   noteEntriesTotal: 'keep',
   commentsTotal: 'keep',
+  autoResumeAttempts: 'keep',
   // Only in `view: "full"` (or awm://task/{taskId}): history, the scratchpad text, the link lists and the measurements.
   position: 'drop',
   notes: 'drop',
@@ -255,6 +266,7 @@ const BRIEF_FIELDS = {
   effort: 'drop',
   actualSource: 'drop',
   subtaskActualMinutes: 'drop',
+  checks: 'drop',
 } as const satisfies Record<keyof TaskDetail, 'keep' | 'nonNull' | 'drop'>;
 
 type BriefFields = typeof BRIEF_FIELDS;
@@ -314,6 +326,8 @@ export type LinksAck = {
   subtaskId?: string;
   added: { files: number; commits: number; prs?: number };
   total: { files: number; commits: number; prs: number };
+  /** File overlaps with other open tasks (AWM-578); only when there are any. */
+  warnings?: OverlapWarning[];
 };
 
 /**
@@ -330,6 +344,7 @@ export const linksAck = (r: LinksResult): LinksAck => ({
     ...(r.added.prs ? { prs: r.added.prs.length } : {}),
   },
   total: { files: r.files.length, commits: r.commits.length, prs: r.prs.length },
+  ...(r.warnings?.length ? { warnings: r.warnings } : {}),
 });
 
 /** The `update_criterion` result: the criterion and how many of the task's criteria are still open. */

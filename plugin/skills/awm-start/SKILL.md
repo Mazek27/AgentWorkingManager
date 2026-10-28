@@ -13,7 +13,7 @@ Connect this session to the AWM board, show what is open and start the task the 
    - `name`: the per-session name from the session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`); parallel sessions must not share a name
    - `project`: the main checkout's folder name (also inside a git worktree), or the project named by the session-start context or `.claude/awm.json`
    - `rootPath`: the main checkout's absolute path; `repoUrl`: `git remote get-url origin` (omit when none)
-   - `protocolVersion`: `48`
+   - `protocolVersion`: `49`
 
    Keep `agentId` and `projectId`. Show `protocolNotice` in one line. Follow `projectNotes` (`get_project_notes` if `truncated`) and `decisions` (`list_decisions` if `truncated`); call `recall` on topics you lack context on. Keep `definitionOfDone` and `reviewRequired` for the handoff.
 
