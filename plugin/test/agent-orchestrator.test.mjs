@@ -48,6 +48,7 @@ describe('agents/orchestrator.md', () => {
       'every 10 minutes',
       '`timeout: 600000`',
       'one heartbeat per retry',
+      'One `add_note` per merge cycle at most',
       'only AFTER you hold the lease',
       'merge-deploy',
       'acquire --agent',
