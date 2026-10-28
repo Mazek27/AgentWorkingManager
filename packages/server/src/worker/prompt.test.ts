@@ -20,6 +20,15 @@ describe('prompt', () => {
     expect(stripFrontmatter('no frontmatter\n---\nx')).toBe('no frontmatter\n---\nx');
   });
 
+  it('buildPrompt: an orphan pick starts with the recovery skill, other prompts are unchanged', () => {
+    const base = { task: { id: 't1', title: 'X' }, attempt: 1, maxAttempts: 2 };
+    const plain = buildPrompt(base);
+    const rec = buildPrompt({ ...base, recover: true });
+    expect(plain).not.toContain('awm-resume');
+    expect(rec).toContain('/awm:awm-resume --recover');
+    expect(buildPrompt({ ...base, recover: false })).toBe(plain);
+  });
+
   it('buildPrompt: delegate line, title, attempt, the previous error from attempt 2', () => {
     const first = buildPrompt({
       task: { id: 'T1', title: 'Fix it', key: 'AWM-3' },

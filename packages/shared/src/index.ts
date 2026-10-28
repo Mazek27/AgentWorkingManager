@@ -452,6 +452,47 @@ export type AgentCleanup = z.infer<typeof AgentCleanupSchema>;
 /** The setting of a new project (AWM-541): on, 10 idle minutes, on task done. Projects from before migration 0021 keep its DDL default (off, 30 minutes) until edited. */
 export const DEFAULT_AGENT_CLEANUP: AgentCleanup = Object.freeze({ enabled: true, idleMinutes: 10, onTaskDone: true });
 
+/** Bounds of `AutoResumeSettings.delayMin` (1 minute .. 7 days) and `maxAttempts`. */
+export const AUTO_RESUME_DELAY_MIN = 1;
+export const AUTO_RESUME_DELAY_MAX = 10_080;
+export const AUTO_RESUME_ATTEMPTS_MIN = 1;
+export const AUTO_RESUME_ATTEMPTS_MAX = 10;
+
+/**
+ * Orphan auto-resume of a project: with `enabled`, a task whose agent went stale is resumed after `delayMin` minutes,
+ * at most `maxAttempts` times.
+ */
+export const AutoResumeSettingsSchema = z.object({
+  enabled: z.boolean(),
+  delayMin: z.number().int().min(AUTO_RESUME_DELAY_MIN).max(AUTO_RESUME_DELAY_MAX),
+  maxAttempts: z.number().int().min(AUTO_RESUME_ATTEMPTS_MIN).max(AUTO_RESUME_ATTEMPTS_MAX),
+});
+export type AutoResumeSettings = z.infer<typeof AutoResumeSettingsSchema>;
+
+/** The setting of a project that never set it: off, 30 minutes, 2 attempts. */
+export const DEFAULT_AUTO_RESUME: AutoResumeSettings = Object.freeze({ enabled: false, delayMin: 30, maxAttempts: 2 });
+
+/** `UpdateProjectInput.autoResume`: the fields to change (omitted ones are kept). */
+export const UpdateAutoResumeInputSchema = AutoResumeSettingsSchema.partial();
+export type UpdateAutoResumeInput = z.infer<typeof UpdateAutoResumeInputSchema>;
+
+/** Stored value (JSON column, possibly null or malformed) -> settings; invalid or missing fields fall back to the defaults. */
+export function resolveAutoResume(stored: unknown): AutoResumeSettings {
+  const obj = typeof stored === 'string' ? safeJson(stored) : stored;
+  const parsed = AutoResumeSettingsSchema.safeParse({ ...DEFAULT_AUTO_RESUME, ...(isPlainObject(obj) ? obj : {}) });
+  return parsed.success ? parsed.data : { ...DEFAULT_AUTO_RESUME };
+}
+function safeJson(v: string): unknown {
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+}
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
 /** `UpdateProjectInput.agentCleanup`: the fields to change (omitted ones are kept). */
 export const AgentCleanupPatchInput = AgentCleanupSchema.partial();
 export type AgentCleanupPatchInput = z.infer<typeof AgentCleanupPatchInput>;
@@ -1081,6 +1122,8 @@ export const ProjectSchema = z.object({
   definitionOfDone: z.array(DodItemSchema),
   /** When the project's agents are removed from the agent lists (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupSchema,
+  /** Orphan auto-resume settings (always present; defaults when never set). */
+  autoResume: AutoResumeSettingsSchema,
   /** Max live in_progress tasks per agent before claim_task warns (`wipWarning`, never blocks); 0 = off. */
   wipLimit: z.number().int(),
   /**
@@ -2215,6 +2258,13 @@ export const ACTIVITY_TYPES = [
   /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
   'task.review_recorded',
   'pr.linked',
+  /**
+   * Orphan auto-resume (server job `orphan-resume`, no agent, no user): `task.auto_resumed {attempt, maxAttempts,
+   * labelId, labelAdded, staleAgentId}` = the orphaned task was handed to the project's workers (marker label);
+   * `task.auto_resume_gave_up {attempts, maxAttempts, removedLabelIds}` = out of attempts, the task stays orphaned.
+   */
+  'task.auto_resumed',
+  'task.auto_resume_gave_up',
   /**
    * `task.overlap_warned {taskId, otherTaskId, otherKey, files}` (AWM-578): written on BOTH tasks of a pair (each row's
    * `taskId` = its own task) when files newly overlap with another open task; once per (task pair, file).
@@ -3618,6 +3668,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   comments: z.array(CommentSchema),
   /** Count of the task's not-deleted comments. */
   commentsTotal: z.number().int(),
+  /** Orphan auto-resume attempts so far: count of the task's `task.auto_resumed` activity rows. */
+  autoResumeAttempts: z.number().int().optional(),
   /** Metadata of the task's and its live subtasks' documents (never the content; CONTRACT "Documents"). */
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
@@ -3742,6 +3794,8 @@ export const UpdateProjectInput = z.object({
   definitionOfDone: DodTextsInput.optional(),
   /** Merged into the project's agent cleanup setting (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupPatchInput.optional(),
+  /** Merged into the project's orphan auto-resume setting. */
+  autoResume: UpdateAutoResumeInputSchema.optional(),
   /** Max live in_progress tasks per agent before claim_task warns; 0 turns the warning off. */
   wipLimit: z.number().int().min(0).max(WIP_LIMIT_MAX).optional(),
   /** Turns the review gate on / off (CONTRACT "Review gate"). */

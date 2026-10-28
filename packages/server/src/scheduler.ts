@@ -1,5 +1,6 @@
 import { logger } from './log.js';
 import type {
+  AutoResumeService,
   CommitMetaService,
   DigestService,
   DueNotificationsService,
@@ -297,6 +298,30 @@ export function commitMetaJob(
     },
     async idle() {
       await running;
+    },
+  };
+}
+
+export interface OrphanResumeJobOptions {
+  /** Info sink (default logger). */
+  log?: (message: string) => void;
+}
+
+/**
+ * The orphan auto-resume job (leader only): hands due orphaned tasks of projects with `autoResume.enabled` to their
+ * workers, or gives up after `maxAttempts` (`autoResume.runDue`). Runs every tick; the service is idempotent per tick.
+ */
+export function orphanResumeJob(
+  autoResume: Pick<AutoResumeService, 'runDue'>,
+  opts: OrphanResumeJobOptions = {},
+): SchedulerJob {
+  const log = opts.log ?? ((message: string) => logger('scheduler').info(message));
+  return {
+    name: 'orphan-resume',
+    run(now) {
+      const r = autoResume.runDue(now);
+      if (r.resumed.length > 0) log(`auto-resumed ${r.resumed.length} orphaned task(s)`);
+      if (r.gaveUp.length > 0) log(`auto-resume gave up on ${r.gaveUp.length} orphaned task(s)`);
     },
   };
 }
