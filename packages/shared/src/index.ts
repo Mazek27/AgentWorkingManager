@@ -3663,6 +3663,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   comments: z.array(CommentSchema),
   /** Count of the task's not-deleted comments. */
   commentsTotal: z.number().int(),
+  /** Orphan auto-resume attempts so far: count of the task's `task.auto_resumed` activity rows. */
+  autoResumeAttempts: z.number().int().optional(),
   /** Metadata of the task's and its live subtasks' documents (never the content; CONTRACT "Documents"). */
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */

@@ -242,6 +242,7 @@ const BRIEF_FIELDS = {
   noteEntries: 'keep', // the newest MCP_BRIEF_NOTE_ENTRIES
   noteEntriesTotal: 'keep',
   commentsTotal: 'keep',
+  autoResumeAttempts: 'keep',
   // Only in `view: "full"` (or awm://task/{taskId}): history, the scratchpad text, the link lists and the measurements.
   position: 'drop',
   notes: 'drop',
