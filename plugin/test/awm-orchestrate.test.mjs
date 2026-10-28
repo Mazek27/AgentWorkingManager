@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { parseDelegateMarker } from '../scripts/lib/delegate.mjs';
 import {
+  agentKindOf,
+  applyOpusGuard,
   briefSkeleton,
   buildPrompt,
   DEFAULT_BATCH,
@@ -17,6 +19,7 @@ import {
   findMilestone,
   groupOf,
   HARNESS_SUBAGENT_CAP,
+  OPUS_WARN_LIMIT,
   parseTaskIds,
   planWave,
   positiveInt,
@@ -100,6 +103,48 @@ describe('groupOf / planWave', () => {
   });
 });
 
+describe('agentKindOf / opus guard / one owner', () => {
+  const subs = (...xs) => xs.map(([estimate, model], i) => ({ id: `s${i}`, estimate, model: model ?? null }));
+  it('flat for 0-2 subtasks, for 3+ only when all are S and none is opus; nested otherwise', () => {
+    expect(agentKindOf(t('a', { subtasks: [] }))).toBe('flat');
+    expect(agentKindOf(t('a', { subtasks: subs(['M']) }))).toBe('flat');
+    expect(agentKindOf(t('a', { subtasks: subs(['L'], ['M']) }))).toBe('flat');
+    expect(agentKindOf(t('a', { subtasks: subs(['S'], ['S'], ['S']) }))).toBe('flat');
+    expect(agentKindOf(t('a', { subtasks: subs(['S'], ['S'], ['M']) }))).toBe('nested');
+    expect(agentKindOf(t('a', { subtasks: subs(['S', 'opus']) }))).toBe('nested');
+    expect(agentKindOf(t('a', { subtasks: subs(['S'], ['S'], ['S'], ['S']) }))).toBe('flat');
+  });
+  it('list items: counts only (estimates unknown = not all S); override wins', () => {
+    expect(agentKindOf(t('a', { subtaskCounts: { total: 1 } }))).toBe('flat');
+    expect(agentKindOf(t('a', { subtaskCounts: { total: 2 } }))).toBe('flat');
+    expect(agentKindOf(t('a', { subtaskCounts: { total: 3 } }))).toBe('nested');
+    expect(agentKindOf(t('a', { subtaskCounts: { total: 1 }, subtaskModels: { opus: 1 } }))).toBe('nested');
+    expect(agentKindOf(t('a'))).toBe('flat');
+    expect(agentKindOf(t('a', { subtaskCounts: { total: 9 } }), 'flat')).toBe('flat');
+    expect(agentKindOf(t('a'), 'nested')).toBe('nested');
+  });
+  it('a ticket with an in-progress step or an assignee is never ready', () => {
+    expect(groupOf(t('a', { subtaskCounts: { total: 2, in_progress: 1 } }))).toBe('held');
+    expect(groupOf(t('a', { subtaskCounts: { total: 2, in_progress: 0 } }))).toBe('ready');
+    const plan = planWave([t('a', { subtaskCounts: { total: 2, in_progress: 1 } }), t('b')], { max: 5 });
+    expect(plan.launch.map((x) => x.id)).toEqual(['b']);
+  });
+  it('opus guard: 5 are fine, the 6th nested ticket is held; flat ones and confirm / sonnet pass', () => {
+    expect(OPUS_WARN_LIMIT).toBe(5);
+    const nested = (n) => Array.from({ length: n }, (_, i) => ({ id: `n${i}`, kind: 'nested' }));
+    expect(applyOpusGuard({ launch: nested(5) })).toMatchObject({ heldForOpus: [], opusWarning: null });
+    const six = applyOpusGuard({ launch: [...nested(6), { id: 'f', kind: 'flat' }] });
+    expect(six.launch.map((x) => x.id)).toEqual(['n0', 'n1', 'n2', 'n3', 'n4', 'f']);
+    expect(six.heldForOpus).toEqual(['n5']);
+    expect(six.opusWarning).toContain('--confirm-opus');
+    const running = applyOpusGuard({ launch: nested(3), runningKinds: ['nested', 'nested', 'nested', 'flat'] });
+    expect(running.launch).toHaveLength(2);
+    expect(running.heldForOpus).toEqual(['n2']);
+    expect(applyOpusGuard({ launch: nested(6), confirm: true }).heldForOpus).toEqual([]);
+    expect(applyOpusGuard({ launch: nested(6), model: 'sonnet' }).heldForOpus).toEqual([]);
+  });
+});
+
 describe('helpers', () => {
   it('parseTaskIds, positiveInt, findMilestone', () => {
     expect(parseTaskIds('a, b c,,a')).toEqual(['a', 'b', 'c']);
@@ -128,6 +173,33 @@ describe('helpers', () => {
     expect(text).toContain('the id on that first line is the right one');
     expect(text).not.toContain('\r');
     expect(() => buildPrompt({ task: { id: 't1', title: 'x' }, briefPath: ' ' })).toThrow(/brief path/);
+  });
+
+  it('buildPrompt inlines the context; flat = owns the whole task, nested = orchestrator', () => {
+    const detail = {
+      id: 't1',
+      title: 'Due dates',
+      description: 'Add due dates.\n'.concat('x'.repeat(7000)),
+      criteria: [{ id: 'c1', text: 'Shows a badge', done: false }],
+      subtasks: [{ id: 's1', status: 'todo', estimate: 'S', model: 'sonnet', title: 'Schema', notes: 'n'.repeat(500) }],
+      questions: [{ question: 'Which colour?', answer: 'Red', status: 'answered' }],
+    };
+    const dod = [{ id: 'd1', text: 'Tests pass' }];
+    const flat = buildPrompt({ task: detail, briefPath: '/b.md', kind: 'flat', detail, dod });
+    expect(flat.split('\n')[0]).toBe('AWM-Delegate: task=t1 role=implementer');
+    expect(flat).toContain('Add due dates.');
+    expect(flat).toContain('... (truncated, get_task for the rest)');
+    expect(flat).toContain('- d1: Tests pass');
+    expect(flat).toContain('- c1: Shows a badge [open]');
+    expect(flat).toContain('- s1 [todo, estimate S, model sonnet] Schema - notes: ');
+    expect(flat).not.toContain('n'.repeat(400));
+    expect(flat).toContain('Which colour? -> Red');
+    expect(flat).toContain('owns this whole task: no subagents');
+    expect(flat).toContain('do not re-read the task with get_task');
+    const nested = buildPrompt({ task: detail, briefPath: '/b.md', kind: 'nested', detail, dod });
+    expect(nested).toContain('You are the task orchestrator');
+    expect(nested).toContain('delegating each subtask to an awm:implementer');
+    expect(nested).toContain('do not re-read the task with get_task');
   });
 
   it('briefSkeleton: the lock, merge, deploy from the worktree at origin/main, heartbeat and handoff', () => {
@@ -230,7 +302,16 @@ describe('awm-orchestrate.mjs', () => {
     routes['GET /api/projects/p1/tasks?includeArchived=true&milestone=m1'] = () => [200, tasks];
     routes['GET /api/projects/p1/tasks?includeArchived=true&parent=e1'] = () => [200, tasks.slice(1, 2)];
     routes['GET /api/projects/p1/tasks?includeArchived=true'] = () => [200, tasks];
+    routes['GET /api/projects/p1'] = () => [200, { ...project, definitionOfDone: [{ id: 'd1', text: 'Tests pass' }] }];
+    for (const x of tasks) routes[`GET /api/tasks/${x.id}?activityLimit=0`] = () => [200, detailOf(x)];
   }
+  const detailOf = (x) => ({
+    ...x,
+    description: `Do ${x.id}`,
+    criteria: [{ id: `c-${x.id}`, text: 'It works', done: false }],
+    subtasks: x.fullSubtasks ?? [{ id: `s-${x.id}`, title: 'Only step', status: 'todo', estimate: 'M', model: 'sonnet' }],
+    questions: [],
+  });
 
   it('status: the groups of a milestone by name, read-only (GETs only)', async () => {
     board();
@@ -273,7 +354,9 @@ describe('awm-orchestrate.mjs', () => {
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('2 prompt(s) for milestone "Features One"');
     expect(r.stdout).toContain('launch them all in one message');
-    expect(r.stdout).toContain('----- ready1 "Task ready1" -----\nAWM-Delegate: task=ready1 role=implementer');
+    expect(r.stdout).toContain(
+      '----- ready1 "Task ready1" (flat: subagent_type "awm:implementer", model "sonnet") -----\nAWM-Delegate: task=ready1 role=implementer',
+    );
     expect(r.stdout).toContain('on branch `feat/ready2`');
     const j = await runOrchestrate([
       'next',
@@ -290,7 +373,17 @@ describe('awm-orchestrate.mjs', () => {
     const out = JSON.parse(j.stdout);
     expect(out.prompts.map((p) => p.taskId)).toEqual(['ready1']);
     expect(out.waitingReady).toBe(1);
-    expect(out.prompts[0].description).toBe('Orchestrate ticket ready1');
+    expect(out.prompts[0]).toMatchObject({
+      description: 'Implement ticket ready1',
+      kind: 'flat',
+      subagentType: 'awm:implementer',
+      model: 'sonnet',
+    });
+    expect(out.prompts[0].prompt).toContain('Do ready1');
+    expect(out.prompts[0].prompt).toContain('c-ready1: It works');
+    expect(out.prompts[0].prompt).toContain('d1: Tests pass');
+    expect(out.prompts[0].prompt).toContain('s-ready1 [todo, estimate M, model sonnet] Only step');
+    expect(out.opusWarning).toBeNull();
     expect(parseDelegateMarker(out.prompts[0].prompt)).toMatchObject({ taskId: 'ready1', role: 'implementer' });
     const full = await runOrchestrate([
       'next',
@@ -307,6 +400,64 @@ describe('awm-orchestrate.mjs', () => {
     ]);
     expect(full.code).toBe(0);
     expect(full.stdout).toContain('No ticket to launch');
+  });
+
+  it('next: a milestone of 1-subtask tickets launches only flat implementers; --kind nested forces orchestrators', async () => {
+    board();
+    const base = ['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/b.md', '--json'];
+    const out = JSON.parse((await runOrchestrate(base)).stdout);
+    expect(out.prompts.map((p) => [p.kind, p.subagentType, p.model])).toEqual([
+      ['flat', 'awm:implementer', 'sonnet'],
+      ['flat', 'awm:implementer', 'sonnet'],
+    ]);
+    const nout = JSON.parse((await runOrchestrate([...base, '--kind', 'nested'])).stdout);
+    expect(nout.prompts.map((p) => [p.kind, p.subagentType, p.model])).toEqual([
+      ['nested', 'awm:orchestrator', 'opus'],
+      ['nested', 'awm:orchestrator', 'opus'],
+    ]);
+    expect(nout.prompts[0].prompt).toContain('task orchestrator');
+    const s = JSON.parse((await runOrchestrate([...base, '--kind', 'nested', '--model', 'sonnet'])).stdout);
+    expect(s.prompts[0].model).toBe('sonnet');
+  });
+
+  it('next: --max above the harness cap is refused; an in-progress step keeps a ticket out of the launch', async () => {
+    board();
+    const r = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/b.md', '--max', '21']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('harness cap of 20');
+    tasks.push(t('busy', { position: 0, subtaskCounts: { total: 2, in_progress: 1 } }));
+    try {
+      board();
+      const j = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/b.md', '--json']);
+      expect(JSON.parse(j.stdout).prompts.map((p) => p.taskId)).toEqual(['ready1', 'ready2']);
+    } finally {
+      tasks.pop();
+    }
+  });
+
+  it('next: the 6th nested ticket is held without --confirm-opus (flat ones still go out)', async () => {
+    const nestedFull = [
+      { id: 'a', title: 'A', status: 'todo', estimate: 'M', model: 'sonnet' },
+      { id: 'b', title: 'B', status: 'todo', estimate: 'M', model: 'sonnet' },
+      { id: 'c', title: 'C', status: 'todo', estimate: 'L', model: 'sonnet' },
+    ];
+    tasks.push(...Array.from({ length: 6 }, (_, i) => t(`n${i}`, { position: 10 + i, fullSubtasks: nestedFull })));
+    try {
+      board();
+      const args = ['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/b.md'];
+      const out = JSON.parse((await runOrchestrate([...args, '--json'])).stdout);
+      expect(out.heldForOpus).toEqual(['n5']);
+      expect(out.opusWarning).toContain('--confirm-opus');
+      expect(out.prompts.map((p) => p.taskId)).toEqual(['ready1', 'ready2', 'n0', 'n1', 'n2', 'n3', 'n4']);
+      const text = await runOrchestrate(args);
+      expect(text.stdout).toContain('Warning: 6 opus agents');
+      const ok = JSON.parse((await runOrchestrate([...args, '--confirm-opus', '--json'])).stdout);
+      expect(ok.heldForOpus).toEqual([]);
+      expect(ok.opusWarning).toBeNull();
+      expect(ok.prompts).toHaveLength(8);
+    } finally {
+      tasks.length = 4;
+    }
   });
 
   it('brief: the skeleton without any request', async () => {
@@ -383,6 +534,15 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('create_tasks');
     expect(text).toContain('/api/health');
     expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);
+  });
+
+  it('documents flat vs nested, subagent_type / model from the JSON, the opus guard and one owner per ticket', () => {
+    expect(text).toContain('`awm:implementer`');
+    expect(text).toContain('`subagentType`');
+    expect(text).toContain('--confirm-opus');
+    expect(text).toContain('--kind');
+    expect(text).toContain('ask the user');
+    expect(text).toContain('never');
   });
 });
 

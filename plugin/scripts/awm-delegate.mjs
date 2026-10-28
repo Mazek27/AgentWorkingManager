@@ -5,23 +5,22 @@
 // Exit 0 = done (the header on stdout), 1 = bad usage or input, 2 = server or network error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) with the hooks.
 import { fetchProject, fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
-import { AGENT_ROLES, buildBrief, normalizeRole, pickSubtask } from './lib/delegate.mjs';
+import { AGENT_ROLES, buildBrief, formatContext, normalizeRole, pickSubtask } from './lib/delegate.mjs';
 
-const USAGE = `usage: node awm-delegate.mjs brief --task <taskId> [--subtask <subtaskId>] --role <${AGENT_ROLES.join('|')}> [--full] [--awm-url <url>]`;
+const USAGE = `usage: node awm-delegate.mjs brief --task <taskId> [--subtask <subtaskId>] --role <${AGENT_ROLES.join('|')}> [--full] [--bare] [--awm-url <url>]`;
 
-/** The project's name; '' when the project cannot be read (the header then names no project). */
-async function projectName(task) {
-  if (!task.projectId) return '';
+/** The project (`{}` when it cannot be read: the header then names no project, the context no Definition of Done). */
+async function readProject(task) {
+  if (!task.projectId) return {};
   try {
-    const project = await fetchProject(task.projectId);
-    return typeof project?.name === 'string' ? project.name : '';
+    return (await fetchProject(task.projectId)) || {};
   } catch {
-    return '';
+    return {};
   }
 }
 
 async function run(argv) {
-  const args = parseArgs(argv, { values: ['task', 'subtask', 'role', 'awm-url'], booleans: ['full'] });
+  const args = parseArgs(argv, { values: ['task', 'subtask', 'role', 'awm-url'], booleans: ['full', 'bare'] });
   const [command, ...rest] = args._;
   if (command !== 'brief') throw new UsageError(command ? `unknown command ${command}` : 'a command is required');
   if (rest.length > 0) throw new UsageError(`unexpected argument ${rest[0]}`);
@@ -38,14 +37,18 @@ async function run(argv) {
   } catch (err) {
     throw new UsageError(err.message);
   }
+  const project = await readProject(task);
   try {
-    return buildBrief({
+    const header = buildBrief({
       task: { id: task.id, title: task.title },
       subtask,
       role,
-      project: await projectName(task),
+      project: typeof project.name === 'string' ? project.name : '',
       full: Boolean(args.full),
     });
+    if (args.bare) return header;
+    const context = formatContext(task, { dod: project.definitionOfDone, subtaskId: subtask ? subtask.id : null });
+    return context ? `${header}\n\n${context}` : header;
   } catch (err) {
     throw new UsageError(err.message);
   }
