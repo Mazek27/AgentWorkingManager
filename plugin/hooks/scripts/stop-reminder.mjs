@@ -43,6 +43,7 @@ import {
   readTurn,
   rememberControl,
   saveState,
+  undeliveredAnswers,
   versionChanges,
 } from './lib.mjs';
 import { inboxDigestMin, loadSettings } from './settings.mjs';
@@ -425,6 +426,7 @@ await main(async (input) => {
     // A worker run (env AWM_WORKER_RUN) is unattended: no /awm:awm-update nudge, the handoff reminders stay.
     process.env.AWM_WORKER_RUN ? '' : await versionReason(sessionId, state, input.cwd || process.cwd()),
     await inboxReason(sessionId, state, input.cwd || process.cwd()),
+    input.agent_id ? '' : await undeliveredAnswers(sessionId, state),
   ].filter(Boolean);
   if (reasons.length > 0) emit({ decision: 'block', reason: reasons.join(' ') });
 });
