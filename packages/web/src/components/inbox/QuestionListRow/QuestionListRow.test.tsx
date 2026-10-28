@@ -24,6 +24,7 @@ const q = {
   answeredByUserId: null,
   answeredByUserName: null,
   answeredAt: null,
+  cancelReason: null,
   createdAt: '2026-10-13T09:56:00.000Z',
   updatedAt: '2026-10-13T09:56:00.000Z',
 } as QuestionWithProject;

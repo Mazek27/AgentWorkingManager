@@ -89,6 +89,7 @@ export function createQuestionsService(
       answer?: string;
       answeredByAgentId?: string | null;
       answeredByUserId?: string | null;
+      cancelReason?: string | null;
     },
     actor: Actor,
     activity: { type: 'question.answered' | 'question.cancelled'; payload: Record<string, unknown> },
@@ -110,10 +111,10 @@ export function createQuestionsService(
     emitChanged(cur);
   };
 
-  const cancelInTx = (cur: Question, actor: Actor, reason: CancelReason) =>
-    resolve(cur, { status: 'cancelled' }, actor, {
+  const cancelInTx = (cur: Question, actor: Actor, reason: CancelReason, text?: string) =>
+    resolve(cur, { status: 'cancelled', ...(text ? { cancelReason: text } : {}) }, actor, {
       type: 'question.cancelled',
-      payload: { questionId: cur.id, reason },
+      payload: { questionId: cur.id, reason, ...(text ? { cancelReason: text } : {}) },
     });
 
   return {
@@ -217,12 +218,12 @@ export function createQuestionsService(
       return mustGet(id);
     },
 
-    /** Withdraws an open question. 409 when not open. */
-    cancel(id: string, actor?: Actor, reason: CancelReason = 'cancelled'): Question {
+    /** Withdraws an open question, optionally with a reason text (who decided, where). 409 when not open. */
+    cancel(id: string, actor?: Actor, reason: CancelReason = 'cancelled', text?: string): Question {
       ctx.mutate(() => {
         const cur = mustGet(id);
         assertTaskLive(cur);
-        cancelInTx(cur, actor, reason);
+        cancelInTx(cur, actor, reason, text);
       });
       touch(actor);
       return mustGet(id);

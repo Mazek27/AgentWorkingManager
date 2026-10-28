@@ -1576,10 +1576,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'cancel_question',
     {
       title: 'Cancel question',
-      description: 'Withdraws an open question.',
-      inputSchema: { questionId: Id, ...agentIdField },
+      description:
+        'Withdraws an open question. reason (max 500 chars) = the decision or why it is moot, who decided and where (e.g. "use X; decided by the user in the main chat"); it is stored on the question and shown on the board.',
+      inputSchema: { questionId: Id, reason: z.string().trim().min(1).max(500).optional(), ...agentIdField },
     },
-    ({ questionId, agentId }) => run(() => questionResult(questions.cancel(questionId, actorOf(agentId)))),
+    ({ questionId, reason, agentId }) =>
+      run(() => questionResult(questions.cancel(questionId, actorOf(agentId), 'cancelled', reason))),
   );
 
   register(

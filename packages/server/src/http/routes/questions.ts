@@ -1,4 +1,4 @@
-import { AllQuestionsQuery, AnswerQuestionInput } from '@awm/shared';
+import { AllQuestionsQuery, AnswerQuestionInput, CancelQuestionInput } from '@awm/shared';
 import { Hono } from 'hono';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
@@ -19,8 +19,13 @@ export function questionRoutes(s: Services) {
     return c.json(s.questions.answer(c.req.param('id'), input, actorFrom(c, s)));
   });
 
-  // No body is needed; any body is ignored.
-  app.post('/:id/cancel', (c) => c.json(s.questions.cancel(c.req.param('id'), actorFrom(c, s))));
+  // The body is optional: `{reason?}` (no body or an empty one = no reason).
+  app.post('/:id/cancel', async (c) => {
+    const hasJson = (c.req.header('content-type') ?? '').toLowerCase().startsWith('application/json');
+    const text = hasJson ? await c.req.text() : '';
+    const input = text.trim() ? await parseBody(c, CancelQuestionInput) : {};
+    return c.json(s.questions.cancel(c.req.param('id'), actorFrom(c, s), 'cancelled', input.reason));
+  });
 
   return app;
 }

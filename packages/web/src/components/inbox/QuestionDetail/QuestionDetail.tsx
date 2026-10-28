@@ -134,6 +134,9 @@ export function QuestionDetail({
           </>
         )}
       </div>
+      {question.status === 'cancelled' && question.cancelReason && (
+        <p className="max-w-[640px] whitespace-pre-wrap break-words text-fg-body">Reason: {question.cancelReason}</p>
+      )}
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-[13px] text-muted">

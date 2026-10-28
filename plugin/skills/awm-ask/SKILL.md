@@ -44,7 +44,7 @@ Arguments: `[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question
 
    Resume when the answer arrives: the human's next chat message, or a hook that reports the answer (then read it with `get_task` `questions`). A subagent ends its run the same way: its final message carries the question and the questionId, so the agent that launched it can relay it.
 
-7. **Cancel only with a reason.** When the question is no longer needed (decided elsewhere, e.g. in chat, or overtaken by events), first `add_note` on the task (`subtaskId` when given) "Cancelled <questionId>: <the decision or why it is moot>; decided by <who>, in <where>" (for example "decided by the user in the main chat"), then `cancel_question { questionId, agentId }`. The note is the board's only record of the decision: never cancel without it, never "owner decision" without the decision itself.
+7. **Cancel only with a reason.** When the question is no longer needed (decided elsewhere, e.g. in chat, or overtaken by events), call `cancel_question { questionId, reason, agentId }` with `reason` = "<the decision or why it is moot>; decided by <who>, in <where>" (e.g. "decided by the user in the main chat"). It is the board's record of the decision: never cancel without it, never "owner decision" without the decision itself.
 
 ## Notes
 
