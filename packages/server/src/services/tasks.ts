@@ -82,6 +82,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import { taskBudgetById, taskBudgetOf } from './budget.js';
 import type { CommentsService } from './comments.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import type { CountersService } from './counters.js';
@@ -873,6 +874,8 @@ export function createTasksService(
     const subs = subtasksOf(db, id);
     const actual = actualOfTask(db, task);
     const links = taskLinksOf(db, id);
+    const effort = effortTotals(subs);
+    const budget = taskBudgetOf(db, task, effort?.costUsd);
     return {
       ...task,
       notes: notesOf(db, id),
@@ -890,7 +893,8 @@ export function createTasksService(
       ...deps.noteEntries.forDetail(id),
       ...deps.comments.forDetail(id),
       documents: deps.documents.forDetail(id),
-      effort: effortTotals(subs),
+      effort,
+      ...(budget ? { budget } : {}),
       actualMinutes: actual?.minutes ?? null,
       actualSource: actual?.source ?? null,
       subtaskActualMinutes: subtaskActuals(db, id, subs),
@@ -2598,5 +2602,8 @@ export function createTasksService(
 
     /** `addNote` without the task detail: returns the entry that was written (the MCP `add_note` ack). */
     addNoteEntry,
+
+    /** The task's budget status `{limit, spent, pct}` (CONTRACT "Budgets"); null without a budget or for an unknown task. */
+    budgetOf: (id: string) => taskBudgetById(db, id),
   };
 }

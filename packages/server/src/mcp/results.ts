@@ -226,6 +226,7 @@ const BRIEF_FIELDS = {
   dodCheck: 'keep',
   gateCheck: 'nonNull',
   budgetUsd: 'nonNull',
+  budget: 'nonNull', // {limit, spent, pct}; absent without a budget (CONTRACT "Budgets")
   summary: 'keep',
   createdAt: 'keep',
   updatedAt: 'keep',
