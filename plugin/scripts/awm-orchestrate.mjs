@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The /awm:awm-orchestrate helper: runs a milestone, an epic's children or a list of tasks through parallel task
 // orchestrators (one awm:orchestrator subagent per ticket). Read-only: it reads AWM, writes nothing.
-//   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...) and the free slots
+//   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...), the free slots and
+//           every open question of the tickets not finished, with its age
 //   next    the prompts of the ready tickets that fit the free slots (all in one message; --batch <n> limits them)
 //   brief   the shared-brief skeleton every ticket orchestrator reads first
 // Exit 0 = done (result on stdout), 1 = bad usage or input, 2 = server or network error.
@@ -19,7 +20,9 @@ import {
   parseTaskIds,
   planWave,
   positiveInt,
+  questionAge,
   renderStatus,
+  scopeQuestions,
 } from './lib/orchestrate.mjs';
 
 const SCOPE = '(--milestone <name|id> | --parent <taskId> | --tasks <id,id,...>) [--project <name|id>]';
@@ -70,6 +73,22 @@ async function loadScope(args) {
   const missing = ids.filter((id) => !byId.has(id));
   if (missing.length) throw new UsageError(`not a live task of project ${project.name}: ${missing.join(', ')}`);
   return { project, scope: `tasks ${ids.join(', ')}`, tasks: ids.map((id) => byId.get(id)) };
+}
+
+/**
+ * The open questions of the scope's unfinished tickets (scopeQuestions), read with one request only when a ticket
+ * counts any (`openQuestions`); null when the request fails, so the status still prints and says so.
+ */
+async function loadQuestions(project, plan) {
+  const any = Object.entries(plan.groups).some(
+    ([key, list]) => key !== 'finished' && list.some((t) => (t.openQuestions || 0) > 0),
+  );
+  if (!any) return [];
+  try {
+    return scopeQuestions(plan, await get(`/api/projects/${enc(project.id)}/questions?status=open`));
+  } catch {
+    return null;
+  }
 }
 
 function waveOptions(args) {
@@ -124,7 +143,8 @@ async function run(argv) {
   const plan = planWave(Array.isArray(tasks) ? tasks : [], opts);
 
   if (command === 'status') {
-    if (!args.json) return renderStatus(plan, scope);
+    const questions = await loadQuestions(project, plan);
+    if (!args.json) return renderStatus(plan, scope, { questions });
     const slim = (t) => ({
       id: t.id,
       title: t.title,
@@ -142,6 +162,19 @@ async function run(argv) {
       counts: plan.counts,
       groups: Object.fromEntries(Object.entries(plan.groups).map(([k, list]) => [k, list.map(slim)])),
       launch: plan.launch.map((t) => t.id),
+      questions:
+        questions === null
+          ? null
+          : questions.map((q) => ({
+              id: q.id,
+              taskId: q.taskId,
+              subtaskId: q.subtaskId ?? null,
+              question: q.question,
+              options: q.options ?? null,
+              askedByName: q.askedByName ?? null,
+              createdAt: q.createdAt,
+              age: questionAge(q.createdAt),
+            })),
     };
   }
 
