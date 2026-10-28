@@ -370,6 +370,23 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     ]);
   });
 
+  it('update_task stores summary.retro and get_task returns it', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+      name: 'retro',
+      project: 'retro-proj',
+    });
+    const t = await call<TaskDetail>('create_task', { projectId, title: 'Retro', agentId });
+    await updateTask({
+      taskId: t.id,
+      agentId,
+      summary: { changed: 'c', remaining: '', retro: { friction: [' flaky test '], notes: 'n' } },
+    });
+    const brief = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+    expect(brief.summary?.retro).toEqual({ friction: ['flaky test'], notes: 'n' });
+    const full = await call<TaskDetail>('get_task', { taskId: t.id, agentId, detail: 'full' });
+    expect(full.summary?.retro).toEqual({ friction: ['flaky test'], notes: 'n' });
+  });
+
   it('update_task cuts a long handoff and attaches the full text as a document', async () => {
     const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
       name: 'overflow',

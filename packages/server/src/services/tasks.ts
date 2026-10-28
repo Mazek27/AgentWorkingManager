@@ -316,17 +316,31 @@ export interface ArchiveDoneOptions {
   auto?: boolean;
 }
 
-/** Trims and de-duplicates `files` (order kept), trims the texts. */
-export function normaliseSummary(input: SummaryInput): Pick<TaskSummary, 'changed' | 'files' | 'remaining'> {
+type NormalisedSummary = Pick<TaskSummary, 'changed' | 'files' | 'remaining' | 'retro'>;
+
+/** Trims and de-duplicates `files` (order kept), trims the texts; `retro` is trimmed and left out when empty. */
+export function normaliseSummary(input: SummaryInput): NormalisedSummary {
   const files = [...new Set((input.files ?? []).map((f) => f.trim()).filter(Boolean))];
-  return { changed: input.changed.trim(), files, remaining: (input.remaining ?? '').trim() };
+  const friction = (input.retro?.friction ?? []).map((f) => f.trim()).filter(Boolean);
+  const notes = input.retro?.notes?.trim() ?? '';
+  const retro = friction.length > 0 || notes ? { friction, ...(notes ? { notes } : {}) } : undefined;
+  return {
+    changed: input.changed.trim(),
+    files,
+    remaining: (input.remaining ?? '').trim(),
+    ...(retro ? { retro } : {}),
+  };
 }
 
-const sameHandoff = (a: Pick<TaskSummary, 'changed' | 'files' | 'remaining'>, b: typeof a) =>
+const sameRetro = (a: NormalisedSummary['retro'], b: NormalisedSummary['retro']) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+const sameHandoff = (a: NormalisedSummary, b: NormalisedSummary) =>
   a.changed === b.changed &&
   a.remaining === b.remaining &&
   a.files.length === b.files.length &&
-  a.files.every((f, i) => f === b.files[i]);
+  a.files.every((f, i) => f === b.files[i]) &&
+  sameRetro(a.retro, b.retro);
 
 /**
  * Throws ConflictError when `confirmed` has ids that are not in `items` (CONTRACT "Definition of done"); the message
@@ -1199,7 +1213,7 @@ export function createTasksService(
     // Summary: null clears (task.updated {changed: ['summary']}); an object writes a new handoff unless
     // it equals the stored one (task.handoff).
     let summaryValue: string | null | undefined;
-    let handoff: Pick<TaskSummary, 'changed' | 'files' | 'remaining'> | undefined;
+    let handoff: NormalisedSummary | undefined;
     if (input.summary === null) {
       if (rawSummaryOf(db, id) !== null) {
         summaryValue = null;

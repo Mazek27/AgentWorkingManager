@@ -952,7 +952,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         ),
         blockedBy: UpdateTaskMcpInput.shape.blockedBy.describe('Replaces the dependencies.'),
         summary: UpdateTaskMcpInput.shape.summary.describe(
-          `Handoff {changed, files, remaining}; changed / remaining up to ${SUMMARY_OVERFLOW_MAX} chars each (over ${SUMMARY_TEXT_MAX} is cut and the full text goes to a task document), files max ${SUMMARY_MAX_FILES}; null clears. ${MARKDOWN_TEXT}`,
+          `Handoff {changed, files, remaining, retro?: {friction: string[], notes?}}; changed / remaining up to ${SUMMARY_OVERFLOW_MAX} chars each (over ${SUMMARY_TEXT_MAX} is cut and the full text goes to a task document), files max ${SUMMARY_MAX_FILES}; null clears. ${MARKDOWN_TEXT}`,
         ),
         files: UpdateTaskMcpInput.shape.files.describe('REPLACES the linked files.'),
         commits: UpdateTaskMcpInput.shape.commits.describe('REPLACES the linked SHAs.'),
