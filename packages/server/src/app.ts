@@ -62,6 +62,7 @@ import { messageRoutes } from './http/routes/messages.js';
 import { healthDetailsRoutes, healthRoutes, metaRoutes } from './http/routes/meta.js';
 import { milestoneRoutes } from './http/routes/milestones.js';
 import { overviewRoutes } from './http/routes/overview.js';
+import { pathReservationRoutes } from './http/routes/path-reservations.js';
 import { projectRoutes } from './http/routes/projects.js';
 import { type PushRuntime, pushRoutes } from './http/routes/push.js';
 import { questionRoutes } from './http/routes/questions.js';
@@ -350,6 +351,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/projects', projectRoutes(services));
   api.route('/projects', leaseRoutes(services));
   api.route('/projects', counterRoutes(services));
+  api.route('/projects', pathReservationRoutes(services));
   api.route('/tasks', taskRoutes(services));
   api.route('/subtasks', subtaskRoutes(services));
   api.route('/criteria', criteriaRoutes(services));

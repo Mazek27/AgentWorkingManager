@@ -16,7 +16,9 @@ import {
   ListNoteVersionsQuery,
   MoveTaskInput,
   RecordGateCheckInput,
+  ReleasePathsInputSchema,
   ReleaseTaskBody,
+  ReservePathsInputSchema,
   ReturnTaskInput,
   ReviewRecordInput,
   SyncSubtasksInput,
@@ -97,6 +99,20 @@ export function taskRoutes(s: Services) {
     const id = taskId(c);
     s.tasks.release(id, agentId, input.note);
     return c.json(s.tasks.mustGet(id));
+  });
+
+  /** Advisory path reservations (CONTRACT "Path reservations"): overlaps are warnings in the result, never errors. */
+  app.get('/:id/paths', (c) => c.json(s.pathReservations.listForTask(taskId(c))));
+
+  app.post('/:id/paths', async (c) => {
+    const input = await parseBody(c, ReservePathsInputSchema);
+    return c.json(s.pathReservations.reserve(taskId(c), input, actorFrom(c, s)));
+  });
+
+  app.delete('/:id/paths', async (c) => {
+    // The body is optional (`{paths?}`); without a content type every reservation of the task goes.
+    const input = c.req.header('content-type') ? await parseBody(c, ReleasePathsInputSchema) : {};
+    return c.json(s.pathReservations.release(taskId(c), input, actorFrom(c, s)));
   });
 
   /**
