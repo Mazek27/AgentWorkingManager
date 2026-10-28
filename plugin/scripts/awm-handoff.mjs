@@ -14,6 +14,7 @@ import {
   repoRoot,
   resolveBase,
   uncommittedFiles,
+  unpushedCommits,
 } from './lib/git.mjs';
 import { buildHandoffDraft } from './lib/handoff.mjs';
 
@@ -72,8 +73,14 @@ async function run(argv) {
   const diff = diffFiles(top, base.sha, { top });
   const commits = commitsSince(top, base.sha, 50, { top, head });
   const uncommitted = uncommittedFiles(top, { top, head, untracked: diff.untracked });
+  let unpushed = null;
+  try {
+    unpushed = unpushedCommits(top, 50, { top, head });
+  } catch {
+    unpushed = null; // unknown: the handoff does not depend on it
+  }
   return {
-    ...buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod: dod }),
+    ...buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod: dod, unpushed }),
     reviewGate: reviewGate(project, task, top),
   };
 }

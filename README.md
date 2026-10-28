@@ -530,7 +530,7 @@ The short form has eight rules; the MCP instructions, the CLAUDE.md block and th
 
 ### Protocol versions
 
-The protocol above is **AWM protocol v45** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=45 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
+The protocol above is **AWM protocol v47** (`AWM_PROTOCOL_VERSION` in `@awm/shared`). Every copy of it is tagged: the MCP instructions (always current, served by the server), the CLAUDE.md marker `<!-- awm:start protocol=47 -->`, and the plugin's `PROTOCOL_VERSION`. Agents pass `protocolVersion` to `register_agent`; on a mismatch the result carries a one-line `protocolNotice` for the user, and the plugin's SessionStart hook compares its version with `GET /api/meta`. Nothing is ever rejected over a version mismatch.
 
 Upgrading to protocol 28 / plugin 0.36.0 (named users):
 
