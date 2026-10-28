@@ -4659,4 +4659,39 @@ describe('MCP argument conveniences', () => {
     expect(msg).toContain('add_note: missing required argument "text". Example: {"taskId":"AWM-12","text":');
     expect(await failMsg('claim_task', { agentId })).toContain('missing required argument "taskId"');
   });
+
+  it('maps content / message to text and JSON-string arrays to arrays, stored in their canonical form', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'norm-a', project: 'norm-p' });
+    const b = await call<RegisterAgentResult>('register_agent', { name: 'norm-b', project: 'norm-p' });
+    await call('post_message', { content: 'via content', agentId: a.agentId });
+    await call('post_message', { message: 'via message', agentId: a.agentId });
+    const read = await call<{ messages: { text: string }[] }>('read_messages', { agentId: b.agentId });
+    expect(read.messages.map((m) => m.text)).toEqual(['via content', 'via message']);
+
+    const t = await call<TaskDetail>('create_task', { projectId: a.projectId, agentId: a.agentId, title: 'Norm' });
+    await call('add_note', { taskId: t.id, content: 'note via content', agentId: a.agentId });
+    await call('add_links', {
+      taskId: t.id,
+      commits: '["abc1234"]',
+      files: ' ["src/a.ts", "src/b.ts"]',
+      agentId: a.agentId,
+    });
+    const got = await call<TaskDetail>('get_task', { taskId: t.id, agentId: a.agentId, view: 'full' });
+    expect(got.noteEntries?.map((n) => n.body)).toContain('note via content');
+    expect(got.commits).toEqual(['abc1234']);
+    expect(got.files).toEqual(['src/a.ts', 'src/b.ts']);
+  });
+
+  it('add_links without files / commits / prs names the three fields and gives an example', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+      name: 'norm-empty',
+      project: 'norm-e',
+    });
+    const t = await call<TaskDetail>('create_task', { projectId, agentId, title: 'Empty links' });
+    for (const args of [{}, { files: [], commits: [] }, { links: '[{"type":"commit","sha":"abc1234"}]' }]) {
+      const msg = await failMsg('add_links', { taskId: t.id, agentId, ...args });
+      expect(msg).toContain('add_links: provide files, commits or prs');
+      expect(msg).toContain('Example: {"taskId":"AWM-12","commits":["abc1234"]');
+    }
+  });
 });
