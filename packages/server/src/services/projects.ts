@@ -1,5 +1,6 @@
 import {
   type AgentCleanup,
+  type AutoResumeSettings,
   type CreateProjectInput,
   canonicalRepoUrl,
   type DodItem,
@@ -225,6 +226,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           | 'description'
           | 'definitionOfDone'
           | 'agentCleanup'
+          | 'autoResume'
           | 'reviewRequired'
           | 'requireCriteria'
           | 'wipLimit'
@@ -272,6 +274,11 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         if (next.enabled !== c.enabled || next.idleMinutes !== c.idleMinutes || next.onTaskDone !== c.onTaskDone) {
           patch.agentCleanup = next;
         }
+      }
+      if (input.autoResume !== undefined) {
+        // Merged: omitted fields keep their value.
+        const next: AutoResumeSettings = { ...cur.autoResume, ...input.autoResume };
+        if (canonicalJson(next) !== canonicalJson(cur.autoResume)) patch.autoResume = next;
       }
       if (input.wipLimit !== undefined && input.wipLimit !== cur.wipLimit) patch.wipLimit = input.wipLimit;
       if (input.reviewRequired !== undefined && input.reviewRequired !== cur.reviewRequired) {
