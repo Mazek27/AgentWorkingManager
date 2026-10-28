@@ -48,6 +48,7 @@ import {
   MCP_LONG_POLL_MAX_SEC,
   MESSAGE_TEXT_MAX,
   MilestoneName,
+  PathPatternSchema,
   PostMessageInput,
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
@@ -55,13 +56,16 @@ import {
   type Question,
   READ_MESSAGES_DEFAULT_LIMIT,
   READ_MESSAGES_MAX_LIMIT,
+  RESERVE_PATHS_MAX,
   ReadMessagesInput,
   RegisterAgentInput,
   ReleaseLeaseInputSchema,
+  ReleasePathsInputSchema,
   ReleaseReservationInputSchema,
   ReleaseTaskInput,
   RenewLeaseInputSchema,
   ReserveNumberInputSchema,
+  ReservePathsInputSchema,
   RestoreTaskInput,
   ReviewFindingKindSchema,
   type Schedule,
@@ -332,6 +336,7 @@ const READ_TOOLS = new Set([
   'get_document',
   'wait_for_answer',
   'list_reservations',
+  'list_path_reservations',
   'recall',
 ]);
 
@@ -578,6 +583,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     comments,
     leases,
     counters,
+    pathReservations,
   } = services;
   /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
   const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
@@ -1664,6 +1670,53 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ agentId, ...rest }) => run(() => ({ ...counters.reserve({ agentId }, ReserveNumberInputSchema.parse(rest)) })),
+  );
+
+  register(
+    'reserve_paths',
+    {
+      title: 'Reserve paths',
+      description:
+        'Announces the repo paths or globs (src/a.ts, src/dir, src/**/*.ts) a task will touch. Advisory: an overlap with another open task returns warnings (and a note on both tasks), never an error. Idempotent; cleared when the task is done or released. Returns {reservations, warnings}.',
+      inputSchema: {
+        taskId: Id,
+        paths: z.array(PathPatternSchema).min(1).max(RESERVE_PATHS_MAX).describe('Repo-relative paths or globs.'),
+        agentId: Id,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => ({
+        ...pathReservations.reserve(taskId, ReservePathsInputSchema.parse(rest), actorOf(agentId)),
+      })),
+  );
+
+  register(
+    'release_paths',
+    {
+      title: 'Release paths',
+      description: 'Drops the given path reservations of a task (all of them when paths is omitted).',
+      inputSchema: {
+        taskId: Id,
+        paths: z.array(PathPatternSchema).max(RESERVE_PATHS_MAX).optional().describe('Omit to release all.'),
+        agentId: Id,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => ({ ...pathReservations.release(taskId, ReleasePathsInputSchema.parse(rest), actorOf(agentId)) })),
+  );
+
+  register(
+    'list_path_reservations',
+    {
+      title: 'List path reservations',
+      description: 'Lists the path reservations of the open tasks of a project (default: the project of agentId).',
+      inputSchema: { projectId: Id.optional(), agentId: Id },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        const pid = projectId ?? agents.mustGet(agentId).projectId;
+        return { reservations: pathReservations.listForProject(pid) };
+      }),
   );
 
   register(
