@@ -1803,4 +1803,13 @@ ALTER TABLE questions ADD COLUMN cancel_reason TEXT;
 ALTER TABLE projects ADD COLUMN auto_resume TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_AUTO_RESUME)}';
 `,
   },
+  {
+    // Budget warnings (CONTRACT "Budgets"): a default budget per task on the project and an override on the task, in
+    // USD. Nullable columns (null = no budget): expand-only, the old server ignores them.
+    id: '0079_budget_usd',
+    sql: `
+ALTER TABLE projects ADD COLUMN budget_usd REAL;
+ALTER TABLE tasks ADD COLUMN budget_usd REAL;
+`,
+  },
 ];
