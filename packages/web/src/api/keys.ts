@@ -119,6 +119,8 @@ export const keys = {
   allWorkers: () => ['workers'] as const,
   /** Workers (`GET /api/workers`): child of allWorkers(). */
   workers: (projectId?: string, includeStopped = false) => ['workers', projectId ?? 'all', includeStopped] as const,
+  /** Path reservations of a task (`GET /api/tasks/:id/paths`): child of task(id), so task.changed refreshes it. */
+  taskPaths: (taskId: string) => ['task', taskId, 'paths'] as const,
   /** Worker runs of a task (`GET /api/tasks/:id/worker-runs`); refreshed by `worker.changed` with the task. */
   taskWorkerRuns: (taskId: string) => ['task-worker-runs', taskId] as const,
   /** Prefix of the agent lists of every project. */

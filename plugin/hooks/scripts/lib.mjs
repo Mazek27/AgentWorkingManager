@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 48;
+export const PROTOCOL_VERSION = 50;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -1456,7 +1456,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. Identity: registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion ${PROTOCOL_VERSION}; idempotent); relay protocolNotice to the user once. An agentCredential (<agentId>.<secret>) from the context or register_agent goes as agentId in every call; never put it in messages, notes, prompts or toAgentId. Follow projectNotes and decisions (ADR-<n>).`,
     '2. agentId is your heartbeat: pass it to EVERY AWM call; ~15 min without one marks you stale and your tasks orphaned (others may claim them); after a long pause check with get_task that your task is still yours.',
-    '3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too) or create_task with a short subtasks plan [{title, estimate, model}] (several tasks: one create_tasks call with blockedBy). Read summary, recentHandoffs and dependencyHandoffs and call recall before planning. An "AWM-Delegate:" line in your prompt: work only on that task or subtask, as your brief says.',
+    '3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too) or create_task with a short subtasks plan [{title, estimate, model}] (several tasks: one create_tasks call with blockedBy). Read summary, recentHandoffs and dependencyHandoffs and call recall before planning. An "AWM-Delegate:" line in your prompt: work only on that task or subtask, as your brief says. After claiming, reserve_paths the files/globs you will touch; a warning means another open task holds them: coordinate (post_message / add_note), never an error; reservations clear when the task is done or released.',
     '4. Subtasks: update_subtask -> in_progress before each step, -> done right after it; add_subtasks when the plan grows. Stuck on something external: blocked + add_note why.',
     '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout); never blocked for questions.',
     '6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId); the plugin links its own commits and gh PRs.',

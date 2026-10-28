@@ -1,7 +1,7 @@
 import { MAX_CRITERIA_PER_TASK } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
-import { ConflictError } from '../errors.js';
+import { ConflictError, InvalidInputError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
 
@@ -216,5 +216,92 @@ describe('template merge on other create paths', () => {
     expect(copy.criteria.map((c) => c.text)).toEqual(['Own', 'Regression test added', 'Changelog updated']);
     expect(copy.subtasks.map((s) => s.title)).toEqual(['Reproduce', 'Fix']);
     expect(createdPayload(copy.id)).not.toHaveProperty('template');
+  });
+});
+
+describe('template params and verification on create', () => {
+  const setupRelease = () => {
+    const ctx = setup();
+    svc.templates.create(ctx.project.id, {
+      name: 'release',
+      subtasks: [{ title: 'Tag {{version}} on {{ branch }}', model: 'opus' }, 'Publish {{version}}'],
+      taskDescription: 'Ship {{version}}',
+      criteria: ['Changelog lists {{version}}'],
+      params: [
+        { name: 'version', description: 'Release version', required: true },
+        { name: 'branch', default: 'main', required: false },
+      ],
+      verification: ['{{version}} on the board', 'Health ok'],
+    });
+    return ctx;
+  };
+
+  it('substitutes {{name}} in steps, description and criteria; verification steps come last', () => {
+    const { project, actor } = setupRelease();
+    const t = svc.tasks.create(
+      {
+        projectId: project.id,
+        title: 'Release',
+        template: 'release',
+        templateParams: { version: '2.0' },
+        subtasks: ['Own step'],
+        criteria: ['Own criterion'],
+      },
+      actor,
+    );
+    expect(t.description).toBe('Ship 2.0');
+    expect(textsOf(t.id)).toEqual(['Own criterion', 'Changelog lists 2.0']);
+    expect(t.subtasks.map(({ title, estimate, model }) => ({ title, estimate, model }))).toEqual([
+      { title: 'Own step', estimate: null, model: null },
+      { title: 'Tag 2.0 on main', estimate: null, model: 'opus' },
+      { title: 'Publish 2.0', estimate: null, model: null },
+      { title: 'Verify: 2.0 on the board', estimate: null, model: null },
+      { title: 'Verify: Health ok', estimate: null, model: null },
+    ]);
+    expect(createdPayload(t.id)).toMatchObject({ subtaskCount: 5, template: 'release' });
+  });
+
+  it('a missing required param fails (listing the params) and writes nothing; create_tasks too', () => {
+    const { project, actor } = setupRelease();
+    const before = taskCount();
+    const msg =
+      'Template "release" is missing required parameter(s): version. Parameters: version (required) - Release version; branch (default "main")';
+    expect(() => svc.tasks.create({ projectId: project.id, title: 'R', template: 'release' }, actor)).toThrow(msg);
+    expect(() =>
+      svc.tasks.createMany(
+        {
+          projectId: project.id,
+          tasks: [
+            { title: 'ok', template: 'release', templateParams: { version: '1' } },
+            { title: 'bad', template: 'release' },
+          ],
+        },
+        actor,
+      ),
+    ).toThrow(InvalidInputError);
+    expect(taskCount()).toBe(before);
+    const bulk = svc.tasks.createMany(
+      { projectId: project.id, tasks: [{ title: 'ok', template: 'release', templateParams: { version: '3' } }] },
+      actor,
+    );
+    expect(bulk.tasks).toHaveLength(1);
+    expect(taskCount()).toBe(before + 1);
+  });
+
+  it('templateParams without a template is an InvalidInputError', () => {
+    const { project, actor } = setupRelease();
+    expect(() =>
+      svc.tasks.create({ projectId: project.id, title: 'X', templateParams: { version: '1' } }, actor),
+    ).toThrow('templateParams needs template');
+  });
+
+  it('a schedule on a template with a required param records the failure like other run errors', () => {
+    const { project } = setupRelease();
+    const s = svc.schedules.create(project.id, { name: 'rel', cron: '0 8 * * *', title: 'R', template: 'release' });
+    const { created, failed } = svc.schedules.runDue(new Date('2026-10-10T10:00:00.000Z'));
+    expect(created).toEqual([]);
+    expect(failed).toMatchObject([{ scheduleId: s.id }]);
+    expect(svc.schedules.mustGet(s.id)).toMatchObject({ consecutiveFailures: 1 });
+    expect(svc.schedules.mustGet(s.id).lastError).toContain('missing required parameter(s): version');
   });
 });

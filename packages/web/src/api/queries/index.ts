@@ -36,6 +36,7 @@ export * from './search';
 export * from './sprints';
 export * from './subtasks';
 export * from './taskDetail';
+export * from './taskPaths';
 export * from './tasks';
 export * from './templates';
 export * from './timeline';

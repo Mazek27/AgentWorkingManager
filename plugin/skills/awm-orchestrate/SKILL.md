@@ -7,7 +7,7 @@ description: This skill should be used when the user says "awm orchestrate", "ru
 
 The main session only orchestrates. Each ready ticket gets ONE owning agent (claim to handoff) in its own worktree. The script picks the kind: **flat** (0-2 subtasks, or only S steps, none on opus): one sonnet `awm:implementer` works the subtasks itself; **nested**: an `awm:orchestrator` delegates each subtask to an `awm:implementer`. Never a task-level and a subtask-level agent for one ticket. Reuse this session's `agentId`/`projectId` (none: `/awm:awm-start`).
 
-Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model opus|sonnet] [--kind auto|flat|nested]`: one scope, `--max` live agents (default 15), `--model` of nested ones (`opus`). No scope: ask.
+Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model sonnet|opus] [--kind auto|flat|nested]`: one scope, `--max` live agents (default 15), `--model` of nested ones (`sonnet`). No scope: ask.
 
 `<dir>` = the directory of `awm-doc.mjs` in the session-start context. `awm-orchestrate.mjs` only reads AWM (writes `wave-state.json` beside the brief); exit 2 = AWM unreachable: tell the user.
 

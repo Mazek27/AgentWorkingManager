@@ -2184,6 +2184,58 @@ describe('task templates over REST', () => {
     expect(((await missing.json()) as { error: string }).error).toBe('Template not found: nope (available: feature)');
   });
 
+  it('POST /api/tasks and bulk with templateParams substitute {{name}}; a missing required param is 400 listing the params', async () => {
+    const p = await createProject();
+    const created = await app.request(
+      `/api/projects/${p.id}/templates`,
+      json('POST', {
+        name: 'release',
+        subtasks: ['Tag {{version}}'],
+        taskDescription: 'Ship {{version}} to {{env}}',
+        criteria: ['Notes for {{version}}'],
+        params: [
+          { name: 'version', required: true },
+          { name: 'env', default: 'prod' },
+        ],
+        verification: ['{{version}} is live'],
+      }),
+    );
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ verification: ['{{version}} is live'] });
+    const res = await app.request(
+      '/api/tasks',
+      json('POST', { projectId: p.id, title: 'R', template: 'release', templateParams: { version: '1.2.0' } }),
+    );
+    expect(res.status).toBe(201);
+    const task = (await res.json()) as {
+      description: string;
+      subtasks: Array<{ title: string }>;
+      criteria: Array<{ text: string }>;
+    };
+    expect(task.subtasks.map((s) => s.title)).toEqual(['Tag 1.2.0', 'Verify: 1.2.0 is live']);
+    expect(task.description).toBe('Ship 1.2.0 to prod');
+    expect(task.criteria.map((c) => c.text)).toEqual(['Notes for 1.2.0']);
+
+    const bad = await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'B', template: 'release' }));
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toContain('missing required parameter(s): version');
+    const bulkBad = await app.request(
+      `/api/projects/${p.id}/tasks/bulk`,
+      json('POST', { tasks: [{ title: 'B', template: 'release' }] }),
+    );
+    expect(bulkBad.status).toBe(400);
+    const bulk = await app.request(
+      `/api/projects/${p.id}/tasks/bulk`,
+      json('POST', { tasks: [{ title: 'B', template: 'release', templateParams: { version: '3' } }] }),
+    );
+    expect(bulk.status).toBe(201);
+    const noTpl = await app.request(
+      '/api/tasks',
+      json('POST', { projectId: p.id, title: 'N', templateParams: { version: '1' } }),
+    );
+    expect(noTpl.status).toBe(400);
+  });
+
   it('GET /api/milestones/:id/forecast: burn-down, ETA, risk against the due date; 404 unknown; late ones reach the overview', async () => {
     const p = await createProject();
     const mk = async (name: string, dueDate: string) =>
