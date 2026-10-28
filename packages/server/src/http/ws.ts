@@ -418,15 +418,18 @@ export function passes(filter: Filter, event: ServerEvent, visible: '*' | Set<st
 
 /**
  * `passes` plus the per-user rule: `notification.changed` reaches only the sockets of its user,
- * whatever the project filter; anonymous sockets never get it (CONTRACT "Watchers and notifications").
+ * whatever the project filter; anonymous sockets never get it (CONTRACT "Watchers and notifications"). `device.changed`
+ * reaches only sockets of an admin or an anonymous one (the local owner / auth off), whatever the project filter.
  */
 export function passesClient(
-  user: Pick<RequestUser, 'id'> | null,
+  user: Pick<RequestUser, 'id' | 'role'> | null,
   filter: Filter,
   event: ServerEvent,
   visible: '*' | Set<string> = '*',
 ): boolean {
   if (event.type === 'notification.changed') return event.userId !== undefined && user?.id === event.userId;
+  // Board-wide (CONTRACT "Devices and forward-auth"): only sockets whose user may manage users, whatever the filter.
+  if (event.type === 'device.changed') return user === null || user.role === 'admin';
   return passes(filter, event, visible);
 }
 
