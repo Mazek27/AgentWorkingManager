@@ -39,7 +39,7 @@ describe('DeviceConnectPage behaviour', () => {
     const { html, query } = render({ status: 'pending', deviceId: 'd1', name: 'Phone' });
     expect(html).toContain('Waiting for approval');
     expect(assign).not.toHaveBeenCalled();
-    expect((query.options.refetchInterval as Interval)(query)).toBe(DEVICE_POLL_MS);
+    expect((query.options as unknown as { refetchInterval: Interval }).refetchInterval(query)).toBe(DEVICE_POLL_MS);
   });
 
   it('the poll reads GET /api/devices/request (fetch mocked)', async () => {
@@ -60,7 +60,7 @@ describe('DeviceConnectPage behaviour', () => {
     const { query } = render({ status: 'approved', connected: true, deviceId: 'd1' });
     expect(assign).toHaveBeenCalledTimes(1);
     expect(assign).toHaveBeenCalledWith(`/devices/connect?rd=${encodeURIComponent(RD)}`);
-    expect((query.options.refetchInterval as Interval)(query)).toBe(false);
+    expect((query.options as unknown as { refetchInterval: Interval }).refetchInterval(query)).toBe(false);
   });
 
   it('non-approved states never navigate', () => {
