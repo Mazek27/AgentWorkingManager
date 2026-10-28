@@ -20,6 +20,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { LabelChip } from '@/components/labels/LabelChip';
 import { SprintSelect } from '@/components/sprints/SprintSelect';
+import { BudgetBar } from '@/components/task/BudgetBar';
 import { ModelsValue } from '@/components/task/ModelsValue';
 import { RelationsValue } from '@/components/task/RelationsValue';
 import { taskStatusOptions } from '@/components/task/statusOptions';
@@ -45,6 +46,7 @@ import { PRIORITY_STYLE } from '@/lib/tasks/priority';
 import { STATUS_STYLE } from '@/lib/tasks/status';
 import { AssigneeValue } from './AssigneeValue';
 import { BlockedByValue } from './BlockedByValue';
+import { BudgetInput } from './BudgetValue';
 import { EditableValue } from './EditableValue';
 import { ParentValue } from './ParentValue';
 import { PropertyRow } from './PropertyRow';
@@ -75,6 +77,8 @@ export interface PropertyCardProps {
   onPriorityChange: (priority: Priority) => void;
   /** The task's new estimate (null clears it). */
   onEstimateChange?: (estimate: Estimate | null) => void;
+  /** The task's new budget override in USD (null clears it; CONTRACT "Budgets"); the Budget row is editable with it. */
+  onBudgetChange?: (budgetUsd: number | null) => void;
   /** The task's new due date (`YYYY-MM-DD`; null clears it). */
   onDueDateChange?: (dueDate: string | null) => void;
   /** The project's review gate (CONTRACT "Review gate"): offer `In review` in the status select. */
@@ -155,6 +159,7 @@ export function PropertyCard({
   onPriorityChange,
   onEstimateChange,
   onDueDateChange,
+  onBudgetChange,
   reviewRequired = false,
   onUnassign,
   onAddDependency,
@@ -271,6 +276,38 @@ export function PropertyCard({
               {formatUsd(task.effort.costUsd)}
             </span>
           </Tip>
+        </PropertyRow>
+      )}
+
+      {(onBudgetChange || task.budget) && (
+        <PropertyRow label={label('Budget', 'task-budget')} align="start">
+          <div className="flex min-w-0 flex-col items-end gap-1">
+            <EditableValue
+              id="task-budget"
+              name="budget"
+              disabled={pending || !onBudgetChange}
+              editor={(done) => (
+                <BudgetInput
+                  id="task-budget"
+                  value={task.budgetUsd ?? null}
+                  disabled={pending}
+                  onCommit={(v) => {
+                    onBudgetChange?.(v);
+                    done();
+                  }}
+                />
+              )}
+            >
+              {task.budgetUsd != null ? (
+                <span className="font-mono text-[12px]">{formatUsd(task.budgetUsd)}</span>
+              ) : task.budget ? (
+                <None>project default</None>
+              ) : (
+                <None />
+              )}
+            </EditableValue>
+            {task.budget && <BudgetBar budget={task.budget} className="w-40" />}
+          </div>
         </PropertyRow>
       )}
 

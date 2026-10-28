@@ -5614,6 +5614,8 @@ export const ProjectMetricsSchema = z.object({
             taskKey: z.string().nullable(),
             title: z.string(),
             costUsd: z.number().nonnegative(),
+            /** Effective budget (the task's own, else the project default); null / absent = none. */
+            budgetUsd: z.number().positive().nullable().optional(),
           }),
         ),
         /** The effective table (defaults + env), sorted by model key. */
