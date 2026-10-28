@@ -33,6 +33,7 @@ const NULLABLE_LEAN = [
   'actualSource',
   'parentId',
   'dueDate',
+  'budgetUsd',
   'sprintId',
   'gateCheck',
 ] as const;
@@ -224,6 +225,7 @@ const BRIEF_FIELDS = {
   fields: 'keep',
   dodCheck: 'keep',
   gateCheck: 'nonNull',
+  budgetUsd: 'nonNull',
   summary: 'keep',
   createdAt: 'keep',
   updatedAt: 'keep',

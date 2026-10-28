@@ -1795,4 +1795,13 @@ CREATE INDEX IF NOT EXISTS idx_device_codes_expires ON device_codes(expires_at);
 ALTER TABLE questions ADD COLUMN cancel_reason TEXT;
 `,
   },
+  {
+    // Budget warnings (CONTRACT "Budgets"): a default budget per task on the project and an override on the task, in
+    // USD. Nullable columns (null = no budget): expand-only, the old server ignores them.
+    id: '0078_budget_usd',
+    sql: `
+ALTER TABLE projects ADD COLUMN budget_usd REAL;
+ALTER TABLE tasks ADD COLUMN budget_usd REAL;
+`,
+  },
 ];
