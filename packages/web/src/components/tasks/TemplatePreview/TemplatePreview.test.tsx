@@ -10,6 +10,8 @@ const tpl = (over: Partial<TaskTemplate> = {}): TaskTemplate => ({
   name: 'Release',
   description: 'Cut a release',
   subtasks: ['Bump version', 'Tag'],
+  params: [],
+  verification: [],
   steps: [
     { title: 'Bump version', estimate: null, model: null },
     { title: 'Tag', estimate: null, model: null },
@@ -51,5 +53,15 @@ describe('TemplatePreview', () => {
 
   it('uses the singular for one criterion', () => {
     expect(render(tpl({ criteria: ['Only one'] }))).toContain('Adds 1 acceptance criterion:');
+  });
+});
+
+describe('TemplatePreview params and verification', () => {
+  it('lists params placeholders and Verify items last', () => {
+    const html = render(tpl({ params: [{ name: 'version', required: true }], verification: ['Tests green'] }));
+    expect(html).toContain('Parameters:');
+    expect(html).toContain('{{version}}');
+    expect(html).toContain('Verify: Tests green');
+    expect(html.indexOf('Tag')).toBeLessThan(html.indexOf('Verify: Tests green'));
   });
 });

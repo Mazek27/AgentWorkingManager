@@ -18,9 +18,26 @@ export function TemplatePreview({ template }: { template: TaskTemplate }) {
           </ul>
         </div>
       )}
-      <p>Adds {countLabel(template.subtasks.length, 'template step')} after your subtasks:</p>
+      {template.params && template.params.length > 0 && (
+        <p>
+          Parameters:{' '}
+          {template.params.map((p, i) => (
+            <span key={p.name}>
+              {i > 0 && ', '}
+              <code>{`{{${p.name}}}`}</code>
+            </span>
+          ))}
+        </p>
+      )}
+      <p>
+        Adds {countLabel(template.subtasks.length + (template.verification?.length ?? 0), 'template step')} after your
+        subtasks:
+      </p>
       <ol className="ml-4 list-decimal">
         <TemplateStepItems template={template} />
+        {template.verification?.map((v, i) => (
+          <li key={`v${i}`}>Verify: {v}</li>
+        ))}
       </ol>
     </div>
   );

@@ -44,6 +44,7 @@ import {
   SUBTASK_MODELS,
   SUBTASK_STATUSES,
   TASK_RELATION_KINDS,
+  type TemplateParam,
   type TemplateStep,
   USER_ROLES,
   VIEW_TABS,
@@ -178,6 +179,16 @@ export const taskTemplates = sqliteTable(
     taskDescription: text('task_description'),
     /** Acceptance criteria texts (JSON string[]) added unticked to tasks created from the template. */
     criteria: text('criteria', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
+    /** Template parameters (JSON TemplateParam[]), substituted as `{{name}}` on create; NOT NULL, default `[]`. */
+    params: text('params', { mode: 'json' })
+      .$type<TemplateParam[]>()
+      .notNull()
+      .$defaultFn(() => []),
+    /** Verification checklist (JSON string[]), appended as `Verify: ...` subtasks on create; NOT NULL, default `[]`. */
+    verification: text('verification', { mode: 'json' })
       .$type<string[]>()
       .notNull()
       .$defaultFn(() => []),

@@ -69,6 +69,10 @@ afterAll(async () => {
   sqlite?.close();
 });
 
+async function callRaw(name: string, args: Record<string, unknown> = {}): Promise<CallToolResult> {
+  return (await client.callTool({ name, arguments: args })) as CallToolResult;
+}
+
 async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
   if (res.isError) throw new Error(`${name} failed: ${JSON.stringify(res.content)}`);
@@ -1703,6 +1707,71 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       expect(task.subtasks.find((s) => s.title === 'Build')?.estimate).toBe(set.steps[1].estimate);
     });
 
+    it('playbook: set_template params + verification, list_templates shows them, create_task templateParams substitutes and appends Verify: subtasks', async () => {
+      const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+        name: 't3',
+        project: 'tpl-playbook',
+      });
+      const set = await call<{ params: unknown[]; verification: string[] }>('set_template', {
+        projectId,
+        agentId,
+        name: 'release',
+        subtasks: ['Tag {{version}}'],
+        taskDescription: 'Ship {{version}} to {{env}}',
+        criteria: ['Changelog mentions {{version}}'],
+        params: [
+          { name: 'version', required: true },
+          { name: 'env', default: 'prod' },
+        ],
+        verification: ['{{version}} is live'],
+      });
+      expect(set.verification).toEqual(['{{version}} is live']);
+      expect(set.params).toHaveLength(2);
+      const listed = await call<{ templates: Array<{ params?: unknown[]; verification?: string[] }> }>(
+        'list_templates',
+        {
+          projectId,
+        },
+      );
+      expect(listed.templates[0]?.params).toHaveLength(2);
+      expect(listed.templates[0]?.verification).toEqual(['{{version}} is live']);
+
+      const task = await call<TaskDetail>('create_task', {
+        projectId,
+        agentId,
+        title: 'Release',
+        template: 'release',
+        templateParams: { version: '1.2.0' },
+      });
+      expect(task.subtasks.map((s) => s.title)).toEqual(['Tag 1.2.0', 'Verify: 1.2.0 is live']);
+      expect(task.description).toBe('Ship 1.2.0 to prod');
+      expect(task.criteria.map((c) => c.text)).toEqual(['Changelog mentions 1.2.0']);
+
+      const bulk = await call<{ tasks: Array<{ subtaskIds: string[] }> }>('create_tasks', {
+        projectId,
+        agentId,
+        tasks: [{ title: 'R2', template: 'release', templateParams: { version: '2.0.0', env: 'stage' } }],
+      });
+      expect(bulk.tasks[0]?.subtaskIds).toHaveLength(2);
+
+      const failed = await callRaw('create_task', { projectId, agentId, title: 'Bad', template: 'release' });
+      expect(failed.isError).toBe(true);
+      expect(JSON.stringify(failed)).toContain('missing required parameter(s): version');
+
+      const noTpl = await callRaw('create_task', { projectId, agentId, title: 'Bad2', templateParams: { a: 'b' } });
+      expect(noTpl.isError).toBe(true);
+
+      const cleared = await call<{ params: unknown[]; verification: string[] }>('set_template', {
+        projectId,
+        agentId,
+        name: 'release',
+        subtasks: ['Tag'],
+        params: [],
+        verification: [],
+      });
+      expect(cleared).toMatchObject({ params: [], verification: [] });
+    });
+
     it('set_template upserts, list_templates shows steps, create_task expands, delete_template removes', async () => {
       const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
         name: 't1',
@@ -1722,6 +1791,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         criteria: [],
         priority: null,
         estimate: null,
+        params: [],
+        verification: [],
         created: true,
       });
       expect(
@@ -1744,6 +1815,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         criteria: [],
         priority: null,
         estimate: null,
+        params: [],
+        verification: [],
         created: false,
       });
       await call('set_template', { projectId, agentId, name: 'bugfix', subtasks: ['Add a failing test'] });
@@ -2629,6 +2702,8 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         criteria: [],
         priority: null,
         estimate: null,
+        params: [],
+        verification: [],
         created: true,
       });
       const t = await call<WithLabels>('create_task', {

@@ -10,6 +10,8 @@ const template: TaskTemplate = {
   name: 'feature',
   description: 'New feature steps',
   subtasks: ['Run tests', 'Update docs'],
+  params: [],
+  verification: [],
   steps: [
     { title: 'Run tests', estimate: 'M', model: 'sonnet' },
     { title: 'Update docs', estimate: null, model: null },
@@ -88,5 +90,20 @@ describe('TemplateForm', () => {
     expect(html).toContain('At most 50 criteria.');
     const submit = /<button[^>]*type="submit"[^>]*>Save<\/button>/.exec(html)?.[0];
     expect(submit).toContain('disabled=""');
+  });
+});
+
+describe('TemplateForm params and verification', () => {
+  it('shows the parameter and verification editors prefilled from the template', () => {
+    const html = renderStatic(
+      <TemplateForm
+        projectId="p1"
+        template={{ ...template, params: [{ name: 'version', required: true }], verification: ['Tests green'] }}
+        onDone={() => {}}
+      />,
+    );
+    expect(html).toContain('{{name}}');
+    expect(html).toContain('value="version"');
+    expect(html).toContain('value="Tests green"');
   });
 });

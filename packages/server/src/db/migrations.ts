@@ -1865,4 +1865,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS task_path_reservations_task_pattern_uq ON task
 CREATE INDEX IF NOT EXISTS idx_task_path_reservations_project ON task_path_reservations(project_id);
 `,
   },
+  {
+    // Playbooks: template parameters (JSON TemplateParam[]) and a verification checklist (JSON string[], appended as
+    // "Verify: ..." subtasks on create). Defaults '[]', no backfill. Additive (expand-safe): an old server ignores both.
+    id: '0082_template_params_verification',
+    sql: `
+ALTER TABLE task_templates ADD COLUMN params TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE task_templates ADD COLUMN verification TEXT NOT NULL DEFAULT '[]';
+`,
+  },
 ];
