@@ -2738,6 +2738,12 @@ describe('stop-reminder', () => {
     routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 10, latest: inboxMsg('d2') }];
     const small = await runHook('stop-reminder.mjs', { session_id: 'm4', stop_hook_active: false });
     expect(small.json.reason).toContain('Call read_messages and act on them, then stop.');
+    // No current task: never the digest spawn, however many direct messages wait (AWM-559).
+    writeState('m4b', { agentId: 'a1' });
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 13, latest: inboxMsg('d5') }];
+    const taskless = await runHook('stop-reminder.mjs', { session_id: 'm4b', stop_hook_active: false });
+    expect(taskless.json.reason).toContain('Call read_messages and act on them, then stop.');
+    expect(taskless.json.reason).not.toContain('inbox-digest');
   });
 
   it('honours inboxDigestMin from .claude/awm.json (0 = never suggest the digest)', async () => {
@@ -2745,7 +2751,8 @@ describe('stop-reminder', () => {
     try {
       mkdirSync(join(repo, '.claude'));
       writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ inboxDigestMin: 3 }));
-      writeState('m5', { agentId: 'a1' });
+      writeState('m5', { agentId: 'a1', taskId: 't9' });
+      routes['GET /api/tasks/t9'] = () => [200, task({ id: 't9', activity: [{ createdAt: minutesAgo(1) }] })];
       routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 4, latest: inboxMsg('d3') }];
       const on = await runHook('stop-reminder.mjs', { session_id: 'm5', stop_hook_active: false, cwd: repo });
       expect(on.json.reason).toContain('spawn the awm:inbox-digest subagent');
