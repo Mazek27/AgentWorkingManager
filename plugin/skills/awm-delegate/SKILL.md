@@ -17,7 +17,7 @@ Arguments: `[--role planner|implementer|reviewer|other] [--subtask] [--orchestra
 | `implementer` | code of a well-defined task (the default) | `awm:implementer` | `sonnet` (default); `opus` for risky or cross-cutting changes |
 | `reviewer` | reviewing a diff or design | `general-purpose` | `sonnet` (`/awm:awm-review` is the specialised flow) |
 | `other` | docs, data fixes, investigations | `general-purpose` | `sonnet`, `haiku` for mechanical work |
-| task orchestrator (role `implementer`) | a whole planned task, one subagent per subtask | `awm:orchestrator` | `opus` (default); `sonnet` for routine plans |
+| task orchestrator (role `implementer`) | a whole planned task, one subagent per subtask | `awm:orchestrator` | `sonnet` (default); `opus` for risky plans |
 
 **Model from the subtask:** a subtask with a `model` (the header shows `(model sonnet)`) launches on exactly that `model`; null: use the table and set it with `update_subtask` `model`.
 

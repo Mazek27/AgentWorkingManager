@@ -1,6 +1,7 @@
 ---
 name: awm-update
-description: This skill should be used when the AWM Stop hook says "AWM: versions changed" after a task was finished, when register_agent returns a protocolNotice, when the AWM session-start context shows a protocol mismatch line, or when the user says "awm update", "update the awm plugin", "AWM versions changed", "check AWM versions" or "refresh the AWM instructions". Compares the running and installed AWM plugin versions with the AWM server, tells the user what changed and what to do, and refreshes how this session and the project use AWM.
+description: >-
+  This skill should be used when the AWM Stop hook says "AWM: versions changed" after a task was finished, when register_agent returns a protocolNotice, when the AWM session-start context shows a protocol mismatch line, or when the user says "awm update", "update the awm plugin", "AWM versions changed", "check AWM versions" or "refresh the AWM instructions". Compares the running and installed AWM plugin versions with the AWM server, tells the user what changed and what to do, and refreshes how this session and the project use AWM.
 ---
 
 # AWM update: plugin or server versions changed
