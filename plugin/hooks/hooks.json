@@ -1,5 +1,5 @@
 {
-  "description": "AWM task board: agent self-registration + session context, pause / stop gate, per-prompt agent/task line, first-edit no-task reminder, state capture, TodoWrite -> subtasks sync, git commit reminder + commit auto-link, a subtask + agentId per subagent, stale-task / handoff reminder, interruption note (usage limit / login), test results as DoD evidence, pre-compaction snapshot",
+  "description": "AWM task board: agent self-registration + session context, pause / stop gate, per-prompt agent/task line, first-edit no-task reminder, state capture, TodoWrite -> subtasks sync, git commit reminder + commit auto-link, a subtask + agentId per subagent, stale-task / handoff reminder, interruption note (usage limit / login), test results as DoD evidence, pre-compaction snapshot, advisory warning when an edit hits a path reserved by another task",
   "modules": ["./monitor/register.tsx"],
   "hooks": {
     "SessionStart": [
@@ -79,6 +79,16 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/capture-state.mjs\"",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/path-guard.mjs\"",
+            "timeout": 5
           }
         ]
       },

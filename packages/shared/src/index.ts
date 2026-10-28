@@ -4,6 +4,7 @@ import { NotificationReasonSchema, NotifyKindSchema } from './notify.js';
 
 export * from './cron.js';
 export * from './notify.js';
+export * from './pathPatterns.js';
 export * from './repoUrl.js';
 
 // ---------------------------------------------------------------------------
@@ -16,7 +17,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 48 as const;
+export const AWM_PROTOCOL_VERSION = 49 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -2299,6 +2300,14 @@ export const ACTIVITY_TYPES = [
    * `taskId` = its own task) when files newly overlap with another open task; once per (task pair, file).
    */
   'task.overlap_warned',
+  /**
+   * Advisory path reservations (reserve_paths / release_paths). `task.paths_reserved` {patterns};
+   * `task.paths_released` {patterns, reason?}; `task.path_conflict` {pattern, otherTaskId, otherTaskKey, otherPattern}
+   * (a warning on both tasks, never an error).
+   */
+  'task.paths_reserved',
+  'task.paths_released',
+  'task.path_conflict',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -6751,6 +6760,57 @@ export const ReleaseReservationInputSchema = z.object({ reservationId: Id });
 export type ReleaseReservationInput = z.infer<typeof ReleaseReservationInputSchema>;
 export const ReleaseReservationResultSchema = z.object({ reservation: NumberReservationSchema });
 export type ReleaseReservationResult = z.infer<typeof ReleaseReservationResultSchema>;
+
+// ---------------------------------------------------------------------------
+// Advisory path reservations (reserve_paths / release_paths)
+// ---------------------------------------------------------------------------
+
+/** Max patterns per reserve_paths / release_paths call and max length of one pattern. */
+export const RESERVE_PATHS_MAX = 50;
+export const PATH_PATTERN_MAX = 500;
+
+/** A repo-relative path or glob (`*`, `**`, `?`; see pathPatterns.ts), trimmed. */
+export const PathPatternSchema = z.string().trim().min(1).max(PATH_PATTERN_MAX);
+
+/** A path or glob a task's agent intends to touch; cleared when the task is done or released. */
+export const PathReservationSchema = z.object({
+  id: Id,
+  taskId: Id,
+  taskKey: z.string().nullable().optional(),
+  projectId: Id,
+  agentId: Id.nullable(),
+  pattern: z.string(),
+  createdAt: Timestamp,
+});
+export type PathReservation = z.infer<typeof PathReservationSchema>;
+
+export const ReservePathsInputSchema = z.object({
+  paths: z.array(PathPatternSchema).min(1).max(RESERVE_PATHS_MAX),
+});
+export type ReservePathsInput = z.infer<typeof ReservePathsInputSchema>;
+
+/** `paths` omitted = release every reservation of the task. */
+export const ReleasePathsInputSchema = z.object({
+  paths: z.array(PathPatternSchema).max(RESERVE_PATHS_MAX).optional(),
+});
+export type ReleasePathsInput = z.infer<typeof ReleasePathsInputSchema>;
+
+/** A reserved pattern overlaps another open task's reservation: a warning only, never an error. */
+export const PathConflictWarningSchema = z.object({
+  pattern: z.string(),
+  otherTaskId: Id,
+  otherTaskKey: z.string().nullable(),
+  otherPattern: z.string(),
+  message: z.string(),
+});
+export type PathConflictWarning = z.infer<typeof PathConflictWarningSchema>;
+
+export const ReservePathsResultSchema = z.object({
+  /** Every reservation the task holds after the call. */
+  reservations: z.array(PathReservationSchema),
+  warnings: z.array(PathConflictWarningSchema),
+});
+export type ReservePathsResult = z.infer<typeof ReservePathsResultSchema>;
 
 const COUNTER_SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
 const COUNTER_INT_RE = /^\d+$/;

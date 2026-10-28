@@ -59,11 +59,13 @@ import {
   ReadMessagesInput,
   RegisterAgentInput,
   ReleaseLeaseInputSchema,
+  ReleasePathsInputSchema,
   ReleaseReservationInputSchema,
   ReleaseTaskInput,
   RenewLeaseInputSchema,
   ReportCheckInputSchema,
   ReserveNumberInputSchema,
+  ReservePathsInputSchema,
   RestoreTaskInput,
   ReviewFindingKindSchema,
   type Schedule,
@@ -580,6 +582,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     comments,
     leases,
     counters,
+    pathReservations,
   } = services;
   /** `trim` with the project's live fields: `fields` by name in task results (CONTRACT "Custom fields"). */
   const trimTask = (detail: TaskDetail): TaskDetail => trim(detail, fields.liveOf(detail.projectId));
@@ -1704,6 +1707,39 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ agentId, ...rest }) => run(() => ({ ...counters.reserve({ agentId }, ReserveNumberInputSchema.parse(rest)) })),
+  );
+
+  register(
+    'reserve_paths',
+    {
+      title: 'Reserve paths',
+      description:
+        'Announces repo paths or globs a task will touch. Overlap with another open task only warns. Cleared when the task is done or released.',
+      inputSchema: {
+        taskId: Id,
+        paths: z.array(z.string()).describe('Repo-relative paths or globs, 1-50.'),
+        agentId: Id,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => ({
+        ...pathReservations.reserve(taskId, ReservePathsInputSchema.parse(rest), actorOf(agentId)),
+      })),
+  );
+
+  register(
+    'release_paths',
+    {
+      title: 'Release paths',
+      description: 'Drops path reservations of a task (all when paths is omitted).',
+      inputSchema: {
+        taskId: Id,
+        paths: z.array(z.string()).optional(),
+        agentId: Id,
+      },
+    },
+    ({ taskId, agentId, ...rest }) =>
+      run(() => ({ ...pathReservations.release(taskId, ReleasePathsInputSchema.parse(rest), actorOf(agentId)) })),
   );
 
   register(

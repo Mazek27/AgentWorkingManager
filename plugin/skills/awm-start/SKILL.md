@@ -13,7 +13,7 @@ Connect this session to the AWM board, show what is open and start the task the 
    - `name`: the per-session name from the session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`); parallel sessions must not share a name
    - `project`: the main checkout's folder name (also inside a git worktree), or the project named by the session-start context or `.claude/awm.json`
    - `rootPath`: the main checkout's absolute path; `repoUrl`: `git remote get-url origin` (omit when none)
-   - `protocolVersion`: `48`
+   - `protocolVersion`: `49`
 
    Keep `agentId` and `projectId`. Show `protocolNotice` in one line. Follow `projectNotes` (`get_project_notes` if `truncated`) and `decisions` (`list_decisions` if `truncated`); call `recall` on topics you lack context on. Keep `definitionOfDone` and `reviewRequired` for the handoff.
 
@@ -25,7 +25,7 @@ Connect this session to the AWM board, show what is open and start the task the 
 3. **Ask** the user to pick a task or describe new work; suggest the highest-priority ready one. Do not start before the answer.
 
 4. **Start the chosen work.**
-   - **Existing task:** `claim_task` (takes over an orphaned one). For an orphaned task read its notes with `get_task` first; read the `summary` and `dependencyHandoffs` of the result. Held by a live agent: say who and offer another. `wipWarning`: finish or release one first. On success set the first non-done subtask (prefer an `in_progress` one) `in_progress`, summarise the plan in two or three lines and begin; no subtasks: `add_subtasks` first.
+   - **Existing task:** `claim_task` (takes over an orphaned one). For an orphaned task read its notes with `get_task` first; read the `summary` and `dependencyHandoffs` of the result. Held by a live agent: say who and offer another. `wipWarning`: finish or release one first. On success set the first non-done subtask (prefer an `in_progress` one) `in_progress`, summarise the plan in two or three lines and begin; no subtasks: `add_subtasks` first. Then `reserve_paths` the files/globs you expect to touch (a warning is advisory: coordinate via `post_message` / `add_note`), and heed the "Reserved paths of other open tasks" line of the session-start context.
    - **New work:** hand off to `/awm:awm-plan` with the description.
    - **Waiting task** (`isReady: false`): do not start it. `get_task`, show `blockedByTasks` (title, status, `#id`) and ask whether to pick another or work on a blocker.
    - **Task with questions:** after claiming, read `questions` from `get_task`; act on answered ones, show open ones to the user (`cancel_question` once they answer directly).
