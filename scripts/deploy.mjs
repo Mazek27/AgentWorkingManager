@@ -44,8 +44,12 @@ const warnFreeGb = Number(process.env.AWM_DEPLOY_WARN_FREE_GB || 10);
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const opts = parseArgs(process.argv.slice(2));
-const port = process.env.AWM_PORT || '4000';
-const llmPort = process.env.AWM_LLM_PORT || '';
+const envFile = resolveEnvFile(repoRoot);
+const envFileVars = readEnvFile(envFile.path);
+// the shell wins; otherwise the value compose reads from the same env file (so `.env` alone is enough)
+const setting = (name) => (process.env[name] !== undefined ? process.env[name] : envFileVars[name]);
+const port = setting('AWM_PORT') || '4000';
+const llmPort = setting('AWM_LLM_PORT') || '';
 // --llm only: the `gpu` profile enables the llm service; the override files are added only when asked for (--cpu, a host
 // port); the first -f must then be docker-compose.yml itself, as the default file lookup is off once -f is given
 const llmOverrides = [
@@ -57,7 +61,6 @@ const llmComposeArgs = [
   'gpu',
   ...(llmOverrides.length ? ['-f', 'docker-compose.yml', ...llmOverrides] : []),
 ];
-const envFile = resolveEnvFile(repoRoot);
 const composeBase = [
   'compose',
   ...(envFile.pass ? ['--env-file', envFile.path] : []),
@@ -134,6 +137,28 @@ function resolveEnvFile(root) {
   if (main && existsSync(join(main, '.env')))
     return { path: join(main, '.env'), pass: true, source: 'main checkout of this linked worktree, via --env-file' };
   return { path: null, pass: false, source: main ? 'none in this worktree nor in the main checkout' : 'none' };
+}
+
+/** KEY=value lines of a compose env file (comments, `export `, quotes handled); {} when absent or unreadable. */
+function readEnvFile(path) {
+  const vars = {};
+  if (!path) return vars;
+  let text;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch {
+    return vars;
+  }
+  for (const raw of text.split(/\r?\n/)) {
+    const m = raw.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (!m) continue;
+    let v = m[2];
+    const q = v[0];
+    if ((q === '"' || q === "'") && v.indexOf(q, 1) > 0) v = v.slice(1, v.indexOf(q, 1));
+    else v = v.replace(/\s+#.*$/, '');
+    vars[m[1]] = v;
+  }
+  return vars;
 }
 
 function logEnvFile() {
@@ -475,7 +500,7 @@ function lastLlmLine() {
 }
 
 async function waitModel(model) {
-  const timeoutS = Number(process.env.AWM_LLM_PULL_TIMEOUT_S) || 1800;
+  const timeoutS = Number(setting('AWM_LLM_PULL_TIMEOUT_S')) || 1800;
   if (opts.dryRun) return log(`(dry-run) wait until model ${model} is present in ${LLM_SERVICE} (max ${timeoutS} s)`);
   log(`waiting for model ${model} (pulled by the container in the background, max ${timeoutS} s)`);
   const t0 = Date.now();
@@ -501,7 +526,7 @@ async function waitModel(model) {
 }
 
 async function deployLlm() {
-  const model = (process.env.AWM_EMBED_MODEL ?? 'bge-m3').trim();
+  const model = (setting('AWM_EMBED_MODEL') ?? 'bge-m3').trim();
   const skipModel = model === '' || model.toLowerCase() === 'none';
   log(
     `llm: project ${opts.project || '(from docker-compose.yml)'}, ${opts.cpu ? 'CPU' : 'GPU'}, model ${skipModel ? '(none)' : model}${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}${opts.dryRun ? ', DRY RUN' : ''}`,
