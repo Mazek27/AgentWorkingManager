@@ -2258,6 +2258,13 @@ export const ACTIVITY_TYPES = [
   /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
   'task.review_recorded',
   'pr.linked',
+  /**
+   * Orphan auto-resume (server job `orphan-resume`, no agent, no user): `task.auto_resumed {attempt, maxAttempts,
+   * labelId, labelAdded, staleAgentId}` = the orphaned task was handed to the project's workers (marker label);
+   * `task.auto_resume_gave_up {attempts, maxAttempts, removedLabelIds}` = out of attempts, the task stays orphaned.
+   */
+  'task.auto_resumed',
+  'task.auto_resume_gave_up',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;

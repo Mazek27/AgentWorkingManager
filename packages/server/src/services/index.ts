@@ -7,6 +7,7 @@ import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { type AgentAuthConfig, createAgentAuthService } from './agent-auth.js';
 import { type AgentsConfig, createAgentsService } from './agents.js';
+import { createAutoResumeService } from './auto-resume.js';
 import { createBranchCheckService } from './branch-check.js';
 import { createChangelogService } from './changelog.js';
 import { createCommentsService } from './comments.js';
@@ -71,6 +72,7 @@ export type {
   RegisterResult,
   SweepResult,
 } from './agents.js';
+export type { AutoResumeRunResult, AutoResumeService } from './auto-resume.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { CommentsService } from './comments.js';
 export type { CommitMetaConfig, CommitMetaPollResult, CommitMetaService } from './commit-meta.js';
@@ -230,6 +232,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     counters,
   });
   const gates = createGatesService(ctx, { activity, agents, noteEntries });
+  const autoResume = createAutoResumeService(ctx, { activity, noteEntries, tasks });
   // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
   const sprints = createSprintsService(
     ctx,
@@ -331,6 +334,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     noteEntries,
     comments,
     gates,
+    autoResume,
     documents,
     metrics,
     timeline,
