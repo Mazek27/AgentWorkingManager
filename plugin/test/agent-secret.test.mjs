@@ -303,6 +303,40 @@ describe('subagent credentials survive a resumed background subagent (AWM-534)',
     expect(again.hookSpecificOutput.additionalContext).toContain('agentId aSub.sec-sub');
   });
 
+  it('a re-fired SubagentStart of a step subagent reopens its earlier step instead of creating a second (AWM-538)', async () => {
+    saveState('sStep', { ...main, agentName: 'claude-code-sstep', taskId: 't1' });
+    let created = 0;
+    routes['POST /api/tasks/t1/subtasks'] = () => {
+      created++;
+      return [201, [{ id: `st${created}` }]];
+    };
+    routes['POST /api/agents/register'] = () => [
+      200,
+      { agentId: 'aStep', projectId: 'p1', projectName: 'proj', credential: 'issued', agentSecret: 'sec-step' },
+    ];
+    const start = {
+      session_id: 'sStep',
+      hook_event_name: 'SubagentStart',
+      agent_id: 'agent-step1',
+      agent_type: 'Explore',
+    };
+    const first = await runHook('subagent-lifecycle.mjs', start);
+    expect(first.hookSpecificOutput.additionalContext).toContain('subtask #st1');
+    await runHook('subagent-lifecycle.mjs', {
+      session_id: 'sStep',
+      hook_event_name: 'SubagentStop',
+      agent_id: 'agent-step1',
+      agent_type: 'Explore',
+      last_assistant_message: 'done',
+    });
+    requests = [];
+    const again = await runHook('subagent-lifecycle.mjs', start);
+    expect(created).toBe(1);
+    expect(requests.some((r) => r.url === '/api/tasks/t1/subtasks')).toBe(false);
+    expect(requests.some((r) => r.method === 'PATCH' && r.url === '/api/subtasks/st1')).toBe(true);
+    expect(again.hookSpecificOutput.additionalContext).toContain('subtask #st1');
+  });
+
   it('the next prompt names the new credential when a hook re-registration replaced the stored secret', async () => {
     saveState('sRot', { agentId: 'aRot', agentSecret: 'old', projectId: 'p1', projectName: 'proj' });
     routes['POST /api/agents/aRot/heartbeat'] = () => [404, { error: 'Agent not found: aRot' }];
