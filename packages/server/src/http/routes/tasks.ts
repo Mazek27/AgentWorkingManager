@@ -16,7 +16,10 @@ import {
   ListNoteVersionsQuery,
   MoveTaskInput,
   RecordGateCheckInput,
+  ReleasePathsInputSchema,
   ReleaseTaskBody,
+  ReportCheckInputSchema,
+  ReservePathsInputSchema,
   ReturnTaskInput,
   ReviewRecordInput,
   SyncSubtasksInput,
@@ -107,6 +110,20 @@ export function taskRoutes(s: Services) {
     return c.json(s.tasks.mustGet(id));
   });
 
+  /** Advisory path reservations (CONTRACT "Path reservations"): overlaps are warnings in the result, never errors. */
+  app.get('/:id/paths', (c) => c.json(s.pathReservations.listForTask(taskId(c))));
+
+  app.post('/:id/paths', async (c) => {
+    const input = await parseBody(c, ReservePathsInputSchema);
+    return c.json(s.pathReservations.reserve(taskId(c), input, actorFrom(c, s)));
+  });
+
+  app.delete('/:id/paths', async (c) => {
+    // The body is optional (`{paths?}`); without a content type every reservation of the task goes.
+    const input = c.req.header('content-type') ? await parseBody(c, ReleasePathsInputSchema) : {};
+    return c.json(s.pathReservations.release(taskId(c), input, actorFrom(c, s)));
+  });
+
   /**
    * Sends a task in review back to `in_progress` with a comment (CONTRACT "Review gate"); the human only: 409 with a
    * valid `x-awm-agent-id`, for a task not in review.
@@ -188,6 +205,18 @@ export function taskRoutes(s: Services) {
     const input = await parseBody(c, ReviewRecordInput);
     return c.json(s.gates.recordReview(c.req.param('id'), input, actorFrom(c, s)));
   });
+
+  /**
+   * Records a test / lint / typecheck run (AWM-582): 201 `{check: TaskCheck, flaky: FlakyTest[]}`; `x-awm-agent-id`
+   * credits the agent. 404 unknown / deleted task or a `subtaskId` that is not a live subtask of it, 400 invalid body.
+   */
+  app.post('/:id/checks', async (c) => {
+    const input = await parseBody(c, ReportCheckInputSchema);
+    return c.json(s.checks.report(taskId(c), input, actorFrom(c, s)), 201);
+  });
+
+  /** The task's reported checks, newest first; 404 unknown / deleted task. */
+  app.get('/:id/checks', (c) => c.json(s.checks.list(taskId(c))));
 
   /** Previous versions of the task's notes (or of one subtask's with `?subtaskId=`), newest first. */
   app.get('/:id/note-versions', (c) => {

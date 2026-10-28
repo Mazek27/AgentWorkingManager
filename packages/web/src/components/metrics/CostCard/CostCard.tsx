@@ -61,6 +61,16 @@ export function CostCard({ effort, projectId }: { effort: Effort; projectId: str
                       </Tip>
                     }
                   >
+                    {t.budgetUsd != null && (
+                      <Tip content={`Budget ${formatUsd(t.budgetUsd)}`}>
+                        <span
+                          className={`${NUM} ${t.costUsd >= t.budgetUsd ? 'text-red-text' : t.costUsd >= t.budgetUsd * 0.8 ? 'text-amber-text' : ''}`}
+                          data-testid="cost-budget"
+                        >
+                          of {formatUsd(t.budgetUsd)} ({Math.floor((t.costUsd * 100) / t.budgetUsd)}%)
+                        </span>
+                      </Tip>
+                    )}
                     <span className={NUM}>{formatUsd(t.costUsd)}</span>
                   </MetricsRow>
                 ))}
