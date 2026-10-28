@@ -1,5 +1,6 @@
 import type { TaskDetail } from '@/api/queries/taskDetail';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { AutoResumeBadge } from '@/components/task/AutoResumeBadge';
 import { Button } from '@/components/ui/Button';
 
 /** Red banner of a task whose assigned agent stopped responding: Unassign frees it for another agent. */
@@ -23,7 +24,7 @@ export function OrphanedTaskBanner({
     >
       <span>
         Orphaned: {agent.name} stopped responding <RelativeTime iso={agent.staleAt ?? agent.lastSeenAt} now={now} />.
-        Another agent can take it over.
+        Another agent can take it over. <AutoResumeBadge taskId={task.id} />
       </span>
       <Button disabled={pending} onClick={onUnassign}>
         Unassign
