@@ -13,6 +13,7 @@ const project = (agentCleanup: Project['agentCleanup']): Project => ({
   githubRepo: null,
   description: null,
   agentCleanup,
+  autoResume: { enabled: false, delayMin: 30, maxAttempts: 2 },
   wipLimit: 0,
   definitionOfDone: [],
   reviewRequired: false,

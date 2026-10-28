@@ -20,6 +20,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { QuestionHistory } from '@/components/questions/QuestionHistory';
 import { ActivityCard } from '@/components/task/ActivityCard';
+import { ChecksSection } from '@/components/task/ChecksSection';
 import { ChildTasksSection } from '@/components/task/ChildTasksSection';
 import { CommentsSection } from '@/components/task/CommentsSection';
 import { CommitsPrsSection } from '@/components/task/CommitsPrsSection';
@@ -165,6 +166,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               latestCommitSha={task.commits?.at(-1)}
               openReviewCount={openReviewSubtaskCount(task.subtasks)}
             />
+            <ChecksSection task={task} />
             <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
             {!readOnly && (
               <FooterActions
@@ -195,6 +197,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               onPriorityChange={(priority) => patch({ priority })}
               onEstimateChange={(estimate) => patch({ estimate })}
               onDueDateChange={(dueDate) => patch({ dueDate })}
+              onBudgetChange={(budgetUsd) => patch({ budgetUsd })}
               onUnassign={() => patch({ assignedAgentId: null })}
               onAddDependency={(id) => patch({ blockedBy: [...task.blockedBy, id] })}
               onRemoveDependency={(id) => patch({ blockedBy: task.blockedBy.filter((x) => x !== id) })}

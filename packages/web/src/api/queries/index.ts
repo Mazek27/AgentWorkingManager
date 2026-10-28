@@ -2,6 +2,7 @@ export * from './access';
 export * from './activity';
 export * from './agents';
 export * from './changelog';
+export * from './checks';
 export * from './comments';
 export * from './counters';
 export * from './criteria';

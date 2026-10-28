@@ -41,6 +41,8 @@ export function pickCandidates(tasks: TaskWithCounts[], mine: ReadonlySet<string
 
 export interface ClaimOutcome {
   task: ClaimTaskResult;
+  /** The claimed task was held by a stale agent (candidate reason 'orphaned'): the session starts with recovery. */
+  recover: boolean;
   /** Candidates that were skipped because the claim conflicted (409) or the task vanished (404). */
   skipped: Array<{ taskId: string; reason: string }>;
 }
@@ -60,7 +62,7 @@ export async function claimNext(
   for (const c of candidates) {
     try {
       const task = await api.claim(agentId, c.id);
-      return { task, skipped };
+      return { task, skipped, recover: candidateReason(c, agentId) === 'orphaned' };
     } catch (err) {
       const status = httpStatus(err);
       if (status !== 409 && status !== 404) throw err;
