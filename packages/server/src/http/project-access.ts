@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
 import type { AccessKind, Services } from '../services/index.js';
+import { headerAgentId } from './actor.js';
 
 /**
  * Id-addressed `/api` prefixes and the resource kind their first segment names (CONTRACT "Project access"). Every
@@ -90,7 +91,30 @@ export function scopeOf(path: string): { kind: AccessKind; id: string } | null {
 export function projectAccessGuard(s: Services): MiddlewareHandler {
   return async (c, next) => {
     const scope = scopeOf(c.req.path);
-    if (scope) s.access.assertResource(scope.kind, scope.id);
+    if (scope) {
+      s.access.assertResource(scope.kind, scope.id);
+      assertAgentWriteInProject(s, c.req.method, c.req.header('x-awm-agent-id') ? headerAgentId(c) : undefined, scope);
+    }
     await next();
   };
+}
+
+/** Resource kinds whose writes by an agent are scoped to the agent's project (same set as the MCP task-scoped ids). */
+const AGENT_SCOPED_KINDS = new Set<AccessKind>(['task', 'subtask', 'criterion', 'question', 'document', 'comment']);
+
+/**
+ * CONTRACT "Project scoping of agent writes": a write (not GET / HEAD / OPTIONS) naming a task-scoped resource of
+ * another project with the `x-awm-agent-id` of a known agent is refused with the same ConflictError (409) as MCP.
+ * Unknown agents and unknown ids pass through.
+ */
+function assertAgentWriteInProject(
+  s: Services,
+  method: string,
+  agentId: string | undefined,
+  scope: { kind: AccessKind; id: string },
+): void {
+  if (!agentId || method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
+  if (!AGENT_SCOPED_KINDS.has(scope.kind) || !s.agents.get(agentId)) return;
+  const projectId = s.access.projectOf(scope.kind, scope.id);
+  if (projectId !== null) s.agents.assertInProject(agentId, projectId);
 }
