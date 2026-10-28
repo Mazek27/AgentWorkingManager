@@ -205,7 +205,7 @@ by other branches that merged first).
   questions); `awm-delegate.mjs brief` appends the same block (`--bare` omits it). `--max` above 20 is refused, a todo
   ticket with an in-progress subtask counts as held (one owner per task), and the opus guard (`applyOpusGuard`, limit 5)
   holds nested launches beyond 5 live opus agents until the user confirms (`--confirm-opus`; JSON `opusWarning`,
-  `heldForOpus`). No protocol bump (orchestrate / delegate skills are not fingerprinted). Plugin 0.87.0.
+  `heldForOpus`). No protocol bump (orchestrate / delegate skills are not fingerprinted). Wave-state resume relaunches with the recorded or computed kind. Plugin 0.89.0.
 
 ## Cleanup after merge (dP1fCmWpMjUQ)
 

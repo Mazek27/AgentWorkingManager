@@ -20,6 +20,6 @@ describe('skill size budgets', () => {
 
   it('awm-start and awm-plan name the protocol version they register with', () => {
     for (const name of ['awm-start', 'awm-plan'])
-      expect(readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8'), name).toMatch(/protocolVersion\W+(= )?`?45\b/);
+      expect(readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8'), name).toMatch(/protocolVersion\W+(= )?`?46\b/);
   });
 });

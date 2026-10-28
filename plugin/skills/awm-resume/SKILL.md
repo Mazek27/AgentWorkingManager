@@ -13,6 +13,8 @@ The digest is capped: at most 15 files to open (up to 50 more only listed), the 
 
 ## Steps
 
+0. **Recovery first.** `node "<dir>/awm-resume.mjs" --recover` lists orphaned tasks and worktrees with uncommitted work: commit that work (WIP) and `claim_task` or `release_task` (with a note) before the rest. The digest prints it first too.
+
 1. **Task.** The `taskId` argument, else the current task (`Current task #T` in the "AWM: you are agent ..." line or `You were working on task #T` in the session-start context). Neither: use `--latest` in step 3 (newest task of this project in the AWM session state) and confirm it with the user before claiming.
 
 2. **Claim:** `claim_task` (with `--latest`: after step 3 and the confirmation). Yours or taken over from an orphaned agent: continue (heed `wipWarning`). Held by another live agent: say who and offer a read-only digest (step 3) or another task; do not edit code for it. Waiting on dependencies: show `blockedByTasks` (title, status, `#id`) and stop.

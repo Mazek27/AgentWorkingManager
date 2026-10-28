@@ -1,7 +1,7 @@
 // The wave planner and prompt / brief builders (pure), plugin/scripts/awm-orchestrate.mjs as a child process against
 // a fake AWM server, and the awm-orchestrate skill text.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -13,17 +13,23 @@ import {
   applyOpusGuard,
   briefSkeleton,
   buildPrompt,
+  classifyResume,
   DEFAULT_BATCH,
   DEFAULT_LOCK,
   DEFAULT_MAX,
   findMilestone,
   groupOf,
   HARNESS_SUBAGENT_CAP,
+  mergeState,
   OPUS_WARN_LIMIT,
+  parseState,
   parseTaskIds,
   planWave,
   positiveInt,
+  questionAge,
+  renderResume,
   renderStatus,
+  scopeQuestions,
 } from '../scripts/lib/orchestrate.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -100,6 +106,45 @@ describe('groupOf / planWave', () => {
     expect(text).toContain('1 open question(s)');
     expect(text).toContain('next launch: none');
     expect(renderStatus(planWave([t('d', { status: 'done' })]), 's')).toContain('run the consolidation step');
+  });
+
+  it('lists the open questions of running (nested) and other unfinished tickets with their age, oldest first', () => {
+    const now = Date.parse('2026-10-28T13:30:00.000Z');
+    const tasks = [
+      t('run', { status: 'in_progress', assignedAgentId: 'a', openQuestions: 1 }),
+      t('q', { openQuestions: 1 }),
+      t('d', { status: 'done' }),
+    ];
+    const plan = planWave(tasks);
+    const q = (id, taskId, createdAt, extra = {}) => ({
+      id,
+      taskId,
+      status: 'open',
+      question: `Question ${id}?`,
+      options: null,
+      askedByName: null,
+      createdAt,
+      ...extra,
+    });
+    const questions = scopeQuestions(plan, [
+      q('q2', 'q', '2026-10-28T11:00:00.000Z', { options: ['yes', 'no'], askedByName: 'sub-1' }),
+      q('q1', 'run', '2026-10-28T13:14:46.000Z'),
+      q('qd', 'd', '2026-10-28T10:00:00.000Z'),
+      q('qx', 'outside', '2026-10-28T10:00:00.000Z'),
+    ]);
+    expect(questions.map((x) => x.id)).toEqual(['q2', 'q1']);
+    const text = renderStatus(plan, 's', { questions, now });
+    expect(text).toContain('## Open questions (show every one to the user now)');
+    expect(text).toContain('`run` "Task run": question `q1` open 15 min');
+    expect(text).toContain('`q` "Task q": question `q2` open 2 h 30 min · asked by sub-1');
+    expect(text).toContain('"Question q2?" (options: yes | no)');
+    expect(text.indexOf('`q2`')).toBeLessThan(text.indexOf('`q1`'));
+    expect(text).not.toContain('qd');
+    // The running ticket's line carries its count too.
+    expect(text).toMatch(/`run` "Task run".* · 1 open question\(s\)/);
+    expect(renderStatus(plan, 's', { questions: [] })).not.toContain('## Open questions');
+    expect(renderStatus(plan, 's', { questions: null })).toContain('Could not read the open questions');
+    expect(questionAge('nope')).toBe('?');
   });
 });
 
@@ -296,6 +341,74 @@ function runOrchestrate(args, { url = fakeUrl } = {}) {
   });
 }
 
+describe('wave state (pure)', () => {
+  it('mergeState never drops tickets and merges per field', () => {
+    const a = mergeState(
+      null,
+      { scope: { milestone: 'm' }, project: 'p1', tickets: { t1: { status: 'launched', branch: 'feat/t1' } } },
+      '2026-01-01T00:00:00.000Z',
+    );
+    const b = mergeState(
+      a,
+      { tickets: { t2: { status: 'launched' }, t1: { status: 'done', branch: undefined } } },
+      'T2',
+    );
+    expect(Object.keys(b.tickets)).toEqual(['t1', 't2']);
+    expect(b.tickets.t1).toMatchObject({ status: 'done', branch: 'feat/t1', updatedAt: 'T2' });
+    expect(b.scope).toEqual({ milestone: 'm' });
+    expect(b.version).toBe(1);
+    expect(b.updatedAt).toBe('T2');
+    expect(a.tickets.t1.status).toBe('launched');
+    const l = mergeState(b, { lease: { name: 'merge-deploy', at: 'x' } });
+    expect(l.lease.name).toBe('merge-deploy');
+    expect(mergeState(l, { lease: null }).lease).toBeUndefined();
+    expect(Object.keys(mergeState(l, { tickets: {} }).tickets)).toEqual(['t1', 't2']);
+  });
+
+  it('parseState rejects other versions', () => {
+    expect(() => parseState({ version: 2 })).toThrow(/version/);
+    expect(parseState({ version: 1 }).tickets).toEqual({});
+  });
+
+  it('classifyResume: done, running, orphaned, todo, held, missing', () => {
+    const state = {
+      version: 1,
+      brief: '/s/brief.md',
+      tickets: {
+        d: { status: 'launched', worktree: '/wt/d' },
+        r: { status: 'launched' },
+        o: { status: 'launched', branch: 'feat/o', kind: 'nested', model: 'sonnet' },
+        td: { status: 'launched' },
+        h: { status: 'launched' },
+        gone: { status: 'launched' },
+      },
+    };
+    const tasks = [
+      t('d', { status: 'done' }),
+      t('r', { status: 'in_progress', assignedAgentId: 'x' }),
+      t('o', { status: 'in_progress', assignedAgentId: 'x', orphaned: true }),
+      t('td'),
+      t('h', { assignedAgentId: 'y' }),
+    ];
+    const rows = Object.fromEntries(classifyResume(state, tasks).map((r) => [r.taskId, r]));
+    expect(rows.d).toMatchObject({ action: 'finished', detail: 'finished, remove worktree /wt/d' });
+    expect(rows.r).toMatchObject({ action: 'running', detail: 'running, leave alone' });
+    expect(rows.o.action).toBe('relaunch');
+    expect(rows.o.detail).toContain('claim_task takes it over');
+    expect(rows.o.prompt).toBe(buildPrompt({ task: tasks[2], briefPath: '/s/brief.md', branch: 'feat/o' }));
+    expect(rows.o).toMatchObject({ kind: 'nested', subagentType: 'awm:orchestrator', model: 'sonnet' });
+    expect(rows.td.action).toBe('relaunch');
+    // No recorded kind: the rule decides (a ticket without subtasks is flat).
+    expect(rows.td).toMatchObject({ kind: 'flat', subagentType: 'awm:implementer', model: 'sonnet' });
+    expect(rows.td.prompt).toContain('You are the implementer who owns this whole task');
+    expect(rows.h.action).toBe('check');
+    expect(rows.gone.action).toBe('missing');
+    const text = renderResume({ ...state, scope: { milestone: 'M 1' }, project: 'p1' }, Object.values(rows));
+    expect(text).toContain('--milestone "M 1" --project p1');
+    expect(text).toContain('AWM-Delegate: task=o role=implementer');
+  });
+});
+
 describe('awm-orchestrate.mjs', () => {
   const tasks = [
     t('run1', { status: 'in_progress', assignedAgentId: 'x', assignedAgent: { name: 'orch-1' } }),
@@ -333,6 +446,42 @@ describe('awm-orchestrate.mjs', () => {
     expect(r.stdout).toContain('agent orch-1');
     expect(r.stdout).toContain('waits on `run1`');
     expect(requests.every((q) => q.method === 'GET')).toBe(true);
+    // No ticket counts an open question: the questions are not read.
+    expect(requests.some((q) => q.url.includes('/questions'))).toBe(false);
+  });
+
+  it('status: reads the open questions once when a ticket has some, text and --json', async () => {
+    board();
+    const withQ = tasks.map((x) => (x.id === 'run1' ? { ...x, openQuestions: 1 } : x));
+    routes['GET /api/projects/p1/tasks?includeArchived=true&milestone=m1'] = () => [200, withQ];
+    routes['GET /api/projects/p1/questions?status=open'] = () => [
+      200,
+      [
+        {
+          id: 'qq1',
+          taskId: 'run1',
+          status: 'open',
+          question: 'Which port?',
+          options: ['80', '443'],
+          askedByName: 'impl-1',
+          createdAt: new Date(Date.now() - 16 * 60000).toISOString(),
+        },
+      ],
+    ];
+    const r = await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('question `qq1` open 16 min · asked by impl-1');
+    expect(r.stdout).toContain('"Which port?" (options: 80 | 443)');
+    expect(requests.filter((q) => q.url.includes('/questions'))).toHaveLength(1);
+    const j = await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1', '--json']);
+    expect(JSON.parse(j.stdout).questions).toEqual([
+      expect.objectContaining({ id: 'qq1', taskId: 'run1', question: 'Which port?', age: '16 min' }),
+    ]);
+    // A failing questions request does not fail the status.
+    routes['GET /api/projects/p1/questions?status=open'] = () => [500, { error: 'boom' }];
+    const f = await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1']);
+    expect(f.code, f.stderr).toBe(0);
+    expect(f.stdout).toContain('Could not read the open questions');
   });
 
   it('status --json; --parent and --tasks scopes', async () => {
@@ -471,6 +620,138 @@ describe('awm-orchestrate.mjs', () => {
     }
   });
 
+  it('state: next records launched tickets, set / lease / show / resume round-trip', async () => {
+    board();
+    const brief = join(dir, 'brief.md');
+    const stateFile = join(dir, 'wave-state.json');
+    const n = await runOrchestrate([
+      'next',
+      '--milestone',
+      'm1',
+      '--project',
+      'p1',
+      '--brief',
+      brief,
+      '--branch-prefix',
+      'feat/',
+      '--orchestrator',
+      'orch1',
+    ]);
+    expect(n.code, n.stderr).toBe(0);
+    const s1 = JSON.parse(readFileSync(stateFile, 'utf8'));
+    expect(s1).toMatchObject({
+      version: 1,
+      scope: { milestone: 'm1' },
+      project: 'p1',
+      brief,
+      orchestratorTaskId: 'orch1',
+    });
+    expect(s1.tickets.ready1).toMatchObject({ status: 'launched', branch: 'feat/ready1' });
+    expect(Object.keys(s1.tickets)).toEqual(['ready1', 'ready2']);
+    expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+
+    const none = await runOrchestrate([
+      'next',
+      '--milestone',
+      'm1',
+      '--project',
+      'p1',
+      '--brief',
+      brief,
+      '--no-state',
+      '--max',
+      '1',
+    ]);
+    expect(none.code).toBe(0);
+    rmSync(stateFile);
+    await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', brief, '--no-state']);
+    expect(existsSync(stateFile)).toBe(false);
+
+    await runOrchestrate([
+      'next',
+      '--milestone',
+      'm1',
+      '--project',
+      'p1',
+      '--brief',
+      brief,
+      '--batch',
+      '1',
+      '--branch-prefix',
+      'feat/',
+    ]);
+    const set = await runOrchestrate([
+      'state',
+      'set',
+      '--brief',
+      brief,
+      '--task',
+      'ready2',
+      '--status',
+      'launched',
+      '--agent-name',
+      'o2',
+      '--worktree',
+      '/wt/ready2',
+    ]);
+    expect(set.code, set.stderr).toBe(0);
+    const lease = await runOrchestrate([
+      'state',
+      'lease',
+      '--brief',
+      brief,
+      '--name',
+      'merge-deploy',
+      '--token',
+      'tok',
+      '--task',
+      'ready1',
+    ]);
+    expect(lease.code, lease.stderr).toBe(0);
+    const s2 = JSON.parse(readFileSync(stateFile, 'utf8'));
+    expect(Object.keys(s2.tickets)).toEqual(['ready1', 'ready2']);
+    expect(s2.tickets.ready2).toMatchObject({ agentName: 'o2', worktree: '/wt/ready2' });
+    expect(s2.lease).toMatchObject({ name: 'merge-deploy', token: 'tok', holderTaskId: 'ready1' });
+    const show = await runOrchestrate(['state', 'show', '--brief', brief]);
+    expect(show.stdout).toContain('# Wave state');
+    expect(show.stdout).toContain('token=tok');
+    expect(JSON.parse((await runOrchestrate(['state', 'show', '--state', stateFile, '--json'])).stdout).version).toBe(
+      1,
+    );
+
+    // ready1 became orphaned in progress, ready2 done: resume from the file alone (no scope flags)
+    const savedTasks = [...tasks];
+    tasks[1] = t('ready1', { status: 'in_progress', assignedAgentId: 'x', orphaned: true, position: 1 });
+    tasks[2] = t('ready2', { status: 'done', position: 2 });
+    const res = await runOrchestrate(['state', 'resume', '--brief', brief]);
+    expect(res.code, res.stderr).toBe(0);
+    expect(res.stdout).toContain('finished, remove worktree /wt/ready2');
+    expect(res.stdout).toContain('relaunch (claim_task takes it over)');
+    expect(res.stdout).toContain('AWM-Delegate: task=ready1 role=implementer');
+    expect(res.stdout).toContain('on branch `feat/ready1`');
+    expect(res.stdout).toContain('--milestone m1 --project p1');
+    const rj = JSON.parse((await runOrchestrate(['state', 'resume', '--brief', brief, '--json'])).stdout);
+    expect(rj.rows.map((r) => r.action)).toEqual(['relaunch', 'finished']);
+
+    tasks.splice(0, tasks.length, ...savedTasks);
+    const clear = await runOrchestrate(['state', 'lease', '--brief', brief, '--clear']);
+    expect(clear.code).toBe(0);
+    expect(JSON.parse(readFileSync(stateFile, 'utf8')).lease).toBeUndefined();
+
+    writeFileSync(stateFile, '{"version":1,"tickets":{}}');
+    for (const args of [
+      ['state'],
+      ['state', 'nope', '--state', stateFile],
+      ['state', 'show'],
+      ['state', 'set', '--state', stateFile],
+      ['state', 'set', '--state', stateFile, '--task', 'a', '--status', 'x'],
+      ['state', 'resume', '--state', join(dir, 'none.json')],
+    ]) {
+      const r = await runOrchestrate(args);
+      expect(r.code, args.join(' ')).toBe(1);
+    }
+  });
+
   it('brief: the skeleton without any request', async () => {
     const r = await runOrchestrate(['brief', '--milestone', 'v1', '--lock', '/tmp/x.lock']);
     expect(r.code).toBe(0);
@@ -539,6 +820,7 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('origin/main');
     expect(text).toContain('first line');
     expect(text).toContain('10 minutes');
+    expect(text).toContain('print each one (ticket, questionId, age, question, options) to the user in every cycle');
     expect(text).toContain('`timeout: 600000`');
     expect(text).toContain('one heartbeat per retry');
     expect(text).toContain('INSIDE the lease');

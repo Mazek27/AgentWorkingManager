@@ -190,14 +190,62 @@ function ticketLine(task, key, byId, kindOf) {
     const open = openBlockers(task, byId);
     if (open.length) parts.push(`waits on ${open.map((id) => `\`${id}\``).join(', ')}`);
   }
-  if (key === 'needsInput') parts.push(`${task.openQuestions} open question(s)`);
+  if (key !== 'finished' && (task.openQuestions || 0) > 0) parts.push(`${task.openQuestions} open question(s)`);
   if (key === 'epics') parts.push(`${task.childCounts.done}/${task.childCounts.total} children done`);
   if (key === 'finished') parts.push(task.status);
   return parts.join(' · ');
 }
 
-/** The Markdown status of a wave (`plan` from planWave, `scope` = a short label such as `milestone "v1"`). */
-export function renderStatus(plan, scope, kindOf = null) {
+/** A question's age as `<n> min` or `<h> h <m> min`, from its ISO `createdAt` to `now` (ms); `?` when unknown. */
+export function questionAge(createdAt, now = Date.now()) {
+  const t = Date.parse(createdAt);
+  if (!Number.isFinite(t)) return '?';
+  const minutes = Math.max(0, Math.floor((now - t) / 60000));
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/**
+ * The open questions (`Question[]` of `GET /api/projects/:id/questions?status=open`) that belong to the tickets of
+ * the plan which are not finished, oldest first.
+ */
+export function scopeQuestions(plan, questions) {
+  const open = new Set(
+    Object.entries(plan.groups)
+      .filter(([key]) => key !== 'finished')
+      .flatMap(([, list]) => list.map((t) => t.id)),
+  );
+  return (Array.isArray(questions) ? questions : [])
+    .filter((q) => q && q.status === 'open' && open.has(q.taskId))
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+
+/** The status lines of the open questions (`list` from scopeQuestions; null = they could not be read). */
+function questionLines(list, byId, now) {
+  if (list === null) return ['', '## Open questions', '', 'Could not read the open questions: check the board.'];
+  if (!list.length) return [];
+  const lines = ['', '## Open questions (show every one to the user now)', ''];
+  for (const q of list) {
+    const task = byId.get(q.taskId);
+    const parts = [
+      `- \`${q.taskId}\` ${quoted(task ? task.title : q.taskId)}: question \`${q.id}\` open ${questionAge(q.createdAt, now)}`,
+    ];
+    if (q.askedByName) parts.push(`asked by ${q.askedByName}`);
+    if (q.toUserName) parts.push(`to ${q.toUserName}`);
+    lines.push(
+      parts.join(' · '),
+      `  ${quoted(q.question)}${Array.isArray(q.options) && q.options.length ? ` (options: ${q.options.map(clean).join(' | ')})` : ''}`,
+    );
+  }
+  return lines;
+}
+
+/**
+ * The Markdown status of a wave (`plan` from planWave, `scope` = a short label such as `milestone "v1"`).
+ * `questions` = the scope's open questions (scopeQuestions; null = unreadable, undefined = not loaded), listed with
+ * their age so the coordinator relays them to the user every cycle. `kindOf` = optional task -> agent kind (shown for
+ * ready and running tickets).
+ */
+export function renderStatus(plan, scope, { questions, now = Date.now(), kindOf = null } = {}) {
   const byId = new Map(
     Object.values(plan.groups)
       .flat()
@@ -216,6 +264,7 @@ export function renderStatus(plan, scope, kindOf = null) {
     if (!list.length) continue;
     lines.push('', `## ${heading}`, '', ...list.map((t) => ticketLine(t, key, byId, kindOf)));
   }
+  if (questions !== undefined) lines.push(...questionLines(questions, byId, now));
   if (plan.total > 0 && plan.counts.finished === plan.total)
     lines.push('', 'All tickets are finished: run the consolidation step.');
   return lines.join('\n');
@@ -290,4 +339,180 @@ export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAU
     '',
     `**Report.** \`add_links\` after each commit, \`update_task\` status \`done\` + \`summary {changed, files, remaining}\` + \`dodConfirmed\`; the result goes in that handoff and your final hand-back, not in a message. No status broadcasts ("deploying", "verifying", "merged"): \`post_message\` only an instruction other live agents must act on (e.g. "rebase on <sha> before your merge"), with \`toAgentId\` when it concerns one agent. Real follow-ups only in \`remaining\`; file them with one \`create_tasks\` (unassigned). If you get truly stuck (external blocker), set the task \`blocked\` with a note instead of silently stopping. Don't touch the other tickets of ${s}: they run in parallel and belong to other agents.`,
   ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Wave state (wave-state.json next to the shared brief): what a new session needs to resume a wave.
+// ---------------------------------------------------------------------------
+
+export const STATE_VERSION = 1;
+export const STATE_FILE = 'wave-state.json';
+export const TICKET_STATUSES = ['launched', 'done', 'failed', 'released'];
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** An empty state (version 1). */
+export function emptyState() {
+  return { version: STATE_VERSION, tickets: {} };
+}
+
+/** Validates a parsed state file; returns it normalised (tickets always an object). Throws Error when unusable. */
+export function parseState(value) {
+  if (!isObj(value)) throw new Error('wave state is not a JSON object');
+  if (value.version !== STATE_VERSION) throw new Error(`unsupported wave state version ${value.version}`);
+  return { ...value, tickets: isObj(value.tickets) ? value.tickets : {} };
+}
+
+/**
+ * Merges `patch` into `existing` without dropping anything: top-level fields in `patch` (scope, project, brief, ...)
+ * override, `tickets` merge per ticket id and per field (undefined or empty fields keep the old value), `lease` is
+ * replaced (null clears it). `now` is the ISO timestamp for `updatedAt`. Pure: returns a new object.
+ */
+export function mergeState(existing, patch = {}, now = new Date().toISOString()) {
+  const base = isObj(existing) ? existing : emptyState();
+  const out = { ...base, version: STATE_VERSION, tickets: { ...(isObj(base.tickets) ? base.tickets : {}) } };
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === 'tickets' || key === 'updatedAt' || value === undefined) continue;
+    if (key === 'lease' && value === null) delete out.lease;
+    else out[key] = value;
+  }
+  for (const [id, fields] of Object.entries(isObj(patch.tickets) ? patch.tickets : {})) {
+    const merged = { ...(out.tickets[id] || {}) };
+    for (const [k, v] of Object.entries(fields || {})) if (v !== undefined && v !== '') merged[k] = v;
+    merged.updatedAt = now;
+    out.tickets[id] = merged;
+  }
+  out.updatedAt = now;
+  return out;
+}
+
+/** The scope object stored in the state from the CLI scope flags (`{milestone}` | `{parent}` | `{tasks: [ids]}`). */
+export function scopeFromArgs(args) {
+  if (args.milestone) return { milestone: args.milestone };
+  if (args.parent) return { parent: args.parent };
+  return { tasks: parseTaskIds(args.tasks) };
+}
+
+/** The args (`milestone` / `parent` / `tasks` string, `project`) for loadScope from a stored state. */
+export function argsFromState(state) {
+  const s = isObj(state.scope) ? state.scope : {};
+  const out = { project: state.project };
+  if (s.milestone) out.milestone = s.milestone;
+  else if (s.parent) out.parent = s.parent;
+  else if (Array.isArray(s.tasks) && s.tasks.length) out.tasks = s.tasks.join(',');
+  return out;
+}
+
+const shellArg = (v) => (/^[\w./:@=,-]+$/.test(String(v)) ? String(v) : JSON.stringify(String(v)));
+
+/** The scope flags to pass to `next` / `status` for this state (`--milestone x --project p`). */
+export function scopeFlags(state) {
+  const a = argsFromState(state);
+  const parts = [];
+  for (const k of ['milestone', 'parent', 'tasks', 'project']) if (a[k]) parts.push(`--${k} ${shellArg(a[k])}`);
+  return parts.join(' ');
+}
+
+function stateHeader(state) {
+  const scope = isObj(state.scope) ? state.scope : {};
+  const scopeText = scope.milestone
+    ? `milestone ${quoted(scope.milestone)}`
+    : scope.parent
+      ? `children of #${scope.parent}`
+      : `tasks ${(scope.tasks || []).join(', ')}`;
+  const lines = [`Scope: ${scopeText}${state.project ? ` (project ${state.project})` : ''}`];
+  if (state.brief) lines.push(`Brief: ${state.brief}`);
+  if (state.orchestratorTaskId) lines.push(`Orchestrator task: ${state.orchestratorTaskId}`);
+  if (state.updatedAt) lines.push(`Updated: ${state.updatedAt}`);
+  if (state.lease) {
+    const l = state.lease;
+    lines.push(
+      `Lease ${l.name}${l.token ? ` token=${l.token}` : ''}${l.holderTaskId ? ` held by ${l.holderTaskId}` : ''} since ${l.at}`,
+    );
+  }
+  return lines;
+}
+
+/** Markdown of a state file. */
+export function renderState(state) {
+  const lines = ['# Wave state', '', ...stateHeader(state), '', '## Tickets', ''];
+  const entries = Object.entries(isObj(state.tickets) ? state.tickets : {});
+  if (!entries.length) lines.push('(none recorded)');
+  for (const [id, tk] of entries) {
+    const parts = [`- \`${id}\` ${tk.status || '?'}`];
+    if (tk.agentName || tk.agentId) parts.push(`agent ${tk.agentName || tk.agentId}`);
+    if (tk.branch) parts.push(`branch ${tk.branch}`);
+    if (tk.worktree) parts.push(`worktree ${tk.worktree}`);
+    if (tk.launchedAt) parts.push(`launched ${tk.launchedAt}`);
+    if (tk.note) parts.push(tk.note);
+    lines.push(parts.join(' · '));
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Compares the recorded tickets with the board (`tasks` = TaskWithCounts[] of the stored scope). Returns
+ * `[{ taskId, title, recorded, board, action, detail, prompt? }]` in state order; `action` is one of
+ * `finished` | `running` | `relaunch` | `blocked` | `check` | `missing`.
+ */
+export function classifyResume(state, tasks) {
+  const byId = new Map((Array.isArray(tasks) ? tasks : []).map((t) => [t.id, t]));
+  const out = [];
+  for (const [id, tk] of Object.entries(isObj(state.tickets) ? state.tickets : {})) {
+    const task = byId.get(id);
+    const row = { taskId: id, title: task ? task.title : '', recorded: tk.status || 'launched', board: '' };
+    if (!task) {
+      out.push({
+        ...row,
+        board: 'not in scope',
+        action: 'missing',
+        detail: 'not in the board scope any more: check by hand',
+      });
+      continue;
+    }
+    row.board = `${task.status}${task.orphaned ? ', orphaned' : ''}${task.assignedAgent?.name ? `, agent ${task.assignedAgent.name}` : ''}`;
+    if (task.status === 'done' || task.status === 'in_review') {
+      const detail = tk.worktree ? `finished, remove worktree ${tk.worktree}` : 'finished';
+      out.push({ ...row, action: 'finished', detail });
+    } else if (task.status === 'blocked') {
+      out.push({ ...row, action: 'blocked', detail: 'blocked on the board: read its notes before relaunching' });
+    } else if (task.status === 'in_progress' && !task.orphaned) {
+      out.push({ ...row, action: 'running', detail: 'running, leave alone' });
+    } else if (task.status === 'todo' && task.assignedAgentId && !task.orphaned) {
+      out.push({ ...row, action: 'check', detail: 'todo but held by a live agent: leave alone, check later' });
+    } else if (tk.status === 'done') {
+      out.push({ ...row, action: 'check', detail: 'recorded done but the board says it is open: check the task' });
+    } else {
+      const kind = tk.kind === 'flat' || tk.kind === 'nested' ? tk.kind : agentKindOf(task);
+      out.push({
+        ...row,
+        action: 'relaunch',
+        detail: 'relaunch (claim_task takes it over)',
+        kind,
+        subagentType: kind === 'flat' ? 'awm:implementer' : 'awm:orchestrator',
+        model: kind === 'flat' ? 'sonnet' : tk.model || 'opus',
+        prompt: buildPrompt({ task, briefPath: state.brief, branch: tk.branch || '', kind }),
+      });
+    }
+  }
+  return out;
+}
+
+/** Markdown of a resume report (`rows` from classifyResume). */
+export function renderResume(state, rows) {
+  const lines = ['# Wave resume', '', ...stateHeader(state), '', '## Tickets', ''];
+  if (!rows.length) lines.push('(no tickets recorded)');
+  for (const r of rows)
+    lines.push(`- \`${r.taskId}\` ${quoted(r.title)} · recorded ${r.recorded} · board ${r.board} -> ${r.detail}`);
+  for (const r of rows.filter((x) => x.action === 'relaunch'))
+    lines.push(
+      '',
+      `----- ${r.taskId} ${JSON.stringify(r.title)} (${r.kind}: subagent_type "${r.subagentType}", model "${r.model}") -----`,
+      r.prompt,
+    );
+  lines.push(
+    '',
+    `Refill: \`next ${scopeFlags(state)} --brief ${shellArg(state.brief || '<brief>')} --running <live orchestrators>\` (no re-planning: the scope comes from the state file).`,
+  );
+  return lines.join('\n');
 }

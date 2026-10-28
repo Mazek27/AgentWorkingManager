@@ -1,36 +1,57 @@
 #!/usr/bin/env node
 // The /awm:awm-orchestrate helper: runs a milestone, an epic's children or a list of tasks through parallel task
-// orchestrators (one awm:orchestrator subagent per ticket). Read-only: it reads AWM, writes nothing.
-//   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...) and the free slots
+// orchestrators (one awm:orchestrator subagent per ticket). It reads AWM and writes nothing there; its only write is the
+// wave state file (wave-state.json next to the shared brief) that lets a new session resume the wave.
+//   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...), the free slots and
+//           every open question of the tickets not finished, with its age
 //   next    the prompts of the ready tickets that fit the free slots (all in one message; --batch <n> limits them)
 //   brief   the shared-brief skeleton every ticket orchestrator reads first
+//   state   show | set | lease | resume the wave state file (`next --brief` records each launched ticket in it)
 // Exit 0 = done (result on stdout), 1 = bad usage or input, 2 = server or network error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) and the project lookup with the hooks.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { api, findProject, projectIdentity } from '../hooks/scripts/lib.mjs';
 import { fetchProject, fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import {
   AGENT_KINDS,
   agentKindOf,
   applyOpusGuard,
+  argsFromState,
   briefSkeleton,
   buildPrompt,
+  classifyResume,
   DEFAULT_BATCH,
   DEFAULT_LOCK,
   DEFAULT_MAX,
   findMilestone,
   findProjectByRef,
   HARNESS_SUBAGENT_CAP,
+  mergeState,
+  parseState,
   parseTaskIds,
   planWave,
   positiveInt,
+  questionAge,
+  renderResume,
+  renderState,
   renderStatus,
+  STATE_FILE,
+  scopeFlags,
+  scopeFromArgs,
+  scopeQuestions,
+  TICKET_STATUSES,
 } from './lib/orchestrate.mjs';
 
 const SCOPE = '(--milestone <name|id> | --parent <taskId> | --tasks <id,id,...>) [--project <name|id>]';
 const USAGE = [
   `usage: node awm-orchestrate.mjs status ${SCOPE} [--max <n>] [--running <n>] [--kind auto|flat|nested] [--json]`,
-  `       node awm-orchestrate.mjs next ${SCOPE} --brief <file> [--max <n>] [--running <n>] [--batch <n>] [--branch-prefix <p>] [--kind auto|flat|nested] [--model opus|sonnet] [--confirm-opus] [--json]`,
+  `       node awm-orchestrate.mjs next ${SCOPE} --brief <file> [--max <n>] [--running <n>] [--batch <n>] [--branch-prefix <p>] [--kind auto|flat|nested] [--model opus|sonnet] [--confirm-opus] [--orchestrator <taskId>] [--no-state] [--state <file>] [--json]`,
   `       node awm-orchestrate.mjs brief [--milestone <name> | --scope <text>] [--project <name>] [--lock <file>]`,
+  '       node awm-orchestrate.mjs state show (--brief <file> | --state <file>) [--json]',
+  '       node awm-orchestrate.mjs state set (--brief <file> | --state <file>) --task <id> [--status launched|done|failed|released] [--agent <id>] [--agent-name <n>] [--worktree <path>] [--branch <b>] [--note <t>]',
+  '       node awm-orchestrate.mjs state lease (--brief <file> | --state <file>) (--name merge-deploy [--token <t>] [--task <id>] | --clear)',
+  '       node awm-orchestrate.mjs state resume (--brief <file> | --state <file>) [--json]',
 ].join('\n');
 
 const get = (path) => api(path, { timeoutMs: 10000 });
@@ -76,6 +97,22 @@ async function loadScope(args) {
   return { project, scope: `tasks ${ids.join(', ')}`, tasks: ids.map((id) => byId.get(id)) };
 }
 
+/**
+ * The open questions of the scope's unfinished tickets (scopeQuestions), read with one request only when a ticket
+ * counts any (`openQuestions`); null when the request fails, so the status still prints and says so.
+ */
+async function loadQuestions(project, plan) {
+  const any = Object.entries(plan.groups).some(
+    ([key, list]) => key !== 'finished' && list.some((t) => (t.openQuestions || 0) > 0),
+  );
+  if (!any) return [];
+  try {
+    return scopeQuestions(plan, await get(`/api/projects/${enc(project.id)}/questions?status=open`));
+  } catch {
+    return null;
+  }
+}
+
 function waveOptions(args) {
   try {
     const max = positiveInt(args.max, 'max', DEFAULT_MAX);
@@ -94,6 +131,119 @@ function waveOptions(args) {
 /** A branch name for a ticket: `<prefix><id>` with the id made git-safe. */
 const branchFor = (prefix, id) => (prefix ? `${prefix}${String(id).replace(/[^A-Za-z0-9._-]/g, '-')}` : '');
 
+/** The state file path: `--state`, else wave-state.json next to `--brief`; throws UsageError when neither is given. */
+function statePath(args) {
+  if (args.state) return resolve(args.state);
+  if (args.brief) return join(dirname(resolve(args.brief)), STATE_FILE);
+  throw new UsageError('give --brief <file> or --state <file>');
+}
+
+/** The parsed state file, or null when it does not exist. */
+function readState(file) {
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+  try {
+    return parseState(JSON.parse(text));
+  } catch (err) {
+    throw new Error(`${file}: ${err.message}`);
+  }
+}
+
+/** Merges `patch` into the state file and writes it atomically (tmp file + rename). Returns the new state. */
+function updateState(file, patch) {
+  const next = mergeState(readState(file), patch);
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`);
+  renameSync(tmp, file);
+  return next;
+}
+
+/** Records the returned prompts' tickets as launched in the state file; a write failure only warns. */
+function recordLaunched(args, project, prompts) {
+  const now = new Date().toISOString();
+  const tickets = {};
+  for (const p of prompts)
+    tickets[p.taskId] = {
+      status: 'launched',
+      branch: branchFor(args['branch-prefix'], p.taskId),
+      launchedAt: now,
+      kind: p.kind,
+      subagentType: p.subagentType,
+      model: p.model,
+    };
+  try {
+    updateState(statePath(args), {
+      scope: scopeFromArgs(args),
+      project: project.id,
+      brief: resolve(args.brief),
+      orchestratorTaskId: args.orchestrator,
+      tickets,
+    });
+  } catch (err) {
+    process.stderr.write(`awm-orchestrate: wave state not written: ${err.message}\n`);
+  }
+}
+
+async function runState(args, sub) {
+  if (!['show', 'set', 'lease', 'resume'].includes(sub))
+    throw new UsageError(sub ? `unknown state subcommand ${sub}` : 'state needs show, set, lease or resume');
+  const file = statePath(args);
+  if (sub === 'set') {
+    if (!args.task) throw new UsageError('state set needs --task <id>');
+    if (args.status && !TICKET_STATUSES.includes(args.status))
+      throw new UsageError(`--status must be one of ${TICKET_STATUSES.join(', ')}`);
+    const state = updateState(file, {
+      tickets: {
+        [args.task]: {
+          status: args.status,
+          agentId: args.agent,
+          agentName: args['agent-name'],
+          worktree: args.worktree,
+          branch: args.branch,
+          note: args.note,
+        },
+      },
+    });
+    return `${file}: ${args.task} ${state.tickets[args.task].status || '(no status)'}`;
+  }
+  if (sub === 'lease') {
+    if (args.clear) {
+      updateState(file, { lease: null });
+      return `${file}: lease cleared`;
+    }
+    if (!args.name) throw new UsageError('state lease needs --name <lease> or --clear');
+    updateState(file, {
+      lease: {
+        name: args.name,
+        ...(args.token ? { token: args.token } : {}),
+        ...(args.task ? { holderTaskId: args.task } : {}),
+        at: new Date().toISOString(),
+      },
+    });
+    return `${file}: lease ${args.name} recorded`;
+  }
+  const state = readState(file);
+  if (!state) throw new UsageError(`no wave state at ${file}`);
+  if (sub === 'show') return args.json ? state : renderState(state);
+  const { project, scope, tasks } = await loadScope(argsFromState(state));
+  const rows = classifyResume(state, tasks);
+  if (args.json)
+    return {
+      project: { id: project.id, name: project.name },
+      scope,
+      scopeFlags: scopeFlags(state),
+      brief: state.brief,
+      rows,
+    };
+  return renderResume(state, rows);
+}
+
 async function run(argv) {
   const args = parseArgs(argv, {
     values: [
@@ -111,13 +261,25 @@ async function run(argv) {
       'kind',
       'model',
       'awm-url',
+      'state',
+      'orchestrator',
+      'task',
+      'status',
+      'agent',
+      'agent-name',
+      'worktree',
+      'branch',
+      'note',
+      'name',
+      'token',
     ],
-    booleans: ['json', 'confirm-opus'],
+    booleans: ['json', 'confirm-opus', 'no-state', 'clear'],
   });
   const [command, ...rest] = args._;
-  if (!['status', 'next', 'brief'].includes(command))
+  if (!['status', 'next', 'brief', 'state'].includes(command))
     throw new UsageError(command ? `unknown command ${command}` : 'a command is required');
-  if (rest.length > 0) throw new UsageError(`unexpected argument ${rest[0]}`);
+  if (command !== 'state' && rest.length > 0) throw new UsageError(`unexpected argument ${rest[0]}`);
+  if (command === 'state' && rest.length > 1) throw new UsageError(`unexpected argument ${rest[1]}`);
   if (args['awm-url']) process.env.AWM_URL = args['awm-url'];
 
   if (command === 'brief') {
@@ -125,6 +287,8 @@ async function run(argv) {
     const scope = args.milestone ? `milestone "${args.milestone}"` : args.scope;
     return briefSkeleton({ scope, lock: args.lock || DEFAULT_LOCK, project: args.project || '<project>' });
   }
+
+  if (command === 'state') return runState(args, rest[0]);
 
   if (command === 'next' && !args.brief)
     throw new UsageError('next needs --brief <file> (write it with the brief command first)');
@@ -138,7 +302,8 @@ async function run(argv) {
   const plan = planWave(Array.isArray(tasks) ? tasks : [], opts);
 
   if (command === 'status') {
-    if (!args.json) return renderStatus(plan, scope, kindOf);
+    const questions = await loadQuestions(project, plan);
+    if (!args.json) return renderStatus(plan, scope, { questions, kindOf });
     const slim = (t) => ({
       id: t.id,
       title: t.title,
@@ -157,6 +322,19 @@ async function run(argv) {
       counts: plan.counts,
       groups: Object.fromEntries(Object.entries(plan.groups).map(([k, list]) => [k, list.map(slim)])),
       launch: plan.launch.map((t) => t.id),
+      questions:
+        questions === null
+          ? null
+          : questions.map((q) => ({
+              id: q.id,
+              taskId: q.taskId,
+              subtaskId: q.subtaskId ?? null,
+              question: q.question,
+              options: q.options ?? null,
+              askedByName: q.askedByName ?? null,
+              createdAt: q.createdAt,
+              age: questionAge(q.createdAt),
+            })),
     };
   }
 
@@ -186,6 +364,7 @@ async function run(argv) {
       dod,
     }),
   }));
+  if (prompts.length > 0 && !args['no-state']) recordLaunched(args, project, prompts);
   if (args.json)
     return {
       scope,
