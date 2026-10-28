@@ -1434,9 +1434,9 @@ A daily, rules-based report of what the last 24 hours showed about the work: fai
   - `task.overlap_warned`: per task pair, counted once.
   - `task.path_conflict`: matched by type name.
   - `task.auto_resumed` and `task.auto_resume_gave_up`: the gave-up items first.
-- **Generation**: the scheduler's `tips` job (leader only, see "Leader lease"; every tick) writes one report per project with activity in the last 24 h, once per project-local day (idempotent per day, a rerun replaces the row), plus one global report (UTC day) when any project had activity.
-- **REST**: `GET /api/projects/:id/tips?days=N` and `GET /api/tips?days=N` return `{reports: TipsReport[]}`, newest day first; `days` defaults to 14, range 1..90.
-- **Event**: `tips.changed` `{projectId, day}` (`projectId` = `_board` for the global report), see "Live events".
+- **Generation**: the scheduler's `tips` job (leader only, see "Leader lease"; every tick) writes one report per project with activity in the last 24 h, once per project-local day (idempotent per day, a rerun replaces the row), plus one global report (UTC day) when any project had activity. The project-local day is the project's digest schedule timezone (UTC when none); a day's report is written at the first tick at or after 06:00 local time (`TIPS_DAILY_HOUR`) when that day has no report yet, so restarts and repeated ticks do nothing.
+- **REST**: `GET /api/projects/:id/tips?days=N` and `GET /api/tips?days=N` return `{reports: TipsReport[]}`, newest day first; `days` defaults to 14, range 1..90 (400 outside it or not an integer; 404 for an unknown project). The global report spans all projects, so `GET /api/tips` returns `{reports: []}` to a user who cannot see every project.
+- **Event**: `tips.changed` `{projectId, day}` (`projectId` = `_board` for the global report), see "Live events". The global (`_board`) event reaches only sockets that see all projects (auth off included), whatever their project filter.
 
 ### Board review
 
