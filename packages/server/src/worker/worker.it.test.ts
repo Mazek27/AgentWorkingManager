@@ -118,7 +118,9 @@ beforeEach(async () => {
   slot = { slot: 1, agentId: reg.agentId, agentName: reg.agentName, projectId: reg.projectId, labelId: 'none' };
   opts = {
     ...parseWorkerOptions({ root, claudeBin: path.join(binDir, 'fake-claude'), poll: '1' }, null, {}, root),
-    stepTimeoutMin: 0.02,
+    // Generous by default: node start-up of the fake claude must not trip it on a loaded machine; only the
+    // step-timeout test shortens it.
+    stepTimeoutMin: 5,
     runTimeoutMin: 1,
   };
   control = null;
@@ -205,7 +207,7 @@ describe('awm worker runner (integration)', () => {
 
   it('step timeout: the hanging session is killed; outcome timeout, task requeued', async () => {
     const task = await claimedTask('Timeout');
-    const res = await runner(slot, task, context('hang'));
+    const res = await runner(slot, task, context('hang', undefined, { stepTimeoutMin: 0.02 }));
     expect(res).toMatchObject({ outcome: 'timeout', error: 'step timeout: no progress for 0.02 min' });
     const detail = taskOf(task.id);
     expect(detail.status).toBe('todo');
