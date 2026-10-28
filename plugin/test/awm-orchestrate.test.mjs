@@ -23,8 +23,10 @@ import {
   parseTaskIds,
   planWave,
   positiveInt,
+  questionAge,
   renderResume,
   renderStatus,
+  scopeQuestions,
 } from '../scripts/lib/orchestrate.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,6 +103,45 @@ describe('groupOf / planWave', () => {
     expect(text).toContain('1 open question(s)');
     expect(text).toContain('next launch: none');
     expect(renderStatus(planWave([t('d', { status: 'done' })]), 's')).toContain('run the consolidation step');
+  });
+
+  it('lists the open questions of running (nested) and other unfinished tickets with their age, oldest first', () => {
+    const now = Date.parse('2026-10-28T13:30:00.000Z');
+    const tasks = [
+      t('run', { status: 'in_progress', assignedAgentId: 'a', openQuestions: 1 }),
+      t('q', { openQuestions: 1 }),
+      t('d', { status: 'done' }),
+    ];
+    const plan = planWave(tasks);
+    const q = (id, taskId, createdAt, extra = {}) => ({
+      id,
+      taskId,
+      status: 'open',
+      question: `Question ${id}?`,
+      options: null,
+      askedByName: null,
+      createdAt,
+      ...extra,
+    });
+    const questions = scopeQuestions(plan, [
+      q('q2', 'q', '2026-10-28T11:00:00.000Z', { options: ['yes', 'no'], askedByName: 'sub-1' }),
+      q('q1', 'run', '2026-10-28T13:14:46.000Z'),
+      q('qd', 'd', '2026-10-28T10:00:00.000Z'),
+      q('qx', 'outside', '2026-10-28T10:00:00.000Z'),
+    ]);
+    expect(questions.map((x) => x.id)).toEqual(['q2', 'q1']);
+    const text = renderStatus(plan, 's', { questions, now });
+    expect(text).toContain('## Open questions (show every one to the user now)');
+    expect(text).toContain('`run` "Task run": question `q1` open 15 min');
+    expect(text).toContain('`q` "Task q": question `q2` open 2 h 30 min · asked by sub-1');
+    expect(text).toContain('"Question q2?" (options: yes | no)');
+    expect(text.indexOf('`q2`')).toBeLessThan(text.indexOf('`q1`'));
+    expect(text).not.toContain('qd');
+    // The running ticket's line carries its count too.
+    expect(text).toMatch(/`run` "Task run".* · 1 open question\(s\)/);
+    expect(renderStatus(plan, 's', { questions: [] })).not.toContain('## Open questions');
+    expect(renderStatus(plan, 's', { questions: null })).toContain('Could not read the open questions');
+    expect(questionAge('nope')).toBe('?');
   });
 });
 
@@ -318,6 +359,42 @@ describe('awm-orchestrate.mjs', () => {
     expect(r.stdout).toContain('agent orch-1');
     expect(r.stdout).toContain('waits on `run1`');
     expect(requests.every((q) => q.method === 'GET')).toBe(true);
+    // No ticket counts an open question: the questions are not read.
+    expect(requests.some((q) => q.url.includes('/questions'))).toBe(false);
+  });
+
+  it('status: reads the open questions once when a ticket has some, text and --json', async () => {
+    board();
+    const withQ = tasks.map((x) => (x.id === 'run1' ? { ...x, openQuestions: 1 } : x));
+    routes['GET /api/projects/p1/tasks?includeArchived=true&milestone=m1'] = () => [200, withQ];
+    routes['GET /api/projects/p1/questions?status=open'] = () => [
+      200,
+      [
+        {
+          id: 'qq1',
+          taskId: 'run1',
+          status: 'open',
+          question: 'Which port?',
+          options: ['80', '443'],
+          askedByName: 'impl-1',
+          createdAt: new Date(Date.now() - 16 * 60000).toISOString(),
+        },
+      ],
+    ];
+    const r = await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('question `qq1` open 16 min · asked by impl-1');
+    expect(r.stdout).toContain('"Which port?" (options: 80 | 443)');
+    expect(requests.filter((q) => q.url.includes('/questions'))).toHaveLength(1);
+    const j = await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1', '--json']);
+    expect(JSON.parse(j.stdout).questions).toEqual([
+      expect.objectContaining({ id: 'qq1', taskId: 'run1', question: 'Which port?', age: '16 min' }),
+    ]);
+    // A failing questions request does not fail the status.
+    routes['GET /api/projects/p1/questions?status=open'] = () => [500, { error: 'boom' }];
+    const f = await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1']);
+    expect(f.code, f.stderr).toBe(0);
+    expect(f.stdout).toContain('Could not read the open questions');
   });
 
   it('status --json; --parent and --tasks scopes', async () => {
@@ -586,6 +663,7 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('origin/main');
     expect(text).toContain('first line');
     expect(text).toContain('10 minutes');
+    expect(text).toContain('print each one (ticket, questionId, age, question, options) to the user in every cycle');
     expect(text).toContain('`timeout: 600000`');
     expect(text).toContain('one heartbeat per retry');
     expect(text).toContain('INSIDE the lease');
