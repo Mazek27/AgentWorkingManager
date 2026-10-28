@@ -56,6 +56,13 @@ function sprintCompletion(p: Record<string, unknown>): string {
   return ` (${s.done}/${s.total} tasks done${carry})`;
 }
 
+/** `a, b, c` (first 3, then `+N more`) from a `patterns` payload array. */
+function patternList(v: unknown): string {
+  const list = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  if (list.length === 0) return '';
+  return list.length > 3 ? `${list.slice(0, 3).join(', ')} +${list.length - 3} more` : list.join(', ');
+}
+
 function describe(a: Activity): string {
   const p = a.payload;
   switch (a.type) {
@@ -79,6 +86,16 @@ function describe(a: Activity): string {
     }
     case 'task.linked':
       return `created GitHub issue ${externalRefLabel(str(p.externalRef)) ?? ''}`.trimEnd();
+    case 'task.paths_reserved':
+      return `reserved paths ${patternList(p.patterns)}`;
+    case 'task.paths_released': {
+      const why = { task_done: 'task done', task_released: 'task released', task_deleted: 'task deleted' }[
+        str(p.reason)
+      ];
+      return `released paths ${patternList(p.patterns)}${why ? ` (${why})` : ''}`;
+    }
+    case 'task.path_conflict':
+      return `path conflict: ${str(p.pattern)} overlaps ${str(p.otherTaskKey) || 'another task'} (${str(p.otherPattern)})`;
     case 'task.unlinked':
       return `unlinked ${externalRefLabel(str(p.externalRef)) ?? 'the external issue'}`;
     case 'task.updated': {
@@ -213,11 +230,24 @@ function describe(a: Activity): string {
       if (p.verdict === 'pass') return `review passed on ${str(p.sha)} (${str(p.focus)}, ${str(p.model)})`;
       return `review failed on ${str(p.sha)}: ${typeof p.confirmed === 'number' ? p.confirmed : 0} confirmed`;
     }
+    case 'task.budget_warned': {
+      const usd = (v: unknown) => (typeof v === 'number' ? `$${v.toFixed(2)}` : '?');
+      return `budget ${Number(p.threshold) || 0}% reached: ${usd(p.spentUsd)} of ${usd(p.budgetUsd)} used`;
+    }
     case 'task.gate_checked': {
       const failed = Array.isArray(p.failed) ? p.failed.map(String) : [];
       return p.ok
         ? `gates passed on ${str(p.sha)}`
         : `gates failed on ${str(p.sha)}${failed.length > 0 ? `: ${failed.join(', ')}` : ''}`;
+    }
+    case 'task.check_reported': {
+      const failures = typeof p.failures === 'number' ? p.failures : 0;
+      const retried = typeof p.retriedPass === 'number' ? p.retriedPass : 0;
+      const detail = [
+        failures > 0 ? countLabel(failures, 'failure') : '',
+        retried > 0 ? `${countLabel(retried, 'test')} passed on retry` : '',
+      ].filter(Boolean);
+      return `${str(p.kind)} ${p.status === 'passed' ? 'passed' : 'failed'}${detail.length > 0 ? ` (${detail.join(', ')})` : ''}`;
     }
     case 'task.relations_changed': {
       const list = (v: unknown): { title: string; relation: string }[] =>

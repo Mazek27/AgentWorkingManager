@@ -46,7 +46,7 @@ import {
 const SCOPE = '(--milestone <name|id> | --parent <taskId> | --tasks <id,id,...>) [--project <name|id>]';
 const USAGE = [
   `usage: node awm-orchestrate.mjs status ${SCOPE} [--max <n>] [--running <n>] [--kind auto|flat|nested] [--json]`,
-  `       node awm-orchestrate.mjs next ${SCOPE} --brief <file> [--max <n>] [--running <n>] [--batch <n>] [--branch-prefix <p>] [--kind auto|flat|nested] [--model opus|sonnet] [--confirm-opus] [--orchestrator <taskId>] [--no-state] [--state <file>] [--json]`,
+  `       node awm-orchestrate.mjs next ${SCOPE} --brief <file> [--max <n>] [--running <n>] [--batch <n>] [--branch-prefix <p>] [--kind auto|flat|nested] [--model sonnet|opus] [--confirm-opus] [--orchestrator <taskId>] [--no-state] [--state <file>] [--json]`,
   `       node awm-orchestrate.mjs brief [--milestone <name> | --scope <text>] [--project <name>] [--lock <file>]`,
   '       node awm-orchestrate.mjs state show (--brief <file> | --state <file>) [--json]',
   '       node awm-orchestrate.mjs state set (--brief <file> | --state <file>) --task <id> [--status launched|done|failed|released] [--agent <id>] [--agent-name <n>] [--worktree <path>] [--branch <b>] [--note <t>]',
@@ -295,7 +295,7 @@ async function run(argv) {
   const opts = waveOptions(args);
   const kindFlag = args.kind || 'auto';
   if (!AGENT_KINDS.includes(kindFlag)) throw new UsageError(`--kind must be one of ${AGENT_KINDS.join(', ')}`);
-  const model = args.model || 'opus';
+  const model = args.model || 'sonnet';
   if (!['opus', 'sonnet'].includes(model)) throw new UsageError('--model must be opus or sonnet');
   const kindOf = (t) => agentKindOf(t, kindFlag);
   const { project, scope, tasks } = await loadScope(args);

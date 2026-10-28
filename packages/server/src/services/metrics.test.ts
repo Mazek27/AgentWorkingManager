@@ -779,7 +779,15 @@ describe('computeEffort', () => {
     });
     const agents = [{ id: 'a1', name: 'alice', lastSeenAt: iso(T0) }];
     const tasks = [
-      { id: 't1', title: 'One', taskKey: 'AWM-1', status: 'done' as Status, createdAt: iso(T0), archivedAt: null },
+      {
+        id: 't1',
+        title: 'One',
+        taskKey: 'AWM-1',
+        status: 'done' as Status,
+        createdAt: iso(T0),
+        archivedAt: null,
+        budgetUsd: 5,
+      },
       { id: 't2', title: 'Two', taskKey: null, status: 'done' as Status, createdAt: iso(T0), archivedAt: null },
     ];
     // sonnet-5: 2 / 10 / 0.2 per 1M; haiku-4-5: 1 / 5 / 0.1 per 1M
@@ -807,8 +815,8 @@ describe('computeEffort', () => {
       expect(m.cost.unpricedEntries).toBe(2);
       expect(m.cost.source).toBe('default');
       expect(m.cost.tasks).toEqual([
-        { taskId: 't1', taskKey: 'AWM-1', title: 'One', costUsd: 3.2 },
-        { taskId: 't2', taskKey: null, title: 'Two', costUsd: 1 },
+        { taskId: 't1', taskKey: 'AWM-1', title: 'One', costUsd: 3.2, budgetUsd: 5 },
+        { taskId: 't2', taskKey: null, title: 'Two', costUsd: 1, budgetUsd: null },
       ]);
       const byModel = Object.fromEntries(m.models.map((x) => [String(x.model), x.costUsd]));
       expect(byModel).toEqual({ 'claude-sonnet-5': 3.2, 'claude-haiku-4-5[1m]': 1, 'mystery-model': null, null: null });
@@ -996,7 +1004,7 @@ describe('metrics service', () => {
       },
     ]);
     expect(m.effort.cost?.tasks).toEqual([
-      { taskId: t.id, taskKey: expect.stringMatching(/-1$/), title: 'T', costUsd: 0.0018 },
+      { taskId: t.id, taskKey: expect.stringMatching(/-1$/), title: 'T', costUsd: 0.0018, budgetUsd: null },
     ]);
     expect(m.effort.models.map((x) => [x.model, x.count, x.outputTokens])).toEqual([
       ['claude-sonnet-4-5', 1, 40],
