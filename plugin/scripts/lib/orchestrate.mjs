@@ -116,7 +116,13 @@ export function agentKindOf(task, override = 'auto') {
  * `{id, kind}` in launch order, `runningKinds` = kinds of the running tickets. Returns `{ launch, heldForOpus, opusWarning }`
  * (`opusWarning` = text or null; `heldForOpus` = ids).
  */
-export function applyOpusGuard({ launch, runningKinds = [], model = 'opus', confirm = false, limit = OPUS_WARN_LIMIT }) {
+export function applyOpusGuard({
+  launch,
+  runningKinds = [],
+  model = 'opus',
+  confirm = false,
+  limit = OPUS_WARN_LIMIT,
+}) {
   const opus = model === 'opus';
   const live = opus ? runningKinds.filter((k) => k === 'nested').length : 0;
   const fresh = launch.filter((x) => x.kind === 'nested').length;

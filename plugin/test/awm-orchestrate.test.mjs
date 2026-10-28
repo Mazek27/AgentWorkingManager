@@ -318,7 +318,9 @@ describe('awm-orchestrate.mjs', () => {
     ...x,
     description: `Do ${x.id}`,
     criteria: [{ id: `c-${x.id}`, text: 'It works', done: false }],
-    subtasks: x.fullSubtasks ?? [{ id: `s-${x.id}`, title: 'Only step', status: 'todo', estimate: 'M', model: 'sonnet' }],
+    subtasks: x.fullSubtasks ?? [
+      { id: `s-${x.id}`, title: 'Only step', status: 'todo', estimate: 'M', model: 'sonnet' },
+    ],
     questions: [],
   });
 

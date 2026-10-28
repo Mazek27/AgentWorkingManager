@@ -111,7 +111,11 @@ export function formatContext(task, { dod = [], subtaskId = null } = {}) {
   const out = [];
   const crit = () => {
     if (!criteria.length) return;
-    out.push('', '### Acceptance criteria', ...criteria.map((c) => `- ${c.id}: ${flat(c.text)} [${c.done ? 'done' : 'open'}]`));
+    out.push(
+      '',
+      '### Acceptance criteria',
+      ...criteria.map((c) => `- ${c.id}: ${flat(c.text)} [${c.done ? 'done' : 'open'}]`),
+    );
   };
   if (subtaskId) {
     const sub = subtasks.find((s) => s.id === subtaskId);
@@ -136,7 +140,11 @@ export function formatContext(task, { dod = [], subtaskId = null } = {}) {
   if (subtasks.length) {
     out.push('', '### Subtasks (plan order)');
     for (const s of subtasks) {
-      const bits = [s.status, s.estimate != null ? `estimate ${s.estimate}` : null, s.model ? `model ${s.model}` : null];
+      const bits = [
+        s.status,
+        s.estimate != null ? `estimate ${s.estimate}` : null,
+        s.model ? `model ${s.model}` : null,
+      ];
       const notes = flat(s.notes);
       out.push(
         `- ${s.id} [${bits.filter(Boolean).join(', ')}] ${flat(s.title)}${notes ? ` - notes: ${cut(notes, NOTES_CAP, '...')}` : ''}`,

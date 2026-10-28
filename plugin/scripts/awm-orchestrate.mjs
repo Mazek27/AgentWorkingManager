@@ -17,9 +17,9 @@ import {
   DEFAULT_BATCH,
   DEFAULT_LOCK,
   DEFAULT_MAX,
-  HARNESS_SUBAGENT_CAP,
   findMilestone,
   findProjectByRef,
+  HARNESS_SUBAGENT_CAP,
   parseTaskIds,
   planWave,
   positiveInt,
@@ -177,7 +177,14 @@ async function run(argv) {
     kind,
     subagentType: kind === 'flat' ? 'awm:implementer' : 'awm:orchestrator',
     model: kind === 'flat' ? 'sonnet' : model,
-    prompt: buildPrompt({ task: t, briefPath: args.brief, branch: branchFor(args['branch-prefix'], t.id), kind, detail, dod }),
+    prompt: buildPrompt({
+      task: t,
+      briefPath: args.brief,
+      branch: branchFor(args['branch-prefix'], t.id),
+      kind,
+      detail,
+      dod,
+    }),
   }));
   if (args.json)
     return {
