@@ -84,6 +84,8 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import { taskBudgetById, taskBudgetOf } from './budget.js';
+import { autoConfirmableDodIds, checksOf, TASK_DETAIL_CHECKS_LIMIT } from './checks.js';
 import type { CommentsService } from './comments.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import type { CountersService } from './counters.js';
@@ -98,6 +100,7 @@ import type { NoteEntriesService } from './note-entries.js';
 import { type NoteVersionsService, undoData } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
 import { currentOverlapWarnings, warnFileOverlaps } from './overlap.js';
+import type { PathReservationsService } from './path-reservations.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import { subtaskStamp } from './replay.js';
@@ -318,17 +321,31 @@ export interface ArchiveDoneOptions {
   auto?: boolean;
 }
 
-/** Trims and de-duplicates `files` (order kept), trims the texts. */
-export function normaliseSummary(input: SummaryInput): Pick<TaskSummary, 'changed' | 'files' | 'remaining'> {
+type NormalisedSummary = Pick<TaskSummary, 'changed' | 'files' | 'remaining' | 'retro'>;
+
+/** Trims and de-duplicates `files` (order kept), trims the texts; `retro` is trimmed and left out when empty. */
+export function normaliseSummary(input: SummaryInput): NormalisedSummary {
   const files = [...new Set((input.files ?? []).map((f) => f.trim()).filter(Boolean))];
-  return { changed: input.changed.trim(), files, remaining: (input.remaining ?? '').trim() };
+  const friction = (input.retro?.friction ?? []).map((f) => f.trim()).filter(Boolean);
+  const notes = input.retro?.notes?.trim() ?? '';
+  const retro = friction.length > 0 || notes ? { friction, ...(notes ? { notes } : {}) } : undefined;
+  return {
+    changed: input.changed.trim(),
+    files,
+    remaining: (input.remaining ?? '').trim(),
+    ...(retro ? { retro } : {}),
+  };
 }
 
-const sameHandoff = (a: Pick<TaskSummary, 'changed' | 'files' | 'remaining'>, b: typeof a) =>
+const sameRetro = (a: NormalisedSummary['retro'], b: NormalisedSummary['retro']) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+const sameHandoff = (a: NormalisedSummary, b: NormalisedSummary) =>
   a.changed === b.changed &&
   a.remaining === b.remaining &&
   a.files.length === b.files.length &&
-  a.files.every((f, i) => f === b.files[i]);
+  a.files.every((f, i) => f === b.files[i]) &&
+  sameRetro(a.retro, b.retro);
 
 /**
  * Throws ConflictError when `confirmed` has ids that are not in `items` (CONTRACT "Definition of done"); the message
@@ -427,6 +444,7 @@ type TaskPatch = Partial<
     | 'estimate'
     | 'parentId'
     | 'dueDate'
+    | 'budgetUsd'
   >
 >;
 const PATCHABLE = [
@@ -441,6 +459,7 @@ const PATCHABLE = [
   'estimate',
   'parentId',
   'dueDate',
+  'budgetUsd',
 ] as const;
 
 /** ConflictError message for planning a task into a completed sprint (CONTRACT "Sprints": completed = read-only). */
@@ -465,6 +484,7 @@ export function createTasksService(
     documents: DocumentsService;
     messages: MessagesService;
     counters: CountersService;
+    pathReservations: PathReservationsService;
   },
 ) {
   const { db } = ctx;
@@ -877,6 +897,8 @@ export function createTasksService(
     const subs = subtasksOf(db, id);
     const actual = actualOfTask(db, task);
     const links = taskLinksOf(db, id);
+    const effort = effortTotals(subs);
+    const budget = taskBudgetOf(db, task, effort?.costUsd);
     return {
       ...task,
       notes: notesOf(db, id),
@@ -887,6 +909,7 @@ export function createTasksService(
       commitMeta: commitMetaOf(db, task.projectId, [...new Set([...links.commits, ...subs.flatMap((x) => x.commits)])]),
       subtasks: subs,
       criteria: criteriaOf(db, id),
+      checks: checksOf(db, id, TASK_DETAIL_CHECKS_LIMIT),
       activity: activityLimit > 0 ? deps.activity.listForTask(id, activityLimit) : [],
       ...dependencyRefs(db, id),
       relations: relationRefs(db, id),
@@ -900,7 +923,8 @@ export function createTasksService(
           .from(activity)
           .where(and(eq(activity.taskId, id), eq(activity.type, 'task.auto_resumed')))
           .get()?.n ?? 0,
-      effort: effortTotals(subs),
+      effort,
+      ...(budget ? { budget } : {}),
       actualMinutes: actual?.minutes ?? null,
       actualSource: actual?.source ?? null,
       subtaskActualMinutes: subtaskActuals(db, id, subs),
@@ -1167,6 +1191,7 @@ export function createTasksService(
     }
     // Definition of done (`done`, and `in_review` with the review gate): undefined = leave dod_check as is.
     let dodValue: DodCheck | null | undefined;
+    let dodAutoConfirmed: string[] = [];
     const confirmed = input.dodConfirmed === undefined ? undefined : [...new Set(input.dodConfirmed)];
     if (confirmed !== undefined && !isDodStatus(input.status ?? cur.status)) {
       throw new ConflictError(
@@ -1177,6 +1202,21 @@ export function createTasksService(
       // Approving a task in review without dodConfirmed keeps the confirmations recorded with in_review.
       const dod = isDodStatus(input.status!) ? project.definitionOfDone : [];
       dodValue = dodOnStatusChange(cur, input.status!, dod, confirmed, now());
+      // Reported checks confirm the "typecheck + tests green" item on their own when both newest runs passed.
+      if (dodValue && isDodStatus(input.status!)) {
+        const auto = autoConfirmableDodIds(
+          db,
+          id,
+          dodValue.items.filter((i) => !i.confirmed),
+        );
+        if (auto.length > 0) {
+          dodValue = {
+            ...dodValue,
+            items: dodValue.items.map((i) => (auto.includes(i.id) ? { ...i, confirmed: true } : i)),
+          };
+          dodAutoConfirmed = auto;
+        }
+      }
     } else if (confirmed !== undefined) {
       // Already done / in review: replace the confirmed set (validated against the snapshot), or take the snapshot now.
       const stored = cur.dodCheck;
@@ -1193,7 +1233,7 @@ export function createTasksService(
     // Summary: null clears (task.updated {changed: ['summary']}); an object writes a new handoff unless
     // it equals the stored one (task.handoff).
     let summaryValue: string | null | undefined;
-    let handoff: Pick<TaskSummary, 'changed' | 'files' | 'remaining'> | undefined;
+    let handoff: NormalisedSummary | undefined;
     if (input.summary === null) {
       if (rawSummaryOf(db, id) !== null) {
         summaryValue = null;
@@ -1304,7 +1344,13 @@ export function createTasksService(
       deps.activity.record({
         ...base,
         type: 'task.status_changed',
-        payload: { from: cur.status, to: input.status, ...dodSummary(dodValue), ...statusExtra },
+        payload: {
+          from: cur.status,
+          to: input.status,
+          ...dodSummary(dodValue),
+          ...(dodAutoConfirmed.length > 0 ? { dodAutoConfirmed } : {}),
+          ...statusExtra,
+        },
       });
     }
     if (linksChanged) {
@@ -1374,6 +1420,7 @@ export function createTasksService(
     if (statusChanged && input.status === 'done') {
       deps.questions.cancelOpenForTask(cur, actor, 'task_done');
       deps.counters.releaseForTask(cur, 'task_done', actor);
+      deps.pathReservations.clearForTask(cur, 'task_done', actor);
       deps.agents.removeAfterTaskDone({ id, projectId: cur.projectId, assignedAgentId });
     } else if (
       assignedAgentId &&
@@ -1438,6 +1485,7 @@ export function createTasksService(
       emitTask(row.projectId, row.id, row.status);
       deps.questions.emitOpenForTask(row);
       deps.counters.releaseForTask(row, 'task_deleted', actor);
+      deps.pathReservations.clearForTask(row, 'task_deleted', actor);
       emitDependents(row);
     }
     emitParent(cur.projectId, cur.parentId);
@@ -1581,6 +1629,7 @@ export function createTasksService(
         number,
         parentId: input.parentId ?? null,
         dueDate: input.dueDate ?? null,
+        budgetUsd: input.budgetUsd ?? null,
         ...(extras ? importedTaskColumns(extras, status, root, author!, ts) : {}),
       })
       .returning()
@@ -2309,6 +2358,7 @@ export function createTasksService(
             payload: { text: note, subtaskId: null, entryId: entry.id },
           });
         }
+        deps.pathReservations.clearForTask(cur, 'task_released', { agentId });
         emitTask(cur.projectId, id, to, cur.status);
         return to;
       });
@@ -2623,5 +2673,8 @@ export function createTasksService(
 
     /** `addNote` without the task detail: returns the entry that was written (the MCP `add_note` ack). */
     addNoteEntry,
+
+    /** The task's budget status `{limit, spent, pct}` (CONTRACT "Budgets"); null without a budget or for an unknown task. */
+    budgetOf: (id: string) => taskBudgetById(db, id),
   };
 }

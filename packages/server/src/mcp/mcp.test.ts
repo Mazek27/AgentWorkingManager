@@ -158,7 +158,10 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'renew_lease',
         'release_reservation',
         'release_task',
+        'report_check',
         'reserve_number',
+        'reserve_paths',
+        'release_paths',
         'restore_task',
         'run_schedule',
         'set_field',
@@ -201,7 +204,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   it('keeps the tools/list JSON lean (client limit) without the size-only schema parts', async () => {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(66);
+    expect(tools).toHaveLength(69);
     expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55000);
     const text = JSON.stringify(tools);
     expect(text).not.toContain('$schema');
@@ -367,6 +370,23 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(projects).toEqual([
       expect.objectContaining({ name: 'demo', taskCounts: expect.objectContaining({ done: 2 }) }),
     ]);
+  });
+
+  it('update_task stores summary.retro and get_task returns it', async () => {
+    const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
+      name: 'retro',
+      project: 'retro-proj',
+    });
+    const t = await call<TaskDetail>('create_task', { projectId, title: 'Retro', agentId });
+    await updateTask({
+      taskId: t.id,
+      agentId,
+      summary: { changed: 'c', remaining: '', retro: { friction: [' flaky test '], notes: 'n' } },
+    });
+    const brief = await call<TaskDetail>('get_task', { taskId: t.id, agentId });
+    expect(brief.summary?.retro).toEqual({ friction: ['flaky test'], notes: 'n' });
+    const full = await call<TaskDetail>('get_task', { taskId: t.id, agentId, detail: 'full' });
+    expect(full.summary?.retro).toEqual({ friction: ['flaky test'], notes: 'n' });
   });
 
   it('update_task cuts a long handoff and attaches the full text as a document', async () => {
@@ -4812,6 +4832,27 @@ describe('MCP argument conveniences', () => {
     expect(got.files).toEqual(['src/a.ts', 'src/b.ts']);
   });
 
+  it('reserve_paths warns about an overlap with another open task (no error), release_paths clears', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'paths-a', project: 'paths-proj' });
+    const t1 = await call<TaskDetail>('create_task', { title: 'one', projectId: a.projectId, agentId: a.agentId });
+    const t2 = await call<TaskDetail>('create_task', { title: 'two', projectId: a.projectId, agentId: a.agentId });
+    const first = await call<{ reservations: { pattern: string }[]; warnings: unknown[] }>('reserve_paths', {
+      taskId: t1.id,
+      paths: ['./src/a/', 'docs/x.md'],
+      agentId: a.agentId,
+    });
+    expect(first.reservations.map((r) => r.pattern).sort()).toEqual(['docs/x.md', 'src/a']);
+    expect(first.warnings).toEqual([]);
+    const second = await call<{ warnings: { otherTaskId: string; otherPattern: string }[] }>('reserve_paths', {
+      taskId: t2.id,
+      paths: ['src/a/b.ts'],
+      agentId: a.agentId,
+    });
+    expect(second.warnings).toHaveLength(1);
+    expect(second.warnings[0]).toMatchObject({ otherTaskId: t1.id, otherPattern: 'src/a' });
+    expect(await call('release_paths', { taskId: t2.id, agentId: a.agentId })).toMatchObject({ released: 1 });
+  });
+
   it('add_links without files / commits / prs names the three fields and gives an example', async () => {
     const { agentId, projectId } = await call<RegisterAgentResult>('register_agent', {
       name: 'norm-empty',
@@ -4823,5 +4864,46 @@ describe('MCP argument conveniences', () => {
       expect(msg).toContain('add_links: provide files, commits or prs');
       expect(msg).toContain('Example: {"taskId":"AWM-12","commits":["abc1234"]');
     }
+  });
+});
+
+describe('report_check', () => {
+  it('records a check by task key, feeds the flaky registry and shows the checks in get_task view full', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'chk-a', project: 'chk-proj' });
+    const t = await call<{ id: string; key: string }>('create_task', {
+      title: 'checked',
+      projectId: a.projectId,
+      agentId: a.agentId,
+    });
+    const res = await call<{
+      ok: true;
+      check: { id: string; agentId: string; failures: unknown[]; retriedPass: unknown[] };
+      flaky: { name: string; count: number }[];
+    }>('report_check', {
+      taskId: t.key,
+      agentId: a.agentId,
+      kind: 'test',
+      status: 'failed',
+      command: 'vitest related --run src/x.ts',
+      failures: [{ file: 'x.test.ts', name: 'x > fails' }],
+      retriedPass: [{ file: 'y.test.ts', name: 'y > flaky' }],
+    });
+    expect(res.ok).toBe(true);
+    expect(res.check.agentId).toBe(a.agentId);
+    expect(res.check.failures).toHaveLength(1);
+    expect(res.flaky).toEqual([expect.objectContaining({ name: 'y > flaky', count: 1 })]);
+    const full = await call<{ checks?: { id: string }[] }>('get_task', {
+      taskId: t.id,
+      agentId: a.agentId,
+      view: 'full',
+    });
+    expect(full.checks?.map((c) => c.id)).toEqual([res.check.id]);
+    const brief = await call<{ checks?: unknown }>('get_task', { taskId: t.id, agentId: a.agentId });
+    expect(brief.checks).toBeUndefined();
+    const bad = (await client.callTool({
+      name: 'report_check',
+      arguments: { taskId: t.id, agentId: a.agentId, kind: 'test', status: 'passed', command: 'x', subtaskId: 'nope' },
+    })) as CallToolResult;
+    expect(bad.isError).toBe(true);
   });
 });

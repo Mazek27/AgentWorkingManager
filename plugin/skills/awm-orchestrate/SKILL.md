@@ -18,6 +18,7 @@ Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model
 - **Launch all free slots in one message.** Each subagent reads its task from the `AWM-Delegate:` first line of its prompt.
 - **One merge + deploy at a time:** lease `merge-deploy` (`awm-lock.mjs acquire --agent <agentId> --task <taskId>` ... `release --token`), each `acquire` its own Bash call with `timeout: 600000`; exit 3 = queued, again (one heartbeat per retry). Fallback `flock` on `/tmp/awm-merge-deploy.lock`: never delete that file, no noclobber scheme. `reserve_number` again INSIDE the lease with the floor from the freshly pulled main.
 - **Worktree guard:** git on the main checkout is blocked; agents deploy from their worktree at `origin/main` (`git checkout --detach origin/main`).
+- **Checks on the board:** implementers and you run related tests, typecheck and lint before a commit/merge through `node "<dir>/awm-test.mjs" <test|typecheck|lint|check> --task <taskId> [--subtask <id>] -- <command>` (retried passes feed the flaky registry).
 - **Heartbeats:** agents call AWM every 10 minutes (per the brief); you need no timed turns.
 
 ## Steps
