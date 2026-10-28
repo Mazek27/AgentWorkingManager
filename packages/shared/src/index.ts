@@ -2030,6 +2030,14 @@ export const MAX_RELATION_TARGETS = 20;
  * its `notes` text (lists stay small; the notes come only with the detail, `GET /api/tasks/:id` / `get_task`), plus
  * `hasNotes` and the derived list fields.
  */
+export const TaskOverlapRefSchema = z.object({
+  otherTaskId: Id,
+  /** `AWM-123`; the task id while the other task has no key. */
+  otherKey: z.string(),
+  otherStatus: StatusSchema,
+});
+export type TaskOverlapRef = z.infer<typeof TaskOverlapRefSchema>;
+
 export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   /** Task key (`AWM-12`): project key + number; absent/null while the task has no number yet. */
   key: z.string().nullish(),
@@ -2084,6 +2092,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
    * a task without children. MCP results omit it while `total` is 0.
    */
   childCounts: ChildCountsSchema,
+  /**
+   * Current file overlaps (AWM-586, CONTRACT "Task list items"): the other open (in_progress / in_review) tasks of the
+   * project that link some of the same files; only on open tasks and only while there are any (absent otherwise).
+   */
+  overlaps: z.array(TaskOverlapRefSchema).optional(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
