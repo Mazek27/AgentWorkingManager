@@ -55,3 +55,13 @@ describe('TemplatePreview', () => {
     expect(render(tpl({ criteria: ['Only one'] }))).toContain('Adds 1 acceptance criterion:');
   });
 });
+
+describe('TemplatePreview params and verification', () => {
+  it('lists params placeholders and Verify items last', () => {
+    const html = render(tpl({ params: [{ name: 'version', required: true }], verification: ['Tests green'] }));
+    expect(html).toContain('Parameters:');
+    expect(html).toContain('{{version}}');
+    expect(html).toContain('Verify: Tests green');
+    expect(html.indexOf('Tag')).toBeLessThan(html.indexOf('Verify: Tests green'));
+  });
+});
