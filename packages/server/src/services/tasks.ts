@@ -608,6 +608,17 @@ export function createTasksService(
     if (actor?.agentId && !actor.replayed) deps.agents.touch(actor.agentId);
   };
 
+  /** Runs `fn` per distinct id (input order); an error gets the id as prefix and keeps its class (bulk MCP edits). */
+  const eachTask = <T>(ids: string[], fn: (id: string) => T): T[] =>
+    [...new Set(ids)].map((id) => {
+      try {
+        return fn(id);
+      } catch (err) {
+        if (err instanceof Error) err.message = `${id}: ${err.message}`;
+        throw err;
+      }
+    });
+
   /** NotFoundError for a task that is missing, with the restore hint when it is in the trash. */
   const notFound = (id: string): NotFoundError => {
     const row = db.select({ deletedAt: tasks.deletedAt }).from(tasks).where(eq(tasks.id, id)).get();
@@ -2226,6 +2237,24 @@ export function createTasksService(
       const listed = held.slice(0, WIP_LIST_MAX).map((t) => `#${t.id} '${clip(t.title)}'`);
       const list = listed.join(', ') + (held.length > WIP_LIST_MAX ? ', …' : '');
       return `WIP limit exceeded: you now have ${held.length} tasks in progress (limit ${limit}): ${list}. Finish or release_task one before taking more.`;
+    },
+
+    /**
+     * MCP `update_task` with `taskIds` (CONTRACT "Bulk edits over MCP"): `updateWithHandoffOverflow` on every id, in
+     * input order (duplicates dropped), in ONE IMMEDIATE transaction: all or nothing. An error names the failing task
+     * (`<id>: <message>`, same error class). Returns one result per task.
+     */
+    updateManyWithHandoffOverflow(
+      ids: string[],
+      input: UpdateTaskMcpInput,
+      actor?: Actor,
+    ): Array<{ detail: TaskDetail; summaryOverflow?: SummaryOverflow }> {
+      return ctx.mutate(() => eachTask(ids, (id) => this.updateWithHandoffOverflow(id, input, actor)));
+    },
+
+    /** `release` on every id (`release_task` with `taskIds`), in ONE transaction like `updateManyWithHandoffOverflow`. */
+    releaseMany(ids: string[], agentId: string, note?: string): Array<{ taskId: string; status: Status }> {
+      return ctx.mutate(() => eachTask(ids, (id) => this.release(id, agentId, note)));
     },
 
     /**
