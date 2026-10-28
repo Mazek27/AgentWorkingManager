@@ -5,11 +5,11 @@ description: This skill should be used when the user says "awm ask", "ask the hu
 
 # AWM ask: ask the human on the board and wait for the answer
 
-Ask the human a question about the current task (`ask_human`), show a desktop toast, and wait (`wait_for_answer`) instead of guessing. Reuse this session's `agentId` (none: run `/awm:awm-start`).
+Ask the human a question about the current task (`ask_human`), show a desktop toast, and wait (`wait_for_answer`) for about 5 minutes instead of guessing; then repeat the question in chat and end the turn. Reuse this session's `agentId` (none: run `/awm:awm-start`).
 
 Arguments: `[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question>`.
 
-- `--timeout <minutes>`: how long to wait; default 30, whole number clamped to 1..240.
+- `--timeout <minutes>`: how long to poll; default 5 (6 rounds of 50 s), whole number clamped to 1..240. Go past 5 only when the user asked for a longer wait in this chat; a subagent never does (nobody sees its wait).
 - `--options "a|b|c"`: one-click answers, split on `|`, trimmed, empties dropped; 1..6 entries of at most 80 characters, else tell the user what is wrong and stop.
 - `--subtask <id>`: the subtask the question is about.
 - `<question>`: the rest, at most 2000 characters (missing: ask for it; longer: ask to shorten). Write it so it can be answered without this conversation (what is decided, the choices, your recommendation).
@@ -28,7 +28,7 @@ Arguments: `[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question
 
    Pass only the two ids, never the question text: the script reads question and options from the board, so no free text reaches the shell. `<dir>` is the directory of the `awm-doc.mjs` path in the session-start context (none: tell the user to start a new session and stop). It prints `{"shown":true|false}`; ignore failures, the question is on the board either way.
 
-4. **Wait.** `iterations = ceil(timeout * 60 / 50)`. Round `i` calls `wait_for_answer { questionId, timeoutSec: 50, agentId }`; the last round uses the remaining seconds (`timeout * 60 - 50 * (iterations - 1)`, minimum 1). Stop once `status` is not `open`. After every 6th round still `open` print one line (`<elapsed>` = whole minutes waited; the default 30 minutes are 36 rounds, with a line after rounds 6, 12, 18, 24, 30):
+4. **Wait (about 5 minutes, then hand it to the chat).** `iterations = ceil(timeout * 60 / 50)`. Round `i` calls `wait_for_answer { questionId, timeoutSec: 50, agentId }`; the last round uses the remaining seconds (`timeout * 60 - 50 * (iterations - 1)`, minimum 1). Stop once `status` is not `open`. Ask once: never ask the same question again while it is open. After every 6th round still `open` (a longer `--timeout` only) print one line (`<elapsed>` = whole minutes waited):
 
    ```
    Still waiting for an answer to <questionId> (<elapsed> of <timeout> min).
@@ -36,7 +36,15 @@ Arguments: `[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question
 
 5. **Answered:** state the answer in ONE sentence ("The answer is ...: I will ...") and act on it. **Cancelled:** say so and stop; do not guess.
 
-6. **Timeout** (still `open`): tell the user, and offer: cancel with `cancel_question { questionId, agentId }`; keep it open, continue with another subtask and read the answer later from `get_task` `questions`; or wait another round (step 4 again).
+6. **Timeout** (still `open` after the rounds): stop polling. `add_note` on the task (`subtaskId` when given) "Waiting for the answer to <questionId>; polling stopped after <timeout> min", leave the task `in_progress` (never `blocked` for a question) and end the turn with the question repeated in chat, so the human can answer there or on the board:
+
+   ```
+   No answer yet to <questionId> after <timeout> min: <question> (options: <options>). Answer here or on the board; I continue once it is answered.
+   ```
+
+   Resume when the answer arrives: the human's next chat message, or a hook that reports the answer (then read it with `get_task` `questions`). A subagent ends its run the same way: its final message carries the question and the questionId, so the agent that launched it can relay it.
+
+7. **Cancel only with a reason.** When the question is no longer needed (decided elsewhere, e.g. in chat, or overtaken by events), first `add_note` on the task (`subtaskId` when given) "Cancelled <questionId>: <the decision or why it is moot>; decided by <who>, in <where>" (for example "decided by the user in the main chat"), then `cancel_question { questionId, agentId }`. The note is the board's only record of the decision: never cancel without it, never "owner decision" without the decision itself.
 
 ## Notes
 
