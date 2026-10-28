@@ -709,9 +709,12 @@ export const PushSubscriptionInfoSchema = z.object({
 });
 export type PushSubscriptionInfo = z.infer<typeof PushSubscriptionInfoSchema>;
 
-/** The JSON payload of a push message, read by the service worker (`web/public/sw.js`). */
+/**
+ * The JSON payload of a push message, read by the service worker (`web/public/sw.js`). `device` = a new device request
+ * for the admins (CONTRACT "Devices and forward-auth").
+ */
 export const PushPayloadSchema = z.object({
-  kind: NotifyKindSchema.or(z.literal('test')),
+  kind: NotifyKindSchema.or(z.literal('test')).or(z.literal('device')),
   title: z.string(),
   body: z.string(),
   tag: z.string(),

@@ -36,6 +36,10 @@ const MetricsPage = lazy(() => import('@/pages/project/MetricsPage').then((m) =>
 const NotesPage = lazy(() => import('@/pages/project/NotesPage').then((m) => ({ default: m.NotesPage })));
 const SettingsPage = lazy(() => import('@/pages/project/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
+const DevicesPage = lazy(() => import('@/pages/DevicesPage').then((m) => ({ default: m.DevicesPage })));
+const DeviceConnectPage = lazy(() =>
+  import('@/pages/DeviceConnectPage').then((m) => ({ default: m.DeviceConnectPage })),
+);
 const InvitePage = lazy(() => import('@/pages/InvitePage').then((m) => ({ default: m.InvitePage })));
 
 const page = (node: ReactNode) => <Suspense fallback={<Loading />}>{node}</Suspense>;
@@ -80,6 +84,21 @@ export default function App() {
       </QueryClientProvider>
     );
   }
+  // The device connect page is public too (a phone without a token, also with AWM_AUTH on).
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/devices/connect')) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/devices/connect" element={page(<DeviceConnectPage />)} />
+              <Route path="*" element={<EmptyState title="Page not found" />} />
+            </Routes>
+          </BrowserRouter>
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -93,6 +112,7 @@ export default function App() {
                   <Route path="/inbox" element={page(<InboxPage />)} />
                   <Route path="/agents" element={page(<AgentsPage />)} />
                   <Route path="/users" element={page(<UsersPage />)} />
+                  <Route path="/devices" element={page(<DevicesPage />)} />
                   <Route path="/settings/notifications" element={page(<NotificationSettingsPage />)} />
                   <Route path="/webhooks" element={<Navigate to="/" replace />} />
                   <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>

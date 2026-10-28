@@ -1,4 +1,5 @@
 import {
+  AGENT_ANSWERS_LIMIT,
   type AnswerQuestionInput,
   type AskHumanInput,
   MAX_OPEN_QUESTIONS_PER_TASK,
@@ -7,7 +8,7 @@ import {
   type QuestionWithProject,
   type Task,
 } from '@awm/shared';
-import { and, count, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import { projects, questions, subtasks, tasks } from '../db/schema.js';
 import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
@@ -267,6 +268,27 @@ export function createQuestionsService(
         ),
         PROJECT_QUESTIONS_LIMIT,
       );
+    },
+
+    /**
+     * The questions `agentId` asked that were answered after `since` (ISO, exclusive; omitted = all), oldest answer
+     * first, at most AGENT_ANSWERS_LIMIT; questions of deleted tasks are left out. Read-only: the plugin hooks
+     * dedupe on their side (CONTRACT "Questions", answer delivery).
+     */
+    listAnsweredBy(agentId: string, since?: string): Question[] {
+      return queryQuestions(
+        db,
+        and(
+          eq(questions.askedByAgentId, agentId),
+          eq(questions.status, 'answered'),
+          since ? gt(questions.answeredAt, since) : undefined,
+          sql`exists (select 1 from ${tasks} where ${tasks.id} = ${questions.taskId} and ${tasks.deletedAt} is null)`,
+        ),
+      )
+        .sort((a, b) =>
+          (a.answeredAt ?? '') < (b.answeredAt ?? '') ? -1 : (a.answeredAt ?? '') > (b.answeredAt ?? '') ? 1 : 0,
+        )
+        .slice(0, AGENT_ANSWERS_LIMIT);
     },
 
     /**

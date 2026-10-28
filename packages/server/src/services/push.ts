@@ -1,6 +1,6 @@
 import type { NotifyKind, PushSubscribeInput, PushSubscriptionInfo } from '@awm/shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import { pushSubscriptions } from '../db/schema.js';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { pushSubscriptions, users } from '../db/schema.js';
 import { NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ServiceContext } from './context.js';
@@ -100,6 +100,21 @@ export function createPushService(ctx: ServiceContext) {
           ),
         )
         .all();
+    },
+
+    /**
+     * The subscriptions of every active admin; with no active admin, every subscription without a user (a new device
+     * request, CONTRACT "Devices and forward-auth").
+     */
+    adminTargets(): PushTarget[] {
+      const admins = db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.role, 'admin'), isNull(users.deactivatedAt)))
+        .all()
+        .map((u) => u.id);
+      if (admins.length === 0) return db.select().from(pushSubscriptions).where(isNull(pushSubscriptions.userId)).all();
+      return db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, admins)).all();
     },
 
     /** The subscriptions of one user (the router's push channel). */

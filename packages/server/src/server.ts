@@ -13,6 +13,7 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { startArchiveSweeper } from './archive-sweeper.js';
 import { type AuthConfig, resolveAuth, validateToken } from './auth/config.js';
+import { type DeviceConfig, deviceConfigLogLines, loadDeviceConfig } from './auth/devices-config.js';
 import {
   type BackupScheduleOptions,
   backupActivity,
@@ -124,6 +125,11 @@ export interface StartServerOptions {
   limits?: LimitsConfig;
   /** Trusted proxies and extra local peers; default from env `AWM_TRUST_PROXY`, `AWM_LOCAL_PEERS` (CONTRACT "Reverse proxy"). */
   proxy?: ProxyConfig;
+  /**
+   * Devices and forward-auth; default from env `AWM_DEVICE_PORTAL`, `AWM_DEVICE_DOMAINS`, `AWM_DEVICE_ADMIN_IPS`
+   * (CONTRACT "Devices and forward-auth"; an invalid value rejects before the database is opened).
+   */
+  devices?: DeviceConfig;
   /**
    * Tick of the scheduler loop that creates recurring tasks (CONTRACT "Recurring tasks") in ms; default 60 s, `0` turns
    * it off. The first tick runs at start (catching up runs missed while the server was down).
@@ -274,6 +280,21 @@ export function tlsFromEnv(env: Record<string, string | undefined>): { certFile:
   return { certFile, keyFile };
 }
 
+/** Hourly delete of device callback codes older than a day (leader only; nothing depends on it). */
+const DEVICE_CODE_SWEEP_MS = 60 * 60 * 1000;
+
+function startDeviceCodeSweeper(devices: { sweepCodes(): number }): { stop(): void } {
+  const timer = setInterval(() => {
+    try {
+      devices.sweepCodes();
+    } catch (err) {
+      log.error('device code sweep failed', { sweeper: 'device-codes', err });
+    }
+  }, DEVICE_CODE_SWEEP_MS);
+  timer.unref();
+  return { stop: () => clearInterval(timer) };
+}
+
 export interface RunningServer {
   port: number;
   url: string;
@@ -288,6 +309,8 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const limits = opts.limits ?? loadLimits(process.env);
   // An invalid AWM_TRUST_PROXY / AWM_LOCAL_PEERS entry stops the start here.
   const proxy = opts.proxy ?? loadProxyConfig(process.env);
+  // An invalid AWM_DEVICE_PORTAL / AWM_DEVICE_DOMAINS / AWM_DEVICE_ADMIN_IPS stops the start here too.
+  const deviceConfig = opts.devices ?? loadDeviceConfig(process.env);
   // An invalid AWM_SMTP_URL / AWM_MAIL_FROM stops the start before the database is opened (the error never echoes the URL).
   const mailConfig = parseMailConfig(process.env);
   const drainDelayMs =
@@ -364,6 +387,17 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
       });
       // Signed-in users' subscriptions get what the notification router sends them (CONTRACT "Web Push").
       services.notifications.registerChannel(pushChannelAdapter(pushSender, services.notifications.afterCommit));
+      // A new device request notifies the admins (CONTRACT "Devices and forward-auth"); runs after the commit.
+      const sender = pushSender;
+      services.devices.onRequest((device) =>
+        sender.sendTo(() => services.push.adminTargets(), {
+          kind: 'device',
+          title: 'New device request',
+          body: device.name,
+          tag: `awm-device-${device.id}`,
+          url: '/devices',
+        }),
+      );
     } catch (err) {
       log.error('Web Push is off: could not load or create the VAPID keys', { err });
     }
@@ -399,6 +433,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     auth,
     limits,
     proxy,
+    devices: deviceConfig,
     lifecycle,
     backupStatus: () => readBackupStatus(sqlite, dbPath, backupCfg),
     ...(opts.staticDir ? { staticDir: opts.staticDir } : {}),
@@ -472,6 +507,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         ...(opts.quiet ? { log: () => {} } : {}),
       }),
       startNotificationSweeper(services.notifications),
+      startDeviceCodeSweeper(services.devices),
       // Only the leader writes vectors (CONTRACT "Search"); embedQuery / status work in every process.
       startEmbeddingsWorker(services.embeddings, bus, opts.quiet ? { log: () => {}, warn: () => {} } : {}),
       startMaintenance(sqlite, {
@@ -628,6 +664,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     const proxyLines = proxyLogLines(proxy);
     for (const line of proxyLines.lines) log.info(line);
     for (const line of proxyLines.warnings) log.warn(line);
+    for (const line of deviceConfigLogLines(deviceConfig)) log.info(line);
     log.info(pushSender ? 'push: Web Push on (VAPID keys loaded)' : 'push: Web Push off');
     log.info(mailConfig ? `mail: SMTP on (${redactedSummary(mailConfig)}, from ${mailConfig.from})` : 'mail: off');
   }

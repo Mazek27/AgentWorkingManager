@@ -1,4 +1,5 @@
 import {
+  AgentAnswersQuery,
   agentCredentialOf,
   ListAgentsQuery,
   MarkMessagesReadInput,
@@ -86,6 +87,15 @@ export function agentRoutes(s: Services) {
   });
   /** Inbox summary for hooks: unread counts per kind and newest unread messages. Does not mark anything read. */
   app.get('/:id/inbox', (c) => c.json(s.messages.inbox(c.req.param('id'))));
+  /**
+   * Answers to the agent's questions since `since` (plugin hooks deliver them into the context, CONTRACT
+   * "Questions"). Read-only. 404 unknown agent.
+   */
+  app.get('/:id/answers', (c) => {
+    const { since } = parseQuery(c, AgentAnswersQuery);
+    s.agents.mustGet(c.req.param('id'));
+    return c.json(s.questions.listAnsweredBy(c.req.param('id'), since));
+  });
   /**
    * Marks the agent's messages read (CONTRACT "Messages"): up to `upTo` (message id) or everything visible. The body
    * is optional (empty = everything). 404 unknown agent / message, 400 invalid body.

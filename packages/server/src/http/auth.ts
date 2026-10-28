@@ -11,6 +11,7 @@ import { maskUser, type UsersService } from '../services/users.js';
 import { rememberBearerAgentCredential, splitBearerAgentCredential } from './agent-credentials.js';
 import { isSecureRequest } from './client-ip.js';
 import { isWebSocketUpgrade } from './csrf.js';
+import { isPublicDeviceRequest } from './devices.js';
 import { isHealthRequest } from './routes/meta.js';
 import { parseBody } from './validate.js';
 
@@ -138,7 +139,8 @@ function viewerForbidden(method: string, path: string): boolean {
  * `GET /api/health`, or (unless `requireLoopback`) from a loopback peer; anything else -> 401 + `WWW-Authenticate`
  * (a WebSocket upgrade of `GET /api/ws` instead passes anonymously, marked for a 4401 close: `isUnauthorizedUpgrade`).
  * Without a server token every request passes and an unknown credential is ignored (anonymous).
- * The public invite routes (`isPublicInviteRequest`) always pass and run anonymously, whatever credential they carry.
+ * The public invite routes (`isPublicInviteRequest`) and the public device routes (`isPublicDeviceRequest`) always pass
+ * and run anonymously, whatever credential they carry.
  */
 export function createAuthGuard(
   cfg: AuthConfig,
@@ -151,6 +153,9 @@ export function createAuthGuard(
     const p = c.req.path;
     // An invitee has no credential yet; a stale cookie of another user must not change who accepts.
     if (isPublicInviteRequest(c.req.method, p)) return runAsUser(null, () => next());
+    // Forward-auth authenticates the device itself; a device request has no credential yet (CONTRACT "Devices and
+    // forward-auth"). Both always run anonymously.
+    if (isPublicDeviceRequest(c.req.method, p)) return runAsUser(null, () => next());
     let presented = presentedCredential(c);
     let user = presented !== undefined && opts.users ? opts.users.authenticate(presented) : null;
     // `Bearer <token>.<agentId>.<secret>` (CONTRACT "Agent credentials"): only when the whole value is no token (tokens
