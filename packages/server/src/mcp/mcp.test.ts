@@ -555,6 +555,76 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     expect(notMine.content[0]).toMatchObject({ text: 'Task is not assigned to you' });
   });
 
+  it('update_task / release_task with taskIds: one change on many tasks, per-task results, all or nothing', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'bulk-a', project: 'bulk-edits' });
+    const b = await call<RegisterAgentResult>('register_agent', { name: 'bulk-b', project: 'bulk-edits' });
+    const mk = (title: string) =>
+      call<TaskDetail>('create_task', { projectId: a.projectId, title, agentId: a.agentId });
+    const [t1, t2, t3] = [await mk('one'), await mk('two'), await mk('three')];
+    const dep = await mk('dep');
+
+    const upd = await call<{ ok: true; results: { taskId: string; key?: string; status: string }[] }>('update_task', {
+      taskIds: [t1.id, t2.key ?? t2.id, t3.id, t1.id],
+      blockedBy: [dep.id],
+      priority: 'p1',
+      agentId: a.agentId,
+    });
+    expect(upd.ok).toBe(true);
+    expect(upd.results.map((r) => [r.taskId, r.status])).toEqual([
+      [t1.id, 'todo'],
+      [t2.id, 'todo'],
+      [t3.id, 'todo'],
+    ]);
+    for (const t of [t1, t2, t3]) {
+      expect(await call<TaskDetail>('get_task', { taskId: t.id })).toMatchObject({
+        blockedBy: [dep.id],
+        priority: 'p1',
+      });
+    }
+
+    // all or nothing: an unknown id fails the call and leaves the others unchanged
+    const bad = (await client.callTool({
+      name: 'update_task',
+      arguments: { taskIds: [t1.id, 'nope'], priority: 'p3', agentId: a.agentId },
+    })) as CallToolResult;
+    expect(bad.isError).toBe(true);
+    expect(JSON.stringify(bad.content)).toContain('nope');
+    expect((await call<TaskDetail>('get_task', { taskId: t1.id })).priority).toBe('p1');
+    const both = (await client.callTool({
+      name: 'update_task',
+      arguments: { taskId: t1.id, taskIds: [t2.id], priority: 'p3', agentId: a.agentId },
+    })) as CallToolResult;
+    expect(both.isError).toBe(true);
+
+    await call('update_task', { taskIds: [t1.id, t2.id, t3.id], blockedBy: [], agentId: a.agentId });
+    for (const t of [t1, t2, t3]) await call('claim_task', { taskId: t.id, agentId: a.agentId });
+    const t4 = await call<TaskDetail>('create_task', { projectId: b.projectId, title: 'four', agentId: b.agentId });
+    await call('claim_task', { taskId: t4.id, agentId: b.agentId });
+    const notMine = (await client.callTool({
+      name: 'release_task',
+      arguments: { taskIds: [t1.id, t4.id], agentId: a.agentId },
+    })) as CallToolResult;
+    expect(notMine.isError).toBe(true);
+    expect(JSON.stringify(notMine.content)).toContain(`${t4.id}: Task is not assigned to you`);
+    expect((await call<TaskDetail>('get_task', { taskId: t1.id })).assignedAgentId).toBe(a.agentId);
+
+    const rel = await call<{ ok: true; results: { taskId: string; status: string }[] }>('release_task', {
+      taskIds: [t1.id, t2.id, t3.id],
+      agentId: a.agentId,
+      note: 'Replanning.',
+    });
+    expect(rel).toEqual({
+      ok: true,
+      results: [t1, t2, t3].map((t) => ({ taskId: t.id, status: 'todo' })),
+    });
+    for (const t of [t1, t2, t3]) {
+      expect(await call<TaskDetail>('get_task', { taskId: t.id })).toMatchObject({
+        assignedAgentId: null,
+        status: 'todo',
+      });
+    }
+  });
+
   it('blockedBy round-trip via create_task / update_task; register_agent and list_tasks expose isReady', async () => {
     const reg = await call<RegisterAgentResult>('register_agent', { name: 'dep-agent', project: 'deps' });
     const { agentId, projectId } = reg;
@@ -4566,7 +4636,17 @@ describe('MCP reservation tools', () => {
     const t1 = await call<{ id: string }>('create_task', { title: 'one', projectId: a.projectId, agentId: a.agentId });
     const t2 = await call<{ id: string }>('create_task', { title: 'two', projectId: a.projectId, agentId: a.agentId });
 
-    expect(await fails('reserve_number', { counter: 'migration', taskId: t1.id, agentId: a.agentId })).toBe(true); // no floor yet
+    // no floor on a new counter: starts from zero; count reserves a consecutive range
+    const zero = await call<Res & { values: string[] }>('reserve_number', {
+      counter: 'scratch',
+      taskId: t1.id,
+      count: 3,
+      agentId: a.agentId,
+    });
+    expect(zero).toMatchObject({ values: ['1', '2', '3'], reservation: { value: '1' } });
+    expect(await fails('reserve_number', { counter: 'scratch', taskId: t1.id, count: 21, agentId: a.agentId })).toBe(
+      true,
+    );
     const r1 = await call<Res>('reserve_number', {
       counter: 'migration',
       taskId: t1.id,

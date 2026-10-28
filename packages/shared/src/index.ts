@@ -6505,19 +6505,29 @@ export type ListReservationsInput = z.infer<typeof ListReservationsInputSchema>;
 export const ListReservationsResultSchema = z.object({ counters: z.array(CounterStateSchema) });
 export type ListReservationsResult = z.infer<typeof ListReservationsResultSchema>;
 
+/** Max `count` of one `reserve_number` call. */
+export const RESERVE_COUNT_MAX = 20;
 export const ReserveNumberInputSchema = z.object({
   counter: CounterNameSchema,
   /** Task id or key the number is reserved for. */
   taskId: z.string().min(1),
-  /** Highest value currently on the main branch; raises the counter floor. Required on the first reservation. */
+  /**
+   * Highest value currently on the main branch; raises the counter floor. Omitted (or "0") on a new counter: it
+   * starts from zero ("0" / "0.0.0"), so the first value is 1 / 0.0.1.
+   */
   floor: z.string().min(1).max(40).optional(),
   /** Semver counters only; default 'patch'. */
   bump: CounterBumpSchema.optional(),
   note: z.string().max(500).optional(),
+  /** Consecutive values to reserve for the task (default 1, max RESERVE_COUNT_MAX), one reservation row each. */
+  count: z.number().int().min(1).max(RESERVE_COUNT_MAX).optional(),
 });
 export type ReserveNumberInput = z.input<typeof ReserveNumberInputSchema>;
 export const ReserveNumberResultSchema = z.object({
+  /** The first (lowest) reserved value's reservation. */
   reservation: NumberReservationSchema,
+  /** Every value the task holds on this counter after the call, ascending (`count` of them). */
+  values: z.array(z.string()),
   /** The task already held a still-valid reservation, returned unchanged. */
   reused: z.boolean(),
   /** The task's earlier reservation that was released because main passed it. */

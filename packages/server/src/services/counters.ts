@@ -193,8 +193,8 @@ export function createCountersService(
      * reserve_number: the next free value of `input.counter` for `input.taskId` (see the file comment). The task's
      * own still-valid reservation comes back unchanged (`reused: true`, no activity); one that main passed
      * (value <= floor) is released as 'superseded' and replaced; other tasks' active values <= floor are released as
-     * 'merged'. ConflictError on the first use without a `floor` and
-     * for an agent of another project; InvalidInputError for a floor that does not fit the counter kind;
+     * 'merged'. `count` reserves that many consecutive values (one row each; a changed count re-reserves the range).
+     * An omitted floor on a new counter (or "0") means zero. ConflictError for an agent of another project; InvalidInputError for a floor that does not fit the counter kind;
      * NotFoundError for an unknown task.
      */
     reserve(actor: Actor, rawInput: ReserveNumberInput): ReserveNumberResult {
@@ -214,28 +214,31 @@ export function createCountersService(
         }
 
         let counter = counterRow(projectId, input.counter);
+        // Omitted floor on a new counter (or floor "0" on any): start from zero, so the first value is 1 / 0.0.1.
+        const rawFloor = input.floor ?? (counter ? undefined : '0');
         const shape = counter
           ? { kind: counter.kind as CounterKind, width: counter.width }
-          : input.floor !== undefined
-            ? inferCounterShape(input.counter, input.floor)
-            : null;
+          : inferCounterShape(input.counter, rawFloor!);
 
         let floor = counter?.floor ?? null;
-        if (input.floor !== undefined && shape) {
-          const parsed = parseCounterValue(shape.kind, input.floor);
+        if (rawFloor !== undefined) {
+          const zero = rawFloor.trim() === '0';
+          const parsed = zero
+            ? shape.kind === 'semver'
+              ? ([0, 0, 0] as [number, number, number])
+              : 0
+            : parseCounterValue(shape.kind, rawFloor);
           if (parsed === null) {
             throw new InvalidInputError(
-              `Floor "${input.floor}" is not a valid ${shape.kind === 'semver' ? 'x.y.z version' : 'integer'} for counter "${input.counter}"`,
+              `Floor "${rawFloor}" is not a valid ${shape.kind === 'semver' ? 'x.y.z version' : 'integer'} for counter "${input.counter}" (omit it or pass "0" for a new counter)`,
             );
           }
           const normalized = formatCounterValue(shape.kind, shape.width, parsed);
           if (floor === null || compareCounterValues(shape.kind, normalized, floor) > 0) floor = normalized;
         }
-        if (!shape || floor === null) {
-          throw new ConflictError(
-            `First reservation on counter ${input.counter} needs floor (the highest value on the main branch)`,
-          );
-        }
+        if (floor === null)
+          floor = formatCounterValue(shape.kind, shape.width, shape.kind === 'semver' ? [0, 0, 0] : 0);
+        const count = input.count ?? 1;
 
         if (!counter) {
           db.insert(projectCounters)
@@ -267,50 +270,59 @@ export function createCountersService(
           active = active.filter((r) => !merged.includes(r));
           emitChanged(projectId);
         }
-        const own = active.find((r) => r.taskId === task.id);
+        const own = active.filter((r) => r.taskId === task.id);
         let superseded: NumberReservation | null = null;
-        if (own) {
-          if (compareCounterValues(kind, own.value, floor) > 0) {
+        if (own.length > 0) {
+          // Still valid (every value above the floor) and the same count: returned unchanged.
+          if (own.length === count && own.every((r) => compareCounterValues(kind, r.value, floor) > 0)) {
             return {
-              reservation: toReservations([own])[0]!,
+              reservation: toReservations([own[0]!])[0]!,
+              values: own.map((r) => r.value),
               reused: true,
               superseded: null,
               counter: stateOf(counter, false),
             };
           }
-          superseded = toReservations([releaseRow(own, 'superseded', actor, ts)])[0]!;
-          active = active.filter((r) => r.id !== own.id);
+          // Main passed one of them, or the count changed: release them all and reserve a fresh consecutive range.
+          const released = own.map((r) => releaseRow(r, 'superseded', actor, ts));
+          superseded = toReservations([released[0]!])[0]!;
+          active = active.filter((r) => !own.includes(r));
         }
 
-        const base = currentOf(counter, active)!;
-        const value = bumpCounterValue(kind, width, base, input.bump ?? 'patch');
-        const id = newId();
-        db.insert(numberReservations)
-          .values({
-            id,
+        let base = currentOf(counter, active)!;
+        const rows: ReservationRow[] = [];
+        for (let i = 0; i < count; i++) {
+          const value = bumpCounterValue(kind, width, base, input.bump ?? 'patch');
+          base = value;
+          const id = newId();
+          db.insert(numberReservations)
+            .values({
+              id,
+              projectId,
+              counter: input.counter,
+              value,
+              taskId: task.id,
+              agentId: actor?.agentId ?? null,
+              userId: null,
+              note: input.note ?? null,
+              status: 'active',
+              createdAt: ts,
+            })
+            .run();
+          rows.push(db.select().from(numberReservations).where(eq(numberReservations.id, id)).get()!);
+          deps.activity.record({
             projectId,
-            counter: input.counter,
-            value,
             taskId: task.id,
             agentId: actor?.agentId ?? null,
-            userId: null,
-            note: input.note ?? null,
-            status: 'active',
+            type: 'reservation.created',
+            payload: { counter: input.counter, value, reservationId: id, ...(input.note ? { note: input.note } : {}) },
             createdAt: ts,
-          })
-          .run();
-        const row = db.select().from(numberReservations).where(eq(numberReservations.id, id)).get()!;
-        deps.activity.record({
-          projectId,
-          taskId: task.id,
-          agentId: actor?.agentId ?? null,
-          type: 'reservation.created',
-          payload: { counter: input.counter, value, reservationId: id, ...(input.note ? { note: input.note } : {}) },
-          createdAt: ts,
-        });
+          });
+        }
         emitChanged(projectId);
         return {
-          reservation: toReservations([row])[0]!,
+          reservation: toReservations([rows[0]!])[0]!,
+          values: rows.map((r) => r.value),
           reused: false,
           superseded,
           counter: stateOf(counter, false),

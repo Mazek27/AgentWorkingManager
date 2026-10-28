@@ -1,5 +1,6 @@
 // Stop: heartbeat the session's agent; nudge (once per newest unread direct message) when the agent has unread
-// direct AWM messages (addressed to it or from a human; agent broadcasts never block); if every subtask of the current in_progress task is done, ask once per task for the handoff
+// direct AWM messages (addressed to it or from a human; agent broadcasts never block); task reminders only for a
+// current task assigned to this session's agent (never another agent's ticket it merely read); if every subtask of the current in_progress task is done, ask once per task for the handoff
 // (update_task done + summary; plus the DoD ids green tests evidenced, dodEvidence from test-result); otherwise,
 // if the task has gone quiet, ask Claude (once per 30 min) to update it. No task reminder while the task has open
 // questions (waiting on a human). After a finished task (versionCheckDue, set by capture-state) compare the plugin/server versions and, once per distinct change,
@@ -7,7 +8,7 @@
 // capture-state), ask once per task to file them as unassigned board tasks with one create_tasks call.
 // Reasons share one block. In the main session the transcript lines since the last Stop are digested (read only,
 // lib/transcript-digest.mjs): the quiet-task reminder then fires only after edits or commits without an AWM call
-// and names the files and the current step, edits without an in_progress subtask get a reminder once per task,
+// and names the files and the current step (edits outside the work tree, e.g. the scratchpad, do not count), edits without an in_progress subtask get a reminder once per task,
 // and the handoff reminder mentions edits made after the last commit. No digest (no transcript, a subagent, a read
 // error) keeps the time-only rules. Pause / stop (CONTRACT "Agent pause and stop", from the heartbeat answer): a
 // paused agent gets no reminders (it may idle); on a stop request the hook releases the agent's open tasks with a
@@ -25,15 +26,18 @@ import {
   debug,
   emit,
   FINISHED_STATUSES,
+  gitRevParse,
   heartbeatControl,
   inbox,
   inboxSummary,
   installedPluginVersion,
   isUnknownAgent,
   loadState,
+  loadSubagent,
   main,
   messagePreview,
   metaFromSettled,
+  plainAgentId,
   pluginVersion,
   pruneLocks,
   readTurn,
@@ -85,7 +89,9 @@ async function inboxReason(sessionId, state, cwd) {
 }
 
 /**
- * The current task when it is in_progress and not waiting on a human, else null. Forgets a deleted task and
+ * The current task when it is in_progress, held by this session's agent and not waiting on a human, else null.
+ * A task assigned to another agent (or to none) is never "mine", however it became current (a coordinator reading
+ * or noting a child ticket owned by a live orchestrator subagent): no reminder about it. Forgets a deleted task and
  * clears the current task once it is done or in review (finished elsewhere, e.g. in the web UI), recording it as
  * `lastFinishedTask` for push-gate like capture-state does. Inside a subagent the session state is left alone
  * (the current task belongs to the orchestrating session).
@@ -109,6 +115,7 @@ async function currentTask(sessionId, state, inSubagent) {
     return null;
   }
   if (task.status !== 'in_progress') return null;
+  if (state.agentId && task.assignedAgentId !== plainAgentId(state.agentId)) return null; // someone else's task
   if (task.openQuestions > 0) return null; // legitimately waiting on a human answer
   return task;
 }
@@ -246,9 +253,34 @@ async function taskReason(sessionId, state, staleMs, inSubagent, turn, cwd) {
   );
 }
 
+/** The work tree's top level for `cwd` (git), else `cwd` itself, without trailing separators. */
+function workTreeRoot(cwd) {
+  const top = String(gitRevParse(cwd) || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)[1];
+  return String(top || cwd || '')
+    .replace(/\\/g, '/')
+    .replace(/\/+$/, '');
+}
+
+/**
+ * Only the files inside the work tree `root`: relative paths count as inside; absolute ones outside it (the session
+ * scratchpad, /tmp, ~/.claude) are not work on the task and never trigger a task reminder.
+ */
+function repoFiles(files, root) {
+  if (!root) return files;
+  return files.filter((f) => {
+    const p = String(f).replace(/\\/g, '/');
+    if (!/^(?:[A-Za-z]:)?\//.test(p)) return true;
+    return p === root || p.startsWith(`${root}/`);
+  });
+}
+
 /**
  * Digest of the main-session transcript lines since the last Stop (`transcriptOffset` in session state, reset for
- * another transcript file), plus `cwd`; null in a subagent, without a transcript or on any read error.
+ * another transcript file), plus `cwd`; null in a subagent, without a transcript or on any read error. Edits
+ * outside the work tree of `cwd` are dropped (repoFiles).
  */
 function turnDigest(sessionId, state, input, cwd) {
   if (input.agent_id || typeof input.transcript_path !== 'string' || !input.transcript_path) return null;
@@ -257,7 +289,13 @@ function turnDigest(sessionId, state, input, cwd) {
     const turn = readTurn(input.transcript_path, sameFile ? state.transcriptOffset : 0);
     if (!turn) return null;
     saveState(sessionId, { transcriptPath: input.transcript_path, transcriptOffset: turn.offset });
-    return { ...digest(turn.lines), cwd };
+    const d = digest(turn.lines);
+    if (d.edits.length > 0 || d.uncommittedEdits.length > 0) {
+      const root = workTreeRoot(cwd);
+      d.edits = repoFiles(d.edits, root);
+      d.uncommittedEdits = repoFiles(d.uncommittedEdits, root);
+    }
+    return { ...d, cwd };
   } catch {
     return null;
   }
@@ -336,6 +374,19 @@ async function windDown(state, control) {
   return released;
 }
 
+/**
+ * The state the task reminders read. In the main session: the session state (its current task is one it claimed,
+ * created or read as its own, see capture-state). In a subagent: the task named by its AWM-Delegate line (saved at
+ * SubagentStart) with the subagent's own agentId, never the orchestrating session's current task; no delegated task,
+ * no task reminder.
+ */
+function taskState(sessionId, state, input) {
+  if (!input.agent_id) return state;
+  const sub = loadSubagent(sessionId, input.agent_id);
+  if (!sub || !sub.taskId) return { ...state, taskId: null };
+  return { ...state, taskId: sub.taskId, taskTitle: sub.title || state.taskTitle, agentId: sub.agentId || null };
+}
+
 await main(async (input) => {
   const sessionId = input.session_id;
   const state = loadState(sessionId);
@@ -364,7 +415,7 @@ await main(async (input) => {
   const reasons = [
     await taskReason(
       sessionId,
-      state,
+      taskState(sessionId, state, input),
       settings.staleReminderMin * 60000,
       Boolean(input.agent_id),
       turn,
