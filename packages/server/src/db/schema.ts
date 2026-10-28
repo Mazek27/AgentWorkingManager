@@ -9,6 +9,7 @@ import {
   DEFAULT_AGENT_CLEANUP,
   DEFAULT_PROJECT_GATES,
   DELIVERY_STATUSES,
+  DEVICE_STATUSES,
   type DodCheck,
   type DodItem,
   type Effort,
@@ -1497,4 +1498,76 @@ export const workerRuns = sqliteTable(
     index('idx_worker_runs_open').on(t.agentId).where(sql`${t.outcome} IS NULL`),
     index('idx_worker_runs_finished').on(t.agentId, t.finishedAt, t.startedAt).where(sql`${t.outcome} IS NOT NULL`),
   ],
+);
+
+/**
+ * Devices (CONTRACT "Devices and forward-auth"): a phone or tablet that registered on the portal host. `tokenHash` =
+ * sha256 hex of the global `awmd_` token (null until the device collects it after approval); `requestSecretHash` = the
+ * pending browser's poll secret (cleared once the token is issued). `userId` = the user it acts for.
+ */
+export const devices = sqliteTable(
+  'devices',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    status: text('status', { enum: DEVICE_STATUSES }).notNull().default('pending'),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    tokenHash: text('token_hash'),
+    requestSecretHash: text('request_secret_hash'),
+    createdAt: text('created_at').notNull(),
+    approvedAt: text('approved_at'),
+    approvedByUserId: text('approved_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    tokenIssuedAt: text('token_issued_at'),
+    rejectedAt: text('rejected_at'),
+    revokedAt: text('revoked_at'),
+    lastSeenAt: text('last_seen_at'),
+    lastIp: text('last_ip'),
+    userAgent: text('user_agent'),
+  },
+  (t) => [
+    uniqueIndex('devices_token_hash_uq').on(t.tokenHash).where(sql`${t.tokenHash} IS NOT NULL`),
+    uniqueIndex('devices_request_secret_hash_uq')
+      .on(t.requestSecretHash)
+      .where(sql`${t.requestSecretHash} IS NOT NULL`),
+    index('idx_devices_status').on(t.status, t.createdAt),
+  ],
+);
+
+/** One session per (device, service host) while live (`revokedAt` null); a new callback revokes the old one. */
+export const deviceSessions = sqliteTable(
+  'device_sessions',
+  {
+    id: text('id').primaryKey(),
+    deviceId: text('device_id')
+      .notNull()
+      .references(() => devices.id, { onDelete: 'cascade' }),
+    host: text('host').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    createdAt: text('created_at').notNull(),
+    lastSeenAt: text('last_seen_at'),
+    lastIp: text('last_ip'),
+    revokedAt: text('revoked_at'),
+  },
+  (t) => [
+    uniqueIndex('device_sessions_token_hash_uq').on(t.tokenHash),
+    uniqueIndex('device_sessions_live_uq').on(t.deviceId, t.host).where(sql`${t.revokedAt} IS NULL`),
+    index('idx_device_sessions_device').on(t.deviceId, t.lastSeenAt),
+  ],
+);
+
+/** One-time callback codes (`DEVICE_CODE_TTL_MS`), bound to a device and a service host; in the DB for blue/green. */
+export const deviceCodes = sqliteTable(
+  'device_codes',
+  {
+    codeHash: text('code_hash').primaryKey(),
+    deviceId: text('device_id')
+      .notNull()
+      .references(() => devices.id, { onDelete: 'cascade' }),
+    host: text('host').notNull(),
+    rd: text('rd').notNull(),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    usedAt: text('used_at'),
+  },
+  (t) => [index('idx_device_codes_expires').on(t.expiresAt)],
 );
