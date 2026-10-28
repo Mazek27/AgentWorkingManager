@@ -44,6 +44,8 @@ export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/auth/*',
   'ALL /api/users/*',
   'ALL /api/invites/*',
+  'ALL /api/devices/*',
+  'GET /api/forward-auth',
   'ALL /api/health/*',
   'ALL /api/meta/*',
   'ALL /api/push/*',

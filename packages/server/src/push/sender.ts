@@ -93,6 +93,8 @@ export interface PushSender {
   stop(): Promise<void>;
   /** Sends `payload` to every subscription of the user (the router's push channel); fire and forget. */
   sendToUser(userId: string, payload: PushPayload): void;
+  /** Sends `payload` to the given subscriptions (read when called); fire and forget. */
+  sendTo(targetsOf: () => PushTarget[], payload: PushPayload): void;
   /** Sends a test message to one subscription; rejects with the push service's error. */
   sendTest(target: PushTarget): Promise<void>;
   /** Resolves once nothing is in flight (tests). */
@@ -123,7 +125,9 @@ export function createPushSender(
 
   async function deliver(target: PushTarget, payload: PushPayload): Promise<void> {
     try {
-      await opts.send(target, JSON.stringify(payload), { urgency: payload.kind === 'needsInput' ? 'high' : 'normal' });
+      await opts.send(target, JSON.stringify(payload), {
+        urgency: payload.kind === 'needsInput' || payload.kind === 'device' ? 'high' : 'normal',
+      });
       push.recordSuccess(target.id);
     } catch (err) {
       push.recordFailure(target.id, describePushError(err), isGone(err));
@@ -161,6 +165,10 @@ export function createPushSender(
 
     sendToUser(userId, payload) {
       fanOut(() => push.forUser(userId), payload);
+    },
+
+    sendTo(targetsOf, payload) {
+      fanOut(targetsOf, payload);
     },
 
     async stop() {

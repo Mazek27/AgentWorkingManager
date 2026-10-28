@@ -3,12 +3,14 @@ import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BackupStatus } from '@awm/shared';
+import { DEVICE_RATE_LIMIT, DEVICE_RATE_WINDOW_MS } from '@awm/shared';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
 import type BetterSqlite3 from 'better-sqlite3';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
+import { DEFAULT_DEVICE_CONFIG, type DeviceConfig } from './auth/devices-config.js';
 import { unknownMigrations } from './db/migrate.js';
 import { createErrorCapture, type ErrorCapture } from './error-capture.js';
 import type { EventBus } from './events.js';
@@ -22,6 +24,14 @@ import {
 } from './http/auth.js';
 import { createClientResolver, type PeerAddress, type ProxyConfig } from './http/client-ip.js';
 import { createOriginGuards } from './http/csrf.js';
+import {
+  DEVICE_CALLBACK_PREFIX,
+  DEVICE_REQUEST_PATH,
+  type DeviceHttpDeps,
+  devicePortalRoutes,
+  deviceRoutes,
+  forwardAuthRoutes,
+} from './http/devices.js';
 import { apiNotFound, createOnError } from './http/errors.js';
 import {
   type ClientIp,
@@ -100,6 +110,8 @@ export interface CreateAppOptions {
   proxy?: ProxyConfig;
   /** The TCP peer address (default: the socket's); injectable for tests, which resolve it through `proxy`. */
   peerAddress?: PeerAddress;
+  /** Devices and forward-auth (`AWM_DEVICE_PORTAL`, `AWM_DEVICE_DOMAINS`, `AWM_DEVICE_ADMIN_IPS`; default: none set). */
+  devices?: DeviceConfig;
   /** Body size / per-IP rate limits for `/api` and `/mcp` (default `DEFAULT_LIMITS`; CONTRACT "Limits"). */
   limits?: LimitsConfig;
   /** Client IP for the rate limiters and WebSocket keys (default: resolved through `proxy`); injectable for tests. */
@@ -252,6 +264,11 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     app.use('/api/invites/*', async (c, next) =>
       isPublicInviteRequest(c.req.method, c.req.path) ? inviteLimit(c, next) : next(),
     );
+    // Likewise the public device request API (CONTRACT "Devices and forward-auth"); forward-auth is not limited.
+    app.use(
+      DEVICE_REQUEST_PATH,
+      createRateLimiter({ ...rate, limit: DEVICE_RATE_LIMIT, windowMs: DEVICE_RATE_WINDOW_MS, group: 'device' }),
+    );
     app.use('/api/*', createRateLimiter({ ...rate, group: 'api' }));
     app.use('/mcp', createRateLimiter({ ...rate, group: 'mcp' }));
   }
@@ -290,6 +307,15 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/auth', authRoutes(auth, services.users, services.invites));
   api.route('/users', userRoutes(services));
   api.route('/invites', inviteRoutes(services));
+  // Devices and forward-auth (CONTRACT "Devices and forward-auth"): the public routes pass the auth guard anonymously.
+  const deviceDeps: DeviceHttpDeps = {
+    devices: services.devices,
+    config: opts.devices ?? DEFAULT_DEVICE_CONFIG,
+    authRequired: auth.token !== null,
+    client: { clientIp, isLocalIp: client.isLocalIp },
+  };
+  api.route('/forward-auth', forwardAuthRoutes(deviceDeps));
+  api.route('/devices', deviceRoutes(deviceDeps));
   const embeddingsHealth = services.embeddings
     ? () => {
         const { enabled, model, ready, pending, embedded } = services.embeddings.status();
@@ -358,6 +384,8 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   app.route('/api', api);
 
   app.all('/mcp', (c) => mcp.handle(c.req.raw));
+  // `/devices/connect` (a bounce for a registered device, else the SPA below) and `/__awm/callback` on the app root.
+  app.route('/', devicePortalRoutes(deviceDeps));
 
   const staticDir = opts.staticDir ?? defaultStaticDir();
   // `/.well-known/*` answers 404 JSON (not the SPA), so MCP OAuth discovery after a 401 fails fast.
@@ -367,6 +395,8 @@ export function createApp(opts: CreateAppOptions): AwmApp {
     p === '/mcp' ||
     p.startsWith('/mcp/') ||
     p === '/metrics' ||
+    p === DEVICE_CALLBACK_PREFIX ||
+    p.startsWith(`${DEVICE_CALLBACK_PREFIX}/`) ||
     p === '/.well-known' ||
     p.startsWith('/.well-known/');
 
