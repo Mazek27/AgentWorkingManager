@@ -82,7 +82,10 @@ export function activeProjectTab(pathname: string): ProjectTab | null {
 }
 
 /** The global sidebar items; `/` matches exactly, the others by prefix (`/inbox?question=x` stays active). */
-export function isNavActive(pathname: string, to: '/' | '/inbox' | '/overview' | '/agents' | '/users'): boolean {
+export function isNavActive(
+  pathname: string,
+  to: '/' | '/inbox' | '/overview' | '/agents' | '/users' | '/devices',
+): boolean {
   if (to === '/') return pathname === '/';
   return pathname === to || pathname.startsWith(`${to}/`);
 }
