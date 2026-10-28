@@ -18,7 +18,7 @@ Per subtask, in plan order:
 1. `update_subtask` status "in_progress".
 2. Header: `node "<dir>/awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer` (`<dir>` = the directory of the `awm-doc.mjs` path in your AWM session context; without it, write the line `AWM-Delegate: task=<taskId> subtask=<subtaskId> role=implementer` yourself). Put it first in the prompt, unchanged, then a brief of at most ~40 lines: goal, files to change and to leave alone, contract, how to verify, the workspace (worktree / branch; the subagent does not commit unless you say so), and the report you want. Name the task's acceptance criteria (`criteria` on `get_task`) the step must satisfy.
 3. Launch it with the Agent tool: `subagent_type: "awm:implementer"`, `model` = the subtask's `model` (the header's scope line names it as `(model sonnet)`).
-4. Read the result from the board (`get_task`: that subtask's notes, files, commits) and its final message. Then set the subtask "done" yourself, or "blocked" with an `add_note` saying why, and decide: a sharper brief, do it yourself, or `ask_human`.
+4. Read the result from the board (`get_task`: that subtask's notes, files, commits) and its final message. Then set the subtask "done" yourself, or "blocked" with an `add_note` saying why, and decide: a sharper brief, do it yourself, or `ask_human`. A step that ended with an open question: relay it (question and questionId) in your own final message or wait for it as below; never answer it yourself.
 
 Ordering and parallelism:
 
@@ -29,7 +29,7 @@ Ordering and parallelism:
 While you work:
 
 - Commits: the plugin links them; `add_links` yourself (with `subtaskId` for a step's files, `prs` for a PR opened another way) when it says it did not.
-- Undecidable questions: `ask_human` (with `subtaskId` for one step), then `wait_for_answer`; do not guess.
+- Undecidable questions: `ask_human` once (with `subtaskId` for one step), then `wait_for_answer` (50 s rounds) for about 5 minutes at most (6 rounds); do not guess. Still open: `add_note` that you wait for it, leave the task `in_progress` and end your run with the question and its questionId in your final message, so the human sees it in chat (the awm-ask skill). `cancel_question` only after an `add_note` naming the decision, who made it and where (e.g. "decided by the user in the main chat").
 - Tests: only those related to the files changed, as the project CLAUDE.md says; never the full suite.
 - Plan changes: `add_subtasks` (`{title, estimate, model}`), rename with `update_subtask` `title`.
 - Heartbeat: an AWM call with your agentId at least every 10 minutes.

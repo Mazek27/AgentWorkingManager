@@ -30,7 +30,7 @@ Args: `[<milestone>] [--parent <epicId>] [--tasks <id,id,...>] [--max <n>] [--mo
 4. **Launch a wave:** `node "<dir>/awm-orchestrate.mjs" next --milestone "<name>" --brief "<scratchpad>/brief.md" [--running <n>] [--max <n>] [--branch-prefix feat/] --json` returns one prompt per free slot (`--running` = live orchestrators of this session when others share the scope). Launch all in one message with the Agent tool: `subagent_type: "awm:orchestrator"`, `isolation: "worktree"`, `model` = `--model` (omit for opus), `description` and `prompt` as printed; `add_note` the ids.
 
 5. **Loop until every ticket is finished:**
-   - Status check every 10 minutes: it is your heartbeat and shows stale orchestrators.
+   - Status check every 10 minutes: it is your heartbeat and shows stale orchestrators. Its "Open questions" section lists every open question of the unfinished tickets (also the ones the orchestrators' implementers asked) with its age: print each one (ticket, questionId, age, question, options) to the user in every cycle, never "no questions" without that check.
    - A finished orchestrator: read its ticket (`get_task` `view: "full"`: `status`, `summary`, `prs`, `commits`), not only its message. Not `done`: read the notes, then relaunch, take over, or ask the user.
    - Once a ticket is `done` and merged, `git worktree remove <path>` from this session.
    - Refill: run `next` again for newly ready tickets, up to the cap. A **stale** ticket: check whether its subagent still runs before relaunching (a relaunch takes it over with `claim_task`).
