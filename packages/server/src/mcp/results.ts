@@ -74,6 +74,7 @@ export type McpTaskListItem = Omit<TaskWithCounts, 'assignedAgent'> & {
  */
 export function listItem(task: TaskWithCounts): McpTaskListItem {
   const row: Record<string, unknown> = { ...lean(task) };
+  delete row.overlaps; // agents get overlap `warnings` from claim / link results
   delete row.fields; // custom field values: get_task only (CONTRACT "Custom fields")
   for (const k of LIST_NULLABLE_LEAN) if (row[k] === null) delete row[k];
   if (task.criteriaCounts.total === 0) delete row.criteriaCounts;
@@ -255,6 +256,7 @@ const BRIEF_FIELDS = {
   autoResumeAttempts: 'keep',
   // Only in `view: "full"` (or awm://task/{taskId}): history, the scratchpad text, the link lists and the measurements.
   position: 'drop',
+  overlaps: 'drop', // agents get the `warnings` of claim / link results; REST and `view: "full"` keep it
   notes: 'drop',
   activity: 'drop',
   files: 'drop',

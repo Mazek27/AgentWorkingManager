@@ -2,6 +2,7 @@ import type { TaskAgentRef, TaskRef, TaskWithCounts } from '@awm/shared';
 import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useContext, useState } from 'react';
 import { FieldChips } from '@/components/fields/FieldValue';
 import { LabelChips } from '@/components/labels/LabelChips';
+import { OverlapChipList } from '@/components/task/OverlapChips';
 import { AgentIdleBadge } from '@/components/tasks/AgentIdleBadge';
 import { CriteriaChip } from '@/components/tasks/CriteriaChip';
 import { DodChip } from '@/components/tasks/DodChip';
@@ -130,6 +131,12 @@ export function TaskChips({
     alerts.push({ name: 'needs input', node: <NeedsInputBadge count={task.openQuestions} /> });
   if (isOverdue(task, localToday(now))) alerts.push({ name: 'overdue', node: <DueChip task={task} only="alert" /> });
   if (task.orphaned) alerts.push({ name: 'orphaned', node: <OrphanedPill task={task} /> });
+  if (task.status !== 'done' && task.overlaps?.length) {
+    alerts.push({
+      name: 'file overlap',
+      node: <OverlapChipList projectId={task.projectId} overlaps={task.overlaps.slice(0, 1)} link={false} />,
+    });
+  }
   if (idleHint && task.status === 'in_progress' && agent && agentState(agent, now) === 'idle') {
     alerts.push({ name: 'agent idle', node: <AgentIdleBadge agent={agent} now={now} /> });
   }
