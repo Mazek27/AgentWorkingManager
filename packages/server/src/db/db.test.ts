@@ -2192,19 +2192,19 @@ describe('migration 0058_gates', () => {
   });
 });
 
-describe('migration 0081_project_auto_resume', () => {
+describe('migration 0078_project_auto_resume', () => {
   it('adds projects.auto_resume (existing projects read as DEFAULT_AUTO_RESUME); idempotent', () => {
     const sqlite = new Database(':memory:');
     sqlite.pragma('foreign_keys = ON');
     runMigrations(
       sqlite,
-      MIGRATIONS.filter((m) => m.id < '0081'),
+      MIGRATIONS.filter((m) => m.id < '0078'),
     );
     const ts = '2026-01-01T00:00:00.000Z';
     sqlite
       .prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
       .run('p', 'demo', ts, ts);
-    expect(runMigrations(sqlite)).toContain('0081_project_auto_resume');
+    expect(runMigrations(sqlite)).toContain('0078_project_auto_resume');
     expect(runMigrations(sqlite)).toEqual([]);
     const services = createServices(drizzle(sqlite, { schema }) as Db, new EventBus());
     expect(services.projects.mustGet('p').autoResume).toEqual({ enabled: false, delayMin: 30, maxAttempts: 2 });
