@@ -1,8 +1,10 @@
 import type { ServerEvent } from '@awm/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
+import { InvalidInputError } from '../errors.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
+import { applyTemplateParams } from './templates.js';
 
 let svc: Services;
 let events: ServerEvent[];
@@ -242,5 +244,50 @@ describe('template params and verification', () => {
     expect(bare).toMatchObject({ params: [], verification: [] });
     const upd = svc.templates.update(t.id, { params: [], verification: ['x', 'y'] }, actor);
     expect(upd).toMatchObject({ params: [], verification: ['x', 'y'] });
+  });
+});
+
+describe('applyTemplateParams', () => {
+  const base = {
+    name: 'release',
+    steps: [{ title: 'Tag {{version}} on {{ branch }}', estimate: 'S' as const, model: 'opus' as const }],
+    taskDescription: 'Release {{version}} ({{unknown}})',
+    criteria: ['Changelog has {{version}}'],
+    params: [
+      { name: 'version', description: 'Release version', default: null, required: true },
+      { name: 'branch', default: 'main', required: false },
+    ],
+    verification: ['{{version}} is live'],
+  };
+
+  it('substitutes values and defaults (with optional inner whitespace); unknown placeholders and keys stay / are ignored', () => {
+    const out = applyTemplateParams(base, { version: '1.2.0', extra: 'x' });
+    expect(out.steps).toEqual([{ title: 'Tag 1.2.0 on main', estimate: 'S', model: 'opus' }]);
+    expect(out.taskDescription).toBe('Release 1.2.0 ({{unknown}})');
+    expect(out.criteria).toEqual(['Changelog has 1.2.0']);
+    expect(out.verifySteps).toEqual(['Verify: 1.2.0 is live']);
+    expect(applyTemplateParams(base, { version: 'v2', branch: 'rel' }).steps[0]!.title).toBe('Tag v2 on rel');
+  });
+
+  it('a missing (or blank) required param fails with a message listing the params', () => {
+    const msg =
+      'Template "release" is missing required parameter(s): version. Parameters: version (required) - Release version; branch (default "main")';
+    expect(() => applyTemplateParams(base, {})).toThrow(InvalidInputError);
+    expect(() => applyTemplateParams(base, {})).toThrow(msg);
+    expect(() => applyTemplateParams(base, { version: '   ' })).toThrow(msg);
+  });
+
+  it('an optional param without value or default leaves its placeholder; no params = texts unchanged', () => {
+    const t = { ...base, params: [{ name: 'version', required: false }] };
+    expect(applyTemplateParams(t).steps[0]!.title).toBe('Tag {{version}} on {{ branch }}');
+    expect(applyTemplateParams({ ...base, params: [] }, { version: '1' }).criteria).toEqual([
+      'Changelog has {{version}}',
+    ]);
+  });
+
+  it('a substituted step title over 300 chars (or Verify: over 300) is an InvalidInputError', () => {
+    expect(() => applyTemplateParams(base, { version: 'x'.repeat(300) })).toThrow(/step title is \d+ chars/);
+    const verifyOnly = { ...base, steps: [], criteria: [], verification: ['{{version}}'] };
+    expect(() => applyTemplateParams(verifyOnly, { version: 'x'.repeat(295) })).toThrow(/verification step/);
   });
 });
