@@ -360,8 +360,14 @@ describe('awm-ask skill', () => {
 
   it('documents the arguments, the limits, the wait loop and the timeout paths; no protocol number', () => {
     expect(text).toContain('[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question>');
-    expect(text).toContain('30');
+    expect(text).toContain('default 5 (6 rounds of 50 s)');
     expect(text).toContain('1..240');
+    expect(text).toContain('Ask once');
+    expect(text).toContain('end the turn with the question repeated in chat');
+    expect(text).toContain('No answer yet to <questionId> after <timeout> min');
+    expect(text).toContain('leave the task `in_progress`');
+    // A cancel records the decision, who made it and where, as a note before cancel_question.
+    expect(text).toContain('Cancelled <questionId>: <the decision or why it is moot>; decided by <who>, in <where>');
     expect(text).toContain('ask_human');
     expect(text).toContain('wait_for_answer');
     expect(text).toContain('timeoutSec: 50');
