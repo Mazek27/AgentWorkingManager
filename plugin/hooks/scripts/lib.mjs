@@ -531,6 +531,52 @@ export async function settleBroadcasts(sessionId, agentId, sum) {
   }
 }
 
+const ANSWERS_KEEP = 50;
+const clipText = (t, max) => {
+  const flat = String(t ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+};
+
+/**
+ * Answers of the human to this session's agent's questions that were not delivered yet (CONTRACT "Questions", answer
+ * delivery): `GET /api/agents/:id/answers?since=<answersSeenAt>`. The first call only seeds the cursor (old answers are
+ * never replayed). The cursor and the delivered ids (`answersDelivered`) live in the session state and advance only
+ * when a line is returned, so the same answer is not shown twice by UserPromptSubmit and Stop. Returns the line
+ * (`AWM: ...`) or ''; silent on any error (unreachable server, old server without the route).
+ */
+export async function undeliveredAnswers(sessionId, state) {
+  if (!sessionId || !state || !state.agentId) return '';
+  const seeded = state.answersSeenAt;
+  if (!seeded) {
+    saveState(sessionId, { answersSeenAt: new Date().toISOString() });
+    return '';
+  }
+  let rows;
+  try {
+    rows = await api(
+      `/api/agents/${encodeURIComponent(plainAgentId(state.agentId))}/answers?since=${encodeURIComponent(seeded)}`,
+      { headers: agentHeaders(state.agentId, sessionId) },
+    );
+  } catch (err) {
+    debug(`answers lookup failed: ${err && err.message ? err.message : String(err)}`);
+    return '';
+  }
+  const done = new Set(Array.isArray(state.answersDelivered) ? state.answersDelivered : []);
+  const fresh = (Array.isArray(rows) ? rows : []).filter((q) => q && q.id && !done.has(q.id));
+  if (fresh.length === 0) return '';
+  const newest = fresh.reduce((m, q) => (q.answeredAt && q.answeredAt > m ? q.answeredAt : m), seeded);
+  saveState(sessionId, {
+    answersSeenAt: newest,
+    answersDelivered: [...done, ...fresh.map((q) => q.id)].slice(-ANSWERS_KEEP),
+  });
+  const items = fresh.map(
+    (q) => `questionId ${q.id} ('${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`,
+  );
+  return `AWM: the human answered your question${fresh.length > 1 ? 's' : ''} on the board: ${items.join('; ')}. No wait_for_answer needed for ${fresh.length > 1 ? 'them' : 'it'}; act on the answer.`;
+}
+
 /** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */
 export function stateDir() {
   return join(awmHome(), 'sessions');
@@ -761,6 +807,33 @@ export function saveSubagentCredential(sessionId, subagentId, { agentId, agentNa
     renameSync(tmp, file);
   } catch (err) {
     debug(`subagent credential not saved: ${err && err.message ? err.message : String(err)}`);
+  }
+}
+
+const stepPath = (sessionId, subagentId) => join(credsDir(sessionId), `${safeName(subagentId)}.step.json`);
+
+/** The step subtask the hook created for a subagent (`{taskId, subtaskId}`), kept past SubagentStop so a restart can reuse it. */
+export function loadSubagentStep(sessionId, subagentId) {
+  if (!sessionId || !subagentId) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(stepPath(sessionId, subagentId), 'utf8'));
+    return parsed && typeof parsed.taskId === 'string' && typeof parsed.subtaskId === 'string' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers the step subtask of a subagent (0600, atomic). Never throws. */
+export function saveSubagentStep(sessionId, subagentId, { taskId, subtaskId }) {
+  if (!sessionId || !subagentId || !taskId || !subtaskId) return;
+  try {
+    mkdirSync(credsDir(sessionId), { recursive: true, mode: 0o700 });
+    const file = stepPath(sessionId, subagentId);
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ taskId, subtaskId }), { mode: 0o600 });
+    renameSync(tmp, file);
+  } catch (err) {
+    debug(`subagent step not saved: ${err && err.message ? err.message : String(err)}`);
   }
 }
 
