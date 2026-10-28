@@ -35,6 +35,7 @@ import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
 import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
 import { PropertyCard } from '@/components/task/PropertyCard';
 import { parentCandidates } from '@/components/task/PropertyCard/ParentValue';
+import { ReservedPathsSection } from '@/components/task/ReservedPathsSection';
 import { ReviewPanel } from '@/components/task/ReviewPanel';
 import { SubtaskList } from '@/components/task/SubtaskList';
 import { TaskDecisions } from '@/components/task/TaskDecisions';
@@ -208,6 +209,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               github={<TaskGithubControls task={task} project={project.data} />}
               error={update.error ?? link.error ?? unlink.error}
             />
+            <ReservedPathsSection taskId={task.id} now={now} />
             <WorkerRunsCard taskId={task.id} now={now} />
             <ActivityCard taskId={task.id} includeDeleted={task.deletedAt !== null} />
           </aside>
