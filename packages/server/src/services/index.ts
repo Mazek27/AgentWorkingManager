@@ -55,6 +55,7 @@ import { createTasksService } from './tasks.js';
 import { createTemplatesService } from './templates.js';
 import { createTimeTravelService } from './time-travel.js';
 import { createTimelineService } from './timeline.js';
+import { createTipsService, type TipsConfig } from './tips.js';
 import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
 import { createViewsService } from './views.js';
@@ -138,6 +139,7 @@ export type { TasksService } from './tasks.js';
 export type { TemplatesService } from './templates.js';
 export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
+export type { TipsConfig, TipsService } from './tips.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { IssuedToken, UsersService } from './users.js';
 export type { ViewsService } from './views.js';
@@ -158,6 +160,8 @@ export type ServicesConfig = AgentsConfig & {
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
   digest?: DigestConfig;
+  /** Daily Features tips (clock injectable for tests). */
+  tips?: TipsConfig;
   /** Board review (clock injectable for tests). */
   review?: ReviewConfig;
   /** Sprints (clock injectable for tests). */
@@ -236,6 +240,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const gates = createGatesService(ctx, { activity, agents, noteEntries });
   const checks = createChecksService(ctx, { activity, agents, projects });
   const autoResume = createAutoResumeService(ctx, { activity, noteEntries, tasks });
+  const tips = createTipsService(ctx, { projects }, config.tips);
   // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
   const sprints = createSprintsService(
     ctx,
@@ -339,6 +344,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     gates,
     checks,
     autoResume,
+    tips,
     documents,
     metrics,
     timeline,
