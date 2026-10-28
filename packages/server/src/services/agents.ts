@@ -52,6 +52,10 @@ import {
   templateNamesOf,
 } from './task-queries.js';
 
+/** The error text when an agent writes to a task of another project (CONTRACT "Project scoping of agent writes"). */
+export const agentProjectMismatch = (projectName: string): string =>
+  `Agent belongs to another project: the task is in project "${projectName}"; call register_agent with project "${projectName}" and pass that agentId`;
+
 export const AGENT_EVENT_THROTTLE_MS = 10_000;
 
 /** Stable sort by priority (p0 first); tasks of equal priority keep their order (board order from tasksInProject). */
@@ -492,6 +496,19 @@ export function createAgentsService(
 
     /** The agent's pause / stop state (CONTRACT "Agent pause and stop"): heartbeat body, MCP `agentControl`. */
     controlOf,
+
+    /**
+     * Throws ConflictError when the agent belongs to a project other than `projectId` (CONTRACT "Project scoping of
+     * agent writes"): claim_task and every task write over MCP refuse an agent of another project with this text.
+     * NotFoundError for an unknown agent.
+     */
+    assertInProject(agentId: string, projectId: string): void {
+      const agent = get(agentId);
+      if (!agent) throw new NotFoundError('Agent', agentId);
+      if (agent.projectId === projectId) return;
+      const name = db.select({ name: projects.name }).from(projects).where(eq(projects.id, projectId)).get()?.name;
+      throw new ConflictError(agentProjectMismatch(name ?? projectId));
+    },
 
     /**
      * Throws ConflictError when the agent is paused or has a stop request (CONTRACT "Agent pause and stop"): claiming
