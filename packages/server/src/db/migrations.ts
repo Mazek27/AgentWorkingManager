@@ -1795,4 +1795,13 @@ CREATE INDEX IF NOT EXISTS idx_device_codes_expires ON device_codes(expires_at);
 ALTER TABLE questions ADD COLUMN cancel_reason TEXT;
 `,
   },
+  {
+    // Playbooks: template parameters (JSON TemplateParam[]) and a verification checklist (JSON string[], appended as
+    // "Verify: ..." subtasks on create). Defaults '[]', no backfill. Additive (expand-safe): an old server ignores both.
+    id: '0082_template_params_verification',
+    sql: `
+ALTER TABLE task_templates ADD COLUMN params TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE task_templates ADD COLUMN verification TEXT NOT NULL DEFAULT '[]';
+`,
+  },
 ];
