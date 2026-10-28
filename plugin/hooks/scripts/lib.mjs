@@ -810,6 +810,33 @@ export function saveSubagentCredential(sessionId, subagentId, { agentId, agentNa
   }
 }
 
+const stepPath = (sessionId, subagentId) => join(credsDir(sessionId), `${safeName(subagentId)}.step.json`);
+
+/** The step subtask the hook created for a subagent (`{taskId, subtaskId}`), kept past SubagentStop so a restart can reuse it. */
+export function loadSubagentStep(sessionId, subagentId) {
+  if (!sessionId || !subagentId) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(stepPath(sessionId, subagentId), 'utf8'));
+    return parsed && typeof parsed.taskId === 'string' && typeof parsed.subtaskId === 'string' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers the step subtask of a subagent (0600, atomic). Never throws. */
+export function saveSubagentStep(sessionId, subagentId, { taskId, subtaskId }) {
+  if (!sessionId || !subagentId || !taskId || !subtaskId) return;
+  try {
+    mkdirSync(credsDir(sessionId), { recursive: true, mode: 0o700 });
+    const file = stepPath(sessionId, subagentId);
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ taskId, subtaskId }), { mode: 0o600 });
+    renameSync(tmp, file);
+  } catch (err) {
+    debug(`subagent step not saved: ${err && err.message ? err.message : String(err)}`);
+  }
+}
+
 /**
  * Claude Code's files of a subagent: `{meta, transcript}` = `<session dir>/subagents/agent-<id>.meta.json` / `.jsonl`
  * next to the session transcript (`transcript_path`), or the subagent's own transcript (`agent_transcript_path`, or a
