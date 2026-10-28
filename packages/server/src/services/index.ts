@@ -9,6 +9,7 @@ import { type AgentAuthConfig, createAgentAuthService } from './agent-auth.js';
 import { type AgentsConfig, createAgentsService } from './agents.js';
 import { createBranchCheckService } from './branch-check.js';
 import { createChangelogService } from './changelog.js';
+import { createChecksService } from './checks.js';
 import { createCommentsService } from './comments.js';
 import { type CommitMetaConfig, createCommitMetaService } from './commit-meta.js';
 import { createContext } from './context.js';
@@ -72,6 +73,7 @@ export type {
   SweepResult,
 } from './agents.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
+export type { ChecksService, ReportCheckResult } from './checks.js';
 export type { CommentsService } from './comments.js';
 export type { CommitMetaConfig, CommitMetaPollResult, CommitMetaService } from './commit-meta.js';
 export type { Actor } from './context.js';
@@ -230,6 +232,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     counters,
   });
   const gates = createGatesService(ctx, { activity, agents, noteEntries });
+  const checks = createChecksService(ctx, { activity, agents, projects });
   // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
   const sprints = createSprintsService(
     ctx,
@@ -331,6 +334,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     noteEntries,
     comments,
     gates,
+    checks,
     documents,
     metrics,
     timeline,
