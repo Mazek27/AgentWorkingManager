@@ -852,6 +852,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         template: CreateTaskInput.shape.template.describe(
           'Template name: its steps are appended after yours and it fills what you left out.',
         ),
+        templateParams: CreateTaskInput.shape.templateParams.describe(
+          "Values for the template's {{name}} params; required ones without a default must be given (see list_templates).",
+        ),
         agentId: CreateTaskInput.shape.agentId.describe('Your agentId (assigns the task to you).'),
         priority: CreateTaskInput.shape.priority.describe(PRIORITY_TEXT),
         labels: CreateTaskInput.shape.labels.describe(LABELS_TEXT),
@@ -897,6 +900,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
               subtasks: CreateTasksItem.shape.subtasks.describe(SUBTASKS_TEXT),
               template: CreateTasksItem.shape.template.describe(
                 'Template name: its steps are appended after yours and it fills what you left out.',
+              ),
+              templateParams: CreateTasksItem.shape.templateParams.describe(
+                "Values for the template's {{name}} params; required ones without a default must be given (see list_templates).",
               ),
               milestone: CreateTasksItem.shape.milestone,
               milestoneId: CreateTasksItem.shape.milestoneId.describe(UI_ID_TEXT),
@@ -1911,7 +1917,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'list_templates',
     {
       title: 'List templates',
-      description: "Lists the project's task templates. Pass a name as create_task template to append its steps.",
+      description:
+        "Lists the project's task templates (playbooks: steps, params, verification checklist). Pass a name as create_task template to append its steps; params are filled via templateParams.",
       inputSchema: { ...projectIdField, ...agentIdField },
     },
     ({ projectId, agentId }) =>
@@ -1928,6 +1935,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
             ...(t.criteria.length > 0 ? { criteria: t.criteria } : {}),
             ...(t.priority !== null ? { priority: t.priority } : {}),
             ...(t.estimate !== null ? { estimate: t.estimate } : {}),
+            ...(t.params.length > 0 ? { params: t.params } : {}),
+            ...(t.verification.length > 0 ? { verification: t.verification } : {}),
           })),
         };
       }),
@@ -1938,7 +1947,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Set template',
       description:
-        'Creates or replaces a task template by name: ordered steps plus optional description, labels and defaults (taskDescription, criteria, priority, estimate) for tasks created from it. Only when the user asks.',
+        'Creates or replaces a task template by name: ordered steps plus optional description, labels and defaults (taskDescription, criteria, priority, estimate) for tasks created from it. Playbook: params ({{name}} placeholders filled by create_task templateParams) and a verification checklist (appended as last "Verify:" subtasks). Only when the user asks.',
       inputSchema: {
         ...projectIdField,
         name: TemplateName,
@@ -1961,6 +1970,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         estimate: SetTemplateInput.shape.estimate.describe(
           'Default estimate unless the task sets one; null clears, omitted keeps.',
         ),
+        params: SetTemplateInput.shape.params.describe(
+          'Parameters { name, description?, default?, required? } used as {{name}} in steps, taskDescription, criteria and verification; [] clears, omitted keeps.',
+        ),
+        verification: SetTemplateInput.shape.verification.describe(
+          'Verification checklist, added as last "Verify: <text>" subtasks; [] clears, omitted keeps.',
+        ),
         ...agentIdField,
       },
     },
@@ -1977,6 +1992,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           criteria: template.criteria,
           priority: template.priority,
           estimate: template.estimate,
+          params: template.params,
+          verification: template.verification,
           created,
         };
       }),
