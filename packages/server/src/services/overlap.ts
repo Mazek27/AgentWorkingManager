@@ -1,4 +1,4 @@
-import { formatTaskKey, type OverlapWarning, type Status } from '@awm/shared';
+import { formatTaskKey, type OverlapWarning, type Status, type TaskOverlapRef } from '@awm/shared';
 import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { activity, projects, subtasks, tasks } from '../db/schema.js';
@@ -216,4 +216,75 @@ export function warnFileOverlaps(
   }
   if (wrote) emitTaskChanged(ctx, task.projectId, task.id);
   return warnings;
+}
+
+/**
+ * Current file overlaps for list items (AWM-586): per open task among `rows` (in_progress / in_review), the other open
+ * tasks of its project that share a linked file (own files plus live subtasks' files). Read-only; three queries per
+ * project that has an open row, regardless of the project size. Tasks without overlaps are absent from the map.
+ */
+export function overlapRefsFor(
+  db: Db,
+  rows: readonly { id: string; projectId: string; status: string }[],
+): Map<string, TaskOverlapRef[]> {
+  const out = new Map<string, TaskOverlapRef[]>();
+  const wanted = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (!(OVERLAP_STATUSES as readonly string[]).includes(r.status)) continue;
+    const set = wanted.get(r.projectId) ?? new Set<string>();
+    set.add(r.id);
+    wanted.set(r.projectId, set);
+  }
+  for (const [projectId, ids] of wanted) {
+    const openWhere = and(
+      eq(tasks.projectId, projectId),
+      inArray(tasks.status, [...OVERLAP_STATUSES]),
+      isNull(tasks.deletedAt),
+      isNull(tasks.archivedAt),
+    );
+    const open = db
+      .select({ id: tasks.id, number: tasks.number, status: tasks.status, files: tasks.files })
+      .from(tasks)
+      .where(openWhere)
+      .orderBy(asc(tasks.number), asc(tasks.id))
+      .all();
+    if (open.length < 2) continue;
+    const filesOf = new Map<string, Set<string>>(open.map((t) => [t.id, new Set(t.files)]));
+    const subRows = db
+      .select({ taskId: subtasks.taskId, files: subtasks.files })
+      .from(subtasks)
+      .innerJoin(tasks, eq(tasks.id, subtasks.taskId))
+      .where(and(openWhere, isNull(subtasks.deletedAt)))
+      .all();
+    for (const s of subRows) for (const f of s.files) filesOf.get(s.taskId)?.add(f);
+    const owners = new Map<string, string[]>();
+    for (const [id, files] of filesOf) {
+      for (const f of files) {
+        const list = owners.get(f);
+        if (list) list.push(id);
+        else owners.set(f, [id]);
+      }
+    }
+    const projectKey = db.select({ key: projects.key }).from(projects).where(eq(projects.id, projectId)).get()?.key;
+    const byId = new Map(open.map((t) => [t.id, t]));
+    for (const id of ids) {
+      const files = filesOf.get(id);
+      if (!files || files.size === 0) continue;
+      const others = new Set<string>();
+      for (const f of files) for (const o of owners.get(f) ?? []) if (o !== id) others.add(o);
+      if (others.size === 0) continue;
+      out.set(
+        id,
+        open
+          .filter((t) => others.has(t.id))
+          .map((t) => ({
+            otherTaskId: t.id,
+            otherKey:
+              projectKey && byId.get(t.id)?.number != null ? formatTaskKey(projectKey, t.number as number) : t.id,
+            otherStatus: t.status as Status,
+          })),
+      );
+    }
+  }
+  return out;
 }

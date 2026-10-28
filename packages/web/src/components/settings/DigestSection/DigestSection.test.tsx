@@ -15,6 +15,7 @@ const project: Project = {
   description: null,
   definitionOfDone: [],
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
+  autoResume: { enabled: false, delayMin: 30, maxAttempts: 2 },
   wipLimit: 0,
   reviewRequired: false,
   requireCriteria: false,

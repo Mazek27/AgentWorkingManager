@@ -17,7 +17,7 @@ While you work:
 
 - Commits: the plugin links them; `add_links` yourself only when it says it did not.
 - Undecidable questions: `ask_human` once (with `subtaskId` for a subtask), then `wait_for_answer` (50 s rounds) for about 5 minutes at most (6 rounds); do not guess. Still open: `add_note` that you wait for it, leave the task `in_progress` and end your run with the question and its questionId in your final message, so the human sees it in chat (the awm-ask skill). `cancel_question` only with a `reason` naming the decision, who made it and where (e.g. "use X; decided by the user in the main chat").
-- Tests: only those related to the files you changed, as the project CLAUDE.md says; never the full suite.
+- Tests: only those related to the files you changed, as the project CLAUDE.md says; never the full suite. Run them via `node "<scripts dir>/awm-test.mjs" test --task <taskId> -- <command>` (same for typecheck/lint) so the results are recorded on the board.
 - Stay inside the files and workspace (branch, worktree, push, PR) the brief names.
 
 Finish:

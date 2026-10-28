@@ -7,8 +7,10 @@ import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { type AgentAuthConfig, createAgentAuthService } from './agent-auth.js';
 import { type AgentsConfig, createAgentsService } from './agents.js';
+import { createAutoResumeService } from './auto-resume.js';
 import { createBranchCheckService } from './branch-check.js';
 import { createChangelogService } from './changelog.js';
+import { createChecksService } from './checks.js';
 import { createCommentsService } from './comments.js';
 import { type CommitMetaConfig, createCommitMetaService } from './commit-meta.js';
 import { createContext } from './context.js';
@@ -36,6 +38,7 @@ import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createNotificationsService } from './notifications.js';
 import { createOverviewService } from './overview.js';
+import { createPathReservationsService } from './path-reservations.js';
 import { createPrKeySyncService } from './pr-key-sync.js';
 import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createProjectExportService } from './project-export.js';
@@ -71,7 +74,9 @@ export type {
   RegisterResult,
   SweepResult,
 } from './agents.js';
+export type { AutoResumeRunResult, AutoResumeService } from './auto-resume.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
+export type { ChecksService, ReportCheckResult } from './checks.js';
 export type { CommentsService } from './comments.js';
 export type { CommitMetaConfig, CommitMetaPollResult, CommitMetaService } from './commit-meta.js';
 export type { Actor } from './context.js';
@@ -113,6 +118,7 @@ export type {
   Recipient,
 } from './notifications.js';
 export type { OverviewService } from './overview.js';
+export type { PathReservationsService } from './path-reservations.js';
 export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
 export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
 export type { ProjectExportService } from './project-export.js';
@@ -210,6 +216,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const decisions = createDecisionsService(ctx, { activity, agents, projects });
   const noteVersions = createNoteVersionsService(ctx);
   const noteEntries = createNoteEntriesService(ctx);
+  const pathReservations = createPathReservationsService(ctx, { activity, noteEntries });
   const documents = createDocumentsService(ctx, { activity, agents });
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const comments = createCommentsService(ctx, { activity, agents, messages, access });
@@ -228,8 +235,11 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     messages,
     counters,
+    pathReservations,
   });
   const gates = createGatesService(ctx, { activity, agents, noteEntries });
+  const checks = createChecksService(ctx, { activity, agents, projects });
+  const autoResume = createAutoResumeService(ctx, { activity, noteEntries, tasks });
   // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
   const sprints = createSprintsService(
     ctx,
@@ -322,6 +332,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     workers,
     leases,
     counters,
+    pathReservations,
     views,
     activity,
     overview,
@@ -331,6 +342,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     noteEntries,
     comments,
     gates,
+    checks,
+    autoResume,
     documents,
     metrics,
     timeline,

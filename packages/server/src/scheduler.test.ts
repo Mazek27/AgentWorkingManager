@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   commitMetaJob,
   dueNotificationsJob,
+  orphanResumeJob,
   PR_KEY_SYNC_INTERVAL_MS,
   prKeySyncJob,
   projectDigestJob,
@@ -177,6 +178,25 @@ describe('dueNotificationsJob', () => {
     runDue.mockReturnValue({ soon: [], overdue: [] });
     job.run(at);
     expect(log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('orphanResumeJob', () => {
+  it('runs auto-resume at the tick time and logs only when it resumed or gave up', () => {
+    const at = new Date('2026-10-13T07:00:00.000Z');
+    const runDue = vi.fn(() => ({ resumed: ['t1', 't2'], gaveUp: ['t3'], skipped: ['t4'] }));
+    const log = vi.fn();
+    const job = orphanResumeJob({ runDue }, { log });
+    expect(job.name).toBe('orphan-resume');
+    job.run(at);
+    expect(runDue).toHaveBeenCalledWith(at);
+    expect(log.mock.calls).toEqual([
+      ['auto-resumed 2 orphaned task(s)'],
+      ['auto-resume gave up on 1 orphaned task(s)'],
+    ]);
+    runDue.mockReturnValue({ resumed: [], gaveUp: [], skipped: ['t4'] });
+    job.run(at);
+    expect(log).toHaveBeenCalledTimes(2);
   });
 });
 
