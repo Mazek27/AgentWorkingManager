@@ -2162,8 +2162,7 @@ export function createTasksService(
     claim(id: string, agentId: string): TaskDetail {
       ctx.mutate(() => {
         const cur = mustGetTask(id);
-        const agent = deps.agents.mustGet(agentId);
-        if (agent.projectId !== cur.projectId) throw new ConflictError('Agent belongs to another project');
+        deps.agents.assertInProject(agentId, cur.projectId);
         if (cur.status === 'done') throw new ConflictError('Task is done');
         deps.agents.assertAgentActive(agentId); // CONTRACT "Agent pause and stop"
         if (cur.status === 'blocked') throw new ConflictError('Task is blocked; set it to todo or in_progress first');

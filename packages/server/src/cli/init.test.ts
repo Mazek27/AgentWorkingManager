@@ -34,6 +34,12 @@ describe('CLAUDE_MD_BLOCK', () => {
     expect(CLAUDE_MD_BLOCK).toContain('unique to each concurrent session');
   });
 
+  it('has the worktree cleanup and questions-via-coordinator rules', () => {
+    expect(CLAUDE_MD_BLOCK).toMatch(/^- Worktrees: remove a ticket's git worktree as soon as its work is merged/m);
+    expect(CLAUDE_MD_BLOCK).toMatch(/^- Questions for the owner reach them in chat through the coordinator/m);
+    expect(CLAUDE_MD_BLOCK).toContain('`ask_human` stays the record on the board');
+  });
+
   it('block mentions claim_task and release_task', () => {
     expect(CLAUDE_MD_BLOCK).toContain('`claim_task`');
     expect(CLAUDE_MD_BLOCK).toContain('`claimableTasks`');
@@ -374,7 +380,7 @@ describe('repo settings (.claude/awm.json)', () => {
   });
 
   it('repoSettings: false skips the file', async () => {
-    const result = await runInit({ targetDir: dir, repoSettings: false });
+    const result = await runInit({ targetDir: dir, repoSettings: false, permissions: false });
     expect(result.repoSettingsAction).toBe('skipped');
     expect(existsSync(path.join(dir, '.claude'))).toBe(false);
   });
@@ -644,6 +650,7 @@ describe('console output lines (init-output)', () => {
       `${path.join(dir, 'CLAUDE.md')}: removed AWM block; file deleted (nothing else left)`,
       `${path.join(dir, '.claude', 'settings.local.json')}: no AWM hooks/statusline (nothing to remove)`,
       `${path.join(dir, '.claude', 'awm.json')}: removed default repo settings`,
+      `${path.join(dir, '.claude', 'settings.json')}: removed AWM permissions; file deleted (nothing else left)`,
     ]);
     const none = removeLines(await runRemove({ targetDir: dir }));
     expect(none[3]).toBe(`${path.join(dir, '.claude', 'awm.json')}: nothing to remove`);
