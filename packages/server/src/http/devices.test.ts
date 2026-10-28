@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  DEVICE_CODE_TTL_MS,
   DEVICE_COOKIE,
   DEVICE_REQUEST_COOKIE,
   DEVICE_SESSION_COOKIE,
@@ -34,6 +35,7 @@ interface Stack {
   clock: { t: number };
   peer: { value: string };
   events: ServerEvent[];
+  sqlite: ReturnType<typeof openDb>['sqlite'];
 }
 
 function makeStack(
@@ -69,7 +71,7 @@ function makeStack(
     sqlite.close();
     rmSync(staticDir, { recursive: true, force: true });
   });
-  return { app, services, clock, peer, events };
+  return { app, services, clock, peer, events, sqlite };
 }
 
 interface Init {
@@ -254,6 +256,230 @@ describe('device flow (auth off)', () => {
     expect(await poll.json()).toMatchObject({ status: 'rejected' });
     expect(cookieOf(poll, DEVICE_REQUEST_COOKIE)).toBe('');
     expect((await call(s.app, `/api/devices/${deviceId}/approve`, { method: 'POST' })).status).toBe(409);
+  });
+});
+
+/** The raw `Set-Cookie` line for `name`. */
+const rawCookie = (res: Response, name: string) => res.headers.getSetCookie().find((l) => l.startsWith(`${name}=`));
+
+/** connect -> the callback URL (path + query) on `host` and its code, without following it. */
+async function connectTo(s: Stack, token: string, rd: string) {
+  const res = await call(s.app, `/devices/connect?rd=${encodeURIComponent(rd)}`, {
+    cookies: { [DEVICE_COOKIE]: token },
+  });
+  expect(res.status).toBe(302);
+  const loc = new URL(res.headers.get('location')!);
+  return { res, loc, url: `${loc.pathname}${loc.search}`, code: loc.searchParams.get('code')! };
+}
+
+const callback = (s: Stack, url: string, host: string) => call(s.app, url, { headers: { 'x-awm-host': host } });
+
+describe('trusted IPs never grant access', () => {
+  it('forward-auth: loopback, AWM_LOCAL_PEERS and spoofed client-ip headers still bounce a browser and 401 the rest', async () => {
+    const s = makeStack({ localPeers: '172.17.0.1', trustProxy: '10.0.0.0/8' });
+    const portal = `http://awm.home/devices/connect?rd=${encodeURIComponent('http://kamery.home/live?x=1')}`;
+    const spoof = { 'x-forwarded-for': '127.0.0.1', 'x-awm-client-ip': '127.0.0.1', 'x-real-ip': '127.0.0.1' };
+    for (const peer of ['127.0.0.1', '::1', '172.17.0.1', '10.1.2.3', '192.168.1.50']) {
+      s.peer.value = peer;
+      for (const extra of [{}, spoof]) {
+        const nav = await forwardAuth(s, { headers: { 'x-awm-host': 'kamery.home', ...NAV, ...extra } });
+        expect(nav.status).toBe(302);
+        expect(nav.headers.get('location')).toBe(portal);
+        const api = await forwardAuth(s, { headers: { 'x-awm-host': 'kamery.home', ...extra } });
+        expect(api.status).toBe(401);
+      }
+    }
+  });
+
+  it('admin guard with AWM_DEVICE_ADMIN_IPS: CIDR range, other IP, forged header from a non-local peer, spoofed X-Forwarded-For', async () => {
+    const s = makeStack({ env: { AWM_DEVICE_ADMIN_IPS: '10.20.0.0/16' } });
+    const get = (headers: Record<string, string> = {}) => call(s.app, '/api/devices', { headers });
+    s.peer.value = '10.20.3.4';
+    expect((await get()).status).toBe(200);
+    s.peer.value = '10.21.3.4';
+    expect((await get()).status).toBe(403);
+    expect((await get({ 'x-awm-client-ip': '10.20.3.4', 'x-forwarded-for': '10.20.3.4' })).status).toBe(403);
+    expect(
+      (await call(s.app, '/api/devices/x/approve', { method: 'POST', headers: { 'x-awm-client-ip': '10.20.3.4' } }))
+        .status,
+    ).toBe(403);
+  });
+});
+
+describe('device lifecycle details', () => {
+  it('new device end to end on two hosts: session per host, X-Awm-User, a second callback replaces the first', async () => {
+    const s = makeStack();
+    const user = runAsUser(null, () => s.services.users.create({ name: 'Anna', role: 'member' }));
+    const req = await call(s.app, '/api/devices/request', { method: 'POST', body: { name: 'Phone' } });
+    const state = (await req.json()) as DeviceRequestState;
+    const secret = cookieOf(req, DEVICE_REQUEST_COOKIE)!;
+    // pending: no token yet.
+    const pending = await call(s.app, '/api/devices/request', { cookies: { [DEVICE_REQUEST_COOKIE]: secret } });
+    expect(await pending.json()).toMatchObject({ status: 'pending' });
+    expect(cookieOf(pending, DEVICE_COOKIE)).toBeUndefined();
+    const approve = await call(s.app, `/api/devices/${state.deviceId}/approve`, {
+      method: 'POST',
+      body: { userId: user.user.id },
+    });
+    expect(approve.status).toBe(200);
+    const poll = await call(s.app, '/api/devices/request', { cookies: { [DEVICE_REQUEST_COOKIE]: secret } });
+    const token = cookieOf(poll, DEVICE_COOKIE)!;
+
+    const a1 = await connectHost(s, token, 'kamery.home');
+    const ok = await forwardAuth(s, {
+      headers: { 'x-awm-host': 'kamery.home', ...NAV },
+      cookies: { [DEVICE_SESSION_COOKIE]: a1 },
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('x-awm-device')).toBe('Phone');
+    expect(ok.headers.get('x-awm-user')).toBe('Anna');
+
+    // Host B: bounce to connect, which redirects straight to B's callback (no form), then B works.
+    const bounce = await forwardAuth(s, { headers: { 'x-awm-host': 'nas.home', ...NAV, 'x-forwarded-uri': '/files' } });
+    expect(bounce.status).toBe(302);
+    const connectLoc = new URL(bounce.headers.get('location')!);
+    expect(connectLoc.pathname).toBe('/devices/connect');
+    const viaConnect = await call(s.app, `${connectLoc.pathname}${connectLoc.search}`, {
+      cookies: { [DEVICE_COOKIE]: token },
+    });
+    expect(viaConnect.status).toBe(302);
+    const cbLoc = new URL(viaConnect.headers.get('location')!);
+    expect(cbLoc.host).toBe('nas.home');
+    expect(cbLoc.pathname).toBe('/__awm/callback');
+    const cbB = await callback(s, `${cbLoc.pathname}${cbLoc.search}`, 'nas.home');
+    expect(cbB.headers.get('location')).toBe('http://nas.home/files');
+    const b = cookieOf(cbB, DEVICE_SESSION_COOKIE)!;
+    expect(
+      (await forwardAuth(s, { headers: { 'x-awm-host': 'nas.home' }, cookies: { [DEVICE_SESSION_COOKIE]: b } })).status,
+    ).toBe(200);
+
+    // One live session per (device, host): a second callback on A replaces the first.
+    const a2 = await connectHost(s, token, 'kamery.home');
+    const headersA = { 'x-awm-host': 'kamery.home' };
+    expect((await forwardAuth(s, { headers: headersA, cookies: { [DEVICE_SESSION_COOKIE]: a1 } })).status).toBe(401);
+    expect((await forwardAuth(s, { headers: headersA, cookies: { [DEVICE_SESSION_COOKIE]: a2 } })).status).toBe(200);
+    const list = (await (await call(s.app, '/api/devices')).json()) as DeviceList;
+    const live = list.devices[0]!.sessions.filter((x) => x.revokedAt === null);
+    expect(live.map((x) => x.host).sort()).toEqual(['kamery.home', 'nas.home']);
+  });
+
+  it('never asked again: an old session is bounced transparently and awm_device is re-set with Max-Age', async () => {
+    const s = makeStack();
+    const { token } = await registerDevice(s);
+    const old = await connectHost(s, token);
+    s.clock.t += DEVICE_SESSION_RENEW_MS + 1000;
+    const nav = await forwardAuth(s, {
+      headers: { 'x-awm-host': 'kamery.home', ...NAV },
+      cookies: { [DEVICE_SESSION_COOKIE]: old },
+    });
+    expect(nav.status).toBe(302);
+    const connectLoc = new URL(nav.headers.get('location')!);
+    const connect = await call(s.app, `${connectLoc.pathname}${connectLoc.search}`, {
+      cookies: { [DEVICE_COOKIE]: token },
+    });
+    // Straight back with a code, no form; the device cookie is renewed.
+    expect(connect.status).toBe(302);
+    expect(new URL(connect.headers.get('location')!).pathname).toBe('/__awm/callback');
+    const line = rawCookie(connect, DEVICE_COOKIE)!;
+    expect(decodeURIComponent(line.split(';')[0]!.split('=')[1]!)).toBe(token);
+    expect(line).toMatch(/Max-Age=\d+/i);
+    const cb = await callback(
+      s,
+      `${new URL(connect.headers.get('location')!).pathname}${new URL(connect.headers.get('location')!).search}`,
+      'kamery.home',
+    );
+    const fresh = cookieOf(cb, DEVICE_SESSION_COOKIE)!;
+    expect(rawCookie(cb, DEVICE_SESSION_COOKIE)).toMatch(/Max-Age=\d+/i);
+    const after = await forwardAuth(s, {
+      headers: { 'x-awm-host': 'kamery.home', ...NAV },
+      cookies: { [DEVICE_SESSION_COOKIE]: fresh },
+    });
+    expect(after.status).toBe(200);
+  });
+
+  it('revoking one session blocks only that host; the device token and other hosts keep working', async () => {
+    const s = makeStack();
+    const { id, token } = await registerDevice(s);
+    const kamery = await connectHost(s, token, 'kamery.home');
+    const nas = await connectHost(s, token, 'nas.home');
+    const list = (await (await call(s.app, '/api/devices')).json()) as DeviceList;
+    const sessionId = list.devices[0]!.sessions.find((x) => x.host === 'kamery.home')!.id;
+    const del = await call(s.app, `/api/devices/${id}/sessions/${sessionId}`, { method: 'DELETE' });
+    expect(del.status).toBe(200);
+    const status = async (host: string, session: string) =>
+      (await forwardAuth(s, { headers: { 'x-awm-host': host }, cookies: { [DEVICE_SESSION_COOKIE]: session } })).status;
+    expect(await status('kamery.home', kamery)).toBe(401);
+    expect(await status('nas.home', nas)).toBe(200);
+    expect((await forwardAuth(s, { headers: { authorization: `Bearer ${token}` } })).status).toBe(200);
+    // The device can connect that host again.
+    const again = await connectHost(s, token, 'kamery.home');
+    expect(await status('kamery.home', again)).toBe(200);
+  });
+
+  it('stores hashes only: no raw token, session, request secret or code in the tables', async () => {
+    const s = makeStack();
+    const { token, secret } = await registerDevice(s);
+    const rd = 'http://kamery.home/live?x=1';
+    const { url, code } = await connectTo(s, token, rd);
+    const cb = await callback(s, url, 'kamery.home');
+    const session = cookieOf(cb, DEVICE_SESSION_COOKIE)!;
+    const dump = JSON.stringify(
+      ['devices', 'device_sessions', 'device_codes'].map((t) => s.sqlite.prepare(`SELECT * FROM ${t}`).all()),
+    );
+    expect(dump).toContain('kamery.home');
+    for (const raw of [token, session, secret, code]) {
+      expect(raw.length).toBeGreaterThan(20);
+      expect(dump).not.toContain(raw);
+      expect(dump).not.toContain(raw.replace(/^awm[ds]_/, ''));
+    }
+  });
+
+  it('codes are one-time, expire after the TTL, and bound to host and rd', async () => {
+    const s = makeStack();
+    const { token } = await registerDevice(s);
+    const rd = 'http://kamery.home/live?x=1';
+
+    // Expiry.
+    const expired = await connectTo(s, token, rd);
+    s.clock.t += DEVICE_CODE_TTL_MS + 1;
+    expect((await callback(s, expired.url, 'kamery.home')).status).toBe(400);
+
+    // Bound to the host (the code minted for kamery.home presented on nas.home with a nas rd).
+    const forHost = await connectTo(s, token, rd);
+    const nasUrl = `/__awm/callback?code=${encodeURIComponent(forHost.code)}&rd=${encodeURIComponent('http://nas.home/live?x=1')}`;
+    expect((await callback(s, nasUrl, 'nas.home')).status).toBe(400);
+    // And the host header must match the rd host.
+    expect((await callback(s, forHost.url, 'nas.home')).status).toBe(400);
+
+    // Bound to the exact rd.
+    const forRd = await connectTo(s, token, rd);
+    const otherPath = `/__awm/callback?code=${encodeURIComponent(forRd.code)}&rd=${encodeURIComponent('http://kamery.home/other')}`;
+    expect((await callback(s, otherPath, 'kamery.home')).status).toBe(400);
+
+    // The untouched code still works once (failed attempts did not burn it), then never again.
+    expect((await callback(s, forRd.url, 'kamery.home')).status).toBe(302);
+    expect((await callback(s, forRd.url, 'kamery.home')).status).toBe(400);
+    expect((await callback(s, '/__awm/callback', 'kamery.home')).status).toBe(400);
+  });
+
+  it('bearer: only awmd_ device tokens count; anything else is ignored', async () => {
+    const s = makeStack();
+    const { token } = await registerDevice(s);
+    const session = await connectHost(s, token);
+    const withBearer = (value: string) =>
+      forwardAuth(s, { headers: { authorization: value, 'x-awm-host': 'nas.home' } });
+    expect((await withBearer(`Bearer ${token}`)).status).toBe(200);
+    expect((await withBearer(`Bearer ${token.slice(5)}`)).status).toBe(401);
+    expect((await withBearer(`Bearer awmd_${'x'.repeat(43)}`)).status).toBe(401);
+    expect((await withBearer(`Bearer ${session}`)).status).toBe(401);
+    expect((await withBearer('Bearer something-else')).status).toBe(401);
+    expect((await withBearer(`Basic ${token}`)).status).toBe(401);
+    // A garbage bearer does not mask a valid session cookie.
+    const both = await forwardAuth(s, {
+      headers: { authorization: 'Bearer something-else', 'x-awm-host': 'kamery.home' },
+      cookies: { [DEVICE_SESSION_COOKIE]: session },
+    });
+    expect(both.status).toBe(200);
   });
 });
 
