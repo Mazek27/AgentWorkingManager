@@ -319,10 +319,50 @@ const ARG_ALIASES: Record<string, Record<string, string>> = {
   add_subtasks: { subtasks: 'titles' },
 };
 
+/** Names agents use for `text` (post_message `content`, add_note `note`): mapped without a schema field (tools/list size). */
+const TEXT_ALIASES = ['content', 'message', 'note'] as const;
+
+/**
+ * Normalises a tool's arguments before the SDK validates them against `shape` (the tool's input shape):
+ * - `content` / `message` / `note` become `text` when the tool has a `text` field, `text` is missing and the
+ *   alias is no field of its own;
+ * - a string that parses as a JSON array or object replaces itself where the field accepts the parsed value but
+ *   not the string (`commits: "[\"abc1234\"]"`).
+ * Anything else is returned as it is; the result is a copy when something changed.
+ */
+export function normalizeToolArgs(shape: Record<string, z.ZodType> | undefined, args: unknown): unknown {
+  if (!shape || !args || typeof args !== 'object' || Array.isArray(args)) return args;
+  const record = args as Record<string, unknown>;
+  let out: Record<string, unknown> | undefined;
+  if (shape.text && record.text === undefined) {
+    const alias = TEXT_ALIASES.find((a) => !shape[a] && typeof record[a] === 'string');
+    if (alias) {
+      out = { ...record, text: record[alias] };
+      delete out[alias];
+    }
+  }
+  for (const [key, value] of Object.entries(out ?? record)) {
+    const field = shape[key];
+    if (!field || typeof value !== 'string' || !/^\s*[[{]/.test(value)) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      continue;
+    }
+    if (typeof parsed !== 'object' || parsed === null) continue;
+    if (field.safeParse(value).success || !field.safeParse(parsed).success) continue;
+    out = { ...(out ?? record), [key]: parsed };
+  }
+  return out ?? args;
+}
+
 /** One-line example arguments per tool for "missing required argument" errors. */
 const TOOL_EXAMPLES: Record<string, string> = {
   add_note: '{"taskId":"AWM-12","text":"Blocked on X","agentId":"..."}',
   add_subtasks: '{"taskId":"AWM-12","titles":["Step one","Step two"],"agentId":"..."}',
+  add_links: '{"taskId":"AWM-12","commits":["abc1234"],"files":["src/x.ts"],"agentId":"..."}',
+  post_message: '{"text":"Deploying AWM-12","agentId":"..."}',
   list_tasks: '{"projectId":"...","agentId":"..."}',
   update_task: '{"taskId":"AWM-12","status":"in_progress","agentId":"..."}',
   claim_task: '{"taskId":"AWM-12","agentId":"..."}',
@@ -467,7 +507,8 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
   const validateToolInput = sdk.validateToolInput.bind(mcpServer);
   sdk.validateToolInput = async (tool, args, name) => {
     try {
-      return await validateToolInput(tool, args, name);
+      const shape = (tool as { inputSchema?: { shape?: Record<string, z.ZodType> } } | undefined)?.inputSchema?.shape;
+      return await validateToolInput(tool, normalizeToolArgs(shape, args), name);
     } catch (err) {
       const missing = err instanceof McpError ? /received undefined at (\S+)$/m.exec(err.message) : null;
       if (missing?.[1]) {
@@ -1147,9 +1188,16 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ taskId, agentId, ...rest }) =>
-      run(() =>
-        linksAck(tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId), { commitMetaSource: 'manual' })),
-      ),
+      run(() => {
+        if (![rest.files, rest.commits, rest.prs].some((list) => list?.length)) {
+          throw new InvalidInputError(
+            `add_links: provide files, commits or prs (at least one non-empty list). Example: ${TOOL_EXAMPLES.add_links}`,
+          );
+        }
+        return linksAck(
+          tasks.addLinks(taskId, AddLinksInput.parse(rest), actorOf(agentId), { commitMetaSource: 'manual' }),
+        );
+      }),
   );
 
   register(
