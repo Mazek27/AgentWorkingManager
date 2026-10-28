@@ -572,12 +572,12 @@ describe('awm-orchestrate.mjs', () => {
     ]);
     const nout = JSON.parse((await runOrchestrate([...base, '--kind', 'nested'])).stdout);
     expect(nout.prompts.map((p) => [p.kind, p.subagentType, p.model])).toEqual([
-      ['nested', 'awm:orchestrator', 'opus'],
-      ['nested', 'awm:orchestrator', 'opus'],
+      ['nested', 'awm:orchestrator', 'sonnet'],
+      ['nested', 'awm:orchestrator', 'sonnet'],
     ]);
     expect(nout.prompts[0].prompt).toContain('task orchestrator');
-    const s = JSON.parse((await runOrchestrate([...base, '--kind', 'nested', '--model', 'sonnet'])).stdout);
-    expect(s.prompts[0].model).toBe('sonnet');
+    const s = JSON.parse((await runOrchestrate([...base, '--kind', 'nested', '--model', 'opus'])).stdout);
+    expect(s.prompts[0].model).toBe('opus');
   });
 
   it('next: --max above the harness cap is refused; an in-progress step keeps a ticket out of the launch', async () => {
@@ -604,7 +604,7 @@ describe('awm-orchestrate.mjs', () => {
     tasks.push(...Array.from({ length: 6 }, (_, i) => t(`n${i}`, { position: 10 + i, fullSubtasks: nestedFull })));
     try {
       board();
-      const args = ['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/b.md'];
+      const args = ['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/b.md', '--model', 'opus'];
       const out = JSON.parse((await runOrchestrate([...args, '--json'])).stdout);
       expect(out.heldForOpus).toEqual(['n5']);
       expect(out.opusWarning).toContain('--confirm-opus');

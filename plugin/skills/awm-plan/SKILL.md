@@ -9,7 +9,7 @@ Create an AWM task with a concrete subtask plan from the user's spec, then start
 
 ## Steps
 
-1. **Registration.** Reuse the agentId/projectId this session has. Only if there is none, call `register_agent` (`name` = per-session name from the session-start context, `project` = repository name or `.claude/awm.json` "project", `rootPath`, `repoUrl`, `protocolVersion` = `48`). Show `protocolNotice` in one line; read unread messages (a human's, `fromAgentId: null`, win).
+1. **Registration.** Reuse the agentId/projectId this session has. Only if there is none, call `register_agent` (`name` = per-session name from the session-start context, `project` = repository name or `.claude/awm.json` "project", `rootPath`, `repoUrl`, `protocolVersion` = `50`). Show `protocolNotice` in one line; read unread messages (a human's, `fromAgentId: null`, win).
 
 2. **Understand the work.** Read `projectNotes` and `decisions` and follow them; check `recentHandoffs` for related follow-ups; call `recall` with the topic; read the spec and relevant code. Ask at most one clarifying question, only if the goal is genuinely ambiguous.
 
@@ -21,7 +21,7 @@ Create an AWM task with a concrete subtask plan from the user's spec, then start
    - Waits on an open task: `blockedBy` (do not start until `isReady: true`). Only overlaps one: `link_tasks` (`relates`; `duplicates` + `close: true` for the same work), no `blockedBy`.
    - Several tasks: ONE `create_tasks` with items in order, each with a `key`; `blockedBy` may use keys. It is all-or-nothing and returns `{key, id, isReady, subtaskIds}` per item.
    - A spec file or text over ~2000 chars: short `description`, then `attach_document` / `awm-doc.mjs` (command line in the session-start context).
-   - **Templates:** when one fits (`feature`, `bugfix`; `list_templates`), pass `template` and give only task-specific steps (the template's are appended and count toward 3-12). `.claude/awm.json` `defaults.template` / `defaults.milestone` apply unless the user names others. `set_template` only when asked.
+   - **Templates:** when one fits (`feature`, `bugfix`; `list_templates`), pass `template` and give only task-specific steps (the template's are appended and count toward 3-12). `.claude/awm.json` `defaults.template` / `defaults.milestone` apply unless the user names others. If the template is a playbook (`list_templates` shows `params` and `verification`), pass `templateParams: {name: value}` for its required params instead of hand-writing its steps; its verification items become the last `Verify:` subtasks. `set_template` only when asked.
    - **Criteria:** conditions the request states ("it must ...") go in `criteria` (short, observable); never invent them.
    - **Priority/labels/fields:** `priority` (`p0` urgent .. `p3` low, default `p2`) only when the user states urgency; `labels` only names from the project's labels; `fields: {"<name>": value}` for custom fields that fit (required ones must be given; ask the user if unknown). Never invent a label or field; `set_label` / `define_field` only when asked.
 

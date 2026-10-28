@@ -4,6 +4,7 @@ import { NotificationReasonSchema, NotifyKindSchema } from './notify.js';
 
 export * from './cron.js';
 export * from './notify.js';
+export * from './pathPatterns.js';
 export * from './repoUrl.js';
 
 // ---------------------------------------------------------------------------
@@ -16,7 +17,7 @@ export * from './repoUrl.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 48 as const;
+export const AWM_PROTOCOL_VERSION = 50 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -2052,6 +2053,14 @@ export const MAX_RELATION_TARGETS = 20;
  * its `notes` text (lists stay small; the notes come only with the detail, `GET /api/tasks/:id` / `get_task`), plus
  * `hasNotes` and the derived list fields.
  */
+export const TaskOverlapRefSchema = z.object({
+  otherTaskId: Id,
+  /** `AWM-123`; the task id while the other task has no key. */
+  otherKey: z.string(),
+  otherStatus: StatusSchema,
+});
+export type TaskOverlapRef = z.infer<typeof TaskOverlapRefSchema>;
+
 export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   /** Task key (`AWM-12`): project key + number; absent/null while the task has no number yet. */
   key: z.string().nullish(),
@@ -2106,6 +2115,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
    * a task without children. MCP results omit it while `total` is 0.
    */
   childCounts: ChildCountsSchema,
+  /**
+   * Current file overlaps (AWM-586, CONTRACT "Task list items"): the other open (in_progress / in_review) tasks of the
+   * project that link some of the same files; only on open tasks and only while there are any (absent otherwise).
+   */
+  overlaps: z.array(TaskOverlapRefSchema).optional(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -2299,6 +2313,14 @@ export const ACTIVITY_TYPES = [
    * `taskId` = its own task) when files newly overlap with another open task; once per (task pair, file).
    */
   'task.overlap_warned',
+  /**
+   * Advisory path reservations (reserve_paths / release_paths). `task.paths_reserved` {patterns};
+   * `task.paths_released` {patterns, reason?}; `task.path_conflict` {pattern, otherTaskId, otherTaskKey, otherPattern}
+   * (a warning on both tasks, never an error).
+   */
+  'task.paths_reserved',
+  'task.paths_released',
+  'task.path_conflict',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -2571,6 +2593,36 @@ export const templateStepOf = (spec: TemplateStepSpec): TemplateStep =>
 /** Ordered steps (copied into subtasks, with their estimate and model, when a task is created from the template). */
 export const TemplateSteps = z.array(TemplateStepSpec).min(1).max(TEMPLATE_STEPS_MAX);
 
+/** Max parameters per template. */
+export const MAX_TEMPLATE_PARAMS = 20;
+/** Max verification items per template (each up to the step title length). */
+export const MAX_TEMPLATE_VERIFICATION = 20;
+/** Max entries / value length of `templateParams` in create_task. */
+export const MAX_TEMPLATE_PARAM_VALUES = 50;
+export const MAX_TEMPLATE_PARAM_VALUE_LENGTH = 2000;
+
+/** A template parameter, substituted as `{{name}}` at create time. */
+export const TemplateParam = z.object({
+  name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,39}$/, 'identifier: letters, digits, _ and -, max 40'),
+  description: z.string().max(500).nullable().optional(),
+  default: z.string().max(2000).nullable().optional(),
+  required: z.boolean().default(false),
+});
+export type TemplateParam = z.infer<typeof TemplateParam>;
+
+const uniqueParamNames = (params: TemplateParam[]) => new Set(params.map((p) => p.name)).size === params.length;
+/** Template parameters: unique names, at most `MAX_TEMPLATE_PARAMS`. */
+export const TemplateParams = z
+  .array(TemplateParam)
+  .max(MAX_TEMPLATE_PARAMS)
+  .refine(uniqueParamNames, 'Parameter names must be unique');
+/** Verification checklist texts, at most `MAX_TEMPLATE_VERIFICATION`. */
+export const TemplateVerification = z.array(TemplateStepTitle).max(MAX_TEMPLATE_VERIFICATION);
+/** `create_task` `templateParams`: parameter name to value. */
+export const TemplateParamValues = z
+  .record(z.string(), z.string().max(MAX_TEMPLATE_PARAM_VALUE_LENGTH))
+  .refine((r) => Object.keys(r).length <= MAX_TEMPLATE_PARAM_VALUES, 'Too many template params');
+
 export const TaskTemplateSchema = z.object({
   id: Id,
   projectId: Id,
@@ -2586,6 +2638,10 @@ export const TaskTemplateSchema = z.object({
   taskDescription: z.string().nullable(),
   /** Acceptance criteria texts added (unticked) to tasks created from the template. */
   criteria: z.array(z.string()),
+  /** Parameters substituted as `{{name}}` in step titles, taskDescription and criteria on create. */
+  params: z.array(TemplateParam),
+  /** Verification checklist, appended after the steps as `Verify: ...` subtasks on create. */
+  verification: z.array(z.string()),
   /** Priority of tasks created from the template; null = not set. */
   priority: PrioritySchema.nullable(),
   /** Estimate of tasks created from the template; null = not set. */
@@ -2610,6 +2666,8 @@ export const CreateTemplateInput = z.object({
   priority: PrioritySchema.optional(),
   /** Estimate of tasks created from the template (an explicit create_task estimate wins). */
   estimate: EstimateSchema.optional(),
+  params: TemplateParams.optional(),
+  verification: TemplateVerification.optional(),
 });
 export type CreateTemplateInput = z.infer<typeof CreateTemplateInput>;
 
@@ -2626,6 +2684,8 @@ export const UpdateTemplateInput = z.object({
   criteria: CriteriaTexts.optional(),
   priority: PrioritySchema.nullable().optional(),
   estimate: EstimateSchema.nullable().optional(),
+  params: TemplateParams.optional(),
+  verification: TemplateVerification.optional(),
 });
 export type UpdateTemplateInput = z.infer<typeof UpdateTemplateInput>;
 
@@ -2643,6 +2703,8 @@ export const SetTemplateInput = z.object({
   criteria: CriteriaTexts.optional(),
   priority: PrioritySchema.nullable().optional(),
   estimate: EstimateSchema.nullable().optional(),
+  params: TemplateParams.optional(),
+  verification: TemplateVerification.optional(),
 });
 export type SetTemplateInput = z.infer<typeof SetTemplateInput>;
 
@@ -3623,7 +3685,7 @@ export const ListFlakyTestsQuery = z.object({ limit: z.coerce.number().int().min
 export type ListFlakyTestsQuery = z.infer<typeof ListFlakyTestsQuery>;
 
 // ---------------------------------------------------------------------------
-// Features tips: daily report per project and one across all projects (migration 0086)
+// Features tips: daily report per project and one across all projects (migration 0083)
 // ---------------------------------------------------------------------------
 
 export const TipsItemSchema = z.object({
@@ -4927,6 +4989,8 @@ export const CreateTaskInput = z.object({
   blockedBy: z.array(Id).max(MAX_DEPENDENCIES).optional(),
   /** Template name (case-insensitive); its steps are appended after `subtasks`. */
   template: TemplateName.optional(),
+  /** Values for the template's parameters (`{{name}}`); see TemplateParam. */
+  templateParams: TemplateParamValues.optional(),
   /** Milestone to file the task under, by id (UI / REST). */
   milestoneId: Id.optional(),
   /** Milestone to file the task under, by name (case-insensitive); wins over `milestoneId` when both are given. */
@@ -6809,6 +6873,57 @@ export const ReleaseReservationInputSchema = z.object({ reservationId: Id });
 export type ReleaseReservationInput = z.infer<typeof ReleaseReservationInputSchema>;
 export const ReleaseReservationResultSchema = z.object({ reservation: NumberReservationSchema });
 export type ReleaseReservationResult = z.infer<typeof ReleaseReservationResultSchema>;
+
+// ---------------------------------------------------------------------------
+// Advisory path reservations (reserve_paths / release_paths)
+// ---------------------------------------------------------------------------
+
+/** Max patterns per reserve_paths / release_paths call and max length of one pattern. */
+export const RESERVE_PATHS_MAX = 50;
+export const PATH_PATTERN_MAX = 500;
+
+/** A repo-relative path or glob (`*`, `**`, `?`; see pathPatterns.ts), trimmed. */
+export const PathPatternSchema = z.string().trim().min(1).max(PATH_PATTERN_MAX);
+
+/** A path or glob a task's agent intends to touch; cleared when the task is done or released. */
+export const PathReservationSchema = z.object({
+  id: Id,
+  taskId: Id,
+  taskKey: z.string().nullable().optional(),
+  projectId: Id,
+  agentId: Id.nullable(),
+  pattern: z.string(),
+  createdAt: Timestamp,
+});
+export type PathReservation = z.infer<typeof PathReservationSchema>;
+
+export const ReservePathsInputSchema = z.object({
+  paths: z.array(PathPatternSchema).min(1).max(RESERVE_PATHS_MAX),
+});
+export type ReservePathsInput = z.infer<typeof ReservePathsInputSchema>;
+
+/** `paths` omitted = release every reservation of the task. */
+export const ReleasePathsInputSchema = z.object({
+  paths: z.array(PathPatternSchema).max(RESERVE_PATHS_MAX).optional(),
+});
+export type ReleasePathsInput = z.infer<typeof ReleasePathsInputSchema>;
+
+/** A reserved pattern overlaps another open task's reservation: a warning only, never an error. */
+export const PathConflictWarningSchema = z.object({
+  pattern: z.string(),
+  otherTaskId: Id,
+  otherTaskKey: z.string().nullable(),
+  otherPattern: z.string(),
+  message: z.string(),
+});
+export type PathConflictWarning = z.infer<typeof PathConflictWarningSchema>;
+
+export const ReservePathsResultSchema = z.object({
+  /** Every reservation the task holds after the call. */
+  reservations: z.array(PathReservationSchema),
+  warnings: z.array(PathConflictWarningSchema),
+});
+export type ReservePathsResult = z.infer<typeof ReservePathsResultSchema>;
 
 const COUNTER_SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
 const COUNTER_INT_RE = /^\d+$/;

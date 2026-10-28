@@ -44,6 +44,7 @@ import {
   SUBTASK_MODELS,
   SUBTASK_STATUSES,
   TASK_RELATION_KINDS,
+  type TemplateParam,
   type TemplateStep,
   USER_ROLES,
   VIEW_TABS,
@@ -178,6 +179,16 @@ export const taskTemplates = sqliteTable(
     taskDescription: text('task_description'),
     /** Acceptance criteria texts (JSON string[]) added unticked to tasks created from the template. */
     criteria: text('criteria', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .$defaultFn(() => []),
+    /** Template parameters (JSON TemplateParam[]), substituted as `{{name}}` on create; NOT NULL, default `[]`. */
+    params: text('params', { mode: 'json' })
+      .$type<TemplateParam[]>()
+      .notNull()
+      .$defaultFn(() => []),
+    /** Verification checklist (JSON string[]), appended as `Verify: ...` subtasks on create; NOT NULL, default `[]`. */
+    verification: text('verification', { mode: 'json' })
       .$type<string[]>()
       .notNull()
       .$defaultFn(() => []),
@@ -1461,6 +1472,25 @@ export const numberReservations = sqliteTable(
   ],
 );
 
+/** An advisory path reservation of a task (reserve_paths); one row per (task, pattern), overlaps only warn. */
+export const taskPathReservations = sqliteTable(
+  'task_path_reservations',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    projectId: text('project_id').notNull(),
+    agentId: text('agent_id'),
+    pattern: text('pattern').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('task_path_reservations_task_pattern_uq').on(t.taskId, t.pattern),
+    index('idx_task_path_reservations_project').on(t.projectId),
+  ],
+);
+
 /** Cross-process event outbox (CONTRACT "Live updates across processes"): one row per bus emit, `payload` = JSON ServerEvent. */
 export const serverEvents = sqliteTable(
   'server_events',
@@ -1634,7 +1664,7 @@ export const flakyTests = sqliteTable(
   (t) => [uniqueIndex('flaky_tests_uq').on(t.projectId, t.file, t.name)],
 );
 
-/** Daily Features tips report per project (`project_id` NULL = across all projects), migration 0086. */
+/** Daily Features tips report per project (`project_id` NULL = across all projects), migration 0083. */
 export const tipsReports = sqliteTable(
   'tips_reports',
   {

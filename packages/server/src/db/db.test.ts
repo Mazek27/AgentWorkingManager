@@ -3295,7 +3295,7 @@ describe('migration 0057_search_embeddings', () => {
   });
 });
 
-describe('migration 0086_tips_reports', () => {
+describe('migration 0083_tips_reports', () => {
   it('has one report per (project, day), the null project included', () => {
     const { sqlite } = openDb(':memory:');
     const ts = '2026-01-01T00:00:00.000Z';

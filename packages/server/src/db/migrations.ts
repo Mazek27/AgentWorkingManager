@@ -1846,9 +1846,38 @@ CREATE UNIQUE INDEX IF NOT EXISTS flaky_tests_uq ON flaky_tests(project_id, file
 `,
   },
   {
+    // Advisory path reservations (reserve_paths / release_paths): the paths or glob patterns an agent intends to touch
+    // for a task. Overlap with another open task's reservation is only a warning, never an error, so there is no
+    // cross-task constraint; one row per (task, pattern). `project_id` is denormalised for the per-project listing the
+    // plugin reads; rows go with the task (ON DELETE CASCADE) and are cleared when the task is done or released.
+    // Expand-only: one new table and its indexes, an old server ignores it.
+    id: '0081_task_path_reservations',
+    sql: `
+CREATE TABLE IF NOT EXISTS task_path_reservations (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,
+  agent_id TEXT,
+  pattern TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS task_path_reservations_task_pattern_uq ON task_path_reservations(task_id, pattern);
+CREATE INDEX IF NOT EXISTS idx_task_path_reservations_project ON task_path_reservations(project_id);
+`,
+  },
+  {
+    // Playbooks: template parameters (JSON TemplateParam[]) and a verification checklist (JSON string[], appended as
+    // "Verify: ..." subtasks on create). Defaults '[]', no backfill. Additive (expand-safe): an old server ignores both.
+    id: '0082_template_params_verification',
+    sql: `
+ALTER TABLE task_templates ADD COLUMN params TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE task_templates ADD COLUMN verification TEXT NOT NULL DEFAULT '[]';
+`,
+  },
+  {
     // Daily Features tips reports (tips_reports): one per (project, day); project_id NULL = across all projects.
     // json = structured TipsReportData, markdown = rendered text. Additive (expand-safe): one new table.
-    id: '0086_tips_reports',
+    id: '0083_tips_reports',
     sql: `
 CREATE TABLE IF NOT EXISTS tips_reports (
   id TEXT PRIMARY KEY,

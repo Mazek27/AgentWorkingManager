@@ -4,7 +4,7 @@ import { type Db, openDb } from '../db/index.js';
 import { activity, agents, questions, subtasks, tasks } from '../db/schema.js';
 import { EventBus } from '../events.js';
 import { createServices, type Services } from './index.js';
-import { findFileOverlaps } from './overlap.js';
+import { findFileOverlaps, overlapRefsFor } from './overlap.js';
 
 let svc: Services;
 let db: Db;
@@ -203,5 +203,36 @@ describe('overlap warnings on add_links / claim', () => {
     expect(warnNotes(me.id)).toHaveLength(1);
     // The plain claim keeps returning the task detail.
     expect(svc.tasks.claim(me.id, agent.id).id).toBe(me.id);
+  });
+});
+
+describe('task list item overlaps (AWM-586)', () => {
+  it('marks open tasks that share files, drops them once the other task is done', () => {
+    const { project, mk, subFiles } = setup();
+    const a = mk('a', 'in_progress', ['a.ts']);
+    const b = mk('b', 'in_review', ['x.ts'], ['s']);
+    subFiles(b.id, ['a.ts']);
+    const c = mk('c', 'in_progress', ['q.ts']);
+    const todo = mk('todo', 'todo', ['a.ts']);
+
+    const map = overlapRefsFor(
+      db,
+      [a, b, c, todo].map((t) => ({
+        id: t.id,
+        projectId: project.id,
+        status: db.select().from(tasks).where(eq(tasks.id, t.id)).get()?.status ?? '',
+      })),
+    );
+    expect(map.get(a.id)).toEqual([expect.objectContaining({ otherTaskId: b.id, otherStatus: 'in_review' })]);
+    expect(map.get(b.id)).toEqual([expect.objectContaining({ otherTaskId: a.id, otherStatus: 'in_progress' })]);
+    expect(map.has(c.id)).toBe(false);
+    expect(map.has(todo.id)).toBe(false);
+
+    const list = svc.tasks.list(project.id);
+    expect(list.find((t) => t.id === a.id)?.overlaps?.[0]?.otherKey).toMatch(/^[A-Z0-9]+-\d+$/);
+    expect(list.find((t) => t.id === c.id)?.overlaps).toBeUndefined();
+
+    db.update(tasks).set({ status: 'done' }).where(eq(tasks.id, b.id)).run();
+    expect(svc.tasks.list(project.id).find((t) => t.id === a.id)?.overlaps).toBeUndefined();
   });
 });

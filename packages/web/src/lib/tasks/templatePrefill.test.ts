@@ -9,6 +9,8 @@ const tpl = (over: Partial<TaskTemplate> = {}): TaskTemplate => ({
   name: 'A',
   description: null,
   subtasks: ['s'],
+  params: [],
+  verification: [],
   steps: [{ title: 's', estimate: null, model: null }],
   labels: [],
   taskDescription: 'Desc A',

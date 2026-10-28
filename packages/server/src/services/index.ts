@@ -38,6 +38,7 @@ import { createNoteEntriesService } from './note-entries.js';
 import { createNoteVersionsService } from './note-versions.js';
 import { createNotificationsService } from './notifications.js';
 import { createOverviewService } from './overview.js';
+import { createPathReservationsService } from './path-reservations.js';
 import { createPrKeySyncService } from './pr-key-sync.js';
 import { createPrStatusService, type PrStatusConfig } from './pr-status.js';
 import { createProjectExportService } from './project-export.js';
@@ -118,6 +119,7 @@ export type {
   Recipient,
 } from './notifications.js';
 export type { OverviewService } from './overview.js';
+export type { PathReservationsService } from './path-reservations.js';
 export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
 export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
 export type { ProjectExportService } from './project-export.js';
@@ -218,6 +220,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const decisions = createDecisionsService(ctx, { activity, agents, projects });
   const noteVersions = createNoteVersionsService(ctx);
   const noteEntries = createNoteEntriesService(ctx);
+  const pathReservations = createPathReservationsService(ctx, { activity, noteEntries });
   const documents = createDocumentsService(ctx, { activity, agents });
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const comments = createCommentsService(ctx, { activity, agents, messages, access });
@@ -236,6 +239,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     messages,
     counters,
+    pathReservations,
   });
   const gates = createGatesService(ctx, { activity, agents, noteEntries });
   const checks = createChecksService(ctx, { activity, agents, projects });
@@ -333,6 +337,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     workers,
     leases,
     counters,
+    pathReservations,
     views,
     activity,
     overview,
