@@ -202,6 +202,8 @@ export const keys = {
   review: (projectId: string) => ['review', projectId] as const,
   /** The project's review settings + last result (`GET /api/projects/:id/review-settings`): child of review(projectId). */
   reviewSettings: (projectId: string) => ['review', projectId, 'settings'] as const,
+  /** The project's flaky-test registry (`GET /api/projects/:id/flaky-tests`); not covered by live events. */
+  flakyTests: (projectId: string) => ['flaky-tests', projectId] as const,
   /** Prefix of every changelog preview of a project. */
   changelog: (projectId: string) => ['changelog', projectId] as const,
   /** One changelog preview (`search` = its query string): child of changelog(projectId). */

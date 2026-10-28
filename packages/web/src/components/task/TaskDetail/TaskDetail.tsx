@@ -20,6 +20,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { QuestionHistory } from '@/components/questions/QuestionHistory';
 import { ActivityCard } from '@/components/task/ActivityCard';
+import { ChecksSection } from '@/components/task/ChecksSection';
 import { ChildTasksSection } from '@/components/task/ChildTasksSection';
 import { CommentsSection } from '@/components/task/CommentsSection';
 import { CommitsPrsSection } from '@/components/task/CommitsPrsSection';
@@ -164,6 +165,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               latestCommitSha={task.commits?.at(-1)}
               openReviewCount={openReviewSubtaskCount(task.subtasks)}
             />
+            <ChecksSection task={task} />
             <QuestionHistory questions={task.questions.filter((q) => q.status !== 'open')} />
             {!readOnly && (
               <FooterActions
