@@ -11,6 +11,7 @@ import {
   recurringTasksJob,
   type SchedulerJob,
   startScheduler,
+  tipsJob,
 } from './scheduler.js';
 import type { DigestRunResult, ReviewRunResult, RunDueResult } from './services/index.js';
 
