@@ -133,14 +133,61 @@ function ticketLine(task, key, byId) {
     const open = openBlockers(task, byId);
     if (open.length) parts.push(`waits on ${open.map((id) => `\`${id}\``).join(', ')}`);
   }
-  if (key === 'needsInput') parts.push(`${task.openQuestions} open question(s)`);
+  if (key !== 'finished' && (task.openQuestions || 0) > 0) parts.push(`${task.openQuestions} open question(s)`);
   if (key === 'epics') parts.push(`${task.childCounts.done}/${task.childCounts.total} children done`);
   if (key === 'finished') parts.push(task.status);
   return parts.join(' · ');
 }
 
-/** The Markdown status of a wave (`plan` from planWave, `scope` = a short label such as `milestone "v1"`). */
-export function renderStatus(plan, scope) {
+/** A question's age as `<n> min` or `<h> h <m> min`, from its ISO `createdAt` to `now` (ms); `?` when unknown. */
+export function questionAge(createdAt, now = Date.now()) {
+  const t = Date.parse(createdAt);
+  if (!Number.isFinite(t)) return '?';
+  const minutes = Math.max(0, Math.floor((now - t) / 60000));
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/**
+ * The open questions (`Question[]` of `GET /api/projects/:id/questions?status=open`) that belong to the tickets of
+ * the plan which are not finished, oldest first.
+ */
+export function scopeQuestions(plan, questions) {
+  const open = new Set(
+    Object.entries(plan.groups)
+      .filter(([key]) => key !== 'finished')
+      .flatMap(([, list]) => list.map((t) => t.id)),
+  );
+  return (Array.isArray(questions) ? questions : [])
+    .filter((q) => q && q.status === 'open' && open.has(q.taskId))
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+
+/** The status lines of the open questions (`list` from scopeQuestions; null = they could not be read). */
+function questionLines(list, byId, now) {
+  if (list === null) return ['', '## Open questions', '', 'Could not read the open questions: check the board.'];
+  if (!list.length) return [];
+  const lines = ['', '## Open questions (show every one to the user now)', ''];
+  for (const q of list) {
+    const task = byId.get(q.taskId);
+    const parts = [
+      `- \`${q.taskId}\` ${quoted(task ? task.title : q.taskId)}: question \`${q.id}\` open ${questionAge(q.createdAt, now)}`,
+    ];
+    if (q.askedByName) parts.push(`asked by ${q.askedByName}`);
+    if (q.toUserName) parts.push(`to ${q.toUserName}`);
+    lines.push(
+      parts.join(' · '),
+      `  ${quoted(q.question)}${Array.isArray(q.options) && q.options.length ? ` (options: ${q.options.map(clean).join(' | ')})` : ''}`,
+    );
+  }
+  return lines;
+}
+
+/**
+ * The Markdown status of a wave (`plan` from planWave, `scope` = a short label such as `milestone "v1"`).
+ * `questions` = the scope's open questions (scopeQuestions; null = unreadable, undefined = not loaded), listed with
+ * their age so the coordinator relays them to the user every cycle.
+ */
+export function renderStatus(plan, scope, { questions, now = Date.now() } = {}) {
   const byId = new Map(
     Object.values(plan.groups)
       .flat()
@@ -159,6 +206,7 @@ export function renderStatus(plan, scope) {
     if (!list.length) continue;
     lines.push('', `## ${heading}`, '', ...list.map((t) => ticketLine(t, key, byId)));
   }
+  if (questions !== undefined) lines.push(...questionLines(questions, byId, now));
   if (plan.total > 0 && plan.counts.finished === plan.total)
     lines.push('', 'All tickets are finished: run the consolidation step.');
   return lines.join('\n');
