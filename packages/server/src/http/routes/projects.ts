@@ -58,6 +58,7 @@ import { AGENT_HEADER, actorFrom } from '../actor.js';
 import { ValidationError } from '../errors.js';
 import { parseBody, parseQuery } from '../validate.js';
 import { contentDisposition } from './documents.js';
+import { TipsQuery } from './tips.js';
 
 export function projectRoutes(s: Services) {
   const app = new Hono();
@@ -399,6 +400,12 @@ export function projectRoutes(s: Services) {
     if (format === 'md')
       return c.body(renderDigestMarkdown(digest), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
     return c.json(digest);
+  });
+
+  /** Daily Features tips reports of the project, newest day first (CONTRACT "Features tips"). 400 bad `days`, 404 unknown project. */
+  app.get('/:id/tips', (c) => {
+    const { days } = parseQuery(c, TipsQuery);
+    return c.json({ reports: s.tips.list(c.req.param('id'), days === undefined ? {} : { days }) });
   });
 
   /** The project's digest schedule; `null` = disabled. */

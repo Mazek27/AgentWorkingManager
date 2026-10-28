@@ -53,6 +53,7 @@ import {
   prStatusJob,
   recurringTasksJob,
   startScheduler,
+  tipsJob,
 } from './scheduler.js';
 import { inboxBacklogMinutes } from './services/agents.js';
 import { createServices, type WebhooksConfig } from './services/index.js';
@@ -534,6 +535,10 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
         [
           recurringTasksJob(services.schedules, opts.quiet ? { log: () => {} } : {}),
           projectDigestJob(services.digest, opts.quiet ? { log: () => {} } : {}),
+          tipsJob(services.tips, {
+            timezoneOf: (id) => services.digest.getSettings(id)?.timezone,
+            ...(opts.quiet ? { log: () => {} } : {}),
+          }),
           projectReviewJob(services.review, opts.quiet ? { log: () => {} } : {}),
           dueNotificationsJob(services.dueNotifications, opts.quiet ? { log: () => {} } : {}),
           prKeySyncJob(services.prKeySync, opts.quiet ? { log: () => {} } : {}),
