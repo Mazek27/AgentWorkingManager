@@ -1663,3 +1663,21 @@ export const flakyTests = sqliteTable(
   },
   (t) => [uniqueIndex('flaky_tests_uq').on(t.projectId, t.file, t.name)],
 );
+
+/** Daily Features tips report per project (`project_id` NULL = across all projects), migration 0083. */
+export const tipsReports = sqliteTable(
+  'tips_reports',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+    day: text('day').notNull(),
+    json: text('json').notNull(),
+    markdown: text('markdown').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('tips_reports_project_day_uq').on(sql`COALESCE(${t.projectId}, '')`, t.day),
+    index('idx_tips_reports_project_day').on(t.projectId, t.day),
+  ],
+);

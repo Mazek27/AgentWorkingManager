@@ -3684,6 +3684,64 @@ export type FlakyTest = z.infer<typeof FlakyTestSchema>;
 export const ListFlakyTestsQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional() });
 export type ListFlakyTestsQuery = z.infer<typeof ListFlakyTestsQuery>;
 
+// ---------------------------------------------------------------------------
+// Features tips: daily report per project and one across all projects (migration 0083)
+// ---------------------------------------------------------------------------
+
+export const TipsItemSchema = z.object({
+  label: z.string(),
+  count: z.number().int().min(0),
+  detail: z.string().optional(),
+  taskIds: z.array(Id).optional(),
+  /** Set in the all-projects report: the project the item comes from. */
+  projectId: Id.optional(),
+});
+export type TipsItem = z.infer<typeof TipsItemSchema>;
+export const TIPS_SECTION_IDS = [
+  'friction',
+  'checks',
+  'flaky',
+  'budget',
+  'overlaps',
+  'path_conflicts',
+  'auto_resume',
+] as const;
+export const TipsSectionIdSchema = z.enum(TIPS_SECTION_IDS);
+export type TipsSectionId = z.infer<typeof TipsSectionIdSchema>;
+export const TipsSectionSchema = z.object({
+  id: TipsSectionIdSchema,
+  title: z.string(),
+  items: z.array(TipsItemSchema),
+});
+export type TipsSection = z.infer<typeof TipsSectionSchema>;
+export const TipsReportDataSchema = z.object({
+  windowStart: Timestamp,
+  windowEnd: Timestamp,
+  totals: z.object({
+    checks: z.number().int().min(0),
+    checkFailures: z.number().int().min(0),
+    flakyTests: z.number().int().min(0),
+    retros: z.number().int().min(0),
+    warnings: z.number().int().min(0),
+  }),
+  sections: z.array(TipsSectionSchema),
+});
+export type TipsReportData = z.infer<typeof TipsReportDataSchema>;
+export const TipsReportSchema = z.object({
+  id: Id,
+  /** null = the report across all projects. */
+  projectId: Id.nullable(),
+  /** `YYYY-MM-DD` in the project timezone. */
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  data: TipsReportDataSchema,
+  markdown: z.string(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type TipsReport = z.infer<typeof TipsReportSchema>;
+export const TipsReportListSchema = z.object({ reports: z.array(TipsReportSchema) });
+export type TipsReportList = z.infer<typeof TipsReportListSchema>;
+
 /** Handoff written by an agent (update_task / PATCH `summary`). */
 export const SummaryInput = z.object({
   /** What was done (1-3 sentences). */
@@ -6942,6 +7000,7 @@ export const ServerEventSchema = z.object({
     'lease.changed',
     'reservation.changed',
     'device.changed',
+    'tips.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -6969,6 +7028,11 @@ export const ServerEventSchema = z.object({
    * only sockets whose user may manage users.
    */
   deviceId: Id.optional(),
+  /**
+   * Set on `tips.changed` (daily Features tips report written or replaced): the report's `day`. `projectId` is the
+   * report's project, or `BOARD_EVENT_PROJECT_ID` for the all-projects report.
+   */
+  day: z.string().optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

@@ -55,6 +55,7 @@ export const GLOBAL_API_ROUTES: ReadonlyArray<string> = [
   'ALL /api/ws/*',
   'GET /api/search',
   'GET /api/overview',
+  'GET /api/tips',
   'GET /api/questions',
   'GET /api/github/status',
   'GET /api/projects',

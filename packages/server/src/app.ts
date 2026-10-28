@@ -72,6 +72,7 @@ import { sprintRoutes } from './http/routes/sprints.js';
 import { subtaskRoutes } from './http/routes/subtasks.js';
 import { taskRoutes } from './http/routes/tasks.js';
 import { templateRoutes } from './http/routes/templates.js';
+import { tipsRoutes } from './http/routes/tips.js';
 import { userRoutes } from './http/routes/users.js';
 import { type DispatcherLike, webhookDeliveryRoutes, webhookRoutes } from './http/routes/webhooks.js';
 import { workerRoutes, workerRunRoutes } from './http/routes/workers.js';
@@ -373,6 +374,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
+  api.route('/tips', tipsRoutes(services));
   api.route('/push', pushRoutes(services, opts.push));
   api.route('/mail', mailRoutes(services, opts.mail));
   api.route('/me/email', meMailRoutes(services, opts.mail));

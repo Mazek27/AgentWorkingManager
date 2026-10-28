@@ -1,3 +1,4 @@
+import { canonicalTimeZone, DEFAULT_SCHEDULE_TIMEZONE, zonedDate } from '@awm/shared';
 import { logger } from './log.js';
 import type {
   AutoResumeService,
@@ -8,6 +9,7 @@ import type {
   PrStatusService,
   ReviewService,
   SchedulesService,
+  TipsService,
 } from './services/index.js';
 
 export const SCHEDULER_INTERVAL_MS = 60_000;
@@ -322,6 +324,66 @@ export function orphanResumeJob(
       const r = autoResume.runDue(now);
       if (r.resumed.length > 0) log(`auto-resumed ${r.resumed.length} orphaned task(s)`);
       if (r.gaveUp.length > 0) log(`auto-resume gave up on ${r.gaveUp.length} orphaned task(s)`);
+    },
+  };
+}
+
+/** Local hour (in the report's time zone) from which the daily tips report of that day is produced. */
+export const TIPS_DAILY_HOUR = 6;
+
+export interface TipsJobOptions extends DigestJobOptions {
+  /** Time zone of a project's day (default: `DEFAULT_SCHEDULE_TIMEZONE`); the global report always uses the default. */
+  timezoneOf?: (projectId: string) => string | null | undefined;
+}
+
+/** Hour of day (0-23) of `at` in the zone. */
+function zonedHour(at: Date, timeZone: string): number {
+  const h = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(at);
+  return Number(h) % 24;
+}
+
+/**
+ * The daily Features-tips job: once per local day (from `TIPS_DAILY_HOUR` on), every project with activity in the last
+ * 24 h gets its report, plus the one global report (in `DEFAULT_SCHEDULE_TIMEZONE`) when any project was active. A
+ * report that already exists for the local day is not touched, so ticks and restarts are idempotent. A failing project
+ * is reported and the others still run.
+ */
+export function tipsJob(
+  tips: Pick<TipsService, 'activeProjectIds' | 'latest' | 'generate'>,
+  opts: TipsJobOptions = {},
+): SchedulerJob {
+  const log = opts.log ?? ((message: string) => logger('scheduler').info(message));
+  const onError = opts.onError ?? ((message: string, err: unknown) => logger('scheduler').error(message, { err }));
+  const zoneOf = (projectId: string): string => {
+    try {
+      return canonicalTimeZone(opts.timezoneOf?.(projectId) ?? DEFAULT_SCHEDULE_TIMEZONE);
+    } catch {
+      return DEFAULT_SCHEDULE_TIMEZONE;
+    }
+  };
+  return {
+    name: 'tips',
+    run(now) {
+      const since = new Date(now.getTime() - 86_400_000).toISOString();
+      const active = tips.activeProjectIds(since, now.toISOString());
+      if (active.length === 0) return;
+      let made = 0;
+      const targets: Array<{ id: string | null; zone: string }> = [
+        ...active.map((id) => ({ id, zone: zoneOf(id) })),
+        { id: null, zone: DEFAULT_SCHEDULE_TIMEZONE },
+      ];
+      for (const { id, zone } of targets) {
+        try {
+          if (zonedHour(now, zone) < TIPS_DAILY_HOUR) continue;
+          const day = zonedDate(now, zone);
+          if (tips.latest(id)?.day === day) continue;
+          tips.generate(id, day, now);
+          made++;
+        } catch (err) {
+          onError(`tips report of ${id ?? 'all projects'} failed`, err);
+        }
+      }
+      if (made > 0) log(`generated ${made} tips report(s)`);
     },
   };
 }

@@ -1874,4 +1874,22 @@ ALTER TABLE task_templates ADD COLUMN params TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE task_templates ADD COLUMN verification TEXT NOT NULL DEFAULT '[]';
 `,
   },
+  {
+    // Daily Features tips reports (tips_reports): one per (project, day); project_id NULL = across all projects.
+    // json = structured TipsReportData, markdown = rendered text. Additive (expand-safe): one new table.
+    id: '0083_tips_reports',
+    sql: `
+CREATE TABLE IF NOT EXISTS tips_reports (
+  id TEXT PRIMARY KEY,
+  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  json TEXT NOT NULL,
+  markdown TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tips_reports_project_day_uq ON tips_reports(COALESCE(project_id, ''), day);
+CREATE INDEX IF NOT EXISTS idx_tips_reports_project_day ON tips_reports(project_id, day DESC);
+`,
+  },
 ];
