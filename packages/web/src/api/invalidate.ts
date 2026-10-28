@@ -242,6 +242,9 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Board-wide (projectId `_board`): request, approve, reject, revoke, rename, delete, new or revoked host session.
       inv(keys.devices());
       break;
+    case 'tips.changed':
+      // Tips tab / page wiring comes with the web step.
+      break;
     case 'worker.changed':
       // Workers lists (Agents page, board cards) only.
       inv(keys.allWorkers());
