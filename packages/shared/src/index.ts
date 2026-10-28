@@ -1060,6 +1060,21 @@ export function deriveProjectKey(name: string, taken: Iterable<string>): string 
 /** A budget in USD: positive and finite (null clears it where nullable). */
 export const BudgetUsd = z.number().positive().finite();
 
+/** Budget warning thresholds in percent of the effective budget, ascending (CONTRACT "Budgets"); each fires once per task. */
+export const BUDGET_WARN_THRESHOLDS = [80, 100] as const;
+
+/**
+ * A task's budget status (CONTRACT "Budgets"): `limit` = the effective budget in USD (the task's `budgetUsd`, else the
+ * project's), `spent` = USD cost of the measured subtask effort (TaskDetail `effort.costUsd`, 4 decimals; 0 when
+ * nothing is priced), `pct` = spent / limit in whole percent, rounded down. Absent when no budget applies.
+ */
+export const TaskBudgetSchema = z.object({
+  limit: BudgetUsd,
+  spent: z.number().nonnegative(),
+  pct: z.number().int().nonnegative(),
+});
+export type TaskBudget = z.infer<typeof TaskBudgetSchema>;
+
 export const ProjectSchema = z.object({
   id: Id,
   /** Project key (`AWM`), unique board-wide; absent/null from a server without task keys. */
@@ -2222,6 +2237,11 @@ export const ACTIVITY_TYPES = [
   /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
   'task.review_recorded',
   'pr.linked',
+  /**
+   * `task.budget_warned {pct, spentUsd, budgetUsd, threshold}` (CONTRACT "Budgets"): the task's measured effort cost
+   * reached `threshold`% (BUDGET_WARN_THRESHOLDS) of its effective budget; at most one row per task and threshold.
+   */
+  'task.budget_warned',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -3624,6 +3644,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
   effort: EffortTotalsSchema.nullable(),
+  /** Budget status (CONTRACT "Budgets"); absent when neither the task nor its project has a budget. */
+  budget: TaskBudgetSchema.optional(),
   /** Where `actualMinutes` comes from; null when it is null. */
   actualSource: ActualSourceSchema.nullable(),
   /**

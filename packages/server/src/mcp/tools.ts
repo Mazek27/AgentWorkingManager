@@ -1248,7 +1248,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ subtaskId, agentId, ...rest }) =>
-      run(() => lean(subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId)))),
+      run(() => {
+        const updated = lean(subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId)));
+        // The task's budget status (CONTRACT "Budgets"), only when a budget applies.
+        const budget = tasks.budgetOf(updated.taskId);
+        return budget ? { ...updated, budget } : updated;
+      }),
   );
 
   register(

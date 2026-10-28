@@ -213,6 +213,10 @@ function describe(a: Activity): string {
       if (p.verdict === 'pass') return `review passed on ${str(p.sha)} (${str(p.focus)}, ${str(p.model)})`;
       return `review failed on ${str(p.sha)}: ${typeof p.confirmed === 'number' ? p.confirmed : 0} confirmed`;
     }
+    case 'task.budget_warned': {
+      const usd = (v: unknown) => (typeof v === 'number' ? `$${v.toFixed(2)}` : '?');
+      return `budget ${Number(p.threshold) || 0}% reached: ${usd(p.spentUsd)} of ${usd(p.budgetUsd)} used`;
+    }
     case 'task.gate_checked': {
       const failed = Array.isArray(p.failed) ? p.failed.map(String) : [];
       return p.ok

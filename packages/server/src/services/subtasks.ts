@@ -15,6 +15,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, NotFoundError }
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import { evaluateTaskBudget } from './budget.js';
 import type { Actor, ServiceContext } from './context.js';
 import { diffLinks, isEmptyLinks, normalizeLinks, rootPathOf } from './links.js';
 import { type NoteVersionsService, undoData } from './note-versions.js';
@@ -165,6 +166,7 @@ export function createSubtasksService(
      * `files` / `commits` REPLACE the subtask's links (`links.changed`; bumps the task, never promotes it).
      * `effort` REPLACES the measured effort, stamped with `measuredAt` = now and the actor's agent (null clears; CONTRACT
      * "Subtask effort"): its own `subtask.updated {changed: ['effort'], effort}` row; never a status change or promotion.
+     * A new measurement evaluates the task's budget (`evaluateTaskBudget`, CONTRACT "Budgets").
      * `opts.at` (ISO; a replayed hook write, CONTRACT "Original timestamp (hook outbox)"): a status change is skipped
      * (nothing recorded) when the subtask's status changed after that time (other writes do not count); the other
      * fields still apply; an applied status row is dated `at`; `updatedAt` becomes `at` (never earlier than before).
@@ -246,6 +248,9 @@ export function createSubtasksService(
         // Measurement metadata: not tracked by time travel, so no undo data (CONTRACT "Time travel").
         if (effortChanged)
           deps.activity.record({ ...base, type: 'subtask.updated', payload: { changed: ['effort'], effort } });
+        // Budget warnings (CONTRACT "Budgets"): only notes + activity, never a pause, question or status change.
+        if (effortChanged && effort)
+          evaluateTaskBudget(db, { activity: deps.activity, tasks: deps.tasks }, task.id, actor);
         ctx.emit({ type: 'subtask.changed', projectId: task.projectId, taskId: task.id, subtaskId: id });
 
         if (statusChanged) promoteParent(task, actor, ts);
