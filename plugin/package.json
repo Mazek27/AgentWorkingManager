@@ -1,6 +1,6 @@
 {
   "name": "@awm/plugin",
-  "version": "0.90.5",
+  "version": "0.91.0",
   "private": true,
   "description": "AWM Claude Code plugin: board hooks (subagent subtasks and agents, push / PR gate, PR links, subtask effort, test evidence, offline outbox) and skills. Hook scripts are zero-dependency Node; vitest is only used for tests.",
   "type": "module",
