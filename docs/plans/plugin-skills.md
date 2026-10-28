@@ -168,8 +168,8 @@ by other branches that merged first).
 - Waiting on the lock (AWM-422, `IWmKBKLxHcHQ`): an orchestrator went silent ~20 min queued on the lock (the Bash call
   outlived the default 120 s tool timeout, no AWM call while queued), and two tickets took the same plugin version by
   checking it before they held the lock. The `brief` skeleton, the skill and `agents/orchestrator.md` now say: each
-  `acquire` is its own Bash call with `timeout: 600000`, `add_note` before and after it, on exit 3 another `add_note`
-  and `acquire` again (one heartbeat per retry), and the plugin / protocol / migration numbers are re-checked only after
+  `acquire` is its own Bash call with `timeout: 600000`, on exit 3
+  `acquire` again (one heartbeat per retry; no lease notes, AWM-560), and the plugin / protocol / migration numbers are re-checked only after
   the lock is acquired. Lock semantics unchanged. No protocol bump.
 - FIFO queue on the lock (AWM-461, `hf4fytMf9ke8`): `flock` is not FIFO, and an `acquire` that gave up (exit 3 after
   540 s) went to the back of flock's waiters on every retry, so one ticket waited ~36 min behind later ones. Now each
