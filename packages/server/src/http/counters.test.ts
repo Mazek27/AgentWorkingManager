@@ -83,7 +83,7 @@ describe('REST counters / reservations', () => {
     expect(withReleased.counters[0]!.reservations.some((r) => r.status === 'released')).toBe(true);
   });
 
-  it('400 for a bad counter name, body or floor; 409 without a first floor; 404 for project, task, reservation', async () => {
+  it('400 for a bad counter name, body or floor; 404 for project, task, reservation', async () => {
     const { projectId, t1 } = setup();
     const other = services.agents.register({ name: 'x', project: 'other' });
     const otherTask = services.tasks.create({ projectId: other.project.id, title: 'foreign' });
@@ -92,7 +92,7 @@ describe('REST counters / reservations', () => {
     expect((await req(`${base}/counters/migration/reserve`, 'POST', { floor: '1' })).status).toBe(400);
     expect((await req(`${base}/counters/migration/reserve`, 'POST', { taskId: t1, floor: 'abc' })).status).toBe(400);
     expect((await req(`${base}/counters?counter=Bad%20Name`, 'GET')).status).toBe(400);
-    expect((await req(`${base}/counters/migration/reserve`, 'POST', { taskId: t1 })).status).toBe(409);
+    expect((await req(`${base}/counters/migration/reserve`, 'POST', { taskId: t1, count: 0 })).status).toBe(400);
     expect((await req(`${base}/counters/migration/reserve`, 'POST', { taskId: otherTask.id, floor: '1' })).status).toBe(
       400,
     );
