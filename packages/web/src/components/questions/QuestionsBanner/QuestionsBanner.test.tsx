@@ -23,6 +23,7 @@ const question = (id: string, createdAt: string, extra: Partial<Question> = {}):
   answeredByUserId: null,
   answeredByUserName: null,
   answeredAt: null,
+  cancelReason: null,
   createdAt,
   updatedAt: createdAt,
   ...extra,

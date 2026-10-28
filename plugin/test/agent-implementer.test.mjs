@@ -34,7 +34,7 @@ describe('agents/implementer.md', () => {
       'wait_for_answer',
       'about 5 minutes at most',
       'end your run with the question and its questionId',
-      '`cancel_question` only after an `add_note` naming the decision',
+      '`cancel_question` only with a `reason` naming the decision',
       'update_task',
       'summary',
       'dodConfirmed',

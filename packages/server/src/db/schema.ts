@@ -922,6 +922,8 @@ export const questions = sqliteTable(
     /** The named user who answered; null = an agent, an anonymous UI or not answered. */
     answeredByUserId: text('answered_by_user_id').references(() => users.id),
     answeredAt: text('answered_at'),
+    /** Why a question was cancelled (who decided, where); null = no reason given. */
+    cancelReason: text('cancel_reason'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

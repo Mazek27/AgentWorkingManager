@@ -1787,4 +1787,12 @@ CREATE TABLE IF NOT EXISTS device_codes (
 CREATE INDEX IF NOT EXISTS idx_device_codes_expires ON device_codes(expires_at);
 `,
   },
+  {
+    // Cancel reason (CONTRACT "Questions"): why / by whom a question was cancelled, from cancel_question {reason}.
+    // Nullable, no backfill. Additive (expand-safe): an old server ignores the column.
+    id: '0077_question_cancel_reason',
+    sql: `
+ALTER TABLE questions ADD COLUMN cancel_reason TEXT;
+`,
+  },
 ];
