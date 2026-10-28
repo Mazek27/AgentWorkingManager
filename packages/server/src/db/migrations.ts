@@ -1798,7 +1798,7 @@ ALTER TABLE questions ADD COLUMN cancel_reason TEXT;
   {
     // Orphan auto-resume settings (JSON AutoResumeSettings). Additive (expand-safe): an old server ignores the column
     // and the DDL default covers its inserts.
-    id: '0081_project_auto_resume',
+    id: '0078_project_auto_resume',
     sql: `
 ALTER TABLE projects ADD COLUMN auto_resume TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_AUTO_RESUME)}';
 `,

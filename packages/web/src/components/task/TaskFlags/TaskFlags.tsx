@@ -2,6 +2,7 @@ import type { TaskDetail } from '@/api/queries/taskDetail';
 import { ArchiveIcon, ArrowIcon, WarningIcon } from '@/components/common/BadgeIcons';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { OverlapChips } from '@/components/task/OverlapChips';
 import { DodChip } from '@/components/tasks/DodChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
@@ -24,6 +25,12 @@ export function TaskFlags({ task, now }: { task: TaskDetail; now: number }) {
     // Alert
     <NeedsInputBadge key="needs-input" count={task.openQuestions} />,
     <OrphanedPill key="orphaned" task={task} />,
+    <OverlapChips
+      key="overlaps"
+      taskId={task.id}
+      projectId={task.projectId}
+      includeDeleted={task.deletedAt !== null}
+    />,
     done && !task.summary ? (
       <Badge
         key="no-handoff"
