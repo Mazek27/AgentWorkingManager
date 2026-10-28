@@ -1734,4 +1734,12 @@ CREATE TABLE IF NOT EXISTS server_events (
 CREATE INDEX IF NOT EXISTS idx_server_events_created ON server_events(created_at);
 `,
   },
+  {
+    // Cancel reason (CONTRACT "Questions"): why / by whom a question was cancelled, from cancel_question {reason}.
+    // Nullable, no backfill. Additive (expand-safe): an old server ignores the column.
+    id: '0077_question_cancel_reason',
+    sql: `
+ALTER TABLE questions ADD COLUMN cancel_reason TEXT;
+`,
+  },
 ];

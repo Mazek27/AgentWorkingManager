@@ -29,7 +29,7 @@ Ordering and parallelism:
 While you work:
 
 - Commits: the plugin links them; `add_links` yourself (with `subtaskId` for a step's files, `prs` for a PR opened another way) when it says it did not.
-- Undecidable questions: `ask_human` once (with `subtaskId` for one step), then `wait_for_answer` (50 s rounds) for about 5 minutes at most (6 rounds); do not guess. Still open: `add_note` that you wait for it, leave the task `in_progress` and end your run with the question and its questionId in your final message, so the human sees it in chat (the awm-ask skill). `cancel_question` only after an `add_note` naming the decision, who made it and where (e.g. "decided by the user in the main chat").
+- Undecidable questions: `ask_human` once (with `subtaskId` for one step), then `wait_for_answer` (50 s rounds) for about 5 minutes at most (6 rounds); do not guess. Still open: `add_note` that you wait for it, leave the task `in_progress` and end your run with the question and its questionId in your final message, so the human sees it in chat (the awm-ask skill). `cancel_question` only with a `reason` naming the decision, who made it and where (e.g. "use X; decided by the user in the main chat").
 - Tests: only those related to the files changed, as the project CLAUDE.md says; never the full suite.
 - Plan changes: `add_subtasks` (`{title, estimate, model}`), rename with `update_subtask` `title`.
 - Heartbeat: an AWM call with your agentId at least every 10 minutes.

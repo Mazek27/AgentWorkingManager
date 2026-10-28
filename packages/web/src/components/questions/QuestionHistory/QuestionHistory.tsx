@@ -23,7 +23,9 @@ export function QuestionHistory({ questions }: { questions: Question[] }) {
                 <span className="font-medium">Answer:</span> {q.answer}
               </p>
             ) : (
-              <p className="mt-0.5 text-muted">Cancelled</p>
+              <p className="mt-0.5 whitespace-pre-wrap break-words text-muted">
+                Cancelled{q.cancelReason ? `: ${q.cancelReason}` : ''}
+              </p>
             )}
             <p className="text-xs text-muted">
               {q.status === 'answered' ? `answered ${q.answeredByAgentId ? 'by an agent' : 'by you'}` : 'closed'}{' '}

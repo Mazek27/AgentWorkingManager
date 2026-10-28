@@ -1321,6 +1321,16 @@ describe('questions over REST', () => {
     const q2 = services.questions.ask(task.id, { question: 'Again?' }, actor);
     expect((await app.request(`/api/questions/${q2.id}/cancel`, { method: 'POST' })).status).toBe(200);
     expect((await app.request('/api/questions/nope/cancel', json('POST', {}))).status).toBe(404);
+    const q3 = services.questions.ask(task.id, { question: 'Third?' }, actor);
+    expect(
+      (await app.request(`/api/questions/${q3.id}/cancel`, json('POST', { reason: 'x'.repeat(501) }))).status,
+    ).toBe(400);
+    const withReason = await app.request(
+      `/api/questions/${q3.id}/cancel`,
+      json('POST', { reason: 'moot; user in chat' }),
+    );
+    expect(withReason.status).toBe(200);
+    expect(((await withReason.json()) as Q & { cancelReason: string }).cancelReason).toBe('moot; user in chat');
   });
 });
 

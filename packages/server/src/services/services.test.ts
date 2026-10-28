@@ -1895,6 +1895,20 @@ describe('questions', () => {
     expect(() => svc.questions.answer('nope', { answer: 'x' })).toThrow(NotFoundError);
   });
 
+  it('cancel with a reason stores it on the question and in the activity payload', () => {
+    const { task, actor } = setup();
+    const q = svc.questions.ask(task.id, { question: 'Go?' }, actor);
+    const c = svc.questions.cancel(q.id, actor, 'cancelled', 'use X; decided by the user in the main chat');
+    expect(c.cancelReason).toBe('use X; decided by the user in the main chat');
+    expect(svc.tasks.get(task.id)!.questions[0]?.cancelReason).toBe('use X; decided by the user in the main chat');
+    expect(svc.tasks.get(task.id)!.activity[0]).toMatchObject({
+      type: 'question.cancelled',
+      payload: { reason: 'cancelled', cancelReason: 'use X; decided by the user in the main chat' },
+    });
+    const plain = svc.questions.cancel(svc.questions.ask(task.id, { question: 'No?' }, actor).id, actor);
+    expect(plain.cancelReason).toBeNull();
+  });
+
   it('cancel marks cancelled; cancel after answer -> ConflictError', () => {
     const { task, actor } = setup();
     const q = svc.questions.ask(task.id, { question: 'Go?' }, actor);

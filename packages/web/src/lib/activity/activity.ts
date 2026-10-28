@@ -203,7 +203,8 @@ function describe(a: Activity): string {
     case 'question.answered':
       return `answered: "${truncate(str(p.answer))}"`;
     case 'question.cancelled':
-      return p.reason === 'task_done' ? 'question closed (task done)' : 'cancelled a question';
+      if (p.reason === 'task_done') return 'question closed (task done)';
+      return str(p.cancelReason) ? `cancelled a question: ${truncate(str(p.cancelReason))}` : 'cancelled a question';
     case 'task.handoff':
       return `wrote handoff: ${truncate(str(p.changed))}`;
     case 'task.returned':
