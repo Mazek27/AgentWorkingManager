@@ -15,6 +15,7 @@ import { createContext } from './context.js';
 import { type CountersConfig, createCountersService } from './counters.js';
 import { createCriteriaService } from './criteria.js';
 import { createDecisionsService } from './decisions.js';
+import { createDevicesService } from './devices.js';
 import { createDigestService, type DigestConfig } from './digest.js';
 import { createDocumentsService } from './documents.js';
 import { createDueNotificationsService, type DueNotificationsConfig } from './due-notifications.js';
@@ -78,6 +79,14 @@ export { isAgentActor } from './context.js';
 export type { CountersConfig, CountersService } from './counters.js';
 export type { CriteriaService } from './criteria.js';
 export type { DecisionsService } from './decisions.js';
+export type {
+  CreatedDeviceRequest,
+  DeviceRequestListener,
+  DevicesService,
+  ForwardAuthInput,
+  ForwardAuthResult,
+  PolledDeviceRequest,
+} from './devices.js';
 export type { DigestConfig, DigestRunResult, DigestService } from './digest.js';
 export type { DocumentsService } from './documents.js';
 export type { DueNotificationsConfig, DueNotificationsService } from './due-notifications.js';
@@ -149,6 +158,8 @@ export type ServicesConfig = AgentsConfig & {
   review?: ReviewConfig;
   /** Sprints (clock injectable for tests). */
   sprints?: SprintsConfig;
+  /** Devices and forward-auth (clock injectable for tests). */
+  devices?: { now?: () => number };
   /** Invite links (clock injectable for tests). */
   invites?: { now?: () => number; publicUrl?: () => string | null | undefined };
   /**
@@ -181,6 +192,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const mail = createMailService(ctx, config.mail);
   const mailEnabled = config.mail?.enabled === true;
   const invites = createInvitesService(ctx, { users, access, activity, mail }, { ...config.invites, mailEnabled });
+  const devices = createDevicesService(ctx, config.devices);
   const projects = createProjectsService(ctx, { activity, access });
   const views = createViewsService(ctx, { activity, projects });
   const agents = createAgentsService(ctx, { activity, projects }, config);
@@ -340,6 +352,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     users,
     access,
     invites,
+    devices,
     push,
     mail,
     watchers,

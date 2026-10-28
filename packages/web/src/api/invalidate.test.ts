@@ -262,6 +262,13 @@ describe('invalidateForEvent: project key', () => {
   });
 });
 
+describe('invalidateForEvent: devices', () => {
+  it('device.changed (board-wide) refreshes the devices list only', () => {
+    expect(invalidatedBy({ type: 'device.changed', projectId: '_board', deviceId: 'd1' })).toEqual([['devices']]);
+    expect(keys.devices()).toEqual(['devices']);
+  });
+});
+
 describe('invalidateForEvent: workers', () => {
   it('worker.changed refreshes the workers lists and the worker runs of its task', () => {
     const calls = invalidatedBy({ type: 'worker.changed', projectId: 'p', taskId: 't' });

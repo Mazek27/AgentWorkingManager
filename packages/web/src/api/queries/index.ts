@@ -6,6 +6,7 @@ export * from './comments';
 export * from './counters';
 export * from './criteria';
 export * from './decisions';
+export * from './devices';
 export * from './digest';
 export * from './documents';
 export * from './fields';

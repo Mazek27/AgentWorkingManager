@@ -26,6 +26,7 @@ import {
   rememberControl,
   saveState,
   settleBroadcasts,
+  undeliveredAnswers,
 } from './lib.mjs';
 import { inboxDigestMin } from './settings.mjs';
 
@@ -108,6 +109,12 @@ await main(async (input) => {
   if (digest) {
     if (sum.latestBroadcast.id !== state.broadcastDigestId) text += `\nAWM: ${digest}`;
     await settleBroadcasts(sessionId, state.agentId, sum);
+  }
+
+  // Answers of the human to this agent's questions, once (also see the Stop hook).
+  if (reg.agentId === state.agentId) {
+    const answers = await undeliveredAnswers(sessionId, state);
+    if (answers) text += `\n${answers}`;
   }
 
   // A hook's register call got a new secret (the board rotated it): the model still holds the old credential.

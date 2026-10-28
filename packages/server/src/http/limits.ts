@@ -132,8 +132,11 @@ export const INVITE_RATE_WINDOW_MS = 10 * 60_000;
 export interface RateLimiterOptions {
   limit: number;
   windowMs: number;
-  /** Separate counters per group; `invite` = the public invite routes (REST-shaped 429). */
-  group: 'api' | 'mcp' | 'invite';
+  /**
+   * Separate counters per group; `invite` = the public invite routes, `device` = the public device request routes
+   * (REST-shaped 429).
+   */
+  group: 'api' | 'mcp' | 'invite' | 'device';
   /** Rate-limit local (loopback / `AWM_LOCAL_PEERS`) clients too (default false: they pass untouched). */
   limitLoopback?: boolean;
   now?: () => number;
@@ -169,6 +172,8 @@ export function createRateLimiter(opts: RateLimiterOptions): RateLimiter {
     if (c.req.method === 'OPTIONS') return next();
     if (group === 'api' && c.req.method === 'GET' && LIVE_PATHS.has(c.req.path)) return next();
     if (group === 'api' && isHealthRequest(c.req.method, c.req.path)) return next();
+    // Forward-auth runs for every request of every service behind the proxy (CONTRACT "Devices and forward-auth").
+    if (group === 'api' && c.req.path === '/api/forward-auth') return next();
     const ip = ipOf(c);
     if (!opts.limitLoopback && isLocalIp(ip)) return next();
 
