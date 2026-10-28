@@ -2,11 +2,13 @@ import {
   ACTIVITY_TYPES,
   AGENT_ROLES,
   type AgentCleanup,
+  type AutoResumeSettings,
   COMMIT_META_SOURCES,
   DECISION_STATUSES,
   DECISION_VOTER_KINDS,
   DECISION_VOTES,
   DEFAULT_AGENT_CLEANUP,
+  DEFAULT_AUTO_RESUME,
   DEFAULT_PROJECT_GATES,
   DELIVERY_STATUSES,
   DEVICE_STATUSES,
@@ -101,6 +103,11 @@ export const projects = sqliteTable('projects', {
     .$type<AgentCleanup>()
     .notNull()
     .$defaultFn(() => ({ ...DEFAULT_AGENT_CLEANUP })),
+  /** Orphan auto-resume: JSON AutoResumeSettings; the DDL default is DEFAULT_AUTO_RESUME (off). */
+  autoResume: text('auto_resume', { mode: 'json' })
+    .$type<AutoResumeSettings>()
+    .notNull()
+    .$defaultFn(() => ({ ...DEFAULT_AUTO_RESUME })),
   /** Max live in_progress tasks per agent before claim_task warns (CONTRACT "Priority and WIP limit"); 0 = off. */
   wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */

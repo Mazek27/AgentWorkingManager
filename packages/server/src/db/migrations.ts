@@ -1,4 +1,4 @@
-import { canonicalTimeZone, DEFAULT_PROJECT_GATES } from '@awm/shared';
+import { canonicalTimeZone, DEFAULT_AUTO_RESUME, DEFAULT_PROJECT_GATES } from '@awm/shared';
 import type BetterSqlite3 from 'better-sqlite3';
 import { healTaskKeys } from './task-keys.js';
 
@@ -1796,9 +1796,17 @@ ALTER TABLE questions ADD COLUMN cancel_reason TEXT;
 `,
   },
   {
+    // Orphan auto-resume settings (JSON AutoResumeSettings). Additive (expand-safe): an old server ignores the column
+    // and the DDL default covers its inserts.
+    id: '0078_project_auto_resume',
+    sql: `
+ALTER TABLE projects ADD COLUMN auto_resume TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_AUTO_RESUME)}';
+`,
+  },
+  {
     // Budget warnings (CONTRACT "Budgets"): a default budget per task on the project and an override on the task, in
     // USD. Nullable columns (null = no budget): expand-only, the old server ignores them.
-    id: '0078_budget_usd',
+    id: '0079_budget_usd',
     sql: `
 ALTER TABLE projects ADD COLUMN budget_usd REAL;
 ALTER TABLE tasks ADD COLUMN budget_usd REAL;

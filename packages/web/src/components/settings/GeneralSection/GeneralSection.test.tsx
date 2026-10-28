@@ -13,6 +13,7 @@ const project: Project = {
   githubRepo: null,
   description: 'Local task board for Claude Code agents.',
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
+  autoResume: { enabled: false, delayMin: 30, maxAttempts: 2 },
   definitionOfDone: [],
   wipLimit: 0,
   reviewRequired: false,

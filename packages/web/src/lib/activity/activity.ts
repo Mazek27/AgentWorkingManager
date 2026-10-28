@@ -263,6 +263,14 @@ function describe(a: Activity): string {
       const via = key ? ` by key ${key}${where ? ` (${where})` : ''}` : '';
       return `PR ${n ? `#${n}` : str(p.url)} linked${via}`;
     }
+    case 'task.auto_resumed':
+      return `auto-resumed the orphaned task (attempt ${Number(p.attempt) || 1}/${Number(p.maxAttempts) || 1})`;
+    case 'task.auto_resume_gave_up':
+      return `gave up auto-resuming after ${Number(p.attempts) || 0}/${Number(p.maxAttempts) || 0} attempts`;
+    case 'task.overlap_warned': {
+      const files = Array.isArray(p.files) ? p.files.map(str) : [];
+      return `file overlap with ${str(p.otherKey) || str(p.otherTaskId)}: ${files.join(', ')}`;
+    }
     case 'document.attached': {
       const v = Number(p.version) || 1;
       return `attached document "${str(p.name)}"${v > 1 ? ` (v${v})` : ''}${p.subtaskId ? ' to a subtask' : ''}`;

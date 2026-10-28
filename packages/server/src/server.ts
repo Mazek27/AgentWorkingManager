@@ -46,6 +46,7 @@ import { defaultVapidFile, loadOrCreateVapid } from './push/vapid.js';
 import {
   commitMetaJob,
   dueNotificationsJob,
+  orphanResumeJob,
   prKeySyncJob,
   projectDigestJob,
   projectReviewJob,
@@ -538,6 +539,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
           prKeySyncJob(services.prKeySync, opts.quiet ? { log: () => {} } : {}),
           prStatusJob(services.prStatus, opts.quiet ? { log: () => {} } : {}),
           commitMetaJob(services.commitMeta, opts.quiet ? { log: () => {} } : {}),
+          orphanResumeJob(services.autoResume, opts.quiet ? { log: () => {} } : {}),
         ],
         { ...(opts.schedulerIntervalMs === undefined ? {} : { intervalMs: opts.schedulerIntervalMs }) },
       ),

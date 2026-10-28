@@ -108,6 +108,8 @@ export interface RunTaskContext {
   control: () => AgentControl | null;
   /** Heartbeats now and returns the fresh state. */
   refreshControl: () => Promise<AgentControl | null>;
+  /** The task was taken over from a stale agent: the prompt starts with `/awm:awm-resume --recover`. */
+  recover?: boolean;
   /** Docker sandbox only: the GitHub token resolved once at startup (preflight), injected as GH_TOKEN. */
   ghToken?: string;
   /** Docker sandbox only: the host repo's object database, resolved once at startup (preflight). */

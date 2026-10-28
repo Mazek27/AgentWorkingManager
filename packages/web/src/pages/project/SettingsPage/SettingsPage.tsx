@@ -3,6 +3,7 @@ import { useWebhooks } from '@/api/queries';
 import { LazyMount } from '@/components/common/LazyMount';
 import { AccessSection } from '@/components/settings/AccessSection';
 import { AgentCleanupSection } from '@/components/settings/AgentCleanupSection';
+import { AutoResumeSection } from '@/components/settings/AutoResumeSection';
 import { BoardReviewSection } from '@/components/settings/BoardReviewSection';
 import { CountersSection } from '@/components/settings/CountersSection';
 import { CriteriaGateSection } from '@/components/settings/CriteriaGateSection';
@@ -59,6 +60,7 @@ export function SettingsPage() {
         <CriteriaGateSection project={project} />
         <GatesSection key={`gates-${project.id}`} project={project} />
         <AgentCleanupSection key={`cleanup-${project.id}`} project={project} />
+        <AutoResumeSection key={`auto-resume-${project.id}`} project={project} />
         <LazyMount id="templates" force={target === 'templates'}>
           <TemplatesSection projectId={project.id} />
         </LazyMount>
