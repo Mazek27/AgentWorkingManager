@@ -176,6 +176,19 @@ test('AWM_EMBED_MODEL=none skips the model wait', { skip }, () => {
   assert.match(d.stdout, /wait until model bge-m3/);
 });
 
+test('AWM_EMBED_MODEL comes from the repo .env when the shell does not set it; the shell wins', { skip }, () => {
+  const dir = fakeRepo('envmodel');
+  writeFileSync(join(dir, '.env'), '# c\nAWM_AUTH=off\nexport AWM_EMBED_MODEL="hf.co/x/bge-m3-GGUF:Q8_0" # note\n');
+  const r = run(['--llm', '--cpu', '--dry-run'], {}, dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /model hf\.co\/x\/bge-m3-GGUF:Q8_0/);
+  assert.match(r.stdout, /wait until model hf\.co\/x\/bge-m3-GGUF:Q8_0 /);
+  const s = run(['--llm', '--cpu', '--dry-run'], { AWM_EMBED_MODEL: 'nomic-embed-text' }, dir);
+  assert.match(s.stdout, /wait until model nomic-embed-text /);
+  writeFileSync(join(dir, '.env'), 'AWM_EMBED_MODEL=none\n');
+  assert.match(run(['--llm', '--dry-run'], {}, dir).stdout, /skipping the model wait/);
+});
+
 test('plain --dry-run never touches the llm service', { skip }, () => {
   const r = run(['--dry-run']);
   assert.equal(r.status, 0, r.stderr);
