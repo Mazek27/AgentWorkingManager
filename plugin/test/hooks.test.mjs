@@ -2732,7 +2732,7 @@ describe('stop-reminder', () => {
     expect(big.json.reason).toContain(
       'AWM: 11 unread message(s) (latest from claude-code-b: "I am refactoring db/"). Do not read them yourself: spawn the awm:inbox-digest subagent',
     );
-    expect(big.json.reason).toContain('your agentId a1 and current task #t9');
+    expect(big.json.reason).toContain('current task #t9 (plus branch and key paths)');
     expect(big.json.reason).not.toContain('Call read_messages');
     writeState('m4', { agentId: 'a1' });
     routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 10, latest: inboxMsg('d2') }];
