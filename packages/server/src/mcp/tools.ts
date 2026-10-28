@@ -935,7 +935,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update task',
       description:
-        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task}, maybe dodWarning, criteriaWarning, childrenWarning; with taskIds {ok, results}.',
+        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task}, maybe dodWarning, criteriaWarning, childrenWarning, branchWarning; with taskIds {ok, results}.',
       inputSchema: {
         taskId: Id.optional(),
         taskIds: TaskIdsField,
@@ -984,7 +984,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ taskId, taskIds, agentId, unassign, ...rest }) =>
-      run(() => {
+      runAsync(async () => {
         // "null" and "" mean null: agents often send the word (CONTRACT "Unassign").
         const assigned = rest.assignedAgentId;
         const unassigning = unassign === true || assigned === 'null' || assigned === '';
@@ -1013,6 +1013,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const cWarning = finishing && isDodStatus(detail.status) ? criteriaWarning(detail.criteria) : undefined;
         const open =
           isDodStatus(detail.status) && finishing ? childrenWarning(tasks.openChildren(detail.id)) : undefined;
+        // Linked commits missing from the default branch only add a warning (bounded, fail-open; CONTRACT "Branch warning").
+        const commits = [...detail.commits, ...detail.subtasks.flatMap((x) => x.commits)];
+        const bWarning =
+          finishing && isDodStatus(detail.status) && commits.length > 0
+            ? await services.branchCheck.check(detail.projectId, commits)
+            : undefined;
         return {
           ok: true,
           task: briefTask(detail),
@@ -1021,6 +1027,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           ...(missing ? { hint: input.status === 'in_review' ? REVIEW_HANDOFF_HINT : HANDOFF_HINT } : {}),
           ...(warning ? { dodWarning: warning } : {}),
           ...(cWarning ? { criteriaWarning: cWarning } : {}),
+          ...(bWarning ? { branchWarning: bWarning } : {}),
         };
       }),
   );

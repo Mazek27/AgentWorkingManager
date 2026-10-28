@@ -38,16 +38,19 @@ function openSubtasks(task) {
 /**
  * The handoff draft for a task. `diff` is the result of git.diffFiles, `commits` of git.commitsSince, `base` of
  * git.resolveBase, `claimedAt` of git.claimTime, `uncommitted` of git.uncommittedFiles (capped at 50, the rest is
- * counted in `uncommittedTruncated`), `projectDod` the project's `definitionOfDone` (used when the task has none).
+ * counted in `uncommittedTruncated`), `projectDod` the project's `definitionOfDone` (used when the task has none),
+ * `unpushed` of git.unpushedCommits (null = unknown, e.g. no remote; capped at 50). `dodRequired` = the Definition
+ * of Done is non-empty: the skill must not set the task done without `dodConfirmed`.
  * `draft.changed` stays empty: the skill writes it; `changedHint` is raw material.
  */
-export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod }) {
+export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod, unpushed = null }) {
   const allCommits = Array.isArray(commits) ? commits : [];
   const paths = [...new Set([...diff.files.map((f) => f.path), ...(diff.untracked ?? [])])].sort();
   const files = paths.slice(0, FILES_MAX);
   const allUncommitted = Array.isArray(uncommitted) ? uncommitted : [];
   const open = openSubtasks(task);
   const openCriteria = (Array.isArray(task.criteria) ? task.criteria : []).filter((c) => !c.done).map((c) => c.text);
+  const dod = nonEmpty(task.definitionOfDone) ?? nonEmpty(projectDod) ?? [];
   const remaining = open.map((s) => `- ${s.title} (${s.status})${s.note ? `: ${s.note}` : ''}`).join('\n');
   const changedHint = clip(
     allCommits
@@ -70,7 +73,9 @@ export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncomm
     uncommittedTruncated: Math.max(0, allUncommitted.length - UNCOMMITTED_MAX),
     openSubtasks: open,
     openCriteria,
-    dod: nonEmpty(task.definitionOfDone) ?? nonEmpty(projectDod) ?? [],
+    dod,
+    dodRequired: dod.length > 0,
+    unpushed: Array.isArray(unpushed) ? unpushed.slice(0, COMMITS_MAX) : null,
     draft: { changed: '', changedHint, files, remaining },
   };
 }

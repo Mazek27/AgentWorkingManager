@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION } from '../hooks/scripts/lib.mjs';
 
 const SKILLS = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 const size = (name) => readFileSync(join(SKILLS, name, 'SKILL.md')).length;
@@ -20,6 +21,8 @@ describe('skill size budgets', () => {
 
   it('awm-start and awm-plan name the protocol version they register with', () => {
     for (const name of ['awm-start', 'awm-plan'])
-      expect(readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8'), name).toMatch(/protocolVersion\W+(= )?`?46\b/);
+      expect(readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8'), name).toMatch(
+        new RegExp(`protocolVersion\\W+(= )?\`?${PROTOCOL_VERSION}\\b`),
+      );
   });
 });

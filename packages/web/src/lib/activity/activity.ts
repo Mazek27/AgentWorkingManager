@@ -303,6 +303,8 @@ function describe(a: Activity): string {
     }
     case 'backup.failed':
       return `database backup failed at ${str(p.stage) || 'backup'}: ${truncate(str(p.error))}`;
+    case 'project.dod_seeded':
+      return 'added the default Definition of Done';
     case 'project.notes_updated':
       if (p.mode === 'append') return `added to project notes: ${truncate(str(p.excerpt))}`;
       return Number(p.length) === 0

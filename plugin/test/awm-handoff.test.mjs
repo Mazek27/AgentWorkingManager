@@ -1,5 +1,5 @@
 // buildHandoffDraft (pure) and plugin/scripts/awm-handoff.mjs as a child process against a fake AWM server.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -55,6 +55,8 @@ describe('buildHandoffDraft', () => {
       openSubtasks: [],
       openCriteria: [],
       dod: [],
+      dodRequired: false,
+      unpushed: null,
       draft: { changed: '', changedHint: '', files: [], remaining: '' },
     });
   });
@@ -158,6 +160,21 @@ describe('buildHandoffDraft', () => {
     expect(buildHandoffDraft(input({ projectDod })).dod).toEqual(projectDod);
     expect(buildHandoffDraft(input({ task: task({ definitionOfDone: [] }), projectDod })).dod).toEqual(projectDod);
     expect(buildHandoffDraft(input()).dod).toEqual([]);
+  });
+
+  it('dodRequired: true exactly when the effective DoD is non-empty', () => {
+    expect(buildHandoffDraft(input({ projectDod: [{ id: 'p1', text: 'Typecheck' }] })).dodRequired).toBe(true);
+    expect(buildHandoffDraft(input({ task: task({ definitionOfDone: [{ id: 'd1', text: 'x' }] }) })).dodRequired).toBe(
+      true,
+    );
+    expect(buildHandoffDraft(input({ projectDod: [] })).dodRequired).toBe(false);
+  });
+
+  it('unpushed: passed through (capped at 50), null when unknown', () => {
+    const list = Array.from({ length: 60 }, (_, i) => ({ sha: String(i).padStart(40, 'a'), subject: `c${i}` }));
+    expect(buildHandoffDraft(input({ unpushed: list })).unpushed).toHaveLength(50);
+    expect(buildHandoffDraft(input({ unpushed: [] })).unpushed).toEqual([]);
+    expect(buildHandoffDraft(input()).unpushed).toBeNull();
   });
 
   it('passes uncommitted through', () => {
@@ -324,6 +341,28 @@ describe('awm-handoff.mjs', () => {
     const r = await runHandoff(['--task', 't1', '--cwd', repo]);
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout).dod).toEqual([]);
+  });
+
+  it.skipIf(!HAS_GIT)('unpushed: null without a remote, else the commits no remote branch contains', async () => {
+    const { repo, commit, run } = makeRepo();
+    writeFileSync(join(repo, 'a.txt'), 'one\n');
+    commit('2026-01-01T10:00:00Z', 'pushed');
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task()];
+    routes['GET /api/tasks/t1/activity?limit=200'] = () => [200, []];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', definitionOfDone: [{ id: 'd1', text: 'Merged' }] }];
+    let out = JSON.parse((await runHandoff(['--task', 't1', '--cwd', repo])).stdout);
+    expect(out.unpushed).toBeNull();
+    expect(out.dodRequired).toBe(true);
+    const origin = join(dir, 'origin.git');
+    execFileSync('git', ['init', '-q', '--bare', origin], { stdio: 'ignore' });
+    run('remote', 'add', 'origin', origin);
+    run('push', '-q', 'origin', 'HEAD:refs/heads/main');
+    out = JSON.parse((await runHandoff(['--task', 't1', '--cwd', repo])).stdout);
+    expect(out.unpushed).toEqual([]);
+    writeFileSync(join(repo, 'b.txt'), 'b\n');
+    const local = commit('2026-01-02T10:00:00Z', 'local only');
+    out = JSON.parse((await runHandoff(['--task', 't1', '--cwd', repo])).stdout);
+    expect(out.unpushed).toEqual([{ sha: local, subject: 'local only' }]);
   });
 
   it.skipIf(!HAS_GIT)('the task definitionOfDone wins over the project one', async () => {

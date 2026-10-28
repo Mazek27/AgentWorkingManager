@@ -344,6 +344,7 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'agent.stop_acknowledged': 'stopped agents',
   'project.notes_updated': 'project notes',
   'project.updated': 'project edits',
+  'project.dod_seeded': 'default Definition of Done seeded',
   'project.member_added': 'new project members',
   'project.member_removed': 'removed project members',
   'project.member_role_changed': 'project member roles',

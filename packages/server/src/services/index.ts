@@ -7,6 +7,7 @@ import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { type AgentAuthConfig, createAgentAuthService } from './agent-auth.js';
 import { type AgentsConfig, createAgentsService } from './agents.js';
+import { createBranchCheckService } from './branch-check.js';
 import { createChangelogService } from './changelog.js';
 import { createCommentsService } from './comments.js';
 import { type CommitMetaConfig, createCommitMetaService } from './commit-meta.js';
@@ -287,6 +288,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     githubRateLimit,
     config.prStatus,
   );
+  const branchCheck = createBranchCheckService({ projects }, githubClient, githubRateLimit);
   const commitMetaJob = createCommitMetaService(ctx, githubClient, githubRateLimit, config.commitMeta);
   return {
     projects,
@@ -334,6 +336,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     prKeySync,
     prStatus,
     commitMeta: commitMetaJob,
+    branchCheck,
     users,
     access,
     invites,

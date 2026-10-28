@@ -2544,7 +2544,9 @@ describe('definition of done over REST', () => {
 
   it('PATCH /api/projects/:id definitionOfDone round-trips; 400 on >20 items, >200 chars, duplicates', async () => {
     const p = await createProject();
-    expect(((await (await app.request(`/api/projects/${p.id}`)).json()) as ProjectBody).definitionOfDone).toEqual([]);
+    expect(((await (await app.request(`/api/projects/${p.id}`)).json()) as ProjectBody).definitionOfDone).toHaveLength(
+      3,
+    );
     const res = await app.request(
       `/api/projects/${p.id}`,
       json('PATCH', { definitionOfDone: ['Tests pass', '  Docs updated'] }),

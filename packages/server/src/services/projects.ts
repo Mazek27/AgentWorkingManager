@@ -16,8 +16,8 @@ import {
   type TaskCounts,
   type UpdateProjectInput,
 } from '@awm/shared';
-import { and, asc, count, eq, getTableColumns, isNotNull, isNull, sql } from 'drizzle-orm';
-import { agents, projectMembers, projectNotes, projects, questions, tasks, users } from '../db/schema.js';
+import { and, asc, count, eq, getTableColumns, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { activity, agents, projectMembers, projectNotes, projects, questions, tasks, users } from '../db/schema.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
 import { emptyTaskCounts, newId, now } from '../util.js';
 import type { AccessService } from './access.js';
@@ -46,6 +46,13 @@ export interface ProjectIdentityInput {
 
 /** Length of the appended text kept as `excerpt` in the `project.notes_updated` payload. */
 export const NOTES_EXCERPT_MAX = 120;
+
+/** The Definition of Done a new project starts with (and an existing project with an empty one is seeded with once). */
+export const DEFAULT_DEFINITION_OF_DONE: readonly string[] = [
+  'Merged to the default branch via PR',
+  'Typecheck and tests green on the merged main',
+  'No commits left on an unpushed branch',
+];
 
 /**
  * The new Definition of Done for `texts` (trimmed, in order): an item whose text equals an existing item's
@@ -180,7 +187,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           repoUrl,
           githubRepo: input.githubRepo ?? null,
           description: input.description ?? null,
-          definitionOfDone: [],
+          definitionOfDone: buildDefinitionOfDone([], [...DEFAULT_DEFINITION_OF_DONE]),
           createdAt: ts,
           updatedAt: ts,
         })
@@ -341,8 +348,42 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         }
       }
       if (canonical && !existing.repoUrl) patch.repoUrl = canonical;
-      return Object.keys(patch).length > 0 ? update(existing.id, patch) : existing;
+      const patched = Object.keys(patch).length > 0 ? update(existing.id, patch) : existing;
+      return seedDefaultDod(patched);
     });
+  }
+
+  /**
+   * Seeds the default Definition of Done once into a project whose DoD is empty (CONTRACT "Definition of done"):
+   * not when the activity log has a `project.dod_seeded` row or a `project.updated` row that changed
+   * `definitionOfDone` (a cleared DoD stays empty). Records `project.dod_seeded`, emits `project.changed`.
+   */
+  function seedDefaultDod(project: Project): Project {
+    if (project.definitionOfDone.length > 0) return project;
+    const history = db
+      .select({ type: activity.type, payload: activity.payload })
+      .from(activity)
+      .where(and(eq(activity.projectId, project.id), inArray(activity.type, ['project.dod_seeded', 'project.updated'])))
+      .all();
+    const blocked = history.some(
+      (r) =>
+        r.type === 'project.dod_seeded' ||
+        (Array.isArray(r.payload?.changed) && (r.payload.changed as unknown[]).includes('definitionOfDone')),
+    );
+    if (blocked) return project;
+    const seeded = db
+      .update(projects)
+      .set({ definitionOfDone: buildDefinitionOfDone([], [...DEFAULT_DEFINITION_OF_DONE]), updatedAt: now() })
+      .where(eq(projects.id, project.id))
+      .returning(projectColumns)
+      .get();
+    deps.activity.record({
+      projectId: project.id,
+      type: 'project.dod_seeded',
+      payload: { items: DEFAULT_DEFINITION_OF_DONE.length },
+    });
+    ctx.emit({ type: 'project.changed', projectId: project.id });
+    return seeded;
   }
 
   const notesRow = (projectId: string) =>
