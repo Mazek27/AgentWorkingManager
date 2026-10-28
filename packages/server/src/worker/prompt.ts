@@ -50,9 +50,11 @@ export interface PromptInput {
   maxAttempts: number;
   /** The previous attempt's error (attempt > 1). */
   previousError?: string | null;
+  /** The task was taken over from a stale agent (orphan pick): start with the recovery skill. */
+  recover?: boolean;
 }
 
-export function buildPrompt({ task, attempt, maxAttempts, previousError }: PromptInput): string {
+export function buildPrompt({ task, attempt, maxAttempts, previousError, recover }: PromptInput): string {
   const lines = [
     `AWM-Delegate: task=${task.id} role=implementer`,
     '',
@@ -65,6 +67,12 @@ export function buildPrompt({ task, attempt, maxAttempts, previousError }: Promp
       'The previous attempt failed with:',
       previousError.trim().slice(0, 1500),
       'Avoid repeating that failure.',
+    );
+  }
+  if (recover) {
+    lines.push(
+      '',
+      'This task was taken over from a stale agent. Start with `/awm:awm-resume --recover` (commit any uncommitted work of the previous agent, then rebuild the context), and continue the existing plan instead of starting from scratch.',
     );
   }
   lines.push('', 'Read the task with get_task, then work through its plan as the system prompt describes.');
