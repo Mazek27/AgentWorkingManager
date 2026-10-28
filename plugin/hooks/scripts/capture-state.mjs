@@ -30,6 +30,7 @@ import {
 
 const TOOL_RE = /^mcp__(?:plugin_awm_)?awm__([A-Za-z0-9_]+)$/;
 const TASK_TOOLS = new Set(['create_task', 'get_task', 'update_task', 'sync_subtasks', 'claim_task', 'restore_task']);
+// A get_task of a task assigned to another agent is a read, not a switch (foreignRead).
 // Deliberately ignored (no task in their result; must not change the current task): list_projects, list_tasks,
 // post_message, read_messages, get_project_notes, set_project_notes, list_templates, set_template, delete_template,
 // list_milestones, set_milestone, delete_milestone, attach_document, list_documents, get_document (their results
@@ -138,6 +139,16 @@ function rebindDelegated(input, tool, result) {
   saveSubagent(input.session_id, input.agent_id, { ...sub, taskId: result.id });
 }
 
+/**
+ * True for a get_task read of a task assigned to another agent (a coordinator reading a child ticket owned by a
+ * live orchestrator subagent): a read never makes someone else's task this session's current task.
+ */
+function foreignRead(tool, result, state, patch) {
+  if (tool !== 'get_task') return false;
+  const me = patch.agentId || (state.agentId ? plainAgentId(state.agentId) : null);
+  return Boolean(me && typeof result.assignedAgentId === 'string' && result.assignedAgentId !== me);
+}
+
 await main(async (input) => {
   const m = TOOL_RE.exec(String(input.tool_name || ''));
   const sessionId = input.session_id;
@@ -191,7 +202,7 @@ await main(async (input) => {
           [result.id]: { title: result.title, remaining },
         };
       }
-    } else if (!done) {
+    } else if (!done && !foreignRead(tool, result, state, patch)) {
       if (result.id !== state.taskId) patch.lastRemindedAt = null;
       patch.taskId = result.id;
       patch.taskTitle = result.title;
