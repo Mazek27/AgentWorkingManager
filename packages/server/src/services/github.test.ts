@@ -1,4 +1,5 @@
 import {
+  DEFAULT_AUTO_RESUME,
   DEFAULT_PROJECT_GATES,
   effectiveGithubRepo,
   formatGithubRef,
@@ -191,6 +192,7 @@ describe('shared GitHub helpers', () => {
       reviewRequired: false,
       visibility: 'open',
       gates: DEFAULT_PROJECT_GATES,
+      autoResume: DEFAULT_AUTO_RESUME,
       createdAt: 'x',
       updatedAt: 'x',
     };

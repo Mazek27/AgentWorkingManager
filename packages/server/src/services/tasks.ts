@@ -34,6 +34,7 @@ import {
   MESSAGE_TEXT_MAX,
   type MoveTaskInput,
   type NoteEntry,
+  type OverlapWarning,
   type PrLinkSource,
   type PrMatchedIn,
   type Project,
@@ -63,8 +64,9 @@ import {
   type UpdateTaskMcpInput,
   utf8Bytes,
 } from '@awm/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, max, ne, type SQL, sql } from 'drizzle-orm';
 import {
+  activity,
   decisions,
   labels,
   noteEntries,
@@ -82,6 +84,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import { taskBudgetById, taskBudgetOf } from './budget.js';
 import { autoConfirmableDodIds, checksOf, TASK_DETAIL_CHECKS_LIMIT } from './checks.js';
 import type { CommentsService } from './comments.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
@@ -96,6 +99,7 @@ import type { MilestonesService } from './milestones.js';
 import type { NoteEntriesService } from './note-entries.js';
 import { type NoteVersionsService, undoData } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
+import { currentOverlapWarnings, warnFileOverlaps } from './overlap.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import { subtaskStamp } from './replay.js';
@@ -439,6 +443,7 @@ type TaskPatch = Partial<
     | 'estimate'
     | 'parentId'
     | 'dueDate'
+    | 'budgetUsd'
   >
 >;
 const PATCHABLE = [
@@ -453,6 +458,7 @@ const PATCHABLE = [
   'estimate',
   'parentId',
   'dueDate',
+  'budgetUsd',
 ] as const;
 
 /** ConflictError message for planning a task into a completed sprint (CONTRACT "Sprints": completed = read-only). */
@@ -870,6 +876,9 @@ export function createTasksService(
       notePrChanges(id, prs.added, [], ts);
     }
     emitTask(task.projectId, id, task.status);
+    // File overlaps of the newly added files (task or subtask target alike: both count as the task's files).
+    const warnings = warnFileOverlaps(ctx, deps, { task, files: files.added, actor });
+    if (warnings.length > 0) out.warnings = warnings;
     return out;
   };
 
@@ -886,6 +895,8 @@ export function createTasksService(
     const subs = subtasksOf(db, id);
     const actual = actualOfTask(db, task);
     const links = taskLinksOf(db, id);
+    const effort = effortTotals(subs);
+    const budget = taskBudgetOf(db, task, effort?.costUsd);
     return {
       ...task,
       notes: notesOf(db, id),
@@ -904,7 +915,14 @@ export function createTasksService(
       ...deps.noteEntries.forDetail(id),
       ...deps.comments.forDetail(id),
       documents: deps.documents.forDetail(id),
-      effort: effortTotals(subs),
+      autoResumeAttempts:
+        db
+          .select({ n: count() })
+          .from(activity)
+          .where(and(eq(activity.taskId, id), eq(activity.type, 'task.auto_resumed')))
+          .get()?.n ?? 0,
+      effort,
+      ...(budget ? { budget } : {}),
       actualMinutes: actual?.minutes ?? null,
       actualSource: actual?.source ?? null,
       subtaskActualMinutes: subtaskActuals(db, id, subs),
@@ -1607,6 +1625,7 @@ export function createTasksService(
         number,
         parentId: input.parentId ?? null,
         dueDate: input.dueDate ?? null,
+        budgetUsd: input.budgetUsd ?? null,
         ...(extras ? importedTaskColumns(extras, status, root, author!, ts) : {}),
       })
       .returning()
@@ -2215,7 +2234,21 @@ export function createTasksService(
      * A repeat claim that changes nothing records no activity and emits no events.
      */
     claim(id: string, agentId: string): TaskDetail {
-      ctx.mutate(() => {
+      return this.claimWithWarnings(id, agentId).task;
+    },
+
+    /**
+     * `claim` plus the file-overlap warnings of ALL the task's files (AWM-578, `warnFileOverlaps`): notes and
+     * `task.overlap_warned` are written in the claim's transaction, once per (task pair, file); a repeat claim that
+     * changes nothing writes nothing but still returns the current overlaps.
+     */
+    /** Current file-overlap warnings of the task (read-only; nothing is written). */
+    overlapWarnings(task: { id: string; projectId: string }): OverlapWarning[] {
+      return currentOverlapWarnings(db, task);
+    },
+
+    claimWithWarnings(id: string, agentId: string): { task: TaskDetail; warnings: OverlapWarning[] } {
+      const warnings = ctx.mutate((): OverlapWarning[] => {
         const cur = mustGetTask(id);
         deps.agents.assertInProject(agentId, cur.projectId);
         if (cur.status === 'done') throw new ConflictError('Task is done');
@@ -2230,7 +2263,8 @@ export function createTasksService(
 
         const assigneeChanged = cur.assignedAgentId !== agentId;
         const statusChanged = cur.status !== 'in_progress';
-        if (!assigneeChanged && !statusChanged) return;
+        const actor = { agentId };
+        if (!assigneeChanged && !statusChanged) return warnFileOverlaps(ctx, deps, { task: cur, actor, write: false });
         db.update(tasks)
           .set({ assignedAgentId: agentId, status: 'in_progress', updatedAt: now() })
           .where(eq(tasks.id, id))
@@ -2254,9 +2288,10 @@ export function createTasksService(
         }
         deps.agents.restoreIfWorking(agentId); // CONTRACT "Agent cleanup"
         emitTask(cur.projectId, id, 'in_progress', cur.status);
+        return warnFileOverlaps(ctx, deps, { task: { ...cur, status: 'in_progress' }, actor });
       });
       deps.agents.touch(agentId);
-      return mustGetDetail(id);
+      return { task: mustGetDetail(id), warnings };
     },
 
     /**
@@ -2633,5 +2668,8 @@ export function createTasksService(
 
     /** `addNote` without the task detail: returns the entry that was written (the MCP `add_note` ack). */
     addNoteEntry,
+
+    /** The task's budget status `{limit, spent, pct}` (CONTRACT "Budgets"); null without a budget or for an unknown task. */
+    budgetOf: (id: string) => taskBudgetById(db, id),
   };
 }

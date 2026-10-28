@@ -213,6 +213,10 @@ function describe(a: Activity): string {
       if (p.verdict === 'pass') return `review passed on ${str(p.sha)} (${str(p.focus)}, ${str(p.model)})`;
       return `review failed on ${str(p.sha)}: ${typeof p.confirmed === 'number' ? p.confirmed : 0} confirmed`;
     }
+    case 'task.budget_warned': {
+      const usd = (v: unknown) => (typeof v === 'number' ? `$${v.toFixed(2)}` : '?');
+      return `budget ${Number(p.threshold) || 0}% reached: ${usd(p.spentUsd)} of ${usd(p.budgetUsd)} used`;
+    }
     case 'task.gate_checked': {
       const failed = Array.isArray(p.failed) ? p.failed.map(String) : [];
       return p.ok
@@ -267,6 +271,14 @@ function describe(a: Activity): string {
       const where = str(p.matchedIn);
       const via = key ? ` by key ${key}${where ? ` (${where})` : ''}` : '';
       return `PR ${n ? `#${n}` : str(p.url)} linked${via}`;
+    }
+    case 'task.auto_resumed':
+      return `auto-resumed the orphaned task (attempt ${Number(p.attempt) || 1}/${Number(p.maxAttempts) || 1})`;
+    case 'task.auto_resume_gave_up':
+      return `gave up auto-resuming after ${Number(p.attempts) || 0}/${Number(p.maxAttempts) || 0} attempts`;
+    case 'task.overlap_warned': {
+      const files = Array.isArray(p.files) ? p.files.map(str) : [];
+      return `file overlap with ${str(p.otherKey) || str(p.otherTaskId)}: ${files.join(', ')}`;
     }
     case 'document.attached': {
       const v = Number(p.version) || 1;

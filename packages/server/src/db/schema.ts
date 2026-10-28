@@ -2,11 +2,13 @@ import {
   ACTIVITY_TYPES,
   AGENT_ROLES,
   type AgentCleanup,
+  type AutoResumeSettings,
   COMMIT_META_SOURCES,
   DECISION_STATUSES,
   DECISION_VOTER_KINDS,
   DECISION_VOTES,
   DEFAULT_AGENT_CLEANUP,
+  DEFAULT_AUTO_RESUME,
   DEFAULT_PROJECT_GATES,
   DELIVERY_STATUSES,
   DEVICE_STATUSES,
@@ -101,6 +103,11 @@ export const projects = sqliteTable('projects', {
     .$type<AgentCleanup>()
     .notNull()
     .$defaultFn(() => ({ ...DEFAULT_AGENT_CLEANUP })),
+  /** Orphan auto-resume: JSON AutoResumeSettings; the DDL default is DEFAULT_AUTO_RESUME (off). */
+  autoResume: text('auto_resume', { mode: 'json' })
+    .$type<AutoResumeSettings>()
+    .notNull()
+    .$defaultFn(() => ({ ...DEFAULT_AUTO_RESUME })),
   /** Max live in_progress tasks per agent before claim_task warns (CONTRACT "Priority and WIP limit"); 0 = off. */
   wipLimit: integer('wip_limit').notNull().default(0),
   /** Review gate (CONTRACT "Review gate"): agents finish with `in_review`; false = off. */
@@ -118,6 +125,8 @@ export const projects = sqliteTable('projects', {
   prMergeAction: text('pr_merge_action', { enum: PR_MERGE_ACTIONS }).notNull().default('none'),
   /** PR linking by task key (CONTRACT "Links"): the PR sync links PRs whose branch / title holds a task key. */
   prKeyMatch: integer('pr_key_match', { mode: 'boolean' }).notNull().default(true),
+  /** Default budget per task in USD (CONTRACT "Budgets"); null = no budget. */
+  budgetUsd: real('budget_usd'),
   /** ETag of the last GitHub PR list response (conditional request of the PR key sync); null = none yet. */
   prSyncEtag: text('pr_sync_etag'),
   createdAt: text('created_at').notNull(),
@@ -480,6 +489,8 @@ export const tasks = sqliteTable(
     parentId: text('parent_id').references((): AnySQLiteColumn => tasks.id, { onDelete: 'set null' }),
     /** Due date (CONTRACT "Due dates"): calendar date `YYYY-MM-DD`, no time zone; null = none. */
     dueDate: text('due_date'),
+    /** Budget in USD overriding the project's (CONTRACT "Budgets"); null = use the project default. */
+    budgetUsd: real('budget_usd'),
     /** The sprint the task is planned into (CONTRACT "Sprints"); null = backlog. Cleared when the sprint is deleted. */
     sprintId: text('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
   },
