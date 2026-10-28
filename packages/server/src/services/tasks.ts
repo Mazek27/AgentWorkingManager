@@ -34,6 +34,7 @@ import {
   MESSAGE_TEXT_MAX,
   type MoveTaskInput,
   type NoteEntry,
+  type OverlapWarning,
   type PrLinkSource,
   type PrMatchedIn,
   type Project,
@@ -95,6 +96,7 @@ import type { MilestonesService } from './milestones.js';
 import type { NoteEntriesService } from './note-entries.js';
 import { type NoteVersionsService, undoData } from './note-versions.js';
 import { beforeIndex, planMove, renumber } from './ordering.js';
+import { warnFileOverlaps } from './overlap.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import { subtaskStamp } from './replay.js';
@@ -855,6 +857,9 @@ export function createTasksService(
       notePrChanges(id, prs.added, [], ts);
     }
     emitTask(task.projectId, id, task.status);
+    // File overlaps of the newly added files (task or subtask target alike: both count as the task's files).
+    const warnings = warnFileOverlaps(ctx, deps, { task, files: files.added, actor });
+    if (warnings.length > 0) out.warnings = warnings;
     return out;
   };
 
@@ -2177,7 +2182,16 @@ export function createTasksService(
      * A repeat claim that changes nothing records no activity and emits no events.
      */
     claim(id: string, agentId: string): TaskDetail {
-      ctx.mutate(() => {
+      return this.claimWithWarnings(id, agentId).task;
+    },
+
+    /**
+     * `claim` plus the file-overlap warnings of ALL the task's files (AWM-578, `warnFileOverlaps`): notes and
+     * `task.overlap_warned` are written in the claim's transaction, once per (task pair, file); a repeat claim that
+     * changes nothing writes nothing but still returns the current overlaps.
+     */
+    claimWithWarnings(id: string, agentId: string): { task: TaskDetail; warnings: OverlapWarning[] } {
+      const warnings = ctx.mutate((): OverlapWarning[] => {
         const cur = mustGetTask(id);
         deps.agents.assertInProject(agentId, cur.projectId);
         if (cur.status === 'done') throw new ConflictError('Task is done');
@@ -2192,7 +2206,8 @@ export function createTasksService(
 
         const assigneeChanged = cur.assignedAgentId !== agentId;
         const statusChanged = cur.status !== 'in_progress';
-        if (!assigneeChanged && !statusChanged) return;
+        const actor = { agentId };
+        if (!assigneeChanged && !statusChanged) return warnFileOverlaps(ctx, deps, { task: cur, actor, write: false });
         db.update(tasks)
           .set({ assignedAgentId: agentId, status: 'in_progress', updatedAt: now() })
           .where(eq(tasks.id, id))
@@ -2216,9 +2231,10 @@ export function createTasksService(
         }
         deps.agents.restoreIfWorking(agentId); // CONTRACT "Agent cleanup"
         emitTask(cur.projectId, id, 'in_progress', cur.status);
+        return warnFileOverlaps(ctx, deps, { task: { ...cur, status: 'in_progress' }, actor });
       });
       deps.agents.touch(agentId);
-      return mustGetDetail(id);
+      return { task: mustGetDetail(id), warnings };
     },
 
     /**

@@ -259,6 +259,10 @@ function describe(a: Activity): string {
       const via = key ? ` by key ${key}${where ? ` (${where})` : ''}` : '';
       return `PR ${n ? `#${n}` : str(p.url)} linked${via}`;
     }
+    case 'task.overlap_warned': {
+      const files = Array.isArray(p.files) ? p.files.map(str) : [];
+      return `file overlap with ${str(p.otherKey) || str(p.otherTaskId)}: ${files.join(', ')}`;
+    }
     case 'document.attached': {
       const v = Number(p.version) || 1;
       return `attached document "${str(p.name)}"${v > 1 ? ` (v${v})` : ''}${p.subtaskId ? ' to a subtask' : ''}`;
