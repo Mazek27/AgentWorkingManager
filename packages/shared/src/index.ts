@@ -6615,6 +6615,7 @@ export const ServerEventSchema = z.object({
     'worker.changed',
     'lease.changed',
     'reservation.changed',
+    'device.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -6636,6 +6637,12 @@ export const ServerEventSchema = z.object({
   userId: Id.optional(),
   /** Set on `lease.changed`: the project lease name whose holder or queue changed. */
   name: LeaseNameSchema.optional(),
+  /**
+   * Set on `device.changed` (CONTRACT "Devices and forward-auth"): the device that was requested, approved, rejected,
+   * revoked, renamed, deleted or got a new host session. Board-wide (`projectId` = `BOARD_EVENT_PROJECT_ID`); reaches
+   * only sockets whose user may manage users.
+   */
+  deviceId: Id.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
@@ -7484,6 +7491,123 @@ export type AcceptInviteInput = z.infer<typeof AcceptInviteInput>;
 /** `POST /api/invites/:token/accept`: the new user plus its token and login path (same shape as `UserTokenResult`). */
 export const AcceptInviteResultSchema = UserTokenResultSchema;
 export type AcceptInviteResult = UserTokenResult;
+
+// ---------------------------------------------------------------------------
+// Devices and forward-auth (CONTRACT "Devices and forward-auth"): a phone or tablet registers once on the portal host
+// (awm.home), an admin approves it, and a reverse proxy (Caddy `forward_auth`) then lets it into every `*.home`
+// service. Only sha256 hashes of tokens, request secrets and callback codes are stored (like users and invites).
+// ---------------------------------------------------------------------------
+
+/** `pending` (waiting for an admin) -> `approved` | `rejected`; `approved` -> `revoked` (blocked on every host at once). */
+export const DEVICE_STATUSES = ['pending', 'approved', 'rejected', 'revoked'] as const;
+export const DeviceStatusSchema = z.enum(DEVICE_STATUSES);
+export type DeviceStatus = z.infer<typeof DeviceStatusSchema>;
+
+/** Prefix of the global device token (`Authorization: Bearer awmd_...` or the `awm_device` cookie). */
+export const DEVICE_TOKEN_PREFIX = 'awmd_';
+/** Prefix of a per-host session token (the `awm_device_session` cookie on the service host). */
+export const DEVICE_SESSION_TOKEN_PREFIX = 'awms_';
+/** Cookie on the portal host holding the device token (HttpOnly, SameSite=Lax, Path=/, Max-Age 400 days). */
+export const DEVICE_COOKIE = 'awm_device';
+/** Cookie on each service host holding that host's session token (HttpOnly, SameSite=Lax, Path=/, no Domain). */
+export const DEVICE_SESSION_COOKIE = 'awm_device_session';
+/** Cookie on the portal host holding the secret of a pending request (HttpOnly, SameSite=Lax, Path=/). */
+export const DEVICE_REQUEST_COOKIE = 'awm_device_request';
+/** Max-Age of `awm_device` and `awm_device_session`: 400 days, the most browsers keep (re-set on every renewal). */
+export const DEVICE_COOKIE_MAX_AGE_S = 400 * 24 * 60 * 60;
+/** Max-Age of `awm_device_request`: 7 days to wait for an admin. */
+export const DEVICE_REQUEST_COOKIE_MAX_AGE_S = 7 * 24 * 60 * 60;
+/** A host session issued longer ago than this is renewed on the next browser GET (bounce through /devices/connect). */
+export const DEVICE_SESSION_RENEW_MS = 30 * 24 * 60 * 60 * 1000;
+/** Lifetime of a one-time callback code. */
+export const DEVICE_CODE_TTL_MS = 60 * 1000;
+/** `last_seen_at` / `last_ip` of a device and a session are written at most this often (forward-auth runs per request). */
+export const DEVICE_SEEN_THROTTLE_MS = 60 * 1000;
+/** At most this many pending requests at a time; a further create answers 429. */
+export const DEVICE_PENDING_MAX = 50;
+/** Per-IP budget of the public device request routes (`/api/devices/request`): requests per window. */
+export const DEVICE_RATE_LIMIT = 60;
+export const DEVICE_RATE_WINDOW_MS = 10 * 60 * 1000;
+/** Response headers of a successful forward-auth (copied to the upstream by Caddy `copy_headers`). */
+export const FORWARD_AUTH_DEVICE_HEADER = 'X-Awm-Device';
+export const FORWARD_AUTH_USER_HEADER = 'X-Awm-User';
+/** Request header the service-host proxy sets to the original host (Caddy overwrites X-Forwarded-Host on each hop). */
+export const DEVICE_HOST_HEADER = 'X-Awm-Host';
+/** Request header the service-host proxy sets to the real client address (display only, never trusted for access). */
+export const DEVICE_CLIENT_IP_HEADER = 'X-Awm-Client-Ip';
+/** Board-wide `ServerEvent.projectId` of `device.changed` (devices belong to no project). */
+export const BOARD_EVENT_PROJECT_ID = '_board';
+
+export const DeviceNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Device name is required')
+  .max(60, 'Device name is too long (max 60 characters)');
+
+/** One host session of a device (a service it has used). The token is never returned. */
+export const DeviceSessionSchema = z.object({
+  id: Id,
+  /** Service host, lowercase, without port (e.g. `kamery.home`). */
+  host: z.string(),
+  createdAt: Timestamp,
+  lastSeenAt: Timestamp.nullable(),
+  lastIp: z.string().nullable(),
+  revokedAt: Timestamp.nullable(),
+});
+export type DeviceSession = z.infer<typeof DeviceSessionSchema>;
+
+/** A device as listed on the Devices page (`GET /api/devices`). Tokens and secrets are never returned. */
+export const DeviceSchema = z.object({
+  id: Id,
+  name: z.string(),
+  status: DeviceStatusSchema,
+  /** The user the device acts for (`X-Awm-User`); null = not approved yet, or approved by the anonymous owner. */
+  user: z.object({ id: Id, name: z.string() }).nullable(),
+  approvedBy: z.object({ id: Id, name: z.string() }).nullable(),
+  createdAt: Timestamp,
+  approvedAt: Timestamp.nullable(),
+  /** When the device picked up its token (first poll after approval); null = approved but not collected yet. */
+  tokenIssuedAt: Timestamp.nullable(),
+  rejectedAt: Timestamp.nullable(),
+  revokedAt: Timestamp.nullable(),
+  lastSeenAt: Timestamp.nullable(),
+  lastIp: z.string().nullable(),
+  userAgent: z.string().nullable(),
+  /** Live and revoked host sessions, newest `lastSeenAt` first. */
+  sessions: z.array(DeviceSessionSchema),
+});
+export type Device = z.infer<typeof DeviceSchema>;
+
+/** `GET /api/devices`: every device, pending first, then newest first. */
+export const DeviceListSchema = z.object({ devices: z.array(DeviceSchema) });
+export type DeviceList = z.infer<typeof DeviceListSchema>;
+
+/** `POST /api/devices/request` (public): ask for access from this browser. */
+export const CreateDeviceRequestInput = z.object({ name: DeviceNameSchema });
+export type CreateDeviceRequestInput = z.input<typeof CreateDeviceRequestInput>;
+
+/**
+ * `POST /api/devices/request` (201) and `GET /api/devices/request` (public, by the `awm_device_request` cookie): the
+ * state of this browser's request. `none` = no (or an unknown / already collected) request cookie. On the first poll
+ * after approval the server issues the device token, sets `awm_device` and clears `awm_device_request`.
+ */
+export const DeviceRequestStateSchema = z.object({
+  status: z.enum(['none', 'pending', 'approved', 'rejected', 'revoked']),
+  /** Set unless `none`. */
+  deviceId: Id.optional(),
+  name: z.string().optional(),
+  /** true on the poll that issued the token now: the page then reloads `/devices/connect?rd=...`. */
+  connected: z.boolean().optional(),
+});
+export type DeviceRequestState = z.infer<typeof DeviceRequestStateSchema>;
+
+/** `POST /api/devices/:id/approve` (admin): the user the device acts for; omitted = the approving user. */
+export const ApproveDeviceInput = z.object({ userId: Id.nullable().optional() });
+export type ApproveDeviceInput = z.input<typeof ApproveDeviceInput>;
+
+/** `PATCH /api/devices/:id` (admin). */
+export const UpdateDeviceInput = z.object({ name: DeviceNameSchema });
+export type UpdateDeviceInput = z.infer<typeof UpdateDeviceInput>;
 
 // ---------------------------------------------------------------------------
 // Email (CONTRACT "Email"): SMTP outbox for the email notification channel, the digest mail and test mails
