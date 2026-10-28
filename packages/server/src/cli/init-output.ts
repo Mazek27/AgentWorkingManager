@@ -27,6 +27,7 @@ export function removeLines(removed: RemoveResult): string[] {
     `${removed.claudeMdPath}: ${removeLabel(removed.claudeMd, 'AWM block')}`,
     `${removed.settingsPath}: ${removeLabel(removed.settings, 'AWM hooks/statusline')}`,
     `${removed.repoSettingsPath}: ${repoLabel}`,
+    `${removed.projectSettingsPath}: ${removeLabel(removed.projectSettings, 'AWM permissions')}`,
   ];
 }
 
@@ -82,6 +83,13 @@ export function initLines(result: InitResult, url: string): string[] {
     out.push(`Wrote (created) ${result.repoSettingsPath} (AWM plugin repo settings; commit it to share them)`);
   } else if (result.repoSettingsAction === 'kept') {
     out.push(`Kept ${result.repoSettingsPath}`);
+  }
+  if (result.permissionsAction === 'created' || result.permissionsAction === 'updated') {
+    out.push(
+      `Wrote (${result.permissionsAction}) ${result.projectSettingsPath} (permissions.allow: AWM board tools; commit it to share them)`,
+    );
+  } else if (result.permissionsAction === 'unchanged') {
+    out.push(`Unchanged ${result.projectSettingsPath} (permissions.allow: AWM board tools)`);
   }
   for (const w of result.warnings) out.push(`warning: ${w}`);
   return out;
