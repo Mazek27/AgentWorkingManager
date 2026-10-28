@@ -132,6 +132,17 @@ export function summaryLine(env: WebhookEnvelope): string {
     case 'task.orphaned':
       what = `left${on} orphaned`;
       break;
+    case 'task.auto_resumed': {
+      const a = typeof d.attempt === 'number' ? d.attempt : null;
+      const m = typeof d.maxAttempts === 'number' ? d.maxAttempts : null;
+      what = `auto-resumed${on}${a !== null && m !== null ? ` (attempt ${a} of ${m})` : ''}`;
+      break;
+    }
+    case 'task.auto_resume_gave_up': {
+      const n = typeof d.attempts === 'number' ? d.attempts : null;
+      what = `gave up auto-resuming${on}${n === null ? '' : ` after ${n} attempt${n === 1 ? '' : 's'}`}`;
+      break;
+    }
     case 'task.archived':
       what = `archived${on}`;
       break;
@@ -369,6 +380,8 @@ function ntfyTags(env: WebhookEnvelope): string | null {
     return 'arrows_counterclockwise';
   }
   if (env.event === 'task.due_soon' || env.event === 'task.overdue') return 'alarm_clock';
+  if (env.event === 'task.auto_resume_gave_up') return 'warning';
+  if (env.event === 'task.auto_resumed') return 'repeat';
   if (env.event === 'task.returned') return 'leftwards_arrow_with_hook';
   if (env.event.startsWith('comment.')) return 'speech_balloon';
   if (env.event === 'task.gate_checked') return env.data.ok === false ? 'no_entry' : 'white_check_mark';

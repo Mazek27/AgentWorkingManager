@@ -7,6 +7,7 @@ import type {
   DodItem,
   LinksResult,
   NoteEntry,
+  OverlapWarning,
   Subtask,
   TaskDetail,
   TaskWithCounts,
@@ -245,6 +246,7 @@ const BRIEF_FIELDS = {
   noteEntries: 'keep', // the newest MCP_BRIEF_NOTE_ENTRIES
   noteEntriesTotal: 'keep',
   commentsTotal: 'keep',
+  autoResumeAttempts: 'keep',
   // Only in `view: "full"` (or awm://task/{taskId}): history, the scratchpad text, the link lists and the measurements.
   position: 'drop',
   notes: 'drop',
@@ -317,6 +319,8 @@ export type LinksAck = {
   subtaskId?: string;
   added: { files: number; commits: number; prs?: number };
   total: { files: number; commits: number; prs: number };
+  /** File overlaps with other open tasks (AWM-578); only when there are any. */
+  warnings?: OverlapWarning[];
 };
 
 /**
@@ -333,6 +337,7 @@ export const linksAck = (r: LinksResult): LinksAck => ({
     ...(r.added.prs ? { prs: r.added.prs.length } : {}),
   },
   total: { files: r.files.length, commits: r.commits.length, prs: r.prs.length },
+  ...(r.warnings?.length ? { warnings: r.warnings } : {}),
 });
 
 /** The `update_criterion` result: the criterion and how many of the task's criteria are still open. */

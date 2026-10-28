@@ -48,6 +48,7 @@ import {
   MCP_LONG_POLL_MAX_SEC,
   MESSAGE_TEXT_MAX,
   MilestoneName,
+  type OverlapWarning,
   PostMessageInput,
   PROJECT_NOTES_MAX,
   PROJECT_NOTES_SHORT_MAX,
@@ -807,21 +808,29 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'get_task',
     {
       title: 'Get task',
-      description: `One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); "full" adds notes, files, commits, activity, comments.`,
+      description: `One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); "full" adds notes, files, commits, activity, comments. May add warnings: other open tasks linking the same files (informational; you decide).`,
       inputSchema: { taskId: Id, view: ViewField, ...agentIdField },
     },
     ({ taskId, view, agentId }) =>
       run(() => {
         touch(agentId);
         const detail = tasks.mustGet(taskId);
+        const overlaps = tasks.overlapWarnings(detail);
+        const extra = overlaps.length ? { warnings: overlaps } : {};
         if (view !== 'full') {
-          return briefTaskResult(
-            detail,
-            projects.mustGet(detail.projectId).definitionOfDone,
-            fields.liveOf(detail.projectId),
-          );
+          return {
+            ...briefTaskResult(
+              detail,
+              projects.mustGet(detail.projectId).definitionOfDone,
+              fields.liveOf(detail.projectId),
+            ),
+            ...extra,
+          };
         }
-        return taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId));
+        return {
+          ...taskResult(detail, projects.mustGet(detail.projectId).definitionOfDone, fields.liveOf(detail.projectId)),
+          ...extra,
+        };
       }),
   );
 
@@ -1038,7 +1047,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'claim_task',
     {
       title: 'Claim task',
-      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning; "full" adds related.`,
+      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning, maybe warnings (other open tasks linking the same files; informational, you decide); "full" adds related.`,
       inputSchema: {
         taskId: Id,
         view: ViewField,
@@ -1049,8 +1058,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       runAsync(async () => {
         const { agentId } = ClaimTaskInput.parse(rest);
         let claimed: TaskDetail;
+        let overlapWarnings: OverlapWarning[];
         try {
-          claimed = tasks.claim(taskId, agentId);
+          ({ task: claimed, warnings: overlapWarnings } = tasks.claimWithWarnings(taskId, agentId));
         } catch (err) {
           if (err instanceof ConflictError && err.message.startsWith('Task is held by ')) {
             throw new HeldClaimFailure(err.message, agents.nextReady(agentId, taskId));
@@ -1060,11 +1070,13 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         const detail = trimTask(claimed);
         // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
         const warning = tasks.wipWarning(agentId);
+        const overlaps = overlapWarnings.length ? { warnings: overlapWarnings } : {};
         if (view !== 'full') {
           return {
             ...briefTask(detail),
             dependencyHandoffs: tasks.dependencyHandoffs(taskId),
             ...(warning ? { wipWarning: warning } : {}),
+            ...overlaps,
           };
         }
         const related = await relatedFor(services, {
@@ -1078,6 +1090,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           ...detail,
           dependencyHandoffs: tasks.dependencyHandoffs(taskId),
           ...(warning ? { wipWarning: warning } : {}),
+          ...overlaps,
           ...(related.length ? { related } : {}),
         };
       }),
@@ -1261,7 +1274,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Add links',
       description:
-        'Appends (de-duplicated) files you changed and commit SHAs to a task, or to a subtask with subtaskId; prs link to the task only.',
+        'Appends (de-duplicated) files you changed and commit SHAs to a task, or to a subtask with subtaskId; prs link to the task only. May return warnings: other open tasks linking the same files (informational, you decide).',
       inputSchema: {
         taskId: Id,
         subtaskId: AddLinksInput.shape.subtaskId.describe('Link to this subtask instead of the task.'),

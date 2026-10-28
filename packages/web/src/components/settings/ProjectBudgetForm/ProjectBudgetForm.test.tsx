@@ -1,5 +1,5 @@
 import type { Project } from '@awm/shared';
-import { DEFAULT_PROJECT_GATES } from '@awm/shared';
+import { DEFAULT_AUTO_RESUME, DEFAULT_PROJECT_GATES } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ProjectBudgetForm } from './ProjectBudgetForm';
@@ -21,6 +21,7 @@ const project = {
   prKeyMatch: true,
   visibility: 'open',
   prMergeAction: 'none',
+  autoResume: DEFAULT_AUTO_RESUME,
   budgetUsd: null,
   createdAt: '2026-10-08T00:00:00.000Z',
   updatedAt: '2026-10-08T00:00:00.000Z',
