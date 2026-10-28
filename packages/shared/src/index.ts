@@ -1098,6 +1098,24 @@ export function deriveProjectKey(name: string, taken: Iterable<string>): string 
   return key;
 }
 
+/** A budget in USD: positive and finite (null clears it where nullable). */
+export const BudgetUsd = z.number().positive().finite();
+
+/** Budget warning thresholds in percent of the effective budget, ascending (CONTRACT "Budgets"); each fires once per task. */
+export const BUDGET_WARN_THRESHOLDS = [80, 100] as const;
+
+/**
+ * A task's budget status (CONTRACT "Budgets"): `limit` = the effective budget in USD (the task's `budgetUsd`, else the
+ * project's), `spent` = USD cost of the measured subtask effort (TaskDetail `effort.costUsd`, 4 decimals; 0 when
+ * nothing is priced), `pct` = spent / limit in whole percent, rounded down. Absent when no budget applies.
+ */
+export const TaskBudgetSchema = z.object({
+  limit: BudgetUsd,
+  spent: z.number().nonnegative(),
+  pct: z.number().int().nonnegative(),
+});
+export type TaskBudget = z.infer<typeof TaskBudgetSchema>;
+
 export const ProjectSchema = z.object({
   id: Id,
   /** Project key (`AWM`), unique board-wide; absent/null from a server without task keys. */
@@ -1150,6 +1168,8 @@ export const ProjectSchema = z.object({
    * holds a task key (`AWM-12`). Edited over REST / UI only; defaults to true (absent from an older server).
    */
   prKeyMatch: z.boolean().default(true),
+  /** Default budget per task in USD (CONTRACT "Budgets"); a task's own `budgetUsd` overrides it. Null = no budget. */
+  budgetUsd: BudgetUsd.nullish(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -1549,6 +1569,8 @@ export const TaskSchema = z.object({
   parentId: Id.nullable(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"), else null. MCP results omit it while null. */
   dueDate: DueDate.nullable(),
+  /** Budget in USD overriding the project's default (CONTRACT "Budgets"), else null. MCP results omit it while null. */
+  budgetUsd: BudgetUsd.nullish(),
   /**
    * The sprint this task is planned into (CONTRACT "Sprints"), else null = backlog. Cleared when the sprint is
    * deleted. MCP results omit it while null.
@@ -2258,6 +2280,11 @@ export const ACTIVITY_TYPES = [
   /** `task.review_recorded` {verdict, sha (7 chars), focus, model, confirmed, filed}: CONTRACT "Gates". */
   'task.review_recorded',
   'pr.linked',
+  /**
+   * `task.budget_warned {pct, spentUsd, budgetUsd, threshold}` (CONTRACT "Budgets"): the task's measured effort cost
+   * reached `threshold`% (BUDGET_WARN_THRESHOLDS) of its effective budget; at most one row per task and threshold.
+   */
+  'task.budget_warned',
   /**
    * Orphan auto-resume (server job `orphan-resume`, no agent, no user): `task.auto_resumed {attempt, maxAttempts,
    * labelId, labelAdded, staleAgentId}` = the orphaned task was handed to the project's workers (marker label);
@@ -3674,6 +3701,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */
   effort: EffortTotalsSchema.nullable(),
+  /** Budget status (CONTRACT "Budgets"); absent when neither the task nor its project has a budget. */
+  budget: TaskBudgetSchema.optional(),
   /** Where `actualMinutes` comes from; null when it is null. */
   actualSource: ActualSourceSchema.nullable(),
   /**
@@ -3811,6 +3840,8 @@ export const UpdateProjectInput = z.object({
   prMergeAction: PrMergeActionSchema.optional(),
   /** Turns PR linking by task key on / off (CONTRACT "Links"). */
   prKeyMatch: z.boolean().optional(),
+  /** Default budget per task in USD (CONTRACT "Budgets"); null clears it. */
+  budgetUsd: BudgetUsd.nullable().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -4793,6 +4824,8 @@ export const CreateTaskInput = z.object({
   parentId: Id.optional(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"). */
   dueDate: DueDate.optional(),
+  /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default. */
+  budgetUsd: BudgetUsd.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -4904,6 +4937,8 @@ export const UpdateTaskInput = z.object({
   parentId: Id.nullable().optional(),
   /** Due date `YYYY-MM-DD` (CONTRACT "Due dates"); null clears it. */
   dueDate: DueDate.nullable().optional(),
+  /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default; null clears it. */
+  budgetUsd: BudgetUsd.nullable().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -5667,6 +5702,8 @@ export const ProjectMetricsSchema = z.object({
             taskKey: z.string().nullable(),
             title: z.string(),
             costUsd: z.number().nonnegative(),
+            /** Effective budget (the task's own, else the project default); null / absent = none. */
+            budgetUsd: z.number().positive().nullable().optional(),
           }),
         ),
         /** The effective table (defaults + env), sorted by model key. */

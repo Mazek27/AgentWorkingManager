@@ -59,6 +59,8 @@ export interface MetricsInput {
     estimate?: Estimate | null;
     /** Assignee, for `byAgent.open` (absent = unassigned). */
     assignedAgentId?: string | null;
+    /** Effective budget in USD (task's own, else the project default; absent / null = none), for the cost block. */
+    budgetUsd?: number | null;
   }>;
   subtasks: Array<{
     id: string;
@@ -866,6 +868,7 @@ export function computeEffort(
           taskKey: t.row?.taskKey ?? null,
           title: t.row?.title ?? t.taskId,
           costUsd: round4(t.usd),
+          budgetUsd: t.row?.budgetUsd ?? null,
         })),
       prices: Object.entries(priceTable.prices)
         .sort(([x], [y]) => x.localeCompare(y))
@@ -920,6 +923,9 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
           archivedAt: tasks.archivedAt,
           estimate: tasks.estimate,
           assignedAgentId: tasks.assignedAgentId,
+          budgetUsd: sql<
+            number | null
+          >`COALESCE(${tasks.budgetUsd}, (SELECT p.budget_usd FROM projects p WHERE p.id = ${tasks.projectId}))`,
           taskKey: sql<
             string | null
           >`(SELECT p.key FROM projects p WHERE p.id = ${tasks.projectId}) || '-' || ${tasks.number}`,

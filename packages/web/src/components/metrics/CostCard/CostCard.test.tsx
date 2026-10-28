@@ -60,7 +60,10 @@ const full = {
   totalUsd: 12.345,
   pricedEntries: 2,
   unpricedEntries: 1,
-  tasks: [{ taskId: 't1', taskKey: 'AWM-7', title: 'Costly task', costUsd: 0.5 }],
+  tasks: [
+    { taskId: 't1', taskKey: 'AWM-7', title: 'Costly task', costUsd: 0.5, budgetUsd: 0.6 },
+    { taskId: 't2', taskKey: 'AWM-8', title: 'Free task', costUsd: 0.2, budgetUsd: null },
+  ],
   prices: [{ model: 'claude-sonnet-5', input: 2, output: 10, cacheRead: 0.2 }],
   source: 'default' as const,
 };
@@ -75,6 +78,8 @@ describe('CostCard', () => {
     expect(html).toContain('claude-code-1');
     expect(html).not.toContain('You (UI)');
     expect(html).toContain('AWM-7');
+    expect(html).toContain('of $0.6000 (83%)');
+    expect(html.match(/data-testid="cost-budget"/g)).toHaveLength(1);
     expect(html).toContain('2 priced, 1 unpriced entries');
     expect(html).toContain('built-in defaults');
     expect(html).toContain('data-slot="collapsible"');

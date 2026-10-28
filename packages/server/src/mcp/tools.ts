@@ -860,6 +860,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         criteria: CreateTaskInput.shape.criteria.describe(CRITERIA_TEXT),
         parentId: CreateTaskInput.shape.parentId.describe('Parent (epic) task id or key.'),
         dueDate: CreateTaskInput.shape.dueDate,
+        budgetUsd: CreateTaskInput.shape.budgetUsd,
         fields: CreateTaskInput.shape.fields.describe(FIELDS_TEXT),
       },
     },
@@ -983,6 +984,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         estimate: UpdateTaskMcpInput.shape.estimate.describe(ESTIMATE_TEXT),
         parentId: UpdateTaskMcpInput.shape.parentId.describe('Parent (epic) task id or key; null = top-level.'),
         dueDate: UpdateTaskMcpInput.shape.dueDate,
+        budgetUsd: UpdateTaskMcpInput.shape.budgetUsd,
         fields: UpdateTaskMcpInput.shape.fields.describe(FIELDS_TEXT),
         assignedAgentId: z
           .string()
@@ -1259,7 +1261,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       },
     },
     ({ subtaskId, agentId, ...rest }) =>
-      run(() => lean(subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId)))),
+      run(() => {
+        const updated = lean(subtasks.update(subtaskId, UpdateSubtaskInput.parse(rest), actorOf(agentId)));
+        // The task's budget status (CONTRACT "Budgets"), only when a budget applies.
+        const budget = tasks.budgetOf(updated.taskId);
+        return budget ? { ...updated, budget } : updated;
+      }),
   );
 
   register(
