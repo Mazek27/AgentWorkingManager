@@ -14,9 +14,13 @@ describe('skill size budgets', () => {
     for (const name of ['awm-plan', 'awm-start', 'awm-orchestrate']) expect(size(name), name).toBeLessThan(6000);
   });
 
-  it('all skills together are under 45000 bytes', () => {
+  // Raised from 45000 to 50000 (AWM-570): the nine skills sat at 44982 bytes, so every SKILL.md edit broke this
+  // test. Skills load one at a time on demand (never all together), and the per-skill caps (6000 for plan, start,
+  // orchestrate) already bound what one invocation costs; the total only guards against slow growth. Moving
+  // rules out into README/--help would hide them from the agent, so the cap was raised instead of trimming.
+  it('all skills together are under 50000 bytes', () => {
     const total = readdirSync(SKILLS).reduce((sum, name) => sum + size(name), 0);
-    expect(total).toBeLessThan(45000);
+    expect(total).toBeLessThan(50000);
   });
 
   it('awm-start and awm-plan name the protocol version they register with', () => {
