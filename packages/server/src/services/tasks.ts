@@ -64,8 +64,9 @@ import {
   type UpdateTaskMcpInput,
   utf8Bytes,
 } from '@awm/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, max, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, max, ne, type SQL, sql } from 'drizzle-orm';
 import {
+  activity,
   decisions,
   labels,
   noteEntries,
@@ -893,6 +894,12 @@ export function createTasksService(
       ...deps.noteEntries.forDetail(id),
       ...deps.comments.forDetail(id),
       documents: deps.documents.forDetail(id),
+      autoResumeAttempts:
+        db
+          .select({ n: count() })
+          .from(activity)
+          .where(and(eq(activity.taskId, id), eq(activity.type, 'task.auto_resumed')))
+          .get()?.n ?? 0,
       effort: effortTotals(subs),
       actualMinutes: actual?.minutes ?? null,
       actualSource: actual?.source ?? null,

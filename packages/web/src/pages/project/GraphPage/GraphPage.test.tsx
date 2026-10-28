@@ -18,6 +18,7 @@ const project: Project = {
   githubRepo: null,
   description: null,
   agentCleanup: { enabled: false, idleMinutes: 30, onTaskDone: true },
+  autoResume: { enabled: false, delayMin: 30, maxAttempts: 2 },
   definitionOfDone: [],
   wipLimit: 0,
   reviewRequired: false,

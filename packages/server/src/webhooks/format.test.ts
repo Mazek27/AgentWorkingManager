@@ -72,6 +72,17 @@ describe('summaryLine', () => {
   });
 });
 
+describe('auto-resume summaries', () => {
+  it('describes auto_resumed and auto_resume_gave_up', () => {
+    const a = env({ agent: null, event: 'task.auto_resumed', data: { attempt: 2, maxAttempts: 3 } });
+    expect(summaryLine(a)).toBe('awm: UI auto-resumed task "Fix login" (attempt 2 of 3)');
+    expect(renderBody('ntfy', a).headers.Tags).toBe('repeat');
+    const g = env({ agent: null, event: 'task.auto_resume_gave_up', data: { attempts: 3, maxAttempts: 3 } });
+    expect(summaryLine(g)).toBe('awm: UI gave up auto-resuming task "Fix login" after 3 attempts');
+    expect(renderBody('ntfy', g).headers.Tags).toBe('warning');
+  });
+});
+
 describe('comment summaries', () => {
   it('describes comments and mentions', () => {
     const added = env({ event: 'comment.added', data: { excerpt: 'Looks good' } });
