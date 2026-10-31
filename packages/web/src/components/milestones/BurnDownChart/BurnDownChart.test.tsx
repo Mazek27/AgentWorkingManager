@@ -49,4 +49,25 @@ describe('BurnDownChart', () => {
     expect(html).not.toContain('data-marker=');
     expect(html).toContain('uncertain: less than 3 days of data');
   });
+
+  it('draws a 30 minute x axis from the intraday buckets', () => {
+    const at = (h: number, m: number) => `2026-10-01T${String(h).padStart(2, '0')}:${m === 0 ? '00' : '30'}:00.000Z`;
+    const points = [];
+    for (let h = 9; h < 12; h++)
+      for (const m of [0, 30]) points.push({ at: at(h, m), total: 2, open: h < 10 ? 2 : 1, done: h < 10 ? 0 : 1 });
+    const html = renderStatic(
+      <BurnDownChart
+        forecast={forecast({
+          dueDate: '2026-10-01',
+          etaDate: null,
+          intraday: { stepMinutes: 30, points, ideal: null, to: '2026-10-01T12:00:00.000Z' },
+        })}
+      />,
+    );
+    // 09:00 .. 12:00 = 7 ticks, every one drawn, labelled at least on the hour
+    expect(html.match(/data-tick="x"/g)).toHaveLength(7);
+    expect(html).toContain('>09:00<');
+    expect(html).toContain('>10:30<');
+    expect(html).toContain('UTC, 30 min');
+  });
 });

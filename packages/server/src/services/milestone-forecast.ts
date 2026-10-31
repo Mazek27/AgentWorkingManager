@@ -1,5 +1,7 @@
 import {
   type ActivityType,
+  FORECAST_INTRADAY_MAX_HOURS,
+  FORECAST_INTRADAY_STEP_MINUTES,
   FORECAST_MIN_DATA_DAYS,
   FORECAST_VELOCITY_DAYS,
   type MilestoneForecast,
@@ -133,6 +135,34 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
     points.push({ date, total, open, done });
   }
 
+  // Short milestones also get 30-minute buckets (additive `intraday`, the daily `points` stay as they are).
+  const stepMs = FORECAST_INTRADAY_STEP_MINUTES * 60_000;
+  const rangeStart = Math.floor(Math.min(startMs, now) / stepMs) * stepMs;
+  const lastBucket = Math.ceil(now / stepMs) * stepMs;
+  const dueEnd = milestone.dueDate ? Date.parse(`${milestone.dueDate}T00:00:00Z`) + DAY_MS : 0;
+  const rangeEnd = Math.max(lastBucket, dueEnd);
+  let intraday: MilestoneForecast['intraday'] = null;
+  if (rangeEnd - rangeStart <= FORECAST_INTRADAY_MAX_HOURS * 3_600_000) {
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const pts: NonNullable<MilestoneForecast['intraday']>['points'] = [];
+    for (let t = rangeStart; t <= lastBucket; t += stepMs) {
+      const { total, open, done } = countAt(Math.min(t, now));
+      pts.push({ at: iso(t), total, open, done });
+    }
+    intraday = {
+      stepMinutes: FORECAST_INTRADAY_STEP_MINUTES,
+      points: pts,
+      ideal:
+        milestone.dueDate && dueEnd > rangeStart
+          ? [
+              { at: pts[0]!.at, open: pts[0]!.open },
+              { at: iso(dueEnd), open: 0 },
+            ]
+          : null,
+      to: iso(rangeEnd),
+    };
+  }
+
   const nowCounts = countAt(now);
   const window = Math.max(1, Math.min(FORECAST_VELOCITY_DAYS, points.length - 1));
   const windowStart = now - window * DAY_MS;
@@ -184,6 +214,7 @@ export function computeMilestoneForecast({ milestone, tasks, rows, now }: Foreca
     dueDate: due,
     points,
     ideal,
+    intraday,
     velocityPerDay,
     open,
     etaDate,
