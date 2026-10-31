@@ -2790,6 +2790,20 @@ export const MilestoneForecastPointSchema = z.object({
 });
 export type MilestoneForecastPoint = z.infer<typeof MilestoneForecastPointSchema>;
 
+/** Bucket size (minutes) of the intraday burn-down. */
+export const FORECAST_INTRADAY_STEP_MINUTES = 30;
+/** The intraday burn-down is only returned while the drawn range (start to max(now, end of the due day)) is at most this many hours. */
+export const FORECAST_INTRADAY_MAX_HOURS = 48;
+
+/** One 30-minute bucket of the intraday burn-down: counts at `at` (the bucket end, capped at now). */
+export const MilestoneForecastIntradayPointSchema = z.object({
+  at: Timestamp,
+  total: z.number().int(),
+  open: z.number().int(),
+  done: z.number().int(),
+});
+export type MilestoneForecastIntradayPoint = z.infer<typeof MilestoneForecastIntradayPointSchema>;
+
 /** `GET /api/milestones/:id/forecast`. */
 export const MilestoneForecastSchema = z.object({
   milestoneId: Id,
@@ -2799,6 +2813,20 @@ export const MilestoneForecastSchema = z.object({
   points: z.array(MilestoneForecastPointSchema),
   /** Ideal burn: open count at the first point down to 0 on the due date; null without a due date. */
   ideal: z.array(z.object({ date: z.iso.date(), open: z.number().int() })).nullable(),
+  /**
+   * 30-minute burn-down for short milestones (range <= FORECAST_INTRADAY_MAX_HOURS); null / absent otherwise. `ideal`
+   * runs from the first bucket to the end of the due day (UTC).
+   */
+  intraday: z
+    .object({
+      stepMinutes: z.number().int(),
+      points: z.array(MilestoneForecastIntradayPointSchema),
+      ideal: z.array(z.object({ at: Timestamp, open: z.number().int() })).nullable(),
+      /** End of the drawn range (end of the due day, or the last bucket when later). */
+      to: Timestamp,
+    })
+    .nullable()
+    .optional(),
   /** Tasks closed per day over the velocity window. */
   velocityPerDay: z.number(),
   /** Open tasks now. */
