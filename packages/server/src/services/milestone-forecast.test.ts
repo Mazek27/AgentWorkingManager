@@ -309,4 +309,29 @@ describe('computeMilestoneForecast', () => {
     expect(f.points.at(-1)).toMatchObject({ open: 1, done: 1 });
     expect(f.open).toBe(1);
   });
+
+  it('adds 30-minute buckets for a short milestone and none for a long one', () => {
+    const now = Date.parse('2026-10-01T10:10:00.000Z');
+    const f = computeMilestoneForecast({
+      milestone: { id: 'm1', name: 'v1', dueDate: '2026-10-01', createdAt: '2026-10-01T09:05:00.000Z' },
+      tasks: [task('a', 'done', '2026-10-01T09:10:00.000Z')],
+      rows: [created('a', '2026-10-01T09:10:00.000Z'), moved('a', '2026-10-01T09:50:00.000Z', 'in_progress', 'done')],
+      now,
+    });
+    const i = f.intraday!;
+    expect(i.stepMinutes).toBe(30);
+    expect(i.points.map((p) => p.at)).toEqual([
+      '2026-10-01T09:00:00.000Z',
+      '2026-10-01T09:30:00.000Z',
+      '2026-10-01T10:00:00.000Z',
+      '2026-10-01T10:30:00.000Z',
+    ]);
+    expect(i.points.map((p) => p.open)).toEqual([0, 1, 0, 0]);
+    expect(i.ideal).toEqual([
+      { at: '2026-10-01T09:00:00.000Z', open: 0 },
+      { at: '2026-10-02T00:00:00.000Z', open: 0 },
+    ]);
+    expect(i.to).toBe('2026-10-02T00:00:00.000Z');
+    expect(computeMilestoneForecast(base(null)).intraday).toBeNull();
+  });
 });
