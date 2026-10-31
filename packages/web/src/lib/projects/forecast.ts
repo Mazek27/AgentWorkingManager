@@ -53,6 +53,56 @@ export interface BurnDownGeometry {
   /** first / last date of the x range */
   from: string;
   to: string;
+  /** x axis ticks of the intraday (30 min) chart, empty for the daily chart; `label` only on every n-th tick */
+  xTicks: Array<{ x: number; label: string | null }>;
+}
+
+const STEP_LABELS = [1, 2, 4, 6, 12, 24, 48];
+const hhmm = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+
+/** Intraday variant of the geometry: x = time from the first 30 min bucket to the end of the drawn range (UTC). */
+function intradayGeometry(f: MilestoneForecast, size: ChartSize): BurnDownGeometry {
+  const { width, height, pad } = size;
+  const id = f.intraday!;
+  const stepMs = id.stepMinutes * 60_000;
+  const start = Date.parse(id.points[0]!.at);
+  const end = Date.parse(id.to);
+  const span = Math.max(stepMs, end - start);
+  const yMax = Math.max(1, ...id.points.map((p) => p.open), ...(id.ideal ?? []).map((p) => p.open));
+  const innerW = width - pad.l - pad.r;
+  const innerH = height - pad.t - pad.b;
+  const x = (ms: number) => pad.l + ((ms - start) / span) * innerW;
+  const y = (value: number) => pad.t + innerH - (value / yMax) * innerH;
+  const fmt = (n: number) => Math.round(n * 10) / 10;
+  const line = (pts: Array<{ at: string; open: number }>) =>
+    pts.map((p) => `${fmt(x(Date.parse(p.at)))},${fmt(y(p.open))}`).join(' ');
+  const steps = Math.round(span / stepMs);
+  const every = STEP_LABELS.find((n) => (n * innerW) / steps >= 36) ?? 48;
+  const xTicks: BurnDownGeometry['xTicks'] = [];
+  for (let i = 0; i <= steps; i++) {
+    const ms = start + i * stepMs;
+    const midnight = hhmm(ms) === '00:00';
+    xTicks.push({
+      x: fmt(x(ms)),
+      label: i % every === 0 ? (midnight ? new Date(ms).toISOString().slice(5, 10) : hhmm(ms)) : null,
+    });
+  }
+  const dueEnd = f.dueDate ? Date.parse(`${f.dueDate}T00:00:00Z`) + 86_400_000 : null;
+  const etaEnd = f.etaDate ? Date.parse(`${f.etaDate}T00:00:00Z`) + 86_400_000 : null;
+  const last = id.points[id.points.length - 1]!;
+  const ticks = yMax <= 4 ? Array.from({ length: yMax + 1 }, (_, i) => i) : [0, Math.round(yMax / 2), yMax];
+  return {
+    open: line(id.points),
+    ideal: id.ideal ? line(id.ideal) : '',
+    dueX: dueEnd !== null && dueEnd >= start && dueEnd <= end ? fmt(x(dueEnd)) : null,
+    etaX: etaEnd !== null && etaEnd >= start && etaEnd <= end ? fmt(x(etaEnd)) : null,
+    last: { x: fmt(x(Date.parse(last.at))), y: fmt(y(last.open)) },
+    yMax,
+    yTicks: ticks.map((value) => ({ value, y: fmt(y(value)) })),
+    from: `${id.points[0]!.at.slice(0, 16).replace('T', ' ')} UTC`,
+    to: `${id.to.slice(0, 16).replace('T', ' ')} UTC`,
+    xTicks,
+  };
 }
 
 /**
@@ -60,6 +110,7 @@ export interface BurnDownGeometry {
  * the data (`yMax` = the largest open / ideal value, at least 1).
  */
 export function burnDownGeometry(f: MilestoneForecast, size: ChartSize = CHART_SIZE): BurnDownGeometry {
+  if (f.intraday && f.intraday.points.length > 0) return intradayGeometry(f, size);
   const { width, height, pad } = size;
   const first = f.points[0]!.date;
   const lastDate = f.points[f.points.length - 1]!.date;
@@ -87,5 +138,6 @@ export function burnDownGeometry(f: MilestoneForecast, size: ChartSize = CHART_S
     yTicks: ticks.map((value) => ({ value, y: fmt(y(value)) })),
     from: first,
     to: endDate,
+    xTicks: [],
   };
 }

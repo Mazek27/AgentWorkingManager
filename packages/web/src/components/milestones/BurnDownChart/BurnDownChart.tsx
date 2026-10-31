@@ -81,12 +81,39 @@ export function BurnDownChart({ forecast }: { forecast: MilestoneForecast }) {
           strokeLinejoin="round"
         />
         <circle cx={g.last.x} cy={g.last.y} r={3.5} className="text-accent" fill="currentColor" />
-        <text x={pad.l} y={height - 8} fontSize={10} fill="currentColor">
-          {g.from}
-        </text>
-        <text x={width - pad.r} y={height - 8} fontSize={10} textAnchor="end" fill="currentColor">
-          {g.to}
-        </text>
+        {g.xTicks.map((t) => (
+          <g key={t.x}>
+            <line
+              x1={t.x}
+              x2={t.x}
+              y1={bottom}
+              y2={bottom + (t.label ? 5 : 3)}
+              stroke="currentColor"
+              strokeOpacity={0.5}
+              data-tick="x"
+            />
+            {t.label && (
+              <text x={t.x} y={bottom + 15} fontSize={9} textAnchor="middle" fill="currentColor">
+                {t.label}
+              </text>
+            )}
+          </g>
+        ))}
+        {g.xTicks.length === 0 && (
+          <>
+            <text x={pad.l} y={height - 8} fontSize={10} fill="currentColor">
+              {g.from}
+            </text>
+            <text x={width - pad.r} y={height - 8} fontSize={10} textAnchor="end" fill="currentColor">
+              {g.to}
+            </text>
+          </>
+        )}
+        {g.xTicks.length > 0 && (
+          <text x={width - pad.r} y={height - 2} fontSize={8} textAnchor="end" fill="currentColor">
+            UTC, 30 min
+          </text>
+        )}
       </svg>
       <figcaption className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1.5 text-accent-text">
