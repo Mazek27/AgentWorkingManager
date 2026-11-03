@@ -1,5 +1,5 @@
 import type { CreateDecisionInput, Decision, DecisionVote, DecisionVoter, UpdateDecisionInput } from '@awm/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateDecisions } from '@/api/queries/invalidation';
@@ -65,4 +65,22 @@ export function useClearDecisionVote() {
       apiFetch<Decision>(`/api/decisions/${encodeURIComponent(id)}/vote`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => invalidateDecisions(qc, vars.projectId),
   });
+}
+
+const NO_DECISIONS: Decision[] = [];
+
+/**
+ * The proposed (pending) decisions of the given projects, oldest first. Shares the project logs' query keys, so it is
+ * live via `decision.changed` and costs nothing extra when a Notes tab was opened.
+ */
+export function usePendingDecisions(projectIds: readonly string[]) {
+  const results = useQueries({
+    queries: projectIds.map((projectId) => ({
+      queryKey: keys.decisionsFor(projectId),
+      queryFn: () => apiFetch<Decision[]>(decisionsUrl(projectId)),
+    })),
+  });
+  const data = results.flatMap((r) => (r.data ?? NO_DECISIONS).filter((d) => d.status === 'proposed'));
+  data.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+  return { data, isPending: results.some((r) => r.isPending), error: results.find((r) => r.error)?.error ?? null };
 }
