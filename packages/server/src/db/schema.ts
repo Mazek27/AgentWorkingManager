@@ -1491,6 +1491,26 @@ export const taskPathReservations = sqliteTable(
   ],
 );
 
+/** A thumbs up / down on a task's handoff (AWM-616): one row per (task, handoff `createdAt`, rater). */
+export const handoffFeedback = sqliteTable(
+  'handoff_feedback',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    projectId: text('project_id').notNull(),
+    handoffCreatedAt: text('handoff_created_at').notNull(),
+    kind: text('kind').notNull(),
+    reason: text('reason'),
+    comment: text('comment'),
+    userId: text('user_id'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_handoff_feedback_project').on(t.projectId, t.updatedAt)],
+);
+
 /** Cross-process event outbox (CONTRACT "Live updates across processes"): one row per bus emit, `payload` = JSON ServerEvent. */
 export const serverEvents = sqliteTable(
   'server_events',
