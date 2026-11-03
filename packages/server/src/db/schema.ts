@@ -36,6 +36,7 @@ import {
   type ProjectGates,
   QUESTION_KINDS,
   QUESTION_STATUSES,
+  REACTION_TARGET_KINDS,
   type ReviewReport,
   SPRINT_STATES,
   type SprintCompletedStats,
@@ -362,6 +363,8 @@ export const agents = sqliteTable(
     /** ISO time a human asked the agent to stop; null = no pending stop request (cleared on ack or re-register). */
     stopRequestedAt: text('stop_requested_at'),
     stopReason: text('stop_reason'),
+    /** The agent that started this one (CONTRACT "Agent parent"), same project; null = none. Migration 0085. */
+    parentAgentId: text('parent_agent_id'),
   },
   (t) => [uniqueIndex('agents_project_name_uq').on(t.projectId, t.name)],
 );
@@ -691,8 +694,31 @@ export const taskComments = sqliteTable(
     createdAt: text('created_at').notNull(),
     editedAt: text('edited_at'),
     deletedAt: text('deleted_at'),
+    /** The top-level comment this one replies to (one level; CONTRACT "Comments"); null = top-level. */
+    parentCommentId: text('parent_comment_id'),
   },
   (t) => [index('task_comments_task_idx').on(t.taskId, t.createdAt)],
+);
+
+/**
+ * Emoji reactions on comments and messages (CONTRACT "Reactions"): one row per (target, emoji, author). The author is
+ * an agent or a named user (both null = the anonymous local owner). Rows of a deleted comment or message are removed
+ * by triggers (migration `0086_comment_replies_reactions`).
+ */
+export const reactions = sqliteTable(
+  'reactions',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id').notNull(),
+    targetKind: text('target_kind', { enum: REACTION_TARGET_KINDS }).notNull(),
+    targetId: text('target_id').notNull(),
+    emoji: text('emoji').notNull(),
+    agentId: text('agent_id'),
+    userId: text('user_id'),
+    name: text('name'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('reactions_target_idx').on(t.targetKind, t.targetId)],
 );
 
 /**

@@ -20,6 +20,7 @@ import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
 import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import type { MessagesService } from './messages.js';
+import { type ReactionsService, type ReactionViewer, viewerOf } from './reactions.js';
 import { currentUser } from './request-user.js';
 import { authorOf, mustGetLiveTaskRef } from './task-queries.js';
 
@@ -38,12 +39,21 @@ export const commentExcerpt = (body: string, max = COMMENT_EXCERPT_MAX): string 
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
-/** The DM text a mentioned agent receives (CONTRACT "Comments"), at most COMMENT_DM_TEXT_MAX chars. */
-export const mentionMessageText = (author: string, taskId: string, title: string, body: string): string => {
+/**
+ * The DM text a mentioned agent receives (CONTRACT "Comments"), at most COMMENT_DM_TEXT_MAX chars. `threadId` = the
+ * thread root to reply to (the comment itself, or its parent for a reply).
+ */
+export const mentionMessageText = (
+  author: string,
+  taskId: string,
+  title: string,
+  body: string,
+  threadId: string,
+): string => {
   const text =
     `You were mentioned by ${author} in a comment on task #${taskId} "${title}": ` +
     `${commentExcerpt(body, COMMENT_DM_EXCERPT_MAX)}. ` +
-    `Reply with add_comment (taskId ${taskId}); list_comments shows the thread.`;
+    `Reply with add_comment (taskId ${taskId}, replyTo ${threadId}); list_comments shows the thread.`;
   return text.length > COMMENT_DM_TEXT_MAX ? `${text.slice(0, COMMENT_DM_TEXT_MAX - 1)}…` : text;
 };
 
@@ -66,6 +76,7 @@ export function createCommentsService(
     messages: MessagesService;
     /** Restricts mentionable users to those who can see the project (CONTRACT "Project access"). */
     access?: Pick<AccessService, 'userCanSee'>;
+    reactions: ReactionsService;
   },
 ) {
   const { db } = ctx;
@@ -93,12 +104,18 @@ export function createCommentsService(
     return map;
   };
 
-  const toComments = (rows: CommentRow[]): Comment[] => {
-    const byId = mentionsOf(rows.filter((r) => !r.deletedAt).map((r) => r.id));
-    return rows.map((r) => ({ ...r, mentions: r.deletedAt ? [] : (byId.get(r.id) ?? []) }));
+  const toComments = (rows: CommentRow[], viewer: ReactionViewer = viewerOf()): Comment[] => {
+    const live = rows.filter((r) => !r.deletedAt).map((r) => r.id);
+    const byId = mentionsOf(live);
+    const reactionsById = deps.reactions.summaries('comment', live, viewer);
+    return rows.map((r) => ({
+      ...r,
+      mentions: r.deletedAt ? [] : (byId.get(r.id) ?? []),
+      reactions: r.deletedAt ? [] : (reactionsById.get(r.id) ?? []),
+    }));
   };
 
-  const page = (where: SQL, limit: number): Comment[] =>
+  const page = (where: SQL, limit: number, viewer?: ReactionViewer): Comment[] =>
     toComments(
       db
         .select()
@@ -107,6 +124,7 @@ export function createCommentsService(
         .orderBy(...newestFirst)
         .limit(limit)
         .all(),
+      viewer,
     );
 
   const totalOf = (taskId: string): number =>
@@ -204,7 +222,7 @@ export function createCommentsService(
         ? row.agentId
         : null
       : null;
-    const text = mentionMessageText(author, task.id, task.title, row.body);
+    const text = mentionMessageText(author, task.id, task.title, row.body, row.parentCommentId ?? row.id);
     for (const m of fresh) {
       if (m.kind !== 'agent' || m.id === row.agentId) continue;
       deps.messages.post(
@@ -221,6 +239,21 @@ export function createCommentsService(
     return { ...ref, title };
   };
 
+  /**
+   * The parent of a reply: a live top-level comment of the same task. NotFoundError for an unknown id, ConflictError
+   * for a comment of another task, a reply (one level only) or a deleted comment.
+   */
+  const replyParentOf = (taskId: string, parentId: string): string => {
+    const parent = db.select().from(taskComments).where(eq(taskComments.id, parentId)).get();
+    if (!parent) throw new NotFoundError('Comment', parentId);
+    if (parent.taskId !== taskId) throw new ConflictError('replyTo must be a comment of the same task');
+    if (parent.parentCommentId) {
+      throw new ConflictError(`Comment ${parentId} is a reply; reply to its thread ${parent.parentCommentId} instead`);
+    }
+    if (parent.deletedAt) throw new ConflictError('Cannot reply to a deleted comment');
+    return parent.id;
+  };
+
   const touch = (actor: Actor) => {
     if (actor?.agentId) deps.agents.touch(actor.agentId);
   };
@@ -234,6 +267,7 @@ export function createCommentsService(
     add(taskId: string, input: AddCommentInput, actor?: Actor): { comment: Comment; unresolved: string[] } {
       const result = ctx.mutate(() => {
         const task = liveTaskOf(taskId);
+        const parentCommentId = input.parentCommentId ? replyParentOf(task.id, input.parentCommentId) : null;
         const row = db
           .insert(taskComments)
           .values({
@@ -244,6 +278,7 @@ export function createCommentsService(
             createdAt: now(),
             editedAt: null,
             deletedAt: null,
+            parentCommentId,
           })
           .returning()
           .get();
@@ -254,11 +289,16 @@ export function createCommentsService(
           taskId: task.id,
           agentId: row.agentId,
           type: 'comment.added',
-          payload: { commentId: row.id, excerpt: commentExcerpt(row.body), mentions },
+          payload: {
+            commentId: row.id,
+            excerpt: commentExcerpt(row.body),
+            mentions,
+            ...(parentCommentId ? { parentCommentId } : {}),
+          },
         });
         notifyMentions(task, row, mentions);
         ctx.emit({ type: 'comment.changed', projectId: task.projectId, taskId: task.id });
-        return { comment: { ...row, mentions }, unresolved: parsed.unresolved };
+        return { comment: { ...row, mentions, reactions: [] }, unresolved: parsed.unresolved };
       });
       touch(actor);
       return result;
@@ -294,7 +334,7 @@ export function createCommentsService(
      * Comments of a live task, newest first, deleted ones as placeholders (`body` '', no mentions); `beforeId`
      * (exclusive) pages back. `total` counts the not-deleted comments. Read-only.
      */
-    list(taskId: string, query: Partial<ListCommentsQuery> = {}): CommentsPage {
+    list(taskId: string, query: Partial<ListCommentsQuery> = {}, actor?: Actor): CommentsPage {
       mustGetLiveTaskRef(db, taskId);
       const comments = page(
         and(
@@ -302,6 +342,7 @@ export function createCommentsService(
           query.beforeId !== undefined ? olderThan(taskId, query.beforeId) : undefined,
         )!,
         query.limit ?? COMMENTS_PAGE_DEFAULT,
+        viewerOf(actor),
       );
       return { comments, total: totalOf(taskId) };
     },
@@ -328,7 +369,7 @@ export function createCommentsService(
         const task = liveTaskOf(current.taskId);
         if (!actorIsAuthor(current, actor)) throw new ConflictError('Only the author can edit a comment');
         if (current.deletedAt) throw new ConflictError('Comment is deleted');
-        if (current.body === input.body) return toComments([current])[0]!;
+        if (current.body === input.body) return toComments([current], viewerOf(actor))[0]!;
         const row = db
           .update(taskComments)
           .set({ body: input.body, editedAt: now() })
@@ -348,7 +389,7 @@ export function createCommentsService(
         });
         notifyMentions(task, row, addedMentions);
         ctx.emit({ type: 'comment.changed', projectId: task.projectId, taskId: task.id });
-        return toComments([row])[0]!;
+        return toComments([row], viewerOf(actor))[0]!;
       });
       touch(actor);
       return comment;
@@ -368,7 +409,7 @@ export function createCommentsService(
         const user = currentUser();
         const admin = !isAgentActor(actor) && (user === null || user.role === 'admin');
         if (!own && !admin) throw new ConflictError('Only the author or an admin can delete a comment');
-        if (current.deletedAt) return toComments([current])[0]!;
+        if (current.deletedAt) return toComments([current], viewerOf(actor))[0]!;
         const row = db
           .update(taskComments)
           .set({ body: '', deletedAt: now() })
@@ -383,7 +424,7 @@ export function createCommentsService(
           payload: { commentId: row.id, byAdmin: !own },
         });
         ctx.emit({ type: 'comment.changed', projectId: task.projectId, taskId: task.id });
-        return toComments([row])[0]!;
+        return toComments([row], viewerOf(actor))[0]!;
       });
       touch(actor);
       return comment;

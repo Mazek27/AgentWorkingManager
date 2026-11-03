@@ -121,6 +121,8 @@ export const keys = {
   workers: (projectId?: string, includeStopped = false) => ['workers', projectId ?? 'all', includeStopped] as const,
   /** Path reservations of a task (`GET /api/tasks/:id/paths`): child of task(id), so task.changed refreshes it. */
   taskPaths: (taskId: string) => ['task', taskId, 'paths'] as const,
+  /** Trace of a task (`GET /api/tasks/:id/trace`): child of task(id), so task.changed refreshes it. */
+  taskTrace: (taskId: string) => ['task', taskId, 'trace'] as const,
   /** Worker runs of a task (`GET /api/tasks/:id/worker-runs`); refreshed by `worker.changed` with the task. */
   taskWorkerRuns: (taskId: string) => ['task-worker-runs', taskId] as const,
   /** Handoff history of a task (`GET /api/tasks/:id/handoffs`); refreshed by task.changed (a handoff write emits it). */
@@ -208,6 +210,8 @@ export const keys = {
   digestNotice: (id: string) => ['project', id, 'digest-notice'] as const,
   /** One Markdown digest preview (`search` = its query string); not invalidated by live events, fetched while the dialog is open. */
   digestFor: (projectId: string, search: string) => ['digest', projectId, search] as const,
+  /** What changed in a project since `since` (`GET /api/projects/:id/changes`): child of project(id). */
+  changes: (id: string, since: string) => ['project', id, 'changes', since] as const,
   /** Prefix of every board review query of a project (`review.changed` invalidates it). */
   review: (projectId: string) => ['review', projectId] as const,
   /** The project's review settings + last result (`GET /api/projects/:id/review-settings`): child of review(projectId). */

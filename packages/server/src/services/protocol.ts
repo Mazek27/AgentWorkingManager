@@ -28,6 +28,7 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
     projectId: r.project.id,
     projectName: r.project.name,
     role: r.agent.role,
+    parentAgentId: r.agent.parentAgentId,
     // CONTRACT "Agent pause and stop"
     paused: r.agent.pausedAt !== null,
     pauseReason: r.agent.pauseReason,

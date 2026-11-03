@@ -25,6 +25,7 @@ const agent = (lastSeenMsAgo: number, staleAt: string | null = null): Agent => (
   pausedBy: null,
   stopRequestedAt: null,
   stopReason: null,
+  parentAgentId: null,
 });
 
 const task = (extra: Partial<ChipTask> = {}): ChipTask => ({

@@ -26,6 +26,7 @@ const agent = {
   pausedBy: null,
   stopRequestedAt: null,
   stopReason: null,
+  parentAgentId: null,
 } satisfies Agent;
 
 const question = (id: string, createdAt: string, extra: Partial<Question> = {}): Question => ({
@@ -243,8 +244,10 @@ describe('InboxPage', () => {
     });
     const qc = seeded([], [answered]);
     const empty = render(qc, '/inbox');
-    expect(empty).toContain('Nothing waiting for you');
+    expect(empty).toContain('Nothing waiting on you');
     expect(empty).not.toContain('>Send<');
+    expect(empty).toMatch(/role="status" aria-live="polite"[^>]*>\d+ need your input/);
+    expect(empty).toContain('Decisions · 0');
     const tab = render(qc, '/inbox?tab=answered');
     expect(tab).toContain('Question done?');
     expect(tab).toContain('aria-pressed="true"');
@@ -275,7 +278,7 @@ describe('InboxPage', () => {
     expect(tab).toContain('2/2 subtasks done');
     expect(tab).toContain('Waiting for your review');
     expect(tab).toContain('>Approve</button>');
-    expect(tab).not.toContain('Nothing waiting for you');
+    expect(tab).not.toContain('Nothing waiting on you');
   });
 
   it('a signed-in user gets Questions | Notifications tabs (with the unread count); anonymous gets none', () => {
