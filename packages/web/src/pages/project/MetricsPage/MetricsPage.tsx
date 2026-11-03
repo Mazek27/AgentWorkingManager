@@ -29,7 +29,7 @@ const RANGE_TITLES: Record<MetricsRange, string> = {
 
 /**
  * `/projects/:id/metrics` (CONTRACT "Metrics"): window + throughput-weeks controls in the tab bar (URL `?range=`,
- * `?weeks=`), five KPI tiles, the full-width Throughput card, then two 2-column grids (one column below `lg`):
+ * `?weeks=`, both remembered in this browser, scope `metrics`, a URL param wins), five KPI tiles, the full-width Throughput card, then two 2-column grids (one column below `lg`):
  * Time-in-status | Agents and Effort-per-step | Estimate-accuracy. The query refetches every 60 s and on `activity.added` /
  * `agent.changed`.
  */
@@ -37,8 +37,14 @@ export function MetricsPage() {
   const { project } = useProjectLayout();
   // With removed agents: actors still in the metrics history need a state after the cleanup removed them.
   const agents = useProjectAgents(project.id, true, { includeRemoved: true }).data ?? [];
-  const [range, setRange] = useSearchParamState('range', parseMetricsRange, { default: DEFAULT_METRICS_RANGE });
-  const [weeks, setWeeks] = useSearchParamState('weeks', parseMetricsWeeks, { default: DEFAULT_METRICS_WEEKS });
+  const [range, setRange] = useSearchParamState('range', parseMetricsRange, {
+    default: DEFAULT_METRICS_RANGE,
+    persist: 'metrics',
+  });
+  const [weeks, setWeeks] = useSearchParamState('weeks', parseMetricsWeeks, {
+    default: DEFAULT_METRICS_WEEKS,
+    persist: 'metrics',
+  });
   const metrics = useProjectMetrics(project.id, range, false, true, Number(weeks));
 
   const data = metrics.data;
