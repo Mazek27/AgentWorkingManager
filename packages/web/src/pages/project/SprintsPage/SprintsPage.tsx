@@ -38,14 +38,17 @@ const MODES: ReadonlyArray<{ id: SprintMode; label: string; tip: string }> = [
 ];
 
 /**
- * `/projects/:id/sprints` (CONTRACT "Sprints"): Overview | Planning in the tab bar (URL `?mode=planning`) and "New
+ * `/projects/:id/sprints` (CONTRACT "Sprints"): Overview | Planning in the tab bar (URL `?mode=planning`, remembered in this browser, scope `sprints`, a URL param wins) and "New
  * sprint". Overview: the active sprint with its tasks / hours bars (Complete opens the carry-over dialog), its open
  * (Planned) and done (Completed) tasks, the other sprints (planned: Start, Edit, Delete; completed: read-only, frozen
  * stats) and the velocity bars. Live via `sprint.changed` / `task.changed`.
  */
 export function SprintsPage() {
   const { project } = useProjectLayout();
-  const [mode, setMode] = useSearchParamState('mode', parseSprintMode, { default: DEFAULT_SPRINT_MODE });
+  const [mode, setMode] = useSearchParamState('mode', parseSprintMode, {
+    default: DEFAULT_SPRINT_MODE,
+    persist: 'sprints',
+  });
   const sprints = useSprints(project.id);
   const edit = useEditDialog<SprintWithStats>();
   const [completing, setCompleting] = useState<SprintWithStats | null>(null);

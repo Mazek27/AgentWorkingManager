@@ -1,6 +1,7 @@
 import type { Timeline } from '@awm/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
+import { resetViewPrefMemory, writeViewPref } from '@/lib/nav/viewPrefs';
 import { renderStatic } from '@/test/renderStatic';
 import { TimelinePage } from './TimelinePage';
 
@@ -63,5 +64,25 @@ describe('TimelinePage', () => {
     expect(html).toContain('No agent activity in this range');
     expect(html).not.toContain('Selected session');
     expect(html).toContain('Time travel');
+  });
+});
+
+describe('TimelinePage remembered range (scope timeline)', () => {
+  afterEach(resetViewPrefMemory);
+
+  it('uses the remembered range without ?range= and lets the URL win', () => {
+    writeViewPref('timeline', 'range', '7d');
+    const page = (route: string) =>
+      renderStatic(<TimelinePage />, {
+        path: '/projects/:projectId/timeline',
+        route,
+        data: [
+          [keys.timelineFor('p1', '7d'), withLane],
+          [keys.timelineFor('p1', '3d'), base],
+          [keys.taskIndex('p1', true), index],
+        ],
+      });
+    expect(page('/projects/p1/timeline')).toContain('AWM-12');
+    expect(page('/projects/p1/timeline?range=3d')).not.toContain('AWM-12');
   });
 });

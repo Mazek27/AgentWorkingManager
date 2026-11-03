@@ -37,7 +37,7 @@ interface PendingEdge {
 
 /**
  * `/projects/:id/graph` (tab after List): the `blockedBy` dependency graph of the project's live, non-archived tasks
- * (`GET /tasks?milestone=`), done ones hidden unless `?done=1`, task relations drawn dashed / dotted unless `?rel=0`, tasks without any dependency listed below it. A
+ * (`GET /tasks?milestone=`), done ones hidden unless `?done=1`, task relations drawn dashed / dotted unless `?rel=0` (done and rel are remembered in this browser, scope `graph`, a URL param wins; `milestone` is not), tasks without any dependency listed below it. A
  * dependency is dragged from a task's handle (graph node or unlinked row) onto another task, or picked with the
  * keyboard (Enter on the handle, then Enter on the dependent, see `keyConnectStep`); after the client checks
  * and a confirmation, the dependent's `blockedBy` is saved (`PATCH /api/tasks/:id`, built from the tasks as they are at
@@ -46,9 +46,9 @@ interface PendingEdge {
 export function GraphPage() {
   const { project } = useProjectLayout();
   const [milestone, setMilestone] = useSearchParamState('milestone', parseMilestone, { default: '' });
-  const [done, setDone] = useSearchParamState('done', parseDone, { default: '' });
+  const [done, setDone] = useSearchParamState('done', parseDone, { default: '', persist: 'graph' });
   const showDone = done === '1';
-  const [rel, setRel] = useSearchParamState('rel', parseRel, { default: '' });
+  const [rel, setRel] = useSearchParamState('rel', parseRel, { default: '', persist: 'graph' });
   const showRelations = rel !== '0';
   const tasks = useTasks(project.id, { view: 'graph' as const, ...(milestone ? { milestone } : {}) });
   const milestones = useMilestones(project.id);
