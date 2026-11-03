@@ -1,8 +1,8 @@
 import {
   CreateWebhookInput,
   DIGEST_LIMITS,
-  type ProjectDigest,
   ProjectChangesSchema,
+  type ProjectDigest,
   ProjectDigestSchema,
   type ServerEvent,
   SetReviewSettingsInput,
