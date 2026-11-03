@@ -1,14 +1,23 @@
 import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS } from '@awm/shared';
 import { useMemo } from 'react';
-import { useAgents, useOverviewSummary, useProjects, useQuestionsAcross, useUpdateTask } from '@/api/queries';
+import {
+  useAgentCosts,
+  useAgents,
+  useOverviewSummary,
+  useProjects,
+  useQuestionsAcross,
+  useUpdateTask,
+} from '@/api/queries';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { AgentsTable } from '@/components/agents/AgentsTable';
+import { AgentTree } from '@/components/agents/AgentTree';
 import { OrphanedBanner, type OrphanedTask } from '@/components/agents/OrphanedBanner';
 import { StateFilter } from '@/components/agents/StateFilter';
 import { EmptyState } from '@/components/common/EmptyState';
 import { AgentTeam } from '@/components/common/illustrations';
 import { PageHeader } from '@/components/common/PageHeader';
 import { RowsSkeleton } from '@/components/common/RowsSkeleton';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toggle } from '@/components/ui/Toggle';
 import { WorkersSection } from '@/components/workers/WorkersSection';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
@@ -27,12 +36,23 @@ const FILTER_LABEL: Record<AgentFilter, string> = {
   paused: 'paused ',
 };
 
+type AgentsView = 'list' | 'tree';
+
+const VIEW_OPTIONS = [
+  { id: 'list', label: 'List' },
+  { id: 'tree', label: 'Tree', tip: 'Who started whom, with cost and time per branch' },
+] as const satisfies ReadonlyArray<{ id: AgentsView; label: string; tip?: string }>;
+
+function parseView(raw: string | null): AgentsView {
+  return raw === 'tree' ? 'tree' : 'list';
+}
+
 function parseFilter(raw: string | null): AgentFilter {
   return AGENT_FILTERS.find((f) => f.id === raw)?.id ?? 'all';
 }
 
 /**
- * `/agents`: every agent registered through the MCP server, across projects. Filter by state (`?state=live`),
+ * `/agents`: every agent registered through the MCP server, across projects. Filter by state (`?state=live`), list / tree view (`?view=tree`),
  * an orphaned-tasks banner, the table (state / current task / session / last seen), then the Workers section and a one-sentence
  * footer with the live / idle / stale thresholds.
  */
@@ -41,8 +61,11 @@ export function AgentsPage() {
   const [removedParam, setRemovedParam] = useSearchParamState('removed', (raw) => (raw === '1' ? '1' : '0'), {
     default: '0',
   });
+  const [view, setView] = useSearchParamState('view', parseView, { default: 'list' });
   const showRemoved = removedParam === '1';
   const agents = useAgents({ includeRemoved: showRemoved });
+  const costs = useAgentCosts(view === 'tree');
+  const costByAgent = useMemo(() => new Map((costs.data ?? []).map((c) => [c.agentId, c.costUsd ?? 0])), [costs.data]);
   const projects = useProjects();
   const overview = useOverviewSummary();
   const open = useQuestionsAcross('open');
@@ -76,6 +99,7 @@ export function AgentsPage() {
             <Toggle pressed={showRemoved} onPressedChange={(on) => setRemovedParam(on ? '1' : '0')}>
               Show removed
             </Toggle>
+            <SegmentedControl options={VIEW_OPTIONS} value={view} onChange={setView} aria-label="View" />
             <StateFilter value={filter} counts={counts} onChange={setFilter} />
           </div>
         }
@@ -101,6 +125,8 @@ export function AgentsPage() {
           illustration={<AgentTeam className="h-auto w-full" />}
           description="Agents appear here as soon as a Claude Code session registers through the MCP server (register_agent)."
         />
+      ) : view === 'tree' ? (
+        <AgentTree rows={rows} costOf={(id) => costByAgent.get(id)} now={now} />
       ) : (
         <AgentsTable rows={rows} now={now} emptyText={`No ${FILTER_LABEL[filter]}agents right now.`} />
       )}

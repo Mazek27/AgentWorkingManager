@@ -304,7 +304,9 @@ function describe(a: Activity): string {
     case 'document.deleted':
       return `deleted document "${str(p.name)}"`;
     case 'comment.added':
-      return `commented: "${truncate(str(p.excerpt))}"`;
+      return `${p.parentCommentId ? 'replied' : 'commented'}: "${truncate(str(p.excerpt))}"`;
+    case 'reaction.toggled':
+      return `${p.added === false ? 'removed the reaction' : 'reacted'} ${str(p.emoji)} ${p.added === false ? 'from' : 'to'} a ${p.targetKind === 'message' ? 'message' : 'comment'}`;
     case 'comment.edited':
       return `edited a comment: "${truncate(str(p.excerpt))}"`;
     case 'comment.deleted':

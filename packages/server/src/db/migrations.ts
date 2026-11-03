@@ -1915,9 +1915,54 @@ CREATE INDEX IF NOT EXISTS idx_handoff_feedback_project ON handoff_feedback(proj
 `,
   },
   {
+    // The agent that started an agent (a subagent's parent, CONTRACT "Agent parent"): nullable, no backfill (the server
+    // derives it from `<parent>/sub-<8 chars>` names on the next registration). No FK, like task_path_reservations
+    // .agent_id: agents are never deleted. Additive (expand-safe): an old server ignores the column.
+    id: '0085_agent_parent',
+    sql: `
+ALTER TABLE agents ADD COLUMN parent_agent_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_agents_parent ON agents(parent_agent_id);
+`,
+  },
+  {
+    // One-level comment replies (task_comments.parent_comment_id, nullable) and emoji reactions on comments and
+    // messages (reactions). Unique per (target, emoji, author); the anonymous owner = both author ids null. Triggers
+    // drop the reactions of a deleted comment / message (task purge cascade, message retention). Additive
+    // (expand-safe): an old server ignores the column, the table and the triggers. The column is added in `run` only
+    // when missing, so a rerun is a no-op.
+    id: '0086_comment_replies_reactions',
+    sql: `
+CREATE TABLE IF NOT EXISTS reactions (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('comment', 'message')),
+  target_id TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  agent_id TEXT,
+  user_id TEXT,
+  name TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS reactions_author_uq
+  ON reactions(target_kind, target_id, emoji, COALESCE(agent_id, ''), COALESCE(user_id, ''));
+CREATE INDEX IF NOT EXISTS reactions_target_idx ON reactions(target_kind, target_id);
+CREATE TRIGGER IF NOT EXISTS reactions_comment_ad AFTER DELETE ON task_comments BEGIN
+  DELETE FROM reactions WHERE target_kind = 'comment' AND target_id = old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS reactions_message_ad AFTER DELETE ON messages BEGIN
+  DELETE FROM reactions WHERE target_kind = 'message' AND target_id = old.id;
+END;
+`,
+    run(sqlite) {
+      const cols = sqlite.prepare("SELECT name FROM pragma_table_info('task_comments')").pluck().all() as string[];
+      if (!cols.includes('parent_comment_id'))
+        sqlite.exec('ALTER TABLE task_comments ADD COLUMN parent_comment_id TEXT');
+    },
+  },
+  {
     // Tool-call trace opt-in (CONTRACT "Tool-call trace", AWM-611): per-project switch, off for every project.
     // Additive (expand-safe): an old server ignores the column and the DDL default covers its inserts.
-    id: '0085_project_tool_trace',
+    id: '0087_project_tool_trace',
     sql: `
 ALTER TABLE projects ADD COLUMN tool_trace INTEGER NOT NULL DEFAULT 0;
 `,
