@@ -1,11 +1,13 @@
 import type { AuthMe, Comment } from '@awm/shared';
 import { useState } from 'react';
-import { useDeleteComment, useEditComment, useMe } from '@/api/queries';
+import { useDeleteComment, useEditComment, useMe, useToggleCommentReaction } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { CommentComposer } from '@/components/task/CommentComposer';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ReactionBar } from '@/components/ui/ReactionBar';
 import { Tip } from '@/components/ui/Tooltip';
 import { useConfirm } from '@/hooks/useConfirm';
 import { absoluteTime } from '@/lib/format';
@@ -42,6 +44,10 @@ export interface CommentItemProps {
   readOnly?: boolean;
   /** Marks the comment a `#comment-<id>` link points at. */
   highlighted?: boolean;
+  /** Rendered as a reply (indented under its thread root; agent replies get a marker). */
+  reply?: boolean;
+  /** Shows a "Reply" action (top-level comments of a writable thread). */
+  onReply?: () => void;
 }
 
 /** One comment: author, time, "edited" note, the Markdown body with its mentions highlighted, Edit / Delete. */
@@ -52,17 +58,20 @@ export function CommentItem({
   now,
   readOnly = false,
   highlighted = false,
+  reply = false,
+  onReply,
 }: CommentItemProps) {
   const me = useMe();
   const edit = useEditComment(taskId);
   const del = useDeleteComment(taskId);
+  const react = useToggleCommentReaction(taskId);
   const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
   const id = commentAnchorId(comment.id);
 
   if (comment.deletedAt !== null) {
     return (
-      <li id={id} className="px-4 py-2.5 text-sm italic text-muted">
+      <li id={id} className={cn('px-4 py-2.5 text-sm italic text-muted', reply && 'pl-10')}>
         Comment deleted <RelativeTime iso={comment.deletedAt} now={now} className="not-italic" />
       </li>
     );
@@ -71,24 +80,39 @@ export function CommentItem({
   const { canEdit, canDelete } = readOnly ? { canEdit: false, canDelete: false } : commentPermissions(comment, me.data);
   const author = commentAuthorName(comment);
   const kind = comment.agentId ? 'agent' : 'user';
+  const agentReply = reply && comment.agentId !== null;
+  const canReact = !readOnly && !!me.data && me.data.user?.role !== 'viewer';
 
   return (
     <li
       id={id}
-      className={cn('flex flex-col gap-1.5 px-4 py-3', highlighted && 'bg-accent-bg')}
+      className={cn(
+        'flex flex-col gap-1.5 px-4 py-3',
+        reply && 'pl-10',
+        agentReply && 'border-l-[3px] border-purple-border',
+        highlighted && 'bg-accent-bg',
+      )}
+      data-reply={reply || undefined}
+      data-agent-reply={agentReply || undefined}
       {...(highlighted ? { 'aria-current': 'location' as const } : {})}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         <span className="rounded bg-chip px-1 font-mono text-[11px] uppercase">{kind}</span>
         <span className="text-[13px] font-semibold text-fg">{author}</span>
         <RelativeTime iso={comment.createdAt} now={now} />
+        {agentReply && <Badge tone="purple">agent reply</Badge>}
         {comment.editedAt && (
           <Tip content={`Edited ${absoluteTime(comment.editedAt)}`}>
             <span>(edited)</span>
           </Tip>
         )}
-        {!editing && (canEdit || canDelete) && (
+        {!editing && (canEdit || canDelete || onReply) && (
           <span className="ml-auto flex items-center gap-3">
+            {onReply && (
+              <Button variant="link" onClick={onReply}>
+                Reply
+              </Button>
+            )}
             {canEdit && (
               <Button variant="link" onClick={() => setEditing(true)}>
                 Edit
@@ -122,6 +146,13 @@ export function CommentItem({
           <MarkdownText source={comment.body} mentions={comment.mentions} />
         </div>
       )}
+      <ReactionBar
+        className="self-start"
+        label={`Reactions to ${author}'s comment`}
+        reactions={comment.reactions}
+        pending={react.isPending}
+        onToggle={canReact ? (emoji) => react.mutate({ id: comment.id, emoji }) : undefined}
+      />
       <ConfirmDialog
         {...confirm.dialogProps}
         title="Delete this comment?"

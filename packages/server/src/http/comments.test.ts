@@ -174,4 +174,48 @@ describe('comments REST', () => {
     }
     expect(services.comments.get(c.id).deletedAt).toBeNull();
   });
+
+  it('replies with parentCommentId and toggles reactions on comments and messages (viewers 403, outsiders 404)', async () => {
+    const { app, services } = makeStack();
+    const s = seed(services);
+    const karol = requester(app, s.karol.token);
+    const ola = requester(app, s.ola.token);
+    const root = (await (
+      await karol(`/api/tasks/${s.task.id}/comments`, { method: 'POST', body: { body: 'root' } })
+    ).json()) as Comment;
+    const reply = await ola(`/api/tasks/${s.task.id}/comments`, {
+      method: 'POST',
+      body: { body: 'reply', parentCommentId: root.id },
+    });
+    expect(reply.status).toBe(201);
+    expect(((await reply.json()) as Comment).parentCommentId).toBe(root.id);
+
+    const toggled = await ola(`/api/comments/${root.id}/reactions`, { method: 'POST', body: { emoji: '👀' } });
+    expect(toggled.status).toBe(200);
+    expect(await toggled.json()).toMatchObject({ added: true, reactions: [{ emoji: '👀', count: 1, mine: true }] });
+    const page = (await (await karol(`/api/tasks/${s.task.id}/comments`)).json()) as CommentsPage;
+    expect(page.comments.find((c) => c.id === root.id)?.reactions).toEqual([
+      { emoji: '👀', count: 1, mine: false, by: ['Ola'] },
+    ]);
+    expect((await karol(`/api/comments/${root.id}/reactions`, { method: 'POST', body: { emoji: '🎉' } })).status).toBe(
+      400,
+    );
+    const vera = requester(app, s.viewer.token);
+    expect((await vera(`/api/comments/${root.id}/reactions`, { method: 'POST', body: { emoji: '👍' } })).status).toBe(
+      403,
+    );
+    const zofia = requester(app, s.outsider.token);
+    expect((await zofia(`/api/comments/${root.id}/reactions`, { method: 'POST', body: { emoji: '👍' } })).status).toBe(
+      404,
+    );
+
+    const msg = services.messages.post({ projectId: s.p.id, text: 'hello' }, { agentId: s.agent.id });
+    const onMsg = await karol(`/api/messages/${msg.id}/reactions`, { method: 'POST', body: { emoji: '✅' } });
+    expect(await onMsg.json()).toMatchObject({ targetKind: 'message', added: true });
+    const msgs = (await (await karol(`/api/projects/${s.p.id}/messages`)).json()) as Array<{ reactions?: unknown[] }>;
+    expect(msgs[0]?.reactions).toEqual([{ emoji: '✅', count: 1, mine: true, by: ['Karol'] }]);
+    expect((await zofia(`/api/messages/${msg.id}/reactions`, { method: 'POST', body: { emoji: '✅' } })).status).toBe(
+      404,
+    );
+  });
 });

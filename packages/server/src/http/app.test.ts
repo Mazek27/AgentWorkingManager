@@ -1001,6 +1001,53 @@ describe('agent staleness over REST', () => {
     expect((await post({ name: '', project: 'x' })).status).toBe(400);
   });
 
+  it('POST /api/agents/register stores parentAgentId (given, or derived from a <parent>/sub- name) and lists it', async () => {
+    const post = (body: unknown) =>
+      app.request('/api/agents/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const reg = async (body: Record<string, unknown>) =>
+      (await (await post({ project: 'tree-proj', ...body })).json()) as Record<string, string | null>;
+    const root = await reg({ name: 'claude-code-abc123' });
+    expect(root.parentAgentId).toBeNull();
+    // Given explicitly (plain id or a credential): stored and returned.
+    const child = await reg({ name: 'worker-1', parentAgentId: `${root.agentId}.${root.agentSecret}` });
+    expect(child.parentAgentId).toBe(root.agentId);
+    // An older plugin sends no parentAgentId: derived from `<parent name>/sub-<8 chars>`.
+    const legacy = await reg({ name: 'claude-code-abc123/sub-0123abcd' });
+    expect(legacy.parentAgentId).toBe(root.agentId);
+    // No such parent name, or not the 8-char suffix: none.
+    expect((await reg({ name: 'claude-code-zzz/sub-0123abcd' })).parentAgentId).toBeNull();
+    expect((await reg({ name: 'claude-code-abc123/sub-607' })).parentAgentId).toBeNull();
+    // Re-registration keeps a stored parent and may set a missing one.
+    const late = await reg({ name: 'late' });
+    expect(late.parentAgentId).toBeNull();
+    expect((await reg({ name: 'late', parentAgentId: child.agentId })).parentAgentId).toBe(child.agentId);
+    expect((await reg({ name: 'late', parentAgentId: root.agentId })).parentAgentId).toBe(child.agentId);
+
+    // Unknown, other-project, self and cycle are rejected with 400.
+    const other = await (await post({ name: 'x', project: 'other-tree-proj' })).json();
+    expect((await post({ name: 'w2', project: 'tree-proj', parentAgentId: 'ghost' })).status).toBe(400);
+    expect((await post({ name: 'w2', project: 'tree-proj', parentAgentId: other.agentId })).status).toBe(400);
+    expect((await post({ name: 'claude-code-abc123', project: 'tree-proj', parentAgentId: root.agentId })).status).toBe(
+      400,
+    );
+    expect((await post({ name: 'claude-code-abc123', project: 'tree-proj', parentAgentId: late.agentId })).status).toBe(
+      400,
+    );
+
+    const list = (await (await app.request(`/api/projects/${root.projectId}/agents`)).json()) as {
+      name: string;
+      parentAgentId: string | null;
+    }[];
+    const byName = new Map(list.map((a) => [a.name, a.parentAgentId]));
+    expect(byName.get('claude-code-abc123')).toBeNull();
+    expect(byName.get('worker-1')).toBe(root.agentId);
+    expect(byName.get('claude-code-abc123/sub-0123abcd')).toBe(root.agentId);
+  });
+
   it('POST /api/agents/register resolves the project by repoUrl (any remote form) whatever the name', async () => {
     const proj = services.projects.create({
       name: 'canonical',

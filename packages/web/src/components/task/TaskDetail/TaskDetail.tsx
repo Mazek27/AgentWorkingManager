@@ -44,6 +44,7 @@ import { TaskFlags } from '@/components/task/TaskFlags';
 import { TaskGithubControls } from '@/components/task/TaskGithubControls';
 import { TaskHeading } from '@/components/task/TaskHeading';
 import { TaskQuestions } from '@/components/task/TaskQuestions';
+import { TraceWaterfall } from '@/components/task/TraceWaterfall';
 import { WatchButton } from '@/components/task/WatchButton';
 import { WorkerRunsCard } from '@/components/task/WorkerRunsCard';
 import { Button } from '@/components/ui/Button';
@@ -150,6 +151,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
 
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
+            <TraceWaterfall taskId={task.id} />
             <LinksSection task={task} project={project.data} />
             <CommitsPrsSection task={task} project={project.data} />
             <NotesSection task={task} readOnly={readOnly} />

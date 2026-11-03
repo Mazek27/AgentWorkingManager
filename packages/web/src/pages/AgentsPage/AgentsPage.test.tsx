@@ -24,6 +24,7 @@ const agent = (id: string, name: string, lastSeenMsAgo: number, staleAt: string 
   pausedBy: null,
   stopRequestedAt: null,
   stopReason: null,
+  parentAgentId: null,
 });
 
 const live = agent('a1', 'main', 5_000);
