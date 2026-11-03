@@ -1,5 +1,6 @@
 import type { Project } from '@awm/shared';
 import type { TaskDetail } from '@/api/queries/taskDetail';
+import { HandoffActions } from '@/components/task/HandoffActions';
 import { HandoffCard } from '@/components/task/HandoffCard';
 import { TaskSection } from '@/components/task/TaskSection';
 import { countLabel } from '@/lib/format';
@@ -31,7 +32,7 @@ export function HandoffDodSection({ task, project }: { task: TaskDetail; project
           {task.summary ? (
             <div className="flex flex-col gap-2">
               {!done && task.status !== 'in_review' && <h3 className="text-sm font-semibold">Previous handoff</h3>}
-              <HandoffCard summary={task.summary} project={project} />
+              <HandoffCard summary={task.summary} project={project} footer={<HandoffActions task={task} />} />
             </div>
           ) : (
             <p className="text-sm text-muted">No handoff written.</p>

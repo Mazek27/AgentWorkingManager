@@ -12,6 +12,7 @@ export * from './digest';
 export * from './documents';
 export * from './fields';
 export * from './github';
+export * from './handoffFeedback';
 export * from './health';
 export * from './importExport';
 export * from './invites';
