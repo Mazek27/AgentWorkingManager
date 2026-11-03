@@ -5971,6 +5971,19 @@ export const AgentEffortSchema = z.object({
 export type AgentEffort = z.infer<typeof AgentEffortSchema>;
 
 /**
+ * Measured effort of one agent over all time (`GET /api/agents/effort`, CONTRACT "Agent effort"): the live subtasks'
+ * `effort` entries credited to it. `costUsd` = priced entries only, null when none is priced.
+ */
+export const AgentCostSchema = z.object({
+  agentId: Id,
+  projectId: Id,
+  entries: Count,
+  seconds: Count,
+  costUsd: z.number().nonnegative().nullable(),
+});
+export type AgentCost = z.infer<typeof AgentCostSchema>;
+
+/**
  * Effort per model (`Effort.model`; null = unknown): count and time like AgentEffort, plus token SUMS so the cost of
  * models can be compared. Token sums cover only the entries with token counts (`withTokens`).
  */
