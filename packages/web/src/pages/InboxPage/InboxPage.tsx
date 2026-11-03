@@ -11,6 +11,7 @@ import {
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
 import { GhostedChat } from '@/components/common/illustrations';
+import { AgentTaskList } from '@/components/inbox/AgentTaskList';
 import { QuestionDetail } from '@/components/inbox/QuestionDetail';
 import { type InboxTab, QuestionList } from '@/components/inbox/QuestionList';
 import { ReviewDetail } from '@/components/inbox/ReviewDetail';
@@ -22,6 +23,7 @@ import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
 import { agentState } from '@/lib/agents/agents';
 import { isForUser } from '@/lib/agents/users';
+import { agentInboxAttention, buildAgentTasks, parseAgentTaskFilter } from '@/lib/inbox/agentTasks';
 import { selectNext, sortQuestions } from '@/lib/inbox/inbox';
 import { inboxCount } from '@/lib/nav/nav';
 
@@ -40,9 +42,9 @@ export function InboxPage() {
   const meId = me.data?.user?.id ?? null;
   const signedIn = meId !== null;
   const forMe = params.get('for') === 'me' && signedIn;
-  const [view, setView] = useSearchParamState<'questions' | 'notifications'>(
+  const [view, setView] = useSearchParamState<'questions' | 'notifications' | 'agents'>(
     'tab',
-    (raw) => (raw === 'notifications' ? 'notifications' : 'questions'),
+    (raw) => (raw === 'notifications' || raw === 'agents' ? raw : 'questions'),
     {
       default: 'questions',
     },
@@ -54,6 +56,11 @@ export function InboxPage() {
   const overview = useOverviewSummary();
   const agents = useAgents();
   const now = useTick();
+  const agentItems = useMemo(
+    () => buildAgentTasks(overview.data?.tasks ?? [], overview.data?.agents ?? [], now),
+    [overview.data, now],
+  );
+  const agentAttention = agentInboxAttention(agentItems);
 
   const list = useMemo(() => {
     const sorted = tab === 'answered' ? sortQuestions(questions.data, 'answeredAt') : questions.data;
@@ -231,12 +238,21 @@ export function InboxPage() {
     <div className="-mx-4 -my-5 flex flex-col md:-mx-7 md:-my-6 md:min-h-screen">
       <Tabs
         value={view}
-        onValueChange={(v) => setView(v === 'notifications' ? 'notifications' : 'questions')}
+        onValueChange={(v) => setView(v === 'notifications' || v === 'agents' ? v : 'questions')}
         className="px-5 pt-5 md:px-8"
       >
         <TabsList variant="underline" aria-label="Inbox" className="mb-0 border-b border-line">
           <TabsTrigger variant="underline" value="questions">
             Questions
+          </TabsTrigger>
+          <TabsTrigger variant="underline" value="agents" className="inline-flex items-center gap-2">
+            Agents
+            {agentAttention > 0 && (
+              <>
+                {' '}
+                <Counter count={agentAttention} tone="purple" />
+              </>
+            )}
           </TabsTrigger>
           <TabsTrigger variant="underline" value="notifications" className="inline-flex items-center gap-2">
             Notifications
@@ -249,7 +265,15 @@ export function InboxPage() {
           </TabsTrigger>
         </TabsList>
       </Tabs>
-      {view === 'notifications' ? (
+      {view === 'agents' ? (
+        <AgentTaskList
+          items={agentItems}
+          filter={parseAgentTaskFilter(params.get('show'))}
+          onFilter={(f) => setParams(withParams({ show: f === 'all' ? null : f }), { replace: true })}
+          now={now}
+          isPending={overview.isPending}
+        />
+      ) : view === 'notifications' ? (
         <div className="pt-5">
           <NotificationFeed
             kind={params.get('kind') === 'mentioned' ? 'mentioned' : undefined}
