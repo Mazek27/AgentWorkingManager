@@ -2,8 +2,8 @@ import type { MilestoneWithCounts } from '@awm/shared';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { useMilestoneTasks } from '@/api/queries';
-import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
+import { RowsSkeleton } from '@/components/common/RowsSkeleton';
 import { MilestoneBurnDown } from '@/components/milestones/MilestoneBurnDown';
 import { MilestoneTaskRow } from '@/components/milestones/MilestoneTaskRow';
 import { Button } from '@/components/ui/Button';
@@ -43,7 +43,7 @@ export function MilestoneTaskList({
       </div>
       {tasks.isPending && (
         <div className="px-3.5 py-2">
-          <Loading />
+          <RowsSkeleton rows={3} className="py-0" />
         </div>
       )}
       <MutationError error={tasks.error} />

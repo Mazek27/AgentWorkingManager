@@ -1,8 +1,8 @@
 import { useParams } from 'react-router';
 import { useTask } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
-import { Loading } from '@/components/common/Loading';
 import { TaskDetail } from '@/components/task/TaskDetail';
+import { TaskSkeleton } from '@/components/task/TaskSkeleton';
 
 export function TaskPage() {
   const { taskId = '' } = useParams();
@@ -10,7 +10,7 @@ export function TaskPage() {
 
   return (
     <div>
-      {task.isPending && <Loading />}
+      {task.isPending && <TaskSkeleton />}
       {task.error && (
         <EmptyState
           title={task.error.message.toLowerCase().includes('not found') ? 'Task not found' : 'Could not load task'}
