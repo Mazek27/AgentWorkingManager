@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { NumberTicker } from '@/components/ui/NumberTicker';
 
 export type StatTileTone = 'neutral' | 'purple' | 'amber' | 'accent' | 'green';
 
@@ -18,12 +19,16 @@ const TONES: Record<StatTileTone, { box: string; value: string }> = {
  */
 export function StatTile({
   value,
+  format,
   label,
   tone = 'neutral',
   to,
   className = '',
 }: {
+  /** A number rolls through `NumberTicker`; anything else renders as is. */
   value: ReactNode;
+  /** `Intl.NumberFormat` options for a numeric `value`. */
+  format?: Intl.NumberFormatOptions;
   label: ReactNode;
   tone?: StatTileTone;
   to?: string;
@@ -33,7 +38,9 @@ export function StatTile({
   const cls = `block rounded-card border px-4 py-3.5 ${t.box} ${to ? 'transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent' : ''} ${className}`;
   const body = (
     <>
-      <div className={`text-[28px] font-bold leading-[1.1] tabular-nums ${t.value}`}>{value}</div>
+      <div className={`text-[28px] font-bold leading-[1.1] tabular-nums ${t.value}`}>
+        {typeof value === 'number' ? <NumberTicker value={value} format={format} /> : value}
+      </div>
       <div className="mt-1 text-sm font-semibold text-muted">{label}</div>
     </>
   );
