@@ -26,13 +26,13 @@ import type { EmbedConfig } from './embeddings-client.js';
 import { createFieldsService } from './fields.js';
 import { createGatesService } from './gates.js';
 import { createGithubService } from './github.js';
+import { createHandoffFeedbackService } from './handoff-feedback.js';
 import { createInvitesService } from './invites.js';
 import { createLabelsService } from './labels.js';
 import { createLeasesService, type LeasesConfig } from './leases.js';
 import { createMailService, type MailServiceConfig } from './mail.js';
 import { mailChannelAdapter } from './mail-channel.js';
 import { createMessagesService } from './messages.js';
-import { createHandoffFeedbackService } from './handoff-feedback.js';
 import { createMetricsService } from './metrics.js';
 import { createMilestonesService } from './milestones.js';
 import { createNoteEntriesService } from './note-entries.js';
@@ -100,6 +100,7 @@ export type { DueNotificationsConfig, DueNotificationsService } from './due-noti
 export type { EmbeddingsService, EmbeddingsServiceDeps, EmbeddingsStatus } from './embeddings.js';
 export type { FieldsService } from './fields.js';
 export type { GithubService } from './github.js';
+export type { HandoffFeedbackService } from './handoff-feedback.js';
 export type { InviteDelivery, InvitesService, IssuedInvite } from './invites.js';
 export type { LabelsService } from './labels.js';
 export type { AcquireOptions, LeaseSweepResult, LeasesConfig, LeasesService } from './leases.js';
@@ -120,7 +121,6 @@ export type {
   Recipient,
 } from './notifications.js';
 export type { OverviewService } from './overview.js';
-export type { HandoffFeedbackService } from './handoff-feedback.js';
 export type { PathReservationsService } from './path-reservations.js';
 export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
 export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
