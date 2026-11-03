@@ -7,8 +7,8 @@ import { OrphanedBanner, type OrphanedTask } from '@/components/agents/OrphanedB
 import { StateFilter } from '@/components/agents/StateFilter';
 import { EmptyState } from '@/components/common/EmptyState';
 import { AgentTeam } from '@/components/common/illustrations';
-import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
+import { RowsSkeleton } from '@/components/common/RowsSkeleton';
 import { Toggle } from '@/components/ui/Toggle';
 import { WorkersSection } from '@/components/workers/WorkersSection';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
@@ -92,7 +92,7 @@ export function AgentsPage() {
       )}
 
       {agents.isPending ? (
-        <Loading />
+        <RowsSkeleton rows={5} />
       ) : agents.error ? (
         <EmptyState title="Could not load the agents" description={agents.error.message} />
       ) : all.length === 0 ? (

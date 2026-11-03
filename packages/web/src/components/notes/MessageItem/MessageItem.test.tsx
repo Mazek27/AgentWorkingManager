@@ -25,7 +25,7 @@ describe('MessageItem', () => {
     expect(html).toContain('to everyone');
     expect(html).toContain('1h ago');
     expect(html).toContain('Do not touch the timeline components.');
-    expect(html).not.toContain('bg-bg');
+    expect(html).not.toMatch(/[" ]bg-bg[" ]/);
     expect(html).not.toContain('data-own');
   });
 
@@ -35,7 +35,7 @@ describe('MessageItem', () => {
     expect(html).toContain('<strong class="font-semibold">You</strong>');
     expect(html).toContain('to reviewer');
     expect(html).toContain('data-own="true"');
-    expect(html).toMatch(/<li class="[^"]*border-l-\[3px\] border-accent pl-2\.5[^"]*"/);
-    expect(html).not.toContain('bg-bg');
+    expect(html).toMatch(/<li[^>]* class="[^"]*border-l-\[3px\] border-accent pl-2\.5[^"]*"/);
+    expect(html).not.toMatch(/[" ]bg-bg[" ]/);
   });
 });

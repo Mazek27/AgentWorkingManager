@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { useProject, useTask } from '@/api/queries';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
+import { HandoffActions } from '@/components/task/HandoffActions';
 import { HandoffCard } from '@/components/task/HandoffCard';
 import { ReviewPanel } from '@/components/task/ReviewPanel';
 import { taskPath } from '@/lib/nav/hrefs';
@@ -46,7 +47,7 @@ export function ReviewDetail({
             {t.summary ? (
               <div className="flex flex-col gap-2">
                 <h3 className="text-sm font-semibold">Handoff</h3>
-                <HandoffCard summary={t.summary} />
+                <HandoffCard summary={t.summary} footer={<HandoffActions task={t} />} />
               </div>
             ) : (
               <p className="text-sm text-muted">No handoff written.</p>
