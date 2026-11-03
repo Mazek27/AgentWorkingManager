@@ -1238,6 +1238,11 @@ export const AgentSchema = z.object({
   stopRequestedAt: Timestamp.nullable(),
   /** The reason given with the stop request; null = none. */
   stopReason: z.string().nullable(),
+  /**
+   * The agent that started this one (a subagent's session agent or parent subagent, CONTRACT "Agent parent"), same project;
+   * null = a top-level agent or unknown. Set on registration only while it is null.
+   */
+  parentAgentId: Id.nullable(),
 });
 export type Agent = z.infer<typeof AgentSchema>;
 
@@ -4076,6 +4081,11 @@ export const RegisterAgentInput = z.object({
    * canonicalises it with `canonicalRepoUrl` and ignores it when unparseable (registration never fails because of it).
    */
   repoUrl: z.string().trim().max(500).optional(),
+  /**
+   * The agent that started this one (an agent of the same project; never itself or one of its descendants). Stored
+   * only while the agent has none; absent = derived from a `<parent name>/sub-<8 chars>` name (CONTRACT "Agent parent").
+   */
+  parentAgentId: z.string().min(1).max(200).optional(),
 });
 export type RegisterAgentInput = z.infer<typeof RegisterAgentInput>;
 
@@ -4139,6 +4149,8 @@ export const RegisterAgentResultSchema = z.object({
   projectName: z.string(),
   /** The agent's stored role after this call (CONTRACT "Agent roles"); null = none. */
   role: AgentRoleSchema.nullable(),
+  /** The agent that started this one (CONTRACT "Agent parent"); null = none. */
+  parentAgentId: Id.nullable().default(null),
   /**
    * A human paused this agent (CONTRACT "Agent pause and stop"): start no work and claim nothing until resumed; tell
    * the user. `pauseReason` = the human's reason (null = none).

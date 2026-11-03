@@ -26,6 +26,7 @@ const agent = {
   pausedBy: null,
   stopRequestedAt: null,
   stopReason: null,
+  parentAgentId: null,
 } satisfies Agent;
 
 const question = (id: string, createdAt: string, extra: Partial<Question> = {}): Question => ({

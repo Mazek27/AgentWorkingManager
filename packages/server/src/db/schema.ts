@@ -362,6 +362,8 @@ export const agents = sqliteTable(
     /** ISO time a human asked the agent to stop; null = no pending stop request (cleared on ack or re-register). */
     stopRequestedAt: text('stop_requested_at'),
     stopReason: text('stop_reason'),
+    /** The agent that started this one (CONTRACT "Agent parent"), same project; null = none. Migration 0084. */
+    parentAgentId: text('parent_agent_id'),
   },
   (t) => [uniqueIndex('agents_project_name_uq').on(t.projectId, t.name)],
 );
