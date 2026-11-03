@@ -127,6 +127,18 @@ describe('AgentsPage', () => {
     expect(html).toContain('2d ago');
   });
 
+  it('switches between the list and the tree through ?view=tree (default list)', () => {
+    const list = render('/agents');
+    expect(list).toContain('aria-label="View"');
+    expect(list).toMatch(/aria-selected="true"[^>]*>List</);
+    expect(list).not.toContain('aria-label="Agent tree"');
+    const tree = render('/agents?view=tree');
+    expect(tree).toMatch(/aria-selected="true"[^>]*>Tree</);
+    expect(tree).toContain('aria-label="Agent tree"');
+    expect(tree).not.toContain('class="absolute inset-0"');
+    for (const name of ['main', 'worktree-ui', 'docs-writer', 'ci-fixer']) expect(tree).toContain(name);
+  });
+
   it('shows each agent role as an editable select (badge for a role, "no role" otherwise)', () => {
     const qc = seeded();
     qc.setQueryData(keys.agents(), [{ ...live, role: 'reviewer' }, idle]);
