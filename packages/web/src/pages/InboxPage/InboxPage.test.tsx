@@ -287,7 +287,7 @@ describe('InboxPage', () => {
     qc.setQueryData(keys.notificationUnreadCount(), { unreadCount: 3 });
     const html = render(qc, '/inbox');
     expect(html).toMatch(/<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>Questions<\/button>/);
-    expect(html).toMatch(/>Notifications <span[^>]*>3<\/span><\/button>/);
+    expect(html).toMatch(/>Notifications <span[^>]*>.*?class="sr-only"[^>]*>3<\/span>/);
     expect(html).toContain('Question q?');
   });
 
