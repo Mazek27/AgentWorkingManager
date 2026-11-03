@@ -9,6 +9,8 @@ import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
 import { Badge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { WorkingPill } from '@/components/ui/WorkingPill';
+import { agentPhase, showsWorkingPill } from '@/lib/agents/agentPhase';
 import { type AgentRowState, agentRowStateTitle, sessionDuration } from '@/lib/agents/agents';
 import { timeAgo } from '@/lib/format';
 import { inboxQuestionHref, taskPath } from '@/lib/nav/hrefs';
@@ -132,6 +134,9 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
                 <NeedsInputBadge count={task.openQuestions} />
               </span>
             </span>
+            {showsWorkingPill(agent, task, now) && (
+              <WorkingPill size="sm" className="self-start" label={agentPhase(agent, task, now).label} />
+            )}
             {asked ??
               (task.status === 'in_progress' && task.subtaskCounts.total > 0 ? (
                 <ProgressBar counts={task.subtaskCounts} className="w-[160px]" />

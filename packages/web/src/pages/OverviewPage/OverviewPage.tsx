@@ -2,8 +2,8 @@ import { OVERVIEW_GROUPS } from '@awm/shared';
 import { useMemo } from 'react';
 import { useOverview, useProjects, useQuestionsAcross } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
-import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
+import { RowsSkeleton } from '@/components/common/RowsSkeleton';
 import { AgentsAside } from '@/components/overview/AgentsAside';
 import { MilestonesAtRisk } from '@/components/overview/MilestonesAtRisk';
 import { OverviewTaskList } from '@/components/overview/OverviewTaskList';
@@ -31,7 +31,7 @@ export function OverviewPage() {
   const questions = useMemo(() => latestQuestionByTask(open.data), [open.data]);
   const byAgent = useMemo(() => questionsByAgent(open.data), [open.data]);
 
-  if (isPending) return <Loading />;
+  if (isPending) return <RowsSkeleton rows={6} />;
   if (error) return <EmptyState title="Could not load the overview" description={error.message} />;
 
   const counts = overviewTileCounts(data, now);

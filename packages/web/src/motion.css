@@ -1,0 +1,108 @@
+/*
+ * Motion: shimmer (ui/Skeleton, ui/ShimmerText) and the WorkingPill (ui/WorkingPill).
+ * One registered custom property is animated on :root, so every skeleton and shimmer text reads the same value and
+ * all sweeps stay in sync wherever they mount. Reduced motion freezes everything.
+ */
+@property --awm-shimmer-x {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 150%;
+}
+:root {
+  --awm-shimmer-hi: rgb(255 255 255 / 0.7);
+  animation: awm-shimmer 1.8s linear infinite;
+}
+:root.dark {
+  --awm-shimmer-hi: rgb(255 255 255 / 0.07);
+}
+@keyframes awm-shimmer {
+  from {
+    --awm-shimmer-x: 150%;
+  }
+  to {
+    --awm-shimmer-x: -50%;
+  }
+}
+.awm-shimmer {
+  background-image: linear-gradient(100deg, transparent 35%, var(--awm-shimmer-hi) 50%, transparent 65%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  background-position: var(--awm-shimmer-x) 0;
+}
+.awm-shimmer-text {
+  background-image: linear-gradient(100deg, var(--awm-fg-muted) 35%, var(--awm-fg) 50%, var(--awm-fg-muted) 65%);
+  background-size: 200% 100%;
+  background-position: var(--awm-shimmer-x) 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+@keyframes awm-ray {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes awm-roll-in {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes awm-roll-out {
+  from {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-70%);
+    filter: blur(3px);
+  }
+}
+@keyframes awm-draw {
+  from {
+    stroke-dashoffset: 16;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.awm-ray {
+  animation: awm-ray 1s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.125s);
+}
+.awm-roll-in {
+  animation: awm-roll-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.awm-roll-out {
+  animation: awm-roll-out 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.awm-check {
+  stroke-dasharray: 16;
+  animation: awm-draw 0.4s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    animation: none;
+  }
+  .awm-ray,
+  .awm-roll-in,
+  .awm-roll-out,
+  .awm-check {
+    animation: none;
+  }
+  .awm-ray {
+    opacity: 0.6;
+  }
+}
