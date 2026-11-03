@@ -1,4 +1,5 @@
 import type { TaskBudget } from '@awm/shared';
+import { NumberTicker } from '@/components/ui/NumberTicker';
 import { formatUsd } from '@/lib/tasks/effort';
 import { cn } from '@/lib/utils';
 
@@ -9,6 +10,8 @@ export function budgetTone(pct: number): 'ok' | 'warn' | 'over' {
 
 const FILL = { ok: 'bg-accent', warn: 'bg-amber', over: 'bg-red' } as const;
 const TEXT = { ok: 'text-muted', warn: 'text-amber-text', over: 'text-red-text' } as const;
+
+const USD_FORMAT: Intl.NumberFormatOptions = { style: 'currency', currency: 'USD' };
 
 /** Compact budget progress for the task page: a thin bar (capped at 100% wide) and `$4.10 of $5.00 (82%)`. */
 export function BudgetBar({ budget, className }: { budget: TaskBudget; className?: string }) {
@@ -29,7 +32,7 @@ export function BudgetBar({ budget, className }: { budget: TaskBudget; className
         <div className={cn('h-full rounded-full', FILL[tone])} style={{ width: `${width}%` }} />
       </div>
       <span className={cn('font-mono text-[11px] tabular-nums', TEXT[tone])}>
-        {formatUsd(budget.spent)} of {formatUsd(budget.limit)} ({budget.pct}%)
+        <NumberTicker value={budget.spent} format={USD_FORMAT} /> of {formatUsd(budget.limit)} ({budget.pct}%)
       </span>
     </div>
   );

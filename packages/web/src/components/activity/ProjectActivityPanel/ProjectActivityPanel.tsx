@@ -2,8 +2,8 @@ import { useProjectActivity } from '@/api/queries';
 import { ActivityTimeline } from '@/components/activity/ActivityTimeline';
 import { EarlierActivity } from '@/components/activity/EarlierActivity';
 import { CardHeader } from '@/components/common/CardHeader';
-import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
+import { RowsSkeleton } from '@/components/common/RowsSkeleton';
 import { Card } from '@/components/ui/Card';
 import { flattenActivity } from '@/lib/activity/activityFeed';
 import { cn } from '@/lib/utils';
@@ -32,7 +32,7 @@ export function ProjectActivityPanel({
         <div className="flex flex-col">
           {activity.isPending && (
             <div className="p-4">
-              <Loading />
+              <RowsSkeleton rows={4} />
             </div>
           )}
           <MutationError error={activity.error} />

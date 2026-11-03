@@ -11,8 +11,10 @@ import { TaskKey } from '@/components/tasks/TaskKey';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
 import { cardVariants } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { WorkingPill } from '@/components/ui/WorkingPill';
 import { useNarrow } from '@/hooks/useNarrow';
 import { useTick } from '@/hooks/useTick';
+import { agentPhase, showsWorkingPill } from '@/lib/agents/agentPhase';
 import { taskHref } from '@/lib/nav/hrefs';
 import { cn } from '@/lib/utils';
 import { TaskCardFooter } from './TaskCardFooter';
@@ -56,6 +58,9 @@ export function TaskCard({
   const isNarrow = narrow ?? viewportNarrow;
   const v = variant;
   const { subtaskCounts: c } = task;
+  const pill = showsWorkingPill(task.assignedAgent, task, now) ? (
+    <WorkingPill size="sm" className="self-start" label={agentPhase(task.assignedAgent, task, now).label} />
+  ) : null;
   const chips = <TaskChips task={task} taskIndex={taskIndex} idleHint={idleHint} narrow={isNarrow} />;
 
   if (v === 'row') return <TaskListRow task={task} taskIndex={taskIndex} />;
@@ -97,6 +102,7 @@ export function TaskCard({
           </div>
           <h3 className="text-sm leading-[18px] font-semibold break-words">{task.title}</h3>
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
+          {pill}
           {c.total > 0 && <ProgressBar counts={c} compact />}
           {task.childCounts && <EpicProgress counts={task.childCounts} />}
           {!isNarrow && <TaskCardFooter task={task} now={now} board />}
@@ -135,6 +141,7 @@ export function TaskCard({
             </div>
           </div>
         )}
+        {pill && <div className="mt-2 flex">{pill}</div>}
         {c.total > 0 && (
           <div className="mt-2">
             <ProgressBar counts={c} />

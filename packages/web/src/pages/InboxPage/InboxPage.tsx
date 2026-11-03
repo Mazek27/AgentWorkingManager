@@ -1,17 +1,23 @@
-import { useMemo } from 'react';
+import type { Decision } from '@awm/shared';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   type QuestionWithProject,
   useAgents,
   useMe,
   useOverviewSummary,
+  usePendingDecisions,
   useProjects,
   useQuestionsAcross,
 } from '@/api/queries';
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
+import { GhostedChat } from '@/components/common/illustrations';
+import { DecisionDetail } from '@/components/inbox/DecisionDetail';
+import { DecisionInboxRow } from '@/components/inbox/DecisionInboxRow';
 import { QuestionDetail } from '@/components/inbox/QuestionDetail';
 import { type InboxTab, QuestionList } from '@/components/inbox/QuestionList';
+import { QuestionListRow } from '@/components/inbox/QuestionListRow';
 import { ReviewDetail } from '@/components/inbox/ReviewDetail';
 import { ReviewTaskRow } from '@/components/inbox/ReviewTaskRow';
 import { NotificationFeed } from '@/components/notifications/NotificationFeed';
@@ -22,6 +28,7 @@ import { useTick } from '@/hooks/useTick';
 import { agentState } from '@/lib/agents/agents';
 import { isForUser } from '@/lib/agents/users';
 import { selectNext, sortQuestions } from '@/lib/inbox/inbox';
+import { nextAfterFold } from '@/lib/inbox/quickAnswers';
 import { inboxCount } from '@/lib/nav/nav';
 
 /**
@@ -33,7 +40,14 @@ import { inboxCount } from '@/lib/nav/nav';
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab: InboxTab = tabParam === 'answered' ? 'answered' : tabParam === 'review' ? 'review' : 'open';
+  const tab: InboxTab =
+    tabParam === 'answered'
+      ? 'answered'
+      : tabParam === 'review'
+        ? 'review'
+        : tabParam === 'decisions'
+          ? 'decisions'
+          : 'open';
   const projectFilter = params.get('project');
   const me = useMe();
   const meId = me.data?.user?.id ?? null;
@@ -48,7 +62,7 @@ export function InboxPage() {
   );
   const unreadNotifications = useUnreadNotificationCount();
   const requested = params.get('question');
-  const questions = useQuestionsAcross(tab === 'review' ? 'open' : tab);
+  const questions = useQuestionsAcross(tab === 'review' || tab === 'decisions' ? 'open' : tab);
   const projects = useProjects();
   const overview = useOverviewSummary();
   const agents = useAgents();
@@ -58,7 +72,18 @@ export function InboxPage() {
     const sorted = tab === 'answered' ? sortQuestions(questions.data, 'answeredAt') : questions.data;
     return sorted.filter((q) => (!projectFilter || q.projectId === projectFilter) && (!forMe || isForUser(q, meId)));
   }, [questions.data, tab, projectFilter, forMe, meId]);
-  const selected = list.find((q) => q.id === requested) ?? list[0];
+  // Rows answered inline stay in the list (check + label, then fold) although the refetch already dropped them.
+  const [held, setHeld] = useState<Record<string, { question: QuestionWithProject; label: string }>>({});
+  const [heldDecisions, setHeldDecisions] = useState<Record<string, { decision: Decision; label: string }>>({});
+  const shown = useMemo(() => {
+    if (tab !== 'open') return list;
+    const ids = new Set(list.map((q) => q.id));
+    const extra = Object.values(held)
+      .map((h) => h.question)
+      .filter((q) => !ids.has(q.id) && (!projectFilter || q.projectId === projectFilter));
+    return extra.length === 0 ? list : sortQuestions([...list, ...extra]);
+  }, [list, held, tab, projectFilter]);
+  const selected = shown.find((q) => q.id === requested) ?? shown[0];
 
   // Status hints for the selected question's task (tasks with open questions are always in the summary); the row
   // titles come with the questions (`taskKey` / `taskTitle`).
@@ -87,7 +112,9 @@ export function InboxPage() {
   const hrefOf = (id: string) => `/inbox?${withParams({ question: id })}`;
   const select = (id: string | null) => setParams(withParams({ question: id }), { replace: true });
   const setTab = (t: InboxTab) =>
-    setParams(withParams({ tab: t === 'open' ? null : t, question: null, task: null }), { replace: true });
+    setParams(withParams({ tab: t === 'open' ? null : t, question: null, task: null, decision: null }), {
+      replace: true,
+    });
   const reviewHrefOf = (id: string) => `/inbox?${withParams({ task: id })}`;
   /** After an approval / send-back: the next task in review, or none when this was the only one. */
   const advanceReview = () => {
@@ -102,6 +129,30 @@ export function InboxPage() {
   };
 
   const allProjects = projects.data ?? [];
+  const projectNameById = new Map(allProjects.map((p) => [p.id, p.name]));
+  const pendingDecisions = usePendingDecisions(
+    allProjects.filter((p) => !projectFilter || p.id === projectFilter).map((p) => p.id),
+  );
+  const shownDecisions = useMemo(() => {
+    const ids = new Set(pendingDecisions.data.map((d) => d.id));
+    const extra = Object.values(heldDecisions)
+      .map((h) => h.decision)
+      .filter((d) => !ids.has(d.id));
+    return [...pendingDecisions.data, ...extra];
+  }, [pendingDecisions.data, heldDecisions]);
+  const decisionCount = shownDecisions.filter((d) => !heldDecisions[d.id]).length;
+  const selectedDecision = shownDecisions.find((d) => d.id === params.get('decision')) ?? shownDecisions[0];
+  const decisionHrefOf = (id: string) => `/inbox?${withParams({ decision: id })}`;
+  const dropHeldDecision = (id: string) =>
+    setHeldDecisions((h) => {
+      const { [id]: _gone, ...rest } = h;
+      return rest;
+    });
+  const dropHeld = (id: string) =>
+    setHeld((h) => {
+      const { [id]: _gone, ...rest } = h;
+      return rest;
+    });
   const openCount = inboxCount(projectFilter ? allProjects.filter((p) => p.id === projectFilter) : allProjects);
   const filterName = projectFilter ? (allProjects.find((p) => p.id === projectFilter)?.name ?? projectFilter) : null;
 
@@ -115,7 +166,74 @@ export function InboxPage() {
         tab={tab}
         onTab={setTab}
         openCount={openCount}
-        questions={list}
+        questions={shown}
+        needCount={openCount + decisionCount}
+        decisions={{
+          count: decisionCount,
+          body:
+            shownDecisions.length === 0 ? (
+              <p className="px-5 py-3 text-sm text-muted">
+                {pendingDecisions.isPending ? 'Loading…' : 'No decisions waiting for a verdict.'}
+              </p>
+            ) : (
+              <div>
+                {shownDecisions.map((d) => (
+                  <DecisionInboxRow
+                    key={d.id}
+                    decision={d}
+                    projectName={projectNameById.get(d.projectId) ?? d.projectId}
+                    href={decisionHrefOf(d.id)}
+                    selected={d.id === selectedDecision?.id}
+                    now={now}
+                    verdictLabel={heldDecisions[d.id]?.label ?? null}
+                    onVerdict={(dec, status) =>
+                      setHeldDecisions((h) => ({
+                        ...h,
+                        [dec.id]: { decision: dec, label: status === 'accepted' ? 'Accepted' : 'Rejected' },
+                      }))
+                    }
+                    onFold={() => {
+                      if (selectedDecision?.id !== d.id) return;
+                      const next = nextAfterFold(
+                        shownDecisions.map((x) => x.id),
+                        d.id,
+                        Object.keys(heldDecisions),
+                      );
+                      setParams(withParams({ decision: next }), { replace: true });
+                    }}
+                    onGone={() => dropHeldDecision(d.id)}
+                  />
+                ))}
+              </div>
+            ),
+        }}
+        renderRow={(q) => {
+          const asker = askerOf(q);
+          return (
+            <QuestionListRow
+              key={q.id}
+              question={q}
+              href={hrefOf(q.id)}
+              selected={q.id === selected?.id}
+              task={q.taskTitle ? { key: q.taskKey, title: q.taskTitle } : null}
+              askerState={tab === 'open' && asker ? agentState(asker, now) : null}
+              now={now}
+              answeredLabel={held[q.id]?.label ?? null}
+              onAnswered={(question, label) => setHeld((h) => ({ ...h, [question.id]: { question, label } }))}
+              onFold={() => {
+                if (selected?.id !== q.id) return;
+                select(
+                  nextAfterFold(
+                    shown.map((x) => x.id),
+                    q.id,
+                    Object.keys(held),
+                  ),
+                );
+              }}
+              onGone={() => dropHeld(q.id)}
+            />
+          );
+        }}
         selectedId={selected?.id ?? null}
         hrefOf={hrefOf}
         taskOf={(q) => (q.taskTitle ? { key: q.taskKey, title: q.taskTitle } : null)}
@@ -170,7 +288,27 @@ export function InboxPage() {
             : undefined
         }
       />
-      {tab === 'review' ? (
+      {tab === 'decisions' ? (
+        selectedDecision ? (
+          <DecisionDetail
+            key={selectedDecision.id}
+            decision={selectedDecision}
+            projectName={projectNameById.get(selectedDecision.projectId) ?? selectedDecision.projectId}
+          />
+        ) : (
+          <section
+            aria-label="Selected decision"
+            className="flex min-w-0 flex-[2_1_520px] flex-col px-5 py-6 md:px-8 md:py-7"
+          >
+            <div className="w-full max-w-[640px]">
+              <EmptyState
+                title="No decisions waiting"
+                description="ADR proposals agents make with propose_decision land here for your verdict."
+              />
+            </div>
+          </section>
+        )
+      ) : tab === 'review' ? (
         selectedReview ? (
           <ReviewDetail
             key={selectedReview.id}
@@ -209,7 +347,8 @@ export function InboxPage() {
           {!questions.isPending && !questions.error && (
             <div className="w-full max-w-[640px]">
               <EmptyState
-                title={tab === 'open' ? 'Nothing waiting for you' : 'No answered questions yet'}
+                title={tab === 'open' ? 'Nothing waiting on you' : 'No answered questions yet'}
+                illustration={tab === 'open' ? <GhostedChat className="h-auto w-full" /> : undefined}
                 description={
                   tab === 'open'
                     ? 'Questions agents ask with ask_human land here; answering lets the agent resume.'
