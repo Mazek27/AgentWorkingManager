@@ -196,7 +196,9 @@ export function taskRoutes(s: Services) {
   });
 
   /** Comments of the task, newest first (CONTRACT "Comments"). */
-  app.get('/:id/comments', (c) => c.json(s.comments.list(taskId(c), parseQuery(c, ListCommentsQuery))));
+  app.get('/:id/comments', (c) =>
+    c.json(s.comments.list(taskId(c), parseQuery(c, ListCommentsQuery), actorFrom(c, s))),
+  );
 
   app.post('/:id/comments', async (c) => {
     const input = await parseBody(c, AddCommentInput);
