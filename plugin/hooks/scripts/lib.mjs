@@ -1897,6 +1897,8 @@ export async function registerSession(sessionId, projectName, identity) {
     projectId: result.projectId,
     projectName: result.projectName,
     agentName: name,
+    // Tool-call trace opt-in (CONTRACT "Tool-call trace"); false on older servers (no field).
+    toolTrace: result.toolTrace === true,
     ...secret,
     ...(changed ? { credentialChanged: true } : {}),
   });

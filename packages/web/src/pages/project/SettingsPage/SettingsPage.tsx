@@ -22,6 +22,7 @@ import { ReviewSection } from '@/components/settings/ReviewSection';
 import { SchedulesSection } from '@/components/settings/SchedulesSection';
 import { activeSettingsSection, SettingsNav } from '@/components/settings/SettingsNav';
 import { TemplatesSection } from '@/components/settings/TemplatesSection';
+import { ToolTraceSection } from '@/components/settings/ToolTraceSection';
 import { WebhooksSection } from '@/components/settings/WebhooksSection';
 import { ProjectSetupCardById } from '@/components/setup/ProjectSetupCard';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
@@ -63,6 +64,7 @@ export function SettingsPage() {
         <GatesSection key={`gates-${project.id}`} project={project} />
         <AgentCleanupSection key={`cleanup-${project.id}`} project={project} />
         <AutoResumeSection key={`auto-resume-${project.id}`} project={project} />
+        <ToolTraceSection project={project} />
         <LazyMount id="templates" force={target === 'templates'}>
           <TemplatesSection projectId={project.id} />
         </LazyMount>

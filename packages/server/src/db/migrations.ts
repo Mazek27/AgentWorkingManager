@@ -1959,4 +1959,12 @@ END;
         sqlite.exec('ALTER TABLE task_comments ADD COLUMN parent_comment_id TEXT');
     },
   },
+  {
+    // Tool-call trace opt-in (CONTRACT "Tool-call trace", AWM-611): per-project switch, off for every project.
+    // Additive (expand-safe): an old server ignores the column and the DDL default covers its inserts.
+    id: '0087_project_tool_trace',
+    sql: `
+ALTER TABLE projects ADD COLUMN tool_trace INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];

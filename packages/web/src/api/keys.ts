@@ -127,6 +127,8 @@ export const keys = {
   taskTrace: (taskId: string) => ['task', taskId, 'trace'] as const,
   /** Worker runs of a task (`GET /api/tasks/:id/worker-runs`); refreshed by `worker.changed` with the task. */
   taskWorkerRuns: (taskId: string) => ['task-worker-runs', taskId] as const,
+  /** An agent's live tool-call trace (`GET /api/agents/:id/tool-calls`): `agent.tool_calls` invalidates it. */
+  agentToolCalls: (agentId: string) => ['tool-calls', agentId] as const,
   /** Handoff history of a task (`GET /api/tasks/:id/handoffs`); refreshed by task.changed (a handoff write emits it). */
   taskHandoffs: (taskId: string) => ['task-handoffs', taskId] as const,
   /** Prefix of the agent lists of every project. */

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { AgentControls } from '@/components/agents/AgentControls';
 import { AgentPauseBadge } from '@/components/agents/AgentPauseBadge';
 import { AgentRoleSelect } from '@/components/agents/AgentRoleSelect';
+import { AgentToolCalls } from '@/components/agents/AgentToolCalls';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
@@ -73,7 +74,8 @@ export function agentRowHref({ agent, state, task, question }: AgentRowData): st
  * One agents-table row: a stretched `Link` (`absolute inset-0`, so the whole row navigates) under the cells, and the
  * role select and the Pause / Stop controls above it (`relative z-10`; a control cannot sit inside a link). A paused
  * or stopping agent gets a badge next to its name (CONTRACT "Agent pause and stop"). Cells: name (middle ellipsis via `splitNameTail`, + role select, session label), project, state (dot + coloured label), current task
- * (title truncated before its `orphaned` / `blocked` / needs-input chips on one line, `Asked: ...` line or the subtask progress), session length, last seen. The
+ * (title truncated before its `orphaned` / `blocked` / needs-input chips on one line, `Asked: ...` line or the subtask progress,
+ * then the folded live tool-call trace when the project has it on), session length, last seen. The
  * Pause / Stop controls are revealed on row hover (`ROW_CONTROLS`).
  * Stale rows are muted; removed rows (cleanup, shown via "Show removed") are dimmed with a `removed` badge.
  */
@@ -144,6 +146,9 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
           </>
         ) : (
           (asked ?? <span className="text-muted">no task</span>)
+        )}
+        {!stale && !removed && (
+          <AgentToolCalls agentId={agent.id} projectId={agent.projectId} className="relative z-10" />
         )}
       </span>
       <span className="text-xs text-muted">{sessionDuration(agent, now)}</span>

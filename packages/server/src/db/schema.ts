@@ -127,6 +127,8 @@ export const projects = sqliteTable('projects', {
   prMergeAction: text('pr_merge_action', { enum: PR_MERGE_ACTIONS }).notNull().default('none'),
   /** PR linking by task key (CONTRACT "Links"): the PR sync links PRs whose branch / title holds a task key. */
   prKeyMatch: integer('pr_key_match', { mode: 'boolean' }).notNull().default(true),
+  /** Live tool-call trace opt-in (CONTRACT "Tool-call trace"); false = the plugin sends nothing. */
+  toolTrace: integer('tool_trace', { mode: 'boolean' }).notNull().default(false),
   /** Default budget per task in USD (CONTRACT "Budgets"); null = no budget. */
   budgetUsd: real('budget_usd'),
   /** ETag of the last GitHub PR list response (conditional request of the PR key sync); null = none yet. */
