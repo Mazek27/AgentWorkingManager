@@ -287,6 +287,15 @@ describe('describeActivity (comments)', () => {
       'edited a comment: "Fixed"',
     );
     expect(describeActivity(row('comment.deleted', { commentId: 'c1', byAdmin: false }))).toBe('deleted a comment');
+    expect(
+      describeActivity(row('comment.added', { commentId: 'c2', excerpt: 'Yes', mentions: [], parentCommentId: 'c1' })),
+    ).toBe('replied: "Yes"');
+    expect(
+      describeActivity(row('reaction.toggled', { targetKind: 'comment', targetId: 'c1', emoji: '👍', added: true })),
+    ).toBe('reacted 👍 to a comment');
+    expect(
+      describeActivity(row('reaction.toggled', { targetKind: 'message', targetId: 'm1', emoji: '👀', added: false })),
+    ).toBe('removed the reaction 👀 from a message');
     expect(describeActivity(row('comment.deleted', { commentId: 'c1', byAdmin: true }))).toBe(
       'deleted a comment (as admin)',
     );
