@@ -63,6 +63,9 @@ export function taskRoutes(s: Services) {
   /** The task's worker runs, newest first (CONTRACT "Workers"); 404 unknown or deleted task. */
   app.get('/:id/worker-runs', (c) => c.json(s.workers.runsOf(taskId(c))));
 
+  /** The task's steps and child tasks on a time axis with effort (CONTRACT "Task trace"); read-only, 404 unknown or deleted task. */
+  app.get('/:id/trace', (c) => c.json(s.trace.get(taskId(c))));
+
   /** The task's activity, newest first, paged with `before` (CONTRACT "Pagination"); 404 unknown task. */
   app.get('/:id/activity', (c) => {
     const query = parseQuery(c, TaskActivityQuerySchema);
