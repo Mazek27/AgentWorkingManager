@@ -1892,4 +1892,39 @@ CREATE UNIQUE INDEX IF NOT EXISTS tips_reports_project_day_uq ON tips_reports(CO
 CREATE INDEX IF NOT EXISTS idx_tips_reports_project_day ON tips_reports(project_id, day DESC);
 `,
   },
+  {
+    // One-level comment replies (task_comments.parent_comment_id, nullable) and emoji reactions on comments and
+    // messages (reactions). Unique per (target, emoji, author); the anonymous owner = both author ids null. Triggers
+    // drop the reactions of a deleted comment / message (task purge cascade, message retention). Additive
+    // (expand-safe): an old server ignores the column, the table and the triggers. The column is added in `run` only
+    // when missing, so a rerun is a no-op.
+    id: '0089_comment_replies_reactions',
+    sql: `
+CREATE TABLE IF NOT EXISTS reactions (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('comment', 'message')),
+  target_id TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  agent_id TEXT,
+  user_id TEXT,
+  name TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS reactions_author_uq
+  ON reactions(target_kind, target_id, emoji, COALESCE(agent_id, ''), COALESCE(user_id, ''));
+CREATE INDEX IF NOT EXISTS reactions_target_idx ON reactions(target_kind, target_id);
+CREATE TRIGGER IF NOT EXISTS reactions_comment_ad AFTER DELETE ON task_comments BEGIN
+  DELETE FROM reactions WHERE target_kind = 'comment' AND target_id = old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS reactions_message_ad AFTER DELETE ON messages BEGIN
+  DELETE FROM reactions WHERE target_kind = 'message' AND target_id = old.id;
+END;
+`,
+    run(sqlite) {
+      const cols = sqlite.prepare("SELECT name FROM pragma_table_info('task_comments')").pluck().all() as string[];
+      if (!cols.includes('parent_comment_id'))
+        sqlite.exec('ALTER TABLE task_comments ADD COLUMN parent_comment_id TEXT');
+    },
+  },
 ];

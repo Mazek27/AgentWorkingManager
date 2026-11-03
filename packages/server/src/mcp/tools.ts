@@ -56,6 +56,8 @@ import {
   type Question,
   READ_MESSAGES_DEFAULT_LIMIT,
   READ_MESSAGES_MAX_LIMIT,
+  ReactionEmojiSchema,
+  ReactionTargetKindSchema,
   ReadMessagesInput,
   RegisterAgentInput,
   ReleaseLeaseInputSchema,
@@ -698,7 +700,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Register agent',
       description:
-        'Call once at session start (the plugin usually does it): registers or refreshes this agent. Returns agentId (pass it to every later call), projectId, claimableTasks, unreadMessages, projectNotes, decisions, definitionOfDone, reviewRequired and more (awm://guide explains every field). When credential is "issued", pass agentCredential as agentId from then on and never share it.',
+        'Call once at session start (the plugin usually does it): registers or refreshes this agent. Returns agentId (pass it to every call), projectId, claimableTasks, unreadMessages, projectNotes, decisions, definitionOfDone, reviewRequired and more (see awm://guide). When credential is "issued", pass agentCredential as agentId from then on; never share it.',
       inputSchema: {
         ...RegisterAgentInput.shape,
         name: RegisterAgentInput.shape.name.describe('Unique per session, e.g. claude-code-3f2a9c.'),
@@ -847,7 +849,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'create_task',
     {
       title: 'Create task',
-      description: `Creates a task assigned to you (with agentId), optionally with a plan (subtasks), blockedBy and a template. Milestone, sprint, labels and fields take names (see register_agent). Returns the task with subtask ids. ${RELATED_TEXT}`,
+      description: `Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels and fields take names. Returns the task with subtask ids. ${RELATED_TEXT}`,
       inputSchema: {
         ...CreateTaskInput.shape,
         title: CreateTaskInput.shape.title.describe('Max 300 chars.'),
@@ -952,7 +954,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Update task',
       description:
-        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. To finish, set status "done" ("in_review" only when register_agent reviewRequired is true) with summary {changed, files, remaining} and dodConfirmed. Take tasks with claim_task, not assignedAgentId. archived: false restores an archived task. Returns {ok, task}, maybe dodWarning, criteriaWarning, childrenWarning, branchWarning; with taskIds {ok, results}.',
+        'Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. Finish: status "done" ("in_review" only if reviewRequired) with summary {changed, files, remaining} and dodConfirmed. Claim with claim_task, never assignedAgentId. archived: false restores. Returns {ok, task} plus maybe *Warning fields; with taskIds {ok, results}.',
       inputSchema: {
         taskId: Id.optional(),
         taskIds: TaskIdsField,
@@ -1054,7 +1056,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'claim_task',
     {
       title: 'Claim task',
-      description: `Atomically takes a task (assigns you, sets in_progress; takes over orphaned ones). Fails if another live agent holds it, or the task is done, blocked, in review or not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning, maybe warnings (other open tasks linking the same files; informational, you decide); "full" adds related.`,
+      description: `Atomically takes a task (assigns you, in_progress; takes over orphaned ones). Fails if a live agent holds it, it is done/blocked/in review/not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning, maybe warnings (other open tasks linking the same files; informational); "full" adds related.`,
       inputSchema: {
         taskId: Id,
         view: ViewField,
@@ -1281,7 +1283,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Add links',
       description:
-        'Appends (de-duplicated) files you changed and commit SHAs to a task, or to a subtask with subtaskId; prs link to the task only. May return warnings: other open tasks linking the same files (informational, you decide).',
+        'Appends (de-duplicated) files you changed and commit SHAs to a task, or a subtask with subtaskId; prs go to the task only. May return warnings: other open tasks linking the same files (informational).',
       inputSchema: {
         taskId: Id,
         subtaskId: AddLinksInput.shape.subtaskId.describe('Link to this subtask instead of the task.'),
@@ -1436,13 +1438,34 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       inputSchema: {
         taskId: Id,
         body: AddCommentInput.shape.body.describe(MARKDOWN_TEXT),
+        replyTo: Id.optional().describe('Comment id to reply to.'),
         ...agentIdField,
       },
     },
-    ({ taskId, agentId, ...rest }) =>
+    ({ taskId, agentId, replyTo, ...rest }) =>
       run(() => {
-        const { comment, unresolved } = comments.add(taskId, AddCommentInput.parse(rest), actorOf(agentId));
+        const input = AddCommentInput.parse({ ...rest, parentCommentId: replyTo });
+        const { comment, unresolved } = comments.add(taskId, input, actorOf(agentId));
         return { ...comment, unresolvedMentions: unresolved };
+      }),
+  );
+
+  register(
+    'react',
+    {
+      title: 'React',
+      description: 'Toggles your emoji reaction on a comment or message.',
+      inputSchema: {
+        targetKind: ReactionTargetKindSchema,
+        targetId: Id,
+        emoji: ReactionEmojiSchema,
+        ...agentIdField,
+      },
+    },
+    ({ targetKind, targetId, emoji, agentId }) =>
+      run(() => {
+        services.access.assertResource(targetKind, targetId);
+        return services.reactions.toggle(targetKind, targetId, emoji, actorOf(agentId));
       }),
   );
 
@@ -1460,7 +1483,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     },
     ({ taskId, agentId, limit, beforeId }) => {
       touch(agentId);
-      return run(() => ({ ...comments.list(taskId, { limit, beforeId }) }));
+      return run(() => ({ ...comments.list(taskId, { limit, beforeId }, actorOf(agentId)) }));
     },
   );
 
@@ -1572,7 +1595,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Ask human',
       description:
-        'Asks the human a question about a task (status unchanged). Returns { questionId }; then wait_for_answer, or keep working and check get_task later. Fails when the task is done or has 5 open questions.',
+        'Asks the human a question about a task (status unchanged). Returns {questionId}; then wait_for_answer, or keep working and check get_task later. Fails on a done task or with 5 open questions.',
       inputSchema: {
         taskId: Id,
         question: AskHumanInput.shape.question.describe('Max 2000 chars.'),
@@ -1635,7 +1658,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Acquire lease',
       description:
-        'Takes the project lease `name` (e.g. "merge-deploy"): one holder, FIFO queue, for steps that must not run twice at once. Returns { acquired, position, state }. acquired: false = held by someone else; with wait: true you queue and long-poll up to timeoutSec, call again until acquired. End it with release_lease right after the work; it also ends when the holder goes stale or the TTL runs out.',
+        'Takes the project lease `name` (e.g. "merge-deploy"): one holder, FIFO queue. Returns {acquired, position, state}. With wait: true you queue and long-poll up to timeoutSec; call again until acquired. release_lease right after the work; it also ends when the holder goes stale or the TTL runs out.',
       inputSchema: {
         name: AcquireLeaseInputSchema.shape.name.describe('Lease name, e.g. "merge-deploy".'),
         ttlSeconds: AcquireLeaseInputSchema.shape.ttlSeconds.describe(
@@ -1694,7 +1717,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Reserve number',
       description:
-        'Reserves the next free value of a project counter ("migration", "protocol", "plugin-version", ...) so parallel PRs never collide. floor = highest value on the freshly pulled main (omitted or "0" on a new counter = start from zero). count reserves consecutive values (values). Same task again: same values while above the floor (reused), else new ones (renumber). Call again at merge time inside the merge-deploy lease. Use reservation.value.',
+        'Reserves the next free value of a project counter ("migration", "protocol", "plugin-version", ...) so parallel PRs never collide. floor = highest value on freshly pulled main ("0" or omitted: new counter). count reserves consecutive values. Same task again: same values while above the floor, else renumbered. Call again inside the merge-deploy lease at merge time. Use reservation.value.',
       inputSchema: {
         counter: ReserveNumberInputSchema.shape.counter.describe(
           '"migration", "protocol", "plugin-version" or your own.',
@@ -1831,7 +1854,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'set_project_notes',
     {
       title: 'Set project notes',
-      description: `Saves durable project notes (conventions, not progress). "append" adds a paragraph (preferred); "replace" rewrites all (needs baseVersion). Max ${PROJECT_NOTES_MAX} chars; agents see the first ${PROJECT_NOTES_SHORT_MAX} at register_agent, so keep key rules on top.`,
+      description: `Saves durable project notes (conventions, not progress). "append" adds a paragraph (preferred); "replace" rewrites all (needs baseVersion). Max ${PROJECT_NOTES_MAX} chars; register_agent shows the first ${PROJECT_NOTES_SHORT_MAX}, so keep key rules on top.`,
       inputSchema: {
         projectId: Id,
         text: SetProjectNotesInput.shape.text.describe(
@@ -2006,7 +2029,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Set template',
       description:
-        'Creates or replaces a task template (playbook) by name: steps, description, labels, defaults for its tasks (taskDescription, criteria, priority, estimate), params [{name, description?, default?, required?}] filling {{name}}, verification (last "Verify:" subtasks). Omitted fields keep, null / [] clears. Only when the user asks.',
+        'Creates or replaces a task template (playbook) by name: steps, description, labels, task defaults (taskDescription, criteria, priority, estimate), params [{name, description?, default?, required?}] for {{name}}, verification (final "Verify:" subtasks). Omitted keeps, null / [] clears. Only when the user asks.',
       inputSchema: {
         ...projectIdField,
         name: TemplateName,
@@ -2150,7 +2173,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Set sprint',
       description:
-        'Creates a sprint by name, or updates goal / dates / capacity of the existing planned or active one. start: true starts it (one active sprint per project). Only when the user asks.',
+        'Creates a sprint by name, or updates goal / dates / capacity of the planned or active one. start: true starts it (one active per project). Only when the user asks.',
       inputSchema: {
         ...projectIdField,
         name: SprintName.describe('Not none / active / backlog.'),
@@ -2366,7 +2389,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Define field',
       description:
-        'Creates a custom field by name, or changes flags of the existing one (type is fixed; options are only added). A new field needs type and, for choice types, options. Only when the user asks.',
+        'Creates a custom field by name, or changes flags of an existing one (type fixed; options only added). A new field needs type and, for choice types, options. Only when the user asks.',
       inputSchema: {
         ...projectIdField,
         name: DefineFieldInput.shape.name,
@@ -2432,7 +2455,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Read messages',
       description:
-        'Returns a page of your unread project messages, oldest first (fromName null = the human). since (ISO) re-reads history without marking read. While nextCursor is set, call again with cursor; unread ones are marked read once you reach the oldest (or with markRead).',
+        'One page of your unread project messages, oldest first (fromName null = the human). since (ISO) re-reads history unmarked. Page with cursor while nextCursor is set; they are marked read once you reach the oldest (or with markRead).',
       inputSchema: {
         agentId: ReadMessagesInput.shape.agentId,
         since: ReadMessagesInput.shape.since.describe('ISO timestamp: re-read newer messages (marks nothing read).'),

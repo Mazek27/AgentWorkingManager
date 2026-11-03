@@ -46,6 +46,7 @@ import { createProjectImportService, type RemoteImportConfig } from './project-i
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
+import { createReactionsService } from './reactions.js';
 import { createRelationsService } from './relations.js';
 import { createReviewService, type ReviewConfig } from './review.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
@@ -222,8 +223,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const noteEntries = createNoteEntriesService(ctx);
   const pathReservations = createPathReservationsService(ctx, { activity, noteEntries });
   const documents = createDocumentsService(ctx, { activity, agents });
-  const messages = createMessagesService(ctx, { activity, agents, projects });
-  const comments = createCommentsService(ctx, { activity, agents, messages, access });
+  const reactions = createReactionsService(ctx, { activity, agents });
+  const messages = createMessagesService(ctx, { activity, agents, projects, reactions });
+  const comments = createCommentsService(ctx, { activity, agents, messages, access, reactions });
   const tasks = createTasksService(ctx, {
     activity,
     agents,
@@ -346,6 +348,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     noteVersions,
     noteEntries,
     comments,
+    reactions,
     gates,
     checks,
     autoResume,
