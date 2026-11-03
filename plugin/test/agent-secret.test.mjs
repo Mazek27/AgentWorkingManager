@@ -596,6 +596,55 @@ describe('SubagentStart: an own credential or an explicit no-identity context (A
     });
   });
 
+  describe('parentAgentId: the subagent is registered under the agent that started it (AWM-607)', () => {
+    const registerBodies = () => requests.filter((r) => r.url === '/api/agents/register').map((r) => r.body);
+
+    it('a top-level subagent names the session agent (plain id, never the credential)', async () => {
+      session('pa1');
+      stepRoutes();
+      issuingRegister();
+      await start('pa1', SUB, 'Explore');
+      expect(registerBodies()).toEqual([expect.objectContaining({ parentAgentId: 'aMain' })]);
+    });
+
+    it('a nested subagent names the mapped subagent that spawned it', async () => {
+      session('pa2');
+      issuingRegister();
+      saveSubagent('pa2', 'aparent07', {
+        agentId: 'aSubP',
+        agentSecret: 'sec-p',
+        agentName: 'claude-code-pa2/sub-aparent0',
+        taskId: 't7',
+        subtaskId: null,
+        delegated: true,
+        verified: true,
+      });
+      await preTool(
+        'pa2',
+        'toolu_n',
+        { prompt: 'AWM-Delegate: task=t8 role=implementer\nDo it', description: 'd', subagent_type: 'general-purpose' },
+        { agent_id: 'aparent07' },
+      );
+      await start('pa2', SUB, 'general-purpose');
+      expect(registerBodies()).toEqual([expect.objectContaining({ parentAgentId: 'aSubP' })]);
+    });
+
+    it('a parent the board rejects (400) registers again without it: the subagent keeps its identity', async () => {
+      session('pa3');
+      stepRoutes();
+      routes['POST /api/agents/register'] = (body) =>
+        body.parentAgentId
+          ? [400, { error: 'parentAgentId aMain is not an agent of this project' }]
+          : [
+              200,
+              { agentId: 'aSub1', projectId: 'p1', projectName: 'proj', credential: 'issued', agentSecret: 'sec-1' },
+            ];
+      const out = await start('pa3', SUB, 'Explore');
+      expect(registerBodies().map((b) => b.parentAgentId)).toEqual(['aMain', undefined]);
+      expect(agentIdsIn(ctxOf(out))).toEqual(['aSub1.sec-1']);
+    });
+  });
+
   describe('light agents acting as the parent (inbox-digest, board-review)', () => {
     for (const type of ['awm:inbox-digest', 'awm:board-review']) {
       it(`${type}: the parent's full credential when its secret is in the hook state`, async () => {

@@ -81,6 +81,7 @@ import {
   parentSubagent,
   pendingDir,
   pendingPath,
+  plainAgentId,
   projectIdentity,
   readSubagentMeta,
   rememberSecret,
@@ -425,6 +426,17 @@ function lightStart(light, state, sessionId) {
   });
 }
 
+/**
+ * The AWM agentId of the agent that started this subagent (sent as `parentAgentId` on registration, CONTRACT "Agent parent"):
+ * the mapped subagent that spawned it (Claude Code meta `parentAgentId`, else the call's callerAgentId), else the
+ * session's own agent; plain id (never a credential), null when none is known.
+ */
+function subagentParentAgentId(input, meta, callerId, state) {
+  const parent = parentSubagent(input, meta, callerId);
+  const id = (parent && parent.agentId) || (state && state.agentId) || '';
+  return id ? plainAgentId(id) : null;
+}
+
 async function subagentStart(input) {
   const sessionId = input.session_id;
   const subagentId = input.agent_id;
@@ -517,8 +529,9 @@ async function subagentStart(input) {
     // background subagent) presents its secret, so the board keeps it (`kept`) instead of withholding or rotating it.
     const prior = loadSubagentCredential(sessionId, subagentId);
     const priorSecret = prior && prior.agentName === name ? prior.agentSecret : '';
-    try {
-      const r = await api('/api/agents/register', {
+    const parentAgentId = subagentParentAgentId(input, meta, callerId, state);
+    const register = (withParent) =>
+      api('/api/agents/register', {
         method: 'POST',
         headers: priorSecret ? { 'x-awm-agent-secret': priorSecret } : {},
         body: {
@@ -527,7 +540,15 @@ async function subagentStart(input) {
           rootPath: identity.rootPath || undefined,
           protocolVersion: PROTOCOL_VERSION,
           ...(role ? { role } : {}),
+          ...(withParent && parentAgentId ? { parentAgentId } : {}),
         },
+      });
+    try {
+      // A parent the board rejects (400: not an agent of this project) never costs the subagent its identity.
+      const r = await register(true).catch((err) => {
+        if (!parentAgentId || !err || err.status !== 400) throw err;
+        debug(`subagent parent ${parentAgentId} rejected: ${errText(err)}`);
+        return register(false);
       });
       if (r && typeof r.agentId === 'string') {
         // The issued secret, else (kept / withheld) the one this subagent already had.
