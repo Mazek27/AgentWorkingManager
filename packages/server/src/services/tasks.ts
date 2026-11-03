@@ -95,6 +95,7 @@ import { type Actor, isAgentActor, type ServiceContext } from './context.js';
 import type { CountersService } from './counters.js';
 import type { DocumentsService } from './documents.js';
 import type { FieldsService } from './fields.js';
+import { currentHandoffFeedback } from './handoff-feedback.js';
 import { cutSummaryText, handoffDocument } from './handoff-overflow.js';
 import type { LabelsService } from './labels.js';
 import { diffLinks, isEmptyLinks, mergeCommits, mergeFiles, mergePrs, normalizeLinks, rootPathOf } from './links.js';
@@ -108,7 +109,7 @@ import type { PathReservationsService } from './path-reservations.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import { subtaskStamp } from './replay.js';
-import { humanUserColumns } from './request-user.js';
+import { currentUser, humanUserColumns } from './request-user.js';
 import { emitTaskChanged } from './task-events.js';
 import {
   applyFieldChanges,
@@ -907,6 +908,7 @@ export function createTasksService(
       ...task,
       notes: notesOf(db, id),
       summary: summaryOf(db, id),
+      handoffFeedback: currentHandoffFeedback(db, id, currentUser()?.id ?? null),
       ...links,
       prSources: prSourcesOf(db, id, links.prs),
       prStatuses: prStatusesOf(db, links.prs),
