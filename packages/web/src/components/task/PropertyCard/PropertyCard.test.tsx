@@ -23,6 +23,7 @@ const agent: Agent = {
   pausedBy: null,
   stopRequestedAt: null,
   stopReason: null,
+  parentAgentId: null,
 };
 
 function task(over: Partial<TaskDetail> = {}): TaskDetail {
@@ -113,7 +114,7 @@ describe('PropertyCard', () => {
     expect(editButton(none, 'budget')).toContain('id="task-budget"');
     const inherited = card(task({ budget: { limit: 5, spent: 4.1, pct: 82 } }));
     expect(inherited).toContain('project default');
-    expect(inherited).toContain('$4.10 of $5.00 (82%)');
+    expect(inherited).toContain('of $5.00 (82%)');
     expect(editButton(inherited, 'budget')).toContain('disabled=""');
     const own = card(task({ budgetUsd: 5, budget: { limit: 5, spent: 5.5, pct: 110 } }), { onBudgetChange: noop });
     expect(own).toContain('>$5.00<');

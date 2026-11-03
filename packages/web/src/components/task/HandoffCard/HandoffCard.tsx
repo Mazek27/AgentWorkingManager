@@ -1,4 +1,5 @@
 import type { TaskSummary } from '@awm/shared';
+import type { ReactNode } from 'react';
 import { MarkdownText } from '@/components/common/MarkdownText';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LinkAnchor } from '@/components/task/LinkAnchor';
@@ -28,11 +29,20 @@ function HandoffFile({ path, project }: { path: string; project: LinkProject | u
 }
 
 /** Read-only rendering of a task's handoff summary (what changed, files touched, what remains); changed/remaining are Markdown. */
-export function HandoffCard({ summary, project }: { summary: TaskSummary; project?: LinkProject }) {
+export function HandoffCard({
+  summary,
+  project,
+  footer,
+}: {
+  summary: TaskSummary;
+  project?: LinkProject;
+  /** Slot under the author line (message actions, ...). */
+  footer?: ReactNode;
+}) {
   const now = useTick(30_000);
   const remaining = summary.remaining.trim();
   return (
-    <Card className="space-y-3 p-3 text-sm">
+    <Card id="handoff" className="group/msg space-y-3 p-3 text-sm">
       <div>
         <h3 className={heading}>Changed</h3>
         <MarkdownText source={summary.changed.trim()} />
@@ -62,6 +72,7 @@ export function HandoffCard({ summary, project }: { summary: TaskSummary; projec
       <p className="text-xs text-muted">
         by {summary.agentName ?? summary.userName ?? 'you (UI)'} · <RelativeTime iso={summary.createdAt} now={now} />
       </p>
+      {footer}
     </Card>
   );
 }

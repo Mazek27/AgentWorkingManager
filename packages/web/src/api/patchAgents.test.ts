@@ -19,6 +19,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   pausedBy: null,
   stopRequestedAt: null,
   stopReason: null,
+  parentAgentId: null,
   ...over,
 });
 const fresh = agent({ lastSeenAt: '2026-01-01T00:05:00.000Z' });

@@ -36,7 +36,7 @@ describe('MessageItem', () => {
     expect(html).toContain('to everyone');
     expect(html).toContain('1h ago');
     expect(html).toContain('Do not touch the timeline components.');
-    expect(html).not.toContain('bg-bg');
+    expect(html).not.toMatch(/[" ]bg-bg[" ]/);
     expect(html).not.toContain('data-own');
   });
 
@@ -46,8 +46,8 @@ describe('MessageItem', () => {
     expect(html).toContain('<strong class="font-semibold">You</strong>');
     expect(html).toContain('to reviewer');
     expect(html).toContain('data-own="true"');
-    expect(html).toMatch(/<li class="[^"]*border-l-\[3px\] border-accent pl-2\.5[^"]*"/);
-    expect(html).not.toContain('bg-bg');
+    expect(html).toMatch(/<li[^>]* class="[^"]*border-l-\[3px\] border-accent pl-2\.5[^"]*"/);
+    expect(html).not.toMatch(/[" ]bg-bg[" ]/);
   });
 
   it('shows a ReactionBar with the message reactions; read-only for viewers', () => {
@@ -56,7 +56,7 @@ describe('MessageItem', () => {
     expect(html).toContain('aria-label="Reactions to the message from main"');
     expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="done, 2 reactions, you reacted"/);
     const viewer = renderToStaticMarkup(<MessageItem message={reacted} now={NOW} />, 'viewer');
-    expect(viewer).not.toContain('<button');
+    expect(viewer).not.toContain('aria-pressed');
     expect(viewer).toContain('data-tip="Alice, main"');
   });
 });

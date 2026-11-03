@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./motion.css";
 
 /* `dark:` follows a `.dark` class on <html> (set by the no-flash script in index.html and useTheme), not the OS. */
 @custom-variant dark (&:where(.dark, .dark *));

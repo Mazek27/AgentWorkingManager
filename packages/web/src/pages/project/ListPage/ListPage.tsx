@@ -2,17 +2,18 @@ import { useState } from 'react';
 import { useMoveTask, useProjectQuestions, useSprints } from '@/api/queries';
 import { ProjectActivityPanel } from '@/components/activity/ProjectActivityPanel';
 import { EmptyState } from '@/components/common/EmptyState';
-import { Loading } from '@/components/common/Loading';
 import { LoadMore } from '@/components/common/LoadMore';
 import { MutationError } from '@/components/common/MutationError';
+import { RowsSkeleton } from '@/components/common/RowsSkeleton';
 import { SortableList } from '@/components/common/SortableList';
 import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
 import { BulkActionBar } from '@/components/tasks/BulkActionBar';
 import { FilteredSummary } from '@/components/tasks/FilteredSummary';
+import { useFilterChips } from '@/components/tasks/FilterMenu';
+import { ListToolbar } from '@/components/tasks/ListToolbar';
 import { FieldDefsContext, MilestoneNamesContext, NO_FIELDS, ProjectGatesContext } from '@/components/tasks/TaskChips';
-import { TaskFilterBar } from '@/components/tasks/TaskFilterBar';
 import { TaskListRow } from '@/components/tasks/TaskListRow';
 import { TrashView } from '@/components/tasks/TrashView';
 import { Button } from '@/components/ui/Button';
@@ -52,6 +53,20 @@ export function ListPage() {
   const selectedTasks = visible.filter((t) => selectedIds.has(t.id));
   const allState = selectAllState(selection, order);
 
+  const filterProps = {
+    filters: pt.filters,
+    counts,
+    agents,
+    milestones: pt.milestones.data,
+    sprints: sprints.data,
+    labels: pt.labels.data,
+    fields: pt.fields.data,
+    epics: pt.epics,
+    showReview: project.reviewRequired,
+    onChange: pt.changeFilters,
+  };
+  const filterChips = useFilterChips(filterProps, pt.changeFilters);
+
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
       <FieldDefsContext.Provider value={pt.fields.data ?? NO_FIELDS}>
@@ -59,19 +74,7 @@ export function ListPage() {
           <div className="flex flex-wrap items-start gap-6">
             <section aria-label="Tasks" className="flex min-w-0 flex-[3_1_520px] flex-col gap-3">
               <ViewBar projectId={projectId} tab="list" />
-              <TaskFilterBar
-                filters={pt.filters}
-                counts={counts}
-                agents={agents}
-                milestones={pt.milestones.data ?? []}
-                sprints={sprints.data ?? []}
-                labels={pt.labels.data ?? []}
-                fields={pt.fields.data}
-                epics={pt.epics}
-                onChange={pt.changeFilters}
-                showReview={project.reviewRequired}
-                trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
-              />
+              <ListToolbar {...filterProps} trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }} />
 
               {!trash.open && <QuestionsBanner questions={questions.data ?? []} taskIndex={pt.taskIndex} />}
 
@@ -79,7 +82,7 @@ export function ListPage() {
                 <TrashView projectId={projectId} query={trash.query} />
               ) : (
                 <>
-                  {feed.isPending && <Loading />}
+                  {feed.isPending && <RowsSkeleton rows={6} />}
                   {feed.error && <EmptyState title="Could not load tasks" description={feed.error.message} />}
                   {feed.loaded && (
                     <FilteredSummary
@@ -87,6 +90,8 @@ export function ListPage() {
                       shown={feed.total}
                       total={counts.all}
                       onClear={pt.clearFilters}
+                      chips={filterChips.chips}
+                      onRemoveChip={filterChips.remove}
                     />
                   )}
                   {feed.loaded && feed.total === 0 && !filtersActive && (

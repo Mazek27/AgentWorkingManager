@@ -269,6 +269,7 @@ const BRIEF_FIELDS = {
   actualSource: 'drop',
   subtaskActualMinutes: 'drop',
   checks: 'drop',
+  handoffFeedback: 'drop', // a UI rating of the caller; agents never rate
 } as const satisfies Record<keyof TaskDetail, 'keep' | 'nonNull' | 'drop'>;
 
 type BriefFields = typeof BRIEF_FIELDS;
