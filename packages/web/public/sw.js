@@ -160,13 +160,21 @@ self.addEventListener('push', (event) => {
   }
   const title = typeof data.title === 'string' && data.title ? data.title : 'AWM';
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: typeof data.body === 'string' ? data.body : '',
-      tag: typeof data.tag === 'string' ? data.tag : undefined,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
-      data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },
-    }),
+    // A visible AWM tab shows the same event as an in-app card (notification stack): no system notification then.
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((windows) => windows.some((w) => w.visibilityState === 'visible'))
+      .catch(() => false)
+      .then((visible) => {
+        if (visible) return undefined;
+        return self.registration.showNotification(title, {
+          body: typeof data.body === 'string' ? data.body : '',
+          tag: typeof data.tag === 'string' ? data.tag : undefined,
+          icon: '/icons/icon-192.png',
+          badge: '/icons/icon-192.png',
+          data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },
+        });
+      }),
   );
 });
 
