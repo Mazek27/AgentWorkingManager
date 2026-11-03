@@ -123,6 +123,8 @@ export const keys = {
   taskPaths: (taskId: string) => ['task', taskId, 'paths'] as const,
   /** Worker runs of a task (`GET /api/tasks/:id/worker-runs`); refreshed by `worker.changed` with the task. */
   taskWorkerRuns: (taskId: string) => ['task-worker-runs', taskId] as const,
+  /** Handoff history of a task (`GET /api/tasks/:id/handoffs`); refreshed by task.changed (a handoff write emits it). */
+  taskHandoffs: (taskId: string) => ['task-handoffs', taskId] as const,
   /** Prefix of the agent lists of every project. */
   agentsForAll: () => ['project-agents'] as const,
   /** Agents of one project (`GET /api/projects/:id/agents`): child of agentsForAll(). */
