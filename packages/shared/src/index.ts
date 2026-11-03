@@ -3829,6 +3829,38 @@ export const HandoffBriefSchema = z.object({
 });
 export type HandoffBrief = z.infer<typeof HandoffBriefSchema>;
 
+/** One handoff of a task, read from its `task.handoff` activity rows (`GET /api/tasks/:id/handoffs`). */
+export const TaskHandoffSchema = z.object({
+  /** Id of the `task.handoff` activity row. */
+  id: Id,
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  userName: z.string().nullable(),
+  createdAt: Timestamp,
+  changed: z.string(),
+  files: z.array(z.string()),
+  remaining: z.string(),
+  retro: RetroSchema.optional(),
+});
+export type TaskHandoff = z.infer<typeof TaskHandoffSchema>;
+
+/** A claim or release between handoffs (`task.claimed` / `task.released` rows). */
+export const TaskHandoffEventSchema = z.object({
+  id: Id,
+  type: z.enum(['claimed', 'released']),
+  agentId: Id.nullable(),
+  agentName: z.string().nullable(),
+  createdAt: Timestamp,
+});
+export type TaskHandoffEvent = z.infer<typeof TaskHandoffEventSchema>;
+
+/** `GET /api/tasks/:id/handoffs`: both lists oldest first. */
+export const TaskHandoffHistorySchema = z.object({
+  handoffs: z.array(TaskHandoffSchema),
+  events: z.array(TaskHandoffEventSchema),
+});
+export type TaskHandoffHistory = z.infer<typeof TaskHandoffHistorySchema>;
+
 /** `GET /api/projects/:id/handoffs?limit=`. */
 export const ListHandoffsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(20).default(5),
