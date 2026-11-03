@@ -44,6 +44,7 @@ export * from './templates';
 export * from './timeline';
 export * from './timeTravel';
 export * from './tips';
+export * from './toolCalls';
 export * from './users';
 export * from './views';
 export * from './watchers';

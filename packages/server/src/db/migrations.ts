@@ -1914,4 +1914,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS handoff_feedback_uq ON handoff_feedback(task_i
 CREATE INDEX IF NOT EXISTS idx_handoff_feedback_project ON handoff_feedback(project_id, updated_at);
 `,
   },
+  {
+    // Tool-call trace opt-in (CONTRACT "Tool-call trace", AWM-611): per-project switch, off for every project.
+    // Additive (expand-safe): an old server ignores the column and the DDL default covers its inserts.
+    id: '0085_project_tool_trace',
+    sql: `
+ALTER TABLE projects ADD COLUMN tool_trace INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];

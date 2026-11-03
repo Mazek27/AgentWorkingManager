@@ -180,6 +180,8 @@ await main(async (input) => {
     patch.projectName = result.projectName;
     // The project's gate settings (push-gate's fallback when it cannot fetch the project); older servers send none.
     if (isObj(result.gates)) patch.gates = result.gates;
+    // Tool-call trace opt-in (CONTRACT "Tool-call trace"): the tool-trace hook sends nothing unless it is true.
+    patch.toolTrace = result.toolTrace === true;
   } else if (TASK_TOOLS.has(tool) && result && result.id && result.title) {
     if (result.projectId) patch.projectId = result.projectId;
     // done, or in_review (finished, waiting for the human's review: CONTRACT "Review gate").
