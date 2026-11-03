@@ -22,6 +22,7 @@ const agent = (over: Partial<Agent> = {}): Agent =>
     pausedBy: null,
     stopRequestedAt: null,
     stopReason: null,
+    parentAgentId: null,
     ...over,
   }) as Agent;
 

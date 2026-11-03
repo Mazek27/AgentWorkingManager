@@ -1,0 +1,133 @@
+/**
+ * The agent tree (`/agents?view=tree`): who started whom, from `Agent.parentAgentId`, with a roll-up per branch
+ * (cost, agents, live agents, time span). Pure; the UI passes the agents, the cost per agent and the clock.
+ */
+
+import type { Agent } from '@awm/shared';
+import { agentState } from '@/lib/agents/agents';
+
+export type TreeAgent = Pick<
+  Agent,
+  'id' | 'name' | 'parentAgentId' | 'registeredAt' | 'lastSeenAt' | 'staleAt' | 'removedAt'
+>;
+
+/** Totals over a node and all its descendants. */
+export interface BranchRollup {
+  /** Agents in the branch, the node itself included. */
+  agents: number;
+  /** Agents of the branch that are live now (not removed). */
+  live: number;
+  /** Summed measured effort cost in USD (agents without a priced effort count 0). */
+  costUsd: number;
+  /** Earliest `registeredAt` of the branch (ISO). */
+  startedAt: string;
+  /** Latest `lastSeenAt` of the branch (ISO). */
+  lastSeenAt: string;
+}
+
+export interface AgentTreeNode<A extends TreeAgent = TreeAgent> {
+  agent: A;
+  /** 0 for a root. */
+  depth: number;
+  /** Registration order (oldest first). */
+  children: AgentTreeNode<A>[];
+  /** Cost of this agent alone (0 when unknown). */
+  ownCostUsd: number;
+  rollup: BranchRollup;
+}
+
+const time = (iso: string) => {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? 0 : t;
+};
+
+const byRegistration = (a: TreeAgent, b: TreeAgent) =>
+  time(a.registeredAt) - time(b.registeredAt) || a.id.localeCompare(b.id);
+
+/**
+ * Roots = agents without a parent or whose parent is not in the list; children sorted by registration time. Agents
+ * that only reach each other through a cycle (the server refuses cycles) are shown as roots, so none is dropped.
+ * `costOf` gives the cost of one agent (USD), default 0; the roll-up sums it up the branch.
+ */
+export function buildAgentTree<A extends TreeAgent>(
+  agents: readonly A[],
+  opts: { costOf?: (agentId: string) => number | null | undefined; now?: number } = {},
+): AgentTreeNode<A>[] {
+  const now = opts.now ?? Date.now();
+  const ids = new Set(agents.map((a) => a.id));
+  const kids = new Map<string, A[]>();
+  const roots: A[] = [];
+  for (const a of agents) {
+    if (a.parentAgentId && a.parentAgentId !== a.id && ids.has(a.parentAgentId)) {
+      const list = kids.get(a.parentAgentId) ?? [];
+      list.push(a);
+      kids.set(a.parentAgentId, list);
+    } else roots.push(a);
+  }
+  const seen = new Set<string>();
+  const make = (agent: A, depth: number): AgentTreeNode<A> => {
+    seen.add(agent.id);
+    const children = (kids.get(agent.id) ?? [])
+      .filter((c) => !seen.has(c.id))
+      .sort(byRegistration)
+      .map((c) => make(c, depth + 1));
+    const own = opts.costOf?.(agent.id) ?? 0;
+    const isLive = agent.removedAt === null && agentState(agent, now) === 'live';
+    const rollup: BranchRollup = {
+      agents: 1,
+      live: isLive ? 1 : 0,
+      costUsd: own,
+      startedAt: agent.registeredAt,
+      lastSeenAt: agent.lastSeenAt,
+    };
+    for (const c of children) {
+      rollup.agents += c.rollup.agents;
+      rollup.live += c.rollup.live;
+      rollup.costUsd += c.rollup.costUsd;
+      if (time(c.rollup.startedAt) < time(rollup.startedAt)) rollup.startedAt = c.rollup.startedAt;
+      if (time(c.rollup.lastSeenAt) > time(rollup.lastSeenAt)) rollup.lastSeenAt = c.rollup.lastSeenAt;
+    }
+    rollup.costUsd = Math.round(rollup.costUsd * 10_000) / 10_000;
+    return { agent, depth, children, ownCostUsd: own, rollup };
+  };
+  const out = roots.sort(byRegistration).map((r) => make(r, 0));
+  // Cycle members were never reached from a root: show each remaining one as a root.
+  for (const a of [...agents].sort(byRegistration)) if (!seen.has(a.id)) out.push(make(a, 0));
+  return out;
+}
+
+/** `$0.42` below ten dollars, `$12.3` below a hundred, `$120` above; `$0` for nothing. */
+export function formatCost(usd: number): string {
+  if (usd <= 0) return '$0';
+  if (usd < 10) return `$${usd.toFixed(2)}`;
+  return usd < 100 ? `$${usd.toFixed(1)}` : `$${Math.round(usd)}`;
+}
+
+/** `3 agents` / `1 agent`. */
+export function agentsLabel(n: number): string {
+  return `${n} ${n === 1 ? 'agent' : 'agents'}`;
+}
+
+/** The one-line summary of a folded branch: `3 agents · $0.42`. */
+export function branchSummary(r: Pick<BranchRollup, 'agents' | 'costUsd'>): string {
+  return `${agentsLabel(r.agents)} · ${formatCost(r.costUsd)}`;
+}
+
+/** The folded-branch set after toggling `id` (a new Set; folded ids hide their children). */
+export function toggleFolded(folded: ReadonlySet<string>, id: string): Set<string> {
+  const next = new Set(folded);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
+/** Nodes that have children (the only ones that can be folded). */
+export function foldableIds<A extends TreeAgent>(roots: readonly AgentTreeNode<A>[]): string[] {
+  const out: string[] = [];
+  const walk = (n: AgentTreeNode<A>) => {
+    if (n.children.length > 0) out.push(n.agent.id);
+    n.children.forEach(walk);
+  };
+  roots.forEach(walk);
+  return out;
+}

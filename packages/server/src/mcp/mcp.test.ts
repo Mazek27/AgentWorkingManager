@@ -155,6 +155,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'list_templates',
         'mark_messages_read',
         'post_message',
+        'react',
         'read_messages',
         'recall',
         'register_agent',
@@ -208,7 +209,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   it('keeps the tools/list JSON lean (client limit) without the size-only schema parts', async () => {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(69);
+    expect(tools).toHaveLength(70);
     expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55000);
     const text = JSON.stringify(tools);
     expect(text).not.toContain('$schema');
@@ -4664,6 +4665,48 @@ describe('comment tools', () => {
     expect(read.messages[0]).toMatchObject({ fromName: 'cm-writer' });
     expect(read.messages[0]!.text).toContain(`task #${t.id}`);
     expect(read.messages[0]!.text).toContain('please look');
+  });
+
+  it('add_comment replyTo makes a one-level reply; react toggles a reaction on a comment and a message', async () => {
+    const a = await call<RegisterAgentResult>('register_agent', { name: 'cm-rx-a', project: 'cm-rx' });
+    const b = await call<RegisterAgentResult>('register_agent', { name: 'cm-rx-b', project: 'cm-rx' });
+    const t = await call<TaskDetail>('create_task', { projectId: a.projectId, title: 'Thread' });
+    const root = await call<{ id: string }>('add_comment', { taskId: t.id, body: 'Root', agentId: a.agentId });
+    const reply = await call<{ parentCommentId: string | null }>('add_comment', {
+      taskId: t.id,
+      body: 'Reply',
+      replyTo: root.id,
+      agentId: b.agentId,
+    });
+    expect(reply.parentCommentId).toBe(root.id);
+    expect(await fails('add_comment', { taskId: t.id, body: 'x', replyTo: 'missing', agentId: b.agentId })).toContain(
+      'Comment not found',
+    );
+
+    const r = await call<{ added: boolean; reactions: { emoji: string; count: number; mine: boolean }[] }>('react', {
+      targetKind: 'comment',
+      targetId: root.id,
+      emoji: '👍',
+      agentId: b.agentId,
+    });
+    expect(r).toMatchObject({ added: true, reactions: [{ emoji: '👍', count: 1, mine: true }] });
+    const listed = await call<{ comments: { id: string; reactions: { mine: boolean }[] }[] }>('list_comments', {
+      taskId: t.id,
+      agentId: b.agentId,
+    });
+    expect(listed.comments.find((c) => c.id === root.id)?.reactions[0]?.mine).toBe(true);
+
+    const posted = await call<{ id: string }>('post_message', { text: 'Merged', agentId: a.agentId });
+    const m = await call<{ added: boolean }>('react', {
+      targetKind: 'message',
+      targetId: posted.id,
+      emoji: '✅',
+      agentId: b.agentId,
+    });
+    expect(m.added).toBe(true);
+    expect(
+      await fails('react', { targetKind: 'comment', targetId: root.id, emoji: '🎉', agentId: b.agentId }),
+    ).toBeTruthy();
   });
 });
 

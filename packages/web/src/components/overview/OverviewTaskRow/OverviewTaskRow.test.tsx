@@ -27,6 +27,7 @@ function agent(over: Partial<OverviewAgent> = {}): OverviewAgent {
     pausedBy: null,
     stopRequestedAt: null,
     stopReason: null,
+    parentAgentId: null,
     projectName: 'AgentWorkingManager',
     ...over,
   };

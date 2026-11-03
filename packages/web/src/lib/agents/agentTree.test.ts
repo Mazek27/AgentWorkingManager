@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type AgentTreeNode,
+  agentsLabel,
+  branchSummary,
+  buildAgentTree,
+  foldableIds,
+  formatCost,
+  type TreeAgent,
+  toggleFolded,
+} from './agentTree';
+
+const NOW = Date.parse('2026-01-01T12:00:00.000Z');
+const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+const ag = (id: string, parent: string | null, regAgo: number, seenAgo = 5_000, over: Partial<TreeAgent> = {}) =>
+  ({
+    id,
+    name: id,
+    parentAgentId: parent,
+    registeredAt: iso(regAgo),
+    lastSeenAt: iso(seenAgo),
+    staleAt: null,
+    removedAt: null,
+    ...over,
+  }) satisfies TreeAgent;
+
+const ids = (n: AgentTreeNode): string[] => [n.agent.id, ...n.children.flatMap(ids)];
+
+describe('buildAgentTree', () => {
+  it('roots are agents without a parent or with a missing one; children sorted by registration', () => {
+    const t = buildAgentTree(
+      [
+        ag('c2', 'main', 1_000),
+        ag('main', null, 100_000),
+        ag('c1', 'main', 50_000),
+        ag('orphan', 'gone', 90_000),
+        ag('g1', 'c1', 10_000),
+      ],
+      { now: NOW },
+    );
+    expect(t.map((n) => n.agent.id)).toEqual(['main', 'orphan']);
+    const main = t[0]!;
+    expect(main.children.map((n) => n.agent.id)).toEqual(['c1', 'c2']);
+    expect(main.children[0]!.children.map((n) => n.agent.id)).toEqual(['g1']);
+    expect(main.children[0]!.children[0]!.depth).toBe(2);
+  });
+
+  it('rolls cost, agents, live count and the time span up the branch', () => {
+    const cost = new Map([
+      ['main', 1],
+      ['c1', 0.25],
+      ['g1', 0.5],
+      ['c2', 2],
+    ]);
+    const t = buildAgentTree(
+      [
+        ag('main', null, 100_000, 1_000),
+        ag('c1', 'main', 50_000, 3_000_000),
+        ag('g1', 'c1', 10_000, 900),
+        ag('c2', 'main', 5_000, 2_000, { removedAt: iso(1) }),
+      ],
+      { now: NOW, costOf: (id) => cost.get(id) },
+    );
+    const main = t[0]!;
+    const c1 = main.children[0]!;
+    expect(c1.rollup).toMatchObject({ agents: 2, costUsd: 0.75, live: 1 });
+    expect(main.rollup).toMatchObject({ agents: 4, costUsd: 3.75, live: 2, startedAt: iso(100_000) });
+    expect(main.rollup.lastSeenAt).toBe(iso(900));
+    expect(main.ownCostUsd).toBe(1);
+  });
+
+  it('keeps every agent even in a cycle, and a self parent is a root', () => {
+    const t = buildAgentTree([ag('a', 'b', 3), ag('b', 'a', 2), ag('s', 's', 1)], { now: NOW });
+    expect(t.flatMap(ids).sort()).toEqual(['a', 'b', 's']);
+  });
+
+  it('a missing cost counts 0', () => {
+    expect(buildAgentTree([ag('a', null, 1)], { now: NOW })[0]!.rollup.costUsd).toBe(0);
+  });
+});
+
+describe('labels and fold helpers', () => {
+  it('formats cost, count and the branch summary', () => {
+    expect(formatCost(0)).toBe('$0');
+    expect(formatCost(0.4213)).toBe('$0.42');
+    expect(formatCost(12.34)).toBe('$12.3');
+    expect(formatCost(250.6)).toBe('$251');
+    expect(agentsLabel(1)).toBe('1 agent');
+    expect(branchSummary({ agents: 3, costUsd: 0.5 })).toBe('3 agents · $0.50');
+  });
+
+  it('toggles folded ids without mutating and lists the foldable nodes', () => {
+    const a = new Set<string>();
+    const b = toggleFolded(a, 'x');
+    expect([...a]).toEqual([]);
+    expect([...b]).toEqual(['x']);
+    expect(toggleFolded(b, 'x').size).toBe(0);
+    const t = buildAgentTree([ag('m', null, 3), ag('c', 'm', 2), ag('d', null, 1)], { now: NOW });
+    expect(foldableIds(t)).toEqual(['m']);
+  });
+});

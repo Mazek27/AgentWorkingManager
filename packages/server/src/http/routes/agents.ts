@@ -25,6 +25,8 @@ export function agentRoutes(s: Services) {
     const { includeRemoved } = parseQuery(c, ListAgentsQuery);
     return c.json(s.access.filterVisible(s.agents.list(undefined, { includeRemoved })));
   });
+  /** Measured effort cost per agent, all time (CONTRACT "Agent effort"); the agent tree's branch costs. */
+  app.get('/effort', (c) => c.json(s.access.filterVisible(s.agentCost.list())));
   /**
    * Register (plugin hooks): same input and result as the MCP register_agent tool; idempotent per name+project. The
    * agent's secret is issued / kept / withheld by the credentials the request presents (CONTRACT "Agent credentials").

@@ -7,6 +7,7 @@ import { CommentItem, commentAuthorName, commentPermissions } from './CommentIte
 const base: Comment = {
   id: 'c1',
   taskId: 't1',
+  parentCommentId: null,
   body: 'Hello @Bob',
   agentId: null,
   agentName: null,
@@ -16,6 +17,7 @@ const base: Comment = {
   editedAt: null,
   deletedAt: null,
   mentions: [],
+  reactions: [],
 };
 const user = (id: string, role: 'admin' | 'member' | 'viewer') =>
   ({
@@ -27,7 +29,11 @@ const user = (id: string, role: 'admin' | 'member' | 'viewer') =>
 const anon = { user: null, authRequired: false, canManageUsers: true, canInvite: true } as AuthMe;
 const now = Date.parse('2026-01-01T10:05:00.000Z');
 
-function render(comment: Comment, me: AuthMe, extra: { readOnly?: boolean } = {}) {
+function render(
+  comment: Comment,
+  me: AuthMe,
+  extra: { readOnly?: boolean; reply?: boolean; onReply?: () => void } = {},
+) {
   return renderStatic(<CommentItem comment={comment} projectId="p1" taskId="t1" now={now} {...extra} />, {
     data: [[keys.me(), me]],
   });
@@ -72,6 +78,26 @@ describe('CommentItem', () => {
     expect(commentPermissions({ agentId: null, userId: 'u1' }, anon).canDelete).toBe(true);
     expect(commentPermissions(anonymous, user('u1', 'viewer'))).toEqual({ canEdit: false, canDelete: false });
     expect(commentPermissions(anonymous, undefined)).toEqual({ canEdit: false, canDelete: false });
+  });
+
+  it('reply: indented, agent replies marked; Reply action only with onReply', () => {
+    const agentReply = { ...base, parentCommentId: 'c0', agentId: 'a1', agentName: 'main', userId: null };
+    const html = render(agentReply, user('u2', 'member'), { reply: true });
+    expect(html).toContain('data-reply="true"');
+    expect(html).toContain('data-agent-reply="true"');
+    expect(html).toContain('agent reply');
+    expect(html).not.toContain('>Reply</button>');
+    expect(render(base, user('u2', 'member'), { reply: true })).not.toContain('data-agent-reply');
+    expect(render(base, user('u2', 'member'), { onReply: () => {} })).toContain('>Reply</button>');
+  });
+
+  it('reaction bar: toggles for members, read-only for viewers and read-only pages', () => {
+    const reacted = { ...base, reactions: [{ emoji: '👍' as const, count: 1, mine: false, by: ['Bob'] }] };
+    const html = render(reacted, user('u2', 'member'));
+    expect(html).toContain('aria-label="Reactions to Alice&#x27;s comment"');
+    expect(html).toMatch(/aria-pressed="false"[^>]*aria-label="thumbs up, 1 reaction"/);
+    expect(render(reacted, user('u2', 'viewer'))).not.toContain('aria-pressed');
+    expect(render(reacted, user('u2', 'member'), { readOnly: true })).toContain('data-tip="Bob"');
   });
 
   it('author name: agent, user, or You (UI)', () => {

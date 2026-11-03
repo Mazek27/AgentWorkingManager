@@ -1,4 +1,4 @@
-import type { Agent, UpdateAgentInput } from '@awm/shared';
+import type { Agent, AgentCost, UpdateAgentInput } from '@awm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { agentListPrefixes, keys } from '@/api/keys';
@@ -12,6 +12,16 @@ export function useAgents(opts: { includeRemoved?: boolean } = {}) {
   return useQuery({
     queryKey: includeRemoved ? keys.agentsWithRemoved() : keys.agents(),
     queryFn: () => apiFetch<Agent[]>(includeRemoved ? '/api/agents?includeRemoved=true' : '/api/agents'),
+  });
+}
+
+/** Measured effort cost of every agent (`GET /api/agents/effort`), refetched every 30 s; `enabled` false skips it. */
+export function useAgentCosts(enabled = true) {
+  return useQuery({
+    queryKey: keys.agentsEffort(),
+    queryFn: () => apiFetch<AgentCost[]>('/api/agents/effort'),
+    refetchInterval: 30_000,
+    enabled,
   });
 }
 

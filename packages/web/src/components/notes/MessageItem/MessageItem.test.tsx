@@ -1,7 +1,18 @@
-import type { Message } from '@awm/shared';
-import { renderToStaticMarkup } from 'react-dom/server';
+import type { AuthMe, Message } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
+import { keys } from '@/api/keys';
+import { renderStatic } from '@/test/renderStatic';
 import { MessageItem } from './MessageItem';
+
+const me = (role: 'member' | 'viewer') =>
+  ({
+    user: { id: 'u1', name: 'Alice', role },
+    authRequired: true,
+    canManageUsers: false,
+    canInvite: false,
+  }) as unknown as AuthMe;
+const renderToStaticMarkup = (ui: React.ReactElement, role: 'member' | 'viewer' = 'member') =>
+  renderStatic(ui, { data: [[keys.me(), me(role)]] });
 
 const NOW = Date.parse('2026-10-08T12:00:00Z');
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -37,5 +48,15 @@ describe('MessageItem', () => {
     expect(html).toContain('data-own="true"');
     expect(html).toMatch(/<li[^>]* class="[^"]*border-l-\[3px\] border-accent pl-2\.5[^"]*"/);
     expect(html).not.toMatch(/[" ]bg-bg[" ]/);
+  });
+
+  it('shows a ReactionBar with the message reactions; read-only for viewers', () => {
+    const reacted: Message = { ...base, reactions: [{ emoji: '✅', count: 2, mine: true, by: ['Alice', 'main'] }] };
+    const html = renderToStaticMarkup(<MessageItem message={reacted} now={NOW} />);
+    expect(html).toContain('aria-label="Reactions to the message from main"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="done, 2 reactions, you reacted"/);
+    const viewer = renderToStaticMarkup(<MessageItem message={reacted} now={NOW} />, 'viewer');
+    expect(viewer).not.toContain('aria-pressed');
+    expect(viewer).toContain('data-tip="Alice, main"');
   });
 });

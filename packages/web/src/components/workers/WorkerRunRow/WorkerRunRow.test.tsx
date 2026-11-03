@@ -21,6 +21,7 @@ const agent: Agent = {
   pausedBy: null,
   stopRequestedAt: null,
   stopReason: null,
+  parentAgentId: null,
 };
 
 const run: NonNullable<Worker['currentRun']> = {

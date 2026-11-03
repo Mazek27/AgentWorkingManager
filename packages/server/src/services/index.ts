@@ -6,6 +6,7 @@ import { createRateLimitPause, type RateLimitPause } from '../github/rate-limit.
 import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { type AgentAuthConfig, createAgentAuthService } from './agent-auth.js';
+import { createAgentCostService } from './agent-cost.js';
 import { type AgentsConfig, createAgentsService } from './agents.js';
 import { createAutoResumeService } from './auto-resume.js';
 import { createBranchCheckService } from './branch-check.js';
@@ -47,6 +48,7 @@ import { createProjectImportService, type RemoteImportConfig } from './project-i
 import { createProjectsService } from './projects.js';
 import { createPushService } from './push.js';
 import { createQuestionsService } from './questions.js';
+import { createReactionsService } from './reactions.js';
 import { createRelationsService } from './relations.js';
 import { createReviewService, type ReviewConfig } from './review.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
@@ -59,6 +61,7 @@ import { createTimeTravelService } from './time-travel.js';
 import { createTimelineService } from './timeline.js';
 import { createTipsService, type TipsConfig } from './tips.js';
 import { createToolCallsService } from './tool-calls.js';
+import { createTraceService } from './trace.js';
 import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
 import { createViewsService } from './views.js';
@@ -69,6 +72,7 @@ import { createWorkersService } from './workers.js';
 export type { AccessKind, AccessService, Principal, VisibleProjects } from './access.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentAuthConfig, AgentAuthService, AgentAuthWhere } from './agent-auth.js';
+export type { AgentCostService } from './agent-cost.js';
 export type {
   AgentStaleHook,
   AgentsConfig,
@@ -146,6 +150,7 @@ export type { BoardState, RestoreOptions, TimeTravelService } from './time-trave
 export type { TimelineService, TimelineWindow } from './timeline.js';
 export type { TipsConfig, TipsService } from './tips.js';
 export type { ToolCallsService } from './tool-calls.js';
+export type { TraceService } from './trace.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { IssuedToken, UsersService } from './users.js';
 export type { ViewsService } from './views.js';
@@ -227,8 +232,9 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const pathReservations = createPathReservationsService(ctx, { activity, noteEntries });
   const handoffFeedback = createHandoffFeedbackService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
-  const messages = createMessagesService(ctx, { activity, agents, projects });
-  const comments = createCommentsService(ctx, { activity, agents, messages, access });
+  const reactions = createReactionsService(ctx, { activity, agents });
+  const messages = createMessagesService(ctx, { activity, agents, projects, reactions });
+  const comments = createCommentsService(ctx, { activity, agents, messages, access, reactions });
   const tasks = createTasksService(ctx, {
     activity,
     agents,
@@ -272,6 +278,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const search = createSearchService(ctx, { embedQuery: (text) => embeddings.embedQuery(text) });
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
+  const trace = createTraceService(ctx);
+  const agentCost = createAgentCostService(ctx);
   const changelog = createChangelogService(ctx, { projects });
   const projectExport = createProjectExportService(ctx, { projects });
   const projectImport = createProjectImportService(
@@ -353,6 +361,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     noteVersions,
     noteEntries,
     comments,
+    reactions,
     gates,
     checks,
     autoResume,
@@ -361,6 +370,8 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     metrics,
     timeline,
+    trace,
+    agentCost,
     changelog,
     projectExport,
     projectImport,
