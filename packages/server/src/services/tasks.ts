@@ -41,6 +41,7 @@ import {
   type ProjectCounts,
   parsePrUrl,
   parseTaskKey,
+  RetroSchema,
   type ReturnTaskInput,
   type Status,
   SUMMARY_TEXT_MAX,
@@ -54,6 +55,9 @@ import {
   type TaskActivityQuery,
   type TaskDetail,
   type TaskFilter,
+  type TaskHandoff,
+  type TaskHandoffEvent,
+  type TaskHandoffHistory,
   type TaskIndex,
   type TaskListView,
   type TaskPageQuery,
@@ -1878,6 +1882,48 @@ export function createTasksService(
         mustGetTask(id);
       }
       return deps.activity.listForTask(id, query.limit, query.before);
+    },
+
+    /**
+     * The task's handoff history from its `task.handoff` rows, with the `task.claimed` / `task.released` rows in
+     * between, both oldest first (CONTRACT "Handoff summary", History). 404 for an unknown or deleted task.
+     */
+    handoffHistory(id: string): TaskHandoffHistory {
+      mustGetTask(id);
+      const rows = db
+        .select()
+        .from(activity)
+        .where(and(eq(activity.taskId, id), inArray(activity.type, ['task.handoff', 'task.claimed', 'task.released'])))
+        .orderBy(asc(activity.createdAt), asc(sql`${activity}.rowid`))
+        .all();
+      const handoffs: TaskHandoff[] = [];
+      const events: TaskHandoffEvent[] = [];
+      for (const r of rows) {
+        if (r.type === 'task.handoff') {
+          const p = r.payload;
+          const retro = p.retro ? RetroSchema.safeParse(p.retro) : null;
+          handoffs.push({
+            id: r.id,
+            agentId: r.agentId,
+            agentName: r.agentName,
+            userName: r.userName,
+            createdAt: r.createdAt,
+            changed: typeof p.changed === 'string' ? p.changed : '',
+            files: Array.isArray(p.files) ? p.files.filter((f): f is string => typeof f === 'string') : [],
+            remaining: typeof p.remaining === 'string' ? p.remaining : '',
+            ...(retro?.success ? { retro: retro.data } : {}),
+          });
+        } else {
+          events.push({
+            id: r.id,
+            type: r.type === 'task.claimed' ? 'claimed' : 'released',
+            agentId: r.agentId,
+            agentName: r.agentName,
+            createdAt: r.createdAt,
+          });
+        }
+      }
+      return { handoffs, events };
     },
 
     get,
