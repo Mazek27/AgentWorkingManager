@@ -49,7 +49,7 @@ describe('ActivityCard', () => {
 
   it('shows the empty state and the loading state', () => {
     expect(render([[]])).toContain('No activity yet.');
-    expect(render(null)).toContain('Loading...');
+    expect(render(null)).toContain('aria-label="Loading"');
   });
 
   it('uses the includeDeleted key for a trashed task', () => {
