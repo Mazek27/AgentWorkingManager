@@ -2,6 +2,8 @@ import type { Invite, InviteResult } from '@awm/shared';
 import { useMemo, useState } from 'react';
 import { useEmailFeature, useInvites, useMe, useMemberships, useProjects, useRevokeInvite } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { EmptyState } from '@/components/common/EmptyState';
+import { TeamInvite } from '@/components/common/illustrations';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
 import { InviteLinkCard } from '@/components/invites/InviteLinkCard';
@@ -70,7 +72,7 @@ export function InvitesSection() {
             ))}
           </ul>
         ) : (
-          <p className="text-[13px] text-muted">No invites yet.</p>
+          <EmptyState title="No invites yet." illustration={<TeamInvite className="h-auto w-full" />} />
         )}
       </div>
       <NewInviteDialog
