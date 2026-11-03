@@ -22,6 +22,7 @@ import {
   ReservePathsInputSchema,
   ReturnTaskInput,
   ReviewRecordInput,
+  SetHandoffFeedbackInput,
   SyncSubtasksInput,
   TaskActivityQuerySchema,
   type TaskDetailWithWarnings,
@@ -108,6 +109,19 @@ export function taskRoutes(s: Services) {
     const id = taskId(c);
     s.tasks.release(id, agentId, input.note);
     return c.json(s.tasks.mustGet(id));
+  });
+
+  /** The caller's rating of the latest handoff (CONTRACT "Handoff feedback"); 409 for a task without a handoff. */
+  app.get('/:id/handoff-feedback', (c) => c.json(s.handoffFeedback.forTask(taskId(c))));
+
+  app.put('/:id/handoff-feedback', async (c) => {
+    const input = await parseBody(c, SetHandoffFeedbackInput);
+    return c.json(s.handoffFeedback.set(taskId(c), input));
+  });
+
+  app.delete('/:id/handoff-feedback', (c) => {
+    s.handoffFeedback.clear(taskId(c));
+    return c.body(null, 204);
   });
 
   /** Advisory path reservations (CONTRACT "Path reservations"): overlaps are warnings in the result, never errors. */

@@ -104,7 +104,8 @@ import type { PathReservationsService } from './path-reservations.js';
 import type { ProjectsService } from './projects.js';
 import type { QuestionsService } from './questions.js';
 import { subtaskStamp } from './replay.js';
-import { humanUserColumns } from './request-user.js';
+import { currentHandoffFeedback } from './handoff-feedback.js';
+import { currentUser, humanUserColumns } from './request-user.js';
 import { emitTaskChanged } from './task-events.js';
 import {
   applyFieldChanges,
@@ -903,6 +904,7 @@ export function createTasksService(
       ...task,
       notes: notesOf(db, id),
       summary: summaryOf(db, id),
+      handoffFeedback: currentHandoffFeedback(db, id, currentUser()?.id ?? null),
       ...links,
       prSources: prSourcesOf(db, id, links.prs),
       prStatuses: prStatusesOf(db, links.prs),
