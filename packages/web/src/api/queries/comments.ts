@@ -5,6 +5,8 @@ import {
   type CommentsPage,
   type EditCommentInput,
   type Mentionable,
+  type ReactionEmoji,
+  type ReactResult,
 } from '@awm/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
@@ -60,6 +62,19 @@ export function useDeleteComment(taskId: string) {
   const refresh = useRefreshComments(taskId);
   return useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/api/comments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSettled: refresh,
+  });
+}
+
+/** Toggles the viewer's emoji reaction on a comment (`POST /api/comments/:id/reactions`). */
+export function useToggleCommentReaction(taskId: string) {
+  const refresh = useRefreshComments(taskId);
+  return useMutation({
+    mutationFn: ({ id, emoji }: { id: string; emoji: ReactionEmoji }) =>
+      apiFetch<ReactResult>(`/api/comments/${encodeURIComponent(id)}/reactions`, {
+        method: 'POST',
+        ...jsonBody({ emoji }),
+      }),
     onSettled: refresh,
   });
 }
