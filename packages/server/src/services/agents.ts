@@ -18,6 +18,7 @@ import {
   type ProjectDecisionsShort,
   type ProjectNotesShort,
   type ProtocolStatus,
+  plainAgentId,
   protocolStatus,
   REGISTER_HANDOFF_LIMIT,
   type RegisterAgentInput,
@@ -26,7 +27,7 @@ import {
 } from '@awm/shared';
 import { and, desc, eq, isNull, lt, notInArray } from 'drizzle-orm';
 import { agentSecrets, agents, projects, tasks } from '../db/schema.js';
-import { ConflictError, NotFoundError } from '../errors.js';
+import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { logger } from '../log.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
@@ -180,6 +181,11 @@ export const controlOf = (agent: Agent): AgentControl => ({
   stopRequestedAt: agent.stopRequestedAt,
 });
 
+/** A subagent name the AWM plugin builds: `<parent agent name>/sub-<8 chars of Claude Code's agent_id>`. */
+const SUBAGENT_NAME_RE = /^(.+)\/sub-[A-Za-z0-9_-]{8}$/;
+/** How far resolveParent walks up a parent chain looking for a cycle. */
+const PARENT_DEPTH_MAX = 64;
+
 export function createAgentsService(
   ctx: ServiceContext,
   deps: { activity: ActivityService; projects: ProjectsService },
@@ -234,6 +240,40 @@ export function createAgentsService(
   /** Queues `task.changed` (with the task's status) for each open task of the agent (their `orphaned` flag flipped). */
   const emitOpenTasks = (agent: Agent) => {
     for (const t of openTasks(agent.id)) emitTaskChanged(ctx, agent.projectId, t.id, t.status);
+  };
+
+  /**
+   * The parent to store on registration (CONTRACT "Agent parent"): the given `parentAgentId` (a plain id or a credential),
+   * which must be another agent of the project and not one of `selfId`'s descendants (InvalidInputError otherwise);
+   * without one, the agent named like the `<parent name>/sub-<8 chars>` prefix of `name`, when it exists (older plugins).
+   */
+  const resolveParent = (
+    projectId: string,
+    selfId: string | null,
+    name: string,
+    given: string | undefined,
+  ): string | null => {
+    if (given === undefined) {
+      const m = SUBAGENT_NAME_RE.exec(name);
+      if (!m) return null;
+      const parent = db
+        .select({ id: agents.id })
+        .from(agents)
+        .where(and(eq(agents.projectId, projectId), eq(agents.name, m[1] as string)))
+        .get();
+      return parent && parent.id !== selfId ? parent.id : null;
+    }
+    const parentId = plainAgentId(given);
+    const parent = get(parentId);
+    if (!parent || parent.projectId !== projectId)
+      throw new InvalidInputError(`parentAgentId ${parentId} is not an agent of this project`);
+    // Walks up from the parent: reaching the agent itself would close a cycle (bounded against corrupt chains).
+    let cur: Agent | null = parent;
+    for (let depth = 0; cur && depth < PARENT_DEPTH_MAX; depth++) {
+      if (cur.id === selfId) throw new InvalidInputError('parentAgentId would make the agent its own ancestor');
+      cur = cur.parentAgentId ? get(cur.parentAgentId) : null;
+    }
+    return parent.id;
   };
 
   /** Queues `agent.changed` at most once per AGENT_EVENT_THROTTLE_MS per agent. */
@@ -365,10 +405,14 @@ export function createAgentsService(
             }
           }
         }
+        // Set while none is stored (an idempotent re-registration never moves an agent to another parent).
+        const parentAgentId =
+          existing?.parentAgentId ?? resolveParent(project.id, existing?.id ?? null, input.name, input.parentAgentId);
         const agent = existing
           ? db
               .update(agents)
               .set({
+                parentAgentId,
                 lastSeenAt: ts,
                 staleAt: null,
                 removedAt: null,
@@ -388,6 +432,7 @@ export function createAgentsService(
                 projectId: project.id,
                 sessionLabel: input.sessionLabel ?? null,
                 role: input.role ?? null,
+                parentAgentId,
                 registeredAt: ts,
                 lastSeenAt: ts,
               })

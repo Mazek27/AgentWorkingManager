@@ -90,4 +90,40 @@ describe('QuestionListRow', () => {
     expect(html.indexOf('asked')).toBeLessThan(html.indexOf('Approval'));
     expect(render('live')).not.toMatch(/Decision|Approval|Blocker|Info/);
   });
+  const withQ = (over: Partial<QuestionWithProject>, extra: Record<string, unknown> = {}) =>
+    renderStatic(
+      <QuestionListRow
+        question={{ ...q, ...over }}
+        href="/inbox?question=q1"
+        selected={false}
+        task={null}
+        askerState="live"
+        now={NOW}
+        {...extra}
+      />,
+    );
+
+  it('inline quick answers: approval Yes / No, two options both, more options point to the details', () => {
+    const approval = withQ({ kind: 'approval' });
+    expect(approval).toMatch(/<button[^>]*>Yes<\/button>/);
+    expect(approval).toMatch(/<button[^>]*>No<\/button>/);
+    const two = withQ({ options: ['Ship it', 'Wait'] });
+    expect(two).toContain('Ship it');
+    expect(two).toContain('Wait');
+    const many = withQ({ options: ['A', 'B', 'C', 'D'] });
+    expect(many).toContain('+2 more in details');
+    expect(many).not.toMatch(/<button[^>]*>C<\/button>/);
+  });
+
+  it('free-text questions have no inline answers; the row link keeps its deep link', () => {
+    const html = withQ({});
+    expect(html).not.toContain('<button');
+    expect(html).toContain('href="/inbox?question=q1"');
+  });
+
+  it('answered state: check + chosen label in a status region, no buttons', () => {
+    const html = withQ({ kind: 'approval' }, { answeredLabel: 'Yes' });
+    expect(html).toMatch(/role="status"[^>]*>[\s\S]*Yes/);
+    expect(html).not.toMatch(/<button[^>]*>No<\/button>/);
+  });
 });

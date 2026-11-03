@@ -1,4 +1,4 @@
-import { EditCommentInput } from '@awm/shared';
+import { EditCommentInput, ToggleReactionInput } from '@awm/shared';
 import { Hono } from 'hono';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
@@ -18,6 +18,12 @@ export function commentRoutes(s: Services) {
   app.delete('/:id', (c) => {
     s.comments.remove(c.req.param('id'), actorFrom(c, s));
     return c.body(null, 204);
+  });
+
+  /** Toggle the viewer's emoji reaction (CONTRACT "Reactions"); 409 for a deleted comment. */
+  app.post('/:id/reactions', async (c) => {
+    const { emoji } = await parseBody(c, ToggleReactionInput);
+    return c.json(s.reactions.toggle('comment', c.req.param('id'), emoji, actorFrom(c, s)));
   });
 
   return app;
