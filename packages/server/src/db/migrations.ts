@@ -1914,4 +1914,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS handoff_feedback_uq ON handoff_feedback(task_i
 CREATE INDEX IF NOT EXISTS idx_handoff_feedback_project ON handoff_feedback(project_id, updated_at);
 `,
   },
+  {
+    // The agent that started an agent (a subagent's parent, CONTRACT "Agent parent"): nullable, no backfill (the server
+    // derives it from `<parent>/sub-<8 chars>` names on the next registration). No FK, like task_path_reservations
+    // .agent_id: agents are never deleted. Additive (expand-safe): an old server ignores the column.
+    id: '0085_agent_parent',
+    sql: `
+ALTER TABLE agents ADD COLUMN parent_agent_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_agents_parent ON agents(parent_agent_id);
+`,
+  },
 ];

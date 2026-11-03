@@ -699,8 +699,10 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       title: 'Register agent',
       description:
         'Call once at session start (the plugin usually does it): registers or refreshes this agent. Returns agentId (pass it to every later call), projectId, claimableTasks, unreadMessages, projectNotes, decisions, definitionOfDone, reviewRequired and more (awm://guide explains every field). When credential is "issued", pass agentCredential as agentId from then on and never share it.',
+      // parentAgentId stays REST-only (the plugin registers subagents there; CONTRACT "Agent parent"): agents never set it,
+      // and the tools/list JSON has no room for it.
       inputSchema: {
-        ...RegisterAgentInput.shape,
+        ...(({ parentAgentId: _p, ...shape }) => shape)(RegisterAgentInput.shape),
         name: RegisterAgentInput.shape.name.describe('Unique per session, e.g. claude-code-3f2a9c.'),
         project: RegisterAgentInput.shape.project.describe('Repository folder name.'),
         rootPath: RegisterAgentInput.shape.rootPath,
