@@ -23,8 +23,10 @@ import { Tip } from '@/components/ui/Tooltip';
 import { ViewBar } from '@/components/views/ViewBar';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useProjectTasks } from '@/hooks/useProjectTasks';
+import { writeListSort } from '@/lib/tasks/listSortPref';
 import { reorderHint } from '@/lib/tasks/projectTasks';
 import { clickRow, EMPTY_SELECTION, selectAllState, toggleAll, visibleSelection } from '@/lib/tasks/selection';
+import type { FilterChange } from '@/lib/tasks/taskFilters';
 import { cn } from '@/lib/utils';
 
 /**
@@ -53,6 +55,11 @@ export function ListPage() {
   const selectedTasks = visible.filter((t) => selectedIds.has(t.id));
   const allState = selectAllState(selection, order);
 
+  // The chosen sort is remembered per browser and restored on a bare List entry (useDefaultViewRedirect).
+  const changeFilters: FilterChange = (patch, opts) => {
+    if (patch.sort) writeListSort(projectId, patch.sort);
+    pt.changeFilters(patch, opts);
+  };
   const filterProps = {
     filters: pt.filters,
     counts,
@@ -63,9 +70,9 @@ export function ListPage() {
     fields: pt.fields.data,
     epics: pt.epics,
     showReview: project.reviewRequired,
-    onChange: pt.changeFilters,
+    onChange: changeFilters,
   };
-  const filterChips = useFilterChips(filterProps, pt.changeFilters);
+  const filterChips = useFilterChips(filterProps, changeFilters);
 
   return (
     <MilestoneNamesContext.Provider value={pt.milestoneNames}>
