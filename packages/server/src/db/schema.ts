@@ -362,7 +362,7 @@ export const agents = sqliteTable(
     /** ISO time a human asked the agent to stop; null = no pending stop request (cleared on ack or re-register). */
     stopRequestedAt: text('stop_requested_at'),
     stopReason: text('stop_reason'),
-    /** The agent that started this one (CONTRACT "Agent parent"), same project; null = none. Migration 0084. */
+    /** The agent that started this one (CONTRACT "Agent parent"), same project; null = none. Migration 0085. */
     parentAgentId: text('parent_agent_id'),
   },
   (t) => [uniqueIndex('agents_project_name_uq').on(t.projectId, t.name)],
@@ -1491,6 +1491,26 @@ export const taskPathReservations = sqliteTable(
     uniqueIndex('task_path_reservations_task_pattern_uq').on(t.taskId, t.pattern),
     index('idx_task_path_reservations_project').on(t.projectId),
   ],
+);
+
+/** A thumbs up / down on a task's handoff (AWM-616): one row per (task, handoff `createdAt`, rater). */
+export const handoffFeedback = sqliteTable(
+  'handoff_feedback',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    projectId: text('project_id').notNull(),
+    handoffCreatedAt: text('handoff_created_at').notNull(),
+    kind: text('kind').notNull(),
+    reason: text('reason'),
+    comment: text('comment'),
+    userId: text('user_id'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [index('idx_handoff_feedback_project').on(t.projectId, t.updatedAt)],
 );
 
 /** Cross-process event outbox (CONTRACT "Live updates across processes"): one row per bus emit, `payload` = JSON ServerEvent. */

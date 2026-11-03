@@ -5,7 +5,8 @@ import { BudgetBar, budgetTone } from './BudgetBar';
 describe('BudgetBar', () => {
   it('shows spent of limit with the percentage', () => {
     const html = renderStatic(<BudgetBar budget={{ limit: 5, spent: 4.1, pct: 82 }} />);
-    expect(html).toContain('$4.10 of $5.00 (82%)');
+    expect(html).toContain('>$4.10<');
+    expect(html).toContain('of $5.00 (82%)');
     expect(html).toContain('data-tone="warn"');
     expect(html).toContain('width:82%');
   });
