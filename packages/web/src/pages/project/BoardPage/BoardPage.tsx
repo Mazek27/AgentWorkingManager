@@ -5,12 +5,13 @@ import { BoardFilters } from '@/components/board/BoardFilters';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { MobileColumnSwitcher } from '@/components/board/MobileColumnSwitcher';
 import { EmptyState } from '@/components/common/EmptyState';
-import { Loading } from '@/components/common/Loading';
 import { LoadMore } from '@/components/common/LoadMore';
+import { RowsSkeleton } from '@/components/common/RowsSkeleton';
 import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { ArchiveDoneDialog } from '@/components/tasks/ArchiveDoneDialog';
 import { FilteredSummary } from '@/components/tasks/FilteredSummary';
+import { useFilterChips } from '@/components/tasks/FilterMenu';
 import { FieldDefsContext, MilestoneNamesContext, NO_FIELDS, ProjectGatesContext } from '@/components/tasks/TaskChips';
 import { TrashView } from '@/components/tasks/TrashView';
 import { TimeTravelView } from '@/components/timeTravel/TimeTravelView';
@@ -90,6 +91,18 @@ function LiveBoard() {
     if (patch.group) groupPref.save(patch.group);
     pt.changeFilters(patch, opts);
   };
+  const filterProps = {
+    filters: pt.filters,
+    counts,
+    agents,
+    milestones: pt.milestones.data,
+    sprints: sprints.data,
+    labels: pt.labels.data,
+    fields: pt.fields.data,
+    epics: pt.epics,
+    onChange: changeFilters,
+  };
+  const filterChips = useFilterChips({ ...filterProps, hideStatus: true }, changeFilters);
   // Per-agent WIP for the In progress header (CONTRACT "Priority and WIP limit"); undefined while the limit is off.
   const wip = useMemo(
     () => wipStatus(pt.index.data?.tasks, agents, project.wipLimit),
@@ -104,18 +117,7 @@ function LiveBoard() {
             <div className="-mt-1.5">
               <ViewBar projectId={projectId} tab="board" />
             </div>
-            <BoardFilters
-              filters={pt.filters}
-              counts={counts}
-              agents={agents}
-              milestones={pt.milestones.data ?? []}
-              sprints={sprints.data ?? []}
-              labels={pt.labels.data ?? []}
-              fields={pt.fields.data}
-              epics={pt.epics}
-              onChange={changeFilters}
-              trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }}
-            />
+            <BoardFilters {...filterProps} trash={{ count: trash.count, open: trash.open, onToggle: trash.toggle }} />
 
             {!trash.open && <QuestionsBanner questions={questions.data ?? []} taskIndex={pt.taskIndex} />}
 
@@ -125,7 +127,7 @@ function LiveBoard() {
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                {(feed.isPending || (feed.loaded && pt.fieldGroupPending)) && <Loading />}
+                {(feed.isPending || (feed.loaded && pt.fieldGroupPending)) && <RowsSkeleton rows={5} />}
                 {feed.error && <EmptyState title="Could not load tasks" description={feed.error.message} />}
                 {feed.loaded && (
                   <FilteredSummary
@@ -133,6 +135,8 @@ function LiveBoard() {
                     shown={feed.total}
                     total={counts.all}
                     onClear={pt.clearFilters}
+                    chips={filterChips.chips}
+                    onRemoveChip={filterChips.remove}
                   />
                 )}
                 {!reorderable && visible.length > 1 && pt.filters.group === 'none' && (

@@ -1,13 +1,16 @@
 import { DEFAULT_PRIORITY, type Estimate, type FieldValue, type Priority } from '@awm/shared';
 import type { FormEvent } from 'react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { apiFetch, jsonBody } from '@/api/client';
 import { useCreateTask, useFields, useLabels, useMilestones, useTaskIndex, useTemplates } from '@/api/queries';
+import { useSimilarTasks } from '@/api/queries/search';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
 import { DueDateInput } from '@/components/tasks/DueDateInput';
 import { EstimateSelect } from '@/components/tasks/EstimateSelect';
 import { PrioritySelect } from '@/components/tasks/PrioritySelect';
+import { type PendingRelation, SmartRecommendation } from '@/components/tasks/SmartRecommendation';
 import { TemplateParamFields } from '@/components/tasks/TemplateParamFields';
 import { TemplatePreview } from '@/components/tasks/TemplatePreview';
 import { Button } from '@/components/ui/Button';
@@ -15,8 +18,16 @@ import { Input } from '@/components/ui/Input';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { isEmptyValue, liveFields, missingRequired } from '@/lib/fields/fields';
 import { countLabel, splitLines } from '@/lib/format';
+import {
+  applyPrefill,
+  type Prefill,
+  RECOMMEND_DEBOUNCE_MS,
+  recommend,
+  shouldRecommend,
+} from '@/lib/recommend/recommend';
 import { labelOptions } from '@/lib/tasks/labels';
 import { initialParamValues, missingParams, paramPayload } from '@/lib/tasks/templateParams';
 import { templatePrefill } from '@/lib/tasks/templatePrefill';
@@ -63,6 +74,14 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const templateParams = template?.params ?? [];
   const missingTplParams = missingParams(templateParams, paramValues);
   const templateParamsPayload = paramPayload(templateParams, paramValues);
+  const [relation, setRelation] = useState<PendingRelation | null>(null);
+  const [prefillUndo, setPrefillUndo] = useState<Prefill | null>(null);
+  const debouncedTitle = useDebouncedValue(title, RECOMMEND_DEBOUNCE_MS);
+  const similar = useSimilarTasks(projectId, shouldRecommend(debouncedTitle) ? debouncedTitle.trim() : null);
+  const recommendations = useMemo(
+    () => (similar.data ? recommend(similar.data.results, projectId, tasks.data?.tasks ?? []) : null),
+    [similar.data, projectId, tasks.data],
+  );
   const openTasks = (tasks.data?.tasks ?? []).filter((t) => t.status !== 'done');
 
   const submit = (e: FormEvent) => {
@@ -86,7 +105,18 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
         ...(labelIds.length > 0 ? { labelIds } : {}),
         ...(setValues.length > 0 ? { fieldValues: Object.fromEntries(setValues) } : {}),
       },
-      { onSuccess: onDone },
+      {
+        onSuccess: (created) => {
+          // Best effort: the relation never blocks or fails the creation.
+          if (!relation) return onDone();
+          apiFetch(`/api/tasks/${encodeURIComponent(created.id)}/relations`, {
+            method: 'POST',
+            ...jsonBody({ kind: relation.kind, targets: [relation.taskId] }),
+          })
+            .catch(() => undefined)
+            .finally(onDone);
+        },
+      },
     );
   };
 
@@ -129,6 +159,25 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
           maxLength={300}
         />
       </FormField>
+      <SmartRecommendation
+        recommendations={recommendations}
+        relation={relation}
+        onRelation={setRelation}
+        prefilled={prefillUndo !== null}
+        onPrefill={(rec) => {
+          const { next, prev } = applyPrefill(rec, { milestoneId, labelIds });
+          setPrefillUndo(prev);
+          setMilestoneId(next.milestoneId);
+          setLabelIds(next.labelIds);
+        }}
+        onUndoPrefill={() => {
+          if (prefillUndo) {
+            setMilestoneId(prefillUndo.milestoneId);
+            setLabelIds(prefillUndo.labelIds);
+          }
+          setPrefillUndo(null);
+        }}
+      />
       {templates.data && templates.data.length > 0 && (
         <FormField id="t-template" label="Template">
           <Select
