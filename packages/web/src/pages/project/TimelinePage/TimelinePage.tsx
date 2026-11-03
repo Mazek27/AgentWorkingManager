@@ -29,11 +29,14 @@ import { modelTier } from '@/lib/tasks/models';
 
 /**
  * Session timeline tab (CONTRACT "Session timeline"): range control in the tab bar (`1`-`4`), description +
- * legend line, chart card, then the selected-session card beside the time-travel card over the same window.
+ * legend line (the range is remembered, scope `timeline`; a URL param wins), chart card, then the selected-session card beside the time-travel card over the same window.
  */
 export function TimelinePage() {
   const { projectId = '' } = useParams();
-  const [range, setRange] = useSearchParamState('range', parseTimelineRange, { default: DEFAULT_TIMELINE_RANGE });
+  const [range, setRange] = useSearchParamState('range', parseTimelineRange, {
+    default: DEFAULT_TIMELINE_RANGE,
+    persist: 'timeline',
+  });
   const timeline = useTimeline(projectId, range);
   // Archived tasks still resolve to a title (only unknown ids are "deleted task").
   const index = useTaskIndex(projectId, true);

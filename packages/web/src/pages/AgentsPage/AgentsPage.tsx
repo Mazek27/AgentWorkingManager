@@ -52,16 +52,17 @@ function parseFilter(raw: string | null): AgentFilter {
 }
 
 /**
- * `/agents`: every agent registered through the MCP server, across projects. Filter by state (`?state=live`), list / tree view (`?view=tree`),
+ * `/agents`: every agent registered through the MCP server, across projects. Filter by state (`?state=live`), list / tree view (`?view=tree`); state, view and the removed toggle are remembered in this browser (scope `agents`) and a URL param wins;
  * an orphaned-tasks banner, the table (state / current task / session / last seen), then the Workers section and a one-sentence
  * footer with the live / idle / stale thresholds.
  */
 export function AgentsPage() {
-  const [filter, setFilter] = useSearchParamState('state', parseFilter, { default: 'all' });
+  const [filter, setFilter] = useSearchParamState('state', parseFilter, { default: 'all', persist: 'agents' });
   const [removedParam, setRemovedParam] = useSearchParamState('removed', (raw) => (raw === '1' ? '1' : '0'), {
     default: '0',
+    persist: 'agents',
   });
-  const [view, setView] = useSearchParamState('view', parseView, { default: 'list' });
+  const [view, setView] = useSearchParamState('view', parseView, { default: 'list', persist: 'agents' });
   const showRemoved = removedParam === '1';
   const agents = useAgents({ includeRemoved: showRemoved });
   const costs = useAgentCosts(view === 'tree');
