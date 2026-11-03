@@ -32,6 +32,7 @@ import { agentInboxAttention, buildAgentTasks, parseAgentTaskFilter } from '@/li
 import { selectNext, sortQuestions } from '@/lib/inbox/inbox';
 import { nextAfterFold } from '@/lib/inbox/quickAnswers';
 import { inboxCount } from '@/lib/nav/nav';
+import { readViewPref, writeViewPref } from '@/lib/nav/viewPrefs';
 
 /**
  * `/inbox`: the two-pane question inbox across projects. URL state: `?question=<id>` (selected row, also the deep
@@ -54,7 +55,12 @@ export function InboxPage() {
   const me = useMe();
   const meId = me.data?.user?.id ?? null;
   const signedIn = meId !== null;
-  const forMe = params.get('for') === 'me' && signedIn;
+  // `for=me` and `show` are view settings: the last choice is the default for a bare Inbox URL (a URL param wins).
+  const forMe = (params.get('for') ?? readViewPref('inbox', 'for')) === 'me' && signedIn;
+  const [agentFilter, setAgentFilter] = useSearchParamState('show', parseAgentTaskFilter, {
+    default: 'all',
+    persist: 'inbox',
+  });
   const [view, setView] = useSearchParamState<'questions' | 'notifications' | 'agents'>(
     'tab',
     (raw) => (raw === 'notifications' || raw === 'agents' ? raw : 'questions'),
@@ -261,7 +267,10 @@ export function InboxPage() {
           meId !== null && tab !== 'review'
             ? {
                 forMe,
-                onChange: (on) => setParams(withParams({ for: on ? 'me' : null, question: null }), { replace: true }),
+                onChange: (on) => {
+                  writeViewPref('inbox', 'for', on ? 'me' : 'all');
+                  setParams(withParams({ for: on ? 'me' : null, question: null }), { replace: true });
+                },
               }
             : undefined
         }
@@ -405,8 +414,8 @@ export function InboxPage() {
       {view === 'agents' ? (
         <AgentTaskList
           items={agentItems}
-          filter={parseAgentTaskFilter(params.get('show'))}
-          onFilter={(f) => setParams(withParams({ show: f === 'all' ? null : f }), { replace: true })}
+          filter={agentFilter}
+          onFilter={setAgentFilter}
           now={now}
           isPending={overview.isPending}
         />
