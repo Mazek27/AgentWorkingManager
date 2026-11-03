@@ -1,4 +1,5 @@
 import {
+  CHANGES_LIMITS,
   canonicalTimeZone,
   DEFAULT_SCHEDULE_TIMEZONE,
   DIGEST_LIMITS,
@@ -10,6 +11,7 @@ import {
   type ProjectDigest,
   type ProjectDigestSettings,
   priceForModel,
+  type ProjectChanges,
   resolveChangelogRange,
   SCHEDULE_AUTO_DISABLE_AFTER,
   type SendDigestInput,
@@ -830,5 +832,58 @@ export function createDigestService(
     return result;
   }
 
-  return { build, getSettings, getNotice, dismissNotice, setSettings, clearSettings, sendNow, runDue };
+  /** Questions asked in `[since, until)` (any status) on live tasks of the project. */
+  function questionsAskedIn(projectId: string, since: string, until: string): number {
+    return (
+      db
+        .select({ n: count() })
+        .from(questions)
+        .innerJoin(tasks, eq(tasks.id, questions.taskId))
+        .where(
+          and(
+            eq(questions.projectId, projectId),
+            isNull(tasks.deletedAt),
+            gte(questions.createdAt, since),
+            lt(questions.createdAt, until),
+          ),
+        )
+        .get()?.n ?? 0
+    );
+  }
+
+  /**
+   * What changed since `since` (default 24 h ago; 400 when in the future or over `CHANGES_LIMITS.maxDays` back),
+   * from the same digest `build` for `[since, now)` and for the previous window of the same length. Done tasks and
+   * cost are windowed (previous = the older window); blocked, in review and orphaned are the board's state now,
+   * so their `previous` is null.
+   */
+  function changes(projectId: string, q: { since?: string } = {}, nowMs: number = clock().getTime()): ProjectChanges {
+    const until = new Date(nowMs).toISOString();
+    const sinceMs = q.since ? Date.parse(q.since) : nowMs - CHANGES_LIMITS.defaultHours * 3_600_000;
+    if (Number.isNaN(sinceMs)) throw new InvalidInputError('since is not a valid date');
+    if (sinceMs > nowMs) throw new InvalidInputError('since must not be in the future');
+    if (sinceMs < nowMs - CHANGES_LIMITS.maxDays * DAY_MS)
+      throw new InvalidInputError(`since must be at most ${CHANGES_LIMITS.maxDays} days back`);
+    const since = new Date(sinceMs).toISOString();
+    const previousSince = new Date(sinceMs - (nowMs - sinceMs)).toISOString();
+    const current = build(projectId, { since, until }, nowMs);
+    const previous = build(projectId, { since: previousSince, until: since }, nowMs);
+    return {
+      projectId,
+      since,
+      until,
+      previousSince,
+      done: { current: current.closed.total, previous: previous.closed.total },
+      newQuestions: {
+        current: questionsAskedIn(projectId, since, until),
+        previous: questionsAskedIn(projectId, previousSince, since),
+      },
+      blocked: { current: current.blocked.total, previous: null },
+      inReview: { current: current.inReview.total, previous: null },
+      orphaned: { current: current.orphaned.total, previous: null },
+      costUsd: { current: current.costUsd ?? 0, previous: previous.costUsd ?? 0 },
+    };
+  }
+
+  return { build, changes, getSettings, getNotice, dismissNotice, setSettings, clearSettings, sendNow, runDue };
 }

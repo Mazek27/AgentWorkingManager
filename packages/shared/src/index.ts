@@ -7742,6 +7742,39 @@ export const ProjectDigestSchema = z.object({
 });
 export type ProjectDigest = z.infer<typeof ProjectDigestSchema>;
 
+/** Longest look-back of `GET /api/projects/:id/changes` and its default window. */
+export const CHANGES_LIMITS = { maxDays: 30, defaultHours: 24 } as const;
+
+/** `GET /api/projects/:id/changes` query: `since` is an ISO-8601 datetime (default 24 h ago, at most 30 days back). */
+export const ChangesQuery = z.object({
+  since: z.preprocess(emptyAsAbsent, z.iso.datetime({ offset: true }).optional()),
+});
+export type ChangesQuery = z.output<typeof ChangesQuery>;
+
+/** One counter of the change summary: its value in the window and in the previous window of the same length. */
+export const ChangeMetricSchema = z.object({
+  current: z.number().nonnegative(),
+  /** null = not reconstructable (board state counters: blocked, in review, orphaned). */
+  previous: z.number().nonnegative().nullable(),
+});
+export type ChangeMetric = z.infer<typeof ChangeMetricSchema>;
+
+/** What changed in a project since `since` (CONTRACT "Change summary"), computed by the digest service. */
+export const ProjectChangesSchema = z.object({
+  projectId: Id,
+  since: Timestamp,
+  until: Timestamp,
+  /** Start of the previous window `[previousSince, since)`, as long as `[since, until)`. */
+  previousSince: Timestamp,
+  done: ChangeMetricSchema,
+  newQuestions: ChangeMetricSchema,
+  blocked: ChangeMetricSchema,
+  inReview: ChangeMetricSchema,
+  orphaned: ChangeMetricSchema,
+  costUsd: ChangeMetricSchema,
+});
+export type ProjectChanges = z.infer<typeof ProjectChangesSchema>;
+
 /** `PUT /api/projects/:id/digest-settings`: the webhook must belong to the project. */
 export const SetProjectDigestInput = z.object({
   cron: CronExpression,
