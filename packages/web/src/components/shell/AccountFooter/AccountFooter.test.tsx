@@ -3,7 +3,7 @@ import { renderStatic } from '@/test/renderStatic';
 import { AccountFooter } from './AccountFooter';
 
 describe('AccountFooter', () => {
-  it('names the signed-in user with the role and a Sign out button', () => {
+  it('is a profile menu trigger with the name, role and initials', () => {
     const html = renderStatic(
       <AccountFooter
         me={{
@@ -26,14 +26,12 @@ describe('AccountFooter', () => {
     );
     expect(html).toContain('Ola');
     expect(html).toContain('Viewer');
-    expect(html).toContain('Sign out');
-    expect(html).toMatch(/<a[^>]*href="\/settings\/notifications"[^>]*>Notifications<\/a>/);
-    expect(html).not.toContain('Signed in as');
-    expect(html).toMatch(/rounded-full[^>]*size-\[22px\]|size-\[22px\][^>]*rounded-full/);
+    expect(html).toContain('aria-label="Account menu for Ola"');
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('aria-expanded="false"');
     expect(html).toMatch(/>OL<\/span>/);
-    expect(html).toMatch(/<p class="truncate font-semibold text-fg">Ola<\/p>/);
-    expect(html).toMatch(/Viewer<\/span><span aria-hidden="true">·<\/span><a/);
-    expect(html).toMatch(/class="text-accent-text[^"]*"[^>]*>Notifications</);
+    // The panel (Notifications, Sign out) is portalled and closed.
+    expect(html).not.toContain('Sign out');
   });
 
   it('renders nothing when anonymous', () => {

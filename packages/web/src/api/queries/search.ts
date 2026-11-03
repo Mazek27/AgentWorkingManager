@@ -4,6 +4,7 @@ import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
 import { SHORT_STALE_MS } from '@/api/staleTime';
 import { searchUrl } from '@/lib/nav/search';
+import { recommendUrl } from '@/lib/recommend/recommend';
 
 /**
  * Search across projects (CONTRACT "Search") for the command palette. Off for a blank `q`; the previous results stay
@@ -21,5 +22,18 @@ export function useSearch(
     enabled: query.length > 0,
     staleTime: SHORT_STALE_MS,
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Similar tasks for the New task form: hybrid search over the project tasks. `q` is the already debounced title
+ * (null = off); React Query passes its abort signal, so a superseded request is cancelled.
+ */
+export function useSimilarTasks(projectId: string, q: string | null) {
+  return useQuery({
+    queryKey: [...keys.searches(), 'similar', projectId, q] as const,
+    queryFn: ({ signal }) => apiFetch<SearchResult>(recommendUrl(q ?? '', projectId), { signal }),
+    enabled: q !== null && q.trim().length > 0,
+    staleTime: SHORT_STALE_MS,
   });
 }

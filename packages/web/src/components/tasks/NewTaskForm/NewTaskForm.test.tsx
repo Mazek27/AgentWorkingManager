@@ -29,6 +29,10 @@ describe('NewTaskForm', () => {
     expect(html).toContain('Create task');
   });
 
+  it('shows no similar-task card before a title is typed', () => {
+    expect(render()).not.toContain('smart-recommendation');
+  });
+
   it('has a Priority select defaulting to P2 Normal', () => {
     const html = render();
     expect(html).toContain('for="t-priority"');
