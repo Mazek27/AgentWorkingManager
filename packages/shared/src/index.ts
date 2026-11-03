@@ -1170,6 +1170,12 @@ export const ProjectSchema = z.object({
    * holds a task key (`AWM-12`). Edited over REST / UI only; defaults to true (absent from an older server).
    */
   prKeyMatch: z.boolean().default(true),
+  /**
+   * Live tool-call trace (CONTRACT "Tool-call trace"): true = the plugin's PostToolUse hook sends the agents' finished
+   * tool calls (name, short summary, duration, ok / error; never arguments or results). Opt-in, default false
+   * (absent from an older server = off).
+   */
+  toolTrace: z.boolean().optional(),
   /** Default budget per task in USD (CONTRACT "Budgets"); a task's own `budgetUsd` overrides it. Null = no budget. */
   budgetUsd: BudgetUsd.nullish(),
   createdAt: Timestamp,
@@ -4187,6 +4193,8 @@ export const UpdateProjectInput = z.object({
   gates: ProjectGatesPatchInput.optional(),
   /** What a merge of a linked PR does to the task (CONTRACT "PR status"); `in_review` needs the review gate. */
   prMergeAction: PrMergeActionSchema.optional(),
+  /** Turns the live tool-call trace on / off (CONTRACT "Tool-call trace"). */
+  toolTrace: z.boolean().optional(),
   /** Turns PR linking by task key on / off (CONTRACT "Links"). */
   prKeyMatch: z.boolean().optional(),
   /** Default budget per task in USD (CONTRACT "Budgets"); null clears it. */
@@ -4331,6 +4339,8 @@ export const RegisterAgentResultSchema = z.object({
    * unticked criteria (tick verified ones with update_criterion first).
    */
   requireCriteria: z.boolean().default(false),
+  /** The project's tool-call trace opt-in (CONTRACT "Tool-call trace"): the plugin hook sends tool calls only when true. */
+  toolTrace: z.boolean().default(false),
   /** The project's gate settings (CONTRACT "Gates"): what the plugin checks before git push / gh pr create / gh pr merge. */
   gates: ProjectGatesSchema,
   /** Names of the active users (CONTRACT "Users", sorted); pass one as ask_human `toUser`. [] = no named users. */
@@ -4338,6 +4348,55 @@ export const RegisterAgentResultSchema = z.object({
   ...AgentCredentialFields,
 });
 export type RegisterAgentResult = z.infer<typeof RegisterAgentResultSchema>;
+
+/** Tool-call trace (CONTRACT "Tool-call trace"): max length of a call's summary. */
+export const TOOL_CALL_SUMMARY_MAX = 120;
+/** Tool-call trace: calls kept per agent (in memory, newest win); also the max batch size. */
+export const TOOL_CALLS_PER_AGENT = 50;
+export const TOOL_CALL_STATUSES = ['ok', 'error'] as const;
+export const ToolCallStatusSchema = z.enum(TOOL_CALL_STATUSES);
+export type ToolCallStatus = z.infer<typeof ToolCallStatusSchema>;
+/**
+ * One finished tool call as the plugin hook sends it. Only these fields are kept (unknown keys are stripped), so no
+ * arguments or results ever reach the store. A longer `summary` is cut, not rejected.
+ */
+export const ToolCallInputSchema = z.object({
+  tool: z.string().trim().min(1).max(200),
+  summary: z
+    .string()
+    .default('')
+    .transform((v) => v.slice(0, TOOL_CALL_SUMMARY_MAX)),
+  /** Duration in ms; null = unknown. */
+  ms: z.number().int().min(0).max(86_400_000).nullable().default(null),
+  status: ToolCallStatusSchema,
+  /** When the call finished (ISO 8601). */
+  at: z.iso.datetime({ offset: true }),
+});
+export type ToolCallInput = z.infer<typeof ToolCallInputSchema>;
+/** `POST /api/agents/:id/tool-calls`: one batch (1..50 calls, oldest first). */
+export const ToolCallsBatchInput = z.object({ calls: z.array(ToolCallInputSchema).min(1).max(TOOL_CALLS_PER_AGENT) });
+export type ToolCallsBatch = z.infer<typeof ToolCallsBatchInput>;
+/** A stored call: the input plus a sequence id (string, for list keys). */
+export const ToolCallSchema = z.object({
+  id: z.string(),
+  tool: z.string(),
+  summary: z.string(),
+  ms: z.number().int().nullable(),
+  status: ToolCallStatusSchema,
+  at: Timestamp,
+});
+export type ToolCall = z.infer<typeof ToolCallSchema>;
+/** `GET /api/agents/:id/tool-calls`: the agent's buffered calls, newest first. */
+export const ToolCallsResultSchema = z.object({
+  agentId: Id,
+  /** The project's opt-in; false = the server ignores batches and `calls` is []. */
+  enabled: z.boolean(),
+  calls: z.array(ToolCallSchema),
+});
+export type ToolCallsResult = z.infer<typeof ToolCallsResultSchema>;
+/** `POST /api/agents/:id/tool-calls`: the GET result plus how many calls of the batch were kept. */
+export const ToolCallsPostResultSchema = ToolCallsResultSchema.extend({ accepted: z.number().int() });
+export type ToolCallsPostResult = z.infer<typeof ToolCallsPostResultSchema>;
 
 /** `POST /api/agents/:id/secret` (CONTRACT "Agent credentials"): a new secret for the agent, returned once. */
 export const RotateAgentSecretResultSchema = z.object({
@@ -7183,6 +7242,7 @@ export const ServerEventSchema = z.object({
     'reservation.changed',
     'device.changed',
     'tips.changed',
+    'agent.tool_calls',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -7215,6 +7275,8 @@ export const ServerEventSchema = z.object({
    * report's project, or `BOARD_EVENT_PROJECT_ID` for the all-projects report.
    */
   day: z.string().optional(),
+  /** Set on `agent.tool_calls` (CONTRACT "Tool-call trace"): the agent whose call buffer got new calls. */
+  agentId: Id.optional(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

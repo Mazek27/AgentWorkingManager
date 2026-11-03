@@ -7,6 +7,7 @@ import {
   type RotateAgentSecretResult,
   StopAckInput,
   StopAgentInput,
+  ToolCallsBatchInput,
   UpdateAgentInput,
 } from '@awm/shared';
 import { Hono } from 'hono';
@@ -87,6 +88,18 @@ export function agentRoutes(s: Services) {
     verifyActingAgent(c, s, c.req.param('id'));
     return c.json(controlOf(s.agents.heartbeat(c.req.param('id'))));
   });
+  /**
+   * Tool-call trace (CONTRACT "Tool-call trace"): a batch of the agent's finished tool calls from the plugin's
+   * PostToolUse hook, kept in memory (last 50 per agent). Acting-agent check like other hook writes; a project with
+   * `toolTrace` off answers `accepted: 0` and keeps nothing. 404 unknown agent, 400 invalid body.
+   */
+  app.post('/:id/tool-calls', async (c) => {
+    verifyActingAgent(c, s, c.req.param('id'));
+    const { calls } = await parseBody(c, ToolCallsBatchInput);
+    return c.json(s.toolCalls.add(c.req.param('id'), calls));
+  });
+  /** The agent's buffered tool calls, newest first (CONTRACT "Tool-call trace"). 404 unknown agent. */
+  app.get('/:id/tool-calls', (c) => c.json(s.toolCalls.list(c.req.param('id'))));
   /** Inbox summary for hooks: unread counts per kind and newest unread messages. Does not mark anything read. */
   app.get('/:id/inbox', (c) => c.json(s.messages.inbox(c.req.param('id'))));
   /**

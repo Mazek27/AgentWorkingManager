@@ -60,6 +60,7 @@ import { createTemplatesService } from './templates.js';
 import { createTimeTravelService } from './time-travel.js';
 import { createTimelineService } from './timeline.js';
 import { createTipsService, type TipsConfig } from './tips.js';
+import { createToolCallsService } from './tool-calls.js';
 import { createTraceService } from './trace.js';
 import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
@@ -148,6 +149,7 @@ export type { TemplatesService } from './templates.js';
 export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
 export type { TipsConfig, TipsService } from './tips.js';
+export type { ToolCallsService } from './tool-calls.js';
 export type { TraceService } from './trace.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { IssuedToken, UsersService } from './users.js';
@@ -254,6 +256,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const checks = createChecksService(ctx, { activity, agents, projects });
   const autoResume = createAutoResumeService(ctx, { activity, noteEntries, tasks });
   const tips = createTipsService(ctx, { projects }, config.tips);
+  const toolCalls = createToolCallsService(ctx, { agents, projects });
   // Built after tasks: completing a sprint carries its open tasks over through the tasks service.
   const sprints = createSprintsService(
     ctx,
@@ -363,6 +366,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     checks,
     autoResume,
     tips,
+    toolCalls,
     documents,
     metrics,
     timeline,

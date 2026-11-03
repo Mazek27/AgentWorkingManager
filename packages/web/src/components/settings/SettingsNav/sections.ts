@@ -8,6 +8,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'gates', label: 'Gates' },
   { id: 'agents', label: 'Agents' },
   { id: 'auto-resume', label: 'Auto-resume' },
+  { id: 'tool-trace', label: 'Agent trace' },
   { id: 'templates', label: 'Templates' },
   { id: 'labels', label: 'Labels' },
   { id: 'counters', label: 'Counters' },

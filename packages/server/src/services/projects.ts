@@ -229,6 +229,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
           | 'autoResume'
           | 'reviewRequired'
           | 'requireCriteria'
+          | 'toolTrace'
           | 'wipLimit'
           | 'prMergeAction'
           | 'gates'
@@ -289,6 +290,7 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
         patch.requireCriteria = input.requireCriteria;
       }
       if (input.prKeyMatch !== undefined && input.prKeyMatch !== cur.prKeyMatch) patch.prKeyMatch = input.prKeyMatch;
+      if (input.toolTrace !== undefined && input.toolTrace !== cur.toolTrace) patch.toolTrace = input.toolTrace;
       if (input.budgetUsd !== undefined && input.budgetUsd !== (cur.budgetUsd ?? null))
         patch.budgetUsd = input.budgetUsd;
       if (input.prMergeAction !== undefined && input.prMergeAction !== cur.prMergeAction) {

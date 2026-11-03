@@ -16,6 +16,7 @@
 
 import { inboxAdvice } from './agent-types.mjs';
 import { headSha, isDirty, openReviewSubtasks, reviewState } from './gates.mjs';
+import { flushAll } from './lib/tool-trace.mjs';
 import { digest, fileList } from './lib/transcript-digest.mjs';
 import {
   ApiError,
@@ -391,8 +392,11 @@ function taskState(sessionId, state, input) {
 await main(async (input) => {
   const sessionId = input.session_id;
   const state = loadState(sessionId);
+  // Tool-call trace (opt-in): the turn ended, send the calls still buffered (CONTRACT "Tool-call trace").
+  const traced = sessionId && state.toolTrace === true ? flushAll(sessionId) : null;
   // Every turn end keeps this session's agent live (AWM marks silent agents stale). Side effect only.
   const live = await agentLiveness(state.agentId);
+  await traced;
   const control = state.agentId ? heartbeatControl(state.agentId) : undefined;
   if (sessionId && control !== undefined) rememberControl(sessionId, state.agentId, control);
   if (control && control.stopRequested && !input.agent_id) {

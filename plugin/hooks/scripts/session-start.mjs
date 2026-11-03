@@ -222,6 +222,7 @@ await main(async (input) => {
         name: result.projectName,
         definitionOfDone: result.definitionOfDone,
         ...(typeof result.reviewRequired === 'boolean' ? { reviewRequired: result.reviewRequired } : {}),
+        ...(typeof result.toolTrace === 'boolean' ? { toolTrace: result.toolTrace } : {}),
         ...(result.gates && typeof result.gates === 'object' ? { gates: result.gates } : {}),
       }
     : findProject(projects, identity, cwd);
@@ -229,6 +230,9 @@ await main(async (input) => {
   // when it cannot fetch the project. Cleared when this project has none.
   const gates = project && project.gates && typeof project.gates === 'object' ? project.gates : null;
   if (input.session_id && (gates || state.gates)) saveState(input.session_id, { gates });
+  // Tool-call trace opt-in (register result or GET /api/projects; CONTRACT "Tool-call trace"): the tool-trace hook
+  // is a no-op unless it is true.
+  if (input.session_id) saveState(input.session_id, { toolTrace: Boolean(project && project.toolTrace === true) });
 
   const lines = [`AWM task board (${url})`];
   if (onBoard) lines.push(registeredLine(reg));
