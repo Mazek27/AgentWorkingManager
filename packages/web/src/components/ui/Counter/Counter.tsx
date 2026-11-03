@@ -1,5 +1,6 @@
 import { cva } from 'class-variance-authority';
 import type { ComponentProps, ReactNode } from 'react';
+import { NumberTicker } from '@/components/ui/NumberTicker';
 import { Tip } from '@/components/ui/Tooltip';
 import { cn } from '@/lib/utils';
 
@@ -37,7 +38,7 @@ export function Counter({ tone = 'neutral', count, tip, className, ...rest }: Co
   return (
     <Tip content={tip}>
       <span className={cn(counterVariants({ tone }), className)} {...rest}>
-        {count}
+        <NumberTicker value={count} />
       </span>
     </Tip>
   );
