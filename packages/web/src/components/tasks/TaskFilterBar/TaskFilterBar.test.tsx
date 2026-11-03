@@ -113,6 +113,7 @@ describe('TaskFilterBar role', () => {
     pausedBy: null,
     stopRequestedAt: null,
     stopReason: null,
+    parentAgentId: null,
   });
   const withAgents = (filters: UiFilters, agents: Agent[]) =>
     renderStatic(<TaskFilterBar filters={filters} counts={counts} agents={agents} onChange={() => {}} />);
