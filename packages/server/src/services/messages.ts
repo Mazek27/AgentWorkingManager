@@ -34,6 +34,7 @@ import {
   visibleTo,
 } from './message-queries.js';
 import type { ProjectsService } from './projects.js';
+import { type ReactionsService, viewerOf } from './reactions.js';
 import { currentUser } from './request-user.js';
 
 /** Activity payloads carry at most this many characters of the message text. */
@@ -94,7 +95,7 @@ export type MessagesService = ReturnType<typeof createMessagesService>;
  */
 export function createMessagesService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService },
+  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService; reactions: ReactionsService },
 ) {
   const { db } = ctx;
 
@@ -309,16 +310,25 @@ export function createMessagesService(
       return unreadCountFor(db, deps.agents.mustGet(agentId));
     },
 
-    /** All messages of the project (direct ones included), newest first. NotFoundError for unknown projects. */
+    /**
+     * All messages of the project (direct ones included), newest first, with their reactions (the request's user is the
+     * viewer). NotFoundError for unknown projects.
+     */
     listForProject(projectId: string, limit: number = PROJECT_MESSAGES_DEFAULT_LIMIT): Message[] {
       deps.projects.mustGet(projectId);
-      return db
+      const rows = db
         .select(messageColumns)
         .from(messages)
         .where(eq(messages.projectId, projectId))
         .orderBy(desc(messages.seq))
         .limit(limit)
         .all();
+      const reactions = deps.reactions.summaries(
+        'message',
+        rows.map((m) => m.id),
+        viewerOf(),
+      );
+      return rows.map((m) => ({ ...m, reactions: reactions.get(m.id) ?? [] }));
     },
 
     /** Applies the retention rules to a project at `nowMs` (also done on every post). Emits nothing. */

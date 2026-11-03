@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useMoveTask, useProjectQuestions, useSprints } from '@/api/queries';
 import { ProjectActivityPanel } from '@/components/activity/ProjectActivityPanel';
 import { EmptyState } from '@/components/common/EmptyState';
-import { Loading } from '@/components/common/Loading';
 import { LoadMore } from '@/components/common/LoadMore';
 import { MutationError } from '@/components/common/MutationError';
+import { RowsSkeleton } from '@/components/common/RowsSkeleton';
 import { SortableList } from '@/components/common/SortableList';
 import { QuestionsBanner } from '@/components/questions/QuestionsBanner';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
@@ -82,7 +82,7 @@ export function ListPage() {
                 <TrashView projectId={projectId} query={trash.query} />
               ) : (
                 <>
-                  {feed.isPending && <Loading />}
+                  {feed.isPending && <RowsSkeleton rows={6} />}
                   {feed.error && <EmptyState title="Could not load tasks" description={feed.error.message} />}
                   {feed.loaded && (
                     <FilteredSummary

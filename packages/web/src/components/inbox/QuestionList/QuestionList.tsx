@@ -9,8 +9,9 @@ import { Badge } from '@/components/ui/Badge';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import type { AgentState } from '@/lib/agents/agents';
 import { countLabel } from '@/lib/format';
+import { needInputText } from '@/lib/inbox/quickAnswers';
 
-export type InboxTab = 'open' | 'answered' | 'review';
+export type InboxTab = 'open' | 'answered' | 'review' | 'decisions';
 
 const AUDIENCE_OPTIONS: Array<{ id: 'all' | 'me'; label: string }> = [
   { id: 'all', label: 'All' },
@@ -38,6 +39,9 @@ export function QuestionList({
   audience,
   review,
   notifications,
+  needCount,
+  decisions,
+  renderRow,
 }: {
   tab: InboxTab;
   onTab: (tab: InboxTab) => void;
@@ -58,13 +62,21 @@ export function QuestionList({
   review?: { count: number; body: ReactNode };
   /** Unread notifications of a signed-in user (the caption `N questions · M notifications`); omitted for anonymous viewers. */
   notifications?: number;
+  /** Everything waiting on the human (open questions + pending decisions): the `aria-live` header text. */
+  needCount?: number;
+  /** The "Decisions · N" tab: pending ADR proposals and their rows (they replace the question rows while selected). */
+  decisions?: { count: number; body: ReactNode };
+  /** Renders a question row (the page wires the inline answer / fold state); default is a plain row. */
+  renderRow?: (q: QuestionWithProject) => ReactNode;
 }) {
   const options: Array<{ id: InboxTab; label: string }> = [
     { id: 'open', label: `Open · ${openCount}` },
+    ...(decisions ? [{ id: 'decisions' as const, label: `Decisions · ${decisions.count}` }] : []),
     { id: 'answered', label: 'Answered' },
     ...(review ? [{ id: 'review' as const, label: `To review · ${review.count}` }] : []),
   ];
-  const reviewing = tab === 'review' && review;
+  const extra = tab === 'review' ? review?.body : tab === 'decisions' ? decisions?.body : undefined;
+  const reviewing = extra !== undefined;
   return (
     <section
       aria-label="Questions"
@@ -77,6 +89,14 @@ export function QuestionList({
             {openCount}
           </Badge>
           <span className="text-xs text-muted">
+            {needCount !== undefined && (
+              <>
+                <span role="status" aria-live="polite" className="font-semibold text-fg-body">
+                  {needInputText(needCount)}
+                </span>
+                {' · '}
+              </>
+            )}
             {countLabel(openCount, 'question')}
             {notifications !== undefined && ` · ${countLabel(notifications, 'notification')}`}
           </span>
@@ -101,7 +121,7 @@ export function QuestionList({
           </p>
         )}
       </header>
-      {reviewing && review.body}
+      {reviewing && extra}
       {!reviewing && isPending && questions.length === 0 && (
         <div className="px-5">
           <Loading />
@@ -115,17 +135,21 @@ export function QuestionList({
       )}
       {!reviewing && questions.length > 0 && (
         <div>
-          {questions.map((q) => (
-            <QuestionListRow
-              key={q.id}
-              question={q}
-              href={hrefOf(q.id)}
-              selected={q.id === selectedId}
-              task={taskOf(q)}
-              askerState={tab === 'open' ? askerStateOf(q) : null}
-              now={now}
-            />
-          ))}
+          {questions.map((q) =>
+            renderRow ? (
+              renderRow(q)
+            ) : (
+              <QuestionListRow
+                key={q.id}
+                question={q}
+                href={hrefOf(q.id)}
+                selected={q.id === selectedId}
+                task={taskOf(q)}
+                askerState={tab === 'open' ? askerStateOf(q) : null}
+                now={now}
+              />
+            ),
+          )}
         </div>
       )}
     </section>

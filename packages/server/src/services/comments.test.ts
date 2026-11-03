@@ -182,19 +182,52 @@ describe('comments service', () => {
         task.id,
         'Fix login',
         '@reviewer please check, @reviewer! and me @claude-code-3f2a/sub-1',
+        svc.comments.list(task.id).comments[0]!.id,
       ),
     );
     expect(dms[0]!.text).toMatch(
       /^You were mentioned by claude-code-3f2a\/sub-1 in a comment on task #\S+ "Fix login": @reviewer please check/,
     );
-    expect(dms[0]!.text).toMatch(/Reply with add_comment \(taskId \S+\); list_comments shows the thread\.$/);
+    expect(dms[0]!.text).toMatch(
+      /Reply with add_comment \(taskId \S+, replyTo \S+\); list_comments shows the thread\.$/,
+    );
 
     // A human author: null sender, both agents notified.
     runAsUser(karolU, () => svc.comments.add(task.id, { body: '@reviewer and @claude-code-3f2a/sub-1' }));
     const human = svc.messages.listForProject(project.id).filter((m) => m.fromAgentId === null);
     expect(human.map((m) => m.toAgentId).sort()).toEqual([agent.id, bot2.id].sort());
     expect(human[0]!.text).toMatch(/^You were mentioned by Karol Kowalski /);
-    expect(mentionMessageText('a', 't', 'T', 'y'.repeat(5000)).length).toBeLessThanOrEqual(2000);
+    expect(mentionMessageText('a', 't', 'T', 'y'.repeat(5000), 'c').length).toBeLessThanOrEqual(2000);
+  });
+
+  it('adds one-level replies to a top-level comment of the same task; the DM names the thread root', () => {
+    const { project, task, actor, bot2, karolU } = setup();
+    const root = runAsUser(karolU, () => svc.comments.add(task.id, { body: 'Question' })).comment;
+    expect(root.parentCommentId).toBeNull();
+    const reply = svc.comments.add(task.id, { body: 'Answer', parentCommentId: root.id }, actor).comment;
+    expect(reply.parentCommentId).toBe(root.id);
+    expect(svc.comments.list(task.id).comments.map((c) => c.parentCommentId)).toEqual([root.id, null]);
+    expect(commentActivity(project.id).at(-1)).toEqual([
+      'comment.added',
+      { commentId: reply.id, excerpt: 'Answer', mentions: [], parentCommentId: root.id },
+    ]);
+
+    // A mention inside a reply: the DM asks to reply to the root.
+    runAsUser(karolU, () => svc.comments.add(task.id, { body: '@reviewer see', parentCommentId: root.id }));
+    const dm = svc.messages.listForProject(project.id).find((m) => m.toAgentId === bot2.id)!;
+    expect(dm.text).toContain(`replyTo ${root.id})`);
+
+    // Deeper, cross-task, deleted and unknown parents are refused.
+    expect(() => svc.comments.add(task.id, { body: 'x', parentCommentId: reply.id }, actor)).toThrow(
+      /is a reply; reply to its thread/,
+    );
+    const other = svc.tasks.create({ projectId: project.id, title: 'Other' });
+    expect(() => svc.comments.add(other.id, { body: 'x', parentCommentId: root.id }, actor)).toThrow(ConflictError);
+    expect(() => svc.comments.add(task.id, { body: 'x', parentCommentId: 'nope' }, actor)).toThrow(NotFoundError);
+    runAsUser(karolU, () => svc.comments.remove(root.id));
+    expect(() => svc.comments.add(task.id, { body: 'x', parentCommentId: root.id }, actor)).toThrow(
+      'Cannot reply to a deleted comment',
+    );
   });
 
   it('edits own comments only, notifies only added mentions and keeps removed mention rows', () => {
