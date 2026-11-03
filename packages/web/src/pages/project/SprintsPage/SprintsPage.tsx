@@ -2,6 +2,8 @@ import type { SprintWithStats } from '@awm/shared';
 import { useState } from 'react';
 import { useSprints } from '@/api/queries';
 import { useSprintTasks } from '@/api/queries/sprints';
+import { EmptyState } from '@/components/common/EmptyState';
+import { EmptyCalendar } from '@/components/common/illustrations';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
@@ -122,6 +124,12 @@ export function SprintsPage() {
                 emptyText="No tasks done in this sprint yet."
               />
             </>
+          ) : all.length === 0 ? (
+            <EmptyState
+              title="No active sprint"
+              illustration={<EmptyCalendar className="h-auto w-full" />}
+              description="Create a sprint with New sprint, plan tasks into it and start it."
+            />
           ) : (
             <SectionCard title="No active sprint">
               <p className="text-sm text-muted">

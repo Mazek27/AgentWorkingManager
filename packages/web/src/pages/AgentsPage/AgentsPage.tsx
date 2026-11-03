@@ -6,6 +6,7 @@ import { AgentsTable } from '@/components/agents/AgentsTable';
 import { OrphanedBanner, type OrphanedTask } from '@/components/agents/OrphanedBanner';
 import { StateFilter } from '@/components/agents/StateFilter';
 import { EmptyState } from '@/components/common/EmptyState';
+import { AgentTeam } from '@/components/common/illustrations';
 import { Loading } from '@/components/common/Loading';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Toggle } from '@/components/ui/Toggle';
@@ -97,6 +98,7 @@ export function AgentsPage() {
       ) : all.length === 0 ? (
         <EmptyState
           title="No agents yet"
+          illustration={<AgentTeam className="h-auto w-full" />}
           description="Agents appear here as soon as a Claude Code session registers through the MCP server (register_agent)."
         />
       ) : (

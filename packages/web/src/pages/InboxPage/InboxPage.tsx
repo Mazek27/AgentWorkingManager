@@ -10,6 +10,7 @@ import {
 } from '@/api/queries';
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
+import { GhostedChat } from '@/components/common/illustrations';
 import { QuestionDetail } from '@/components/inbox/QuestionDetail';
 import { type InboxTab, QuestionList } from '@/components/inbox/QuestionList';
 import { ReviewDetail } from '@/components/inbox/ReviewDetail';
@@ -210,6 +211,7 @@ export function InboxPage() {
             <div className="w-full max-w-[640px]">
               <EmptyState
                 title={tab === 'open' ? 'Nothing waiting for you' : 'No answered questions yet'}
+                illustration={tab === 'open' ? <GhostedChat className="h-auto w-full" /> : undefined}
                 description={
                   tab === 'open'
                     ? 'Questions agents ask with ask_human land here; answering lets the agent resume.'
