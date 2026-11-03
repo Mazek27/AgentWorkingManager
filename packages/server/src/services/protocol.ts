@@ -44,6 +44,7 @@ export function registerAgentResult(r: RegisterResult, clientProtocol?: number |
     decisions: r.decisions,
     reviewRequired: r.project.reviewRequired,
     requireCriteria: r.project.requireCriteria,
+    toolTrace: r.project.toolTrace === true,
     gates: r.project.gates,
     users: r.users,
     templates: r.templates,

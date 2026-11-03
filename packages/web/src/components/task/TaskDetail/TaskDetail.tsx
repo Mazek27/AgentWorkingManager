@@ -43,6 +43,7 @@ import { TaskDecisions } from '@/components/task/TaskDecisions';
 import { TaskFlags } from '@/components/task/TaskFlags';
 import { TaskGithubControls } from '@/components/task/TaskGithubControls';
 import { TaskHeading } from '@/components/task/TaskHeading';
+import { TaskNowSection } from '@/components/task/TaskNowSection';
 import { TaskQuestions } from '@/components/task/TaskQuestions';
 import { WatchButton } from '@/components/task/WatchButton';
 import { WorkerRunsCard } from '@/components/task/WorkerRunsCard';
@@ -149,6 +150,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
             </header>
 
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />
+            <TaskNowSection agent={task.assignedAgent} projectId={task.projectId} />
             <SubtaskList task={task} project={project.data} readOnly={readOnly} />
             <LinksSection task={task} project={project.data} />
             <CommitsPrsSection task={task} project={project.data} />
