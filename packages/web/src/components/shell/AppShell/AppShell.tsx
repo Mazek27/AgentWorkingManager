@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAgents, useDevices, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
+import { NotificationStack, useNotificationStack } from '@/components/common/NotificationStack';
 import { AccountFooter } from '@/components/shell/AccountFooter';
 import { CommandPalette, SearchButton } from '@/components/shell/CommandPalette';
 import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
@@ -34,6 +35,9 @@ export function AppShell() {
   // Opening the palette closes the navigation sheet, so the sheet never stays open behind it.
   const { nav, palette } = useShellOverlays();
   const me = useMe();
+  // In-app notification cards (live feed); hidden while the Inbox notifications view lists the same rows.
+  const { notices, dismiss: dismissNotice } = useNotificationStack();
+  const inNotificationsView = pathname === '/inbox' && new URLSearchParams(search).get('tab') === 'notifications';
   const signOut = useSignOut();
   const account = <AccountFooter me={me.data} onSignOut={() => signOut.mutate()} signingOut={signOut.isPending} />;
 
@@ -111,6 +115,7 @@ export function AppShell() {
         <OfflineBanner />
         <Outlet />
       </main>
+      {inNotificationsView ? null : <NotificationStack notices={notices} onDismiss={dismissNotice} />}
       <CommandPalette {...palette.dialogProps} />
     </div>
   );

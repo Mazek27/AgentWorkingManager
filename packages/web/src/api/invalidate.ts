@@ -103,6 +103,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Note entries and documents are written with task.changed (add_note, attach / delete document).
       if (ev.taskId) {
         inv(keys.noteEntries(ev.taskId));
+        inv(keys.taskHandoffs(ev.taskId));
         inv(keys.documents(ev.taskId));
       }
       // Not the question lists: they carry no task fields, and closing / trashing / restoring a task with open
