@@ -1,6 +1,7 @@
 import {
   CreateWebhookInput,
   DIGEST_LIMITS,
+  ProjectChangesSchema,
   type ProjectDigest,
   ProjectDigestSchema,
   type ServerEvent,
@@ -121,6 +122,45 @@ describe('digest sprints', () => {
     expect(md).not.toContain('Nothing to report');
     const old = svc.digest.build(project.id, { since: '2026-01-01', until: '2026-01-02' });
     expect(old.completedSprints.total).toBe(0);
+  });
+});
+
+describe('digest.changes', () => {
+  it('counts the window and the previous window of the same length with the digest numbers', () => {
+    const { project } = seedWeek();
+    const now = Date.parse('2026-10-05T08:00:00Z');
+    const c = svc.digest.changes(project.id, { since: '2026-10-03T08:00:00Z' }, now);
+    expect(ProjectChangesSchema.parse(c)).toEqual(c);
+    expect(c).toMatchObject({
+      projectId: project.id,
+      since: '2026-10-03T08:00:00.000Z',
+      until: '2026-10-05T08:00:00.000Z',
+      previousSince: '2026-10-01T08:00:00.000Z',
+    });
+    // The shipped task closed on 10-02 (previous window), the question was asked on 10-03 (this one).
+    expect(c.done).toEqual({ current: 0, previous: 1 });
+    expect(c.newQuestions).toEqual({ current: 1, previous: 0 });
+    const d = svc.digest.build(project.id, { since: c.since, until: c.until }, now);
+    expect(c.done.current).toBe(d.closed.total);
+    expect(c.blocked).toEqual({ current: d.blocked.total, previous: null });
+    expect(c.inReview).toEqual({ current: d.inReview.total, previous: null });
+    expect(c.orphaned).toEqual({ current: d.orphaned.total, previous: null });
+    expect(c.orphaned.current).toBe(1);
+    expect(c.costUsd).toEqual({ current: d.costUsd ?? 0, previous: 0 });
+    const wide = svc.digest.changes(project.id, { since: '2026-10-01T00:00:00Z' }, now);
+    expect(wide.done.current).toBe(1);
+  });
+
+  it('defaults to the last 24 hours and rejects a future or too old since', () => {
+    const { project } = setup();
+    const c = svc.digest.changes(project.id);
+    expect(c.until).toBe('2026-10-05T08:00:00.000Z');
+    expect(c.since).toBe('2026-10-04T08:00:00.000Z');
+    expect(c.previousSince).toBe('2026-10-03T08:00:00.000Z');
+    expect(() => svc.digest.changes(project.id, { since: '2026-10-06T00:00:00Z' })).toThrow(InvalidInputError);
+    expect(() => svc.digest.changes(project.id, { since: '2026-09-04T00:00:00Z' })).toThrow(InvalidInputError);
+    expect(svc.digest.changes(project.id, { since: '2026-09-05T08:00:00Z' }).since).toBe('2026-09-05T08:00:00.000Z');
+    expect(() => svc.digest.changes('nope')).toThrow(NotFoundError);
   });
 });
 

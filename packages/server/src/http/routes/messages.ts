@@ -1,4 +1,4 @@
-import { PostMessageInput } from '@awm/shared';
+import { PostMessageInput, ToggleReactionInput } from '@awm/shared';
 import { Hono } from 'hono';
 import type { Services } from '../../services/index.js';
 import { actorFrom } from '../actor.js';
@@ -15,6 +15,12 @@ export function messageRoutes(s: Services) {
     const { agentId: _ignored, ...input } = await parseBody(c, PostMessageInput);
     s.access.assertProject(input.projectId);
     return c.json(s.messages.post(input, actorFrom(c, s)), 201);
+  });
+
+  /** Toggle the viewer's emoji reaction on a message (CONTRACT "Reactions"). */
+  app.post('/:id/reactions', async (c) => {
+    const { emoji } = await parseBody(c, ToggleReactionInput);
+    return c.json(s.reactions.toggle('message', c.req.param('id'), emoji, actorFrom(c, s)));
   });
 
   return app;

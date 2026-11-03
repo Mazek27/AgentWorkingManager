@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { PageHeader } from '@/components/common/PageHeader';
 import { RowsSkeleton } from '@/components/common/RowsSkeleton';
 import { AgentsAside } from '@/components/overview/AgentsAside';
+import { ChangeSummaryCard } from '@/components/overview/ChangeSummaryCard';
 import { MilestonesAtRisk } from '@/components/overview/MilestonesAtRisk';
 import { OverviewTaskList } from '@/components/overview/OverviewTaskList';
 import { ReviewCard } from '@/components/overview/ReviewCard';
@@ -44,6 +45,7 @@ export function OverviewPage() {
     <div className="flex flex-col gap-5">
       <PageHeader title="Overview" subtitle="Agents and open work across all projects." />
       <StatTiles counts={counts} />
+      <ChangeSummaryCard />
       <ThroughputCard days={data.throughputDaily} />
 
       <div className="flex flex-wrap items-start gap-5">

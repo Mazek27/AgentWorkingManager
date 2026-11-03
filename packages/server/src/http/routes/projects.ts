@@ -2,6 +2,7 @@ import {
   ArchiveDoneInput,
   BulkDeleteTasksInput,
   BulkUpdateTasksInput,
+  ChangesQuery,
   CreateDecisionInput,
   CreateFieldInput,
   CreateLabelInput,
@@ -400,6 +401,13 @@ export function projectRoutes(s: Services) {
     if (format === 'md')
       return c.body(renderDigestMarkdown(digest), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
     return c.json(digest);
+  });
+
+  /** What changed since `since` (CONTRACT "Change summary"); read-only. 400 bad `since`, 404 unknown project. */
+  app.get('/:id/changes', (c) => {
+    const { since } = parseQuery(c, ChangesQuery);
+    c.header('Cache-Control', 'no-store');
+    return c.json(s.digest.changes(c.req.param('id'), since === undefined ? {} : { since }));
   });
 
   /** Daily Features tips reports of the project, newest day first (CONTRACT "Features tips"). 400 bad `days`, 404 unknown project. */

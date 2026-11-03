@@ -2271,6 +2271,8 @@ export const ACTIVITY_TYPES = [
   'comment.edited',
   'comment.deleted',
   'comment.mentioned',
+  /** `reaction.toggled {targetKind, targetId, emoji, added}`: a reaction on a comment (taskId set) or a message. */
+  'reaction.toggled',
   'pr.merged',
   /**
    * `project.imported {source, fileName?, tasks, subtasks, labelsCreated, milestonesCreated, skipped, warnings}`
@@ -2430,6 +2432,48 @@ export const MESSAGE_RETENTION = { maxPerProject: 1000, maxAgeDays: 14 } as cons
 export const READ_MESSAGES_DEFAULT_LIMIT = 20;
 export const READ_MESSAGES_MAX_LIMIT = 100;
 
+// ---------------------------------------------------------------------------
+// Reactions (CONTRACT "Reactions")
+// ---------------------------------------------------------------------------
+
+/** The emoji a reaction may use. */
+export const REACTION_EMOJIS = ['👍', '👎', '✅', '👀'] as const;
+export const ReactionEmojiSchema = z.enum(REACTION_EMOJIS);
+export type ReactionEmoji = z.infer<typeof ReactionEmojiSchema>;
+
+/** What a reaction is attached to. */
+export const REACTION_TARGET_KINDS = ['comment', 'message'] as const;
+export const ReactionTargetKindSchema = z.enum(REACTION_TARGET_KINDS);
+export type ReactionTargetKind = z.infer<typeof ReactionTargetKindSchema>;
+
+/** Max reactor names listed per emoji in `ReactionSummary.by`. */
+export const REACTION_NAMES_MAX = 10;
+
+/** One emoji's reactions on a comment or message: count, whether the viewer reacted, the first reactor names. */
+export const ReactionSummarySchema = z.object({
+  emoji: ReactionEmojiSchema,
+  count: z.number().int(),
+  /** The viewer (the requesting user over REST, the calling agent over MCP) reacted with this emoji. */
+  mine: z.boolean(),
+  /** Reactor names, oldest first, at most REACTION_NAMES_MAX (null names = the anonymous owner, shown as "You"). */
+  by: z.array(z.string()),
+});
+export type ReactionSummary = z.infer<typeof ReactionSummarySchema>;
+
+/** `POST /api/comments/:id/reactions` / `POST /api/messages/:id/reactions`: toggles the viewer's reaction. */
+export const ToggleReactionInput = z.object({ emoji: ReactionEmojiSchema });
+export type ToggleReactionInput = z.infer<typeof ToggleReactionInput>;
+
+/** Toggle result: `added` false = the viewer's reaction was removed; `reactions` = the target's summaries after it. */
+export const ReactResultSchema = z.object({
+  targetKind: ReactionTargetKindSchema,
+  targetId: Id,
+  emoji: ReactionEmojiSchema,
+  added: z.boolean(),
+  reactions: z.array(ReactionSummarySchema),
+});
+export type ReactResult = z.infer<typeof ReactResultSchema>;
+
 export const MessageSchema = z.object({
   id: Id,
   projectId: Id,
@@ -2444,6 +2488,8 @@ export const MessageSchema = z.object({
   toName: z.string().nullable(),
   text: z.string(),
   createdAt: Timestamp,
+  /** Reactions per emoji (CONTRACT "Reactions"); set on `GET /api/projects/:id/messages` only. */
+  reactions: z.array(ReactionSummarySchema).optional(),
 });
 export type Message = z.infer<typeof MessageSchema>;
 
@@ -3424,6 +3470,8 @@ export type MentionRef = z.infer<typeof MentionRefSchema>;
 export const CommentSchema = z.object({
   id: Id,
   taskId: Id,
+  /** The thread root this comment replies to (one level: a root is never a reply); null = a top-level comment. */
+  parentCommentId: Id.nullable(),
   /** Markdown; '' once deleted. */
   body: z.string(),
   /** Agent author; null = a human. */
@@ -3439,6 +3487,8 @@ export const CommentSchema = z.object({
   deletedAt: Timestamp.nullable(),
   /** Users and agents mentioned in the body (empty once deleted). */
   mentions: z.array(MentionRefSchema),
+  /** Reactions per emoji, in REACTION_EMOJIS order; only emoji with at least one reaction. */
+  reactions: z.array(ReactionSummarySchema),
 });
 export type Comment = z.infer<typeof CommentSchema>;
 
@@ -3449,7 +3499,11 @@ export type CommentsPage = z.infer<typeof CommentsPageSchema>;
 const CommentBody = z.string().trim().min(1).max(COMMENT_BODY_MAX);
 
 /** `POST /api/tasks/:id/comments` / add_comment. */
-export const AddCommentInput = z.object({ body: CommentBody });
+export const AddCommentInput = z.object({
+  body: CommentBody,
+  /** Reply to this top-level comment of the same task (MCP `replyTo`). */
+  parentCommentId: Id.optional(),
+});
 export type AddCommentInput = z.infer<typeof AddCommentInput>;
 
 /** `PATCH /api/comments/:id` / edit_comment (the author only). */
@@ -7767,6 +7821,39 @@ export const ProjectDigestSchema = z.object({
   review: ReviewReportSchema.nullish(),
 });
 export type ProjectDigest = z.infer<typeof ProjectDigestSchema>;
+
+/** Longest look-back of `GET /api/projects/:id/changes` and its default window. */
+export const CHANGES_LIMITS = { maxDays: 30, defaultHours: 24 } as const;
+
+/** `GET /api/projects/:id/changes` query: `since` is an ISO-8601 datetime (default 24 h ago, at most 30 days back). */
+export const ChangesQuery = z.object({
+  since: z.preprocess(emptyAsAbsent, z.iso.datetime({ offset: true }).optional()),
+});
+export type ChangesQuery = z.output<typeof ChangesQuery>;
+
+/** One counter of the change summary: its value in the window and in the previous window of the same length. */
+export const ChangeMetricSchema = z.object({
+  current: z.number().nonnegative(),
+  /** null = not reconstructable (board state counters: blocked, in review, orphaned). */
+  previous: z.number().nonnegative().nullable(),
+});
+export type ChangeMetric = z.infer<typeof ChangeMetricSchema>;
+
+/** What changed in a project since `since` (CONTRACT "Change summary"), computed by the digest service. */
+export const ProjectChangesSchema = z.object({
+  projectId: Id,
+  since: Timestamp,
+  until: Timestamp,
+  /** Start of the previous window `[previousSince, since)`, as long as `[since, until)`. */
+  previousSince: Timestamp,
+  done: ChangeMetricSchema,
+  newQuestions: ChangeMetricSchema,
+  blocked: ChangeMetricSchema,
+  inReview: ChangeMetricSchema,
+  orphaned: ChangeMetricSchema,
+  costUsd: ChangeMetricSchema,
+});
+export type ProjectChanges = z.infer<typeof ProjectChangesSchema>;
 
 /** `PUT /api/projects/:id/digest-settings`: the webhook must belong to the project. */
 export const SetProjectDigestInput = z.object({
