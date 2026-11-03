@@ -111,6 +111,8 @@ export const keys = {
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`GET /api/agents?includeRemoved=true`). */
   agentsWithRemoved: () => ['agents-with-removed'] as const,
+  /** Measured effort cost per agent (`GET /api/agents/effort`); polled, a heartbeat does not refetch it. */
+  agentsEffort: () => ['agents-effort'] as const,
   /** Project leases (`GET /api/projects/:id/leases`); refreshed by `lease.changed`. */
   leases: (projectId: string) => ['leases', projectId] as const,
   /** Number reservations (`GET /api/projects/:id/counters`); refreshed by `reservation.changed`. */

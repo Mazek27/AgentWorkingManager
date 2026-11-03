@@ -78,6 +78,7 @@ All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses came
 | GET | `/api/projects/:id/trash` | — | `Trash` `{tasks: TaskWithCounts[], subtasks: DeletedSubtask[]}`: deleted tasks (archived ones too) and deleted subtasks of live tasks (`Subtask` + `taskTitle`), each newest deleted first, see "Soft delete"; 404 unknown project |
 | GET | `/api/projects/:id/counts` | — | `ProjectCounts` `{trash: {tasks, subtasks}, archived, byStatus: {todo, in_progress, in_review, done, blocked}}`: COUNT(*) badges without the rows. `trash` = what `/trash` lists, `archived` = `archivedCount` of `/api/projects`, `byStatus` = live, non-archived tasks; 404 unknown project. The web refreshes it on `task.changed` / `subtask.changed` / `project.changed` |
 | GET | `/api/projects/:id/relations` | — | `TaskRelationEdge[]` `{taskId, relatedTaskId, kind, createdAt}`: every relation between two live tasks of the project, oldest first (the Graph tab), see "Task relations"; 404 unknown project |
+| GET | `/api/agents/effort` | — | `AgentCost[]` `{agentId, projectId, entries, seconds, costUsd}` per agent with measured subtask effort, all time, see "Agent effort" |
 | GET | `/api/projects/:id/agents` | `?includeRemoved=true` (`ListAgentsQuery`) | `Agent[]` (each with `staleAt`, `removedAt`, `parentAgentId`, see "Agent parent"), newest seen first; agents removed by the agent cleanup only with `includeRemoved` (see "Agent cleanup") |
 | GET | `/api/projects/:id/activity?limit=50&before=` | — (`ProjectActivityQuerySchema`: `limit` 1..500, default 50; `before` = an activity id of the project) | `Activity[]` newest first; with `before` only entries strictly older than it, see "Pagination"; 400 invalid query or `before` not an activity of the project (`Unknown activity id for before: <id>`), 404 unknown project |
 | GET | `/api/projects/:id/metrics?from=&to=&includeSubtasks=&includeArchived=&weeks=` | — (`MetricsQuery`: `from` / `to` ISO-8601, default the last 30 days ending now; `includeSubtasks` / `includeArchived` `stringbool`, default false; `weeks` integer 1..26 (`METRICS_THROUGHPUT_WEEKS_MAX`), default 8 (`METRICS_THROUGHPUT_WEEKS_DEFAULT`)) | `ProjectMetrics` (see "Metrics"; read-only); 400 invalid query (`weeks` outside 1..26 included), `from >= to` or a window over 366 days, 404 unknown project |
@@ -727,6 +728,13 @@ Which agent started which (a subagent's session agent or parent subagent), for t
 - **Fallback** (older plugins, MCP): without `parentAgentId`, a name of the form `<parent name>/sub-<8 chars>` (the plugin's subagent names) links the agent named `<parent name>` in the project, when it exists; otherwise `null`.
 - **Plugin**: the SubagentStart hook sends the plain agentId of the mapped subagent that spawned the subagent (Claude Code meta `parentAgentId`, else the Agent call's caller), else the session's agent. When the board answers 400 for it, the hook registers again without it, so the subagent keeps its identity.
 - **Events**: the registration's `agent.changed` covers it; no extra activity row.
+
+### Agent effort
+
+Measured effort per agent over all time, for the cost on the agent tree (web `/agents?view=tree`: the card cost and the roll-up per branch are sums of `costUsd` over an agent and its descendants).
+
+- **`GET /api/agents/effort`** -> `AgentCost[]` (`AgentCostSchema` in `@awm/shared`): one row per agent that has measured effort, sorted by `agentId`. Pure read over the effort of the live subtasks of live tasks (`subtasks.effort.agentId`, the measuring agent; efforts without an agent, e.g. the UI, are skipped); no migration, no activity, no event. `entries` = effort entries, `seconds` = their summed time, `costUsd` = USD of the entries whose model has a price (`priceForModel` / `effortCostUsd`, same table as "Subtask effort", 4 decimals) or `null` when none is priced. Rows of projects the caller cannot see are left out (project access). Registered before `GET /api/agents/:id`.
+- **Web**: query key `['agents-effort']`, refetched every 30 s (a heartbeat's `agent.changed` does not refetch it); a missing row = no cost yet.
 
 ### Agent pause and stop
 
