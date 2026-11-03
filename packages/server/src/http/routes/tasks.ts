@@ -22,6 +22,7 @@ import {
   ReservePathsInputSchema,
   ReturnTaskInput,
   ReviewRecordInput,
+  SetHandoffFeedbackInput,
   SyncSubtasksInput,
   TaskActivityQuerySchema,
   type TaskDetailWithWarnings,
@@ -69,6 +70,9 @@ export function taskRoutes(s: Services) {
     return c.json(s.tasks.activity(taskId(c), query));
   });
 
+  /** The task's handoff history (task.handoff rows + claims / releases), oldest first; 404 unknown task. */
+  app.get('/:id/handoffs', (c) => c.json(s.tasks.handoffHistory(taskId(c))));
+
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateTaskInput);
     return c.json(s.tasks.update(taskId(c), input, actorFrom(c, s)));
@@ -108,6 +112,19 @@ export function taskRoutes(s: Services) {
     const id = taskId(c);
     s.tasks.release(id, agentId, input.note);
     return c.json(s.tasks.mustGet(id));
+  });
+
+  /** The caller's rating of the latest handoff (CONTRACT "Handoff feedback"); 409 for a task without a handoff. */
+  app.get('/:id/handoff-feedback', (c) => c.json(s.handoffFeedback.forTask(taskId(c))));
+
+  app.put('/:id/handoff-feedback', async (c) => {
+    const input = await parseBody(c, SetHandoffFeedbackInput);
+    return c.json(s.handoffFeedback.set(taskId(c), input));
+  });
+
+  app.delete('/:id/handoff-feedback', (c) => {
+    s.handoffFeedback.clear(taskId(c));
+    return c.body(null, 204);
   });
 
   /** Advisory path reservations (CONTRACT "Path reservations"): overlaps are warnings in the result, never errors. */
