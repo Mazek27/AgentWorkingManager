@@ -6,6 +6,7 @@ import { createRateLimitPause, type RateLimitPause } from '../github/rate-limit.
 import { createAccessService } from './access.js';
 import { createActivityService } from './activity.js';
 import { type AgentAuthConfig, createAgentAuthService } from './agent-auth.js';
+import { createAgentCostService } from './agent-cost.js';
 import { type AgentsConfig, createAgentsService } from './agents.js';
 import { createAutoResumeService } from './auto-resume.js';
 import { createBranchCheckService } from './branch-check.js';
@@ -69,6 +70,7 @@ import { createWorkersService } from './workers.js';
 export type { AccessKind, AccessService, Principal, VisibleProjects } from './access.js';
 export type { ActivityService, RecordActivityInput } from './activity.js';
 export type { AgentAuthConfig, AgentAuthService, AgentAuthWhere } from './agent-auth.js';
+export type { AgentCostService } from './agent-cost.js';
 export type {
   AgentStaleHook,
   AgentsConfig,
@@ -272,6 +274,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
   const trace = createTraceService(ctx);
+  const agentCost = createAgentCostService(ctx);
   const changelog = createChangelogService(ctx, { projects });
   const projectExport = createProjectExportService(ctx, { projects });
   const projectImport = createProjectImportService(
@@ -361,6 +364,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     metrics,
     timeline,
     trace,
+    agentCost,
     changelog,
     projectExport,
     projectImport,
