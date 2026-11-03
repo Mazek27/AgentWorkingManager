@@ -58,6 +58,7 @@ import { createTemplatesService } from './templates.js';
 import { createTimeTravelService } from './time-travel.js';
 import { createTimelineService } from './timeline.js';
 import { createTipsService, type TipsConfig } from './tips.js';
+import { createTraceService } from './trace.js';
 import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
 import { createViewsService } from './views.js';
@@ -144,6 +145,7 @@ export type { TemplatesService } from './templates.js';
 export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
 export type { TipsConfig, TipsService } from './tips.js';
+export type { TraceService } from './trace.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { IssuedToken, UsersService } from './users.js';
 export type { ViewsService } from './views.js';
@@ -269,6 +271,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const search = createSearchService(ctx, { embedQuery: (text) => embeddings.embedQuery(text) });
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
+  const trace = createTraceService(ctx);
   const changelog = createChangelogService(ctx, { projects });
   const projectExport = createProjectExportService(ctx, { projects });
   const projectImport = createProjectImportService(
@@ -357,6 +360,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     metrics,
     timeline,
+    trace,
     changelog,
     projectExport,
     projectImport,

@@ -6,6 +6,7 @@ export * from './cron.js';
 export * from './notify.js';
 export * from './pathPatterns.js';
 export * from './repoUrl.js';
+export * from './trace.js';
 
 // ---------------------------------------------------------------------------
 // Protocol versioning (see CONTRACT "Protocol versioning")

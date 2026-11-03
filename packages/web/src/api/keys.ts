@@ -121,6 +121,8 @@ export const keys = {
   workers: (projectId?: string, includeStopped = false) => ['workers', projectId ?? 'all', includeStopped] as const,
   /** Path reservations of a task (`GET /api/tasks/:id/paths`): child of task(id), so task.changed refreshes it. */
   taskPaths: (taskId: string) => ['task', taskId, 'paths'] as const,
+  /** Trace of a task (`GET /api/tasks/:id/trace`): child of task(id), so task.changed refreshes it. */
+  taskTrace: (taskId: string) => ['task', taskId, 'trace'] as const,
   /** Worker runs of a task (`GET /api/tasks/:id/worker-runs`); refreshed by `worker.changed` with the task. */
   taskWorkerRuns: (taskId: string) => ['task-worker-runs', taskId] as const,
   /** Handoff history of a task (`GET /api/tasks/:id/handoffs`); refreshed by task.changed (a handoff write emits it). */

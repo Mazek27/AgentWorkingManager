@@ -40,6 +40,7 @@ export * from './subtasks';
 export * from './taskDetail';
 export * from './taskPaths';
 export * from './tasks';
+export * from './taskTrace';
 export * from './templates';
 export * from './timeline';
 export * from './timeTravel';
