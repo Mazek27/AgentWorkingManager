@@ -3403,6 +3403,25 @@ describe('project digest over REST', () => {
     return { p, hook };
   };
 
+  it('GET /changes: windows, no-store; 400 bad / future / too old since, 404 unknown project', async () => {
+    const { p } = await seedDigest();
+    const res = await app.request(`/api/projects/${p.id}/changes`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const body = (await res.json()) as { projectId: string; done: { current: number; previous: number | null } };
+    expect(body.projectId).toBe(p.id);
+    expect(body.done.previous).toBe(0);
+    const since = new Date(Date.now() - 3_600_000).toISOString();
+    expect((await app.request(`/api/projects/${p.id}/changes?since=${encodeURIComponent(since)}`)).status).toBe(200);
+    for (const bad of [
+      'since=yesterday',
+      'since=2000-01-01T00:00:00Z',
+      `since=${encodeURIComponent(new Date(Date.now() + 86_400_000).toISOString())}`,
+    ])
+      expect((await app.request(`/api/projects/${p.id}/changes?${bad}`)).status, bad).toBe(400);
+    expect((await app.request('/api/projects/nope/changes')).status).toBe(404);
+  });
+
   it('GET /digest: json by default, md with format=md, no-store; 400 bad query, 404 unknown project', async () => {
     const { p } = await seedDigest();
     const res = await app.request(`/api/projects/${p.id}/digest`);
