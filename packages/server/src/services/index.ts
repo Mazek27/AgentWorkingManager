@@ -32,6 +32,7 @@ import { createLeasesService, type LeasesConfig } from './leases.js';
 import { createMailService, type MailServiceConfig } from './mail.js';
 import { mailChannelAdapter } from './mail-channel.js';
 import { createMessagesService } from './messages.js';
+import { createHandoffFeedbackService } from './handoff-feedback.js';
 import { createMetricsService } from './metrics.js';
 import { createMilestonesService } from './milestones.js';
 import { createNoteEntriesService } from './note-entries.js';
@@ -119,6 +120,7 @@ export type {
   Recipient,
 } from './notifications.js';
 export type { OverviewService } from './overview.js';
+export type { HandoffFeedbackService } from './handoff-feedback.js';
 export type { PathReservationsService } from './path-reservations.js';
 export type { PrKeySyncService, SyncAllResult, SyncProjectOptions } from './pr-key-sync.js';
 export type { PrPollResult, PrStatusConfig, PrStatusService } from './pr-status.js';
@@ -221,6 +223,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const noteVersions = createNoteVersionsService(ctx);
   const noteEntries = createNoteEntriesService(ctx);
   const pathReservations = createPathReservationsService(ctx, { activity, noteEntries });
+  const handoffFeedback = createHandoffFeedbackService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const comments = createCommentsService(ctx, { activity, agents, messages, access });
@@ -338,6 +341,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     leases,
     counters,
     pathReservations,
+    handoffFeedback,
     views,
     activity,
     overview,
