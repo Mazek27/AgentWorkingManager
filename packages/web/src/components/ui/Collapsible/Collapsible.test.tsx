@@ -32,3 +32,26 @@ describe('Collapsible', () => {
     expect(html).toContain('hidden');
   });
 });
+
+describe('Collapsible animated', () => {
+  const animated = (open: boolean) => (
+    <Collapsible defaultOpen={open}>
+      <CollapsibleTrigger>More</CollapsibleTrigger>
+      <CollapsibleContent animated>Body</CollapsibleContent>
+    </Collapsible>
+  );
+
+  it('keeps the closed body mounted but inert, with aria-expanded=false on the trigger', () => {
+    const html = renderToStaticMarkup(animated(false));
+    expect(html).toContain('Body');
+    expect(html).toContain('inert=""');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('grid-template-rows:0fr');
+  });
+
+  it('open body is not inert', () => {
+    const html = renderToStaticMarkup(animated(true));
+    expect(html).not.toContain('inert');
+    expect(html).toContain('aria-expanded="true"');
+  });
+});

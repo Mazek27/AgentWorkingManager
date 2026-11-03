@@ -70,6 +70,9 @@ export function taskRoutes(s: Services) {
     return c.json(s.tasks.activity(taskId(c), query));
   });
 
+  /** The task's handoff history (task.handoff rows + claims / releases), oldest first; 404 unknown task. */
+  app.get('/:id/handoffs', (c) => c.json(s.tasks.handoffHistory(taskId(c))));
+
   app.patch('/:id', async (c) => {
     const input = await parseBody(c, UpdateTaskInput);
     return c.json(s.tasks.update(taskId(c), input, actorFrom(c, s)));
