@@ -3813,6 +3813,44 @@ export const TaskSummarySchema = z.object({
 });
 export type TaskSummary = z.infer<typeof TaskSummarySchema>;
 
+/** Handoff feedback (CONTRACT "Handoff feedback"): a thumbs up / down on the latest handoff of a task. */
+export const HandoffFeedbackKindSchema = z.enum(['up', 'down']);
+export type HandoffFeedbackKind = z.infer<typeof HandoffFeedbackKindSchema>;
+export const HANDOFF_FEEDBACK_REASONS = ['unclear', 'missing_files', 'too_long', 'other'] as const;
+export const HandoffFeedbackReasonSchema = z.enum(HANDOFF_FEEDBACK_REASONS);
+export type HandoffFeedbackReason = z.infer<typeof HandoffFeedbackReasonSchema>;
+export const HANDOFF_FEEDBACK_COMMENT_MAX = 500;
+
+/** `PUT /api/tasks/:id/handoff-feedback`; `reason` / `comment` only count for `down` (dropped for `up`). */
+export const SetHandoffFeedbackInput = z.object({
+  kind: HandoffFeedbackKindSchema,
+  reason: HandoffFeedbackReasonSchema.optional(),
+  comment: z.string().trim().max(HANDOFF_FEEDBACK_COMMENT_MAX).optional(),
+});
+export type SetHandoffFeedbackInput = z.infer<typeof SetHandoffFeedbackInput>;
+
+export const HandoffFeedbackSchema = z.object({
+  taskId: Id,
+  /** The `createdAt` of the handoff (`TaskSummary.createdAt`) the rating is about. */
+  handoffCreatedAt: Timestamp,
+  kind: HandoffFeedbackKindSchema,
+  reason: HandoffFeedbackReasonSchema.nullable(),
+  comment: z.string().nullable(),
+  userId: Id.nullable(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type HandoffFeedback = z.infer<typeof HandoffFeedbackSchema>;
+
+/** `ProjectMetrics.handoffFeedback`: ratings updated in the window. */
+export const HandoffFeedbackStatsSchema = z.object({
+  up: z.number().int().nonnegative(),
+  down: z.number().int().nonnegative(),
+  /** Reasons of the `down` ratings, most frequent first (ties by reason code). */
+  topReasons: z.array(z.object({ reason: HandoffFeedbackReasonSchema, count: z.number().int().positive() })),
+});
+export type HandoffFeedbackStats = z.infer<typeof HandoffFeedbackStatsSchema>;
+
 /** Compact, token-cheap handoff of a task (register_agent recentHandoffs, claim_task, `/handoffs`). */
 export const HandoffBriefSchema = z.object({
   taskId: Id,
@@ -3898,6 +3936,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   notes: z.string().nullable(),
   /** The latest handoff (null = none written). Only on the detail, never on list items. */
   summary: TaskSummarySchema.nullable(),
+  /** The caller's rating of the latest handoff (null = none, or no handoff); absent in older servers. */
+  handoffFeedback: HandoffFeedbackSchema.nullable().optional(),
   /** Files linked to the task itself (subtasks carry their own); only on the detail. */
   files: z.array(z.string()),
   /** Commit SHAs linked to the task itself; only on the detail. */
@@ -5983,6 +6023,8 @@ export const ProjectMetricsSchema = z.object({
   throughput: ProjectThroughputSchema,
   /** Open and done tasks per assignee (CONTRACT "Metrics"). */
   byAgent: z.array(AgentOpenDoneSchema),
+  /** Handoff ratings updated in the window (CONTRACT "Handoff feedback"); absent in older servers. */
+  handoffFeedback: HandoffFeedbackStatsSchema.optional(),
 });
 export type ProjectMetrics = z.infer<typeof ProjectMetricsSchema>;
 

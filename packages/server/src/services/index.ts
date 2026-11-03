@@ -26,6 +26,7 @@ import type { EmbedConfig } from './embeddings-client.js';
 import { createFieldsService } from './fields.js';
 import { createGatesService } from './gates.js';
 import { createGithubService } from './github.js';
+import { createHandoffFeedbackService } from './handoff-feedback.js';
 import { createInvitesService } from './invites.js';
 import { createLabelsService } from './labels.js';
 import { createLeasesService, type LeasesConfig } from './leases.js';
@@ -99,6 +100,7 @@ export type { DueNotificationsConfig, DueNotificationsService } from './due-noti
 export type { EmbeddingsService, EmbeddingsServiceDeps, EmbeddingsStatus } from './embeddings.js';
 export type { FieldsService } from './fields.js';
 export type { GithubService } from './github.js';
+export type { HandoffFeedbackService } from './handoff-feedback.js';
 export type { InviteDelivery, InvitesService, IssuedInvite } from './invites.js';
 export type { LabelsService } from './labels.js';
 export type { AcquireOptions, LeaseSweepResult, LeasesConfig, LeasesService } from './leases.js';
@@ -221,6 +223,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const noteVersions = createNoteVersionsService(ctx);
   const noteEntries = createNoteEntriesService(ctx);
   const pathReservations = createPathReservationsService(ctx, { activity, noteEntries });
+  const handoffFeedback = createHandoffFeedbackService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const comments = createCommentsService(ctx, { activity, agents, messages, access });
@@ -338,6 +341,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     leases,
     counters,
     pathReservations,
+    handoffFeedback,
     views,
     activity,
     overview,
