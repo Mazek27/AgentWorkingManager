@@ -26,6 +26,7 @@ import type { EmbedConfig } from './embeddings-client.js';
 import { createFieldsService } from './fields.js';
 import { createGatesService } from './gates.js';
 import { createGithubService } from './github.js';
+import { createHandoffFeedbackService } from './handoff-feedback.js';
 import { createInvitesService } from './invites.js';
 import { createLabelsService } from './labels.js';
 import { createLeasesService, type LeasesConfig } from './leases.js';
@@ -57,6 +58,7 @@ import { createTemplatesService } from './templates.js';
 import { createTimeTravelService } from './time-travel.js';
 import { createTimelineService } from './timeline.js';
 import { createTipsService, type TipsConfig } from './tips.js';
+import { createTraceService } from './trace.js';
 import { createTrashService } from './trash.js';
 import { createUsersService } from './users.js';
 import { createViewsService } from './views.js';
@@ -99,6 +101,7 @@ export type { DueNotificationsConfig, DueNotificationsService } from './due-noti
 export type { EmbeddingsService, EmbeddingsServiceDeps, EmbeddingsStatus } from './embeddings.js';
 export type { FieldsService } from './fields.js';
 export type { GithubService } from './github.js';
+export type { HandoffFeedbackService } from './handoff-feedback.js';
 export type { InviteDelivery, InvitesService, IssuedInvite } from './invites.js';
 export type { LabelsService } from './labels.js';
 export type { AcquireOptions, LeaseSweepResult, LeasesConfig, LeasesService } from './leases.js';
@@ -142,6 +145,7 @@ export type { TemplatesService } from './templates.js';
 export type { BoardState, RestoreOptions, TimeTravelService } from './time-travel.js';
 export type { TimelineService, TimelineWindow } from './timeline.js';
 export type { TipsConfig, TipsService } from './tips.js';
+export type { TraceService } from './trace.js';
 export type { PurgeOptions, PurgeProjectResult, PurgeResult, TrashService } from './trash.js';
 export type { IssuedToken, UsersService } from './users.js';
 export type { ViewsService } from './views.js';
@@ -221,6 +225,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const noteVersions = createNoteVersionsService(ctx);
   const noteEntries = createNoteEntriesService(ctx);
   const pathReservations = createPathReservationsService(ctx, { activity, noteEntries });
+  const handoffFeedback = createHandoffFeedbackService(ctx);
   const documents = createDocumentsService(ctx, { activity, agents });
   const messages = createMessagesService(ctx, { activity, agents, projects });
   const comments = createCommentsService(ctx, { activity, agents, messages, access });
@@ -266,6 +271,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const search = createSearchService(ctx, { embedQuery: (text) => embeddings.embedQuery(text) });
   const metrics = createMetricsService(ctx, { projects });
   const timeline = createTimelineService(ctx, { projects });
+  const trace = createTraceService(ctx);
   const changelog = createChangelogService(ctx, { projects });
   const projectExport = createProjectExportService(ctx, { projects });
   const projectImport = createProjectImportService(
@@ -338,6 +344,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     leases,
     counters,
     pathReservations,
+    handoffFeedback,
     views,
     activity,
     overview,
@@ -353,6 +360,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     documents,
     metrics,
     timeline,
+    trace,
     changelog,
     projectExport,
     projectImport,

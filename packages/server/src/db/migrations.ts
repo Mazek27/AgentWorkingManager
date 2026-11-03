@@ -1893,10 +1893,32 @@ CREATE INDEX IF NOT EXISTS idx_tips_reports_project_day ON tips_reports(project_
 `,
   },
   {
+    // Handoff feedback (AWM-616): one thumbs up / down per handoff (identified by task + the summary's createdAt) and
+    // rater (user id, '' = anonymous UI), with an optional reason code and comment. Additive (expand-safe): one new
+    // table; rows go with the task (ON DELETE CASCADE).
+    id: '0084_handoff_feedback',
+    sql: `
+CREATE TABLE IF NOT EXISTS handoff_feedback (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,
+  handoff_created_at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  reason TEXT,
+  comment TEXT,
+  user_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS handoff_feedback_uq ON handoff_feedback(task_id, handoff_created_at, COALESCE(user_id, ''));
+CREATE INDEX IF NOT EXISTS idx_handoff_feedback_project ON handoff_feedback(project_id, updated_at);
+`,
+  },
+  {
     // The agent that started an agent (a subagent's parent, CONTRACT "Agent parent"): nullable, no backfill (the server
     // derives it from `<parent>/sub-<8 chars>` names on the next registration). No FK, like task_path_reservations
     // .agent_id: agents are never deleted. Additive (expand-safe): an old server ignores the column.
-    id: '0084_agent_parent',
+    id: '0085_agent_parent',
     sql: `
 ALTER TABLE agents ADD COLUMN parent_agent_id TEXT;
 CREATE INDEX IF NOT EXISTS idx_agents_parent ON agents(parent_agent_id);

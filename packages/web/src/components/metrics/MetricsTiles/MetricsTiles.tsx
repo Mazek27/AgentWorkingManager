@@ -25,7 +25,7 @@ export function MetricsTiles({
       <StatTile value={formatDays(totals.cycleMs.medianMs)} label="cycle time" />
       <StatTile value={formatDays(totals.leadMs?.medianMs)} label="lead time" />
       <StatTile value={totals.wip ?? DASH} label="WIP" />
-      <StatTile value={accuracy === null ? DASH : `${accuracy}%`} label="estimate accuracy" />
+      <StatTile value={accuracy ?? DASH} format={{ style: 'unit', unit: 'percent' }} label="estimate accuracy" />
     </div>
   );
 }
