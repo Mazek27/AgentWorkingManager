@@ -2,8 +2,9 @@ import type { Agent, OverviewSummary, ProjectWithCounts, Question, Worker } from
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
+import { resetViewPrefMemory, writeViewPref } from '@/lib/nav/viewPrefs';
 import { AgentsPage } from './AgentsPage';
 
 const NOW = Date.now();
@@ -213,5 +214,31 @@ describe('AgentsPage', () => {
     expect(html).toContain('Workers');
     expect(html).toContain('worker-box-1');
     expect(html.indexOf('workers-heading')).toBeGreaterThan(html.indexOf('aria-label="Open ci-fixer"'));
+  });
+});
+
+describe('AgentsPage remembered view settings (scope agents)', () => {
+  afterEach(resetViewPrefMemory);
+
+  it('opens in the tree view chosen earlier, without ?view=tree', () => {
+    writeViewPref('agents', 'view', 'tree');
+    const html = render('/agents');
+    expect(html).toMatch(/aria-selected="true"[^>]*>Tree</);
+    expect(html).toContain('aria-label="Agent tree"');
+  });
+
+  it('opens with the remembered state filter and removed toggle', () => {
+    writeViewPref('agents', 'state', 'stale');
+    writeViewPref('agents', 'removed', '1');
+    const html = render('/agents');
+    expect(html).toMatch(/aria-selected="true"[^>]*>Stale</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Show removed</);
+  });
+
+  it('lets a param in the URL win over the remembered one', () => {
+    writeViewPref('agents', 'view', 'tree');
+    const html = render('/agents?view=list');
+    expect(html).toMatch(/aria-selected="true"[^>]*>List</);
+    expect(html).not.toContain('aria-label="Agent tree"');
   });
 });
