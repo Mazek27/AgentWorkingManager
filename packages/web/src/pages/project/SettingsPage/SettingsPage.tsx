@@ -23,6 +23,7 @@ import { SchedulesSection } from '@/components/settings/SchedulesSection';
 import { activeSettingsSection, SettingsNav } from '@/components/settings/SettingsNav';
 import { TemplatesSection } from '@/components/settings/TemplatesSection';
 import { WebhooksSection } from '@/components/settings/WebhooksSection';
+import { ProjectSetupCardById } from '@/components/setup/ProjectSetupCard';
 import { useProjectLayout } from '@/components/shell/ProjectLayout';
 import { hashTarget, useScrollToHash } from '@/hooks/useScrollToHash';
 import { legacySettingsRedirect } from '@/lib/nav/nav';
@@ -52,6 +53,7 @@ export function SettingsPage() {
     <div className="flex flex-wrap items-start gap-7">
       <SettingsNav active={activeSettingsSection(hash)} disabledWebhooks={disabledCount(webhooks.data)} />
       <div className="flex min-w-0 max-w-[860px] flex-1 flex-col gap-4 max-lg:basis-full">
+        <ProjectSetupCardById projectId={project.id} compact />
         <GeneralSection key={`general-${project.id}`} project={project} />
         <AccessSection project={project} />
         <EditorSection project={project} />

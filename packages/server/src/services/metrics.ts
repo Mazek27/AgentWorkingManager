@@ -28,6 +28,7 @@ import {
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { activity, agents, subtasks, tasks } from '../db/schema.js';
 import type { ServiceContext } from './context.js';
+import { handoffFeedbackStats } from './handoff-feedback.js';
 import { type EffectiveModelPrices, getModelPrices } from './model-prices.js';
 import type { ProjectsService } from './projects.js';
 import { actorKey, buildSessions } from './sessions.js';
@@ -956,7 +957,7 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
       return { rows, taskRows, subtaskRows, agentRows, from };
     })();
 
-    return computeMetrics({
+    const metrics = computeMetrics({
       projectId,
       rows: input.rows,
       tasks: input.taskRows,
@@ -969,6 +970,10 @@ export function createMetricsService(ctx: ServiceContext, deps: { projects: Proj
       includeArchived: opts.includeArchived,
       weeks: opts.weeks,
     });
+    return {
+      ...metrics,
+      handoffFeedback: handoffFeedbackStats(db, projectId, metrics.from, metrics.to),
+    };
   }
 
   return { forProject };
