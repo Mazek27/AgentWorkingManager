@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type FlowTreeNode, layoutFlow } from '@/lib/agents/flowLayout';
+import { type FlowTreeNode, flowNodeLayoutHeight, layoutFlow, nextMeasuredNode } from '@/lib/agents/flowLayout';
 
 const t = (id: string, ...children: FlowTreeNode[]): FlowTreeNode => ({ id, children });
 const opts = { defaultHeight: 50, rowGap: 10, nodeWidth: 100, columnGap: 40 };
@@ -77,5 +77,50 @@ describe('layoutFlow', () => {
     const [k] = l.links;
     expect(k.path).toBe('M 100 25 C 120 25, 120 25, 140 25');
     expect(k.reversePath).toBe('M 140 25 C 120 25, 120 25, 100 25');
+  });
+});
+
+describe('flowNodeLayoutHeight', () => {
+  const measured = { id: 'a', height: 300 };
+
+  it('uses the measured height of the open node', () => {
+    expect(flowNodeLayoutHeight('a', 88, 'a', measured)).toBe(300);
+  });
+
+  it('never goes below the base height', () => {
+    expect(flowNodeLayoutHeight('a', 112, 'a', { id: 'a', height: 40 })).toBe(112);
+  });
+
+  it('keeps the base height of other nodes, a closed node and before the first measurement', () => {
+    expect(flowNodeLayoutHeight('b', 88, 'a', measured)).toBe(88);
+    expect(flowNodeLayoutHeight('a', 88, null, measured)).toBe(88);
+    expect(flowNodeLayoutHeight('a', 88, 'a', null)).toBe(88);
+    expect(flowNodeLayoutHeight('b', 88, 'b', measured)).toBe(88);
+  });
+
+  it('makes room: the node below moves down by what the open node grew', () => {
+    const forest = [t('a'), t('b')];
+    const closed = layoutFlow(forest, opts).byId.get('b')?.y ?? 0;
+    const open = layoutFlow(forest, {
+      ...opts,
+      heightOf: (id) => flowNodeLayoutHeight(id, 50, 'a', { id: 'a', height: 300 }),
+    });
+    expect(open.byId.get('b')?.y).toBe(closed + 250);
+    expect(overlaps(open)).toBeNull();
+  });
+});
+
+describe('nextMeasuredNode', () => {
+  const prev = { id: 'a', height: 300 };
+
+  it('returns the same object for a change under 1px, so nothing re-renders', () => {
+    expect(nextMeasuredNode(prev, 'a', 300)).toBe(prev);
+    expect(nextMeasuredNode(prev, 'a', 300.5)).toBe(prev);
+  });
+
+  it('takes a change of 1px or more, and a measurement of another node', () => {
+    expect(nextMeasuredNode(prev, 'a', 301)).toEqual({ id: 'a', height: 301 });
+    expect(nextMeasuredNode(prev, 'b', 300)).toEqual({ id: 'b', height: 300 });
+    expect(nextMeasuredNode(null, 'a', 300)).toEqual(prev);
   });
 });
