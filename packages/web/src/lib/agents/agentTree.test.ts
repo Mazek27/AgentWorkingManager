@@ -2,14 +2,19 @@ import { describe, expect, it } from 'vitest';
 import {
   type AgentTreeNode,
   agentsLabel,
+  attentionChips,
+  branchAttention,
   branchSummary,
   buildAgentTree,
   foldableIds,
+  forestAttention,
   formatCost,
   MAX_FOLDED_IN_URL,
+  ownAttention,
   parseFolded,
   pruneAgentTree,
   serializeFolded,
+  sumAttention,
   type TreeAgent,
   toggleFolded,
 } from './agentTree';
@@ -140,5 +145,59 @@ describe('pruneAgentTree', () => {
   it('drops a rejected branch with nothing shown', () => {
     const built = buildAgentTree([ag('m', null, 9), ag('c', 'm', 8)], { now: NOW });
     expect(pruneAgentTree(built, () => false)).toEqual([]);
+  });
+});
+
+describe('attention roll-up', () => {
+  const states: Record<string, 'live' | 'waiting' | 'idle' | 'stale'> = {
+    root: 'waiting',
+    a: 'live',
+    b: 'stale',
+    g: 'waiting',
+    gone: 'waiting',
+  };
+  const stateOf = (a: TreeAgent) => states[a.id] ?? 'idle';
+  const tree = () =>
+    buildAgentTree(
+      [
+        ag('root', null, 9_000),
+        ag('a', 'root', 8_000),
+        ag('b', 'root', 7_000),
+        ag('g', 'a', 6_000),
+        ag('gone', 'b', 5_000, 5_000, { removedAt: iso(1) }),
+      ],
+      { now: NOW },
+    );
+
+  it('branchAttention counts descendants only, ignoring removed agents', () => {
+    const root = tree()[0];
+    expect(branchAttention(root, stateOf)).toEqual({ waiting: 1, stale: 1 });
+    expect(branchAttention(root.children[1], stateOf)).toEqual({ waiting: 0, stale: 0 });
+  });
+
+  it('is independent of folding: a branch reports a waiting grandchild', () => {
+    expect(branchAttention(tree()[0].children[0], stateOf)).toEqual({ waiting: 1, stale: 0 });
+  });
+
+  it('ownAttention and forestAttention include the agents themselves', () => {
+    const t = tree();
+    expect(ownAttention(t[0].agent, stateOf)).toEqual({ waiting: 1, stale: 0 });
+    expect(ownAttention(ag('gone', null, 1, 1, { removedAt: iso(1) }), stateOf)).toEqual({ waiting: 0, stale: 0 });
+    expect(forestAttention(t, stateOf)).toEqual({ waiting: 2, stale: 1 });
+    expect(
+      sumAttention([
+        { waiting: 1, stale: 2 },
+        { waiting: 3, stale: 0 },
+      ]),
+    ).toEqual({ waiting: 4, stale: 2 });
+  });
+
+  it('attentionChips lists non-zero counts, waiting first', () => {
+    expect(attentionChips({ waiting: 3, stale: 1 })).toEqual([
+      { kind: 'waiting', n: 3, label: '3 waiting' },
+      { kind: 'stale', n: 1, label: '1 stale' },
+    ]);
+    expect(attentionChips({ waiting: 0, stale: 2 }).map((c) => c.label)).toEqual(['2 stale']);
+    expect(attentionChips({ waiting: 0, stale: 0 })).toEqual([]);
   });
 });
