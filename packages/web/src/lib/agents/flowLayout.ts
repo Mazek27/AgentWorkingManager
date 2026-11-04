@@ -84,6 +84,14 @@ export function nextMeasuredNode(prev: MeasuredNode | null, id: string, height: 
   return prev?.id === id && Math.abs(prev.height - height) < 1 ? prev : { id, height };
 }
 
+/** True when the node overlaps the vertical window `top`..`bottom` (layout coordinates). */
+export function inScrollWindow(
+  node: Pick<FlowNodeLayout, 'y' | 'height'>,
+  win: { top: number; bottom: number },
+): boolean {
+  return node.y + node.height >= win.top && node.y <= win.bottom;
+}
+
 export function layoutFlow(forest: readonly FlowTreeNode[], opts: FlowLayoutOptions = {}): FlowLayout {
   const folded = opts.folded ?? new Set<string>();
   const defaultHeight = opts.defaultHeight ?? 56;
