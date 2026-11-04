@@ -26,10 +26,18 @@ const CHIP_LINE = 24;
  * Height of a node that shows `chips` chips in its chip row. The row wraps (two chips per line fit the 240px node next
  * to the fold knob), so the map passes this to `layoutFlow` and nodes never overlap.
  */
-export function flowNodeHeight(chips: number, strip = false): number {
+export function flowNodeHeight(chips: number, strip = false, pill = false): number {
   return (
-    FLOW_NODE_HEIGHT + (chips > 0 ? Math.ceil(chips / 2) * CHIP_LINE : 0) + (strip ? ACTIVITY_STRIP_HEIGHT + 4 : 0)
+    FLOW_NODE_HEIGHT +
+    (chips > 0 ? Math.ceil(chips / 2) * CHIP_LINE : 0) +
+    (strip ? ACTIVITY_STRIP_HEIGHT + 4 : 0) +
+    (pill ? CHIP_LINE : 0)
   );
+}
+
+/** True when the node shows the WorkingPill (on a line of its own, so `step 2/5: title` has the room to read). */
+export function flowNodeShowsPill(row: Pick<AgentRowData, 'agent' | 'task'>, now: number): boolean {
+  return row.task !== null && row.task !== undefined && showsWorkingPill(row.agent, row.task, now);
 }
 
 /** Chip row: wraps instead of clipping, and keeps clear of the fold knob on the right edge (`pr-5`). */
@@ -167,21 +175,23 @@ export function AgentFlowNode({
         ) : (
           <span className="min-w-0 truncate font-semibold">{name}</span>
         )}
-        {agent.role && (
-          <Badge tone="neutral" className="shrink-0">
-            {agent.role}
-          </Badge>
-        )}
         <span className="ml-auto shrink-0">
           <Cost usd={ownCostUsd} label={`Cost of ${name}`} />
         </span>
       </div>
       <div className="flex min-w-0 items-center gap-2 pr-5 text-xs">
         <span className={`shrink-0 font-semibold ${ui.className}`}>{ui.label}</span>
-        {task && showsWorkingPill(agent, task, now) && (
-          <WorkingPill size="sm" label={agentPhase(agent, task, now).label} />
+        {agent.role && (
+          <Badge tone="neutral" className="shrink-0">
+            {agent.role}
+          </Badge>
         )}
       </div>
+      {task && showsWorkingPill(agent, task, now) && (
+        <div className="flex min-w-0 pr-5">
+          <WorkingPill size="sm" label={agentPhase(agent, task, now).label} />
+        </div>
+      )}
       {rollup && <div className="truncate text-xs text-muted">{branchSummary(rollup)}</div>}
       {(finished > 0 || (attention && attentionChips(attention).length > 0)) && (
         <div data-chips className={CHIP_ROW}>

@@ -8,6 +8,7 @@ import { installAgentPatching } from '@/api/patchAgents';
 import { AUTHORIZED_EVENT, CREDENTIALS_CHANGED_EVENT, UNAUTHORIZED_EVENT } from '@/lib/agents/auth';
 import type { LiveConnection } from '@/lib/live/connection';
 import { createLiveConnection, subscriptionFor } from '@/lib/live/connection';
+import { markResync } from '@/lib/live/resyncClock';
 import { setReadChannel, setWsReadsFeature } from '@/lib/live/rpc';
 import type { LiveStatus } from '@/lib/live/transport';
 import { createWsTransport, wsUrlFor } from '@/lib/live/ws';
@@ -64,6 +65,7 @@ function useLiveUpdates(projectId: string | null): LiveValue {
       onResync() {
         // Events may have been missed while disconnected.
         batcher.clear();
+        markResync();
         void qc.invalidateQueries();
       },
     };

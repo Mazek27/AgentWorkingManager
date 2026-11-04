@@ -230,7 +230,8 @@ export function AgentPreview({
   let seen: ReactNode;
   if (agent.removedAt !== null) {
     seen = `ran ${formatDuration(Date.parse(agent.removedAt) - Date.parse(agent.registeredAt))}`;
-  } else if (stale) {
+  } else if (state !== 'live') {
+    // Idle or stale: no session length (`up ended`), only when it was last seen.
     seen = (
       <>
         seen <RelativeTime iso={agent.lastSeenAt} now={now} format="short" />

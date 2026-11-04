@@ -1,5 +1,14 @@
 import { useQueries } from '@tanstack/react-query';
-import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type UIEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { agentToolCallsQuery, useProjects } from '@/api/queries';
 import { showsActivityStrip } from '@/components/agents/AgentActivityStrip';
 import {
@@ -7,6 +16,7 @@ import {
   FLOW_NODE_HEIGHT,
   flowNodeHeight,
   flowNodePanelId,
+  flowNodeShowsPill,
   ProjectFlowTile,
 } from '@/components/agents/AgentFlowNode';
 import {
@@ -17,6 +27,7 @@ import {
   useFlowSignals,
 } from '@/components/agents/AgentFlowSignals';
 import type { AgentRowData } from '@/components/agents/AgentRow';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import {
   type AgentTreeNode,
@@ -33,6 +44,7 @@ import {
   type FlowTreeNode,
   flowNodeLayoutHeight,
   flowTreeFromAgents,
+  inScrollWindow,
   layoutFlow,
   type MeasuredNode,
   nextMeasuredNode,
@@ -50,6 +62,11 @@ const MOVE =
   'motion-safe:transition-[left,top] motion-safe:duration-[380ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]';
 const LINK = 'motion-safe:[transition:d_380ms_cubic-bezier(0.22,1,0.36,1)]';
 const FILL = { height: '100%' };
+/** Nodes are mounted only near the visible part of the frame: a board with every removed agent has thousands. */
+const WINDOW_STEP = 400;
+const WINDOW_OVERSCAN = 600;
+const FIRST_WINDOW_HEIGHT = 1000;
+const MAP_PAD = 16;
 
 interface ProjectBranch {
   id: string;
@@ -107,7 +124,40 @@ export function AgentFlowMap({
     },
     [openId],
   );
+  const reducedMotion = useReducedMotion();
   const frame = useRef<HTMLDivElement>(null);
+  // Scroll position in steps, so a scroll re-renders only when it crosses one; the height is that of the frame.
+  const [scrollTop, setScrollTop] = useState(0);
+  const [frameHeight, setFrameHeight] = useState(FIRST_WINDOW_HEIGHT);
+  const onScroll = (e: UIEvent<HTMLDivElement>) =>
+    setScrollTop(Math.floor(e.currentTarget.scrollTop / WINDOW_STEP) * WINDOW_STEP);
+  useEffect(() => {
+    const el = frame.current;
+    return el ? observeHeight(el, setFrameHeight) : undefined;
+  }, []);
+  // Opening or closing a node re-centres its parents and moves the node itself (by up to hundreds of px for an
+  // orchestrator with many children): for a moment the frame keeps the node's control where it was on screen.
+  const anchor = useRef<{ id: string; offset: number; until: number } | null>(null);
+  const anchorY = useRef<{ id: string; y: number } | null>(null);
+  const toggleRef = useRef<((id: string, next: string) => void) | null>(null);
+  // The first view lands on the open node (`?open=`), else on the first project that has agents: a tile is centred on
+  // its branch, which can be far down.
+  const firstTileY = useRef<number | null>(null);
+  const landed = useRef(false);
+  useEffect(() => {
+    const el = frame.current;
+    if (landed.current || !el || firstTileY.current === null) return;
+    landed.current = true;
+    el.scrollTop = Math.max(0, firstTileY.current - MAP_PAD);
+  });
+  useEffect(() => {
+    const a = anchor.current;
+    const el = frame.current;
+    if (!a || !el || Date.now() > a.until || anchorY.current?.id !== a.id) return;
+    const top = Math.max(0, anchorY.current.y + MAP_PAD - a.offset);
+    if (Math.abs(top - el.scrollTop) < 1) return;
+    el.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
+  });
   /** A closing or switching panel takes the focus inside it along: hand it to the control of the node instead. */
   const focusControl = (id: string) =>
     frame.current?.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(flowNodePanelId(id))}"]`)?.focus();
@@ -115,7 +165,8 @@ export function AgentFlowMap({
     // React events bubble out of portals too: Escape in a dialog opened from the preview is that dialog's.
     if (e.key !== 'Escape' || openId === null || !e.currentTarget.contains(e.target as Node)) return;
     focusControl(openId);
-    setOpen('');
+    if (toggleRef.current) toggleRef.current(openId, '');
+    else setOpen('');
   };
   // Every row, not the shown ones: a filter is not a change. `flashes` (fail / stale / unstale) are for the nodes.
   // Failed calls come from the same queries as the activity strip (same keys, no extra fetch): only nodes that show it.
@@ -184,7 +235,10 @@ export function AgentFlowMap({
     for (const n of flatten(b.roots)) {
       const chips = n.children.length > 0 ? attentionChips(branchAttention(n, stateOf)).length : 0;
       const strip = showsActivityStrip(traced.has(b.id), n.agent, n.children.length > 0 && folded.has(n.agent.id));
-      heights.set(n.agent.id, flowNodeHeight(chips + (n.finished > 0 ? 1 : 0), strip));
+      heights.set(
+        n.agent.id,
+        flowNodeHeight(chips + (n.finished > 0 ? 1 : 0), strip, flowNodeShowsPill(rowOf(n.agent.id), now)),
+      );
     }
   }
   const layout = layoutFlow(forest, {
@@ -193,6 +247,21 @@ export function AgentFlowMap({
     heightOf: (id) => flowNodeLayoutHeight(id, heights.get(id) ?? FLOW_NODE_HEIGHT, openId, measured),
     defaultHeight: FLOW_NODE_HEIGHT,
   });
+
+  const yOf = (id: string) => layout.nodes.find((n) => n.id === id)?.y;
+  const firstWithAgents = branches.find((b) => b.roots.length > 0);
+  const openY = openId === null ? undefined : yOf(openId);
+  firstTileY.current = openY ?? (firstWithAgents ? (yOf(`${PROJECT_PREFIX}${firstWithAgents.id}`) ?? null) : null);
+  const anchorId = anchor.current?.id;
+  anchorY.current = anchorId === undefined ? null : { id: anchorId, y: yOf(anchorId) ?? 0 };
+  /** Open (or close, `next` = '') `id`, keeping its control where it is on screen. */
+  const toggleOpen = (id: string, next: string) => {
+    const y = yOf(id);
+    const el = frame.current;
+    if (y !== undefined && el) anchor.current = { id, offset: y + MAP_PAD - el.scrollTop, until: Date.now() + 900 };
+    setOpen(next);
+  };
+  toggleRef.current = toggleOpen;
 
   const content = new Map<string, ReactNode>();
   for (const b of branches) {
@@ -231,7 +300,7 @@ export function AgentFlowMap({
             toolTrace={traced.has(b.id)}
             onToggle={hasChildren ? () => onToggle(n.agent.id) : undefined}
             open={isOpen}
-            onOpenChange={(next) => setOpen(next ? n.agent.id : '')}
+            onOpenChange={(next) => toggleOpen(n.agent.id, next ? n.agent.id : '')}
             preview={
               isOpen ? (
                 <AgentFlowNodePreview
@@ -246,7 +315,7 @@ export function AgentFlowMap({
                       ? undefined
                       : (id) => {
                           focusControl(id);
-                          setOpen(id);
+                          toggleOpen(id, id);
                         }
                   }
                 />
@@ -268,6 +337,7 @@ export function AgentFlowMap({
       role="region"
       aria-label="Agent flow map"
       onKeyDown={onKeyDown}
+      onScroll={onScroll}
       className="max-h-[70vh] min-w-0 overflow-auto rounded border border-line"
     >
       <div className="relative" style={{ width: w, height: h }}>
@@ -288,7 +358,15 @@ export function AgentFlowMap({
         </svg>
         <AgentFlowSignals signals={signals} />
         {layout.nodes
-          .filter((n) => n.visible)
+          .filter(
+            (n) =>
+              n.visible &&
+              (n.id === openId ||
+                inScrollWindow(n, {
+                  top: scrollTop - MAP_PAD - WINDOW_OVERSCAN,
+                  bottom: scrollTop + frameHeight + WINDOW_STEP + WINDOW_OVERSCAN,
+                })),
+          )
           .map((n) => (
             <div
               key={n.id}
