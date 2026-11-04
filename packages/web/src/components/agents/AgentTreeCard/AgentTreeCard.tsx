@@ -99,9 +99,9 @@ export function AgentTreeCard({
         className: `flex flex-col gap-2 px-3 py-2.5 ${muted ? 'text-muted' : ''}`,
       })}
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {dot}
-        <span className="min-w-0 truncate font-semibold">{agent.name}</span>
+        <span className="min-w-0 max-w-full truncate font-semibold">{agent.name}</span>
         {agent.role && <Badge tone="neutral">{agent.role}</Badge>}
         <AgentPauseBadge agent={agent} now={now} />
         {agent.removedAt && <Badge tone="neutral">removed</Badge>}
@@ -123,7 +123,7 @@ export function AgentTreeCard({
         {task && showsWorkingPill(agent, task, now) && (
           <WorkingPill size="sm" label={agentPhase(agent, task, now).label} />
         )}
-        <span>up {sessionDuration(agent, now)}</span>
+        <span>{upText(agent, now)}</span>
         <span>
           seen <RelativeTime iso={agent.lastSeenAt} now={now} format="short" />
         </span>
@@ -139,6 +139,12 @@ export function AgentTreeCard({
       )}
     </div>
   );
+}
+
+/** `up 2h 00m` for a live agent, plain `ended` otherwise. */
+function upText(agent: Parameters<typeof sessionDuration>[0], now: number): string {
+  const d = sessionDuration(agent, now);
+  return d === 'ended' ? d : `up ${d}`;
 }
 
 /** The text of a branch's fold control: `3 agents · $0.42`. */

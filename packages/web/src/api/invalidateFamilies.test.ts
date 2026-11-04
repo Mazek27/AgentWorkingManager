@@ -42,6 +42,7 @@ const FAMILIES = {
   agents: keys.agents(),
   agentsWithRemoved: keys.agentsWithRemoved(),
   agentsFor: keys.agentsFor('p'),
+  agentsEffort: keys.agentsEffort(),
   workers: keys.workers('p', false),
   messages: keys.messages('p'),
   templates: keys.templates('p'),
@@ -98,7 +99,7 @@ describe('invalidateForEvent: which key families each event hits', () => {
 
   it('subtask.changed hits row lists and time travel, not the index, relations, sprints, milestones or labels', () => {
     expect(hitBy(ev('subtask.changed'))).toEqual(
-      set(...ROW_LISTS, 'timeTravel', 'taskDetail', 'noteVersions', 'overview', 'changelog', 'trash'),
+      set(...ROW_LISTS, 'timeTravel', 'taskDetail', 'noteVersions', 'overview', 'changelog', 'trash', 'agentsEffort'),
     );
   });
 
