@@ -4,6 +4,7 @@ import {
   EMPTY_FLOW_TRACKER,
   type FlowChange,
   type FlowRow,
+  type FlowSnapshotOptions,
   type FlowTracker,
   flowSnapshot,
   stepFlow,
@@ -22,13 +23,26 @@ const FLASH_KINDS = new Set<FlowChange['kind']>(['fail', 'stale', 'unstale']);
  */
 export function useFlowSignals(
   rows: readonly FlowRow[],
-  { now, questionsKnown, lifeMs }: { now: number; questionsKnown: boolean; lifeMs: (c: FlowChange) => number },
+  {
+    now,
+    questionsKnown,
+    lifeMs,
+    callsOf,
+  }: {
+    now: number;
+    questionsKnown: boolean;
+    lifeMs: (c: FlowChange) => number;
+    /** The agent's tool calls (nullish while not loaded / not fetched): feeds the `fail` change. */
+    callsOf?: FlowSnapshotOptions['callsOf'];
+  },
 ): { playing: FlowChange[]; flashes: FlowChange[] } {
   const reduced = useReducedMotion();
   const tracker = useRef<FlowTracker>(EMPTY_FLOW_TRACKER);
   const catchUpAt = useRef<number | null>(null);
   const lifeRef = useRef(lifeMs);
   lifeRef.current = lifeMs;
+  const callsRef = useRef(callsOf);
+  callsRef.current = callsOf;
   const [active, setActive] = useState<FlowChange[]>([]);
 
   useEffect(() => {
@@ -42,7 +56,7 @@ export function useFlowSignals(
   // On every tick and data change: the diff measures the gap between steps (see flowChanges.ts).
   // biome-ignore lint/correctness/useExhaustiveDependencies: `now` only schedules the step
   useEffect(() => {
-    const step = stepFlow(tracker.current, flowSnapshot(rows, { questionsKnown }), {
+    const step = stepFlow(tracker.current, flowSnapshot(rows, { questionsKnown, callsOf: callsRef.current }), {
       now: Date.now(),
       hidden: document.hidden,
       catchUpAt: catchUpAt.current,
@@ -55,7 +69,7 @@ export function useFlowSignals(
       const life = FLASH_KINDS.has(c.kind) ? FLASH_MS : lifeRef.current(c);
       setTimeout(() => setActive((cur) => cur.filter((x) => x.key !== c.key)), life + 100);
     }
-  }, [rows, now, questionsKnown, reduced]);
+  }, [rows, now, questionsKnown, reduced, callsOf]);
 
   return {
     playing: active.filter((c) => !FLASH_KINDS.has(c.kind)),

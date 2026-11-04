@@ -100,6 +100,24 @@
     transform: scale(1.06);
   }
 }
+@keyframes awm-node-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes awm-node-fail {
+  from {
+    box-shadow: 0 0 0 3px var(--color-red);
+  }
+  to {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
 @keyframes awm-draw {
   from {
     stroke-dashoffset: 16;
@@ -130,6 +148,13 @@
   opacity: 0;
   animation: awm-node-ring 0.7s ease-out both;
 }
+.awm-node-in {
+  animation: awm-node-in 0.4s ease-out both;
+}
+.awm-node-fail {
+  border-radius: 10px;
+  animation: awm-node-fail 0.6s ease-out both;
+}
 .awm-check {
   stroke-dasharray: 16;
   animation: awm-draw 0.4s ease-out both;
@@ -141,6 +166,8 @@
   .awm-ray,
   .awm-roll-in,
   .awm-roll-out,
+  .awm-node-in,
+  .awm-node-fail,
   .awm-check {
     animation: none;
   }

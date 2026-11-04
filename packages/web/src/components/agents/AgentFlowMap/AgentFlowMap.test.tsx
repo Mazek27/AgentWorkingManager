@@ -59,6 +59,21 @@ describe('AgentFlowMap', () => {
     expect(count(html, /<path /g)).toBe(3);
   });
 
+  it('dims a stale node and dashes its link from the data alone, with no animation class on first render', () => {
+    const stale = [
+      rowOf(agent('m', 'orchestrator', null, 3_600_000)),
+      rowOf(agent('c1', 'orchestrator/sub-aaa', 'm', 1_800_000, { staleAt: at(1_000) }), 'stale'),
+      rowOf(agent('c2', 'orchestrator/sub-bbb', 'm', 900_000)),
+    ];
+    const out = renderStatic(<AgentFlowMap rows={stale} {...props} />);
+    expect(count(out, /stroke-dasharray="5 4"/g)).toBe(1);
+    expect(count(out, /data-stale="true"/g)).toBe(1);
+    expect(out).toContain('opacity-60');
+    expect(out).not.toContain('awm-node-in');
+    expect(out).not.toContain('awm-node-fail');
+    expect(html).not.toContain('stroke-dasharray');
+  });
+
   it('shows a tile for a project without agents', () => {
     expect(html).toContain('Empty project');
     expect(html).toContain('no agents');
