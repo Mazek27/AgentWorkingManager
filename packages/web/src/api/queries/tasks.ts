@@ -129,12 +129,13 @@ export function useTaskPages<V extends MaybeListView = undefined>(
 }
 
 /** One task; a task in the trash is returned too (with `deletedAt`), so its page can offer Restore. */
-export function useTask(id: string) {
+export function useTask(id: string, enabled = true) {
   return useQuery({
     queryKey: keys.task(id),
     // The activity feed has its own paged query (useTaskActivity), so the detail skips it; the web `TaskDetail`
     // (./taskDetail) leaves `activity` out, so no web code can read it.
     queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${encodeURIComponent(id)}?includeDeleted=true&activityLimit=0`),
+    enabled,
   });
 }
 

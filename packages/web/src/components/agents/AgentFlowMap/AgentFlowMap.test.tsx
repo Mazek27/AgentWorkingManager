@@ -91,6 +91,61 @@ describe('AgentFlowMap', () => {
     expect(f).toContain('AWM');
   });
 
+  describe('?open=', () => {
+    const HINT = /This project does not record tool calls/g;
+    const expanded = (html: string) =>
+      (html.match(/<button[^>]*aria-controls="[^"]*"[^>]*>/g) ?? []).filter((b) => b.includes('aria-expanded="true"'));
+
+    it('opens no node by default', () => {
+      expect(expanded(html)).toEqual([]);
+      expect(count(html, HINT)).toBe(0);
+    });
+
+    it('opens the one named node: its button is expanded and only it has a preview', () => {
+      const open = renderStatic(<AgentFlowMap rows={rows} {...props} />, { route: '/agents?open=c1' });
+      expect(expanded(open)).toHaveLength(1);
+      expect(expanded(open)[0]).toContain('aria-label="Preview sub-aaa"');
+      // The preview's trace section, here its off hint, appears once: the closed nodes mount no preview.
+      expect(count(open, HINT)).toBe(1);
+    });
+
+    it('offers every agent node a control, closed ones too, but no project tile', () => {
+      const controls = html.match(/<button[^>]*aria-controls="[^"]*"[^>]*>/g) ?? [];
+      expect(controls).toHaveLength(3);
+      const tile = renderStatic(<AgentFlowMap rows={rows} {...props} />, { route: '/agents?open=project:p1' });
+      expect(expanded(tile)).toEqual([]);
+      expect(count(tile, HINT)).toBe(0);
+    });
+
+    it('opens nothing for an unknown agent or one hidden in a folded branch', () => {
+      const unknown = renderStatic(<AgentFlowMap rows={rows} {...props} />, { route: '/agents?open=nope' });
+      expect(expanded(unknown)).toEqual([]);
+      const hidden = renderStatic(<AgentFlowMap rows={rows} {...props} />, { route: '/agents?open=c1&folded=m' });
+      expect(expanded(hidden)).toEqual([]);
+      expect(count(hidden, HINT)).toBe(0);
+    });
+
+    it('lists the children of an open orchestrator, costliest first', () => {
+      const costs: Record<string, number> = { m: 1, c1: 0.2, c2: 0.5 };
+      const open = renderStatic(<AgentFlowMap rows={rows} {...props} costOf={(id) => costs[id]} />, {
+        route: '/agents?open=m',
+      });
+      const panel = open.slice(open.indexOf('id="flow-node-panel-m"'));
+      expect(panel).toContain('Branch');
+      expect(panel.indexOf('Preview sub-bbb')).toBeLessThan(panel.indexOf('Preview sub-aaa'));
+    });
+
+    it('takes the trace setting from the project of the open agent', () => {
+      const route = { route: '/agents?open=c1' };
+      const on = [{ id: 'p1', name: 'AWM', toolTrace: true }];
+      expect(count(renderStatic(<AgentFlowMap rows={rows} {...props} projects={on} />, route), HINT)).toBe(0);
+      const off = [{ id: 'p1', name: 'AWM', toolTrace: false }];
+      expect(count(renderStatic(<AgentFlowMap rows={rows} {...props} projects={off} />, route), HINT)).toBe(1);
+      // Not listed (yet): no hint to turn on something that may be on.
+      expect(count(renderStatic(<AgentFlowMap rows={rows} {...props} projects={[]} />, route), HINT)).toBe(0);
+    });
+  });
+
   it('says so with no projects and no agents', () => {
     expect(renderStatic(<AgentFlowMap rows={[]} projects={[]} costOf={() => 0} now={NOW} />)).toContain(
       'No agents right now.',
