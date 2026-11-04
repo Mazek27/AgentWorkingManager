@@ -12,7 +12,7 @@ import { agentPhase, showsWorkingPill, stepLabel } from '@/lib/agents/agentPhase
 import { agentRowStateTitle, sessionDuration } from '@/lib/agents/agents';
 import { type BranchRollup, branchSummary } from '@/lib/agents/agentTree';
 
-const STATE_UI = {
+export const STATE_UI = {
   live: { label: 'Live', className: 'text-green-deep' },
   waiting: { label: 'Waiting on you', className: 'text-purple-text' },
   idle: { label: 'Idle', className: 'text-amber-text' },
@@ -22,7 +22,7 @@ const STATE_UI = {
 const USD = { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
 
 /** Cost of one agent (or branch) as an odometer, `$0.42`. */
-function Cost({ usd, label }: { usd: number; label: string }) {
+export function Cost({ usd, label }: { usd: number; label: string }) {
   return (
     <span className="inline-flex items-baseline gap-1 font-mono text-[12px] text-fg-body" aria-label={label}>
       <NumberTicker value={usd} format={USD} />
@@ -31,7 +31,7 @@ function Cost({ usd, label }: { usd: number; label: string }) {
 }
 
 /** `2 finished`: subagents that completed their work and were removed; their cost stays in the branch total. */
-function FinishedChip({ n }: { n: number }) {
+export function FinishedChip({ n }: { n: number }) {
   return (
     <Badge tone="neutral" tip="Finished subagents, included in the branch cost">
       {n} finished
