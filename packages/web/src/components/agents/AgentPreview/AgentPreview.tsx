@@ -66,6 +66,8 @@ export interface AgentPreviewProps {
   onOpenChild?: (id: string) => void;
   /** Pause / Stop (step 3 passes `AgentControls`). */
   controls?: ReactNode;
+  /** Touch layout (the phone sheet): answer options and links are at least 44px tall. */
+  touch?: boolean;
   /** Leave out the name / state / role line (the flow-map node's own header already shows it). */
   hideHeader?: boolean;
   className?: string;
@@ -132,11 +134,13 @@ function QuestionBlock({
   onAnswer,
   busy,
   answerHref,
+  touch,
 }: {
   question: Question;
   onAnswer?: (answer: string) => void;
   busy?: boolean;
   answerHref?: string;
+  touch?: boolean;
 }) {
   return (
     <Section label="Asked">
@@ -150,7 +154,7 @@ function QuestionBlock({
               size="xs"
               disabled={busy || !onAnswer}
               onClick={() => onAnswer?.(o)}
-              className="min-w-0 justify-start"
+              className={cn('min-w-0 justify-start', touch && 'min-h-11 px-3 text-[13px]')}
             >
               <span className="truncate">{o}</span>
             </Button>
@@ -158,7 +162,7 @@ function QuestionBlock({
         </div>
       )}
       {answerHref && (
-        <Link to={answerHref} className={cn('text-xs', LINK)}>
+        <Link to={answerHref} className={cn('text-xs', LINK, touch && 'inline-flex min-h-11 items-center')}>
           Answer in Inbox
         </Link>
       )}
@@ -212,6 +216,7 @@ export function AgentPreview({
   onUnassign,
   onOpenChild,
   controls,
+  touch = false,
   hideHeader = false,
   className,
 }: AgentPreviewProps) {
@@ -286,7 +291,13 @@ export function AgentPreview({
       )}
 
       {question && !finished && (
-        <QuestionBlock question={question} onAnswer={onAnswer} busy={answerBusy} answerHref={answerHref} />
+        <QuestionBlock
+          question={question}
+          onAnswer={onAnswer}
+          busy={answerBusy}
+          answerHref={answerHref}
+          touch={touch}
+        />
       )}
 
       {branch.length > 0 && (
