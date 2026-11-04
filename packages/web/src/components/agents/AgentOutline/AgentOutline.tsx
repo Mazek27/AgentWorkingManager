@@ -289,16 +289,19 @@ export function AgentOutline({
                 <Icon name="close" className="size-4" />
               </SheetClose>
             </div>
-            <AgentFlowNodePreview
-              node={open}
-              row={openRow}
-              now={now}
-              touch
-              // An unlisted project: nothing says the trace is off, as in the flow map.
-              traceOn={openProject === undefined || openProject.toolTrace === true}
-              stateOf={stateOf}
-              onOpenChild={setOpen}
-            />
+            {/* Pause / Stop, branch rows, trace rows and links are built for the 240px node: 44px targets here. */}
+            <div className="[&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_button]:min-h-11">
+              <AgentFlowNodePreview
+                node={open}
+                row={openRow}
+                now={now}
+                touch
+                // An unlisted project: nothing says the trace is off, as in the flow map.
+                traceOn={openProject === undefined || openProject.toolTrace === true}
+                stateOf={stateOf}
+                onOpenChild={setOpen}
+              />
+            </div>
           </SheetContent>
         )}
       </Sheet>
