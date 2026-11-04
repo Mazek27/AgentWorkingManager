@@ -2,6 +2,13 @@ import { type ReactNode, useMemo } from 'react';
 import { useProjects } from '@/api/queries';
 import { showsActivityStrip } from '@/components/agents/AgentActivityStrip';
 import { AgentFlowNode, FLOW_NODE_HEIGHT, flowNodeHeight, ProjectFlowTile } from '@/components/agents/AgentFlowNode';
+import {
+  AgentFlowSignals,
+  buildSignal,
+  SIGNAL_HOP_MS,
+  SIGNAL_RING_MS,
+  useFlowSignals,
+} from '@/components/agents/AgentFlowSignals';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import {
@@ -47,6 +54,7 @@ export function AgentFlowMap({
   costOf,
   now,
   isShown,
+  questionsKnown = false,
 }: {
   /** Every agent, the removed ones included: the branches are built from all of them. */
   rows: readonly AgentRowData[];
@@ -57,6 +65,8 @@ export function AgentFlowMap({
   /** Measured cost of one agent in USD. */
   costOf: (agentId: string) => number | null | undefined;
   now: number;
+  /** True once the open questions have loaded; until then a missing question is not "no question" for the changes. */
+  questionsKnown?: boolean;
 }) {
   const [foldedParam, setFoldedParam] = useSearchParamState('folded', (raw) => serializeFolded(parseFolded(raw)), {
     default: '',
@@ -65,6 +75,13 @@ export function AgentFlowMap({
   const projectList = useProjects();
   const traced = new Set((projectList.data ?? []).filter((p) => p.toolTrace === true).map((p) => p.id));
   const onToggle = (id: string) => setFoldedParam(serializeFolded(toggleFolded(folded, id)));
+
+  // Every row, not the shown ones: a filter is not a change. `flashes` (fail / stale / unstale) are for the nodes.
+  const { playing } = useFlowSignals(rows, {
+    now,
+    questionsKnown,
+    lifeMs: (c) => (c.path.length + 1) * SIGNAL_HOP_MS + SIGNAL_RING_MS,
+  });
 
   const rowById = new Map(rows.map((r) => [r.agent.id, r]));
   const rowOf = (id: string) => rowById.get(id)!;
@@ -148,6 +165,7 @@ export function AgentFlowMap({
     }
   }
 
+  const signals = playing.flatMap((c) => buildSignal(c, layout) ?? []);
   const w = layout.width + 32;
   const h = layout.height + 32;
   return (
@@ -164,6 +182,7 @@ export function AgentFlowMap({
             ))}
           </g>
         </svg>
+        <AgentFlowSignals signals={signals} />
         {layout.nodes
           .filter((n) => n.visible)
           .map((n) => (
