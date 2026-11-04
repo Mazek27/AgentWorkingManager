@@ -40,6 +40,8 @@ interface PreviewProps {
   traceOn: boolean;
   stateOf: (agent: RowAgent) => AgentRowData['state'];
   onOpenChild?: (id: string) => void;
+  /** The phone sheet: 44px targets for the answer options. */
+  touch?: boolean;
 }
 
 /** The preview with the answer wiring of one open question (its own component: the hook needs a question). */
@@ -48,7 +50,7 @@ function Body({
   answer,
   ...props
 }: PreviewProps & { question: Question | null; answer?: { send: (v: string) => boolean; busy: boolean } }) {
-  const { node, row, now, traceOn, stateOf, onOpenChild } = props;
+  const { node, row, now, traceOn, stateOf, onOpenChild, touch } = props;
   const { agent } = row;
   const navigate = useNavigate();
   const update = useUpdateTask();
@@ -91,6 +93,7 @@ function Body({
           : undefined
       }
       controls={<AgentControls agent={agent} compact />}
+      touch={touch}
       hideHeader
       className="rounded-t-none border-0"
     />
