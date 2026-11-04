@@ -48,6 +48,16 @@ const calls = [
 const render = (props: Partial<AgentPreviewProps> & Pick<AgentPreviewProps, 'row'>) =>
   renderStatic(<AgentPreview now={NOW} traceOn {...props} />);
 
+describe('AgentPreview hideHeader', () => {
+  it('leaves out the name and role line but keeps the actions row', () => {
+    const html = render({ row: rowOf('live'), task, onOpenTask: () => {}, hideHeader: true });
+    expect(html).not.toContain('claude-code-d1c33c');
+    expect(html).not.toContain('planner');
+    expect(html).toContain('Open task');
+    expect(render({ row: rowOf('live'), task })).toContain('planner');
+  });
+});
+
 describe('AgentPreview', () => {
   it('live: task, step bar, current step, calls, Open task, controls, up and seen', () => {
     const html = render({
