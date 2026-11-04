@@ -1,5 +1,6 @@
 import type { Agent } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
+import { keys } from '@/api/keys';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { agentRowState } from '@/lib/agents/agents';
 import { renderStatic } from '@/test/renderStatic';
@@ -149,5 +150,29 @@ describe('AgentFlowMap', () => {
     expect(renderStatic(<AgentFlowMap rows={[]} projects={[]} costOf={() => 0} now={NOW} />)).toContain(
       'No agents right now.',
     );
+  });
+
+  describe('activity strips', () => {
+    const rs = [
+      rowOf(agent('m', 'orchestrator', null, 3_600_000)),
+      rowOf(agent('c1', 'orchestrator/sub-aaa', 'm', 1_800_000)),
+      rowOf(agent('r1', 'orchestrator/sub-rrr', 'm', 900_000, { removedAt: '2026-11-03T11:00:00.000Z' })),
+    ];
+    const projectsData = (toolTrace: boolean) => [keys.projects(), [{ id: 'p1', name: 'AWM', toolTrace }]] as const;
+    const strips = (html: string) => count(html, /data-activity-strip/g);
+
+    it('shows one strip per live node when the project traces, none for removed agents', () => {
+      const html = renderStatic(<AgentFlowMap rows={rs} {...props} />, { data: [projectsData(true)] });
+      expect(strips(html)).toBe(2);
+    });
+
+    it('shows none with toolTrace off, and none on a folded node', () => {
+      expect(strips(renderStatic(<AgentFlowMap rows={rs} {...props} />, { data: [projectsData(false)] }))).toBe(0);
+      const folded = renderStatic(<AgentFlowMap rows={rs} {...props} />, {
+        route: '/agents?view=tree&folded=m',
+        data: [projectsData(true)],
+      });
+      expect(strips(folded)).toBe(0);
+    });
   });
 });
