@@ -1,3 +1,4 @@
+import type { Agent } from '@awm/shared';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { AgentPauseBadge } from '@/components/agents/AgentPauseBadge';
@@ -125,7 +126,7 @@ export function AgentTreeCard({
         {task && showsWorkingPill(agent, task, now) && (
           <WorkingPill size="sm" label={agentPhase(agent, task, now).label} />
         )}
-        <span>{upText(agent, now)}</span>
+        {upText(agent, now) !== null && <span>{upText(agent, now)}</span>}
         <span>
           seen <RelativeTime iso={agent.lastSeenAt} now={now} format="short" />
         </span>
@@ -143,10 +144,11 @@ export function AgentTreeCard({
   );
 }
 
-/** `up 2h 00m` for a live agent, plain `ended` otherwise. */
-function upText(agent: Parameters<typeof sessionDuration>[0], now: number): string {
+/** `up 2h 00m` for a live agent, `ended` for a removed one; an idle or stale agent has not ended: only `seen` then. */
+function upText(agent: Parameters<typeof sessionDuration>[0] & Pick<Agent, 'removedAt'>, now: number): string | null {
   const d = sessionDuration(agent, now);
-  return d === 'ended' ? d : `up ${d}`;
+  if (d !== 'ended') return `up ${d}`;
+  return agent.removedAt !== null ? d : null;
 }
 
 /** The text of a branch's fold control: `3 agents · $0.42`. */

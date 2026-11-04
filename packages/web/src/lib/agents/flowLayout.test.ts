@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { type FlowTreeNode, flowNodeLayoutHeight, layoutFlow, nextMeasuredNode } from '@/lib/agents/flowLayout';
+import {
+  type FlowTreeNode,
+  flowNodeLayoutHeight,
+  inScrollWindow,
+  layoutFlow,
+  nextMeasuredNode,
+} from '@/lib/agents/flowLayout';
 
 const t = (id: string, ...children: FlowTreeNode[]): FlowTreeNode => ({ id, children });
 const opts = { defaultHeight: 50, rowGap: 10, nodeWidth: 100, columnGap: 40 };
@@ -122,5 +128,17 @@ describe('nextMeasuredNode', () => {
     expect(nextMeasuredNode(prev, 'a', 301)).toEqual({ id: 'a', height: 301 });
     expect(nextMeasuredNode(prev, 'b', 300)).toEqual({ id: 'b', height: 300 });
     expect(nextMeasuredNode(null, 'a', 300)).toEqual(prev);
+  });
+});
+
+describe('inScrollWindow', () => {
+  const win = { top: 1000, bottom: 2000 };
+
+  it('keeps a node that touches the window and drops the others', () => {
+    expect(inScrollWindow({ y: 1500, height: 88 }, win)).toBe(true);
+    expect(inScrollWindow({ y: 912, height: 88 }, win)).toBe(true);
+    expect(inScrollWindow({ y: 2000, height: 88 }, win)).toBe(true);
+    expect(inScrollWindow({ y: 800, height: 88 }, win)).toBe(false);
+    expect(inScrollWindow({ y: 2001, height: 88 }, win)).toBe(false);
   });
 });

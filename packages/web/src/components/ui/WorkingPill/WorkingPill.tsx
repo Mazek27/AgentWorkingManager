@@ -89,7 +89,12 @@ export function WorkingPill({
   useEffect(() => {
     const el = textRef.current;
     if (!el) return;
-    const measure = () => setWidth(el.scrollWidth);
+    // `scrollWidth` is a whole number rounded down: a label of 41.09px in a 41px box is cut to `step 2…`. Round up.
+    const measure = () => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      setWidth(Math.ceil(range.getBoundingClientRect().width));
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
