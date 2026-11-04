@@ -71,7 +71,7 @@ export function AgentsAside({
               <li key={a.id} className="flex items-center justify-between gap-2.5 px-4 py-[11px] text-[13px]">
                 <div className="flex min-w-0 flex-col gap-[3px]">
                   <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${WORD_CLASS[state]}`}>
-                    <LiveDot state={state} label={agentStateTitle(a, now)} emphasis />
+                    <LiveDot state={state} label={agentStateTitle(a, now)} emphasis seenAt={a.lastSeenAt} />
                     {word}
                   </span>
                   <span className={`truncate font-semibold ${state === 'stale' ? 'text-muted' : ''}`}>{a.name}</span>

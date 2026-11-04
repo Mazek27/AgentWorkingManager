@@ -116,7 +116,7 @@ export function AgentRow({ row, now }: { row: AgentRowData; now: number }) {
       <span className={`truncate ${stale ? '' : 'text-fg-body'}`}>{projectName}</span>
       <span className="flex min-w-0 flex-col items-start gap-1.5">
         <span className={`flex items-center gap-2 font-semibold ${ui.className}`}>
-          <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis />
+          <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis seenAt={agent.lastSeenAt} />
           {ui.label}
         </span>
         <AgentControls agent={agent} compact className={ROW_CONTROLS} />

@@ -9,8 +9,13 @@ describe('LiveDot', () => {
     expect(renderToStaticMarkup(<LiveDot state="stale" />)).toContain('bg-red');
     expect(renderToStaticMarkup(<LiveDot state="waiting" />)).toContain('bg-purple');
     const live = renderToStaticMarkup(<LiveDot state="live" />);
-    expect(live).toContain('animate-ping');
+    expect(live).not.toContain('animate-ping');
+    expect(live).not.toContain('awm-ring');
     expect(live).toContain('bg-green');
+  });
+
+  it('renders no ring on first render, even with seenAt', () => {
+    expect(renderToStaticMarkup(<LiveDot state="live" seenAt="2026-01-01T00:00:00Z" />)).not.toContain('awm-ring');
   });
 
   it('is a named image (default: the state) with the same text as tooltip', () => {

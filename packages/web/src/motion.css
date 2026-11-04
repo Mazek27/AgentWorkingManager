@@ -70,6 +70,16 @@
     filter: blur(3px);
   }
 }
+@keyframes awm-ring {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
 @keyframes awm-draw {
   from {
     stroke-dashoffset: 16;
@@ -88,6 +98,10 @@
 .awm-roll-out {
   animation: awm-roll-out 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+.awm-ring {
+  animation: awm-ring 0.7s ease-out both;
+  pointer-events: none;
+}
 .awm-check {
   stroke-dasharray: 16;
   animation: awm-draw 0.4s ease-out both;
@@ -101,6 +115,9 @@
   .awm-roll-out,
   .awm-check {
     animation: none;
+  }
+  .awm-ring {
+    display: none;
   }
   .awm-ray {
     opacity: 0.6;
