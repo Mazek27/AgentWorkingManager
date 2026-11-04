@@ -106,7 +106,7 @@ export function WorkingPill({
       data-done={done ? '' : undefined}
       data-size={size}
       className={cn(
-        'inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-line bg-surface font-medium text-fg-body',
+        'inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface font-medium text-fg-body',
         size === 'sm' ? 'h-5 px-1.5 text-[11px]' : 'h-6 px-2 text-xs',
         className,
       )}
