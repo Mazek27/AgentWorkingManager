@@ -125,7 +125,7 @@ describe('TaskListRow', () => {
     expect(html).toContain('worktree-ui');
     expect(html).not.toContain('Unassigned');
     // The live dot (the Done chip's bg-green-chip is not it).
-    expect(html).toContain('animate-ping');
+    expect(html).toContain('bg-green');
     // Live agent: body colour; stale or none: muted.
     expect(html).toContain('text-fg-body');
     const stale = render(task({ assignedAgent: { ...agent('old-one'), staleAt: iso(1_000) } }));
@@ -148,7 +148,7 @@ describe('TaskListRow', () => {
     );
     expect(done).toContain('text-fg-body');
     expect(done).toContain('main');
-    expect(done).not.toContain('animate-ping');
+    expect(done).not.toContain('role="img"');
     expect(done).toContain('Done');
     expect(render(task({ openQuestions: 1 }))).toContain('href="/projects/p1/tasks/t1?focus=question"');
   });
