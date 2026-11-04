@@ -1,9 +1,10 @@
 import { type ReactNode, useMemo } from 'react';
-import { AgentFlowNode, ProjectFlowTile } from '@/components/agents/AgentFlowNode';
+import { AgentFlowNode, FLOW_NODE_HEIGHT, flowNodeHeight, ProjectFlowTile } from '@/components/agents/AgentFlowNode';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import {
   type AgentTreeNode,
+  attentionChips,
   branchAttention,
   buildAgentTree,
   forestAttention,
@@ -17,7 +18,6 @@ import { type FlowTreeNode, flowTreeFromAgents, layoutFlow } from '@/lib/agents/
 type RowAgent = AgentRowData['agent'];
 
 const NODE_WIDTH = 240;
-const NODE_HEIGHT = 88;
 const PROJECT_PREFIX = 'project:';
 /** The motion.css curve; positions and link shapes ease with it unless the user prefers reduced motion. */
 const MOVE =
@@ -87,11 +87,24 @@ export function AgentFlowMap({
     id: `${PROJECT_PREFIX}${b.id}`,
     children: flowTreeFromAgents(b.roots),
   }));
+  // A node's chip row (live count, finished, waiting / stale) wraps, so its height follows the chips it shows.
+  const heights = new Map<string, number>();
+  for (const b of branches) {
+    const live = b.roots.reduce((sum, r) => sum + r.rollup.live, 0);
+    heights.set(
+      `${PROJECT_PREFIX}${b.id}`,
+      flowNodeHeight((live > 0 ? 1 : 0) + attentionChips(forestAttention(b.roots, stateOf)).length),
+    );
+    for (const n of flatten(b.roots)) {
+      const chips = n.children.length > 0 ? attentionChips(branchAttention(n, stateOf)).length : 0;
+      heights.set(n.agent.id, flowNodeHeight(chips + (n.finished > 0 ? 1 : 0)));
+    }
+  }
   const layout = layoutFlow(forest, {
     folded,
     nodeWidth: NODE_WIDTH,
-    heightOf: () => NODE_HEIGHT,
-    defaultHeight: NODE_HEIGHT,
+    heightOf: (id) => heights.get(id) ?? FLOW_NODE_HEIGHT,
+    defaultHeight: FLOW_NODE_HEIGHT,
   });
 
   const content = new Map<string, ReactNode>();
