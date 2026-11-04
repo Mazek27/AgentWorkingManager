@@ -62,7 +62,7 @@ export function AgentTaskRow({
           </span>
           <span className="break-words text-[13.5px] font-semibold">{task.title}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-2">
+        <span className="flex max-w-full shrink-0 items-center gap-2">
           {pill ? (
             <WorkingPill label={phase.label} done={false} size="sm" />
           ) : (
