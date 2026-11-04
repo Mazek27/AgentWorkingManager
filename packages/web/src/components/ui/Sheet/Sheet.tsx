@@ -8,14 +8,14 @@ export const SheetTrigger = DialogPrimitive.Trigger;
 export const SheetClose = DialogPrimitive.Close;
 
 export interface SheetContentProps extends Omit<ComponentProps<typeof DialogPrimitive.Content>, 'title'> {
-  /** Only `left` today (the mobile navigation). */
-  side?: 'left';
+  /** `left` (the mobile navigation) or `bottom` (a sheet of at most 85vh, full width). */
+  side?: 'left' | 'bottom';
   /** Accessible title (rendered visually hidden). */
   title: ReactNode;
 }
 
 /**
- * Side panel on the Dialog primitive (D-8): overlay `bg-black/40`, a 280px (max 85vw) panel on the left, under
+ * Side panel on the Dialog primitive (D-8): overlay `bg-black/40`, a 280px (max 85vw) panel on the left (or, with `side="bottom"`, a full-width bottom sheet), under
  * the dialogs (`z-40`). Closes on Esc, on the overlay and through `SheetClose`.
  */
 export function SheetContent({
@@ -34,7 +34,10 @@ export function SheetContent({
         data-side={side}
         aria-describedby={undefined}
         className={cn(
-          'fixed inset-y-0 left-0 z-40 w-[min(280px,85vw)] overflow-y-auto border-r border-line bg-surface shadow-xl focus:outline-none',
+          'fixed z-40 overflow-y-auto bg-surface shadow-xl focus:outline-none',
+          side === 'bottom'
+            ? 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-board border-t border-line pb-[env(safe-area-inset-bottom)]'
+            : 'inset-y-0 left-0 w-[min(280px,85vw)] border-r border-line',
           className,
         )}
         {...props}
