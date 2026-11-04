@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import type { AgentRowState } from '@/lib/agents/agents';
 import { renderStatic } from '@/test/renderStatic';
-import { AgentFlowNode, ProjectFlowTile } from './AgentFlowNode';
+import { AgentFlowNode, FLOW_NODE_HEIGHT, flowNodeHeight, ProjectFlowTile } from './AgentFlowNode';
 
 const NOW = Date.parse('2026-11-03T12:00:00.000Z');
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -48,6 +48,38 @@ describe('AgentFlowNode', () => {
     expect(html).toContain(label);
     expect(html).toContain('orchestrator');
     expect(html).toContain('>planner<');
+  });
+
+  it('keeps the chips in their own wrapping row, clear of the knob and never clipped', () => {
+    const html = renderStatic(
+      <AgentFlowNode
+        row={rowOf('live')}
+        ownCostUsd={0.1}
+        rollup={rollup}
+        onToggle={() => {}}
+        finished={7}
+        attention={{ waiting: 1, stale: 2 }}
+        now={NOW}
+      />,
+    );
+    expect(html).toContain('7 finished');
+    expect(html).toContain('1 waiting');
+    expect(html).toContain('2 stale');
+    // The cost odometer clips its own digits; nothing around the state row, the chips or the node itself may clip.
+    const afterCost = html.slice(html.indexOf('</span></span></span></div>') + 1);
+    expect(afterCost).not.toContain('overflow-hidden');
+    expect(html.slice(0, html.indexOf('>'))).not.toContain('overflow-hidden');
+    const chips = html.match(/<div[^>]*data-chips[^>]*>/)?.[0] ?? '';
+    expect(chips).toContain('flex-wrap');
+    expect(chips).toContain('pr-5');
+    // The chips sit in their own row, after the state / pill row.
+    expect(html.indexOf('data-chips')).toBeGreaterThan(html.indexOf('Live'));
+  });
+
+  it('grows the node height with the chips it shows', () => {
+    expect(flowNodeHeight(0)).toBe(FLOW_NODE_HEIGHT);
+    expect(flowNodeHeight(2)).toBeGreaterThan(FLOW_NODE_HEIGHT);
+    expect(flowNodeHeight(3)).toBeGreaterThan(flowNodeHeight(2));
   });
 
   it('a subagent shows only its sub id', () => {
