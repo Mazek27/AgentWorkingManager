@@ -8,6 +8,7 @@ import {
   useQuestionsAcross,
   useUpdateTask,
 } from '@/api/queries';
+import { AgentFlowMap } from '@/components/agents/AgentFlowMap';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { AgentsTable } from '@/components/agents/AgentsTable';
 import { AgentTree } from '@/components/agents/AgentTree';
@@ -20,6 +21,7 @@ import { RowsSkeleton } from '@/components/common/RowsSkeleton';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toggle } from '@/components/ui/Toggle';
 import { WorkersSection } from '@/components/workers/WorkersSection';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
 import { AGENT_FILTERS, type AgentFilter, agentRowState, filterAgents, filterCounts } from '@/lib/agents/agents';
@@ -72,6 +74,8 @@ export function AgentsPage() {
   const open = useQuestionsAcross('open');
   const update = useUpdateTask();
   const now = useTick();
+  // The flow map needs room; below `lg` the tree view stays the nested card list.
+  const wide = useMediaQuery('(min-width: 1024px)');
 
   // The tree needs the removed agents too (finished subagents stay in their branch); the list and the counts do not.
   const everyAgent = agents.data ?? [];
@@ -125,6 +129,14 @@ export function AgentsPage() {
         <RowsSkeleton rows={5} />
       ) : agents.error ? (
         <EmptyState title="Could not load the agents" description={agents.error.message} />
+      ) : view === 'tree' && wide ? (
+        <AgentFlowMap
+          rows={treeRows}
+          projects={projects.data ?? []}
+          isShown={(a) => shownIds.has(a.id)}
+          costOf={(id) => costByAgent.get(id)}
+          now={now}
+        />
       ) : all.length === 0 ? (
         <EmptyState
           title="No agents yet"

@@ -4,7 +4,7 @@
  */
 
 import type { Agent } from '@awm/shared';
-import { agentState } from '@/lib/agents/agents';
+import { type AgentRowState, agentState } from '@/lib/agents/agents';
 
 export type TreeAgent = Pick<
   Agent,
@@ -165,6 +165,52 @@ export function parseFolded(raw: string | null): Set<string> {
 /** The `?folded=` value of a folded set ('' for none, the param is then removed), capped like the parser. Pure. */
 export function serializeFolded(folded: ReadonlySet<string>): string {
   return [...folded].slice(0, MAX_FOLDED_IN_URL).join(',');
+}
+
+/** Agents that need a look: waiting for input, or gone stale. */
+export interface Attention {
+  waiting: number;
+  stale: number;
+}
+
+/** One agent's own attention (removed agents count 0). */
+export function ownAttention<A extends TreeAgent>(agent: A, stateOf: (agent: A) => AgentRowState): Attention {
+  if (agent.removedAt !== null) return { waiting: 0, stale: 0 };
+  const s = stateOf(agent);
+  return { waiting: s === 'waiting' ? 1 : 0, stale: s === 'stale' ? 1 : 0 };
+}
+
+export function sumAttention(items: readonly Attention[]): Attention {
+  return items.reduce((a, b) => ({ waiting: a.waiting + b.waiting, stale: a.stale + b.stale }), {
+    waiting: 0,
+    stale: 0,
+  });
+}
+
+/** Attention of every agent in the forest, roots included (the project tile). */
+export function forestAttention<A extends TreeAgent>(
+  roots: readonly AgentTreeNode<A>[],
+  stateOf: (agent: A) => AgentRowState,
+): Attention {
+  const walk = (n: AgentTreeNode<A>): Attention =>
+    sumAttention([ownAttention(n.agent, stateOf), ...n.children.map(walk)]);
+  return sumAttention(roots.map(walk));
+}
+
+/** Attention of the descendants of a node (not the node itself), whether the branch is folded or not. */
+export function branchAttention<A extends TreeAgent>(
+  node: AgentTreeNode<A>,
+  stateOf: (agent: A) => AgentRowState,
+): Attention {
+  return forestAttention(node.children, stateOf);
+}
+
+/** The non-zero chips, waiting first: `3 waiting` / `1 stale`. */
+export function attentionChips(a: Attention): { kind: 'waiting' | 'stale'; n: number; label: string }[] {
+  const out: { kind: 'waiting' | 'stale'; n: number; label: string }[] = [];
+  if (a.waiting > 0) out.push({ kind: 'waiting', n: a.waiting, label: `${a.waiting} waiting` });
+  if (a.stale > 0) out.push({ kind: 'stale', n: a.stale, label: `${a.stale} stale` });
+  return out;
 }
 
 /** Nodes that have children (the only ones that can be folded). */
