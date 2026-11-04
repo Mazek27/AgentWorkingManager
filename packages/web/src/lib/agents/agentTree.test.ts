@@ -6,6 +6,7 @@ import {
   buildAgentTree,
   foldableIds,
   formatCost,
+  pruneAgentTree,
   type TreeAgent,
   toggleFolded,
 } from './agentTree';
@@ -97,5 +98,34 @@ describe('labels and fold helpers', () => {
     expect(toggleFolded(b, 'x').size).toBe(0);
     const t = buildAgentTree([ag('m', null, 3), ag('c', 'm', 2), ag('d', null, 1)], { now: NOW });
     expect(foldableIds(t)).toEqual(['m']);
+  });
+});
+
+describe('pruneAgentTree', () => {
+  const done = { removedAt: iso(1_000) };
+  const costOf = (id: string) => ({ m: 1, c: 2, k: 4 })[id] ?? 0;
+
+  it('keeps a finished child in the roll-up and folds it into an N finished chip', () => {
+    const built = buildAgentTree([ag('m', null, 9), ag('c', 'm', 8), ag('k', 'm', 7, 5_000, done)], {
+      now: NOW,
+      costOf,
+    });
+    const [m] = pruneAgentTree(built, (a) => a.removedAt === null);
+    expect(m!.children.map((n) => n.agent.id)).toEqual(['c']);
+    expect(m!.finished).toBe(1);
+    expect(m!.rollup.costUsd).toBe(7);
+    expect(m!.rollup.agents).toBe(3);
+  });
+
+  it('keeps a filtered-out parent as the ancestor of a shown child instead of making it a root', () => {
+    const built = buildAgentTree([ag('m', null, 9), ag('c', 'm', 8), ag('g', 'c', 7)], { now: NOW });
+    const t = pruneAgentTree(built, (a) => a.id === 'g');
+    expect(t.map((n) => n.agent.id)).toEqual(['m']);
+    expect(ids(t[0]!)).toEqual(['m', 'c', 'g']);
+  });
+
+  it('drops a rejected branch with nothing shown', () => {
+    const built = buildAgentTree([ag('m', null, 9), ag('c', 'm', 8)], { now: NOW });
+    expect(pruneAgentTree(built, () => false)).toEqual([]);
   });
 });
