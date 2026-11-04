@@ -1,5 +1,6 @@
+import { useQueries } from '@tanstack/react-query';
 import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
-import { useProjects } from '@/api/queries';
+import { agentToolCallsQuery, useProjects } from '@/api/queries';
 import { showsActivityStrip } from '@/components/agents/AgentActivityStrip';
 import {
   AgentFlowNode,
@@ -8,6 +9,13 @@ import {
   flowNodePanelId,
   ProjectFlowTile,
 } from '@/components/agents/AgentFlowNode';
+import {
+  AgentFlowSignals,
+  buildSignal,
+  SIGNAL_HOP_MS,
+  SIGNAL_RING_MS,
+  useFlowSignals,
+} from '@/components/agents/AgentFlowSignals';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import {
@@ -67,6 +75,7 @@ export function AgentFlowMap({
   costOf,
   now,
   isShown,
+  questionsKnown = false,
 }: {
   /** Every agent, the removed ones included: the branches are built from all of them. */
   rows: readonly AgentRowData[];
@@ -77,6 +86,8 @@ export function AgentFlowMap({
   /** Measured cost of one agent in USD. */
   costOf: (agentId: string) => number | null | undefined;
   now: number;
+  /** True once the open questions have loaded; until then a missing question is not "no question" for the changes. */
+  questionsKnown?: boolean;
 }) {
   const [foldedParam, setFoldedParam] = useSearchParamState('folded', (raw) => serializeFolded(parseFolded(raw)), {
     default: '',
@@ -106,6 +117,31 @@ export function AgentFlowMap({
     focusControl(openId);
     setOpen('');
   };
+  // Every row, not the shown ones: a filter is not a change. `flashes` (fail / stale / unstale) are for the nodes.
+  // Failed calls come from the same queries as the activity strip (same keys, no extra fetch): only nodes that show it.
+  const parentIds = new Set(rows.map((r) => r.agent.parentAgentId));
+  const hasFoldedChildren = (id: string) => folded.has(id) && parentIds.has(id);
+  const tracedIds = rows
+    .filter((r) => showsActivityStrip(traced.has(r.agent.projectId), r.agent, hasFoldedChildren(r.agent.id)))
+    .map((r) => r.agent.id);
+  const callResults = useQueries({
+    queries: tracedIds.map((id) => agentToolCallsQuery(id, true)),
+    combine: (res) => new Map(tracedIds.map((id, i) => [id, res[i]?.data] as const)),
+  });
+  const callsOf = (id: string) => {
+    const r = callResults.get(id);
+    return r?.enabled ? r.calls : undefined;
+  };
+  const { playing, flashes } = useFlowSignals(rows, {
+    now,
+    questionsKnown,
+    callsOf,
+    lifeMs: (c) => (c.path.length + 1) * SIGNAL_HOP_MS + SIGNAL_RING_MS,
+  });
+
+  const spawning = new Set(playing.filter((c) => c.kind === 'spawn').map((c) => c.agentId));
+  const failing = new Set(flashes.filter((c) => c.kind === 'fail').map((c) => c.agentId));
+  const staleLinkTo = new Set(rows.filter((r) => r.state === 'stale').map((r) => r.agent.id));
 
   const rowById = new Map(rows.map((r) => [r.agent.id, r]));
   const rowOf = (id: string) => rowById.get(id)!;
@@ -223,6 +259,7 @@ export function AgentFlowMap({
     }
   }
 
+  const signals = playing.flatMap((c) => buildSignal(c, layout) ?? []);
   const w = layout.width + 32;
   const h = layout.height + 32;
   return (
@@ -237,17 +274,34 @@ export function AgentFlowMap({
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-line" width={w} height={h}>
           <g transform="translate(16 16)">
             {layout.links.map((l) => (
-              <path key={l.id} d={l.path} fill="none" stroke="currentColor" strokeWidth={1.5} className={LINK} />
+              <path
+                key={l.id}
+                d={l.path}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeDasharray={staleLinkTo.has(l.childId) ? '5 4' : undefined}
+                className={LINK}
+              />
             ))}
           </g>
         </svg>
+        <AgentFlowSignals signals={signals} />
         {layout.nodes
           .filter((n) => n.visible)
           .map((n) => (
             <div
               key={n.id}
+              data-stale={staleLinkTo.has(n.id) ? 'true' : undefined}
               // On top of the nodes still moving out of its way.
-              className={cn('absolute', MOVE, n.id === openId && 'z-10')}
+              className={cn(
+                'absolute motion-safe:transition-opacity',
+                MOVE,
+                n.id === openId && 'z-10',
+                staleLinkTo.has(n.id) && 'opacity-60',
+                spawning.has(n.id) && 'awm-node-in',
+                failing.has(n.id) && 'awm-node-fail',
+              )}
               style={{ left: n.x + 16, top: n.y + 16, width: n.width, height: n.height }}
             >
               {content.get(n.id)}
