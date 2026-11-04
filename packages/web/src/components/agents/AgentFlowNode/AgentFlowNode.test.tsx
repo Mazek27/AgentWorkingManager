@@ -50,6 +50,13 @@ describe('AgentFlowNode', () => {
     expect(html).toContain('>planner<');
   });
 
+  it('loops a ring on the node of an agent waiting for you, and on no other', () => {
+    const ring = (state: 'live' | 'waiting' | 'idle' | 'stale') =>
+      renderStatic(<AgentFlowNode row={rowOf(state)} ownCostUsd={0.1} now={NOW} />).includes('data-wait-ring');
+    expect(ring('waiting')).toBe(true);
+    expect([ring('live'), ring('idle'), ring('stale')]).toEqual([false, false, false]);
+  });
+
   it('keeps the chips in their own wrapping row, clear of the knob and never clipped', () => {
     const html = renderStatic(
       <AgentFlowNode
