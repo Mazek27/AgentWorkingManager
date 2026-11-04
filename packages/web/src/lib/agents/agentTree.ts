@@ -150,6 +150,23 @@ export function toggleFolded(folded: ReadonlySet<string>, id: string): Set<strin
   return next;
 }
 
+/** Most folded ids kept in `?folded=`: the URL stays short however large the tree is. */
+export const MAX_FOLDED_IN_URL = 50;
+
+/** The folded ids of `?folded=a,b` (null when absent): unique, non-empty, at most {@link MAX_FOLDED_IN_URL}. Pure. */
+export function parseFolded(raw: string | null): Set<string> {
+  const ids = (raw ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return new Set(ids.slice(0, MAX_FOLDED_IN_URL));
+}
+
+/** The `?folded=` value of a folded set ('' for none, the param is then removed), capped like the parser. Pure. */
+export function serializeFolded(folded: ReadonlySet<string>): string {
+  return [...folded].slice(0, MAX_FOLDED_IN_URL).join(',');
+}
+
 /** Nodes that have children (the only ones that can be folded). */
 export function foldableIds<A extends TreeAgent>(roots: readonly AgentTreeNode<A>[]): string[] {
   const out: string[] = [];
