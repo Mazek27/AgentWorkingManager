@@ -30,6 +30,15 @@ function Cost({ usd, label }: { usd: number; label: string }) {
   );
 }
 
+/** `2 finished`: subagents that completed their work and were removed; their cost stays in the branch total. */
+function FinishedChip({ n }: { n: number }) {
+  return (
+    <Badge tone="neutral" tip="Finished subagents, included in the branch cost">
+      {n} finished
+    </Badge>
+  );
+}
+
 export interface AgentTreeCardProps {
   row: AgentRowData;
   /** Totals of this agent and its descendants (equal to the agent's own for a leaf). */
@@ -41,6 +50,8 @@ export interface AgentTreeCardProps {
   toggle?: ReactNode;
   /** A folded branch is one line: name, state and `N agents · $cost`. */
   folded?: boolean;
+  /** Finished (removed) agents of this branch that have no card of their own: shown as an `N finished` chip. */
+  finished?: number;
 }
 
 /**
@@ -48,7 +59,15 @@ export interface AgentTreeCardProps {
  * since registration and since the last heartbeat, own cost; a branch also shows its roll-up (`3 agents · $0.42`) in
  * the fold control. A folded branch collapses to a single line.
  */
-export function AgentTreeCard({ row, rollup, ownCostUsd, now, toggle, folded = false }: AgentTreeCardProps) {
+export function AgentTreeCard({
+  row,
+  rollup,
+  ownCostUsd,
+  now,
+  toggle,
+  folded = false,
+  finished = 0,
+}: AgentTreeCardProps) {
   const { agent, state, task } = row;
   const ui = STATE_UI[state];
   const muted = state === 'stale' || agent.removedAt !== null;
@@ -67,7 +86,10 @@ export function AgentTreeCard({ row, rollup, ownCostUsd, now, toggle, folded = f
         {dot}
         <span className="min-w-0 truncate font-semibold">{agent.name}</span>
         <span className={`shrink-0 text-xs font-semibold ${ui.className}`}>{ui.label}</span>
-        <span className="ml-auto flex shrink-0 items-center gap-2">{toggle}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {finished > 0 && <FinishedChip n={finished} />}
+          {toggle}
+        </span>
       </div>
     );
   }
@@ -79,12 +101,13 @@ export function AgentTreeCard({ row, rollup, ownCostUsd, now, toggle, folded = f
         className: `flex flex-col gap-2 px-3 py-2.5 ${muted ? 'text-muted' : ''}`,
       })}
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {dot}
-        <span className="min-w-0 truncate font-semibold">{agent.name}</span>
+        <span className="min-w-0 max-w-full truncate font-semibold">{agent.name}</span>
         {agent.role && <Badge tone="neutral">{agent.role}</Badge>}
         <AgentPauseBadge agent={agent} now={now} />
         {agent.removedAt && <Badge tone="neutral">removed</Badge>}
+        {finished > 0 && <FinishedChip n={finished} />}
         <span className={`shrink-0 text-xs font-semibold ${ui.className}`}>{ui.label}</span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
           <Cost usd={ownCostUsd} label={`Cost of ${agent.name}`} />
@@ -102,7 +125,7 @@ export function AgentTreeCard({ row, rollup, ownCostUsd, now, toggle, folded = f
         {task && showsWorkingPill(agent, task, now) && (
           <WorkingPill size="sm" label={agentPhase(agent, task, now).label} />
         )}
-        <span>up {sessionDuration(agent, now)}</span>
+        <span>{upText(agent, now)}</span>
         <span>
           seen <RelativeTime iso={agent.lastSeenAt} now={now} format="short" />
         </span>
@@ -118,6 +141,12 @@ export function AgentTreeCard({ row, rollup, ownCostUsd, now, toggle, folded = f
       )}
     </div>
   );
+}
+
+/** `up 2h 00m` for a live agent, plain `ended` otherwise. */
+function upText(agent: Parameters<typeof sessionDuration>[0], now: number): string {
+  const d = sessionDuration(agent, now);
+  return d === 'ended' ? d : `up ${d}`;
 }
 
 /** The text of a branch's fold control: `3 agents · $0.42`. */

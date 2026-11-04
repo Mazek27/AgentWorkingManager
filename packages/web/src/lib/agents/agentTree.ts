@@ -34,6 +34,8 @@ export interface AgentTreeNode<A extends TreeAgent = TreeAgent> {
   /** Cost of this agent alone (0 when unknown). */
   ownCostUsd: number;
   rollup: BranchRollup;
+  /** Removed agents folded into this node by `pruneAgentTree` (the `N finished` chip); 0 until pruned. */
+  finished: number;
 }
 
 const time = (iso: string) => {
@@ -88,12 +90,39 @@ export function buildAgentTree<A extends TreeAgent>(
       if (time(c.rollup.lastSeenAt) > time(rollup.lastSeenAt)) rollup.lastSeenAt = c.rollup.lastSeenAt;
     }
     rollup.costUsd = Math.round(rollup.costUsd * 10_000) / 10_000;
-    return { agent, depth, children, ownCostUsd: own, rollup };
+    return { agent, depth, children, ownCostUsd: own, rollup, finished: 0 };
   };
   const out = roots.sort(byRegistration).map((r) => make(r, 0));
   // Cycle members were never reached from a root: show each remaining one as a root.
   for (const a of [...agents].sort(byRegistration)) if (!seen.has(a.id)) out.push(make(a, 0));
   return out;
+}
+
+const countRemoved = <A extends TreeAgent>(n: AgentTreeNode<A>): number =>
+  (n.agent.removedAt !== null ? 1 : 0) + n.children.reduce((sum, c) => sum + countRemoved(c), 0);
+
+/**
+ * Hides the nodes `isShown` rejects without re-parenting anything: a rejected node stays as the ancestor of a shown
+ * descendant, so the children of a filtered-out agent are not turned into roots. A rejected branch with nothing shown
+ * is dropped; its removed (finished) agents are counted in `finished` of the nearest kept ancestor. The roll-ups are
+ * left as built, so the cost of a finished or hidden agent stays in its branch totals.
+ */
+export function pruneAgentTree<A extends TreeAgent>(
+  roots: readonly AgentTreeNode<A>[],
+  isShown: (agent: A) => boolean,
+): AgentTreeNode<A>[] {
+  const prune = (n: AgentTreeNode<A>): AgentTreeNode<A> | null => {
+    const children: AgentTreeNode<A>[] = [];
+    let finished = 0;
+    for (const c of n.children) {
+      const kept = prune(c);
+      if (kept) children.push(kept);
+      else finished += countRemoved(c);
+    }
+    if (!isShown(n.agent) && children.length === 0) return null;
+    return { ...n, children, finished };
+  };
+  return roots.flatMap((r) => prune(r) ?? []);
 }
 
 /** `$0.42` below ten dollars, `$12.3` below a hundred, `$120` above; `$0` for nothing. */
@@ -119,6 +148,23 @@ export function toggleFolded(folded: ReadonlySet<string>, id: string): Set<strin
   if (next.has(id)) next.delete(id);
   else next.add(id);
   return next;
+}
+
+/** Most folded ids kept in `?folded=`: the URL stays short however large the tree is. */
+export const MAX_FOLDED_IN_URL = 50;
+
+/** The folded ids of `?folded=a,b` (null when absent): unique, non-empty, at most {@link MAX_FOLDED_IN_URL}. Pure. */
+export function parseFolded(raw: string | null): Set<string> {
+  const ids = (raw ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return new Set(ids.slice(0, MAX_FOLDED_IN_URL));
+}
+
+/** The `?folded=` value of a folded set ('' for none, the param is then removed), capped like the parser. Pure. */
+export function serializeFolded(folded: ReadonlySet<string>): string {
+  return [...folded].slice(0, MAX_FOLDED_IN_URL).join(',');
 }
 
 /** Nodes that have children (the only ones that can be folded). */

@@ -64,7 +64,7 @@ export function AgentsPage() {
   });
   const [view, setView] = useSearchParamState('view', parseView, { default: 'list', persist: 'agents' });
   const showRemoved = removedParam === '1';
-  const agents = useAgents({ includeRemoved: showRemoved });
+  const agents = useAgents({ includeRemoved: showRemoved || view === 'tree' });
   const costs = useAgentCosts(view === 'tree');
   const costByAgent = useMemo(() => new Map((costs.data ?? []).map((c) => [c.agentId, c.costUsd ?? 0])), [costs.data]);
   const projects = useProjects();
@@ -73,18 +73,23 @@ export function AgentsPage() {
   const update = useUpdateTask();
   const now = useTick();
 
-  const all = agents.data ?? [];
+  // The tree needs the removed agents too (finished subagents stay in their branch); the list and the counts do not.
+  const everyAgent = agents.data ?? [];
+  const all = showRemoved ? everyAgent : everyAgent.filter((a) => a.removedAt === null);
   const counts = filterCounts(all, now);
   const projectName = useMemo(() => new Map((projects.data ?? []).map((p) => [p.id, p.name])), [projects.data]);
   const taskOf = useMemo(() => currentTaskByAgent(overview.data?.tasks ?? []), [overview.data]);
   const byAgent = useMemo(() => questionsByAgent(open.data), [open.data]);
-  const rows: AgentRowData[] = filterAgents(all, filter, now).map((agent) => ({
+  const toRow = (agent: (typeof all)[number]): AgentRowData => ({
     agent,
     projectName: projectName.get(agent.projectId) ?? '',
     state: agentRowState(agent, byAgent.get(agent.id), now),
     task: taskOf.get(agent.id) ?? null,
     question: byAgent.get(agent.id)?.[0] ?? null,
-  }));
+  });
+  const shownIds = new Set(filterAgents(all, filter, now).map((a) => a.id));
+  const rows: AgentRowData[] = filterAgents(all, filter, now).map(toRow);
+  const treeRows: AgentRowData[] = everyAgent.map(toRow);
   const orphaned = (overview.data?.tasks ?? []).filter(
     (t): t is OrphanedTask => t.orphaned && t.assignedAgent !== null,
   );
@@ -127,7 +132,7 @@ export function AgentsPage() {
           description="Agents appear here as soon as a Claude Code session registers through the MCP server (register_agent)."
         />
       ) : view === 'tree' ? (
-        <AgentTree rows={rows} costOf={(id) => costByAgent.get(id)} now={now} />
+        <AgentTree rows={treeRows} isShown={(a) => shownIds.has(a.id)} costOf={(id) => costByAgent.get(id)} now={now} />
       ) : (
         <AgentsTable rows={rows} now={now} emptyText={`No ${FILTER_LABEL[filter]}agents right now.`} />
       )}

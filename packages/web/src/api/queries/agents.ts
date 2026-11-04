@@ -15,12 +15,11 @@ export function useAgents(opts: { includeRemoved?: boolean } = {}) {
   });
 }
 
-/** Measured effort cost of every agent (`GET /api/agents/effort`), refetched every 30 s; `enabled` false skips it. */
+/** Measured effort cost of every agent (`GET /api/agents/effort`), refreshed by `subtask.changed` (an effort write emits it; see `invalidateForEvent`), not polled; `enabled` false skips it. */
 export function useAgentCosts(enabled = true) {
   return useQuery({
     queryKey: keys.agentsEffort(),
     queryFn: () => apiFetch<AgentCost[]>('/api/agents/effort'),
-    refetchInterval: 30_000,
     enabled,
   });
 }
