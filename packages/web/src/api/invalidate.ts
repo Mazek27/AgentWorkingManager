@@ -137,6 +137,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.changelog(ev.projectId));
       inv(keys.trash(ev.projectId));
       inv(keys.projectCounts(ev.projectId));
+      // An effort write (subtask.updated {changed: ['effort']}) emits this event: the agent tree's branch costs.
+      inv(keys.agentsEffort());
       break;
     case 'activity.added':
       if (ev.taskId) {
