@@ -140,6 +140,7 @@ export function AgentsPage() {
           isShown={(a) => shownIds.has(a.id)}
           costOf={(id) => costByAgent.get(id)}
           now={now}
+          questionsKnown={open.data !== undefined}
         />
       ) : view === 'tree' && narrow ? (
         <AgentOutline
