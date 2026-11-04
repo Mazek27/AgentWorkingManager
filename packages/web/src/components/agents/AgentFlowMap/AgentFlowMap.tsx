@@ -1,4 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { useProjects } from '@/api/queries';
+import { showsActivityStrip } from '@/components/agents/AgentActivityStrip';
 import {
   AgentFlowNode,
   FLOW_NODE_HEIGHT,
@@ -80,6 +82,8 @@ export function AgentFlowMap({
     default: '',
   });
   const folded = useMemo(() => parseFolded(foldedParam), [foldedParam]);
+  const projectList = useProjects();
+  const traced = new Set((projectList.data ?? []).filter((p) => p.toolTrace === true).map((p) => p.id));
   const onToggle = (id: string) => setFoldedParam(serializeFolded(toggleFolded(folded, id)));
 
   const [openParam, setOpen] = useSearchParamState('open', (raw) => raw ?? '', { default: '' });
@@ -143,7 +147,8 @@ export function AgentFlowMap({
     );
     for (const n of flatten(b.roots)) {
       const chips = n.children.length > 0 ? attentionChips(branchAttention(n, stateOf)).length : 0;
-      heights.set(n.agent.id, flowNodeHeight(chips + (n.finished > 0 ? 1 : 0)));
+      const strip = showsActivityStrip(traced.has(b.id), n.agent, n.children.length > 0 && folded.has(n.agent.id));
+      heights.set(n.agent.id, flowNodeHeight(chips + (n.finished > 0 ? 1 : 0), strip));
     }
   }
   const layout = layoutFlow(forest, {
@@ -187,6 +192,7 @@ export function AgentFlowMap({
             attention={hasChildren ? branchAttention(n, stateOf) : undefined}
             now={now}
             folded={isFolded}
+            toolTrace={traced.has(b.id)}
             onToggle={hasChildren ? () => onToggle(n.agent.id) : undefined}
             open={isOpen}
             onOpenChange={(next) => setOpen(next ? n.agent.id : '')}
