@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo } from 'react';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { AgentTreeCard, branchToggleText } from '@/components/agents/AgentTreeCard';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
-import { type AgentTreeNode, buildAgentTree, toggleFolded } from '@/lib/agents/agentTree';
+import { useSearchParamState } from '@/hooks/useSearchParamState';
+import { type AgentTreeNode, buildAgentTree, parseFolded, serializeFolded, toggleFolded } from '@/lib/agents/agentTree';
 
 function Branch({
   node,
@@ -62,7 +63,7 @@ function Branch({
 /**
  * The agent tree (`/agents?view=tree`): who started whom (`parentAgentId`), one card per agent with state, task, time
  * and cost, connector lines between a parent and its children, and a roll-up of cost / agents per branch. A branch
- * folds to one line (`CollapsibleContent animated`); the folded set is local state.
+ * folds to one line (`CollapsibleContent animated`); the folded ids live in `?folded=a,b` (replace navigation), so a reload keeps the view.
  */
 export function AgentTree({
   rows,
@@ -74,7 +75,10 @@ export function AgentTree({
   costOf: (agentId: string) => number | null | undefined;
   now: number;
 }) {
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [foldedParam, setFoldedParam] = useSearchParamState('folded', (raw) => serializeFolded(parseFolded(raw)), {
+    default: '',
+  });
+  const folded = useMemo(() => parseFolded(foldedParam), [foldedParam]);
   const byId = new Map(rows.map((r) => [r.agent.id, r]));
   const roots = buildAgentTree(
     rows.map((r) => r.agent),
@@ -90,7 +94,7 @@ export function AgentTree({
             rowOf={(id) => byId.get(id)!}
             now={now}
             folded={folded}
-            onToggle={(id) => setFolded((f) => toggleFolded(f, id))}
+            onToggle={(id) => setFoldedParam(serializeFolded(toggleFolded(folded, id)))}
           />
         </li>
       ))}
