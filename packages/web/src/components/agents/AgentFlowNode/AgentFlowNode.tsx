@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
+import { ACTIVITY_STRIP_HEIGHT, AgentActivityStrip, showsActivityStrip } from '@/components/agents/AgentActivityStrip';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { Cost, FinishedChip, STATE_UI } from '@/components/agents/AgentTreeCard';
 import { LiveDot } from '@/components/common/LiveDot';
@@ -25,8 +26,10 @@ const CHIP_LINE = 24;
  * Height of a node that shows `chips` chips in its chip row. The row wraps (two chips per line fit the 240px node next
  * to the fold knob), so the map passes this to `layoutFlow` and nodes never overlap.
  */
-export function flowNodeHeight(chips: number): number {
-  return FLOW_NODE_HEIGHT + (chips > 0 ? Math.ceil(chips / 2) * CHIP_LINE : 0);
+export function flowNodeHeight(chips: number, strip = false): number {
+  return (
+    FLOW_NODE_HEIGHT + (chips > 0 ? Math.ceil(chips / 2) * CHIP_LINE : 0) + (strip ? ACTIVITY_STRIP_HEIGHT + 4 : 0)
+  );
 }
 
 /** Chip row: wraps instead of clipping, and keeps clear of the fold knob on the right edge (`pr-5`). */
@@ -89,6 +92,8 @@ export interface AgentFlowNodeProps {
   attention?: Attention;
   now: number;
   folded?: boolean;
+  /** The agent's project has `toolTrace` on: the node may show the activity strip (not when removed or folded). */
+  toolTrace?: boolean;
   /** Present on a parent: the fold knob toggles the branch. */
   onToggle?: () => void;
   style?: CSSProperties;
@@ -103,6 +108,7 @@ export function AgentFlowNode({
   attention,
   now,
   folded = false,
+  toolTrace = false,
   onToggle,
   style,
 }: AgentFlowNodeProps) {
@@ -143,6 +149,7 @@ export function AgentFlowNode({
           <AttentionChips attention={attention} />
         </div>
       )}
+      {showsActivityStrip(toolTrace, agent, folded) && <AgentActivityStrip agentId={agent.id} now={now} />}
       {isParent && (
         <FoldKnob name={name} folded={folded} count={rollup ? rollup.agents - 1 : undefined} onToggle={onToggle} />
       )}
