@@ -140,6 +140,15 @@ export function AgentFlowMap({
   const anchor = useRef<{ id: string; offset: number; until: number } | null>(null);
   const anchorY = useRef<{ id: string; y: number } | null>(null);
   const toggleRef = useRef<((id: string, next: string) => void) | null>(null);
+  // The first view lands on the first project that has agents: a tile is centred on its branch, which can be far down.
+  const firstTileY = useRef<number | null>(null);
+  const landed = useRef(false);
+  useEffect(() => {
+    const el = frame.current;
+    if (landed.current || !el || firstTileY.current === null) return;
+    landed.current = true;
+    if (openParam === '') el.scrollTop = Math.max(0, firstTileY.current - MAP_PAD);
+  });
   useEffect(() => {
     const a = anchor.current;
     const el = frame.current;
@@ -239,6 +248,8 @@ export function AgentFlowMap({
   });
 
   const yOf = (id: string) => layout.nodes.find((n) => n.id === id)?.y;
+  const firstWithAgents = branches.find((b) => b.roots.length > 0);
+  firstTileY.current = firstWithAgents ? (yOf(`${PROJECT_PREFIX}${firstWithAgents.id}`) ?? null) : null;
   const anchorId = anchor.current?.id;
   anchorY.current = anchorId === undefined ? null : { id: anchorId, y: yOf(anchorId) ?? 0 };
   /** Open (or close, `next` = '') `id`, keeping its control where it is on screen. */
