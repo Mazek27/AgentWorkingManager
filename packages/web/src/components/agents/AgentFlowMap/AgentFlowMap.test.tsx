@@ -68,7 +68,7 @@ describe('AgentFlowMap', () => {
     const out = renderStatic(<AgentFlowMap rows={stale} {...props} />);
     expect(count(out, /stroke-dasharray="5 4"/g)).toBe(1);
     expect(count(out, /data-stale="true"/g)).toBe(1);
-    expect(out).toContain('opacity-60');
+    expect(out).toContain('opacity-[0.72]');
     expect(out).not.toContain('awm-node-in');
     expect(out).not.toContain('awm-node-fail');
     expect(html).not.toContain('stroke-dasharray');

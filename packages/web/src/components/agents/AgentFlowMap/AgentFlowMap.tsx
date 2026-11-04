@@ -376,7 +376,7 @@ export function AgentFlowMap({
                 'absolute motion-safe:transition-opacity',
                 MOVE,
                 n.id === openId && 'z-10',
-                staleLinkTo.has(n.id) && 'opacity-60',
+                staleLinkTo.has(n.id) && 'opacity-[0.72]',
                 spawning.has(n.id) && 'awm-node-in',
                 failing.has(n.id) && 'awm-node-fail',
               )}
