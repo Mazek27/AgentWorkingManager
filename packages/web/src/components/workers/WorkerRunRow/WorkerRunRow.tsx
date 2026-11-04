@@ -70,7 +70,9 @@ export function WorkerRunRow({ worker, now, run: runProp }: { worker: Worker; no
         <AgentPauseBadge agent={agent} now={now} />
       </span>
       <span className={`flex items-center gap-2 font-semibold ${ui.className}`}>
-        {!stopped && <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis />}
+        {!stopped && (
+          <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis seenAt={agent.lastSeenAt} />
+        )}
         {ui.label}
       </span>
       <RelativeTime iso={agent.lastSeenAt} now={now} className="text-muted" />

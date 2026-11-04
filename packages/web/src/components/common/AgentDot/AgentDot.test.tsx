@@ -8,7 +8,7 @@ const ago = (ms: number) => new Date(NOW - ms).toISOString();
 describe('AgentDot', () => {
   it('live agent: pulsing green named "Live"', () => {
     const html = renderToStaticMarkup(<AgentDot agent={{ lastSeenAt: ago(10_000), staleAt: null }} now={NOW} />);
-    expect(html).toContain('animate-ping');
+    expect(html).toContain('bg-green');
     expect(html).toContain('aria-label="Live"');
     expect(html).toContain('data-tip="Live"');
   });

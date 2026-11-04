@@ -52,7 +52,9 @@ export function AgentTreeCard({ row, rollup, ownCostUsd, now, toggle, folded = f
   const { agent, state, task } = row;
   const ui = STATE_UI[state];
   const muted = state === 'stale' || agent.removedAt !== null;
-  const dot = <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis />;
+  const dot = (
+    <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis seenAt={agent.lastSeenAt} />
+  );
   if (folded) {
     return (
       <div
