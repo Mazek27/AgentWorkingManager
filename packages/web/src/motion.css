@@ -151,6 +151,10 @@
 .awm-node-in {
   animation: awm-node-in 0.4s ease-out both;
 }
+/* The ring of an agent that waits for you: loops until it is answered (reduced motion: a still purple border). */
+.awm-wait-ring {
+  animation: awm-node-ring 1.4s ease-out infinite;
+}
 .awm-node-fail {
   border-radius: 10px;
   animation: awm-node-fail 0.6s ease-out both;
@@ -164,6 +168,7 @@
     animation: none;
   }
   .awm-ray,
+  .awm-wait-ring,
   .awm-roll-in,
   .awm-roll-out,
   .awm-node-in,
