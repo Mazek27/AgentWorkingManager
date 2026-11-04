@@ -80,6 +80,12 @@ describe('AgentPreview', () => {
     expect(html).toContain('seen');
   });
 
+  it('idle: no session length (never `up ended`), only when it was last seen', () => {
+    const html = render({ row: rowOf('idle', { lastSeenAt: at(5 * 60_000) }), task });
+    expect(html).not.toContain('up ');
+    expect(html).toContain('seen');
+  });
+
   it('waiting: the open question with its options as buttons', () => {
     const question = {
       id: 'q1',

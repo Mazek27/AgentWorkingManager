@@ -9,6 +9,7 @@ import {
   flowSnapshot,
   stepFlow,
 } from '@/lib/agents/flowChanges';
+import { resyncedAt } from '@/lib/live/resyncClock';
 
 /** How long a `fail` / `stale` / `unstale` change counts as active (for the nodes' flash). */
 export const FLASH_MS = 1_500;
@@ -19,7 +20,8 @@ const FLASH_KINDS = new Set<FlowChange['kind']>(['fail', 'stale', 'unstale']);
  * - `playing`: signal changes (spawn, finish, ask, answer) until `lifeMs(change)` passed; the signal layer draws them.
  * - `flashes`: the `fail` / `stale` / `unstale` changes of the last `FLASH_MS`; a node reads its own by `agentId`.
  * Under reduced motion nothing is listed (end state only), the tracker still advances.
- * A catch-up (the document became visible again) is passed to the tracker; the live connection coming back is not.
+ * A catch-up (the document became visible again, or the live connection came back and refetched everything) is passed
+ * to the tracker, so what changed in the gap is not played as a burst.
  */
 export function useFlowSignals(
   rows: readonly FlowRow[],
@@ -58,7 +60,7 @@ export function useFlowSignals(
     const step = stepFlow(tracker.current, flowSnapshot(rows, { questionsKnown, callsOf: callsRef.current }), {
       now: Date.now(),
       hidden: document.hidden,
-      catchUpAt: catchUpAt.current,
+      catchUpAt: Math.max(catchUpAt.current ?? Number.NEGATIVE_INFINITY, resyncedAt() ?? Number.NEGATIVE_INFINITY),
     });
     tracker.current = step.tracker;
     if (reduced || step.changes.length === 0) return;

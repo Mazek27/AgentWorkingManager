@@ -191,3 +191,13 @@ describe('AgentFlowMap', () => {
     });
   });
 });
+
+describe('AgentFlowMap with a large forest', () => {
+  it('mounts only the nodes near the top of the frame, the project tile included', () => {
+    const many = Array.from({ length: 300 }, (_, i) => rowOf(agent(`a${i}`, `agent-${i}`, null, 3_600_000)));
+    const html = renderStatic(<AgentFlowMap rows={many} {...props} />);
+    const nodes = count(html, /data-state="/g);
+    expect(nodes).toBeGreaterThan(5);
+    expect(nodes).toBeLessThan(100);
+  });
+});
