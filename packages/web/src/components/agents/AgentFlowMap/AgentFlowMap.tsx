@@ -1,8 +1,14 @@
 import { useQueries } from '@tanstack/react-query';
-import { type ReactNode, useMemo } from 'react';
+import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { agentToolCallsQuery, useProjects } from '@/api/queries';
 import { showsActivityStrip } from '@/components/agents/AgentActivityStrip';
-import { AgentFlowNode, FLOW_NODE_HEIGHT, flowNodeHeight, ProjectFlowTile } from '@/components/agents/AgentFlowNode';
+import {
+  AgentFlowNode,
+  FLOW_NODE_HEIGHT,
+  flowNodeHeight,
+  flowNodePanelId,
+  ProjectFlowTile,
+} from '@/components/agents/AgentFlowNode';
 import {
   AgentFlowSignals,
   buildSignal,
@@ -23,8 +29,17 @@ import {
   serializeFolded,
   toggleFolded,
 } from '@/lib/agents/agentTree';
-import { type FlowTreeNode, flowTreeFromAgents, layoutFlow } from '@/lib/agents/flowLayout';
+import {
+  type FlowTreeNode,
+  flowNodeLayoutHeight,
+  flowTreeFromAgents,
+  layoutFlow,
+  type MeasuredNode,
+  nextMeasuredNode,
+} from '@/lib/agents/flowLayout';
 import { cn } from '@/lib/utils';
+import { AgentFlowNodePreview } from './AgentFlowNodePreview';
+import { observeHeight } from './observeHeight';
 
 type RowAgent = AgentRowData['agent'];
 
@@ -34,6 +49,7 @@ const PROJECT_PREFIX = 'project:';
 const MOVE =
   'motion-safe:transition-[left,top] motion-safe:duration-[380ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]';
 const LINK = 'motion-safe:[transition:d_380ms_cubic-bezier(0.22,1,0.36,1)]';
+const FILL = { height: '100%' };
 
 interface ProjectBranch {
   id: string;
@@ -49,6 +65,9 @@ function flatten(roots: readonly AgentTreeNode<RowAgent>[]): AgentTreeNode<RowAg
  * The agent flow map (`/agents?view=tree`): one tile per project, its agents as a tree of nodes to the right
  * (columns by depth), joined by curves. Nodes and tiles fold (`?folded=a,b`, project tiles as `project:<id>`, replace
  * navigation, so a reload keeps the view); a folded node still shows the waiting / stale count of its branch.
+ *
+ * One agent node at a time opens in place (`?open=<agentId>`, replace navigation; its button or Escape closes it): it
+ * shows its preview, and the map measures the node and lays it out at that height, so the others move out of the way.
  */
 export function AgentFlowMap({
   rows,
@@ -60,8 +79,8 @@ export function AgentFlowMap({
 }: {
   /** Every agent, the removed ones included: the branches are built from all of them. */
   rows: readonly AgentRowData[];
-  /** Every project gets a tile, also one without agents. */
-  projects: readonly { id: string; name: string }[];
+  /** Every project gets a tile, also one without agents. `toolTrace` absent = off, as on the project itself. */
+  projects: readonly { id: string; name: string; toolTrace?: boolean }[];
   /** Which agents get a node (state filter, `Show removed`); the others stay in the branch totals. */
   isShown?: (agent: RowAgent) => boolean;
   /** Measured cost of one agent in USD. */
@@ -78,6 +97,26 @@ export function AgentFlowMap({
   const traced = new Set((projectList.data ?? []).filter((p) => p.toolTrace === true).map((p) => p.id));
   const onToggle = (id: string) => setFoldedParam(serializeFolded(toggleFolded(folded, id)));
 
+  const [openParam, setOpen] = useSearchParamState('open', (raw) => raw ?? '', { default: '' });
+  const openId = openParam === '' ? null : openParam;
+  const [measured, setMeasured] = useState<MeasuredNode | null>(null);
+  const measureOpen = useCallback(
+    (el: HTMLElement | null) => {
+      if (el === null || openId === null) return;
+      return observeHeight(el, (height) => setMeasured((prev) => nextMeasuredNode(prev, openId, height)));
+    },
+    [openId],
+  );
+  const frame = useRef<HTMLDivElement>(null);
+  /** A closing or switching panel takes the focus inside it along: hand it to the control of the node instead. */
+  const focusControl = (id: string) =>
+    frame.current?.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(flowNodePanelId(id))}"]`)?.focus();
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // React events bubble out of portals too: Escape in a dialog opened from the preview is that dialog's.
+    if (e.key !== 'Escape' || openId === null || !e.currentTarget.contains(e.target as Node)) return;
+    focusControl(openId);
+    setOpen('');
+  };
   // Every row, not the shown ones: a filter is not a change. `flashes` (fail / stale / unstale) are for the nodes.
   // Failed calls come from the same queries as the activity strip (same keys, no extra fetch): only nodes that show it.
   const parentIds = new Set(rows.map((r) => r.agent.parentAgentId));
@@ -129,6 +168,11 @@ export function AgentFlowMap({
     id: `${PROJECT_PREFIX}${b.id}`,
     children: flowTreeFromAgents(b.roots),
   }));
+  const traceOn = (projectId: string) => {
+    const project = projects.find((p) => p.id === projectId);
+    // An unlisted project: nothing says the trace is off, so no hint to turn it on.
+    return project === undefined || project.toolTrace === true;
+  };
   // A node's chip row (live count, finished, waiting / stale) wraps, so its height follows the chips it shows.
   const heights = new Map<string, number>();
   for (const b of branches) {
@@ -146,7 +190,7 @@ export function AgentFlowMap({
   const layout = layoutFlow(forest, {
     folded,
     nodeWidth: NODE_WIDTH,
-    heightOf: (id) => heights.get(id) ?? FLOW_NODE_HEIGHT,
+    heightOf: (id) => flowNodeLayoutHeight(id, heights.get(id) ?? FLOW_NODE_HEIGHT, openId, measured),
     defaultHeight: FLOW_NODE_HEIGHT,
   });
 
@@ -163,25 +207,54 @@ export function AgentFlowMap({
         attention={forestAttention(b.roots, stateOf)}
         folded={folded.has(pid)}
         onToggle={() => onToggle(pid)}
-        style={{ height: '100%' }}
+        style={FILL}
       />,
     );
     for (const n of flatten(b.roots)) {
       const hasChildren = n.children.length > 0;
+      const isOpen = n.agent.id === openId;
+      const isFolded = hasChildren && folded.has(n.agent.id);
+      // The layout sets the height of the positioned box around this; the open node keeps its natural height here, so
+      // what is measured is its content and never the height the layout gave it. Same tree open or closed: the button
+      // inside must not remount, it holds the focus.
       content.set(
         n.agent.id,
-        <AgentFlowNode
-          row={rowOf(n.agent.id)}
-          ownCostUsd={n.ownCostUsd}
-          rollup={hasChildren ? n.rollup : undefined}
-          finished={n.finished}
-          attention={hasChildren ? branchAttention(n, stateOf) : undefined}
-          now={now}
-          folded={hasChildren && folded.has(n.agent.id)}
-          toolTrace={traced.has(b.id)}
-          onToggle={hasChildren ? () => onToggle(n.agent.id) : undefined}
-          style={{ height: '100%' }}
-        />,
+        <div ref={isOpen ? measureOpen : undefined} style={isOpen ? undefined : FILL}>
+          <AgentFlowNode
+            row={rowOf(n.agent.id)}
+            ownCostUsd={n.ownCostUsd}
+            rollup={hasChildren ? n.rollup : undefined}
+            finished={n.finished}
+            attention={hasChildren ? branchAttention(n, stateOf) : undefined}
+            now={now}
+            folded={isFolded}
+            toolTrace={traced.has(b.id)}
+            onToggle={hasChildren ? () => onToggle(n.agent.id) : undefined}
+            open={isOpen}
+            onOpenChange={(next) => setOpen(next ? n.agent.id : '')}
+            preview={
+              isOpen ? (
+                <AgentFlowNodePreview
+                  node={n}
+                  row={rowOf(n.agent.id)}
+                  now={now}
+                  traceOn={traceOn(n.agent.projectId)}
+                  stateOf={stateOf}
+                  onOpenChild={
+                    // A folded branch has no child nodes to open.
+                    isFolded
+                      ? undefined
+                      : (id) => {
+                          focusControl(id);
+                          setOpen(id);
+                        }
+                  }
+                />
+              ) : undefined
+            }
+            style={FILL}
+          />
+        </div>,
       );
     }
   }
@@ -191,8 +264,10 @@ export function AgentFlowMap({
   const h = layout.height + 32;
   return (
     <div
+      ref={frame}
       role="region"
       aria-label="Agent flow map"
+      onKeyDown={onKeyDown}
       className="max-h-[70vh] min-w-0 overflow-auto rounded border border-line"
     >
       <div className="relative" style={{ width: w, height: h }}>
@@ -218,9 +293,11 @@ export function AgentFlowMap({
             <div
               key={n.id}
               data-stale={staleLinkTo.has(n.id) ? 'true' : undefined}
+              // On top of the nodes still moving out of its way.
               className={cn(
                 'absolute motion-safe:transition-opacity',
                 MOVE,
+                n.id === openId && 'z-10',
                 staleLinkTo.has(n.id) && 'opacity-60',
                 spawning.has(n.id) && 'awm-node-in',
                 failing.has(n.id) && 'awm-node-fail',

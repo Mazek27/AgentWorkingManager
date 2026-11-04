@@ -63,6 +63,27 @@ export interface FlowLayout {
   height: number;
 }
 
+/** The content height of the open node, measured in the browser. */
+export interface MeasuredNode {
+  id: string;
+  height: number;
+}
+
+/** Height the layout gives a node: `base`, or the measured content of the open node when that is taller. */
+export function flowNodeLayoutHeight(
+  id: string,
+  base: number,
+  openId: string | null,
+  measured: MeasuredNode | null,
+): number {
+  return id === openId && measured?.id === id ? Math.max(base, measured.height) : base;
+}
+
+/** The next measurement: `prev` itself (so no re-render) unless the height moved by 1px or more. */
+export function nextMeasuredNode(prev: MeasuredNode | null, id: string, height: number): MeasuredNode {
+  return prev?.id === id && Math.abs(prev.height - height) < 1 ? prev : { id, height };
+}
+
 export function layoutFlow(forest: readonly FlowTreeNode[], opts: FlowLayoutOptions = {}): FlowLayout {
   const folded = opts.folded ?? new Set<string>();
   const defaultHeight = opts.defaultHeight ?? 56;
