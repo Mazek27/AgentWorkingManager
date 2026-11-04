@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import type { AgentRowState } from '@/lib/agents/agents';
 import { renderStatic } from '@/test/renderStatic';
-import { AgentFlowNode, FLOW_NODE_HEIGHT, flowNodeHeight, ProjectFlowTile } from './AgentFlowNode';
+import { AgentFlowNode, FLOW_NODE_HEIGHT, flowNodeHeight, flowNodePanelId, ProjectFlowTile } from './AgentFlowNode';
 
 const NOW = Date.parse('2026-11-03T12:00:00.000Z');
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -121,6 +121,70 @@ describe('AgentFlowNode', () => {
   it('a leaf has no knob', () => {
     const html = renderStatic(<AgentFlowNode row={rowOf('live')} ownCostUsd={0.1} now={NOW} />);
     expect(html).not.toContain('the branch of');
+  });
+
+  describe('opening', () => {
+    const toggle = () => {};
+    const control = (html: string) => html.match(/<button[^>]*aria-controls="[^"]*"[^>]*>/)?.[0] ?? '';
+
+    it('a closed node has a button pointing at its empty panel, and no preview', () => {
+      const html = renderStatic(
+        <AgentFlowNode
+          row={rowOf('live')}
+          ownCostUsd={0.1}
+          now={NOW}
+          onOpenChange={toggle}
+          preview={<p>preview body</p>}
+        />,
+      );
+      expect(control(html)).toContain('type="button"');
+      expect(control(html)).toContain('aria-expanded="false"');
+      expect(control(html)).toContain(`aria-controls="${flowNodePanelId('a1')}"`);
+      expect(html).toMatch(new RegExp(`<div[^>]*id="${flowNodePanelId('a1')}"[^>]*hidden`));
+      expect(html).not.toContain('preview body');
+    });
+
+    it('an open node shows the preview in its panel, below the header', () => {
+      const html = renderStatic(
+        <AgentFlowNode
+          row={rowOf('live')}
+          ownCostUsd={0.1}
+          now={NOW}
+          open
+          onOpenChange={toggle}
+          preview={<p>preview body</p>}
+        />,
+      );
+      expect(control(html)).toContain('aria-expanded="true"');
+      const panel = html.match(new RegExp(`<div[^>]*id="${flowNodePanelId('a1')}"[^>]*>`))?.[0] ?? '';
+      expect(panel).not.toContain('hidden');
+      expect(html.indexOf('preview body')).toBeGreaterThan(html.indexOf(panel));
+      expect(html.indexOf('preview body')).toBeGreaterThan(html.indexOf('Live'));
+    });
+
+    it('keeps the fold knob out of the button, so a click on the knob does not open the node', () => {
+      const html = renderStatic(
+        <AgentFlowNode
+          row={rowOf('live')}
+          ownCostUsd={0.1}
+          rollup={rollup}
+          onToggle={toggle}
+          now={NOW}
+          open
+          onOpenChange={toggle}
+          preview={<p>preview body</p>}
+        />,
+      );
+      expect(html).toContain('aria-label="Fold the branch of orchestrator"');
+      // No button inside a button.
+      expect(html).not.toMatch(/<button(?:(?!<\/button>).)*<button/);
+    });
+
+    it('has no control without onOpenChange', () => {
+      const html = renderStatic(<AgentFlowNode row={rowOf('live')} ownCostUsd={0.1} now={NOW} />);
+      expect(html).not.toContain('aria-controls');
+      expect(html).not.toContain(flowNodePanelId('a1'));
+    });
   });
 
   it('shows the finished chip', () => {
