@@ -66,6 +66,8 @@ export interface AgentPreviewProps {
   onOpenChild?: (id: string) => void;
   /** Pause / Stop (step 3 passes `AgentControls`). */
   controls?: ReactNode;
+  /** Leave out the name / state / role line (the flow-map node's own header already shows it). */
+  hideHeader?: boolean;
   className?: string;
 }
 
@@ -210,6 +212,7 @@ export function AgentPreview({
   onUnassign,
   onOpenChild,
   controls,
+  hideHeader = false,
   className,
 }: AgentPreviewProps) {
   const { agent, state } = row;
@@ -241,17 +244,19 @@ export function AgentPreview({
       className={cn('flex min-w-0 flex-col rounded-board border border-line bg-surface text-xs', className)}
     >
       <Section>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <LiveDot state={finished ? 'idle' : state} label={agentRowStateTitle(agent, state, now)} />
-          <span className="min-w-0 truncate text-[13px] font-semibold">{name}</span>
-          {finished ? (
-            <Badge tone="neutral">removed</Badge>
-          ) : stale ? (
-            <span className={`font-semibold ${STATE_UI.stale.className}`}>Stale</span>
-          ) : (
-            agent.role && <Badge tone="neutral">{agent.role}</Badge>
-          )}
-        </div>
+        {!hideHeader && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <LiveDot state={finished ? 'idle' : state} label={agentRowStateTitle(agent, state, now)} />
+            <span className="min-w-0 truncate text-[13px] font-semibold">{name}</span>
+            {finished ? (
+              <Badge tone="neutral">removed</Badge>
+            ) : stale ? (
+              <span className={`font-semibold ${STATE_UI.stale.className}`}>Stale</span>
+            ) : (
+              agent.role && <Badge tone="neutral">{agent.role}</Badge>
+            )}
+          </div>
+        )}
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {task && onOpenTask && (
             <Button variant="secondary" size="xs" onClick={onOpenTask}>
