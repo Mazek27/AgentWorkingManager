@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ACTIVITY_STRIP_HEIGHT, AgentActivityStrip, showsActivityStrip } from '@/components/agents/AgentActivityStrip';
 import type { AgentRowData } from '@/components/agents/AgentRow';
@@ -37,6 +37,19 @@ const CHIP_ROW = 'flex min-w-0 flex-wrap items-center gap-1 pr-5 text-xs';
 
 const NODE_CLASS = 'relative flex flex-col justify-center gap-1 rounded-board border border-line bg-surface px-3 py-2';
 
+/** Id of the panel an agent's node opens; its control points at it with `aria-controls`. */
+export function flowNodePanelId(agentId: string): string {
+  return `flow-node-panel-${agentId}`;
+}
+
+/**
+ * The node's main control: the name, stretched over the whole node (`before:`), so the node is one click target with
+ * no nested interactive content. What must stay reachable sits above it with `ABOVE_CONTROL`: tooltips, the panel.
+ */
+const OPEN_CONTROL =
+  'min-w-0 cursor-pointer truncate text-left font-semibold before:absolute before:inset-0 before:rounded-board focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-accent';
+const ABOVE_CONTROL = 'relative z-[1]';
+
 /** A subagent shows only its sub id: `parent/sub-a1b2c3d4` becomes `sub-a1b2c3d4`. */
 export function flowNodeName(name: string, isSub: boolean): string {
   if (!isSub) return name;
@@ -74,7 +87,7 @@ function FoldKnob({
       onClick={onToggle}
       aria-label={`${folded ? 'Expand' : 'Fold'} the branch of ${name}`}
       aria-expanded={!folded}
-      className="absolute -right-3 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface text-[11px] font-semibold text-fg-body hover:bg-surface-hover"
+      className="absolute -right-3 top-1/2 z-[2] flex size-6 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface text-[11px] font-semibold text-fg-body hover:bg-surface-hover"
     >
       {folded && count !== undefined ? count : folded ? '›' : '‹'}
     </button>
@@ -96,10 +109,19 @@ export interface AgentFlowNodeProps {
   toolTrace?: boolean;
   /** Present on a parent: the fold knob toggles the branch. */
   onToggle?: () => void;
+  /** The preview is shown under the header. */
+  open?: boolean;
+  /** Present on a node that opens: the name becomes the button that toggles it. */
+  onOpenChange?: (open: boolean) => void;
+  /** Content of the open node; only the open node should get one. */
+  preview?: ReactNode;
   style?: CSSProperties;
 }
 
-/** One agent of the flow map: a fixed-height node with state, name, role, cost, branch summary and fold knob. */
+/**
+ * One agent of the flow map: a fixed-height node with state, name, role, cost, branch summary and fold knob. It opens
+ * in place: the map passes a `preview` and makes room for the taller node.
+ */
 export function AgentFlowNode({
   row,
   ownCostUsd,
@@ -110,6 +132,9 @@ export function AgentFlowNode({
   folded = false,
   toolTrace = false,
   onToggle,
+  open = false,
+  onOpenChange,
+  preview,
   style,
 }: AgentFlowNodeProps) {
   const { agent, state, task } = row;
@@ -125,8 +150,23 @@ export function AgentFlowNode({
       className={cn(NODE_CLASS, muted && 'text-muted')}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis seenAt={agent.lastSeenAt} />
-        <span className="min-w-0 truncate font-semibold">{name}</span>
+        <span className={cn(ABOVE_CONTROL, 'inline-flex')}>
+          <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis seenAt={agent.lastSeenAt} />
+        </span>
+        {onOpenChange ? (
+          <button
+            type="button"
+            onClick={() => onOpenChange(!open)}
+            aria-label={`Preview ${name}`}
+            aria-expanded={open}
+            aria-controls={flowNodePanelId(agent.id)}
+            className={OPEN_CONTROL}
+          >
+            {name}
+          </button>
+        ) : (
+          <span className="min-w-0 truncate font-semibold">{name}</span>
+        )}
         {agent.role && (
           <Badge tone="neutral" className="shrink-0">
             {agent.role}
@@ -145,11 +185,25 @@ export function AgentFlowNode({
       {rollup && <div className="truncate text-xs text-muted">{branchSummary(rollup)}</div>}
       {(finished > 0 || (attention && attentionChips(attention).length > 0)) && (
         <div data-chips className={CHIP_ROW}>
-          {finished > 0 && <FinishedChip n={finished} />}
+          {finished > 0 && (
+            <span className={ABOVE_CONTROL}>
+              <FinishedChip n={finished} />
+            </span>
+          )}
           <AttentionChips attention={attention} />
         </div>
       )}
       {showsActivityStrip(toolTrace, agent, folded) && <AgentActivityStrip agentId={agent.id} now={now} />}
+      {onOpenChange && (
+        // Full-bleed under the header; always in the DOM so `aria-controls` names an element, but empty while closed.
+        <div
+          id={flowNodePanelId(agent.id)}
+          hidden={!open}
+          className={cn(ABOVE_CONTROL, '-mx-3 -mb-2 mt-1 border-t border-divider')}
+        >
+          {open ? preview : null}
+        </div>
+      )}
       {isParent && (
         <FoldKnob name={name} folded={folded} count={rollup ? rollup.agents - 1 : undefined} onToggle={onToggle} />
       )}
