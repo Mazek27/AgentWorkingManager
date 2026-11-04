@@ -1,0 +1,147 @@
+import type { Agent, Question, ToolCall } from '@awm/shared';
+import { describe, expect, it } from 'vitest';
+import type { AgentRowData } from '@/components/agents/AgentRow';
+import type { AgentRowState } from '@/lib/agents/agents';
+import { renderStatic } from '@/test/renderStatic';
+import { AgentPreview, type AgentPreviewProps } from './AgentPreview';
+
+const NOW = Date.parse('2026-11-03T12:00:00.000Z');
+const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+
+const agent = {
+  id: 'a1',
+  name: 'claude-code-d1c33c',
+  projectId: 'p1',
+  sessionLabel: null,
+  role: 'planner',
+  registeredAt: at(22 * 60_000),
+  lastSeenAt: at(3_000),
+  staleAt: null,
+  removedAt: null,
+  pausedAt: null,
+  pauseReason: null,
+  pausedBy: null,
+  stopRequestedAt: null,
+  stopReason: null,
+  parentAgentId: null,
+} as Agent;
+
+const rowOf = (state: AgentRowState, over: Partial<Agent> = {}): AgentRowData => ({
+  agent: { ...agent, ...over },
+  projectName: 'AWM',
+  state,
+  task: null,
+  question: null,
+});
+
+const task = {
+  key: 'AWM-633',
+  title: 'Orchestrate view-preference persistence',
+  steps: ['Plan', 'Build', 'Run the subagents', 'Review', 'Ship'],
+  current: 2,
+};
+const calls = [
+  { id: 'c1', tool: 'Bash', summary: 'pnpm', ms: 1200, status: 'ok', at: at(1000) },
+  { id: 'c2', tool: 'Edit', summary: 'tools.ts', ms: 40, status: 'ok', at: at(2000) },
+] as ToolCall[];
+
+const render = (props: Partial<AgentPreviewProps> & Pick<AgentPreviewProps, 'row'>) =>
+  renderStatic(<AgentPreview now={NOW} traceOn {...props} />);
+
+describe('AgentPreview', () => {
+  it('live: task, step bar, current step, calls, Open task, controls, up and seen', () => {
+    const html = render({
+      row: rowOf('live'),
+      task,
+      toolCalls: calls,
+      toolCount: 18,
+      onOpenTask: () => {},
+      controls: <button type="button">Pause</button>,
+    });
+    expect(html).toContain('AWM-633');
+    expect(html).toContain('Orchestrate view-preference persistence');
+    expect(html).toContain('aria-label="Step 3 of 5"');
+    expect(html).toContain('step 3/5: Run the subagents');
+    expect(html).toContain('Bash');
+    expect(html).toContain('Used 18 tools');
+    expect(html).toContain('Open task');
+    expect(html).toContain('Pause');
+    expect(html).toContain('up 22m');
+    expect(html).toContain('seen');
+  });
+
+  it('waiting: the open question with its options as buttons', () => {
+    const question = {
+      id: 'q1',
+      question: 'Which sort should win?',
+      options: ['URL param', 'Stored sort'],
+    } as Question;
+    const html = render({
+      row: rowOf('waiting'),
+      task,
+      question,
+      onAnswer: () => {},
+      answerHref: '/inbox?question=q1',
+    });
+    expect(html).toContain('Which sort should win?');
+    expect(html).toContain('URL param');
+    expect(html).toContain('Stored sort');
+    expect(html).toContain('href="/inbox?question=q1"');
+  });
+
+  it('orchestrator: children by cost with the branch total', () => {
+    const html = render({
+      row: rowOf('live'),
+      task,
+      branchCostUsd: 1.82,
+      branch: [
+        { id: 'k1', name: 'sub-ac956dfa', state: 'waiting', costUsd: 0.57 },
+        { id: 'k2', name: 'sub-a94127c5', state: 'live', costUsd: 0.42 },
+        { id: 'k3', name: 'sub-7f20bd31', state: 'idle', finished: true, costUsd: 0.1 },
+      ],
+    });
+    expect(html).toContain('Branch');
+    expect(html).toContain('4 agents · $1.82');
+    expect(html).toContain('aria-label="Preview sub-ac956dfa, waiting on you"');
+    expect(html).toContain('aria-label="Preview sub-7f20bd31, finished"');
+    expect(html).toContain('$0.57');
+  });
+
+  it('stale: orphaned chip, stopped step and the Unassign button', () => {
+    const html = render({
+      row: rowOf('stale', { lastSeenAt: at(18 * 60_000) }),
+      task: { ...task, current: 1, steps: ['A', 'Trim descriptions', 'C'], orphaned: true },
+      toolCalls: calls,
+      onOpenTask: () => {},
+      onUnassign: () => {},
+    });
+    expect(html).toContain('orphaned');
+    expect(html).toContain('Stopped at step 2/3: Trim descriptions');
+    expect(html).toContain('Unassign the task');
+    expect(html).toContain('Last calls');
+  });
+
+  it('trace off: a hint with a link to the project settings', () => {
+    const html = render({ row: rowOf('live'), task, traceOn: false, toolCalls: calls });
+    expect(html).toContain('does not record tool calls');
+    expect(html).toContain('href="/projects/p1/settings"');
+    expect(html).not.toContain('Bash');
+  });
+
+  it('finished: removed badge, handoff text, full bar and ran time', () => {
+    const html = render({
+      row: rowOf('idle', { removedAt: at(0), registeredAt: at(9 * 60_000 + 40_000) }),
+      task,
+      handoff: 'Inbox show/for and the List sort are remembered per browser.',
+      ownCostUsd: 0.47,
+      branchCostUsd: 0.57,
+      branch: [{ id: 'k3', name: 'sub-7f20bd31', state: 'idle', finished: true, costUsd: 0.1 }],
+    });
+    expect(html).toContain('removed');
+    expect(html).toContain('Handoff');
+    expect(html).toContain('remembered per browser');
+    expect(html).toContain('aria-label="All 5 steps done"');
+    expect(html).toContain('ran 9m');
+    expect(html).toContain('$0.47 own · $0.57 branch');
+  });
+});
