@@ -12,5 +12,12 @@ export function AgentDot({
   now: number;
   emphasis?: boolean;
 }) {
-  return <LiveDot state={agentState(agent, now)} label={agentStateTitle(agent, now)} emphasis={emphasis} />;
+  return (
+    <LiveDot
+      state={agentState(agent, now)}
+      label={agentStateTitle(agent, now)}
+      emphasis={emphasis}
+      seenAt={agent.lastSeenAt}
+    />
+  );
 }
