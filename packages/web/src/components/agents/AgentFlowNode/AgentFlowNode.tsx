@@ -155,8 +155,15 @@ export function AgentFlowNode({
       data-state={state}
       data-folded={folded ? 'true' : 'false'}
       style={style}
-      className={cn(NODE_CLASS, muted && 'text-muted')}
+      className={cn(NODE_CLASS, muted && 'text-muted', state === 'waiting' && 'border-purple-border')}
     >
+      {state === 'waiting' && (
+        <span
+          aria-hidden="true"
+          data-wait-ring=""
+          className="awm-wait-ring pointer-events-none absolute -inset-px rounded-board border-2 border-purple-border"
+        />
+      )}
       <div className="flex min-w-0 items-center gap-2">
         <span className={cn(ABOVE_CONTROL, 'inline-flex')}>
           <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis seenAt={agent.lastSeenAt} />
