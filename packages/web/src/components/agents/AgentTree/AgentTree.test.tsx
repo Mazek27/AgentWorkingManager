@@ -79,4 +79,12 @@ describe('AgentTree', () => {
   it('says so when there is nothing to show', () => {
     expect(renderStatic(<AgentTree rows={[]} costOf={() => 0} now={NOW} />)).toContain('No agents right now.');
   });
+
+  it('starts with the branches named in ?folded= folded (a reload keeps the view)', () => {
+    const folded = renderStatic(<AgentTree rows={rows} costOf={(id) => cost.get(id)} now={NOW} />, {
+      route: '/agents?view=tree&folded=m',
+    });
+    expect(folded).toContain('aria-label="Expand the branch of orchestrator');
+    expect(folded).toContain('aria-label="Fold the branch of impl-1');
+  });
 });

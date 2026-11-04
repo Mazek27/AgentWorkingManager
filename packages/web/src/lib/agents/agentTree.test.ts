@@ -6,6 +6,9 @@ import {
   buildAgentTree,
   foldableIds,
   formatCost,
+  MAX_FOLDED_IN_URL,
+  parseFolded,
+  serializeFolded,
   type TreeAgent,
   toggleFolded,
 } from './agentTree';
@@ -97,5 +100,15 @@ describe('labels and fold helpers', () => {
     expect(toggleFolded(b, 'x').size).toBe(0);
     const t = buildAgentTree([ag('m', null, 3), ag('c', 'm', 2), ag('d', null, 1)], { now: NOW });
     expect(foldableIds(t)).toEqual(['m']);
+  });
+
+  it('reads and writes the folded ids of ?folded= (unique, capped, empty for none)', () => {
+    expect([...parseFolded('a,b,,a')]).toEqual(['a', 'b']);
+    expect(parseFolded(null).size).toBe(0);
+    expect(serializeFolded(new Set(['a', 'b']))).toBe('a,b');
+    expect(serializeFolded(new Set())).toBe('');
+    const many = Array.from({ length: MAX_FOLDED_IN_URL + 20 }, (_, i) => `i${i}`);
+    expect(parseFolded(many.join(',')).size).toBe(MAX_FOLDED_IN_URL);
+    expect(serializeFolded(new Set(many)).split(',')).toHaveLength(MAX_FOLDED_IN_URL);
   });
 });

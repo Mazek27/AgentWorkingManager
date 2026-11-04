@@ -737,7 +737,7 @@ Which agent started which (a subagent's session agent or parent subagent), for t
 Measured effort per agent over all time, for the cost on the agent tree (web `/agents?view=tree`: the card cost and the roll-up per branch are sums of `costUsd` over an agent and its descendants).
 
 - **`GET /api/agents/effort`** -> `AgentCost[]` (`AgentCostSchema` in `@awm/shared`): one row per agent that has measured effort, sorted by `agentId`. Pure read over the effort of the live subtasks of live tasks (`subtasks.effort.agentId`, the measuring agent; efforts without an agent, e.g. the UI, are skipped); no migration, no activity, no event. `entries` = effort entries, `seconds` = their summed time, `costUsd` = USD of the entries whose model has a price (`priceForModel` / `effortCostUsd`, same table as "Subtask effort", 4 decimals) or `null` when none is priced. Rows of projects the caller cannot see are left out (project access). Registered before `GET /api/agents/:id`.
-- **Web**: query key `['agents-effort']`, refetched every 30 s (a heartbeat's `agent.changed` does not refetch it); a missing row = no cost yet.
+- **Web**: query key `['agents-effort']`, invalidated by `subtask.changed` (an effort write emits it), no polling (a heartbeat's `agent.changed` does not refetch it); the agent tree keeps its folded branch ids in `?folded=a,b` (at most 50, the URL wins); a missing row = no cost yet.
 
 ### Agent pause and stop
 
