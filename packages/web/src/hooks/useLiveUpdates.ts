@@ -50,6 +50,7 @@ function useLiveUpdates(projectId: string | null): LiveValue {
     const batcher = createInvalidationBatcher(qc);
     // agent.changed refetches only the agent lists; their fresh agents are copied into rows / overview / workers.
     const stopPatching = installAgentPatching(qc);
+    let wasOpen = false;
     const handlers = {
       onEvent(event: ServerEvent) {
         batcher.push(event);
@@ -61,7 +62,15 @@ function useLiveUpdates(projectId: string | null): LiveValue {
           }
         }
       },
-      onStatus: setStatus,
+      onStatus(next: LiveStatus) {
+        // The socket is back (also when the server replays what was missed, which is no `onResync`): the flow map must
+        // not play the gap as a burst.
+        if (next === 'open') {
+          if (wasOpen) markResync();
+          wasOpen = true;
+        }
+        setStatus(next);
+      },
       onResync() {
         // Events may have been missed while disconnected.
         batcher.clear();
