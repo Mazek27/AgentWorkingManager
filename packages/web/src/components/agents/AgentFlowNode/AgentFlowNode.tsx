@@ -17,6 +17,21 @@ import {
 } from '@/lib/agents/agentTree';
 import { cn } from '@/lib/utils';
 
+/** Height of a node with no chip row (the map's default). */
+export const FLOW_NODE_HEIGHT = 88;
+const CHIP_LINE = 24;
+
+/**
+ * Height of a node that shows `chips` chips in its chip row. The row wraps (two chips per line fit the 240px node next
+ * to the fold knob), so the map passes this to `layoutFlow` and nodes never overlap.
+ */
+export function flowNodeHeight(chips: number): number {
+  return FLOW_NODE_HEIGHT + (chips > 0 ? Math.ceil(chips / 2) * CHIP_LINE : 0);
+}
+
+/** Chip row: wraps instead of clipping, and keeps clear of the fold knob on the right edge (`pr-5`). */
+const CHIP_ROW = 'flex min-w-0 flex-wrap items-center gap-1 pr-5 text-xs';
+
 const NODE_CLASS = 'relative flex flex-col justify-center gap-1 rounded-board border border-line bg-surface px-3 py-2';
 
 /** A subagent shows only its sub id: `parent/sub-a1b2c3d4` becomes `sub-a1b2c3d4`. */
@@ -115,15 +130,19 @@ export function AgentFlowNode({
           <Cost usd={ownCostUsd} label={`Cost of ${name}`} />
         </span>
       </div>
-      <div className="flex min-w-0 items-center gap-2 overflow-hidden text-xs">
+      <div className="flex min-w-0 items-center gap-2 pr-5 text-xs">
         <span className={`shrink-0 font-semibold ${ui.className}`}>{ui.label}</span>
         {task && showsWorkingPill(agent, task, now) && (
           <WorkingPill size="sm" label={agentPhase(agent, task, now).label} />
         )}
-        {finished > 0 && <FinishedChip n={finished} />}
-        <AttentionChips attention={attention} />
       </div>
       {rollup && <div className="truncate text-xs text-muted">{branchSummary(rollup)}</div>}
+      {(finished > 0 || (attention && attentionChips(attention).length > 0)) && (
+        <div data-chips className={CHIP_ROW}>
+          {finished > 0 && <FinishedChip n={finished} />}
+          <AttentionChips attention={attention} />
+        </div>
+      )}
       {isParent && (
         <FoldKnob name={name} folded={folded} count={rollup ? rollup.agents - 1 : undefined} onToggle={onToggle} />
       )}
@@ -161,7 +180,7 @@ export function ProjectFlowTile({
       <div className="truncate text-xs text-muted">
         {agents > 0 ? `${agentsLabel(agents)} · ${formatCost(costUsd)}` : 'no agents'}
       </div>
-      <div className="flex min-w-0 items-center gap-2 overflow-hidden text-xs">
+      <div data-chips className={CHIP_ROW}>
         {live > 0 && (
           <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-green-deep">
             <LiveDot state="live" label={`${live} live`} />
