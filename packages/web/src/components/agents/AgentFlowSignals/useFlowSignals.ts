@@ -54,7 +54,6 @@ export function useFlowSignals(
   }, []);
 
   // On every tick and data change: the diff measures the gap between steps (see flowChanges.ts).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `now` only schedules the step
   useEffect(() => {
     const step = stepFlow(tracker.current, flowSnapshot(rows, { questionsKnown, callsOf: callsRef.current }), {
       now: Date.now(),
