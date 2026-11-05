@@ -96,7 +96,7 @@ export function AgentFlowMap({
 }: {
   /** Every agent, the removed ones included: the branches are built from all of them. */
   rows: readonly AgentRowData[];
-  /** Every project gets a tile, also one without agents. `toolTrace` absent = off, as on the project itself. */
+  /** Names and trace settings; only a project with a shown agent gets a tile. `toolTrace` absent = off, as on the project itself. */
   projects: readonly { id: string; name: string; toolTrace?: boolean }[];
   /** Which agents get a node (state filter, `Show removed`); the others stay in the branch totals. */
   isShown?: (agent: RowAgent) => boolean;
@@ -131,17 +131,24 @@ export function AgentFlowMap({
   const [frameHeight, setFrameHeight] = useState(FIRST_WINDOW_HEIGHT);
   const onScroll = (e: UIEvent<HTMLDivElement>) =>
     setScrollTop(Math.floor(e.currentTarget.scrollTop / WINDOW_STEP) * WINDOW_STEP);
-  useEffect(() => {
-    const el = frame.current;
-    return el ? observeHeight(el, setFrameHeight) : undefined;
+  // A ref callback: the frame goes away while no project has a shown agent and comes back as a new element.
+  const attachFrame = useCallback((el: HTMLDivElement | null) => {
+    frame.current = el;
+    if (el === null) return;
+    const stop = observeHeight(el, setFrameHeight);
+    return () => {
+      stop();
+      frame.current = null;
+      setScrollTop(0);
+    };
   }, []);
   // Opening or closing a node re-centres its parents and moves the node itself (by up to hundreds of px for an
   // orchestrator with many children): for a moment the frame keeps the node's control where it was on screen.
   const anchor = useRef<{ id: string; offset: number; until: number } | null>(null);
   const anchorY = useRef<{ id: string; y: number } | null>(null);
   const toggleRef = useRef<((id: string, next: string) => void) | null>(null);
-  // The first view lands on the open node (`?open=`), else on the first project that has agents: a tile is centred on
-  // its branch, which can be far down.
+  // The first view lands on the open node (`?open=`), else on the first project: a tile is centred on its branch, which
+  // can be far down.
   const firstTileY = useRef<number | null>(null);
   const landed = useRef(false);
   useEffect(() => {
@@ -207,11 +214,13 @@ export function AgentFlowMap({
       .filter((id) => !known.has(id))
       .map((id) => ({ id, name: byProject.get(id)?.[0]?.projectName || id })),
   ];
-  const branches: ProjectBranch[] = all.map((p) => {
-    const agents = (byProject.get(p.id) ?? []).map((r) => r.agent);
-    const built = buildAgentTree(agents, { costOf, now });
-    return { id: p.id, name: p.name, roots: isShown ? pruneAgentTree(built, isShown) : built };
-  });
+  const branches: ProjectBranch[] = all
+    .map((p) => {
+      const agents = (byProject.get(p.id) ?? []).map((r) => r.agent);
+      const built = buildAgentTree(agents, { costOf, now });
+      return { id: p.id, name: p.name, roots: isShown ? pruneAgentTree(built, isShown) : built };
+    })
+    .filter((b) => b.roots.length > 0);
 
   if (branches.length === 0) return <p className="text-sm text-muted">No agents right now.</p>;
 
@@ -249,9 +258,8 @@ export function AgentFlowMap({
   });
 
   const yOf = (id: string) => layout.nodes.find((n) => n.id === id)?.y;
-  const firstWithAgents = branches.find((b) => b.roots.length > 0);
   const openY = openId === null ? undefined : yOf(openId);
-  firstTileY.current = openY ?? (firstWithAgents ? (yOf(`${PROJECT_PREFIX}${firstWithAgents.id}`) ?? null) : null);
+  firstTileY.current = openY ?? yOf(`${PROJECT_PREFIX}${branches[0]!.id}`) ?? null;
   const anchorId = anchor.current?.id;
   anchorY.current = anchorId === undefined ? null : { id: anchorId, y: yOf(anchorId) ?? 0 };
   /** Open (or close, `next` = '') `id`, keeping its control where it is on screen. */
@@ -333,7 +341,7 @@ export function AgentFlowMap({
   const h = layout.height + 32;
   return (
     <div
-      ref={frame}
+      ref={attachFrame}
       role="region"
       aria-label="Agent flow map"
       onKeyDown={onKeyDown}

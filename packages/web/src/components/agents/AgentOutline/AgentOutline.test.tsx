@@ -45,12 +45,18 @@ describe('AgentOutline', () => {
   const rows = [rowOf(agent('m', 'orchestrator', null)), rowOf(agent('c1', 'orchestrator/sub-aaa', 'm'), 'waiting')];
   const html = renderStatic(<AgentOutline rows={rows} {...props} />);
 
-  it('groups by project, also one without agents, and names a subagent by its sub id', () => {
+  it('groups by project, leaves out one without agents, and names a subagent by its sub id', () => {
     expect(html).toContain('2 agents');
-    expect(html).toContain('no agents');
-    expect(html).toContain('Empty project');
+    expect(html).not.toContain('no agents');
+    expect(html).not.toContain('Empty project');
     expect(html).toContain('sub-aaa');
     expect(html).not.toContain('orchestrator/sub-aaa');
+  });
+
+  it('says so when no project has a shown agent', () => {
+    expect(renderStatic(<AgentOutline rows={rows} {...props} isShown={() => false} />)).toContain(
+      'No agents right now.',
+    );
   });
 
   it('shows the waiting chip on the project header and keeps the sheet closed', () => {

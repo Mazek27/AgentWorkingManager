@@ -34,7 +34,6 @@ const rowOf = (state: AgentRowState, a: Agent = agent): AgentRowData => ({
   question: null,
 });
 const rollup = { agents: 3, live: 2, costUsd: 0.42, startedAt: agent.registeredAt, lastSeenAt: agent.lastSeenAt };
-const none = { waiting: 0, stale: 0 };
 
 describe('AgentFlowNode', () => {
   it.each([
@@ -218,13 +217,5 @@ describe('ProjectFlowTile', () => {
     expect(html).toContain('2 live');
     expect(html).toContain('1 waiting');
     expect(html).toContain('aria-label="Fold the branch of AWM"');
-  });
-
-  it('without agents says so and has no knob', () => {
-    const html = renderStatic(
-      <ProjectFlowTile project={{ id: 'p1', name: 'AWM' }} agents={0} costUsd={0} live={0} attention={none} />,
-    );
-    expect(html).toContain('no agents');
-    expect(html).not.toContain('the branch of');
   });
 });
