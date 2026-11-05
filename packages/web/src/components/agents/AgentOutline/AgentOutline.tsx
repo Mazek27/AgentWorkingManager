@@ -162,7 +162,7 @@ function AgentLine({
 
 /**
  * The agent tree on a phone (`/agents?view=tree` below `md`): the map does not fit, so it is an indented outline,
- * grouped by project. Every project is listed, also one without agents; a project is a foldable header
+ * grouped by project. Only a project with a shown agent is listed; a project is a foldable header
  * (`N agents · $cost`, waiting / stale chips) with its agents and subagents under it. Tapping an agent opens its
  * preview in a bottom sheet (`?open=<agentId>`); the sheet stays closed until then. Folds live in `?folded=` (project
  * headers as `project:<id>`), as in the flow map.
@@ -176,7 +176,7 @@ export function AgentOutline({
 }: {
   /** Every agent, the removed ones included: the branches are built from all of them. */
   rows: readonly AgentRowData[];
-  /** Every project is listed, also one without agents. `toolTrace` absent = off, as on the project itself. */
+  /** Names and trace settings; only a project with a shown agent is listed. `toolTrace` absent = off, as on the project itself. */
   projects: readonly { id: string; name: string; toolTrace?: boolean }[];
   isShown?: (agent: RowAgent) => boolean;
   costOf: (agentId: string) => number | null | undefined;
@@ -201,13 +201,15 @@ export function AgentOutline({
       .filter((id) => !known.has(id))
       .map((id) => ({ id, name: byProject.get(id)?.[0]?.projectName || id })),
   ];
-  const branches = all.map((p) => {
-    const built = buildAgentTree(
-      (byProject.get(p.id) ?? []).map((r) => r.agent),
-      { costOf, now },
-    );
-    return { ...p, roots: isShown ? pruneAgentTree(built, isShown) : built };
-  });
+  const branches = all
+    .map((p) => {
+      const built = buildAgentTree(
+        (byProject.get(p.id) ?? []).map((r) => r.agent),
+        { costOf, now },
+      );
+      return { ...p, roots: isShown ? pruneAgentTree(built, isShown) : built };
+    })
+    .filter((b) => b.roots.length > 0);
   if (branches.length === 0) return <p className="text-sm text-muted">No agents right now.</p>;
 
   const open =
@@ -223,7 +225,7 @@ export function AgentOutline({
           const pid = `${PROJECT_PREFIX}${b.id}`;
           const agents = b.roots.reduce((s, r) => s + r.rollup.agents, 0);
           const cost = b.roots.reduce((s, r) => s + r.rollup.costUsd, 0);
-          const isFolded = agents > 0 && folded.has(pid);
+          const isFolded = folded.has(pid);
           return (
             <li key={b.id}>
               <Collapsible open={!isFolded} onOpenChange={() => onToggle(pid)}>
@@ -231,35 +233,31 @@ export function AgentOutline({
                   <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 py-2">
                     <span className="min-w-0 break-words font-semibold">{b.name}</span>
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                      {agents > 0 ? branchSummary({ agents, costUsd: cost }) : 'no agents'}
+                      {branchSummary({ agents, costUsd: cost })}
                       <Chips attention={forestAttention(b.roots, stateOf)} />
                     </span>
                   </div>
-                  {agents > 0 && (
-                    <FoldButton
-                      label={`${isFolded ? 'Expand' : 'Fold'} the agents of ${b.name}`}
-                      folded={isFolded}
-                      onToggle={() => onToggle(pid)}
-                    />
-                  )}
+                  <FoldButton
+                    label={`${isFolded ? 'Expand' : 'Fold'} the agents of ${b.name}`}
+                    folded={isFolded}
+                    onToggle={() => onToggle(pid)}
+                  />
                 </div>
-                {agents > 0 && (
-                  <CollapsibleContent animated>
-                    <ul aria-label={`Agents of ${b.name}`} className="m-0 flex list-none flex-col gap-2 p-0 pt-2 pl-3">
-                      {b.roots.map((n) => (
-                        <AgentLine
-                          key={n.agent.id}
-                          node={n}
-                          rowOf={rowOf}
-                          now={now}
-                          folded={folded}
-                          onToggle={onToggle}
-                          onOpen={setOpen}
-                        />
-                      ))}
-                    </ul>
-                  </CollapsibleContent>
-                )}
+                <CollapsibleContent animated>
+                  <ul aria-label={`Agents of ${b.name}`} className="m-0 flex list-none flex-col gap-2 p-0 pt-2 pl-3">
+                    {b.roots.map((n) => (
+                      <AgentLine
+                        key={n.agent.id}
+                        node={n}
+                        rowOf={rowOf}
+                        now={now}
+                        folded={folded}
+                        onToggle={onToggle}
+                        onOpen={setOpen}
+                      />
+                    ))}
+                  </ul>
+                </CollapsibleContent>
               </Collapsible>
             </li>
           );

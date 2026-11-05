@@ -256,7 +256,7 @@ export function ProjectFlowTile({
         {project.name}
       </Link>
       <div className="truncate text-xs text-muted">
-        {agents > 0 ? `${agentsLabel(agents)} · ${formatCost(costUsd)}` : 'no agents'}
+        {agentsLabel(agents)} · {formatCost(costUsd)}
       </div>
       <div data-chips className={CHIP_ROW}>
         {live > 0 && (
@@ -267,7 +267,7 @@ export function ProjectFlowTile({
         )}
         <AttentionChips attention={attention} />
       </div>
-      {agents > 0 && <FoldKnob name={project.name} folded={folded} count={agents} onToggle={onToggle} />}
+      <FoldKnob name={project.name} folded={folded} count={agents} onToggle={onToggle} />
     </div>
   );
 }
