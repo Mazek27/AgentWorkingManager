@@ -55,7 +55,7 @@ describe('AgentFlowMap', () => {
   it('connects an orchestrator with its subagents under the project tile', () => {
     expect(html).toContain('aria-label="Agent flow map"');
     for (const n of ['orchestrator', 'sub-aaa', 'sub-bbb', 'AWM']) expect(html).toContain(n);
-    // project tile -> orchestrator, orchestrator -> 2 subagents (the empty project has no link)
+    // project tile -> orchestrator, orchestrator -> 2 subagents
     expect(count(html, /<path /g)).toBe(3);
   });
 
@@ -74,9 +74,18 @@ describe('AgentFlowMap', () => {
     expect(html).not.toContain('stroke-dasharray');
   });
 
-  it('shows a tile for a project without agents', () => {
-    expect(html).toContain('Empty project');
-    expect(html).toContain('no agents');
+  it('has no tile for a project without agents', () => {
+    expect(html).not.toContain('Empty project');
+    expect(html).not.toContain('no agents');
+  });
+
+  it('has no tile for a project whose agents are all hidden, and says so when none is left', () => {
+    const gone = [rowOf({ ...agent('m', 'orchestrator', null, 1000), removedAt: at(0) })];
+    const isShown = (a: { removedAt: string | null }) => a.removedAt === null;
+    const empty = renderStatic(<AgentFlowMap rows={gone} {...props} isShown={isShown} />);
+    expect(empty).not.toContain('AWM');
+    expect(empty).toContain('No agents right now.');
+    expect(renderStatic(<AgentFlowMap rows={gone} {...props} />)).toContain('AWM');
   });
 
   it('scrolls inside its frame', () => {
@@ -161,10 +170,8 @@ describe('AgentFlowMap', () => {
     });
   });
 
-  it('says so with no projects and no agents', () => {
-    expect(renderStatic(<AgentFlowMap rows={[]} projects={[]} costOf={() => 0} now={NOW} />)).toContain(
-      'No agents right now.',
-    );
+  it('says so with no agents, whatever projects exist', () => {
+    expect(renderStatic(<AgentFlowMap rows={[]} {...props} />)).toContain('No agents right now.');
   });
 
   describe('activity strips', () => {

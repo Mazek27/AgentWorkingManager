@@ -6,7 +6,7 @@
 
 import type { AgentTreeNode, TreeAgent } from '@/lib/agents/agentTree';
 
-/** What the layout needs of a node; projects (also those without agents) can be the roots of this forest. */
+/** What the layout needs of a node; projects can be the roots of this forest. */
 export interface FlowTreeNode {
   id: string;
   children: FlowTreeNode[];
