@@ -50,4 +50,41 @@ test.describe('agent flow map', () => {
       })
       .toBe(true);
   });
+
+  // After the test above: this server already has its big project, so this one sits further down the map.
+  test('shows only projects with an agent, and lands at the top again after a filter that empties the map', async ({
+    page,
+    server,
+  }) => {
+    const project = await createProject(server, 'Tree Project');
+    await createProject(server, 'Idle Project');
+    const lead = await register(server, project.name, 'lead');
+    for (let i = 0; i < 30; i++)
+      await register(server, project.name, `lead/sub-${String(i).padStart(2, '0')}`, lead.agentId);
+    await login(page, server, '/agents?view=tree');
+
+    const map = frame(page);
+    await expect(map).toBeVisible();
+    await map.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect(map.getByRole('button', { name: 'Preview sub-29' })).toBeVisible();
+    await expect(map.getByRole('link', { name: 'Idle Project' })).toHaveCount(0);
+
+    // No stale agents: the map gives way to the message and comes back as a new element, scrolled to its top.
+    await page.getByRole('tab', { name: 'Stale' }).click();
+    await expect(page.getByText('No agents right now.')).toBeVisible();
+    await page.getByRole('tab', { name: /^All/ }).click();
+    await expect(map).toBeVisible();
+    await expect
+      .poll(async () => {
+        const view = await map.boundingBox();
+        const box = await map
+          .getByRole('button', { name: /^Preview / })
+          .first()
+          .boundingBox();
+        return view !== null && box !== null && box.y >= view.y && box.y + box.height <= view.y + view.height;
+      })
+      .toBe(true);
+  });
 });
