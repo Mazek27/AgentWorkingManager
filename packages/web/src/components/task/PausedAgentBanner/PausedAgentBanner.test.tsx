@@ -11,6 +11,7 @@ const agent: Agent = {
   projectId: 'p1',
   sessionLabel: null,
   role: null,
+  description: null,
   registeredAt: T,
   lastSeenAt: T,
   staleAt: null,

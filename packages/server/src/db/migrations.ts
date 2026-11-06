@@ -1967,4 +1967,12 @@ END;
 ALTER TABLE projects ADD COLUMN tool_trace INTEGER NOT NULL DEFAULT 0;
 `,
   },
+  {
+    // What an agent says it is doing (CONTRACT "Agent description", AWM-666). Additive (expand-safe): an old server
+    // ignores the column.
+    id: '0088_agent_description',
+    sql: `
+ALTER TABLE agents ADD COLUMN description TEXT;
+`,
+  },
 ];

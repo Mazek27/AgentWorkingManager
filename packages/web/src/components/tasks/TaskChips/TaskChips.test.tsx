@@ -16,6 +16,7 @@ const agent = (lastSeenMsAgo: number, staleAt: string | null = null): Agent => (
   projectId: 'p1',
   sessionLabel: null,
   role: null,
+  description: null,
   registeredAt: iso(3_600_000),
   lastSeenAt: iso(lastSeenMsAgo),
   staleAt,

@@ -170,6 +170,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'restore_task',
         'run_schedule',
         'set_field',
+        'set_agent_description',
         'set_label',
         'set_sprint',
         'set_milestone',
@@ -209,7 +210,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   it('keeps the tools/list JSON lean (client limit) without the size-only schema parts', async () => {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(70);
+    expect(tools).toHaveLength(71);
     expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55000);
     const text = JSON.stringify(tools);
     expect(text).not.toContain('$schema');
@@ -1017,6 +1018,24 @@ describe('MCP over Streamable HTTP (stateless)', () => {
     });
     expect(reg.protocolNotice).toContain(`protocol ${AWM_PROTOCOL_VERSION + 1}`);
     expect(reg.protocolNotice).toContain('rebuild and restart AWM');
+  });
+
+  it('set_agent_description stores the text; more than 2 sentences or 140 characters is isError', async () => {
+    const reg = await call<{ agentId: string; agentCredential?: string }>('register_agent', {
+      name: 'describe-agent',
+      project: 'describe-project-mcp',
+      protocolVersion: AWM_PROTOCOL_VERSION,
+    });
+    const agentId = reg.agentCredential ?? reg.agentId;
+    const set = await call<{ description: string }>('set_agent_description', {
+      agentId,
+      description: 'Reads flow.ts and fixes it. Then opens a PR.',
+    });
+    expect(set.description).toBe('Reads flow.ts and fixes it. Then opens a PR.');
+    for (const description of ['One. Two. Three.', 'x'.repeat(141)]) {
+      const bad = await client.callTool({ name: 'set_agent_description', arguments: { agentId, description } });
+      expect(bad.isError).toBe(true);
+    }
   });
 
   it('register_agent takes an optional role; list_tasks filters by it; a bad role is isError', async () => {

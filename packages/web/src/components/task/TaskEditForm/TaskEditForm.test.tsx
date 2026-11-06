@@ -10,6 +10,7 @@ const agent: Agent = {
   name: 'worktree-ui',
   sessionLabel: null,
   role: null,
+  description: null,
   registeredAt: '2026-10-08T11:00:00.000Z',
   lastSeenAt: new Date().toISOString(),
   staleAt: null,

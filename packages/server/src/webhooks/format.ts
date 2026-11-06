@@ -202,6 +202,9 @@ export function summaryLine(env: WebhookEnvelope): string {
       what = to ? `set the role of ${str(d, 'name') ?? '?'} to ${to}` : `cleared the role of ${str(d, 'name') ?? '?'}`;
       break;
     }
+    case 'agent.description_changed':
+      what = `described ${str(d, 'name') ?? '?'}: ${str(d, 'to') ?? 'no description'}`;
+      break;
     case 'agent.paused': {
       const reason = str(d, 'reason');
       what = `paused ${str(d, 'name') ?? '?'}${reason ? `: ${reason}` : ''}`;

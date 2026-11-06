@@ -179,6 +179,8 @@ function describe(a: Activity): string {
       const name = str(p.name) || 'an agent';
       return str(p.to) ? `set the role of ${name} to ${str(p.to)}` : `cleared the role of ${name}`;
     }
+    case 'agent.description_changed':
+      return str(p.to) ? `is now: ${truncate(str(p.to))}` : 'cleared its description';
     case 'agent.paused':
       return `paused ${str(p.name) || 'an agent'}${str(p.reason) ? `: ${truncate(str(p.reason))}` : ''}`;
     case 'agent.unpaused':
