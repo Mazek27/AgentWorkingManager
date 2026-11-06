@@ -7,7 +7,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { commandVerb, durationOf, isDue, statusOf, summarize, traceRecord } from '../hooks/scripts/lib/tool-trace.mjs';
+import {
+  commandVerb,
+  durationOf,
+  isDue,
+  startRecord,
+  statusOf,
+  summarize,
+  traceRecord,
+} from '../hooks/scripts/lib/tool-trace.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -142,6 +150,53 @@ function writeState(sid, state) {
 }
 const readState = (sid) => JSON.parse(readFileSync(join(sessions(), `${sid}.json`), 'utf8'));
 const buffers = () => (existsSync(sessions()) ? readdirSync(sessions()).filter((f) => f.includes('.trace.')) : []);
+
+describe('running calls', () => {
+  const pre = { session_id: 's1', cwd: '/x', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'u1' };
+
+  it('runs tool-trace-start.mjs on every PreToolUse in the template form', () => {
+    const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
+    const groups = json.hooks.PreToolUse.filter((g) => g.hooks.some((h) => h.command.includes('tool-trace-start.mjs')));
+    expect(groups.map((g) => g.matcher)).toEqual(['.*']);
+    expect(groups[0].hooks).toEqual([
+      { type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/tool-trace-start.mjs"', timeout: 3 },
+    ]);
+  });
+
+  it('builds the start from the safe summary only, and nothing without a call id', () => {
+    const record = startRecord({ ...pre, tool_input: { command: 'FOO=secret pnpm test --all' } }, 0);
+    expect(record).toEqual({ toolUseId: 'u1', tool: 'Bash', summary: 'pnpm test', at: new Date(0).toISOString() });
+    expect(startRecord({ ...pre, tool_use_id: undefined })).toBeNull();
+  });
+
+  it('sends the start at once with the trace on, nothing with it off', async () => {
+    routes['POST /api/agents/a1/tool-calls/start'] = () => [200, { agentId: 'a1', enabled: true }];
+    writeState('s1', { agentId: 'a1' });
+    await run('tool-trace-start.mjs', { ...pre, tool_input: { command: 'pnpm test' } });
+    expect(requests).toEqual([]);
+
+    writeState('s1', { agentId: 'a1', toolTrace: true });
+    await run('tool-trace-start.mjs', { ...pre, tool_input: { command: 'pnpm test' } });
+    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual(['POST /api/agents/a1/tool-calls/start']);
+    expect(requests[0].body).toMatchObject({ toolUseId: 'u1', tool: 'Bash', summary: 'pnpm test' });
+  });
+
+  it('turns the trace off when the server says so', async () => {
+    routes['POST /api/agents/a1/tool-calls/start'] = () => [200, { agentId: 'a1', enabled: false }];
+    writeState('s1', { agentId: 'a1', toolTrace: true });
+    await run('tool-trace-start.mjs', pre);
+    expect(readState('s1').toolTrace).toBe(false);
+  });
+
+  it('sends the end of a paired call at once, without waiting for the batch', async () => {
+    routes['POST /api/agents/a1/tool-calls'] = () => [200, { agentId: 'a1', enabled: true, calls: [], accepted: 1 }];
+    writeState('s1', { agentId: 'a1', toolTrace: true });
+    await run('tool-trace.mjs', { ...pre, hook_event_name: 'PostToolUse', tool_response: {} });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].body.calls[0]).toMatchObject({ toolUseId: 'u1', status: 'ok' });
+    expect(buffers()).toEqual([]);
+  });
+});
 
 const post = (i, extra = {}) => ({
   session_id: 's1',

@@ -7,6 +7,7 @@ import {
   type RotateAgentSecretResult,
   StopAckInput,
   StopAgentInput,
+  ToolCallStartInput,
   ToolCallsBatchInput,
   UpdateAgentInput,
 } from '@awm/shared';
@@ -98,6 +99,17 @@ export function agentRoutes(s: Services) {
     verifyActingAgent(c, s, c.req.param('id'));
     const { calls } = await parseBody(c, ToolCallsBatchInput);
     return c.json(s.toolCalls.add(c.req.param('id'), calls));
+  });
+  /** A tool call has started (PreToolUse, CONTRACT "Tool-call trace"). 404 unknown agent, 400 invalid body. */
+  app.post('/:id/tool-calls/start', async (c) => {
+    verifyActingAgent(c, s, c.req.param('id'));
+    return c.json(s.toolCalls.start(c.req.param('id'), await parseBody(c, ToolCallStartInput)));
+  });
+  /** The session stopped: none of the agent's calls is running any more (Stop hook). 404 unknown agent. */
+  app.delete('/:id/tool-calls/running', (c) => {
+    verifyActingAgent(c, s, c.req.param('id'));
+    s.toolCalls.clearRunning(c.req.param('id'));
+    return c.body(null, 204);
   });
   /** The agent's buffered tool calls, newest first (CONTRACT "Tool-call trace"). 404 unknown agent. */
   app.get('/:id/tool-calls', (c) => c.json(s.toolCalls.list(c.req.param('id'))));
