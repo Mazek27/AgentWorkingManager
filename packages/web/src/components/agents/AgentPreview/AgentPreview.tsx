@@ -262,6 +262,7 @@ export function AgentPreview({
             )}
           </div>
         )}
+        {agent.description && <p className="m-0 text-[13px] leading-[19px] text-fg-body">{agent.description}</p>}
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {task && onOpenTask && (
             <Button variant="secondary" size="xs" onClick={onOpenTask}>

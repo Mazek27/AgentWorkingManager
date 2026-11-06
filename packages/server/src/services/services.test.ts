@@ -116,6 +116,24 @@ describe('agents', () => {
     expect(svc.agents.get(first.agent.id)?.role).toBeNull();
   });
 
+  it('updateDescription sets and clears the text with agent.description_changed, and the same text is a no-op', () => {
+    const { agent, project } = register();
+    events.length = 0;
+    const text = 'Moves the map to a canvas.';
+    expect(svc.agents.updateDescription(agent.id, text, agent.id).description).toBe(text);
+    expect(svc.activity.listForProject(project.id, 1)[0]).toMatchObject({
+      type: 'agent.description_changed',
+      agentId: agent.id,
+      payload: { agentId: agent.id, name: 'alice', to: text },
+    });
+    expect(events).toContainEqual({ type: 'agent.changed', projectId: project.id });
+
+    events.length = 0;
+    expect(svc.agents.updateDescription(agent.id, text, agent.id).description).toBe(text);
+    expect(events).toEqual([]);
+    expect(svc.agents.updateDescription(agent.id, null, agent.id).description).toBeNull();
+  });
+
   it('updateRole sets and clears the role with agent.role_changed + agent.changed; same role is a no-op', () => {
     const { agent, project } = register();
     const actor = register('orchestrator').agent;

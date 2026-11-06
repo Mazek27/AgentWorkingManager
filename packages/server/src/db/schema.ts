@@ -351,6 +351,8 @@ export const agents = sqliteTable(
     sessionLabel: text('session_label'),
     /** The agent's role (CONTRACT "Agent roles"); null = none given. */
     role: text('role', { enum: AGENT_ROLES }),
+    /** What the agent says it is doing (CONTRACT "Agent description"); null = none yet. */
+    description: text('description'),
     registeredAt: text('registered_at').notNull(),
     lastSeenAt: text('last_seen_at').notNull(),
     /** ISO time the stale sweep marked the agent stale; null = not stale. */

@@ -539,6 +539,29 @@ export function createAgentsService(
       });
     },
 
+    /**
+     * `set_agent_description` / `PATCH /api/agents/:id` (CONTRACT "Agent description"): sets or clears (`null`) what the
+     * agent says it is doing. A change records `agent.description_changed {agentId, name, to}` and emits `agent.changed`;
+     * the same text is a no-op. NotFoundError for an unknown agent.
+     */
+    updateDescription(agentId: string, description: string | null, actorAgentId?: string): Agent {
+      return ctx.mutate(() => {
+        const cur = get(agentId);
+        if (!cur) throw new NotFoundError('Agent', agentId);
+        if (cur.description === description) return cur;
+        const agent = db.update(agents).set({ description }).where(eq(agents.id, agentId)).returning().get();
+        deps.activity.record({
+          projectId: agent.projectId,
+          agentId: actorAgentId ?? null,
+          type: 'agent.description_changed',
+          payload: { agentId: agent.id, name: agent.name, to: description },
+        });
+        lastEmitAt.set(agent.id, Date.now());
+        ctx.emit({ type: 'agent.changed', projectId: agent.projectId });
+        return agent;
+      });
+    },
+
     /** The agent's pause / stop state (CONTRACT "Agent pause and stop"): heartbeat body, MCP `agentControl`. */
     controlOf,
 

@@ -6,7 +6,7 @@ interface Registered {
 
 const register = (server: TestServer, project: string, name: string, parentAgentId?: string) =>
   server.api<Registered>('/api/agents/register', {
-    body: { name, project, protocolVersion: 50, ...(parentAgentId ? { parentAgentId } : {}) },
+    body: { name, project, protocolVersion: 51, ...(parentAgentId ? { parentAgentId } : {}) },
   });
 
 const frame = (page: import('@playwright/test').Page) => page.getByRole('region', { name: 'Agent flow map' });
