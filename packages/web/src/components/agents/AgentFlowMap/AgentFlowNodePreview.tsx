@@ -2,11 +2,10 @@ import type { Question } from '@awm/shared';
 import { useNavigate } from 'react-router';
 import { useAgentToolCalls, useTask, useUpdateTask } from '@/api/queries';
 import { AgentControls } from '@/components/agents/AgentControls';
-import { flowNodeName } from '@/components/agents/AgentFlowNode';
 import { AgentPreview, type AgentPreviewChild } from '@/components/agents/AgentPreview';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
-import type { AgentTreeNode } from '@/lib/agents/agentTree';
+import { type AgentTreeNode, flowNodeName } from '@/lib/agents/agentTree';
 
 type RowAgent = AgentRowData['agent'];
 
@@ -94,8 +93,7 @@ function Body({
       }
       controls={<AgentControls agent={agent} compact />}
       touch={touch}
-      hideHeader
-      className="rounded-t-none border-0"
+      className="rounded-none border-0"
     />
   );
 }
@@ -106,7 +104,7 @@ function Answering({ question, ...props }: PreviewProps & { question: Question }
 }
 
 /**
- * The content of the open flow-map node. The map mounts this for the open node only, so the data the preview needs
+ * The content of the docked preview of the flow map. The map mounts this for the open node only, so the data the preview needs
  * beyond the rows (task detail, tool calls, the question's actions, controls) is loaded here, with hooks, and never for
  * a closed node. The open question comes from the task detail (refreshed by `question.changed`, which the answer
  * mutation also invalidates), falling back to the row's question: once answered it drops out and the node is live again.

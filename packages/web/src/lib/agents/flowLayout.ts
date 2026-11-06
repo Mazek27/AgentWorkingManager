@@ -1,7 +1,7 @@
 /**
  * Layout of the agent flow map (`/agents?view=tree`): columns by depth (project tile, agents, subagents ...), nodes
  * stacked top to bottom, every parent centred on its visible children. Pure: the UI passes the forest, the folded
- * set and a height per node (a node opens to a taller preview) and gets x / y per node and an SVG path per link.
+ * set and a height per node and gets x / y per node and an SVG path per link.
  */
 
 import type { AgentTreeNode, TreeAgent } from '@/lib/agents/agentTree';
@@ -61,35 +61,6 @@ export interface FlowLayout {
   links: FlowLinkLayout[];
   width: number;
   height: number;
-}
-
-/** The content height of the open node, measured in the browser. */
-export interface MeasuredNode {
-  id: string;
-  height: number;
-}
-
-/** Height the layout gives a node: `base`, or the measured content of the open node when that is taller. */
-export function flowNodeLayoutHeight(
-  id: string,
-  base: number,
-  openId: string | null,
-  measured: MeasuredNode | null,
-): number {
-  return id === openId && measured?.id === id ? Math.max(base, measured.height) : base;
-}
-
-/** The next measurement: `prev` itself (so no re-render) unless the height moved by 1px or more. */
-export function nextMeasuredNode(prev: MeasuredNode | null, id: string, height: number): MeasuredNode {
-  return prev?.id === id && Math.abs(prev.height - height) < 1 ? prev : { id, height };
-}
-
-/** True when the node overlaps the vertical window `top`..`bottom` (layout coordinates). */
-export function inScrollWindow(
-  node: Pick<FlowNodeLayout, 'y' | 'height'>,
-  win: { top: number; bottom: number },
-): boolean {
-  return node.y + node.height >= win.top && node.y <= win.bottom;
 }
 
 export function layoutFlow(forest: readonly FlowTreeNode[], opts: FlowLayoutOptions = {}): FlowLayout {
