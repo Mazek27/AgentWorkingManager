@@ -7,9 +7,18 @@ import { AgentToolCalls } from './AgentToolCalls';
 const trace: ToolCallsResult = {
   agentId: 'a1',
   enabled: true,
+  running: [],
   calls: [
-    { id: '2', tool: 'Bash', summary: 'git push', ms: 900, status: 'error', at: '2026-11-03T12:00:02Z' },
-    { id: '1', tool: 'Read', summary: 'App.tsx', ms: 100, status: 'ok', at: '2026-11-03T12:00:01Z' },
+    {
+      id: '2',
+      tool: 'Bash',
+      summary: 'git push',
+      ms: 900,
+      status: 'error',
+      at: '2026-11-03T12:00:02Z',
+      toolUseId: null,
+    },
+    { id: '1', tool: 'Read', summary: 'App.tsx', ms: 100, status: 'ok', at: '2026-11-03T12:00:01Z', toolUseId: null },
   ],
 };
 const projects = (toolTrace: boolean) => [keys.projects(), [{ id: 'p1', name: 'demo', toolTrace }]] as const;

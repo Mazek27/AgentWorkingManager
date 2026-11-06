@@ -16,7 +16,7 @@
 
 import { inboxAdvice } from './agent-types.mjs';
 import { headSha, isDirty, openReviewSubtasks, reviewState } from './gates.mjs';
-import { flushAll } from './lib/tool-trace.mjs';
+import { clearRunning, flushAll } from './lib/tool-trace.mjs';
 import { digest, fileList } from './lib/transcript-digest.mjs';
 import {
   ApiError,
@@ -393,7 +393,14 @@ await main(async (input) => {
   const sessionId = input.session_id;
   const state = loadState(sessionId);
   // Tool-call trace (opt-in): the turn ended, send the calls still buffered (CONTRACT "Tool-call trace").
-  const traced = sessionId && state.toolTrace === true ? flushAll(sessionId) : null;
+  // None of this agent's calls runs any more either; a subagent's Stop event does not end the main agent's calls.
+  const traced =
+    sessionId && state.toolTrace === true
+      ? Promise.all([
+          flushAll(sessionId),
+          state.agentId && !input.agent_id ? clearRunning(sessionId, state.agentId) : null,
+        ])
+      : null;
   // Every turn end keeps this session's agent live (AWM marks silent agents stale). Side effect only.
   const live = await agentLiveness(state.agentId);
   await traced;
