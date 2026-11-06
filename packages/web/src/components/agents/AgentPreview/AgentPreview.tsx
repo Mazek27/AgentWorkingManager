@@ -1,7 +1,6 @@
 import type { Question, ToolCall } from '@awm/shared';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { flowNodeName } from '@/components/agents/AgentFlowNode';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { STATE_UI } from '@/components/agents/AgentTreeCard';
 import { LiveDot } from '@/components/common/LiveDot';
@@ -10,7 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ToolCallCard } from '@/components/ui/ToolCallCard';
 import { agentRowStateTitle, sessionDuration } from '@/lib/agents/agents';
-import { agentsLabel, formatCost } from '@/lib/agents/agentTree';
+import { agentsLabel, flowNodeName, formatCost } from '@/lib/agents/agentTree';
 import { formatDuration } from '@/lib/format';
 import { projectTabHref } from '@/lib/nav/nav';
 import { cn } from '@/lib/utils';

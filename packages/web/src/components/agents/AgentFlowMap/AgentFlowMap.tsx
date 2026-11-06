@@ -1,24 +1,8 @@
 import { useQueries } from '@tanstack/react-query';
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  type UIEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { agentToolCallsQuery, useProjects } from '@/api/queries';
 import { showsActivityStrip } from '@/components/agents/AgentActivityStrip';
-import {
-  AgentFlowNode,
-  FLOW_NODE_HEIGHT,
-  flowNodeHeight,
-  flowNodePanelId,
-  flowNodeShowsPill,
-  ProjectFlowTile,
-} from '@/components/agents/AgentFlowNode';
 import {
   AgentFlowSignals,
   buildSignal,
@@ -27,46 +11,40 @@ import {
   useFlowSignals,
 } from '@/components/agents/AgentFlowSignals';
 import type { AgentRowData } from '@/components/agents/AgentRow';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { STATE_UI } from '@/components/agents/AgentTreeCard';
+import { Button } from '@/components/ui/Button';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
+import { agentPhase, showsWorkingPill } from '@/lib/agents/agentPhase';
 import {
   type AgentTreeNode,
+  agentsLabel,
   attentionChips,
   branchAttention,
   buildAgentTree,
+  flowNodeName,
   forestAttention,
+  formatCost,
   parseFolded,
   pruneAgentTree,
   serializeFolded,
   toggleFolded,
 } from '@/lib/agents/agentTree';
-import {
-  type FlowTreeNode,
-  flowNodeLayoutHeight,
-  flowTreeFromAgents,
-  inScrollWindow,
-  layoutFlow,
-  type MeasuredNode,
-  nextMeasuredNode,
-} from '@/lib/agents/flowLayout';
-import { cn } from '@/lib/utils';
+import type { FlowHit } from '@/lib/agents/flowCanvas';
+import { type FlowTreeNode, flowTreeFromAgents, layoutFlow } from '@/lib/agents/flowLayout';
 import { AgentFlowNodePreview } from './AgentFlowNodePreview';
-import { observeHeight } from './observeHeight';
+import type { FlowScene, FlowSceneNode } from './drawFlow';
+import { FlowCanvas } from './FlowCanvas';
 
 type RowAgent = AgentRowData['agent'];
 
-const NODE_WIDTH = 240;
+const NODE_WIDTH = 288;
+const NODE_HEIGHT = 112;
+const TILE_HEIGHT = 88;
+const COLUMN_GAP = 72;
+/** Room above each node for its tool bubbles. */
+const ROW_GAP = 56;
 const PROJECT_PREFIX = 'project:';
-/** The motion.css curve; positions and link shapes ease with it unless the user prefers reduced motion. */
-const MOVE =
-  'motion-safe:transition-[left,top] motion-safe:duration-[380ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]';
-const LINK = 'motion-safe:[transition:d_380ms_cubic-bezier(0.22,1,0.36,1)]';
-const FILL = { height: '100%' };
-/** Nodes are mounted only near the visible part of the frame: a board with every removed agent has thousands. */
-const WINDOW_STEP = 400;
-const WINDOW_OVERSCAN = 600;
-const FIRST_WINDOW_HEIGHT = 1000;
-const MAP_PAD = 16;
+const PANEL_ID = 'flow-node-panel';
 
 interface ProjectBranch {
   id: string;
@@ -78,13 +56,21 @@ function flatten(roots: readonly AgentTreeNode<RowAgent>[]): AgentTreeNode<RowAg
   return roots.flatMap((r) => [r, ...flatten(r.children)]);
 }
 
+/** What an agent's node says it is doing until it writes a description of its own: its current step or task. */
+function fallbackText(row: AgentRowData, now: number): string | null {
+  if (!row.task) return null;
+  return showsWorkingPill(row.agent, row.task, now) ? agentPhase(row.agent, row.task, now).label : row.task.title;
+}
+
 /**
- * The agent flow map (`/agents?view=tree`): one tile per project, its agents as a tree of nodes to the right
- * (columns by depth), joined by curves. Nodes and tiles fold (`?folded=a,b`, project tiles as `project:<id>`, replace
- * navigation, so a reload keeps the view); a folded node still shows the waiting / stale count of its branch.
+ * The agent flow map (`/agents?view=tree`) drawn on a canvas: one tile per project, its agents as a tree of nodes to
+ * the right (columns by depth), joined by curves. The map zooms and pans (`FlowCanvas`) with three levels of detail; a
+ * zoom never moves a node. Nodes and tiles fold (`?folded=a,b`, project tiles as `project:<id>`, replace navigation, so
+ * a reload keeps the view); a folded node still shows the waiting / stale count of its branch.
  *
- * One agent node at a time opens in place (`?open=<agentId>`, replace navigation; its button or Escape closes it): it
- * shows its preview, and the map measures the node and lays it out at that height, so the others move out of the way.
+ * A canvas holds no controls, so one agent at a time opens in a preview docked over the map (`?open=<agentId>`, replace
+ * navigation; its close button or Escape closes it), and a visually hidden list after the canvas gives keyboards and
+ * screen readers every agent, its state and its fold control. Focus in that list moves a ring on the canvas.
  */
 export function AgentFlowMap({
   rows,
@@ -106,6 +92,7 @@ export function AgentFlowMap({
   /** True once the open questions have loaded; until then a missing question is not "no question" for the changes. */
   questionsKnown?: boolean;
 }) {
+  const navigate = useNavigate();
   const [foldedParam, setFoldedParam] = useSearchParamState('folded', (raw) => serializeFolded(parseFolded(raw)), {
     default: '',
   });
@@ -115,68 +102,11 @@ export function AgentFlowMap({
   const onToggle = (id: string) => setFoldedParam(serializeFolded(toggleFolded(folded, id)));
 
   const [openParam, setOpen] = useSearchParamState('open', (raw) => raw ?? '', { default: '' });
-  const openId = openParam === '' ? null : openParam;
-  const [measured, setMeasured] = useState<MeasuredNode | null>(null);
-  const measureOpen = useCallback(
-    (el: HTMLElement | null) => {
-      if (el === null || openId === null) return;
-      return observeHeight(el, (height) => setMeasured((prev) => nextMeasuredNode(prev, openId, height)));
-    },
-    [openId],
-  );
-  const reducedMotion = useReducedMotion();
-  const frame = useRef<HTMLDivElement>(null);
-  // Scroll position in steps, so a scroll re-renders only when it crosses one; the height is that of the frame.
-  const [scrollTop, setScrollTop] = useState(0);
-  const [frameHeight, setFrameHeight] = useState(FIRST_WINDOW_HEIGHT);
-  const onScroll = (e: UIEvent<HTMLDivElement>) =>
-    setScrollTop(Math.floor(e.currentTarget.scrollTop / WINDOW_STEP) * WINDOW_STEP);
-  // A ref callback: the frame goes away while no project has a shown agent and comes back as a new element.
-  const attachFrame = useCallback((el: HTMLDivElement | null) => {
-    frame.current = el;
-    if (el === null) return;
-    const stop = observeHeight(el, setFrameHeight);
-    return () => {
-      stop();
-      frame.current = null;
-      setScrollTop(0);
-    };
-  }, []);
-  // Opening or closing a node re-centres its parents and moves the node itself (by up to hundreds of px for an
-  // orchestrator with many children): for a moment the frame keeps the node's control where it was on screen.
-  const anchor = useRef<{ id: string; offset: number; until: number } | null>(null);
-  const anchorY = useRef<{ id: string; y: number } | null>(null);
-  const toggleRef = useRef<((id: string, next: string) => void) | null>(null);
-  // The first view lands on the open node (`?open=`), else on the first project: a tile is centred on its branch, which
-  // can be far down.
-  const firstTileY = useRef<number | null>(null);
-  const landed = useRef(false);
-  useEffect(() => {
-    const el = frame.current;
-    if (landed.current || !el || firstTileY.current === null) return;
-    landed.current = true;
-    el.scrollTop = Math.max(0, firstTileY.current - MAP_PAD);
-  });
-  useEffect(() => {
-    const a = anchor.current;
-    const el = frame.current;
-    if (!a || !el || Date.now() > a.until || anchorY.current?.id !== a.id) return;
-    const top = Math.max(0, anchorY.current.y + MAP_PAD - a.offset);
-    if (Math.abs(top - el.scrollTop) < 1) return;
-    el.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
-  });
-  /** A closing or switching panel takes the focus inside it along: hand it to the control of the node instead. */
-  const focusControl = (id: string) =>
-    frame.current?.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(flowNodePanelId(id))}"]`)?.focus();
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    // React events bubble out of portals too: Escape in a dialog opened from the preview is that dialog's.
-    if (e.key !== 'Escape' || openId === null || !e.currentTarget.contains(e.target as Node)) return;
-    focusControl(openId);
-    if (toggleRef.current) toggleRef.current(openId, '');
-    else setOpen('');
-  };
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+
   // Every row, not the shown ones: a filter is not a change. `flashes` (fail / stale / unstale) are for the nodes.
-  // Failed calls come from the same queries as the activity strip (same keys, no extra fetch): only nodes that show it.
+  // Failed calls come from the same queries as the activity strip (same keys, no extra fetch).
   const parentIds = new Set(rows.map((r) => r.agent.parentAgentId));
   const hasFoldedChildren = (id: string) => folded.has(id) && parentIds.has(id);
   const tracedIds = rows
@@ -196,10 +126,7 @@ export function AgentFlowMap({
     callsOf,
     lifeMs: (c) => (c.path.length + 1) * SIGNAL_HOP_MS + SIGNAL_RING_MS,
   });
-
-  const spawning = new Set(playing.filter((c) => c.kind === 'spawn').map((c) => c.agentId));
   const failing = new Set(flashes.filter((c) => c.kind === 'fail').map((c) => c.agentId));
-  const staleLinkTo = new Set(rows.filter((r) => r.state === 'stale').map((r) => r.agent.id));
 
   const rowById = new Map(rows.map((r) => [r.agent.id, r]));
   const rowOf = (id: string) => rowById.get(id)!;
@@ -228,172 +155,187 @@ export function AgentFlowMap({
     id: `${PROJECT_PREFIX}${b.id}`,
     children: flowTreeFromAgents(b.roots),
   }));
+  const layout = layoutFlow(forest, {
+    folded,
+    nodeWidth: NODE_WIDTH,
+    columnGap: COLUMN_GAP,
+    rowGap: ROW_GAP,
+    heightOf: (id) => (id.startsWith(PROJECT_PREFIX) ? TILE_HEIGHT : NODE_HEIGHT),
+    defaultHeight: NODE_HEIGHT,
+  });
+  const visibleIds = new Set(layout.nodes.filter((n) => n.visible).map((n) => n.id));
   const traceOn = (projectId: string) => {
     const project = projects.find((p) => p.id === projectId);
     // An unlisted project: nothing says the trace is off, so no hint to turn it on.
     return project === undefined || project.toolTrace === true;
   };
-  // A node's chip row (live count, finished, waiting / stale) wraps, so its height follows the chips it shows.
-  const heights = new Map<string, number>();
-  for (const b of branches) {
-    const live = b.roots.reduce((sum, r) => sum + r.rollup.live, 0);
-    heights.set(
-      `${PROJECT_PREFIX}${b.id}`,
-      flowNodeHeight((live > 0 ? 1 : 0) + attentionChips(forestAttention(b.roots, stateOf)).length),
-    );
-    for (const n of flatten(b.roots)) {
-      const chips = n.children.length > 0 ? attentionChips(branchAttention(n, stateOf)).length : 0;
-      const strip = showsActivityStrip(traced.has(b.id), n.agent, n.children.length > 0 && folded.has(n.agent.id));
-      heights.set(
-        n.agent.id,
-        flowNodeHeight(chips + (n.finished > 0 ? 1 : 0), strip, flowNodeShowsPill(rowOf(n.agent.id), now)),
-      );
-    }
-  }
-  const layout = layoutFlow(forest, {
-    folded,
-    nodeWidth: NODE_WIDTH,
-    heightOf: (id) => flowNodeLayoutHeight(id, heights.get(id) ?? FLOW_NODE_HEIGHT, openId, measured),
-    defaultHeight: FLOW_NODE_HEIGHT,
-  });
 
-  const yOf = (id: string) => layout.nodes.find((n) => n.id === id)?.y;
-  const openY = openId === null ? undefined : yOf(openId);
-  firstTileY.current = openY ?? yOf(`${PROJECT_PREFIX}${branches[0]!.id}`) ?? null;
-  const anchorId = anchor.current?.id;
-  anchorY.current = anchorId === undefined ? null : { id: anchorId, y: yOf(anchorId) ?? 0 };
-  /** Open (or close, `next` = '') `id`, keeping its control where it is on screen. */
-  const toggleOpen = (id: string, next: string) => {
-    const y = yOf(id);
-    const el = frame.current;
-    if (y !== undefined && el) anchor.current = { id, offset: y + MAP_PAD - el.scrollTop, until: Date.now() + 900 };
-    setOpen(next);
+  const place = (id: string) => {
+    const at = layout.byId.get(id)!;
+    return { x: at.x, y: at.y, width: at.width, height: at.height, parentId: at.parentId };
   };
-  toggleRef.current = toggleOpen;
-
-  const content = new Map<string, ReactNode>();
+  const nodes: FlowSceneNode[] = [];
+  const nodeById = new Map<string, AgentTreeNode<RowAgent>>();
   for (const b of branches) {
     const pid = `${PROJECT_PREFIX}${b.id}`;
-    content.set(
-      pid,
-      <ProjectFlowTile
-        project={{ id: b.id, name: b.name }}
-        agents={b.roots.reduce((s, r) => s + r.rollup.agents, 0)}
-        costUsd={b.roots.reduce((s, r) => s + r.rollup.costUsd, 0)}
-        live={b.roots.reduce((s, r) => s + r.rollup.live, 0)}
-        attention={forestAttention(b.roots, stateOf)}
-        folded={folded.has(pid)}
-        onToggle={() => onToggle(pid)}
-        style={FILL}
-      />,
-    );
+    const live = b.roots.reduce((s, r) => s + r.rollup.live, 0);
+    if (visibleIds.has(pid)) {
+      nodes.push({
+        id: pid,
+        kind: 'project',
+        ...place(pid),
+        name: b.name,
+        text: `${agentsLabel(b.roots.reduce((s, r) => s + r.rollup.agents, 0))} · ${formatCost(b.roots.reduce((s, r) => s + r.rollup.costUsd, 0))}`,
+        liveLabel: live > 0 ? `${live} live` : undefined,
+        chips: attentionChips(forestAttention(b.roots, stateOf)),
+        foldable: true,
+        folded: folded.has(pid),
+        foldedCount: b.roots.length,
+        dimmed: false,
+        failing: false,
+      });
+    }
     for (const n of flatten(b.roots)) {
+      nodeById.set(n.agent.id, n);
+      if (!visibleIds.has(n.agent.id)) continue;
+      const row = rowOf(n.agent.id);
       const hasChildren = n.children.length > 0;
-      const isOpen = n.agent.id === openId;
-      const isFolded = hasChildren && folded.has(n.agent.id);
-      // The layout sets the height of the positioned box around this; the open node keeps its natural height here, so
-      // what is measured is its content and never the height the layout gave it. Same tree open or closed: the button
-      // inside must not remount, it holds the focus.
-      content.set(
-        n.agent.id,
-        <div ref={isOpen ? measureOpen : undefined} style={isOpen ? undefined : FILL}>
-          <AgentFlowNode
-            row={rowOf(n.agent.id)}
-            ownCostUsd={n.ownCostUsd}
-            rollup={hasChildren ? n.rollup : undefined}
-            finished={n.finished}
-            attention={hasChildren ? branchAttention(n, stateOf) : undefined}
-            now={now}
-            folded={isFolded}
-            toolTrace={traced.has(b.id)}
-            onToggle={hasChildren ? () => onToggle(n.agent.id) : undefined}
-            open={isOpen}
-            onOpenChange={(next) => toggleOpen(n.agent.id, next ? n.agent.id : '')}
-            preview={
-              isOpen ? (
-                <AgentFlowNodePreview
-                  node={n}
-                  row={rowOf(n.agent.id)}
-                  now={now}
-                  traceOn={traceOn(n.agent.projectId)}
-                  stateOf={stateOf}
-                  onOpenChild={
-                    // A folded branch has no child nodes to open.
-                    isFolded
-                      ? undefined
-                      : (id) => {
-                          focusControl(id);
-                          toggleOpen(id, id);
-                        }
-                  }
-                />
-              ) : undefined
-            }
-            style={FILL}
-          />
-        </div>,
-      );
+      nodes.push({
+        id: n.agent.id,
+        kind: 'agent',
+        ...place(n.agent.id),
+        name: flowNodeName(n.agent.name, n.agent.parentAgentId !== null),
+        state: row.state,
+        stateLabel: STATE_UI[row.state].label,
+        role: n.agent.role,
+        cost: formatCost(n.ownCostUsd),
+        text: fallbackText(row, now),
+        textIsFallback: true,
+        chips: hasChildren ? attentionChips(branchAttention(n, stateOf)) : [],
+        foldable: hasChildren,
+        folded: hasChildren && folded.has(n.agent.id),
+        foldedCount: hasChildren ? n.rollup.agents - 1 : undefined,
+        dimmed: row.state === 'stale' || n.agent.removedAt !== null,
+        failing: failing.has(n.agent.id),
+      });
     }
   }
+  const scene: FlowScene = {
+    nodes,
+    links: layout.links.map((l) => ({
+      id: l.id,
+      parentId: l.parentId,
+      childId: l.childId,
+      dashed: rowById.get(l.childId)?.state === 'stale',
+    })),
+  };
+
+  // Only an agent on the map opens: not an unknown id, a project tile or a node hidden in a folded branch.
+  const openId = openParam !== '' && nodes.some((n) => n.id === openParam && n.kind === 'agent') ? openParam : null;
+  const openNode = openId === null ? undefined : nodeById.get(openId);
+
+  /** A closing panel takes the focus inside it along: hand it to the agent's control in the list. */
+  const focusControl = (id: string) =>
+    list.current?.querySelector<HTMLElement>(`[data-open-control="${CSS.escape(id)}"]`)?.focus();
+
+  const close = (id: string) => {
+    focusControl(id);
+    setOpen('');
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // React events bubble out of portals too: Escape in a dialog opened from the preview is that dialog's.
+    if (e.key !== 'Escape' || openId === null || !e.currentTarget.contains(e.target as Node)) return;
+    close(openId);
+  };
+  const onHit = (hit: FlowHit) => {
+    if (hit.kind === 'fold') onToggle(hit.id);
+    else if (hit.kind === 'agent') setOpen(hit.id === openId ? '' : hit.id);
+    else navigate(`/projects/${hit.id.slice(PROJECT_PREFIX.length)}`);
+  };
 
   const signals = playing.flatMap((c) => buildSignal(c, layout) ?? []);
-  const w = layout.width + 32;
-  const h = layout.height + 32;
   return (
     <div
-      ref={attachFrame}
       role="region"
       aria-label="Agent flow map"
       onKeyDown={onKeyDown}
-      onScroll={onScroll}
-      className="max-h-[70vh] min-w-0 overflow-auto rounded border border-line"
+      className="relative h-[70vh] min-h-[480px] min-w-0 overflow-hidden rounded-board border border-line bg-col-bg"
     >
-      <div className="relative" style={{ width: w, height: h }}>
-        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-line" width={w} height={h}>
-          <g transform="translate(16 16)">
-            {layout.links.map((l) => (
-              <path
-                key={l.id}
-                d={l.path}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.5}
-                strokeDasharray={staleLinkTo.has(l.childId) ? '5 4' : undefined}
-                className={LINK}
+      <FlowCanvas
+        scene={scene}
+        openId={openId}
+        focusId={focusId}
+        onHit={onHit}
+        overlay={<AgentFlowSignals signals={signals} />}
+      />
+
+      <ul ref={list} aria-label="Agents on the map" className="sr-only">
+        {nodes.map((n) => (
+          <li key={n.id} data-node={n.kind} data-state={n.state} data-stale={n.state === 'stale' ? 'true' : undefined}>
+            {n.kind === 'project' ? (
+              <Link
+                to={`/projects/${n.id.slice(PROJECT_PREFIX.length)}`}
+                onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
+                onBlur={() => setFocusId(null)}
+              >
+                {n.name}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                data-open-control={n.id}
+                aria-label={`Preview ${n.name}`}
+                aria-expanded={n.id === openId}
+                aria-controls={PANEL_ID}
+                onClick={() => setOpen(n.id === openId ? '' : n.id)}
+                onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
+                onBlur={() => setFocusId(null)}
+              >
+                {n.name}
+              </button>
+            )}{' '}
+            {n.stateLabel} {n.role} {n.text} {n.liveLabel} {n.chips.map((c) => c.label).join(', ')}
+            {n.foldable && (
+              <button
+                type="button"
+                aria-label={`${n.folded ? 'Expand' : 'Fold'} the branch of ${n.name}`}
+                aria-expanded={!n.folded}
+                onClick={() => onToggle(n.id)}
+                onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
+                onBlur={() => setFocusId(null)}
               />
-            ))}
-          </g>
-        </svg>
-        <AgentFlowSignals signals={signals} />
-        {layout.nodes
-          .filter(
-            (n) =>
-              n.visible &&
-              (n.id === openId ||
-                inScrollWindow(n, {
-                  top: scrollTop - MAP_PAD - WINDOW_OVERSCAN,
-                  bottom: scrollTop + frameHeight + WINDOW_STEP + WINDOW_OVERSCAN,
-                })),
-          )
-          .map((n) => (
-            <div
-              key={n.id}
-              data-stale={staleLinkTo.has(n.id) ? 'true' : undefined}
-              // On top of the nodes still moving out of its way.
-              className={cn(
-                'absolute motion-safe:transition-opacity',
-                MOVE,
-                n.id === openId && 'z-10',
-                staleLinkTo.has(n.id) && 'opacity-[0.72]',
-                spawning.has(n.id) && 'awm-node-in',
-                failing.has(n.id) && 'awm-node-fail',
-              )}
-              style={{ left: n.x + 16, top: n.y + 16, width: n.width, height: n.height }}
-            >
-              {content.get(n.id)}
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <aside
+        id={PANEL_ID}
+        aria-label="Agent preview"
+        hidden={openNode === undefined}
+        className="absolute bottom-16 right-3 top-3 z-10 w-[380px] max-w-[calc(100%-24px)] overflow-auto rounded-board border border-line bg-surface"
+      >
+        {openNode && openId && (
+          <>
+            <div className="flex justify-end px-1 pt-1">
+              <Button variant="icon" aria-label="Close the preview" onClick={() => close(openId)}>
+                ×
+              </Button>
             </div>
-          ))}
-      </div>
+            <AgentFlowNodePreview
+              node={openNode}
+              row={rowOf(openId)}
+              now={now}
+              traceOn={traceOn(openNode.agent.projectId)}
+              stateOf={stateOf}
+              onOpenChild={
+                // A folded branch has no child nodes to open.
+                folded.has(openId) ? undefined : (id) => setOpen(id)
+              }
+            />
+          </>
+        )}
+      </aside>
     </div>
   );
 }

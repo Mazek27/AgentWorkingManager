@@ -223,3 +223,10 @@ export function foldableIds<A extends TreeAgent>(roots: readonly AgentTreeNode<A
   roots.forEach(walk);
   return out;
 }
+
+/** A subagent shows only its sub id: `parent/sub-a1b2c3d4` becomes `sub-a1b2c3d4`. */
+export function flowNodeName(name: string, isSub: boolean): string {
+  if (!isSub) return name;
+  const i = name.lastIndexOf('/');
+  return i >= 0 ? name.slice(i + 1) : name;
+}
