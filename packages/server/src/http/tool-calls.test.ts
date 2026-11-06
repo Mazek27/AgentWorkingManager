@@ -53,6 +53,53 @@ const setup = (toolTrace = true) => {
 };
 
 describe('tool-call trace', () => {
+  describe('running calls', () => {
+    const AT = new Date(Date.now() - 5000).toISOString();
+    const started = (id: string) => ({ toolUseId: id, tool: 'Bash', summary: 'pnpm test', at: AT, secret: 'dropped' });
+    const list = async (id: string) =>
+      (await (await req(`/api/agents/${id}/tool-calls`, 'GET')).json()) as ToolCallsResult;
+
+    it('lists a started call, ends it by toolUseId and takes its duration from the two times', async () => {
+      const agent = setup();
+      expect((await req(`/api/agents/${agent.id}/tool-calls/start`, 'POST', started('u1'))).status).toBe(200);
+      let got = await list(agent.id);
+      expect(got.running).toEqual([{ toolUseId: 'u1', tool: 'Bash', summary: 'pnpm test', at: AT }]);
+      await req(`/api/agents/${agent.id}/tool-calls`, 'POST', {
+        calls: [
+          call(1, { tool: 'Bash', ms: null, at: new Date(Date.parse(AT) + 2500).toISOString(), toolUseId: 'u1' }),
+        ],
+      });
+      got = await list(agent.id);
+      expect(got.running).toEqual([]);
+      expect(got.calls[0]).toMatchObject({ toolUseId: 'u1', ms: 2500 });
+    });
+
+    it('ignores a start that arrives after its end', async () => {
+      const agent = setup();
+      await req(`/api/agents/${agent.id}/tool-calls`, 'POST', { calls: [call(1, { toolUseId: 'u1' })] });
+      await req(`/api/agents/${agent.id}/tool-calls/start`, 'POST', started('u1'));
+      expect((await list(agent.id)).running).toEqual([]);
+    });
+
+    it('clears them on the Stop hook, and keeps nothing with the trace off', async () => {
+      const agent = setup();
+      await req(`/api/agents/${agent.id}/tool-calls/start`, 'POST', started('u1'));
+      expect((await req(`/api/agents/${agent.id}/tool-calls/running`, 'DELETE')).status).toBe(204);
+      expect((await list(agent.id)).running).toEqual([]);
+
+      services.projects.update(agent.projectId, { toolTrace: false });
+      const off = await req(`/api/agents/${agent.id}/tool-calls/start`, 'POST', started('u2'));
+      expect(await off.json()).toEqual({ agentId: agent.id, enabled: false });
+      expect((await list(agent.id)).running).toEqual([]);
+    });
+
+    it('rejects a start without a call id', async () => {
+      const agent = setup();
+      const res = await req(`/api/agents/${agent.id}/tool-calls/start`, 'POST', { tool: 'Bash', at: AT });
+      expect(res.status).toBe(400);
+    });
+  });
+
   it('is off by default: the project, the register result and batches', async () => {
     const agent = setup(false);
     expect(services.projects.mustGet(agent.projectId).toolTrace).toBe(false);
@@ -89,7 +136,8 @@ describe('tool-call trace', () => {
     expect(got.calls).toHaveLength(50);
     expect(got.calls[0]?.summary).toHaveLength(120);
     expect(got.calls[49]?.summary).toBe('Read file10.ts');
-    for (const c of got.calls) expect(Object.keys(c).sort()).toEqual(['at', 'id', 'ms', 'status', 'summary', 'tool']);
+    for (const c of got.calls)
+      expect(Object.keys(c).sort()).toEqual(['at', 'id', 'ms', 'status', 'summary', 'tool', 'toolUseId']);
     expect(JSON.stringify(got)).not.toContain('secret');
     expect(events.filter((e) => e.type === 'agent.tool_calls')).toEqual([
       { type: 'agent.tool_calls', projectId: agent.projectId, agentId: agent.id },
@@ -113,7 +161,7 @@ describe('tool-call trace', () => {
     expect(services.toolCalls.size).toBe(1);
     services.projects.update(agent.projectId, { toolTrace: false });
     const got = services.toolCalls.list(agent.id);
-    expect(got).toEqual({ agentId: agent.id, enabled: false, calls: [] });
+    expect(got).toEqual({ agentId: agent.id, enabled: false, calls: [], running: [] });
     expect(services.toolCalls.size).toBe(0);
   });
 });
