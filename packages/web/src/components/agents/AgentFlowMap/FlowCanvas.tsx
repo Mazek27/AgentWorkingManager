@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { flowBubbleGone } from '@/lib/agents/flowBubbles';
 import {
   FLOW_BUBBLE_LANE,
   FLOW_ZOOM_STEP,
@@ -67,6 +68,7 @@ export function FlowCanvas({ scene, openId, focusId, onHit, overlay }: FlowCanva
   const hover = useRef<string | null>(null);
   const drag = useRef<{ x: number; y: number; viewX: number; viewY: number; moved: boolean } | null>(null);
   const dirty = useRef(true);
+  const bubblingBefore = useRef(false);
   const live = useRef({ openId, focusId, reduced });
   live.current = { openId, focusId, reduced };
 
@@ -227,7 +229,12 @@ export function FlowCanvas({ scene, openId, focusId, onHit, overlay }: FlowCanva
         moving = true;
       }
       const waiting = !still && current.nodes.some((n) => n.state === 'waiting');
-      if (!moving && !waiting && !dirty.current) return;
+      // Dots cycle and bubbles fade by the clock alone, with no new data. Reduced motion still ends them on time.
+      const wallNow = Date.now();
+      const bubbling = [...current.bubbles.values()].some((list) => list.some((b) => !flowBubbleGone(b, wallNow)));
+      const justEnded = bubblingBefore.current && !bubbling;
+      bubblingBefore.current = bubbling;
+      if (!moving && !waiting && !bubbling && !justEnded && !dirty.current) return;
       dirty.current = false;
 
       const dpr = window.devicePixelRatio || 1;
@@ -246,6 +253,7 @@ export function FlowCanvas({ scene, openId, focusId, onHit, overlay }: FlowCanva
         height: box.height,
         dpr,
         now: time,
+        wallNow,
         reduced: still,
         hoverId: hover.current,
         openId: open,

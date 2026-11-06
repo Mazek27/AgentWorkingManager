@@ -111,6 +111,28 @@ test.describe('agent flow map', () => {
     await expect(map.getByRole('button', { name: 'Preview sub-only' })).toHaveCount(1);
   });
 
+  test('shows a running tool call from its start until its end arrives', async ({ page, server }) => {
+    const project = await createProject(server, 'Bubble Project');
+    await server.api(`/api/projects/${project.id}`, { method: 'PATCH', body: { toolTrace: true } });
+    const { agentId } = await register(server, project.name, 'bubble-agent');
+    await login(page, server, '/agents?view=tree');
+    const map = frame(page);
+    await expect(map.locator('canvas')).toBeVisible();
+
+    const at = new Date().toISOString();
+    await server.api(`/api/agents/${agentId}/tool-calls/start`, {
+      body: { toolUseId: 'u1', tool: 'Bash', summary: 'pnpm test', at },
+    });
+    const running = map.locator('[data-running-tool="Bash"]');
+    await expect(running).toHaveCount(1);
+    await expect(running).toContainText('pnpm test');
+
+    await server.api(`/api/agents/${agentId}/tool-calls`, {
+      body: { calls: [{ tool: 'Bash', summary: 'pnpm test', ms: null, status: 'ok', at, toolUseId: 'u1' }] },
+    });
+    await expect(running).toHaveCount(0);
+  });
+
   // After the tests above: this server already has its big project, so this one sits further down the map.
   test('shows only projects with an agent, and comes back after a filter that empties the map', async ({
     page,

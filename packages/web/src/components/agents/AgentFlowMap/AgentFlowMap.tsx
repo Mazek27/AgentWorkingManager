@@ -2,7 +2,6 @@ import { useQueries } from '@tanstack/react-query';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { agentToolCallsQuery, useProjects } from '@/api/queries';
-import { showsActivityStrip } from '@/components/agents/AgentActivityStrip';
 import {
   AgentFlowSignals,
   buildSignal,
@@ -29,6 +28,7 @@ import {
   serializeFolded,
   toggleFolded,
 } from '@/lib/agents/agentTree';
+import { type FlowBubbleSource, newBubbleTracker, stepBubbles } from '@/lib/agents/flowBubbles';
 import type { FlowHit } from '@/lib/agents/flowCanvas';
 import { type FlowTreeNode, flowTreeFromAgents, layoutFlow } from '@/lib/agents/flowLayout';
 import { AgentFlowNodePreview } from './AgentFlowNodePreview';
@@ -106,11 +106,9 @@ export function AgentFlowMap({
   const list = useRef<HTMLUListElement>(null);
 
   // Every row, not the shown ones: a filter is not a change. `flashes` (fail / stale / unstale) are for the nodes.
-  // Failed calls come from the same queries as the activity strip (same keys, no extra fetch).
-  const parentIds = new Set(rows.map((r) => r.agent.parentAgentId));
-  const hasFoldedChildren = (id: string) => folded.has(id) && parentIds.has(id);
+  // Failed calls and the bubbles come from one query per traced agent.
   const tracedIds = rows
-    .filter((r) => showsActivityStrip(traced.has(r.agent.projectId), r.agent, hasFoldedChildren(r.agent.id)))
+    .filter((r) => traced.has(r.agent.projectId) && r.agent.removedAt === null)
     .map((r) => r.agent.id);
   const callResults = useQueries({
     queries: tracedIds.map((id) => agentToolCallsQuery(id, true)),
@@ -127,6 +125,12 @@ export function AgentFlowMap({
     lifeMs: (c) => (c.path.length + 1) * SIGNAL_HOP_MS + SIGNAL_RING_MS,
   });
   const failing = new Set(flashes.filter((c) => c.kind === 'fail').map((c) => c.agentId));
+
+  const bubbleSources = new Map<string, FlowBubbleSource>();
+  for (const [id, r] of callResults) if (r?.enabled) bubbleSources.set(id, r);
+  // Same input, same result: repeating this in a second render pass changes nothing.
+  const bubbleTracker = useRef(newBubbleTracker());
+  bubbleTracker.current = stepBubbles(bubbleTracker.current, bubbleSources, Date.now());
 
   const rowById = new Map(rows.map((r) => [r.agent.id, r]));
   const rowOf = (id: string) => rowById.get(id)!;
@@ -228,6 +232,7 @@ export function AgentFlowMap({
       childId: l.childId,
       dashed: rowById.get(l.childId)?.state === 'stale',
     })),
+    bubbles: bubbleTracker.current.byAgent,
   };
 
   // Only an agent on the map opens: not an unknown id, a project tile or a node hidden in a folded branch.
@@ -295,6 +300,12 @@ export function AgentFlowMap({
               </button>
             )}{' '}
             {n.stateLabel} {n.role} {n.text} {n.liveLabel} {n.chips.map((c) => c.label).join(', ')}
+            {bubbleSources.get(n.id)?.running.map((r) => (
+              <span key={r.toolUseId} data-running-tool={r.tool}>
+                {' '}
+                Running: {r.tool} {r.summary}
+              </span>
+            ))}
             {n.foldable && (
               <button
                 type="button"
