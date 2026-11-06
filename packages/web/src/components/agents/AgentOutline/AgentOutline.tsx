@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { AgentFlowNodePreview } from '@/components/agents/AgentFlowMap/AgentFlowNodePreview';
-import { flowNodeName } from '@/components/agents/AgentFlowNode';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { Cost, STATE_UI } from '@/components/agents/AgentTreeCard';
 import { LiveDot } from '@/components/common/LiveDot';
@@ -18,6 +17,7 @@ import {
   branchAttention,
   branchSummary,
   buildAgentTree,
+  flowNodeName,
   forestAttention,
   parseFolded,
   pruneAgentTree,

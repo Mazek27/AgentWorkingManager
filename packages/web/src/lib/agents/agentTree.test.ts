@@ -6,6 +6,7 @@ import {
   branchAttention,
   branchSummary,
   buildAgentTree,
+  flowNodeName,
   foldableIds,
   forestAttention,
   formatCost,
@@ -199,5 +200,13 @@ describe('attention roll-up', () => {
     ]);
     expect(attentionChips({ waiting: 0, stale: 2 }).map((c) => c.label)).toEqual(['2 stale']);
     expect(attentionChips({ waiting: 0, stale: 0 })).toEqual([]);
+  });
+});
+
+describe('flowNodeName', () => {
+  it('shows only the sub id of a subagent', () => {
+    expect(flowNodeName('parent/sub-a1b2c3d4', true)).toBe('sub-a1b2c3d4');
+    expect(flowNodeName('claude-code-1', false)).toBe('claude-code-1');
+    expect(flowNodeName('no-slash', true)).toBe('no-slash');
   });
 });
