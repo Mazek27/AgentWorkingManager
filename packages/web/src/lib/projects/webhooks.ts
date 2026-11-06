@@ -337,6 +337,7 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'agent.removed': 'removed agents',
   'agent.restored': 'restored agents',
   'agent.role_changed': 'agent roles',
+  'agent.description_changed': 'agent descriptions',
   'agent.paused': 'paused agents',
   'agent.unpaused': 'resumed (unpaused) agents',
   'agent.stop_requested': 'stop requests',

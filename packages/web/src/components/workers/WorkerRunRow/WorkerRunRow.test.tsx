@@ -12,6 +12,7 @@ const agent: Agent = {
   projectId: 'p1',
   sessionLabel: null,
   role: 'implementer',
+  description: null,
   registeredAt: iso(3_600_000),
   lastSeenAt: iso(5_000),
   staleAt: null,

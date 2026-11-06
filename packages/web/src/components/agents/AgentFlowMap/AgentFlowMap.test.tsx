@@ -60,6 +60,15 @@ describe('AgentFlowMap', () => {
     expect(count(html, /data-node="project"/g)).toBe(1);
   });
 
+  it('lists what an agent says it is doing, and its task title until it says so', () => {
+    const task = { id: 't', key: 'AWM-1', title: 'The task title', projectId: 'p1', status: 'todo' };
+    const withText = rowOf(agent('m', 'lead', null, 3_600_000, { description: 'Moves the map to a canvas.' }));
+    const without = { ...rowOf(agent('w', 'other', null, 3_600_000)), task } as unknown as AgentRowData;
+    const out = renderStatic(<AgentFlowMap rows={[withText, without]} {...props} />);
+    expect(out).toContain('Moves the map to a canvas.');
+    expect(out).toContain('The task title');
+  });
+
   it('has zoom controls', () => {
     for (const label of ['Zoom in', 'Zoom out']) expect(html).toContain(`aria-label="${label}"`);
     expect(html).toContain('>Fit<');

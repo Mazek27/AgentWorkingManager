@@ -9,7 +9,7 @@
       "name": "awm",
       "source": "./plugin",
       "description": "AWM task board integration: MCP server config, task-tracking and inbox hooks (subagent subtasks and agents, push / PR gate, PR links, subtask effort, test evidence, offline outbox) and the awm-start / awm-plan / awm-update / awm-handoff / awm-review / awm-resume / awm-ask / awm-delegate / awm-orchestrate skills, a Notification toast hook, a statusline segment and per-repo .claude/awm.json settings (plugin and server version check)",
-      "version": "0.99.0"
+      "version": "0.100.0"
     }
   ]
 }

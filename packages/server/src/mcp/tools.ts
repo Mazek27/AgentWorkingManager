@@ -6,6 +6,7 @@ import {
   AddNoteInput,
   AddSubtasksInput,
   type Agent,
+  AgentDescriptionSchema,
   AskHumanInput,
   AttachDocumentMcpInput,
   ClaimTaskInput,
@@ -2474,6 +2475,15 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     (args) => run(() => ({ ...messages.read(ReadMessagesInput.parse(args)) })),
   );
 
+  register(
+    'set_agent_description',
+    {
+      title: 'Describe what you do',
+      description: 'What you are doing, shown on the agents map; null clears.',
+      inputSchema: { agentId: z.string(), description: AgentDescriptionSchema.nullable() },
+    },
+    ({ agentId, description }) => run(() => agents.updateDescription(agentId, description, agentId)),
+  );
   register(
     'mark_messages_read',
     {
