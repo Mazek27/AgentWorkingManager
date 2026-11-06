@@ -1,5 +1,6 @@
 import type { Agent } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
+import { keys } from '@/api/keys';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { agentRowState } from '@/lib/agents/agents';
 import { renderStatic } from '@/test/renderStatic';
@@ -175,6 +176,25 @@ describe('AgentFlowMap', () => {
       // Not listed (yet): no hint to turn on something that may be on.
       expect(count(renderStatic(<AgentFlowMap rows={rows} {...props} projects={[]} />, route), HINT)).toBe(0);
     });
+  });
+
+  it('names the running tool calls of a traced project in the agent list', () => {
+    const data = [
+      [keys.projects(), [{ id: 'p1', name: 'AWM', toolTrace: true }]],
+      [
+        keys.agentToolCalls('m'),
+        {
+          agentId: 'm',
+          enabled: true,
+          calls: [],
+          running: [{ toolUseId: 'u1', tool: 'Bash', summary: 'pnpm test', at: at(1000) }],
+        },
+      ],
+    ] as const;
+    const out = renderStatic(<AgentFlowMap rows={rows} {...props} />, { data: [...data] });
+    expect(out).toContain('data-running-tool="Bash"');
+    expect(out).toContain('pnpm test');
+    expect(html).not.toContain('data-running-tool');
   });
 
   it('says so with no agents, whatever projects exist', () => {

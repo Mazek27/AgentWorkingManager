@@ -1,3 +1,10 @@
+import {
+  type FlowBubble,
+  flowBubbleGone,
+  flowBubbleLook,
+  layoutBubbles,
+  runningBubbles,
+} from '@/lib/agents/flowBubbles';
 import { ellipsize, FLOW_ZOOM_DETAIL, type FlowLevel, flowLevel, knobRadius, wrapLines } from '@/lib/agents/flowCanvas';
 
 export type FlowNodeState = 'live' | 'waiting' | 'idle' | 'stale';
@@ -44,6 +51,8 @@ export interface FlowSceneLink {
 export interface FlowScene {
   nodes: readonly FlowSceneNode[];
   links: readonly FlowSceneLink[];
+  /** Tool-call bubbles per agent. */
+  bubbles: ReadonlyMap<string, readonly FlowBubble[]>;
 }
 
 /** Colours and fonts from the theme's custom properties; read again when the theme changes. */
@@ -57,6 +66,7 @@ export interface FlowPalette {
   body: string;
   muted: string;
   accent: string;
+  accentBg: string;
   purple: string;
   purpleText: string;
   purpleChip: string;
@@ -67,6 +77,7 @@ export interface FlowPalette {
   red: string;
   redText: string;
   redBg: string;
+  redBorder: string;
   sans: string;
   mono: string;
 }
@@ -84,6 +95,7 @@ export function readFlowPalette(el: Element): FlowPalette {
     body: v('fg-body'),
     muted: v('fg-muted'),
     accent: v('accent'),
+    accentBg: v('accent-bg'),
     purple: v('purple'),
     purpleText: v('purple-text'),
     purpleChip: v('purple-chip'),
@@ -94,6 +106,7 @@ export function readFlowPalette(el: Element): FlowPalette {
     red: v('red'),
     redText: v('red-text'),
     redBg: v('red-bg'),
+    redBorder: v('red-border'),
     sans: css.getPropertyValue('--font-sans').trim() || 'system-ui, sans-serif',
     mono: css.getPropertyValue('--font-mono').trim() || 'monospace',
   };
@@ -122,6 +135,8 @@ export interface DrawInput {
   height: number;
   dpr: number;
   now: number;
+  /** Epoch ms, for the bubbles: `now` is the animation clock. */
+  wallNow: number;
   reduced: boolean;
   hoverId: string | null;
   openId: string | null;
@@ -401,6 +416,167 @@ function drawNode(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNod
   }
 }
 
+/** Longest summary on a bubble, in characters. */
+const BUBBLE_SUMMARY_MAX = 18;
+/** Width of the dots slot in characters, with its space: the bubble keeps its width while they cycle. */
+const DOTS_SLOT = ' ...';
+
+function bubbleSummary(b: FlowBubble): string {
+  return b.summary.length > BUBBLE_SUMMARY_MAX ? `${b.summary.slice(0, BUBBLE_SUMMARY_MAX - 1)}…` : b.summary;
+}
+
+function drawResultMark(
+  c: CanvasRenderingContext2D,
+  phase: 'ok' | 'error',
+  x: number,
+  y: number,
+  unit: number,
+  p: FlowPalette,
+) {
+  c.save();
+  c.strokeStyle = phase === 'ok' ? p.green : p.red;
+  c.lineWidth = 1.6 * unit;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.beginPath();
+  if (phase === 'ok') {
+    c.moveTo(x - 4 * unit, y);
+    c.lineTo(x - unit, y + 3 * unit);
+    c.lineTo(x + 4 * unit, y - 3 * unit);
+  } else {
+    c.moveTo(x - 3 * unit, y - 3 * unit);
+    c.lineTo(x + 3 * unit, y + 3 * unit);
+    c.moveTo(x + 3 * unit, y - 3 * unit);
+    c.lineTo(x - 3 * unit, y + 3 * unit);
+  }
+  c.stroke();
+  c.restore();
+}
+
+/** The bubbles above one node. Detail: tool and summary. Compact: the tool only, at a constant size on screen. */
+function drawBubbles(
+  c: CanvasRenderingContext2D,
+  input: DrawInput,
+  n: FlowSceneNode,
+  bubbles: readonly FlowBubble[],
+  level: FlowLevel,
+) {
+  const { palette: p, view, wallNow, reduced } = input;
+  const pos = input.positions.get(n.id);
+  if (!pos) return;
+  const live = bubbles.filter((b) => !flowBubbleGone(b, wallNow));
+  if (live.length === 0) return;
+  const unit = level === 'detail' ? 1 : 1 / view.k;
+  const size = 11 * unit;
+  const pad = 8 * unit;
+  const h = 24 * unit;
+  const gap = 6 * unit;
+  const y = pos.y - h - 8 * unit;
+  const regular = `400 ${size}px ${p.mono}`;
+  const bold = `600 ${size}px ${p.mono}`;
+  const summaryOf = (b: FlowBubble) => (level === 'detail' ? bubbleSummary(b) : '');
+  const parts = (b: FlowBubble) => {
+    c.font = bold;
+    const tool = c.measureText(b.tool).width;
+    c.font = regular;
+    const summary = summaryOf(b) ? c.measureText(` ${summaryOf(b)}`).width : 0;
+    const slot = c.measureText(DOTS_SLOT).width;
+    const elapsed = flowBubbleLook(b, wallNow, reduced).elapsed;
+    const time = elapsed ? c.measureText(` ${elapsed}`).width : 0;
+    return { tool, summary, slot, time, elapsed };
+  };
+  c.font = bold;
+  const overflowWidth = c.measureText('+99').width + pad * 2;
+  const row = layoutBubbles(
+    live,
+    (b) => {
+      const w = parts(b);
+      return pad * 2 + w.tool + w.summary + w.slot + w.time;
+    },
+    n.width,
+    gap,
+    overflowWidth,
+  );
+  for (const { bubble: b, x: dx, width } of row.shown) {
+    const look = flowBubbleLook(b, wallNow, reduced);
+    if (look.alpha <= 0) continue;
+    const w = parts(b);
+    const x = pos.x + dx;
+    const top = y - look.rise * unit;
+    const failed = look.phase === 'error';
+    const running = look.phase === 'running';
+    c.save();
+    c.globalAlpha = look.alpha * (n.dimmed ? STALE_ALPHA : 1);
+    c.fillStyle = failed ? p.redBg : running ? p.accentBg : p.surface;
+    c.strokeStyle = failed ? p.redBorder : running ? p.accent : p.line;
+    c.lineWidth = unit;
+    box(c, x, top, width, h, 7 * unit);
+    c.fill();
+    c.stroke();
+    const tailX = x + 12 * unit;
+    const tailY = top + h;
+    c.beginPath();
+    c.moveTo(tailX, tailY - 0.5 * unit);
+    c.lineTo(tailX + 5 * unit, tailY + 5 * unit);
+    c.lineTo(tailX + 10 * unit, tailY - 0.5 * unit);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(tailX, tailY);
+    c.lineTo(tailX + 5 * unit, tailY + 5 * unit);
+    c.lineTo(tailX + 10 * unit, tailY);
+    c.stroke();
+    const base = top + h / 2 + size * 0.36;
+    let cx = x + pad;
+    fillText(c, b.tool, cx, base, bold, failed ? p.redText : p.fg);
+    cx += w.tool;
+    if (w.summary > 0) {
+      fillText(c, ` ${summaryOf(b)}`, cx, base, regular, look.phase === 'unknown' ? p.muted : p.body);
+      cx += w.summary;
+    }
+    if (running) {
+      fillText(c, ` ${look.dots}`, cx, base, bold, p.accent);
+      cx += w.slot;
+      if (look.elapsed) fillText(c, ` ${look.elapsed}`, cx, base, regular, p.muted);
+    } else if (look.phase === 'ok' || look.phase === 'error') {
+      drawResultMark(c, look.phase, cx + 9 * unit, top + h / 2, unit, p);
+    }
+    c.restore();
+  }
+  if (row.overflow > 0) {
+    const label = `+${row.overflow}`;
+    c.font = bold;
+    const width = c.measureText(label).width + pad * 2;
+    const x = pos.x + row.overflowX;
+    c.fillStyle = p.chip;
+    c.strokeStyle = p.line;
+    c.lineWidth = unit;
+    box(c, x, y, width, h, 7 * unit);
+    c.fill();
+    c.stroke();
+    fillText(c, label, x + pad, y + h / 2 + size * 0.36, bold, p.body);
+  }
+}
+
+/** Overview: a count of the running calls instead of bubbles. */
+function drawBubbleCount(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNode, count: number) {
+  const { palette: p, view } = input;
+  const pos = input.positions.get(n.id);
+  if (!pos || count === 0) return;
+  const r = 10 / view.k;
+  const x = pos.x + n.width - r / 2;
+  const y = pos.y + r / 2;
+  c.fillStyle = p.accent;
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  fillText(c, String(count), x, y + 0.5 / view.k, `600 ${11 / view.k}px ${p.mono}`, p.surface);
+  c.textAlign = 'left';
+  c.textBaseline = 'alphabetic';
+}
+
 /** Draws the whole map; only what is in view. Called from the animation loop, never during a React render. */
 export function drawFlow(c: CanvasRenderingContext2D, input: DrawInput): void {
   const { scene, view, palette: p, width, height, dpr, positions } = input;
@@ -432,4 +608,11 @@ export function drawFlow(c: CanvasRenderingContext2D, input: DrawInput): void {
   }
   const level = flowLevel(view.k);
   for (const n of scene.nodes) if (inView(n)) drawNode(c, input, n, level);
+  // After every node: a bubble stands in the gap above its node and must not be covered by the one above.
+  for (const n of scene.nodes) {
+    const bubbles = scene.bubbles.get(n.id);
+    if (!bubbles || !inView(n)) continue;
+    if (level === 'overview') drawBubbleCount(c, input, n, runningBubbles(bubbles));
+    else drawBubbles(c, input, n, bubbles, level);
+  }
 }
