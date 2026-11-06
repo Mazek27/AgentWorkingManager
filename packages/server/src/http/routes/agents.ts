@@ -58,11 +58,12 @@ export function agentRoutes(s: Services) {
    * and stop"; human only: 409 for an agent). 404 unknown agent, 400 invalid body.
    */
   app.patch('/:id', async (c) => {
-    const { role, paused, reason } = await parseBody(c, UpdateAgentInput);
+    const { role, description, paused, reason } = await parseBody(c, UpdateAgentInput);
     const id = c.req.param('id');
     const actor = actorFrom(c, s);
     let agent = paused === undefined ? s.agents.mustGet(id) : s.agents.setPaused(id, paused, reason, actor);
     if (role !== undefined) agent = s.agents.updateRole(id, role, actor?.agentId);
+    if (description !== undefined) agent = s.agents.updateDescription(id, description, actor?.agentId);
     return c.json(agent);
   });
   /** Asks the agent to stop (CONTRACT "Agent pause and stop"); human only (409 for an agent). Idempotent. */

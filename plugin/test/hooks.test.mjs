@@ -1030,7 +1030,7 @@ describe('session-start', () => {
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd, source: 'resume' });
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain(
-      '8. Messages: direct messages (to you) and human ones (fromAgentId null: follow them) need read_messages kind "direct"',
+      '8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind "direct"',
     );
     expect(ctx).toContain('post_message');
     expect(ctx).toContain(
@@ -7731,7 +7731,7 @@ describe('review gate (in_review)', () => {
   });
 
   it('protocolLines tell agents to finish with in_review under the gate', () => {
-    expect(protocolLines('claude-code').join('\n')).toContain('status "in_review" instead of "done"');
+    expect(protocolLines('claude-code').join('\n')).toContain('"in_review" instead');
   });
 
   it('session-start shows the review gate line and the tasks in review (not among the open tasks)', async () => {

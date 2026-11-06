@@ -499,6 +499,7 @@ Since protocol 43 the MCP tools answer with as much of a task as the caller need
 - `agent.restored` `{name, removedSince}` (`agentId` = the agent; a removed agent that holds open work again (its call or heartbeat while it holds an open task, or the mutation that gave it a task) or that calls `register_agent`; `removedSince` = the old `removedAt`; after `agent.resumed` / `agent.registered` / the assignment rows of the same call)
 - `agent.paused` `{agentId, name, reason}` / `agent.unpaused` `{agentId, name, pausedSince}` / `agent.stop_requested` `{agentId, name, reason}` / `agent.stop_cancelled` `{agentId, name}` (by the human through `PATCH /api/agents/:id {paused}`, `POST` / `DELETE /api/agents/:id/stop`; payload `agentId` / `name` = the agent; row `agentId` null with the UI user; `pausedSince` = the old `pausedAt`; only on an actual change), see "Agent pause and stop"
 - `agent.stop_acknowledged` `{agentId, name, releasedTaskIds}` (by `POST /api/agents/:id/stop-ack`; row `agentId` = the agent), see "Agent pause and stop"
+- `agent.description_changed` `{agentId, name, to: string | null}` (see "Agent description").
 - `agent.role_changed` `{agentId, name, from: AgentRole | null, to: AgentRole | null}` (by `PATCH /api/agents/:id`; payload `agentId` / `name` = the changed agent; row `agentId` = the `x-awm-agent-id` agent, else null with the UI user; only when the role actually changes), see "Agent roles"
 - `worker.started` `{agentId, host, slot, version, label: string | null}` (by `POST /api/workers/register`; `taskId` null; row `agentId` = the worker agent; `label` = the marker label name) / `worker.stopped` `{agentId, reason}` (by `POST /api/workers/:agentId/stopped`), see "Workers"
 - `worker.phase` `{runId, phase, from: WorkerPhase | null, attempt}` (task-scoped, row `agentId` = the worker agent; `from` null when the run opens in `claim`; only on an actual phase change) / `worker.run_finished` `{runId, outcome, attempt, error, prUrl, escalated, exitCode}` (task-scoped; `exitCode` null when none was sent; when a run gets its `outcome`, including `abandoned` by the stale sweep), see "Workers"
@@ -722,6 +723,14 @@ An optional label of what an agent does in a delegated workflow (`/awm:awm-deleg
 - **Filter**: `?role=` on `GET /api/projects/:id/tasks` and `/tasks/page`, MCP `list_tasks` `role` (see "Task list filters"): tasks whose assigned agent has that role.
 - **Plugin**: `/awm:awm-delegate` puts a `AWM-Delegate: task=<id> [subtask=<id>] role=<role>` line in the subagent's prompt; the plugin's SubagentStart hook reads it and registers the subagent with that role (see `plugin/README.md`).
 
+
+### Agent description
+
+What an agent says it is doing, written by the agent itself (AWM-666).
+
+- **`Agent.description`**: at most 2 sentences (`.`, `!` or `?` followed by a space or the end) and 140 characters (`AGENT_DESCRIPTION_MAX`, `AgentDescriptionSchema`), plain text; `null` = none yet. Stored in `agents.description` (migration `0088_agent_description`, one nullable column, expand-only). Absent from an older server's payload = `null`.
+- **Set** by the MCP tool `set_agent_description {agentId, description}` (protocol rule 3: after claiming and whenever the work changes) or `PATCH /api/agents/:id {description}`; `null` clears it; over the limits is invalid input (`isError` / 400). Through the agents service, which records `agent.description_changed {agentId, name, to}` and emits `agent.changed`; the same text is a no-op. A stale agent keeps its last description.
+- **Shown** in every `Agent` JSON, on the node of the agents map at the Detail zoom level and in the agent preview. Until the agent writes one, the map shows its current step or task title in italics, so it never reads as the agent's own words.
 ### Agent parent
 
 Which agent started which (a subagent's session agent or parent subagent), for the agent tree and cost per branch.
@@ -1659,7 +1668,7 @@ Import GitHub issues as tasks and export a task as a new issue, over REST / the 
 
 Read-only MCP resources on the `/mcp` endpoint (`packages/server/src/mcp/resources.ts`), next to the tools; tools stay the only write path and are unchanged. Not part of the REST / web contract; the task resources are not protocol-versioned (optional reads; `MCP_INSTRUCTIONS` mentions them in one sentence). Since protocol 41 the static `awm://guide` resource carries the long form of the agent protocol and is fingerprinted with the other protocol texts (`mcpGuide` in `protocol.test.ts`).
 
-`slimToolList` (`mcp/slim.ts`) strips from each `tools/list` entry the draft-07 `$schema`, the default `execution.taskSupport`, the `pattern` next to `format: date | date-time`, `minLength: 1` and zod's +-MAX_SAFE_INTEGER integer bounds; arguments are still validated by the zod schemas; the total JSON stays at most 55000 characters (Claude Code client limit).
+`slimToolList` (`mcp/slim.ts`) strips from each `tools/list` entry the display `title`, the draft-07 `$schema`, the default `execution.taskSupport`, the `pattern` next to `format: date | date-time`, `minLength: 1` and zod's +-MAX_SAFE_INTEGER integer bounds; arguments are still validated by the zod schemas; the total JSON stays at most 55000 characters (Claude Code client limit).
 
 | Name | URI template | Read result (`contents[0]`, `mimeType: application/json`, `text` = compact JSON) |
 |---|---|---|
@@ -2288,3 +2297,4 @@ The plugin 0.29.0 additions (skills `awm-handoff`, `awm-review`, `awm-resume`, `
 | 48 | Checks and retro: the MCP tool `report_check` `{taskId, agentId?, subtaskId?, kind, status, command, durationMs?, total?, failures?, retriedPass?}` records a test, lint, typecheck or check run on the task (`{ok, check, flaky}`), feeding the per-project flaky-test registry; `update_task` `summary` takes an optional `retro {friction, notes?}` (friction points of the task, for the next one). The `dodAutoConfirmed` rule (typecheck and tests green) needs no agent change. Plugin `awm-test.mjs` runs the checks and reports them. See "Checks and flaky tests" and "Handoff summary". |
 | 49 | Advisory path reservations: after claiming, `reserve_paths` the files/globs you will touch (warnings on overlap with another open task are never errors and change no status; reservations clear when the task is done or released). MCP instructions rule 3, CLAUDE.md block step 3, guide step 19, plugin protocol line 3 and the `awm-start` skill; tools `reserve_paths`, `release_paths`. Plugin 0.95.0.
 | 50 | Playbooks: before writing a plan the agent calls `list_templates`; when a template with `params` fits, it passes `template` + `templateParams` instead of hand-writing the steps, and the template's `verification` items become the last `Verify:` subtasks (awm-plan skill, `awm://guide`). Plugin 0.97.0. |
+| 51 | Agent description: after claiming, and whenever the work changes, the agent calls `set_agent_description` with what it is doing, at most 2 sentences and 140 characters, plain text (see "Agent description"). The agents map shows it on the node. |

@@ -27,6 +27,8 @@ function stripSizeOnly(node: unknown): void {
 
 /** Removes the size-only parts of one `tools/list` entry (see the module comment). */
 export function slimTool(tool: Json): Json {
+  // A display name next to `name`; agents read `name` and `description`.
+  delete tool.title;
   const execution = tool.execution as Json | undefined;
   if (execution && Object.keys(execution).length === 1 && execution.taskSupport === 'forbidden') delete tool.execution;
   const schema = tool.inputSchema as Json | undefined;

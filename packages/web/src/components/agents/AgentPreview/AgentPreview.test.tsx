@@ -59,6 +59,13 @@ describe('AgentPreview hideHeader', () => {
 });
 
 describe('AgentPreview', () => {
+  it('shows what the agent says it is doing', () => {
+    const html = renderStatic(
+      <AgentPreview row={rowOf('live', { description: 'Moves the map to a canvas.' })} now={NOW} traceOn />,
+    );
+    expect(html).toContain('Moves the map to a canvas.');
+  });
+
   it('live: task, step bar, current step, calls, Open task, controls, up and seen', () => {
     const html = render({
       row: rowOf('live'),

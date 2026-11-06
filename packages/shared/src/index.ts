@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 50 as const;
+export const AWM_PROTOCOL_VERSION = 51 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -1192,19 +1192,30 @@ export const AGENT_ROLES = ['planner', 'implementer', 'reviewer', 'other'] as co
 export const AgentRoleSchema = z.enum(AGENT_ROLES);
 export type AgentRole = z.infer<typeof AgentRoleSchema>;
 
+/** Longest agent description (CONTRACT "Agent description"). */
+export const AGENT_DESCRIPTION_MAX = 140;
+/** What an agent says it is doing: plain text, at most 2 sentences and AGENT_DESCRIPTION_MAX characters. */
+export const AgentDescriptionSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(AGENT_DESCRIPTION_MAX)
+  .refine((v) => (v.match(/[.!?]+(\s|$)/g) ?? []).length <= 2, { message: 'At most 2 sentences' });
+
 /**
- * `PATCH /api/agents/:id` (CONTRACT "Agent roles", "Agent pause and stop"): sets (a role) or clears (null) the agent's
- * role, and/or pauses (`paused: true`, optional `reason`) or resumes (`paused: false`) the agent. At least one of
- * `role` / `paused` is required.
+ * `PATCH /api/agents/:id` (CONTRACT "Agent roles", "Agent description", "Agent pause and stop"): sets (a value) or
+ * clears (null) the agent's role and description, and/or pauses (`paused: true`, optional `reason`) or resumes
+ * (`paused: false`) the agent. At least one of `role` / `description` / `paused` is required.
  */
 export const UpdateAgentInput = z
   .object({
     role: AgentRoleSchema.nullable().optional(),
+    description: AgentDescriptionSchema.nullable().optional(),
     paused: z.boolean().optional(),
     reason: z.string().max(500).nullable().optional(),
   })
-  .refine((v) => v.role !== undefined || v.paused !== undefined, {
-    message: 'At least one of role or paused is required',
+  .refine((v) => v.role !== undefined || v.description !== undefined || v.paused !== undefined, {
+    message: 'At least one of role, description or paused is required',
   });
 export type UpdateAgentInput = z.infer<typeof UpdateAgentInput>;
 
@@ -1223,6 +1234,8 @@ export const AgentSchema = z.object({
   sessionLabel: z.string().nullable(),
   /** The agent's role (CONTRACT "Agent roles"); null = none given. Re-registering with a role replaces it, `role: null` or PATCH clears it. */
   role: AgentRoleSchema.nullable(),
+  /** What the agent says it is doing (CONTRACT "Agent description"); null = none yet. Absent from an older server. */
+  description: z.string().nullable().default(null),
   registeredAt: Timestamp,
   lastSeenAt: Timestamp,
   /**
@@ -2197,6 +2210,7 @@ export const ACTIVITY_TYPES = [
   'agent.removed',
   'agent.restored',
   'agent.role_changed',
+  'agent.description_changed',
   'agent.paused',
   'agent.unpaused',
   'agent.stop_requested',
