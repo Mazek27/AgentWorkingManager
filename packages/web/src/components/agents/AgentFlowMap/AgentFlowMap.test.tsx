@@ -1,6 +1,5 @@
 import type { Agent } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { keys } from '@/api/keys';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { agentRowState } from '@/lib/agents/agents';
 import { renderStatic } from '@/test/renderStatic';
@@ -52,26 +51,30 @@ describe('AgentFlowMap', () => {
   ];
   const html = renderStatic(<AgentFlowMap rows={rows} {...props} />);
 
-  it('connects an orchestrator with its subagents under the project tile', () => {
+  it('draws on a canvas and lists every node for keyboards and screen readers', () => {
     expect(html).toContain('aria-label="Agent flow map"');
+    expect(html).toContain('<canvas');
+    expect(html).toContain('aria-label="Agents on the map"');
     for (const n of ['orchestrator', 'sub-aaa', 'sub-bbb', 'AWM']) expect(html).toContain(n);
-    // project tile -> orchestrator, orchestrator -> 2 subagents
-    expect(count(html, /<path /g)).toBe(3);
+    expect(count(html, /data-node="agent"/g)).toBe(3);
+    expect(count(html, /data-node="project"/g)).toBe(1);
   });
 
-  it('dims a stale node and dashes its link from the data alone, with no animation class on first render', () => {
+  it('has zoom controls', () => {
+    for (const label of ['Zoom in', 'Zoom out']) expect(html).toContain(`aria-label="${label}"`);
+    expect(html).toContain('>Fit<');
+    expect(html).toContain('>100%<');
+  });
+
+  it('marks a stale node from the data alone', () => {
     const stale = [
       rowOf(agent('m', 'orchestrator', null, 3_600_000)),
       rowOf(agent('c1', 'orchestrator/sub-aaa', 'm', 1_800_000, { staleAt: at(1_000) }), 'stale'),
       rowOf(agent('c2', 'orchestrator/sub-bbb', 'm', 900_000)),
     ];
     const out = renderStatic(<AgentFlowMap rows={stale} {...props} />);
-    expect(count(out, /stroke-dasharray="5 4"/g)).toBe(1);
     expect(count(out, /data-stale="true"/g)).toBe(1);
-    expect(out).toContain('opacity-[0.72]');
-    expect(out).not.toContain('awm-node-in');
-    expect(out).not.toContain('awm-node-fail');
-    expect(html).not.toContain('stroke-dasharray');
+    expect(html).not.toContain('data-stale');
   });
 
   it('has no tile for a project without agents', () => {
@@ -86,11 +89,6 @@ describe('AgentFlowMap', () => {
     expect(empty).not.toContain('AWM');
     expect(empty).toContain('No agents right now.');
     expect(renderStatic(<AgentFlowMap rows={gone} {...props} />)).toContain('AWM');
-  });
-
-  it('scrolls inside its frame', () => {
-    expect(html).toMatch(/role="region"[^>]*class="[^"]*overflow-auto/);
-    expect(html).toContain('min-w-0');
   });
 
   it('keeps the waiting count of a folded branch on its ancestor and the project tile', () => {
@@ -154,7 +152,7 @@ describe('AgentFlowMap', () => {
       const open = renderStatic(<AgentFlowMap rows={rows} {...props} costOf={(id) => costs[id]} />, {
         route: '/agents?open=m',
       });
-      const panel = open.slice(open.indexOf('id="flow-node-panel-m"'));
+      const panel = open.slice(open.indexOf('id="flow-node-panel"'));
       expect(panel).toContain('Branch');
       expect(panel.indexOf('Preview sub-bbb')).toBeLessThan(panel.indexOf('Preview sub-aaa'));
     });
@@ -172,39 +170,5 @@ describe('AgentFlowMap', () => {
 
   it('says so with no agents, whatever projects exist', () => {
     expect(renderStatic(<AgentFlowMap rows={[]} {...props} />)).toContain('No agents right now.');
-  });
-
-  describe('activity strips', () => {
-    const rs = [
-      rowOf(agent('m', 'orchestrator', null, 3_600_000)),
-      rowOf(agent('c1', 'orchestrator/sub-aaa', 'm', 1_800_000)),
-      rowOf(agent('r1', 'orchestrator/sub-rrr', 'm', 900_000, { removedAt: '2026-11-03T11:00:00.000Z' })),
-    ];
-    const projectsData = (toolTrace: boolean) => [keys.projects(), [{ id: 'p1', name: 'AWM', toolTrace }]] as const;
-    const strips = (html: string) => count(html, /data-activity-strip/g);
-
-    it('shows one strip per live node when the project traces, none for removed agents', () => {
-      const html = renderStatic(<AgentFlowMap rows={rs} {...props} />, { data: [projectsData(true)] });
-      expect(strips(html)).toBe(2);
-    });
-
-    it('shows none with toolTrace off, and none on a folded node', () => {
-      expect(strips(renderStatic(<AgentFlowMap rows={rs} {...props} />, { data: [projectsData(false)] }))).toBe(0);
-      const folded = renderStatic(<AgentFlowMap rows={rs} {...props} />, {
-        route: '/agents?view=tree&folded=m',
-        data: [projectsData(true)],
-      });
-      expect(strips(folded)).toBe(0);
-    });
-  });
-});
-
-describe('AgentFlowMap with a large forest', () => {
-  it('mounts only the nodes near the top of the frame, the project tile included', () => {
-    const many = Array.from({ length: 300 }, (_, i) => rowOf(agent(`a${i}`, `agent-${i}`, null, 3_600_000)));
-    const html = renderStatic(<AgentFlowMap rows={many} {...props} />);
-    const nodes = count(html, /data-state="/g);
-    expect(nodes).toBeGreaterThan(5);
-    expect(nodes).toBeLessThan(100);
   });
 });
