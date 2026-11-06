@@ -9,10 +9,11 @@ const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
 const trace: ToolCallsResult = {
   agentId: 'a1',
   enabled: true,
+  running: [],
   calls: [
-    { id: '3', tool: 'Bash', summary: '', ms: null, status: 'error', at: at(10_000) },
-    { id: '2', tool: 'Read', summary: '', ms: null, status: 'ok', at: at(60_000) },
-    { id: '1', tool: 'Read', summary: '', ms: null, status: 'ok', at: at(3_600_000) },
+    { id: '3', tool: 'Bash', summary: '', ms: null, status: 'error', at: at(10_000), toolUseId: null },
+    { id: '2', tool: 'Read', summary: '', ms: null, status: 'ok', at: at(60_000), toolUseId: null },
+    { id: '1', tool: 'Read', summary: '', ms: null, status: 'ok', at: at(3_600_000), toolUseId: null },
   ],
 };
 

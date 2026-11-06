@@ -2,8 +2,8 @@
 // project. A no-op unless the session state says the project has `toolTrace` on (from the register_agent result,
 // stored by session-start / capture-state / the hook registration). Otherwise appends {tool, summary, ms, status, at}
 // for the acting agent (a subagent's own agent when it has one) to a buffer file and sends the buffer as one batch
-// when it holds 20 calls or its oldest call is 5 s old (lib/tool-trace.mjs); the Stop hook sends the rest. Never
-// arguments or results.
+// at once when the call has a tool_use_id (it ends a running call on the map), else when it holds 20 calls or its
+// oldest call is 5 s old (lib/tool-trace.mjs); the Stop hook sends the rest. Never arguments or results.
 import { appendRecord, flushBuffer, traceRecord } from './lib/tool-trace.mjs';
 import { loadState, main, sessionActor } from './lib.mjs';
 
@@ -14,6 +14,7 @@ await main(async (input) => {
   if (state.toolTrace !== true) return;
   const { agentId } = sessionActor(input, state);
   if (!agentId) return;
-  if (!appendRecord(sessionId, agentId, traceRecord(input))) return;
-  await flushBuffer(sessionId, agentId);
+  const record = traceRecord(input);
+  if (!appendRecord(sessionId, agentId, record)) return;
+  await flushBuffer(sessionId, agentId, { force: record.toolUseId !== undefined });
 });

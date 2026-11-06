@@ -13,6 +13,7 @@ export const FLUSH_AGE_MS = 5000;
 export const SUMMARY_MAX = 120;
 /** Max calls per POST (server limit); a buffer that grew past it (send failures) keeps only the newest. */
 export const BATCH_MAX = 50;
+export const START_TIMEOUT_MS = 1000;
 
 const SUBCOMMAND_TOOLS = new Set(['git', 'gh', 'pnpm', 'npm', 'npx', 'yarn', 'docker', 'kubectl', 'cargo', 'go', 'uv']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -96,7 +97,54 @@ export function traceRecord(input, now = Date.now()) {
     ms: durationOf(input),
     status: statusOf(input),
     at: new Date(now).toISOString(),
+    ...(toolUseIdOf(input) ? { toolUseId: toolUseIdOf(input) } : {}),
   };
+}
+
+/** Claude Code's id of the call, when the hook input has a usable one. */
+export function toolUseIdOf(input) {
+  const id = input && input.tool_use_id;
+  return typeof id === 'string' && id.length > 0 && id.length <= 200 ? id : null;
+}
+
+/** What a PreToolUse hook sends for one call; null without a call id, as its end could never be paired. */
+export function startRecord(input, now = Date.now()) {
+  const toolUseId = toolUseIdOf(input);
+  if (!toolUseId) return null;
+  return {
+    toolUseId,
+    tool: clip(input.tool_name, 200) || 'unknown',
+    summary: summarize(input.tool_name, input.tool_input),
+    at: new Date(now).toISOString(),
+  };
+}
+
+/** Tells the server a call has started. An answer `enabled: false` clears `toolTrace`, as `flushBuffer` does. Never throws. */
+export async function sendStart(sessionId, agentId, record) {
+  try {
+    const res = await api(`/api/agents/${encodeURIComponent(agentId)}/tool-calls/start`, {
+      method: 'POST',
+      body: record,
+      headers: agentHeaders(agentId, sessionId),
+      // The tool waits for this hook: a slow board costs a missing bubble, not a slow tool.
+      timeoutMs: START_TIMEOUT_MS,
+    });
+    if (res && res.enabled === false) saveState(sessionId, { toolTrace: false });
+  } catch (err) {
+    debug(`tool-trace: start dropped: ${err && err.message ? err.message : String(err)}`);
+  }
+}
+
+/** Tells the server none of the agent's calls is running any more (Stop hook). Never throws. */
+export async function clearRunning(sessionId, agentId) {
+  try {
+    await api(`/api/agents/${encodeURIComponent(agentId)}/tool-calls/running`, {
+      method: 'DELETE',
+      headers: agentHeaders(agentId, sessionId),
+    });
+  } catch (err) {
+    debug(`tool-trace: clear dropped: ${err && err.message ? err.message : String(err)}`);
+  }
 }
 
 const bufferPrefix = (sessionId) => `${safeName(sessionId)}.trace.`;

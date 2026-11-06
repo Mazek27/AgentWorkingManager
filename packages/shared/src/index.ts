@@ -4385,8 +4385,22 @@ export const ToolCallInputSchema = z.object({
   status: ToolCallStatusSchema,
   /** When the call finished (ISO 8601). */
   at: z.iso.datetime({ offset: true }),
+  /** Claude Code's id of the call: ends the running call with this id. Absent from an older plugin. */
+  toolUseId: z.string().min(1).max(200).optional(),
 });
 export type ToolCallInput = z.infer<typeof ToolCallInputSchema>;
+/** `POST /api/agents/:id/tool-calls/start` (PreToolUse): one call that has started. */
+export const ToolCallStartInput = z.object({
+  toolUseId: z.string().min(1).max(200),
+  tool: z.string().trim().min(1).max(200),
+  summary: z
+    .string()
+    .default('')
+    .transform((v) => v.slice(0, TOOL_CALL_SUMMARY_MAX)),
+  /** When the call started (ISO 8601). */
+  at: z.iso.datetime({ offset: true }),
+});
+export type ToolCallStartInput = z.infer<typeof ToolCallStartInput>;
 /** `POST /api/agents/:id/tool-calls`: one batch (1..50 calls, oldest first). */
 export const ToolCallsBatchInput = z.object({ calls: z.array(ToolCallInputSchema).min(1).max(TOOL_CALLS_PER_AGENT) });
 export type ToolCallsBatch = z.infer<typeof ToolCallsBatchInput>;
@@ -4398,14 +4412,26 @@ export const ToolCallSchema = z.object({
   ms: z.number().int().nullable(),
   status: ToolCallStatusSchema,
   at: Timestamp,
+  /** Pairs the call with the running call it ended; null from an older plugin. */
+  toolUseId: z.string().nullable().default(null),
 });
 export type ToolCall = z.infer<typeof ToolCallSchema>;
+/** A call that has started and not ended yet. */
+export const RunningToolCallSchema = z.object({
+  toolUseId: z.string(),
+  tool: z.string(),
+  summary: z.string(),
+  at: Timestamp,
+});
+export type RunningToolCall = z.infer<typeof RunningToolCallSchema>;
 /** `GET /api/agents/:id/tool-calls`: the agent's buffered calls, newest first. */
 export const ToolCallsResultSchema = z.object({
   agentId: Id,
   /** The project's opt-in; false = the server ignores batches and `calls` is []. */
   enabled: z.boolean(),
   calls: z.array(ToolCallSchema),
+  /** Calls still running, oldest first. Absent from an older server. */
+  running: z.array(RunningToolCallSchema).default([]),
 });
 export type ToolCallsResult = z.infer<typeof ToolCallsResultSchema>;
 /** `POST /api/agents/:id/tool-calls`: the GET result plus how many calls of the batch were kept. */
