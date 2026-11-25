@@ -1975,4 +1975,16 @@ ALTER TABLE projects ADD COLUMN tool_trace INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE agents ADD COLUMN description TEXT;
 `,
   },
+  {
+    // Board-wide runtime settings overriding env / CLI defaults (CONTRACT "Server config", AWM-695). New table, so an
+    // old server ignores it (expand-safe).
+    id: '0093_server_settings',
+    sql: `
+CREATE TABLE IF NOT EXISTS server_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`,
+  },
 ];

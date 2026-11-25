@@ -1,3 +1,4 @@
+import { AGENT_STALE_AFTER_MS, DEFAULT_ARCHIVE_AFTER_DAYS } from '@awm/shared';
 import type { Db } from '../db/index.js';
 import { healTaskKeys } from '../db/task-keys.js';
 import type { EventBus } from '../events.js';
@@ -53,6 +54,7 @@ import { createRelationsService } from './relations.js';
 import { createReviewService, type ReviewConfig } from './review.js';
 import { createSchedulesService, type SchedulesConfig } from './schedules.js';
 import { createSearchService } from './search.js';
+import { createServerSettingsService } from './server-settings.js';
 import { createSprintsService, type SprintsConfig } from './sprints.js';
 import { createSubtasksService } from './subtasks.js';
 import { createTasksService } from './tasks.js';
@@ -141,6 +143,7 @@ export { currentUser, runAsUser } from './request-user.js';
 export type { ReviewConfig, ReviewRunResult, ReviewService } from './review.js';
 export type { RunDueResult, ScheduleRunFailure, SchedulesConfig, SchedulesService } from './schedules.js';
 export type { EmbedQuery, SearchService, SearchServiceDeps } from './search.js';
+export type { ServerSettingsService } from './server-settings.js';
 export type { SprintsConfig, SprintsService, SprintVelocity, SprintVelocityPoint } from './sprints.js';
 export { daysLeftUtc } from './sprints.js';
 export type { SubtasksService } from './subtasks.js';
@@ -171,6 +174,8 @@ export type ServicesConfig = AgentsConfig & {
   schedules?: SchedulesConfig;
   /** Project digest (clock injectable for tests). */
   digest?: DigestConfig;
+  /** Default archive threshold in days (env / CLI); a stored setting overrides it. */
+  archiveAfterDays?: number;
   /** Daily Features tips (clock injectable for tests). */
   tips?: TipsConfig;
   /** Board review (clock injectable for tests). */
@@ -214,7 +219,15 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const devices = createDevicesService(ctx, config.devices);
   const projects = createProjectsService(ctx, { activity, access });
   const views = createViewsService(ctx, { activity, projects });
-  const agents = createAgentsService(ctx, { activity, projects }, config);
+  const serverSettings = createServerSettingsService(ctx, {
+    staleAfterMs: typeof config.staleAfterMs === 'number' ? config.staleAfterMs : AGENT_STALE_AFTER_MS,
+    archiveAfterDays: config.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
+  });
+  const agents = createAgentsService(
+    ctx,
+    { activity, projects },
+    { ...config, staleAfterMs: serverSettings.staleAfterMs },
+  );
   const agentAuth = createAgentAuthService({ agents }, config.agentAuth);
   const questions = createQuestionsService(ctx, { activity, agents, projects, users });
   const labels = createLabelsService(ctx, { activity, agents, projects });
@@ -366,6 +379,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     checks,
     autoResume,
     tips,
+    serverSettings,
     toolCalls,
     documents,
     metrics,
