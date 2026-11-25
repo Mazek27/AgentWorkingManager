@@ -154,6 +154,8 @@ export const keys = {
   sprints: (projectId: string) => ['sprints', projectId] as const,
   /** Labels of a project with task counts (`GET /api/projects/:id/labels`). */
   labels: (projectId: string) => ['labels', projectId] as const,
+  /** App types of a project with counts (`GET /api/projects/:id/app-types`). */
+  appTypes: (projectId: string) => ['app-types', projectId] as const,
   /** Saved filter views of a project (`GET /api/projects/:id/views`). */
   views: (projectId: string) => ['views', projectId] as const,
   /** One page (1-based) of the Milestones tab: child of milestones(projectId). */
