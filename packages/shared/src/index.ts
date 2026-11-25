@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 51 as const;
+export const AWM_PROTOCOL_VERSION = 54 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -4438,7 +4438,7 @@ export const RegisterAgentResultSchema = z.object({
   labels: z.array(z.string()),
   /**
    * Names of the project's app types (sorted case-insensitively); pass one as create_task / update_task /
-   * set_milestone `appType`. Absent on servers older than app types.
+   * set_milestone `appType`. Omitted when none are defined (and on servers older than app types).
    */
   appTypes: z.array(z.string()).optional(),
   /** The project's live custom fields in position order; omitted when none are defined (CONTRACT "Custom fields"). */
@@ -4604,7 +4604,7 @@ export const ListTasksInput = z.object({
   milestone: z.string().trim().min(1).max(50).optional().describe('Name or "none".'),
   priority: PrioritySchema.optional(),
   label: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),
-  appType: z.string().trim().min(1).max(40).optional().describe('App type name or "none"; inherited types match.'),
+  appType: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),
   role: AgentRoleSchema.optional().describe('Role of the assigned agent.'),
   parentId: z
     .string()
@@ -8807,6 +8807,8 @@ export const ExportTaskSchema = z
     fields: z.record(z.string(), z.unknown()).optional(),
     /** Name of the sprint the task is planned into, null = backlog; present on every task when the project has sprints. */
     sprint: z.string().nullable().optional(),
+    /** Name of the task's own app type (CONTRACT "App types"); present only when set (inherited types are not written). */
+    appType: z.string().nullable().optional(),
     /** Acceptance criteria in position order; absent in files from before criteria were exported. Text is not re-validated (a stored text must always parse). */
     criteria: z.array(z.object({ text: z.string(), done: z.boolean().optional() }).loose()).optional(),
     /** Only with `documents=true`: the latest version of each document. */
@@ -8839,10 +8841,14 @@ export const ExportEnvelopeSchema = z
             name: z.string(),
             description: z.string().nullable().optional(),
             dueDate: z.string().nullable().optional(),
+            /** Name of the milestone's app type; present only when set. */
+            appType: z.string().nullable().optional(),
           })
           .loose(),
       )
       .optional(),
+    /** The project's app types (CONTRACT "App types"); present only when the project has any. */
+    appTypes: z.array(z.object({ name: z.string(), color: z.string().optional() }).loose()).optional(),
     /** Non-blocking relations between exported tasks (refs), once per pair; `duplicates` from the duplicate side. */
     relations: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() }).loose()).optional(),
     /** Custom field definitions (archived ones too, flag `archived`); present only when the project has any. */

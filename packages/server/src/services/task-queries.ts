@@ -204,6 +204,17 @@ export function activeUserNames(db: Db): string[] {
     .map((u) => u.name);
 }
 
+/** Names of the project's app types, sorted case-insensitively (register_agent `appTypes`). */
+export function appTypeNamesOf(db: Db, projectId: string): string[] {
+  return db
+    .select({ name: appTypes.name })
+    .from(appTypes)
+    .where(eq(appTypes.projectId, projectId))
+    .orderBy(asc(appTypes.name))
+    .all()
+    .map((r) => r.name);
+}
+
 export function labelNamesOf(db: Db, projectId: string): string[] {
   return db
     .select({ name: labels.name })

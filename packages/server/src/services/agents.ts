@@ -44,6 +44,7 @@ import { currentUser } from './request-user.js';
 import { emitTaskChanged } from './task-events.js';
 import {
   activeUserNames,
+  appTypeNamesOf,
   fieldBriefsOf,
   labelNamesOf,
   milestoneNamesOf,
@@ -86,6 +87,8 @@ export interface RegisterResult {
   milestones: string[];
   /** Names of the project's labels, sorted case-insensitively (pass them as create_task / update_task `labels`). */
   labels: string[];
+  /** Names of the project's app types, sorted case-insensitively (pass one as create_task / update_task `appType`). */
+  appTypes: string[];
   /** The project's live custom fields in position order (CONTRACT "Custom fields"). */
   fields: FieldBrief[];
   /** The project's Definition of Done ([] = none). */
@@ -484,6 +487,7 @@ export function createAgentsService(
         templates: templateNamesOf(db, project.id),
         milestones: milestoneNamesOf(db, project.id),
         labels: labelNamesOf(db, project.id),
+        appTypes: appTypeNamesOf(db, project.id),
         fields: fieldBriefsOf(db, project.id),
         definitionOfDone: project.definitionOfDone,
         users: activeUserNames(db),
