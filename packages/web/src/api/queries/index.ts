@@ -1,6 +1,7 @@
 export * from './access';
 export * from './activity';
 export * from './agents';
+export * from './appTypes';
 export * from './changelog';
 export * from './changes';
 export * from './checks';
@@ -18,7 +19,6 @@ export * from './handoffs';
 export * from './health';
 export * from './importExport';
 export * from './invites';
-export * from './appTypes';
 export * from './labels';
 export * from './leases';
 export * from './links';
