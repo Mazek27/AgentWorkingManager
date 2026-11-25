@@ -12,7 +12,7 @@ export const STALE_SWEEP_INTERVAL_MS = 60_000;
 
 export interface StaleSweeperOptions {
   /** Stale threshold in ms; `<= 0` turns the stale sweep off (the cleanup sweep still runs). */
-  staleAfterMs: number;
+  staleAfterMs: number | (() => number);
   /** Time between sweeps (default 60 s). The first sweep runs after one interval, not at start. */
   intervalMs?: number;
   /** Project leases (CONTRACT "Project leases"): `sweepExpired()` runs every tick, after the agent sweeps. */
@@ -37,9 +37,10 @@ export function startStaleSweeper(
     opts.onError ?? ((err: unknown) => logger('sweeper').error('agent sweep failed', { sweeper: 'stale', err }));
   const timer = setInterval(() => {
     const report: SweepReport = { stale: null, removed: null, failed: false };
-    if (opts.staleAfterMs > 0) {
+    const staleAfterMs = typeof opts.staleAfterMs === 'function' ? opts.staleAfterMs() : opts.staleAfterMs;
+    if (staleAfterMs > 0) {
       try {
-        report.stale = agents.sweepStale(opts.staleAfterMs);
+        report.stale = agents.sweepStale(staleAfterMs);
       } catch (err) {
         report.failed = true;
         onError(err);
