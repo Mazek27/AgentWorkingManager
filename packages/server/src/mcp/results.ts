@@ -39,12 +39,15 @@ const NULLABLE_LEAN = [
   'budgetUsd',
   'sprintId',
   'gateCheck',
+  'appTypeId',
+  'appType',
 ] as const;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
  * `deleted: true` and restore_task), and `effort`, `estimate`, `model`, `actualMinutes`, `actualSource`, `dueDate`
- * and `sprintId` while null (no measurement, estimate, actual time, due date or sprint). REST always includes them.
+ * and `sprintId` / `appTypeId` / `appType` while null (no measurement, estimate, actual time, due date, sprint or app
+ * type). REST always includes them.
  */
 export function lean<T extends { deletedAt: string | null }>(row: T): T {
   const drop = NULLABLE_LEAN.filter((k) => k in row && (row as Record<string, unknown>)[k] === null);
@@ -210,6 +213,8 @@ const BRIEF_FIELDS = {
   assignedAgentId: 'keep',
   assignedAgent: 'keep', // cut to {id, name} below
   labels: 'keep',
+  appType: 'nonNull', // effective type {id, name, color, inheritedFrom}
+  appTypeId: 'drop', // the own type = appType with inheritedFrom null
   milestoneId: 'keep',
   sprintId: 'keep',
   parentId: 'keep',

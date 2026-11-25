@@ -88,6 +88,7 @@ import { ConflictError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT, InvalidInputErr
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import type { AppTypesService } from './app-types.js';
 import { taskBudgetById, taskBudgetOf } from './budget.js';
 import { autoConfirmableDodIds, checksOf, TASK_DETAIL_CHECKS_LIMIT } from './checks.js';
 import type { CommentsService } from './comments.js';
@@ -450,6 +451,7 @@ type TaskPatch = Partial<
     | 'parentId'
     | 'dueDate'
     | 'budgetUsd'
+    | 'appTypeId'
   >
 >;
 const PATCHABLE = [
@@ -465,6 +467,7 @@ const PATCHABLE = [
   'parentId',
   'dueDate',
   'budgetUsd',
+  'appTypeId',
 ] as const;
 
 /** ConflictError message for planning a task into a completed sprint (CONTRACT "Sprints": completed = read-only). */
@@ -482,6 +485,7 @@ export function createTasksService(
     templates: TemplatesService;
     milestones: MilestonesService;
     labels: LabelsService;
+    appTypes: AppTypesService;
     fields: FieldsService;
     noteVersions: NoteVersionsService;
     noteEntries: NoteEntriesService;
@@ -1157,9 +1161,18 @@ export function createTasksService(
     const patch: TaskPatch = {};
     const milestoneId = resolveMilestoneId(cur.projectId, input);
     const sprintId = resolveSprintId(cur.projectId, input, cur.sprintId);
+    // The task's own app type (CONTRACT "App types"): `appType` (name) wins over `appTypeId`; null clears.
+    const appTypeId = deps.appTypes.resolveRef(cur.projectId, input);
     for (const key of PATCHABLE) {
-      const value = key === 'milestoneId' ? milestoneId : key === 'sprintId' ? sprintId : input[key];
-      if (value !== undefined && value !== cur[key]) Object.assign(patch, { [key]: value });
+      const value =
+        key === 'milestoneId'
+          ? milestoneId
+          : key === 'sprintId'
+            ? sprintId
+            : key === 'appTypeId'
+              ? appTypeId
+              : input[key];
+      if (value !== undefined && value !== (cur[key] ?? null)) Object.assign(patch, { [key]: value });
     }
     // A paused agent or one with a stop request gets no new work (CONTRACT "Agent pause and stop").
     if (patch.assignedAgentId) deps.agents.assertAgentActive(patch.assignedAgentId);
@@ -1393,6 +1406,9 @@ export function createTasksService(
       // A parent change records the old and new parent (`parentId {from, to}`); time travel ignores it.
       const parentPayload =
         patch.parentId !== undefined ? { parentId: { from: cur.parentId, to: patch.parentId } } : {};
+      // Same for the own app type (`appTypeId {from, to}`); time travel ignores it.
+      const appTypePayload =
+        patch.appTypeId !== undefined ? { appTypeId: { from: cur.appTypeId ?? null, to: patch.appTypeId } } : {};
       deps.activity.record({
         ...base,
         type: 'task.updated',
@@ -1403,6 +1419,7 @@ export function createTasksService(
           ...milestonePayload,
           ...sprintPayload,
           ...parentPayload,
+          ...appTypePayload,
           ...undo,
         },
       });
@@ -1413,6 +1430,13 @@ export function createTasksService(
     if (statusChanged || patch.title !== undefined || patch.parentId !== undefined)
       emitParent(cur.projectId, cur.parentId);
     if (patch.parentId) emitParent(cur.projectId, patch.parentId);
+    // An epic's descendants inherit its app type on read (CONTRACT "App types"): every card may change.
+    if (
+      patch.appTypeId !== undefined &&
+      db.select({ id: tasks.id }).from(tasks).where(eq(tasks.parentId, id)).limit(1).get()
+    ) {
+      ctx.emit({ type: 'task.changed', projectId: cur.projectId });
+    }
     // The project-wide decision log shows linked task titles (`taskTitle`); it refetches on decision.changed only.
     if (
       patch.title !== undefined &&
@@ -1591,6 +1615,8 @@ export function createTasksService(
       : null;
     const milestoneId = resolveMilestoneId(project.id, input) ?? null;
     const sprintId = resolveSprintId(project.id, input) ?? null;
+    // The explicit app type wins over the template's (CONTRACT "App types").
+    const appTypeId = deps.appTypes.resolveRef(project.id, input) ?? fromTemplate?.appTypeId ?? null;
     // Explicit labels, then the template's (union, deduplicated; labels deleted since were already skipped).
     const explicitLabels = resolveLabels(project.id, input) ?? [];
     const templateLabels = fromTemplate ? deps.labels.resolveIds(project.id, fromTemplate.labelIds) : [];
@@ -1645,6 +1671,7 @@ export function createTasksService(
         parentId: input.parentId ?? null,
         dueDate: input.dueDate ?? null,
         budgetUsd: input.budgetUsd ?? null,
+        appTypeId,
         ...(extras ? importedTaskColumns(extras, status, root, author!, ts) : {}),
       })
       .returning()
@@ -1699,6 +1726,7 @@ export function createTasksService(
             ? { sprint: db.select({ name: sprints.name }).from(sprints).where(eq(sprints.id, sprintId)).get()!.name }
             : {}),
           ...(taskLabelList.length > 0 ? { labels: taskLabelList.map((l) => l.name) } : {}),
+          ...(appTypeId ? { appType: deps.appTypes.mustGet(appTypeId).name } : {}),
           ...(Object.keys(fieldsSet).length > 0 ? { fields: fieldsSet } : {}),
           ...(opts.externalRef ? { externalRef: opts.externalRef } : {}),
           ...(opts.clonedFrom ? { clonedFrom: opts.clonedFrom } : {}),
@@ -2612,7 +2640,7 @@ export function createTasksService(
 
     /**
      * Copies the task as a new `todo` task at the end of the project (CONTRACT "Cloning"): title (`input.title`, default
-     * `Copy: <title>`), description, priority, estimate, labels, milestone (`input.milestone` / `milestoneId` override
+     * `Copy: <title>`), description, priority, estimate, labels, the own app type, milestone (`input.milestone` / `milestoneId` override
      * it; null = none), prerequisites, every custom field value (archived fields included; required fields are not
      * checked), the parent (`parentId`: the copy is a sibling; children are not cloned) and the
      * live subtasks (title, estimate, model; all `todo`) and the acceptance criteria (texts, all unticked). Not copied: status,
@@ -2645,6 +2673,7 @@ export function createTasksService(
             priority: cur.priority,
             ...(cur.estimate !== null ? { estimate: cur.estimate } : {}),
             labelIds: labelsOfTask(id).map((l) => l.id),
+            ...(cur.appTypeId ? { appTypeId: cur.appTypeId } : {}),
             // A sibling of the original (same parent; the original's children are not cloned).
             ...(cur.parentId !== null ? { parentId: cur.parentId } : {}),
           },

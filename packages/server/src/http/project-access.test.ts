@@ -84,13 +84,14 @@ function seed(services: Services) {
   const task = services.tasks.create({ projectId: p.id, title: 'hidden task', subtasks: ['step'] });
   const subtaskId = services.tasks.get(task.id)!.subtasks[0].id;
   const label = services.labels.create(p.id, { name: 'api' });
+  const appType = services.appTypes.create(p.id, { name: 'UI' });
   const field = services.fields.create(p.id, { name: 'Severity', type: 'text' });
   const question = services.questions.ask(task.id, { question: 'Which DB?' }, { agentId: agent.id });
   const openTask = services.tasks.create({ projectId: open.id, title: 'public task' });
   // Blocked tasks show in the overview.
   services.tasks.update(task.id, { status: 'blocked' });
   services.tasks.update(openTask.id, { status: 'blocked' });
-  return { owner, member, outsider, admin, p, open, agent, task, subtaskId, label, field, question, openTask };
+  return { owner, member, outsider, admin, p, open, agent, task, subtaskId, label, appType, field, question, openTask };
 }
 
 describe('scopeOf', () => {
@@ -104,6 +105,7 @@ describe('scopeOf', () => {
     expect(scopeOf('/api/questions/q1/answer')).toEqual({ kind: 'question', id: 'q1' });
     expect(scopeOf('/api/decisions/x')).toEqual({ kind: 'decision', id: 'x' });
     expect(scopeOf('/api/labels/x')).toEqual({ kind: 'label', id: 'x' });
+    expect(scopeOf('/api/app-types/x')).toEqual({ kind: 'appType', id: 'x' });
     expect(scopeOf('/api/fields/x')).toEqual({ kind: 'field', id: 'x' });
     expect(scopeOf('/api/milestones/x/forecast')).toEqual({ kind: 'milestone', id: 'x' });
     expect(scopeOf('/api/schedules/x/run')).toEqual({ kind: 'schedule', id: 'x' });
@@ -180,6 +182,8 @@ describe('REST enforcement', () => {
       `Question not found: ${s.question.id}`,
     );
     expect(await notFound(`/api/labels/${s.label.id}`, 'PATCH', { name: 'x' })).toBe(`Label not found: ${s.label.id}`);
+    expect(await notFound(`/api/app-types/${s.appType.id}`, 'DELETE')).toBe(`App type not found: ${s.appType.id}`);
+    expect(await notFound(`/api/projects/${s.p.id}/app-types`)).toBe(`Project not found: ${s.p.id}`);
     expect(await notFound(`/api/fields/${s.field.id}`, 'PATCH', { name: 'x' })).toBe(`Field not found: ${s.field.id}`);
     expect(await notFound(`/api/projects/${s.p.id}/fields`)).toBe(`Project not found: ${s.p.id}`);
     expect(await notFound(`/api/agents/${s.agent.id}/inbox`)).toBe(`Agent not found: ${s.agent.id}`);

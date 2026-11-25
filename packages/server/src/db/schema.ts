@@ -199,6 +199,8 @@ export const taskTemplates = sqliteTable(
     priority: text('priority', { enum: PRIORITIES }),
     /** Estimate of tasks created from the template (JSON size string or minutes); null = none. */
     estimate: text('estimate', { mode: 'json' }).$type<Estimate>(),
+    /** App type of tasks created from the template (CONTRACT "App types"); null = none. Cleared on type delete. */
+    appTypeId: text('app_type_id').references((): AnySQLiteColumn => appTypes.id, { onDelete: 'set null' }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -220,6 +222,8 @@ export const milestones = sqliteTable(
     description: text('description'),
     /** Target date `YYYY-MM-DD`; null = none. */
     dueDate: text('due_date'),
+    /** The milestone's app type (CONTRACT "App types"), inherited by its untyped tasks; cleared when the type is deleted. */
+    appTypeId: text('app_type_id').references((): AnySQLiteColumn => appTypes.id, { onDelete: 'set null' }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -277,6 +281,25 @@ export const labels = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [uniqueIndex('labels_project_name_uq').on(t.projectId, t.name)],
+);
+
+/**
+ * Named per-project app types (CONTRACT "App types"): like labels (NOCASE-unique name, palette colour key), but a
+ * task (`tasks.app_type_id`) or a milestone (`milestones.app_type_id`) carries at most one.
+ */
+export const appTypes = sqliteTable(
+  'app_types',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    color: text('color', { enum: LABEL_COLORS }).notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('app_types_project_name_uq').on(t.projectId, t.name)],
 );
 
 /**
@@ -511,9 +534,12 @@ export const tasks = sqliteTable(
     budgetUsd: real('budget_usd'),
     /** The sprint the task is planned into (CONTRACT "Sprints"); null = backlog. Cleared when the sprint is deleted. */
     sprintId: text('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
+    /** The task's own app type (CONTRACT "App types"); null = inherit (epic, then milestone). Cleared on type delete. */
+    appTypeId: text('app_type_id').references((): AnySQLiteColumn => appTypes.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('tasks_project_idx').on(t.projectId),
+    index('tasks_app_type_idx').on(t.appTypeId).where(sql`${t.appTypeId} IS NOT NULL`),
     index('tasks_parent_idx').on(t.parentId),
     index('tasks_project_milestone_idx').on(t.projectId, t.milestoneId),
     index('tasks_project_sprint_idx').on(t.projectId, t.sprintId),

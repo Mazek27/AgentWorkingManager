@@ -8,6 +8,7 @@ import { createActivityService } from './activity.js';
 import { type AgentAuthConfig, createAgentAuthService } from './agent-auth.js';
 import { createAgentCostService } from './agent-cost.js';
 import { type AgentsConfig, createAgentsService } from './agents.js';
+import { createAppTypesService } from './app-types.js';
 import { createAutoResumeService } from './auto-resume.js';
 import { createBranchCheckService } from './branch-check.js';
 import { createChangelogService } from './changelog.js';
@@ -81,6 +82,7 @@ export type {
   RegisterResult,
   SweepResult,
 } from './agents.js';
+export type { AppTypesService } from './app-types.js';
 export type { AutoResumeRunResult, AutoResumeService } from './auto-resume.js';
 export type { ChangelogOptions, ChangelogService } from './changelog.js';
 export type { ChecksService, ReportCheckResult } from './checks.js';
@@ -218,14 +220,15 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const agentAuth = createAgentAuthService({ agents }, config.agentAuth);
   const questions = createQuestionsService(ctx, { activity, agents, projects, users });
   const labels = createLabelsService(ctx, { activity, agents, projects });
+  const appTypes = createAppTypesService(ctx, { activity, agents, projects });
   const fields = createFieldsService(ctx, { activity, agents, projects });
   // Registers the lease hook with agents.onStale (the stale sweep abandons a stale worker's open runs).
   const workers = createWorkersService(ctx, { activity, agents, projects, labels });
   // Project leases (CONTRACT "Project leases"); registers an agents.onStale hook releasing a stale agent's leases.
   const leases = createLeasesService(ctx, { activity, agents }, config.leases);
   const counters = createCountersService(ctx, { activity }, config.counters);
-  const templates = createTemplatesService(ctx, { activity, agents, projects, labels });
-  const milestones = createMilestonesService(ctx, { activity, agents, projects });
+  const templates = createTemplatesService(ctx, { activity, agents, projects, labels, appTypes });
+  const milestones = createMilestonesService(ctx, { activity, agents, projects, appTypes });
   const decisions = createDecisionsService(ctx, { activity, agents, projects });
   const noteVersions = createNoteVersionsService(ctx);
   const noteEntries = createNoteEntriesService(ctx);
@@ -243,6 +246,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     templates,
     milestones,
     labels,
+    appTypes,
     fields,
     noteVersions,
     noteEntries,
@@ -347,6 +351,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
     schedules,
     decisions,
     labels,
+    appTypes,
     fields,
     workers,
     leases,

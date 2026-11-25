@@ -3,6 +3,7 @@ import {
   BulkDeleteTasksInput,
   BulkUpdateTasksInput,
   ChangesQuery,
+  CreateAppTypeInput,
   CreateDecisionInput,
   CreateFieldInput,
   CreateLabelInput,
@@ -189,6 +190,14 @@ export function projectRoutes(s: Services) {
   app.post('/:id/labels', async (c) => {
     const input = await parseBody(c, CreateLabelInput);
     return c.json(s.labels.create(c.req.param('id'), input, actorFrom(c, s)), 201);
+  });
+
+  /** App types (CONTRACT "App types"): list with direct task / milestone counts, create. */
+  app.get('/:id/app-types', (c) => c.json(s.appTypes.list(c.req.param('id'))));
+
+  app.post('/:id/app-types', async (c) => {
+    const input = await parseBody(c, CreateAppTypeInput);
+    return c.json(s.appTypes.create(c.req.param('id'), input, actorFrom(c, s)), 201);
   });
 
   /** Who can be @mentioned in the project (CONTRACT "Comments"). */
